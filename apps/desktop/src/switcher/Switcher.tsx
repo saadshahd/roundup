@@ -32,7 +32,7 @@ import { SearchRow } from "./SearchRow";
 import { namesHolding } from "./names";
 import "./styles.css";
 
-type Closing = { kind: "restore" } | { kind: "item" } | { kind: "pane"; terminal: string | null };
+type Closing = { kind: "restore" } | { kind: "action"; focus: HTMLElement | null } | { kind: "item" } | { kind: "pane"; terminal: string | null };
 
 const ROWS_DRAWN = 14;
 
@@ -47,10 +47,12 @@ const closingOn = (thing: Thing): Closing => {
 
   if (thing.kind === "terminal") return { kind: "pane", terminal: thing.terminal.id };
 
-  return { kind: thing.kind === "action" || thing.kind === "user" ? "restore" : "item" };
+  return { kind: thing.kind === "user" ? "restore" : "item" };
 };
 
 const finalFocus = (closing: Closing): HTMLElement | null => {
+  if (closing.kind === "action") return captureFocus().target(() => closing.focus?.isConnected ? closing.focus : null);
+
   if (closing.kind !== "pane") return null;
 
   if (closing.terminal !== null) return focusTarget(`bubble.${closing.terminal}`) ?? null;
@@ -104,6 +106,8 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
   let closing: Closing = { kind: "restore" };
   let chooseWhenFound = false;
   let selectOnFocus = false;
+  let openedFrom: Element | null = null;
+  const [dispatching, setDispatching] = createSignal(false);
 
   const [opening, setOpening] = createSignal<{ selected: string | null; covered: boolean; actions: CapturedAction[] }>({ selected: null, covered: false, actions: [] });
 
@@ -327,21 +331,40 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
 
     if (!runs(thing)) return;
 
+    if (thing.kind === "action") return runAction(thing.action);
+
     if (thing.kind === "node") openThing(connected, thing);
     close(closingOn(thing));
     forget();
     props.onFailure(null);
 
-    if (thing.kind === "action") thing.action.run();
-    else if (thing.kind === "user") runUserAction(thing.name, thing.label);
+    if (thing.kind === "user") runUserAction(thing.name, thing.label);
     else if (thing.kind !== "node") openThing(connected, thing);
+  };
+
+  const runAction = (action: CapturedAction): void => {
+    closing = { kind: "action", focus: openedFrom instanceof HTMLElement ? openedFrom : null };
+    setDispatching(true);
+    flush();
+
+    try { action.run(); } finally {
+      close(closing);
+      setDispatching(false);
+      forget();
+      props.onFailure(null);
+    }
   };
 
   const chooseValue = (value: string | null): void => choose(rows().find(row => row.value === value));
 
-  createEffect(createMemo(() => open() && panel() !== undefined && modalOutside(panel())), outside => { if (outside) untrack(() => close({ kind: "pane", terminal: null })); });
+  createEffect(createMemo(() => open() && !dispatching() && panel() !== undefined && modalOutside(panel())), outside => { if (outside) untrack(() => close({ kind: "pane", terminal: null })); });
 
-  makeEventListener(document, "focusin", event => { if (open() && event.target instanceof Node && panel()?.contains(event.target) === false) close({ kind: "pane", terminal: null }); });
+  makeEventListener(document, "focusin", event => {
+    if (!open() || !(event.target instanceof HTMLElement) || panel()?.contains(event.target) !== false) return;
+
+    if (dispatching()) closing = { kind: "action", focus: event.target };
+    else close({ kind: "pane", terminal: null });
+  });
 
   let openingFocus = captureFocus();
 
@@ -349,6 +372,7 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
     if (modalOpen()) return;
     closing = { kind: "restore" };
     selectOnFocus = true;
+    openedFrom = document.activeElement;
     openingFocus = captureFocus(true);
     setOpening({ selected: rail.selected(), covered: connected.settingsView.open() || focusTarget("rail.region")?.closest("[inert], .window[data-main-area]") != null, actions: captureActions(document.activeElement).filter(action => action.searchable) });
     props.onOpen();
@@ -359,7 +383,7 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
   registerKeys({ kind: "leader" }, [{ action: LEADER["leader.row"], searchable: false, capture: () => ({ available: () => !open() && !modalOpen(), invoke: args => show(args?.query === undefined ? undefined : String(args.query)) }) }]);
   registerKeys({ kind: "app" }, [{ action: CHORDS["switcher.open"], searchable: false, capture: () => ({ available: () => !open() && !modalOpen(), invoke: () => show() }) }]);
 
-  const switcherScope = { kind: "layer", element: panel, active: open, modal: true } as const;
+  const switcherScope = { kind: "layer", element: panel, active: () => open() && !dispatching(), modal: true } as const;
 
   registerKeys(switcherScope, [
     { chords: SWITCHER_CLOSE, run: () => close({ kind: "restore" }) },
@@ -389,7 +413,7 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
   ]);
 
   return (
-    <Dialog open={open()} modal closeOnOutsidePress onOpenChange={isOpen => { if (!isOpen) close({ kind: "restore" }); }}>
+    <Dialog open={open()} modal={dispatching() ? "trap-focus" : true} closeOnOutsidePress onOpenChange={isOpen => { if (!isOpen) close({ kind: "restore" }); }}>
       <DialogContent class="switcher switcher-search" aria-label={copy.search} initialFocus={() => openingFocus.target(() => input)} finalFocus={() => finalFocus(closing)} ref={setPanel} onMouseDown={event => {
         if (event.target instanceof Element && !event.target.closest("input, button")) event.preventDefault();
       }}>
