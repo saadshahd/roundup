@@ -185,7 +185,7 @@ fn idle_claude(project: &Path) {
     for (from, to) in [
         (
             "        hook('PostToolUse', {'transcript_path': transcript})\n        hook('Stop', {'transcript_path': transcript})\n",
-            "",
+            "        hook('UserPromptSubmit', {'prompt': line})\n        open('submitted-' + agent + '.log', 'a').write(line.replace('\\n', ' ') + '\\n')\n",
         ),
         (
             "hook('Stop', {})\nprint('READY', flush=True)",
@@ -227,7 +227,7 @@ fn repeating_claude(project: &Path, start_delay: &str) {
         ),
         (
             "        seen.add(msg['msg_id'])\n",
-            "        seen.add(msg['msg_id'])\n        time.sleep(float(open('start-delay').read()))\n        hook('UserPromptSubmit', {'prompt': line})\n        open('submitted-' + agent + '.log', 'a').write(line.replace('\\n', ' ') + '\\n')\n",
+            "        seen.add(msg['msg_id'])\n        time.sleep(float(open('start-delay').read()))\n",
         ),
     ] {
         assert_eq!(fake.matches(from).count(), 1, "the fake changed: {from:?}");

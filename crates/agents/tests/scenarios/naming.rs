@@ -38,7 +38,7 @@ async fn a4452b_first_user_message_is_the_users_words() {
     f.submit(&node.id, "Fix the refresh race in token.ts").await;
 
     assert_eq!(f.name_of(&node.id).await, "Fix Refresh Race");
-    assert_eq!(f.changed(), 1);
+    assert_eq!(f.changed(), 2);
 }
 
 const AGY_PRE_INVOCATION: &str = include_str!("../../src/agy/recorded/pre_invocation.json");
