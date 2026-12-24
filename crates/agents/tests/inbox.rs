@@ -546,3 +546,33 @@ fn b5763c_legacy_history_uses_the_last_admitted_rupd_entry_in_its_session() {
         None
     );
 }
+
+#[test]
+fn b5763a_recorded_first_note_repeat_rows_bound_the_rewrite() {
+    let fixture: Value = serde_json::from_str(
+        &std::fs::read_to_string(fixtures("2.1.358").join("repeats.json")).unwrap(),
+    )
+    .unwrap();
+    let window = fixture["dedupWindowMs"].as_u64().unwrap();
+    let repeat = agents::FIRST_NOTE_REPEAT.as_millis() as u64;
+    let cutoff = agents::FIRST_NOTE_CUTOFF.as_millis() as u64;
+    assert!(repeat <= cutoff && cutoff < window);
+    let rows = fixture["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 4);
+    for row in rows {
+        let after = row["afterMs"].as_u64().unwrap();
+        let waiting = row["firstWaiting"].as_bool().unwrap();
+        let taken = row["repeatTaken"].as_bool().unwrap();
+        let turns = row["turns"].as_u64().unwrap();
+        assert_eq!(turns, 1 + u64::from(taken && waiting));
+        if waiting && after <= cutoff {
+            assert!(!taken, "{}", row["case"]);
+        }
+        if waiting && after > window {
+            assert!(taken, "{}", row["case"]);
+        }
+        if !waiting {
+            assert!(taken, "{}", row["case"]);
+        }
+    }
+}

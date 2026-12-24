@@ -120,12 +120,12 @@ impl Shared {
         let written = (self.clock)();
         self.wiring.hold_for_first_order(id.to_owned(), note).await;
         let turn = self.until_turn(id, attempt);
-        if tokio::time::timeout(self.first_note_repeat, turn)
+        if tokio::time::timeout(self.first_note.repeat, turn)
             .await
             .is_err()
         {
             let late = Duration::from_millis((self.clock)().saturating_sub(written).max(0) as u64);
-            if late <= self.first_note_cutoff && self.live_start(id, attempt) {
+            if late <= self.first_note.cutoff && self.live_start(id, attempt) {
                 self.wiring.write_again(id.to_owned(), note).await;
             }
         }

@@ -1,0 +1,11 @@
+{
+  "version": "2.1.358",
+  "capture": "2026-12-24; live sessions on one Mac, first turn held back 36 s in the slow case; written on #12295",
+  "dedupWindowMs": 30000,
+  "rows": [
+    {"case": "same note again, first still waiting", "afterMs": 6000, "firstWaiting": true, "repeatTaken": false, "turns": 1},
+    {"case": "same note again, first still waiting", "afterMs": 33000, "firstWaiting": true, "repeatTaken": true, "turns": 2},
+    {"case": "first note refused at the socket, same note again", "afterMs": 5000, "firstWaiting": false, "repeatTaken": true, "turns": 1},
+    {"case": "same uuid and msg_id again", "afterMs": 33000, "firstWaiting": true, "repeatTaken": true, "turns": 2}
+  ]
+}

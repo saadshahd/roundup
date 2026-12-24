@@ -7,6 +7,7 @@ mod dispatch;
 mod error;
 pub mod evidence;
 mod failure;
+mod first_order;
 mod flight;
 mod handover;
 mod inbox;
@@ -26,6 +27,7 @@ mod runtime;
 mod send;
 mod step;
 mod store;
+mod typing;
 mod urgent;
 pub mod wake;
 

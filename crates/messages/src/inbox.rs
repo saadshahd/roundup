@@ -3,6 +3,8 @@ use contracts::agent::Inbox;
 use crate::plan::{self, Batch, Plan};
 
 use super::*;
+use crate::first_order;
+use crate::typing::Typing;
 
 pub(crate) const REPEAT: &str = "same text as your last Message; Claude Code drops repeats";
 
@@ -118,11 +120,7 @@ async fn load<'a>(
         let store = lock(&inner.store);
         let mut keep = Vec::with_capacity(notes.len());
         for m in notes {
-            if lock(&inner.first_orders)
-                .get(agent)
-                .is_some_and(|order| *order != m.id)
-            {
-                failure::hold(inner, &[m.id], Some(failure::FIRST_ORDER_AHEAD));
+            if first_order::ahead(inner, agent, m.id) {
                 continue;
             }
             let written = lock(&inner.inbox_written).get(&m.id).copied();
@@ -130,7 +128,7 @@ async fn load<'a>(
                 rewrite.insert(m.id);
             }
             if store.in_flight(m.id)? {
-                if lock(&inner.rewrites).remove(&m.id) {
+                if first_order::take_rewrite(inner, m.id) {
                     rewrite.insert(m.id);
                     keep.push(m);
                     continue;
@@ -386,36 +384,6 @@ impl Messages {
 
     pub fn confirm_inbox(&self, agent: &str, ids: &[u32]) {
         confirm_ids(&self.inner, agent, ids);
-    }
-
-    pub fn hold_for_first_order(&self, agent: &str, id: u32) {
-        lock(&self.inner.first_orders).insert(agent.to_owned(), id);
-    }
-
-    pub async fn release_first_order(&self, agent: &str) {
-        if lock(&self.inner.first_orders).remove(agent).is_some() {
-            crate::delivery::deliver_pending(&self.inner, agent).await;
-        }
-    }
-
-    pub async fn write_again(&self, agent: &str, id: u32) -> bool {
-        lock(&self.inner.rewrites).insert(id);
-        crate::delivery::deliver_pending(&self.inner, agent).await;
-        !lock(&self.inner.rewrites).remove(&id)
-    }
-}
-
-struct Typing<'a> {
-    set: &'a Mutex<crate::runtime::IdSet>,
-    ids: Vec<u32>,
-}
-
-impl Drop for Typing<'_> {
-    fn drop(&mut self) {
-        let mut set = lock(self.set);
-        for id in &self.ids {
-            set.remove(id);
-        }
     }
 }
 

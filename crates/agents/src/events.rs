@@ -456,7 +456,7 @@ impl Shared {
             && let Some(rail) = rail.as_deref_mut()
         {
             let submitted = crate::rail::agent_id(id)
-                .and_then(|agent| Ok(rail.submit_first_instruction(agent, run.attempt())?));
+                .and_then(|agent| rail.submit_first_instruction(agent, run.attempt()));
             match submitted {
                 Ok(true) => self
                     .bus

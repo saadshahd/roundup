@@ -362,8 +362,6 @@ impl Rail {
         ).optional()?)
     }
 
-    /// U9571a: the turn the first prompt asked for has started, so its delivery is submitted
-    /// whether it was still prepared or the bound had already made it uncertain.
     pub(super) fn submit_first_instruction(
         &mut self,
         agent: AgentId,

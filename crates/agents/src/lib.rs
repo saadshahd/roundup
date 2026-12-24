@@ -254,8 +254,7 @@ struct Shared {
     first_prompt_bound: Duration,
     order_pause: Duration,
     ready_bound: Duration,
-    first_note_repeat: Duration,
-    first_note_cutoff: Duration,
+    first_note: FirstNote,
     steer: SteerSettings,
     events: events::State,
     rail_view: rail_view::State,
@@ -308,6 +307,30 @@ pub const ORDER_PAUSE: Duration = Duration::from_secs(2);
 pub const FIRST_NOTE_REPEAT: Duration = Duration::from_secs(20);
 
 pub const FIRST_NOTE_CUTOFF: Duration = Duration::from_secs(25);
+
+#[derive(Clone, Copy)]
+pub(crate) struct FirstNote {
+    pub(crate) repeat: Duration,
+    pub(crate) cutoff: Duration,
+}
+
+impl Default for FirstNote {
+    fn default() -> Self {
+        Self {
+            repeat: FIRST_NOTE_REPEAT,
+            cutoff: FIRST_NOTE_CUTOFF,
+        }
+    }
+}
+
+impl FirstNote {
+    pub(crate) fn from_env() -> Self {
+        Self {
+            repeat: events::bound_from_env("ROUNDUP_FIRST_NOTE_REPEAT_MS", FIRST_NOTE_REPEAT),
+            cutoff: events::bound_from_env("ROUNDUP_FIRST_NOTE_CUTOFF_MS", FIRST_NOTE_CUTOFF),
+        }
+    }
+}
 
 pub const MODE_READY_BOUND: Duration = Duration::from_secs(15);
 

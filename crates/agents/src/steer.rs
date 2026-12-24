@@ -70,8 +70,6 @@ impl Shared {
                 let noted = shared
                     .coordinate_with_retries(&id, &attempt, &prompt, delivery.as_deref())
                     .await;
-                // U9571a: an Agent's note stays `prepared` until its turn starts, and is written
-                // once more if no turn has started by `FIRST_NOTE_REPEAT`.
                 match noted {
                     Ok(note) if agent => {
                         awaiting_turn = true;
