@@ -59,7 +59,8 @@ describe("u468 attention keeps focus until activated", () => {
         expect(before.terminal).not.toBeNull();
 
         await page.call(`() => window.__fake.emit({ actor: { kind: "agent", id: "tokens", parent: null }, name: "agent.status", data: { id: "tokens", attempt: "1", status_revision: "9999", status: { kind: "needs-you", label: "needs you", since: Date.now(), finished: "0" } } })`);
-        await page.until(`() => document.querySelector('.app-toast')`);
+        await page.until(`() => [...document.querySelectorAll('button')].some(each => each.getAttribute('aria-label')?.startsWith('◉ Next:'))`);
+        expect(await page.call<number>(`() => document.querySelectorAll('.app-toast').length`)).toBe(0);
 
         const after = await page.call<{ selected: string | null; terminal: string | null }>(`() => ({
           selected: document.querySelector('[role=treeitem][aria-selected=true]')?.dataset.id ?? null,
@@ -72,7 +73,7 @@ describe("u468 attention keeps focus until activated", () => {
 
         await record("U468", `attention-${width}-${scheme}`, checks);
 
-        await page.call(`() => document.querySelector('.app-toast-action').click()`);
+        await page.call(`() => [...document.querySelectorAll('button')].find(each => each.getAttribute('aria-label')?.startsWith('◉ Next:')).click()`);
         await page.until(`() => document.querySelector('[role=treeitem][aria-selected=true]')?.dataset.id === 'tokens'`);
       }
     }
