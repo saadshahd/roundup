@@ -492,9 +492,9 @@
 .rail-row .rail-pads-control { min-inline-size: 0; inline-size: var(--rail-slot); justify-content: center; }
 .rail-row[data-marks="none"] .action-slot:is([data-slot="todos"], [data-slot="changes"]) { display: none; }
 .rail-row .row-end { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: flex-end; min-inline-size: calc(var(--rail-slot) * 3); }
-.rail-row .row-icons { position: absolute; inset-block: 0; inset-inline-end: 0; display: inline-flex; flex: none; align-items: center; }
+.rail-row .row-icons { position: absolute; inset-block: 0; inset-inline-end: 0; display: inline-flex; flex: none; align-items: center; content-visibility: hidden; }
 .rail-row[data-reveal="shown"]:has(.row-icons) .row-age { visibility: hidden; }
-.rail:not(:focus-within) .rail-row:not([data-reveal="shown"]) .row-icons { content-visibility: hidden; }
+.rail:focus-within .row-icons, .rail-row[data-reveal="shown"] .row-icons { content-visibility: visible; }
 .rail-row .row-note { position: absolute; inset-block: 0; inset-inline-end: 0; display: inline-flex; align-items: center; color: var(--text); font-size: var(--text-caption); white-space: nowrap; }
 .rail-row[data-note] :is(.row-icons, .row-age) { visibility: hidden; }
 .rail:has(.empty-state) .rail-scroll { flex: none; }
