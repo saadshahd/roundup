@@ -450,12 +450,12 @@ fn lean_args(spec: &Spec<'_>, facts: &Facts) -> Vec<String> {
 #[cfg(test)]
 mod ev12447_tests {
     use super::takes_interrupt;
-    use crate::launch_files::{held_open_engine, version_output};
+    use crate::launch_files::{lingering_engine, version_output};
     use std::time::{Duration, Instant};
 
     #[test]
-    fn ev12447b_a_claude_start_with_a_held_open_wrapper_returns() {
-        let (_dir, path) = held_open_engine();
+    fn ev12447b_a_claude_start_with_a_lingering_wrapper_returns() {
+        let (_dir, path) = lingering_engine();
         let started = Instant::now();
         let takes = takes_interrupt(version_output(&path).as_deref());
         assert!(started.elapsed() < Duration::from_secs(6));

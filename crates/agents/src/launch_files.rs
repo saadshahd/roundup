@@ -59,11 +59,11 @@ pub(crate) fn version_output(program: &Path) -> Option<String> {
         .ok()?;
     let mut stdout = child.stdout.take()?;
     let (sender, receiver) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
+    crate::lane::thread("engine-version", move || {
         let mut text = String::new();
         let read = std::io::Read::read_to_string(&mut stdout, &mut text);
         let _ = sender.send(read.ok().map(|_| text));
-    });
+    })?;
     let exited = child.wait_timeout(BOUND).ok().flatten().is_some();
     if !exited {
         let _ = child.kill();
@@ -186,7 +186,7 @@ fn path_with(rup_dir: &Path, current: Option<OsString>) -> String {
 }
 
 #[cfg(test)]
-pub(crate) fn held_open_engine() -> (tempfile::TempDir, PathBuf) {
+pub(crate) fn lingering_engine() -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("claude");
     std::fs::write(&path, "#!/bin/sh\necho 2.1.0\nsleep 30 &\n").unwrap();
@@ -217,7 +217,7 @@ mod version_tests {
 
     #[test]
     fn ev12447a_a_child_holding_stdout_ends_the_check_within_5s_as_unknown() {
-        let (_dir, path) = super::held_open_engine();
+        let (_dir, path) = super::lingering_engine();
         returns_unknown_within_bound(&path);
     }
 

@@ -391,12 +391,12 @@ pub(crate) fn discard(data: &Path, id: &str) -> std::io::Result<()> {
 #[cfg(test)]
 mod ev12447_tests {
     use super::major_version;
-    use crate::launch_files::held_open_engine;
+    use crate::launch_files::lingering_engine;
     use std::time::{Duration, Instant};
 
     #[test]
-    fn ev12447b_an_opencode_start_with_a_held_open_wrapper_returns() {
-        let (_dir, path) = held_open_engine();
+    fn ev12447b_an_opencode_start_with_a_lingering_wrapper_returns() {
+        let (_dir, path) = lingering_engine();
         let started = Instant::now();
         let major = major_version(&path);
         assert!(started.elapsed() < Duration::from_secs(6));
