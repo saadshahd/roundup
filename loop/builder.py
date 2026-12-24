@@ -22,6 +22,7 @@ import orders  # noqa: E402
 import push  # noqa: E402
 import retired  # noqa: E402
 import scorecard  # noqa: E402
+import spec_review  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 NEEDS_USER, NEEDS_MAC = orders.NEEDS_USER, orders.NEEDS_MAC
@@ -894,12 +895,11 @@ def review_task(pr, head):
     if carried(current, 'VERDICT:', 'review'):
         return None
     named = re.findall(r'^(?:Scenarios|Moves):.*$', current['body'] or '', re.M)
-    ids = ' '.join(line for line in named if line.startswith('Scenarios:'))
     linked = LINKED.search(current['body'] or '')
     order = orders.gh('issue', 'view', linked[1], '--json', 'title,body') if linked else None
-    lines = [f'Review PR #{pr}, head {head}.', *named,
+    lines = [f'Review PR #{pr}, head {head}.', *named, *spec_review.said(pr),
              *([f"\nThe work order:\n\n{order['title']}\n\n{order['body'] or ''}"] if order else []),
-             '\nThe scenarios, as `main` holds them:\n\n' + (orders.clauses(ids, ROOT / 'scenarios') or 'The PR names none.')]
+             '\nThe scenarios, as `main` holds them:\n\n' + (orders.clauses(' '.join(line for line in named if line.startswith('Scenarios:')), ROOT / 'scenarios') or 'The PR names none.')]
     earlier = [c['body'] for c in orders.marked(pr, 'VERDICT:')]
     if earlier:
         lines += ['\nEarlier verdicts, oldest first. Each finding is a claim to re-derive as Review run step 3 says, '
