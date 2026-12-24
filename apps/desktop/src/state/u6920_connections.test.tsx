@@ -130,7 +130,7 @@ it("u6920a_a_tab_replaced_with_the_same_generation_connects_once", async () => {
     connections: createConnections(() => [project.path], {
       app, tabOf: () => tab(), reducedMotion: () => false, now: () => 0, clock: () => 0, drafts: createProjectDrafts(),
       onRecovered: () => {}, onRequested: () => {}, onOpen: async () => { throw new Error("no open here"); }, configFailure: () => {},
-      watch: () => () => {}, active: () => false, viewing: () => false, open: () => [], nodes: () => [], openIn: () => {}, openShelf: () => {},
+      watch: () => () => {}, active: () => false, viewing: () => false, open: () => [], nodes: () => [], openIn: () => {}, overload: () => null, openShelf: () => {},
     }),
   }));
 

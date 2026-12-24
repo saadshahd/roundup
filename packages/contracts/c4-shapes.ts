@@ -266,6 +266,7 @@ type AutomaticChanges = { name: "deliverable.changed" }
   | { name: "agent.printedCommands"; data: import("./generated/agent/PrintedCommandsEvent").PrintedCommandsEvent }
   | { name: "agent.made"; data: import("./generated/agent/NodeId").NodeId }
   | { name: "agent.resourcesChanged"; data: import("./generated/project/ResourcesChangedEvent").ResourcesChangedEvent }
+  | { name: "mac.loadChanged"; data: import("./generated/project/MacLoad").MacLoad }
   | { name: "todo.prChecked"; data: import("./generated/todo/PrCheck").PrCheck }
   | { name: "panel.changed"; data: { dir: string; render: string } }
   | { name: "config.changed" }

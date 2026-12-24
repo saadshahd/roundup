@@ -1,5 +1,6 @@
 import { plainFailure } from "../app/refusalCopy";
 import { createEffect, createSignal, onCleanup } from "solid-js";
+import type { Overload } from "./overload";
 import type { Ask } from "@contracts/ask/Ask";
 import type { AskPart } from "@contracts/ask/AskPart";
 import type { Target } from "@contracts/ask/Target";
@@ -95,6 +96,7 @@ export type AskRouting = {
   open(): readonly Project[];
   nodes?(path: string): readonly RailNode[];
   show?(path: string, workstream: string): void;
+  overload?(): Overload | null;
 };
 
 const placeAll = async (app: AppSeam, routing: AskRouting | undefined, text: string) => {

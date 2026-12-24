@@ -9,6 +9,7 @@ import type { Deliverable } from "./deliverable/Deliverable";
 import type { ExitedEvent } from "./terminal/ExitedEvent";
 import type { ExtensionProblem } from "./action/ExtensionProblem";
 import type { LinksEvent } from "./links/LinksEvent";
+import type { MacLoad } from "./project/MacLoad";
 import type { Message } from "./message/Message";
 import type { NodeId } from "./agent/NodeId";
 import type { PadName } from "./pad/PadName";
@@ -37,7 +38,7 @@ export type EventData = { "name": "workstream.updated", "data": AutoParams } | {
 	incarnation: string,
 	name: string,
 	previous_name: string,
-} } | { "name": "pad.deleted", "data": PadName } | { "name": "message.sent", "data": Message } | { "name": "message.delivered", "data": Message } | { "name": "message.dropped", "data": Message } | { "name": "route.changed", "data": Route } | { "name": "agent.status", "data": StatusEvent } | { "name": "agent.channel", "data": ChannelEvent } | { "name": "agent.stray", "data": StrayEvent } | { "name": "agent.toolCall", "data": ToolCallEvent } | { "name": "agent.links", "data": LinksEvent } | { "name": "agent.worktreeState", "data": WorktreeStateEvent } | { "name": "agent.printedCommands", "data": PrintedCommandsEvent } | { "name": "agent.made", "data": NodeId } | { "name": "agent.resourcesChanged", "data": ResourcesChangedEvent } | { "name": "agent.completed", "data": Completion } | { "name": "deliverable.published", "data": {
+} } | { "name": "pad.deleted", "data": PadName } | { "name": "message.sent", "data": Message } | { "name": "message.delivered", "data": Message } | { "name": "message.dropped", "data": Message } | { "name": "route.changed", "data": Route } | { "name": "agent.status", "data": StatusEvent } | { "name": "agent.channel", "data": ChannelEvent } | { "name": "agent.stray", "data": StrayEvent } | { "name": "agent.toolCall", "data": ToolCallEvent } | { "name": "agent.links", "data": LinksEvent } | { "name": "agent.worktreeState", "data": WorktreeStateEvent } | { "name": "agent.printedCommands", "data": PrintedCommandsEvent } | { "name": "agent.made", "data": NodeId } | { "name": "agent.resourcesChanged", "data": ResourcesChangedEvent } | { "name": "mac.loadChanged", "data": MacLoad } | { "name": "agent.completed", "data": Completion } | { "name": "deliverable.published", "data": {
 	record: Deliverable,
 	completion: Completion | null,
 } } | { "name": "deliverable.changed" } | { "name": "rail.changed" } | { "name": "rail.nodesChanged", "data": RailNode[] } | { "name": "rail.removalFailed", "data": {

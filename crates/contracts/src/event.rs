@@ -126,6 +126,11 @@ pub enum EventData {
     #[serde(rename = "agent.resourcesChanged")]
     AgentResourcesChanged(project::ResourcesChangedEvent),
     #[schemars(
+        description = "OVL1: the Mac's load moved: first read, `overloaded` changed, or while overloaded `load / cores`, rounded, changed."
+    )]
+    #[serde(rename = "mac.loadChanged")]
+    MacLoadChanged(project::MacLoad),
+    #[schemars(
         description = "U504: a matched completed turn, independent of Kind or final text contents."
     )]
     #[serde(rename = "agent.completed")]
