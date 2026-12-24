@@ -333,13 +333,14 @@ function jobsRunning(event, results = {}) {
 }
 
 test('spl1_a_spec_pr_with_no_web_lane_builds_no_daemon', () => {
-  const daemon = (event_name, spec, web) => evaluate(workflow.jobs.daemon.if,
-    { github: { event_name, event: {} }, needs: { plan: { outputs: { spec, web, daemon_hit: '', kept: '' } } } });
+  const daemon = (event_name, spec, web, empty = '') => evaluate(workflow.jobs.daemon.if,
+    { github: { event_name, event: {} }, needs: { plan: { outputs: { spec, web, empty, daemon_hit: '', kept: '' } } } });
 
   assert.equal(daemon('pull_request', 'true', ''), false);
   assert.equal(daemon('pull_request', 'true', 'true'), true);
   assert.equal(daemon('pull_request', '', ''), true);
   assert.equal(daemon('push', '', ''), true);
+  assert.equal(daemon('pull_request', '', '', 'true'), false);
 
   const box = sandbox('spl1');
 
@@ -360,7 +361,9 @@ test('spl1_a_spec_pr_with_no_web_lane_builds_no_daemon', () => {
     const start = commit('start', 'docs/n.md', 'n');
     const specOnly = commit('spec', 'scenarios/a.md', 'a');
     assert.equal(spec(start), 'spec=true');
-    commit('code', 'crates/a/src/lib.rs', '// a');
+    const code = commit('code', 'crates/a/src/lib.rs', '// a');
+    assert.equal(spec(code), 'spec=\nempty=true');
+    assert.equal(spec(''), 'spec=');
     assert.equal(spec(start), 'spec=');
     assert.equal(spec(specOnly), 'spec=');
   } finally {
