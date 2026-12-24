@@ -148,8 +148,7 @@ pub fn leftover_helpers(procs: &[Proc], own: u32, mut mark: impl FnMut(&Proc) ->
 
 pub(super) fn is_helper(p: &Proc) -> bool {
     let exe = p.exe.as_deref().map(|e| e.to_string_lossy());
-    (p.name == "herdr-core" && p.args.iter().any(|a| a == "--hc-launchd"))
-        || p.name == "dns-sd"
+    p.name == "dns-sd"
         || p.name == "chrome-headless-shell"
         || exe.is_some_and(|e| {
             e.contains("Google Chrome for Testing")
@@ -442,11 +441,15 @@ mod tests {
         };
         let chrome = "/x/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing";
         let headless = "/x/chromium_headless_shell-1187/chrome-mac/headless_shell";
-        let herdr = |pid, parent, args: &[&str], age| {
-            proc(pid, parent, "herdr-core", "/b/herdr-core", args, age)
-        };
         let procs = vec![
-            herdr(10, 1, &["--hc-launchd"], hour10),
+            proc(
+                10,
+                1,
+                "herdr-core",
+                "/b/herdr-core",
+                &["--hc-launchd"],
+                hour10,
+            ),
             proc(11, 1, "dns-sd", "/usr/bin/dns-sd", &[], hour10),
             proc(12, 1, "Google Chrome for Testing", chrome, &[], hour10),
             proc(13, 1, "chrome-headless-shell", headless, &[], hour10),
@@ -458,10 +461,8 @@ mod tests {
                 &["--type=renderer"],
                 10,
             ),
-            herdr(20, 99, &["--hc-launchd"], hour10),
             proc(21, 99, "dns-sd", "/usr/bin/dns-sd", &[], hour10),
             proc(22, 99, "Google Chrome for Testing", chrome, &[], hour10),
-            herdr(30, 1, &["--other"], hour10),
             proc(
                 31,
                 1,
@@ -472,7 +473,6 @@ mod tests {
             ),
             proc(32, 1, "dns-sd", "/usr/bin/dns-sd", &[], 30),
             proc(33, 1, "dns-sd", "/usr/bin/dns-sd", &[], hour10),
-            herdr(34, 1, &["--hc-launchd"], 60),
         ];
         let got = leftover_helpers(&procs, 1000, |p| {
             if p.pid == 33 {
