@@ -364,7 +364,7 @@ describe("u365d audit", () => {
       watchNativeOpen({
         solid: Solid, app,
         projects: { active: () => connected.project.path, select: vi.fn(), open: vi.fn() }, connectionOf: () => connected,
-        item: () => document.createElement("div"), walk: () => document.createElement("div"), fail: vi.fn(), openShelf: vi.fn(),
+        item: () => document.createElement("div"), walk: () => document.createElement("div"), fail: vi.fn(), openShelf: vi.fn(), leaveSettings: vi.fn(),
       });
 
       return dispose;

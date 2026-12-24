@@ -315,6 +315,10 @@ fn answers(socket: &Path) -> bool {
 }
 
 pub fn inherited_socket(pid: u32) -> Option<PathBuf> {
+    marks::socket(&inherited_environ(pid))
+}
+
+pub(crate) fn inherited_environ(pid: u32) -> Vec<OsString> {
     let pid = Pid::from_u32(pid);
     let mut system = System::new();
     system.refresh_processes_specifics(
@@ -322,7 +326,10 @@ pub fn inherited_socket(pid: u32) -> Option<PathBuf> {
         false,
         ProcessRefreshKind::nothing().with_environ(UpdateKind::Always),
     );
-    marks::socket(system.process(pid)?.environ())
+    system
+        .process(pid)
+        .map(|p| p.environ().to_vec())
+        .unwrap_or_default()
 }
 
 fn environ_of(system: &System, pid: u32) -> Vec<OsString> {

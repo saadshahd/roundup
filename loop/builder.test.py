@@ -825,8 +825,8 @@ class Fix(unittest.TestCase):
     def test_l82_a_reopened_pr_counts_only_the_fix_runs_after_the_reopen(self):
         before = [note('<!-- fix-attempt -->\nFix run r answered `check`.', ago=900 - n) for n in range(3)]
         reopen = [dict(event='closed', created_at=stamp(600)), dict(event='reopened', created_at=stamp(500))]
-        with GitHub(view=pr(statusCheckRollup=FAILED), notes=before, events=reopen) as github:
-            self.assertIn('`check` failed on this head', builder.fix_task(9, HEAD, 'check'))
+        with GitHub(view=pr(statusCheckRollup=[*FAILED, dict(context='review', state='FAILURE')]), notes=[*before, note('VERDICT: reject\nbad name')], events=reopen) as github:
+            self.assertRegex(builder.fix_task(9, HEAD, 'check'), r'(?s)`check` failed on this head.*`rules` failed.*bad name')
         self.assertEqual(github.writes, [])
 
     def test_l82_a_reject_a_fix_run_answered_waits_for_the_new_review(self):
