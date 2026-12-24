@@ -46,16 +46,16 @@ const open = async () => {
 it.skipIf(output === null)("hu136_capture_states", async () => {
   await open();
 
-  await show(kept[0], false);
+  await show(kept[0] ?? null, false);
   await page.call(`() => document.querySelector('.rail-row[data-extension], [data-node="ext:/hum"], .rail-row')?.click()`);
   await page.until(`() => Boolean(document.querySelector('.extension-panel'))`);
   await shot("off");
 
-  await show(kept[0], true);
+  await show(kept[0] ?? null, true);
   await page.until(`() => Boolean(document.querySelector('.extension-panel .empty-state'))`);
   await shot("empty");
 
-  await show(kept[1], true);
+  await show(kept[1] ?? null, true);
   await page.until(`() => document.querySelectorAll('.panel-wait').length > 1`);
 
   const rows = await page.call<number>(`() => document.querySelectorAll('.panel-wait').length`);
