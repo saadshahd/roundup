@@ -73,7 +73,7 @@ describe("u468 attention keeps focus until activated", () => {
 
         await record("U468", `attention-${width}-${scheme}`, checks);
 
-        await page.call(`() => [...document.querySelectorAll('button')].find(each => each.getAttribute('aria-label')?.startsWith('◉ Next:')).click()`);
+        await page.call(`() => document.querySelector('.rail-row[data-id="tokens"]').click()`);
         await page.until(`() => document.querySelector('[role=treeitem][aria-selected=true]')?.dataset.id === 'tokens'`);
       }
     }
