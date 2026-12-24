@@ -26,7 +26,7 @@ LEFT JOIN nodes n ON n.id = CAST(r.agent AS INTEGER)
 LEFT JOIN message_sender_names s ON s.agent = r.agent
 WHERE json_extract(r.work, '$.kind') = 'work';
 INSERT INTO details_fts(rowid, details)
-SELECT revision, substr(prompt, 1, iif(instr(prompt, char(10, 10) || 'When done, call `message_report`') > 0, instr(prompt, char(10, 10) || 'When done, call `message_report`') - 1, length(prompt)))
+SELECT revision, substr(prompt, 1, instr(prompt || char(10, 10) || 'When done, call `message_report`', char(10, 10) || 'When done, call `message_report`') - 1)
 FROM (SELECT d.revision, substr(d.text, instr(d.text, char(10, 10) || 'Details:' || char(10)) + 11) AS prompt
       FROM instruction_deliveries d JOIN order_asks a ON a.revision = d.revision
       WHERE d.id = (SELECT min(id) FROM instruction_deliveries WHERE revision = d.revision AND first = 1)

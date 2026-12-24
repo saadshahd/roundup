@@ -52,6 +52,14 @@ const SAID: &str = "
     LEFT JOIN nodes r ON r.id = CAST(m.to_id AS INTEGER)
     WHERE said_fts MATCH ?1 ORDER BY f.rank";
 
+const LAST_ASK: &str = "SELECT ask FROM order_asks WHERE agent = ?1 ORDER BY revision DESC LIMIT 1";
+const PAD: &str = "SELECT name, name, text FROM pads_fts WHERE rowid = ?1";
+const TODO: &str = "SELECT CAST(id AS TEXT), title, body FROM todos WHERE id = ?1";
+#[cfg(test)]
+pub(crate) const QUERIES: [&str; 10] = [
+    ORDERS, TAKER, DETAILS, REMOVED, PADS, TODOS, SAID, LAST_ASK, PAD, TODO,
+];
+
 fn prefix(word: &str) -> String {
     format!("\"{word}\"*")
 }
@@ -182,8 +190,8 @@ impl Search<'_> {
                 return Ok(());
             }
             let sql = match kind {
-                SearchKind::Pad => "SELECT name, name, text FROM pads_fts WHERE rowid = ?1",
-                _ => "SELECT CAST(id AS TEXT), title, body FROM todos WHERE id = ?1",
+                SearchKind::Pad => PAD,
+                _ => TODO,
             };
             let (id, title, text): (String, String, String) = self
                 .db
@@ -240,9 +248,7 @@ impl Search<'_> {
         for agent in [writer, reader] {
             let ask: Option<String> = self
                 .db
-                .prepare_cached(
-                    "SELECT ask FROM order_asks WHERE agent = ?1 ORDER BY revision DESC LIMIT 1",
-                )?
+                .prepare_cached(LAST_ASK)?
                 .query_row([agent], |row| row.get(0))
                 .optional()?;
             let taker = match ask {
