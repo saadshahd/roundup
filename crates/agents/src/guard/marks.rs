@@ -481,7 +481,11 @@ mod tests {
                 Mark::Nobody
             }
         });
-        assert_eq!(got, vec![10, 11, 12, 13, 14]);
+        assert_eq!(
+            got,
+            vec![11, 12, 13, 14],
+            "a core serves every Terminal of its session and always has the init process as parent"
+        );
         let other = [
             OsString::from("ROUNDUP_AGENT=1"),
             OsString::from("RUPD_SOCKET=/d/other.sock"),
