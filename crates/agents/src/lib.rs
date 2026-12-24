@@ -654,6 +654,13 @@ impl Agents {
 
 #[cfg(feature = "test-support")]
 impl Agents {
+    #[must_use]
+    pub fn with_gh_for_test(self, gh: std::path::PathBuf) -> Self {
+        self.configure(|shared| {
+            shared.github = github_fold::GithubFold::with_gh(gh, Duration::from_secs(10));
+        })
+    }
+
     pub fn drop_hooks_for_test(&self, id: &str) {
         if let Some(Slot::Running(run)) = self.shared.runs().slot_mut(id) {
             let clock = Arc::clone(&self.shared.clock);
