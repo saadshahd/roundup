@@ -837,7 +837,8 @@ impl Shared {
             shared.stop_and_confirm(&terminal_id).await
         }
         .await;
-        let result = {
+        let result = shared
+            .on_core(here!(), move |shared| {
             let mut runs = shared.runs();
             // U7191d: a core that closed or is missing took its programs with it, so the
             // Terminal is gone and the slot frees like a confirmed cleanup.
@@ -870,7 +871,8 @@ impl Shared {
                     error
                 }
             }
-        };
+        })
+            .await;
         let _ = done.send(Err(result));
     }
 }
