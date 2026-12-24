@@ -29,7 +29,9 @@ impl Messages {
 
     pub async fn write_again(&self, agent: &str, id: u32) -> bool {
         lock(&self.inner.rewrites).insert(id);
-        crate::delivery::deliver_pending(&self.inner, agent).await;
+        if let Err(err) = crate::delivery::rewrite_note(&self.inner, agent).await {
+            log::warn!("messages: the first note of {agent} was not written again: {err}");
+        }
         !lock(&self.inner.rewrites).remove(&id)
     }
 }

@@ -103,6 +103,17 @@ async fn spawn(client: &Client, cwd: &Path, name: &str, prompt: &str) -> Value {
         .unwrap()
 }
 
+async fn spawn_job(client: &Client, cwd: &Path, name: &str, prompt: &str) -> Value {
+    client
+        .request(
+            "agent.spawn",
+            json!({"name":name,"cwd":cwd,"prompt":prompt,"engine":"claude-code","role":"job",
+                "order":{"kind":"work","title":"Work","ask":"Work","done":"Done","limits":[]}}),
+        )
+        .await
+        .unwrap()
+}
+
 async fn signal(client: &Client, node: &Value, payload: Value) {
     client
         .request(
@@ -451,7 +462,7 @@ async fn u9571e_two_lost_notes_leave_the_delivery_uncertain_and_tell_the_parent_
         )
         .await
         .unwrap();
-    let node = spawn(&caller, run.dir.path(), "lost both", "Do the thing").await;
+    let node = spawn_job(&caller, run.dir.path(), "lost both", "Do the thing").await;
     let uncertain = until_state(&run, &node, "uncertain").await;
     assert!(uncertain["cause"].as_str().is_some_and(|c| !c.is_empty()));
     let told = until("the parent told", || async {

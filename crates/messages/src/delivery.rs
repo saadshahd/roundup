@@ -194,6 +194,28 @@ async fn on_idle(
     lock(&inner.kept_back).turn_ended(agent, now);
     crate::pushes::release_quiet(inner, agent, false).await;
     crate::pushes::catch_up(inner, agent).await;
+    deliver_locked(inner, agent, at, pick).await
+}
+
+pub(super) async fn rewrite_note(inner: &Arc<Inner>, agent: &str) -> Result<(), Error> {
+    let Ok(nodes) = load_rail_nodes(inner).await else {
+        return Ok(());
+    };
+    match nodes
+        .iter()
+        .find(|node| node.id == agent && !ended(node) && node.status_revision().is_some())
+    {
+        Some(node) => deliver_locked(inner, agent, binding(node), Pick::Next).await,
+        None => Ok(()),
+    }
+}
+
+async fn deliver_locked(
+    inner: &Arc<Inner>,
+    agent: &str,
+    at: store::Binding,
+    pick: Pick,
+) -> Result<(), Error> {
     let _delivery = inner.delivery.write().await;
     if inner
         .inbox
