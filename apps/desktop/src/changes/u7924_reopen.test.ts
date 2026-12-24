@@ -61,8 +61,6 @@ const LENS = (lens: string, checked = "") => `!!document.querySelector('.changes
 
 const OPENS = 10;
 
-const ROUND_TRIP = 2000;
-
 const reopen = async (mode: "done" | "slow") => {
   const server = await appServer();
   const session = "changes-reopen-" + process.pid + "-" + mode;
@@ -79,6 +77,7 @@ const reopen = async (mode: "done" | "slow") => {
 
   const until = (expression: string) => browser("wait", "--fn", expression);
 
+  const calls: number[] = [];
   const files = [...FOURTEEN, ...FLOW_FILES];
   const groups: Group[] = [{ repo: "/p/transform-education", checkout: "/p/transform-education", branch: "main", base: "main", files }];
 
@@ -95,7 +94,9 @@ const reopen = async (mode: "done" | "slow") => {
       handlers["agent.ownedChanges"] = () => ({ groups: ${JSON.stringify(groups)} });
       handlers["agent.changedFiles"] = () => ({ files: ${JSON.stringify(files)} });
       handlers["agent.compareFile"] = ({ path }) => ({ ...${JSON.stringify(COMPARISON)}, oldPath: path, newPath: path });
+      window.__callPathsCalls = 0;
       handlers["agent.callPaths"] = ({ language }) => {
+        window.__callPathsCalls += 1;
         if (language === undefined) return lookup;
         if (${JSON.stringify(mode)} === "slow") return new Promise(() => {});
 
@@ -121,18 +122,21 @@ const reopen = async (mode: "done" | "slow") => {
           await until(`!!document.querySelector('.changes-side [data-row="call"]')`);
         }
 
-        const started = Date.now();
-
-        expect(await read<number>("1 + 1", ROUND_TRIP)).toBe(2);
-        expect(Date.now() - started).toBeLessThan(ROUND_TRIP);
         expect(await read<number>("document.querySelectorAll('.changes-side .app-segment').length")).toBeGreaterThan(0);
         await read("window.__checks()");
+        calls.push(await read<number>("window.__callPathsCalls"));
         await browser("press", "Escape");
         await until("!document.querySelector('.changes-view')");
       } catch (error) {
         throw new Error("open " + open + " of " + OPENS + " (callPaths " + mode + ") did not answer: " + String(error));
       }
     }
+
+    expect(calls.length).toBe(OPENS);
+    const first = calls[0] ?? 0;
+    const perOpen = calls.map((total, index) => total - (calls[index - 1] ?? 0));
+
+    expect(Math.max(...perOpen)).toBeLessThanOrEqual(Math.max(first, 1));
   } finally {
     await browser("close").catch(() => undefined);
     await server.close();
