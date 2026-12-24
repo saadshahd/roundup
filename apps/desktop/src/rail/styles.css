@@ -23,7 +23,7 @@
 .rail-actions .state-mark { margin-inline-start: var(--space-3); }
 
 .overload-mark { color: var(--amber); }
-.rail-actions .overload-mark { margin-inline-start: auto; margin-inline-end: calc(var(--space-3) - var(--space-4)); }
+.rail-actions .overload-mark { margin-inline-start: auto; margin-inline-end: 0; }
 .overload-card { width: calc(var(--space-6) * 9); }
 .overload-head { display: grid; gap: var(--space-1); padding: var(--space-2); }
 .overload-head :is(h2, p) { margin: 0; }
