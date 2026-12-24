@@ -34,8 +34,6 @@ import "./styles.css";
 
 type Closing = { kind: "restore" } | { kind: "item" } | { kind: "pane"; terminal: string | null };
 
-const paneCovered = (): boolean => document.querySelector(".window[data-main-area], .settings-center-content[inert], .project-center-content[inert]") !== null;
-
 const ROWS_DRAWN = 14;
 
 const rowsAbove = (list: HTMLElement): number => {
@@ -352,7 +350,7 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
     closing = { kind: "restore" };
     selectOnFocus = true;
     openingFocus = captureFocus(true);
-    setOpening({ selected: rail.selected(), covered: paneCovered(), actions: captureActions(document.activeElement).filter(action => action.searchable) });
+    setOpening({ selected: rail.selected(), covered: connected.settingsView.open() || focusTarget("rail.region")?.closest("[inert], .window[data-main-area]") != null, actions: captureActions(document.activeElement).filter(action => action.searchable) });
     props.onOpen();
     setOpen(true);
     type(query ?? text());

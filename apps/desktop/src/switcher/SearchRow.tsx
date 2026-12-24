@@ -24,7 +24,7 @@ const wordOf = (row: Row): string => {
     case "terminal": return copy.kindTerminal;
     case "todo": return copy.kindTodo;
     case "pad": return copy.kindPad;
-    default: return copy.kindAction;
+    case "action": case "user": return copy.kindAction;
   }
 };
 
@@ -36,7 +36,7 @@ const iconOf = (row: Row): IconName | null => {
     case "terminal": return "terminal";
     case "todo": return row.thing.done ? "square-check" : "square";
     case "pad": return PAD_ICON;
-    default: return "right";
+    case "action": case "user": return "right";
   }
 };
 

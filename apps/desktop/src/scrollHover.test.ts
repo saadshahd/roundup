@@ -28,11 +28,13 @@ it("u3530b_a_bar_is_built_at_the_first_scroll", async () => {
   area.append(document.createElement("div"));
   trackScrollbars(document);
   await frame();
-  const slot = area.parentElement?.querySelector(".scrollbar-slot");
+  await frame();
+  const bar = () => area.parentElement?.querySelector(".scrollbar-slot > .os-scrollbar");
 
-  expect(slot?.childElementCount).toBe(0);
+  expect(area.parentElement?.querySelector(".scrollbar-slot")).not.toBeNull();
+  expect(bar()).toBeNull();
   area.dispatchEvent(new Event("scroll"));
-  expect(slot?.childElementCount).toBeGreaterThan(0);
+  expect(bar()).not.toBeNull();
   area.parentElement?.remove();
 });
 

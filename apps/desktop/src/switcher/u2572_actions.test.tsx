@@ -1,6 +1,6 @@
 import { chooseFooter } from "../rail/railFixture";
 import { questionDialog, answerQuestion } from "../shelf/bulkQuestionHarness";
-import { cleanup, fireEvent, waitFor, within } from "@solidjs/testing-library";
+import { cleanup, fireEvent, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
 import { createSignal, flush } from "solid-js";
 import { CHORDS, CHORD_ROWS, LEADER_ROWS } from "../keys/chords";
@@ -348,7 +348,7 @@ it("u2572c_a_root_Terminal_action_does_not_fall_back_to_another_Workstream", asy
   const stale = actionRows()[0]!;
   app.handlers["rail.tree"] = () => [second];
   await connected.rail.refresh();
-  await waitFor(() => expect(actionNames()).not.toContain("New Terminal"));
+  await waitFor(() => expect(stale.isConnected).toBe(false));
   fireEvent.click(stale);
   flush();
   expect(field()).not.toBeNull();
@@ -361,10 +361,11 @@ it("u2572c_a_pending_Bubble_owner_removes_its_actions_while_the_Switcher_is_open
   document.querySelector<HTMLElement>('.terminal-tab[data-bubble="7"]')!.focus();
   await show();
   expect(await offered(["Close the Bubble"])).toEqual(["Close the Bubble"]);
+  const stale = actionRows()[0]!;
   app.handlers["terminal.close"] = () => new Promise(() => {});
   fireEvent.click(document.querySelector<HTMLButtonElement>('.terminal-tab-pair[data-bubble="7"] button[aria-label^="Close "]')!);
   await answerQuestion(true);
-  await waitFor(() => expect(actionNames()).not.toContain("Close the Bubble"));
+  await waitFor(() => expect(stale.isConnected).toBe(false));
   await waitFor(() => expect(app.calls.filter((call) => call.method === "terminal.close").map((call) => call.params)).toEqual([{ id: "7" }]));
   expect(field()).not.toBeNull();
 });

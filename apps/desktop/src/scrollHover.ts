@@ -1,3 +1,4 @@
+import { makeEventListener } from "@solid-primitives/event-listener";
 import { OverlayScrollbars } from "overlayscrollbars";
 import type { OverlayScrollbars as Scrollbars } from "overlayscrollbars";
 import scrollbarStyles from "./scrollbar.css?inline";
@@ -210,7 +211,7 @@ export const trackScrollbars = (doc: Document): void => {
     };
 
     root.addEventListener("input", updateField, true);
-    root.addEventListener("scroll", startBars, true);
+    makeEventListener(root, "scroll", startBars, { capture: true });
     discover(root);
   };
 

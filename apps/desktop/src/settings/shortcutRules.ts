@@ -1,4 +1,4 @@
-import { CHORDS, LEADER, defaultPress, pressOf, shortcutLabel, CHORD_ROWS, LEADER_ROWS } from "../keys/chords";
+import { CHORDS, defaultPress, pressOf, shortcutLabel, CHORD_ROWS, LEADER_ROWS } from "../keys/chords";
 import { copy } from "./copy";
 import { storedSettings } from "./preferences";
 
