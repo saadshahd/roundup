@@ -78,12 +78,12 @@ fn r16_reply_preserves_every_rail_field_in_row_order() {
         "visibility": "shown", "alert_level": "all", "later": false, "id": "door", "kind": "workstream", "name": "Door 🦀", "parent": null,
         "order": 7, "status": null, "attempt": "9223372036854775807", "status_revision": null,
         "terminal_id": null, "worktree": null, "can_resume": true, "has_conversation": false, "feedback_drafts": 0, "yolo": true, "channel": null,
-        "work": null, "stray": [], "model": "model", "effort": "high", "engine": null, "auto": false
+        "work": null, "stray": [], "model": "model", "effort": "high", "engine": null, "waits": [], "auto": false
     }, {
         "visibility": "shown", "alert_level": "quiet", "later": false, "id": "next", "kind": "workstream", "name": "Next", "parent": null,
         "order": 8, "status": null, "attempt": null, "status_revision": null,
         "terminal_id": null, "worktree": null, "can_resume": false, "has_conversation": false, "feedback_drafts": 0, "yolo": false, "channel": null,
-        "work": null, "stray": [], "model": null, "effort": null, "engine": null, "auto": false
+        "work": null, "stray": [], "model": null, "effort": null, "engine": null, "waits": [], "auto": false
     }]);
     let nodes: Vec<contracts::agent::RailNode> = serde_json::from_value(expected.clone()).unwrap();
     assert_eq!(rpc::reply(&nodes).unwrap(), expected);

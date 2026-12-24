@@ -79,7 +79,7 @@ it("hu132_the_add_field_draws_no_box_inside_its_composer", async () => {
       actor: { kind: "user", id: "user", parent: null },
     });
   });
-  await page.getByText("hum", { exact: true }).first().click();
+  await page.getByText("Hum", { exact: true }).first().click();
 
   const field = page.getByLabel("Give hum a Todo");
 

@@ -16,6 +16,7 @@ mod ep1_attested;
 mod ep23_extension_store;
 mod ep30_board_panel;
 mod ep33_drop_action;
+mod ep38_no_process_outlives_daemon;
 mod ep5_capability_approval;
 mod ep8_panel_host;
 mod ext_fixtures;

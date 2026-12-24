@@ -1,6 +1,7 @@
 #![deny(clippy::fn_params_excessive_bools, clippy::too_many_lines)]
 
 use super::*;
+use crate::core::here;
 use claude_code::Permission;
 use handoff::Takes;
 use rail::NewAgent;
@@ -139,31 +140,41 @@ impl Agents {
         let failed = match started {
             Ok(()) => None,
             Err(mut err) => {
-                let mut rail = self.shared.rail();
-                let mut runs = self.shared.runs();
-                if runs.slot(&id).is_some_and(|slot| slot.attempt() == attempt) {
-                    runs.forget(&id);
-                    self.shared.events.observed.notify_waiters();
-                    if rail.node(crate::rail::agent_id(&id)?)?.worktree().is_none() {
-                        report_undo(
-                            "remove the Agent from the Rail",
-                            rail.remove(crate::rail::agent_id(&id)?),
-                        );
-                    } else if request.start_attribution.is_some() {
-                        let path = self.project_dir().to_string_lossy().into_owned();
-                        let cause = err.message.clone();
-                        err.message = format!(
-                            "start failed for {path} row {id}: {cause}; inspect this row before retrying"
-                        );
-                        err.data = Some(contracts::RpcErrorData::StartFailed {
-                            path,
-                            id: id.clone(),
-                            cause,
-                        });
-                        Self::touch_creation(ctx, &id, request.start_attribution.as_ref())?;
-                    }
+                let forgotten = {
+                    let (id, attempt) = (id.clone(), attempt.clone());
+                    self.shared
+                        .on_core(here!(), move |shared| {
+                            let mut rail = shared.rail();
+                            let mut runs = shared.runs();
+                            if !runs.slot(&id).is_some_and(|slot| slot.attempt() == attempt) {
+                                return Ok(None);
+                            }
+                            runs.forget(&id);
+                            shared.events.observed.notify_waiters();
+                            let bare = rail.node(crate::rail::agent_id(&id)?)?.worktree().is_none();
+                            if bare {
+                                report_undo(
+                                    "remove the Agent from the Rail",
+                                    rail.remove(crate::rail::agent_id(&id)?),
+                                );
+                            }
+                            Ok::<_, RpcError>(Some(bare))
+                        })
+                        .await?
+                };
+                if forgotten == Some(false) && request.start_attribution.is_some() {
+                    let path = self.project_dir().to_string_lossy().into_owned();
+                    let cause = err.message.clone();
+                    err.message = format!(
+                        "start failed for {path} row {id}: {cause}; inspect this row before retrying"
+                    );
+                    err.data = Some(contracts::RpcErrorData::StartFailed {
+                        path,
+                        id: id.clone(),
+                        cause,
+                    });
+                    Self::touch_creation(ctx, &id, request.start_attribution.as_ref())?;
                 }
-                drop((rail, runs));
                 Some(err)
             }
         };
@@ -557,13 +568,18 @@ impl Agents {
             ));
         }
         let (node, saved_cwd) = {
-            let rail = self.shared.rail();
-            let node = rail.node(crate::rail::agent_id(&id)?)?;
-            let saved_cwd = match self.shared.runs().slot(&id) {
-                Some(Slot::Running(run)) => Some(run.cwd().to_owned()),
-                _ => None,
-            };
-            (node, saved_cwd)
+            let target = id.clone();
+            self.shared
+                .on_core(here!(), move |shared| {
+                    let rail = shared.rail();
+                    let node = rail.node(crate::rail::agent_id(&target)?)?;
+                    let saved_cwd = match shared.runs().slot(&target) {
+                        Some(Slot::Running(run)) => Some(run.cwd().to_owned()),
+                        _ => None,
+                    };
+                    Ok::<_, RpcError>((node, saved_cwd))
+                })
+                .await?
         };
         if node.kind() != NodeKind::Agent {
             return Err(RpcError::new(
@@ -607,9 +623,13 @@ impl Agents {
         let size = self.terminal_size(cols, rows)?;
         let (owner, cwd) = match workstream {
             Some(workstream) => {
+                let target = workstream.clone();
                 self.shared
-                    .rail()
-                    .node(crate::rail::agent_id(&workstream)?)?;
+                    .on_core(here!(), move |shared| {
+                        shared.rail().node(crate::rail::agent_id(&target)?)?;
+                        Ok::<_, RpcError>(())
+                    })
+                    .await?;
                 let cwd = self.dir_of(&workstream).await?;
                 (workstream, cwd)
             }
@@ -765,13 +785,21 @@ impl Agents {
         spawn: TerminalSpawn,
         attach: Attach,
     ) -> Result<terminal::Spawned, RpcError> {
-        let attempt = self
-            .shared
-            .rail()
-            .node(crate::rail::agent_id(id)?)?
-            .attempt()
-            .map(|attempt| attempt.to_string())
-            .unwrap_or_default();
+        let attempt = {
+            let target = id.to_owned();
+            self.shared
+                .on_core(here!(), move |shared| {
+                    Ok::<_, RpcError>(
+                        shared
+                            .rail()
+                            .node(crate::rail::agent_id(&target)?)?
+                            .attempt()
+                            .map(|attempt| attempt.to_string())
+                            .unwrap_or_default(),
+                    )
+                })
+                .await?
+        };
         let socket = rpc::socket_path().ok();
         let labels = terminal::reconcile::labels(
             &self.project_dir().to_string_lossy(),
@@ -781,10 +809,16 @@ impl Agents {
         );
         let spawned = self.shared.terminals.spawn_labelled(spawn, labels).await?;
         if attach == Attach::Now {
-            let attached = self
-                .shared
-                .rail()
-                .attach_terminal(crate::rail::agent_id(id)?, &spawned.id);
+            let attached = {
+                let (target, terminal) = (id.to_owned(), spawned.id.clone());
+                self.shared
+                    .on_core(here!(), move |shared| {
+                        shared
+                            .rail()
+                            .attach_terminal(crate::rail::agent_id(&target)?, &terminal)
+                    })
+                    .await
+            };
             let attached = attached
                 .map_err(RpcError::from)
                 .and_then(|()| self.save_owner(id, &spawned.id, socket));

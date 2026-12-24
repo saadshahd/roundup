@@ -222,6 +222,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("agent.spawnPrompt", PLAIN),
     ("agent.spots", PLAIN),
     ("agent.stop", Policy { actor: Actor::Caller, observed: true, ..PLAIN }),
+    ("agent.wait_end", PLAIN),
     ("agent.wake", PLAIN),
     ("agent.worktreeState", PLAIN),
     ("api.describe", PLAIN),

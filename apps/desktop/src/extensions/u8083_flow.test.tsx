@@ -128,8 +128,8 @@ it("u8083_an_empty_stack_draws_the_doodle", async () => {
 it("u8083_an_off_mode_panel_draws_the_turn_on_state", async () => {
   const { app } = await mount(node("stopped"), () => { throw new Error("no panel"); });
 
-  await screen.findByText("hum is off in p");
-  fireEvent.click(screen.getByRole("button", { name: "Turn on hum" }));
+  await screen.findByText("Hum is off in p");
+  fireEvent.click(screen.getByRole("button", { name: "Turn on Hum" }));
   await waitFor(() => expect(app.calls.find(call => call.method === "extension.setOn")?.params).toMatchObject({ on: true }));
 });
 
