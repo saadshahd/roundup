@@ -334,7 +334,7 @@ it("wrl4_a_wait_that_ends_while_the_list_is_open_keeps_its_place_and_says_ended"
 
   if (!first || !second) throw new Error("two lines are expected");
 
-  expect(within(first).getByText("gamma")).toBeTruthy();
+  expect(within(first).queryByRole("button")).toBeNull();
   expect(within(first).getByRole("img", { name: copy.waitEnded })).toBeTruthy();
   expect(within(second).getByRole("button", { name: copy.stopWaiting("beta") })).toBeTruthy();
 });
