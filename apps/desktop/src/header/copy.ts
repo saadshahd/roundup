@@ -37,7 +37,6 @@ export const copy = {
     `${value1} ${value2} (${value3})`,
   projects: sharedCopy.projects,
   openAFolder: sharedCopy.openAFolder,
-  addProjectMark: "+",
   error: sharedCopy.error,
   needsYou: sharedCopy.needsYou,
   needsYouLower: "needs you",
@@ -53,8 +52,6 @@ export const copy = {
   comma: sharedCopy.comma,
   runningAgents: (count: number, verb: string, names: string, more: string) =>
     `${count} ${verb}: ${names}${more}.`,
-  previousProjectsMark: "◂ ",
-  nextProjectsMark: " ▸",
   roundup: sharedCopy.roundup,
   next: (name: string, weight: string) => `◉ Next: ${name} ${weight}`,
   quick: sharedCopy.quick,

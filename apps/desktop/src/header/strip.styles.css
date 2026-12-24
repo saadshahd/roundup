@@ -181,7 +181,7 @@
   white-space: nowrap;
 }
 
-.strip-edge.strip-edge > .icon { color: var(--grey); }
+.strip-edge.strip-edge .icon { color: var(--grey); }
 
 .strip-edge-count { font-family: var(--font-ui); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
 
@@ -227,7 +227,7 @@
 .queue[data-lone="true"] { width: auto; }
 
 .queue :is(.next-button, [data-button]) { --button-radius: var(--space-1); }
-.queue :is([data-button], [data-button] *) { font-family: var(--font-ui); }
+.queue, .queue [data-button] { font-family: var(--font-ui); }
 
 .queue :is(.next-button, [data-button]):hover:not([aria-disabled="true"]) { --button-surface: var(--hover); }
 .queue [data-button="icon"][aria-disabled="true"] { color: var(--disabled); opacity: 0.5; }
