@@ -3600,6 +3600,7 @@ dependencies = [
  "raw-window-handle",
  "serde",
  "serde_json",
+ "tao",
  "tauri",
  "tauri-nspanel",
  "tauri-plugin-global-shortcut",
