@@ -7,7 +7,7 @@ test("Q11 runtime hook closure", () => {
   expect(update).toBeDefined();
   const hopeEvents: string[] = [];
   const hunchEvents: string[] = [];
-  hope((event: string) => { hopeEvents.push(event); });
+  hope((event: string) => { hopeEvents.push(event); }, {});
   hunch((event: string) => { hunchEvents.push(event); });
   expect(hopeEvents).toContain("turn.complete");
   expect(hopeEvents).toContain("prompt.submit");

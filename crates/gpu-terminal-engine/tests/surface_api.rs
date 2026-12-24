@@ -111,14 +111,16 @@ fn gt4_gt6_session_input_mouse_selection_scroll_and_paste() -> TestResult {
     assert!(session.selection().contains("row-05"));
 
     let metrics = session.cell_metrics();
-    let _ = session.begin_selection(
-        metrics.cell_width_px * 1.5,
-        metrics.cell_height_px * 0.5,
-        1,
-        0,
-    );
-    let _ = session.extend_selection(metrics.cell_width_px * 6.5, metrics.cell_height_px * 0.5);
-    let _ = session.end_selection();
+    let y_px = metrics.cell_height_px * 0.5;
+    let left = Some(MouseButton::Left);
+    for (action, col) in [
+        (MouseAction::Press, 1.5),
+        (MouseAction::Motion, 6.5),
+        (MouseAction::Release, 6.5),
+    ] {
+        let _ =
+            session.handle_mouse_event(action, left, 0, metrics.cell_width_px * col, y_px, 1)?;
+    }
 
     let key_events = session.handle_key_event(
         KeyAction::Press,

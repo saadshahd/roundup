@@ -78,7 +78,7 @@ it.each([
 it("jr31_a_selection_that_failed_stays_named_in_the_panel", async () => {
   await mount(node("running", false), fake => { fake.handlers["action.run"] = () => { throw new Error("did not answer in time"); }; });
 
-  const panel = await screen.findByLabelText("jira panel");
+  const panel = await screen.findByLabelText("Jira panel");
 
   expect(await within(panel).findByText(/did not answer in time/)).toBeDefined();
 });

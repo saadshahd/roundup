@@ -111,6 +111,7 @@ mod search;
 mod todo_pr;
 mod todo_refs;
 mod unread;
+mod wait_end;
 mod waits;
 mod wake;
 mod watchdog;

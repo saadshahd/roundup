@@ -46,6 +46,26 @@ async fn i1_every_mcp_tool_is_a_command_and_no_command_is_extra() {
 }
 
 #[tokio::test]
+async fn aw4_wait_end_is_offered_as_a_tool_and_a_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("s.sock");
+    let _requests = stand_in(&socket, false, Vec::new(), &[]);
+    let tools = mcp_tools(&socket).await;
+    assert!(tools.iter().any(|(name, _)| name == "agent_wait_end"));
+    let run = on(&socket);
+    let help = out(&run.rup(&["help"]).await);
+    assert!(
+        listed_commands(&help)
+            .iter()
+            .any(|(usage, _)| usage.starts_with("rup agent wait-end")),
+        "{help}"
+    );
+    let detail = run.rup(&["help", "agent", "wait-end"]).await;
+    assert_eq!(code(&detail), 0, "{}", err(&detail));
+    assert!(agents::WORKSTREAM_GUIDANCE.contains("`agent_wait_end`"));
+}
+
+#[tokio::test]
 async fn a7505a_rup_skill_is_an_unknown_noun() {
     let dir = tempfile::tempdir().unwrap();
     let run = on(&dir.path().join("none"));

@@ -22,6 +22,8 @@ mod gt36_blink_tests;
 #[cfg(test)]
 mod gt3_visibility_tests;
 #[cfg(test)]
+mod gt45_selection_tests;
+#[cfg(test)]
 mod gt7_link_tests;
 #[cfg(test)]
 mod gtc1_command_list_tests;

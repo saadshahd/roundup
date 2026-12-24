@@ -211,7 +211,10 @@ const hello = new Promise((resolve) => { toldHello = resolve; });
 
 const input = readline.createInterface({ input: process.stdin });
 
-input.on("close", () => toldHello(null));
+input.on("close", () => {
+  toldHello(null);
+  setTimeout(() => process.exit(0), 1000).unref();
+});
 
 input.on("line", (line) => {
   let message;

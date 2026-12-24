@@ -75,6 +75,7 @@ pub(crate) struct Host {
     renders: Mutex<Option<Renders>>,
     clicks: AtomicU64,
     placements: Mutex<HashMap<String, String>>,
+    placed_file: Option<PathBuf>,
     todo_agents: Mutex<Vec<(u32, String, String)>>,
     heard_agents: Mutex<HashMap<String, String>>,
     idled: Mutex<std::collections::HashSet<String>>,
@@ -117,6 +118,7 @@ impl Host {
                 .filter(|parent| !parent.as_os_str().is_empty())
                 .map(|parent| parent.join(name))
         };
+        let placed_file = beside("extension-placements.json");
         Self {
             approvals: Approvals::load(beside("extension-approvals.json")),
             holds: Holds::load(beside("extension-stopped.json")),
@@ -131,7 +133,8 @@ impl Host {
             store: Mutex::new(None),
             renders: Mutex::new(None),
             clicks: AtomicU64::new(0),
-            placements: Mutex::default(),
+            placements: Mutex::new(placed_file.as_deref().map(record::read).unwrap_or_default()),
+            placed_file,
             todo_agents: Mutex::default(),
             heard_agents: Mutex::default(),
             idled: Mutex::default(),

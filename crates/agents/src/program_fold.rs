@@ -371,6 +371,7 @@ impl ProgramFold {
             commands: Arc::default(),
             commands_asked: true,
             reads_screen: self.screen_reader.is_some(),
+            waits: Vec::new(),
         }
     }
 }

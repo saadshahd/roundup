@@ -1,24 +1,26 @@
 # Pinned moo.md plugins (Q11, AY6)
 
-Source: https://github.com/saadshahd/moo.md/tree/98e0a759aace76531ea7efcf3a6ac8f61a806c5c
+Source: https://github.com/saadshahd/moo.md. `pin.rs` holds the pinned commit, the
+file count and each plugin's version; `pack.py` writes it.
 
-hope 15.3.0, hunch 0.48.0, hold 5.2.0, sound 0.15.0, structure 0.2.0, craft 0.6.0,
-design 0.3.0. `moo.json.gz` contains every tracked file
+`moo.json.gz` contains every tracked file
 under those seven directories, moo's native OpenCode plugin (`opencode/` and the root
-`package.json`) and the upstream MIT LICENSE (596 files). Tests are
+`package.json`) and the upstream MIT LICENSE. Tests are
 retained too. Every entry preserves its source UTF-8 bytes and Git executable
 mode, and records its Git blob and SHA-256. `inventory.tsv` exposes those records
 without decompressing the archive. `moo.sha256` pins the complete archive.
 
-Reproduce without trusting working-tree edits:
+Update to moo.md main, or reproduce a commit, without trusting working-tree edits:
 
 ```sh
-python3 crates/agents/assets/plugins/pack.py /path/to/moo.md-checkout
+python3 crates/agents/assets/plugins/pack.py
+python3 crates/agents/assets/plugins/pack.py --source /path/to/moo.md --commit <commit>
 ```
 
-The script reads Git objects from the pinned commit, never HEAD. JSON uses sorted
-Git paths and compact UTF-8 encoding; gzip uses level 9 and mtime 0 (Python 3.12.3 /
-zlib 1.3). Reproduction must leave all three generated files unchanged.
+The script reads Git objects of one commit. JSON uses sorted Git paths and compact
+UTF-8 encoding; gzip uses level 9 and mtime 0, so one machine packs one commit to
+identical bytes. The `moo-update` workflow runs it daily and opens a PR when
+moo.md main has moved, and arms auto-merge only when the real Claude loader passes (Q13).
 Neither this script nor Git nor a network fetch is used during delivery.
 
 ```text

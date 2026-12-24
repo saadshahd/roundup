@@ -11,6 +11,7 @@ import type * as agent$ResumeWait from "./ResumeWait";
 import type * as agent$StartAttribution from "./StartAttribution";
 import type * as agent$Stray from "./Stray";
 import type * as agent$ToolCall from "./ToolCall";
+import type * as agent$Wait from "./Wait";
 import type * as agent$Worktree from "./Worktree";
 export type DoorFacts = {
 	status: Status.Status | null,
@@ -38,4 +39,5 @@ export type DoorFacts = {
 	overview?: agent$ConversationOverview.ConversationOverview,
 	start_attribution?: agent$StartAttribution.StartAttribution,
 	ended_by?: agent$EndedBy.EndedBy,
+	waits: agent$Wait.Wait[],
 };
