@@ -141,8 +141,16 @@ export const selectionAfterRemoval = (nodes: readonly RailNode[], order: readonl
   return rowAfterRemoval(nodes, order, open, gone, kept) ?? afterElseBefore(order, gone, kept);
 };
 
-export const descendantsOf = (source: RailSource, id: string): RailNode[] => {
+const descendants = new WeakMap<RailTopology, Map<string, readonly RailNode[]>>();
+
+export const descendantsOf = (source: RailSource, id: string): readonly RailNode[] => {
   const tree = indexed(source);
+  const known = descendants.get(tree) ?? new Map<string, readonly RailNode[]>();
+
+  descendants.set(tree, known);
+  const kept = known.get(id);
+
+  if (kept) return kept;
   const result: RailNode[] = [];
 
   const visit = (at: number) => {
@@ -157,6 +165,8 @@ export const descendantsOf = (source: RailSource, id: string): RailNode[] => {
   const at = tree.index.get(id);
 
   if (at !== undefined) visit(at);
+
+  known.set(id, result);
 
   return result;
 };
