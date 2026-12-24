@@ -69,8 +69,8 @@ run("wb8 the queue's place", () => {
     });
   }
 
-  it("wb8_a_notice_leaves_every_other_box_where_it_was", async () => {
-    await load(1280);
+  for (const width of [1280, 900]) it(`wb8_a_notice_leaves_every_other_box_where_it_was_at_${width}`, async () => {
+    await load(width);
     const before = await places();
     const tabs = await boxOf(".tabs-slot");
 
