@@ -56,28 +56,30 @@ pub(crate) fn token_outside_keychain(env: impl Fn(&str) -> Option<String>, confi
         .ok()
         .and_then(|text| serde_norway::from_str::<serde_norway::Value>(&text).ok())
         .and_then(|hosts| {
-            hosts["github.com"]["oauth_token"]
-                .as_str()
+            hosts
+                .get("github.com")
+                .and_then(|host| host.get("oauth_token"))
+                .and_then(|token| token.as_str())
                 .map(|token| !token.is_empty())
         })
         .unwrap_or(false)
 }
 
-pub fn held() -> bool {
-    let held = locked();
-    if held {
+pub fn paused() -> bool {
+    let paused = locked();
+    if paused {
         if !LOGGED.swap(true, Ordering::Relaxed) {
             log::info!("agents: the login keychain is locked, holding the Daemon's gh reads");
         }
     } else {
         LOGGED.store(false, Ordering::Relaxed);
     }
-    held
+    paused
 }
 
-pub async fn wait_while_held() {
+pub async fn wait_while_paused() {
     let mut look = tokio::time::interval_at(tokio::time::Instant::now() + LOOK, LOOK);
-    while held() {
+    while paused() {
         look.tick().await;
     }
 }

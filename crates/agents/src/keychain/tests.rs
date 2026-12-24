@@ -37,9 +37,9 @@ fn kc12244b_an_unreadable_status_is_unlocked() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn kc12244c_unlock_releases_held_reads_within_10s() {
+async fn kc12244c_unlock_releases_paused_reads_within_10s() {
     let state = stand_in(true);
-    let waiting = tokio::spawn(wait_while_held());
+    let waiting = tokio::spawn(wait_while_paused());
     tokio::time::sleep(Duration::from_secs(3)).await;
     assert!(!waiting.is_finished());
     state.set_locked(false);
@@ -48,16 +48,16 @@ async fn kc12244c_unlock_releases_held_reads_within_10s() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn kc12244c_a_held_read_polls_no_gh_while_locked() {
+async fn kc12244c_a_paused_read_polls_no_gh_while_locked() {
     let state = stand_in(true);
-    let waiting = tokio::spawn(wait_while_held());
+    let waiting = tokio::spawn(wait_while_paused());
     tokio::time::sleep(Duration::from_secs(5)).await;
     assert!(state.looks() <= 6);
     waiting.abort();
 }
 
 #[test]
-fn kc12244d_token_in_the_environment_is_not_held() {
+fn kc12244d_token_in_the_environment_is_not_paused() {
     let dir = tempfile::tempdir().unwrap();
     let with = |name: &'static str| move |asked: &str| (asked == name).then(|| "token".to_owned());
     assert!(token_outside_keychain(with("GH_TOKEN"), dir.path()));
@@ -66,7 +66,7 @@ fn kc12244d_token_in_the_environment_is_not_held() {
 }
 
 #[test]
-fn kc12244d_a_plain_hosts_file_token_is_not_held() {
+fn kc12244d_a_plain_hosts_file_token_is_not_paused() {
     let dir = tempfile::tempdir().unwrap();
     assert!(!token_outside_keychain(|_| None, dir.path()));
     std::fs::write(
@@ -84,7 +84,7 @@ fn kc12244d_a_plain_hosts_file_token_is_not_held() {
 }
 
 #[test]
-fn kc12244e_a_held_read_keeps_the_last_state() {
+fn kc12244e_a_paused_read_keeps_the_last_state() {
     let gh = gh();
     let state = stand_in(false);
     let fold = fold(&gh);
@@ -92,8 +92,8 @@ fn kc12244e_a_held_read_keeps_the_last_state() {
     assert!(before.pull.is_some());
     let calls = gh.calls().len();
     state.set_locked(true);
-    let held = fold.ask("agent", gh.dir.path(), "work", 2);
-    assert_eq!(held, before);
+    let paused = fold.ask("agent", gh.dir.path(), "work", 2);
+    assert_eq!(paused, before);
     assert_eq!(fold.folded("agent"), Some(before));
     assert_eq!(gh.calls().len(), calls);
 }
@@ -120,12 +120,12 @@ fn kc12244e_one_log_line_per_lock() {
     log::set_max_level(log::LevelFilter::Info);
     let state = stand_in(true);
     for _ in 0..5 {
-        assert!(held());
+        assert!(paused());
     }
     assert_eq!(LINES.load(Ordering::Relaxed), 1);
     state.set_locked(false);
-    assert!(!held());
+    assert!(!paused());
     state.set_locked(true);
-    assert!(held());
+    assert!(paused());
     assert_eq!(LINES.load(Ordering::Relaxed), 2);
 }

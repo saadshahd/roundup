@@ -171,7 +171,7 @@ impl Channel {
                 args.extend(["-H".to_owned(), format!("If-None-Match: {etag}")]);
             }
             let args: Vec<&str> = args.iter().map(String::as_str).collect();
-            let text = match github::run_held(&self.gh, &self.dir, &args, None).await {
+            let text = match github::run_paused(&self.gh, &self.dir, &args, None).await {
                 Ok(text) => text,
                 Err(err) if err.message.contains("304") => continue,
                 Err(err) => return Err(err),

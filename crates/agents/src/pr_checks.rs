@@ -19,7 +19,7 @@ pub enum Gap {
     TimedOut,
     NoRequiredChecks,
     NonGithubRemote,
-    Held,
+    Paused,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -396,8 +396,8 @@ struct Output {
 }
 
 fn run(gh: &Path, dir: &Path, args: &[&str], deadline: Instant) -> Result<Output, Gap> {
-    if crate::keychain::held() {
-        return Err(Gap::Held);
+    if crate::keychain::paused() {
+        return Err(Gap::Paused);
     }
     let mut command = rpc::busy::command(gh);
     command

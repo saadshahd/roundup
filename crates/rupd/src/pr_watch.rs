@@ -303,7 +303,7 @@ async fn read(watches: &PrWatches, project: &Path) -> Reads {
             .await
             .unwrap_or(Err(Gap::ReadFailed));
         if let Err(gap) = &read
-            && *gap != Gap::Held
+            && *gap != Gap::Paused
         {
             log::debug!("rupd: pr watch read failed: {gap:?}");
         }
