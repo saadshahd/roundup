@@ -67,7 +67,8 @@ lint-rust-spec base +paths:
     python3 tools/path-case/guard.py
     python3 tools/file-size/guard.py {{quote(base)}}
     python3 packages/lint/setup.py web
-    python3 packages/lint/scan.py web --only {{paths}}
+    python3 packages/lint/scan.py size --only {{paths}}
+    python3 packages/lint/scan.py typos --only {{paths}}
 
 [private]
 [script('loop/keep-going.sh')]
