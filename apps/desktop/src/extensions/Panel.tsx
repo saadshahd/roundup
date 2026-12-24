@@ -4,6 +4,7 @@ import { createEffect, createMemo, createSignal, For, Show, untrack } from "soli
 import type { JSX } from "@solidjs/web";
 import type { Element } from "@contracts/extension/Element";
 import type { Panel } from "@contracts/extension/Panel";
+import type { RailNode } from "@contracts/agent/RailNode";
 import { useConnectedProject } from "../state/connectedProject";
 import { dirOf } from "../state/panels";
 import { registerKeys } from "../keys/registry";
@@ -463,7 +464,7 @@ const defaultOf = (panel: Panel, chosen: string | undefined): string | undefined
   return undefined;
 };
 
-const ExtensionPanel = (props: { id: string; name: string; down: boolean; health: string | null | undefined }) => {
+const ExtensionPanel = (props: { id: string; name: string; down: boolean; health: string | null | undefined; trouble: string | undefined }) => {
   const { panels, app, rail, project } = useConnectedProject();
   const dir = () => dirOf(props.id);
   const [focused, setFocused] = createSignal(false);
@@ -518,7 +519,7 @@ const ExtensionPanel = (props: { id: string; name: string; down: boolean; health
   const entries = (sheet: Sheet): Entry[] => sheet.fields.flatMap(field => {
     const element = drawing()?.panel.elements[field];
 
-    return element?.kind === "input" ? [{ name: element.name, label: element.label }] : [];
+    return element?.kind === "input" ? [{ name: element.name, label: element.label, lines: element.value?.includes("\n") ?? false }] : [];
   });
 
   const openSheet = (id: string) => {
@@ -605,7 +606,8 @@ const ExtensionPanel = (props: { id: string; name: string; down: boolean; health
     }}
     onFocusIn={() => setFocused(true)} onFocusOut={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
     <Show when={props.down && drawing()}><p class="panel-health">{props.health}</p></Show>
-    <Show when={drawing()} keyed fallback={<Show when={props.down} fallback={<p class="panel-empty">{copy.beforeShow}</p>}><EmptyState art="sitting-reading" {...{ title: copy.off(props.name, project.name) }} line={copy.turnItOn} action={<BusyButton kind="primary" busyLabel={copy.sending} onClick={() => app.rpc("extension.setOn", { dir: dir(), on: true })}>{copy.turnOn(props.name)}</BusyButton>} /></Show>}>
+    <Show when={!props.down && props.trouble}><p class="panel-health" dir="auto">{props.trouble}</p></Show>
+    <Show when={drawing()} keyed fallback={<Show when={props.down} fallback={<Show when={!props.trouble}><p class="panel-empty">{copy.beforeShow}</p></Show>}><EmptyState art="sitting-reading" {...{ title: copy.off(props.name, project.name) }} line={copy.turnItOn} action={<BusyButton kind="primary" busyLabel={copy.sending} onClick={() => app.rpc("extension.setOn", { dir: dir(), on: true })}>{copy.turnOn(props.name)}</BusyButton>} /></Show>}>
       {({ panel, render }) => draw(panel.root, contextOf({ panel, render }))}
     </Show>
     <PanelMenu controller={menu} items={items()} onChoose={choose} restore={() => section} />
@@ -628,10 +630,9 @@ export const ExtensionCentre = () => {
     return node?.kind === "extension" ? node : undefined;
   });
 
-  const live = createMemo(() => selected()?.state === "stopped" ? undefined : selected()?.name);
-
   const [failure, setFailure] = createSignal<string | null>(null);
-  let before: string | undefined;
+  const [untold, setUntold] = createSignal<{ name: string; line: string }>();
+  let told: { name: string; panel: boolean } | undefined;
   const waiting: { name: string; selected: boolean }[] = [];
   let draining = false;
 
@@ -644,7 +645,11 @@ export const ExtensionCentre = () => {
       try {
         await tellSelected(app, next.name, next.selected);
       } catch (error) {
-        setFailure(copy.selectFailed(next.name, plainFailure(error instanceof Error ? error : new Error(String(error)))));
+        const line = copy.selectFailed(next.name, plainFailure(error instanceof Error ? error : new Error(String(error))));
+
+        setFailure(line);
+
+        if (next.selected) setUntold({ name: next.name, line });
       }
     }
 
@@ -658,19 +663,39 @@ export const ExtensionCentre = () => {
 
   createMessageToast({ started: true, get message() { return failure(); }, dismiss: () => setFailure(null) });
 
-  createEffect(live, name => {
-    const left = before;
+  const chosen = () => {
+    const node = selected();
 
-    before = name;
+    return node && { name: node.name, running: node.state === "running", panel: node.panel };
+  };
 
-    setFailure(null);
+  createEffect(chosen, node => {
+    const before = told;
+    const restarted = before !== undefined && before.panel && node?.panel === false;
 
-    if (left !== undefined && left !== name) tell(left, false);
+    told = node?.running ? { name: node.name, panel: node.panel } : undefined;
 
-    if (name !== undefined) tell(name, true);
+    if (before !== undefined && before.name !== node?.name) {
+      setFailure(null);
+      tell(before.name, false);
+    }
+
+    if (told !== undefined && (before?.name !== told.name || restarted)) {
+      setFailure(null);
+      setUntold(undefined);
+      tell(told.name, true);
+    }
   });
 
+  const trouble = (node: Extract<RailNode, { kind: "extension" }>): string | undefined => {
+    if (node.state !== "running") return node.supervision ?? node.state;
+
+    const missed = untold();
+
+    return !node.panel && missed?.name === node.name ? missed.line : undefined;
+  };
+
   return <Show when={selected()}>{node => <>
-    <ExtensionPanel id={node().id} name={node().name} down={node().state === "stopped"} health={node().health} />
+    <ExtensionPanel id={node().id} name={node().name} down={node().state === "stopped"} health={node().health} trouble={trouble(node())} />
   </>}</Show>;
 };
