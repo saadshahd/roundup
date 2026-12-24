@@ -136,3 +136,50 @@ it("u11705a_a_loaded_scroll_bar_library_logs_nothing", async () => {
   expect(write).not.toHaveBeenCalled();
   write.mockRestore();
 });
+
+it("u8893a_areas_mounted_together_are_all_measured_before_any_bar_moves", async () => {
+  const parent = document.body.appendChild(document.createElement("section"));
+
+  const areas = [0, 1].map(() => {
+    const area = document.createElement("div");
+
+    area.style.overflowY = "auto";
+    area.append(document.createElement("div"));
+
+    return area;
+  });
+
+  const order: string[] = [];
+
+  vi.restoreAllMocks();
+  trackScrollbars(document);
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(100);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(20);
+  Object.defineProperty(HTMLElement.prototype, "checkVisibility", { configurable: true, value: () => true });
+
+  const rect = Element.prototype.getBoundingClientRect;
+  const write = CSSStyleDeclaration.prototype.setProperty;
+
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    if (areas.some((area) => area === this)) order.push("measure");
+
+    return rect.call(this);
+  });
+  vi.spyOn(CSSStyleDeclaration.prototype, "setProperty").mockImplementation(function (this: CSSStyleDeclaration, ...args) {
+    if (args[0] === "width" && args[1] === "100px") order.push("move");
+
+    write.apply(this, args);
+  });
+
+  const wrapper = document.createElement("div");
+
+  wrapper.append(...areas);
+  parent.append(wrapper);
+  await frame();
+  await frame();
+
+  expect(order.slice(0, 4)).toEqual(["measure", "measure", "move", "move"]);
+  Reflect.deleteProperty(HTMLElement.prototype, "checkVisibility");
+  vi.restoreAllMocks();
+  parent.remove();
+});
