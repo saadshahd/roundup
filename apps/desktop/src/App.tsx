@@ -252,8 +252,7 @@ export const App = (props: {
       && connection.rail.nodes.some((node) => isDoor(node) && node.status?.kind === "working");
   });
 
-  const now = createNow(() => props.clock(), isWorking, visible);
-  const overload = createOverload(() => connectedEntries(connections()).map(([, open]) => open), now);
+  const now = createNow(() => props.clock(), isWorking, visible); const overload = createOverload(() => connectedEntries(connections()).map(([, open]) => open), now);
   const pollingNow = createMemo<number>((previous) => visible() && isWorking() ? now() : previous ?? untrack(now));
   const [jumpFailure, setJumpFailure] = createSignal<string | null>(null);
   const [windowFailure, setWindowFailure] = createSignal<string | null>(null);

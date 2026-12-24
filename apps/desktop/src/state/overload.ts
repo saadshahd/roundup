@@ -73,6 +73,6 @@ export const createOverload = (projects: Accessor<readonly Loaded[]>, now: Pick<
       return load && load.cores >= LEAST_CORES ? [{ project: project.path, projectName: project.name, id: node.id, name: node.name, cores: load.cores }] : [];
     }));
 
-    return { times: Math.round(read.load / read.cores), loaders: loaders.toSorted((a, b) => b.cores - a.cores).slice(0, MOST_AGENTS) };
+    return { times: Math.round((read.load ?? 0) / read.cores), loaders: loaders.toSorted((a, b) => b.cores - a.cores).slice(0, MOST_AGENTS) };
   });
 };
