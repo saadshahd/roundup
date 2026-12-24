@@ -74,6 +74,24 @@ const inOrderShown = (shown: readonly Row[], rows: readonly Row[]): Row[] => {
   return [...kept, ...current.values()];
 };
 
+const focusOnRemoval = (focus: () => void) => {
+  let element: HTMLElement | undefined;
+
+  onCleanup(() => {
+    if (element?.contains(document.activeElement)) focus();
+  });
+
+  return (node: HTMLElement): void => { element = node; };
+};
+
+const runUserAction = ({ app, project }: ReturnType<typeof useConnectedProject>, { name, label }: Extract<Thing, { kind: "user" }>, notify: ToastQueue["notify"] | undefined): void => {
+  app.rpc("action.run", { name, args: [] }).catch((failure: RpcError) => {
+    const key = `action:user:${name}`;
+
+    notify?.({ key, item: key, project: project.path, kind: "error", name: label, line: failure.message, selected: false, open: () => null });
+  });
+};
+
 export const Switcher = (props: { onFailure: (message: string | null) => void; onOpen: () => void; notify?: ToastQueue["notify"] | undefined }) => {
   const connected = useConnectedProject();
   const { app, events, rail, project, drafts } = connected;
@@ -232,16 +250,6 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
 
   const retentionLine = dismissable(retentionCause);
 
-  const restoreFocusOnRemoval = () => {
-    let element: HTMLElement | undefined;
-
-    onCleanup(() => {
-      if (element?.contains(document.activeElement)) focusInput();
-    });
-
-    return (node: HTMLElement): void => { element = node; };
-  };
-
   createEffect(retentionProblem, (problem, previous) => {
     if (!problem && previous) focusInput();
   }, { defer: true });
@@ -278,9 +286,11 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
     flush();
   };
 
-  const forget = (): void => {
+  const finish = (how: Closing): void => {
+    close(how);
     void field.discard();
     setText("");
+    props.onFailure(null);
   };
 
   const [making, setMaking] = createSignal(false), [makeFailure, setMakeFailure] = createSignal<string | null>(null);
@@ -298,19 +308,9 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
       const failure = await rail.createNamedWorkstream(name);
 
       if (failure !== null) setMakeFailure(failure);
-      else if (open()) { props.onFailure(null); close({ kind: "pane", terminal: null }); forget(); }
+      else if (open()) finish({ kind: "pane", terminal: null });
     } finally { setMaking(false); }
   };
-
-  const runUserAction = (name: string, label: string): void => {
-    app.rpc("action.run", { name, args: [] }).catch((failure: RpcError) => {
-      const key = `action:user:${name}`;
-
-      props.notify?.({ key, item: key, project: project.path, kind: "error", name: label, line: failure.message, selected: false, open: () => null });
-    });
-  };
-
-  const runs = (thing: Thing): boolean => thing.kind !== "action" || openingSurvives() && thing.action.available();
 
   const choose = (row: Row | undefined): void => {
     if (row === undefined) return;
@@ -320,38 +320,31 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
     if (row.kind === "retry") return textSearch.retry();
 
     if (row.kind === "gone") {
-      close({ kind: "item" });
-      forget();
-      props.onFailure(null);
+      finish({ kind: "item" });
 
       return openRemoved(connected, row.hit);
     }
 
     const { thing } = row;
 
-    if (!runs(thing)) return;
-
     if (thing.kind === "action") return runAction(thing.action);
 
     if (thing.kind === "node") openThing(connected, thing);
-    close(closingOn(thing));
-    forget();
-    props.onFailure(null);
+    finish(closingOn(thing));
 
-    if (thing.kind === "user") runUserAction(thing.name, thing.label);
+    if (thing.kind === "user") runUserAction(connected, thing, props.notify);
     else if (thing.kind !== "node") openThing(connected, thing);
   };
 
   const runAction = (action: CapturedAction): void => {
+    if (!openingSurvives() || !action.available()) return;
     closing = { kind: "action", focus: openedFrom instanceof HTMLElement ? openedFrom : null };
     setDispatching(true);
     flush();
 
     try { action.run(); } finally {
-      close(closing);
+      finish(closing);
       setDispatching(false);
-      forget();
-      props.onFailure(null);
     }
   };
 
@@ -445,14 +438,14 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
         <DialogFailure message={makeFailure()} dismiss={() => setMakeFailure(null)} />
         <DialogFailure message={retentionLine.message()} dismiss={() => { retentionLine.dismiss(); focusInput(); }} recover={{ run: () => { drafts.retry(); }, label: copy.retryStorage }} action={<>
           <Show when={text() !== "" && !copyFailure()}>
-            <BusyButton kind="quiet" ref={restoreFocusOnRemoval()} busyLabel={copy.copying} onClick={copyQuery}>{copied() ? copy.queryCopied : copy.copyQuery}</BusyButton>
+            <BusyButton kind="quiet" ref={focusOnRemoval(focusInput)} busyLabel={copy.copying} onClick={copyQuery}>{copied() ? copy.queryCopied : copy.copyQuery}</BusyButton>
           </Show>
           <Show when={text() !== ""}>
-            <BusyButton kind="quiet" ref={restoreFocusOnRemoval()} busyLabel={copy.discarding} onClick={discardQuery}>{copy.discardQuery}</BusyButton>
+            <BusyButton kind="quiet" ref={focusOnRemoval(focusInput)} busyLabel={copy.discarding} onClick={discardQuery}>{copy.discardQuery}</BusyButton>
           </Show>
         </>} />
         <DialogFailure message={copyFailure() ? copy.switcherCopyFailure : null} dismiss={() => { setCopyFailure(null); focusInput(); }} action={<>
-          <BusyButton kind="quiet" ref={restoreFocusOnRemoval()} busyLabel={copy.copying} onClick={copyQuery}>{copied() ? copy.queryCopied : copy.copyQuery}</BusyButton>
+          <BusyButton kind="quiet" ref={focusOnRemoval(focusInput)} busyLabel={copy.copying} onClick={copyQuery}>{copied() ? copy.queryCopied : copy.copyQuery}</BusyButton>
         </>} />
       </DialogContent>
     </Dialog>
