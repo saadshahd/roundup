@@ -247,6 +247,44 @@ async fn a10240b_a_push_or_gh_command_triggers_a_read() {
 }
 
 #[tokio::test]
+async fn kc12244c_unlock_runs_a_paused_check_read_once_within_10s() {
+    let (bin, project) = gh();
+    pull(&bin, "h1", false, "clean");
+    runs(&bin, &[("a", "completed", "success")]);
+    let set = Arc::new(watches(&project));
+    set.watching(7, "w", None);
+    let state = agents::keychain::stand_in(true);
+    let bus = rpc::Bus::default();
+    tokio::time::pause();
+    let task = tokio::spawn(watch(
+        Arc::clone(&set),
+        Arc::new(Fake::default()),
+        project.path().to_owned(),
+        Duration::from_secs(3600),
+        bus.subscribe(),
+    ));
+    for _ in 0..30 {
+        tokio::time::advance(Duration::from_secs(1)).await;
+        tokio::task::yield_now().await;
+        std::thread::park_timeout(Duration::from_millis(10));
+    }
+    assert_eq!(calls(&bin, "api"), 0);
+    state.set_locked(false);
+    for _ in 0..10 {
+        tokio::time::advance(Duration::from_secs(1)).await;
+        tokio::task::yield_now().await;
+    }
+    let started = std::time::Instant::now();
+    while calls(&bin, "rules") == 0 {
+        assert!(started.elapsed() < Duration::from_secs(20));
+        tokio::task::yield_now().await;
+        std::thread::park_timeout(Duration::from_millis(10));
+    }
+    assert_eq!(calls(&bin, "pulls/7"), 1);
+    task.abort();
+}
+
+#[tokio::test]
 async fn a10240b_a_pending_check_reads_every_minute() {
     let (bin, project) = gh();
     pull(&bin, "h1", false, "clean");
