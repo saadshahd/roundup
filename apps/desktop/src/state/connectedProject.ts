@@ -277,6 +277,15 @@ export const connectProject = async (
 
     setSettledUnseen(inChildren(() => createUnseen(() => rail.nodes, rail.selected, () => viewing() && !settingsView.open(), unseenStorage(project.path), { app, events, path: project.path, observedAt: clock() })));
   });
+  runWithOwner(children, () => createEffect(() => {
+    if (!viewing() || settingsView.open()) return undefined;
+
+    const node = rail.nodes.find(each => each.id === rail.selected());
+
+    return node && isDoor(node) && (node.status?.kind === "error" || (node.status?.kind === "needs-you" && node.status.waiting?.stop === true)) && !rail.dismissed(node) ? node : undefined;
+  }, node => {
+    if (node) rail.dismiss(node);
+  }));
   const queue = inChildren(() => createQueue(app, events, rail));
   const continuation = inChildren(() => createContinuation(app, project.path, () => rail.nodes, () => daemonExit() === null));
 

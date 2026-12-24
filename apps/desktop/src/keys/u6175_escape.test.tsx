@@ -22,7 +22,7 @@ const surfaces: {
   },
   {
     name: "Switcher",
-    open: () => key("P", { metaKey: true, shiftKey: true }),
+    open: () => key("F", { metaKey: true }),
     shown: () => screen.queryByRole("dialog", { name: "Search" }),
   },
   {
@@ -51,11 +51,6 @@ const surfaces: {
     from: railRow,
     open: () => key("M", { code: "KeyM" }),
     shown: () => document.querySelector(".choice-picker"),
-  },
-  {
-    name: "Terminal Find",
-    open: () => key("F", { metaKey: true }),
-    shown: () => document.querySelector(".terminal-find"),
   },
   {
     name: "New Agent prompt",

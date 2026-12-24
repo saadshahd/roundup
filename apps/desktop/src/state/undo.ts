@@ -127,6 +127,30 @@ const unconfirmed = (now: Work) => {
   }
 };
 
+const staysUnconfirmed = (now: Work) => {
+  if (now.kind !== "unconfirmed") return "";
+  const asked = now.asked;
+  const redoWhere = { rail: copy.placeRail, todos: copy.placeTodos, pads: copy.placePads };
+
+  switch (asked.kind) {
+    case "redo": return copy.deleteStaysUnconfirmed(actionName(asked.action), redoWhere[asked.action.kind], copy.againVerb(copy.redo));
+    case "rail": return copy.deleteStaysUnconfirmed(`${copy.remove} ${asked.name}`, copy.placeRail, copy.againVerb(copy.remove));
+    case "pads": {
+      const names = asked.pads.map(pad => pad.name).join(", ");
+
+      return asked.pads.length > 1 ? copy.deleteManyStayUnconfirmed(names, copy.placePads, copy.deleteThemAgain) : copy.deleteStaysUnconfirmed(names, copy.placePads, copy.deleteItAgain);
+    }
+
+    case "todos": {
+      const ids = copy.deleting(asked.ids.map(id => `#${id}`).join(", "));
+
+      return asked.ids.length > 1 ? copy.deleteManyStayUnconfirmed(ids, copy.placeTodos, copy.deleteThemAgain) : copy.deleteStaysUnconfirmed(ids, copy.placeTodos, copy.deleteItAgain);
+    }
+
+    case "undo": return "";
+  }
+};
+
 const restoreRailDeletion = async (app: AppSeam, { project, operation }: RailDeletion) => {
   const params = { project, operation };
   const restored = await confirmed(() => app.rpc("rail.deletion", params), () => app.rpc("rail.restore", params), result => !!result.deletion?.restored);
@@ -659,11 +683,11 @@ export function createTodoUndo() {
         return;
       }
 
-      const name = unconfirmedName();
+      const message = staysUnconfirmed(now);
 
       if (now.asked.kind === "todos") calls.get(forwarding!)?.delete(JSON.stringify([...new Set(now.asked.ids)].toSorted((a, b) => a - b)));
       setWork(idle);
-      setFailure({ kind: "blocked", message: copy.deleteStaysUnconfirmed(name) });
+      setFailure({ kind: "blocked", message });
     },
     feedbackFailure: () => {
       const problem = failure();

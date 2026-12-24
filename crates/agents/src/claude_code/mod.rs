@@ -279,6 +279,16 @@ impl ClaudeCode {
             return None;
         }
         self.star_showing = first == '✳';
+        if first == '✳'
+            && let Some(wait) = &mut self.waiting
+        {
+            wait.star();
+        }
+        let answered = matches!(first, '◐' | '◑')
+            && self.waiting.as_ref().is_some_and(Wait::answered_by_spinner);
+        if answered {
+            self.waiting = None;
+        }
         if first == '✳' {
             self.spinner_at = None;
             esc = std::mem::take(&mut self.interrupted)
@@ -291,7 +301,7 @@ impl ClaudeCode {
             '◐' | '◑' => {
                 self.star_parked_since = None;
                 self.spun_at = Some((self.clock)());
-                if kind == Some(Kind::NeedsYou) {
+                if kind == Some(Kind::NeedsYou) && !answered {
                     return None;
                 }
                 self.lapsed_start = false;
@@ -392,6 +402,9 @@ impl ClaudeCode {
         {
             return None;
         }
+        if event == Some("Interrupt") && !payload["agent_id"].is_null() && self.waiting.is_none() {
+            return None;
+        }
         if event == Some("SubagentStop") {
             return self.release_hold();
         }
@@ -480,7 +493,10 @@ impl ClaudeCode {
                 self.open_tools.remove(id);
             }
             (
-                Some("UserPromptSubmit" | "Stop" | "StopFailure" | "SessionStart" | "SessionEnd"),
+                Some(
+                    "UserPromptSubmit" | "Stop" | "StopFailure" | "SessionStart" | "SessionEnd"
+                    | "Interrupt",
+                ),
                 _,
             ) => self.open_tools.clear(),
             _ => {}

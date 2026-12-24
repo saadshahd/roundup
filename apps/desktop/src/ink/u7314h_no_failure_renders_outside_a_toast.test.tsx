@@ -46,7 +46,7 @@ it("u7314h_no_failure_renders_outside_a_toast", () => {
 
 const USER_RAISED = new Set([
   "ask/AskBar.tsx", "changes/NoteForm.tsx", "feedback/Feedback.tsx", "importer/ImportPanel.tsx", "rail/Rail.tsx", "settings/SettingsShell.tsx", "settings/ShortcutSetting.tsx",
-  "terminal/Find.tsx", "ui/NativeAlert.tsx", "ui/u4382aFixture.tsx", "window/StorageRecovery.tsx",
+  "ui/NativeAlert.tsx", "ui/u4382aFixture.tsx", "window/StorageRecovery.tsx",
 ]);
 
 it("u8889d_no_pushed_note_renders_in_the_flow", () => {

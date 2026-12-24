@@ -59,8 +59,6 @@ type NativeState = {
   cachedTurns: TurnRows[];
   cachedPlayLines: PlayLine[];
   lastPlayKey: string;
-  lastFindQuery: string;
-  lastFindMatched: boolean;
   lastSentRect: RectState | null;
   lastSentFont: FontConfig | null;
   lastProposal: { size: Size; rect: RectState } | null;
@@ -127,8 +125,6 @@ const createNativeState = (initialId: string, probe?: EchoProbe, scope?: string)
     cachedTurns: [],
     cachedPlayLines: [],
     lastPlayKey: "",
-    lastFindQuery: "",
-    lastFindMatched: true,
     lastSentRect: null,
     lastSentFont: null,
     lastProposal: null,

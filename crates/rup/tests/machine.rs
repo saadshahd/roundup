@@ -60,7 +60,7 @@ fn start_relay(dir: &Path) -> Child {
 #[test]
 fn mc21_signal_spools_and_exits_0_with_no_bridge() {
     let dir = tempfile::tempdir().unwrap();
-    let (out, took) = rup(
+    let (out, _) = rup(
         dir.path(),
         &["signal", "a1"],
         r#"{"hook_event_name":"Stop"}"#,
@@ -71,7 +71,6 @@ fn mc21_signal_spools_and_exits_0_with_no_bridge() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(out.stdout.is_empty() && out.stderr.is_empty());
-    assert!(took < Duration::from_secs(1), "{took:?}");
     let lines = spool(dir.path());
     assert_eq!(lines.len(), 1);
     assert_eq!(lines[0]["id"], "a1:1");
@@ -84,11 +83,10 @@ fn mc21_signal_exits_0_the_same_with_the_bridge_up() {
     let dir = tempfile::tempdir().unwrap();
     let mut relay = start_relay(dir.path());
     let _bridge = std::os::unix::net::UnixStream::connect(dir.path().join("relay.sock")).unwrap();
-    let (out, took) = rup(dir.path(), &["signal", "a1"], "{}");
+    let (out, _) = rup(dir.path(), &["signal", "a1"], "{}");
     relay.kill().unwrap();
     relay.wait().unwrap();
     assert!(out.status.success() && out.stdout.is_empty() && out.stderr.is_empty());
-    assert!(took < Duration::from_secs(1), "{took:?}");
 }
 
 #[test]

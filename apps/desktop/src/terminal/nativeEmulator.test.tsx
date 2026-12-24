@@ -158,11 +158,6 @@ describe("NativeEmulator contract and events", () => {
     await saveAppSettings({ mode: "dark" });
     await waitFor(() => expect(ipc.forCmd("gpu_terminal_set_theme").length).toBeGreaterThanOrEqual(2));
 
-    expect(emulator.find?.("needle", false)).toBe(true);
-    await waitFor(() => expect(ipc.forCmd("gpu_terminal_find")).toHaveLength(1));
-    expect(ipc.forCmd("gpu_terminal_find")[0]?.args).toEqual({ terminalId: "t-1", query: "needle", backwards: false });
-    expect(emulator.find?.("", false)).toBe(false);
-
     emulator.selection();
     await waitFor(() => expect(emulator.selection()).toBe("selected text"));
 
@@ -748,7 +743,7 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
     bubble.remove();
   });
 
-  it("gt4_chords: supports Pane focus target and registerKeys chords (Cmd+F, Cmd+=, Cmd+0) in transparent-hole mode", async () => {
+  it("gt4_chords: supports Pane focus target and registerKeys chords (Cmd+=) in transparent-hole mode", async () => {
     const ipc = setupMockIpc();
 
     vi.stubGlobal("matchMedia", () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }));
@@ -778,31 +773,6 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
     sentinel.focus();
     expect(document.activeElement).toBe(sentinel);
 
-    const findEvent = new KeyboardEvent("keydown", { key: "f", code: "KeyF", metaKey: true, bubbles: true, cancelable: true });
-
-    sentinel.dispatchEvent(findEvent);
-    flush();
-    expect(findEvent.defaultPrevented).toBe(true);
-
-    const findInput = await waitFor(() => {
-      const found = container.querySelector<HTMLInputElement>('input[aria-label="Find in Terminal"]');
-
-      if (!found) throw new Error("expected Find input");
-
-      return found;
-    });
-
-    fireEvent.input(findInput, { target: { value: "hello" } });
-    flush();
-    await waitFor(() => expect(ipc.forCmd("gpu_terminal_find")).toHaveLength(1));
-
-    const escEvent = new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true });
-
-    findInput.dispatchEvent(escEvent);
-    flush();
-    await waitFor(() => expect(container.querySelector('input[aria-label="Find in Terminal"]')).toBeNull());
-    expect(document.activeElement).toBe(sentinel);
-
     const beforeFont = ipc.forCmd("gpu_terminal_set_font").length;
     const growEvent = new KeyboardEvent("keydown", { key: "=", code: "Equal", metaKey: true, bubbles: true, cancelable: true });
 
@@ -811,17 +781,19 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
     expect(growEvent.defaultPrevented).toBe(true);
     await waitFor(() => expect(ipc.forCmd("gpu_terminal_set_font").length).toBeGreaterThan(beforeFont));
 
+    const beforeChord = ipc.forCmd("gpu_terminal_set_font").length;
+
     await emit("gpu-terminal:app-chord", {
       terminalId: "t-a",
-      key: "f",
-      code: "KeyF",
+      key: "=",
+      code: "Equal",
       shift: false,
       ctrl: false,
       alt: false,
       meta: true,
     });
     flush();
-    await waitFor(() => expect(container.querySelector('input[aria-label="Find in Terminal"]')).not.toBeNull());
+    await waitFor(() => expect(ipc.forCmd("gpu_terminal_set_font").length).toBeGreaterThan(beforeChord));
   });
 
   it("gt19_sustained_scroll_coalesces_wheel_play_lines_and_prioritizes_hide", async () => {

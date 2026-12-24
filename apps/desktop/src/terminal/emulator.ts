@@ -21,7 +21,6 @@ import { attachTurns } from "./turns";
 import { playLines } from "./playLines";
 import type { PlayLine } from "./playLines";
 import type { TurnRows } from "./turns";
-import { SearchAddon } from "@xterm/addon-search";
 import { SerializeAddon } from "@xterm/addon-serialize";
 import { createCropFit } from "./cropFit";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
@@ -63,7 +62,6 @@ export type Emulator = {
   onLink(listener: (printed: Printed) => void): void;
   serialize?(): Size & { data: string };
   selection(): string;
-  find?(query: string, backwards?: boolean): boolean;
   turns(): TurnRows[];
   playLines?(printed: readonly string[]): PlayLine[];
   onFrame?(listener: () => void): void;
@@ -485,8 +483,6 @@ export const createXtermEmulators = (
     const terminal = new Terminal({ ...xtermOptions, ...terminalType() });
     const serializer = new SerializeAddon();
     terminal.loadAddon(serializer);
-    const searcher = new SearchAddon();
-    terminal.loadAddon(searcher);
     terminal.loadAddon(new ClipboardAddon(undefined, {
       readText: () => "",
       writeText: (selection, text) => selection === "c" ? copy?.(text) : undefined,
@@ -857,7 +853,6 @@ export const createXtermEmulators = (
       onLink: (listener) => { linkListener = listener; },
       serialize: () => ({ cols: terminal.cols, rows: terminal.rows, data: serializer.serialize({ scrollback: SCROLLBACK_LINES }) }),
       selection: () => terminal.getSelection(),
-      find: (query, backwards = false) => query !== "" && (backwards ? searcher.findPrevious(query) : searcher.findNext(query)),
       turns: shellTurns.turns, playLines: (printed) => playLines(terminal, printed), onFrame: (listener) => { terminal.onRender(() => listener()); },
       selectTurn: shellTurns.selectTurn,
       paste: (text) => terminal.paste(text),

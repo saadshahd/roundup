@@ -5,6 +5,7 @@ mod notes;
 mod public_discovery;
 mod terminals;
 mod wake;
+mod wake_renew;
 
 use crate::daemon;
 use rupd::test_support::{until, until_async};

@@ -77,9 +77,9 @@ fn ia8643a_a_status_read_answers_while_a_removal_holds() {
         crate::lane::thread("test", move || git.remove_landed(&project, &gone)).unwrap()
     };
     std::fs::read_to_string(&started).unwrap();
-    let started = Instant::now();
     let state = f.git.bounded().state(f.dir.path(), &other).unwrap();
-    assert!(started.elapsed() < Duration::from_millis(500));
+    let log = std::fs::read_to_string(f.tools.path().join("log")).unwrap();
+    assert_eq!(log.lines().collect::<Vec<_>>(), ["start"]);
     assert_eq!(
         (state.ahead, state.behind, state.dirty),
         (idle.ahead, idle.behind, idle.dirty)
@@ -117,7 +117,6 @@ fn ia8643b_a_queued_removal_spends_its_bound_only_while_it_runs() {
     let git = f.git.clone().with_bound(Duration::from_secs(2));
     let worktrees: Vec<_> = (0..10).map(|n| worktree(&f, &format!("w{n}"))).collect();
     let failed = Arc::new(AtomicBool::new(false));
-    let started = Instant::now();
     let removals: Vec<_> = worktrees
         .into_iter()
         .map(|worktree| {
@@ -136,7 +135,10 @@ fn ia8643b_a_queued_removal_spends_its_bound_only_while_it_runs() {
         assert!(!worktree.path.exists());
     }
     assert!(!failed.load(Ordering::SeqCst));
-    assert!(started.elapsed() < Duration::from_secs(60));
+    let log = std::fs::read_to_string(f.tools.path().join("log")).unwrap();
+    let lines = log.lines().collect::<Vec<_>>();
+    assert!(lines.len() >= 20 && lines.len() % 2 == 0);
+    assert!(lines.chunks(2).all(|turn| turn == ["start", "end"]));
 }
 
 #[test]

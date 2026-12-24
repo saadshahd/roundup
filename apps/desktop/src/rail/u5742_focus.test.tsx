@@ -98,7 +98,7 @@ const key = (key: string, extra: KeyboardEventInit = {}) => fireEvent.keyDown(do
 
 it.each(["pointer", "enter"])("u5742c_switcher_choice_focuses_terminal_%s", async choice => {
   const m = await mount();
-  key("p", { metaKey: true, shiftKey: true });
+  key("f", { metaKey: true });
   const field = await screen.findByRole("combobox");
   await waitFor(() => expect(document.activeElement).toBe(field));
   fireEvent.input(field, { target: { value: "ann" } });
@@ -157,14 +157,6 @@ it("u5742c_group_child_choice_focuses_terminal", async () => {
   await provesChoice(m, "ann");
 });
 
-it("u5742c_toast_choice_focuses_terminal", async () => {
-  const m = await mount([agent("ann", "working", "busy", { alert_level: "all" })]);
-  const { status } = await import("../toasts/toastFixture");
-  m.app.emit(status("ann", "needs-you"));
-  fireEvent.click(await screen.findByRole("button", { name: /ann: Needs you/ }));
-  await provesChoice(m, "ann");
-});
-
 it("u5742c_inbox_choice_focuses_terminal", async () => {
   const m = await mount();
   m.connected.hideView("workstreams");
@@ -199,7 +191,7 @@ it.each(["click", "enter", "switcher", "native-alert"])("u5742d_choice_readiness
   else if (path === "enter") { row("dee").focus(); key("Enter"); }
   else if (path === "native-alert") m.root.clickStateAlert("dee");
   else {
-    key("p", { metaKey: true, shiftKey: true });
+    key("f", { metaKey: true });
     const field = await screen.findByRole("combobox");
     await waitFor(() => expect(document.activeElement).toBe(field));
     fireEvent.input(field, { target: { value: "dee" } });

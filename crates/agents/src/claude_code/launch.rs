@@ -27,7 +27,7 @@ use crate::launch_files::Bin;
 pub const INTENT_MISSING: &str =
     "roundup: hope's intent skill is missing; this Door runs without it.";
 
-pub const STATE_EVENTS: [&str; 9] = [
+pub const STATE_EVENTS: [&str; 10] = [
     "SessionStart",
     "UserPromptSubmit",
     "PreToolUse",
@@ -37,6 +37,7 @@ pub const STATE_EVENTS: [&str; 9] = [
     "Stop",
     "StopFailure",
     "SessionEnd",
+    "Interrupt",
 ];
 
 static TRUSTING: Mutex<()> = Mutex::new(());

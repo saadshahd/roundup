@@ -348,14 +348,3 @@ fn gt49_shift_drag_selects_under_mouse_reporting() -> TestResult {
     assert_eq!(copied(&terminal), "alpha");
     Ok(())
 }
-
-#[test]
-fn gt49_a_search_with_no_match_leaves_no_old_match() -> TestResult {
-    let terminal = terminal(20, 4)?;
-    write(&terminal, b"alpha beta");
-    assert!(terminal.session().find("beta", false));
-    assert_eq!(copied(&terminal), "beta");
-    assert!(!terminal.session().find("betaz", false));
-    assert_eq!(highlight(&terminal)?, vec![]);
-    Ok(())
-}
