@@ -49,7 +49,8 @@ const busy = (ms: number) => {
 };
 
 busy(125);
-document.addEventListener("dblclick", event => { if ((event.target as Element).closest("[data-shelf-row][data-pad]")) busy(14); }, true);
+
+document.addEventListener("dblclick", event => { if (event.target instanceof Element && event.target.closest("[data-shelf-row][data-pad]")) busy(14); }, true);
 
 whenIdle(() => void import("../scrollHover").then(({ trackScrollbars }) => trackScrollbars(document)));
 
