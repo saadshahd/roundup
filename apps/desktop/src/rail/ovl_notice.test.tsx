@@ -272,11 +272,11 @@ it("ovl6_a_clearing_with_the_card_open_or_the_mark_focused_leaves_focus_on_plus"
   say(app, "api", over());
   await waitFor(() => expect(mark()).not.toBeNull());
 
-  const card = mark();
+  const focused = mark();
 
-  if (!card) throw new Error("no mark");
+  if (!focused) throw new Error("no mark");
 
-  card.focus();
+  focused.focus();
   say(app, "api", calm);
   await waitFor(() => expect(mark()).toBeNull());
   await waitFor(() => expect(document.activeElement).toBe(plus()));
