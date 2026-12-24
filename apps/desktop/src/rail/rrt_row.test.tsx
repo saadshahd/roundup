@@ -28,6 +28,8 @@ it("rrt1_focus_and_selection_add_no_text_to_a_row", async () => {
 
   const row = rowOf("a");
   const resting = row.querySelector(".name-group")?.textContent;
+  const text = () => [...row.querySelectorAll(":scope > *:not(.row-end), .row-end > *:not(.row-age):not(.row-icons)")].map(part => part.textContent).join("|");
+  const restingRow = text();
   const marks = row.querySelectorAll(".pr-mark").length;
 
   fireEvent.pointerEnter(row);
@@ -37,6 +39,7 @@ it("rrt1_focus_and_selection_add_no_text_to_a_row", async () => {
   await waitFor(() => expect(row.hasAttribute("data-selected")).toBe(true));
 
   expect(row.querySelector(".name-group")?.textContent).toBe(resting);
+  expect(text()).toBe(restingRow);
   expect(row.querySelectorAll(".pr-mark").length).toBe(marks);
 });
 
