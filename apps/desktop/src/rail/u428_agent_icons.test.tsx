@@ -1,3 +1,5 @@
+import { copy } from "./copy";
+import { copy as sharedCopy } from "../sharedCopy";
 import { questionDialog, answerQuestion } from "../shelf/bulkQuestionHarness";
 import { questionProbe } from "../testing/menuProbe";
 import { cleanup, fireEvent, waitFor, within } from "@solidjs/testing-library";
@@ -52,7 +54,7 @@ describe("u428 an Agent row's icons", () => {
 
     fireEvent.contextMenu(rowOf("a"));
     expect(app.menuLabels()).not.toContain("Stop");
-    expect(app.menuLabels()).toContain("Open directory");
+    expect(app.menuLabels()).toContain(copy.openInMenu);
   });
 
   it("u428_resume_replaces_stop_on_a_resumable_stopped_agent", async () => {
@@ -62,7 +64,7 @@ describe("u428 an Agent row's icons", () => {
     fireEvent.contextMenu(rowOf("a"));
     expect(app.menuLabels()).not.toContain("Stop");
     await app.closeMenu();
-    fireEvent.click(within(rowOf("a")).getByRole("button", { name: "Restart" }));
+    fireEvent.click(within(rowOf("a")).getByRole("button", { name: copy.resume }));
 
     await waitFor(() => expect(railCallsTo(app, "agent.resume")).toEqual([{ id: "a", mode: "normal" }]));
   });
@@ -70,7 +72,7 @@ describe("u428 an Agent row's icons", () => {
   it("u428_open_folder_prefers_the_worktree", async () => {
     const mounted = await mountRail([agent("a", "idle", "i", { worktree })]);
 
-    await chooseAction(mounted.app, "a", "Open directory");
+    await chooseAction(mounted.app, "a", copy.finder);
 
     await waitFor(() => expect(mounted.app.openedTargets).toEqual([{ kind: "path", path: "/p/.wt/a", line: null }]));
   });
@@ -78,7 +80,7 @@ describe("u428 an Agent row's icons", () => {
   it("u428_open_folder_falls_back_to_the_project_folder", async () => {
     const mounted = await mountRail([agent("a", "idle", "i")]);
 
-    await chooseAction(mounted.app, "a", "Open directory");
+    await chooseAction(mounted.app, "a", copy.finder);
 
     await waitFor(() => expect(mounted.app.openedTargets).toEqual([{ kind: "path", path: "/p", line: null }]));
   });
@@ -86,7 +88,7 @@ describe("u428 an Agent row's icons", () => {
   it.each([agent, door].flatMap(make => [null, worktree].map(worktree => make("a", "idle", "i", { worktree }))))("u428_open_in_editor_sends_the_same_directory_$kind/$worktree", async node => {
     const mounted = await mountRail([node]);
 
-    await chooseAction(mounted.app, "a", "Open in editor");
+    await chooseAction(mounted.app, "a", sharedCopy.editor);
 
     await waitFor(() => expect(mounted.app.editorOpened).toEqual([node.worktree ? "/p/.wt/a" : "/p"]));
   });
@@ -95,10 +97,11 @@ describe("u428 an Agent row's icons", () => {
 it.each([agent("a", "idle", "ready"), door("a", "idle", "ready")])("u428_folder_and_editor_are_menu_only_$kind", async node => {
   const { app } = await mountRail([node]);
 
-  for (const label of ["Open directory", "Open in editor"]) {
+  for (const label of [copy.finder, sharedCopy.editor]) {
     expect(within(rowOf("a")).queryByRole("button", { name: label })).toBeNull();
   }
 
   fireEvent.contextMenu(rowOf("a"));
-  expect(app.menuLabels()).toEqual(expect.arrayContaining(["Open directory", "Open in editor"]));
+  const children = app.shownMenus.at(-1)?.items.find(item => item.label === copy.openInMenu)?.children?.map(item => item.label);
+  expect(children).toEqual([copy.finder, sharedCopy.editor]);
 });

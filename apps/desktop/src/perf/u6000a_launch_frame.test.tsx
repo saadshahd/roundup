@@ -56,13 +56,13 @@ const launches: TimedAction[] = [
   },
   {
     name: "resume with a mode",
-    mount: () => mountRail([exited()]),
+    mount: () => mountRail([agent("live", "working", "busy")]),
     method: "agent.resume",
     fire: async ({ app }) => {
-      fireEvent.contextMenu(rowOf("old"));
-      await app.pickMenu("Start YOLO");
+      fireEvent.contextMenu(rowOf("live"));
+      await app.pickMenu("Skip permissions (YOLO)");
     },
-    shown: starting("old"),
+    shown: starting("live"),
   },
   {
     name: "restart",

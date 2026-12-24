@@ -18,7 +18,7 @@ afterEach(cleanup);
 
 const open = (name: string) => fireEvent.contextMenu(rowOf(name), { clientX: 120, clientY: 80 });
 
-const entry = (app: { shownMenus: { items: { label: string; enabled: boolean; children?: { id: string; label: string; enabled: boolean }[] }[] }[] }, label: string) =>
+const entry = (app: { shownMenus: { items: { label: string; enabled: boolean; children?: { id: string; label: string; enabled: boolean; checked?: boolean }[] }[] }[] }, label: string) =>
   app.shownMenus.at(-1)!.items.find((item) => item.label === label)!;
 
 describe("u2694 the Rail's system menu", () => {
@@ -46,13 +46,15 @@ describe("u2694 the Rail's system menu", () => {
 
     open("g");
 
-    expect(app.menuLabels()).toEqual([copy.startDoor, copy.openFolder, copy.openInEditor, copy.alerts, copy.noPhoneAccess, copy.shareMenu, copy.addMenu, copy.moveToLater, copy.remove]);
-
+    expect(app.menuLabels()).toEqual([copy.startDoor, copy.addMenu, copy.openInMenu, copy.shareWith, copy.moveToMenu, copy.settingsMenu, copy.remove]);
+    expect(entry(app, copy.openInMenu).children?.map(child => child.label)).toEqual([copy.finder, copy.editorApp]);
+    expect(entry(app, copy.moveToMenu).children?.map(child => child.label)).toEqual([copy.later]);
+    expect(entry(app, copy.settingsMenu).children?.map(child => child.label)).toEqual([copy.alertsAt("All"), copy.alertsAt("Default"), copy.alertsAt("Quiet"), copy.phoneAccess]);
   });
 
   it.each([
-    [copy.startNormal, true, "normal"],
-    [copy.startYolo, false, "yolo"],
+    [copy.skipPermissions, true, "normal"],
+    [copy.skipPermissions, false, "yolo"],
   ] as const)("u2694d_%s_resumes_in_the_requested_mode", async (action, yolo, mode) => {
     const { app } = await mountRail([agent("a", "working", "busy", { yolo })]);
     app.handlers["agent.resume"] = () => {
@@ -71,17 +73,21 @@ describe("u2694 the Rail's system menu", () => {
   });
 
   it.each([
-    ["stopped", false, false, false, []],
-    ["running", true, false, true, [copy.restart, copy.startYolo, copy.stop]],
-    ["yolo", true, true, false, [copy.startNormal, copy.stop]],
-    ["stopped-yolo", false, true, false, []],
-    ["resumable", false, false, true, [copy.restart, copy.startYolo]],
-  ] as const)("u3812_a_row_menu_lists_only_the_actions_its_state_allows_%s", async (_state, running, yolo, can_resume, actions) => {
+    ["stopped", false, false, false, [copy.startDoor], false],
+    ["running", true, false, true, [copy.stop, copy.restart], true],
+    ["yolo", true, true, false, [copy.stop], true],
+    ["stopped-yolo", false, true, false, [copy.startDoor], false],
+    ["resumable", false, false, true, [copy.resume], true],
+  ] as const)("u3812_a_row_menu_lists_only_the_actions_its_state_allows_%s", async (_state, running, yolo, can_resume, actions, offersYolo) => {
     const { app } = await mountRail([door("w", running ? "idle" : "done", "ready", { yolo, can_resume, has_conversation: can_resume })], running ? [] : [exitedTerminal("w", 0)]);
 
     open("w");
 
-    expect(app.menuLabels()).toEqual([...(!running ? [copy.startDoor] : []), ...actions, copy.openFolder, copy.openInEditor, copy.copyLink, copy.rename, copy.alerts, copy.noPhoneAccess, copy.shareMenu, copy.addMenu, copy.moveToLater, copy.remove]);
+    expect(app.menuLabels()).toEqual([...actions, copy.addMenu, copy.openInMenu, copy.shareWith, copy.rename, copy.moveToMenu, copy.settingsMenu, copy.remove]);
+    expect(entry(app, copy.openInMenu).children?.map(child => child.label)).toEqual([copy.finder, copy.editorApp]);
+    expect(entry(app, copy.shareWith).children?.map(child => child.label)).toEqual([copy.copyLink, copy.withSomeone]);
+    expect(entry(app, copy.settingsMenu).children?.map(child => child.label)).toEqual([copy.alertsAt("All"), copy.alertsAt("Default"), copy.alertsAt("Quiet"), copy.phoneAccess, ...(offersYolo ? [copy.skipPermissions] : [])]);
+    expect(entry(app, copy.settingsMenu).children?.find(child => child.label === copy.skipPermissions)?.checked ?? yolo).toBe(yolo);
   });
 
   it("u7190_the_agent_row_menu_has_no_work_progress", async () => {
@@ -111,7 +117,7 @@ describe("u2694 the Rail's system menu", () => {
     app.handlers["agent.resume"] = () => { throw failure; };
 
     open("a");
-    await app.pickMenu(copy.startYolo);
+    await app.pickMenu(copy.skipPermissions);
 
     await waitFor(() => expect(document.body.textContent).toContain(failure.message));
   });
@@ -123,11 +129,11 @@ describe("u2694 the Rail's system menu", () => {
     app.handlers["message.send"] = () => ({}) as never;
 
     open("a");
-    await app.pickMenu(copy.sendToAgentMenu);
+    await app.pickMenu(copy.shareWith);
     expect(railCallsTo(app, "message.send")).toEqual([]);
     await app.closeMenu();
     open("a");
-    await app.pickMenu("c");
+    await app.pickMenu(copy.sendTo("c"));
 
     await waitFor(() => expect(railCallsTo(app, "message.send")).toEqual([
       { to: "c", kind: "note", body: "roundup://agent/a?project=p-1\nrup link read roundup://agent/a?project=p-1", replyTo: null },
@@ -177,7 +183,7 @@ it("u3515a_send_offers_other_project_receivers_in_rail_order", async () => {
   rail.toggleCollapsed("w2");
   flush();
   fireEvent.contextMenu(document.querySelector('.rail-row[data-id="a"]')!, { clientX: 120, clientY: 80 });
-  expect(entry(app, copy.sendToAgentMenu).children?.map(child => child.label)).toEqual(["w1", "b", "w2", "c", "root"]);
+  expect(entry(app, copy.shareWith).children?.filter(child => child.id.startsWith("send:")).map(child => child.label)).toEqual(["w1", "b", "w2", "c", "root"].map(copy.sendTo));
   expect(foreign.app.shownMenus).toEqual([]);
 });
 
@@ -216,7 +222,7 @@ it("u3515d_exhausted_targets_preserve_picker_policy_and_native_omission", async 
     ...([["agent", false], ["agent", true], ["door", false], ["door", true]] as const).map(([kind, exited]) => ({ name: `${kind} link: only source is eligible${exited ? "; peer exited" : ""}`, run: async () => {
       const { app } = await mountRail([kind === "agent" ? agent("a", "idle", "ready") : door("a", "idle", "ready"), ...(exited ? [agent("x", "done", "ended", { order: 1 })] : [])], exited ? [exitedTerminal("x", 0)] : []);
       open("a");
-      expect(app.menuLabels()).not.toContain(copy.sendToAgentMenu);
+      expect(entry(app, copy.shareWith).children?.some(child => child.id.startsWith("send:"))).toBe(false);
       await app.closeMenu();
       expect(actionCalls(app)).toEqual([]);
     } })),
@@ -366,7 +372,7 @@ it("u3515d_exhausted_targets_preserve_picker_policy_and_native_omission", async 
 it.each([
   {
     name: "Workstream row",
-    expected: [["yolo", "2"], ["stop", "2"], ["folder", "4"], ["editor", "4"], ["send", "4"], ["copy-link", "4"], ["rename", "5"], ["alerts", "5"], ["no-phone-access", "5"], ["share", "5"], ["add", "7"], ["move-to-later", "7"], ["remove", "8"]],
+    expected: [["stop", "1"], ["add", "3"], ["open-in", "3"], ["share-menu", "3"], ["rename", "4"], ["move-to", "4"], ["settings", "4"], ["remove", "5"]],
     receivers: ["a"],
     mount: async () => {
       const { app } = await mountRail([door("w", "idle", "ready"), agent("a", "idle", "ready")]);
@@ -376,7 +382,7 @@ it.each([
   },
   {
     name: "Agent row",
-    expected: [["yolo", "2"], ["hand-off", "2"], ["stop", "2"], ["folder", "4"], ["editor", "4"], ["send", "4"], ["copy-link", "4"], ["rename", "5"], ["alerts", "5"], ["no-phone-access", "5"], ["make-workstream", "5"], ["save-as-mode", "5"], ["move-to-later", "7"], ["remove", "8"]],
+    expected: [["stop", "1"], ["hand-off", "1"], ["open-in", "3"], ["share-menu", "3"], ["rename", "4"], ["move-to", "4"], ["make-workstream", "4"], ["save-as-mode", "4"], ["settings", "4"], ["remove", "5"]],
     receivers: ["b"],
     mount: async () => {
       const { app } = await mountRail([agent("a", "idle", "ready", { can_make_workstream: true, can_save_as_mode: true }), agent("b", "idle", "ready", { order: 1 })]);
@@ -386,7 +392,7 @@ it.each([
   },
   {
     name: "Workstream row waiting on a Todo",
-    expected: [["start-now", "1"], ["dequeue", "1"], ["folder", "4"], ["editor", "4"], ["alerts", "5"], ["no-phone-access", "5"], ["share", "5"], ["add", "7"], ["move-to-later", "7"], ["remove", "8"]],
+    expected: [["start-now", "1"], ["dequeue", "1"], ["add", "3"], ["open-in", "3"], ["share-menu", "3"], ["move-to", "4"], ["settings", "4"], ["remove", "5"]],
     receivers: [],
     mount: async () => {
       const { app, connected } = await mountRail([workstream("first"), workstream("middle", { order: 1 }), workstream("last", { order: 2 })]);
@@ -398,7 +404,7 @@ it.each([
   },
   {
     name: "Project tab",
-    expected: [["folder", "4"], ["editor", "4"], ["copy-link", "4"], ["rename", "5"], ["alerts", "5"], ["project-settings", "5"], ["call-it-a-day-all", "6"], ["close", "8"]],
+    expected: [["folder", "3"], ["editor", "3"], ["copy-link", "3"], ["rename", "4"], ["alerts", "4"], ["project-settings", "4"], ["call-it-a-day-all", "4.5"], ["close", "5"]],
     receivers: [],
     mount: async () => {
       const { app } = await openTabs({ api: [agent("a", "idle", "ready")] });
@@ -408,7 +414,7 @@ it.each([
   },
   {
     name: "Terminal tab",
-    expected: [["send", "4"], ["copy-link", "4"], ["rename", "5"], ["close", "8"]],
+    expected: [["send", "3"], ["copy-link", "3"], ["rename", "4"], ["close", "5"]],
     receivers: ["a"],
     mount: async () => {
       const { app, container } = await mountBubbles("w", [info("shell", { owner: "w" })], [workstream("w"), agent("a", "idle", "ready", { parent: "w" })]);
@@ -418,7 +424,7 @@ it.each([
   },
   {
     name: "Terminal Bubble bar",
-    expected: [["send", "4"], ["copy-link", "4"], ["rename", "5"], ["close", "8"]],
+    expected: [["send", "3"], ["copy-link", "3"], ["rename", "4"], ["close", "5"]],
     receivers: ["a"],
     mount: async () => {
       const { app } = await mountBubbles("w", [info("shell", { owner: "w" })], [workstream("w"), agent("a", "idle", "ready", { parent: "w" })]);
@@ -428,7 +434,7 @@ it.each([
   },
   {
     name: "Work-item Pad",
-    expected: [["open", "0"], ["send", "4"], ["copy-link", "4"], ["rename", "5"], ["delete", "8"]],
+    expected: [["open", "0"], ["send", "3"], ["copy-link", "3"], ["rename", "4"], ["delete", "5"]],
     receivers: ["a", "b"],
     mount: async () => {
       const { app, connected } = await openShelf([padOf("notes", { kind: "agent", id: "a", parent: null })]);
@@ -443,7 +449,7 @@ it.each([
   },
   {
     name: "Work-item Todo",
-    expected: [["open", "0"], ["complete", "3"], ["send", "4"], ["copy-link", "4"], ["rename", "5"], ["assign", "5"], ["move", "5"], ["move-up", "5"], ["move-down", "5"], ["delete", "8"]],
+    expected: [["open", "0"], ["complete", "2"], ["send", "3"], ["copy-link", "3"], ["rename", "4"], ["assign", "4"], ["move", "4"], ["move-up", "4"], ["move-down", "4"], ["delete", "5"]],
     receivers: ["a", "b"],
     mount: async () => {
       const owner = { kind: "agent" as const, id: "a", parent: null };
@@ -458,7 +464,7 @@ it.each([
   },
   {
     name: "Ask published output",
-    expected: [["send", "4"], ["copy-link", "4"]],
+    expected: [["send", "3"], ["copy-link", "3"]],
     receivers: ["a"],
     mount: async () => {
       const { app, connected } = await mountAskBar([], null, [agent("a", "idle", "ready")]);
@@ -484,7 +490,9 @@ it.each([
   const items = app.shownMenus[0]!.items;
 
   expect(items.map(item => [item.id, item.group])).toEqual(expected);
-  expect(items.find(item => item.id === "send")?.children?.map(item => item.label) ?? []).toEqual(receivers);
+  const sends = [...items, ...items.flatMap(item => item.children ?? [])].flatMap(item => item.id === "send" ? item.children ?? [] : item.id.startsWith("send:") && item.label.startsWith(copy.sendTo("")) ? [item] : []);
+
+  expect(sends.map(item => item.id.replace("send:", ""))).toEqual(receivers);
 
   if (expected.some(([id]) => id === "add")) {
     expect(items.find(item => item.id === "add")?.children?.map(item => item.id)).toEqual(["add-todo", "add-pad", "add-terminal"]);

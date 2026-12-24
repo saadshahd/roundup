@@ -15,6 +15,7 @@ getrandom = "0.3"
 sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 notify = "8"
 provenance = { path = "../provenance" }
+receipts = { path = "../receipts" }
 storage = { path = "../storage" }
 rpc = { path = "../rpc" }
 rustix = { version = "1.1.5", features = ["fs", "process"] }

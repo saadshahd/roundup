@@ -11,8 +11,9 @@ use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 
 use agents::claude_code::Launcher;
-use agents::claude_code::inbox::{Entry, recorded};
+use agents::claude_code::inbox::Entry;
 use contracts::agent::Inbox;
+use receipts::recorded;
 use serde_json::Value;
 
 const VERSIONS: [&str; 2] = ["2.1.300", "2.1.302"];

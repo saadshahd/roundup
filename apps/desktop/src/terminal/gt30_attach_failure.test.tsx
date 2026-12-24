@@ -121,7 +121,7 @@ it("gt31_commands_issued_before_the_attach_are_dropped_when_it_fails", async () 
   const rect = { x: 0, y: 0, width: 800, height: 400 };
 
   const busy = caller.call("gpu_terminal_detach", { terminalId: "t-31b" });
-  const write = caller.call("gpu_terminal_write", { terminalId: "t-31b", bytes: [97] });
+  const write = caller.call("gpu_terminal_write", { terminalId: "t-31b", bytes: new Uint8Array([97]) });
   const chords = caller.call("gpu_terminal_set_reserved_keys", { terminalId: "t-31b", keys: { nextKey: false, chords: [] } });
 
   await expect(caller.call("gpu_terminal_attach", { terminalId: "t-31b", rect, dpr: 1 })).rejects.toBeDefined();

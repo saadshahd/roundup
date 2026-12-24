@@ -10,14 +10,14 @@ const open = (name: string) => fireEvent.contextMenu(rowOf(name), { clientX: 120
 
 const exited = (id: string, over = {}) => agent(id, "done", "stopped", { can_resume: true, has_conversation: true, ...over });
 
-it("pu7_pick_up_shows_for_an_exited_agent_above_resume", async () => {
+it("pu7_pick_up_shows_for_an_exited_agent_below_resume", async () => {
   const { app } = await mountRail([exited("a")], [exitedTerminal("a", 0)]);
 
   open("a");
   const labels = app.menuLabels();
 
-  expect(labels).toContain(copy.pickUp);
-  expect(labels.indexOf(copy.pickUp)).toBeLessThan(labels.indexOf(copy.restart));
+  expect(labels).toContain(copy.pickUpFromNote);
+  expect(labels.indexOf(copy.resume)).toBeLessThan(labels.indexOf(copy.pickUpFromNote));
 });
 
 it("pu7_a_live_agent_has_no_pick_up", async () => {
@@ -25,22 +25,22 @@ it("pu7_a_live_agent_has_no_pick_up", async () => {
 
   open("a");
 
-  expect(app.menuLabels()).not.toContain(copy.pickUp);
+  expect(app.menuLabels()).not.toContain(copy.pickUpFromNote);
 });
 
 it("pu7_a_workstream_offers_call_it_a_day_and_pick_up_by_what_is_under_it", async () => {
   const { app } = await mountRail([door("w", "idle", "ready"), agent("l", "idle", "ready", { parent: "w" })]);
 
   open("w");
-  expect(app.menuLabels()).toContain(copy.callItADay);
-  expect(app.menuLabels()).not.toContain(copy.pickUp);
+  expect(app.menuLabels()).toContain(copy.callItADayFor(1));
+  expect(app.menuLabels()).not.toContain(copy.pickUpStopped(1));
   cleanup();
 
   const both = await mountRail([door("w", "idle", "ready"), exited("x", { parent: "w" })], [exitedTerminal("x", 0)]);
 
   open("w");
-  expect(both.app.menuLabels()).toContain(copy.pickUp);
-  expect(both.app.menuLabels()).not.toContain(copy.callItADay);
+  expect(both.app.menuLabels()).toContain(copy.pickUpStopped(1));
+  expect(both.app.menuLabels()).not.toContain(copy.callItADayFor(1));
 });
 
 it("pu7_choosing_an_item_sends_one_call", async () => {
@@ -49,10 +49,10 @@ it("pu7_choosing_an_item_sends_one_call", async () => {
   app.handlers["agent.pickUp"] = () => ({ started: [], failed: [] });
 
   open("w");
-  await app.pickMenu(copy.callItADay);
+  await app.pickMenu(copy.callItADayFor(1));
   await waitFor(() => expect(railCallsTo(app, "agent.callItADay")).toEqual([{ scope: "w" }]));
   open("w");
-  await app.pickMenu(copy.pickUp);
+  await app.pickMenu(copy.pickUpStopped(1));
   await waitFor(() => expect(railCallsTo(app, "agent.pickUp")).toEqual([{ id: null, scope: "w" }]));
   expect(railCallsTo(app, "agent.prompt")).toEqual([]);
 });

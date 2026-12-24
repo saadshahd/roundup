@@ -41,6 +41,7 @@ pub(super) struct HoverEventPayload {
 #[serde(rename_all = "camelCase")]
 pub(super) struct FrameEventPayload {
     pub(super) terminal_id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub(super) selection: String,
 }
 
@@ -184,5 +185,22 @@ pub(super) fn emit_engine_events<R: Runtime>(
             | TerminalEngineEvent::ProgramStatus(_)
             | TerminalEngineEvent::ClipboardWrite(_) => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::FrameEventPayload;
+
+    #[test]
+    fn gt11_a_frame_without_a_selection_omits_it() {
+        let payload = FrameEventPayload {
+            terminal_id: "t".to_owned(),
+            selection: String::new(),
+        };
+        assert_eq!(
+            serde_json::to_value(payload).ok(),
+            Some(serde_json::json!({ "terminalId": "t" }))
+        );
     }
 }

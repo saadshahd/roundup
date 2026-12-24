@@ -6,9 +6,9 @@ Module: `Cargo.toml`. Ids: DP8752a, DP8752b, DP8752c. Source: #8752, where the o
 
 **DP8752b a panicking test still names its workspace line.** Given a workspace test that panics under `RUST_BACKTRACE=1`, when the profile of DP8752a is in force, then the backtrace prints `file:line` for the workspace frames (policy; observer: the PR body shows one such backtrace from a throwaway panicking test, not committed).
 
-**DP8752c the optimised packages and release stay.** Given `Cargo.toml`, when DP8752a lands, then every `[profile.dev.package.<name>] opt-level = 3` entry (Check 1) and `[profile.release]` (Check 2) are unchanged, so the time budgets the entries hold and `rupd.dSYM` (HD8493e) stand (policy; observer: the diff of `Cargo.toml` against `origin/main` changes none of those entries).
+**DP8752c the optimised packages and release stay.** Given `Cargo.toml`, when the dev profile changes, then each `[profile.dev.package.<name>] opt-level = 3` entry (Check 1) and `[profile.release]` (Check 2) stay, so the time budgets the entries hold and `rupd.dSYM` (HD8493e) stand. `agents` has no entry, so that an edit to it rebuilds unoptimised; the receipt scanner that B5718a/b time within 5 s lives in `crates/receipts`, which has one (policy; observer: the diff of `Cargo.toml` against `origin/main`, and `cargo nextest run -p agents --lib -E 'test(b5718)'` with each test under 5 s).
 
 Checks already on main:
 
-1. `Cargo.toml`, the `[profile.dev.package.vt100]`, `[profile.dev.package.serde_json]`, `[profile.dev.package.agents]`, `[profile.dev.package.sha2]` and `[profile.dev.package.libsqlite3-sys]` headings.
+1. `Cargo.toml`, the `[profile.dev.package.vt100]`, `[profile.dev.package.serde_json]`, `[profile.dev.package.receipts]`, `[profile.dev.package.sha2]` and `[profile.dev.package.libsqlite3-sys]` headings.
 2. `Cargo.toml`, the `[profile.release]` heading.
