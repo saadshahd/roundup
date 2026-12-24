@@ -22,7 +22,7 @@ const surfaces: {
   },
   {
     name: "Switcher",
-    open: () => key("P", { metaKey: true, shiftKey: true }),
+    open: () => key("F", { metaKey: true }),
     shown: () => screen.queryByRole("dialog", { name: "Search" }),
   },
   {
@@ -54,7 +54,7 @@ const surfaces: {
   },
   {
     name: "Terminal Find",
-    open: () => key("F", { metaKey: true }),
+    open: () => key("F", { metaKey: true, altKey: true }),
     shown: () => document.querySelector(".terminal-find"),
   },
   {

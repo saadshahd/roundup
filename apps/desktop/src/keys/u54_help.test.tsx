@@ -86,7 +86,7 @@ const MODS = [
 
 const CODES = [..."ABCDEFGHIJKLMOPQRSTUVWXYZ"].map((letter) => `Key${letter}`).concat([..."0123456789"].map((digit) => `Digit${digit}`), ["BracketLeft", "BracketRight", "Period", "Comma", "Backspace", "Backslash", "Slash", "KeyN"]);
 
-const MODAL_PRESSES = ["meta+shift+KeyF", "meta+shift+KeyM", "meta+shift+KeyP", "alt+meta+KeyT"];
+const MODAL_PRESSES = ["meta+shift+KeyF", "meta+shift+KeyM", "meta+KeyF", "alt+meta+KeyT"];
 
 const boundPresses = async (from: Element, modSets: readonly KeyboardEventInit[] = MODS, codes: string[] = CODES, skip: readonly string[] = []): Promise<string[]> => {
   const bound: string[] = [];
@@ -130,7 +130,7 @@ const boundPresses = async (from: Element, modSets: readonly KeyboardEventInit[]
           await waitFor(() => expect(screen.queryByRole("dialog", { name: feedbackCopy.title })).toBeNull());
         }
 
-        if (press.defaultPrevented && code === "KeyP" && mods.metaKey && mods.shiftKey) {
+        if (press.defaultPrevented && code === "KeyF" && mods.metaKey && !mods.shiftKey && !mods.altKey && !mods.ctrlKey) {
           await screen.findByRole("combobox");
           document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
           await waitFor(() => expect(screen.queryByRole("combobox")).toBeNull());
@@ -247,7 +247,7 @@ describe("u54 keyboard help", () => {
     const listed = CHORD_ROWS.filter((chord) => !chord.inFirstRun && !chord.inRail && !chord.inTerminals && !chord.inShelf && !chord.ownsEscape && !chord.inEditor).flatMap((chord) => chord.presses).filter((press) => MODAL_PRESSES.includes(press)).sort();
     const outsideTerminal = document.querySelector<HTMLElement>(".rail-tree")!;
     outsideTerminal.focus();
-    const bound = [...(await boundPresses(outsideTerminal, [{ metaKey: true, shiftKey: true }], ["KeyF", "KeyM", "KeyP"])), ...(await boundPresses(outsideTerminal, [{ altKey: true, metaKey: true }], ["KeyT"]))].sort();
+    const bound = [...(await boundPresses(outsideTerminal, [{ metaKey: true, shiftKey: true }], ["KeyF", "KeyM"])), ...(await boundPresses(outsideTerminal, [{ metaKey: true }], ["KeyF"])), ...(await boundPresses(outsideTerminal, [{ altKey: true, metaKey: true }], ["KeyT"]))].sort();
 
     expect(bound).toEqual(listed);
   });
