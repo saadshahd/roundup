@@ -137,7 +137,7 @@ it("epr3_a_refused_extension_is_told_selected_false", async () => {
   await waitFor(() => expect(runs()).toEqual([selectedTold, unselectedTold, selectedTold]));
 });
 
-it("epr4_a_refused_node_with_a_panel_is_dimmed_and_told_selected_false", async () => {
+it("epr4_a_refused_node_with_a_held_panel_is_dimmed_and_told_selected_false", async () => {
   const { runs, clicks } = await mount(node("refused", true, "Refused: boom"));
   const row = (await screen.findByText("Todo 15")).closest<HTMLElement>(".panel-wait");
 
