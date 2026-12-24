@@ -64,7 +64,6 @@ export const lazyEmulators = (load: Loader): EmulatorFactory => {
       onLink: (listener) => run(emulator => emulator.onLink(listener)),
       serialize: () => real?.serialize?.() ?? { ...size, data: "" },
       selection: () => real?.selection() ?? "",
-      find: (query, backwards) => real?.find?.(query, backwards) ?? false,
       turns: () => real?.turns() ?? [],
       selectTurn: (index, extend) => run(emulator => emulator.selectTurn(index, extend)),
       playLines: printed => real?.playLines?.(printed) ?? [],

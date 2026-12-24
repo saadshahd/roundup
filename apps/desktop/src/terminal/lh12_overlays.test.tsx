@@ -46,13 +46,8 @@ it("lh12_no_overlay_on_the_terminal_intersects_a_text_row", () => {
   const line = rule(terminal, ".pane-over");
 
   within(prop(line, "inset-block-start"), prop(line, "block-size"));
-  const find = rule(terminal, ".pane .terminal-find,\n.bubble .terminal-find");
-
-  expect(prop(find, "top")).toBe("0");
-  within("0", prop(find, "block-size"));
   within(prop(rule(terminal, ".pane .pane-latest"), "top"), "var(--space-5)");
   expect(prop(rule(terminal, ".bubble"), "--terminal-inset")).toBe("var(--space-6)");
-  expect(terminal).not.toMatch(/\.terminal-find[^{]*\{[^}]*bottom:/);
   expect(terminal).not.toContain("--over-row");
   expect(prop(rule(terminal, ".pane .xterm"), "padding-top")).toBe("var(--terminal-inset)");
 });

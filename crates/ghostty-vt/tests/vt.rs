@@ -4,7 +4,7 @@ use std::rc::Rc;
 use ghostty_vt::{
     ClipboardLocation, ClipboardWriteResult, ColorScheme, Dirty, EXTRAS_NONE, Effects, Format,
     Formatter, GHOSTTY_KEY_A, GHOSTTY_KEY_C, GHOSTTY_MODS_CTRL, KeyEncoder, KeyEvent, MouseEncoder,
-    MouseFormat, Paste, ProgramStatusState, RenderState, Search, SemanticPromptKind, Terminator,
+    MouseFormat, Paste, ProgramStatusState, RenderState, SemanticPromptKind, Terminator,
     TrackingMode, UnknownKind, Wide, paste_encode, paste_is_safe,
 };
 use ghostty_vt::{Mode, MouseAction, MouseButton, PointTag, Rgb, Terminal};
@@ -326,27 +326,6 @@ fn t_tracked_grid_ref_follows_scrollback() {
         tracked.point(PointTag::History).unwrap(),
         ghostty_vt::PointCoord { x: 0, y: 1 }
     );
-}
-
-#[test]
-fn t_search_finds_matches_and_selects() {
-    let mut t = terminal();
-    write(&mut t, "foo bar foo\r\nbaz bar");
-
-    let mut search = Search::new(&mut t).unwrap();
-    search.set_needle(Some(b"BAR")).unwrap();
-    search.run().unwrap();
-    assert_eq!(search.status().unwrap(), ghostty_vt::Status::Complete);
-    assert_eq!(search.total_matches().unwrap(), 2);
-
-    let sel = search.select_next().unwrap().expect("match selected");
-    assert_eq!(search.selected_index().unwrap(), Some(0));
-    assert!(!sel.rectangle());
-    drop(search);
-    let coord = t
-        .cell_at(PointTag::Active, ghostty_vt::PointCoord { x: 4, y: 1 })
-        .unwrap();
-    assert_eq!(char::from_u32(coord.codepoint), Some('b'));
 }
 
 #[test]

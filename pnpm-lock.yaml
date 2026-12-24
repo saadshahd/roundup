@@ -193,9 +193,6 @@ importers:
       '@xterm/addon-ligatures':
         specifier: 0.11.0-beta.332
         version: 0.11.0-beta.332(@xterm/xterm@6.1.0-beta.338(patch_hash=53ba437868e94dd378771eeaed2e5eccf60f385bc6f65f6de6b48561ee88cbb6))
-      '@xterm/addon-search':
-        specifier: 0.17.0-beta.332
-        version: 0.17.0-beta.332(@xterm/xterm@6.1.0-beta.338(patch_hash=53ba437868e94dd378771eeaed2e5eccf60f385bc6f65f6de6b48561ee88cbb6))
       '@xterm/addon-serialize':
         specifier: 0.15.0-beta.332
         version: 0.15.0-beta.332(@xterm/xterm@6.1.0-beta.338(patch_hash=53ba437868e94dd378771eeaed2e5eccf60f385bc6f65f6de6b48561ee88cbb6))
@@ -3268,11 +3265,6 @@ packages:
   '@xterm/addon-ligatures@0.11.0-beta.332':
     resolution: {integrity: sha512-GtcY/OrLE87iImc3KdFVATy4JehhC2ecjb0I9oQAqLB/ogfN4FaWNXgbRwZ4SITuyihLEZdEBMPNjTZ4+3/uXg==}
     engines: {node: '>8.0.0'}
-    peerDependencies:
-      '@xterm/xterm': ^6.1.0-beta.338
-
-  '@xterm/addon-search@0.17.0-beta.332':
-    resolution: {integrity: sha512-XiyGiCWIRdguk45PiXT9ejuuGcCh0Z46ADBXNK4JNL8ElXIwyJ3uiljjxjFOiZ4QFeSrvhUtaQYgmvtOwWEO1A==}
     peerDependencies:
       '@xterm/xterm': ^6.1.0-beta.338
 
@@ -9938,10 +9930,6 @@ snapshots:
       '@xterm/xterm': 6.1.0-beta.338(patch_hash=53ba437868e94dd378771eeaed2e5eccf60f385bc6f65f6de6b48561ee88cbb6)
       lru-cache: 11.5.3
       opentype.js: 2.0.0
-
-  '@xterm/addon-search@0.17.0-beta.332(@xterm/xterm@6.1.0-beta.338(patch_hash=53ba437868e94dd378771eeaed2e5eccf60f385bc6f65f6de6b48561ee88cbb6))':
-    dependencies:
-      '@xterm/xterm': 6.1.0-beta.338(patch_hash=53ba437868e94dd378771eeaed2e5eccf60f385bc6f65f6de6b48561ee88cbb6)
 
   '@xterm/addon-serialize@0.15.0-beta.332(@xterm/xterm@6.1.0-beta.338(patch_hash=53ba437868e94dd378771eeaed2e5eccf60f385bc6f65f6de6b48561ee88cbb6))':
     dependencies:

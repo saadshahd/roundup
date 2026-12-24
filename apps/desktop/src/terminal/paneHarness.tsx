@@ -31,8 +31,6 @@ type FakeEmulator = Emulator & {
   clickLink(printed: Printed): void;
   pasted: string[];
   scrollsToBottom: number;
-  finds: [string, boolean][];
-  matches: boolean;
   scroll(atBottom: boolean): void;
   draw(rows: ViewRows): void;
   screenLines: string[];
@@ -78,13 +76,6 @@ export const fakeEmulators = () => {
       clickLink: (printed) => linkListener(printed),
       pasted: [],
       scrollsToBottom: 0,
-      finds: [],
-      matches: true,
-      find: (query, backwards = false) => {
-        emulator.finds.push([query, backwards]);
-
-        return emulator.matches;
-      },
       write: (bytes, parsed) => {
         if (bytes.length > 0) emulator.written.push(bytes);
         parsed?.();

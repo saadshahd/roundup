@@ -150,7 +150,7 @@ pub(crate) fn auto_candidates(
             let mut headroom = reading.headroom;
             if let Some(until) = history.exhausted.get(&key) {
                 headroom.remaining_pct = 0.0;
-                headroom.resets_at = *until;
+                headroom.resets_at = *until / 1000;
             }
             let tier = if opencode::is_free(&model.id) {
                 auto_route::Tier::Free
@@ -429,6 +429,30 @@ mod tests {
     use contracts::project::RoleModels;
 
     use super::*;
+
+    #[test]
+    fn u11246f_wait_back_reads_the_same_instant_as_the_exhausted_until() {
+        let mut history = History::default();
+        let until_ms = 4_102_444_800_000;
+        for offer in list().engines.iter().filter(|o| o.id != AUTO) {
+            for model in &offer.models {
+                history
+                    .exhausted
+                    .insert((offer.id.clone(), model.id.clone()), until_ms);
+            }
+        }
+        let candidates = auto_candidates(
+            |id: &str| id == "claude-code",
+            &history,
+            &crate::limits::Limits::new(Vec::new()),
+        );
+        assert!(!candidates.is_empty());
+        assert!(
+            candidates
+                .iter()
+                .all(|candidate| candidate.headroom.resets_at == until_ms / 1000)
+        );
+    }
 
     #[test]
     fn ar12_the_default_order_is_claude_code_codex_antigravity_opencode() {

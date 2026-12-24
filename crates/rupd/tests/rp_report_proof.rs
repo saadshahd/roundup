@@ -18,6 +18,7 @@ root=sys.argv[2]
 call(1,'daemon.identify',{'actor':{'kind':'agent','id':agent,'parent':None}})
 call(8,'agent.signal',{'id':agent,'attempt':'1','payload':{'hook_event_name':'SessionStart','session_id':'00000000-0000-4000-8000-000000000006','source':'startup'}})
 latest=None
+noted.wait(30)
 while latest is None:
  ds=call(2,'agent.instructions',{'id':agent}).get('result',{}).get('deliveries',[])
  if ds and ds[0]['state']=='submitted':latest=ds[0]
@@ -63,7 +64,7 @@ async fn read_when_written(path: PathBuf) -> String {
         }
     })
     .await
-    .expect("the Agent writes its answer")
+    .unwrap_or_else(|_| panic!("the Agent writes {}", path.display()))
 }
 
 fn forge(project: &Path) -> String {
@@ -381,7 +382,7 @@ async fn rp1_a_replayed_report_key_records_no_second_observation() {
     run.end().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
 async fn rp2_a_report_replies_while_its_check_source_never_answers() {
     let run = Run::start().await;
     let held = rupd::test_support::hold_pads(&run.daemon);

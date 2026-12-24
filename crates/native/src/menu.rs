@@ -644,7 +644,7 @@ pub(crate) mod tests {
             "Find targets the focused native editor"
         );
         assert!(windows[1].makeFirstResponder(Some(&responders[1])));
-        let terminal = titled_item(main, "Terminal Find");
+        let terminal = titled_item(main, "Project Find");
         // SAFETY: the target is a retained responder that implements the action.
         unsafe {
             terminal.setAction(Some(sel!(performTextFinderAction:)));

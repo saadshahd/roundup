@@ -10,4 +10,5 @@ export type EnginesStatus = {
 	engines: engines$EngineRow.EngineRow[],
 	read_at: number | null,
 	sessions: engines$EngineSessions.EngineSessions[],
+	counting_since: number | null,
 };

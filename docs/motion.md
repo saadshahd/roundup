@@ -357,12 +357,6 @@ blur, submission and cancellation keep their existing owners and instant feedbac
 D2/D5/D6/D9 use the existing Tokens and layout; ordinary Pad prose and Terminal
 input retain their editor policy. `docs/u3787d-inventory.md` records the openings.
 
-U3787b Terminal Find menu projection and captured-owner invocation are instant.
-Registering, disabling or removing the focused Terminal owner changes menu
-availability without moving focus or writing Terminal input. Other editors retain
-their own Find handling. The Find control itself belongs to Z3788a; no motion is added.
-D2/D5/D6/D9 keep their existing Tokens and layout.
-
 U3787b Switcher and deletion Undo menu routes use their existing captured command
 owners, with instant projection, focus and acknowledgement. Existing Bubble
 minimise/close and Agent/Bubble switching keep their established behavior; menu
@@ -414,8 +408,8 @@ list removal. No animation, duration, curve or Token changes.
 
 U3787b native responder menus (#5108, implementation `7dbfb657723376d0d1fde1c8837152e550eb3733`)
 use AppKit's immediate validation and dispatch. Projection and menu opening move
-no focus and add no delay or animation. Find and Close retain native feedback;
-Terminal Find retains its existing registry owner. No Token, geometry or
+no focus and add no delay or animation. Find and Close retain native feedback.
+No Token, geometry or
 D2/D5/D6 change; native rendering requires the inventory's macOS observer.
 
 U3787b Project-tab Rename uses its existing instant editor for F2 and the Project
