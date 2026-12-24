@@ -258,7 +258,7 @@ export const copy = {
   categoryProjectExtensions: (project: string, count: number) => `Extensions · ${project} (${count})`,
   categoryRoundup: sharedCopy.roundup,
   settingsTerminal: sharedCopy.terminal,
-  settingsEditor: "Editor",
+  settingsEditor: sharedCopy.editor,
   codeEditor: "Code editor",
   codeEditorHint: "Opens the text files you click in Terminals, changes and the Rail.",
   editorAutomatic: sharedCopy.automatic,

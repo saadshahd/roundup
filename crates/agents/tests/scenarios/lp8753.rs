@@ -2,7 +2,7 @@ use contracts::Kind;
 use serde_json::json;
 
 use crate::common::{Fixture, status_of};
-use crate::cr8718::{COUNT_LAUNCH, idle_agent, launches, signal, terminal_of, typed};
+use crate::cr8718::{COUNT_LAUNCH, idle_agent, launches, message, signal, terminal_of};
 
 const CONVERSATION: &str = "22222222-2222-2222-2222-222222222222";
 
@@ -28,15 +28,13 @@ async fn past_channel_deadline() {
     tokio::time::resume();
 }
 
-async fn message(f: &Fixture, id: &str, text: &str) -> usize {
-    let sending = f.call("agent.prompt", json!({"id": id, "text": text}));
-    let submitted = async {
-        f.until(|_| typed(f).contains(text)).await;
-        signal(f, id, "UserPromptSubmit").await;
-    };
-    let (sent, ()) = tokio::join!(sending, submitted);
-    sent.unwrap();
-    typed(f).matches(text).count()
+async fn end_while_the_core_is_away(f: &mut Fixture, id: &str) {
+    f.terminals.keep_core_away(true);
+    f.terminals.restart_core().await.unwrap();
+    tokio::time::pause();
+    crate::a8473e::end_of(f, id).await;
+    tokio::time::resume();
+    f.terminals.keep_core_away(false);
 }
 
 #[tokio::test]
@@ -44,8 +42,7 @@ async fn lp8753a_play_on_an_ended_run_attaches_its_live_program() {
     let (mut f, id) = idle_agent().await;
     let (pid, attempt) = (pid_of(&f, &id).await.unwrap(), f.attempt(&id).await);
     std::fs::remove_file(owner_record(&f, &id)).unwrap();
-    f.terminals.restart_core().await.unwrap();
-    crate::a8473e::end_of(&mut f, &id).await;
+    end_while_the_core_is_away(&mut f, &id).await;
     let cwd = f.dir.path().to_string_lossy().into_owned();
     rail_update(
         &f,
@@ -80,8 +77,7 @@ async fn lp8753a_a_door_start_on_an_ended_run_attaches_its_live_program() {
     f.until(|_| launches(&f) == 1).await;
     let (pid, attempt) = (pid_of(&f, &ws).await.unwrap(), f.attempt(&ws).await);
     std::fs::remove_file(owner_record(&f, &ws)).unwrap();
-    f.terminals.restart_core().await.unwrap();
-    crate::a8473e::end_of(&mut f, &ws).await;
+    end_while_the_core_is_away(&mut f, &ws).await;
 
     f.call("rail.startDoor", json!({"id": ws})).await.unwrap();
 

@@ -390,6 +390,7 @@ impl Shared {
         tool_git: ToolGit,
     ) -> Result<Applied, RpcError> {
         let mut later = Vec::new();
+        let waits = run.view().waits.clone();
         let applied = self.fold_into(
             rail,
             run,
@@ -402,6 +403,9 @@ impl Shared {
             &mut later,
         );
         self.events.later.push(later);
+        if applied.is_ok() && run.view().waits != waits {
+            self.announce(Actor::daemon(), EventData::RailChanged);
+        }
         applied
     }
 
@@ -831,15 +835,7 @@ pub(super) async fn watch(
             }
             event = events.recv() => match event.map(Arc::unwrap_or_clone) {
                 Ok(EventData::TerminalTitle(title)) => Observation::Title(title.title),
-                Ok(EventData::TerminalExited(exited)) => {
-                    if exited.code.is_none()
-                        && let Some(again) = shared.reattach_after_end(&id, &attempt).await
-                    {
-                        events = again;
-                        continue;
-                    }
-                    Observation::Exit { code: exited.code }
-                }
+                Ok(EventData::TerminalExited(exited)) => Observation::Exit { code: exited.code },
                 Ok(_) | Err(RecvError::Lagged(_)) => continue,
                 Err(RecvError::Closed) => return,
             },

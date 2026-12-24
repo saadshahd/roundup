@@ -11,6 +11,7 @@ use sha2::{Digest, Sha256};
 use shlex::try_quote;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
 pub(crate) const BIN: Bin = Bin {
@@ -18,6 +19,7 @@ pub(crate) const BIN: Bin = Bin {
     name: "agy",
     product: "agy",
 };
+const DIR_VARIABLE: &str = "ROUNDUP_AGY_DIR";
 const OSC7501_VARIABLE: &str = "AGY_CLI_OSC7501";
 const MANIFEST: &str = ".antigravity-plugin/plugin.json";
 const USER_MANIFESTS: [&str; 5] = [
@@ -59,11 +61,11 @@ fn launch_dir(var: &impl Fn(&str) -> Option<OsString>, data: &Path, id: AgentId)
         .take(4)
         .map(|byte| format!("{byte:02x}"))
         .collect();
-    let temp = var("TMPDIR")
-        .filter(|temp| !temp.is_empty())
-        .map_or_else(|| PathBuf::from("/tmp"), PathBuf::from);
-    temp.canonicalize()
-        .unwrap_or(temp)
+    let base = var(DIR_VARIABLE)
+        .filter(|base| !base.is_empty())
+        .map_or_else(|| PathBuf::from("/var/tmp"), PathBuf::from);
+    base.canonicalize()
+        .unwrap_or(base)
         .join(format!("roundup-agy-{project}-{id}"))
 }
 
@@ -171,6 +173,10 @@ fn write_launch_files(
         ));
     }
     discard_dir(dir).map_err(RpcError::internal)?;
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(dir)
+        .map_err(RpcError::internal)?;
     let quoted = |text: &str| try_quote(text).map(|text| text.into_owned());
     let (rup, id_text, attempt) = (
         request

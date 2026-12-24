@@ -202,7 +202,7 @@ export const App = (props: {
   const drafts = props.drafts ?? createProjectDrafts();
   registerKeys({ kind: "app" }, ["⌘Z", "⇧⌘Z"].map(keys => ({
     action: CHORDS[keys === "⌘Z" ? "edit.undo" : "edit.redo"],
-    when: () => !isTextEntry(document.activeElement),
+    when: () => !isTextEntry(document.activeElement) && document.activeElement?.closest(".board-centre") == null,
     capture: focus => {
       const path = projects.active();
       const undo = undoAction(path ? drafts(path).undo : null, keys === "⇧⌘Z", focus);

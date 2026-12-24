@@ -6,17 +6,18 @@ pub(super) type Relink = Box<
     dyn FnMut() -> std::pin::Pin<Box<dyn Future<Output = Option<herdr::Stream>> + Send>> + Send,
 >;
 const SEAM_QUIET: Duration = Duration::from_millis(300);
+const TERMINAL_RESET: &[u8] = b"\x1bc";
 
 struct StreamReader {
     stream: herdr::Stream,
     closed: Option<Value>,
-    relink: Option<Relink>,
-    seam: reattach::Seam,
+    relink: Relink,
+    seam: Option<reattach::Seam>,
 }
 
 impl StreamReader {
     async fn next(&mut self) -> Option<Option<herdr::Ev>> {
-        if !self.seam.waiting() {
+        if !self.seam.as_ref().is_some_and(reattach::Seam::waiting) {
             return Some(self.stream.next().await);
         }
         tokio::time::timeout(SEAM_QUIET, self.stream.next())
@@ -24,51 +25,39 @@ impl StreamReader {
             .ok()
     }
 
-    async fn relinked(&mut self) -> bool {
-        let Some(relink) = self.relink.as_mut() else {
-            return false;
-        };
-        let Some(stream) = relink().await else {
-            return false;
-        };
-        self.stream = stream;
-        self.seam.reattached();
-        true
+    async fn relinked(&mut self) -> Option<Vec<u8>> {
+        self.stream = (self.relink)().await?;
+        match self.seam.as_mut() {
+            Some(seam) => {
+                seam.reattached();
+                Some(Vec::new())
+            }
+            None => Some(TERMINAL_RESET.to_vec()),
+        }
     }
 
-    fn delivered(&mut self, bytes: Vec<u8>) -> Vec<u8> {
-        if self.relink.is_some() {
-            self.seam.delivered(&bytes);
-        }
-        bytes
+    fn seamed(&mut self, joined: impl FnOnce(&mut reattach::Seam) -> Vec<u8>) -> Vec<u8> {
+        self.seam.as_mut().map_or_else(Vec::new, |seam| {
+            let bytes = joined(seam);
+            seam.delivered(&bytes);
+            bytes
+        })
     }
 
     async fn frame(&mut self) -> Option<Vec<u8>> {
         loop {
             let bytes = match self.next().await {
-                None => {
-                    let repaint = self.seam.give_up();
-                    self.delivered(repaint)
-                }
-                Some(Some(herdr::Ev::Data(bytes))) if self.relink.is_some() => {
-                    let out = self.seam.feed(bytes.into());
-                    self.delivered(out)
+                None => self.seamed(reattach::Seam::give_up),
+                Some(Some(herdr::Ev::Data(bytes))) if self.seam.is_some() => {
+                    self.seamed(|seam| seam.feed(bytes.into()))
                 }
                 Some(Some(herdr::Ev::Data(bytes))) => bytes.into(),
                 Some(Some(herdr::Ev::Resize(..))) => continue,
-                Some(Some(herdr::Ev::Close(reason))) => {
-                    if connection_lost(&reason) && self.relinked().await {
-                        continue;
-                    }
+                Some(Some(herdr::Ev::Close(reason))) if !connection_lost(&reason) => {
                     self.closed = Some(reason);
                     return None;
                 }
-                Some(None) => {
-                    if self.relinked().await {
-                        continue;
-                    }
-                    return None;
-                }
+                Some(Some(herdr::Ev::Close(_)) | None) => self.relinked().await?,
             };
             if !bytes.is_empty() {
                 return Some(bytes);
@@ -85,8 +74,8 @@ pub(super) struct StreamWriter(pub(super) Arc<Mutex<Link>>);
 
 impl Write for StreamWriter {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        if let Ok(link) = self.0.lock() {
-            link.tx.send(bytes);
+        if let Ok(mut link) = self.0.lock() {
+            link.send(bytes);
         }
         Ok(bytes.len())
     }
@@ -122,18 +111,19 @@ pub(super) async fn feed(
     number: u64,
     slot: slots::Slot,
     stream: herdr::Stream,
-    relink: Option<Relink>,
+    relink: Relink,
     remote: Option<pictures::Fetch>,
     recorder: &OnceLock<Mutex<recorder::Recording>>,
     screen: &Mutex<ScreenState>,
     output: &broadcast::Sender<Chunk>,
 ) -> Result<Option<i32>, Error> {
+    let seam = remote.is_some().then(reattach::Seam::default);
     let mut cutter = pictures::Cutter::open(shared, number, remote, screen)?;
     let mut reader = StreamReader {
         stream,
         closed: None,
         relink,
-        seam: reattach::Seam::default(),
+        seam,
     };
     while let Some(frame) = reader.frame().await {
         for cut in cutter.feed(&frame).await.chunks(READ_CHUNK) {
@@ -164,7 +154,7 @@ pub(super) fn core_command(
     argv
 }
 
-fn core_vars(scratch: Option<&std::path::Path>) -> BTreeMap<String, String> {
+pub(super) fn core_vars(scratch: Option<&std::path::Path>) -> BTreeMap<String, String> {
     ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL"]
         .into_iter()
         .filter_map(|name| Some((name.to_owned(), std::env::var(name).ok()?)))
@@ -270,26 +260,35 @@ impl Terminals {
     }
 
     pub fn with_core(mut self, binary: impl Into<std::path::PathBuf>) -> Self {
-        self.core_bin = Some(binary.into());
+        self.core = Arc::new(Core {
+            bin: Some(binary.into()),
+            session: self.core.session.clone(),
+            ..Core::default()
+        });
         self
     }
 
     pub fn with_session(mut self, session: impl Into<String>) -> Self {
-        self.session = session.into();
+        self.core = Arc::new(Core {
+            bin: self.core.bin.clone(),
+            session: session.into(),
+            ..Core::default()
+        });
         self
     }
 
     pub async fn restart_core(&self) -> Result<(), Error> {
         #[cfg(feature = "test-support")]
         {
-            let Some(home) = self.scratch.get() else {
+            let Some(home) = self.core.scratch.get() else {
                 return Ok(());
             };
+            let lost = self.core.conn.lock().await.clone();
             let upgrade = home.path().join("herdr-core-upgrade");
             std::fs::write(&upgrade, "").map_err(Error::internal)?;
             let mut tick = tokio::time::interval(Duration::from_millis(20));
             let gone = async {
-                while upgrade.exists() {
+                while upgrade.exists() || lost.as_ref().is_some_and(|conn| !conn.is_closed()) {
                     tick.tick().await;
                 }
             };
@@ -299,11 +298,11 @@ impl Terminals {
         }
         #[cfg(not(feature = "test-support"))]
         {
-            let Some(core_bin) = &self.core_bin else {
+            let Some(core_bin) = &self.core.bin else {
                 return Err(Error::core(&herdr::Error::Missing));
             };
             let mut vars = core_vars(None);
-            vars.insert("HC_SESSION".to_owned(), self.session.clone());
+            vars.insert("HC_SESSION".to_owned(), self.core.session.clone());
             let mut command = rpc::busy::async_command("env");
             command
                 .arg("-i")
@@ -327,74 +326,36 @@ impl Terminals {
 
     #[cfg(feature = "test-support")]
     pub fn refuse_saves(&self) -> std::io::Result<()> {
-        let Some(home) = self.scratch.get() else {
+        let Some(home) = self.core.scratch.get() else {
             return Err(std::io::Error::other("no test core scratch"));
         };
         std::fs::write(home.path().join("herdr-core-refuse-saves"), "")
     }
 
     #[cfg(feature = "test-support")]
+    pub fn keep_core_away(&self, away: bool) {
+        self.core.away.store(away, Ordering::Relaxed);
+    }
+
+    #[cfg(feature = "test-support")]
     pub fn scratch_file(&self, name: &str) -> Option<std::path::PathBuf> {
-        self.scratch.get().map(|home| home.path().join(name))
+        self.core.scratch.get().map(|home| home.path().join(name))
     }
 
     #[cfg(feature = "test-support")]
     pub fn keep_programs_across_restarts(&self) -> std::io::Result<()> {
-        let home = match self.scratch.get() {
+        let home = match self.core.scratch.get() {
             Some(home) => home,
             None => {
                 let home = scratch_home()?;
-                self.scratch.get_or_init(|| home)
+                self.core.scratch.get_or_init(|| home)
             }
         };
         std::fs::write(home.path().join("herdr-core-persist"), "")
     }
 
     pub(super) async fn core(&self) -> Result<Arc<herdr::Conn>, Error> {
-        let mut slot = self.core.lock().await;
-        if let Some(conn) = slot.as_ref().filter(|conn| !conn.is_closed()) {
-            return Ok(Arc::clone(conn));
-        }
-        let Some(core_bin) = &self.core_bin else {
-            return Err(Error::internal(
-                "test_core_missing: herdr-core-test is not beside the test binary",
-            ));
-        };
-        #[cfg(feature = "test-support")]
-        let (scratch, session) = {
-            let home = match self.scratch.get() {
-                Some(home) => home,
-                None => {
-                    let home = scratch_home().map_err(Error::internal)?;
-                    self.scratch.get_or_init(|| home)
-                }
-            };
-            (
-                Some(home.path()),
-                format!("{}-test-{}", self.session, std::process::id()),
-            )
-        };
-        #[cfg(not(feature = "test-support"))]
-        let (scratch, session) = (None, self.session.clone());
-        let vars = core_vars(scratch);
-        if which::which_in(
-            core_bin,
-            vars.get("PATH"),
-            std::env::current_dir().unwrap_or_default(),
-        )
-        .is_err()
-        {
-            return Err(Error::core(&herdr::Error::Missing));
-        }
-        let argv = core_command(&core_bin.to_string_lossy(), &vars, &session);
-        let mut command = rpc::busy::async_command("env");
-        command.args(argv.iter().skip(1));
-        let conn = herdr::Conn::spawn(command, CORE_TIMEOUT)
-            .await
-            .map(Arc::new)
-            .map_err(|err| Error::core(&err))?;
-        *slot = Some(Arc::clone(&conn));
-        Ok(conn)
+        self.core.conn().await
     }
 }
 
@@ -547,6 +508,10 @@ pub(crate) mod tests {
         _dir: tempfile::TempDir,
     }
 
+    fn no_relink() -> Relink {
+        Box::new(|| Box::pin(async { None }))
+    }
+
     async fn fed(frames: Vec<Vec<u8>>, close: Value) -> Fed {
         let dir = tempfile::tempdir().unwrap();
         let terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
@@ -562,7 +527,7 @@ pub(crate) mod tests {
                 1,
                 slots::Slot::VACANT,
                 stream,
-                None,
+                no_relink(),
                 None,
                 &recorder,
                 &mirror,
@@ -655,7 +620,7 @@ pub(crate) mod tests {
                 1,
                 slots::Slot::VACANT,
                 stream,
-                None,
+                no_relink(),
                 None,
                 &recorder,
                 &screen,
@@ -707,7 +672,7 @@ pub(crate) mod tests {
             7,
             slots::Slot::VACANT,
             stream,
-            None,
+            no_relink(),
             None,
             &recorder,
             &screen,
@@ -885,7 +850,7 @@ pub(crate) mod tests {
     async fn mc59_missing_test_core_fails_loud_without_path_fallback() {
         let dir = tempfile::tempdir().unwrap();
         let mut terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
-        terminals.core_bin = None;
+        terminals.core = Arc::new(Core::default());
         let err = terminals.core().await.err().unwrap();
         assert!(err.to_string().starts_with("test_core_missing"), "{err}");
     }

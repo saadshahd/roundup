@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 use tauri::{Listener, Manager};
 
-use super::tests::{invoke, test_window};
+use super::tests::{invoke, test_window, write};
 use super::{events, state};
 use crate::Unpoisoned;
 
@@ -83,11 +83,7 @@ fn u365_gpu_terminal_mouse_click_drag_cancel_and_hover_events() {
         Ok(Value::Null)
     );
     assert_eq!(
-        invoke(
-            &window,
-            "gpu_terminal_write",
-            json!({ "terminalId": "l1", "bytes": b"go https://example.com/a ok".to_vec() })
-        ),
+        write(&window, "l1", b"go https://example.com/a ok"),
         Ok(Value::Null)
     );
 

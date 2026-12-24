@@ -493,6 +493,7 @@ impl Run {
         &self.terminal_id
     }
 
+    #[cfg(test)]
     pub(crate) fn set_terminal_id(&mut self, terminal_id: String) {
         self.terminal_id = terminal_id;
     }
@@ -588,10 +589,6 @@ impl Run {
 
     pub(crate) fn end(&self) -> Option<&RunEnd> {
         self.end.as_ref()
-    }
-
-    pub(crate) fn end_foreseen(&self) -> bool {
-        self.end_hint.is_some() || self.life.closing()
     }
 
     fn hinted_end(&self, code: Option<i32>) -> Option<RunEnd> {

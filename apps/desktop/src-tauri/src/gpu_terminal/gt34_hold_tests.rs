@@ -6,7 +6,7 @@ use tauri::{Listener, Manager};
 
 use super::events::EVENT_FRAME;
 use super::state::GpuTerminalState;
-use super::tests::{invoke, test_window};
+use super::tests::{invoke, test_window, write};
 
 #[test]
 fn gt34_an_unfinished_repaint_draws_after_the_limit_with_no_further_write() {
@@ -19,13 +19,7 @@ fn gt34_an_unfinished_repaint_draws_after_the_limit_with_no_further_write() {
             .get("h1")
             .map_or(0, |h| h.session().frame_stats().glyph_instances)
     };
-    let write = |bytes: &[u8]| {
-        invoke(
-            &window,
-            "gpu_terminal_write",
-            json!({ "terminalId": "h1", "bytes": bytes }),
-        )
-    };
+    let print = |bytes: &[u8]| write(&window, "h1", bytes);
 
     assert_eq!(
         invoke(
@@ -35,11 +29,11 @@ fn gt34_an_unfinished_repaint_draws_after_the_limit_with_no_further_write() {
         ),
         Ok(Value::Null)
     );
-    assert_eq!(write(b"done"), Ok(Value::Null));
+    assert_eq!(print(b"done"), Ok(Value::Null));
     let shown = glyphs();
     assert!(shown > 0);
 
-    assert_eq!(write(b"\x1b[?2026h and stuck"), Ok(Value::Null));
+    assert_eq!(print(b"\x1b[?2026h and stuck"), Ok(Value::Null));
     assert_eq!(glyphs(), shown);
 
     let (drawn, next_frame) = mpsc::channel();

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """L89: the tests a diff reaches. Usage: loop/affected.py rust|web|boxd|ping|first|spec [base] | shards <count|all>
-| rust-targets <test id>... | rust-helpers [nextest args] | rust-lane <nextest profile> [base]
+| rust-targets <test id>... | rust-helpers [nextest args] | rust-contracts [nextest args]
+| rust-lane <nextest profile> [base]
 
 Prints `all` when no base is given or the diff since <base> can move any test; else one line per selection: for `rust`
 the cargo selection of the tests to run (`-p <crate>` runs a crate's whole suite; `-p <crate> --test <binary>` compiles
@@ -13,9 +14,11 @@ The `spec` selector (SPL2) prints every changed path when all lie in `scenarios/
 No output: no test reaches the diff. Exit 2: bad usage; a failed git or cargo call exits non-zero.
 
 T7188a: `rust-targets` prints the same lines for test ids: `-p <crate> --test <binary>` (`--lib`, `--bin <name>`) for each target
-that holds a `fn` whose name starts with an id, else every crate, with a notice on stderr.
-T7188c: `rust-helpers` prints `build` when the helper binaries must be built before the `cargo nextest run` arguments run,
-else `skip`.
+that holds a `fn` whose name starts with an id, else every crate, with a notice on stderr. A selection of `--test` and
+`--bin` targets that starts a helper binary adds one integration test of each helper crate, so that one build makes both.
+T7188c: `rust-helpers` prints the `cargo build` arguments for the helper binaries that the `cargo nextest run` arguments
+start and do not build themselves, else `skip`.
+`rust-contracts` prints `fresh` when the `cargo nextest run` arguments select the `contracts` crate, else `skip`.
 L89: `rust-lane` prints the `cargo nextest run` arguments that build only the test binaries a CI lane's profile names and the
 diff reaches, with the helper binaries they start; no output: nothing to run."""
 from functools import cache
@@ -382,46 +385,89 @@ def rust_targets(ids):
         print('rust-targets: a test id is letters, digits and underscores', file=sys.stderr)
         return 2
     meta = metadata()
-    held = targets_of(ids, test_targets(meta, ROOT), ROOT)
+    targets = test_targets(meta, ROOT)
+    held = targets_of(ids, targets, ROOT)
     if missing := [test_id for test_id, group in held.items() if not group]:
         print(f'rust-targets: no test fn starts with {", ".join(missing)}: every crate compiles', file=sys.stderr)
         chosen = [(crate, ()) for crate in workspace(meta)]
     else:
         chosen = sorted(set().union(*held.values()))
+        # An anchor's `--test` flag would narrow a whole crate, and `--lib` would add every anchored crate's unit tests.
+        if all(flags[0] != '--lib' for _, flags in chosen) and helpers(' '.join(selection(chosen)).split(), meta, ROOT):
+            chosen = sorted(set(chosen) | anchors(chosen, targets, ROOT))
     print('\n'.join(selection(chosen)))
     return 0
 
 
-def helpers(args, meta, root):
-    """T7188c: `build` when the helper binaries must be built before the tests that the `cargo nextest run` arguments `args`
-    select run, else `skip`: when they select every test, or the source of a selected target, or of a library of a workspace
-    crate it depends on, reads a helper (`HELPERS`). `-p`, `--lib`, `--bin` and `--test` select; other arguments do not."""
-    packages, wanted, all_packages = set(), set(), False
+def selected(args):
+    """What the `cargo nextest run` arguments `args` select, as `(crates, target flags, every crate, excluding)`: `-p`,
+    `--lib`, `--bin`, `--test`, `--workspace` and `--exclude` select; other arguments do not."""
+    packages, wanted, every, excluding = set(), set(), False, False
     words = iter(args)
     for word in words:
         option, _, value = word.partition('=')
         if option == '--exclude':
-            return 'build'
-        if option in ('--workspace', '--all'):
-            all_packages = True
+            excluding = True
+        elif option in ('--workspace', '--all'):
+            every = True
         elif option in ('-p', '--package'):
             packages.add(value or next(words, ''))
         elif option in ('--test', '--bin'):
             wanted.add((option, value or next(words, '')))
         elif option == '--lib':
             wanted.add(('--lib',))
-    if not wanted and (all_packages or not packages):
-        return 'build'
+    return packages, wanted, every or not packages, excluding
+
+
+def helpers(args, meta, root):
+    """T7188c: the helper crates to build before the tests that the `cargo nextest run` arguments `args` select run. None
+    unless they select every test, or the source of a selected target, or of a library of a workspace crate it depends on,
+    reads a helper (`HELPERS`). Cargo builds a crate's binaries with its integration tests, under the run's own features,
+    so a crate with a selected one is left out: a second build of it would compile its graph again under other features."""
+    packages, wanted, every, excluding = selected(args)
+    if excluding:
+        return list(HELPER_CRATES)
     members = workspace(meta)
-    selected = (set(members) if all_packages or not packages else packages) & set(members)
+    chosen = set(members) if every else packages & set(members)
     targets = test_targets(meta, root)
-    matched = [(crate, held) for crate, flags, held in targets if crate in selected and (not wanted or flags in wanted)]
-    files = {file for _, held in matched for file in held}
-    libraries = {crate for crate, _ in matched}
-    while more := {dep for crate in libraries for dep in members[crate][1]} - libraries:
-        libraries |= more
-    files |= {file for crate, flags, held in targets if crate in libraries and flags == ('--lib',) for file in held}
-    return 'build' if any(HELPERS.search(source(root / file)) for file in files) else 'skip'
+    matched = [(crate, flags, held) for crate, flags, held in targets if crate in chosen and (not wanted or flags in wanted)]
+    if wanted or not every:
+        files = {file for _, _, held in matched for file in held}
+        libraries = {crate for crate, _, _ in matched}
+        while more := {dep for crate in libraries for dep in members[crate][1]} - libraries:
+            libraries |= more
+        files |= {file for crate, flags, held in targets if crate in libraries and flags == ('--lib',) for file in held}
+        if not any(HELPERS.search(source(root / file)) for file in files):
+            return []
+    built = {crate for crate, flags, _ in matched if flags[0] == '--test'}
+    return [crate for crate in HELPER_CRATES if crate not in built]
+
+
+def build_args(crates):
+    """The `cargo build` arguments for the helper binaries of `crates`; the `terminal` test core needs its feature."""
+    feature = ['--features', 'terminal/test-support'] if 'terminal' in crates else []
+    return [*(word for crate in crates for word in ('-p', crate)), *feature]
+
+
+def contracts(args):
+    """Whether the `cargo nextest run` arguments `args` select the `contracts` crate, which `crates()` reaches from a change
+    to it or to its generated output."""
+    packages, _, every, _ = selected(args)
+    return every or 'contracts' in packages
+
+
+def anchors(chosen, targets, root):
+    """One integration test of each helper crate that `chosen` `(crate, cargo flags)` holds none of, from
+    `(crate, cargo flags, files)` `targets`: the smallest whose name is the workspace's only one, since `--test <name>`
+    builds every crate's test of that name."""
+    size = {(crate, flags): sum((root / file).stat().st_size for file in files) for crate, flags, files in targets}
+    names = [flags[-1] for _, flags in size if flags[0] == '--test']
+    added = set()
+    for helper in HELPER_CRATES:
+        tests = [target for target in size if target[0] == helper and target[1][0] == '--test' and names.count(target[1][1]) == 1]
+        if tests and not set(chosen) & set(tests):
+            added.add(min(tests, key=lambda target: (size[target], target)))
+    return added
 
 
 def alternatives(expression):
@@ -508,14 +554,8 @@ def lane_args(profile, changed, meta, root, features):
     def command():
         return ['--workspace', *(word for flags in sorted({flags for _, flags in chosen}) for word in flags)]
 
-    if helpers(command(), meta, root) == 'build':
-        size = {(crate, flags): sum((root / file).stat().st_size for file in files) for crate, flags, files in targets}
-        for helper in HELPER_CRATES:
-            # `--test <name>` builds every crate's test of that name: an anchor's name is the workspace's only one.
-            names = [flags[-1] for _, flags in size if flags[0] == '--test']
-            tests = [target for target in size if target[0] == helper and target[1][0] == '--test' and names.count(target[1][1]) == 1]
-            if tests and not chosen & set(tests):
-                chosen.add(min(tests, key=lambda target: (size[target], target)))
+    if helpers(command(), meta, root):
+        chosen |= anchors(chosen, targets, root)
     return ' '.join(command())
 
 
@@ -531,7 +571,10 @@ def main(argv):
         print(json.dumps(shards(argv[2] if argv[2] == 'all' else int(argv[2]))))
         return 0
     if argv[1:2] == ['rust-helpers']:
-        print(helpers(argv[2:], metadata(), ROOT))
+        print(' '.join(build_args(helpers(argv[2:], metadata(), ROOT))) or 'skip')
+        return 0
+    if argv[1:2] == ['rust-contracts']:
+        print('fresh' if contracts(argv[2:]) else 'skip')
         return 0
     if argv[1:2] == ['rust-targets'] and len(argv) > 2:
         return rust_targets(argv[2:])

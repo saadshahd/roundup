@@ -517,7 +517,7 @@ async fn aw4_an_agent_ending_its_own_wait_gets_no_note() {
         .unwrap();
     assert_eq!(own["already_ended"], false);
     assert!(body_of(&s, &s.w, "You stopped").await.is_empty());
-    assert!(node_of(&s, &s.w).await.door().unwrap().waits.is_empty());
+    wait_for_waits(&s, &s.w, 0).await;
 }
 
 #[tokio::test]

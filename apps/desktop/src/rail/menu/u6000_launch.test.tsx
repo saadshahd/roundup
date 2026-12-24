@@ -30,9 +30,9 @@ const launches: [string, (mounted: Mounted) => Promise<string>][] = [
   }],
   ["resume with a mode", async mounted => {
     mounted.app.handlers["agent.resume"] = never;
-    await chooseAction(mounted.app, "old", "Start YOLO");
+    await chooseAction(mounted.app, "live", copy.skipPermissions);
 
-    return "old";
+    return "live";
   }],
   ["restart", async mounted => {
     mounted.app.handlers["agent.restartMode"] = never;
@@ -50,7 +50,7 @@ const launches: [string, (mounted: Mounted) => Promise<string>][] = [
 ];
 
 it.each(launches)("u6000a_every_launch_renders_starting_before_its_call_answers_%s", async (_name, fire) => {
-  const mounted = await mountRail([exited("old"), workstream("ws"), mode("mode", "go")]);
+  const mounted = await mountRail([exited("old"), agent("live", "working", "busy"), workstream("ws"), mode("mode", "go")]);
   await settled();
   const id = await fire(mounted);
 

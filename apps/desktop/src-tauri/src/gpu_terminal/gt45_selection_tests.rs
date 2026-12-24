@@ -10,7 +10,7 @@ use tauri::{Listener, Manager};
 use super::events::EVENT_FRAME;
 use super::input::dispatch_surface_input;
 use super::state::GpuTerminalState;
-use super::tests::{invoke, test_window};
+use super::tests::{invoke, test_window, write};
 
 #[test]
 fn gt46_gt48_a_drag_past_the_edge_scrolls_on_its_own_and_a_key_draws_it_gone() {
@@ -26,9 +26,9 @@ fn gt46_gt48_a_drag_past_the_edge_scrolls_on_its_own_and_a_key_draws_it_gone() {
         "gpu_terminal_resize",
         json!({ "terminalId": "sel", "cols": 40, "rows": 4 }),
     );
-    run(
-        "gpu_terminal_write",
-        json!({ "terminalId": "sel", "bytes": b"first\r\nr1\r\nr2\r\nr3\r\nr4\r\nr5\r\nr6" }),
+    assert_eq!(
+        write(&window, "sel", b"first\r\nr1\r\nr2\r\nr3\r\nr4\r\nr5\r\nr6"),
+        Ok(Value::Null)
     );
     let send = |event| {
         dispatch_surface_input(

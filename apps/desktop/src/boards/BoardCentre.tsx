@@ -1,3 +1,4 @@
+import { createEventListener } from "@solid-primitives/event-listener";
 import { animate } from "motion";
 import { actorColours } from "./excalidraw";
 import { Icon } from "../ink/Icon";
@@ -17,6 +18,7 @@ import {
   createSignal,
   For,
   onCleanup,
+  onSettled,
   Show,
   untrack,
 } from "solid-js";
@@ -25,6 +27,8 @@ import { createPageVisible } from "../window/focus";
 import { isRunning } from "../state/rail";
 import { CHORDS } from "../keys/chords";
 import { modalOpen, registerKeys } from "../keys/registry";
+import { createBoardFocus } from "./focus";
+import { boardKeydown, boardShortcuts } from "./keys";
 import { NoteLayer, NotePill, SelectionActions } from "./BoardNotes";
 import { highlightMarks, presentAgents } from "./marks";
 import { boardActions } from "./actions";
@@ -48,7 +52,15 @@ import "./styles.css";
 
 const HEARTBEAT_MS = 10_000;
 
-const registerPull = () => {
+let settle: (() => Promise<void>) | undefined;
+
+const bindSettle = (next: (() => Promise<void>) | undefined) => {
+  settle = next;
+};
+
+const settled = () => settle?.() ?? Promise.resolve();
+
+const registerPull = (shut: () => void) => {
   const connected = useConnectedProject();
 
   registerKeys({ kind: "app" }, [
@@ -57,17 +69,23 @@ const registerPull = () => {
       capture: () => ({
         available: () => !modalOpen(),
         invoke: () =>
-          pullWorkstream({
-            projectPath: connected.project.path,
-            ...homeOf(connected.rail.nodes, connected.rail.selected()),
-            railItem: connected.rail.selected(),
-          }),
+          boardOpen() !== null
+            ? shut()
+            : pullWorkstream({
+                projectPath: connected.project.path,
+                ...homeOf(connected.rail.nodes, connected.rail.selected()),
+                railItem: connected.rail.selected(),
+              }),
       }),
     },
   ]);
 };
 
-const BoardBody = (props: { entry: BoardOpen }) => {
+const BoardBody = (props: {
+  entry: BoardOpen;
+  shut: () => void;
+  bind: (settle: (() => Promise<void>) | undefined) => void;
+}) => {
   const connected = useConnectedProject();
   const session = createMemo(() => boardSession(connected, props.entry.home));
 
@@ -75,14 +93,23 @@ const BoardBody = (props: { entry: BoardOpen }) => {
     agentsOf(connected.rail.nodes, props.entry.home),
   );
 
-  const opener =
-    document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : undefined;
-
   let canvasHost: HTMLDivElement | undefined;
   let surface: SurfaceMount | undefined;
   let acting = false;
+  const [inner, setInner] = createSignal<HTMLElement>();
+
+  const { refocus, ready } = createBoardFocus({
+    surface: () => surface,
+    centre: () => canvasHost?.closest<HTMLElement>(".board-centre"),
+    editorClosed: () => session().notes.editor() === null,
+  });
+
+  onSettled(() => {
+    props.bind(() => surface?.settle() ?? Promise.resolve());
+
+    return () => props.bind(undefined);
+  });
+
   const [selection, setSelection] = createSignal<readonly string[]>([]);
 
   const [view, setView] = createSignal<BoardView>(EMPTY_VIEW);
@@ -117,6 +144,7 @@ const BoardBody = (props: { entry: BoardOpen }) => {
             active.heartbeat(down);
           },
           onError: () => active.say(copy.loadFailed),
+          onReady: ready,
           library: {
             load: active.client.readLibrary,
             save: active.client.saveLibrary,
@@ -168,40 +196,29 @@ const BoardBody = (props: { entry: BoardOpen }) => {
     surface: () => surface,
   });
 
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (
-      event.key === "z" &&
-      (event.metaKey || event.ctrlKey) &&
-      !event.shiftKey &&
-      session().polished()
-    ) {
-      event.preventDefault();
-      void session().undoPolish();
+  createEventListener(
+    inner,
+    "keydown",
+    boardKeydown({
+      surface: () => surface,
+      acting: () => acting,
+      shut: () => props.shut(),
+      refocus,
+    }),
+    true,
+  );
 
-      return;
-    }
-
-    const target = event.target;
-
-    const typing =
-      target instanceof HTMLElement &&
-      target.closest("input, textarea, [contenteditable]") !== null;
-
-    if (
-      event.key.toLowerCase() === "n" &&
-      !event.metaKey &&
-      !event.ctrlKey &&
-      !event.altKey &&
-      !typing &&
-      selection().length > 0
-    ) {
-      event.preventDefault();
-      session().notes.open([...selection()]);
-    }
-  };
+  const onKeyDown = boardShortcuts({
+    session,
+    selection,
+  });
 
   return (
-    <div class="board-inner" onKeyDown={onKeyDown}>
+    <div
+      class="board-inner"
+      onKeyDown={onKeyDown}
+      ref={setInner}
+    >
       <div class="board-body">
         <div
           class="board-canvas"
@@ -471,13 +488,18 @@ export const BoardCentre = () => {
   const at = () => untrack(progress);
   let motion: { stop(): void } | undefined;
 
-  registerPull();
   bindSurface({ id: "board", element: frame, open: () => shown() !== null });
 
   const stopMotion = () => {
     motion?.stop();
     motion = undefined;
   };
+
+  const shut = () => {
+    if (shown() !== null) void settled().then(() => moveTo(0, closeBoard));
+  };
+
+  registerPull(() => shut());
 
   const moveTo = (target: number, done?: () => void) => {
     stopMotion();
@@ -584,7 +606,7 @@ export const BoardCentre = () => {
         <Show when={shown()} keyed>
           {(entry) => (
             <>
-              <BoardBody entry={entry} />
+              <BoardBody entry={entry} shut={shut} bind={bindSettle} />
               <IconButton
                 class="board-lip"
                 aria-label={copy.closeBoard}

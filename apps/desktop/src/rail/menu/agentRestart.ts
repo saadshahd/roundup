@@ -8,7 +8,7 @@ import { copy } from "../copy";
 export const createAgentRestart = (app: AppSeam, rail: RailState, onFailure: (message: string, item?: string) => void) => {
   const resuming = new Set<string>();
 
-  const restart = async (node: RailNode, mode: "normal" | "yolo"): Promise<void> => {
+  const restart = async (node: RailNode, mode: "normal" | "yolo", applied?: () => void): Promise<void> => {
     const id = node.id;
     const exited = !isRunning(node, rail.exitOf(node));
 
@@ -19,7 +19,7 @@ export const createAgentRestart = (app: AppSeam, rail: RailState, onFailure: (me
     if (exited) rail.select(id);
 
     try {
-      await railCommand(rail, {
+      const outcome = await railCommand(rail, {
         item: id,
         draw: () => {
           const release = rail.launch(id);
@@ -34,6 +34,8 @@ export const createAgentRestart = (app: AppSeam, rail: RailState, onFailure: (me
           if (rail.failure() !== null) onFailure(copy.resumeOutcomeUnknownTheDaemonMayHaveResumed, id);
         },
       });
+
+      if (outcome.kind === "applied") applied?.();
     } finally { resuming.delete(id); }
   };
 

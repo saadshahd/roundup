@@ -50,6 +50,7 @@ mod rn10730_report_delivery;
 mod rp_report_proof;
 mod rr8703a_removed_agent_methods;
 mod rs9995_report_and_socket;
+mod rwe_rail_wait_fresh;
 mod scl11901_stopped_job;
 mod scl11916_comma_list;
 mod scl12256_user_clear;
