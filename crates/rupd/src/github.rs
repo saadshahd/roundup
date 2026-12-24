@@ -264,49 +264,47 @@ struct RawCheck {
     context: String,
 }
 
-pub(crate) async fn pr_in(project: &std::path::Path, number: &str) -> Result<Pr, RpcError> {
-    let raw: RawPr =
-        parse(&gh(project, &["pr", "view", number, "--json", PR_FIELDS], None).await?)?;
-    Ok(Pr {
-        number: raw.number,
-        url: raw.url,
-        title: raw.title,
-        body: raw.body,
-        state: state(&raw.state)?,
-        draft: raw.is_draft,
-        auto_merge: raw.auto_merge.is_some_and(|value| !value.is_null()),
-        head: raw.head,
-        merged_at: raw.merged_at.filter(|at| !at.is_empty()),
-    })
-}
-
-pub(crate) async fn issue_in(project: &std::path::Path, number: &str) -> Result<Issue, RpcError> {
-    let raw: RawIssue = parse(
-        &gh(
-            project,
-            &["issue", "view", number, "--json", ISSUE_FIELDS],
-            None,
-        )
-        .await?,
-    )?;
-    Ok(Issue {
-        number: raw.number,
-        url: raw.url,
-        title: raw.title,
-        body: raw.body,
-        state: state(&raw.state)?,
-        labels: raw.labels.into_iter().map(|label| label.name).collect(),
-        state_reason: raw.state_reason.filter(|reason| !reason.is_empty()),
-    })
-}
-
 impl Daemon {
     pub(crate) async fn pr_now(&self, number: &str) -> Result<Pr, RpcError> {
-        pr_in(&self.project, number).await
+        let raw: RawPr = parse(
+            &gh(
+                &self.project,
+                &["pr", "view", number, "--json", PR_FIELDS],
+                None,
+            )
+            .await?,
+        )?;
+        Ok(Pr {
+            number: raw.number,
+            url: raw.url,
+            title: raw.title,
+            body: raw.body,
+            state: state(&raw.state)?,
+            draft: raw.is_draft,
+            auto_merge: raw.auto_merge.is_some_and(|value| !value.is_null()),
+            head: raw.head,
+            merged_at: raw.merged_at.filter(|at| !at.is_empty()),
+        })
     }
 
     async fn issue_now(&self, number: &str) -> Result<Issue, RpcError> {
-        issue_in(&self.project, number).await
+        let raw: RawIssue = parse(
+            &gh(
+                &self.project,
+                &["issue", "view", number, "--json", ISSUE_FIELDS],
+                None,
+            )
+            .await?,
+        )?;
+        Ok(Issue {
+            number: raw.number,
+            url: raw.url,
+            title: raw.title,
+            body: raw.body,
+            state: state(&raw.state)?,
+            labels: raw.labels.into_iter().map(|label| label.name).collect(),
+            state_reason: raw.state_reason.filter(|reason| !reason.is_empty()),
+        })
     }
 
     async fn github_caller(&self, conn: &Conn) -> Result<(), RpcError> {

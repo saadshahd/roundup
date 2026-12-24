@@ -361,11 +361,6 @@ impl Watchers {
             self.resumes,
         ));
         set.spawn(owner_told::tell_owners(daemon.reader(), self.owners));
-        set.spawn(card_asks::watch(
-            Arc::clone(&daemon.agents) as Arc<dyn card_asks::Asks>,
-            daemon.project.clone(),
-            card_asks::EVERY,
-        ));
         set.spawn(crate::pr_watch::watch(
             Arc::clone(&daemon.pr_watches),
             Arc::new(crate::pr_watch::Live {

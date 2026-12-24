@@ -21,3 +21,5 @@ A scenario is the spec for a unit of work: given / when / then, in `GLOSSARY.md`
 Product roadmap: [Workstreams, Doors and Sketches](../docs/wireframes.md#accepted-product-direction-workstreams-doors-and-sketches); it needs scoped scenarios before dispatch.
 
 Retired ids: U3739, U3016c, U3016i, U3016j. SK1–SK12 retire with `scenarios/skill-removal.md`.
+
+All four ids of work order #8666 (card asks) retire with their file. Owner, 2026-12-24, asked what should happen to ✋, the count of open asks on a Rail row: "Remove it", shown "Asks show only in each Agent's own Terminal. One Agent opens a PR that deletes the hand, its list and the code that reads GitHub for it." "Remove it" retires each control: the ✋ count (U393 holds again, a Rail row shows no count), its Drawer list, the card read behind it and the timer that reads Issues and PRs. The `card_asks` column stays, unread and unwritten, since MG1 drops no column while a build that reads it is kept.
