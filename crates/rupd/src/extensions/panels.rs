@@ -6,8 +6,8 @@ use std::sync::atomic::Ordering;
 use contracts::extension::{
     By, Capability, ChartArrow, ChartState, CurrentPanel, Element, MAX_CHART_ARROWS,
     MAX_CHART_STATES, MAX_COLUMN_CARDS, MAX_COLUMNS, MAX_EXCERPT, MAX_INPUT, MAX_LABEL,
-    MAX_MENU_DEPTH, MAX_MENU_ITEMS, MAX_OUTCOMES, MAX_RECENT, MAX_SHEET_FIELDS, MAX_SLOTS,
-    MAX_STEPS, MenuItem, Panel, PanelAction, PanelClick, Refused, ToExtension, Via,
+    MAX_MENU_DEPTH, MAX_MENU_ITEMS, MAX_OUTCOMES, MAX_RECENT, MAX_SHEET_FIELDS, MAX_STEPS,
+    MAX_TALLIES, MenuItem, Panel, PanelAction, PanelClick, Refused, ToExtension, Via,
 };
 use contracts::{Actor, EventData};
 use parking_lot::Mutex;
@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use super::child::{Child, Shown as FromChild};
-use super::{Daemon, Host};
+use super::{Daemon, Host, parts};
 
 const MAX_ELEMENTS: usize = 500;
 
@@ -301,25 +301,39 @@ impl Host {
 fn pressed<'a>(panel: &'a Panel, element: &str) -> Option<&'a PanelAction> {
     fn find<'a>(items: &'a [MenuItem], element: &str) -> Option<&'a PanelAction> {
         items.iter().find_map(|item| match item {
-            MenuItem::Action { id, action, .. } if id == element => Some(action),
+            MenuItem::Action { id, action, .. } if id == element => Some(action.as_ref()),
             MenuItem::Submenu { items, .. } => find(items, element),
             _ => None,
         })
     }
-    match panel.elements.get(element) {
-        Some(Element::Button { action, .. }) => Some(action),
-        Some(Element::Sheet { send, .. }) => Some(&send.action),
-        Some(Element::Columns { drop, .. }) => drop.as_ref(),
-        Some(_) => None,
-        None => panel.elements.values().find_map(|each| match each {
+    fn within<'a>(each: &'a Element, element: &str) -> Option<&'a PanelAction> {
+        match each {
             Element::WaitRow {
                 menu: Some(items), ..
             }
             | Element::Card {
                 menu: Some(items), ..
+            }
+            | Element::ListRow {
+                menu: Some(items), ..
             } => find(items, element),
+            Element::Segments { segments, .. } => segments
+                .iter()
+                .find(|segment| segment.id == element)
+                .map(|segment| &segment.action),
             _ => None,
-        }),
+        }
+    }
+    match panel.elements.get(element) {
+        Some(Element::Button { action, .. }) => Some(action),
+        Some(Element::Sheet { send, .. }) => Some(&send.action),
+        Some(Element::Columns { drop, .. }) => drop.as_ref(),
+        Some(Element::ListRow { tick, .. }) => tick.as_ref().map(|tick| &tick.action),
+        Some(_) => None,
+        None => panel
+            .elements
+            .values()
+            .find_map(|each| within(each, element)),
     }
 }
 
@@ -495,7 +509,8 @@ pub(super) fn invalid(panel: &Panel) -> Option<String> {
         {
             return Some(format!("element `{id}`: {cause}"));
         }
-        if let Some(cause) = columns_cause(panel, element) {
+        if let Some(cause) = columns_cause(panel, element).or_else(|| parts::cause(panel, element))
+        {
             return Some(format!("element `{id}`: {cause}"));
         }
         if let Element::WaitRow {
@@ -520,10 +535,10 @@ pub(super) fn invalid(panel: &Panel) -> Option<String> {
             return Some(format!("element `{id}`: `{chip}` is no chip"));
         }
     }
-    cycle(panel)
+    parts::keys_cause(panel).or_else(|| cycle(panel))
 }
 
-fn plain(action: &PanelAction) -> bool {
+pub(super) fn plain(action: &PanelAction) -> bool {
     action.name.chars().count() <= MAX_LABEL as usize
         && !action.name.is_empty()
         && (action.args.is_null() || action.args.is_object())
@@ -532,7 +547,7 @@ fn plain(action: &PanelAction) -> bool {
         && action.open.is_none()
 }
 
-fn menu_cause(
+pub(super) fn menu_cause(
     panel: &Panel,
     items: &[MenuItem],
     depth: u32,
@@ -547,7 +562,23 @@ fn menu_cause(
     }
     for item in items {
         match item {
-            MenuItem::Action { id, label, action } => {
+            MenuItem::Action {
+                id,
+                label,
+                action,
+                note,
+                key,
+                ..
+            } => {
+                if note.as_deref().is_some_and(long)
+                    || key
+                        .as_deref()
+                        .is_some_and(|key| key != "Enter" && !parts::letter(key))
+                {
+                    return Some(format!(
+                        "the menu item `{id}` has a note too long or a key it may not take"
+                    ));
+                }
                 if label.is_empty() || long(label) || id.is_empty() || long(id) {
                     return Some(
                         "a menu item has an empty label or id, or one too long".to_owned(),
@@ -568,7 +599,7 @@ fn menu_cause(
                 }
             }
             MenuItem::Separator => {}
-            MenuItem::Submenu { label, items } => {
+            MenuItem::Submenu { label, items, .. } => {
                 if label.is_empty() || long(label) {
                     return Some("a submenu has an empty label, or one too long".to_owned());
                 }
@@ -584,7 +615,20 @@ fn menu_cause(
 fn columns_cause(panel: &Panel, element: &Element) -> Option<String> {
     let long = |text: &str| text.chars().count() > MAX_LABEL as usize;
     match element {
-        Element::Columns { columns, drop } => {
+        Element::Columns {
+            columns,
+            drop,
+            aside,
+        } => {
+            if aside.len() > MAX_TALLIES as usize
+                || aside
+                    .iter()
+                    .any(|tally| tally.label.is_empty() || long(&tally.label))
+            {
+                return Some(format!(
+                    "it counts more than {MAX_TALLIES} things beside it, or one with no plain name"
+                ));
+            }
             if drop.as_ref().is_some_and(|drop| !plain(drop)) {
                 return Some("its drop action is empty, too long or not plain".to_owned());
             }
@@ -621,25 +665,12 @@ fn columns_cause(panel: &Panel, element: &Element) -> Option<String> {
             }
             None
         }
-        Element::Card { title, slots, menu } => {
-            if title.is_empty() || long(title) {
-                return Some("its title is empty or too long".to_owned());
-            }
-            if slots.len() > MAX_SLOTS as usize {
-                return Some(format!("it holds more than {MAX_SLOTS} slots"));
-            }
-            for slot in slots {
-                match (&slot.text, &slot.chip) {
-                    (Some(text), None) if !long(text) => {}
-                    (None, Some(chip))
-                        if matches!(panel.elements.get(chip), Some(Element::Chip { .. })) => {}
-                    (None, Some(chip)) => return Some(format!("`{chip}` is no chip")),
-                    _ => return Some("a slot holds one text or one chip id".to_owned()),
-                }
-            }
-            menu.as_deref()
-                .and_then(|items| menu_cause(panel, items, 1, &mut BTreeSet::new()))
-        }
+        Element::Card {
+            title,
+            slots,
+            menu,
+            peek,
+        } => parts::item_cause(panel, title, slots, menu.as_deref(), peek.as_ref()),
         Element::WaitRow {
             menu: Some(items), ..
         } => menu_cause(panel, items, 1, &mut BTreeSet::new()),
@@ -717,13 +748,15 @@ fn chart_cause(
         .map(|state| format!("its current state `{state}` is not listed"))
 }
 
-fn children(element: &Element) -> &[String] {
+fn children(element: &Element) -> Vec<&String> {
     match element {
         Element::Stack { children }
         | Element::Row { children, .. }
         | Element::WaitRow { children, .. }
-        | Element::ActionBar { children, .. } => children,
-        _ => &[],
+        | Element::List { children, .. }
+        | Element::ActionBar { children, .. } => children.iter().collect(),
+        Element::Header { start, end, .. } => start.iter().chain(end).collect(),
+        _ => Vec::new(),
     }
 }
 
