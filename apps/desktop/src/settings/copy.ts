@@ -295,6 +295,7 @@ export const copy = {
   /** @prose */
   keysSharedPress: (press: string, other: string) => `${press} is also the key of ${other}.`,
   shortcutModifier: "Add ⌘, ⌥ or ⌃",
+  shortcutCommand: "Add ⌘",
   findKey: "Find a key",
   saveToFile: "Save to file…",
   chordIs: (chord: string, action: string) => `${chord} is ${action}`,

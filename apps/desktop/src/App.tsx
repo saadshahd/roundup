@@ -18,14 +18,14 @@ import { AppSettings } from "./settings/AppSettings";
 import { createSettingsView } from "./state/settingsView";
 import { appSettings, applyAppAppearance } from "./settings/preferences";
 import { captureActions, registerKeys } from "./keys/registry";
-import { CHORDS, LEADER, chordsOf } from "./keys/chords";
+import { CHORDS, LEADER } from "./keys/chords";
 import { dayCall } from "./header/dayCall";
 import { BusyButton } from "./ui/BusyButton";
 import "./buttons.css";
 import "./window/RestoreHost.css";
 import { lazyOnIdle, whenIdle } from "./app/idleChunks";
 import { PadHost } from "./pads/PadDrawer";
-import { lazy, createEffect, createMemo, createRoot, createSignal, createUniqueId, For, getOwner, isDisposed, Loading, onCleanup, onSettled, runWithOwner, Show, untrack, type Accessor } from "solid-js";
+import { lazy, createEffect, createMemo, createSignal, createUniqueId, For, getOwner, isDisposed, Loading, onCleanup, onSettled, runWithOwner, Show, untrack, type Accessor } from "solid-js";
 import { ChooseProject, EmptyShelf } from "./window/FirstRun";
 import { EmptyRail } from "./rail/EmptyRail";
 import { Layout } from "./window/Layout";
@@ -328,18 +328,10 @@ export const App = (props: {
 
   registerKeys({ kind: "app" }, [{ action: CHORDS["tab.reopen"], capture: () => ({ available: () => true, invoke: () => void projects.reopenClosed() }) }]);
 
-  createEffect(() => chordsOf(CHORDS["todo.capture"]), chords => runWithOwner(owner, () => createRoot(dispose => {
-    registerKeys({ kind: "app" }, [{
-      action: CHORDS["todo.capture"],
-      chords,
-      capture: () => ({
-        available: () => !captureChoosing() && (projects.active() === null || connectionOf(projects.active()!)?.daemonExit() === null),
-        invoke: () => void openCapture(),
-      }),
-    }]);
-
-    return dispose;
-  })));
+  registerKeys({ kind: "app" }, [{ action: CHORDS["todo.capture"], capture: () => ({
+    available: () => !captureChoosing() && (projects.active() === null || connectionOf(projects.active()!)?.daemonExit() === null),
+    invoke: () => void openCapture(),
+  }) }]);
 
   const storageFailures = createMemo(() => {
     const open = activeConnection();

@@ -9,6 +9,7 @@ import { createFakeApp } from "../testing/fakeApp";
 import { ACTION_ROWS, CHORDS, type ChordName, HELP_ROWS, type Chord } from "../keys/chords";
 import { copy } from "./copy";
 import { ToastHost } from "../testing/toastHost";
+import { registerKeys } from "../keys/registry";
 
 afterEach(async () => { cleanup(); vi.restoreAllMocks(); await saveAppSettings({ shortcuts: {}, quickAdd: "alt+meta+KeyT" }); localStorage.clear(); });
 
@@ -58,13 +59,24 @@ it("u5239a_a_new_table_entry_gets_a_row", async () => {
   }
 });
 
-it("u5239b_a_recorded_key_runs_the_action_at_once_and_after_reload", async () => {
+it.each([["its table keys", undefined], ["keys of its own", ["Meta+t"]]])("u5239b_a_recorded_key_runs_the_action_at_once_and_after_reload: %s", async (_, chords) => {
   await freeTShift();
   const { view } = await mount();
+  const run = vi.fn();
+
+  render(() => {
+    registerKeys({ kind: "app" }, [{ action: CHORDS["terminal.new"], ...(chords && { chords }), capture: () => ({ available: () => true, invoke: run }) }]);
+
+    return null;
+  });
+  const before = chord("terminal.new").presses[0]!;
 
   fireEvent.click(rowOf(view, "terminal.new"));
   press("KeyT", { metaKey: true, altKey: true });
   await waitFor(() => expect(appSettings().shortcuts).toEqual({ "terminal.new": "alt+meta+KeyT" }));
+  await waitFor(() => { press("KeyT", { metaKey: true, altKey: true }); expect(run).toHaveBeenCalledTimes(1); });
+  press(before.split("+").at(-1)!, { metaKey: before.includes("meta"), altKey: before.includes("alt"), shiftKey: before.includes("shift"), ctrlKey: before.includes("ctrl") });
+  expect(run).toHaveBeenCalledTimes(1);
   expect(chord("terminal.new").presses).toEqual(["alt+meta+KeyT"]);
   expect(HELP_ROWS.find(row => row.what === chord("terminal.new").what)?.keys).toBe("⌥⌘T");
   expect(JSON.parse(localStorage.getItem("roundup:app-settings")!).shortcuts).toEqual({ "terminal.new": "alt+meta+KeyT" });
@@ -79,7 +91,7 @@ it("u5239b_a_clash_or_reserved_chord_is_refused_naming_the_holder", async () => 
   press("KeyQ", { metaKey: true });
   expect(await screen.findByText(copy.chordIs("⌘Q", copy.quitApp))).toBeTruthy();
   press("KeyY", {});
-  expect(await screen.findByText(copy.shortcutModifier)).toBeTruthy();
+  expect(await screen.findByText(copy.shortcutCommand)).toBeTruthy();
   expect(appSettings().shortcuts).toEqual({});
 });
 
