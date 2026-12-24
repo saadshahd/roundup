@@ -25,6 +25,29 @@ pub struct Entry {
 }
 
 impl Git {
+    pub fn sweep_ended(
+        &self,
+        project: &Path,
+        mut entries: Vec<Entry>,
+    ) -> (Vec<String>, Vec<String>) {
+        entries.retain(|entry| entry.ended && entry.worktree.path.exists());
+        entries.sort_by_key(|entry| entry.last_active);
+        let (mut freed, mut failed) = (Vec::new(), Vec::new());
+        for entry in entries {
+            match self.release_ended(project, &entry.worktree) {
+                Ok(Some(aside)) => {
+                    if let Err(err) = delete_aside(&aside) {
+                        failed.push(format!("{}: {err}", entry.id));
+                    }
+                    freed.push(entry.id);
+                }
+                Ok(None) => {}
+                Err(err) => failed.push(format!("{}: {err}", entry.id)),
+            }
+        }
+        (freed, failed)
+    }
+
     pub fn sweep_low_disk(
         &self,
         project: &Path,
@@ -173,5 +196,23 @@ mod tests {
         assert_eq!(freed, vec!["gone".to_string()]);
         assert!(w[0].path.exists() && !w[1].path.exists());
         assert!(volume.free_bytes().unwrap() < DISK_FLOOR);
+    }
+
+    #[test]
+    fn sweep_ended_releases_missed_ended_folder_above_disk_floor() {
+        let (dir, git_, w) = project(&["run", "missed"]);
+        let volume = Fake {
+            base: 100 * GB,
+            folders: w.iter().map(|w| w.path.clone()).collect(),
+        };
+        assert!(volume.free_bytes().unwrap() > DISK_FLOOR);
+        let entries = vec![
+            entry("run", &w[0], 1, false),
+            entry("missed", &w[1], 2, true),
+        ];
+        let (freed, failed) = git_.sweep_ended(dir.path(), entries);
+        assert_eq!((freed, failed), (vec!["missed".into()], vec![]));
+        assert!(w[0].path.exists() && !w[1].path.exists());
+        git(dir.path(), &["rev-parse", "refs/roundup/saved/missed"]);
     }
 }

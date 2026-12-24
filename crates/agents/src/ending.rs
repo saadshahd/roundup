@@ -246,9 +246,17 @@ impl Shared {
     }
 
     /// AF8717f: free disk by saving and deleting ended Agents' folders when the volume holding
-    /// the Project's Agent folders is under the Disk floor. Runs at each Agent end and every ten
-    /// minutes; an ended folder that cannot go is logged, and nothing ended is not a failure.
+    /// the Project's Agent folders is under the Disk floor. Runs at each Agent end; an ended
+    /// folder that cannot go is logged, and nothing ended is not a failure.
     pub(super) fn spawn_sweep(&self) {
+        self.spawn_sweep_mode(false);
+    }
+
+    fn spawn_sweep_ended(&self) {
+        self.spawn_sweep_mode(true);
+    }
+
+    fn spawn_sweep_mode(&self, all_ended: bool) {
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             return;
         };
@@ -265,16 +273,21 @@ impl Shared {
             let _turn = FOLDER_TURN.lock().unwrap_or_else(|e| e.into_inner());
             shared.refresh_occupied("");
             drop(shared);
-            let volume = worktree::PathVolume(project.clone());
-            let (_, failed) = git.sweep_low_disk(&project, &volume, worktree::DISK_FLOOR, entries);
+            let (_, failed) = if all_ended {
+                git.sweep_ended(&project, entries)
+            } else {
+                let volume = worktree::PathVolume(project.clone());
+                git.sweep_low_disk(&project, &volume, worktree::DISK_FLOOR, entries)
+            };
             for failure in failed {
-                log::warn!("agents: low-disk sweep: {failure}");
+                log::warn!("agents: sweep: {failure}");
             }
         });
     }
 
-    /// AF8717f: sweep every ten minutes until the Daemon ends.
+    /// AF8717f: sweep every ten minutes until the Daemon ends, releasing any missed ended folders.
     pub(super) fn start_sweeping(&self) {
+        self.watch_project();
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             return;
         };
@@ -287,7 +300,7 @@ impl Shared {
             loop {
                 every.tick().await;
                 let Some(shared) = me.upgrade() else { break };
-                shared.spawn_sweep();
+                shared.spawn_sweep_ended();
             }
         });
     }

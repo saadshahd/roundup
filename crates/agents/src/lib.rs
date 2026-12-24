@@ -416,7 +416,7 @@ impl From<PromptError> for RpcError {
     }
 }
 
-pub const SCAN_INTERVAL: Duration = Duration::from_millis(2000);
+pub const SCAN_INTERVAL: Duration = Duration::from_millis(10_000);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FirstSteerCompletion {

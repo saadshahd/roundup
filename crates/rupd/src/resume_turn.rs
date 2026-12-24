@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use contracts::{Actor, Event, EventData};
+use contracts::{Actor, Event, EventData, Kind};
 use tokio::sync::broadcast::error::RecvError;
 
 use crate::digest::Reader;
@@ -26,15 +26,29 @@ pub async fn resume_turns(reader: Reader, agents: Arc<agents::Agents>, mut event
         let wait = agents
             .until_next_resume()
             .unwrap_or(Duration::from_secs(3600));
-        tokio::select! {
-            event = events.recv() => match event {
-                Ok(Event { data: EventData::MessageSent(m), .. }) if m.body != agents::RESUME_BODY => {
-                    agents.withdraw_resume(&m.to);
-                }
-                Ok(_) | Err(RecvError::Lagged(_)) => {}
-                Err(RecvError::Closed) => return,
-            },
-            () = tokio::time::sleep(wait) => {}
+        let sleep = tokio::time::sleep_until(tokio::time::Instant::now() + wait);
+        tokio::pin!(sleep);
+        loop {
+            tokio::select! {
+                event = events.recv() => match event {
+                    Ok(Event { data: EventData::MessageSent(m), .. }) => {
+                        if m.body != agents::RESUME_BODY {
+                            agents.withdraw_resume(&m.to);
+                        }
+                        break;
+                    }
+                    Ok(Event { data: EventData::AgentStatus(s), .. })
+                        if matches!(s.status.kind, Kind::Error | Kind::Blocked) =>
+                    {
+                        break;
+                    }
+                    Ok(Event { data: EventData::RailChanged, .. })
+                    | Err(RecvError::Lagged(_)) => break,
+                    Ok(_) => continue,
+                    Err(RecvError::Closed) => return,
+                },
+                () = sleep.as_mut() => break,
+            }
         }
     }
 }

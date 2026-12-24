@@ -636,6 +636,17 @@ pub async fn push_changes(
                 Err(RecvError::Closed) => return,
             },
         };
+        let notify_tell = match &wake {
+            Wake::Quiet | Wake::Lagged => true,
+            Wake::Event(data) => matches!(
+                data,
+                EventData::AgentStatus(_)
+                    | EventData::RailChanged
+                    | EventData::MessageSent(_)
+                    | EventData::MessageDelivered(_)
+                    | EventData::MessageDropped(_)
+            ),
+        };
         let next_wait = match wake {
             Wake::Quiet => {
                 quiet = None;
@@ -658,7 +669,7 @@ pub async fn push_changes(
             Ok(None) => {}
             Err(err) => log::warn!("rupd: digest push failed: {err}"),
         }
-        if let Some(tell) = &tell {
+        if notify_tell && let Some(tell) = &tell {
             tell.recheck.notify_one();
         }
     }

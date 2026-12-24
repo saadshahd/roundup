@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use agents::guard::marks::{Mark, Marks};
 use contracts::project::{
@@ -11,7 +11,7 @@ use contracts::project::{
 };
 
 use crate::Daemon;
-use crate::churn::{DirCounts, churn};
+use crate::churn::{DirCounts, churn_until};
 
 const READ_EVERY: Duration = Duration::from_secs(5);
 const HIGH_CORES: f64 = 0.5;
@@ -22,6 +22,7 @@ const FSEVENTSD_BYTES: u64 = 4 << 30;
 const FSEVENTSD_CORES: f64 = 1.0;
 const FOOTPRINT_STEP: u64 = 100_000_000;
 const FOOTPRINT_EVERY: Duration = Duration::from_secs(30);
+const FOOTPRINT_HOT_EVERY: Duration = Duration::from_secs(300);
 const SWELLING_BYTES: u64 = 256 << 20;
 const TOP_AT_LEAST_EVERY: Duration = Duration::from_secs(600);
 
@@ -239,6 +240,93 @@ fn ps_resident(output: &str) -> Option<u64> {
     Some(output.trim().parse::<u64>().ok()? * 1024)
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+struct CachedFootprint {
+    pid: u32,
+    bytes: u64,
+    at_unix_secs: u64,
+}
+
+fn shared_footprint_path() -> PathBuf {
+    let uid = rustix::process::getuid().as_raw();
+    std::env::temp_dir().join(format!("roundup-fseventsd-{uid}.json"))
+}
+
+fn read_cached_footprint(path: &Path) -> Option<CachedFootprint> {
+    let bytes = std::fs::read(path).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+fn write_cached_footprint(path: &Path, entry: &CachedFootprint) -> std::io::Result<()> {
+    let dir = path.parent().unwrap_or_else(|| Path::new("."));
+    let mut temp = tempfile::NamedTempFile::new_in(dir)?;
+    std::io::Write::write_all(&mut temp, &serde_json::to_vec(entry)?)?;
+    temp.persist(path).map_err(|err| err.error)?;
+    Ok(())
+}
+
+fn cache_lock_file(path: &Path) -> std::io::Result<std::fs::File> {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".lock");
+    std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(name)
+}
+
+fn cache_fresh(entry: &CachedFootprint, pid: u32, now_secs: u64, max_age: Duration) -> bool {
+    if entry.pid != pid {
+        return false;
+    }
+    let effective_age = if entry.bytes >= FSEVENTSD_BYTES {
+        max_age.max(FOOTPRINT_HOT_EVERY)
+    } else {
+        max_age
+    };
+    now_secs
+        .checked_sub(entry.at_unix_secs)
+        .is_some_and(|age| age < effective_age.as_secs())
+}
+
+fn shared_top(
+    path: &Path,
+    pid: u32,
+    now: SystemTime,
+    max_age: Duration,
+    run_top: impl FnOnce() -> Option<u64>,
+) -> Option<u64> {
+    let now_secs = now
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .ok()
+        .map_or(0, |d| d.as_secs());
+    if let Some(entry) = read_cached_footprint(path)
+        && cache_fresh(&entry, pid, now_secs, max_age)
+    {
+        return Some(entry.bytes);
+    }
+    let Ok(file) = cache_lock_file(path) else {
+        return run_top();
+    };
+    let mut lock = fd_lock::RwLock::new(file);
+    let Ok(_guard) = lock.write() else {
+        return run_top();
+    };
+    if let Some(entry) = read_cached_footprint(path)
+        && cache_fresh(&entry, pid, now_secs, max_age)
+    {
+        return Some(entry.bytes);
+    }
+    let bytes = run_top()?;
+    let entry = CachedFootprint {
+        pid,
+        bytes,
+        at_unix_secs: now_secs,
+    };
+    let _ = write_cached_footprint(path, &entry);
+    Some(bytes)
+}
+
 #[derive(Default)]
 struct Footprint {
     asked: Option<Instant>,
@@ -253,11 +341,17 @@ impl Footprint {
         resident: impl FnOnce() -> Option<u64>,
         top: impl FnOnce() -> Option<u64>,
     ) -> Option<u64> {
-        let within = |at: Option<Instant>, age| at.is_some_and(|at| now - at < age);
+        let within =
+            |at: Option<Instant>, age| at.is_some_and(|at| now.saturating_duration_since(at) < age);
         if within(self.asked, FOOTPRINT_EVERY) {
             return self.bytes;
         }
         self.asked = Some(now);
+        if self.bytes.is_some_and(|bytes| bytes >= FSEVENTSD_BYTES)
+            && within(self.topped, FOOTPRINT_HOT_EVERY)
+        {
+            return self.bytes;
+        }
         let swelling = |bytes: Option<u64>| bytes.is_none_or(|bytes| bytes >= SWELLING_BYTES);
         if !within(self.topped, TOP_AT_LEAST_EVERY) || swelling(self.bytes) || swelling(resident())
         {
@@ -275,7 +369,9 @@ struct LiveMachine {
     marks: Marks,
     scanned: Option<Instant>,
     footprint: Footprint,
-    changed: HashMap<PathBuf, std::time::SystemTime>,
+    changed: HashMap<PathBuf, SystemTime>,
+    churned: Option<Instant>,
+    churn_cache: HashMap<PathBuf, DirCounts>,
 }
 
 impl LiveMachine {
@@ -290,6 +386,8 @@ impl LiveMachine {
             scanned: None,
             footprint: Footprint::default(),
             changed: HashMap::new(),
+            churned: None,
+            churn_cache: HashMap::new(),
         }
     }
 }
@@ -368,29 +466,47 @@ impl Machine for LiveMachine {
     }
 
     fn footprint(&mut self, pid: u32) -> Option<u64> {
-        let pid = pid.to_string();
+        let pid_str = pid.to_string();
         let ask = |program: &str, args: &[&str]| {
-            let out = rpc::busy::output(rpc::busy::command(program).args(args).arg(&pid)).ok()?;
+            let out =
+                rpc::busy::output(rpc::busy::command(program).args(args).arg(&pid_str)).ok()?;
             Some(String::from_utf8_lossy(&out.stdout).into_owned())
         };
+        let cache = shared_footprint_path();
         self.footprint.read(
             Instant::now(),
             || ps_resident(&ask("/bin/ps", &["-o", "rss=", "-p"])?),
-            || top_memory(&ask("/usr/bin/top", &["-l", "1", "-stats", "mem", "-pid"])?),
+            || {
+                shared_top(&cache, pid, SystemTime::now(), FOOTPRINT_EVERY, || {
+                    top_memory(&ask("/usr/bin/top", &["-l", "1", "-stats", "mem", "-pid"])?)
+                })
+            },
         )
     }
 
     fn churn(&mut self, worktrees: &[&Path]) -> HashMap<PathBuf, DirCounts> {
-        worktrees
+        let now = Instant::now();
+        if self
+            .churned
+            .is_some_and(|at| now.saturating_duration_since(at) < FOOTPRINT_EVERY)
+        {
+            return self.churn_cache.clone();
+        }
+        self.churned = Some(now);
+        let deadline = now + crate::churn::BUDGET;
+        let counts: HashMap<PathBuf, DirCounts> = worktrees
             .iter()
             .map(|root| {
-                let (counts, newest) = churn(root, self.changed.get(*root).copied());
+                let (counts, newest) =
+                    churn_until(root, self.changed.get(*root).copied(), deadline);
                 if let Some(newest) = newest {
                     self.changed.insert(root.to_path_buf(), newest);
                 }
                 (root.to_path_buf(), counts)
             })
-            .collect()
+            .collect();
+        self.churn_cache = counts.clone();
+        counts
     }
 
     fn forget(&mut self) {
@@ -450,16 +566,24 @@ impl Daemon {
         };
         nodes
             .into_iter()
-            .map(|node| {
+            .filter_map(|node| {
+                let program = programs.get(&node.base.id).copied();
+                if program.is_none()
+                    && node
+                        .status()
+                        .is_some_and(|status| status.kind == contracts::Kind::Done)
+                {
+                    return None;
+                }
                 let worktree = node.worktree().map(|w| {
                     let path = PathBuf::from(w.path);
                     std::fs::canonicalize(&path).unwrap_or(path)
                 });
-                Owner {
-                    program: programs.get(&node.base.id).copied(),
+                Some(Owner {
+                    program,
                     id: node.base.id,
                     worktree,
-                }
+                })
             })
             .collect()
     }
@@ -746,10 +870,54 @@ mod tests {
         let mut resident = Footprint::default();
         tops(&mut resident, start, 1, (14 << 20, 46 << 20));
         let grown = start + FOOTPRINT_EVERY;
-        assert_eq!(tops(&mut resident, grown, 3, (1 << 30, 5 << 30)), 3);
+        assert_eq!(tops(&mut resident, grown, 3, (1 << 30, 2 << 30)), 3);
         let mut compressed = Footprint::default();
-        assert_eq!(tops(&mut compressed, start, 3, (14 << 20, 81 << 30)), 3);
-        assert_eq!(compressed.bytes, Some(81 << 30));
+        assert_eq!(tops(&mut compressed, start, 3, (14 << 20, 2 << 30)), 3);
+        assert_eq!(compressed.bytes, Some(2 << 30));
+    }
+
+    #[test]
+    fn dl11566b_an_already_hot_fseventsd_backs_off_top() {
+        let start = Instant::now();
+        let mut hot = Footprint::default();
+        assert_eq!(tops(&mut hot, start, 10, (14 << 20, 81 << 30)), 1);
+        assert_eq!(hot.bytes, Some(81 << 30));
+        let later = start + FOOTPRINT_HOT_EVERY;
+        assert_eq!(tops(&mut hot, later, 10, (14 << 20, 5 << 30)), 1);
+        assert_eq!(hot.bytes, Some(5 << 30));
+    }
+
+    #[test]
+    fn dl11566b_shared_cache_runs_top_once_across_readers() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = dir.path().join("fseventsd.json");
+        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let mut runs = 0;
+
+        let first = shared_top(&cache, 60, now, FOOTPRINT_EVERY, || {
+            runs += 1;
+            Some(2 << 30)
+        });
+        let second = shared_top(
+            &cache,
+            60,
+            now + Duration::from_secs(10),
+            FOOTPRINT_EVERY,
+            || {
+                runs += 1;
+                Some(3 << 30)
+            },
+        );
+        assert_eq!(first, Some(2 << 30));
+        assert_eq!(second, Some(2 << 30));
+        assert_eq!(runs, 1);
+
+        let refreshed = shared_top(&cache, 60, now + FOOTPRINT_EVERY, FOOTPRINT_EVERY, || {
+            runs += 1;
+            Some(3 << 30)
+        });
+        assert_eq!(refreshed, Some(3 << 30));
+        assert_eq!(runs, 2);
     }
 
     #[test]

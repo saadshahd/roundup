@@ -4,6 +4,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use crate::claude_code::background::POLL_MS;
+#[cfg(not(target_vendor = "apple"))]
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 
@@ -101,6 +102,80 @@ impl PsTable {
     }
 }
 
+#[cfg(target_vendor = "apple")]
+fn format_etime(secs: u64) -> String {
+    let days = secs / 86_400;
+    let rem = secs % 86_400;
+    let hours = rem / 3_600;
+    let mins = (rem % 3_600) / 60;
+    let s = rem % 60;
+    if days > 0 {
+        format!("{days}-{hours:02}:{mins:02}:{s:02}")
+    } else if hours > 0 {
+        format!("{hours:02}:{mins:02}:{s:02}")
+    } else {
+        format!("{mins:02}:{s:02}")
+    }
+}
+
+#[cfg(target_vendor = "apple")]
+fn format_pids(pids: &[u32]) -> String {
+    use std::fmt::Write;
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+
+    let ids: Vec<Pid> = pids.iter().map(|&pid| Pid::from_u32(pid)).collect();
+    let mut system = System::new();
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&ids),
+        true,
+        ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always),
+    );
+    let mut out = String::with_capacity(ids.len() * 64);
+    for id in ids {
+        let Some(proc) = system.process(id) else {
+            continue;
+        };
+        if proc.thread_kind().is_some() {
+            continue;
+        }
+        let pid = id.as_u32();
+        let ppid = proc.parent().map_or(0, Pid::as_u32);
+        let etime = format_etime(proc.run_time());
+        let raw_name = proc.name().to_string_lossy();
+        let comm: String = if raw_name.is_empty() {
+            "-".to_owned()
+        } else {
+            raw_name
+                .chars()
+                .map(|c| if c.is_whitespace() { '_' } else { c })
+                .collect()
+        };
+        let _ = write!(out, "{pid} {ppid} {etime} {comm}");
+        let cmd = proc.cmd();
+        if cmd.is_empty() {
+            out.push(' ');
+            out.push_str(&comm);
+        } else {
+            for arg in cmd {
+                out.push(' ');
+                for ch in arg.to_string_lossy().chars() {
+                    out.push(if ch == '\n' || ch == '\r' { ' ' } else { ch });
+                }
+            }
+        }
+        out.push('\n');
+    }
+    out
+}
+
+#[cfg(target_vendor = "apple")]
+fn ps() -> io::Result<String> {
+    let _busy = rpc::busy::pass("ps_table");
+    let pids = libproc::processes::pids_by_type(libproc::processes::ProcFilter::All)?;
+    Ok(format_pids(&pids))
+}
+
+#[cfg(not(target_vendor = "apple"))]
 fn ps() -> io::Result<String> {
     let out = rpc::busy::output(
         rpc::busy::command("ps")
@@ -121,9 +196,37 @@ mod tests {
     fn ps_calls() -> u64 {
         rpc::busy::snapshot()
             .into_iter()
-            .filter(|row| row.kind == contracts::BusyKind::Spawn && row.name == "ps")
+            .filter(|row| {
+                if cfg!(target_vendor = "apple") {
+                    row.kind == contracts::BusyKind::Pass && row.name == "ps_table"
+                } else {
+                    row.kind == contracts::BusyKind::Spawn && row.name == "ps"
+                }
+            })
             .map(|row| row.calls)
             .sum()
+    }
+
+    #[cfg(target_vendor = "apple")]
+    #[test]
+    fn apple_ps_table_spawns_no_ps_and_parses_for_callers() {
+        let table = PsTable::default();
+        let snapshot = table.read(&clock, MAX_AGE).unwrap();
+        let spawned: u64 = rpc::busy::snapshot()
+            .into_iter()
+            .filter(|row| row.kind == contracts::BusyKind::Spawn && row.name == "ps")
+            .map(|row| row.calls)
+            .sum();
+        assert_eq!(spawned, 0, "in-process Apple reader must spawn 0 ps processes");
+        let parsed = crate::claude_code::background::snapshot(&snapshot.with_etime(), 0);
+        let me = std::process::id();
+        assert!(
+            parsed.iter().any(|p| p.pid == me),
+            "in-process snapshot should include current test pid {me}"
+        );
+        let comm = snapshot.with_comm();
+        let mut scan_table = crate::scan::parse(&comm);
+        let _ = crate::scan::strays(&mut scan_table, "nonexistent-marker", &[], &["claude"]);
     }
 
     fn clock() -> i64 {
