@@ -67,7 +67,8 @@
 
 .panel-list .empty-state { flex: none; min-height: 60%; padding: 0; }
 .panel-detail[data-columns] .panel-text { margin: calc(var(--space-1) * -1.5) 0 calc(var(--space-1) / 2); color: var(--meta); }
-.panel-detail[data-columns] .panel-sentence:not([data-file]) { margin-bottom: calc(var(--space-1) / 2); --mono-color: var(--text); }
+.panel-detail[data-columns] .panel-sentence:not([data-file]) { margin-bottom: calc(var(--space-1) / 2); }
+.panel-detail[data-columns] .panel-sentence:not([data-file]) [data-mono]:not([data-shade]) { color: var(--text); }
 
 .panel-split .panel-list,
 .panel-split .panel-detail { overflow-y: auto; overscroll-behavior: contain; }
@@ -231,7 +232,6 @@
 .panel-sentence [data-shade="accent"] { color: var(--accent); }
 .panel-sentence [data-shade="green"] { color: var(--green); }
 .panel-sentence [data-mono] { font-family: var(--font-mono); font-size: var(--text-small); }
-.panel-sentence [data-mono]:not([data-shade]) { color: var(--mono-color, inherit); }
 
 .panel-add { position: relative; flex-direction: row; align-items: center; gap: var(--space-2); box-sizing: border-box; height: calc(var(--space-1) * 8.75); --add-pad: calc(var(--space-1) * 1.5); --add-pad-start: calc(var(--space-1) * 2.5); padding: var(--add-pad) var(--add-pad) var(--add-pad) var(--add-pad-start); margin-bottom: calc(var(--space-1) * 3.5); border: var(--hairline-width) solid var(--hairline); border-radius: var(--radius-row); background: var(--surface); }
 .panel-add:focus-within { border-color: var(--accent); }
