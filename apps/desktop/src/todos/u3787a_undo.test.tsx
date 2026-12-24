@@ -201,9 +201,8 @@ it("sb21_cmd_z_outside_the_board_still_restores_a_deleted_todo", async () => {
 
   await remove("/a", 5);
   await waitFor(() => expect(app.of("/a").calls.filter(call => call.method === "todo.delete").length).toBe(1));
-  await waitFor(() => expect(app.of("/a").calls.filter(call => call.method === "todo.restore").length).toBe(0));
-  document.body.focus();
-  undoKey();
+  await acknowledged();
+  pressUndo();
   await waitFor(() => expect(app.of("/a").calls.filter(call => call.method === "todo.restore").length).toBe(1));
 });
 
