@@ -10,9 +10,11 @@ import { copy } from "./copy";
 import { IconButton } from "../ui/IconButton";
 import { BusyButton } from "../ui/BusyButton";
 import { Icon } from "../ink/Icon";
-import { coreMissing, installFailure, machineFailure } from "./machineFailure";
+import { coreMissing, installFailure, kindOf, machineFailure } from "./machineFailure";
 
-type Page = { machines: Machine[]; version: string; failure: string | null };
+const coreGone: ReadonlySet<string> = new Set(["core_missing", "core_too_old"]);
+
+type Page = { machines: Machine[]; version: string; failure: string | null; down: boolean };
 
 export const MachinesSettings = (props: { app: App; project: () => string | null }) => {
   const calls = () => {
@@ -25,11 +27,11 @@ export const MachinesSettings = (props: { app: App; project: () => string | null
     try {
       const { machines, version } = await project.rpc("machine.list", null);
 
-      return { machines, version, failure: null };
+      return { machines, version, failure: null, down: false };
     } catch (error) {
       if (!(error instanceof Error)) throw error;
 
-      return { machines: [], version: "", failure: machineFailure(error, "list") };
+      return { machines: [], version: "", failure: machineFailure(error, "list"), down: coreGone.has(kindOf(error.message)) };
     }
   };
 
@@ -67,7 +69,7 @@ export const MachinesSettings = (props: { app: App; project: () => string | null
 
   const machines = () => listed()?.machines ?? [];
 
-  const setMachines = (next: Machine[]) => setListed(page => ({ machines: next, version: page?.version ?? "", failure: null }));
+  const setMachines = (next: Machine[]) => setListed(page => ({ machines: next, version: page?.version ?? "", failure: null, down: false }));
 
   const add = async (name: string, host = false): Promise<AddOutcome> => {
     const project = calls();
@@ -158,7 +160,7 @@ export const MachinesSettings = (props: { app: App; project: () => string | null
           <span class="settings-machine-name">{copy.thisComputer}</span>
           <span class="settings-machine-state" data-state={failure() === null && listed() !== undefined ? "online" : "offline"}>
             <span class="settings-machine-dot" aria-hidden="true" />
-            {failure() === null && listed() !== undefined ? copy.machineConnected(listed()?.version ?? "") : failure() !== null ? copy.machineNotConnected : ""}
+            {failure() === null && listed() !== undefined ? copy.machineConnected(listed()?.version ?? "") : listed()?.down ? copy.machineNotConnected : ""}
           </span>
           <BlockedFailure message={failure()} />
         </li>

@@ -125,7 +125,7 @@ export const watchMenuBar = (options: {
       onCleanup(() => clearTimeout(timer));
     }
 
-    const known = tabs.every(tab => tab.exit || options.connection(tab.project.path) !== undefined);
+    const known = tabs.every(tab => !tab.exit && options.connection(tab.project.path) !== undefined);
 
     const entries = (limit: number): MenuBar["entries"] => {
       const result: MenuBar["entries"] = [];

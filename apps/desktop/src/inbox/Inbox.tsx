@@ -55,7 +55,7 @@ export const createInbox = () => {
   const unread = createReply(() => true, () => app.rpc("todo.unread", null));
 
   const comments = (): readonly UnreadComment[] => unread.reply() ?? [];
-    const refresh = oncePerTick(unread.refetch);
+  const refresh = oncePerTick(unread.refetch);
 
   const listed = createReply(() => true, () => app.rpc("todo.list", null));
   const loaded = () => unread.reply() !== undefined && listed.reply() !== undefined;
