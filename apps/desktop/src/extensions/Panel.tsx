@@ -550,10 +550,10 @@ const ExtensionPanel = (props: { id: string; name: string; down: boolean; health
     return current?.panel && current.render ? { panel: current.panel, render: current.render } : undefined;
   }, { equals: (a, b) => a?.render === b?.render });
 
-  const held = () => section?.contains(document.activeElement) ?? false;
+  const hasFocus = () => section?.contains(document.activeElement) ?? false;
 
-  createEffect(() => ({ render: drawing()?.render, kept: untrack(held) }), ({ kept }) => {
-    if (kept && !held()) section?.focus({ preventScroll: true });
+  createEffect(() => ({ render: drawing()?.render, kept: untrack(hasFocus) }), ({ kept }) => {
+    if (kept && !hasFocus()) section?.focus({ preventScroll: true });
   });
 
   const spent = () => sent() === drawing()?.render;
