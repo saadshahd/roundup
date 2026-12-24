@@ -44,7 +44,6 @@ export const copy = {
   githubCi: word.githubCi,
   thisMac: word.thisMac,
   you: "You",
-  agent: word.agent,
   agents: `${word.agent}s`,
   sent: "Sent",
   editor: "Editor",

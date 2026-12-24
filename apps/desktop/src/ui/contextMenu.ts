@@ -65,12 +65,17 @@ const applicable = (entries: MenuEntry[]): MenuEntry[] => entries.flatMap(entry 
 
 export const contextMenu = async (app: Pick<App, "showContextMenu">, model: MenuEntry[], x: number, y: number): Promise<void> => {
   const queue = model.some(entry => entry.id === "dequeue");
+  const tab = model.some(entry => entry.id === "project-settings");
 
   const ordered = groups.flatMap((ids, index) => ids.flatMap(id => {
     if ((id === "move-up" || id === "move-down") && (queue ? index !== 1 : index !== 4)) return [];
+    if (tab && index === 1 && id.endsWith("-all")) return [];
 
     return model.flatMap(entry => entry.id === id || entry.id.startsWith(`${id}:`) ? [{ ...entry, group: String(index) }] : []);
   }));
+
+  const bulk = tab ? model.filter(entry => entry.id.endsWith("-all")).map(entry => ({ ...entry, group: "4.5" })) : [];
+  ordered.splice(ordered.findIndex(entry => entry.group === "5"), 0, ...bulk);
 
   const known = new Set(groups.flat());
   const listed = (id: string) => known.has(id) || known.has(id.split(":", 1)[0] ?? id);

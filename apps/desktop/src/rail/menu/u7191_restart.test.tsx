@@ -20,12 +20,13 @@ it.each([["normal", false], ["yolo", true]] as const)("u7191a_restart_calls_resu
   await waitFor(() => expect(railCallsTo(app, "agent.resume")).toEqual([{ id: "a", mode }]));
 });
 
-it("u7191a_yolo_to_normal_is_start_normal", async () => {
+it("u7191a_yolo_to_normal_is_the_checked_skip_permissions_item", async () => {
   const { app } = await mountRail([agent("a", "idle", "ready", { yolo: true, has_conversation: true })]);
 
   open("a");
 
-  expect(app.menuLabels().filter(label => label === copy.restart || label === copy.skipPermissions)).toEqual([copy.restart, copy.skipPermissions]);
+  expect(app.menuLabels()).toContain(copy.restart);
+  expect(app.shownMenus.at(-1)?.items.find(item => item.label === copy.settingsMenu)?.children?.find(child => child.label === copy.skipPermissions)?.checked).toBe(true);
 });
 
 const stopped = (conversation: boolean) => mode("m", "saved", { status: { kind: "idle", label: "", since: 0, finished: "0" }, has_conversation: conversation });
@@ -69,14 +70,14 @@ it("u7493a_a_mode_without_a_conversation_has_no_play_icon", async () => {
   expect(within(rowOf("m")).queryByRole("button", { name: copy.resume })).toBeNull();
 });
 
-it("u7191a_an_exited_row_lists_one_restart_and_no_resume", async () => {
+it("u7191a_an_exited_row_lists_", async () => {
   const { app } = await mountRail([agent("a", "done", "stopped", { can_resume: true, has_conversation: true })], [exitedTerminal("a", 0)]);
   app.handlers["agent.resume"] = () => agent("a", "idle", "ready", { has_conversation: true });
 
   open("a");
-  expect(app.menuLabels().filter(label => label === copy.restart || label === copy.resume)).toEqual([copy.restart]);
-  expect(app.shownMenus.at(-1)?.items.find(item => item.label === copy.restart)?.shortcut).toBeUndefined();
-  await app.pickMenu(copy.restart);
+  expect(app.menuLabels().filter(label => label === copy.restart || label === copy.resume)).toEqual([copy.resume]);
+  expect(app.shownMenus.at(-1)?.items.find(item => item.label === copy.resume)?.shortcut).toBeUndefined();
+  await app.pickMenu(copy.resume);
 
   await waitFor(() => expect(railCallsTo(app, "agent.resume")).toEqual([{ id: "a", mode: "normal" }]));
 });
@@ -135,11 +136,11 @@ it("u7191a_an_exited_restart_with_a_lost_reply_retries_the_same_request", async 
   };
 
   open("a");
-  await app.pickMenu(copy.restart);
+  await app.pickMenu(copy.resume);
   await waitFor(() => expect(notice("alert")).toBeTruthy());
   await rail.settled();
   open("a");
-  await app.pickMenu(copy.restart);
+  await app.pickMenu(copy.resume);
 
   await waitFor(() => expect(railCallsTo(app, "agent.resume")).toEqual([{ id: "a", mode: "normal" }, { id: "a", mode: "normal" }]));
 });
@@ -150,16 +151,16 @@ it("u7191a_restarting_an_exited_row_selects_it", async () => {
 
   expect(rail.selected()).not.toBe("a");
   open("a");
-  await app.pickMenu(copy.restart);
+  await app.pickMenu(copy.resume);
 
   await waitFor(() => expect(rail.selected()).toBe("a"));
 });
 
-it("u7191a_the_exited_row_icon_is_labelled_restart", async () => {
+it("u7191a_the_exited_row_icon_is_labelled_resume", async () => {
   const { app } = await mountRail([agent("a", "done", "stopped", { can_resume: true, has_conversation: true })], [exitedTerminal("a", 0)]);
   app.handlers["agent.resume"] = () => agent("a", "idle", "ready", { has_conversation: true });
 
-  fireEvent.click(within(rowOf("a")).getByRole("button", { name: copy.restart }));
+  fireEvent.click(within(rowOf("a")).getByRole("button", { name: copy.resume }));
 
   await waitFor(() => expect(railCallsTo(app, "agent.resume")).toEqual([{ id: "a", mode: "normal" }]));
 });
