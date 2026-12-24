@@ -294,7 +294,10 @@ impl Shared {
     fn apply_wait_to(&self, wire: &str, agent: &mut Agent, wait: Option<u32>) {
         let before = std::mem::replace(&mut agent.facts.wait, wait);
         let ask = agent.facts.ask.clone();
-        self.republish(wire, agent, (before, ask.clone()), (wait, ask));
+        let announced = self.republish(wire, agent, (before, ask.clone()), (wait, ask));
+        if before != wait && !announced {
+            self.bus.emit(Actor::daemon(), EventData::RailChanged);
+        }
     }
 
     fn republish(
@@ -303,21 +306,27 @@ impl Shared {
         agent: &mut Agent,
         before: (Option<u32>, Option<crate::ask_holder::Hold>),
         after: (Option<u32>, Option<crate::ask_holder::Hold>),
-    ) {
+    ) -> bool {
         let Slot::Running(run) = &mut agent.slot else {
-            return;
+            return false;
         };
         let Some(status) = run.view().status.as_ref() else {
-            return;
+            return false;
         };
         let before = shown_status(status, before.0, before.1.as_ref());
         let after = shown_status(status, after.0, after.1.as_ref());
         if run.ended() || (before.kind, &before.label) == (after.kind, &after.label) {
-            return;
+            return false;
         }
         match run.status_event(wire, after) {
-            Ok(event) => self.announce(Actor::daemon(), event),
-            Err(err) => log::warn!("agents: could not announce {wire}'s wait: {err}"),
+            Ok(event) => {
+                self.announce(Actor::daemon(), event);
+                true
+            }
+            Err(err) => {
+                log::warn!("agents: could not announce {wire}'s wait: {err}");
+                false
+            }
         }
     }
 
