@@ -14,7 +14,7 @@ use agents::{Role, claude_code::Launcher};
 use rpc::code;
 use serde_json::{Value, json};
 
-const EVENTS: [&str; 9] = [
+const EVENTS: [&str; 10] = [
     "SessionStart",
     "UserPromptSubmit",
     "PreToolUse",
@@ -23,6 +23,7 @@ const EVENTS: [&str; 9] = [
     "PostToolUseFailure",
     "Stop",
     "StopFailure",
+    "Interrupt",
     "SessionEnd",
 ];
 
