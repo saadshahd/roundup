@@ -174,11 +174,20 @@ impl Peer {
     }
 }
 
-async fn audit(run: &Run, events: &mut rpc::Live, last: &mut Told, step: &Step) {
-    let now = fresh(run).await;
+async fn waits(run: &Run) -> Vec<Value> {
+    let rail = call(&run.daemon, "rail.tree", Value::Null).await;
+    serde_json::from_value::<Vec<contracts::agent::RailNode>>(rail)
+        .unwrap()
+        .iter()
+        .map(|node| json!([node.id, node.door().map(|d| d.waits.clone())]))
+        .collect()
+}
+
+async fn audit(run: &Run, events: &mut rpc::Live, last: &mut (Told, Vec<Value>), step: &Step) {
+    let now = (fresh(run).await, waits(run).await);
     let count = tells(events);
     assert_eq!(count > 0, now != *last, "{step:?}");
-    assert_eq!(told(run), now, "{step:?}");
+    assert_eq!(told(run), now.0, "{step:?}");
     *last = now;
 }
 
@@ -196,8 +205,8 @@ async fn walk(steps: Vec<Step>) -> Told {
     settle().await;
     tokio::time::pause();
     tells(&mut events);
-    let mut last = fresh(&run).await;
-    assert_eq!(told(&run), last);
+    let mut last = (fresh(&run).await, waits(&run).await);
+    assert_eq!(told(&run), last.0);
     let mut ended = false;
     for step in steps {
         match step {
@@ -267,7 +276,7 @@ async fn walk(steps: Vec<Step>) -> Told {
     }
     tokio::time::resume();
     run.daemon.stop_terminals().await.unwrap();
-    last
+    last.0
 }
 
 fn on_paused_clock(steps: Vec<Step>) -> Told {
