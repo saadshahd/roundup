@@ -1,11 +1,9 @@
-//! Message receipts in a Claude transcript.
 
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 
 const MSG_ID_PREFIX: &str = "00000000-0000-4000-8000-";
 
-/// The transcript `msg_id` of Message `id`.
 pub fn msg_id(id: u32) -> String {
     format!("{MSG_ID_PREFIX}{id:012x}")
 }
@@ -14,8 +12,6 @@ fn message_of(msg_id: &str) -> Option<u32> {
     u32::from_str_radix(msg_id.strip_prefix(MSG_ID_PREFIX)?, 16).ok()
 }
 
-/// The ids of the peer Messages recorded in the complete lines of the transcript at `path`
-/// after byte `from`, and the end of the last complete line.
 pub fn recorded(path: &Path, from: u64) -> (Vec<u32>, u64) {
     let Ok(file) = std::fs::File::open(path) else {
         return (Vec::new(), from);
@@ -23,7 +19,6 @@ pub fn recorded(path: &Path, from: u64) -> (Vec<u32>, u64) {
     recorded_from(file, from)
 }
 
-/// [`recorded`] over an open transcript.
 pub fn recorded_from(mut file: impl Read + Seek, from: u64) -> (Vec<u32>, u64) {
     scan(&mut file, from)
 }
@@ -31,7 +26,6 @@ pub fn recorded_from(mut file: impl Read + Seek, from: u64) -> (Vec<u32>, u64) {
 trait ReadSeek: Read + Seek {}
 impl<T: Read + Seek> ReadSeek for T {}
 
-// Not generic, so the scanner is compiled in this crate, at this crate's opt-level.
 fn scan(file: &mut dyn ReadSeek, from: u64) -> (Vec<u32>, u64) {
     let mut read = || -> std::io::Result<_> {
         let end = file.seek(SeekFrom::End(0))?;
