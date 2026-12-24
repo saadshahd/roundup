@@ -53,11 +53,6 @@ impl InboxState {
         files.get(agent).map(|(_, offset)| Arc::clone(offset))
     }
 
-    pub(crate) fn transcript(&self, agent: &str) -> Option<PathBuf> {
-        let files = self.transcripts.lock().unwrap_or_else(|e| e.into_inner());
-        files.get(agent).map(|(path, _)| path.clone())
-    }
-
     pub(crate) fn read_to(&self, agent: &str) -> u64 {
         self.cursor(agent)
             .map_or(0, |at| *at.lock().unwrap_or_else(|e| e.into_inner()))
