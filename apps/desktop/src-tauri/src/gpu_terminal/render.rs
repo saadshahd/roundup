@@ -1,16 +1,21 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use native::gpu_surface::{CursorRect, set_webview_surface_cursor};
 use tauri::{Runtime, WebviewWindow};
+use tokio::time::{Instant, MissedTickBehavior, interval_at};
 
 use crate::Unpoisoned;
 
 use gpu_terminal_engine::{GpuTerminalManager, Surroundings};
 
 use super::events::emit_engine_events;
+use super::input::emit_and_draw;
 use super::state::{SessionSnapshot, capture_snapshot_for_events, engine_failure, is_wry_runtime};
+
+const DRAG_SCROLL_ROW: Duration = Duration::from_millis(15);
 
 #[derive(Clone, Copy, Debug, Default)]
 struct RenderSlot {
@@ -27,6 +32,7 @@ pub(super) struct RenderCoalescer {
     due_redraws: Mutex<HashSet<String>>,
     window_inactive: AtomicBool,
     reduce_motion: AtomicBool,
+    drag_scrolls: Mutex<HashSet<String>>,
 }
 
 impl RenderCoalescer {
@@ -88,6 +94,7 @@ impl RenderCoalescer {
         self.resetting.lock().unpoisoned().remove(terminal_id);
         self.cursors.lock().unpoisoned().remove(terminal_id);
         self.due_redraws.lock().unpoisoned().remove(terminal_id);
+        self.drag_scrolls.lock().unpoisoned().remove(terminal_id);
     }
 }
 
@@ -195,6 +202,47 @@ pub(super) fn keep_cursor_lit<R: Runtime>(
     if was_dark {
         schedule_render(window, manager, renders, terminal_id);
     }
+}
+
+pub(super) fn scroll_while_dragged_past_edge<R: Runtime>(
+    window: &WebviewWindow<R>,
+    manager: &Arc<GpuTerminalManager>,
+    renders: &Arc<RenderCoalescer>,
+    terminal_id: &str,
+) {
+    let past_edge = |id: &str| {
+        manager
+            .get(id)
+            .is_some_and(|handle| handle.session().drags_past_edge())
+    };
+    if !past_edge(terminal_id)
+        || !renders
+            .drag_scrolls
+            .lock()
+            .unpoisoned()
+            .insert(terminal_id.to_owned())
+    {
+        return;
+    }
+    let window = window.clone();
+    let manager = Arc::clone(manager);
+    let renders = Arc::clone(renders);
+    let id = terminal_id.to_owned();
+    tauri::async_runtime::spawn(async move {
+        let mut every_row = interval_at(Instant::now() + DRAG_SCROLL_ROW, DRAG_SCROLL_ROW);
+        every_row.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        loop {
+            every_row.tick().await;
+            let scrolled = manager
+                .get(&id)
+                .and_then(|handle| handle.session().scroll_past_edge());
+            let Some(events) = scrolled else {
+                break;
+            };
+            emit_and_draw(&window, &manager, &renders, &id, events);
+        }
+        renders.drag_scrolls.lock().unpoisoned().remove(&id);
+    });
 }
 
 pub(super) fn schedule_render<R: Runtime>(
