@@ -46,7 +46,7 @@ impl Terminals {
     ) -> Result<Spawned, Error> {
         reopen_once(
             || self.start_once(params.clone(), owner.clone(), labels.clone()),
-            || async { self.core.lock().await.take() },
+            || async { self.core.conn.lock().await.take() },
         )
         .await
     }
@@ -185,18 +185,18 @@ impl Terminals {
         agents: &[String],
     ) -> Result<(Vec<Step>, Vec<Listed>), Error> {
         #[cfg(feature = "test-support")]
-        if self.core.lock().await.is_none() {
+        if self.core.conn.lock().await.is_none() {
             return Ok(Default::default());
         }
         #[cfg(not(feature = "test-support"))]
-        if self.core.lock().await.is_none() {
+        if self.core.conn.lock().await.is_none() {
             let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
             let tmpdir = std::env::var_os("TMPDIR").map(std::path::PathBuf::from);
             if !core_session_may_exist(
-                self.core_bin.as_deref(),
+                self.core.bin.as_deref(),
                 home.as_deref(),
                 tmpdir.as_deref(),
-                &self.session,
+                &self.core.session,
             ) {
                 return Ok(Default::default());
             }
@@ -275,7 +275,7 @@ impl Terminals {
         let machine = adopted.machine.as_deref();
         let (conn, host, got) = match self.look_up_core_terminal(core_id, machine).await? {
             (_, _, Err(err)) if machine.is_none() && is_core_loss(&Error::core(&err)) => {
-                self.core.lock().await.take();
+                self.core.conn.lock().await.take();
                 self.look_up_core_terminal(core_id, machine).await?
             }
             looked_up => looked_up,
@@ -347,6 +347,7 @@ impl Terminals {
         let link = Arc::new(Mutex::new(Link {
             conn: Arc::clone(&conn),
             tx: stream.sender(),
+            held: params.machine.is_none().then(Vec::new),
         }));
         let writer: Box<dyn Write + Send> = Box::new(host::StreamWriter(Arc::clone(&link)));
         let writer = match &self.input_writer {
@@ -410,19 +411,23 @@ impl Terminals {
         tokio::spawn(stream::type_queued(number, queued, writer, input_clock));
         let shared = Arc::clone(&self.shared);
         let exit_hold = self.exit_hold.clone();
-        let relink = machine.zip(host).map(|(machine, host)| {
-            remote::relink(
-                Arc::clone(&self.remotes),
-                machine,
-                host,
-                core_id.clone(),
-                Arc::clone(&link),
-                Arc::clone(&screen),
-            )
-        });
-        let files = relink
+        let files = machine
             .is_some()
             .then(|| pictures::fetch_on(Arc::clone(&link)));
+        let reach = match machine.zip(host) {
+            Some((machine, host)) => remote::Reach::Machine {
+                remotes: Arc::clone(&self.remotes),
+                machine,
+                host,
+            },
+            None => remote::Reach::Local(Arc::downgrade(&self.core)),
+        };
+        let relink = remote::relink(
+            Arc::new(reach),
+            core_id.clone(),
+            Arc::clone(&link),
+            Arc::clone(&screen),
+        );
         let recorder = Arc::clone(&handle.recorder);
         tokio::spawn(async move {
             let closed = host::feed(
