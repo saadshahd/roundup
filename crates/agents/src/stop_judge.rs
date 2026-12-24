@@ -6,7 +6,7 @@ use rpc::code;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::claude_code::decide::{MIDDLE_CAUSE, Mode, log_shadow};
+use crate::claude_code::decide::{Mode, log_beside};
 use crate::claude_code::{Decider, Point};
 use crate::{Observation, Shared};
 
@@ -15,6 +15,10 @@ pub(crate) const MODEL_BOUND: Duration = Duration::from_secs(20);
 const MAX_LABEL: usize = 120;
 
 const ASKS_LABEL: &str = "asks: ";
+
+const IDLE_UNREAD: &str = "its stop stays idle, unread by the model";
+
+const ASKS_UNREAD: &str = "its unsure stop shows needs-you, unread by the model";
 
 pub(crate) fn label(question: &str) -> String {
     format!("{ASKS_LABEL}{question}")
@@ -226,22 +230,41 @@ pub(crate) fn leaning(answers: &[Answer]) -> Result<(DecideVerdict, f64), String
     Ok((verdict, confidence))
 }
 
+#[derive(Clone, Debug, PartialEq)]
+enum Reading {
+    Asks(String),
+    Reports,
+    Unsure(f64),
+}
+
+impl Reading {
+    fn of(question: Option<String>) -> Result<Self, String> {
+        match question {
+            Some(question) => readable(&question)
+                .map(Self::Asks)
+                .ok_or_else(|| "answer is no question".into()),
+            None => Ok(Self::Reports),
+        }
+    }
+}
+
+fn first_words(sentences: &[String], text: &str) -> Option<String> {
+    match sentences.first() {
+        Some(first) => Some(first.clone()),
+        None => readable(&sentence(&without_inline_code(&closing(model_input(text))))),
+    }
+}
+
 fn resolve_decide_answer(
     answers: &[Answer],
     sentences: &[String],
     text: &str,
-) -> Result<Option<String>, String> {
+) -> Result<Reading, String> {
     match leaning(answers)? {
-        (DecideVerdict::Unsure, confidence) => {
-            return Err(format!("confidence {confidence} is between 0.2 and 0.8"));
-        }
-        (DecideVerdict::Reports, _) => return Ok(None),
+        (DecideVerdict::Unsure, confidence) => return Ok(Reading::Unsure(confidence)),
+        (DecideVerdict::Reports, _) => return Ok(Reading::Reports),
         _ => {}
     }
-    let Some(first) = sentences.first() else {
-        let tail = without_inline_code(&closing(model_input(text)));
-        return Ok(readable(&sentence(&tail)));
-    };
     let mut choice_answer = None;
     for answer in answers {
         if answer.id() == CHOICE_ID {
@@ -263,10 +286,11 @@ fn resolve_decide_answer(
             }
         }
     }
-    let picked = choice_answer
-        .and_then(|probabilities| pick_choice_sentence(probabilities, sentences))
-        .unwrap_or_else(|| first.clone());
-    Ok(Some(picked))
+    Reading::of(
+        choice_answer
+            .and_then(|probabilities| pick_choice_sentence(probabilities, sentences))
+            .or_else(|| first_words(sentences, text)),
+    )
 }
 
 fn pick_choice_sentence(
@@ -293,13 +317,13 @@ fn pick_choice_sentence(
     sentences.get(index).cloned()
 }
 
-fn outcome(answer: &Result<Option<String>, String>) -> &'static str {
+fn outcome(answer: &Result<Reading, String>) -> &'static str {
     match answer {
-        Ok(Some(question)) if readable(question).is_some() => "asks",
-        Ok(None) => "reports",
-        Err(cause) if cause.contains(MIDDLE_CAUSE) => "middle",
+        Ok(Reading::Asks(_)) => "asks",
+        Ok(Reading::Reports) => "reports",
+        Ok(Reading::Unsure(_)) => "middle",
         Err(cause) if cause.contains("no answer in") => "late",
-        Ok(Some(_)) | Err(_) => "error",
+        Err(_) => "error",
     }
 }
 
@@ -332,6 +356,7 @@ impl Shared {
                     Err(_) => call().await,
                     answer => answer,
                 }
+                .and_then(Reading::of)
             };
             let answer = match decider.mode(Point::StopJudge) {
                 Some(mode) => {
@@ -355,19 +380,30 @@ impl Shared {
                                 resolve_decide_answer(&answers, &request.sentences, &stop.text)
                             })
                     };
+                    let log = |built_in, provider: &str| {
+                        let path = decider
+                            .log_path()
+                            .unwrap_or_else(|| shared.rail_view.data_dir.join("decide.log"));
+                        log_beside(&path, Point::StopJudge, outcome(built_in), provider);
+                    };
                     match mode {
-                        Mode::On => provider.await,
+                        Mode::On => match provider.await {
+                            Ok(Reading::Unsure(confidence)) => {
+                                let built_in = built_in().await;
+                                log(&built_in, &format!("middle confidence={confidence}"));
+                                built_in.or_else(|cause| {
+                                    let words = first_words(&request.sentences, &stop.text)
+                                        .and_then(|words| readable(&words))
+                                        .ok_or_else(|| cause.clone())?;
+                                    shared.log_stop_failure(&id, ASKS_UNREAD, &cause);
+                                    Ok(Reading::Asks(words))
+                                })
+                            }
+                            settled => settled,
+                        },
                         Mode::Shadow => {
                             let (provider, built_in) = tokio::join!(provider, built_in());
-                            let log = decider
-                                .log_path()
-                                .unwrap_or_else(|| shared.rail_view.data_dir.join("decide.log"));
-                            log_shadow(
-                                &log,
-                                Point::StopJudge,
-                                outcome(&built_in),
-                                outcome(&provider),
-                            );
+                            log(&built_in, outcome(&provider));
                             built_in
                         }
                     }
@@ -375,13 +411,9 @@ impl Shared {
                 None => built_in().await,
             };
             let question = match answer {
-                Ok(Some(question)) => match readable(&question) {
-                    Some(question) => question,
-                    None => return shared.log_stop_failure(&id, "answer is no question"),
-                },
-                Ok(None) => return,
-                Err(err) if err.contains(MIDDLE_CAUSE) => return,
-                Err(err) => return shared.log_stop_failure(&id, &err),
+                Ok(Reading::Asks(question)) => question,
+                Ok(Reading::Reports | Reading::Unsure(_)) => return,
+                Err(err) => return shared.log_stop_failure(&id, IDLE_UNREAD, &err),
             };
             let judged = Observation::Judged {
                 turn: stop.turn.clone(),
@@ -398,13 +430,13 @@ impl Shared {
 }
 
 impl Shared {
-    pub(crate) fn log_stop_failure(&self, id: &str, cause: &str) {
+    pub(crate) fn log_stop_failure(&self, id: &str, effect: &str, cause: &str) {
         let name = self.rail().name_or_gone(id).unwrap_or_default();
         crate::links::log_failure(
             &self.rail_view.data_dir.join("stop-check.log"),
             id,
             &name,
-            "its stop stays idle, unread by the model",
+            effect,
             cause,
         );
     }
@@ -800,20 +832,28 @@ mod tests {
     fn sn2_the_same_cause_five_times_is_one_line_x5() {
         let fixture = fixture(Ok(None), None);
         for _ in 0..5 {
-            fixture.shared.log_stop_failure(&fixture.id, "boom");
+            fixture
+                .shared
+                .log_stop_failure(&fixture.id, IDLE_UNREAD, "boom");
         }
         let log = stop_log(&fixture);
         assert_eq!(log.lines().count(), 1, "{log}");
         assert!(log.trim_end().ends_with("boom x5"), "{log}");
-        fixture.shared.log_stop_failure(&fixture.id, "other");
-        fixture.shared.log_stop_failure("agent-other", "other");
+        fixture
+            .shared
+            .log_stop_failure(&fixture.id, IDLE_UNREAD, "other");
+        fixture
+            .shared
+            .log_stop_failure("agent-other", IDLE_UNREAD, "other");
         assert_eq!(stop_log(&fixture).lines().count(), 3);
     }
 
     #[test]
     fn sn3_an_empty_cause_is_refused() {
         let fixture = fixture(Ok(None), None);
-        fixture.shared.log_stop_failure(&fixture.id, " \n ");
+        fixture
+            .shared
+            .log_stop_failure(&fixture.id, IDLE_UNREAD, " \n ");
         assert_eq!(stop_log(&fixture), "");
     }
 
@@ -822,7 +862,7 @@ mod tests {
         let fixture = fixture(Ok(None), None);
         fixture
             .shared
-            .log_stop_failure(&fixture.id, "exit: exit status: 1");
+            .log_stop_failure(&fixture.id, IDLE_UNREAD, "exit: exit status: 1");
         let log = stop_log(&fixture);
         assert!(
             log.contains("no cause: the call exited without output"),

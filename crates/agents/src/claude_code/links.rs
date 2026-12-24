@@ -35,7 +35,6 @@ impl LinksModel for Call {
                 &self.launcher,
                 None,
                 super::decide::Ask {
-                    rules: None,
                     system: SYSTEM,
                     schema: &contracts::links::schema(),
                     input: input.as_bytes(),

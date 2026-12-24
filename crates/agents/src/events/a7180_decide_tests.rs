@@ -1,4 +1,4 @@
-use super::a7180_tests::fixture;
+use super::a7180_tests::{Fixture, fixture};
 use crate::Observation;
 use crate::claude_code::{Point, Provider, Toggles};
 use crate::tests::*;
@@ -379,25 +379,127 @@ async fn disagreeing(answer: Answer) {
     assert!(!log.contains("dark mode"), "{log}");
 }
 
-#[tokio::test]
-async fn ed11b_a_middle_band_answer_keeps_idle_and_logs_no_failure() {
-    let fixture = fixture(Err("built-in must not run"), None);
-    let provider = FakeProvider::new(stop_on(), vec![(None, Ok(vec![yes_no(0.25, 0.25)]))]);
+fn unsure_stop(
+    built_in: Result<Option<&str>, &str>,
+    gate: Option<&Arc<Notify>>,
+    text: &str,
+) -> Fixture {
+    let fixture = fixture(built_in, gate);
+    let provider = FakeProvider::new(stop_on(), vec![(None, Ok(vec![yes_no(0.45, 0.45)]))]);
     fixture.shared.decide.publish(provider.toggles);
     fixture.shared.decide.bind(provider);
-    fixture.turn("Keep the cache? Let me know.");
-    for _ in 0..200 {
-        tokio::task::yield_now().await;
-    }
-    assert_eq!(fixture.status()["kind"], "idle");
-    assert!(
-        !fixture
-            .shared
-            .rail_view
-            .data_dir
-            .join("stop-check.log")
-            .exists()
+    fixture.turn(text);
+    fixture
+}
+
+async fn unsure_line(fixture: &Fixture) -> String {
+    let log = read_log(&fixture.shared.rail_view.data_dir.join("decide.log")).await;
+    assert_eq!(log.lines().count(), 1, "{log}");
+    log.trim_end().split_once(' ').unwrap().1.to_owned()
+}
+
+fn stop_check(fixture: &Fixture) -> Option<String> {
+    std::fs::read_to_string(fixture.shared.rail_view.data_dir.join("stop-check.log")).ok()
+}
+
+#[tokio::test]
+async fn ed11b_an_unsure_stop_shows_the_question_the_built_in_finds() {
+    let fixture = unsure_stop(
+        Ok(Some("Keep the old cache?")),
+        None,
+        "The cache is old. Let me know.",
     );
+    fixture.until("needs-you").await;
+    assert_eq!(fixture.status()["label"], "asks: Keep the old cache?");
+    assert_eq!(fixture.calls.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        unsure_line(&fixture).await,
+        "stopJudge rules=asks provider=middle confidence=0.45"
+    );
+    assert_eq!(stop_check(&fixture), None);
+}
+
+#[tokio::test]
+async fn ed11b_an_unsure_stop_the_built_in_reads_as_a_report_stays_idle() {
+    let fixture = unsure_stop(Ok(None), None, "Keep the cache? Let me know.");
+    assert_eq!(
+        unsure_line(&fixture).await,
+        "stopJudge rules=reports provider=middle confidence=0.45"
+    );
+    yield_settled().await;
+    assert_eq!(fixture.status()["kind"], "idle");
+    assert_eq!(stop_check(&fixture), None);
+}
+
+#[tokio::test]
+async fn ed11b_an_unsure_stop_the_built_in_cannot_read_shows_needs_you() {
+    for (built_in, text, label) in [
+        (
+            Err("no network"),
+            "Keep the cache? Let me know.",
+            "asks: Keep the cache?",
+        ),
+        (
+            Err("no network"),
+            "The cache is old. Let me know.",
+            "asks: Let me know.",
+        ),
+        (
+            Ok(Some("{}")),
+            "Keep the cache? Let me know.",
+            "asks: Keep the cache?",
+        ),
+    ] {
+        let fixture = unsure_stop(built_in, None, text);
+        fixture.until("needs-you").await;
+        assert_eq!(fixture.status()["label"], label);
+        assert_eq!(
+            unsure_line(&fixture).await,
+            "stopJudge rules=error provider=middle confidence=0.45"
+        );
+        let failure = stop_check(&fixture).unwrap();
+        assert!(failure.contains("shows needs-you"), "{failure}");
+        assert!(!failure.contains("stays idle"), "{failure}");
+        assert!(!failure.contains("cache"), "{failure}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn ed11b_an_unsure_stop_the_built_in_answers_late_shows_needs_you() {
+    let gate = Arc::new(Notify::new());
+    let fixture = unsure_stop(Ok(None), Some(&gate), "Keep the cache? Let me know.");
+    for call in 1..=2 {
+        fixture.settle(call).await;
+        assert_eq!(fixture.status()["kind"], "idle", "{call}");
+        tokio::time::advance(Duration::from_secs(21)).await;
+    }
+    fixture.until("needs-you").await;
+    assert_eq!(fixture.status()["label"], "asks: Keep the cache?");
+    assert_eq!(
+        unsure_line(&fixture).await,
+        "stopJudge rules=late provider=middle confidence=0.45"
+    );
+}
+
+#[tokio::test]
+async fn ed11b_an_unsure_stop_the_agent_left_is_dropped() {
+    let gate = Arc::new(Notify::new());
+    let fixture = unsure_stop(
+        Ok(Some("Keep the cache?")),
+        Some(&gate),
+        "Keep the cache? Let me know.",
+    );
+    fixture.settle(1).await;
+    fixture.signal(json!({"hook_event_name": "UserPromptSubmit"}));
+    let answered = fixture.shared.events.observed.notified();
+    tokio::pin!(answered);
+    answered.as_mut().enable();
+    gate.notify_one();
+    tokio::time::timeout(Duration::from_secs(5), answered)
+        .await
+        .expect("the answer arrives");
+    yield_settled().await;
+    assert_eq!(fixture.status()["kind"], "working");
 }
 
 #[tokio::test]
@@ -655,10 +757,7 @@ async fn ed14_a_shadow_line_holds_the_rules_verdict_and_an_outcome_word() {
     for (reply, word) in [
         (Ok(vec![yes_no(0.95, 0.95)]), "asks"),
         (Ok(vec![yes_no(0.05, 0.05)]), "reports"),
-        (
-            Err("confidence 0.5 is between 0.2 and 0.8".to_owned()),
-            "middle",
-        ),
+        (Ok(vec![yes_no(0.5, 0.5)]), "middle"),
         (Err("no answer in 5 seconds".to_owned()), "late"),
         (Err("provider down".to_owned()), "error"),
     ] {
