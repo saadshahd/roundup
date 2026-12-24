@@ -22,8 +22,6 @@ pub trait Wiring: Send + Sync {
     async fn coordinate(&self, from: Actor, id: String, text: String)
     -> Result<Delivery, RpcError>;
 
-    async fn take_back(&self, message: u32) -> Result<bool, RpcError>;
-
     async fn inbox_listening(&self, id: String) -> bool;
 
     async fn hand_over_todos(&self, by: Actor, from: String, to: String) -> Result<(), RpcError>;
@@ -111,10 +109,6 @@ impl Wiring for Quiet {
             }
             None => Delivery::Refused,
         })
-    }
-
-    async fn take_back(&self, _: u32) -> Result<bool, RpcError> {
-        Ok(false)
     }
 
     async fn inbox_listening(&self, _: String) -> bool {

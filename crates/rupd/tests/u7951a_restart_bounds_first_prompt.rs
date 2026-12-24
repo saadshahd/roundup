@@ -184,8 +184,8 @@ fn idle_claude(project: &Path) {
     let mut fake = std::fs::read_to_string(&path).unwrap();
     for (from, to) in [
         (
-            "        hook('PostToolUse', {'transcript_path': transcript})\n        hook('Stop', {'transcript_path': transcript})\n",
-            "",
+            "        seen[content] = time.monotonic()\n",
+            "        seen[content] = time.monotonic()\n        open('submitted-' + agent + '.log', 'a').write(content.replace('\\n', ' ') + '\\n')\n",
         ),
         (
             "hook('Stop', {})\nprint('READY', flush=True)",
@@ -209,22 +209,21 @@ fn idle_claude(project: &Path) {
     }
     std::fs::write(path, fake).unwrap();
     std::fs::write(project.join("order-submit"), "").unwrap();
-    std::fs::write(project.join("first-note-grace-ms"), "200").unwrap();
 }
 
-fn late_claude(project: &Path) {
+fn note_claude(project: &Path) {
     idle_claude(project);
-    std::fs::write(project.join("first-note-grace-ms"), "600").unwrap();
+    std::fs::write(project.join("note-repeat-ms"), "200").unwrap();
     let path = project.join("claude");
     let mut fake = std::fs::read_to_string(&path).unwrap();
     for (from, to) in [
         (
-            "        seen.add(msg['msg_id'])\n",
-            "        seen.add(msg['msg_id'])\n        time.sleep(0.5)\n        hook('UserPromptSubmit', {'prompt': line})\n        open('submitted-' + agent + '.log', 'a').write(line.replace('\\n', ' ') + '\\n')\n        loaded.set()\n",
+            "        content = msg['message']['content']\n",
+            "        content = msg['message']['content']\n        open('writes-' + agent + '.jsonl', 'a').write(line)\n        lose = int(open('lose').read()) if os.path.isfile('lose') else 0\n        if lose:\n            open('lose', 'w').write(str(lose - 1))\n            continue\n",
         ),
         (
-            "threading.Thread(target=watch, daemon=True).start()\n",
-            "loaded = threading.Event()\ndef load():\n    n = 0\n    while not loaded.is_set():\n        n += 1\n        print('\\033]0;✳ Loading %d\\007' % n, flush=True)\n        time.sleep(0.05)\nthreading.Thread(target=load, daemon=True).start()\nthreading.Thread(target=watch, daemon=True).start()\n",
+            "        seen[content] = time.monotonic()\n",
+            "        seen[content] = time.monotonic()\n        while os.path.isfile('hold'): time.sleep(0.02)\n",
         ),
     ] {
         assert_eq!(fake.matches(from).count(), 1, "the fake changed: {from:?}");
@@ -233,50 +232,9 @@ fn late_claude(project: &Path) {
     std::fs::write(path, fake).unwrap();
 }
 
-fn quiet_claude(project: &Path) {
-    idle_claude(project);
-    std::fs::write(project.join("first-note-grace-ms"), "600").unwrap();
-    let path = project.join("claude");
-    let mut fake = std::fs::read_to_string(&path).unwrap();
-    for (from, to) in [
-        (
-            "        seen.add(msg['msg_id'])\n",
-            "        seen.add(msg['msg_id'])\n        open(transcript, 'a').write(json.dumps({'type': 'queue-operation', 'operation': 'enqueue', 'content': msg['message']['content']}) + '\\n')\n        time.sleep(1.0)\n        hook('UserPromptSubmit', {'prompt': line})\n        open('submitted-' + agent + '.log', 'a').write(line.replace('\\n', ' ') + '\\n')\n",
-        ),
-        (
-            "hook('SessionStart', {'session_id'",
-            "hook('SessionStart', {'transcript_path': os.path.join(os.getcwd(), 'transcript-' + settings['hooks']['Stop'][0]['hooks'][0]['command'].split()[-1].strip(\"'\") + '.jsonl'), 'session_id'",
-        ),
-    ] {
-        assert_eq!(fake.matches(from).count(), 1, "the fake changed: {from:?}");
-        fake = fake.replace(from, to);
-    }
-    std::fs::write(path, fake).unwrap();
-}
-
-fn deaf_until_its_first_turn(project: &Path) {
-    idle_claude(project);
-    std::fs::write(project.join("channel-deadline-ms"), "100").unwrap();
-    let path = project.join("claude");
-    let mut fake = std::fs::read_to_string(&path).unwrap();
-    for (from, to) in [
-        (
-            "        seen.add(msg['msg_id'])\n",
-            "        seen.add(msg['msg_id'])\n        open('submitted-' + agent + '.log', 'a').write(line.replace('\\n', ' ') + '\\n')\n",
-        ),
-        (
-            "json.dump({'sessionId'",
-            "def listen(): json.dump({'sessionId'",
-        ),
-        (
-            "        hook('Stop', {})\n",
-            "        listen()\n        hook('Stop', {})\n",
-        ),
-    ] {
-        assert_eq!(fake.matches(from).count(), 1, "the fake changed: {from:?}");
-        fake = fake.replace(from, to);
-    }
-    std::fs::write(path, fake).unwrap();
+fn holding_claude(project: &Path) {
+    note_claude(project);
+    std::fs::write(project.join("hold"), "").unwrap();
 }
 
 fn submitted(run: &child_run::Run, node: &Value) -> Vec<String> {
@@ -410,26 +368,212 @@ async fn u9571d_a_prompt_held_behind_a_vendor_question_is_delivered_after_it_is_
     assert_eq!(std::fs::read_to_string(answer).unwrap(), "y\r");
 }
 
+fn writes(run: &child_run::Run, node: &Value) -> Vec<String> {
+    let path = run
+        .dir
+        .path()
+        .join(format!("writes-{}.jsonl", node["id"].as_str().unwrap()));
+    std::fs::read_to_string(path)
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+async fn child_of(run: &child_run::Run, parent: &Value, prompt: &str) -> Value {
+    run.user
+        .request(
+            "agent.spawn",
+            json!({"name":"heir","parent":parent["id"],"cwd":run.dir.path(),"prompt":prompt,"engine":"claude-code"}),
+        )
+        .await
+        .unwrap()
+}
+
+async fn until_writes(run: &child_run::Run, node: &Value, count: usize) {
+    until(&format!("{count} writes of a note"), || async {
+        (writes(run, node).len() >= count).then_some(())
+    })
+    .await;
+}
+
+async fn until_delivery_is(run: &child_run::Run, node: &Value, state: &str) -> Value {
+    until(&format!("a delivery {state}"), || async {
+        let found = delivery(run, node).await;
+        (found["state"] == state).then_some(found)
+    })
+    .await
+}
+
+async fn restart(run: &mut child_run::Run) {
+    run.daemon.leave_survivors();
+    let _ = run.daemon.child.kill();
+    let _ = run.daemon.child.wait();
+    let _ = std::fs::remove_file(&run.daemon.socket);
+    run.daemon = child_run::launch(run.dir.path(), run.data.path());
+    run.user = Arc::new(Client::connect(&run.daemon.socket).await.unwrap());
+}
+
+fn release(run: &child_run::Run) {
+    std::fs::remove_file(run.dir.path().join("hold")).unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread")]
-async fn u9571e_a_note_read_after_the_grace_takes_one_turn() {
-    let run = child_run::Run::start_with(late_claude).await;
+async fn u9571e_a_slow_start_takes_the_order_once() {
+    let run = child_run::Run::start_with(holding_claude).await;
+    let node = spawn(&run.user, run.dir.path(), "slow", "Do the thing").await;
+    until("the repeat or a typed copy", || async {
+        (writes(&run, &node).len() >= 2 || !submitted(&run, &node).is_empty()).then_some(())
+    })
+    .await;
+    assert!(submitted(&run, &node).is_empty(), "typed into the Terminal");
+    let written = writes(&run, &node);
+    assert_eq!(written[0], written[1], "not the same note");
+    assert_eq!(delivery(&run, &node).await["state"], "prepared");
+    release(&run);
+    until_delivery_is(&run, &node, "submitted").await;
+    one_turn(&run, &node, "Do the thing").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn u9571a_a_lost_note_is_written_once_more() {
+    let run = child_run::Run::start_with(|project| {
+        note_claude(project);
+        std::fs::write(project.join("lose"), "1").unwrap();
+    })
+    .await;
+    let node = spawn(&run.user, run.dir.path(), "lost", "Do the thing").await;
+    one_turn(&run, &node, "Do the thing").await;
+    assert_eq!(writes(&run, &node).len(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn u9571a_a_note_lost_twice_is_reported_to_the_parent() {
+    let run = child_run::Run::start_with(|project| {
+        note_claude(project);
+        std::fs::write(project.join("lose"), "2").unwrap();
+        std::fs::write(project.join("first-prompt-bound-ms"), "2000").unwrap();
+    })
+    .await;
+    let door = run
+        .user
+        .request("rail.createWorkstream", json!({"name":"Ship"}))
+        .await
+        .unwrap();
+    let node = child_of(&run, &door, "Do the thing").await;
+    let lost = until_delivery_is(&run, &node, "uncertain").await;
+    assert!(lost["cause"].as_str().is_some_and(|c| !c.is_empty()));
+    let reports = until("the parent told", || async {
+        let messages = run.user.request("message.list", json!({})).await.unwrap();
+        let reports: Vec<Value> = messages
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|m| m["body"].as_str().unwrap().starts_with("[undelivered]"))
+            .cloned()
+            .collect();
+        (!reports.is_empty()).then_some(reports)
+    })
+    .await;
+    assert_eq!(reports.len(), 1, "{reports:?}");
+    assert_eq!(reports[0]["to"], door["id"]);
+    assert_eq!(writes(&run, &node).len(), 2);
+    assert!(submitted(&run, &node).is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn u9571e_a_start_after_the_bound_writes_nothing_more() {
+    let run = child_run::Run::start_with(|project| {
+        holding_claude(project);
+        std::fs::write(project.join("note-repeat-ms"), "2000").unwrap();
+        std::fs::write(project.join("first-prompt-bound-ms"), "500").unwrap();
+    })
+    .await;
     let node = spawn(&run.user, run.dir.path(), "late", "Do the thing").await;
-    tokio::time::sleep(Duration::from_secs(3)).await;
+    until_delivery_is(&run, &node, "uncertain").await;
+    tokio::time::sleep(Duration::from_millis(2000)).await;
+    release(&run);
+    one_turn(&run, &node, "Do the thing").await;
+    assert_eq!(writes(&run, &node).len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn u7951a_a_restart_while_the_note_waits_keeps_one_turn() {
+    let mut run = child_run::Run::start_with(|project| {
+        holding_claude(project);
+        std::fs::write(project.join("note-repeat-ms"), "20000").unwrap();
+        std::fs::write(project.join("first-prompt-bound-ms"), "3000").unwrap();
+    })
+    .await;
+    let node = spawn(&run.user, run.dir.path(), "restart", "Do the thing").await;
+    until_writes(&run, &node, 1).await;
+    restart(&mut run).await;
+    until("the reattached child takes a Signal", || async {
+        run.user
+            .request(
+                "agent.signal",
+                json!({"id":node["id"],"attempt":node["attempt"],"payload":{"hook_event_name":"Stop"}}),
+            )
+            .await
+            .is_ok()
+            .then_some(())
+    })
+    .await;
+    until_delivery_is(&run, &node, "uncertain").await;
+    release(&run);
+    one_turn(&run, &node, "Do the thing").await;
+    assert_eq!(writes(&run, &node).len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn u9571e_a_repeat_past_its_cutoff_is_not_written() {
+    let run = child_run::Run::start_with(|project| {
+        holding_claude(project);
+        std::fs::write(project.join("note-repeat-ms"), "300").unwrap();
+        std::fs::write(project.join("note-repeat-by-ms"), "100").unwrap();
+    })
+    .await;
+    let node = spawn(&run.user, run.dir.path(), "slept", "Do the thing").await;
+    until_writes(&run, &node, 1).await;
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    assert_eq!(writes(&run, &node).len(), 1);
+    release(&run);
     one_turn(&run, &node, "Do the thing").await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn u9571e_a_quiet_agent_holding_the_note_takes_one_turn() {
-    let run = child_run::Run::start_with(quiet_claude).await;
-    let node = spawn(&run.user, run.dir.path(), "quiet", "Do the thing").await;
-    one_turn(&run, &node, "Do the thing").await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn u9571e_a_held_note_whose_text_was_typed_is_not_written_later() {
-    let run = child_run::Run::start_with(deaf_until_its_first_turn).await;
-    let node = spawn(&run.user, run.dir.path(), "deaf", "Do the thing").await;
-    one_turn(&run, &node, "Do the thing").await;
+async fn u9571e_a_message_sent_meanwhile_follows_the_order() {
+    let run = child_run::Run::start_with(|project| {
+        holding_claude(project);
+        std::fs::write(project.join("note-repeat-ms"), "1500").unwrap();
+    })
+    .await;
+    let node = spawn(&run.user, run.dir.path(), "busy", "Do the thing").await;
+    until_writes(&run, &node, 1).await;
+    signal(&run.user, &node, json!({"hook_event_name":"Stop"})).await;
+    run.user
+        .request(
+            "message.send",
+            json!({"to":node["id"],"kind":"note","body":"And then this"}),
+        )
+        .await
+        .unwrap();
+    until_writes(&run, &node, 2).await;
+    let written = writes(&run, &node);
+    assert_eq!(
+        written[0], written[1],
+        "a note came between the order's two"
+    );
+    release(&run);
+    until_writes(&run, &node, 3).await;
+    assert!(writes(&run, &node)[2].contains("And then this"));
+    let turns = until("both turns", || async {
+        let turns = submitted(&run, &node);
+        (turns.len() == 2).then_some(turns)
+    })
+    .await;
+    assert!(turns[0].contains("Do the thing"), "{turns:?}");
+    assert!(turns[1].contains("And then this"), "{turns:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

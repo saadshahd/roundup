@@ -1,7 +1,124 @@
 use super::*;
-use crate::steer_error::SteerError;
+use std::ops::ControlFlow;
 
 const BOUND_READ: Duration = Duration::from_secs(1);
+
+fn waited(now: i64, write: &NoteWrite) -> Duration {
+    Duration::from_millis(now.saturating_sub(write.at).max(0) as u64)
+}
+
+/// U9571e: when the note of a first prompt that started no turn is written again, and past
+/// which time it no longer is, since Claude Code would take it as new.
+#[derive(Clone, Copy)]
+pub(crate) struct NoteRepeat {
+    pub(crate) after: Duration,
+    pub(crate) by: Duration,
+}
+
+pub(crate) const NOTE_REPEAT: NoteRepeat = NoteRepeat {
+    after: Duration::from_secs(20),
+    by: Duration::from_secs(25),
+};
+
+impl NoteRepeat {
+    pub(crate) fn from_env() -> Self {
+        Self {
+            after: events::bound_from_env("ROUNDUP_NOTE_REPEAT_MS", NOTE_REPEAT.after),
+            by: events::bound_from_env("ROUNDUP_NOTE_REPEAT_BY_MS", NOTE_REPEAT.by),
+        }
+    }
+}
+
+impl Agents {
+    /// U9571e: a different note between a first prompt's note and its repeat would let the
+    /// repeat start a second turn.
+    pub fn holds_behind_first_note(&self, id: &str) -> bool {
+        matches!(self.shared.runs().slot(id), Some(Slot::Running(run)) if run.first().note.holds_others())
+    }
+
+    /// B50(c): tell `observer` the Message ids an Agent's transcript records as another
+    /// session's message, as its Signals arrive. Set once, after the Daemon opens Messages.
+    /// A first note's receipt also ends its repeat and hold.
+    pub fn observe_inbox(&self, observer: crate::InboxObserver) {
+        let shared = Arc::downgrade(&self.shared);
+        let _ = self
+            .shared
+            .events
+            .inbox
+            .observer
+            .set(Arc::new(move |id, ids| {
+                if let Some(shared) = shared.upgrade() {
+                    shared.first_note_taken(id, ids);
+                }
+                observer(id, ids);
+            }));
+    }
+}
+
+/// U9571e: the note carrying a first prompt, while it may still need writing again.
+#[derive(Default)]
+pub(crate) enum FirstNote {
+    #[default]
+    Off,
+    /// Its Message id is not known yet, so every note written may be it.
+    Sending(Vec<NoteWrite>),
+    Unwritten(u32),
+    Unstarted(Box<NoteWrite>),
+    Spent,
+}
+
+pub(crate) struct NoteWrite {
+    pub(crate) id: u32,
+    pub(crate) line: Vec<u8>,
+    pub(crate) at: i64,
+    pub(crate) launcher: claude_code::Launcher,
+}
+
+impl FirstNote {
+    pub(crate) fn wants(&self) -> bool {
+        matches!(self, Self::Sending(_) | Self::Unwritten(_))
+    }
+
+    pub(crate) fn holds_others(&self) -> bool {
+        matches!(self, Self::Unstarted(_))
+    }
+
+    fn written_out(&self) -> bool {
+        matches!(self, Self::Unstarted(_) | Self::Spent)
+    }
+
+    pub(crate) fn wrote(&mut self, writes: impl Iterator<Item = NoteWrite>) {
+        match self {
+            Self::Sending(sent) => sent.extend(writes),
+            Self::Unwritten(id) => {
+                let id = *id;
+                if let Some(write) = writes.into_iter().find(|write| write.id == id) {
+                    *self = Self::Unstarted(Box::new(write));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub(super) fn sent(&mut self, id: u32) {
+        if let Self::Sending(written) = self {
+            let found = written.drain(..).find(|write| write.id == id);
+            *self = match found {
+                Some(write) => Self::Unstarted(Box::new(write)),
+                None => Self::Unwritten(id),
+            };
+        }
+    }
+
+    fn took(&mut self, ids: &[u32]) {
+        match self {
+            Self::Sending(written) => written.retain(|write| !ids.contains(&write.id)),
+            Self::Unwritten(id) if ids.contains(id) => *self = Self::Off,
+            Self::Unstarted(write) if ids.contains(&write.id) => *self = Self::Off,
+            _ => {}
+        }
+    }
+}
 
 impl Shared {
     pub(super) fn bound_first_prompt(&self, id: &str, attempt: &str, started: i64) {
@@ -48,7 +165,7 @@ impl Shared {
             }) {
                 Ok(true) => {
                     log::warn!("agents: prompt not delivered to {id}: {cause}");
-                    shared.lapse_silent_start(&id, &attempt);
+                    shared.lapse_unstarted(&id, &attempt);
                 }
                 Ok(false) => {}
                 Err(err) => log::warn!("agents: delivery bound of {id}: {err}"),
@@ -78,11 +195,16 @@ impl Shared {
         }
     }
 
-    fn lapse_silent_start(&self, id: &str, attempt: &str) {
+    fn lapse_unstarted(&self, id: &str, attempt: &str) {
         let silent = match self.runs().slot_mut(id) {
-            Some(Slot::Running(run)) if run.attempt() == attempt && run.signals() == 0 => {
-                run.first_mut().lapse();
-                true
+            Some(Slot::Running(run)) if run.attempt() == attempt => {
+                let noted = run.first().note.written_out();
+                run.first_mut().note = FirstNote::Off;
+                let unheard = run.signals() == 0;
+                if unheard {
+                    run.first_mut().lapse();
+                }
+                unheard || noted
             }
             _ => false,
         };
@@ -117,92 +239,94 @@ impl Shared {
         self.events.observed.notify_waiters();
     }
 
-    pub(super) async fn type_unread_first_prompt(
-        self: &Arc<Self>,
-        id: &str,
-        attempt: &str,
-        text: &str,
-        note: u32,
-    ) -> Option<Result<(), SteerError>> {
-        let started = self.until_start(id, attempt, |now| now.is_none_or(|(started, ..)| started));
-        let _ = tokio::time::timeout(self.first_prompt_bound, started).await;
-        let Some((true, heard, mut titles)) = self.start_of(id, attempt) else {
-            return None;
-        };
-        loop {
-            let read = self.until_start(id, attempt, |now| {
-                now.is_none_or(|(_, signals, now_titles)| signals != heard || now_titles != titles)
-            });
-            if tokio::time::timeout(self.first_note_grace, read)
-                .await
-                .is_err()
-            {
-                break;
-            }
-            match self.start_of(id, attempt) {
-                Some((_, signals, now_titles)) if signals == heard => titles = now_titles,
-                _ => return None,
-            }
-        }
-        let received = self
-            .events
-            .inbox
-            .transcript(id)
-            .is_some_and(|path| crate::claude_code::inbox::enqueued(&path, text));
-        if received {
-            return None;
-        }
-        if let Err(err) = self.observe(Actor::daemon(), id, attempt, Observation::Silent) {
-            log::warn!("agents: {id} kept its Message-started Status: {err}");
-        }
-        let record = PromptRecord {
-            attempt: None,
-            revision: None,
-            written: None,
-            retry_enter: true,
-        };
-        let taken_back = self.wiring.take_back(note).await.unwrap_or_else(|err| {
-            log::warn!("agents: the waiting note of {id} was not taken back: {err}");
-            false
-        });
-        let typed = Arc::clone(self)
-            .prompt(id, text, Some(attempt), true, false, Some(record))
-            .await;
-        if taken_back && matches!(typed, Err(SteerError::Refused(_))) {
-            let again = self
-                .coordinate(Actor::daemon(), id, Some(attempt), text.to_owned())
-                .await;
-            return Some(again.map(drop));
-        }
-        Some(typed)
-    }
-
-    fn start_of(&self, id: &str, attempt: &str) -> Option<(bool, u64, u64)> {
-        match self.runs().slot(id) {
-            Some(Slot::Running(run))
-                if run.attempt() == attempt
-                    && !run.ended()
-                    && !run.closing()
-                    && !run.first().lapsed() =>
-            {
-                Some((run.session_started().is_some(), run.signals(), run.titles()))
-            }
-            _ => None,
-        }
-    }
-
-    async fn until_start(
+    pub(super) fn record_first_note(
         &self,
-        id: &str,
-        attempt: &str,
-        done: impl Fn(Option<(bool, u64, u64)>) -> bool,
+        slot: Option<&mut Slot>,
+        written: Vec<(u32, Vec<u8>)>,
+        launcher: &claude_code::Launcher,
     ) {
+        if let Some(Slot::Running(run)) = slot
+            && run.first().note.wants()
+        {
+            let at = (self.clock)();
+            let writes = written.into_iter().map(|(id, line)| NoteWrite {
+                id,
+                line,
+                at,
+                launcher: launcher.clone(),
+            });
+            run.first_mut().note.wrote(writes);
+        }
+    }
+
+    fn first_note_taken(&self, id: &str, ids: &[u32]) {
+        if let Some(Slot::Running(run)) = self.runs().slot_mut(id) {
+            run.first_mut().note.took(ids);
+        }
+    }
+
+    pub(super) fn set_first_note(&self, id: &str, attempt: &str, set: impl FnOnce(&mut FirstNote)) {
+        if let Some(Slot::Running(run)) = self.runs().slot_mut(id)
+            && run.attempt() == attempt
+        {
+            set(&mut run.first_mut().note);
+        }
+    }
+
+    pub(super) async fn repeat_unstarted_note(&self, id: &str, attempt: &str, delivery: &str) {
+        let read = BOUND_READ.min(self.note_repeat.after / 4);
         loop {
-            let observed = self.events.observed.notified();
-            if done(self.start_of(id, attempt)) {
+            tokio::time::sleep(read).await;
+            let unstarted = self
+                .rail()
+                .instruction_prepared(delivery)
+                .unwrap_or_else(|err| {
+                    log::warn!("agents: delivery state of {id} not read: {err}");
+                    false
+                });
+            if self.write_note_again(id, attempt, unstarted).is_break() {
                 return;
             }
-            observed.await;
         }
+    }
+
+    fn write_note_again(&self, id: &str, attempt: &str, unstarted: bool) -> ControlFlow<()> {
+        let read_to = self.events.inbox.read_to(id);
+        let mut runs = self.runs();
+        let Some(Slot::Running(run)) = runs.slot_mut(id) else {
+            return ControlFlow::Break(());
+        };
+        if run.attempt() != attempt || run.ended() {
+            return ControlFlow::Break(());
+        }
+        let now = (self.clock)();
+        let repeat = self.note_repeat;
+        let note = &mut run.first_mut().note;
+        match note {
+            FirstNote::Unwritten(_) if unstarted => return ControlFlow::Continue(()),
+            FirstNote::Unstarted(write) if unstarted && waited(now, write) < repeat.after => {
+                return ControlFlow::Continue(());
+            }
+            FirstNote::Unstarted(_) => {}
+            _ => return ControlFlow::Break(()),
+        }
+        let FirstNote::Unstarted(write) = std::mem::replace(note, FirstNote::Spent) else {
+            return ControlFlow::Break(());
+        };
+        if !unstarted {
+            return ControlFlow::Break(());
+        }
+        if waited(now, &write) <= repeat.by
+            && let Err(state) = write.launcher.inbox_rewrite(id, &write.line)
+        {
+            log::warn!("agents: the note of {id} was not written again: {state:?}");
+        }
+        drop(runs);
+        // The note still waits in the inbox: working until its turn or the bound.
+        if let Err(err) = self.observe(Actor::daemon(), id, attempt, Observation::Delivered) {
+            log::warn!("agents: {id} kept its Status behind its first note: {err}");
+        }
+        self.events.inbox.rescan(id, read_to);
+        ControlFlow::Break(())
     }
 }

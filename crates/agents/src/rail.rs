@@ -375,6 +375,14 @@ impl Rail {
         Ok(())
     }
 
+    pub(super) fn instruction_prepared(&self, delivery: &str) -> Result<bool, StoreError> {
+        Ok(self.db.query_row(
+            "SELECT state='prepared' FROM instruction_deliveries WHERE id=?",
+            [delivery],
+            |row| row.get(0),
+        )?)
+    }
+
     /// U7951a: every first delivery still `prepared`, as Rail id, Attempt and start time.
     pub(super) fn prepared_first_instructions(
         &self,
@@ -450,7 +458,7 @@ impl Rail {
     ) -> Result<Vec<(String, String, String)>, StoreError> {
         let mut query = self.db.prepare(
             "SELECT r.agent,d.attempt,d.text FROM instruction_deliveries d JOIN instruction_revisions r ON r.revision=d.revision
-             WHERE d.first=1 AND d.state='prepared' AND d.tries>0 ORDER BY d.id",
+             WHERE d.first=1 AND d.state='prepared' AND d.message IS NULL AND d.tries>0 ORDER BY d.id",
         )?;
         let rows = query
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
