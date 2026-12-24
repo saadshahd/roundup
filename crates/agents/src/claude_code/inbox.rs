@@ -211,25 +211,36 @@ impl Launcher {
         }
     }
 
-    pub fn inbox_write(&self, agent: &str, notes: &[Entry], yolo: bool) -> Result<(), Inbox> {
+    pub fn inbox_write(
+        &self,
+        agent: &str,
+        notes: &[Entry],
+        yolo: bool,
+    ) -> Result<Vec<(u32, Vec<u8>)>, Inbox> {
         let permission_mode = self.inbox_mode(agent, yolo);
+        let from = self.peer_origin().map_err(|_| Inbox::Missing)?;
+        let written = notes
+            .iter()
+            .map(|note| {
+                let content = note.content(&from, &permission_mode);
+                line(&json!({
+                    "msgV": 1, "msg_id": msg_id(note.id), "type": "user",
+                    "message": { "role": "user", "content": content },
+                    "priority": "next", "from": from,
+                }))
+                .map(|line| (note.id, line))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let lines: Vec<u8> = written.iter().flat_map(|(_, line)| line.clone()).collect();
+        self.inbox_rewrite(agent, &lines)?;
+        Ok(written)
+    }
+
+    pub(crate) fn inbox_rewrite(&self, agent: &str, lines: &[u8]) -> Result<(), Inbox> {
         let socket = self.socket_path(agent).map_err(|_| Inbox::Missing)?;
         let token = self.session(&socket).ok_or(Inbox::Missing)?.token;
-        let from = self.peer_origin().map_err(|_| Inbox::Missing)?;
-        let mut lines = vec![json!({ "type": "auth", "token": token })];
-        for note in notes {
-            let content = note.content(&from, &permission_mode);
-            lines.push(json!({
-                "msgV": 1, "msg_id": msg_id(note.id), "type": "user",
-                "message": { "role": "user", "content": content },
-                "priority": "next", "from": from,
-            }));
-        }
-        let mut body = Vec::new();
-        for line in &lines {
-            serde_json::to_writer(&mut body, line).map_err(|_| Inbox::Missing)?;
-            body.push(b'\n');
-        }
+        let mut body = line(&json!({ "type": "auth", "token": token }))?;
+        body.extend_from_slice(lines);
         if self.is_remote() {
             return self.deliver_remote(&socket, &body);
         }
@@ -239,6 +250,12 @@ impl Launcher {
             .map_err(|_| Inbox::Missing)?;
         stream.write_all(&body).map_err(|_| Inbox::Missing)
     }
+}
+
+fn line(value: &Value) -> Result<Vec<u8>, Inbox> {
+    let mut line = serde_json::to_vec(value).map_err(|_| Inbox::Missing)?;
+    line.push(b'\n');
+    Ok(line)
 }
 
 pub fn previous(path: &Path, session: &str, sender: &str) -> std::io::Result<Option<String>> {

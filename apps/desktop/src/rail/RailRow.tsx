@@ -38,6 +38,7 @@ import { ChangesIcon } from "../changes/ChangesIcon";
 import { activationSource } from "../keys/registry";
 import { createRowReveal } from "../ui/rowReveal";
 import { UnsentNotes } from "./UnsentNotes";
+import { createRowWaits } from "./rowWaits";
 
 const NameField = (props: { node: RailNode; onCommit: (name: string) => Promise<void>; onFailure: (message: string) => void; onCancel: (restore?: boolean) => void }) =>
   <NameFieldShared object={props.node.id} name={props.node.name} surface="rail-name" plain
@@ -290,6 +291,7 @@ export const RailRowView = (props: {
   };
 
   const reveal = createRowReveal(() => props.selected);
+  const waits = createRowWaits({ node: () => props.row.node, focusRow: () => element?.focus(), onFailure: message => props.onFailure(message) });
 
   const rowProps = () => ({
     class: props.rootDivider ? "rail-row row-wash rail-root-divider" : "rail-row row-wash", "data-id": props.row.node.id,
@@ -348,14 +350,15 @@ export const RailRowView = (props: {
       <Show when={unreachable()}>{reached => <UnsentNotes reached={reached()} onOpen={props.onOpen} onFailure={props.onFailure} />}</Show>
       <Show when={!workstream() && resumeWait() && !resumeWait()?.at && doorStatus()?.kind === "error"}><BusyButton kind="quiet" class="rail-resume" busyLabel={copy.resuming} aria-label={copy.resumeAgent(props.row.node.name)} onClick={resumeAct}>{copy.resume}</BusyButton></Show>
       <ContinueButton node={props.row.node} onFailure={props.onFailure} />
+      <waits.Inline />
       <span class="row-tail">
         <Show when={!isGroup()}>
-          <ReportMark node={props.row.node} /><Show when={!isContainer()}><span class="action-slot" data-slot="todos"><PadsControl todos={props.todos} agent={props.row.node.id} /></span></Show><Show when={workstream()}><span class="action-slot" data-slot="needs"><PadNeedMark workstream={props.row.node.id} /></span></Show>
+          <waits.Chip /><ReportMark node={props.row.node} /><Show when={!isContainer()}><span class="action-slot" data-slot="todos"><PadsControl todos={props.todos} agent={props.row.node.id} /></span></Show><Show when={workstream()}><span class="action-slot" data-slot="needs"><PadNeedMark workstream={props.row.node.id} /></span></Show>
           <span class="action-slot" data-slot="changes"><Show when={!isContainer()}><ChangesIcon id={props.row.node.id} /></Show></span>
         </Show>
         <Show when={isGroup()}><FoldControl class="rail-group-chevron" collapsed={!!props.row.collapsed} onToggle={props.onToggle} /></Show>
       </span>
-      <span class="row-end"><AgeOrLoad id={props.row.node.id} since={doorStatus()?.since} /><Show when={!isGroup()}><RowIcons actions={props.actions}>{props.doorAction}</RowIcons></Show></span>
+      <span class="row-end"><Show when={!waits.inline()}><AgeOrLoad id={props.row.node.id} since={doorStatus()?.since} /></Show><Show when={!isGroup()}><RowIcons actions={props.actions} wait={waits.any() ? <waits.InlineStop /> : undefined}>{props.doorAction}</RowIcons></Show></span>
     </p>
     <RenameMark object={props.row.node.id} />
   </TreeItem>;

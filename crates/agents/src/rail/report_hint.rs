@@ -6,7 +6,7 @@ fn hint_text(delivery: &str) -> String {
         contracts::message::REPORT_CAVEAT_MAX,
     );
     format!(
-        r#"When done, call `message_report` with {{"key":"report-{delivery}","delivery":"{delivery}","target":{{"id":"<what you changed>","revision":"<its revision>"}},"result":"<what you did>","next":"<what comes next, or empty>","state":"reported","check":{{"kind":"unsupported","source":"<what you checked>"}}}}; add `output` only when you published a Deliverable. `result` and `next` take at most {result} bytes each, and each of `caveats` at most {caveat}; a longer one is refused. A key is spent once used: a changed report for the same delivery takes `report-{delivery}-2`, `-3` and so on. Then end."#
+        r#"When done, call `message_report` with {{"key":"report-{delivery}","delivery":"{delivery}","target":{{"id":"<what you changed>","revision":"<its revision>"}},"result":"<what you did>","next":"<what comes next, or empty>","state":"reported","check":{{"kind":"unsupported","source":"<what you checked>"}}}}; add `output` only when you published a Deliverable. When your order has "Done when", set `check` to the proof that meets it: `pr-checks` with the repository, number and head for a PR's checks; `publication` with its digest, plus `output`, for a published file or Pad revision; `pad-pick` with the Pad and block for the user's pick in a Pad; else `unsupported`, naming what was checked. `result` and `next` take at most {result} bytes each, and each of `caveats` at most {caveat}; a longer one is refused. A key is spent once used: a changed report for the same delivery takes `report-{delivery}-2`, `-3` and so on. Then end."#
     )
 }
 
@@ -101,5 +101,14 @@ mod tests {
             "each of `caveats` at most {}",
             props["caveats"]["items"]["maxLength"]
         )));
+    }
+
+    #[test]
+    fn rp5_the_report_hint_names_the_check_for_done_when() {
+        let hint = hint_text("7");
+        let at = hint.find("\"Done when\"").unwrap();
+        for kind in ["pr-checks", "publication", "pad-pick"] {
+            assert!(hint[at..].contains(&format!("`{kind}`")), "{kind}");
+        }
     }
 }

@@ -571,7 +571,11 @@ async fn start_late(f: &Fixture, id: &str) {
     signal(f, id, "SessionStart").await;
     let inbox = f.until_inbox(1).await;
     assert!(inbox[0].1.contains("build it"), "{:?}", inbox[0].1);
-    assert_eq!(until_delivery(f, id, "submitted").await, None);
+    assert_eq!(
+        first_delivery(f, id).await.0,
+        "uncertain",
+        "a write is no receipt"
+    );
 }
 
 #[tokio::test]

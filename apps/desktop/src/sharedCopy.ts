@@ -8,7 +8,7 @@ const running = "Running";
 
 const failed = "Failed";
 
-const word = { name: "Name", ask: "Ask", terminal: "Terminal", done: "Done", text: "Text", pad: "Pad", todo: "Todo", agent: "Agent", title: "Title", start: "Start", retry: "Retry", copied: "Copied", assign: "Assign", stop: "Stop", error: "Error", bench: "Bench", firstPrompt: "First prompt", newMode: "New Mode", todos: "Todos", pads: "Pads", workstream: "Workstream", githubCi: "GitHub CI", thisMac: "This Mac" } as const;
+export const word = { name: "Name", ask: "Ask", terminal: "Terminal", done: "Done", text: "Text", pad: "Pad", todo: "Todo", agent: "Agent", search: "Search", title: "Title", start: "Start", retry: "Retry", copied: "Copied", assign: "Assign", stop: "Stop", error: "Error", bench: "Bench", firstPrompt: "First prompt", newMode: "New Mode", todos: "Todos", pads: "Pads", workstream: "Workstream", githubCi: "GitHub CI", thisMac: "This Mac" } as const;
 
 
 export const clockTime = new Intl.DateTimeFormat("en-GB", {
@@ -17,7 +17,7 @@ export const clockTime = new Intl.DateTimeFormat("en-GB", {
 
 export const staleSuffix = ", stale";
 
-export const draftSurfaceLabels = new Map(Object.entries({ "mode-create": word.newMode, "opening-prompt": word.firstPrompt, "row-name": word.name, rail: "Project item", agent: word.agent, workstream: word.workstream, terminal: word.terminal, orders: "Order", pads: word.pad, todos: word.todo, thread: "Thread", brief: "Brief", notes: "Notes", steer: "Steer", ask: word.ask, header: "Project name", bubbles: "Terminal name", changes: "Agent notes", terminal_selection: "Terminal selection", queries: "Search" }));
+export const draftSurfaceLabels = new Map(Object.entries({ "mode-create": word.newMode, "opening-prompt": word.firstPrompt, "row-name": word.name, rail: "Project item", agent: word.agent, workstream: word.workstream, terminal: word.terminal, orders: "Order", pads: word.pad, todos: word.todo, thread: "Thread", brief: "Brief", notes: "Notes", steer: "Steer", ask: word.ask, header: "Project name", bubbles: "Terminal name", changes: "Agent notes", terminal_selection: "Terminal selection", queries: word.search }));
 
 export const draftProblem = (cause: string) => `${cause === "write" ? "Storage could not save typed text for reload." : cause === "capacity" ? "Storage for typed text is full." : cause === "changed" ? "Another window has changed stored typed text." : cause === "unreadable" ? "Could not read stored typed text." : "Could not restore stored typed text."} Stored data has been preserved.`;
 
@@ -44,6 +44,7 @@ export const copy = {
   githubCi: word.githubCi,
   thisMac: word.thisMac,
   you: "You",
+  removed: "Removed",
   agents: `${word.agent}s`,
   defaultChoice: "Default",
   engine: "Engine",
@@ -54,6 +55,7 @@ export const copy = {
   dotted: (first: string, second: string) => `${first} · ${second}`,
   named: (name: string, detail: string) => `${name}, ${detail}`,
   plus: (count: number) => `+${count}`,
+  blockedBy: (what: string | number) => `Blocked by ${what}`,
   dottedAfter: (value: string) => ` · ${value}`,
   move: "Move",
   comment: "Comment",

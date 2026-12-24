@@ -1,9 +1,10 @@
 use super::*;
+use crate::core::here;
 
 impl Shared {
     /// A16, A32, AF8717a: stop the Agent and delete its node; its work is saved before its
     /// folder goes, so no removal refuses for unlanded work.
-    pub(super) async fn remove(&self, actor: Actor, id: &str) -> Result<(), RpcError> {
+    pub(super) async fn remove(self: &Arc<Self>, actor: Actor, id: &str) -> Result<(), RpcError> {
         self.end_with(actor, id, Ending::Remove, RailPublication::Immediate)
             .await
     }
@@ -29,7 +30,13 @@ impl Shared {
         apply: impl FnOnce(&rusqlite::Transaction, &mut Removal) -> Result<T, RpcError> + Send + 'static,
     ) -> Result<(Removal, T), RpcError> {
         let _lifecycle = self.door_lifecycle.write().await;
-        let door = self.rail().node(crate::rail::agent_id(id)?)?;
+        let door = {
+            let target = id.to_owned();
+            self.on_core(here!(), move |shared| {
+                shared.rail().node(crate::rail::agent_id(&target)?)
+            })
+            .await?
+        };
         let mut stopped_live = false;
         let result = async {
             self.end_with(
@@ -116,108 +123,76 @@ impl Shared {
             let git = self.git.bounded();
             let project = self.project_dir.clone();
             let id_owned = id.to_owned();
-            // Only SQLite and git run in the blocking task; no Agent or Terminal waits while a
-            // storage transaction is open.
-            let shared = Arc::clone(self);
-            let (removal, out) = crate::lane::unlaned()
-                .joined(move || {
-                    let mut undo = git.prepare_removal(&project, &worktrees)?;
-                    let check = |rail: &mut crate::rail::Rail,
-                                 runs: &mut crate::rail_view::RunsGuard<'_>|
-                     -> Result<(), RpcError> {
-                        // Recheck the judged tree: a spawn or move during the judgement must be retried.
-                        let current = rail.tree()?;
-                        let mut current_below = Vec::new();
-                        collect_below(&current, &id_owned, &mut current_below);
-                        let expected: Vec<_> = judged.iter().map(|(n, _)| &n.id).collect();
-                        let actual: Vec<_> = current_below
-                            .iter()
-                            .filter(|n| n.kind() == NodeKind::Agent)
-                            .map(|n| &n.id)
-                            .collect();
-                        if expected != actual {
-                            return Err(RpcError::conflict(
-                                "Workstream changed during removal judgement",
-                            ));
-                        }
-                        let current_door =
-                            current.iter().find(|n| n.id == id_owned).ok_or_else(|| {
-                                RpcError::not_found("Workstream changed during removal judgement")
-                            })?;
-                        if current_door.worktree() != door.worktree()
-                            || current_door.attempt() != door.attempt()
-                            || runs
-                                .slot(&id_owned)
-                                .is_some_and(|slot| !matches!(slot, Slot::Running(r) if r.ended()))
-                        {
-                            return Err(RpcError::conflict(
-                                "Door changed during removal judgement",
-                            ));
-                        }
-                        for (node, reason) in &judged {
-                            let unchanged = current.iter().any(|n| {
-                                n.id == node.id
-                                    && n.parent == node.parent
-                                    && n.worktree() == node.worktree()
-                                    && n.attempt() == node.attempt()
-                            });
-                            if !unchanged
-                                || (reason.is_none()
-                                    && runs.slot(&node.id).is_some_and(
-                                        |slot| !matches!(slot, Slot::Running(r) if r.ended()),
-                                    ))
-                            {
-                                return Err(RpcError::conflict(
-                                    "Agent changed during removal judgement",
-                                ));
-                            }
-                        }
-                        Ok(())
-                    };
-                    {
-                        let mut rail = shared.rail();
-                        let mut runs = shared.runs();
-                        check(&mut rail, &mut runs)?;
-                    }
-                    undo.remove(&git, &project)?;
+            let mut undo = {
+                let (git, project) = (git.clone(), project.clone());
+                crate::lane::unlaned()
+                    .joined(move || git.prepare_removal(&project, &worktrees))
+                    .await
+                    .map_err(RpcError::internal)??
+            };
+            let judged = Arc::new(judged);
+            let door = Arc::new(door);
+            self.on_core(here!(), {
+                let (id, judged, door) = (id_owned.clone(), Arc::clone(&judged), Arc::clone(&door));
+                move |shared| {
                     let mut rail = shared.rail();
                     let mut runs = shared.runs();
-                    if let Err(err) = check(&mut rail, &mut runs) {
-                        drop(runs);
-                        drop(rail);
-                        undo.restore(&git.bounded(), &project)?;
-                        return Err(err);
-                    }
-                    let result = rail.remove_workstream(
-                        crate::rail::agent_id(&id_owned)?,
-                        &mut removal,
-                        None,
-                        |db, removal| -> Result<_, RpcError> { apply(db, removal) },
-                    );
-                    match result {
-                        Ok(out) => {
-                            for item in &removal.removed {
-                                if item.kind == RemovalKind::Agent {
-                                    shared.events.inbox.forget(&item.id);
-                                    rail.feedback_forget_agent(&item.id)?;
-                                    runs.forget(&item.id);
-                                }
-                            }
-                            shared.events.inbox.forget(&id_owned);
-                            rail.feedback_forget_agent(&id_owned)?;
-                            runs.forget(&id_owned);
-                            Ok((removal, out))
+                    recheck_judged(&mut rail, &mut runs, &id, &judged, &door)
+                }
+            })
+            .await?;
+            let undo = {
+                let (git, project) = (git.clone(), project.clone());
+                crate::lane::unlaned()
+                    .joined(move || undo.remove(&git, &project).map(|()| undo))
+                    .await
+                    .map_err(RpcError::internal)??
+            };
+            let committed = self
+                .on_core(here!(), {
+                    let id = id_owned.clone();
+                    move |shared| -> Result<Result<(Removal, T), RpcError>, RpcError> {
+                        let mut rail = shared.rail();
+                        let mut runs = shared.runs();
+                        if let Err(err) = recheck_judged(&mut rail, &mut runs, &id, &judged, &door)
+                        {
+                            return Ok(Err(err));
                         }
-                        Err(err) => {
-                            drop(runs);
-                            drop(rail);
-                            undo.restore(&git.bounded(), &project)?;
-                            Err(err.into())
+                        let result = rail.remove_workstream(
+                            crate::rail::agent_id(&id)?,
+                            &mut removal,
+                            None,
+                            |db, removal| -> Result<_, RpcError> { apply(db, removal) },
+                        );
+                        match result {
+                            Ok(out) => {
+                                for item in &removal.removed {
+                                    if item.kind == RemovalKind::Agent {
+                                        shared.events.inbox.forget(&item.id);
+                                        rail.feedback_forget_agent(&item.id)?;
+                                        runs.forget(&item.id);
+                                    }
+                                }
+                                shared.events.inbox.forget(&id);
+                                rail.feedback_forget_agent(&id)?;
+                                runs.forget(&id);
+                                Ok(Ok((removal, out)))
+                            }
+                            Err(err) => Ok(Err(err.into())),
                         }
                     }
                 })
-                .await
-                .map_err(RpcError::internal)??;
+                .await?;
+            let (removal, out) = match committed {
+                Ok(done) => done,
+                Err(err) => {
+                    crate::lane::unlaned()
+                        .joined(move || undo.restore(&git.bounded(), &project))
+                        .await
+                        .map_err(RpcError::internal)??;
+                    return Err(err);
+                }
+            };
             for item in &removal.removed {
                 if item.kind == RemovalKind::Agent {
                     report_undo(
@@ -475,7 +450,7 @@ impl Agents {
         let id = id.to_owned();
         let operation = operation.to_owned();
         let listed = shared.terminals.list().await;
-        crate::lane::unlaned().joined(move || {
+        shared.on_core(here!(), move |shared| {
             let mut rail = shared.rail();
             // A node moved, born or launched during judgement is not consent to remove it.
             let now = rail.tree()?;
@@ -490,14 +465,14 @@ impl Agents {
                     let worktree = match rail.worktree_of(node) {
                         Ok(worktree) => worktree,
                         Err(err) => {
-                            release_all(&shared, &ends);
+                            release_all(shared, &ends);
                             return Err(err.into());
                         }
                     };
                     match runs.slot_mut(&node.id) {
                         Some(Slot::Running(run)) if !run.ended() => {
                             if !run.begin_closing() {
-                                release_all(&shared, &ends);
+                                release_all(shared, &ends);
                                 return Err(RpcError::conflict(format!("{} is stopping", node.id)));
                             }
                             ends.push(DeferredEnd {
@@ -509,12 +484,12 @@ impl Agents {
                             continue;
                         }
                         Some(Slot::Running(run)) if run.closing() => {
-                            release_all(&shared, &ends);
+                            release_all(shared, &ends);
                             return Err(RpcError::conflict(format!("{} is stopping", node.id)));
                         }
                         Some(Slot::Running(_)) | None => {}
                         Some(_) => {
-                            release_all(&shared, &ends);
+                            release_all(shared, &ends);
                             return Err(RpcError::conflict(format!("{} is changing", node.id)));
                         }
                     }
@@ -536,7 +511,7 @@ impl Agents {
             let out=match rail.remove_workstream(crate::rail::agent_id(&id)?,&mut removal,Some((&actor,&operation)),apply) {
                 Ok(out) => out,
                 Err(err) => {
-                    release_all(&shared, &ends);
+                    release_all(shared, &ends);
                     return Err(err.into());
                 }
             };
@@ -545,8 +520,60 @@ impl Agents {
             // They own no live process, and cannot be addressed while their Rail row is absent.
             shared.bus.emit(actor, EventData::RailChanged);
             Ok(result)
-        }).await.map_err(RpcError::internal)?
+        }).await
     }
+}
+
+fn recheck_judged(
+    rail: &mut crate::rail::Rail,
+    runs: &mut crate::rail_view::RunsGuard<'_>,
+    id: &str,
+    judged: &[(RailNode, Option<KeptReason>)],
+    door: &RailNode,
+) -> Result<(), RpcError> {
+    let current = rail.tree()?;
+    let mut current_below = Vec::new();
+    collect_below(&current, id, &mut current_below);
+    let expected: Vec<_> = judged.iter().map(|(n, _)| &n.id).collect();
+    let actual: Vec<_> = current_below
+        .iter()
+        .filter(|n| n.kind() == NodeKind::Agent)
+        .map(|n| &n.id)
+        .collect();
+    if expected != actual {
+        return Err(RpcError::conflict(
+            "Workstream changed during removal judgement",
+        ));
+    }
+    let current_door = current
+        .iter()
+        .find(|n| n.id == id)
+        .ok_or_else(|| RpcError::not_found("Workstream changed during removal judgement"))?;
+    if current_door.worktree() != door.worktree()
+        || current_door.attempt() != door.attempt()
+        || runs
+            .slot(id)
+            .is_some_and(|slot| !matches!(slot, Slot::Running(r) if r.ended()))
+    {
+        return Err(RpcError::conflict("Door changed during removal judgement"));
+    }
+    for (node, reason) in judged {
+        let unchanged = current.iter().any(|n| {
+            n.id == node.id
+                && n.parent == node.parent
+                && n.worktree() == node.worktree()
+                && n.attempt() == node.attempt()
+        });
+        if !unchanged
+            || (reason.is_none()
+                && runs
+                    .slot(&node.id)
+                    .is_some_and(|slot| !matches!(slot, Slot::Running(r) if r.ended())))
+        {
+            return Err(RpcError::conflict("Agent changed during removal judgement"));
+        }
+    }
+    Ok(())
 }
 
 pub const MOVED_OPERATION: &str = "moved";
@@ -620,7 +647,7 @@ impl Deferred {
 
 impl Shared {
     async fn finish_deferred(
-        &self,
+        self: &Arc<Self>,
         end: DeferredEnd,
     ) -> Result<(), (contracts::RemovalStep, RpcError)> {
         use contracts::RemovalStep;
@@ -657,7 +684,9 @@ impl Shared {
                 worktree::delete_aside_later(aside);
             }
         }
-        self.runs().forget(&end.id);
+        let gone = end.id.clone();
+        self.on_core(here!(), move |shared| shared.runs().forget(&gone))
+            .await;
         self.events.links.forget(&end.id);
         self.events.inbox.forget(&end.id);
         report_undo(
@@ -678,8 +707,8 @@ impl Agents {
     ) -> Result<(Removal, T), RpcError> {
         let _lifecycle = self.shared.door_lifecycle.write().await;
         let shared = Arc::clone(&self.shared);
-        crate::lane::unlaned()
-            .joined(move || {
+        shared
+            .on_core(here!(), move |shared| {
                 let applied = {
                     let _rail = shared.rail();
                     apply()
@@ -690,14 +719,16 @@ impl Agents {
                 Ok(result)
             })
             .await
-            .map_err(RpcError::internal)?
     }
 
     /// AF8717c: the Worktrees of the Agents under a restored node (the node itself included) are
     /// made again at their recorded paths from their saved work.
     pub async fn remake_worktrees(&self, root: &str) -> Result<(), RpcError> {
         let (git, project) = (self.shared.git.bounded(), self.shared.project_dir.clone());
-        let nodes = self.shared.rail().tree()?;
+        let nodes = self
+            .shared
+            .on_core(here!(), |shared| shared.rail().tree())
+            .await?;
         let mut under = vec![root.to_owned()];
         loop {
             let more: Vec<_> = nodes
@@ -713,14 +744,17 @@ impl Agents {
             }
             under.extend(more);
         }
-        let folders = {
-            let rail = self.shared.rail();
-            nodes
-                .iter()
-                .filter(|node| under.contains(&node.id))
-                .filter_map(|node| rail.worktree_of(node).transpose())
-                .collect::<Result<Vec<_>, _>>()?
-        };
+        let folders = self
+            .shared
+            .on_core(here!(), move |shared| {
+                let rail = shared.rail();
+                nodes
+                    .iter()
+                    .filter(|node| under.contains(&node.id))
+                    .filter_map(|node| rail.worktree_of(node).transpose())
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .await?;
         crate::lane::unlaned()
             .joined(move || {
                 folders.iter().try_for_each(|folder| {
@@ -753,7 +787,7 @@ impl Agents {
         let _lifecycle = self.shared.door_lifecycle.write().await;
         let listed = self.shared.terminals.list().await;
         let shared = Arc::clone(&self.shared);
-        crate::lane::unlaned().joined(move || {
+        shared.on_core(here!(), move |shared| {
             let mut rail = shared.rail();
             let source = rail.deletion(&actor,&p.source)?.ok_or_else(||RpcError::not_found("Rail removal"))?;
             if rail.deletion(&actor,&p.operation)?.is_none() {
@@ -769,7 +803,7 @@ impl Agents {
             let result=rail.redo_removal(&actor,&p,apply)?;
             if result.1.is_some() {shared.bus.emit(actor,EventData::RailChanged);}
             Ok(result)
-        }).await.map_err(RpcError::internal)?
+        }).await
     }
 
     /// Capture authoritative restored participant values before the owning transaction commits.

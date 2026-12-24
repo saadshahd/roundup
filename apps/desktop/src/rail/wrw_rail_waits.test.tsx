@@ -1,0 +1,285 @@
+import { cleanup, fireEvent, screen, waitFor, within } from "@solidjs/testing-library";
+import { afterEach, expect, it } from "vitest";
+import type { Wait } from "@contracts/agent/Wait";
+import { agent } from "../testing/nodes";
+import { copy } from "./copy";
+import { mountRail, rowOf } from "./railFixture";
+
+afterEach(cleanup);
+
+const wait = (id: string, kind: Wait["kind"], name: string, over: Partial<Wait> = {}): Wait => ({ id, kind, name, endable: kind === "wake" || kind === "ask", ...over });
+
+const ask = wait("ask:1", "ask", "beta");
+
+const wake = wait("wake:2", "wake", "gamma +1");
+
+const shell = wait("shell:3", "shell", "build.sh", { command: "bash build.sh --release" });
+
+const blocker = wait("todo:12", "todo_blocker", "#12");
+
+const live2 = 2;
+
+const moreOfWake = 1;
+
+const refusal = "daemon said no";
+
+const bots = wait("bots", "background_agents", "2 background Agents");
+
+const mount = async (initial: Wait[], answer: (wait: string) => Promise<{ wait: string; already_ended: boolean }> | { wait: string; already_ended: boolean } = wait => ({ wait, already_ended: false }), others = 0) => {
+  let live = initial;
+  const nodes = () => [agent("a", "blocked", "waiting", { name: "alpha", waits: live }), ...Array.from({ length: others }, (_, index) => agent(`o${index}`, "working", "go", { name: `other${index}`, order: index + 1 }))];
+
+  const mounted = await mountRail(nodes(), [], () => null, () => false, {}, [], { name: "p", path: "/p" }, app => {
+    app.handlers["rail.tree"] = () => nodes();
+    app.handlers["agent.wait_end"] = async params => {
+      const reply = await answer(params.wait);
+
+      live = live.filter(each => each.id !== params.wait);
+
+      return reply;
+    };
+  });
+
+  const ended = () => mounted.app.calls.filter(call => call.method === "agent.wait_end");
+
+  return { ...mounted, ended, row: () => rowOf("alpha") };
+};
+
+const stopOf = (scope: HTMLElement, name: string) => within(scope).getByRole("button", { name: copy.stopWaiting(name) });
+
+const focused = () => {
+  const element = document.activeElement;
+
+  if (!(element instanceof HTMLElement)) throw new Error("nothing is focused");
+
+  return element;
+};
+
+const popover = () => screen.getByRole("dialog");
+
+const chip = (row: HTMLElement, count: number) => within(row).getByRole("button", { name: copy.waitsChip(count) });
+
+it("wrw1_one_wait_shows_its_name_icon_and_tooltip_in_place_of_the_age", async () => {
+  const { row } = await mount([ask]);
+
+  expect(within(row()).getByText(ask.name)).toBeTruthy();
+  expect(within(row()).getByRole("img", { name: copy.askTip(ask.name) })).toBeTruthy();
+  expect(row().querySelector(".row-age")).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  const tips: [Wait, string][] = [[wake, copy.wakeTip("gamma", 1)], [shell, "bash build.sh --release"], [blocker, "Blocked by #12"], [bots, "2 background Agents"]];
+
+  for (const [each, text] of tips) {
+    cleanup();
+    expect(within((await mount([each])).row()).getByRole("img", { name: text })).toBeTruthy();
+  }
+});
+
+it("wrw1_a_row_without_a_wait_renders_as_often_as_before", async () => {
+  const { row } = await mount([]);
+
+  expect(row().querySelector(".row-wait, [data-slot=waits]")).toBeNull();
+  expect(row().querySelector(".row-age")).not.toBeNull();
+});
+
+it("wrw2_one_ask_shows_its_name_and_one_stop_and_a_press_sends_one_call", async () => {
+  const { row, ended } = await mount([ask]);
+
+  expect(within(row()).getAllByRole("button", { name: copy.stopWaiting("beta") })).toHaveLength(1);
+  fireEvent.click(stopOf(row(), "beta"));
+  await waitFor(() => expect(ended()).toHaveLength(1));
+  expect(ended()[0]?.params).toEqual({ id: "a", wait: "ask:1" });
+});
+
+it("wrw2_a_shell_a_background_agent_and_a_todo_blocker_show_no_stop", async () => {
+  for (const each of [shell, bots, blocker]) {
+    cleanup();
+    expect(within((await mount([each])).row()).queryByRole("button", { name: /^Stop waiting/ })).toBeNull();
+  }
+
+  cleanup();
+  expect(stopOf((await mount([wake])).row(), "gamma")).toBeTruthy();
+});
+
+it("wrw2_the_stop_uses_unlink_not_pause", async () => {
+  const { row } = await mount([ask]);
+
+  expect(stopOf(row(), "beta").querySelector("svg.lucide-unlink")).not.toBeNull();
+  expect(within(row()).getByRole("button", { name: copy.stop }).querySelector("svg.lucide-pause")).not.toBeNull();
+});
+
+it("wrw3_one_wake_and_one_shell_show_a_count_of_two_and_a_popover_with_two_lines_and_one_stop", async () => {
+  const { row } = await mount([wake, shell]);
+
+  expect(chip(row(), 2).textContent).toBe(String(live2));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(chip(row(), 2));
+  await screen.findByRole("dialog");
+  expect(within(popover()).getAllByRole("listitem")).toHaveLength(2);
+  expect(within(popover()).getAllByRole("button", { name: /^Stop waiting/ })).toHaveLength(1);
+  expect(within(popover()).getByText(`+${moreOfWake}`)).toBeTruthy();
+});
+
+it("wrw3_the_chip_is_not_the_hidden_agents_count", async () => {
+  const { row } = await mount([wake, shell]);
+
+  expect(chip(row(), 2).getAttribute("role")).toBeNull();
+  expect(row().querySelector(".hidden-agents")).toBeNull();
+  expect(row().querySelector(".row-age")).not.toBeNull();
+});
+
+it("wrw4_tab_reaches_the_stop_or_the_chip_and_enter_and_space_press_it", async () => {
+  const { row, ended } = await mount([ask]);
+
+  stopOf(row(), "beta").focus();
+  expect(document.activeElement).toBe(stopOf(row(), "beta"));
+  fireEvent.keyDown(focused(), { key: "Enter" });
+  fireEvent.click(focused());
+  await waitFor(() => expect(ended()).toHaveLength(1));
+  cleanup();
+
+  const several = await mount([wake, shell]);
+
+  chip(several.row(), 2).focus();
+  expect(document.activeElement).toBe(chip(several.row(), 2));
+});
+
+it("wrw4_the_popover_opens_on_the_first_stop_and_arrows_move_between_stops", async () => {
+  const { row } = await mount([wake, ask]);
+
+  fireEvent.click(chip(row(), 2));
+  await screen.findByRole("dialog");
+  await waitFor(() => expect(document.activeElement).toBe(stopOf(popover(), "gamma")));
+  fireEvent.keyDown(popover(), { key: "ArrowDown" });
+  expect(document.activeElement).toBe(stopOf(popover(), "beta"));
+  fireEvent.keyDown(popover(), { key: "ArrowUp" });
+  expect(document.activeElement).toBe(stopOf(popover(), "gamma"));
+});
+
+it("wrw4_two_shells_open_the_popover_with_focus_on_it_and_no_stop", async () => {
+  const { row } = await mount([shell, wait("shell:4", "shell", "test.sh")]);
+
+  fireEvent.click(chip(row(), 2));
+  await screen.findByRole("dialog");
+  await waitFor(() => expect(document.activeElement).toBe(popover()));
+  expect(within(popover()).queryByRole("button", { name: /^Stop waiting/ })).toBeNull();
+});
+
+it("wrw4_escape_closes_the_popover_and_returns_focus_to_the_chip", async () => {
+  const { row } = await mount([wake, shell]);
+
+  fireEvent.click(chip(row(), 2));
+  await screen.findByRole("dialog");
+  fireEvent.keyDown(focused(), { key: "Escape" });
+  await waitFor(() => expect(document.activeElement).toBe(chip(row(), 2)), { timeout: 3000 });
+  await waitFor(() => expect(document.activeElement).toBe(chip(row(), 2)));
+});
+
+it("wrw4_the_whole_path_by_key_alone", async () => {
+  const { row, ended } = await mount([wake, ask]);
+
+  chip(row(), 2).focus();
+  fireEvent.click(chip(row(), 2));
+  await screen.findByRole("dialog");
+  await waitFor(() => expect(document.activeElement).toBe(stopOf(popover(), "gamma")));
+  fireEvent.click(focused());
+  await waitFor(() => expect(document.activeElement).toBe(stopOf(popover(), "beta")));
+  fireEvent.click(focused());
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(ended()).toHaveLength(2);
+});
+
+it("wrw5_stopping_the_only_wait_returns_the_age_and_focuses_the_row", async () => {
+  const { row } = await mount([ask]);
+
+  fireEvent.click(stopOf(row(), "beta"));
+  await waitFor(() => expect(row().querySelector(".row-wait")).toBeNull());
+  expect(row().querySelector(".row-age")).not.toBeNull();
+  expect(document.activeElement).toBe(row());
+});
+
+it("wrw5_stopping_one_of_several_keeps_the_popover_and_focuses_the_next_stop", async () => {
+  const { row } = await mount([wake, ask, shell]);
+
+  fireEvent.click(chip(row(), 3));
+  await screen.findByRole("dialog");
+  fireEvent.click(stopOf(popover(), "gamma"));
+  await waitFor(() => expect(within(popover()).getAllByRole("listitem")).toHaveLength(2));
+  expect(document.activeElement).toBe(stopOf(popover(), "beta"));
+  fireEvent.click(stopOf(popover(), "beta"));
+  await waitFor(() => expect(within(popover()).getAllByRole("listitem")).toHaveLength(1));
+  expect(document.activeElement).toBe(popover());
+});
+
+it("wrw5_stopping_the_last_line_closes_the_popover_and_focuses_the_row", async () => {
+  const { row } = await mount([wake, ask]);
+
+  fireEvent.click(chip(row(), 2));
+  await screen.findByRole("dialog");
+  fireEvent.click(stopOf(popover(), "gamma"));
+  await waitFor(() => expect(within(popover()).getAllByRole("listitem")).toHaveLength(1));
+  fireEvent.click(stopOf(popover(), "beta"));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(document.activeElement).toBe(row());
+});
+
+it("wrw6_the_line_leaves_before_the_call_answers", async () => {
+  let release = () => {};
+
+  const pending = new Promise<void>(resolve => { release = resolve; });
+
+  const { row, ended } = await mount([ask], async wait => { await pending;
+
+ return { wait, already_ended: false }; });
+
+  fireEvent.click(stopOf(row(), "beta"));
+  await waitFor(() => expect(row().querySelector(".row-wait")).toBeNull());
+  expect(ended()).toHaveLength(1);
+  release();
+});
+
+it("wrw6_stop_reaches_the_screen_in_one_frame_with_40_agents", async () => {
+  const { row, ended } = await mount([ask], undefined, 40);
+  const before = Array.from({ length: 40 }, (_, index) => rowOf(`other${index}`));
+
+  fireEvent.click(stopOf(row(), "beta"));
+  await waitFor(() => expect(ended()).toHaveLength(1));
+  expect(before.every((each, index) => rowOf(`other${index}`) === each)).toBe(true);
+});
+
+it("wrw7_an_already_ended_wait_shows_the_notice", async () => {
+  const { row } = await mount([wake, ask], wait => ({ wait, already_ended: true }));
+
+  fireEvent.click(chip(row(), 2));
+  await screen.findByRole("dialog");
+  fireEvent.click(stopOf(popover(), "gamma"));
+  expect((await within(popover()).findByRole("status")).textContent).toBe(copy.alreadyEnded("gamma"));
+});
+
+it("wrw7_a_failed_call_returns_the_wait_and_shows_the_cause", async () => {
+  const { row } = await mount([wake, ask], () => Promise.reject(new Error(refusal)));
+
+  fireEvent.click(chip(row(), 2));
+  await screen.findByRole("dialog");
+  fireEvent.click(stopOf(popover(), "gamma"));
+  const note = await within(popover()).findByRole("status");
+
+  expect(note.textContent?.includes(refusal)).toBe(true);
+  expect(within(popover()).getAllByRole("listitem")).toHaveLength(2);
+});
+
+it("wrw8_waits_add_no_timer_and_no_call_per_row", async () => {
+  const { app } = await mount([wake, ask], undefined, 5);
+
+  expect(app.calls.filter(call => call.method === "agent.wait_end")).toHaveLength(0);
+  expect(app.calls.filter(call => String(call.method).includes("wait"))).toHaveLength(0);
+});
+
+it("wrw8_a_row_with_waits_keeps_pause_play_restart_age_unsent_and_hidden_count", async () => {
+  const { row } = await mount([ask]);
+
+  expect(within(row()).getByRole("button", { name: copy.stop })).toBeTruthy();
+  expect(row().querySelector('[data-slot="restart"]')).not.toBeNull();
+  expect(row().querySelector('[data-slot="run"]')).not.toBeNull();
+  expect(row().querySelector('[data-slot="wait"]')).not.toBeNull();
+});

@@ -1,0 +1,11 @@
+{
+  "version": "2.1.358",
+  "source": "Issue 12295: live sessions, the slow case holding the first turn back 36 s; results transcribed, not a socket capture",
+  "dedupWindowMs": 30000,
+  "rows": [
+    { "case": "same note again, first still waiting", "secondAfterMs": 6000, "firstRefused": false, "turns": 1 },
+    { "case": "same note again past the repeat check", "secondAfterMs": 33000, "firstRefused": false, "turns": 2 },
+    { "case": "first note refused at the socket", "secondAfterMs": 5000, "firstRefused": true, "turns": 1 },
+    { "case": "same uuid and msg_id past the repeat check", "secondAfterMs": 33000, "firstRefused": false, "turns": 2 }
+  ]
+}

@@ -308,6 +308,59 @@ fn c7707d_rows_written_before_the_migration_are_found_on_first_open() {
 }
 
 #[test]
+fn c7707g_orders_taken_before_the_migration_are_found_on_first_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let all = migrations();
+    let at = 10
+        + added::ADDED
+            .iter()
+            .position(|sql| sql.contains("C7707g"))
+            .unwrap();
+    let mut db = Connection::open(dir.path().join("project.db")).unwrap();
+    apply(&mut db, all[..at].to_vec()).unwrap();
+    db.execute_batch(
+        "INSERT INTO messages(id, from_actor, to_id, kind, body, status, at)
+             VALUES (1, '{\"kind\":\"user\",\"id\":\"you\"}', '7', 'note', 'a spoken pelican', 'delivered', 40),
+                    (2, '{\"kind\":\"ext\",\"id\":\"rupd\"}', '7', 'note', 'a noticed pelican', 'delivered', 41);
+         INSERT INTO message_sender_names(agent, name) VALUES ('7', 'Gone Agent');
+         INSERT INTO instruction_revisions(agent, message, text) VALUES ('7', 1, 'a spoken pelican');
+         INSERT INTO instruction_revisions(revision, agent, work)
+             VALUES (90, '7', '{\"kind\":\"work\",\"title\":\"Row\",\"ask\":\"row the boat\"}'),
+                    (91, '8', '{\"kind\":\"clarification\",\"question\":\"which boat?\"}');
+         INSERT INTO instruction_deliveries(revision, attempt, text, state, first)
+             VALUES (90, '1', 'row the boat' || char(10, 10) || 'Limits:' || char(10) || '- no sails' || char(10, 10)
+                 || 'Details:' || char(10) || 'past the heron' || char(10, 10) || 'When done, call `message_report` with x', 'submitted', 1);",
+    )
+    .unwrap();
+    drop(db);
+    let db = connect(dir.path()).unwrap();
+    let rows: Vec<[String; 5]> = db
+        .prepare(
+            "SELECT a.agent, o.name, o.title, o.ask, d.details
+             FROM order_asks a JOIN orders_fts o ON o.rowid = a.revision LEFT JOIN details_fts d ON d.rowid = a.revision",
+        )
+        .unwrap()
+        .query_map([], |r| {
+            Ok([r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?])
+        })
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(
+        rows,
+        [["7", "Gone Agent", "Row", "row the boat", "past the heron"].map(String::from)]
+    );
+    let said: Vec<i64> = db
+        .prepare("SELECT rowid FROM said_fts WHERE said_fts MATCH 'pelican'")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(said, [1]);
+}
+
+#[test]
 fn rc8901a_an_old_store_is_filled_once() {
     let dir = tempfile::tempdir().unwrap();
     let all = migrations();

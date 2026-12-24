@@ -65,13 +65,13 @@ impl Git {
 
     fn list_checkout(&self, top: &Path, base: &str) -> Option<Listing> {
         let stamp = self.listing_stamp(top, base);
-        let files = self.listed_against(top, base, None).ok()?;
+        let files = self.list_paths_and_blobs(top, base).ok()?;
         let mut listing = Listing::new();
-        for file in files {
-            if let Some(from) = &file.from {
+        for (path, from, blob) in files {
+            if let Some(from) = from {
                 listing.insert(top.join(from), None);
             }
-            listing.insert(top.join(&file.path), file.blob);
+            listing.insert(top.join(path), blob);
         }
         if let Some(stamp) = stamp {
             self.keep_listing(top, stamp, &listing);

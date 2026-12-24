@@ -186,10 +186,7 @@ impl Agents {
                 ),
                 order_pause: crate::ORDER_PAUSE,
                 ready_bound: crate::MODE_READY_BOUND,
-                first_note_grace: events::bound_from_env(
-                    "ROUNDUP_FIRST_NOTE_GRACE_MS",
-                    crate::FIRST_NOTE_GRACE,
-                ),
+                note_repeat: crate::first_prompt::NoteRepeat::from_env(),
                 steer: crate::SteerSettings {
                     before_steer: None,
                     interrupt_bound: interrupt_bound_from_env(),
@@ -336,12 +333,6 @@ impl Agents {
         self.configure(|shared| shared.ready_bound = bound)
     }
 
-    /// B50(c): tell `observer` the Message ids an Agent's transcript records as another
-    /// session's message, as its Signals arrive. Set once, after the Daemon opens Messages.
-    pub fn observe_inbox(&self, observer: crate::InboxObserver) {
-        let _ = self.shared.events.inbox.observer.set(observer);
-    }
-
     /// A caller of the inbox may hold a lock the Rail's holder waits on, so the Rail is only
     /// tried for a bounded while; an Agent whose Machine could not be read is reached here.
     fn rail_for_inbox(&self) -> Option<std::sync::MutexGuard<'_, crate::rail::Rail>> {
@@ -452,11 +443,12 @@ impl Agents {
         let mut runs = self.shared.runs();
         let yolo = matches!(runs.slot(id), Some(Slot::Running(run)) if run.yolo());
         let read_to = self.shared.events.inbox.read_to(id);
-        crate::steer::inbox_write_lined(&launcher, &mut runs, id, notes, yolo).inspect_err(
-            |state| {
+        let written = crate::steer::inbox_write_lined(&launcher, &mut runs, id, notes, yolo)
+            .inspect_err(|state| {
                 self.shared.keep_inbox(id, *state);
-            },
-        )?;
+            })?;
+        self.shared
+            .record_first_note(runs.slot_mut(id), written, &launcher);
         let attempt = matches!(runs.slot(id), Some(Slot::Running(_)))
             .then(|| runs.slot(id).map(|slot| slot.attempt().to_string()))
             .flatten();
@@ -743,7 +735,7 @@ pub(super) mod tests {
             first_prompt_bound: crate::FIRST_PROMPT_BOUND,
             order_pause: crate::ORDER_PAUSE,
             ready_bound: crate::MODE_READY_BOUND,
-            first_note_grace: crate::FIRST_NOTE_GRACE,
+            note_repeat: crate::first_prompt::NOTE_REPEAT,
             steer: crate::SteerSettings {
                 before_steer: None,
                 interrupt_bound: crate::INTERRUPT_BOUND,
@@ -861,7 +853,7 @@ pub(super) mod tests {
             first_prompt_bound: crate::FIRST_PROMPT_BOUND,
             order_pause: crate::ORDER_PAUSE,
             ready_bound: crate::MODE_READY_BOUND,
-            first_note_grace: crate::FIRST_NOTE_GRACE,
+            note_repeat: crate::first_prompt::NOTE_REPEAT,
             steer: crate::SteerSettings {
                 before_steer: None,
                 interrupt_bound: crate::INTERRUPT_BOUND,
@@ -982,7 +974,7 @@ pub(super) mod tests {
             first_prompt_bound: crate::FIRST_PROMPT_BOUND,
             order_pause: crate::ORDER_PAUSE,
             ready_bound: crate::MODE_READY_BOUND,
-            first_note_grace: crate::FIRST_NOTE_GRACE,
+            note_repeat: crate::first_prompt::NOTE_REPEAT,
             steer: crate::SteerSettings {
                 before_steer: None,
                 interrupt_bound: crate::INTERRUPT_BOUND,

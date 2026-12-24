@@ -51,7 +51,13 @@ impl Shared {
         work: impl FnOnce(&Shared) -> T + Send + 'static,
     ) -> T {
         let shared = Arc::clone(self);
-        self.core.call(site, move |()| work(&shared)).await
+        let runtime = tokio::runtime::Handle::try_current().ok();
+        self.core
+            .call(site, move |()| {
+                let _entered = runtime.as_ref().map(tokio::runtime::Handle::enter);
+                work(&shared)
+            })
+            .await
     }
 }
 

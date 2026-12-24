@@ -6,6 +6,8 @@ use rpc::{RpcError, code};
 
 use super::{Git, Worktree, WorktreeError, failed, invalid};
 
+pub(super) type PathAndBlob = (String, Option<String>, Option<String>);
+
 impl Git {
     pub fn changed_files(
         &self,
@@ -35,6 +37,66 @@ impl Git {
             self.mark_landed(dir, base, end, &reference, &mut files);
         }
         Ok(files)
+    }
+
+    pub(super) fn list_paths_and_blobs(
+        &self,
+        dir: &Path,
+        base: &str,
+    ) -> Result<Vec<PathAndBlob>, RpcError> {
+        let out = self
+            .run_raw(
+                dir,
+                &[
+                    "--no-optional-locks",
+                    "diff",
+                    "--no-color",
+                    "--no-ext-diff",
+                    "-M",
+                    "--raw",
+                    "-z",
+                    base,
+                ],
+            )
+            .map_err(failed)?;
+        let mut rest = out.as_str();
+        let mut files = Vec::new();
+        while rest.starts_with(':') {
+            let meta = next_field(&mut rest).unwrap_or_default();
+            let letter = meta.split_whitespace().last().unwrap_or_default();
+            let mut fields = std::iter::from_fn(|| next_field(&mut rest));
+            files.extend(changed_entry(letter, &mut fields));
+        }
+        let untracked = self
+            .run(
+                dir,
+                &[
+                    "--no-optional-locks",
+                    "ls-files",
+                    "-z",
+                    "--others",
+                    "--exclude-standard",
+                ],
+            )
+            .map_err(failed)?;
+        for path in untracked.split('\0').filter(|path| !path.is_empty()) {
+            files.push(ChangedFile {
+                path: path.to_owned(),
+                status: ChangedStatus::Untracked,
+                line: None,
+                counts: None,
+                blob: None,
+                from: None,
+                landed: false,
+            });
+        }
+        files.retain(|file| !file.path.starts_with(".roundup/"));
+        files.sort_by(|a, b| a.path.cmp(&b.path));
+        self.fill_blobs(dir, None, &mut files)?;
+        Ok(files
+            .into_iter()
+            .map(|file| (file.path, file.from, file.blob))
+            .collect())
     }
 
     pub(super) fn listed_against(

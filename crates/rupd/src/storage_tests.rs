@@ -288,6 +288,11 @@ async fn n16_all_stores_share_one_project_database() {
             "../../storage/migrations/project/0090-first-order-receipt-before-flight.sql"
         ))
         .unwrap();
+    retention
+        .execute_batch(include_str!(
+            "../../storage/migrations/project/0116-first-order-delivered-on-turn.sql"
+        ))
+        .unwrap();
     expected.extend(
         standalone::schema(&retention)
             .into_iter()
@@ -360,9 +365,17 @@ async fn n16_all_stores_share_one_project_database() {
     actual.retain(|name, _| !name.starts_with("door_waiting"));
     actual.remove("workstream_running");
     actual.retain(|name, _| {
-        !["todos_fts", "messages_fts", "pads_fts"]
-            .iter()
-            .any(|fts| name.starts_with(fts))
+        ![
+            "todos_fts",
+            "messages_fts",
+            "pads_fts",
+            "orders_fts",
+            "order_asks",
+            "details_fts",
+            "said",
+        ]
+        .iter()
+        .any(|fts| name.starts_with(fts))
     });
     assert_eq!(actual, expected);
     assert_eq!(

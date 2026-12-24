@@ -116,7 +116,7 @@ async fn h11153a_an_order_that_fits_after_wrapping_is_handed_off() {
     let builder = caller
         .request(
             "agent.handoff",
-            json!({"order":order(&"a".repeat(7_300)),"pad":"plan"}),
+            json!({"order":order(&"a".repeat(7_000)),"pad":"plan"}),
         )
         .await
         .unwrap();

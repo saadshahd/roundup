@@ -62,7 +62,7 @@ it.skipIf(!captureDir("U4277a"))("u5621_u4277a_u4277b_u4277c_requested_screens_d
           await lane.until(`document.querySelector('${recorder}')?.getAttribute('aria-pressed') === 'true'`);
           await capture("U4277a", "tree-40-shortcut-recording");
           await lane.browser("press", "Meta+q");
-          const refusal = copy.shortcutRefusal("⌘Q", copy.quitApp);
+          const refusal = copy.chordIs("⌘Q", copy.quitApp);
           await lane.until(`document.querySelector('${recorder}')?.closest('.settings-field')?.querySelector('[role=alert]')?.textContent === ${JSON.stringify(refusal)}`);
           expect(await lane.evaluate(`document.querySelector('${recorder}')?.getAttribute('aria-pressed') === 'true'`)).toBe(true);
           expect(await lane.evaluate("JSON.parse(localStorage.getItem('roundup:app-settings') ?? '{}').shortcuts ?? {}")).toEqual(saved);

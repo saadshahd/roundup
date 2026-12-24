@@ -7,20 +7,33 @@ use walkdir::WalkDir;
 pub(crate) type DirCounts = HashMap<String, u64>;
 
 const DEPTH: usize = 4;
-const BUDGET: Duration = Duration::from_millis(500);
+pub(crate) const BUDGET: Duration = Duration::from_millis(500);
 
-pub(crate) fn churn(root: &Path, since: Option<SystemTime>) -> (DirCounts, Option<SystemTime>) {
-    let started = Instant::now();
+#[cfg(test)]
+fn churn(root: &Path, since: Option<SystemTime>) -> (DirCounts, Option<SystemTime>) {
+    churn_until(root, since, Instant::now() + BUDGET)
+}
+
+pub(crate) fn churn_until(
+    root: &Path,
+    since: Option<SystemTime>,
+    deadline: Instant,
+) -> (DirCounts, Option<SystemTime>) {
+    if Instant::now() >= deadline {
+        return (DirCounts::new(), since);
+    }
     let mut counts = DirCounts::new();
     let mut newest = since;
     let dirs = WalkDir::new(root)
         .min_depth(1)
         .max_depth(DEPTH)
         .into_iter()
-        .filter_entry(|entry| entry.file_type().is_dir())
+        .filter_entry(|entry| {
+            entry.depth() == 0 || (entry.file_type().is_dir() && entry.file_name() != ".git")
+        })
         .flatten();
     for entry in dirs {
-        if started.elapsed() > BUDGET {
+        if Instant::now() >= deadline {
             break;
         }
         let Some(at) = entry.metadata().ok().and_then(|meta| meta.modified().ok()) else {

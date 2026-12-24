@@ -29,6 +29,7 @@ type Deps = {
   sleep: (ms: number) => Promise<void>;
   random: () => number;
   target?: () => EventTarget;
+  terminalNames: readonly string[];
   until: (find: () => boolean, ms: number) => Promise<void>;
 };
 
@@ -55,7 +56,7 @@ const chord = (target: EventTarget) => {
 
 const kindOf = (value: string) => (value.startsWith("action:") ? "action" : value.startsWith("terminal:") ? "terminal" : "agent");
 
-export const runSwitchWorkload = async ({ probe, sleep, random, until, target: chordTarget = () => document.body }: Deps) => {
+export const runSwitchWorkload = async ({ probe, sleep, random, until, terminalNames, target: chordTarget = () => document.body }: Deps) => {
   const pause = () => sleep(150 + random() * 100);
   const total = SWITCH_WARMUP + SWITCH_STEPS;
 
@@ -85,7 +86,16 @@ export const runSwitchWorkload = async ({ probe, sleep, random, until, target: c
     await until(() => field() !== null && items().length > 0, 600);
 
     const input = field();
-    const target = items().find((item) => kindOf(item.dataset.value ?? "") === wanted && item.dataset.value !== last[wanted] && !probe.shown(item.dataset.value ?? ""));
+
+    const next = () => items().find((item) => kindOf(item.dataset.value ?? "") === wanted && item.dataset.value !== last[wanted] && !probe.shown(item.dataset.value ?? ""));
+
+    if (input && wanted === "terminal") {
+      input.value = terminalNames[(step >> 1) % terminalNames.length] ?? "";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await until(() => next() !== undefined, 600);
+    }
+
+    const target = next();
 
     if (input && target) {
       const value = target.dataset.value ?? "";

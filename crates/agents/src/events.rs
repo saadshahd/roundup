@@ -452,6 +452,11 @@ impl Shared {
         } else {
             run.view().quiet_since
         };
+        if facts.prompt
+            && let Some(rail) = rail.as_deref_mut()
+        {
+            self.note_started_turn(rail, run, id);
+        }
         let now = (self.clock)();
         for effect in fold::decide(run, id, observation, &facts, now, first_prompt) {
             self.perform(
@@ -847,7 +852,10 @@ pub(super) async fn watch(
             () = sleep_until(tick.unwrap_or_else(Instant::now)), if tick.is_some() => Observation::Tick,
         };
         let exited = matches!(observation, Observation::Exit { .. });
-        let max_age = if matches!(observation, Observation::Tick | Observation::Screen(_)) {
+        let max_age = if matches!(
+            observation,
+            Observation::Tick | Observation::Screen(_) | Observation::Title(_)
+        ) {
             ps_table::MAX_AGE
         } else {
             Duration::ZERO

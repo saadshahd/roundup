@@ -646,3 +646,21 @@
 
 .rail-row[data-extension] .row-state { display: inline-flex; align-items: center; justify-content: center; }
 .rail-row[data-extension][data-dim] :is(.row-state, .name) { color: var(--disabled); }
+
+.rail-row .row-wait { display: inline-flex; flex: 0 8 auto; align-items: center; gap: var(--space-1); box-sizing: border-box; min-inline-size: min(calc(var(--space-6) * 4), max-content); max-inline-size: 60%; color: var(--grey); font-size: var(--text-caption); }
+.rail-row .row-wait-name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wait-icon { display: inline-flex; flex: none; align-items: center; cursor: default; }
+.wait-icon .icon { inline-size: var(--space-3); block-size: var(--space-3); }
+.rail-row .action-slot[data-slot="waits"] { inline-size: calc(var(--rail-slot) * 1.5); min-inline-size: calc(var(--rail-slot) * 1.5); }
+.rail-row .waits-chip { display: inline-flex; align-items: center; gap: var(--space-1); padding: 0; color: var(--grey); font-size: var(--text-caption); }
+.waits-chip .icon { inline-size: var(--space-3); block-size: var(--space-3); }
+.waits-chip .waits-count { font-variant-numeric: tabular-nums; }
+.rail-row .waits-chip:is(:hover, [aria-expanded="true"]) { color: var(--text); }
+.rail-waits { inline-size: calc(var(--space-6) * 8); box-sizing: border-box; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); }
+.rail-row .rail-waits, .rail-waits :where(*) { white-space: normal; }
+.rail-waits-header { margin: 0; padding-block-end: var(--space-1); color: var(--grey); font-size: var(--text-caption); overflow-wrap: anywhere; }
+.rail-waits-list { list-style: none; margin: 0; padding: 0; }
+.rail-wait-line { display: flex; align-items: center; gap: var(--space-1); block-size: var(--space-6); }
+.rail-wait-name { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail-wait-more { flex: none; color: var(--grey); font-size: var(--text-caption); }
+.rail-wait-line .wait-stop { flex: none; margin-inline-start: auto; inline-size: var(--space-5); block-size: var(--space-5); }
