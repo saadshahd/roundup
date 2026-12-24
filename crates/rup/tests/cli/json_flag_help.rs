@@ -109,3 +109,12 @@ async fn i13_an_order_without_kind_names_the_kinds() {
         "{text}"
     );
 }
+
+#[tokio::test]
+async fn rp3_the_report_help_example_parses_with_pad_pick() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = out(&on(&dir.path().join("none"))
+        .rup(&["help", "message", "report"])
+        .await);
+    assert!(text.contains("pad-pick"), "{text}");
+}
