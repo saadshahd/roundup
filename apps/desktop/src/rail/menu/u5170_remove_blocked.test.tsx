@@ -90,10 +90,10 @@ it("u5170b_retry_or_dismiss_unblocks_remove", async () => {
 
 it("u12365a_dismissed_unconfirmed_removal_says_what_to_do_and_what_is_lost", async () => {
   const cases = [
-    { start: (undo: ReturnType<typeof harness>["undo"]) => undo.removeRail("a", "First", "rail"), tokens: ["Remove First", "it may or may not", "Look for it in the Rail", "Remove it again", "Undo"] },
-    { start: (undo: ReturnType<typeof harness>["undo"]) => undo.removeTodos([3], "todos"), tokens: ["Deleting #3", "it may or may not", "Look for it in the Todo list", "Delete it again", "Undo"] },
-    { start: (undo: ReturnType<typeof harness>["undo"]) => undo.removeTodos([3, 4], "todos"), tokens: ["Deleting #3, #4", "they may or may not", "Look for them in the Todo list", "Delete them again", "Undo"] },
-    { start: (undo: ReturnType<typeof harness>["undo"]) => undo.removePads([{ name: "A", incarnation: "i" }, { name: "B", incarnation: "j" }], "pads"), tokens: ["A, B", "they may or may not", "Look for them in the Pads", "Delete them again", "Undo"] },
+    { start: (undo: ReturnType<typeof harness>["undo"]) => undo.removeRail("a", "First", "rail"), tokens: ["Remove First", "it may or may not", "Look for it in the Rail", "Remove it again", "The App deleted nothing", "Undo"] },
+    { start: (undo: ReturnType<typeof harness>["undo"]) => undo.removeTodos([3], "todos"), tokens: ["Deleting #3", "it may or may not", "Look for it in the Todo list", "Delete it again", "The App deleted nothing", "Undo"] },
+    { start: (undo: ReturnType<typeof harness>["undo"]) => undo.removeTodos([3, 4], "todos"), tokens: ["Deleting #3, #4", "they may or may not", "Look for them in the Todo list", "Delete them again", "The App deleted nothing", "Undo"] },
+    { start: (undo: ReturnType<typeof harness>["undo"]) => undo.removePads([{ name: "A", incarnation: "i" }, { name: "B", incarnation: "j" }], "pads"), tokens: ["A, B", "they may or may not", "Look for them in the Pads", "Delete them again", "The App deleted nothing", "Undo"] },
   ];
 
   for (const { start, tokens } of cases) {
