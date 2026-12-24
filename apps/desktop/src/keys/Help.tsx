@@ -13,7 +13,7 @@ const rowScopes = new Map(Object.entries(copy.helpRowScope));
 const sections = (projectOpen: boolean) => projectOpen ? [
   { title: copy.helpScope.app, rows: CHORD_ROWS.filter(row => !row.inFirstRun && !row.inRail && !row.inTerminals && !row.inShelf && !row.ownsEscape && !row.inEditor) },
   { title: copy.helpScope.leader, rows: LEADER_ROWS.map(row => ({ ...row, keys: leaderKeys(row), what: bubbleScopes.get(row.keys) ?? row.what })) },
-  { title: copy.helpScope.terminals, rows: CHORD_ROWS.filter(row => row.inTerminals && row.name !== "terminal.find") },
+  { title: copy.helpScope.terminals, rows: CHORD_ROWS.filter(row => row.inTerminals) },
   { title: copy.helpScope.rail, rows: CHORD_ROWS.filter(row => row.inRail) },
   { title: copy.helpScope.shelf, rows: CHORD_ROWS.filter(row => row.inShelf && !row.inTriage && row.name !== "todo.triage-enter").map(row => ({ ...row, what: rowScopes.get(row.keys) ?? row.what })) },
   { title: copy.helpScope.todos, rows: CHORD_ROWS.filter(row => row.inShelf && row.name === "todo.triage-enter") },

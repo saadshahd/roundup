@@ -7,7 +7,6 @@ mod input;
 mod kitty;
 mod paste;
 mod render;
-mod search;
 mod selection;
 mod terminal;
 mod types;
@@ -70,7 +69,6 @@ pub use render::{
     Cell, CellRef, Colors, Cursor, CursorStyle, Dirty, ImageLayer, ImagePlacement, ImageProtocol,
     KittyPlacementKind, LiveTerminal, RenderState, Row, RowCellsIter, RowId, RowMeta,
 };
-pub use search::{Search, Status};
 pub use selection::Selection;
 pub use terminal::{CursorPos, ScrollViewport, Scrollbar, Terminal};
 pub use types::{

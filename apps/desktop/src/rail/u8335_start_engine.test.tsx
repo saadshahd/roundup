@@ -201,7 +201,7 @@ it("u8337_a_confirmed_dialog_starts_on_the_picked_engine_once", async () => {
 });
 
 const statusOf = (on: Record<string, boolean>) => ({
-  pick: null, wait: null, read_at: null, sessions: [],
+  pick: null, wait: null, read_at: null, sessions: [], counting_since: null,
   engines: Object.entries(on).map(([engine, isOn]) => ({ engine, label: engine, plan: "", installed: true, on: isOn, free: false, limits: [], read_at: null, failed: false })),
 });
 

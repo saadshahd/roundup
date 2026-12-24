@@ -12,7 +12,7 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-it("gt4c_find_larger_and_reset_act_from_the_native_surface_focus_target", async () => {
+it("gt4c_larger_and_reset_act_from_the_native_surface_focus_target", async () => {
   const sent: string[] = [];
 
   mockWindows("main");
@@ -41,23 +41,6 @@ it("gt4c_find_larger_and_reset_act_from_the_native_surface_focus_target", async 
   expect(document.activeElement).toBe(target);
   const writes = () => mounted.app.calls.filter((call) => call.method === "terminal.write").length;
   const before = writes();
-
-
-  expect(bubbleChord("f", { altKey: true }, target).defaultPrevented).toBe(true);
-
-  const find = await waitFor(() => {
-    const input = document.querySelector<HTMLInputElement>('input[aria-label="Find in Terminal"]');
-
-    if (!input) throw new Error("expected Find field");
-
-    return input;
-  });
-
-  expect(document.activeElement).toBe(find);
-  fireEvent.keyDown(find, { key: "Escape", code: "Escape" });
-  flush();
-  await waitFor(() => expect(document.querySelector('input[aria-label="Find in Terminal"]')).toBeNull());
-  target.focus();
 
   const initial = appSettings().fontSize;
   let last = initial;

@@ -11,7 +11,6 @@ import { appSettings } from "../settings/preferences";
 import { copy } from "./copy";
 import { BusyButton } from "../ui/BusyButton";
 import { layoutMoving } from "../resize/motion";
-import { createRestartable } from "../ink/restartable";
 import { createEffect, createMemo, createSignal, onCleanup, onSettled, Show, For, Loading, untrack } from "solid-js";
 import { lazyOnIdle } from "../app/idleChunks";
 import type { JSX } from "@solidjs/web";
@@ -26,7 +25,6 @@ import type { ConnectedProject } from "../state/connectedProject";
 import { registerKeys } from "../keys/registry";
 import { CHORDS } from "../keys/chords";
 import { captureActions, modalOpen } from "../keys/registry";
-import { Find } from "./Find";
 import { PlayMarksHost } from "./PlayMarks";
 import { lazyXtermEmulators } from "./lazyEmulator";
 import type { EmulatorFactory } from "./emulator";
@@ -73,13 +71,6 @@ const paneNotice = ({ given, retry, rail, screens, terminal }: {
 };
 
 const emptyOutput = (node: RailNode) => isProvisional(node) ? { art: "meditating", title: node.name, line: copy.starting } as const : { art: "sitting-reading", title: copy.noOutputKeptFromAnEarlierRun, line: copy.emptyOutputLine } as const;
-
-const focusOpenFind = (screen: HTMLElement | undefined): void => {
-  const input = screen?.parentElement?.querySelector<HTMLInputElement>(".terminal-find input");
-
-  input?.focus();
-  input?.select();
-};
 
 const hidesEmptyOutput = (node: RailNode, preparing: boolean) => preparing && !isProvisional(node);
 
@@ -277,22 +268,11 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
     refitNextFrame();
   };
 
-  const [finding, setFinding] = createRestartable(terminalId, false);
-  const [findQuery, setFindQuery] = createSignal("");
-
-  const closeFind = (): void => {
-    setFinding(false);
-
-    const id = terminalId();
-
-    if (id !== null) screens.emulatorFor(id).focus();
-  };
-
   registerKeys({ kind: "region", element: screen }, [
     { action: CHORDS["terminal.text-larger"], chords: ["Meta+[Shift]+=", "Meta+[Shift]++"], run: resize("grow") },
     { action: CHORDS["terminal.text-smaller"], chords: ["Meta+-"], run: resize("shrink") },
     { action: CHORDS["terminal.text-reset"], chords: ["Meta+0"], run: resize("reset") },
-    { action: CHORDS["terminal.find"], chords: undefined, run: () => { if (untrack(finding)) focusOpenFind(untrack(screen)); else setFinding(true); } }, { action: CHORDS["terminal.play-marks"], chords: undefined, run: () => untrack(screen)?.parentElement?.querySelector<HTMLElement>(".play-marks button")?.focus() },
+    { action: CHORDS["terminal.play-marks"], chords: undefined, run: () => untrack(screen)?.parentElement?.querySelector<HTMLElement>(".play-marks button")?.focus() },
   ].map(({ action, chords, run }) => ({
     action,
     ...chords && { chords },
@@ -353,9 +333,6 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
               </BusyButton>} />
             </div>
           )}
-        </Show>
-        <Show when={finding() ? terminalId() : null}>
-          {(id) => <Find query={findQuery()} setQuery={setFindQuery} find={(query, backwards) => screens.emulatorFor(id()).find?.(query, backwards) ?? false} close={closeFind} />}
         </Show>
         <Show when={latest()}>
           {(id) => (
