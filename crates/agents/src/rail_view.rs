@@ -202,7 +202,7 @@ impl State {
     fn send_queued(&self, bus: &Bus, published: u64) {
         let mut queued = self.queued.lock().unwrap_or_else(PoisonError::into_inner);
         while let Some(next) = queued.pop_front_if(|next| next.moved <= published) {
-            bus.emit(next.actor, next.event);
+            bus.send_now(next.actor, next.event);
         }
     }
 
@@ -257,27 +257,6 @@ impl Shared {
         self.view().undelivered.clone()
     }
 
-    /// A33: replace the blockers Agents wait on. A running Agent whose reading changes gets a
-    /// new `status_revision` and a Status event.
-    pub(super) fn set_waits(&self, next: HashMap<String, u32>) {
-        let mut runs = self.runs();
-        for (id, agent) in runs.iter_mut() {
-            let wait = next.get(&id.to_string()).copied();
-            self.apply_wait_to(&id.to_string(), agent, wait);
-        }
-    }
-
-    /// RC8901h: update one Agent's open blocker in O(1), without cloning or scanning every Agent.
-    pub(super) fn set_wait(&self, wire: &str, wait: Option<u32>) {
-        let Some(id) = AgentId::parse(wire) else {
-            return;
-        };
-        let mut runs = self.runs();
-        if let Some(agent) = runs.get_mut(&id) {
-            self.apply_wait_to(wire, agent, wait);
-        }
-    }
-
     pub(super) fn set_ask_hold(&self, wire: &str, hold: Option<crate::ask_holder::Hold>) {
         let Some(id) = AgentId::parse(wire) else {
             return;
@@ -291,13 +270,11 @@ impl Shared {
         self.republish(wire, agent, (wait, before), (wait, agent.facts.ask.clone()));
     }
 
-    fn apply_wait_to(&self, wire: &str, agent: &mut Agent, wait: Option<u32>) {
+    pub(crate) fn apply_wait_to(&self, wire: &str, agent: &mut Agent, wait: Option<u32>) -> bool {
         let before = std::mem::replace(&mut agent.facts.wait, wait);
         let ask = agent.facts.ask.clone();
-        let announced = self.republish(wire, agent, (before, ask.clone()), (wait, ask));
-        if before != wait && !announced {
-            self.bus.emit(Actor::daemon(), EventData::RailChanged);
-        }
+        self.republish(wire, agent, (before, ask.clone()), (wait, ask));
+        before != wait
     }
 
     fn republish(
@@ -306,27 +283,21 @@ impl Shared {
         agent: &mut Agent,
         before: (Option<u32>, Option<crate::ask_holder::Hold>),
         after: (Option<u32>, Option<crate::ask_holder::Hold>),
-    ) -> bool {
+    ) {
         let Slot::Running(run) = &mut agent.slot else {
-            return false;
+            return;
         };
         let Some(status) = run.view().status.as_ref() else {
-            return false;
+            return;
         };
         let before = shown_status(status, before.0, before.1.as_ref());
         let after = shown_status(status, after.0, after.1.as_ref());
         if run.ended() || (before.kind, &before.label) == (after.kind, &after.label) {
-            return false;
+            return;
         }
         match run.status_event(wire, after) {
-            Ok(event) => {
-                self.announce(Actor::daemon(), event);
-                true
-            }
-            Err(err) => {
-                log::warn!("agents: could not announce {wire}'s wait: {err}");
-                false
-            }
+            Ok(event) => self.announce(Actor::daemon(), event),
+            Err(err) => log::warn!("agents: could not announce {wire}'s wait: {err}"),
         }
     }
 
@@ -782,9 +753,9 @@ impl Agents {
         self.shared.set_ask_hold(wire, hold);
     }
 
-    /// RC8901h: update one Agent's open blocker without touching unrelated Agents.
-    pub fn set_wait(&self, wire: &str, wait: Option<u32>) {
-        self.shared.set_wait(wire, wait);
+    /// RC8901h: update the named Agents' open blockers without touching unrelated Agents.
+    pub fn set_changed_waits(&self, changed: &[(String, Option<u32>)]) {
+        self.shared.set_changed_waits(changed);
     }
 
     /// A8646a, A8646b: record a parent's verdicts on the pin facts of its child's report and

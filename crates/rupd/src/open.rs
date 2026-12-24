@@ -97,6 +97,7 @@ impl Daemon {
             None => agents,
         };
         let agents = Arc::new(agents);
+        agents.hold_rail_changes();
         let agents_at = begun.elapsed();
         let agents_module: Arc<dyn Module> = agents.clone();
         let pads = Arc::new(pads::Pads::open(dir, bus.clone())?);

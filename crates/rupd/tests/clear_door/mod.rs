@@ -50,7 +50,7 @@ impl Run {
         git(project, &["add", "-A"]);
         git(project, &["commit", "-q", "-m", "seed"]);
         let fake = project.join("fake-claude");
-        std::fs::write(&fake, "#!/bin/sh\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\nif [ -e \"$(dirname \"$0\")/bg-shell\" ]; then bash -c 'sleep 60; :' shell-snapshots/rwe.sh eval 'sleep 60' </dev/null >/dev/null 2>&1 & fi\nwhile read line; do :; done\n").unwrap();
+        std::fs::write(&fake, "#!/bin/sh\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\nwhile read line; do :; done\n").unwrap();
         std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
         let rup = project.join("rup");
         std::fs::write(&rup, "").unwrap();

@@ -199,8 +199,9 @@ where
     loop {
         match events.recv().await {
             Ok(event) => {
-                for (agent, wait) in fold.apply(&event.data) {
-                    agents.set_wait(&agent, wait);
+                let changed = fold.apply(&event.data);
+                if !changed.is_empty() {
+                    agents.set_changed_waits(&changed);
                 }
             }
             Err(RecvError::Lagged(_)) => {
