@@ -25,3 +25,4 @@ mod hu9_extension_settings;
 mod jr22_bundled_jira;
 mod jr29_a_throwing_read_is_not_a_process_exit;
 mod jr30_extension_reaches_agents;
+mod jr32_bundled_extension_restarts;

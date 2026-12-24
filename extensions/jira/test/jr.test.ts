@@ -9,6 +9,7 @@ import type { Said } from "../src/pull.ts";
 import { type Access, createJira, type Jira, type Send } from "../src/rest.ts";
 import type { Element } from "../../../packages/contracts/generated/extension/Element";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
+import { environment } from "../stand-in/environment.ts";
 import { ACCESS, BOARD, columnOf, driven, el, jiraOf, type Kept, last, memory, panelFor, POINTS, type Raw, raw, readOf, readsOf, serve, type Site, SPRINT, textOf, TODOS, writing } from "./site.ts";
 
 afterEach(() => {
@@ -142,6 +143,44 @@ describe("JR1", () => {
 		await slow.select(false);
 		await slow.select(true);
 		expect(slow.shown.map(textOf).filter((lines) => lines.includes("Reading Jira…"))).toHaveLength(1);
+	});
+
+	it("jr34_no_call_goes_to_an_address_atlassian_is_ending", async () => {
+		const send = serve();
+
+		await jiraOf(send).read();
+		expect(send.calls.map(({ url }) => url.pathname).filter((path) => /^\/rest\/agile\/.*\/(backlog|issue)$/.test(path))).toEqual([]);
+	});
+
+	it("jr35_more_than_50_tickets_are_added_50_at_a_time", async () => {
+		const added: string[][] = [];
+		const site = serve();
+
+		const jira = jiraOf(async (url, init) => {
+			if (init.method !== "POST") return site(url, init);
+
+			added.push(JSON.parse(String(init.body)).issues);
+
+			return new Response(null, { status: 204 });
+		});
+
+		const keys = Array.from({ length: 120 }, (_, index) => `A-${index}`);
+
+		expect(await jira.add(keys)).toEqual({ ok: true, value: null });
+		expect(added.map((each) => each.length)).toEqual([50, 50, 20]);
+		expect(added.flat()).toEqual(keys);
+	});
+
+	it("jr36_a_changed_setting_is_used_by_the_next_read", async () => {
+		let access = ACCESS;
+		const send = serve();
+		const jira = createJira(async () => access, send);
+
+		expect((await jira.read()).ok).toBe(true);
+		access = { ...ACCESS, projectKey: "Z" };
+		expect(await jira.read()).toEqual({ ok: false, failure: { kind: "failed", line: "Z has no board with sprints" } });
+		access = ACCESS;
+		expect((await jira.read()).ok).toBe(true);
 	});
 
 	it("jr1_each_failure_is_named", async () => {
@@ -913,5 +952,29 @@ describe("JR29", () => {
 		await expect(b.select(true)).rejects.toThrow("sync throw");
 		expect(JSON.stringify(shown.at(-1))).toContain("Jira could not be read: sync throw");
 		await b.select(false);
+	});
+});
+
+describe("JR40", () => {
+	it("jr40_the_stand_in_answers_every_call_the_extension_makes", async () => {
+		const site = writing();
+		const asked: string[] = [];
+
+		const jira = jiraOf((to, init) => {
+			asked.push(`${(init.method ?? "GET").toLowerCase()} ${new URL(to).pathname}`);
+
+			return site(to, init);
+		});
+
+		await jira.read();
+		await jira.move("A-1", "Doing");
+		await jira.add(["B-1"]);
+		await jira.view("A-1");
+		await jira.comment("A-1", "Seen");
+
+		const answered = environment.routes.map(({ method, endpoint }) => new RegExp(`^${method} /${endpoint.replace(":key", "[^/]+")}$`));
+
+		expect(asked.length).toBeGreaterThan(8);
+		expect(asked.filter((call) => !answered.some((route) => route.test(call)))).toEqual([]);
 	});
 });

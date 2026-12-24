@@ -29,7 +29,7 @@ export type Site = { sprints: RawSprint[]; backlog: Raw[]; boards: object[]; con
 const SITE: Site = { sprints: [SPRINT], backlog: BACKLOG, boards: [BOARD], configuration: { id: 12, estimation: { type: "field", field: { fieldId: POINTS, displayName: "Story point estimate" } } }, fields: [], pointsField: POINTS };
 
 const issuesOf = (tickets: Raw[], url: URL, pointsField: string) => {
-	const startAt = Number(url.searchParams.get("startAt"));
+	const startAt = Number(url.searchParams.get("nextPageToken"));
 	const asked = url.searchParams.get("fields")?.split(",") ?? [];
 
 	const issues = tickets.slice(startAt, startAt + SERVER_PAGE).map((ticket, index) => {
@@ -38,7 +38,9 @@ const issuesOf = (tickets: Raw[], url: URL, pointsField: string) => {
 		return { id: `${startAt + index}`, key: ticket.key, fields: Object.fromEntries(all.filter(([name]) => asked.includes(name))) };
 	});
 
-	return { startAt, maxResults: SERVER_PAGE, total: tickets.length, issues };
+	const next = startAt + SERVER_PAGE;
+
+	return next < tickets.length ? { isLast: false, nextPageToken: `${next}`, issues } : { isLast: true, issues };
 };
 
 const answerOf = (site: Site, url: URL): object | undefined => {
@@ -50,8 +52,8 @@ const answerOf = (site: Site, url: URL): object | undefined => {
 		"/rest/agile/1.0/board": () => ({ maxResults: SERVER_PAGE, startAt: 0, isLast: true, values: url.searchParams.get("projectKeyOrId") === "A" ? site.boards : [] }),
 		"/rest/agile/1.0/board/12/configuration": () => site.configuration,
 		"/rest/agile/1.0/board/12/sprint": () => ({ maxResults: SERVER_PAGE, startAt: 0, isLast: true, values: url.searchParams.get("state") === "active" && sprint !== undefined ? [{ id: 48, state: "active", name: sprint.name, startDate: "2026-12-16T12:00:00.000Z", endDate: sprint.endDate, goal: "", originBoardId: 12 }] : [] }),
-		"/rest/agile/1.0/sprint/48/issue": () => issuesOf(sprint?.tickets ?? [], url, site.pointsField),
-		"/rest/agile/1.0/board/12/backlog": () => issuesOf(site.backlog, url, site.pointsField),
+		"/rest/software/1.0/sprint/48/issue": () => issuesOf(sprint?.tickets ?? [], url, site.pointsField),
+		"/rest/software/1.0/board/12/backlog": () => issuesOf(site.backlog, url, site.pointsField),
 	}));
 
 	return answers.get(url.pathname)?.();
