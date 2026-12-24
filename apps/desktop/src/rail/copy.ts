@@ -257,6 +257,8 @@ export const copy = {
   saveAsModeTitle: "Save as Mode",
   saveMode: sharedCopy.save,
   modeWord: "Mode",
+  stopped: "Stopped",
+  refused: "Refused",
   createMode: "Create Mode",
   adoptWord: "Adopt Worktree",
   openShareLink: sharedCopy.openShareLink,

@@ -85,7 +85,7 @@ it("gt31_commands_wait_for_the_attach", async () => {
 
     await emulator.ready;
     emulator.show(host, true);
-    await expect.poll(() => forCmd("gpu_terminal_set_reserved_chords")).toHaveLength(1);
+    await expect.poll(() => forCmd("gpu_terminal_set_reserved_keys")).toHaveLength(1);
 
     expect(order[0]).toBe("gpu_terminal_attach");
     emulator.dispose();
@@ -106,7 +106,7 @@ it("gt31_a_failed_attach_drops_the_queued_commands", async () => {
     emulator.show(host, true);
     await screen.findByRole("alert");
     await new Promise(resolve => { setTimeout(resolve, 50); });
-    expect(forCmd("gpu_terminal_set_reserved_chords")).toHaveLength(0);
+    expect(forCmd("gpu_terminal_set_reserved_keys")).toHaveLength(0);
     expect(forCmd("gpu_terminal_set_theme")).toHaveLength(0);
     expect(forCmd("gpu_terminal_set_font")).toHaveLength(0);
     expect(forCmd("gpu_terminal_focus")).toHaveLength(0);
@@ -122,12 +122,12 @@ it("gt31_commands_issued_before_the_attach_are_dropped_when_it_fails", async () 
 
   const busy = caller.call("gpu_terminal_detach", { terminalId: "t-31b" });
   const write = caller.call("gpu_terminal_write", { terminalId: "t-31b", bytes: [97] });
-  const chords = caller.call("gpu_terminal_set_reserved_chords", { terminalId: "t-31b", chords: [] });
+  const chords = caller.call("gpu_terminal_set_reserved_keys", { terminalId: "t-31b", keys: { nextKey: false, chords: [] } });
 
   await expect(caller.call("gpu_terminal_attach", { terminalId: "t-31b", rect, dpr: 1 })).rejects.toBeDefined();
   await busy;
   await write;
   await chords;
   expect(forCmd("gpu_terminal_write")).toHaveLength(0);
-  expect(forCmd("gpu_terminal_set_reserved_chords")).toHaveLength(0);
+  expect(forCmd("gpu_terminal_set_reserved_keys")).toHaveLength(0);
 });

@@ -7,21 +7,11 @@ use std::path::{Component, Path, PathBuf};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-const PIN: &str = "98e0a759aace76531ea7efcf3a6ac8f61a806c5c";
 const REPOSITORY: &str = "https://github.com/saadshahd/moo.md";
-const EXPECTED_ASSETS: usize = 596;
 const PACKED: &[u8] = include_bytes!("../assets/plugins/moo.json.gz");
 const CHECKSUM: &str = include_str!("../assets/plugins/moo.sha256");
 
-pub const PLUGINS: [(&str, &str); 7] = [
-    ("hope", "15.3.0"),
-    ("hunch", "0.48.0"),
-    ("hold", "5.2.0"),
-    ("sound", "0.15.0"),
-    ("structure", "0.2.0"),
-    ("craft", "0.6.0"),
-    ("design", "0.3.0"),
-];
+include!("../assets/plugins/pin.rs");
 
 #[derive(Debug)]
 pub enum Error {

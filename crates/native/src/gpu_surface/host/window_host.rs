@@ -6,6 +6,7 @@ use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 
+use gpu_terminal_host::mac_keys::ReservedKeys;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyClass;
 use objc2::{DefinedClass, MainThreadMarker, Message, msg_send};
@@ -19,8 +20,7 @@ use raw_window_handle::{
 
 use super::ime_view::GpuSurfaceView;
 use super::{
-    CursorRect, InputSink, ReservedChord, Rgba, SurfaceError, SurfaceMetrics, SurfaceRect,
-    sanitize_scale,
+    CursorRect, InputSink, Rgba, SurfaceError, SurfaceMetrics, SurfaceRect, sanitize_scale,
 };
 
 fn is_kind_of(view: &NSView, class_name: &std::ffi::CStr) -> bool {
@@ -342,8 +342,8 @@ impl GpuSurfaceHost {
         *slot = cursor;
     }
 
-    pub(crate) fn set_reserved_chords(&self, chords: Vec<ReservedChord>) {
-        *self.view.ivars().reserved_chords.borrow_mut() = chords;
+    pub(crate) fn set_reserved_keys(&self, keys: ReservedKeys) {
+        *self.view.ivars().reserved_keys.borrow_mut() = keys;
     }
 
     pub(crate) fn set_focused(&self, focused: bool) -> Result<bool, SurfaceError> {
@@ -645,10 +645,10 @@ pub fn set_webview_surface_focus<R: tauri::Runtime>(
     })
 }
 
-pub fn set_webview_surface_reserved_chords<R: tauri::Runtime>(
+pub fn set_webview_surface_reserved_keys<R: tauri::Runtime>(
     webview: &tauri::WebviewWindow<R>,
     terminal_id: String,
-    chords: Vec<ReservedChord>,
+    keys: ReservedKeys,
 ) -> Result<(), SurfaceError> {
     run_on_main_sync(webview, move |_mtm| {
         SURFACES.with(|surfaces| {
@@ -656,7 +656,7 @@ pub fn set_webview_surface_reserved_chords<R: tauri::Runtime>(
             let host = map
                 .get(&terminal_id)
                 .ok_or_else(|| SurfaceError::NotFound(terminal_id.clone()))?;
-            host.set_reserved_chords(chords);
+            host.set_reserved_keys(keys);
             Ok(())
         })
     })
