@@ -263,6 +263,8 @@ async fn b41_refusals_save_nothing() {
     }
     let c = named(&s.project, &s.user, "gamma", Some(&s.door)).await;
     let d = named(&s.project, &s.user, "delta", Some(&s.door)).await;
+    drive(&s.user, &c, WORK).await;
+    drive(&s.user, &d, WORK).await;
     let lists: [Vec<&str>; 9] = [
         vec![&s.a],
         vec![&s.b],
