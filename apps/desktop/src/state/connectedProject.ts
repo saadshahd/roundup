@@ -277,7 +277,7 @@ export const connectProject = async (
 
     setSettledUnseen(inChildren(() => createUnseen(() => rail.nodes, rail.selected, () => viewing() && !settingsView.open(), unseenStorage(project.path), { app, events, path: project.path, observedAt: clock() })));
   });
-  inChildren(() => createEffect(() => {
+  runWithOwner(children, () => createEffect(() => {
     if (!viewing() || settingsView.open()) return undefined;
 
     const node = rail.nodes.find(each => each.id === rail.selected());
