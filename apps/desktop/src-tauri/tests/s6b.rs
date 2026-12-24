@@ -66,6 +66,8 @@ fn s6b_gh_status_is_null_without_gh_and_pending_past_the_bound() {
     let silent = fake_gh("PATH=/usr/bin:/bin exec sleep 2");
     assert_eq!(gh_status(&[empty.path()]), Value::Null);
     assert_eq!(gh_status(&[silent.path()]), json!({"signedIn": null}));
+    // The App ends the slow gh at its late bound, which this process has to outlive.
+    std::thread::sleep(std::time::Duration::from_millis(700));
 }
 
 #[test]
