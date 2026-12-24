@@ -11,9 +11,6 @@ use tokio::sync::broadcast::error::TryRecvError;
 use tokio::time::Instant;
 
 use crate::tests::*;
-/// A lag skips the events it dropped, but must not end the wait on its own: only
-/// `TerminalExited` may. With capacity 1, every send before a read overwrites the one before
-/// it, so the receiver sees exactly one `Lagged`, then the last message sent.
 #[tokio::test]
 async fn wait_for_exit_keeps_waiting_past_a_lag() {
     let (tx, mut rx) = broadcast::channel(1);
@@ -34,14 +31,8 @@ async fn wait_for_exit_keeps_waiting_past_a_lag() {
     .unwrap();
 
     crate::ending::wait_for_exit(&mut rx).await;
-
-    // Had the lag ended the wait instead of being skipped past, `TerminalExited` would still
-    // be sitting unread here.
     assert!(matches!(rx.try_recv(), Err(TryRecvError::Empty)));
 }
-/// An ordinary event (a title change, say output) must not end the wait on its own: only
-/// `TerminalExited` may. A large capacity means both sends land without a lag, so a mutant
-/// that returns on any `Ok(_)` would stop at the title and leave `TerminalExited` unread.
 #[tokio::test]
 async fn wait_for_exit_keeps_waiting_past_an_ordinary_event() {
     let (tx, mut rx) = broadcast::channel(8);
@@ -57,20 +48,13 @@ async fn wait_for_exit_keeps_waiting_past_an_ordinary_event() {
     .unwrap();
 
     crate::ending::wait_for_exit(&mut rx).await;
-
-    // Had the title event ended the wait, `TerminalExited` would still be sitting unread here.
     assert!(matches!(rx.try_recv(), Err(TryRecvError::Empty)));
 }
-/// A kill that fails must return its error at once, not wait for an exit event from a program
-/// the kill never touched: a real Terminal that ignores its exit keys proves the wait after the
-/// kill is skipped, since it would otherwise run out `KILL_WAIT_BOUND` before returning. The
-/// program reads raw, so the exit keys are input to it and not a signal.
 #[tokio::test]
 async fn kill_or_already_gone_returns_a_failed_kills_error_without_waiting() {
     let dir = tempfile::tempdir().unwrap();
     let terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
     let spawned = spawn_raw(&terminals, dir.path(), "sleep 30").await;
-    // The core starts on real time; only the waits after it run on the paused clock.
     tokio::time::pause();
     let began = Instant::now();
 
@@ -81,21 +65,18 @@ async fn kill_or_already_gone_returns_a_failed_kills_error_without_waiting() {
     assert_eq!(err.code, rpc::code::INTERNAL);
     assert!(began.elapsed() < crate::CLEAN_EXIT_BOUND + crate::KILL_WAIT_BOUND / 2);
 }
-
-/// What a kill finds of the program's input when it is asked to kill.
 struct RecordedKill(std::path::PathBuf, std::sync::Mutex<Vec<Vec<u8>>>);
 
 #[async_trait::async_trait]
 impl crate::KillsTerminals for RecordedKill {
     async fn kill(&self, _id: &str) -> Result<(), rpc::RpcError> {
-        // The core's connection tasks write after `Terminals::write` returns, so each wait
-        // yields to them on the one thread the paused clock runs on.
+        let mut gap = tokio::time::interval(std::time::Duration::from_millis(20));
         for _ in 0..100 {
             let seen = std::fs::read(&self.0).unwrap_or_default();
             if seen.len() >= crate::claude_code::EXIT_PRESSES {
                 break;
             }
-            std::thread::sleep(std::time::Duration::from_millis(20));
+            gap.tick().await;
             tokio::task::yield_now().await;
         }
         self.1
@@ -105,8 +86,6 @@ impl crate::KillsTerminals for RecordedKill {
         Ok(())
     }
 }
-
-/// Spawn `script` once its terminal reads raw, so `^C` reaches it as input, not as SIGINT.
 async fn spawn_raw(
     terminals: &Terminals,
     dir: &std::path::Path,
@@ -129,14 +108,12 @@ async fn spawn_raw(
         })
         .await
         .unwrap();
+    let mut gap = tokio::time::interval(std::time::Duration::from_millis(10));
     while !ready.exists() {
-        std::thread::sleep(std::time::Duration::from_millis(10));
+        gap.tick().await;
     }
     spawned
 }
-
-/// A7: stopping an Agent whose Claude Code exits on its exit keys types them into its
-/// Terminal and sends no signal, so Claude Code counts the end as a clean one.
 #[tokio::test]
 async fn a7_stop_types_claude_codes_exit_keys_and_sends_no_kill() {
     let dir = tempfile::tempdir().unwrap();
@@ -173,7 +150,6 @@ async fn a7_stop_types_claude_codes_exit_keys_and_sends_no_kill() {
         )
     };
     parked.await.unwrap();
-    // Hold Terminal publication after process exit: cleanup must still await its event.
     let premature = tokio::time::timeout(crate::KILL_WAIT_BOUND / 2, &mut stopping).await;
     release.try_send(()).unwrap();
     assert!(premature.is_err(), "stop returned before Terminal exit");
@@ -189,9 +165,6 @@ async fn a7_stop_types_claude_codes_exit_keys_and_sends_no_kill() {
     assert_eq!(std::fs::read(&typed).unwrap(), b"\x03\x03\x03");
     assert!(kill.1.lock().unwrap().is_empty(), "no kill was needed");
 }
-
-/// A7: a Claude Code that ignores its exit keys is killed once `CLEAN_EXIT_BOUND` has passed,
-/// after all three keys were typed, and the failure is reported on stderr.
 #[tokio::test]
 async fn a7_stop_kills_a_claude_code_that_ignores_its_exit_keys_after_the_bound() {
     let dir = tempfile::tempdir().unwrap();
