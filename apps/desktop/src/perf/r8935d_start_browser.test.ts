@@ -8,7 +8,7 @@ import { build, preview } from "vite";
 import { expect, it } from "vitest";
 import { chromePath } from "../testing/chromePage";
 import { judgeStart } from "./startMeasure";
-import type { StartReadings } from "./startMeasure";
+import type { Repeats, StartReadings } from "./startMeasure";
 import { measureStart } from "./startRun";
 
 const LOADS = 40;
@@ -65,7 +65,13 @@ it("r8935d_the_first_rail_row_and_first_opens_stay_within_10_percent_of_the_merg
     servers.push(base.server, head.server);
     browser = await chromium.launch({ executablePath: found });
 
-    const report = judgeStart(await measureStart(browser, { base: base.origin, head: head.origin }, LOADS));
+    const origins = { base: base.origin, head: head.origin };
+    const first = await measureStart(browser, origins, LOADS);
+    const repeats: Repeats = {};
+
+    for (const stage of judgeStart(first).unconfirmed) repeats[stage] = await measureStart(browser, origins, LOADS, stage);
+
+    const report = judgeStart(first, repeats);
 
     await writeFile(join(REPO, "target", "start-measure.json"), JSON.stringify(report, null, 2));
     console.log(JSON.stringify(report, null, 2));
