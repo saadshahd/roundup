@@ -48,6 +48,8 @@ pub struct WaitEndParams {
 #[schemars(description = "AW5: what `agent.wait_end` returns.")]
 pub struct WaitEnded {
     pub wait: String,
-    #[schemars(description = "True when the Wait had already ended before the call; nothing was written.")]
+    #[schemars(
+        description = "True when the Wait had already ended before the call; nothing was written."
+    )]
     pub already_ended: bool,
 }

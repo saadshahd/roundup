@@ -76,7 +76,7 @@ fn refuse(wait: &str) -> Option<RpcError> {
     };
     Some(RpcError::new(
         code::INVALID_PARAMS,
-        format!("this wait cannot be ended here; it is held by {holder}"),
+        format!("this wait cannot be ended here; {holder} owns it"),
     ))
 }
 
@@ -97,9 +97,7 @@ impl Daemon {
             .find(|node| (node.id == params.id || node.name == params.id) && node.is_agent())
             .ok_or_else(|| RpcError::not_found("an Agent that is gone"))?;
         if actor.kind == ActorKind::Agent && actor.id != node.id {
-            return Err(RpcError::forbidden(
-                "an Agent may end only its own wait",
-            ));
+            return Err(RpcError::forbidden("an Agent may end only its own wait"));
         }
         let wait = params.wait;
         if let Some(err) = refuse(&wait) {

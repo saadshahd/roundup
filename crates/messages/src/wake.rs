@@ -108,15 +108,16 @@ impl Messages {
                 "{waiter} already has {OPEN_REQUESTS} open wake requests"
             )));
         }
-        store.insert_wake(
-            waiter,
-            ids,
+        store.insert_wake(&Wake {
+            id: 0,
+            waiter: waiter.to_string(),
+            ids: ids.to_vec(),
             any_of,
-            finished,
+            finished: finished.to_vec(),
             seen,
-            due_at,
-            (self.inner.clock)(),
-        )
+            due_at: Some(due_at),
+            created_at: (self.inner.clock)(),
+        })
     }
 
     pub fn receivers_holding(
@@ -209,7 +210,12 @@ impl Messages {
         }
     }
 
-    pub async fn end_ask(&self, message: u32, to: &str, body: Option<String>) -> Result<bool, Error> {
+    pub async fn end_ask(
+        &self,
+        message: u32,
+        to: &str,
+        body: Option<String>,
+    ) -> Result<bool, Error> {
         if !lock(&self.inner.store).end_ask(message)? {
             return Ok(false);
         }

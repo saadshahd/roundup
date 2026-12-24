@@ -22,18 +22,6 @@ pub(super) fn waiting_on(status: &Status, wait: Option<u32>) -> Status {
     }
 }
 
-fn listed_waits(entry: Option<&Agent>, slot: Option<&Slot>) -> Vec<contracts::agent::Wait> {
-    let Some(entry) = entry else {
-        return Vec::new();
-    };
-    let mut waits = entry.facts.waits.clone();
-    if let Some(Slot::Running(run)) = slot {
-        waits.extend(run.view().waits.iter().cloned());
-    }
-    waits.extend(entry.facts.wait.map(crate::waits::todo_blocker));
-    crate::waits::oldest_first(waits)
-}
-
 pub(super) fn shown_status(
     status: &Status,
     wait: Option<u32>,
@@ -298,23 +286,6 @@ impl Shared {
         let wait = agent.facts.wait;
         let before = std::mem::replace(&mut agent.facts.ask, hold);
         self.republish(wire, agent, (wait, before), (wait, agent.facts.ask.clone()));
-    }
-
-    pub(super) fn set_listed_waits(&self, mut next: HashMap<String, Vec<contracts::agent::Wait>>) {
-        let mut moved = false;
-        {
-            let mut runs = self.runs();
-            for (id, agent) in runs.iter_mut() {
-                let listed = next.remove(&id.to_string()).unwrap_or_default();
-                if agent.facts.waits != listed {
-                    agent.facts.waits = listed;
-                    moved = true;
-                }
-            }
-        }
-        if moved {
-            self.bus.emit(Actor::daemon(), EventData::RailChanged);
-        }
     }
 
     fn apply_wait_to(&self, wire: &str, agent: &mut Agent, wait: Option<u32>) {
@@ -630,7 +601,7 @@ impl Shared {
         if workstream && slot.is_none() {
             return Ok(node);
         }
-        door.waits = listed_waits(entry, slot);
+        door.waits = crate::waits::listed(entry, slot);
         door.channel = channel_in(entry);
         door.inbox = self.events.inbox.fact(id);
         if let Some(Facts {
@@ -804,10 +775,6 @@ impl Agents {
     /// A33: `waits` maps each Agent to the lowest open blocker of its blocked Todos.
     pub fn set_waits(&self, waits: HashMap<String, u32>) {
         self.shared.set_waits(waits);
-    }
-
-    pub fn set_listed_waits(&self, next: HashMap<String, Vec<contracts::agent::Wait>>) {
-        self.shared.set_listed_waits(next);
     }
 
     pub fn set_ask_hold(&self, wire: &str, hold: Option<crate::ask_holder::Hold>) {

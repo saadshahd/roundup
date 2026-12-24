@@ -16,20 +16,19 @@ impl Store {
             .map_err(Error::internal)
     }
 
-    pub(crate) fn insert_wake(
-        &self,
-        waiter: &str,
-        ids: &[String],
-        any_of: bool,
-        finished: &[String],
-        seen: u64,
-        due_at: i64,
-        created_at: i64,
-    ) -> Result<Wake, Error> {
+    pub(crate) fn insert_wake(&self, wake: &Wake) -> Result<Wake, Error> {
         self.db
             .execute(
                 "INSERT INTO wakes (waiter, any_of, ids, finished, seen, due_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                params![waiter, any_of, list_text(ids), list_text(finished), seen as i64, due_at, created_at],
+                params![
+                    wake.waiter,
+                    wake.any_of,
+                    list_text(&wake.ids),
+                    list_text(&wake.finished),
+                    wake.seen as i64,
+                    wake.due_at,
+                    wake.created_at
+                ],
             )
             .map_err(Error::internal)?;
         let id = u32::try_from(self.db.last_insert_rowid()).map_err(Error::internal)?;

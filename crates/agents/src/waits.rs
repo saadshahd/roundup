@@ -88,3 +88,41 @@ pub fn oldest_first(mut waits: Vec<Wait>) -> Vec<Wait> {
     waits.sort_by_key(|wait| wait.since.unwrap_or(i64::MAX));
     waits
 }
+
+pub(crate) fn listed(entry: Option<&crate::Agent>, slot: Option<&crate::Slot>) -> Vec<Wait> {
+    let Some(entry) = entry else {
+        return Vec::new();
+    };
+    let mut waits = entry.facts.waits.clone();
+    if let Some(crate::Slot::Running(run)) = slot {
+        waits.extend(run.view().waits.iter().cloned());
+    }
+    waits.extend(entry.facts.wait.map(todo_blocker));
+    oldest_first(waits)
+}
+
+impl crate::Shared {
+    pub(crate) fn set_listed_waits(&self, mut next: std::collections::HashMap<String, Vec<Wait>>) {
+        let mut moved = false;
+        {
+            let mut runs = self.runs();
+            for (id, agent) in runs.iter_mut() {
+                let listed = next.remove(&id.to_string()).unwrap_or_default();
+                if agent.facts.waits != listed {
+                    agent.facts.waits = listed;
+                    moved = true;
+                }
+            }
+        }
+        if moved {
+            self.bus
+                .emit(crate::Actor::daemon(), crate::EventData::RailChanged);
+        }
+    }
+}
+
+impl crate::Agents {
+    pub fn set_listed_waits(&self, next: std::collections::HashMap<String, Vec<Wait>>) {
+        self.shared.set_listed_waits(next);
+    }
+}

@@ -179,9 +179,7 @@ pub(crate) async fn keep(
             .into_iter()
             .collect();
         let mut holds = fold.holds(&nodes, &ended);
-        let wakes = messages
-            .and_then(|m| m.wakes().ok())
-            .unwrap_or_default();
+        let wakes = messages.and_then(|m| m.wakes().ok()).unwrap_or_default();
         let mut waits = crate::wait_end::wake_waits(&nodes, &wakes);
         for (waiter, list) in &waits {
             if let Some(first) = list.first() {

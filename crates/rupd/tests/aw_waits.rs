@@ -239,7 +239,12 @@ async fn stop_notes(s: &Scene) -> usize {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|m| m["body"].as_str().unwrap().starts_with("You stopped the wait"))
+        .filter(|m| {
+            m["body"]
+                .as_str()
+                .unwrap()
+                .starts_with("You stopped the wait")
+        })
         .count()
 }
 
@@ -319,7 +324,10 @@ async fn aw6_a_shell_is_refused_with_the_reason() {
     assert_eq!(err.code, code::INVALID_PARAMS);
     let err = s
         .user
-        .request("agent.wait_end", json!({ "id": "nobody", "wait": "wake:1" }))
+        .request(
+            "agent.wait_end",
+            json!({ "id": "nobody", "wait": "wake:1" }),
+        )
         .await
         .unwrap_err();
     assert_eq!(err.code, code::NOT_FOUND);
