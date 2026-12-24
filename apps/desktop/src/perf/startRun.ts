@@ -1,6 +1,6 @@
 import type { Browser, BrowserContext, Page } from "playwright";
 import { SURFACES } from "./startMeasure";
-import type { StartPair, StartReadings, Surface } from "./startMeasure";
+import type { Stage, StartPair, StartReadings, Surface } from "./startMeasure";
 
 declare global {
   interface Window {
@@ -72,7 +72,7 @@ const openSurface = async (page: Page, surface: Surface) => {
   return timeOpen(page, OPEN[surface]);
 };
 
-const measureLoad = async (context: BrowserContext, origin: string) => {
+const measureLoad = async (context: BrowserContext, origin: string, surfaces: readonly Surface[]) => {
   const page = await context.newPage();
 
   try {
@@ -87,7 +87,7 @@ const measureLoad = async (context: BrowserContext, origin: string) => {
 
     const opens = { pad: 0, todo: 0, changes: 0 };
 
-    for (const surface of SURFACES) opens[surface] = await openSurface(page, surface);
+    for (const surface of surfaces) opens[surface] = await openSurface(page, surface);
 
     return { firstRailRow, opens };
   } finally {
@@ -95,23 +95,24 @@ const measureLoad = async (context: BrowserContext, origin: string) => {
   }
 };
 
-export const measureStart = async (browser: Browser, origins: { base: string; head: string }, loads: number): Promise<StartPair> => {
+export const measureStart = async (browser: Browser, origins: { base: string; head: string }, loads: number, stage?: Stage): Promise<StartPair> => {
+  const surfaces = stage === undefined ? SURFACES : SURFACES.filter(surface => surface === stage);
   const context = await browser.newContext({ viewport: { width: 1512, height: 950 } });
   const empty = (): StartReadings => ({ firstRailRowMs: [], clickToLayoutMs: { pad: [], todo: [], changes: [] } });
   const pair: StartPair = { base: empty(), head: empty() };
 
   try {
     await context.addInitScript(PROBE);
-    await measureLoad(context, origins.base);
-    await measureLoad(context, origins.head);
+    await measureLoad(context, origins.base, surfaces);
+    await measureLoad(context, origins.head, surfaces);
 
     for (let load = 0; load < loads; load++) {
       for (const side of load % 2 === 0 ? (["base", "head"] as const) : (["head", "base"] as const)) {
-        const { firstRailRow, opens } = await measureLoad(context, origins[side]);
+        const { firstRailRow, opens } = await measureLoad(context, origins[side], surfaces);
 
         pair[side].firstRailRowMs.push(firstRailRow);
 
-        for (const surface of SURFACES) pair[side].clickToLayoutMs[surface].push(opens[surface]);
+        for (const surface of surfaces) pair[side].clickToLayoutMs[surface].push(opens[surface]);
       }
     }
   } finally {

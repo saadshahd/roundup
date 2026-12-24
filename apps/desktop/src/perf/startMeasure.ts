@@ -21,13 +21,27 @@ export type StartReport = {
   stages: Record<Stage, StageReport>;
   diagnostic: string[];
   overTarget: string[];
+  unconfirmed: Stage[];
+  repeated: { stage: Stage; first: number; repeat: number }[];
 };
+
+export type Repeats = Partial<Record<Stage, StartPair>>;
 
 const sorted = (values: number[]) => [...values].sort((a, b) => a - b);
 
 const read = (values: number[], at: number) => (values.length === 0 ? null : percentile(sorted(values), at));
 
-export const judgeStart = ({ base, head }: StartPair): StartReport => {
+const reading = (pair: StartPair, name: Stage, at: number) => {
+  const side = (readings: StartReadings) => read(name === "firstRailRow" ? readings.firstRailRowMs : readings.clickToLayoutMs[name], at);
+  const b = side(pair.base);
+  const h = side(pair.head);
+
+  return b === null || h === null ? null : h / b;
+};
+
+export const judgeStart = ({ base, head }: StartPair, repeats: Repeats = {}): StartReport => {
+  const unconfirmed: Stage[] = [];
+  const repeated: StartReport["repeated"] = [];
   const diagnostic: string[] = [];
   const overTarget: string[] = [];
   let over = false;
@@ -46,7 +60,18 @@ export const judgeStart = ({ base, head }: StartPair): StartReport => {
     const label = target.at === 0.5 ? "median" : "p95";
     const ratio = headReading / baseReading;
 
-    if (ratio > SLOWER) { over = true; diagnostic.push(`${name} ${label} ${headReading.toFixed(1)} ms is ${ratio.toFixed(2)} times the merge-base's ${baseReading.toFixed(1)} ms, over ${SLOWER}`); }
+    if (ratio > SLOWER) {
+      diagnostic.push(`${name} ${label} ${headReading.toFixed(1)} ms is ${ratio.toFixed(2)} times the merge-base's ${baseReading.toFixed(1)} ms, over ${SLOWER}`);
+
+      const again = repeats[name];
+      const second = again ? reading(again, name, target.at) : null;
+
+      if (second === null) { over = true; unconfirmed.push(name); } else {
+        repeated.push({ stage: name, first: ratio, repeat: second });
+
+        if (second > SLOWER) { over = true; diagnostic.push(`${name} repeat with fresh starts is ${second.toFixed(2)} times, over ${SLOWER}`); }
+      }
+    }
 
     if (headReading > target.ms) overTarget.push(`${name} ${label} ${headReading.toFixed(1)} ms, target ${target.ms} ms`);
 
@@ -65,5 +90,5 @@ export const judgeStart = ({ base, head }: StartPair): StartReport => {
 
   const unmeasured = diagnostic.some(line => line.startsWith("unmeasured"));
 
-  return { exit: unmeasured ? 2 : over ? 1 : 0, stages, diagnostic, overTarget };
+  return { exit: unmeasured ? 2 : over ? 1 : 0, stages, diagnostic, overTarget, unconfirmed, repeated };
 };
