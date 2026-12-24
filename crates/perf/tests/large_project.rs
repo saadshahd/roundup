@@ -27,11 +27,13 @@ const CALLS: usize = 25;
 const TIMEOUT: Duration = Duration::from_secs(10);
 const WARM_TIMEOUT: Duration = Duration::from_secs(60);
 
-const SAMPLED: [&str; 15] = [
+const SAMPLED: [&str; 17] = [
     "agent.extras",
+    "agent.loads",
     "ask.list",
     "daemon.methods",
     "daemon.ping",
+    "mac.load",
     "machine.list",
     "models.list",
     "pad.list",
