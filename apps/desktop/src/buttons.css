@@ -220,6 +220,7 @@ input:is(.todo-tick, [type="range"])[data-pressed="true"]:not(:disabled, [aria-d
   --button-radius: var(--radius-control);
   --button-inline: var(--space-3);
   min-height: calc(var(--space-1) * 7.75);
+  padding-block: calc(var(--space-1) * 1.5);
   font-size: var(--text-body);
   --button-surface: var(--button-accent-fill);
   color: var(--button-accent-ink);
