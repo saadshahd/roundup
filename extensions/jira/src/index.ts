@@ -61,13 +61,8 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 	const pulling = createPulling({
 		jira,
 		todos: {
-			create: async (title, body) => {
-				const { id } = await $.todos.create({ title, body, blockers: [] });
-
-				await $.todos.assign({ id, owner: { kind: "ext", id: SELF, parent: null } });
-
-				return id;
-			},
+			create: async (title, body) => (await $.todos.create({ title, body, blockers: [] })).id,
+			assign: async (id) => void (await $.todos.assign({ id, owner: { kind: "ext", id: SELF, parent: null } })),
 			retitle: async (id, title, body) => void (await $.todos.update({ id, title, body })),
 			ask: async (id, text, choices) => void (await $.todos.ask({ id, text, choices })),
 			finish: async (id, note) => {

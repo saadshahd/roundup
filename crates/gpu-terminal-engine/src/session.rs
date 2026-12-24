@@ -371,24 +371,19 @@ impl GpuTerminalSession {
         self.backend.selection()
     }
 
-    pub fn begin_selection(
-        &mut self,
-        x_px: f32,
-        y_px: f32,
-        click_count: isize,
-        mods: Mods,
-    ) -> Vec<TerminalEngineEvent> {
-        self.backend.begin_selection(x_px, y_px, click_count, mods);
-        self.backend.drain_events()
+    #[must_use]
+    pub fn drags_past_edge(&self) -> bool {
+        self.backend.drags_past_edge()
     }
 
-    pub fn extend_selection(&mut self, x_px: f32, y_px: f32) -> Vec<TerminalEngineEvent> {
-        self.backend.extend_selection(x_px, y_px);
-        self.backend.drain_events()
+    pub fn scroll_past_edge(&mut self) -> Option<Vec<TerminalEngineEvent>> {
+        self.backend
+            .scroll_past_edge()
+            .then(|| self.backend.drain_events())
     }
 
-    pub fn end_selection(&mut self) -> Vec<TerminalEngineEvent> {
-        self.backend.end_selection();
+    pub fn commit_text(&mut self, text: &str) -> Vec<TerminalEngineEvent> {
+        self.backend.commit_text(text);
         self.backend.drain_events()
     }
 

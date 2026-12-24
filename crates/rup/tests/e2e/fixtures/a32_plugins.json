@@ -19,7 +19,7 @@
     {
       "match": {
         "toolCallId": "toolu_q11_resume_2_2",
-        "toolResultContains": "Launching skill: hold:grasp"
+        "toolResultContains": "Launching skill: hold:learn"
       },
       "response": {
         "content": "Plugin observer complete."
@@ -35,7 +35,7 @@
           {
             "id": "toolu_q11_resume_2_2",
             "name": "Skill",
-            "arguments": "{\"skill\": \"hold:grasp\"}"
+            "arguments": "{\"skill\": \"hold:learn\"}"
           }
         ]
       }
@@ -95,7 +95,7 @@
     {
       "match": {
         "toolCallId": "toolu_q11_initial_child_2",
-        "toolResultContains": "Launching skill: hold:grasp"
+        "toolResultContains": "Launching skill: hold:learn"
       },
       "response": {
         "content": "Plugin observer complete."
@@ -111,7 +111,7 @@
           {
             "id": "toolu_q11_initial_child_2",
             "name": "Skill",
-            "arguments": "{\"skill\": \"hold:grasp\"}"
+            "arguments": "{\"skill\": \"hold:learn\"}"
           }
         ]
       }

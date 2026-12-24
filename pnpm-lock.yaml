@@ -22,7 +22,7 @@ patchedDependencies:
   '@dnd-kit/dom@0.5.1': 7016eb2fc5907353195dc8eb3c97980c6c35edbd8e7704cf46be9e0431f96ba5
   '@json-render/solid@0.23.1': 2ae3a343464a05daf3e5fc2621c9bda9c18772b5e2de3220bd04168d01370eba
   '@pierre/diffs@1.6.1': 08279593687b3188e69b1d40f5b8be72c42f4f91ac4034f7cc7e03aca2c0c974
-  '@ui-sdk/core@0.1.0-beta.20': f8b3214db833656965908f3e35c37dad61f3406e4f7f83abdb3bc69c4f7a4443
+  '@ui-sdk/core@0.1.0-beta.20': 3eec47d63e8f323d821838f50ac29f15877db05aaa423faead15dcfecd27b4f0
   '@xterm/addon-fit@0.12.0-beta.334': ffd8c26a034117c5cca5e36a5d8359e12b0504f8a41f460702371b21e5d68b9b
   '@xterm/xterm@6.1.0-beta.338': 53ba437868e94dd378771eeaed2e5eccf60f385bc6f65f6de6b48561ee88cbb6
   overlayscrollbars@2.17.0: 48ea6e1b4ef70e00b426ff0f9c65fe4f2a63755b5e029d009e8a072c884b39cd
@@ -180,10 +180,10 @@ importers:
         version: 2.5.0
       '@ui-sdk/core':
         specifier: 0.1.0-beta.20
-        version: 0.1.0-beta.20(patch_hash=f8b3214db833656965908f3e35c37dad61f3406e4f7f83abdb3bc69c4f7a4443)
+        version: 0.1.0-beta.20(patch_hash=3eec47d63e8f323d821838f50ac29f15877db05aaa423faead15dcfecd27b4f0)
       '@ui-sdk/solid':
         specifier: 0.1.0-beta.20
-        version: 0.1.0-beta.20(@solidjs/web@2.0.0(solid-js@2.0.0))(@ui-sdk/core@0.1.0-beta.20(patch_hash=f8b3214db833656965908f3e35c37dad61f3406e4f7f83abdb3bc69c4f7a4443))(solid-js@2.0.0)
+        version: 0.1.0-beta.20(@solidjs/web@2.0.0(solid-js@2.0.0))(@ui-sdk/core@0.1.0-beta.20(patch_hash=3eec47d63e8f323d821838f50ac29f15877db05aaa423faead15dcfecd27b4f0))(solid-js@2.0.0)
       '@xterm/addon-clipboard':
         specifier: 0.3.0-beta.336
         version: 0.3.0-beta.336(@xterm/xterm@6.1.0-beta.338(patch_hash=53ba437868e94dd378771eeaed2e5eccf60f385bc6f65f6de6b48561ee88cbb6))
@@ -9795,12 +9795,12 @@ snapshots:
   '@typescript/typescript-win32-x64@7.0.2':
     optional: true
 
-  '@ui-sdk/core@0.1.0-beta.20(patch_hash=f8b3214db833656965908f3e35c37dad61f3406e4f7f83abdb3bc69c4f7a4443)': {}
+  '@ui-sdk/core@0.1.0-beta.20(patch_hash=3eec47d63e8f323d821838f50ac29f15877db05aaa423faead15dcfecd27b4f0)': {}
 
-  '@ui-sdk/solid@0.1.0-beta.20(@solidjs/web@2.0.0(solid-js@2.0.0))(@ui-sdk/core@0.1.0-beta.20(patch_hash=f8b3214db833656965908f3e35c37dad61f3406e4f7f83abdb3bc69c4f7a4443))(solid-js@2.0.0)':
+  '@ui-sdk/solid@0.1.0-beta.20(@solidjs/web@2.0.0(solid-js@2.0.0))(@ui-sdk/core@0.1.0-beta.20(patch_hash=3eec47d63e8f323d821838f50ac29f15877db05aaa423faead15dcfecd27b4f0))(solid-js@2.0.0)':
     dependencies:
       '@solidjs/web': 2.0.0(solid-js@2.0.0)
-      '@ui-sdk/core': 0.1.0-beta.20(patch_hash=f8b3214db833656965908f3e35c37dad61f3406e4f7f83abdb3bc69c4f7a4443)
+      '@ui-sdk/core': 0.1.0-beta.20(patch_hash=3eec47d63e8f323d821838f50ac29f15877db05aaa423faead15dcfecd27b4f0)
       solid-js: 2.0.0
 
   '@ungap/structured-clone@1.4.0': {}

@@ -215,3 +215,42 @@ it("u8087_a_drag_over_200_cards_re_renders_no_card", async () => {
   expect(touched).toHaveLength(0);
   expect(cards.slice(1).every(card => card.isConnected)).toBe(true);
 });
+
+it("ep39_a_drop_under_a_short_column_counts_for_that_column", async () => {
+  const { app } = await mount(() => panelAt("r1", { todo: ["c1", "c2", "c4", "c5", "c6"], done: ["c3"] }));
+
+  await lift("c1", "Done");
+  pointer("pointerup", document, 300, 580); await settle();
+
+  await waitFor(() => expect(clicks(app)).toHaveLength(1));
+  expect(clicks(app)[0]?.params).toEqual({ render: "r1", element: "cols", inputs: { card: "c1", column: "done" } });
+});
+
+it("ep39_a_drop_in_the_own_lane_sends_nothing", async () => {
+  const { app } = await mount(() => panelAt("r1", { todo: ["c1", "c2", "c4", "c5", "c6"], done: ["c3"] }));
+
+  await lift("c3", "Done");
+  pointer("pointerup", document, 300, 580); await settle();
+
+  expect(clicks(app)).toHaveLength(0);
+  expect(holds("Done", "c3")).toBe(true);
+});
+
+it("ep39_the_menu_and_drops_on_cards_are_unchanged", async () => {
+  const first = await mount(() => panelAt("r1"));
+
+  await drop("c2", "Done");
+
+  await waitFor(() => expect(clicks(first.app)).toHaveLength(1));
+  expect(clicks(first.app)[0]?.params).toEqual({ render: "r1", element: "cols", inputs: { card: "c2", column: "done" } });
+
+  cleanup();
+
+  const second = await mount(() => panelAt("r1"));
+
+  fireEvent.contextMenu(await screen.findByText("Card c1"));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Open" }));
+
+  await waitFor(() => expect(clicks(second.app)).toHaveLength(1));
+  expect(clicks(second.app)[0]?.params).toEqual({ render: "r1", element: "open", inputs: {} });
+});

@@ -131,6 +131,7 @@ async fn a4899a_readiness_at_the_wait_boundary_is_not_lost() {
         }
         let refused = w
             .shared
+            .clone()
             .prompt("7013", "stale input", Some("earlier"), true, false, None)
             .await;
         assert!(matches!(
