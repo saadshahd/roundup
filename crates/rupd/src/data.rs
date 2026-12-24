@@ -235,7 +235,11 @@ pub(crate) fn open_naming(path: &Path) -> rusqlite::Result<rusqlite::Connection>
             .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
     }
     let db = rusqlite::Connection::open(path)?;
-    db.execute_batch("CREATE TABLE IF NOT EXISTS naming (id INTEGER PRIMARY KEY CHECK(id = 1), automatic_renaming INTEGER NOT NULL, naming_guide TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sharing (id INTEGER PRIMARY KEY CHECK(id = 1), relay TEXT NOT NULL); CREATE TABLE IF NOT EXISTS engines_off (engine TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS engines_order (pos INTEGER PRIMARY KEY, engine TEXT NOT NULL); CREATE TABLE IF NOT EXISTS engine_starts (engine TEXT NOT NULL, at INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS reporting (id INTEGER PRIMARY KEY CHECK(id = 1), automatic_reports INTEGER NOT NULL)")?;
+    db.execute_batch("CREATE TABLE IF NOT EXISTS naming (id INTEGER PRIMARY KEY CHECK(id = 1), automatic_renaming INTEGER NOT NULL, naming_guide TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sharing (id INTEGER PRIMARY KEY CHECK(id = 1), relay TEXT NOT NULL); CREATE TABLE IF NOT EXISTS engines_off (engine TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS engines_order (pos INTEGER PRIMARY KEY, engine TEXT NOT NULL); CREATE TABLE IF NOT EXISTS engine_starts (engine TEXT NOT NULL, at INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS engine_counting (id INTEGER PRIMARY KEY CHECK(id = 1), since INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS reporting (id INTEGER PRIMARY KEY CHECK(id = 1), automatic_reports INTEGER NOT NULL)")?;
+    db.execute(
+        "INSERT OR IGNORE INTO engine_counting VALUES (1, ?1)",
+        [provenance::now_ms()],
+    )?;
     Ok(db)
 }
 
@@ -368,9 +372,19 @@ pub(crate) fn write_engine_start(
     )?;
     db.execute(
         "DELETE FROM engine_starts WHERE at < ?1",
-        [at - 30 * 24 * 60 * 60],
+        [at - 30 * 24 * 60 * 60 * 1000],
     )?;
     Ok(())
+}
+
+pub(crate) fn read_counting_since(db: &rusqlite::Connection) -> rusqlite::Result<Option<i64>> {
+    use rusqlite::OptionalExtension;
+    db.query_row(
+        "SELECT since FROM engine_counting WHERE id = 1",
+        [],
+        |row| row.get(0),
+    )
+    .optional()
 }
 
 pub(crate) fn read_engine_starts(

@@ -252,7 +252,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Call path (`CallPaths`, `agent.callPaths`) | Flow | — |
 | Language server | — | — |
 | Mark done (`markDone`) | — | — |
-| Waiting record (`WaitingRecord`) | why waiting | — |
+| Waiting record (`WaitingRecord`; its `stop` field says a stop, else an ask or permission) | why waiting | — |
 | Weight (`Weight`: `quick`, `deep`) | Quick, Deep | — |
 | Set-aside item (`set-aside`, `Hand`) | — | — |
 

@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "interrupt_wait.rs"]
+mod interrupt_wait;
+
 struct Peer {
     id: String,
     terminal: Value,
@@ -790,6 +793,7 @@ async fn u8030c_every_wait_kind_survives_every_event_kind() {
             "a Message and a Todo after {opening}"
         );
     }
+    interrupt_wait::interrupt_rows(&run).await;
     trust_prompt_row(&run, &events).await;
 }
 

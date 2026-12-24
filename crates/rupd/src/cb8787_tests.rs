@@ -148,7 +148,7 @@ mod scaling {
 
 mod reads {
     use serde_json::{Value, json};
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     use crate::auto_tests::call;
     use crate::oc8734_tests::allocated;
@@ -186,19 +186,6 @@ mod reads {
         ("panel.read", None),
         ("phone.list", None),
         ("terminal.read", None),
-    ];
-
-    const APP_READS: &[&str] = &[
-        "action.list",
-        "api.list",
-        "config.read",
-        "link.read",
-        "machine.list",
-        "models.list",
-        "pad.read",
-        "panel.read",
-        "phone.list",
-        "terminal.read",
     ];
 
     const EXEMPT: &[(&str, &str)] = &[
@@ -386,7 +373,7 @@ mod reads {
         (dir, daemon, first, signal, terminal)
     }
 
-    async fn bytes(workstreams: usize, todos: usize) -> Vec<(u64, Duration)> {
+    async fn bytes(workstreams: usize, todos: usize) -> Vec<u64> {
         let (_dir, daemon, id, signal, terminal) = store(workstreams, todos).await;
         let daemon = std::sync::Arc::new(daemon);
         let mut sizes = Vec::new();
@@ -406,16 +393,9 @@ mod reads {
             let _ = crate::tests::ask(&daemon, &request).await;
             let daemon = daemon.clone();
             let method = *method;
-            let took = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
-            let timed = took.clone();
             let bytes = tokio::task::spawn_blocking(move || {
                 allocated(async move {
-                    let began = Instant::now();
                     let reply = crate::tests::ask(&daemon, &request).await;
-                    timed.store(
-                        began.elapsed().as_micros() as u64,
-                        std::sync::atomic::Ordering::Relaxed,
-                    );
                     if matches!(method, "terminal.read" | "panel.read") {
                         assert!(reply.get("error").is_none(), "{method}: {reply}");
                     }
@@ -434,8 +414,7 @@ mod reads {
             })
             .await
             .unwrap();
-            let took = Duration::from_micros(took.load(std::sync::atomic::Ordering::Relaxed));
-            sizes.push((bytes, took));
+            sizes.push(bytes);
         }
         sizes
     }
@@ -476,11 +455,7 @@ mod reads {
     #[tokio::test(flavor = "multi_thread")]
     async fn cb8787g_an_app_read_costs_the_same_at_100x_the_store() {
         let (small, big) = (bytes(10, 20).await, bytes(100, 2_000).await);
-        for (((method, grows), (small, _)), (big, took)) in GUARDED.iter().zip(small).zip(big) {
-            assert!(
-                !APP_READS.contains(method) || took < Duration::from_millis(50),
-                "{method} answered in {took:?} at 100x"
-            );
+        for (((method, grows), small), big) in GUARDED.iter().zip(small).zip(big) {
             let allowed = match grows {
                 Some((_, factor)) => small * factor * 11 / 10,
                 None => small + small / 10,

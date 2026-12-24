@@ -1,4 +1,4 @@
-import { plainFailure } from "../app/refusalCopy";
+import { failureDetails, plainFailure } from "../app/refusalCopy";
 import PQueue from "p-queue";
 import { applying } from "../app/pending";
 import type { Applied } from "../app/pending";
@@ -82,7 +82,7 @@ export const railCommand = async <R>(
       "rail",
       command.retry ?? null,
       false,
-      null,
+      unsaved ? null : failureDetails(outcome.error),
       unsaved,
     );
   }

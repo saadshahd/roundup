@@ -13,8 +13,9 @@ def dry_run(recipe):
 
 class LintRepo(unittest.TestCase):
     def test_l5398_repo_wide_scans_run_in_the_lane_every_pr_runs(self):
-        self.assertIn('scan.py web', dry_run('lint-rust'))
-        self.assertNotIn('scan.py web', dry_run('lint-web'))
+        self.assertIn('just lint-rust-all', dry_run('lint-rust'))
+        self.assertIn('scan.py web', dry_run('lint-rust-all'))
+        self.assertNotIn('scan.py web', dry_run('lint-web-all'))
 
     def test_l89_a_gated_command_keeps_its_quoted_arguments(self):
         for gate in (['if-rust', ''], ['if-changed', '', 'loop']):

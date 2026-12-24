@@ -65,10 +65,13 @@ export const nextInQueue = (queue: readonly QueueItem[], selected: { path: strin
   return queue[(at + 1) % queue.length] ?? null;
 };
 
-export const attentionHolders = (nodes: readonly RailNode[], terminals: readonly TerminalInfo[], dismissed: Dismissed = none): Holder[] => [
+export const holdersOf = (nodes: readonly RailNode[], entries: readonly (AttentionEntry | AttentionQueueItem)[], dismissed: Dismissed = none): Holder[] => [
   ...nodes.filter((node) => raisesAttention(node) && !dismissed(node)),
-  ...attentionList(nodes, terminals, dismissed).flatMap((entry) => entry.kind === "terminal" ? [entry.terminal] : []),
+  ...entries.flatMap((entry) => entry.kind === "terminal" ? [entry.terminal] : []),
 ];
+
+export const attentionHolders = (nodes: readonly RailNode[], terminals: readonly TerminalInfo[], dismissed: Dismissed = none): Holder[] =>
+  holdersOf(nodes, attentionList(nodes, terminals, dismissed), dismissed);
 
 export const attentionCounts = (holders: readonly Holder[]) => {
   const kinds = holders.map((holder) => holder.status?.kind);
@@ -77,7 +80,7 @@ export const attentionCounts = (holders: readonly Holder[]) => {
 };
 
 export const markedBy = (source: RailSource, node: RailNode, folded: boolean, dismissed: Dismissed): RailNode[] =>
-  [node, ...(folded ? descendantsOf(source, node.id) : [])].filter(each => raisesAttention(each) && each.status?.kind === "needs-you" && !dismissed(each));
+  [node, ...(folded ? descendantsOf(source, node.id) : [])].filter(each => raisesAttention(each) && (each.status?.kind === "needs-you" || each.status?.kind === "error") && !dismissed(each));
 
 export const markDoneOf = (rail: { topology(): RailSource; collapsed(): ReadonlySet<string>; dismissed: Dismissed; dismiss(item: RailNode): void }, node: RailNode) => {
   const marked = () => markedBy(rail.topology(), node, rail.collapsed().has(node.id), rail.dismissed);

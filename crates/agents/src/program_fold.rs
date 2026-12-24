@@ -43,11 +43,27 @@ pub(crate) fn blocked_label(label: String, blocked: Option<terminal::BlockedKind
     .to_owned()
 }
 
-fn permission_record(
+fn stop_record(label: &str) -> WaitingRecord {
+    WaitingRecord {
+        weight: Weight::Deep,
+        stop: true,
+        ask: crate::stop_judge::readable(crate::stop_judge::question(label)),
+        keys: None,
+        was_doing: None,
+    }
+}
+
+fn program_record(
     status: &Status,
     blocked: Option<terminal::BlockedKind>,
 ) -> Option<WaitingRecord> {
-    if status.kind != Kind::NeedsYou || blocked != Some(terminal::BlockedKind::Permission) {
+    if status.kind != Kind::NeedsYou {
+        return None;
+    }
+    if blocked.is_none() {
+        return Some(stop_record(&status.label));
+    }
+    if blocked != Some(terminal::BlockedKind::Permission) {
         return None;
     }
     let line = status
@@ -57,6 +73,7 @@ fn permission_record(
         .find(|line| !line.is_empty());
     Some(WaitingRecord {
         weight: Weight::Quick,
+        stop: false,
         ask: line.and_then(crate::stop_judge::readable),
         keys: Some(vec!["y".to_owned(), "n".to_owned()]),
         was_doing: None,
@@ -228,7 +245,9 @@ impl ProgramFold {
                     && self.status.as_ref().is_some_and(|s| s.kind == from) =>
             {
                 let prior = self.status.clone();
+                self.record = Some(stop_record(&label));
                 let next = self.settle(Kind::NeedsYou, label, false);
+                self.record = None;
                 if next.is_some() {
                     self.model_needs = prior;
                 }
@@ -236,7 +255,12 @@ impl ProgramFold {
             }
             Observation::Screen(lines) if self.ending == Ending::Running => {
                 let (kind, label) = self.screen_reader.and_then(|read| read(&lines))?;
-                self.settle(kind, label, false)
+                if kind == Kind::NeedsYou {
+                    self.record = Some(stop_record(&label));
+                }
+                let next = self.settle(kind, label, false);
+                self.record = None;
+                next
             }
             Observation::Output if self.ending == Ending::Running => {
                 let prior = self.model_needs.take()?;
@@ -273,7 +297,7 @@ impl ProgramFold {
         status: Status,
         blocked: Option<terminal::BlockedKind>,
     ) -> Option<Status> {
-        self.record = permission_record(&status, blocked);
+        self.record = program_record(&status, blocked);
         let working = self
             .status
             .as_ref()

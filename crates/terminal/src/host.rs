@@ -393,7 +393,6 @@ impl Terminals {
             .await
             .map(Arc::new)
             .map_err(|err| Error::core(&err))?;
-        record_core(&conn, &session).await;
         *slot = Some(Arc::clone(&conn));
         Ok(conn)
     }
@@ -475,37 +474,6 @@ pub(super) async fn run(
         }
         Err(err) => Err(Error::core(&err)),
     }
-}
-
-pub async fn record_core(conn: &herdr::Conn, session: &str) {
-    let (Ok(registry), Some(server)) =
-        (rpc::helper::Registry::shared(), core_server_pid(conn).await)
-    else {
-        return;
-    };
-    let user = std::process::id();
-    drop(registry.start(&format!("herdr-core-{session}"), user, || Ok(server)));
-}
-
-async fn core_server_pid(conn: &herdr::Conn) -> Option<u32> {
-    fn pid_of(value: &serde_json::Value) -> Option<u32> {
-        match value {
-            serde_json::Value::Object(map) => map
-                .get("pid")
-                .and_then(serde_json::Value::as_u64)
-                .and_then(|pid| u32::try_from(pid).ok())
-                .or_else(|| map.values().find_map(pid_of)),
-            _ => None,
-        }
-    }
-    let status = tokio::time::timeout(
-        std::time::Duration::from_secs(2),
-        conn.call("server.status", serde_json::json!({})),
-    )
-    .await
-    .ok()?
-    .ok()?;
-    pid_of(&status)
 }
 
 #[cfg(test)]

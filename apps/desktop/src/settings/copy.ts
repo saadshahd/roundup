@@ -246,7 +246,8 @@ export const copy = {
   /** @prose */
   enginesRuleOffLine: "An engine turned off here never starts an Agent.",
   enginesLastWeek: "Last 7 days",
-  enginesAgents: (count: number) => `${count} ${count === 1 ? "agent" : "agents"}`,
+  enginesAgents: (count: number | null) => count === null ? "Not known" : `${count} ${count === 1 ? "agent" : "agents"}`,
+  enginesLastWeekSince: (since: number | null, now: number) => since === null || now - since >= 7 * 86_400_000 ? copy.enginesLastWeek : `Last 7 days · since ${new Date(since).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`,
   settingsProject: sharedCopy.worktrees,
   settingsProjectPage: "Project",
   categoryAgents: sharedCopy.agents,

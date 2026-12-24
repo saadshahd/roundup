@@ -107,9 +107,6 @@ fn gt4_gt6_session_input_mouse_selection_scroll_and_paste() -> TestResult {
     assert!(!session.is_at_bottom());
     let _ = session.scroll_to_bottom();
 
-    assert!(session.find("row-05", true));
-    assert!(session.selection().contains("row-05"));
-
     let metrics = session.cell_metrics();
     let y_px = metrics.cell_height_px * 0.5;
     let left = Some(MouseButton::Left);

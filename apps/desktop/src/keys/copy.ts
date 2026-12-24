@@ -15,7 +15,6 @@ export const copy = {
   numberedList: sharedCopy.numberedList,
   codeBlock: sharedCopy.codeBlock,
   inlineCode: sharedCopy.inlineCodeAction,
-  find: "Find…",
   addTodo: sharedCopy.addTodo,
   switchProject: sharedCopy.switchProject,
   reviewChanges: sharedCopy.reviewChanges,
