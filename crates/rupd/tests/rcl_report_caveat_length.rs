@@ -15,14 +15,14 @@ def call(id,method,p):
  s.sendall((json.dumps({'jsonrpc':'2.0','id':id,'method':method,'params':p})+'\n').encode());return json.loads(f.readline())
 agent=os.environ['ROUNDUP_AGENT']
 call(1,'daemon.identify',{'actor':{'kind':'agent','id':agent,'parent':None}})
-call(8,'agent.signal',{'id':agent,'attempt':'1','payload':{'hook_event_name':'SessionStart','source':'startup'}})
+call(8,'agent.signal',{'id':agent,'attempt':'1','payload':{'hook_event_name':'SessionStart','session_id':'00000000-0000-4000-8000-000000000006','source':'startup'}})
 latest=None
 for n in range(400):
  r=call(2,'agent.instructions',{'id':agent})
  ds=r.get('result',{}).get('deliveries',[])
- if ds and ds[-1]['state']=='submitted':
-  latest=ds[-1];break
- if ds:call(9,'agent.signal',{'id':agent,'attempt':ds[-1]['attempt'],'payload':{'hook_event_name':'UserPromptSubmit','prompt':'Do it.'}})
+ if ds and ds[0]['state']=='submitted':
+  latest=ds[0];break
+ if ds:call(9,'agent.signal',{'id':agent,'attempt':ds[0]['attempt'],'payload':{'hook_event_name':'UserPromptSubmit','prompt':'Do it.'}})
  time.sleep(0.05)
 for n,size in enumerate((1025,1024)):
  req={'id':agent,'key':'k','delivery':latest['id'],'result':'done','next':'','state':'reported','target':{'id':'t','revision':'1'},'check':{'kind':'unsupported','source':'none'},'caveats':['c'*size]}
@@ -50,10 +50,14 @@ impl Run {
         let socket = project.join("rupd.sock");
         let reports = UnixListener::bind(project.join("reports.sock")).unwrap();
         let script = format!(
-            "#!/bin/sh\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\nif [ \"$1\" = -p ]; then exit 1; fi\nexec python3 \"$(dirname \"$0\")/reporter.py\" '{}' \"$(dirname \"$0\")/reports.sock\"\n",
+            "#!/bin/sh\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\nif [ \"$1\" = -p ]; then exit 1; fi\nexec python3 \"$(dirname \"$0\")/reporter.py\" '{}' \"$(dirname \"$0\")/reports.sock\" \"$@\"\n",
             socket.display()
         );
-        std::fs::write(project.join("reporter.py"), REPORTER).unwrap();
+        std::fs::write(
+            project.join("reporter.py"),
+            [include_str!("support/fake_inbox.py"), REPORTER].concat(),
+        )
+        .unwrap();
         std::fs::write(&fake, script).unwrap();
         std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
         let rup = project.join("rup");

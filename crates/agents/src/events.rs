@@ -452,6 +452,11 @@ impl Shared {
         } else {
             run.view().quiet_since
         };
+        if facts.prompt
+            && let Some(rail) = rail.as_deref_mut()
+        {
+            self.note_started_turn(rail, run, id);
+        }
         let now = (self.clock)();
         for effect in fold::decide(run, id, observation, &facts, now, first_prompt) {
             self.perform(

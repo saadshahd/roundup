@@ -65,7 +65,8 @@ impl NoteInbox for agents::Agents {
     }
 
     fn admits(&self, agent: &str, from: &Actor) -> bool {
-        from.kind == contracts::ActorKind::User || self.input_started(agent)
+        !self.holds_behind_first_note(agent)
+            && (from.kind == contracts::ActorKind::User || self.input_started(agent))
     }
 
     fn submitted(&self, agent: &str, from: &Actor) {
