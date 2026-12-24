@@ -41,7 +41,6 @@ def pack(source, rev, out):
     (out / "inventory.tsv").write_text("path\tgit-mode\tgit-blob\tsha256\n" + "".join(
         f'{a["path"]}\t{a["mode"]:03o}\t{a["blob"]}\t{a["sha256"]}\n' for a in assets))
     (out / "pin.rs").write_text(
-        "// Written by pack.py; never edit by hand.\n"
         f'const PIN: &str = "{commit}";\n'
         f"const EXPECTED_ASSETS: usize = {len(assets)};\n\n"
         f"pub const PLUGINS: [(&str, &str); {len(versions)}] = [\n"

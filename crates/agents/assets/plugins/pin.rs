@@ -1,4 +1,3 @@
-// Written by pack.py; never edit by hand.
 const PIN: &str = "f4831339bfeeaa63225589ae3a841827f4c2dbf6";
 const EXPECTED_ASSETS: usize = 619;
 

@@ -1,5 +1,4 @@
 name: moo-update
-# Q13: once a day, open or update one PR that pins the bundled plugins to moo.md main.
 on:
   schedule:
     - cron: '47 4 * * *'
@@ -57,7 +56,6 @@ jobs:
         env:
           NEW: ${{ steps.moo.outputs.new }}
         run: python3 crates/agents/assets/plugins/pack.py --source "$RUNNER_TEMP/moo" --commit "$NEW"
-      # No required check runs the real loader (`q11_real` is ignored there), so this run does, and only its pass arms auto-merge.
       - name: Install the toolchain and the Claude Code the loop runs
         id: setup
         if: steps.moo.outputs.moved
@@ -71,7 +69,6 @@ jobs:
         run: |
           cargo test -p agents --test plugins
           ROUNDUP_CLAUDE="$HOME/.local/bin/claude" cargo test -p agents --test plugins q11_real -- --ignored | tee "$RUNNER_TEMP/probe.log"
-          # A filter that matches nothing exits 0.
           grep -q '^test result: ok. 1 passed' "$RUNNER_TEMP/probe.log"
       - name: Write the PR body
         if: steps.moo.outputs.moved
@@ -92,7 +89,6 @@ jobs:
             echo
             echo '<details><summary>For Agents</summary>'
             echo
-            # A fence keeps a commit subject from mentioning a person or closing an Issue.
             echo '~~~~text'
             git -C "$RUNNER_TEMP/moo" log --oneline --max-count=200 "$OLD..$NEW"
             echo '~~~~'
@@ -100,7 +96,6 @@ jobs:
             echo '</details>'
           } >"$RUNNER_TEMP/body.md"
           loop/rules.sh pr-body "$RUNNER_TEMP/body.md"
-      # A GITHUB_TOKEN's PR starts no workflow, so it would never be checked: the loop's App token does (L23).
       - name: Get an App token
         id: app
         if: steps.moo.outputs.moved
@@ -108,7 +103,6 @@ jobs:
           token=$(python3 -c 'import sys; sys.path.insert(0, "loop"); import engines; print(engines.app_token({"contents": "write", "pull_requests": "write"}))' | tail -n 1)
           echo "::add-mask::$token"
           echo "token=$token" >>"$GITHUB_OUTPUT"
-      # A PR an earlier run armed must not merge what this run is about to push.
       - name: Turn auto-merge off before the PR changes
         if: steps.moo.outputs.moved
         env:
