@@ -20,7 +20,7 @@ export const ShelfToggle = (props: ShelfToggleProps) => {
   return (
     <Tip kind="changing" below class="" content={<Show when={!props.frame.open()} fallback={name()}><KeyHint chipAfter keys={leaderKeys(LEADER["leader.shelf"])}>{name()}</KeyHint></Show>}>
       {(trigger) => (
-        <IconButton bare {...trigger({ "aria-expanded": props.frame.open() ? "true" : "false", onClick: event => props.onToggle(activationSource(event)) })} aria-label={name()} class="shelf-toggle">
+        <IconButton bare {...trigger({ "aria-expanded": String(props.frame.open()), onClick: event => props.onToggle(activationSource(event)) })} aria-label={name()} class="shelf-toggle">
           <Icon name="panel-right" />
           <Show when={needs() > 0}><span class="tab-mark ink" data-tone={MARKS["needs-you"].tone} aria-hidden="true" /></Show>
         </IconButton>

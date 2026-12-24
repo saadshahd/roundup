@@ -208,7 +208,6 @@
   position: relative;
   flex: 0 0 0;
   min-width: 0;
-  margin-inline-start: auto;
 }
 
 .notice-slot .notice-line { position: absolute; inset-block: 0; inset-inline-end: 0; width: 40ch; height: auto; margin: 0; padding-block: calc((var(--header-height) - var(--space-5)) / 2); }
