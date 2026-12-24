@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::here;
 
 impl Shared {
     pub(super) fn scan_door(self: &Arc<Self>, id: &str, marker: String) -> Result<(), RpcError> {
@@ -19,7 +20,7 @@ impl Shared {
                 tokio::pin!(woken);
                 woken.as_mut().enable();
                 let Some(shared) = me.upgrade() else { break };
-                let wanted = shared.scan_wanted();
+                let wanted = shared.on_core(here!(), |shared| shared.scan_wanted()).await;
                 drop(shared);
                 if !wanted && !settling {
                     woken.await;
@@ -27,7 +28,7 @@ impl Shared {
                 }
                 tokio::time::sleep(interval).await;
                 let Some(shared) = me.upgrade() else { break };
-                settling = shared.scan_wanted();
+                settling = shared.on_core(here!(), |shared| shared.scan_wanted()).await;
                 shared.scan_once().await;
             }
         });
@@ -50,20 +51,25 @@ impl Shared {
         doors.keys().any(may_start) || runs.iter().any(|(_, agent)| !agent.facts.strays.is_empty())
     }
 
-    pub(super) async fn scan_once(&self) {
-        let live: Vec<(String, String)> = {
-            let runs = self.runs();
-            let Ok(mut doors) = self.scan.doors.lock() else {
-                return log::warn!("agents: the scan doors lock is poisoned");
-            };
-            doors.retain(|id, _| {
-                matches!(runs.slot(id), Some(Slot::Running(run)) if !run.ended() && !run.closing())
-            });
-            doors
-                .iter()
-                .map(|(id, marker)| (id.clone(), marker.clone()))
-                .collect()
-        };
+    pub(super) async fn scan_once(self: &Arc<Self>) {
+        let live = self
+            .on_core(here!(), |shared| {
+                let runs = shared.runs();
+                let Ok(mut doors) = shared.scan.doors.lock() else {
+                    log::warn!("agents: the scan doors lock is poisoned");
+                    return None;
+                };
+                doors.retain(|id, _| {
+                    matches!(runs.slot(id), Some(Slot::Running(run)) if !run.ended() && !run.closing())
+                });
+                let live: Vec<(String, String)> = doors
+                    .iter()
+                    .map(|(id, marker)| (id.clone(), marker.clone()))
+                    .collect();
+                Some(live)
+            })
+            .await;
+        let Some(live) = live else { return };
         let snapshot = if live.is_empty() {
             String::new()
         } else {
@@ -93,18 +99,20 @@ impl Shared {
                 )
             })
             .collect();
-        let changed: Vec<(String, Vec<Stray>)> = {
-            let mut runs = self.runs();
-            let mut changed = Vec::new();
-            for (id, agent) in runs.iter_mut() {
-                let stray = now.remove(&id.to_string()).unwrap_or_default();
-                if agent.facts.strays != stray {
-                    agent.facts.strays = stray.clone();
-                    changed.push((id.to_string(), stray));
+        let changed: Vec<(String, Vec<Stray>)> = self
+            .on_core(here!(), move |shared| {
+                let mut runs = shared.runs();
+                let mut changed = Vec::new();
+                for (id, agent) in runs.iter_mut() {
+                    let stray = now.remove(&id.to_string()).unwrap_or_default();
+                    if agent.facts.strays != stray {
+                        agent.facts.strays = stray.clone();
+                        changed.push((id.to_string(), stray));
+                    }
                 }
-            }
-            changed
-        };
+                changed
+            })
+            .await;
         for (id, stray) in changed {
             self.bus.emit(
                 Actor::daemon(),
@@ -128,29 +136,31 @@ impl Agents {
         let ready = async {
             loop {
                 let observed = self.shared.events.observed.notified();
-                {
-                    let runs = self.shared.runs();
-                    match runs.slot(id) {
-                        Some(Slot::Running(run))
-                            if run.attempt() == attempt && !run.ended() && !run.closing() =>
-                        {
-                            if run.session_started().is_some()
-                                && !run.first().pending()
-                                && run
-                                    .view()
-                                    .status
-                                    .as_ref()
-                                    .is_some_and(|s| s.kind == contracts::Kind::Idle)
+                let (watched, expected) = (id.to_owned(), attempt.to_owned());
+                let verdict = self
+                    .shared
+                    .on_core(here!(), move |shared| -> Result<bool, RpcError> {
+                        let runs = shared.runs();
+                        match runs.slot(&watched) {
+                            Some(Slot::Running(run))
+                                if run.attempt() == expected && !run.ended() && !run.closing() =>
                             {
-                                return Ok(());
+                                Ok(run.session_started().is_some()
+                                    && !run.first().pending()
+                                    && run
+                                        .view()
+                                        .status
+                                        .as_ref()
+                                        .is_some_and(|s| s.kind == contracts::Kind::Idle))
                             }
-                        }
-                        _ => {
-                            return Err(RpcError::conflict(
+                            _ => Err(RpcError::conflict(
                                 "fresh Mode Agent Attempt is no longer live",
-                            ));
+                            )),
                         }
-                    }
+                    })
+                    .await;
+                if verdict? {
+                    return Ok::<(), RpcError>(());
                 }
                 observed.await;
             }
@@ -160,7 +170,11 @@ impl Agents {
             .map_err(|_| {
                 RpcError::not_accepted("Mode Agent did not become ready; nothing was typed")
             })??;
-        let name = self.shared.rail().name_or_gone(id)?;
+        let named = id.to_owned();
+        let name = self
+            .shared
+            .on_core(here!(), move |shared| shared.rail().name_or_gone(&named))
+            .await?;
         self.shared
             .clone()
             .prompt(
@@ -265,11 +279,17 @@ impl Agents {
         let started = async {
             loop {
                 let observed = self.shared.events.observed.notified();
-                let seen = matches!(
-                    self.shared.runs().slot(id),
-                    Some(Slot::Running(run)) if run.attempt() == attempt
-                        && if carried { run.answers_launch() } else { run.session_started().is_some() }
-                );
+                let (watched, expected) = (id.to_owned(), attempt.clone());
+                let seen = self
+                    .shared
+                    .on_core(here!(), move |shared| {
+                        matches!(
+                            shared.runs().slot(&watched),
+                            Some(Slot::Running(run)) if run.attempt() == expected
+                                && if carried { run.answers_launch() } else { run.session_started().is_some() }
+                        )
+                    })
+                    .await;
                 if seen {
                     return;
                 }
@@ -343,18 +363,23 @@ impl Agents {
         models::check_permissions(&ctx.actor, permission_mode)?;
         let _lifecycle = self.shared.door_lifecycle.read().await;
         let id = id.as_str();
-        let saved = {
-            let rail = self.shared.rail();
-            if rail.node(crate::rail::agent_id(id)?)?.kind() != kind {
-                return Err(RpcError::conflict(format!(
-                    "{id} has the wrong Rail kind for this start"
-                )));
-            }
-            rail.has_conversation(crate::rail::agent_id(id)?)?
-        };
+        let agent = crate::rail::agent_id(id)?;
+        let wire = id.to_owned();
+        let (saved, parked) = self
+            .shared
+            .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                let rail = shared.rail();
+                let parked = rail.node(agent)?;
+                if parked.kind() != kind {
+                    return Err(RpcError::conflict(format!(
+                        "{wire} has the wrong Rail kind for this start"
+                    )));
+                }
+                Ok((rail.has_conversation(agent)?, parked))
+            })
+            .await?;
         let own = model.is_some() || effort.is_some();
         let named_engine = engine;
-        let parked = self.shared.rail().node(crate::rail::agent_id(id)?)?;
         let resumes = saved && matches!(first, First::Saved);
         let engine = if resumes {
             parked.engine()
@@ -379,13 +404,26 @@ impl Agents {
                         "{id} parked a {parked_engine} conversation: restart it on its own engine or reopen it"
                     )));
                 }
-                self.shared.rail().set_pair(
-                    crate::rail::agent_id(id)?,
-                    named_engine.as_deref().or(Some(parked_engine)),
-                    pair.model.as_deref().or(parked.model().as_deref()),
-                    pair.effort.as_deref().or(parked.effort().as_deref()),
-                    pair.route_reason.as_deref(),
-                )?;
+                let (written_engine, written_model, written_effort, reason) = (
+                    named_engine
+                        .as_deref()
+                        .or(Some(parked_engine))
+                        .map(str::to_owned),
+                    pair.model.clone().or_else(|| parked.model()),
+                    pair.effort.clone().or_else(|| parked.effort()),
+                    pair.route_reason.clone(),
+                );
+                self.shared
+                    .on_core(here!(), move |shared| {
+                        shared.rail().set_pair(
+                            agent,
+                            written_engine.as_deref(),
+                            written_model.as_deref(),
+                            written_effort.as_deref(),
+                            reason.as_deref(),
+                        )
+                    })
+                    .await?;
             }
             return self
                 .resume_saved(ctx, id, START_DOOR_ACK_BOUND, permission_mode, size)
@@ -402,54 +440,59 @@ impl Agents {
             return self.shared.node(id);
         }
         let listed = self.shared.terminals.list().await;
-        let attempt = {
-            let mut rail = self.shared.rail();
-            let node = rail.node(crate::rail::agent_id(id)?)?;
-            if node.kind() != kind {
-                return Err(RpcError::conflict(format!(
-                    "{id} has the wrong Rail kind for this start"
-                )));
-            }
-            let mut runs = self.shared.runs();
-            if let Some(slot) = runs.slot(id) {
-                let live = match slot {
-                    Slot::Running(run) => {
-                        run.closing()
-                            || listed
-                                .iter()
-                                .any(|t| t.id == run.terminal_id() && t.running)
-                    }
-                    _ => true,
-                };
-                if live {
-                    let owner = if role == Role::Door { "Door" } else { "Agent" };
+        let (wire, now) = (id.to_owned(), self.now());
+        let attempt = self
+            .shared
+            .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                let id = wire.as_str();
+                let mut rail = shared.rail();
+                let node = rail.node(agent)?;
+                if node.kind() != kind {
                     return Err(RpcError::conflict(format!(
-                        "{owner} {id} is already active"
+                        "{id} has the wrong Rail kind for this start"
                     )));
                 }
-            }
-            rail.set_pair(
-                crate::rail::agent_id(id)?,
-                Some(pair.engine.as_str()),
-                pair.model.as_deref(),
-                pair.effort.as_deref(),
-                pair.route_reason.as_deref(),
-            )?;
-            let attempt = rail.allocate_attempt(crate::rail::agent_id(id)?)?;
-            self.shared.wiring.note_start(&pair.engine, self.now())?;
-            self.shared.events.observed.notify_waiters();
-            runs.put(
-                id,
-                Slot::Starting {
-                    attempt: attempt.clone(),
-                    since: (self.shared.clock)(),
-                    named: false,
-                    branch: None,
-                    parked: VecDeque::new(),
-                },
-            );
-            attempt
-        };
+                let mut runs = shared.runs();
+                if let Some(slot) = runs.slot(id) {
+                    let live = match slot {
+                        Slot::Running(run) => {
+                            run.closing()
+                                || listed
+                                    .iter()
+                                    .any(|t| t.id == run.terminal_id() && t.running)
+                        }
+                        _ => true,
+                    };
+                    if live {
+                        let owner = if role == Role::Door { "Door" } else { "Agent" };
+                        return Err(RpcError::conflict(format!(
+                            "{owner} {id} is already active"
+                        )));
+                    }
+                }
+                rail.set_pair(
+                    agent,
+                    Some(pair.engine.as_str()),
+                    pair.model.as_deref(),
+                    pair.effort.as_deref(),
+                    pair.route_reason.as_deref(),
+                )?;
+                let attempt = rail.allocate_attempt(agent)?;
+                shared.wiring.note_start(&pair.engine, now)?;
+                shared.events.observed.notify_waiters();
+                runs.put(
+                    id,
+                    Slot::Starting {
+                        attempt: attempt.clone(),
+                        since: (shared.clock)(),
+                        named: false,
+                        branch: None,
+                        parked: VecDeque::new(),
+                    },
+                );
+                Ok(attempt)
+            })
+            .await?;
         ctx.emit(EventData::RailChanged);
         let project = self.project_dir().to_owned();
         if let Err(err) = self
@@ -471,13 +514,21 @@ impl Agents {
             )
             .await
         {
-            let mut rail = self.shared.rail();
-            let mut runs = self.shared.runs();
-            if runs.slot(id).is_some_and(|slot| slot.attempt() == attempt) {
-                runs.forget(id);
-                rail.detach_terminal(crate::rail::agent_id(id)?)?;
-            }
-            drop((rail, runs));
+            let (wire, started) = (id.to_owned(), attempt);
+            self.shared
+                .on_core(here!(), move |shared| -> Result<(), RpcError> {
+                    let mut rail = shared.rail();
+                    let mut runs = shared.runs();
+                    if runs
+                        .slot(&wire)
+                        .is_some_and(|slot| slot.attempt() == started)
+                    {
+                        runs.forget(&wire);
+                        rail.detach_terminal(agent)?;
+                    }
+                    Ok(())
+                })
+                .await?;
             ctx.emit(EventData::RailChanged);
             return Err(err);
         }

@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::here;
 
 pub struct LostChild {
     pub id: String,
@@ -107,10 +108,16 @@ impl Agents {
             .collect();
         let mut kept = Vec::new();
         for (id, path) in &records {
-            let current = crate::rail::agent_id(id)
-                .and_then(|id| self.shared.rail().node(id))
-                .ok()
-                .and_then(|node| node.attempt());
+            let wire = id.clone();
+            let current = self
+                .shared
+                .on_core(here!(), move |shared| {
+                    crate::rail::agent_id(&wire)
+                        .and_then(|id| shared.rail().node(id))
+                        .ok()
+                        .and_then(|node| node.attempt())
+                })
+                .await;
             let stored = std::fs::read(path)
                 .ok()
                 .and_then(|body| serde_json::from_slice::<Stored>(&body).ok())
@@ -165,7 +172,11 @@ impl Agents {
         if self.forked {
             return Vec::new();
         }
-        let ids: Vec<String> = match self.shared.rail().tree() {
+        let ids: Vec<String> = match self
+            .shared
+            .on_core(here!(), |shared| shared.rail().tree())
+            .await
+        {
             Ok(nodes) => nodes.into_iter().map(|node| node.base.id).collect(),
             Err(_) => return Vec::new(),
         };
@@ -179,13 +190,20 @@ impl Agents {
     }
 
     pub(super) async fn attach_live(&self, id: &str) -> bool {
-        if !holds_no_live_run(self.shared.runs().slot(id)) {
-            return false;
-        }
-        let Ok(machine) = crate::rail::agent_id(id)
-            .and_then(|id| self.shared.rail().node(id))
-            .map(|node| node.machine())
-        else {
+        let wire = id.to_owned();
+        let machine = self
+            .shared
+            .on_core(here!(), move |shared| {
+                if !holds_no_live_run(shared.runs().slot(&wire)) {
+                    return None;
+                }
+                crate::rail::agent_id(&wire)
+                    .and_then(|id| shared.rail().node(id))
+                    .map(|node| node.machine())
+                    .ok()
+            })
+            .await;
+        let Some(machine) = machine else {
             return false;
         };
         let project = self.project_dir().to_string_lossy().into_owned();
@@ -312,15 +330,22 @@ impl Agents {
 
     async fn reattach(&self, id: &str, stored: Stored) -> bool {
         let unrecorded = stored.socket.is_none();
-        let (node, conversation) = {
-            let rail = self.shared.rail();
-            match (
-                crate::rail::agent_id(id).and_then(|id| rail.node(id)),
-                crate::rail::agent_id(id).and_then(|id| rail.conversation(id)),
-            ) {
-                (Ok(node), Ok(conversation)) => (node, conversation),
-                _ => return false,
-            }
+        let wire = id.to_owned();
+        let read = self
+            .shared
+            .on_core(here!(), move |shared| {
+                let rail = shared.rail();
+                match (
+                    crate::rail::agent_id(&wire).and_then(|id| rail.node(id)),
+                    crate::rail::agent_id(&wire).and_then(|id| rail.conversation(id)),
+                ) {
+                    (Ok(node), Ok(conversation)) => Some((node, conversation)),
+                    _ => None,
+                }
+            })
+            .await;
+        let Some((node, conversation)) = read else {
+            return false;
         };
         let adopted = terminal::Adopted {
             cwd: stored.cwd.clone(),
@@ -347,9 +372,14 @@ impl Agents {
         };
         let clock = Arc::clone(&self.shared.clock);
         let mut fold = Fold::new(adapter.starting(move || clock()));
-        fold.observe(Observation::Finished(
-            crate::rail_view::finished_of(&self.shared.rail(), id).unwrap_or_default(),
-        ));
+        let wire = id.to_owned();
+        let finished = self
+            .shared
+            .on_core(here!(), move |shared| {
+                crate::rail_view::finished_of(&shared.rail(), &wire).unwrap_or_default()
+            })
+            .await;
+        fold.observe(Observation::Finished(finished));
         if let Some(kept) = stored.background {
             fold.observe(Observation::Resumed(kept));
         }
@@ -369,27 +399,36 @@ impl Agents {
             cwd,
             stored.input_started,
         );
-        let placed = {
-            let mut rail = self.shared.rail();
-            let mut runs = self.shared.runs();
-            if !holds_no_live_run(runs.slot(id)) {
-                false
-            } else if crate::rail::agent_id(id)
-                .and_then(|id| {
-                    rail.set_attempt(id, &stored.attempt)?;
-                    rail.attach_terminal(id, &spawned.id)
-                })
-                .is_ok()
-            {
-                runs.put(id, Slot::Running(run));
-                if let (Some(channel), Some(agent)) = (stored.channel, runs.agent_mut(id)) {
-                    agent.facts.channel = Some((stored.attempt.to_string(), channel));
+        let (wire, placed_attempt, terminal, channel) = (
+            id.to_owned(),
+            stored.attempt.clone(),
+            spawned.id.clone(),
+            stored.channel,
+        );
+        let placed = self
+            .shared
+            .on_core(here!(), move |shared| {
+                let mut rail = shared.rail();
+                let mut runs = shared.runs();
+                if !holds_no_live_run(runs.slot(&wire)) {
+                    false
+                } else if crate::rail::agent_id(&wire)
+                    .and_then(|id| {
+                        rail.set_attempt(id, &placed_attempt)?;
+                        rail.attach_terminal(id, &terminal)
+                    })
+                    .is_ok()
+                {
+                    runs.put(&wire, Slot::Running(run));
+                    if let (Some(channel), Some(agent)) = (channel, runs.agent_mut(&wire)) {
+                        agent.facts.channel = Some((placed_attempt.to_string(), channel));
+                    }
+                    true
+                } else {
+                    false
                 }
-                true
-            } else {
-                false
-            }
-        };
+            })
+            .await;
         if !placed {
             return false;
         }
@@ -430,34 +469,40 @@ fn holds_no_live_run(slot: Option<&Slot>) -> bool {
 
 impl Shared {
     pub(super) async fn reattach_after_end(
-        &self,
+        self: &Arc<Self>,
         id: &str,
         attempt: &Ordinal,
     ) -> Option<tokio::sync::broadcast::Receiver<Arc<EventData>>> {
-        {
-            let runs = self.runs();
-            let Some(Slot::Running(run)) = runs.slot(id) else {
-                return None;
-            };
-            if run.ordinal() != attempt || run.ended() || run.end_foreseen() {
-                return None;
-            }
+        let (wire, expected) = (id.to_owned(), attempt.clone());
+        let live = self
+            .on_core(here!(), move |shared| {
+                let runs = shared.runs();
+                let Some(Slot::Running(run)) = runs.slot(&wire) else {
+                    return false;
+                };
+                run.ordinal() == &expected && !run.ended() && !run.end_foreseen()
+            })
+            .await;
+        if !live {
+            return None;
         }
         let stored: Stored =
             serde_json::from_slice(&std::fs::read(self.owner_file(id)).ok()?).ok()?;
         if stored.attempt != *attempt {
             return None;
         }
+        let agent = crate::rail::agent_id(id).ok()?;
+        let machine = self
+            .on_core(here!(), move |shared| shared.rail().node(agent))
+            .await
+            .ok()?
+            .machine();
         let adopted = terminal::Adopted {
             cwd: stored.cwd,
             cols: stored.cols,
             rows: stored.rows,
             program: stored.program,
-            machine: self
-                .rail()
-                .node(crate::rail::agent_id(id).ok()?)
-                .ok()?
-                .machine(),
+            machine,
             draft: stored.draft.unwrap_or(terminal::Draft::Unknown),
         };
         let spawned = self
@@ -465,19 +510,22 @@ impl Shared {
             .reattach(&stored.core_id, adopted, None)
             .await
             .ok()?;
-        let placed = {
-            let mut rail = self.rail();
-            let mut runs = self.runs();
-            match runs.slot_mut(id) {
-                Some(Slot::Running(run)) if run.ordinal() == attempt && !run.end_foreseen() => {
-                    run.set_terminal_id(spawned.id.clone());
-                    crate::rail::agent_id(id)
-                        .and_then(|id| rail.attach_terminal(id, &spawned.id))
-                        .is_ok()
+        let (wire, expected, terminal) = (id.to_owned(), attempt.clone(), spawned.id.clone());
+        let placed = self
+            .on_core(here!(), move |shared| {
+                let mut rail = shared.rail();
+                let mut runs = shared.runs();
+                match runs.slot_mut(&wire) {
+                    Some(Slot::Running(run))
+                        if run.ordinal() == &expected && !run.end_foreseen() =>
+                    {
+                        run.set_terminal_id(terminal.clone());
+                        rail.attach_terminal(agent, &terminal).is_ok()
+                    }
+                    _ => false,
                 }
-                _ => false,
-            }
-        };
+            })
+            .await;
         placed.then_some(spawned.events)
     }
 

@@ -3,6 +3,7 @@ use std::process::Stdio;
 use contracts::project::Prepared;
 
 use super::*;
+use crate::core::here;
 use crate::worktree_wiring::real_paths;
 
 const SETUP_TIMEOUT: Duration = Duration::from_secs(3600);
@@ -115,32 +116,37 @@ impl Agents {
         if prepared.timeout_ms == Some(0) {
             return Err(invalid("timeout_ms must be positive"));
         }
-        if !prepared.enrolled.is_empty() {
-            if prepared.readiness.is_none() || prepared.timeout_ms.is_none() {
-                return Err(invalid(
-                    "prepared_readiness_missing: enrolling needs a readiness command and a positive timeout_ms",
-                ));
-            }
-            if !self.shared.rail().get_worktrees()?.on {
-                return Err(invalid(
-                    "worktrees_off: turn the worktrees setting on first",
-                ));
-            }
+        let enrolling = !prepared.enrolled.is_empty();
+        if enrolling && (prepared.readiness.is_none() || prepared.timeout_ms.is_none()) {
+            return Err(invalid(
+                "prepared_readiness_missing: enrolling needs a readiness command and a positive timeout_ms",
+            ));
         }
-        let previous = self.shared.rail().get_prepared()?.enrolled;
+        let (previous, kept) = self
+            .shared
+            .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                let rail = shared.rail();
+                if enrolling && !rail.get_worktrees()?.on {
+                    return Err(invalid(
+                        "worktrees_off: turn the worktrees setting on first",
+                    ));
+                }
+                let previous = rail.get_prepared()?.enrolled;
+                let mut owned = Vec::new();
+                for path in &previous {
+                    if rail.worktree_owner_of(path)?.is_some() {
+                        owned.push(path.clone());
+                    }
+                }
+                Ok((previous, owned))
+            })
+            .await?;
         let (git, project, wanted, parked) = (
             self.shared.git.bounded(),
             self.project_dir().to_owned(),
             prepared.enrolled.clone(),
-            previous.clone(),
+            previous,
         );
-        let mut owned = Vec::new();
-        for path in &previous {
-            if self.shared.rail().worktree_owner_of(path)?.is_some() {
-                owned.push(path.clone());
-            }
-        }
-        let kept = owned.clone();
         let canonical = crate::lane::unlaned()
             .joined(move || {
                 let mut canonical: Vec<PathBuf> = Vec::new();
@@ -180,13 +186,18 @@ impl Agents {
             enrolled: wanted,
             ..prepared
         };
-        self.shared.rail().set_prepared(&stored)?;
+        self.shared
+            .on_core(here!(), move |shared| shared.rail().set_prepared(&stored))
+            .await?;
         self.shared.git.set_enrolled(&canonical);
         Ok(())
     }
 
     pub(super) async fn prepare_directory(&self, path: &str) -> Result<(), RpcError> {
-        let config = self.shared.rail().get_prepared()?;
+        let config = self
+            .shared
+            .on_core(here!(), |shared| shared.rail().get_prepared())
+            .await?;
         let canonical = Path::new(path)
             .canonicalize()
             .map_err(|err| invalid(format!("{path}: {err}")))?;
@@ -200,7 +211,14 @@ impl Agents {
         let Some(_preparing) = self.shared.git.begin_preparing(&canonical) else {
             return Err(RpcError::conflict(format!("prepared_busy: {key}")));
         };
-        if self.shared.rail().worktree_owner_of(&key)?.is_some() {
+        let owner_key = key.clone();
+        let owned = self
+            .shared
+            .on_core(here!(), move |shared| {
+                shared.rail().worktree_owner_of(&owner_key)
+            })
+            .await?;
+        if owned.is_some() {
             return Err(RpcError::conflict(format!("prepared_in_use: {key}")));
         }
         let (git, project, checked) = (
@@ -226,12 +244,20 @@ impl Agents {
             )
             .await;
         }
-        let mut rail = self.shared.rail();
         match outcome {
-            Ok(()) => Ok(rail.set_prepared_unavailable(&key, None)?),
+            Ok(()) => Ok(self
+                .shared
+                .on_core(here!(), move |shared| {
+                    shared.rail().set_prepared_unavailable(&key, None)
+                })
+                .await?),
             Err(message) => {
                 let first = message.lines().next().unwrap_or_default().to_owned();
-                rail.set_prepared_unavailable(&key, Some(&first))?;
+                self.shared
+                    .on_core(here!(), move |shared| {
+                        shared.rail().set_prepared_unavailable(&key, Some(&first))
+                    })
+                    .await?;
                 Err(RpcError::internal(message))
             }
         }
@@ -249,9 +275,10 @@ impl Agents {
         let (Some(readiness), Some(ms)) = (config.readiness.clone(), config.timeout_ms) else {
             return Err(invalid("prepared_readiness_missing"));
         };
+        let node = crate::rail::agent_id(id)?;
         self.shared
-            .rail()
-            .resource_node(crate::rail::agent_id(id)?)?;
+            .on_core(here!(), move |shared| shared.rail().resource_node(node))
+            .await?;
         let (git, plan_project, plan_id) =
             (self.shared.git.bounded(), project.clone(), id.to_owned());
         let plan = crate::lane::unlaned()
@@ -263,7 +290,14 @@ impl Agents {
             let path = PathBuf::from(dir);
             let mut plan = plan.clone();
             plan.worktree.path = path.clone();
-            if let Some(why) = self.shared.rail().prepared_unavailable(dir)? {
+            let unavailable = dir.clone();
+            let why = self
+                .shared
+                .on_core(here!(), move |shared| {
+                    shared.rail().prepared_unavailable(&unavailable)
+                })
+                .await?;
+            if let Some(why) = why {
                 reasons.push(format!("{dir}: unavailable: {why}"));
                 continue;
             }
@@ -271,23 +305,20 @@ impl Agents {
                 reasons.push(format!("{dir}: preparing"));
                 continue;
             }
-            if !self
+            let (reserved_plan, reserved_for) = (plan.clone(), crate::rail::agent_id(id)?);
+            let reserved = self
                 .shared
-                .rail()
-                .reserve_prepared(crate::rail::agent_id(id)?, &plan)?
-            {
+                .on_core(here!(), move |shared| {
+                    shared.rail().reserve_prepared(reserved_for, &reserved_plan)
+                })
+                .await?;
+            if !reserved {
                 reasons.push(format!("{dir}: used by an Agent"));
                 continue;
             }
-            let release = |why: String| {
-                report_undo(
-                    "release the prepared directory",
-                    crate::rail::agent_id(id).and_then(|id| self.shared.rail().clear_worktree(id)),
-                );
-                why
-            };
             if self.shared.git.is_preparing(&path) {
-                reasons.push(release(format!("{dir}: preparing")));
+                self.release_prepared(id).await;
+                reasons.push(format!("{dir}: preparing"));
                 continue;
             }
             let (git, guarded_project, guarded) =
@@ -297,7 +328,8 @@ impl Agents {
                 .await
                 .map_err(RpcError::internal)?;
             if let Err(reason) = guard {
-                reasons.push(release(format!("{dir}: {reason}")));
+                self.release_prepared(id).await;
+                reasons.push(format!("{dir}: {reason}"));
                 continue;
             }
             let (git, assign_project, assigned) =
@@ -314,11 +346,16 @@ impl Agents {
                 run_command("readiness", &path, &readiness, Duration::from_millis(ms)).await
             {
                 let first = message.lines().next().unwrap_or_default().to_owned();
+                let unavailable = dir.clone();
                 report_undo(
                     "mark the directory unavailable",
                     self.shared
-                        .rail()
-                        .set_prepared_unavailable(dir, Some(&first)),
+                        .on_core(here!(), move |shared| {
+                            shared
+                                .rail()
+                                .set_prepared_unavailable(&unavailable, Some(&first))
+                        })
+                        .await,
                 );
                 self.undo_prepared(id, &plan).await;
                 return Err(RpcError::internal(message));
@@ -341,6 +378,18 @@ impl Agents {
         )))
     }
 
+    async fn release_prepared(&self, id: &str) {
+        let released = match crate::rail::agent_id(id) {
+            Ok(agent) => {
+                self.shared
+                    .on_core(here!(), move |shared| shared.rail().clear_worktree(agent))
+                    .await
+            }
+            Err(err) => Err(err),
+        };
+        report_undo("release the prepared directory", released);
+    }
+
     async fn undo_prepared(&self, id: &str, plan: &worktree::Provision) {
         let (git, project) = self
             .shared
@@ -352,10 +401,7 @@ impl Agents {
             .joined(move || git.recover(&project, &plan))
             .await
         {
-            Ok(Ok(())) => report_undo(
-                "release the prepared directory",
-                crate::rail::agent_id(id).and_then(|id| self.shared.rail().clear_worktree(id)),
-            ),
+            Ok(Ok(())) => self.release_prepared(id).await,
             Ok(Err(err)) => log::warn!("agents: prepared directory for {id} kept: {err}"),
             Err(err) => log::warn!("agents: prepared directory for {id} kept: {err}"),
         }
