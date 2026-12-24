@@ -11,7 +11,7 @@ import { judgeStart, repeatStart } from "./startMeasure";
 import type { StartReadings } from "./startMeasure";
 import { measureStart } from "./startRun";
 
-const LOADS = 40;
+const LOADS = 30;
 
 const HARNESS = "/harness.html";
 

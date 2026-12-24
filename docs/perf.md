@@ -800,5 +800,5 @@ A repeat measures every over-limit stage in one pass of 20 starts a side. Cost o
 | Repeat of Changes alone, 40 starts a side | 165 s | [run 51679679685](https://github.com/saadshahd/roundup/actions/runs/51679679685) |
 | Forced repeat of all four, one pass of 20 starts a side | 151 s; 462 s with builds and first measure, exit 0 | [run 51681859052](https://github.com/saadshahd/roundup/actions/runs/51681859052) |
 
-A start costs about 1.7 s before any surface opens, so four separate repeats cannot fit in 480 s.
+A start costs about 1.7 s before any surface opens, so four separate repeats cannot fit in 480 s. The first measure takes 30 starts a side, not 40, so that the slowest run with all four repeating stays within 400 s.
 
