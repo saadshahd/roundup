@@ -11,14 +11,23 @@ const extension: RailNode = { id: "ext:/hum", name: "hum", parent: null, order: 
 
 const mount = () => mountRail([agent("a", "idle", "ok", { name: "alpha", order: 0 }), extension]);
 
-const extensionRow = () => document.querySelector<HTMLElement>('[data-extension="true"]')!;
+const extensionRow = () => {
+  const row = document.querySelector<HTMLElement>('[data-extension="true"]');
+
+  if (row === null) throw new Error("no extension row");
+
+  return row;
+};
 
 it("rra6_an_extension_row_opens_its_menu", async () => {
   const { app } = await mount();
 
   fireEvent.contextMenu(extensionRow(), { clientX: 10, clientY: 20 });
 
-  const menu = app.shownMenus.at(-1)!;
+  const menu = app.shownMenus.at(-1);
+
+  if (menu === undefined) throw new Error("no menu shown");
+
   const items = menu.items.filter(item => item.id !== "separator");
 
   expect([menu.x, menu.y]).toEqual([10, 20]);

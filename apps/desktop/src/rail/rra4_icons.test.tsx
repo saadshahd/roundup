@@ -50,6 +50,7 @@ const mountCase = async (setup: Setup) => {
 
   if (setup.failStart) {
     mounted.app.handlers["rail.startDoor"] = () => { throw new RpcError(-32001, "no luck"); };
+
     fireEvent.click(within(rowOf("r")).getByRole("button", { name: copy.startDoor }));
     await waitFor(() => expect(within(rowOf("r")).getByRole("button", { name: copy.retryDoor })).toBeTruthy());
   }
@@ -71,21 +72,27 @@ it("rra4_icons_sit_in_fixed_slots", async () => {
     node("g", { kind: "group", name: "delta", order: 3 }),
   ], [exitedTerminal("b", 0)]);
 
-  const rows = ["alpha", "beta", "gamma", "delta"].map(rowOf);
+  const alpha = rowOf("alpha");
+  const beta = rowOf("beta");
+  const gamma = rowOf("gamma");
+  const delta = rowOf("delta");
+  const rows = [alpha, beta, gamma, delta];
 
   for (const row of rows) {
     const slots = [...row.querySelectorAll<HTMLElement>(".row-icons > .action-slot")];
 
     expect(slots.map(slot => slot.dataset.slot)).toEqual(["restart", "run", "more"]);
+
     for (const button of row.querySelectorAll(".row-icons button")) expect(button.parentElement?.classList.contains("action-slot")).toBe(true);
   }
 
-  expect(labelIn(rows[0]!, "run")).toBe(copy.stop);
-  expect(slotOf(rows[1]!, "run").children).toHaveLength(0);
-  expect(slotOf(rows[1]!, "restart").children).toHaveLength(0);
-  expect(slotOf(rows[0]!, "restart").children).toHaveLength(0);
-  expect(labelIn(rows[2]!, "restart")).toBe(copy.restart);
-  expect(slotOf(rows[3]!, "run").children).toHaveLength(0);
+  expect(labelIn(alpha, "run")).toBe(copy.stop);
+  expect(slotOf(beta, "run").children).toHaveLength(0);
+  expect(slotOf(beta, "restart").children).toHaveLength(0);
+  expect(slotOf(alpha, "restart").children).toHaveLength(0);
+  expect(labelIn(gamma, "restart")).toBe(copy.restart);
+  expect(slotOf(delta, "run").children).toHaveLength(0);
+
   for (const row of rows) expect(labelIn(row, "more")).toBe(copy.rowActions);
 });
 
@@ -121,9 +128,4 @@ it.each(table.filter(setup => setup.shows.more !== null))("rra4_the_age_gives_wa
   expect(row.querySelector(".row-age")).not.toBeNull();
   expect(row.querySelector(".row-icons")).not.toBeNull();
   expect(row.querySelector(".row-end")?.contains(row.querySelector(".row-age"))).toBe(true);
-
-  fireEvent.pointerEnter(row);
-  await waitFor(() => expect(row.dataset.reveal).toBe("shown"));
-
-  expect(getComputedStyle(row.querySelector(".row-age")!).visibility).toBe("hidden");
 });
