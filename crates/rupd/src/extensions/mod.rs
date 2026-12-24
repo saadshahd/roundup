@@ -527,8 +527,8 @@ impl Host {
         path: &str,
         params: Value,
     ) -> Result<Value, RpcError> {
-        let (permission, function) = path.split_once('.').unwrap_or((path, ""));
-        if matches!(permission, "github" | "ci") {
+        let (namespace, function) = path.split_once('.').unwrap_or((path, ""));
+        if matches!(namespace, "github" | "ci") {
             return self.github_call(daemon, manifest, path, params).await;
         }
         if path == "daemon.ping" {
@@ -538,18 +538,20 @@ impl Host {
             .as_str()
             .or_else(|| params.get("topic").and_then(Value::as_str));
         let panel_granted = manifest.granted.contains(&Capability::Panel);
-        let refused = crate::attention::refusal_for(path, panel_granted).or_else(|| {
-            topic
-                .and_then(crate::attention::refusal)
-                .filter(|_| permission == "bus")
-        });
+        let refused = crate::attention::refusal_for(path, panel_granted)
+            .filter(|_| !manifest::notes_an_agent(path, &params))
+            .or_else(|| {
+                topic
+                    .and_then(crate::attention::refusal)
+                    .filter(|_| namespace == "bus")
+            });
         if let Some(cause) = refused {
             return Err(RpcError::forbidden(format!(
                 "$.{path} of {}: {cause}",
                 manifest.name
             )));
         }
-        if permission == "settings" {
+        if namespace == "settings" {
             return match function {
                 "get" => self.settings_get(daemon, manifest),
                 "set" => self.settings_set(daemon, manifest, params),
@@ -557,6 +559,7 @@ impl Host {
                 _ => Err(RpcError::method_not_found(path)),
             };
         }
+        let permission = manifest::permission_of(path);
         if !manifest
             .permissions
             .iter()
@@ -567,21 +570,20 @@ impl Host {
                 manifest.name
             )));
         }
-        match permission {
+        match namespace {
             "clock" if function == "now" => {
                 Ok(json!(u64::try_from(provenance::now_ms()).unwrap_or(0)))
             }
             "store" => self.store_call(&manifest.dir, function, params),
-            "agents" | "todos" | "pads" | "project" | "models" => {
-                let namespace = if permission == "models" {
-                    permission
+            "agents" | "todos" | "pads" | "project" | "models" | "rail" | "messages" => {
+                let module = if namespace == "models" {
+                    namespace
                 } else {
-                    permission.trim_end_matches('s')
+                    namespace.trim_end_matches('s')
                 };
-                let method = format!("{namespace}.{function}");
-                let place = permission == "agents"
-                    && function == "spawn"
-                    && manifest.granted.contains(&Capability::AgentsPlace);
+                let method = format!("{module}.{function}");
+                let spawns = path == "agents.spawn";
+                let place = spawns && manifest.granted.contains(&Capability::AgentsPlace);
                 let mut params = params;
                 let mut for_todo = None;
                 if place {
@@ -590,8 +592,7 @@ impl Host {
                 }
                 let result = Self::dispatch_as(daemon, manifest, &method, params).await?;
                 let started = result.get("id").and_then(Value::as_str);
-                if let Some(id) = started.filter(|_| permission == "agents" && function == "spawn")
-                {
+                if let Some(id) = started.filter(|_| spawns) {
                     self.hear_end_of(id, manifest);
                 }
                 if let Some(id) = started.filter(|_| place) {

@@ -72,7 +72,7 @@ describe("JR1", () => {
 
 		const seen = JSON.stringify([logged.flatMap((spy) => spy.mock.calls), kept]);
 
-		expect(kept).toHaveLength(2);
+		expect(kept).toHaveLength(4);
 		expect(seen).not.toContain("s3cret-token");
 		expect(seen).not.toContain(btoa("mo@acme.test:s3cret-token"));
 	});
@@ -107,14 +107,41 @@ describe("JR1", () => {
 		const ready = bundled({});
 
 		await ready.select(true);
-		expect(ready.shown).toHaveLength(1);
-		expect(JSON.stringify(ready.shown[0])).toContain("A-1");
+		expect(ready.shown).toHaveLength(2);
+		expect(JSON.stringify(last(ready.shown))).toContain("A-1");
 
 		const unset = bundled({ site: "" });
 
 		await unset.select(true);
-		expect(unset.shown).toHaveLength(1);
-		expect(JSON.stringify(unset.shown[0])).toContain("site");
+		expect(unset.shown).toHaveLength(2);
+		expect(JSON.stringify(last(unset.shown))).toContain("site");
+	});
+
+	it("jr33_the_panel_says_it_is_reading_while_jira_has_not_answered", async () => {
+		let answer = (): void => undefined;
+
+		const answered = new Promise<void>((resolve) => {
+			answer = resolve;
+		});
+
+		const site = serve();
+
+		const slow = bundled({}, async (url, init) => {
+			await answered;
+
+			return site(url, init);
+		});
+
+		const selecting = slow.select(true);
+
+		await vi.waitFor(() => expect(slow.shown.map(textOf)).toEqual([["Reading Jira…"]]));
+		answer();
+		await selecting;
+		expect(JSON.stringify(last(slow.shown))).toContain("A-1");
+
+		await slow.select(false);
+		await slow.select(true);
+		expect(slow.shown.map(textOf).filter((lines) => lines.includes("Reading Jira…"))).toHaveLength(1);
 	});
 
 	it("jr1_each_failure_is_named", async () => {
@@ -397,7 +424,7 @@ describe("JR9", () => {
 		await board.select(true);
 
 		expect(readsOf(send.calls)).toBe(1);
-		expect(shown).toHaveLength(1);
+		expect(shown).toHaveLength(2);
 	});
 
 	it("jr9_a_timer_reads_while_selected", async () => {
@@ -407,8 +434,8 @@ describe("JR9", () => {
 		await vi.advanceTimersByTimeAsync(60_000);
 
 		expect(readsOf(send.calls)).toBe(2);
-		expect(shown).toHaveLength(2);
-		expect(shown[1]).toEqual(shown[0]);
+		expect(shown).toHaveLength(3);
+		expect(shown[2]).toEqual(shown[1]);
 	});
 
 	it("jr9_nothing_is_read_while_unselected", async () => {
@@ -496,7 +523,7 @@ describe("JR10", () => {
 		await board.move("A-1", "Doing");
 
 		expect(exec.calls).toContain("move A-1 Doing");
-		expect(shown).toHaveLength(2);
+		expect(shown).toHaveLength(3);
 	});
 
 	it("jr10_a_failed_move_leaves_the_card", async () => {
