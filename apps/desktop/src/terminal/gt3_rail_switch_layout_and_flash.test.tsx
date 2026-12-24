@@ -27,11 +27,6 @@ type ResizeArgs = {
   rows: number;
 };
 
-type WriteArgs = {
-  terminalId: string;
-  bytes: number[];
-};
-
 const mockRect = (element: HTMLElement, rect: { x: number; y: number; width: number; height: number }) =>
   vi.spyOn(element, "getBoundingClientRect").mockReturnValue({
     ...rect,
@@ -185,11 +180,8 @@ describe("GT3 rail-switch layout/PTY sizing and glass-to-black flash", () => {
         timeline.push(`resize:${cols}x${rows}`);
       }
 
-      if (cmd === "plugin:gpu-terminal|gpu_terminal_write") {
-        // SAFETY: `gpu_terminal_write` always passes `WriteArgs`.
-        const { bytes } = args as WriteArgs;
-
-        timeline.push(`write:${new TextDecoder().decode(new Uint8Array(bytes))}`);
+      if (cmd === "plugin:gpu-terminal|gpu_terminal_write" && ArrayBuffer.isView(args)) {
+        timeline.push(`write:${new TextDecoder().decode(args)}`);
       }
 
       return null;
@@ -313,11 +305,8 @@ describe("GT3 rail-switch layout/PTY sizing and glass-to-black flash", () => {
         return { cols: Math.max(2, Math.floor(payload.rect.width / 10)), rows: Math.max(1, Math.floor(payload.rect.height / 20)) };
       }
 
-      if (cmd === "plugin:gpu-terminal|gpu_terminal_write") {
-        // SAFETY: `gpu_terminal_write` always passes `WriteArgs`.
-        const payload = args as WriteArgs;
-
-        events.push(`write:${payload.terminalId}`);
+      if (cmd === "plugin:gpu-terminal|gpu_terminal_write" && ArrayBuffer.isView(args)) {
+        events.push(`write:${new TextDecoder().decode(args)}`);
       }
 
       return null;
@@ -385,7 +374,7 @@ describe("GT3 rail-switch layout/PTY sizing and glass-to-black flash", () => {
     await waitFor(() => expect(events.slice(beforeSwitch)).toContain("set_rect:/handoff::t-a:hide"));
 
     const switchEvents = events.slice(beforeSwitch);
-    const writeBIdx = switchEvents.indexOf("write:/handoff::t-b");
+    const writeBIdx = switchEvents.indexOf("write:B");
     const showBIdx = switchEvents.indexOf("set_rect:/handoff::t-b:show");
     const hideAIdx = switchEvents.indexOf("set_rect:/handoff::t-a:hide");
 

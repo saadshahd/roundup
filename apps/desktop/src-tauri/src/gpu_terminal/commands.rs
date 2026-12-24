@@ -210,17 +210,35 @@ pub(crate) fn gpu_terminal_detach<R: Runtime>(
     Ok(())
 }
 
+/// The output to write is the raw request body; its Terminal is the percent-encoded `terminal-id` header.
+fn written<'a>(request: &'a tauri::ipc::Request<'_>) -> Result<(String, &'a [u8]), RpcError> {
+    let invalid = || {
+        RpcError::new(
+            code::INVALID_PARAMS,
+            "a write takes its bytes as the request body and a `terminal-id` header",
+        )
+    };
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(invalid());
+    };
+    let header = request.headers().get("terminal-id").ok_or_else(invalid)?;
+    let terminal_id = percent_encoding::percent_decode(header.as_bytes())
+        .decode_utf8()
+        .map_err(|_| invalid())?;
+    Ok((terminal_id.into_owned(), bytes))
+}
+
 #[tauri::command(async)]
 pub(crate) fn gpu_terminal_write<R: Runtime>(
     window: WebviewWindow<R>,
     state: State<'_, GpuTerminalState>,
-    terminal_id: String,
-    bytes: Vec<u8>,
+    request: tauri::ipc::Request<'_>,
 ) -> Result<(), RpcError> {
+    let (terminal_id, bytes) = written(&request)?;
     let handle = state.ensure_session(&terminal_id, 1.0)?;
     let (events, snapshot) = {
         let mut session = handle.session();
-        session.write(&bytes);
+        session.write(bytes);
         let events = session.drain_events();
         let snapshot = capture_snapshot_for_events(&session, &events);
         (events, snapshot)

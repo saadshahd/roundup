@@ -1240,6 +1240,7 @@ dependencies = [
  "native",
  "objc2-app-kit",
  "objc2-foundation",
+ "percent-encoding",
  "provenance",
  "reqwest",
  "rpc",
