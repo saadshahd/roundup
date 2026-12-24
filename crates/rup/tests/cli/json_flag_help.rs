@@ -128,6 +128,7 @@ async fn rp3_the_report_help_example_parses_with_pad_pick() {
     };
     report(shown).unwrap();
     report(json!({"kind": "pad-pick", "pad": "notes", "block": "pick 1 under “Colors”"})).unwrap();
-    let flag = text.find("--check <").unwrap();
-    assert!(text[flag..].lines().next().unwrap().contains("pad-pick"), "{text}");
+    let flag = text.rfind("--check <").unwrap();
+    let described = text[flag..].split("\n\n").next().unwrap();
+    assert!(described.contains("pad-pick"), "{text}");
 }
