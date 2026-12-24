@@ -1,0 +1,38 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+use std::path::PathBuf;
+use std::process::Stdio;
+
+fn rupd() -> PathBuf {
+    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/release/rupd"))
+}
+
+fn limit() -> f64 {
+    let budgets: serde_json::Value =
+        serde_json::from_str(include_str!("../budgets.json")).unwrap();
+    budgets["misspelt_search_p95_ms"]["limit"].as_f64().unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn r12298_a_misspelt_word_stays_under_16_ms_p95() {
+    assert_eq!(limit(), 16.0);
+    let sample = perf::measure::one_run(
+        &rupd(),
+        &rupd(),
+        20,
+        Stdio::null(),
+        Some("misspelt_search_p95_ms"),
+    )
+    .await
+    .unwrap();
+    let p95 = sample["misspelt_search_p95_ms"];
+    assert!(p95 < limit(), "misspelt_search_p95_ms p95 {p95:.1} ms, over {} ms", limit());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn r12298_a_word_that_matches_takes_no_nearest_word_scan() {
+    let (matched, misspelt) = perf::measure::search_p95s(&rupd(), 20).await.unwrap();
+    assert!(
+        matched <= misspelt,
+        "a matching word ({matched:.2} ms) costs more than a misspelt one ({misspelt:.2} ms)"
+    );
+}
