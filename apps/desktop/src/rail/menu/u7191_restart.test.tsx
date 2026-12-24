@@ -25,7 +25,7 @@ it("u7191a_yolo_to_normal_is_start_normal", async () => {
 
   open("a");
 
-  expect(app.menuLabels().filter(label => label === copy.restart || label === copy.startNormal)).toEqual([copy.restart, copy.startNormal]);
+  expect(app.menuLabels().filter(label => label === copy.restart || label === copy.skipPermissions)).toEqual([copy.restart, copy.skipPermissions]);
 });
 
 const stopped = (conversation: boolean) => mode("m", "saved", { status: { kind: "idle", label: "", since: 0, finished: "0" }, has_conversation: conversation });

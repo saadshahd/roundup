@@ -46,13 +46,13 @@ describe("u2694 the Rail's system menu", () => {
 
     open("g");
 
-    expect(app.menuLabels()).toEqual([copy.startDoor, copy.openFolder, copy.openInEditor, copy.alerts, copy.noPhoneAccess, copy.shareMenu, copy.addMenu, copy.moveToLater, copy.remove]);
+    expect(app.menuLabels()).toEqual([copy.startDoor, copy.openFolder, copy.openInEditor, copy.alerts, copy.phoneAccess, copy.shareMenu, copy.addMenu, copy.moveToLater, copy.remove]);
 
   });
 
   it.each([
-    [copy.startNormal, true, "normal"],
-    [copy.startYolo, false, "yolo"],
+    [copy.skipPermissions, true, "normal"],
+    [copy.skipPermissions, false, "yolo"],
   ] as const)("u2694d_%s_resumes_in_the_requested_mode", async (action, yolo, mode) => {
     const { app } = await mountRail([agent("a", "working", "busy", { yolo })]);
     app.handlers["agent.resume"] = () => {
@@ -72,16 +72,16 @@ describe("u2694 the Rail's system menu", () => {
 
   it.each([
     ["stopped", false, false, false, []],
-    ["running", true, false, true, [copy.restart, copy.startYolo, copy.stop]],
-    ["yolo", true, true, false, [copy.startNormal, copy.stop]],
+    ["running", true, false, true, [copy.restart, copy.skipPermissions, copy.stop]],
+    ["yolo", true, true, false, [copy.skipPermissions, copy.stop]],
     ["stopped-yolo", false, true, false, []],
-    ["resumable", false, false, true, [copy.restart, copy.startYolo]],
+    ["resumable", false, false, true, [copy.restart, copy.skipPermissions]],
   ] as const)("u3812_a_row_menu_lists_only_the_actions_its_state_allows_%s", async (_state, running, yolo, can_resume, actions) => {
     const { app } = await mountRail([door("w", running ? "idle" : "done", "ready", { yolo, can_resume, has_conversation: can_resume })], running ? [] : [exitedTerminal("w", 0)]);
 
     open("w");
 
-    expect(app.menuLabels()).toEqual([...(!running ? [copy.startDoor] : []), ...actions, copy.openFolder, copy.openInEditor, copy.copyLink, copy.rename, copy.alerts, copy.noPhoneAccess, copy.shareMenu, copy.addMenu, copy.moveToLater, copy.remove]);
+    expect(app.menuLabels()).toEqual([...(!running ? [copy.startDoor] : []), ...actions, copy.openFolder, copy.openInEditor, copy.copyLink, copy.rename, copy.alerts, copy.phoneAccess, copy.shareMenu, copy.addMenu, copy.moveToLater, copy.remove]);
   });
 
   it("u7190_the_agent_row_menu_has_no_work_progress", async () => {
@@ -111,7 +111,7 @@ describe("u2694 the Rail's system menu", () => {
     app.handlers["agent.resume"] = () => { throw failure; };
 
     open("a");
-    await app.pickMenu(copy.startYolo);
+    await app.pickMenu(copy.skipPermissions);
 
     await waitFor(() => expect(document.body.textContent).toContain(failure.message));
   });
