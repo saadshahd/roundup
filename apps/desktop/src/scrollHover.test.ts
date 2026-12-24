@@ -21,6 +21,21 @@ it("u3800g_scroll_hover_marks_new_areas", async () => {
   area.remove();
 });
 
+it("u3530b_a_bar_is_built_at_the_first_scroll", async () => {
+  const area = document.body.appendChild(document.createElement("section")).appendChild(document.createElement("div"));
+
+  area.style.overflowY = "auto";
+  area.append(document.createElement("div"));
+  trackScrollbars(document);
+  await frame();
+  const slot = area.parentElement?.querySelector(".scrollbar-slot");
+
+  expect(slot?.childElementCount).toBe(0);
+  area.dispatchEvent(new Event("scroll"));
+  expect(slot?.childElementCount).toBeGreaterThan(0);
+  area.parentElement?.remove();
+});
+
 const spyLayout = () => {
   const proto = Element.prototype;
 
