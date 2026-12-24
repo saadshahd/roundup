@@ -183,7 +183,8 @@ async fn ep14_the_node_health_reads_each_state_and_raises_no_alert() {
     {
         let event = serde_json::to_value(event).unwrap();
         assert!(
-            ["rail.changed", "action.userChanged", "mac.loadChanged"].contains(&event["name"].as_str().unwrap()),
+            ["rail.changed", "action.userChanged", "mac.loadChanged"]
+                .contains(&event["name"].as_str().unwrap()),
             "{event}"
         );
     }
