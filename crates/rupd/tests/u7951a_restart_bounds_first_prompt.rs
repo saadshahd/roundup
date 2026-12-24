@@ -501,6 +501,8 @@ async fn u9571e_a_start_after_the_bound_writes_nothing_more() {
 async fn u7951a_a_restart_while_the_note_waits_keeps_one_turn() {
     let mut run = child_run::Run::start_with(|project| {
         holding_claude(project);
+        std::fs::create_dir(project.join("core-tmp")).unwrap();
+        std::fs::write(project.join("core-tmp/herdr-core-persist"), "").unwrap();
         std::fs::write(project.join("note-repeat-ms"), "20000").unwrap();
         std::fs::write(project.join("first-prompt-bound-ms"), "3000").unwrap();
     })
