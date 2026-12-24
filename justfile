@@ -54,8 +54,24 @@ if-rust base +cmd:
     exec "$@"
 
 # The Rust checks that run no test binary.
+lint-rust base="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    spec=$(python3 loop/affected.py spec {{quote(base)}})
+    [ -z "$spec" ] || exec just lint-rust-spec {{quote(base)}} $spec
+    exec just lint-rust-all {{quote(base)}}
+
+[private]
 [script('loop/keep-going.sh')]
-lint-rust base="": lint-repo
+lint-rust-spec base +paths:
+    python3 tools/path-case/guard.py
+    python3 tools/file-size/guard.py {{quote(base)}}
+    python3 packages/lint/setup.py web
+    python3 packages/lint/scan.py web --only {{paths}}
+
+[private]
+[script('loop/keep-going.sh')]
+lint-rust-all base="": lint-repo
     & just proof-lines {{quote(base)}}
     just if-changed {{quote(base)}} "apps/desktop/src/pads" just pad-save-model
     just if-changed {{quote(base)}} "tools/file-size" python3 tools/file-size/guard.test.py
@@ -66,7 +82,7 @@ lint-rust base="": lint-repo
     just if-rust {{quote(base)}} cargo machete crates apps/desktop/src-tauri
     just if-rust {{quote(base)}} bash -c 'python3 packages/lint/setup.py rust && python3 packages/lint/scan.py rust'
     just if-changed {{quote(base)}} "justfile loop packages/lint" python3 loop/lint-repo.test.py
-    just if-changed {{quote(base)}} "loop/affected.py loop/affected.test.py .config/nextest.toml" python3 loop/affected.test.py
+    just if-changed {{quote(base)}} "loop/affected.py loop/affected.test.py loop/spec_only.py .config/nextest.toml" python3 loop/affected.test.py
     just if-changed {{quote(base)}} "loop/cache-sweep.py loop/cache-sweep.test.py" python3 loop/cache-sweep.test.py
     just if-changed {{quote(base)}} "loop/carry.py loop/carry.test.py" python3 loop/carry.test.py
     just if-changed {{quote(base)}} "loop/checks.py loop/checks.test.py loop/builder.py loop/builder.test.py" python3 loop/checks.test.py
@@ -164,8 +180,22 @@ lint-oxlint base="":
     exec pnpm lint
 
 # The web checks that run no test.
-[script('loop/keep-going.sh')]
 lint-web base="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    spec=$(python3 loop/affected.py spec {{quote(base)}})
+    [ -z "$spec" ] || exec just lint-web-spec
+    exec just lint-web-all {{quote(base)}}
+
+[private]
+[script('loop/keep-going.sh')]
+lint-web-spec:
+    loop/rules.sh scenario-ids
+    loop/rules.sh principle-gates
+
+[private]
+[script('loop/keep-going.sh')]
+lint-web-all base="":
     & just packages typecheck
     loop/rules.sh scenario-ids
     loop/rules.sh principle-gates

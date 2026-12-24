@@ -94,7 +94,9 @@ Principles: this changes engineering checks only. No product Gate gains a new pa
 - The scans run once per `pre`: `lint-rust` runs them, `lint-web` does not, and a push to `main` runs them through `lint` as a PR does. The web tests still run only for web changes (L89).
 - `pre.yml` is frozen (L118), so the lane is a `justfile` change: a `lint-repo` recipe running `python3 packages/lint/setup.py web` and `python3 packages/lint/scan.py web`, called by `lint-rust` and removed from `lint-web`'s `pnpm lint:boundaries`. The scans add under one minute to a PR with no web change.
 - No scan is dropped, no `packages/lint/debt.json` exception is added and the web lane does not run for a scenario-only change.
-- Test `l5398_repo_wide_scans_run_in_the_lane_every_pr_runs` runs `just --dry-run lint-rust` and `just --dry-run lint-web` and asserts that only the first prints the `scan.py web` command (policy: it pins a gate boundary, which of the two lanes runs the scans). The first observer is `pre` on the implementing PR's head (policy).
+- Test `l5398_repo_wide_scans_run_in_the_lane_every_pr_runs` asserts that `just --dry-run lint-rust` runs `lint-rust-all`, and that the dry run of `lint-rust-all`, not of `lint-web-all`, prints the `scan.py web` command (policy: it pins a gate boundary, which of the two lanes runs the scans). The first observer is `pre` on the implementing PR's head (policy).
+
+**SPL2 a spec PR lints its own text.** Given a diff since the base that changes only `scenarios/`, when `just lint-rust <base>` runs, then the size, typos and ast scans, with their `debt.json` entries, judge only the changed paths, the path-case and file-size guards run, and no code lint runs; `just lint-web <base>` then runs only `scenario-ids` and `principle-gates`. A fault in a changed file, and a `debt.json` entry it leaves stale, still fail; a fault in an unchanged file does not. A diff touching any other file, or no base, runs every lint as before (tests: `test_spl2_only_a_diff_of_scenarios_alone_is_a_spec`, `test_spl2_only_judges_the_named_paths_of_a_spec`).
 
 ## Tracked path names
 
