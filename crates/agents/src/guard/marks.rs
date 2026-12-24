@@ -93,6 +93,11 @@ fn left_by(environ: &[OsString], project: &OsStr, answers: fn(&Path) -> bool) ->
     (own && !answers(Path::new(socket))).then(|| agent.to_owned())
 }
 
+pub fn launched_for<'a>(environ: &'a [OsString], project: &OsStr) -> Option<&'a str> {
+    let own = project == OsStr::new(value_of(environ, &format!("{PROJECT_DATA}="))?);
+    value_of(environ, MARK).filter(|_| own)
+}
+
 pub fn socket(environ: &[OsString]) -> Option<PathBuf> {
     value_of(environ, SOCKET).map(PathBuf::from)
 }

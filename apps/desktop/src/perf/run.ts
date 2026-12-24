@@ -1,6 +1,7 @@
 import type { App, AppSeam } from "../app/seam";
 import type { Calibration, Exchange } from "./calibration";
 import { toBase64 } from "../terminal/base64";
+import { nameOf } from "../bubbles/places";
 import { createRecorder } from "./recorder";
 import { createNativeGpuEmulators } from "../terminal/nativeEmulator";
 import type { Emulator } from "../terminal/emulator";
@@ -384,6 +385,7 @@ export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "i
       probe,
       sleep,
       random: Math.random,
+      terminalNames: (await app.rpc("terminal.list", null)).filter((row) => row.running).map(nameOf),
       target: () => document.querySelector<HTMLElement>(".gpu-terminal-sentinel:focus") ?? document.body,
       until: (find, ms) => new Promise<void>((resolve) => {
         const watch = new MutationObserver(() => find() && settle());

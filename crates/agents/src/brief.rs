@@ -322,6 +322,15 @@ A Pad, Todo, Issue, PR, child Terminal or link adds depth or is where the act ha
 Give the link of a Pad or Todo you point to, and keep the whole question in the message.
 ";
 
+const DOOR_ASKS: &str = "\
+\nWhere you read a child's report, read the observation recorded on arrival (`message.progress`) and write the user's asks from it: one line per ask the user made, never per Job; several Jobs on one ask make one line. `✓` needs every Job's check `passed`.
+`✓ <ask> — <proof>`: every check passed.
+`◐ <ask> — 4 of 5 checked, <Agent> left`: some passed, others still out.
+`◐ <ask> — no proof yet, sent back to <Agent>`: a Job reported with no passed check.
+`! <ask> — yours: <what>`: the next step needs the user.
+An order with no \"Done when\" has nothing to check: its ask stays `◐` until you see it done.
+";
+
 fn command(name: &str) -> String {
     match name {
         "todo_addRef" => return "rup todo ref add".into(),
@@ -423,6 +432,7 @@ fn with_tools(role: Role, mcp: bool, reports: bool) -> String {
         text.push_str(&DOOR.replace("{intent}", INTENT));
         text.push_str(DOOR_QUESTIONS);
         text.push_str(DOOR_STANDS_ALONE);
+        text.push_str(DOOR_ASKS);
     }
     if role == Role::Scout {
         text.push_str(SCOUT);

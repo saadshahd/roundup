@@ -1,3 +1,4 @@
+import { makeEventListener } from "@solid-primitives/event-listener";
 import { OverlayScrollbars } from "overlayscrollbars";
 import type { OverlayScrollbars as Scrollbars } from "overlayscrollbars";
 import scrollbarStyles from "./scrollbar.css?inline";
@@ -36,7 +37,7 @@ export const showScrollbars = (element: HTMLElement): void => {
 };
 
 export const trackScrollbars = (doc: Document): void => {
-  const entries = new Map<HTMLElement, { bars: Scrollbars; slot: HTMLElement; width: number; height: number }>();
+  const entries = new Map<HTMLElement, { start: () => Scrollbars; bars: Scrollbars | undefined; slot: HTMLElement; width: number; height: number }>();
   const roots = new Map<Document | ShadowRoot, MutationObserver>();
 
   const place = (element: HTMLElement, slot: HTMLElement) => {
@@ -106,12 +107,14 @@ export const trackScrollbars = (doc: Document): void => {
       slot.setAttribute("aria-hidden", "true");
       element.parentNode?.appendChild(slot);
 
-      const bars = OverlayScrollbars({ target: element, elements: { viewport: element }, scrollbars: { slot } }, {
+      const start = () => OverlayScrollbars({ target: element, elements: { viewport: element }, scrollbars: { slot } }, {
         overflow: { x: x ? "scroll" : "hidden", y: y ? "scroll" : "hidden" },
         scrollbars: { theme: "app-scrollbar", autoHide: "scroll", autoHideDelay: IDLE_MS, autoHideSuspend: false, dragScroll: true, clickScroll: false },
       });
 
-      entries.set(element, { bars, slot, width: element.scrollWidth, height: element.scrollHeight });
+      const bars = element.matches("[role=listbox]") ? undefined : start();
+
+      entries.set(element, { start, bars, slot, width: element.scrollWidth, height: element.scrollHeight });
       resize.observe(element);
       place(element, slot);
     }
@@ -122,7 +125,7 @@ export const trackScrollbars = (doc: Document): void => {
       if (element.isConnected) continue;
 
       resize.unobserve(element);
-      bars.destroy();
+      bars?.destroy();
       slot.remove();
       entries.delete(element);
     }
@@ -199,11 +202,18 @@ export const trackScrollbars = (doc: Document): void => {
       if (entry && (entry.width !== target.scrollWidth || entry.height !== target.scrollHeight)) {
         entry.width = target.scrollWidth;
         entry.height = target.scrollHeight;
-        entry.bars.update(true);
+        entry.bars?.update(true);
       }
     };
 
+    const startBars = ({ target }: Event) => {
+      const entry = target instanceof HTMLElement ? entries.get(target) : undefined;
+
+      if (entry) entry.bars ??= entry.start();
+    };
+
     root.addEventListener("input", updateField, true);
+    makeEventListener(root, "scroll", startBars, { capture: true });
     discover(root);
   };
 

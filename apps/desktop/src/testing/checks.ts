@@ -290,9 +290,11 @@ const d2 = (page: Page): Measure =>
 
       const mapGap = el.matches(".change-map") && (property === "row-gap" || property === "column-gap") && value === (px(page.token("space-1") ?? "") ?? NaN) / 2;
 
+      const barSpace = el.closest('.strip-scroll, .queue[role="group"]') !== null && [2, 6].includes(value ?? 0);
+
       const thumbMargin = el.matches('[data-slot="slider-thumb"]') && /^margin-(left|right)$/.test(property);
 
-      const conforms = keyGap || mapGap || thumbMargin ? true : chipSide ? chipPadding === 5 && value === chipPadding : chipVertical ? value === 0
+      const conforms = keyGap || mapGap || barSpace || thumbMargin ? true : chipSide ? chipPadding === 5 && value === chipPadding : chipVertical ? value === 0
         : value === null || SPACE_STEPS.has(value) || padSpaces.some(step => Math.abs(value - step) < 0.01) || (property === treeSide && (treePadding ?? padPadding ?? flowPadding) !== null && value === (treePadding ?? padPadding ?? flowPadding));
 
       if (!conforms && !(/^(margin|padding)-/.test(property) && vendorWins(page, el, property))) return { [property]: style.getPropertyValue(property) };

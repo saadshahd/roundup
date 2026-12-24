@@ -1,0 +1,6 @@
+.drawer:has(.removed-agent) { padding: 0; }
+.removed-agent { box-sizing: border-box; block-size: 100%; overflow: auto; overscroll-behavior: contain; padding: var(--space-5); }
+.removed-agent:focus { outline: 0; }
+.removed-agent-name { max-inline-size: 72ch; margin: 0 0 var(--space-1); font-size: var(--text-title); font-weight: 600; overflow-wrap: anywhere; }
+.removed-agent-when { max-inline-size: 72ch; margin: 0 0 var(--space-4); color: var(--grey); }
+.removed-agent-words { max-inline-size: 72ch; margin: 0 0 1lh; white-space: pre-wrap; overflow-wrap: anywhere; }

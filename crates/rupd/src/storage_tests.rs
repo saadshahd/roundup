@@ -365,9 +365,17 @@ async fn n16_all_stores_share_one_project_database() {
     actual.retain(|name, _| !name.starts_with("door_waiting"));
     actual.remove("workstream_running");
     actual.retain(|name, _| {
-        !["todos_fts", "messages_fts", "pads_fts"]
-            .iter()
-            .any(|fts| name.starts_with(fts))
+        ![
+            "todos_fts",
+            "messages_fts",
+            "pads_fts",
+            "orders_fts",
+            "order_asks",
+            "details_fts",
+            "said",
+        ]
+        .iter()
+        .any(|fts| name.starts_with(fts))
     });
     assert_eq!(actual, expected);
     assert_eq!(

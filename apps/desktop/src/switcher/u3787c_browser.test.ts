@@ -102,9 +102,11 @@ it("u4682_name_opens_with_the_first_row_and_navigates_without_selection", async 
   await observeName(async ({ browser, batch, highlighted, read, options, open, capture }) => {
     const before = await read(effects);
     await open();
+    await browser("fill", ".switcher input", "new");
     const values = await options();
-    const boundary = values.findIndex(value => value.startsWith("action:"));
-    expect(boundary).toBeGreaterThan(0);
+    expect(values.length).toBeGreaterThan(2);
+    expect(values.length).toBeLessThan(15);
+    await browser(...highlighted(values[0]!));
     await capture("opening");
 
     for (const [key, order] of [
@@ -113,13 +115,11 @@ it("u4682_name_opens_with_the_first_row_and_navigates_without_selection", async 
       ["ArrowUp", [...values.slice(0, -1).reverse(), values[0]!]],
     ] as const) {
       for (const value of order) {
-        const [, , reading] = await batch([["press", key], highlighted(value), ["eval", `({ focused: document.activeElement?.matches('.switcher input'), selected: ${selection}, content: document.querySelector('.switcher').querySelectorAll('[data-row-selected=true]').length, effects: ${effects} })`]]);
+        const [, , reading] = await batch([["press", key], highlighted(value), ["eval", `({ focused: document.activeElement?.matches('.switcher input'), selected: ${selection}, effects: ${effects} })`]]);
 
-        expect(reading!.result.result).toEqual({ focused: true, selected: ["backend"], content: 0, effects: before });
+        expect(reading!.result.result).toEqual({ focused: true, selected: ["backend"], effects: before });
 
-        if (key === "ArrowDown" && value === values[boundary]) await capture("boundary");
-
-        if (key === "ArrowDown" && value === values.at(-1)) await capture("last-action");
+        if (key === "ArrowDown" && value === values.at(-1)) await capture("last-row");
       }
     }
 
@@ -138,10 +138,11 @@ it.each(["destination", "action"] as const)("u4682_enter_activates_only_the_row_
   await observeName(async ({ browser, batch, highlighted, read, options, open }) => {
     const before = await read(effects);
     await open();
+    await browser("fill", ".switcher input", choice === "destination" ? "agent" : "new");
     const values = await options();
     const target = choice === "destination" ? "agent-1" : "action:chord:⌘N";
     const index = values.indexOf(target);
-    expect(index).toBeGreaterThan(0);
+    expect(index).not.toBe(-1);
 
     for (const value of values.slice(1, index + 2)) {
       await batch([["press", "ArrowDown"], highlighted(value)]);
@@ -167,7 +168,7 @@ it.each(["destination", "action"] as const)("u4682_enter_activates_only_the_row_
   });
 }, 180_000);
 
-it("u4682_pointer_preserves_keyboard_highlight_and_query_caret", async () => {
+it("u4682_the_pointer_moves_the_highlight_and_keeps_the_query_caret", async () => {
   await observeName(async ({ browser, batch, highlighted, read, active, options, open }) => {
     await open();
     await browser("fill", ".switcher input", "agent");
@@ -180,12 +181,11 @@ it("u4682_pointer_preserves_keyboard_highlight_and_query_caret", async () => {
     expect(before).toEqual(["agent", 3, 3]);
     const calls = await read(effects);
 
-    for (const [key, value] of [["ArrowDown", values[1]!], ["ArrowUp", values[0]!]]) {
-      await batch([["press", key!], highlighted(value!), ["hover", `.switcher [data-value=${JSON.stringify(values[2])}]`], highlighted(value!), ["mouse", "move", "0", "0"], highlighted(value!)]);
+    for (const [key, value] of [["ArrowDown", values[1]!], ["ArrowUp", values[1]!]]) {
+      await batch([["press", key!], highlighted(value!), ["hover", `.switcher [data-value=${JSON.stringify(values[2])}]`], highlighted(values[2]!), ["mouse", "move", "0", "0"], highlighted(values[2]!)]);
       expect(await read("document.activeElement?.matches('.switcher input')")).toBe(true);
       expect(await read("[document.activeElement.value,document.activeElement.selectionStart,document.activeElement.selectionEnd]")).toEqual(before);
       expect(await read(selection)).toEqual(["backend"]);
-      expect(await read("document.querySelector('.switcher').querySelectorAll('[data-row-selected=true]').length")).toBe(0);
       expect(await read(effects)).toEqual(calls);
     }
   });

@@ -332,6 +332,14 @@ function jobsRunning(event, results = {}) {
   return Object.entries(workflow.jobs).filter(([, job]) => job.if === undefined || evaluate(job.if, context)).map(([name]) => name);
 }
 
+test('test_l82_a_builder_pr_runs_every_shard_after_one_fails', () => {
+  for (const [event_name, head_ref, cancels] of [['pull_request', 'build/u1', false], ['pull_request', 'hand/u1', true], ['push', '', false]]) {
+    for (const suite of ['rust', 'web']) {
+      assert.equal(evaluate(workflow.jobs[suite].strategy['fail-fast'], { github: { event_name, head_ref } }), cancels, `${suite} ${event_name} ${head_ref}`);
+    }
+  }
+});
+
 test('test_ci8179e_the_nightly_runs_everything_and_publishes_nothing', () => {
   assert.equal(workflow.on.schedule.length, 1);
   assert.match(workflow.on.schedule[0].cron, /^\S+ \S+ \* \* \*$/);

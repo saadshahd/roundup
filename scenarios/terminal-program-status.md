@@ -67,7 +67,7 @@ Tests (`ps10_`, `apps/desktop/src/`, behaviour only): `ps10_a_terminal_row_shows
 
 1. Needs you (U3770a) holds one entry for each `needs-you` or `error` Terminal, beside Agents, in `attentionOrder`; the entry names the Terminal it came from first, then its label as text (PS10.3); a `working`, `idle` or `done` Terminal adds none;
 2. the entry's Open selects and focuses that Terminal, as A3564a does for an Agent; an `error` Terminal's entry has no Retry (a Terminal has nothing to resume);
-3. the Switcher orders Terminals with Agents by Kind urgency (PS7.2);
+3. the Switcher finds a Terminal by name and lists none before typing (U7707f in `scenarios/ui-quick-jump.md`, the owner's approved page, 2026-12-23; the order by Kind urgency is retired);
 4. P3: a status of any Kind raises no bell, OS notification or Toast, and a routine Kind adds nothing to Needs you; a Terminal leaving `needs-you` or `error` leaves Needs you with its count;
 5. OSC 133 Turn marks and OSC 7 cwd keep working in a Terminal that reports (`apps/desktop/src/terminal/turns.ts`, the OSC 133 handler).
 
