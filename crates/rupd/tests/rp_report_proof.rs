@@ -16,12 +16,12 @@ def call(id,method,p):
 agent=os.environ['ROUNDUP_AGENT']
 root=sys.argv[2]
 call(1,'daemon.identify',{'actor':{'kind':'agent','id':agent,'parent':None}})
-call(8,'agent.signal',{'id':agent,'attempt':'1','payload':{'hook_event_name':'SessionStart','source':'startup'}})
+call(8,'agent.signal',{'id':agent,'attempt':'1','payload':{'hook_event_name':'SessionStart','session_id':'00000000-0000-4000-8000-000000000006','source':'startup'}})
 latest=None
 while latest is None:
  ds=call(2,'agent.instructions',{'id':agent}).get('result',{}).get('deliveries',[])
- if ds and ds[-1]['state']=='submitted':latest=ds[-1]
- elif ds:call(9,'agent.signal',{'id':agent,'attempt':ds[-1]['attempt'],'payload':{'hook_event_name':'UserPromptSubmit','prompt':'Do it.'}})
+ if ds and ds[0]['state']=='submitted':latest=ds[0]
+ elif ds:call(9,'agent.signal',{'id':agent,'attempt':ds[0]['attempt'],'payload':{'hook_event_name':'UserPromptSubmit','prompt':'Do it.'}})
  time.sleep(0.02)
 open(root+'/delivery.tmp','w').write(latest['id']);os.rename(root+'/delivery.tmp',root+'/delivery')
 n=0
@@ -96,12 +96,16 @@ impl Run {
         executable(
             &fake,
             &format!(
-                "#!/bin/sh\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\nif [ \"$1\" = -p ]; then exit 1; fi\nexec python3 '{0}/agent.py' '{1}' '{0}'\n",
+                "#!/bin/sh\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\nif [ \"$1\" = -p ]; then exit 1; fi\nexec python3 '{0}/agent.py' '{1}' '{0}' \"$@\"\n",
                 project.display(),
                 socket.display()
             ),
         );
-        std::fs::write(project.join("agent.py"), AGENT).unwrap();
+        std::fs::write(
+            project.join("agent.py"),
+            [include_str!("support/fake_inbox.py"), AGENT].concat(),
+        )
+        .unwrap();
         let rup = project.join("rup");
         std::fs::write(&rup, "").unwrap();
         let launcher = agents::claude_code::Launcher::new(
@@ -151,7 +155,7 @@ impl Run {
         let node = spawner
             .request(
                 "agent.spawn",
-                json!({"name":"sweep","parent":door,"cwd":project,"role":"job","prompt":"Do it.",
+                json!({"name":"sweep","parent":door,"cwd":project,"role":"job","prompt":"Do it.","model":"opus",
                     "order":{"kind":"work","ask":"Do it.","limits":[]}}),
             )
             .await

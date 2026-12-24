@@ -254,7 +254,7 @@ struct Shared {
     first_prompt_bound: Duration,
     order_pause: Duration,
     ready_bound: Duration,
-    first_note_grace: Duration,
+    note_repeat: first_prompt::NoteRepeat,
     steer: SteerSettings,
     events: events::State,
     rail_view: rail_view::State,
@@ -300,11 +300,11 @@ pub const RECEIPT_BOUND: Duration = Duration::from_secs(60);
 
 pub const FIRST_PROMPT_BOUND: Duration = Duration::from_secs(60);
 
+pub const NOTE_REPEAT_BY: Duration = Duration::from_secs(25);
+
 pub const ORDER_RETRIES: u32 = 5;
 
 pub const ORDER_PAUSE: Duration = Duration::from_secs(2);
-
-pub const FIRST_NOTE_GRACE: Duration = Duration::from_secs(5);
 
 pub const MODE_READY_BOUND: Duration = Duration::from_secs(15);
 
