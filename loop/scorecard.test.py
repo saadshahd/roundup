@@ -51,6 +51,18 @@ class Comments:
 
 
 class Scorecard(unittest.TestCase):
+    def test_l127_the_scorecard_shows_one_line_over_its_folded_table(self):
+        def run(kind, result, tokens, url):
+            return dict(run=kind, url=url, prompt='builder', version='1234567', model='m', tokens=tokens, result=result)
+        rows = [run('build', 'ready', 200_000, 'a'), run('review', 'reject', 189_000, 'b')]
+        body = scorecard.render(rows)
+        shown = body.split('<details>')[0].strip().split('\n')
+        self.assertEqual(shown[1:], ['389k tokens, 2 runs, rejected'])
+        self.assertEqual(scorecard.parse(body), rows)
+        later = [*rows, run('review', 'approve', None, 'c')]
+        self.assertEqual(scorecard.summary(later), '389k+ tokens, 3 runs, approved')
+        self.assertEqual(scorecard.summary([run('build', 'draft', None, 'a')]), 'tokens unknown, 1 run')
+
     def record(self, comments, *new):
         with patch.object(orders, 'marked', comments.marked), patch.object(orders, 'call', comments.call):
             for each in new:

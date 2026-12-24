@@ -46,6 +46,29 @@ pub(crate) fn discard_dir(dir: &Path) -> std::io::Result<()> {
     }
 }
 
+pub(crate) fn version_output(program: &Path) -> Option<String> {
+    use wait_timeout::ChildExt;
+    let mut child = rpc::busy::command(program)
+        .arg("--version")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
+    if child
+        .wait_timeout(std::time::Duration::from_secs(5))
+        .ok()?
+        .is_none()
+    {
+        let _ = child.kill();
+        let _ = child.wait();
+        return None;
+    }
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut child.stdout.take()?, &mut text).ok()?;
+    Some(text)
+}
+
 pub(crate) struct Bin {
     pub(crate) variable: &'static str,
     pub(crate) name: &'static str,

@@ -5,6 +5,8 @@ root = here = os.path.dirname(os.path.abspath(__file__))
 if os.path.exists(root + '/per-agent') and 'ROUNDUP_AGENT' in os.environ:
     here = root + '/' + os.environ['ROUNDUP_AGENT']
     os.makedirs(here, exist_ok=True)
+if sys.argv[1:] == ['--version']:
+    print('2.1.300 (Claude Code)'); sys.exit(0)
 if sys.argv[1:3] == ['plugin', 'list']:
     print('[]'); sys.exit(0)
 if sys.argv[1:3] == ['plugin', 'test']:

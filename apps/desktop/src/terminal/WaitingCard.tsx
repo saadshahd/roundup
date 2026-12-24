@@ -18,7 +18,7 @@ export const WaitingCard = (props: { selected: RailNode | null }) => {
     const node = props.selected;
     const status = node?.kind === "agent" ? node.status : null;
 
-    if (node?.kind !== "agent" || status?.kind !== "needs-you" || node.terminal_id === null || rail.exitOf(node) !== null) return null;
+    if (node?.kind !== "agent" || status?.kind !== "needs-you" || status.waiting?.stop === true || node.terminal_id === null || rail.exitOf(node) !== null || rail.dismissed(node)) return null;
 
     return { ...waitingRecord(node), name: node.name, since: status.since, wait: `${node.id}:${status.since}`, ask: waitingAsk(node, rail.terminals(), pads.pads()) };
   });

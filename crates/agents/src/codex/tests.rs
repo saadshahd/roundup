@@ -960,3 +960,23 @@ async fn cw3_a_child_wake_resumes_an_idle_codex_parent_with_no_channel() {
 
     assert_eq!(channel(shared), Some(Channel::Up));
 }
+
+#[test]
+fn qc1_codex_marks_a_stop_apart_from_a_permission() {
+    let (mut adapter, _) = fold();
+    let mut blocked = status(Kind::NeedsYou);
+    blocked.label = "Allow bash: git push".into();
+    let permission = adapter.observe(Observation::Program {
+        status: blocked,
+        blocked: Some(terminal::BlockedKind::Permission),
+    });
+    assert!(!permission.changed.unwrap().waiting.unwrap().stop);
+    let (mut other, _) = fold();
+    let mut asked = status(Kind::NeedsYou);
+    asked.label = "Which branch?".into();
+    let stop = other.observe(Observation::Program {
+        status: asked,
+        blocked: None,
+    });
+    assert!(stop.changed.unwrap().waiting.unwrap().stop);
+}
