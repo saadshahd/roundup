@@ -209,7 +209,6 @@ Each line is a choice in `crates/agents` that the code cannot explain by itself.
 - A sentence where a negator precedes an asking phrase denies the ask, and waiting on the Agent's own work (checks, builds, shells) asks the user nothing.
 - A Stop that asked in text leaves the Agent at its prompt, unlike a native question's dialog, so a Message can be written to it and answers it.
 - A repeated log cause rewrites the last line with a count and the latest time, and an empty cause is no failure.
-- The links header preference is stored as "off", so a Daemon that was never told shows it.
 - Model, Effort and Engine ids are opaque outside their Adapter, and an Engine no Adapter offers is refused, never launched as another.
 - A Role's Project default applies only when its Engine is the start's Engine.
 - The launch Engine check reads the call's own parameter, never an Engine roundup filled in.

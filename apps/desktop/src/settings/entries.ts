@@ -140,14 +140,6 @@ export const settingsEntries = ({
       label: copy.codeEditor,
       description: copy.codeEditorHint,
     },
-    {
-      id: "linksHeader",
-      page: copy.settingsTerminal,
-      group: copy.aboveTerminal,
-      label: copy.linksHeader,
-      description: copy.linksHeaderHint,
-      hiddenHint: true,
-    },
     ...shortcutAndLookEntries,
     {
       id: "lookForUpdates",

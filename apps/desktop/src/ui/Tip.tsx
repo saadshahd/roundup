@@ -65,6 +65,7 @@ export const Tip = (props: TipKind & {
   content?: JSX.Element;
   cut?: () => boolean;
   lazy?: boolean;
+  side?: "right" | "bottom";
   class?: string;
   chord?: Chord | undefined;
   disabled?: boolean;
@@ -92,7 +93,7 @@ export const Tip = (props: TipKind & {
 
       return props.children(own => own ? withOwn(trigger, own) : trigger, merge(focusProps(trigger), { onFocusIn: Tooltip.useEnclosingFocusIn() }));
     }} />
-    <Tooltip.Content side="right" align="start" class={props.class ?? (props.content !== undefined ? "ink-tip" : undefined)} chord={props.chord}>{props.lazy && !open() ? null : props.content ?? props.text}</Tooltip.Content>
+    <Tooltip.Content side={props.side ?? "right"} align={props.side === "bottom" ? "end" : "start"} class={props.class ?? (props.content !== undefined ? "ink-tip" : undefined)} chord={props.chord}>{props.lazy && !open() ? null : props.content ?? props.text}</Tooltip.Content>
   </Tooltip.Root>
   );
 };

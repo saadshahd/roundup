@@ -33,7 +33,6 @@ mod interrupt;
 mod ise8838;
 mod je10771a_resume;
 mod landing;
-mod lh25_dir;
 mod lp8753;
 mod m7;
 mod n11547;

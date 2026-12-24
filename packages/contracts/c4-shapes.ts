@@ -260,11 +260,10 @@ type AutomaticChanges = { name: "deliverable.changed" }
   | { name: "guard.refused" }
   | { name: "agent.completed"; data: { maker: string; attempt: string; turn: string } }
   | { name: "deliverable.published"; data: { record: Before["deliverable/Deliverable"]; completion: { maker: string; attempt: string; turn: string } | null } }
-  | { name: "agent.links"; data: { id: string; set: { entries: { kind: "pr" | "tracker" | "dev-server" | "asked" | "file"; url: string; tooltip: string; path?: string | null; line?: number | null }[] } } }
+  | { name: "agent.servers"; data: import("./generated/links/ServersEvent").ServersEvent }
   | { name: "agent.callItADay"; data: import("./generated/agent/DayEnded").DayEnded }
   | { name: "agent.worktreeState"; data: import("./generated/agent/WorktreeStateEvent").WorktreeStateEvent }
   | { name: "agent.printedCommands"; data: import("./generated/agent/PrintedCommandsEvent").PrintedCommandsEvent }
-  | { name: "agent.made"; data: import("./generated/agent/NodeId").NodeId }
   | { name: "agent.resourcesChanged"; data: import("./generated/project/ResourcesChangedEvent").ResourcesChangedEvent }
   | { name: "todo.prChecked"; data: import("./generated/todo/PrCheck").PrCheck }
   | { name: "panel.changed"; data: { dir: string; render: string } }

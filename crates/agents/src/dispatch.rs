@@ -301,27 +301,6 @@ impl Agents {
         self.spots(&p.id, p.group).await
     }
 
-    async fn agent_links_header(
-        &self,
-        _ctx: &Ctx,
-        p: contracts::links::LinksHeaderParams,
-    ) -> Result<(), RpcError> {
-        self.shared.events.links.set_header(p.on);
-        Ok(())
-    }
-
-    async fn agent_dir(
-        &self,
-        ctx: &Ctx,
-        p: contracts::agent::NodeId,
-    ) -> Result<contracts::agent::AgentDir, RpcError> {
-        let NodeId { id } = p;
-        self.shared.guard_reach(&ctx.actor, &id, true)?;
-        Ok(contracts::agent::AgentDir {
-            path: self.dir_of(&id).await?,
-        })
-    }
-
     async fn agent_owned_changes(
         &self,
         ctx: &Ctx,
@@ -631,14 +610,14 @@ impl Agents {
         }
     }
 
-    async fn agent_links(
+    async fn agent_servers(
         &self,
         ctx: &Ctx,
         p: contracts::agent::NodeId,
-    ) -> Result<contracts::links::LinkSet, RpcError> {
+    ) -> Result<Vec<contracts::links::LiveServer>, RpcError> {
         let shared = &self.shared;
         shared.guard_reach(&ctx.actor, &p.id, true)?;
-        Ok(shared.events.links.get(&p.id))
+        Ok(shared.events.servers.shown(&p.id))
     }
 
     async fn agent_commands(

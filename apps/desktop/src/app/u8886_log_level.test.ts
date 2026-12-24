@@ -26,16 +26,16 @@ it("u8886a_a_handled_failure_logs_at_warn", async () => {
 });
 
 it("u8886b_a_bug_logs_at_error_through_its_own_function", async () => {
-  logBug("agent.dir: missing terminal id");
+  logBug("terminal.open: missing terminal id");
   await flush();
-  expect(lines).toMatchObject([{ level: 5, message: "agent.dir: missing terminal id" }]);
+  expect(lines).toMatchObject([{ level: 5, message: "terminal.open: missing terminal id" }]);
 });
 
 it("u8886c_a_handled_rejection_writes_one_warn_line", async () => {
   const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
-  await Promise.reject(new Error("no reply within 30s")).catch(logFailureAs("agent.links failed", undefined));
+  await Promise.reject(new Error("no reply within 30s")).catch(logFailureAs("agent.servers failed", undefined));
   await flush();
-  expect(lines).toMatchObject([{ level: 4, message: "agent.links failed: no reply within 30s" }]);
+  expect(lines).toMatchObject([{ level: 4, message: "agent.servers failed: no reply within 30s" }]);
   expect(error).not.toHaveBeenCalled();
 });
 

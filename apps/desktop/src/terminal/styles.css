@@ -344,11 +344,6 @@
   cursor: default;
 }
 
-.pane-read-only ~ .links-header {
-  inset-inline-end: calc(var(--space-2) + var(--space-4) + var(--space-1));
-  max-inline-size: calc(100% - 2 * var(--space-2) - var(--space-4) - var(--space-1));
-}
-
 .terminal-picture-cells {
   background-color: var(--terminal-background);
   overflow: hidden;

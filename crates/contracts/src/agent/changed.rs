@@ -73,12 +73,6 @@ pub struct OwnedGroupKey {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(description = "LH25: what `agent.dir` returns, the absolute folder of a Rail node.")]
-pub struct AgentDir {
-    pub path: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(
     description = "What `agent.ownedChanges` returns (U7186a), sorted by `repo` then `branch`."
 )]

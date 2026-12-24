@@ -329,16 +329,14 @@ Each line is a choice in `apps/desktop` that the code cannot explain by itself.
 - Lazy content is loaded before a reversal is measured.
 - The full-viewport Drawer fixture needs a window resize after the width floor changes, so layout measures again.
 
-### Links header
+### Links strip
 
-- A status with no revision yet is told apart from the next one by the time it began.
-- A header ref runs before its element is attached, so the pane or header around it is read later.
-- The app sends no folder path when opening an Agent's folder; the Daemon names it.
-- json-render has no Solid 2 release, so the app patches its build until upstream supports it (owner, 2026-11-17).
-- The links catalogue carries no descriptions because no model reads it.
-- A made icon stands a step apart from the links, so the Agent's links and its work read apart without a label.
-- The links popover sits beside the header on one row, never over the header's icons or over Terminal text.
-- A header tooltip stays within five words.
+- The strip shows only Pads with an open need and running servers (owner, 2026-12-24, #12380); every other link and every setting that brought one back is gone.
+- The strip's width comes from its pane through a ResizeObserver, since names show only when every link has room for one.
+- While the pointer or keyboard focus is on the strip no link moves; an ended link stays disabled until both leave, so a click never lands on a different link.
+- The App sends no folder path when opening an Agent's Terminal; the Daemon names it.
+- No model reads the strip, so it carries no catalogue or description, and json-render is no longer a dependency.
+- A strip tooltip stays within five words.
 
 ### Project map
 

@@ -18,6 +18,7 @@ impl Source for Counting {
             helpers: Vec::new(),
             idle: guard::Verdict::default(),
             live: std::collections::HashSet::new(),
+            listening: Default::default(),
         }
     }
     fn end(&mut self, _: u32, _: Kill) {}
@@ -45,6 +46,7 @@ fn ise8838e_the_guard_parks_with_no_agent_program() {
         |_| {},
         |_, _| {},
         |_| {},
+        |_, _| {},
     )
     .unwrap();
 

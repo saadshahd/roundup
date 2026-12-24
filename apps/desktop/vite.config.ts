@@ -246,7 +246,7 @@ export default defineConfig({
     testTimeout: 15_000,
     retry: 1,
     reporters: ["default", ["json", { stdout: true }]],
-    css: { include: [/styles\.css/, /tokens\.css/, /buttons\.css/, /xterm\.css/, /src\/ui\/\w+\.css/] },
+    css: { include: [/styles\.css/, /links\/strip\.css/, /tokens\.css/, /buttons\.css/, /xterm\.css/, /src\/ui\/\w+\.css/] },
     sequence: { sequencer: TimedSequencer },
     alias: { "p-retry": fileURLToPath(new URL("./src/testing/immediateRetry.ts", import.meta.url)) },
     setupFiles: ["src/testing/domStubs.ts", "src/testing/ownTempDirs.ts"],
@@ -278,7 +278,7 @@ export default defineConfig({
         },
       },
     ],
-    server: { deps: { inline: [/solid-js/, /@solidjs\/web/, /@excalidraw/, /@json-render\/solid/] } },
+    server: { deps: { inline: [/solid-js/, /@solidjs\/web/, /@excalidraw/] } },
   },
   resolve: {
     conditions: ["browser", "development|production"],

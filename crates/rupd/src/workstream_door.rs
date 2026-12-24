@@ -81,11 +81,6 @@ for line in sys.stdin:
         observers: Default::default(),
         resources: Default::default(),
         pr_watches: Arc::new(crate::pr_watch::PrWatches::open(std::path::PathBuf::new())),
-        made: Arc::new(crate::made::Made::new(
-            pads,
-            Arc::clone(&publications),
-            bus.clone(),
-        )),
         publications,
         prompt_effect_gate: None,
         actions: Default::default(),

@@ -173,7 +173,6 @@ mod reads {
             "todo.listHanded",
             Some(("one Hand-off per handed Todo", 100)),
         ),
-        ("agent.made", None),
         ("import.list", None),
         ("action.list", None),
         ("api.list", None),
@@ -233,7 +232,6 @@ mod reads {
         "rail.tree",
         "agent.signal",
         "agent.worktreeState",
-        "agent.made",
         "pad.list",
         "pad.delete",
         "message.reconcileWork",
@@ -246,7 +244,7 @@ mod reads {
     fn rc8901g_every_read_method_is_guarded() {
         let is_read = |name: &str| {
             let last = name.rsplit('.').next().unwrap_or(name);
-            ["list", "listHanded", "read", "tree", "made"].contains(&last)
+            ["list", "listHanded", "read", "tree"].contains(&last)
                 || last.starts_with("waiting_")
         };
         for (method, reason) in EXEMPT {
@@ -394,7 +392,7 @@ mod reads {
             let params = match *method {
                 "agent.worktreeState" => json!({"id": id}),
                 "agent.signal" => signal.clone(),
-                "agent.made" | "project.resources" => json!({"id": id}),
+                "project.resources" => json!({"id": id}),
                 "import.list" => json!({"period": "day"}),
                 "pad.read" => json!({"name": "p0"}),
                 "link.read" => json!({"url": "roundup://pad/p0"}),

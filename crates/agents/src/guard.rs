@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -70,6 +70,7 @@ pub struct Sample {
     pub live: HashSet<String>,
     pub helpers: Vec<u32>,
     pub idle: Verdict,
+    pub listening: HashMap<String, BTreeSet<u16>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,6 +105,50 @@ pub fn decide(readings: &[Reading], budget: u64, level: u8) -> Vec<u32> {
     ends
 }
 
+pub fn listening(
+    readings: &[Reading],
+    named: &HashMap<String, HashSet<u16>>,
+    read: impl FnOnce(&[u32]) -> Vec<(u32, u16)>,
+) -> HashMap<String, BTreeSet<u16>> {
+    let owner: HashMap<u32, &str> = readings
+        .iter()
+        .filter_map(|r| {
+            let agent = r.agent.as_deref()?;
+            named.contains_key(agent).then_some((r.pid, agent))
+        })
+        .collect();
+    let mut found: HashMap<String, BTreeSet<u16>> = HashMap::new();
+    if owner.is_empty() {
+        return found;
+    }
+    let pids: Vec<u32> = owner.keys().copied().collect();
+    for (pid, port) in read(&pids) {
+        if let Some(agent) = owner.get(&pid)
+            && named.get(*agent).is_some_and(|ports| ports.contains(&port))
+        {
+            found.entry((*agent).to_owned()).or_default().insert(port);
+        }
+    }
+    found
+}
+
+fn changed(
+    last: &mut HashMap<String, BTreeSet<u16>>,
+    now: HashMap<String, BTreeSet<u16>>,
+) -> Vec<(String, BTreeSet<u16>)> {
+    let mut agents: Vec<&String> = last.keys().chain(now.keys()).collect();
+    agents.sort_unstable();
+    agents.dedup();
+    let none = BTreeSet::new();
+    let moved: Vec<(String, BTreeSet<u16>)> = agents
+        .into_iter()
+        .filter(|agent| last.get(*agent).unwrap_or(&none) != now.get(*agent).unwrap_or(&none))
+        .map(|agent| (agent.clone(), now.get(agent).cloned().unwrap_or_default()))
+        .collect();
+    *last = now;
+    moved
+}
+
 pub trait Table {
     fn children(&mut self, pid: u32) -> Vec<u32>;
     fn procs(&mut self, pids: &[u32]) -> Vec<Proc>;
@@ -130,6 +175,7 @@ pub struct Live {
     claudes: Box<dyn Fn() -> HashSet<u32> + Send>,
     programs: Box<dyn Fn() -> HashSet<u32> + Send>,
     live: Box<dyn Fn() -> HashSet<String> + Send>,
+    named: Box<dyn Fn() -> HashMap<String, HashSet<u16>> + Send>,
     ended: std::sync::Arc<std::sync::atomic::AtomicBool>,
     marked: HashSet<u32>,
     at_init: HashSet<u32>,
@@ -143,6 +189,7 @@ impl Live {
         claudes: impl Fn() -> HashSet<u32> + Send + 'static,
         programs: impl Fn() -> HashSet<u32> + Send + 'static,
         live: impl Fn() -> HashSet<String> + Send + 'static,
+        named: impl Fn() -> HashMap<String, HashSet<u16>> + Send + 'static,
         project: OsString,
         window: Duration,
     ) -> Self {
@@ -153,6 +200,7 @@ impl Live {
             claudes: Box::new(claudes),
             programs: Box::new(programs),
             live: Box::new(live),
+            named: Box::new(named),
             ended: std::sync::Arc::default(),
             marked: HashSet::new(),
             at_init: HashSet::new(),
@@ -427,6 +475,8 @@ impl Source for Live {
         }
         self.marked = readings.iter().map(|r| r.pid).collect();
         self.marks.keep(&live);
+        let named = (self.named)();
+        let listening = listening(&readings, &named, sockets::listening);
         let programs = (self.programs)();
         let idle = self.idle_verdict(&found, &readings, &live_agents, &programs);
         Sample {
@@ -436,6 +486,7 @@ impl Source for Live {
             live: live_agents,
             helpers,
             idle,
+            listening,
         }
     }
 
@@ -531,6 +582,7 @@ pub fn spawn(
     mut told: impl FnMut(End) + Send + 'static,
     mut reaped: impl FnMut(String, usize) + Send + 'static,
     mut helped: impl FnMut(Helped) + Send + 'static,
+    mut served: impl FnMut(&str, &BTreeSet<u16>) + Send + 'static,
 ) -> std::io::Result<std::thread::JoinHandle<()>> {
     std::thread::Builder::new()
         .name("memory-guard".into())
@@ -540,6 +592,7 @@ pub fn spawn(
             }
             let mut reaper = Reaper::default();
             let mut pending = false;
+            let mut listening = HashMap::new();
             while tick(reaper.busy() || pending) {
                 let sample = source.sample();
                 let budget = budget.unwrap_or(sample.ram / 2);
@@ -581,6 +634,9 @@ pub fn spawn(
                 }
                 for note in sample.idle.helped {
                     helped(note);
+                }
+                for (agent, ports) in changed(&mut listening, sample.listening) {
+                    served(&agent, &ports);
                 }
             }
         })
@@ -681,6 +737,7 @@ mod tests {
                 live: HashSet::new(),
                 helpers: vec![],
                 idle: Verdict::default(),
+                listening: HashMap::new(),
             }
         }
         fn end(&mut self, _: u32, _: Kill) {}
@@ -701,6 +758,7 @@ mod tests {
             drop,
             |_, _| {},
             drop,
+            |_, _| {},
         )
         .unwrap()
         .join()
@@ -738,6 +796,7 @@ mod tests {
                     live: HashSet::new(),
                     helpers: vec![],
                     idle: Verdict::default(),
+                    listening: HashMap::new(),
                 }
             }
             fn end(&mut self, _: u32, _: Kill) {}
@@ -750,6 +809,7 @@ mod tests {
             drop,
             |_, _| {},
             drop,
+            |_, _| {},
         )
         .unwrap();
         std::thread::sleep(Duration::from_millis(100));

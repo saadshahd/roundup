@@ -62,7 +62,6 @@ mod link;
 mod load;
 mod machine_install;
 mod machines;
-mod made;
 mod memory_guard;
 #[cfg(test)]
 mod naming_tests;
@@ -203,8 +202,6 @@ pub struct Daemon {
     /// D8: samples only inside `project.resources`.
     resources: resources::Sampler,
     publications: Arc<deliverables::Publications>,
-    /// LH19, LH20: what each Agent made for the user.
-    made: Arc<made::Made>,
     pr_watches: Arc<pr_watch::PrWatches>,
     /// An isolated observer pauses a guarded call before its effect; absent in production.
     prompt_effect_gate: Option<std::path::PathBuf>,

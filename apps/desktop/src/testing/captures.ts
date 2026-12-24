@@ -64,7 +64,6 @@ const observerTable = {
   "src/app/u3787f_browser.test.ts": ["U3787f"],
   "src/app/u3791c_rendered.test.ts": ["U3791c"],
   "src/app/u6249_rendered.test.ts": ["U6249a"],
-  "src/links/lh24_rendered.test.ts": ["LH24"],
   "src/pads/pk10_browser.test.ts": ["PK10"],
   "src/app/z3742h_browser.test.ts": ["Z3742h"],
   "src/ask/dv5_rendered.test.ts": ["DV5", "DV6"],

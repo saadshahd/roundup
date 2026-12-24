@@ -21,8 +21,6 @@
     "@excalidraw/excalidraw": "^0.18.1",
     "@excalidraw/mermaid-to-excalidraw": "2.2.2",
     "@floating-ui/dom": "1.8.0",
-    "@json-render/core": "0.23.1",
-    "@json-render/solid": "0.23.1",
     "@lezer/highlight": "1.2.5",
     "@lucide/solid": "1.73.0",
     "@milkdown/crepe": "^7.22.2",

@@ -44,6 +44,60 @@ pub fn tcp() -> Option<Vec<Socket>> {
     )
 }
 
+#[cfg(target_os = "linux")]
+pub fn listening(pids: &[u32]) -> Vec<(u32, u16)> {
+    use procfs::net::TcpState;
+    use procfs::process::{FDTarget, Process};
+    use std::collections::HashMap;
+
+    let mut held: HashMap<u64, Vec<u32>> = HashMap::new();
+    for pid in pids {
+        let Some(process) = i32::try_from(*pid).ok().and_then(|p| Process::new(p).ok()) else {
+            continue;
+        };
+        let Ok(files) = process.fd() else { continue };
+        for file in files.flatten() {
+            if let FDTarget::Socket(inode) = file.target {
+                held.entry(inode).or_default().push(*pid);
+            }
+        }
+    }
+    if held.is_empty() {
+        return Vec::new();
+    }
+    let entries = procfs::net::tcp()
+        .unwrap_or_default()
+        .into_iter()
+        .chain(procfs::net::tcp6().unwrap_or_default());
+    entries
+        .filter(|entry| entry.state == TcpState::Listen)
+        .flat_map(|entry| {
+            held.get(&entry.inode)
+                .into_iter()
+                .flatten()
+                .map(|pid| (*pid, entry.local_address.port()))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn listening(pids: &[u32]) -> Vec<(u32, u16)> {
+    tcp()
+        .into_iter()
+        .flatten()
+        .filter(|socket| socket.state == State::Listen)
+        .flat_map(|socket| {
+            socket
+                .pids
+                .into_iter()
+                .filter(|pid| pids.contains(pid))
+                .map(|pid| (pid, socket.port))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
 #[cfg(not(target_os = "linux"))]
 pub fn tcp() -> Option<Vec<Socket>> {
     use listeners::{Protocol, SocketState};

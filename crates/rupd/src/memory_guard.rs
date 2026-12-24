@@ -26,6 +26,8 @@ impl Daemon {
         let named = std::sync::Arc::clone(&self.agents);
         let running = std::sync::Arc::clone(&self.agents);
         let live = std::sync::Arc::clone(&self.agents);
+        let listed = std::sync::Arc::clone(&self.agents);
+        let serving = std::sync::Arc::clone(&self.agents);
         let refused = std::sync::Arc::clone(&self.refused);
         let announce = self.bus.clone();
         let source = Live::new(
@@ -46,6 +48,7 @@ impl Daemon {
                     .collect::<HashSet<u32>>()
             },
             move || live.live_agents(),
+            move || listed.named_ports(),
             self.data_dir.clone().into_os_string(),
             self.observers
                 .idle_helper_window
@@ -57,9 +60,16 @@ impl Daemon {
         let park = guard::Park::default();
         park.wake();
         let present = std::sync::Arc::clone(&self.agents);
+        {
+            let (park, notify) = (park.clone(), notify.clone());
+            self.agents.on_server_named(move || {
+                park.wake();
+                let _ = notify.send(());
+            });
+        }
         let tick = guard::parked_without_program(
             park.clone(),
-            move || !present.running_programs().is_empty(),
+            move || !present.running_programs().is_empty() || !present.named_ports().is_empty(),
             guard::on_changes(changes),
         );
         let notices = {
@@ -124,6 +134,7 @@ impl Daemon {
                     announce.emit(Actor::daemon(), EventData::GuardRefused);
                 }
             },
+            move |agent, ports| serving.serving(agent, ports),
         )?;
         tokio::spawn(async move {
             while let Some((agent, n)) = counted.recv().await {

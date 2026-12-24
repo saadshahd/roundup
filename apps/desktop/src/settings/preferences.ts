@@ -55,7 +55,6 @@ const schema = storageSchema("roundup:app-settings", v.object({
   focusMarkers: v.fallback(v.boolean(), false),
   lookForUpdates: v.fallback(v.boolean(), true),
   codeEditor: v.fallback(v.string(), ""),
-  linksHeader: v.fallback(v.boolean(), true),
   gpuTerminal: v.fallback(v.boolean(), false),
   quickAdd: v.fallback(v.pipe(v.string(), v.regex(/^(?=.*(?:meta|ctrl)\+)(?:ctrl\+)?(?:alt\+)?(?:meta\+)?(?:shift\+)?[A-Za-z][A-Za-z0-9]*$/)), "alt+meta+KeyT"),
   quickAddKey: v.fallback(v.string(), ""),
