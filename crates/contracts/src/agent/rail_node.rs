@@ -410,6 +410,11 @@ pub struct DoorFacts {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = EndedBy)]
     pub ended_by: Option<EndedBy>,
+    #[schemars(
+        description = "AW1: what the Agent or Door stays idle for, oldest first; empty for a Terminal and when it waits for nothing."
+    )]
+    #[serde(default)]
+    pub waits: Vec<Wait>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
