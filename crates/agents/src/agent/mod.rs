@@ -20,6 +20,7 @@ pub(crate) struct Agent {
 pub(crate) struct Facts {
     pub(crate) channel: Option<(String, Channel)>,
     pub(crate) wait: Option<u32>,
+    pub(crate) waits: Vec<contracts::agent::Wait>,
     pub(crate) ask: Option<crate::ask_holder::Hold>,
     pub(crate) resume: Option<Resume>,
     pub(crate) strays: Vec<Stray>,
