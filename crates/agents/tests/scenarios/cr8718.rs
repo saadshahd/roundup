@@ -1,4 +1,4 @@
-use contracts::Kind;
+use contracts::{EventData, Kind};
 use serde_json::json;
 
 use crate::common::{Fixture, GATED, star, status_of, until_file};
@@ -51,35 +51,37 @@ pub(crate) async fn terminal_of(f: &Fixture, id: &str) -> Option<String> {
         .and_then(|n| n.terminal_id())
 }
 
-pub(crate) async fn until_reattached(f: &Fixture, id: &str, before: &str) {
-    f.until(|tree| {
-        tree.iter()
-            .find(|n| n.id == id)
-            .and_then(|n| n.terminal_id())
-            .is_some_and(|now| now != before)
-    })
-    .await;
+fn exits(f: &mut Fixture) -> usize {
+    std::iter::from_fn(|| f.events.try_recv().ok())
+        .filter(|event| matches!(event.data, EventData::TerminalExited(_)))
+        .count()
+}
+
+pub(crate) async fn message(f: &Fixture, id: &str, text: &str) -> usize {
+    let sending = f.call("agent.prompt", json!({"id": id, "text": text}));
+    let submitted = async {
+        f.until(|_| typed(f).contains(text)).await;
+        signal(f, id, "UserPromptSubmit").await;
+    };
+    let (sent, ()) = tokio::join!(sending, submitted);
+    sent.unwrap();
+    typed(f).matches(text).count()
 }
 
 #[tokio::test]
 async fn cr8718a_a_stream_end_with_the_program_still_listed_reattaches() {
-    let (f, id) = idle_agent().await;
-    let before = terminal_of(&f, &id).await.unwrap();
+    let (mut f, id) = idle_agent().await;
+    let before = terminal_of(&f, &id).await;
     let attempt = f.attempt(&id).await;
     let launched = launches(&f);
 
     f.terminals.restart_core().await.unwrap();
-    until_reattached(&f, &id, &before).await;
+    assert_eq!(message(&f, &id, "after the restart").await, 1);
 
-    let tree = f.tree().await;
-    let node = tree.iter().find(|n| n.id == id).unwrap();
-    assert_eq!(status_of(&tree, &id).kind, Kind::Idle);
-    assert_ne!(
-        status_of(&tree, &id).label,
-        "exited by signal: not sent by roundup"
-    );
+    assert_eq!(exits(&mut f), 0, "the App hears of no exit");
+    assert_eq!(terminal_of(&f, &id).await, before);
+    assert_ne!(status_of(&f.tree().await, &id).kind, Kind::Done);
     assert_eq!(f.attempt(&id).await, attempt);
-    assert!(node.terminal_id().is_some());
     assert_eq!(launches(&f), launched);
 }
 
@@ -103,26 +105,10 @@ async fn cr8718a_a_stream_end_with_the_program_gone_still_ends_the_run() {
 #[tokio::test]
 async fn cr8718b_a_core_restart_keeps_status_takes_a_message_and_offers_no_resume() {
     let (f, id) = idle_agent().await;
-    let before = terminal_of(&f, &id).await.unwrap();
     let launched = launches(&f);
 
     f.terminals.restart_core().await.unwrap();
-    until_reattached(&f, &id, &before).await;
-    let f = std::sync::Arc::new(f);
-    let call = {
-        let (f, id) = (std::sync::Arc::clone(&f), id.clone());
-        tokio::spawn(async move {
-            f.call(
-                "agent.prompt",
-                json!({"id": id, "text": "after the restart"}),
-            )
-            .await
-        })
-    };
-    f.until(|_| typed(&f).contains("after the restart")).await;
-    assert_eq!(typed(&f).matches("after the restart").count(), 1);
-    signal(&f, &id, "UserPromptSubmit").await;
-    call.await.unwrap().unwrap();
+    assert_eq!(message(&f, &id, "after the restart").await, 1);
 
     let tree = f.tree().await;
     let node = tree.iter().find(|n| n.id == id).unwrap();
@@ -135,14 +121,13 @@ async fn cr8718b_a_core_restart_keeps_status_takes_a_message_and_offers_no_resum
 #[tokio::test]
 async fn cr8718c_restart_core_keeps_live_agents_and_the_next_start_succeeds() {
     let (f, id) = idle_agent().await;
-    let before = terminal_of(&f, &id).await.unwrap();
 
     f.terminals.refuse_saves().unwrap();
     let refused = f.spawn(None, None).await.unwrap_err().to_string();
     assert!(refused.contains("registry_unsaved"), "{refused}");
 
     f.terminals.restart_core().await.unwrap();
-    until_reattached(&f, &id, &before).await;
+    assert_eq!(message(&f, &id, "after the restart").await, 1);
     let tree = f.tree().await;
     assert_ne!(status_of(&tree, &id).kind, Kind::Done);
     assert!(tree.iter().find(|n| n.id == id).unwrap().resume().is_none());

@@ -81,17 +81,7 @@ pub(crate) async fn idle(bound: Duration) -> (Arc<Fixture>, String) {
 }
 
 pub(crate) async fn idle_over(script: &str, bound: Duration) -> (Arc<Fixture>, String) {
-    idle_in(frozen(Fixture::running(script), bound)).await
-}
-
-pub(crate) async fn idle_across_core_restarts(bound: Duration) -> (Arc<Fixture>, String) {
-    let f = frozen(Fixture::running(RECORD), bound);
-    f.terminals.keep_programs_across_restarts().unwrap();
-    idle_in(f).await
-}
-
-async fn idle_in(f: Fixture) -> (Arc<Fixture>, String) {
-    let f = Arc::new(f);
+    let f = Arc::new(frozen(Fixture::running(script), bound));
     let node = f.spawn(None, None).await.unwrap();
     until_file(&f.dir.path().join("ready")).await;
     star(f.dir.path());

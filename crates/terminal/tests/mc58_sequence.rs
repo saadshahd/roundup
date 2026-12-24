@@ -244,22 +244,11 @@ impl Core {
         for pid in &gone {
             kill(*pid);
         }
-        match self {
-            Self::Test { dir } => {
-                let socket = dir.path().join("herdr-core.sock");
-                until("the test core ends", || {
-                    std::future::ready(std::os::unix::net::UnixStream::connect(&socket).is_err())
-                })
-                .await;
-            }
-            Self::Real { .. } => {
-                until("the real core and its holders end", || {
-                    let running = ps();
-                    std::future::ready(gone.iter().all(|pid| !running.contains_key(pid)))
-                })
-                .await;
-            }
-        }
+        until("the core and its holders end", || {
+            let running = ps();
+            std::future::ready(gone.iter().all(|pid| !running.contains_key(pid)))
+        })
+        .await;
     }
 
     async fn upgrade(&self) {
