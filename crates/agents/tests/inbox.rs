@@ -445,6 +445,19 @@ impl messages::NoteInbox for RecordedInbox {
 async fn b5763a_recorded_peer_repeats_match_the_inbox_rule() {
     use rpc::Module;
     use std::sync::Arc;
+    // U9571e writes a first order's note again only while the vendor still drops the repeat.
+    let timed: Value = serde_json::from_str(
+        &std::fs::read_to_string(fixtures("2.1.358").join("repeats.json")).unwrap(),
+    )
+    .unwrap();
+    let window = timed["dedupWindowMs"].as_u64().unwrap();
+    assert!(agents::NOTE_REPEAT_BY.as_millis() < u128::from(window));
+    for row in timed["rows"].as_array().unwrap() {
+        let dropped = !row["firstRefused"].as_bool().unwrap()
+            && row["secondAfterMs"].as_u64().unwrap() < window;
+        let lone = row["firstRefused"].as_bool().unwrap() || dropped;
+        assert_eq!(row["turns"], if lone { 1 } else { 2 }, "{}", row["case"]);
+    }
     for version in ["2.1.302", "2.1.316"] {
         let fixture: Value = serde_json::from_str(
             &std::fs::read_to_string(fixtures(version).join("repeats.json")).unwrap(),

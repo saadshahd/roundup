@@ -17,7 +17,7 @@ pub(crate) struct NoteRepeat {
 
 pub(crate) const NOTE_REPEAT: NoteRepeat = NoteRepeat {
     after: Duration::from_secs(20),
-    by: Duration::from_secs(25),
+    by: crate::NOTE_REPEAT_BY,
 };
 
 impl NoteRepeat {

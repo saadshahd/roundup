@@ -493,6 +493,7 @@ async fn u9571e_a_start_after_the_bound_writes_nothing_more() {
     until_delivery_is(&run, &node, "uncertain").await;
     tokio::time::sleep(Duration::from_millis(2000)).await;
     release(&run);
+    until_delivery_is(&run, &node, "submitted").await;
     one_turn(&run, &node, "Do the thing").await;
     assert_eq!(writes(&run, &node).len(), 1);
 }
