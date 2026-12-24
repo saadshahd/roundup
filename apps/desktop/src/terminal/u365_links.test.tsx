@@ -501,8 +501,8 @@ describe("u365h link provider guard", () => {
       await new Promise<void>(done => term.write(history, done));
 
       // SAFETY: pinned xterm 6.1 keeps per-cell OSC 8 state on `_core`.
-      const core = (term as Terminal & { _core: Core })._core;
-      const { lines } = core._bufferService.buffer;
+      const xterm = term as Terminal & { _core: Core };
+      const { lines } = xterm._core._bufferService.buffer;
       const get = lines.get.bind(lines);
 
       lines.get = row => {
@@ -511,7 +511,7 @@ describe("u365h link provider guard", () => {
         return get(row);
       };
 
-      const hyperlinks = trackHyperlinks(term as Terminal & { _core: Core }, () => {});
+      const hyperlinks = trackHyperlinks(xterm, () => {});
 
       for (let row = 0; row < term.rows; row++) {
         for (let x = 0; x < term.cols; x++) {
