@@ -311,8 +311,11 @@ async fn other_causes(run: &Run, sub: &mut Client) {
     run.signal(&runner, json!({"hook_event_name": "Stop"}))
         .await;
     settled_after(run, sub, &runner, "background shell started", &["shell"]).await;
-    std::process::Command::new("pkill")
-        .args(["-f", "shell-snapshots/rwe.sh"])
+    std::process::Command::new("sh")
+        .args([
+            "-c",
+            "for p in $(pgrep -f [s]hell-snapshots/rwe.sh); do pkill -P $p; kill $p; done",
+        ])
         .status()
         .unwrap();
     settled_after(run, sub, &runner, "background shell finished", &[]).await;
