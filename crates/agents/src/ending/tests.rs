@@ -65,18 +65,22 @@ async fn kill_or_already_gone_returns_a_failed_kills_error_without_waiting() {
     assert_eq!(err.code, rpc::code::INTERNAL);
     assert!(began.elapsed() < crate::CLEAN_EXIT_BOUND + crate::KILL_WAIT_BOUND / 2);
 }
+async fn real_pause(millis: u64) {
+    crate::lane::unlaned()
+        .blocking(move || std::thread::sleep(std::time::Duration::from_millis(millis)))
+        .await;
+}
 struct RecordedKill(std::path::PathBuf, std::sync::Mutex<Vec<Vec<u8>>>);
 
 #[async_trait::async_trait]
 impl crate::KillsTerminals for RecordedKill {
     async fn kill(&self, _id: &str) -> Result<(), rpc::RpcError> {
-        let mut gap = tokio::time::interval(std::time::Duration::from_millis(20));
         for _ in 0..100 {
             let seen = std::fs::read(&self.0).unwrap_or_default();
             if seen.len() >= crate::claude_code::EXIT_PRESSES {
                 break;
             }
-            gap.tick().await;
+            real_pause(20).await;
             tokio::task::yield_now().await;
         }
         self.1
@@ -108,9 +112,8 @@ async fn spawn_raw(
         })
         .await
         .unwrap();
-    let mut gap = tokio::time::interval(std::time::Duration::from_millis(10));
     while !ready.exists() {
-        gap.tick().await;
+        real_pause(10).await;
     }
     spawned
 }
