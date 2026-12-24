@@ -6,6 +6,8 @@ use rpc::{RpcError, code};
 
 use super::{Git, Worktree, WorktreeError, failed, invalid};
 
+pub(super) type PathAndBlob = (String, Option<String>, Option<String>);
+
 impl Git {
     pub fn changed_files(
         &self,
@@ -41,7 +43,7 @@ impl Git {
         &self,
         dir: &Path,
         base: &str,
-    ) -> Result<Vec<(String, Option<String>, Option<String>)>, RpcError> {
+    ) -> Result<Vec<PathAndBlob>, RpcError> {
         let out = self
             .run_raw(
                 dir,
