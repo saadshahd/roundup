@@ -115,9 +115,9 @@ export const List = (props: { element: Of<"list">; rows: readonly { id: string; 
 
   return <ul class="panel-rows" aria-label={props.element.label} style={{ "grid-template-columns": tracks() }}>
     <For each={props.rows}>{({ id, row }) => <li class="panel-list-row" data-item={id} data-selected={props.chosen === id ? "" : undefined} data-menu={props.menued(row.menu) ? id : undefined}>
-      <Show when={row.tick}>{tick => <Checkbox class="panel-row-tick" checked={tick().on} onCheckedChange={() => props.tick(id)}><span class="panel-unseen">{copy.tick(row.lead ?? row.title)}</span></Checkbox>}</Show>
+      <Show when={row.tick}>{tick => <Checkbox class="panel-row-tick" checked={tick().on} onCheckedChange={() => props.tick(id)}><span class="panel-unseen">{copy.tick(row.id ?? row.title)}</span></Checkbox>}</Show>
       <button type="button" class="panel-row-face" aria-current={props.chosen === id ? "true" : undefined} onFocus={() => props.choose(id)} onClick={() => props.choose(id)}>
-        <span class="panel-id">{row.lead}</span>
+        <span class="panel-id">{row.id}</span>
         <Cut class="panel-row-name" text={row.title} />
         <Slots slots={row.slots ?? []} chip={props.chip} />
       </button>
@@ -130,7 +130,7 @@ export const KeyHints = (props: { element: Of<"key-hints"> }): JSX.Element =>
 
 export const PeekCard = (props: { name: string; peek: Peek }): JSX.Element =>
   <aside class="panel-peek" aria-label={copy.peek}>
-    <span class="panel-id">{props.peek.lead}</span>
+    <span class="panel-id">{props.peek.id}</span>
     <h3 class="panel-peek-title" dir="auto">{props.name}</h3>
     <dl class="panel-peek-facts"><For each={props.peek.facts}>{fact => <><dt>{fact.label}</dt><dd dir="auto">{fact.value}</dd></>}</For></dl>
   </aside>;

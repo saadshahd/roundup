@@ -67,14 +67,14 @@ pub(super) fn cause(panel: &Panel, element: &Element) -> Option<String> {
         }
         Element::ListRow {
             title,
-            lead,
+            id,
             slots,
             tick,
             menu,
             peek,
         } => {
-            if lead.as_deref().is_some_and(long) {
-                return Some("its lead is too long".to_owned());
+            if id.as_deref().is_some_and(long) {
+                return Some("its id is too long".to_owned());
             }
             if tick
                 .as_ref()
@@ -150,7 +150,7 @@ pub(super) fn item_cause(
         }
     }
     if let Some(peek) = peek
-        && (long(&peek.lead)
+        && (long(&peek.id)
             || peek.facts.len() > MAX_PEEK_FACTS as usize
             || peek
                 .facts

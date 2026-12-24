@@ -523,7 +523,7 @@ pub enum Element {
         #[schemars(length(max = 200))]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional)]
-        lead: Option<String>,
+        id: Option<String>,
         #[schemars(length(max = 6))]
         slots: Vec<Slot>,
         #[schemars(

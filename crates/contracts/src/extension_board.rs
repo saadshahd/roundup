@@ -191,7 +191,7 @@ pub struct Tick {
 #[schemars(description = "EP44: what Space shows of an item, under the item's own title.")]
 pub struct Peek {
     #[schemars(length(max = 200))]
-    pub lead: String,
+    pub id: String,
     #[schemars(length(max = 12))]
     pub facts: Vec<PeekFact>,
 }

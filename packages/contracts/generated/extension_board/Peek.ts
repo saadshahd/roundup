@@ -2,6 +2,6 @@
 
 import type * as extension_board$PeekFact from "./PeekFact";
 export type Peek = {
-	lead: string,
+	id: string,
 	facts: extension_board$PeekFact.PeekFact[],
 };

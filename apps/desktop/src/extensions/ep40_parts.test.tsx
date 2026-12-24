@@ -11,10 +11,10 @@ afterEach(cleanup);
 const extension: RailNode = { id: "ext:/queue", name: "queue", parent: null, order: 0, kind: "extension", state: "running", health: null, panel: true };
 
 const row = (key: string, title: string): Element => ({
-  kind: "list-row", title, lead: key,
+  kind: "list-row", title, id: key,
   slots: [{ text: "3", look: { kind: "pill" } }, { text: "Ada Byron", look: { kind: "person", own: false } }, { text: "Agent working", look: { kind: "dot", tone: "pass" } }],
   tick: { on: false, action: { name: "tick", args: { key } } },
-  peek: { lead: key, facts: [{ label: "Points", value: "3" }] },
+  peek: { id: key, facts: [{ label: "Points", value: "3" }] },
   menu: [{ kind: "action", id: `${key}.go`, label: "Go", key: "Enter", action: { name: "go", args: {} } }, { kind: "action", id: `${key}.add`, label: "Add", key: "S", action: { name: "add", args: {} } }],
 });
 

@@ -612,7 +612,7 @@
               "type": "string",
               "maxLength": 200
             },
-            "lead": {
+            "id": {
               "type": [
                 "string",
                 "null"
@@ -1685,7 +1685,7 @@
     "Peek": {
       "type": "object",
       "properties": {
-        "lead": {
+        "id": {
           "type": "string",
           "maxLength": 200
         },
@@ -1698,7 +1698,7 @@
         }
       },
       "required": [
-        "lead",
+        "id",
         "facts"
       ]
     },

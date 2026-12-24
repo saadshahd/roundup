@@ -69,7 +69,7 @@
 .panel-columns[data-staged] .panel-column-count { color: var(--meta); font-size: inherit; }
 .panel-columns[data-staged] .panel-column-cards { gap: calc(var(--space-1) * 1.5); }
 .panel-columns[data-staged] .panel-card { gap: calc(var(--space-1) * 1.5); padding: var(--space-2) var(--face-inline); border-radius: calc(var(--radius-control) + var(--space-1) / 2); background: var(--surface); font-size: calc(var(--space-1) * 3.125); }
-.panel-columns[data-staged] .panel-card:hover { background: color-mix(in srgb, var(--surface), var(--text) 2%); }
+.panel-columns[data-staged] .panel-card:hover { background: var(--hover); }
 .panel-card-slots[data-looks] { display: grid; gap: calc(var(--space-1) * 1.5); height: calc(var(--space-1) * 4.5); overflow: visible; }
 .panel-card-slot { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--grey); font-size: var(--text-caption); }
 
