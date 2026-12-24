@@ -9,7 +9,8 @@ import type { ProjectsState } from "../state/projects";
 import type { ConnectedProject } from "../state/connectedProject";
 import { REVEAL_BUBBLE } from "../bubbles/places";
 import { captureFocus, returnFocus } from "../keys/focus";
-import { inProject, isPlaceLink, keyOfPath } from "./linkRoute";
+import { inProject, isPlaceLink, isProjectLink, keyOfPath } from "./linkRoute";
+import { projectKeyOf } from "../projectLink";
 import type { ShelfTab } from "../shelf/frame";
 import { isDoor } from "../state/doorNode";
 
@@ -17,7 +18,29 @@ export type OpenRequest = Extract<NativeOpen, { kind: "project" }> | { kind: "li
 
 const INVALID_PARAMS = -32602;
 
-export const watchNativeOpen = ({ solid: { createEffect, createSignal, onCleanup, untrack }, app, projects, connectionOf, item, walk, fail, openShelf }: {
+const linkedSelector = ({ app, projects, connectionOf, fail, leaveSettings }: Pick<Parameters<typeof watchNativeOpen>[0], "app" | "projects" | "connectionOf" | "fail" | "leaveSettings">) =>
+  async (listed: readonly { path: string; running: boolean }[], url: string) => {
+    const key = new URL(url).searchParams.get("project");
+
+    for (const { path, running } of listed) {
+      const own = running
+        ? await projectKeyOf(app.forProject(path)).catch(() => null)
+        : await app.canonicalProjectPath(path).then(keyOfPath).catch(() => null);
+
+      if (own !== key) continue;
+
+      projects.select(path);
+      connectionOf(path)?.settingsView.close(false);
+      leaveSettings();
+      fail(null);
+
+      return null;
+    }
+
+    return [];
+  };
+
+export const watchNativeOpen = ({ solid: { createEffect, createSignal, onCleanup, untrack }, app, projects, connectionOf, item, walk, fail, openShelf, leaveSettings }: {
   solid: Pick<typeof Solid, "createEffect" | "createSignal" | "onCleanup" | "untrack">;
   app: App;
   projects: Pick<ProjectsState, "select" | "open" | "active">;
@@ -26,7 +49,9 @@ export const watchNativeOpen = ({ solid: { createEffect, createSignal, onCleanup
   walk: (content: Extract<LinkContent, { kind: "pad" }>, path: string, finish: () => void) => JSX.Element;
   fail: (message: string | null, action?: { label: string; run: () => void }) => void;
   openShelf: (tab: ShelfTab) => void;
+  leaveSettings: () => void;
 }) => {
+  const selectLinked = linkedSelector({ app, projects, connectionOf, fail, leaveSettings });
   const origins = new WeakMap<object, { url: string; before: Element | null }>();
 
   const senderOf = (path: string, before: Element | null) => {
@@ -172,17 +197,18 @@ export const watchNativeOpen = ({ solid: { createEffect, createSignal, onCleanup
     const surface = request.surface;
     const url = surface === undefined ? request.url : await inProject(app.forProject(surface), request.url);
 
-    const running = (await app.projects()).filter(project => project.running)
-      .sort((a, b) => Number(b.path === surface) - Number(a.path === surface));
+    const listed = (await app.projects()).sort((a, b) => Number(b.path === surface) - Number(a.path === surface));
 
-    const failures = await readFrom(running, url, focus);
+    const project = isProjectLink(url);
+    const failures = project ? await selectLinked(listed, url) : await readFrom(listed.filter(entry => entry.running), url, focus);
 
     if (failures === null) return;
 
     if (failures.length === 0) {
       const closed = offer ? await closedProject(url) : undefined;
 
-      if (!closed) console.warn(linkCopy.notOpened(url, linkCopy.noOwner));
+      if (!closed && project) fail(linkCopy.placeProject(new URL(url).searchParams.get("project") ?? ""));
+      else if (!closed) console.warn(linkCopy.notOpened(url, linkCopy.noOwner));
       else fail(linkCopy.closed(closed.name), { label: linkCopy.openProject(closed.name), run: () => void projects.open(closed.path).then(() => { fail(null); open(request, false); }) });
     } else fail([...new Set(failures)].join("; "));
   };

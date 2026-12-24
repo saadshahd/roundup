@@ -239,6 +239,7 @@ export const copy = {
   linkUrl: (kind: string, id: string, project: string) => `roundup://${kind}/${id}?project=${project}`,
   linkNote: (link: string) => `${link}\nrup link read ${link}`,
   renameChord: "F2",
+  projectLink: (project: string) => `roundup://project?project=${project}`,
   copyLink: "Copy link",
   drop: "Drop",
   failed: (value1: CopyValue, value2: CopyValue) => `${value1} failed: ${value2}`,

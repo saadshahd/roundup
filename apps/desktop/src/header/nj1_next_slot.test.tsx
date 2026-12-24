@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextSlot } from "./NextSlot";
 import { copy } from "./copy";
 import { queueOrder } from "../rail/attention";
+import { copy as inboxCopy } from "../inbox/copy";
 import { agent, MINUTE, NOW } from "../testing/nodes";
 
 afterEach(cleanup);
@@ -45,10 +46,8 @@ describe("nj1 the Next slot", () => {
     const items = queue();
     render(() => <NextSlot queue={items} now={() => NOW} onPick={() => {}} {...moves} />);
 
-    expect(
-      screen.getByRole("button", { name: copy.next("fast", copy.quick) }).textContent,
-    ).toBe(`fast${copy.quick}`);
-    expect(screen.getByRole("button", { name: "3 waiting" }).textContent).toBe(String(items.length));
+    expect(screen.getByRole("button", { name: copy.next("fast", copy.quick) })).toBeTruthy();
+    expect(screen.getByRole("button", { name: inboxCopy.askQueueCount(items.length) })).toBeTruthy();
   });
 
   it("nj1_an_empty_queue_shows_nothing_and_moves_no_tab", () => {

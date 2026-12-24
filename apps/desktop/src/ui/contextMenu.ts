@@ -51,9 +51,10 @@ const groups = [
   ["start", "pick-up", "restart", "call-it-a-day", "normal", "yolo", "hand-off", "stop", "disconnect-phone", "resume"],
   ["complete"],
   ["folder", "editor", "send", "copy-link", "copy"],
-  ["rename", "alerts", "no-phone-access", "clear", "mode-prompt", "assign", "make-yours", "move", "move-up", "move-down", "make-workstream", "save-as-mode", "share"],
+  ["rename", "alerts", "no-phone-access", "clear", "mode-prompt", "assign", "make-yours", "move", "move-up", "move-down", "make-workstream", "save-as-mode", "share", "project-settings"],
+  ["pick-up-all", "call-it-a-day-all"],
   ["add", "move-to-later", "move-back-from-later"],
-  ["remove", "delete", "close"],
+  ["remove", "delete", "close", "close-others", "close-left", "close-right"],
 ];
 
 const applicable = (entries: MenuEntry[]): MenuEntry[] => entries.flatMap(entry => {

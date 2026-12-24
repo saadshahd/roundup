@@ -76,10 +76,10 @@ it("oap7_a_blocked_agent_has_no_row", async () => {
 });
 
 it("oap8_opening_and_closing_the_queue_sends_no_terminal_resize", async () => {
-  const { app } = await openTabs({ api: [at(NOW, "needs-you", "Which branch?", "Door")], web: [] });
+  const { app } = await openTabs({ api: [at(NOW, "needs-you", "Which branch?", "Door"), at(NOW, "needs-you", "Which tag?", "Other")], web: [] });
   const resizes = () => app.calls.filter(call => call.method === "terminal.resize").length;
   const before = resizes();
-  const count = await screen.findByRole("button", { name: "1 waiting" });
+  const count = await screen.findByRole("button", { name: "2 waiting" });
 
   fireEvent.click(count);
   await waitFor(() => expect(count.getAttribute("aria-expanded")).toBe("true"));
