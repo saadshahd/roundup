@@ -11,6 +11,8 @@ export type Held = {
 	readonly taken?: readonly (readonly [string, string])[] | undefined;
 	readonly entered?: string | undefined;
 	readonly clear?: boolean | undefined;
+	readonly log?: readonly string[] | undefined;
+	readonly fixRuns?: readonly number[] | undefined;
 };
 
 type Path = { visits?: Record<string, number> | undefined; taken?: [string, string][] | undefined; entered?: string | undefined };
