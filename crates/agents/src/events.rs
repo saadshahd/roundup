@@ -452,6 +452,19 @@ impl Shared {
         } else {
             run.view().quiet_since
         };
+        if facts.prompt
+            && let Some(rail) = rail.as_deref_mut()
+        {
+            let submitted = crate::rail::agent_id(id)
+                .and_then(|agent| Ok(rail.submit_first_instruction(agent, run.attempt())?));
+            match submitted {
+                Ok(true) => self
+                    .bus
+                    .emit(Actor::daemon(), contracts::EventData::RailChanged),
+                Ok(false) => {}
+                Err(err) => log::warn!("agents: first delivery of {id} not submitted: {err}"),
+            }
+        }
         let now = (self.clock)();
         for effect in fold::decide(run, id, observation, &facts, now, first_prompt) {
             self.perform(

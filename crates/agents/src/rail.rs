@@ -362,6 +362,22 @@ impl Rail {
         ).optional()?)
     }
 
+    /// U9571a: the turn the first prompt asked for has started, so its delivery is submitted
+    /// whether it was still prepared or the bound had already made it uncertain.
+    pub(super) fn submit_first_instruction(
+        &mut self,
+        agent: AgentId,
+        attempt: &str,
+    ) -> Result<bool, StoreError> {
+        let Some(delivery) = self.first_instruction(agent, attempt)? else {
+            return Ok(false);
+        };
+        Ok(self.db.execute(
+            "UPDATE instruction_deliveries SET state='submitted', cause=NULL WHERE id=? AND state IN ('prepared','uncertain')",
+            params![delivery],
+        )? == 1)
+    }
+
     /// U7951a: keep the start time of a first delivery with it, so a restart re-arms its bound from there.
     pub(super) fn stamp_instruction(
         &mut self,

@@ -18,6 +18,8 @@ pub(crate) const DRAFT_OPEN: &str = "waiting on your draft in the receiver's Ter
 pub(crate) const NO_CHANNEL: &str = "no Channel";
 pub(crate) const RESTART_RESERVED: &str = "held until the reserved restart ends";
 pub(crate) const UNCONFIRMED: &str = "typed once, never confirmed";
+pub(crate) const FIRST_ORDER_AHEAD: &str =
+    "held until the Agent starts the turn of its first order";
 pub(crate) const AWAITING_RECEIPT: &str = "typed; waiting for the receiver to start its turn";
 
 pub(crate) const RECEIPT_GRACE_MS: i64 = 2 * 60_000;

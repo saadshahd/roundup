@@ -351,9 +351,14 @@ pub fn launch(project: &Path, data: &Path) -> rupd_harness::Rupd {
                         .unwrap_or_else(|_| "50".to_owned()),
                 )
                 .envs(
-                    std::fs::read_to_string(project.join("first-note-grace-ms"))
+                    std::fs::read_to_string(project.join("first-note-repeat-ms"))
                         .ok()
-                        .map(|ms| ("ROUNDUP_FIRST_NOTE_GRACE_MS", ms)),
+                        .map(|ms| ("ROUNDUP_FIRST_NOTE_REPEAT_MS", ms)),
+                )
+                .envs(
+                    std::fs::read_to_string(project.join("first-note-cutoff-ms"))
+                        .ok()
+                        .map(|ms| ("ROUNDUP_FIRST_NOTE_CUTOFF_MS", ms)),
                 )
                 .envs(
                     std::fs::read_to_string(project.join("channel-deadline-ms"))

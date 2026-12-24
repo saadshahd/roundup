@@ -186,9 +186,13 @@ impl Agents {
                 ),
                 order_pause: crate::ORDER_PAUSE,
                 ready_bound: crate::MODE_READY_BOUND,
-                first_note_grace: events::bound_from_env(
-                    "ROUNDUP_FIRST_NOTE_GRACE_MS",
-                    crate::FIRST_NOTE_GRACE,
+                first_note_repeat: events::bound_from_env(
+                    "ROUNDUP_FIRST_NOTE_REPEAT_MS",
+                    crate::FIRST_NOTE_REPEAT,
+                ),
+                first_note_cutoff: events::bound_from_env(
+                    "ROUNDUP_FIRST_NOTE_CUTOFF_MS",
+                    crate::FIRST_NOTE_CUTOFF,
                 ),
                 steer: crate::SteerSettings {
                     before_steer: None,
@@ -743,7 +747,8 @@ pub(super) mod tests {
             first_prompt_bound: crate::FIRST_PROMPT_BOUND,
             order_pause: crate::ORDER_PAUSE,
             ready_bound: crate::MODE_READY_BOUND,
-            first_note_grace: crate::FIRST_NOTE_GRACE,
+            first_note_repeat: crate::FIRST_NOTE_REPEAT,
+            first_note_cutoff: crate::FIRST_NOTE_CUTOFF,
             steer: crate::SteerSettings {
                 before_steer: None,
                 interrupt_bound: crate::INTERRUPT_BOUND,
@@ -861,7 +866,8 @@ pub(super) mod tests {
             first_prompt_bound: crate::FIRST_PROMPT_BOUND,
             order_pause: crate::ORDER_PAUSE,
             ready_bound: crate::MODE_READY_BOUND,
-            first_note_grace: crate::FIRST_NOTE_GRACE,
+            first_note_repeat: crate::FIRST_NOTE_REPEAT,
+            first_note_cutoff: crate::FIRST_NOTE_CUTOFF,
             steer: crate::SteerSettings {
                 before_steer: None,
                 interrupt_bound: crate::INTERRUPT_BOUND,
@@ -982,7 +988,8 @@ pub(super) mod tests {
             first_prompt_bound: crate::FIRST_PROMPT_BOUND,
             order_pause: crate::ORDER_PAUSE,
             ready_bound: crate::MODE_READY_BOUND,
-            first_note_grace: crate::FIRST_NOTE_GRACE,
+            first_note_repeat: crate::FIRST_NOTE_REPEAT,
+            first_note_cutoff: crate::FIRST_NOTE_CUTOFF,
             steer: crate::SteerSettings {
                 before_steer: None,
                 interrupt_bound: crate::INTERRUPT_BOUND,

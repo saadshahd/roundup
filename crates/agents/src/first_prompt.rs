@@ -1,5 +1,4 @@
 use super::*;
-use crate::steer_error::SteerError;
 
 const BOUND_READ: Duration = Duration::from_secs(1);
 
@@ -117,84 +116,46 @@ impl Shared {
         self.events.observed.notify_waiters();
     }
 
-    pub(super) async fn type_unread_first_prompt(
-        self: &Arc<Self>,
-        id: &str,
-        attempt: &str,
-        text: &str,
-        note: u32,
-    ) -> Option<Result<(), SteerError>> {
-        let started = self.until_start(id, attempt, |now| now.is_none_or(|(started, ..)| started));
-        let _ = tokio::time::timeout(self.first_prompt_bound, started).await;
-        let Some((true, heard, mut titles)) = self.start_of(id, attempt) else {
-            return None;
-        };
-        loop {
-            let read = self.until_start(id, attempt, |now| {
-                now.is_none_or(|(_, signals, now_titles)| signals != heard || now_titles != titles)
-            });
-            if tokio::time::timeout(self.first_note_grace, read)
-                .await
-                .is_err()
-            {
-                break;
-            }
-            match self.start_of(id, attempt) {
-                Some((_, signals, now_titles)) if signals == heard => titles = now_titles,
-                _ => return None,
+    pub(super) async fn repeat_unread_first_note(&self, id: &str, attempt: &str, note: u32) {
+        let written = (self.clock)();
+        self.wiring.hold_for_first_order(id.to_owned(), note).await;
+        let turn = self.until_turn(id, attempt);
+        if tokio::time::timeout(self.first_note_repeat, turn)
+            .await
+            .is_err()
+        {
+            let late = Duration::from_millis((self.clock)().saturating_sub(written).max(0) as u64);
+            if late <= self.first_note_cutoff && self.live_start(id, attempt) {
+                self.wiring.write_again(id.to_owned(), note).await;
             }
         }
-        if let Err(err) = self.observe(Actor::daemon(), id, attempt, Observation::Silent) {
-            log::warn!("agents: {id} kept its Message-started Status: {err}");
-        }
-        let record = PromptRecord {
-            attempt: None,
-            revision: None,
-            written: None,
-            retry_enter: true,
-        };
-        let taken_back = self.wiring.take_back(note).await.unwrap_or_else(|err| {
-            log::warn!("agents: the waiting note of {id} was not taken back: {err}");
-            false
-        });
-        let typed = Arc::clone(self)
-            .prompt(id, text, Some(attempt), true, false, Some(record))
-            .await;
-        if taken_back && matches!(typed, Err(SteerError::Refused(_))) {
-            let again = self
-                .coordinate(Actor::daemon(), id, Some(attempt), text.to_owned())
-                .await;
-            return Some(again.map(drop));
-        }
-        Some(typed)
+        self.wiring.release_first_order(id.to_owned()).await;
     }
 
-    fn start_of(&self, id: &str, attempt: &str) -> Option<(bool, u64, u64)> {
+    async fn until_turn(&self, id: &str, attempt: &str) {
+        loop {
+            let observed = self.events.observed.notified();
+            if self.turns_of(id, attempt).is_none_or(|turns| turns > 0) {
+                return;
+            }
+            observed.await;
+        }
+    }
+
+    fn turns_of(&self, id: &str, attempt: &str) -> Option<u64> {
         match self.runs().slot(id) {
-            Some(Slot::Running(run))
-                if run.attempt() == attempt
-                    && !run.ended()
-                    && !run.closing()
-                    && !run.first().lapsed() =>
-            {
-                Some((run.session_started().is_some(), run.signals(), run.titles()))
+            Some(Slot::Running(run)) if run.attempt() == attempt && !run.ended() => {
+                Some(run.turns())
             }
             _ => None,
         }
     }
 
-    async fn until_start(
-        &self,
-        id: &str,
-        attempt: &str,
-        done: impl Fn(Option<(bool, u64, u64)>) -> bool,
-    ) {
-        loop {
-            let observed = self.events.observed.notified();
-            if done(self.start_of(id, attempt)) {
-                return;
-            }
-            observed.await;
-        }
+    fn live_start(&self, id: &str, attempt: &str) -> bool {
+        matches!(self.runs().slot(id), Some(Slot::Running(run))
+            if run.attempt() == attempt
+                && !run.ended()
+                && !run.closing()
+                && !run.first().lapsed())
     }
 }

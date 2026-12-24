@@ -118,11 +118,23 @@ async fn load<'a>(
         let store = lock(&inner.store);
         let mut keep = Vec::with_capacity(notes.len());
         for m in notes {
+            if lock(&inner.first_orders)
+                .get(agent)
+                .is_some_and(|order| *order != m.id)
+            {
+                failure::hold(inner, &[m.id], Some(failure::FIRST_ORDER_AHEAD));
+                continue;
+            }
             let written = lock(&inner.inbox_written).get(&m.id).copied();
             if written.is_some_and(|attempt| attempt != at.0) {
                 rewrite.insert(m.id);
             }
             if store.in_flight(m.id)? {
+                if lock(&inner.rewrites).remove(&m.id) {
+                    rewrite.insert(m.id);
+                    keep.push(m);
+                    continue;
+                }
                 if written == Some(at.0) || failure::awaits_receipt(inner, agent, m.id) {
                     continue;
                 }
@@ -374,6 +386,22 @@ impl Messages {
 
     pub fn confirm_inbox(&self, agent: &str, ids: &[u32]) {
         confirm_ids(&self.inner, agent, ids);
+    }
+
+    pub fn hold_for_first_order(&self, agent: &str, id: u32) {
+        lock(&self.inner.first_orders).insert(agent.to_owned(), id);
+    }
+
+    pub async fn release_first_order(&self, agent: &str) {
+        if lock(&self.inner.first_orders).remove(agent).is_some() {
+            crate::delivery::deliver_pending(&self.inner, agent).await;
+        }
+    }
+
+    pub async fn write_again(&self, agent: &str, id: u32) -> bool {
+        lock(&self.inner.rewrites).insert(id);
+        crate::delivery::deliver_pending(&self.inner, agent).await;
+        !lock(&self.inner.rewrites).remove(&id)
     }
 }
 

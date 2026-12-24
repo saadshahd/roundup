@@ -311,7 +311,7 @@ pub(crate) struct Run {
     attempt: Ordinal,
     status_revision: Ordinal,
     signals: u64,
-    titles: u64,
+    turns: u64,
     life: Life,
     fold: Fold,
     first: FirstSteer,
@@ -351,7 +351,7 @@ impl Run {
             attempt,
             status_revision: Ordinal::first(),
             signals: 0,
-            titles: 0,
+            turns: 0,
             life: Life::Live,
             fold,
             first,
@@ -522,11 +522,11 @@ impl Run {
     }
 
     pub(crate) fn observe(&mut self, observation: Observation) -> (Option<Status>, bool) {
-        if matches!(observation, Observation::Signal(_)) {
+        if let Observation::Signal(payload) = &observation {
             self.signals += 1;
-        }
-        if matches!(observation, Observation::Title(_)) {
-            self.titles += 1;
+            if crate::hooks::see(payload).turn_start {
+                self.turns += 1;
+            }
         }
         let signalled = matches!(observation, Observation::Exit { code: None });
         match &observation {
@@ -733,8 +733,8 @@ impl Run {
         self.signals
     }
 
-    pub(crate) fn titles(&self) -> u64 {
-        self.titles
+    pub(crate) fn turns(&self) -> u64 {
+        self.turns
     }
 
     pub(crate) fn steer(&self) -> Option<&SteerWait> {

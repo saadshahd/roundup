@@ -130,7 +130,7 @@ impl Facts {
         let cause = state.undelivered().get(&child.id)?;
         let parent = child.parent.as_deref()?;
         let body = format!(
-            "[undelivered] {} never received its first prompt: {cause}. Decide whether to send it again or replace it.",
+            "[undelivered] No turn has started yet from the first prompt of {}: {cause}. The order may still run; look at the Agent before sending it again.",
             child.name
         );
         let key = format!("{}/{cause}", child.id);

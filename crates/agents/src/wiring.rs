@@ -22,7 +22,11 @@ pub trait Wiring: Send + Sync {
     async fn coordinate(&self, from: Actor, id: String, text: String)
     -> Result<Delivery, RpcError>;
 
-    async fn take_back(&self, message: u32) -> Result<bool, RpcError>;
+    async fn hold_for_first_order(&self, id: String, note: u32);
+
+    async fn write_again(&self, id: String, note: u32) -> bool;
+
+    async fn release_first_order(&self, id: String);
 
     async fn inbox_listening(&self, id: String) -> bool;
 
@@ -113,9 +117,13 @@ impl Wiring for Quiet {
         })
     }
 
-    async fn take_back(&self, _: u32) -> Result<bool, RpcError> {
-        Ok(false)
+    async fn hold_for_first_order(&self, _: String, _: u32) {}
+
+    async fn write_again(&self, _: String, _: u32) -> bool {
+        false
     }
+
+    async fn release_first_order(&self, _: String) {}
 
     async fn inbox_listening(&self, _: String) -> bool {
         true

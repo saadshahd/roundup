@@ -63,27 +63,28 @@ impl Shared {
                     .is_some_and(|door| door.start_attribution.is_some())
             });
             let agent = node.is_ok_and(|node| node.kind() != NodeKind::Workstream);
+            let mut awaiting_turn = false;
             let result = if started_by_agent {
                 shared.type_first_prompt(&id, &attempt, &prompt).await
             } else {
                 let noted = shared
                     .coordinate_with_retries(&id, &attempt, &prompt, delivery.as_deref())
                     .await;
-                // U9571a: an Agent whose note started no turn gets the prompt typed. The note is
-                // out, so Messages and Steers no longer wait behind it.
+                // U9571a: an Agent's note stays `prepared` until its turn starts, and is written
+                // once more if no turn has started by `FIRST_NOTE_REPEAT`.
                 match noted {
                     Ok(note) if agent => {
+                        awaiting_turn = true;
                         shared.settle_first_prompt(&id, &attempt);
-                        shared
-                            .type_unread_first_prompt(&id, &attempt, &prompt, note)
-                            .await
-                            .unwrap_or(Ok(()))
+                        shared.repeat_unread_first_note(&id, &attempt, note).await;
+                        Ok(())
                     }
                     noted => noted.map(drop),
                 }
             };
             if let Some(delivery) = &delivery {
                 let settled = match &result {
+                    Ok(()) if awaiting_turn => None,
                     Ok(()) => Some(None),
                     Err(SteerError::Refused(err)) => Some(Some(err.to_string())),
                     Err(SteerError::Uncertain(_)) => None,
