@@ -28,6 +28,7 @@ idle-perf = ["app"]
 gpu-terminal = [
     "app",
     "dep:gpu-terminal-host",
+    "dep:tao",
     "dep:raw-window-handle",
     "dep:objc2-quartz-core",
     "dep:wgpu",
@@ -35,6 +36,7 @@ gpu-terminal = [
 
 [dependencies]
 gpu-terminal-host = { path = "../gpu-terminal-host", optional = true }
+tao = { version = "0.37", default-features = false, optional = true }
 tauri = { version = "2", default-features = false, features = ["wry", "tray-icon"], optional = true }
 serde = { workspace = true, optional = true }
 thiserror = { workspace = true, optional = true }

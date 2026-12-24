@@ -1,7 +1,7 @@
 import type { UnlistenFn } from "../app/tauri";
 import { makeEventListener } from "@solid-primitives/event-listener";
 import { createEffect, createRoot, getOwner, onCleanup, runWithOwner, untrack, type Owner } from "solid-js";
-import { appChordsWithoutCommand, type ReservedChord } from "../keys/registry";
+import { createReservedKeysFeed, type ReservedKeysFeed } from "./nativeReservedKeys";
 import { logFailureAs } from "../app/log";
 import { copy as appCopy } from "./copy";
 import { layoutMoving } from "../resize/motion";
@@ -74,6 +74,7 @@ type NativeState = {
   readonly element: HTMLDivElement;
   readonly surface: HTMLDivElement;
   readonly sentinel: HTMLDivElement;
+  readonly reservedKeys: ReservedKeysFeed;
   readonly caller: NativeCaller;
   readonly probe: EchoProbe | undefined;
   readonly inputListeners: ((bytes: Uint8Array, userInput?: boolean) => void)[];
@@ -141,6 +142,7 @@ const createNativeState = (initialId: string, probe?: EchoProbe, scope?: string)
     element,
     surface,
     sentinel,
+    reservedKeys: createReservedKeysFeed(sentinel, (keys) => { if (!state.disposed && state.attached) state.caller.fire("gpu_terminal_set_reserved_keys", { terminalId: state.surfaceId, keys }); }),
     caller: createNativeCaller(),
     probe,
     inputListeners: [],
@@ -270,15 +272,15 @@ const syncHostFlag = (state: NativeState, visible: boolean): void => {
   }
 };
 
-const focusAfterReveal = (state: NativeState, becameVisible: boolean): void => {
-  if (!becameVisible || !state.wantFocusOnVisible || state.parked || state.rectDirty || isExternalEditableFocus(state.element)) return;
+const focusAfterReveal = (state: NativeState): void => {
+  if (!state.nativeVisible || !state.wantFocusOnVisible || state.parked || state.rectInFlight || isExternalEditableFocus(state.element)) return;
 
   state.wantFocusOnVisible = false;
   state.desiredNativeFocus = true;
   sendNativeFocusCommand(state, true);
 };
 
-const applySetRectResult = (state: NativeState, next: RectState, fitted: Size, becameVisible: boolean): void => {
+const applySetRectResult = (state: NativeState, next: RectState, fitted: Size): void => {
   if (state.disposed || !state.attached) return;
 
   state.lastProposal = { size: fitted, rect: next };
@@ -296,12 +298,9 @@ const applySetRectResult = (state: NativeState, next: RectState, fitted: Size, b
   } else if (!next.visible) {
     state.nativeVisible = false;
   }
-
-  focusAfterReveal(state, becameVisible);
 };
 
 const sendSetRect = (state: NativeState, next: RectState): void => {
-  const becameVisible = next.visible && !state.lastSentRect?.visible;
   const hidingShown = !next.visible && state.lastSentRect?.visible === true;
 
   state.lastSentRect = next;
@@ -316,7 +315,7 @@ const sendSetRect = (state: NativeState, next: RectState): void => {
     visible: next.visible,
     crop: state.crop.cols > 0 || state.crop.rows > 0 ? state.crop : undefined,
   }))
-    .then(fitted => applySetRectResult(state, next, fitted, becameVisible))
+    .then(fitted => applySetRectResult(state, next, fitted))
     .catch((error) => {
       logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_set_rect"), undefined)(error);
 
@@ -338,6 +337,8 @@ const sendSetRect = (state: NativeState, next: RectState): void => {
         state.rectDirtyForce = false;
         syncRectNow(state, nextForce);
       }
+
+      focusAfterReveal(state);
     });
 };
 
@@ -418,7 +419,7 @@ const setNativeFocus = (state: NativeState, focused: boolean, notifyNative: bool
   if (!focused || notifyNative) state.surfaceInput.clearWebviewBlur();
 
   if (!notifyNative) {
-    if (!focused && state.lastSentRect?.visible) state.wantFocusOnVisible = false;
+    if (!focused && state.nativeVisible) state.wantFocusOnVisible = false;
 
     return;
   }
@@ -434,7 +435,7 @@ const setNativeFocus = (state: NativeState, focused: boolean, notifyNative: bool
 
     if (!state.lastSentRect?.visible) syncRectNow(state);
 
-    if (!state.lastSentRect?.visible) {
+    if (!state.nativeVisible) {
       state.wantFocusOnVisible = true;
 
       return;
@@ -507,8 +508,6 @@ const startMovingLoop = (state: NativeState): void => {
 };
 
 const sendTheme = (state: NativeState): void => { if (!state.disposed && state.attached) state.caller.fire("gpu_terminal_set_theme", { terminalId: state.surfaceId, theme: themeToPalette(nativeThemeFor()) }); };
-
-const sendReservedChords = (state: NativeState, chords: ReservedChord[]): void => { if (!state.disposed && state.attached) state.caller.fire("gpu_terminal_set_reserved_chords", { terminalId: state.surfaceId, chords }); };
 
 const sendFont = (state: NativeState, force = false): void => {
   if (state.disposed || !state.attached) return;
@@ -645,7 +644,7 @@ const wireReactiveEffects = (state: NativeState, owner: Owner | null): void => {
 
     onCleanup(followAppAppearance(() => sendTheme(state)));
 
-    createEffect(appChordsWithoutCommand, (chords) => sendReservedChords(state, chords));
+    createEffect(state.reservedKeys.read, state.reservedKeys.update);
 
     createEffect(() => {
       const type = terminalType();
@@ -751,7 +750,7 @@ const showNative = (state: NativeState, nextHost: HTMLElement, focus = true, cro
     state.probe?.renderer(true, state.id);
     sendTheme(state);
     sendFont(state, true);
-    sendReservedChords(state, untrack(appChordsWithoutCommand));
+    state.reservedKeys.restart();
   }
 
   syncRectNow(state, true);

@@ -2,6 +2,9 @@
 
 use std::sync::Arc;
 
+#[cfg(test)]
+use gpu_terminal_host::mac_keys::ReservedChord;
+use gpu_terminal_host::mac_keys::{KeyOwner, Press, ReservedKeys};
 use serde::{Deserialize, Serialize};
 
 #[cfg(target_os = "macos")]
@@ -160,72 +163,6 @@ pub struct KeyModifiers {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ReservedChord {
-    pub key: String,
-    pub shift: bool,
-    pub control: bool,
-    pub option: bool,
-    pub command: bool,
-}
-
-impl ReservedChord {
-    pub(crate) fn matches(&self, key: &str, modifiers: KeyModifiers) -> bool {
-        self.key.eq_ignore_ascii_case(key)
-            && self.shift == modifiers.shift
-            && self.control == modifiers.control
-            && self.option == modifiers.option
-            && self.command == modifiers.command
-    }
-}
-
-const MAC_KEYCODE_BACKSPACE: u16 = 51;
-const MAC_KEYCODE_FORWARD_DELETE: u16 = 117;
-const MAC_KEYCODE_LEFT_ARROW: u16 = 123;
-const MAC_KEYCODE_RIGHT_ARROW: u16 = 124;
-
-pub(crate) fn is_app_chord(
-    key_code: u16,
-    characters_ignoring_modifiers: Option<&str>,
-    modifiers: KeyModifiers,
-    reserved: &[ReservedChord],
-) -> bool {
-    if let Some(key) = characters_ignoring_modifiers
-        && reserved.iter().any(|chord| chord.matches(key, modifiers))
-    {
-        return true;
-    }
-    if modifiers.command && !modifiers.control {
-        let mac_terminal_editing = !modifiers.option
-            && !modifiers.shift
-            && matches!(
-                key_code,
-                MAC_KEYCODE_BACKSPACE
-                    | MAC_KEYCODE_FORWARD_DELETE
-                    | MAC_KEYCODE_LEFT_ARROW
-                    | MAC_KEYCODE_RIGHT_ARROW
-            );
-        return !mac_terminal_editing;
-    }
-    false
-}
-
-pub(crate) fn is_webview_first_chord(
-    characters_ignoring_modifiers: Option<&str>,
-    modifiers: KeyModifiers,
-    reserved: &[ReservedChord],
-) -> bool {
-    let Some(key) = characters_ignoring_modifiers else {
-        return false;
-    };
-    reserved.iter().any(|chord| chord.matches(key, modifiers))
-        || (modifiers.command
-            && !modifiers.control
-            && !modifiers.option
-            && matches!(key, "f" | "=" | "+" | "-" | "0"))
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct KeyEvent {
     pub key_code: u16,
     pub modifiers: KeyModifiers,
@@ -234,6 +171,47 @@ pub struct KeyEvent {
     pub is_repeat: bool,
     pub committed_text: Option<String>,
     pub command_selector: Option<String>,
+}
+
+impl KeyEvent {
+    pub(crate) fn owner(&self, reserved: &ReservedKeys) -> KeyOwner {
+        reserved.owner(Press {
+            code: self.dom_code().as_deref(),
+            key: self.dom_key().as_deref(),
+            shift: self.modifiers.shift,
+            control: self.modifiers.control,
+            option: self.modifiers.option,
+            command: self.modifiers.command,
+        })
+    }
+
+    #[must_use]
+    pub fn dom_code(&self) -> Option<String> {
+        match tao::keyboard::KeyCode::from_scancode(u32::from(self.key_code)) {
+            tao::keyboard::KeyCode::Unidentified(_) => None,
+            code => Some(format!("{code:?}")),
+        }
+    }
+
+    #[must_use]
+    pub fn dom_key(&self) -> Option<String> {
+        let printed = self
+            .characters_ignoring_modifiers
+            .as_deref()
+            .filter(|text| {
+                !text.is_empty()
+                    && !text
+                        .chars()
+                        .any(|c| c.is_control() || ('\u{F700}'..='\u{F8FF}').contains(&c))
+            });
+        match printed {
+            Some(text) if self.modifiers.shift => Some(text.to_owned()),
+            Some(text) => Some(text.to_lowercase()),
+            None => self
+                .dom_code()
+                .map(|code| code.strip_prefix("Numpad").unwrap_or(&code).to_owned()),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -347,7 +325,7 @@ pub struct SurfaceMetrics {
 #[cfg(not(target_os = "macos"))]
 mod unsupported {
     use super::{
-        CursorRect, InputSink, ReservedChord, Rgba, SurfaceError, SurfaceMetrics, SurfaceRect,
+        CursorRect, InputSink, ReservedKeys, Rgba, SurfaceError, SurfaceMetrics, SurfaceRect,
     };
 
     pub struct GpuSurfaceHost;
@@ -396,10 +374,10 @@ mod unsupported {
         Err(SurfaceError::UnsupportedPlatform)
     }
 
-    pub fn set_webview_surface_reserved_chords<R: tauri::Runtime>(
+    pub fn set_webview_surface_reserved_keys<R: tauri::Runtime>(
         _webview: &tauri::WebviewWindow<R>,
         _terminal_id: String,
-        _chords: Vec<ReservedChord>,
+        _keys: ReservedKeys,
     ) -> Result<(), SurfaceError> {
         Err(SurfaceError::UnsupportedPlatform)
     }
@@ -429,14 +407,14 @@ pub fn copy_to_clipboard(_text: &str) {}
 pub use window_host::{
     GpuSurfaceHost, attach_webview_surface_with_wgpu, detach_webview_surface,
     resync_webview_window_surfaces, set_webview_surface_background, set_webview_surface_cursor,
-    set_webview_surface_focus, set_webview_surface_rect, set_webview_surface_reserved_chords,
+    set_webview_surface_focus, set_webview_surface_rect, set_webview_surface_reserved_keys,
 };
 
 #[cfg(not(target_os = "macos"))]
 pub use unsupported::{
     GpuSurfaceHost, attach_webview_surface_with_wgpu, detach_webview_surface,
     resync_webview_window_surfaces, set_webview_surface_background, set_webview_surface_cursor,
-    set_webview_surface_focus, set_webview_surface_rect, set_webview_surface_reserved_chords,
+    set_webview_surface_focus, set_webview_surface_rect, set_webview_surface_reserved_keys,
 };
 
 #[cfg(all(test, target_os = "macos"))]
@@ -449,7 +427,7 @@ pub(crate) use window_host::opacity_tests;
 pub(crate) use window_host::tests;
 
 #[cfg(test)]
-pub(crate) fn gt3_gt4_host_geometry_chords_and_entrypoints() {
+pub(crate) fn gt3_gt4_host_geometry_and_entrypoints() {
     let rect = SurfaceRect {
         x: 10.0,
         y: 20.0,
@@ -473,39 +451,12 @@ pub(crate) fn gt3_gt4_host_geometry_chords_and_entrypoints() {
     );
     assert_eq!(appkit_point_to_css(12.0, 40.0, 200.0, false), (12.0, 160.0));
     assert_eq!(sanitize_scale(f64::NAN), 1.0);
-    assert!(is_app_chord(
-        3,
-        Some("f"),
-        KeyModifiers {
-            command: true,
-            ..KeyModifiers::default()
-        },
-        &[],
-    ));
-    for key in ["f", "=", "0"] {
-        assert!(is_webview_first_chord(
-            Some(key),
-            KeyModifiers {
-                command: true,
-                ..KeyModifiers::default()
-            },
-            &[],
-        ));
-    }
-    assert!(!is_webview_first_chord(
-        Some("c"),
-        KeyModifiers {
-            command: true,
-            ..KeyModifiers::default()
-        },
-        &[],
-    ));
     let _ = attach_webview_surface_with_wgpu::<tauri::Wry>;
     let _ = set_webview_surface_rect::<tauri::Wry>;
     let _ = set_webview_surface_background::<tauri::Wry>;
     let _ = set_webview_surface_cursor::<tauri::Wry>;
     let _ = set_webview_surface_focus::<tauri::Wry>;
-    let _ = set_webview_surface_reserved_chords::<tauri::Wry>;
+    let _ = set_webview_surface_reserved_keys::<tauri::Wry>;
     let _ = detach_webview_surface::<tauri::Wry>;
     #[cfg(target_os = "macos")]
     {
@@ -517,30 +468,27 @@ pub(crate) fn gt3_gt4_host_geometry_chords_and_entrypoints() {
 }
 
 #[cfg(test)]
-#[test]
-fn gt27_option_digit_is_an_app_chord_only_when_reserved() {
-    let option = KeyModifiers {
-        option: true,
-        ..KeyModifiers::default()
+pub(crate) fn gt37_every_reserved_shortcut_names_a_key_the_surface_can_name() {
+    let Ok(chords) = serde_json::from_str::<Vec<ReservedChord>>(include_str!(
+        "../../../../apps/desktop/src/keys/reservedKeys.json"
+    )) else {
+        unreachable!("the App writes the file in the shape the surface reads");
     };
-    let reserved = [ReservedChord {
-        key: "1".to_owned(),
-        shift: false,
-        control: false,
-        option: true,
-        command: false,
-    }];
-    assert!(!is_app_chord(18, Some("1"), option, &[]));
-    assert!(is_app_chord(18, Some("1"), option, &reserved));
-    assert!(!is_app_chord(19, Some("2"), option, &reserved));
-    assert!(!is_app_chord(
-        18,
-        Some("1"),
-        KeyModifiers {
-            option: true,
-            shift: true,
-            ..KeyModifiers::default()
-        },
-        &reserved
-    ));
+    let named: Vec<_> = (0..128)
+        .filter_map(|key_code| {
+            KeyEvent {
+                key_code,
+                modifiers: KeyModifiers::default(),
+                characters: None,
+                characters_ignoring_modifiers: None,
+                is_repeat: false,
+                committed_text: None,
+                command_selector: None,
+            }
+            .dom_code()
+        })
+        .collect();
+    for chord in chords {
+        assert!(named.contains(&chord.key), "no Mac key is named {chord:?}");
+    }
 }
