@@ -21,7 +21,7 @@ impl Agents {
                 if !stopped {
                     return Ok(Some(ClearRefusal::NotFinished));
                 }
-                return self.held_refusal(node, stopped, facts).await;
+                return self.stay_refusal(node, stopped, facts).await;
             };
             match status.kind {
                 Kind::Idle | Kind::Done => {}
@@ -29,10 +29,10 @@ impl Agents {
                 Kind::Working | Kind::Error => return Ok(Some(ClearRefusal::NotFinished)),
             }
         }
-        self.held_refusal(node, stopped, facts).await
+        self.stay_refusal(node, stopped, facts).await
     }
 
-    async fn held_refusal(
+    async fn stay_refusal(
         &self,
         node: &RailNode,
         stopped: bool,

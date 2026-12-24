@@ -44,7 +44,7 @@ fn ids(result: &Value, key: &str) -> Vec<String> {
         .collect()
 }
 
-fn names<'a>(scene: &'a Scene) -> Vec<&'a str> {
+fn names(scene: &Scene) -> Vec<&str> {
     scene
         .go
         .iter()
@@ -148,7 +148,7 @@ async fn scl12256d_an_open_wake_or_an_unanswered_question_keeps_the_agent() {
         .await
         .unwrap();
     let preview = user_call(&run, true, &[&waiter, &asker, &target]).await;
-    assert_eq!(ids(&preview, "cleared"), [target.clone()]);
+    assert_eq!(ids(&preview, "cleared"), std::slice::from_ref(&target));
     assert_eq!(
         reasons(&preview),
         [
@@ -178,7 +178,7 @@ async fn scl12256e_the_users_clear_keeps_an_agent_that_owns_an_open_todo() {
         [("owner".to_owned(), "open_todo".to_owned())]
     );
     let door = run.clear(&[&s.owner], &[]).await;
-    assert_eq!(ids(&door, "cleared"), [s.owner.clone()]);
+    assert_eq!(ids(&door, "cleared"), std::slice::from_ref(&s.owner));
     run.finish().await;
 }
 
