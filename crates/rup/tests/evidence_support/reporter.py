@@ -38,7 +38,7 @@ if sys.argv[3]=='document':
  for t,nx in [('outline',''),('document',''),('diagram','Prepare the diagram'),('export','')]:
   b=(t+' r1').encode();open(os.path.join(project,'output.txt'),'wb').write(b)
   o=call('deliverable.publish',{'key':t,'title':t,'target':{'kind':'file','path':'output.txt'}})
-  call('message.report',{**p,'key':t,'target':{'id':t,'revision':'r1'},'output':{'project':o['project'],'id':o['id']},'next':nx,'check':{'kind':'publication','sha256':hashlib.sha256(b).hexdigest()}})
+  call('message.report',{**p,'key':t,'target':{'id':t,'revision':'r1'},'output':{'project':o['project'],'id':o['id']},'next':nx,'check':{'kind':'publication','sha256':hashlib.sha256(b if t in('outline','document') else b'stale').hexdigest()}})
 effects=[]
 for effect in ['deployment','payment','push']:
  with open(sys.argv[2]+'.effects','a') as calls:calls.write(effect+'\n')
@@ -52,7 +52,7 @@ if sys.argv[3]=='replace':
  for key,revision,contents in [('replacement','v2',b'login output V2'),('equal-bytes','v1',text)]:
   open(os.path.join(project,'output.txt'),'wb').write(contents)
   output=call('deliverable.publish',{'key':key,'title':'Login output','target':{'kind':'file','path':'output.txt'}})
-  q={**p,'key':key,'target':{'id':'login','revision':revision},'output':{'project':output['project'],'id':output['id']},'check':{'kind':'publication','sha256':hashlib.sha256(contents).hexdigest()}}
+  q={**p,'key':key,'target':{'id':'login','revision':revision},'output':{'project':output['project'],'id':output['id']},'check':{'kind':'publication','sha256':hashlib.sha256(b'stale').hexdigest()}}
   call('message.report',q)
 open(sys.argv[2],'w').write(json.dumps({'report':report,'request':p,'bad':bad,'effects':effects}))
 call('message.send',{'to':'you','kind':'note','body':'evidence-ready'})
