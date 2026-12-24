@@ -130,21 +130,21 @@ const unconfirmed = (now: Work) => {
 const staysUnconfirmed = (now: Work) => {
   if (now.kind !== "unconfirmed") return "";
   const asked = now.asked;
-  const redoWhere = { rail: "the Rail", todos: "the Todo list", pads: "the Pads" };
+  const redoWhere = { rail: copy.placeRail, todos: copy.placeTodos, pads: copy.placePads };
 
   switch (asked.kind) {
-    case "redo": return copy.deleteStaysUnconfirmed(actionName(asked.action), redoWhere[asked.action.kind], `${copy.redo} it again`);
-    case "rail": return copy.deleteStaysUnconfirmed(`${copy.remove} ${asked.name}`, "the Rail", `${copy.remove} it again`);
+    case "redo": return copy.deleteStaysUnconfirmed(actionName(asked.action), redoWhere[asked.action.kind], copy.againVerb(copy.redo));
+    case "rail": return copy.deleteStaysUnconfirmed(`${copy.remove} ${asked.name}`, copy.placeRail, copy.againVerb(copy.remove));
     case "pads": {
       const names = asked.pads.map(pad => pad.name).join(", ");
 
-      return asked.pads.length > 1 ? copy.deleteManyStayUnconfirmed(names, "the Pads", "Delete them again") : copy.deleteStaysUnconfirmed(names, "the Pads", "Delete it again");
+      return asked.pads.length > 1 ? copy.deleteManyStayUnconfirmed(names, copy.placePads, copy.deleteThemAgain) : copy.deleteStaysUnconfirmed(names, copy.placePads, copy.deleteItAgain);
     }
 
     case "todos": {
       const ids = copy.deleting(asked.ids.map(id => `#${id}`).join(", "));
 
-      return asked.ids.length > 1 ? copy.deleteManyStayUnconfirmed(ids, "the Todo list", "Delete them again") : copy.deleteStaysUnconfirmed(ids, "the Todo list", "Delete it again");
+      return asked.ids.length > 1 ? copy.deleteManyStayUnconfirmed(ids, copy.placeTodos, copy.deleteThemAgain) : copy.deleteStaysUnconfirmed(ids, copy.placeTodos, copy.deleteItAgain);
     }
 
     case "undo": return "";
