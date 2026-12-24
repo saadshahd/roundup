@@ -22,4 +22,6 @@ A scenario line `Approved look (owner, <date>, <Issue>): <values>` governs its s
 
 First round: judge every Check the captured screens touch, listing all blocks and `NOTE:`s at once. Later rounds: judge only unfixed earlier blocks and new commits (ignore unchanged code or `delta` `still-failing`); approve when no block remains.
 
+A reject also answers `summary` (one or two plain sentences on what is wrong for the user) and `fix` (one line), with no file, code identifier, rule or scenario id (`.agents/data/gates.md` "Verdicts").
+
 `findings` contains only `- ` lines (no heading/prose): `rule <id>, scenario <id>, step <step>, <seen>` (single-word `<id>`, e.g. `D6` or `look`) or `bar, <element>, <seen>, <fix>` (no comma in `<element>`), then `NOTE: <text>`, then `CRITIC: pass|fail`, `delta` lines, and <=3 `ideas` (never defects).

@@ -80,6 +80,7 @@ export const watchProject = (connected: ConnectedProject, pushCandidate: (candid
       name,
       line: kind === "error" ? "" : copy.needsYou,
       selected,
+      soundOnly: true,
       silent: raised !== undefined && !raised.chime,
       gone: () => !rail.nodes.some((each) => each.id === id),
       open: openAgent(id),

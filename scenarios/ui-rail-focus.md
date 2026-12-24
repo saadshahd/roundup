@@ -24,7 +24,6 @@ Given a fold chevron, `+ Agent`, Door action or row-menu trigger, when that cont
 | Enter on a Rail row | `apps/desktop/src/rail/drag.ts`, `createRailDrag`, calling `Rail`'s `openRow` | `u5742c_rail_enter_focuses_terminal` |
 | Switcher result, pointer and Enter | `apps/desktop/src/switcher/Switcher.tsx`, `Switcher` | `u5742c_switcher_choice_focuses_terminal` |
 | Reach attention: direct ⌃⌘J and leader ⌘K J | `apps/desktop/src/rail/AttentionKey.tsx`, `AttentionKey` | `u5742c_attention_choice_focuses_terminal` |
-| Agent Toast click | `apps/desktop/src/toasts/watch.tsx`, `openAgent` | `u5742c_toast_choice_focuses_terminal` |
 | Held-alert row | `apps/desktop/src/rail/RailFooter.tsx`, `RailFooter` | `u5742c_held_choice_focuses_terminal` |
 | Agent/Workstream link in a Message | `apps/desktop/src/app/nativeOpen.tsx`, `watchNativeOpen`, for existing authorized object links | `u5742c_message_link_choice_focuses_terminal` |
 

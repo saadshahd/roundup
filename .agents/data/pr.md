@@ -6,12 +6,13 @@ Data for Builder runs: a build or fix run writing a PR.
 
 The title starts with the Issue's scenario ids. The body has two parts: the owner's part, then a For Agents section.
 
-**The owner's part** is what the owner reads to merge or not; write it with `reduce` and `show-me`:
+**The owner's part** is what the owner reads to merge or not, and holds nothing else (L127); write it with `reduce`:
 
 1. `Stopped: <the question>`, its consequence and one recommendation, first, on a draft its Builder leaves on a question only the user can answer; the end of its run screens it like an `ask` (L79, L81).
 2. One line `Before: <what happened>. Now: <what happens>.` naming what changes for the owner or the loop in `GLOSSARY.md` terms and App labels. It holds no path, code identifier, test name, scenario id or Issue number.
-3. One `show-me` view when the change alters a flow, a call order, a set of states, a file layout or a side-by-side comparison; none otherwise. Draw no picture of the screen: the workflow attaches a UI change's captures after the body (L23).
-4. At most two more sentences, only for what the owner must weigh: a behaviour no test observed, a case left as it is, a cost.
+3. At most two more sentences, only for what the owner must weigh before merging: a behaviour no test observed, a case left as it is, a cost.
+
+Draw no picture of the screen: the workflow attaches a UI change's captures after the body (L23). A `show-me` view and the `🤖 Generated with` line go in the For Agents section.
 
 **The For Agents section** ends the body: `<details><summary>For Agents</summary>`, a blank line, its lines, a blank line, `</details>`. Every line the loop, review or critic reads sits here, each at the start of its own line:
 
@@ -20,7 +21,8 @@ The title starts with the Issue's scenario ids. The body has two parts: the owne
 - `Reuse:` section (rule 9), required when the diff adds a file under `crates/*/src/`, `apps/desktop/src/` or `loop/`, or adds rule 9 machinery to an existing file; name candidates, the installed dependency or platform feature checked first, and the selection/rejection evidence.
 - `Moves: D<n>, …`, or `Moves: none`, for a change under `apps/desktop/src` (rule 8).
 - `Parked: <the block>` on a draft a fix run parks (L82); the loop, never the run, ends it with `Main: <sha>`.
-- Then only what an agent needs and CI does not show: how the change works, tests added, a named failing test, paths. No Shape, Proof, labels, history or boilerplate.
+- Then only what an agent needs and CI does not show: how the change works, tests added, a named failing test, paths. No Proof, labels, history or boilerplate.
+- A `show-me` view when the change alters a flow, a call order, a set of states, a file layout or a side-by-side comparison, and the `🤖 Generated with` line.
 
 ## Commits and branches
 

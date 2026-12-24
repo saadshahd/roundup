@@ -346,14 +346,12 @@ export const createToastQueue = (inFront: () => boolean, chime: Chime, now: () =
     notify: (candidate) => show(candidate),
     message: (card) => showMessage(toast, messages, texts, card),
     push: (candidate) => {
-      if (inFront()) {
-        if (candidate.selected) return;
+      if (inFront() && candidate.selected) return;
 
-        admit(candidate);
-      } else {
+      if (!candidate.soundOnly && !inFront()) {
         kept.set(candidate.key, candidate);
         setListening(true);
-      }
+      } else if (!candidate.soundOnly) admit(candidate);
 
       if (!candidate.silent && !busy()) sound();
     },

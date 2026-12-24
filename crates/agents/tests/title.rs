@@ -282,9 +282,9 @@ fn a2_post_tool_use_ends_the_hold_so_a_later_star_is_idle_at_once() {
 fn a2_a_star_never_ends_needs_you_error_or_done_and_a_spinner_never_ends_needs_you() {
     let mut a = Clocked::new();
     a.signal(0, "PermissionRequest");
-    assert_eq!(a.title(1, "✳ Create z.txt"), None);
-    assert_eq!(a.title(2, "◐ Create z.txt"), None);
-    assert_eq!(a.title(3, "◑ Create z.txt"), None);
+    assert_eq!(a.title(1, "◐ Create z.txt"), None);
+    assert_eq!(a.title(2, "◑ Create z.txt"), None);
+    assert_eq!(a.title(3, "✳ Create z.txt"), None);
 
     let mut failed = Clocked::new();
     failed.signal(0, "UserPromptSubmit");
