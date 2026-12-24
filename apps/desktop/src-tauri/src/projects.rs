@@ -149,16 +149,25 @@ impl AppState {
         &self.shared.config
     }
 
-    pub async fn claude_binary(&self) -> Option<crate::facts::ClaudeBinary> {
-        crate::facts::claude_binary(&self.shared.config).await
+    pub async fn claude_binary(
+        &self,
+        on_late: impl FnOnce() + Send + 'static,
+    ) -> Option<crate::facts::ClaudeBinary> {
+        crate::facts::claude_binary(&self.shared.config, on_late).await
     }
 
-    pub async fn gh_status(&self) -> Option<crate::facts::GhStatus> {
-        crate::facts::gh_status(&self.shared.config).await
+    pub async fn gh_status(
+        &self,
+        on_late: impl FnOnce() + Send + 'static,
+    ) -> Option<crate::facts::GhStatus> {
+        crate::facts::gh_status(&self.shared.config, on_late).await
     }
 
-    pub async fn opencode_binary(&self) -> Option<crate::facts::OpencodeBinary> {
-        crate::facts::opencode_binary(&self.shared.config).await
+    pub async fn opencode_binary(
+        &self,
+        on_late: impl FnOnce() + Send + 'static,
+    ) -> Option<crate::facts::OpencodeBinary> {
+        crate::facts::opencode_binary(&self.shared.config, on_late).await
     }
 
     pub fn projects(&self) -> Result<Vec<Listed>, RpcError> {
