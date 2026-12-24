@@ -53,7 +53,10 @@ fn stop_record(label: &str) -> WaitingRecord {
     }
 }
 
-fn program_record(status: &Status, blocked: Option<terminal::BlockedKind>) -> Option<WaitingRecord> {
+fn program_record(
+    status: &Status,
+    blocked: Option<terminal::BlockedKind>,
+) -> Option<WaitingRecord> {
     if status.kind != Kind::NeedsYou {
         return None;
     }

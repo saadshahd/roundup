@@ -284,7 +284,9 @@ impl ClaudeCode {
         {
             wait.star();
         }
-        if matches!(first, '◐' | '◑') && self.waiting.as_ref().is_some_and(Wait::answered_by_spinner) {
+        if matches!(first, '◐' | '◑')
+            && self.waiting.as_ref().is_some_and(Wait::answered_by_spinner)
+        {
             self.waiting = None;
         }
         if first == '✳' {
