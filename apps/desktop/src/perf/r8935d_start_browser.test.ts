@@ -89,7 +89,7 @@ it("r8935d_the_first_rail_row_and_first_opens_stay_within_10_percent_of_the_merg
     const first = await timed("first", () => measureStart(chrome, origins, LOADS));
     const repeats: Repeats = {};
 
-    for (const stage of judgeStart(first).unconfirmed) repeats[stage] = await timed(`repeat ${stage}`, () => measureStart(chrome, origins, LOADS, stage));
+    for (const stage of ["changes", "firstRailRow", "pad", "todo"] as const) repeats[stage] = await timed(`repeat ${stage}`, () => measureStart(chrome, origins, LOADS, stage));
 
     const report = { ...judgeStart(first, repeats), timingsMs };
 
