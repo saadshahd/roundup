@@ -156,6 +156,9 @@ impl Share {
         if let Some(login) = self.login.lock().clone() {
             return login;
         }
+        if agents::keychain::paused() {
+            return String::new();
+        }
         match self.github.login() {
             Ok(login) if !login.is_empty() => {
                 *self.login.lock() = Some(login.clone());
