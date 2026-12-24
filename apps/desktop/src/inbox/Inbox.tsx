@@ -31,6 +31,22 @@ const TodoHost = lazy(() => import("../todos/TodoDrawer").then(module => ({ defa
 
 const STALE = new Set(["todo.restored", "todo.commented", "todo.commentsRead", "todo.deleted", "todo.updated"]);
 
+const READ_ONLY = new Set(["todo.commented", "todo.commentsRead"]);
+
+const oncePerTick = (run: () => void) => {
+  let queued = false;
+
+  return () => {
+    if (queued) return;
+
+    queued = true;
+    queueMicrotask(() => {
+      queued = false;
+      run();
+    });
+  };
+};
+
 const threadKey = (thread: CommentThread) => `c:${thread.latest.id}`;
 
 export const createInbox = () => {
@@ -41,15 +57,17 @@ export const createInbox = () => {
   const comments = (): readonly UnreadComment[] => unread.reply() ?? [];
   const failure = () => unread.error()?.message ?? null;
   const loaded = () => unread.reply() !== undefined || unread.error() !== undefined;
-  const refresh = unread.refetch;
+  const refresh = oncePerTick(unread.refetch);
 
   const listed = createReply(() => true, () => app.rpc("todo.list", null));
   const userTodos = (): readonly TodoRow[] => (listed.reply() ?? []).filter(row => !row.done && row.handling === "user" && (row.owner === null || row.owner.kind === "user"));
 
+  const relist = oncePerTick(listed.refetch);
+
   onCleanup(events.subscribe(event => {
     if (STALE.has(event.name)) refresh();
 
-    if (event.name.startsWith("todo.")) listed.refetch();
+    if (event.name.startsWith("todo.") && !READ_ONLY.has(event.name)) relist();
   }));
 
   const groups = createMemo(() => sectionsOf(rail.nodes, comments(), rail.dismissed, rail.terminals()));

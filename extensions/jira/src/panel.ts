@@ -1,5 +1,6 @@
 import type { Element } from "../../../packages/contracts/generated/extension/Element";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
+import { clip } from "./clip.ts";
 import { LANES, laneOf } from "./lane.ts";
 import { type Filter, pointsUsed, shows } from "./model.ts";
 import { type Live, menuOf } from "./menu.ts";
@@ -13,8 +14,6 @@ export type View =
 	| { readonly read: Read; readonly filter: Filter; readonly linked: Readonly<Record<string, Linked>>; readonly ticked: ReadonlySet<string>; readonly agents?: readonly Live[]; notice?: string };
 
 const MAX_ELEMENTS = 500;
-
-const MAX_TEXT = 200;
 
 const CARD_COST = 6;
 
@@ -37,12 +36,6 @@ export const lineOf = (failure: Failure): string => {
 		case "failed":
 			return `Jira could not be read: ${failure.line}`;
 	}
-};
-
-const clip = (text: string): string => {
-	const letters = [...text];
-
-	return letters.length <= MAX_TEXT ? text : `${letters.slice(0, MAX_TEXT - 1).join("")}…`;
 };
 
 const toneOf = (state: string): Extract<Element, { kind: "chip" }>["tone"] => (state === "waiting" ? "waiting" : state === "failed" ? "fault" : state === "done" ? "pass" : "neutral");
@@ -72,7 +65,7 @@ const card = (elements: Panel["elements"], ticket: Ticket, linked: Linked | unde
 	elements[id] = {
 		kind: "card",
 		title: clip(ticket.summary),
-		slots: [{ text: ticket.status }, { text: ticket.key }, { text: linked?.name ?? "" }, { text: pointsText(ticket) }, { text: ticket.assignee?.name ?? "" }, dot === null ? { text: "" } : { chip: dot }],
+		slots: [{ text: clip(ticket.status) }, { text: ticket.key }, { text: clip(linked?.name ?? "") }, { text: pointsText(ticket) }, { text: clip(ticket.assignee?.name ?? "") }, dot === null ? { text: "" } : { chip: dot }],
 		menu: menuOf(elements, ticket, menus.statuses, menus.agents, false, cap),
 	};
 
@@ -84,7 +77,7 @@ const row = (elements: Panel["elements"], ticket: Ticket, linked: Linked | undef
 	const dot = dotOf(elements, `${id}-dot`, linked);
 	const meta = [linked?.name ?? "", pointsText(ticket), ticket.assignee?.name ?? ""].join(" · ");
 
-	elements[`${id}-meta`] = { kind: "text", text: meta };
+	elements[`${id}-meta`] = { kind: "text", text: clip(meta) };
 	elements[`${id}-tick`] = { kind: "button", label: ticked ? "Ticked" : "Tick", action: { name: "jira.tick", args: { key: ticket.key } } };
 	const made: Extract<Element, { kind: "wait-row" }> = { kind: "wait-row", icon: "clock", title: clip(`${ticket.key} ${ticket.summary}`), children: [`${id}-meta`, `${id}-tick`], menu: menuOf(elements, ticket, menus.statuses, menus.agents, menus.sprinting, cap) };
 
@@ -97,6 +90,8 @@ const row = (elements: Panel["elements"], ticket: Ticket, linked: Linked | undef
 
 const one = (text: string): Panel => ({ root: "root", elements: { root: { kind: "stack", children: ["line"] }, line: { kind: "text", text: clip(text) } } });
 
+export const READING = one("Reading Jira…");
+
 export const panelOf = (view: View): Panel => {
 	if ("failure" in view) return one(lineOf(view.failure));
 
@@ -108,12 +103,12 @@ export const panelOf = (view: View): Panel => {
 	const shown = inSprint.filter((ticket) => shows(ticket, read.owner, filter));
 	const hidden = inSprint.length - shown.length;
 
-	elements.head = { kind: "heading", text: heading(read) };
+	elements.head = { kind: "heading", text: clip(heading(read)) };
 	elements["filter-mine"] = { kind: "button", label: "Mine + unassigned", action: { name: "jira.filter", args: { filter: "mine" } } };
 	elements["filter-all"] = { kind: "button", label: "All", action: { name: "jira.filter", args: { filter: "all" } } };
 
 	if (view.notice !== undefined) {
-		elements.notice = { kind: "text", text: view.notice };
+		elements.notice = { kind: "text", text: clip(view.notice) };
 		children.push("notice");
 	}
 

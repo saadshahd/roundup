@@ -80,9 +80,11 @@ const createLiftMotion = (regions: Accessor<readonly HTMLElement[]>, lifted: Acc
 
     const tops = moving.map(row => row.getBoundingClientRect().top - translateOf(row).y);
 
+    const timing = moving.map(row => ({ duration: reorderMs(row), easing: easingOut(row) }));
+
     moving.forEach((row, at) => {
       const was = before.get(row.dataset.id!);
-      const options = { duration: reorderMs(row), easing: easingOut(row) };
+      const options = timing[at]!;
 
       if (was === undefined) row.animate({ opacity: [0, 1] }, options);
       else if (!row.style.translate && Math.abs(was - tops[at]!) >= 1) slides.set(row, row.animate({ translate: [`0 ${was - tops[at]!}px`, "0 0"] }, options));

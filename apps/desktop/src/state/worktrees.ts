@@ -1,5 +1,6 @@
 import { isDoor } from "./doorNode";
 import { createEffect, createSignal, onCleanup } from "solid-js";
+import { createTriggerCache } from "@solid-primitives/trigger";
 import type { Accessor } from "solid-js";
 import type { Worktree } from "@contracts/agent/Worktree";
 import type { WorktreeState } from "@contracts/agent/WorktreeState";
@@ -15,10 +16,10 @@ type Entry = { identity: Worktree; read: Accessor<Read | undefined>; loading: ()
 
 export const createWorktreeState = (app: AppSeam, rail: RailState, events: Events, daemonExit: Accessor<DaemonExit | null>) => {
   const entries = new Map<string, Entry>();
-  const [revision, changed] = createSignal(0, { ownedWrite: true });
+  const [track, dirty, dirtyAll] = createTriggerCache<string>();
 
   const current = (id: string) => {
-    revision();
+    track(id);
 
     return !daemonExit() ? entries.get(id) : undefined;
   };
@@ -55,7 +56,7 @@ export const createWorktreeState = (app: AppSeam, rail: RailState, events: Event
 
   const clear = () => {
     entries.clear();
-    changed((value) => value + 1);
+    dirtyAll();
   };
 
   return {
@@ -79,7 +80,6 @@ export const createWorktreeState = (app: AppSeam, rail: RailState, events: Event
         return worktree ? [{ id: node.id, path: worktree.path, branch: worktree.branch, base: worktree.base, adopted: worktree.adopted }] : [];
       }) : [], identities => {
         const live = new Set<string>();
-        let replaced = false;
 
         for (const { id, path, branch, base, adopted } of identities) {
           live.add(id);
@@ -87,16 +87,14 @@ export const createWorktreeState = (app: AppSeam, rail: RailState, events: Event
 
           if (existing && existing.identity.path === path && existing.identity.branch === branch && existing.identity.base === base) continue;
           entries.set(id, openEntry(id, { path, branch, base, adopted }));
-          replaced = true;
+          dirty(id);
         }
 
         for (const id of entries.keys()) {
           if (live.has(id)) continue;
           entries.delete(id);
-          replaced = true;
+          dirty(id);
         }
-
-        if (replaced) changed(value => value + 1);
       });
       onCleanup(events.subscribe(event => {
         if (event.name === "agent.worktreeState") entries.get(event.data.id)?.apply(event.data.state);

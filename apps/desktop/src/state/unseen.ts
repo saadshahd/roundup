@@ -1,13 +1,13 @@
 import { plainFailure } from "../app/refusalCopy";
 import { isDoor } from "./doorNode";
-import { createEffect, createSignal, onCleanup, untrack, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, untrack, type Accessor } from "solid-js";
 import * as v from "valibot";
 import type { AppSeam } from "../app/seam";
 import type { Events } from "../app/events";
 import type { Deliverable } from "@contracts/deliverable/Deliverable";
 import type { Status } from "@contracts/Status";
 import type { RailNode } from "@contracts/agent/RailNode";
-import { descendantsOf, isWorkstreamChild } from "./railTopology";
+import { descendantsOf, isWorkstream } from "./railTopology";
 import { storageSchema, storedValue } from "./storage";
 
 const acknowledgedSchema = storageSchema("roundup:unseen", v.record(v.string(), v.pipe(v.string(), v.regex(/^\d+$/))));
@@ -46,6 +46,14 @@ export const createUnseen = (
   storage: Pick<UnseenStorage, "read" | "write"> = unseenStorage(""),
   publications?: { app: AppSeam; events: Events; path: string; observedAt: number },
 ): UnseenState => {
+  const byId = createMemo(() => new Map(nodes().map(node => [node.id, node])));
+
+  const workstreamChild = (node: RailNode): boolean => {
+    const parent = node.kind === "agent" && node.parent !== null ? byId().get(node.parent) : undefined;
+
+    return parent !== undefined && isWorkstream(parent);
+  };
+
   const finishStorage = storedValue(`roundup:finish-times:${publications?.path ?? ""}`, finishTimesSchema);
   const [finishTimes, setFinishTimes] = createSignal(finishStorage.read() ?? {}, { ownedWrite: true });
 
@@ -62,7 +70,7 @@ export const createUnseen = (
   if (publications) {
     const stop = publications.events.subscribe(event => {
       if (event.name !== "agent.status") return;
-      const node = nodes().find(node => node.id === event.data.id);
+      const node = byId().get(event.data.id);
 
       if (node && BigInt(event.data.status.finished) <= finishes(node)) retainFinish(node.id, event.data.status);
     }, { replay: ["agent.status"] });
@@ -99,7 +107,7 @@ export const createUnseen = (
   });
 
   createEffect(() => {
-    const node = viewing() ? nodes().find((each) => each.id === selected()) : undefined;
+    const node = viewing() ? byId().get(selected() ?? "") : undefined;
 
     if (!node || !baselined()) return undefined;
 
@@ -188,23 +196,32 @@ export const createUnseen = (
     publicationStorage.write(next);
   });
 
-  const of = (id: string): boolean => {
-    const node = nodes().find((each) => each.id === id);
+  const unseenPublications = createMemo(() => {
+    const seen = seenPublications();
+    const latest = new Map<string, number>();
 
-    return baselined() && node !== undefined && !isWorkstreamChild(nodes(), node) && finishes(node) > BigInt(read()[id] ?? "0");
+    for (const record of catalogue() ?? []) {
+      if (record.maker.kind === "agent" && seen?.[record.id] === false) latest.set(record.maker.id, Math.max(record.published_at, latest.get(record.maker.id) ?? record.published_at));
+    }
+
+    return latest;
+  });
+
+  const of = (id: string): boolean => {
+    const node = byId().get(id);
+
+    return baselined() && node !== undefined && !workstreamChild(node) && finishes(node) > BigInt(read()[id] ?? "0");
   };
 
   return {
     of,
     finishAt: id => finishTimes()[id]?.at ?? 0,
     publicationAt: id => {
-      const node = nodes().find(each => each.id === id);
+      const node = byId().get(id);
 
-      if (node && isWorkstreamChild(nodes(), node)) return null;
+      if (node && workstreamChild(node)) return null;
 
-      const times = (catalogue() ?? []).filter(record => record.maker.kind === "agent" && record.maker.id === id && seenPublications()?.[record.id] === false).map(record => record.published_at);
-
-      return times.length ? Math.max(...times) : null;
+      return unseenPublications().get(id) ?? null;
     },
     publicationFailure,
     publications: {

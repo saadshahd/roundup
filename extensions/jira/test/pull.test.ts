@@ -30,6 +30,19 @@ const calling = (): Send & { calls: string[]; writes: string[] } => {
 	return Object.assign(send, { calls: base.calls, writes });
 };
 
+describe("JR39", () => {
+	it("jr39_every_command_a_prompt_names_runs_as_written", async () => {
+		const { commands }: { commands: { name: string; args: { key: string }[] }[] } = JSON.parse(readFileSync(new URL("../rup-extension.json", import.meta.url), "utf8"));
+		const panel = await panelFor({}, "all");
+		const prompts = Object.values(panel.elements).flatMap((element) => (element.kind === "input" && element.name === "prompt" ? [element.value ?? ""] : []));
+		const named = prompts.flatMap((prompt) => [...prompt.matchAll(/rup jira ([a-z]+)((?: --[a-z]+ \S+)*)/g)].map(([, name, flags]) => ({ name, args: [...(flags ?? "").matchAll(/--([a-z]+)/g)].map(([, key]) => ({ key })) })));
+
+		expect(new Set(named.map(({ name }) => name))).toEqual(new Set(["view", "move", "pull"]));
+
+		for (const { name, args } of named) expect(args).toEqual(commands.find((command) => command.name === name)?.args.map(({ key }) => ({ key })));
+	});
+});
+
 describe("JR16", () => {
 	it("jr16_the_pull_sheet_names_the_sprints_points", async () => {
 		const panel = await panelFor({}, "all");
@@ -276,7 +289,7 @@ describe("JR21", () => {
 
 		await board.open("A-1");
 
-		expect(shown).toHaveLength(1);
+		expect(shown).toHaveLength(2);
 		expect(isDeepStrictEqual(last(shown), before)).toBe(true);
 	});
 });
