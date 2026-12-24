@@ -618,6 +618,14 @@ class Delivers(unittest.TestCase):
         with self.subTest(name='the other test nowhere'):
             self.assertFalse(self.delivers(one, 'U84'))
 
+    def test_l82_a_paragraph_naming_only_other_ids_tests_delivers_when_the_pr_adds_one(self):
+        with open('scenarios/ui.md', 'a') as out:
+            out.write('\n**U87 work.** `r87_a` and `u84_two`.\n**U88 clock.** `u84_two` stays.\n**U89 gone.** `r89_gone`.\n')
+        add = added('crates/x/src/lib.rs', 'fn r87_a() {}')
+        self.assertTrue(self.delivers(add, 'U87, U88'))
+        self.assertFalse(self.delivers(add, 'U87, U89'))
+        self.assertFalse(self.delivers(added('crates/x/src/lib.rs', 'fn b() {}'), 'U88'))
+
     def test_l82_an_issue_whose_done_when_needs_a_mac_observation_awaits_it(self):
         for done, expected in [('Done when: tests pass, and in a Mac observation (`flag:needs-mac`) the user signs in.', True),
                                ('Done when: the Mac observation passes.', True),
