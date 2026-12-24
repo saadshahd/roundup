@@ -33,6 +33,14 @@ import "./styles.css";
 
 type Closing = { kind: "restore" } | { kind: "item" } | { kind: "pane"; terminal: string | null };
 
+const ROWS_DRAWN = 14;
+
+const rowsAbove = (list: HTMLElement): number => {
+  const height = list.querySelector<HTMLElement>("[role=option]")?.offsetHeight ?? 0;
+
+  return height === 0 ? 0 : Math.ceil(list.scrollTop / height);
+};
+
 const finalFocus = (closing: Closing): HTMLElement | null => {
   if (closing.kind !== "pane") return null;
 
@@ -86,6 +94,7 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
   let list: HTMLElement | undefined;
   let closing: Closing = { kind: "restore" };
   let chooseWhenFound = false;
+  let selectOnFocus = false;
 
   const [opening, setOpening] = createSignal<{ selected: string | null; actions: CapturedAction[] }>({ selected: null, actions: [] });
 
@@ -145,6 +154,10 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
     return [...below(rowsNear(things(), query)).slice(0, NEAR_ROWS), ...(name === "" ? [] : [{ kind: "make" as const, value: "make", label: copy.makeWorkstream(name) }])];
   });
 
+  const [scrolled, setScrolled] = createSignal(0);
+
+  const drawn = createMemo(() => rows().slice(0, Math.max(scrolled(), rows().findIndex(row => row.value === moved())) + ROWS_DRAWN));
+
   const highlighted = () => rows().some(row => row.value === moved()) ? moved() : rows()[0]?.value ?? null;
 
   const highlightedAction = createMemo(() => {
@@ -178,10 +191,11 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
     setMoved(null);
     setRecording(null);
     setRefusal(null);
+
+    if (scrolled() > 0 && list) list.scrollTop = 0;
+    setScrolled(0);
     textSearch.ask(query);
     flush();
-
-    if (list) list.scrollTop = 0;
   };
 
   const focusInput = (): void => queueFocus(() => { if (untrack(open) && input?.isConnected) input.focus(); });
@@ -302,6 +316,7 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
   const show = (query?: string): void => {
     if (modalOpen()) return;
     closing = { kind: "restore" };
+    selectOnFocus = true;
     openingFocus = captureFocus(true);
     setOpening({ selected: rail.selected(), actions: captureActions(document.activeElement).filter(action => action.searchable) });
     props.onOpen();
@@ -358,13 +373,13 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
             retain();
           }}>
           <CommandInput class="app-combobox-input" aria-label={copy.search} placeholder={copy.search} dir="auto" spellcheck="false" autocorrect="off" autocapitalize="off"
-            onFocus={() => input?.select()}
+            onFocus={() => { if (selectOnFocus) input?.select(); selectOnFocus = false; }}
             onKeyDown={event => {
               if (event.key === "Tab" || event.key === "Enter" && (event.isComposing || event.metaKey)) event.preventDefault();
               else if (event.key === "Enter" && rows().length === 0) chooseWhenFound = search().state === "asking";
             }} ref={element => { input = element; }} />
-          <CommandList class="app-combobox-list" aria-label={copy.search} ref={element => { list = element; }}>
-            <For each={rows()} keyed={row => row.value}>{row => <CommandItem value={row().value} data-value={row().value} label={row().label} class="app-combobox-item" tabindex={-1}>
+          <CommandList class="app-combobox-list" aria-label={copy.search} ref={element => { list = element; }} onScroll={event => setScrolled(rowsAbove(event.currentTarget))} style={{ "--rows-below": rows().length - drawn().length }}>
+            <For each={drawn()} keyed={row => row.value}>{row => <CommandItem value={row().value} data-value={row().value} label={row().label} class="app-combobox-item" tabindex={-1}>
               <SearchRow row={row()} dismissed={rail.dismissed} recording={recording() === row().value ? refusal() ?? copy.pressAKey : null} />
             </CommandItem>}</For>
           </CommandList>

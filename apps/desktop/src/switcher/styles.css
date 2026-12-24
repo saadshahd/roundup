@@ -53,6 +53,12 @@
   margin-block-start: var(--space-2);
 }
 
+.switcher-search .app-combobox-list::after {
+  content: "";
+  display: block;
+  height: calc(var(--space-6) * var(--rows-below, 0));
+}
+
 .switcher-search .app-combobox-item {
   box-sizing: border-box;
   height: var(--space-6);

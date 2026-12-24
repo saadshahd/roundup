@@ -187,7 +187,9 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Inbox | same | — |
 | Drawer | same | — |
 | Switcher | same | — |
-| Search (`search.find`, `FindParams`, `Found`, `SearchHit`, `SearchKind`, `opens`) | Text matches | — |
+| Search (`search.find`, `search.removedAgent`, `FindParams`, `Found`, `SearchHit`, `SearchKind`, `RemovedAgent`) | Search | — |
+| Removed Agent (`SearchHit.removed`: an Agent off the Rail for good, found by its asks and only read) | Removed | — |
+| Ended Workstream (its Door's run ended: `ended_by` is set) | Ended | — |
 | Help | same | — |
 | Todo | same | task, ticket |
 | Reopen (`todo.reopen`, `todo_reopen`) | same | — |

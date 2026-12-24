@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@solidjs/testing-library";
+import { cleanup, fireEvent, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Found } from "@contracts/search/Found";
 import type { SearchHit } from "@contracts/search/SearchHit";
@@ -14,7 +14,7 @@ const todo = (id: number, title: string): Todo => ({ id, title, body: "", done: 
 
 const pad = (name: string): Pad => ({ incarnation: `i-${name}`, name, text: "", updated_at: 0, revision: 1, home: null, creator: { kind: "user" as const, id: "you", parent: null }, visibility: "shown" as const });
 
-const hit = (kind: SearchHit["kind"], id: string, snippet = "a snippet", ranges: SearchHit["ranges"] = []): SearchHit => ({ kind, id, title: `${kind} ${id}`, snippet, ranges });
+const hit = (kind: SearchHit["kind"], id: string, more: Partial<SearchHit> = {}): SearchHit => ({ kind, id, title: `${kind} ${id}`, snippet: "a snippet", ranges: [], ...more });
 
 const present = <Value,>(value: Value | null | undefined): Value => {
   if (value === null || value === undefined) throw new Error("expected a value");
@@ -34,142 +34,157 @@ const mount = (answer: (query: string) => Found | Promise<Found>, lists: Paramet
 // SAFETY: only `search.find` calls are read, and their params are `FindParams`.
 const asked = (app: Awaited<ReturnType<typeof mount>>["app"]) => app.calls.filter(call => call.method === "search.find").map(call => (call.params as { query: string }).query);
 
-
 const values = (): string[] => [...document.querySelectorAll<HTMLElement>('.switcher [role="option"]')].map(row => present(row.dataset.value));
+
+const row = (value: string) => present(document.querySelector<HTMLElement>(`.switcher [data-value="${value}"]`));
+
+const lit = () => document.querySelector<HTMLElement>(".switcher [data-highlighted]")?.dataset.value;
+
+const status = () => document.querySelector('.switcher [role="status"]')?.textContent;
 
 const found = (...hits: SearchHit[]): Found => ({ hits, more: false, loose: false });
 
-it("u7707a_text_matches_follow_actions_and_repeat_no_title_row", async () => {
-  const { app } = await mount(() => found(hit("agent", "a1", "renew the token before friday"), hit("pad", "new notes on renewal"), hit("todo", "1"), hit("todo", "2")));
+const open = async (query: string) => { openSwitcher(); await typeQuery(query); };
 
-  openSwitcher();
-  await typeQuery(" renew ");
-  await waitFor(() => expect(values().some(value => value.startsWith("found:"))).toBe(true));
-  const all = values();
-  const actions = all.findIndex(value => value.startsWith("action:"));
-  const texts = all.findIndex(value => value.startsWith("found:"));
+it("u7707a_words_follow_every_name_and_repeat_no_row", async () => {
+  const pending = Promise.withResolvers<Found>();
+  const { app } = await mount(() => pending.promise);
 
-  expect(all.slice(0, actions === -1 ? texts : actions)).toEqual(expect.arrayContaining(["a1", "todo:1", "pad:i-new notes on renewal"]));
-  expect(texts).toBeGreaterThan(Math.max(...all.map((value, at) => value.startsWith("action:") ? at : -1)));
-  expect(all.filter(value => value.startsWith("found:"))).toEqual(["found:agent:a1", "found:todo:2"]);
-  const group = await within(present(document.querySelector(".switcher"))).findByRole("group", { name: "Text matches" });
-
-  expect(within(group).getAllByRole("option")).toHaveLength(2);
+  await open(" renew ");
+  const names = values();
+  pending.resolve(found(hit("agent", "a1"), hit("todo", "1"), hit("todo", "2"), hit("agent", "old", { removed: true })));
+  await waitFor(() => expect(values()).toEqual([...names, "todo:2", "gone:old"]));
+  expect(names).toEqual(expect.arrayContaining(["ws", "a1", "todo:1"]));
   expect(asked(app)).toEqual(["renew"]);
 });
 
-it("u7707a_fewer_than_two_characters_makes_no_call", async () => {
-  const { app } = await mount(() => found(hit("pad", "p")));
+it("u7707a_one_letter_asks_only_for_unspaced_writing", async () => {
+  const { app } = await mount(() => found());
 
-  openSwitcher();
-  await typeQuery(" r ");
-  await typeQuery("   ");
-  expect(asked(app)).toEqual([]);
-  expect(values().some(value => value.startsWith("found:"))).toBe(false);
-  await typeQuery("re");
-  await waitFor(() => expect(values()).toContain("found:pad:p"));
-  expect(asked(app)).toEqual(["re"]);
-  await typeQuery("");
-  await waitFor(() => expect(values().some(value => value.startsWith("found:"))).toBe(false));
-  expect(values().some(value => value.startsWith("found:"))).toBe(false);
+  await open(" r ");
+  await typeQuery("検");
+  expect(asked(app)).toEqual(["検"]);
 });
 
-it("u7707b_choosing_a_pad_a_todo_or_an_agent_opens_it_once", async () => {
-  const { app, connected } = await mount(() => found(hit("pad", "stored pad"), hit("todo", "5"), hit("agent", "a1", "x")), {});
+it("u7707a_hits_that_still_hold_the_longer_query_stay_while_it_is_asked", async () => {
+  const pending = Promise.withResolvers<Found>();
+  await mount(query => query === "lant" ? found(hit("todo", "5", { snippet: "a lantern" }), hit("todo", "6", { snippet: "a lantana" })) : pending.promise);
 
-  for (const [value, check] of [
-    ["found:pad:stored pad", () => expect(connected.padCentre.current()?.name).toBe("stored pad")],
-    ["found:todo:5", () => expect(connected.drawer.surface()).toEqual({ kind: "todo", project: "/p" })],
-    ["found:agent:a1", () => expect(connected.rail.selected()).toBe("a1")],
-  ] as const) {
-    openSwitcher();
-    await typeQuery("stored");
-    await waitFor(() => expect(values()).toContain(value));
-    fireEvent.click(present(document.querySelector(`[data-value="${value}"]`)));
-    await waitFor(() => expect(field()).toBeNull());
-    check();
-    connected.drawer.close();
-    connected.padCentre.close();
-  }
+  await open("lant");
+  await waitFor(() => expect(values()).toEqual(["todo:5", "todo:6"]));
+  await typeQuery("lanter");
+  expect(values()).toEqual(["todo:5"]);
+});
 
+it.each([
+  ["pad:stored pad", hit("pad", "stored pad"), connected => expect(connected.padCentre.current()?.name).toBe("stored pad")],
+  ["todo:5", hit("todo", "5"), connected => expect(connected.drawer.surface()).toEqual({ kind: "todo", project: "/p" })],
+  ["a1", hit("agent", "a1"), connected => expect(connected.rail.selected()).toBe("a1")],
+] satisfies [string, SearchHit, (connected: Awaited<ReturnType<typeof mount>>["connected"]) => void][])("u7707b_choosing_%s_opens_it", async (value, answer, check) => {
+  const { app, connected } = await mount(() => found(answer), {});
+
+  await open("stored");
+  await waitFor(() => expect(values()).toContain(value));
+  fireEvent.click(row(value));
+  await waitFor(() => { check(connected); });
+  expect(field()).toBeNull();
   expect(app.calls.some(call => call.method === "terminal.write")).toBe(false);
 });
 
-it("u7707b_an_agent_that_is_gone_opens_nothing", async () => {
-  const { connected } = await mount(() => found(hit("agent", "gone-agent", "x")), {});
+it("u7707b_a_removed_agent_opens_to_read_and_stays_off_the_rail", async () => {
+  const { app, connected } = await mount(() => found(hit("agent", "old", { removed: true, said: 9 })), {});
 
-  openSwitcher();
-  await typeQuery("stored");
-  await waitFor(() => expect(values()).toContain("found:agent:gone-agent"));
-  fireEvent.click(present(document.querySelector('[data-value="found:agent:gone-agent"]')));
-  await screen.findByText("Its Agent is gone");
-  expect(field()).not.toBeNull();
+  app.handlers["search.removedAgent"] = () => ({ name: "Old Hand", ask: "Trace the bay", removed_at: 0 });
+  await open("stored");
+  await waitFor(() => expect(values()).toEqual(["gone:old"]));
+  fireEvent.click(row("gone:old"));
+  await waitFor(() => expect(connected.drawer.surface()).toEqual({ kind: "removed-agent", project: "/p" }));
+  expect(app.calls.filter(call => call.method === "rail.restore")).toEqual([]);
   expect(connected.rail.selected()).toBeNull();
 });
 
-it("u7707c_a_pending_reply_delays_no_key_and_an_old_reply_is_dropped", async () => {
+it("u7707c_an_old_reply_is_dropped", async () => {
   const pending = new Map<string, (found: Found) => void>();
-  const { app, connected } = await mount(query => new Promise<Found>(resolve => pending.set(query, resolve)));
+  await mount(query => new Promise<Found>(resolve => pending.set(query, resolve)), {});
 
-  openSwitcher();
-  await typeQuery("ren");
-  expect(values()).toContain("ws");
-  switcherKey("Enter", {}, present(field()));
-  await waitFor(() => expect(field()).toBeNull());
-  expect(connected.rail.selected()).toBe("ws");
-  openSwitcher();
-  await typeQuery("rena");
-  pending.get("rena")?.(found(hit("pad", "new")));
-  await waitFor(() => expect(values()).toContain("found:pad:new"));
-  pending.get("ren")?.(found(hit("pad", "old")));
+  await open("sta");
+  await typeQuery("stay");
+  pending.get("stay")?.(found(hit("pad", "new")));
+  await waitFor(() => expect(values()).toEqual(["pad:new"]));
+  pending.get("sta")?.(found(hit("pad", "old")));
   await Promise.resolve();
-  expect(values()).not.toContain("found:pad:old");
-  expect(asked(app)).toEqual(["ren", "rena"]);
+  expect(values()).toEqual(["pad:new"]);
 });
 
-it("u7707c_searching_none_and_failed_states_show_with_retry", async () => {
+it("u7707c_a_reply_keeps_the_highlight_and_the_rows_above_it", async () => {
+  const pending = Promise.withResolvers<Found>();
+  await mount(() => pending.promise);
+
+  await open("renew");
+  const names = values();
+  switcherKey("ArrowDown", {}, present(field()));
+  const chosen = lit();
+  pending.resolve(found(hit("todo", "2")));
+  await waitFor(() => expect(values()).toEqual([...names, "todo:2"]));
+  expect(chosen).toBe(names[1]);
+  expect(lit()).toBe(chosen);
+});
+
+it("u7707c_enter_before_the_reply_opens_the_first_row_that_comes", async () => {
+  const pending = Promise.withResolvers<Found>();
+  const { connected } = await mount(() => pending.promise, {});
+
+  await open("stored");
+  switcherKey("Enter", {}, present(field()));
+  expect(field()).not.toBeNull();
+  pending.resolve(found(hit("agent", "a1")));
+  await waitFor(() => expect(connected.rail.selected()).toBe("a1"));
+  expect(field()).toBeNull();
+});
+
+it("u7707c_enter_before_the_reply_never_makes_a_workstream", async () => {
+  const pending = Promise.withResolvers<Found>();
+  const { app } = await mount(() => pending.promise, {});
+
+  await open("zzzz");
+  switcherKey("Enter", {}, present(field()));
+  pending.resolve({ hits: [], more: false, loose: true });
+  await waitFor(() => expect(values()).toEqual(["make"]));
+  expect(app.calls.some(call => call.method === "rail.createWorkstream")).toBe(false);
+});
+
+it("u7707c_a_failed_search_asks_again_once_and_a_slow_one_says_so", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  const replies: Array<(found: Found) => void> = [];
+  const reply = Promise.withResolvers<Found>();
   let fail = true;
-  const { app } = await mount(() => fail ? Promise.reject(new RpcError(-32603, "index is down")) : new Promise<Found>(resolve => { replies.push(resolve); }), {});
+  const { app } = await mount(() => fail ? Promise.reject(new RpcError(-32603, "index is down")) : reply.promise, {});
 
-  openSwitcher();
-  await typeQuery("zzzz");
+  await open("zzzz");
   await vi.advanceTimersByTimeAsync(0);
-  const dialog = within(screen.getByRole("dialog", { name: "Switch to" }));
-
-  expect(document.querySelector(".switcher-searching")).toBeNull();
+  expect(values()).toEqual(["retry"]);
   fail = false;
-  fireEvent.click(dialog.getByRole("button", { name: "Retry" }));
+  switcherKey("Enter", {}, present(field()));
   expect(asked(app)).toEqual(["zzzz", "zzzz"]);
-  expect(document.querySelector(".switcher-searching")).toBeNull();
-  expect(dialog.queryByText(/“zzzz”/)).toBeNull();
+  expect(status()).toBe("");
   await vi.advanceTimersByTimeAsync(150);
-  expect(document.querySelector(".switcher-searching")).not.toBeNull();
-  present(replies.at(-1))(found());
+  expect(status()).not.toBe("");
+  reply.resolve(found(hit("todo", "3")));
   await vi.advanceTimersByTimeAsync(0);
-  expect(document.querySelector(".switcher-searching")).toBeNull();
-  expect(dialog.getByText(/“zzzz”/)).toBeDefined();
+  expect(status()).toBe("");
+  expect(values()).toEqual(["todo:3"]);
 });
 
 it("u7707d_ranges_mark_exactly_the_matched_characters", async () => {
-  await mount(() => found(hit("agent", "a1", "renew 🧭 the token", [{ start: 0, end: 5 }, { start: 9, end: 12 }])), {});
+  await mount(() => found(hit("todo", "3", { snippet: "renew 🧭 the token", ranges: [{ start: 0, end: 5 }, { start: 9, end: 12 }] })), {});
 
-  openSwitcher();
-  await typeQuery("renew");
-  await waitFor(() => expect(values()).toContain("found:agent:a1"));
-  const row = present(document.querySelector<HTMLElement>('[data-value="found:agent:a1"]'));
-
-  expect([...row.querySelectorAll("mark")].map(mark => mark.textContent)).toEqual(["renew", "the"]);
+  await open("renewal");
+  await waitFor(() => expect(values()).toContain("todo:3"));
+  expect([...row("todo:3").querySelectorAll("mark")].map(mark => mark.textContent)).toEqual(["renew", "the"]);
 });
 
-it("u7707d_a_capped_reply_shows_the_narrowing_line", async () => {
-  const many = Array.from({ length: 25 }, (_, n) => hit("pad", `p${n}`));
-  const { app } = await mount(() => ({ hits: many, more: true, loose: false }), {});
+it("u7707d_a_capped_reply_says_it_is_the_first", async () => {
+  await mount(() => ({ ...found(hit("pad", "one")), more: true }), {});
 
-  openSwitcher();
-  await typeQuery("many");
-  await waitFor(() => expect(values().filter(value => value.startsWith("found:"))).toHaveLength(20));
-  expect(present(document.querySelector(".switcher-text-more")).getAttribute("role")).toBeNull();
-  expect(asked(app)).toEqual(["many"]);
+  await open("many");
+  await waitFor(() => expect(status()).toMatch(/\d/));
 });

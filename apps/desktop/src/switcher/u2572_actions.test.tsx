@@ -3,7 +3,6 @@ import { questionDialog, answerQuestion } from "../shelf/bulkQuestionHarness";
 import { cleanup, fireEvent, waitFor, within } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
 import { createSignal, flush } from "solid-js";
-import fuzzysort from "fuzzysort";
 import { CHORDS, CHORD_ROWS, LEADER_ROWS } from "../keys/chords";
 import { leaderKey } from "../keys/leaderFixture";
 import { openTabs, tab } from "../header/stripFixture";
@@ -14,41 +13,6 @@ import { isProvisional } from "../state/rail";
 
 afterEach(() => { vi.restoreAllMocks(); cleanup(); localStorage.clear(); sessionStorage.clear(); });
 
-it.each(["new", " NeW ", "nsh", "Agent with prompt", "zzzz-no-match", "", "   "])(
-  "z3788b_queries_rank_both_groups_and_keep_blank_order: %s", async (query) => {
-    const destinations = [
-      { value: "renew", label: "renew-token" },
-      { value: "ws", label: "new" },
-      { value: "first", label: "New Agent" },
-      { value: "second", label: "New Agent" },
-      { value: "terminal:7", label: "new-shell" },
-    ];
-
-    await mountSwitcher("ws", [
-      workstream("ws", { name: "new" }),
-      agent("first", "idle", "idle", { parent: "ws", name: "New Agent" }),
-      agent("renew", "error", "failure", { parent: "ws", name: "renew-token", order: 1 }),
-      agent("second", "idle", "idle", { parent: "ws", name: "New Agent", order: 2 }),
-    ], [info("7", { owner: "ws", title: "new-shell" })]);
-    await show();
-    const actions = actionRows().map(row => ({ value: row.dataset.value!, label: row.querySelector(".switcher-name")!.textContent! }));
-
-    const ranked = (group: typeof destinations) => {
-      if (!query.trim()) return group.map(entry => entry.value);
-
-      return [...fuzzysort.go(query.trim(), group, { key: "label", threshold: 0, limit: 0 })]
-        .sort((a, b) => b.score - a.score || group.indexOf(a.obj) - group.indexOf(b.obj))
-        .map(result => result.obj.value);
-    };
-
-    await search(query);
-    await waitFor(() => expect(options().map(row => row.dataset.value)).toEqual([...ranked(destinations), ...ranked(actions)]));
-    const groups = within(document.querySelector(".switcher")!).queryAllByRole("group", { name: "Actions" });
-
-    expect(groups.flatMap(group => within(group).getAllByRole("option").map(row => row.getAttribute("data-value")))).toEqual(ranked(actions));
-  },
-);
-
 const options = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('.switcher [role="option"]')];
 
 const actionRows = (): HTMLElement[] => options().filter((row) => row.dataset.value?.startsWith("action:"));
@@ -58,6 +22,18 @@ const actionNames = (): (string | null | undefined)[] => actionRows().map((row) 
 const search = async (text: string) => {
   fireEvent.input(field()!, { target: { value: text } });
   await waitFor(() => expect(field()!.value).toBe(text));
+};
+
+const offered = async (labels: readonly string[]): Promise<string[]> => {
+  const held: string[] = [];
+
+  for (const label of labels) {
+    await search(label);
+
+    if (actionNames().includes(label)) held.push(label);
+  }
+
+  return held;
 };
 
 const show = async () => {
@@ -229,7 +205,9 @@ it.each(["rail", "pane", "bubble", "editor", "text"])("u2572c_actions_follow_ope
     ...(context === "rail" ? ["Rename"] : []), "Remove",
     "Focus Ask bar", ...(context === "pane" ? ["Larger Terminal text", "Smaller Terminal text", "Reset text size", "Find…", "Run printed command"] : []), ...(["bubble", "editor"].includes(context) ? ["Minimise Bubble", "Close the Bubble"] : [])];
 
-  expect(actionNames()).toEqual(expected);
+  const everywhere = [...expected, "Rename", "Larger Terminal text", "Smaller Terminal text", "Reset text size", "Find…", "Run printed command", "Minimise Bubble", "Close the Bubble", "New Terminal"];
+
+  expect(await offered([...new Set(everywhere)])).toEqual(expected);
   press("Escape", {}, field()!);
 
   if (focus.isConnected) await waitFor(() => expect(document.activeElement).toBe(focus));
@@ -267,12 +245,13 @@ it.each(["daemon", "removed", "selection"])("u2572c_actions_follow_opening_conte
 it("u2572c_no_selection_no_attention_and_a_removed_Bubble_never_fall_back", async () => {
   const { app, connected } = await mountSwitcher(null, [workstream("ws", { name: "only" })], [info("7", { owner: "ws" })]);
   await show();
-  expect(actionRows().map(row => row.dataset.value)).toEqual(["action:chord:⌘N", "action:chord:⇧⌘N", "action:chord:⌥⌘N", "action:chord:⇧⌘M", "action:chord:⌘T", "action:chord:⌘/"]);
+  expect(await offered(["New Agent", "Agent with prompt", "New Workstream", "New Mode", "New Terminal", "Focus Ask bar", "Close the Bubble", "Remove", "Needs you elsewhere"])).toEqual(["New Agent", "Agent with prompt", "New Workstream", "New Mode", "New Terminal", "Focus Ask bar"]);
   press("Escape", {}, field()!);
   connected.rail.select("ws");
   flush();
   document.querySelector<HTMLElement>('.terminal-tab[data-bubble="7"]')!.focus();
   await show();
+  await search("Close the Bubble");
   expect(actionRows().map(row => row.dataset.value)).toContain("action:leader:W");
   app.handlers["terminal.list"] = () => [];
   await connected.rail.refresh({ terminals: true });
@@ -287,6 +266,8 @@ it.each(["rail", "bubble", "App"])("u2572d_action_keys_come_from_the_tables: %s"
   }
 
   await show();
+  await search(context === "bubble" ? "bubble" : context === "rail" ? "re" : "new");
+  expect(actionRows().length).toBeGreaterThan(0);
 
   for (const option of actionRows()) {
     const row = [...CHORD_ROWS, ...LEADER_ROWS].find(row => `action:${"press" in row ? "leader" : "chord"}:${row.keys}` === option.dataset.value)!;
@@ -298,6 +279,7 @@ it.each(["rail", "bubble", "App"])("u2572d_action_keys_come_from_the_tables: %s"
 it("u2572_actions_are_captured_at_open", async () => {
   const { app } = await openTabs({ api: [agent("a", "idle", "idle")], web: [agent("w", "idle", "idle")] });
   await show();
+  await search("New Agent");
   const stale = actionRows()[0]!;
   fireEvent.click(tab("api"));
   await waitFor(() => expect(field()).toBeNull());
@@ -328,7 +310,7 @@ it("u2572c_New_Agent_can_return_to_the_existing_prompt_while_creation_is_pending
   app.handlers["rail.createWorkstream"] = () => new Promise(() => {});
   await chooseFooter("Workstream");
   await show();
-  expect(actionNames().filter(name => /prompt/i.test(name ?? ""))).toEqual([]);
+  expect(await offered(["Agent with prompt"])).toEqual([]);
   await chooseAction("New Agent", "enter");
   expect(document.activeElement).toBe(prompt);
   expect(prompt.value).toBe("keep my draft");
@@ -362,8 +344,7 @@ it("u2572c_a_root_Terminal_action_does_not_fall_back_to_another_Workstream", asy
   const second = workstream("second", { order: 1 });
   const { app, connected } = await mountSwitcher(null, [first, second], []);
   await show();
-  expect(actionNames()).toContain("New Terminal");
-  await search("New Terminal");
+  expect(await offered(["New Terminal"])).toEqual(["New Terminal"]);
   const stale = actionRows()[0]!;
   app.handlers["rail.tree"] = () => [second];
   await connected.rail.refresh();
@@ -379,7 +360,7 @@ it("u2572c_a_pending_Bubble_owner_removes_its_actions_while_the_Switcher_is_open
   const { app } = await mountSwitcher("ops");
   document.querySelector<HTMLElement>('.terminal-tab[data-bubble="7"]')!.focus();
   await show();
-  expect(actionNames()).toContain("Close the Bubble");
+  expect(await offered(["Close the Bubble"])).toEqual(["Close the Bubble"]);
   app.handlers["terminal.close"] = () => new Promise(() => {});
   fireEvent.click(document.querySelector<HTMLButtonElement>('.terminal-tab-pair[data-bubble="7"] button[aria-label^="Close "]')!);
   await answerQuestion(true);
