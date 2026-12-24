@@ -22,6 +22,7 @@ import orders  # noqa: E402
 import push  # noqa: E402
 import retired  # noqa: E402
 import scorecard  # noqa: E402
+import spec_review  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 NEEDS_USER, NEEDS_MAC = orders.NEEDS_USER, orders.NEEDS_MAC
@@ -66,7 +67,7 @@ IDLE = 3 * 3600
 RERUNS = 6
 # A passed `pre` this old with no `review` status means its review run died; younger, the review run may be starting.
 STRANDED = 600
-FAILED = '`{cause}` failed on this head. `gh pr checks {pr}` lists the failed run; `gh run view <id> --log-failed` shows why.'
+FAILED = '`{cause}` failed on this head. `gh pr checks {pr}` lists each failed run; `gh run view <id> --log-failed` shows why. Fix them all.'
 CAUSES = {
     'check': FAILED, 'rules': FAILED,
     'review': 'The review run rejected this head; its findings are the last verdict below. Never answer by undoing the '
@@ -711,7 +712,7 @@ def park(current, why):
     body = current['body'] or ''
     body = PARKED.sub(lambda _: text, body, count=1) if held else orders.for_agents(body, text)
     call('api', '-X', 'PATCH', f'repos/{{owner}}/{{repo}}/pulls/{pr}', '-f', f'body={body}')
-    comment(pr, f"{PARK}\nHead: {current['headRefOid']}\nMain: {main}\n\n{text.splitlines()[0]}")
+    comment(pr, orders.folded(f'{PARK}\nParked until `main` moves.', f"Head: {current['headRefOid']}\nMain: {main}\n\n{text.splitlines()[0]}"))
     if not current['isDraft']:
         with engines.as_app_token(call):
             call('pr', 'ready', str(pr), '--undo')
@@ -741,9 +742,9 @@ def revive(current, cause):
     pr, head = current['number'], current['headRefOid']
     if orders.marked(pr, REVIVE) or not cleared(current):
         return False
-    comment(pr, f'{REVIVE}\nHead: {head}\n\nThis PR used its {ATTEMPTS} fix runs, but review and the design critic '
-                f'approved this head, so it stays open once more: its fix runs count again from here, starting with this '
-                f'run for `{cause}`. A second time out of fix runs closes it.')
+    comment(pr, orders.folded(f'{REVIVE}\nOut of fix runs, but this head was approved: it gets one more round.',
+                              f'Head: {head}\n\nUsed {ATTEMPTS} fix runs; they count again from here, starting with `{cause}`. '
+                              f'A second time out of fix runs closes the PR.'))
     return True
 
 
@@ -795,10 +796,10 @@ def fix_task(pr, head, cause, run_id=0, output=None):
         else:
             exhaust(current, attempts, verdicts, cause)
         return None
-    findings = [c['body'] for c in {'review': verdicts, 'critic': criticisms}.get(cause, [])][-1:]
-    return '\n\n'.join([f"Fix PR #{pr} on branch `{current['headRefName']}`, head {head}. " +
-                        CAUSES[cause].format(cause=cause, pr=pr), *findings,
-                        'Push to that branch. End as `.agents/builder.md` says: a ready PR with auto-merge armed, or a '
+    notes, causes = {'review': verdicts[-1:], 'critic': criticisms[-1:]}, [cause] if cause == 'conflict' else dict.fromkeys([cause, *checks.failed(current)])
+    parts = [part for c in causes for part in (CAUSES[c].format(cause=c, pr=pr), *(note['body'] for note in notes.get(c, [])))]
+    return '\n\n'.join([f"Fix PR #{pr} on branch `{current['headRefName']}`, head {head}.",
+                        *parts, 'Push to that branch. End as `.agents/builder.md` says: a ready PR with auto-merge armed, or a '
                         'draft with a `Stopped:` line. When the failure lies outside this PR\'s diff (`main` fails it too, '
                         'or it comes from outside the repository, such as an advisory database) and no change inside the '
                         'PR clears it, push nothing and leave a draft whose For Agents section holds a paragraph starting `Parked:` '
@@ -825,7 +826,7 @@ def exhaust(current, attempts, verdicts, cause):
             return f'{cause} failed'
         marked = verdicts if cause == 'review' else orders.marked(pr, 'CRITIC:')
         found = [c['body'] for c in marked if orders.created(c['created_at']) <= before][-1:] or ['']
-        return f"{cause} rejected: {found[0].split(chr(10) * 2, 1)[-1].strip()}"
+        return f"{cause} rejected: {orders.unfolded(found[0]).split(chr(10) * 2, 1)[-1].strip()}"
 
     lines, since, last = [], None, reason(cause, time.time())
     for attempt in attempts:
@@ -836,11 +837,9 @@ def exhaust(current, attempts, verdicts, cause):
         subjects = [c['messageHeadline'] for c in commits if since < orders.created(c['committedDate']) <= ended_at]
         lines.append(f"- `{cause_ran}` ({reason(cause_ran, ended_at)}): " + ('; '.join(subjects) or 'no commit'))
         since = ended_at
-    comment(issue, f'<!-- fix-exhausted #{pr} -->\nPR #{pr} ({current["url"]}) used its {ATTEMPTS} fix runs and was closed '
-                   f'unmerged; its diff stays at that link, head `{current["headRefOid"]}`. Each line is a cause a fix '
-                   f'run answered, its failing check or review finding, and the commits it pushed; the last is the cause '
-                   f'that found no run left.\n\n'
-                   + '\n'.join(lines) + f'\n- `{cause}` ({last}): no fix run left\n\nThe next build run continues from that head.')
+    comment(issue, orders.folded(f'<!-- fix-exhausted #{pr} -->\nPR #{pr} was closed after {ATTEMPTS} fix runs; the next build continues from it.',
+                                 f'{current["url"]}, head `{current["headRefOid"]}`. Each line: a fix run\'s cause, finding and commits.'
+                                 '\n\n' + '\n'.join(lines) + f'\n- `{cause}` ({last}): no fix run left'))
     strike(issue, f'PR #{pr} used its {ATTEMPTS} fix runs: {current["url"]}; last cause: '
                   + (last.splitlines() or [''])[0][:STRIKE_CAUSE_CAP])
     call('pr', 'close', str(pr), '--delete-branch')
@@ -858,7 +857,7 @@ def fixed(pr, cause, ran, run_url, verdict=None, plumbing=False, measured=''):
     scorecard.add(pr, measured, 'fix', f"{cause}: {'draft' if current['isDraft'] else 'ready'}", run_url, summarise)
     held = parked(current)
     if not plumbing and not (held and len(orders.marked(pr, PARK, restarted(pr))) < PARKS):
-        comment(pr, f'<!-- fix-attempt -->\nFix run {run_url} answered `{cause}`.')
+        comment(pr, orders.folded('<!-- fix-attempt -->\nA fix run ran.', f'Fix run {run_url} answered `{cause}`.'))
     if held:
         park(current, '')
         return
@@ -894,12 +893,11 @@ def review_task(pr, head):
     if carried(current, 'VERDICT:', 'review'):
         return None
     named = re.findall(r'^(?:Scenarios|Moves):.*$', current['body'] or '', re.M)
-    ids = ' '.join(line for line in named if line.startswith('Scenarios:'))
     linked = LINKED.search(current['body'] or '')
     order = orders.gh('issue', 'view', linked[1], '--json', 'title,body') if linked else None
-    lines = [f'Review PR #{pr}, head {head}.', *named,
+    lines = [f'Review PR #{pr}, head {head}.', *named, *spec_review.said(pr),
              *([f"\nThe work order:\n\n{order['title']}\n\n{order['body'] or ''}"] if order else []),
-             '\nThe scenarios, as `main` holds them:\n\n' + (orders.clauses(ids, ROOT / 'scenarios') or 'The PR names none.')]
+             '\nThe scenarios, as `main` holds them:\n\n' + (orders.clauses(' '.join(line for line in named if line.startswith('Scenarios:')), ROOT / 'scenarios') or 'The PR names none.')]
     earlier = [c['body'] for c in orders.marked(pr, 'VERDICT:')]
     if earlier:
         lines += ['\nEarlier verdicts, oldest first. Each finding is a claim to re-derive as Review run step 3 says, '
@@ -949,7 +947,7 @@ def review_post(pr, head, reviewer, answer, ran, run_url, measured=''):
                          if not re.match(r'(VERDICT|Head|Reviewed-by-Agent):', line))
     if verdict == 'approve':
         findings = follow_up(pr, findings)
-    comment(pr, f'VERDICT: {verdict}\nHead: {head}\n\n{findings}\n\nReviewed-by-Agent: {reviewer}')
+    comment(pr, orders.verdict_comment('VERDICT:', verdict, head, answer, findings, reviewer))
     scorecard.add(pr, measured, 'review', verdict, run_url, summarise)
     status(head, 'success' if verdict == 'approve' else 'failure', f'The review run answered {verdict}', run_url)
     if verdict == 'reject' and current['headRefName'].startswith('build/') and not current['isCrossRepository']:
@@ -1016,7 +1014,7 @@ def critic_post(pr, head, critic, answer, ran, run_url, measured=''):
     text = '\n'.join(findings)
     if len(text) > CRITIC_CAP:
         text = text[:CRITIC_CAP].rstrip() + '\n[cut: the critic wrote more than ' + str(CRITIC_CAP) + ' characters]'
-    comment(pr, f'CRITIC: {verdict}\nHead: {head}\n\n' + text + f'\n\nReviewed-by-Agent: {critic}')
+    comment(pr, orders.verdict_comment('CRITIC:', verdict, head, answer, text, critic))
     scorecard.add(pr, measured, 'critic', verdict, run_url, summarise)
     status(head, 'success' if verdict == 'approve' else 'failure', f'The critic run answered {verdict}', run_url, 'critic')
     if verdict == 'reject' and current['headRefName'].startswith('build/') and not current['isCrossRepository']:

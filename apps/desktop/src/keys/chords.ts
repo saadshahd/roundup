@@ -145,6 +145,8 @@ for (const chord of CHORD_ROWS) {
   });
 }
 
+export const isRecorded = (name: string): boolean => name in appSettings().shortcuts;
+
 export type LeaderKey = { name: string; args?: readonly ActionArg[]; keys: KeyText; what: string; short: string; press: string };
 
 const LEADER_TABLE = {

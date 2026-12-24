@@ -186,6 +186,7 @@ export const createTauriApp = (): App => {
     listEditors: () => parsedCommand(v.array(v.object({ id: v.string(), name: v.string() })), "list_editors", {}),
     updates: () => parsedCommand(updateFactsSchema, "updates", {}),
     updateCore: () => parsedCommand(updateFactsSchema, "update_core", {}),
+    onFactsChanged: (listener) => subscribe(() => listen("facts_changed", () => listener())),
     onUpdatesChanged: (listener) => subscribe(() => listen("updates-changed", event => listener(v.parse(updateFactsSchema, event.payload)))),
     onUpdateProgress: (listener) => subscribe(() => listen("update-progress", event => listener(v.parse(updateProgressSchema, event.payload)))),
     showContextMenu: (items, x, y) => parsedCommand(v.nullable(v.string()), "show_context_menu", { items, x, y }),

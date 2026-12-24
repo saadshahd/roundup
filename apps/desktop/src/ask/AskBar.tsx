@@ -239,7 +239,7 @@ export const AskBar = () => {
   const scope: KeyScope = { kind: "layer", element: panel, active: over, modal: true };
 
   registerKeys(scope, [
-    { chords: untrack(() => chordsOf(CHORDS["ask.open"])), run: (press) => { if (!press.repeat) close(true); } },
+    { get chords() { return chordsOf(CHORDS["ask.open"]); }, run: (press) => { if (!press.repeat) close(true); } },
     { chords: ASK_CLOSE, when: event => !(event.target instanceof Element && event.target.closest(".app-select-list, [aria-expanded=true]")), run: () => { if (matching().length > 0) setDismissed(true); else close(true); } },
   ]);
 

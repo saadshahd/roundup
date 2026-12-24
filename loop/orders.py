@@ -161,6 +161,39 @@ def for_agents(body, text):
     return f'{body.rstrip()}\n\n{FOR_AGENTS}\n\n{text}\n\n</details>\n'.lstrip()
 
 
+def folded(shown, inside):
+    """A loop comment (L127): `shown`, the lines the user reads, over `inside` in a closed For Agents section, where a tag
+    that would close or nest the section is written as text."""
+    inside = re.sub(r'<(?=/?details\b)', '&lt;', inside.strip(), flags=re.I)
+    return f'{shown}\n\n{FOR_AGENTS}\n\n{inside}\n\n</details>'
+
+
+def unfolded(body):
+    """`body` without the lines that open and close its For Agents section."""
+    return body.replace(f'{FOR_AGENTS}\n\n', '').removesuffix('\n\n</details>')
+
+
+PLAIN_CAP = 240
+NO_SUMMARY = 'The run gave no plain summary; its findings are below.'
+
+
+def plain(text):
+    """`text` as one line the user reads (L127): no leading verdict field name, no markup, at most PLAIN_CAP characters."""
+    line = re.sub(r'^(?:(?:VERDICT|CRITIC|Head|Reviewed-by-Agent|To fix):\s*)+', '', ' '.join(str(text or '').split()))
+    line = line if len(line) <= PLAIN_CAP else line[:PLAIN_CAP - 1].rstrip() + '…'
+    return line.replace('<', '&lt;')
+
+
+def verdict_comment(marker, verdict, head, answer, findings, by):
+    """A VERDICT or CRITIC comment (L127): its first line, for a reject what is wrong and what to do from the run's
+    `answer`, and `head`, `findings` and `by` folded."""
+    shown = [f'{marker} {verdict}']
+    if verdict == 'reject':
+        fix = plain(answer.get('fix'))
+        shown += [plain(answer.get('summary')) or NO_SUMMARY, *([f'To fix: {fix}'] if fix else [])]
+    return folded('\n\n'.join(shown), f'Head: {head}\n\n{findings}\n\nReviewed-by-Agent: {by}')
+
+
 def field(body, name, default=None):
     found = re.findall(r'^' + re.escape(name) + r': (.+)$', body, re.M)
     if not found and default is not None:
@@ -288,7 +321,12 @@ def clauses(ids, folder=Path('scenarios')):
 
 def scenario_tests(name):
     """The tests the text of scenario `name` (`clauses`) names: each backticked `<id>_…` or `test_<id>_…`."""
-    return re.findall(rf'`((?:test_)?{name.lower()}_\w+)`', clauses(name))
+    return named_tests(name, clauses(name))
+
+
+def named_tests(name, text):
+    """Each backticked `<id>_…` or `test_<id>_…` in `text`, where `<id>` is scenario `name` in lower case."""
+    return re.findall(rf'`((?:test_)?{name.lower()}_\w+)`', text)
 
 
 def on_checkout(test):
@@ -301,16 +339,18 @@ def on_checkout(test):
 
 def delivers(pr, issue):
     """L82: whether PR number `pr` delivers all the work of `issue` (its JSON): an implementation order whose scenarios
-    `main` holds, a change outside `scenarios/`, and for each scenario id every test its paragraph names after the id
-    (`u1_…`, which Python's `test_u1_…` also is), each added by a line of the diff outside `scenarios/` or already on the checkout;
-    a paragraph naming none needs one added line naming a test after the id. An order the queue cannot read, or a diff GitHub
-    refuses (over 300 files), delivers nothing."""
+    `main` holds or the PR adds, a change outside `scenarios/`, and for each scenario id every test its paragraph, on `main`
+    or as the PR leaves it, names after the id (`u1_…`, which Python's `test_u1_…` also is), each added by a line of the diff outside
+    `scenarios/` or already on the checkout; a paragraph naming none needs one added line naming a test after the id. An
+    order the queue cannot read, or a diff GitHub refuses (over 300 files), delivers nothing."""
     try:
-        row = order(issue)
+        diff = call('pr', 'diff', str(pr), '--allow-escape-sequences')
+        written = {found[1]: line for line in diff.splitlines()
+                   if (found := re.match(r'\+\*\*([A-Z]+[0-9]+[a-z]?)[ .]', line))}
+        row = order(issue, scenario_headings() | written.keys())
         if row['mode'] != 'implement':
             return False
-        diff = call('pr', 'diff', str(pr), '--allow-escape-sequences')
-        names = {name: scenario_tests(name) for name in scenario_ids(row['ids'])}
+        names = {name: scenario_tests(name) + named_tests(name, written.get(name, '')) for name in scenario_ids(row['ids'])}
         files, added, path = set(), [], ''
         for line in diff.splitlines():
             if found := re.match(r'diff --git a/(\S+) b/', line):

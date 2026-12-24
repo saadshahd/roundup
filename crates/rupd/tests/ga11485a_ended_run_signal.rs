@@ -6,6 +6,7 @@ use serde_json::json;
 async fn ga11485a_a_spooled_signal_for_an_ended_run_drains_as_applied() {
     let run = child_run::Run::start().await;
     idle(&run).await;
+    rupd_harness::agent_spool_drained(run.dir.path(), &run.child).await;
     run.user
         .request("agent.stop", json!({"id":run.child}))
         .await

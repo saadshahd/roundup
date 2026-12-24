@@ -13,9 +13,6 @@ use crate::resume::CONVERSATION;
 
 const LINE: &str =
     "roundup quit and ended your last turn; the user did not interrupt you. Go on with your order.";
-fn first_paste() -> String {
-    format!("\x1b[200~{LINE}\x1b[201~\r")
-}
 
 const PROGRAM: &str = "echo $$ > pid; echo \"$@\" > argv.txt; stty raw -echo; \
      printf '\\033]0;\\342\\234\\263 Claude Code\\007'; \
@@ -73,8 +70,8 @@ async fn ended_by(f: &mut Fixture, by: EndedBy) -> String {
     id
 }
 
-async fn resumed_typed(f: Fixture, id: &str, told: bool) -> String {
-    std::fs::remove_file(crate::steer::typed(&f)).ok();
+async fn resumed_notes(f: Fixture, id: &str, told: bool) -> String {
+    let seen = f.inbox().len();
     let f = Arc::new(f);
     let before = f.attempt(id).await;
     let resuming = {
@@ -84,11 +81,15 @@ async fn resumed_typed(f: Fixture, id: &str, told: bool) -> String {
     f.until_attempt_changed(id, &before).await;
     f.session_start(id, CONVERSATION, "resume").await.unwrap();
     if told {
-        crate::steer::until_typed(&f, first_paste().len()).await;
+        f.until_inbox(seen + 1).await;
         crate::steer::signal(&f, id, "UserPromptSubmit").await;
     }
     resuming.await.unwrap().unwrap();
-    crate::steer::read(&crate::steer::typed(&f))
+    f.inbox()
+        .split_off(seen)
+        .into_iter()
+        .map(|(_, body)| body)
+        .collect()
 }
 
 #[tokio::test]
@@ -104,8 +105,8 @@ async fn osr1_a_resume_after_a_roundup_stop_tells_the_agent_to_go_on() {
     ] {
         let mut f = Fixture::running(PROGRAM);
         let id = ended_by(&mut f, by).await;
-        let typed = resumed_typed(f, &id, told).await;
-        assert_eq!(typed.contains(LINE), told, "{by:?}: {typed}");
+        let notes = resumed_notes(f, &id, told).await;
+        assert_eq!(notes.contains(LINE), told, "{by:?}: {notes}");
     }
 }
 
@@ -123,8 +124,8 @@ async fn osr4_a_resume_after_a_daemon_restart_still_tells_the_agent_to_go_on() {
         let mut f = Fixture::running(PROGRAM);
         let id = ended_by(&mut f, by).await;
         let f = f.reopen();
-        let typed = resumed_typed(f, &id, told).await;
-        assert_eq!(typed.contains(LINE), told, "{by:?}: {typed}");
+        let notes = resumed_notes(f, &id, told).await;
+        assert_eq!(notes.contains(LINE), told, "{by:?}: {notes}");
     }
 
     let mut f = Fixture::running(PROGRAM);
@@ -137,12 +138,12 @@ async fn osr4_a_resume_after_a_daemon_restart_still_tells_the_agent_to_go_on() {
     };
     f.until_attempt_changed(&id, &before).await;
     f.session_start(&id, CONVERSATION, "resume").await.unwrap();
-    crate::steer::until_typed(&f, first_paste().len()).await;
+    f.until_inbox(1).await;
     crate::steer::signal(&f, &id, "UserPromptSubmit").await;
     resuming.await.unwrap().unwrap();
     let f = Arc::into_inner(f).unwrap().reopen();
-    let typed = resumed_typed(f, &id, false).await;
-    assert!(!typed.contains(LINE), "stale Attempt's end: {typed}");
+    let notes = resumed_notes(f, &id, false).await;
+    assert!(!notes.contains(LINE), "stale Attempt's end: {notes}");
 }
 
 #[tokio::test]

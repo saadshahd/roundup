@@ -362,6 +362,21 @@ impl Rail {
         ).optional()?)
     }
 
+    pub(super) fn submit_first_note(
+        &mut self,
+        agent: AgentId,
+        attempt: &str,
+    ) -> Result<bool, StoreError> {
+        let Some(delivery) = self.first_instruction(agent, attempt)? else {
+            return Ok(false);
+        };
+        Ok(self.db.execute(
+            "UPDATE instruction_deliveries SET state='submitted', cause=NULL
+             WHERE id=? AND message IS NOT NULL AND state IN ('prepared','uncertain')",
+            [delivery],
+        )? == 1)
+    }
+
     /// U7951a: keep the start time of a first delivery with it, so a restart re-arms its bound from there.
     pub(super) fn stamp_instruction(
         &mut self,
@@ -373,6 +388,14 @@ impl Rail {
             params![started, delivery],
         )?;
         Ok(())
+    }
+
+    pub(super) fn instruction_prepared(&self, delivery: &str) -> Result<bool, StoreError> {
+        Ok(self.db.query_row(
+            "SELECT state='prepared' FROM instruction_deliveries WHERE id=?",
+            [delivery],
+            |row| row.get(0),
+        )?)
     }
 
     /// U7951a: every first delivery still `prepared`, as Rail id, Attempt and start time.
@@ -450,7 +473,7 @@ impl Rail {
     ) -> Result<Vec<(String, String, String)>, StoreError> {
         let mut query = self.db.prepare(
             "SELECT r.agent,d.attempt,d.text FROM instruction_deliveries d JOIN instruction_revisions r ON r.revision=d.revision
-             WHERE d.first=1 AND d.state='prepared' AND d.tries>0 ORDER BY d.id",
+             WHERE d.first=1 AND d.state='prepared' AND d.message IS NULL AND d.tries>0 ORDER BY d.id",
         )?;
         let rows = query
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?

@@ -7,7 +7,6 @@ import { ProjectDraftsContext, type createProjectDrafts } from "../state/connect
 import { createEffect, createMemo, createSignal, flush, onCleanup, onSettled, For, Show, untrack, useContext } from "solid-js";
 import { createNear } from "../ink/near";
 import { Icon } from "../ink/Icon";
-import { FlatTab } from "../ui/FlatTab";
 import { IconButton } from "../ui/IconButton";
 import { Tabs } from "../ui/Tabs";
 import { Tip } from "../ui/Tip";
@@ -24,6 +23,7 @@ import { createDraftField } from "../state/draftField";
 import { markRenamed, RenameMark, RenameShell } from "../ui/RenameShell";
 import type { Applied } from "../app/pending";
 import type { StripTab } from "./tab";
+import { durationMs } from "../ui/reorderMotion";
 import { selectionOf } from "../state/storage";
 
 const schema = v.strictObject({ name: v.string(), base: v.exactOptional(v.string()) });
@@ -124,12 +124,20 @@ const closeOnKey = (close: () => void) => (press: KeyboardEvent) => {
   }
 };
 
-const tabMenu = (tab: { edit: () => void; alerts: ProjectAlerts; onAlerts: (level: ProjectAlerts) => void; close: () => void; closing: BulkCloses | undefined; live: number; exited: number; onDay: (call: "callItADay" | "pickUp") => void }): MenuEntry[] => [
+export type TabPlaces = { link: () => Promise<boolean>; folder: () => void; editor: () => void; settings: () => void };
+
+const tabMenu = (tab: { edit: () => void; link: () => void; places: TabPlaces | undefined; alerts: ProjectAlerts; onAlerts: (level: ProjectAlerts) => void; close: () => void; closing: BulkCloses | undefined; live: number; exited: number; onDay: (call: "callItADay" | "pickUp") => void }): MenuEntry[] => [
+  ...(tab.places ? [
+    { id: "copy-link", label: copy.copyLink, run: tab.link },
+    { id: "folder", label: copy.openFolder, run: tab.places.folder },
+    { id: "editor", label: copy.openInEditor, run: tab.places.editor },
+    { id: "project-settings", label: copy.projectSettings, run: tab.places.settings },
+  ] : []),
   { id: "rename", label: copy.rename, shortcut: "F2", run: tab.edit },
-  ...(tab.live > 0 ? [{ id: "call-it-a-day", label: copy.callItADay, run: () => tab.onDay("callItADay") }] : []),
-  ...(tab.exited > 0 ? [{ id: "pick-up", label: copy.pickUp, run: () => tab.onDay("pickUp") }] : []),
+  ...(tab.exited > 0 ? [{ id: "pick-up-all", label: copy.pickUpAll(tab.exited), run: () => tab.onDay("pickUp") }] : []),
+  ...(tab.live > 0 ? [{ id: "call-it-a-day-all", label: copy.callItADayAll(tab.live), run: () => tab.onDay("callItADay") }] : []),
   { id: "alerts", label: copy.alerts, children: PROJECT_ALERTS.map(level => ({ id: `alerts:${level}`, label: copy.alertLevels[level], checked: tab.alerts === level, run: () => tab.onAlerts(level) })) },
-  { id: "close", label: copy.close, run: tab.close },
+  { id: "close", label: copy.close, shortcut: "⌫", run: tab.close },
   ...bulkCloseItems(tab.closing),
 ];
 
@@ -145,6 +153,7 @@ export const ProjectTab = (props: {
   onClose: () => void;
   closing?: BulkCloses | undefined;
   onDay?: (call: "callItADay" | "pickUp") => void;
+  places?: TabPlaces | undefined;
   app?: Pick<App, "showContextMenu" | "writeClipboardText"> | undefined;
   ref?: (element: HTMLElement) => void;
 }) => {
@@ -153,6 +162,25 @@ export const ProjectTab = (props: {
   let wrap: HTMLDivElement | undefined;
   let button: HTMLButtonElement | undefined;
   const mark = () => markOf(props.tab);
+  const [copied, setCopied] = createSignal(false);
+  let copiedFor: ReturnType<typeof setTimeout> | undefined;
+
+  onCleanup(() => clearTimeout(copiedFor));
+
+  const link = async () => {
+    if (!await props.places?.link()) return;
+
+    clearTimeout(copiedFor);
+    setCopied(true);
+    copiedFor = setTimeout(() => setCopied(false), durationMs("--duration-copy"));
+  };
+
+  const menuAt = (x: number, y: number) => {
+    const app = props.app;
+
+    if (app) void contextMenu(app, untrack(() => tabMenu({ edit, link: () => void link(), places: props.places, alerts: props.alerts, onAlerts: props.onAlerts, close: props.onClose, closing: props.closing, live: props.tab.live ?? 0, exited: props.tab.exited ?? 0, onDay: call => props.onDay?.(call) })), x, y);
+  };
+
   const parts = createMemo(() => nameParts(props.tab.name));
   const path = untrack(() => props.tab.path);
 
@@ -217,6 +245,11 @@ export const ProjectTab = (props: {
   };
 
   registerKeys({ kind: "region", element: () => wrap }, [
+    { chords: ["ContextMenu", "Shift+F10"], when: press => press.target === button, run: press => {
+      const box = wrap?.getBoundingClientRect();
+
+      if (!press.repeat && box) menuAt(box.left, box.bottom);
+    } },
     { action: CHORDS["rail.rename"], when: press => press.target === button,
       capture: focus => ({
         available: () => focus === button && button?.isConnected === true && document.activeElement === button && editing() === null && !modalOpen(),
@@ -242,16 +275,13 @@ export const ProjectTab = (props: {
   };
 
   return <>
-    <FlatTab class="project-tab" selected={props.selected} role="presentation" data-path={props.tab.path}
+    <div class="project-tab" data-short={parts()[1] === "" ? "true" : undefined} data-selected={props.selected ? "true" : undefined} role="presentation" data-path={props.tab.path}
       style={editing() === null ? undefined : { width: `${editing()?.width}px` }}
       ref={(element) => { wrap = element; props.ref?.(element); props.sort?.ref(element); }}
       onPointerEnter={handlers.onMouseEnter} onPointerLeave={handlers.onMouseLeave}
       onFocusIn={handlers.onFocusIn} onFocusOut={handlers.onFocusOut}
-      onContextMenu={(press: MouseEvent) => {
-        const app = props.app;
-
-        if (app) openOnRelease(press, (x, y) => void contextMenu(app, untrack(() => tabMenu({ edit, alerts: props.alerts, onAlerts: props.onAlerts, close: props.onClose, closing: props.closing, live: props.tab.live ?? 0, exited: props.tab.exited ?? 0, onDay: call => props.onDay?.(call) })), x, y));
-      }}>
+      onContextMenu={(press: MouseEvent) => openOnRelease(press, menuAt)}>
+      <span class="tab-fill" aria-hidden="true" />
       <Show when={editing() === null} fallback={<Show when={editing()} keyed>{session => {
         const draft = drafts && createDraftField(drafts, destination, schema, session.from);
 
@@ -268,13 +298,13 @@ export const ProjectTab = (props: {
             }
           }}>
           <span class="tab-name" onDblClick={() => edit()}><span class="tab-head">{parts()[0]}</span><span class="tab-tail">{parts()[1]}</span></span>
-          <span class="tab-mark-slot"><Show when={mark()}>{(shown) => <Tip kind="changing" lazy content={<><For each={props.tab.causes}>{(cause) => <div>{cause.text}</div>}</For></>}>{trigger => <span {...trigger()} class="tab-mark ink" data-tone={MARKS[shown()].tone} data-kind={shown()} role="img" aria-label={MARKS[shown()].label} />}</Tip>}</Show></span>
+          <span class="tab-mark-slot"><Show when={!copied()} fallback={<span class="tab-copied" role="status" aria-label={copy.copied}><Icon name="check" /></span>}><Show when={mark()}>{(shown) => <Tip kind="changing" lazy content={<><For each={props.tab.causes}>{(cause) => <div>{cause.text}</div>}</For></>}>{trigger => <span {...trigger()} class="tab-mark ink" data-tone={MARKS[shown()].tone} data-kind={shown()} role="img" aria-label={MARKS[shown()].label} />}</Tip>}</Show></Show></span>
         </Tabs.Trigger>
         <div class="tab-actions">
         <IconButton icon="close" chord={TAB_CLOSE} class="tab-close" aria-hidden="true" tabindex={-1} aria-label={copy.closeProject(props.tab.name)} data-visible={String(near() || props.selected || props.closeFocus === true)} onClick={() => props.onClose()}><Icon name="x" /></IconButton>
         </div>
       </Show>
       <RenameMark object={path} />
-    </FlatTab>
+    </div>
   </>;
 };

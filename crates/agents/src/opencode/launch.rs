@@ -3,7 +3,9 @@ use crate::Role;
 use crate::brief;
 use crate::claude_code::Permission;
 use crate::id::AgentId;
-use crate::launch_files::{Bin, Start, discard_dir, is_symlink, replace_file, replace_text};
+use crate::launch_files::{
+    Bin, Start, discard_dir, is_symlink, replace_file, replace_text, version_output,
+};
 use crate::plugins::{PLUGINS, materialize_selected};
 use contracts::agent::PermissionMode;
 use rpc::{RpcError, code};
@@ -229,26 +231,8 @@ fn apply_permission_config(config: &mut serde_json::Map<String, Value>, permissi
 }
 
 fn major_version(program: &Path) -> Option<u32> {
-    use wait_timeout::ChildExt;
-    let mut child = rpc::busy::command(program)
-        .arg("--version")
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .ok()?;
-    if child
-        .wait_timeout(std::time::Duration::from_secs(5))
-        .ok()?
-        .is_none()
-    {
-        let _ = child.kill();
-        let _ = child.wait();
-        return None;
-    }
-    let mut text = String::new();
-    std::io::Read::read_to_string(&mut child.stdout.take()?, &mut text).ok()?;
-    text.split_whitespace()
+    version_output(program)?
+        .split_whitespace()
         .next_back()?
         .trim_start_matches('v')
         .split('.')

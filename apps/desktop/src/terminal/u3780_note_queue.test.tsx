@@ -10,7 +10,7 @@ const base64 = (text: string): string => btoa(text);
 const pick = async (name: string) => {
   openSwitcher();
   await typeQuery(name);
-  await waitFor(() => expect(rows()).toEqual([name]));
+  await waitFor(() => expect(rows()).toEqual([expect.stringMatching(new RegExp(`^${name}\\b`))]));
   switcherKey("Enter", {}, field()!);
 };
 

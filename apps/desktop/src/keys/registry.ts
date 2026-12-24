@@ -2,8 +2,8 @@ import { leaderKeys, CHORD_ROWS, LEADER_ROWS } from "./chords";
 import { rowKey } from "../ui/RowCollection";
 import { strayKey } from "./stray";
 import { copy } from "./copy";
-import { createSignal, flush, onCleanup, untrack } from "solid-js";
-import { chordsOf, defaultKeys, TEXT_FIELDS } from "./chords";
+import { createMemo, createSignal, flush, onCleanup } from "solid-js";
+import { chordsOf, defaultKeys, isRecorded, TEXT_FIELDS } from "./chords";
 import type { ActionValues, Chord, LeaderKey } from "./chords";
 import { matchKeybindingPress, parseKeybinding } from "tinykeys";
 
@@ -242,7 +242,11 @@ export const registerKeys = (scope: KeyScope, bindings: readonly (Binding | Acti
     const { action } = binding;
 
     const key: Binding = {
-      chords: binding.chords ?? (binding.press ? [binding.press] : "presses" in action ? untrack(() => chordsOf(action, binding.match)) : [action.press]),
+      get chords() {
+        if (!("presses" in action)) return binding.chords ?? [action.press];
+
+        return isRecorded(action.name) ? chordsOf(action) : binding.chords ?? (binding.press ? [binding.press] : chordsOf(action, binding.match));
+      },
       run: (event) => {
         const captured = binding.capture(focusOf(event));
 
@@ -261,9 +265,9 @@ export const registerKeys = (scope: KeyScope, bindings: readonly (Binding | Acti
     return key;
   });
 
-  const registration: Registration = { scope, actions, bindings: keys.map(({ chords, when, run }) => ({
-    matches: chords.map((chord) => parseKeybinding(chord)[0]!), when, run,
-  })) };
+  const parsed = createMemo(() => keys.map(({ chords, when, run }) => ({ matches: chords.map((chord) => parseKeybinding(chord)[0]!), when, run })));
+
+  const registration: Registration = { scope, actions, get bindings() { return parsed(); } };
 
   // listener-owner: one capture listener for all registrations, removed when the last leaves
   if (registrations.length === 0) window.addEventListener("keydown", dispatch, true);

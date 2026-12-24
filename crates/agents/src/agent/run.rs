@@ -9,6 +9,7 @@ use serde_json::Value;
 use tokio::sync::{oneshot, watch};
 
 use super::states::{DoorInterrupt, Naming, Resume, SideChannel};
+use crate::first_prompt::FirstNote;
 use crate::models::Adapter;
 use crate::{AgentAdapter, Observation, View};
 use crate::{Clock, FirstSteerCompletion, SteerWait};
@@ -146,6 +147,7 @@ pub(crate) struct FirstSteer {
     progress: Option<Progress>,
     lapsed: bool,
     turn_ended: bool,
+    pub(crate) note: FirstNote,
 }
 
 impl FirstSteer {
@@ -156,6 +158,7 @@ impl FirstSteer {
             progress: None,
             lapsed: false,
             turn_ended: false,
+            note: FirstNote::Off,
             prompt,
         }
     }
@@ -174,6 +177,7 @@ impl FirstSteer {
             completion: None,
             lapsed: false,
             turn_ended: false,
+            note: FirstNote::Off,
             progress: Some(if has_prompt {
                 Progress::LaunchSent
             } else {
@@ -189,6 +193,7 @@ impl FirstSteer {
             completion: None,
             lapsed: false,
             turn_ended: false,
+            note: FirstNote::Off,
             progress: Some(Progress::Acknowledged),
         }
     }
@@ -201,6 +206,7 @@ impl FirstSteer {
             completion: None,
             lapsed: false,
             turn_ended: false,
+            note: FirstNote::Off,
             progress: None,
         }
     }
@@ -216,10 +222,6 @@ impl FirstSteer {
     pub(crate) fn lapse(&mut self) {
         self.pending = false;
         self.lapsed = true;
-    }
-
-    pub(crate) fn lapsed(&self) -> bool {
-        self.lapsed
     }
 
     #[cfg(test)]
@@ -311,7 +313,6 @@ pub(crate) struct Run {
     attempt: Ordinal,
     status_revision: Ordinal,
     signals: u64,
-    titles: u64,
     life: Life,
     fold: Fold,
     first: FirstSteer,
@@ -351,7 +352,6 @@ impl Run {
             attempt,
             status_revision: Ordinal::first(),
             signals: 0,
-            titles: 0,
             life: Life::Live,
             fold,
             first,
@@ -524,9 +524,6 @@ impl Run {
     pub(crate) fn observe(&mut self, observation: Observation) -> (Option<Status>, bool) {
         if matches!(observation, Observation::Signal(_)) {
             self.signals += 1;
-        }
-        if matches!(observation, Observation::Title(_)) {
-            self.titles += 1;
         }
         let signalled = matches!(observation, Observation::Exit { code: None });
         match &observation {
@@ -731,10 +728,6 @@ impl Run {
 
     pub(crate) fn signals(&self) -> u64 {
         self.signals
-    }
-
-    pub(crate) fn titles(&self) -> u64 {
-        self.titles
     }
 
     pub(crate) fn steer(&self) -> Option<&SteerWait> {

@@ -7,7 +7,7 @@ Acceptance for #4322. Journey: Understand and Intervene, finding an action on th
 | Surface | Ordered groups |
 | --- | --- |
 | Rail rows (Workstream, Agent, Mode, Group, Extension, queued Workstream) | RRA1's table (`scenarios/ui-rail-actions.md`): four groups, what the state calls for; Add, Open in, Share; name, place and settings; Remove. Items and submenus are RRA2's |
-| Project tab | copy: Copy (the existing Project-path copy); edit: Rename; close: Close |
+| Project tab | WB4 (`scenarios/ui-window-bar.md`) |
 | Terminal tab / Bubble | open/share: Send to Agent, Copy link; edit: Rename; close: Close |
 | Pad in the Rail | open/share: Send to Agent, Copy link; delete: Delete |
 | Pad in work items | open/share: Send to Agent, Copy link; delete: Delete |
@@ -61,7 +61,7 @@ In this table, `|` means exactly one separator boundary; commas mean no separato
 | Surface and fixture | Expected action ids and boundaries |
 | --- | --- |
 | Rail rows: running Workstream, Agent in each state, Mode, Group, Extension, queued Workstream | The rows of RRA1's table, `|` as there (`scenarios/ui-rail-actions.md`), as a case each; group numbers are the six of `contextMenu.ts` |
-| Project tab | `copy | rename | close` |
+| Project tab, one Project with one idle Agent (WB4) | `folder, editor, copy-link | rename, alerts, project-settings | call-it-a-day-all | close` |
 | User-opened Terminal tab | `send, copy-link | rename | close` |
 | User-opened Terminal Bubble, its non-text bar | `send, copy-link | rename | close` |
 | Pad Rail leaves | Retired by U4457; no such caller |

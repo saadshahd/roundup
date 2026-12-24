@@ -78,7 +78,7 @@ it.each(inventory)("u3787d_each_field_keeps_literal_input %s", async opening => 
     field = await screen.findByLabelText("Ask", { selector: '[role="textbox"]' });
   } else if (opening === "Switcher query") {
     leaderKey("KeyK");
-    field = await screen.findByRole("combobox", { name: "Switch to" });
+    field = await screen.findByRole("combobox", { name: "Search" });
   } else if (opening === "Spawn prompt" || opening === "Mode prompt" || opening === "Terminal rename") {
     openProjectPage("view:workstreams", path("p"));
     await screen.findByLabelText("Rail", { selector: '[role="tree"]' });
@@ -189,7 +189,7 @@ it.each(inventory)("u3787d_each_field_keeps_literal_input %s", async opening => 
     const action = captureActions(document.activeElement).find(action => action.value === (opening === "Capture" ? "action:leader:T" : "action:leader:K"));
     expect(action).toBeDefined();
     action!.run();
-    field = await screen.findByRole(opening === "Capture" ? "textbox" : "combobox", { name: opening === "Capture" ? "Capture a Todo" : "Switch to" });
+    field = await screen.findByRole(opening === "Capture" ? "textbox" : "combobox", { name: opening === "Capture" ? "Capture a Todo" : "Search" });
   } else if (opening === "Import prompt") {
     openProjectPage("import-work", path("p"));
     field = await screen.findByRole("textbox", { name: "Import instructions" });

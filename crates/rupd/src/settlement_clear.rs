@@ -134,9 +134,10 @@ impl Daemon {
             let waiting = waits.iter().any(|(waiter, asked)| {
                 *waiter == node.id
                     && asked.as_ref().is_none_or(|to| {
-                        nodes
-                            .iter()
-                            .any(|n| n.id == *to && n.kind() == NodeKind::Agent)
+                        nodes.iter().any(|n| {
+                            n.id == *to
+                                && matches!(n.kind(), NodeKind::Agent | NodeKind::Workstream)
+                        })
                     })
             });
             let owns_open_todo = by_user

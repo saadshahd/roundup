@@ -16,6 +16,7 @@ async fn a41_a_queued_part_never_waits_for_ever() {
     let reason = f.h.list().await[0]["parts"][0]["reason"].to_string();
     assert!(reason.contains("did not take this in 5 minutes"));
     assert!(f.bytes.try_recv().is_err());
+    tokio::time::resume();
     f.stop().await;
 }
 
@@ -56,6 +57,7 @@ async fn a41_a_typed_part_stays_typed_past_the_bound() {
     tokio::time::advance(Duration::from_secs(301)).await;
     tokio::task::yield_now().await;
     assert_eq!(f.h.list().await[0]["parts"][0]["state"], "typed");
+    tokio::time::resume();
     f.stop().await;
 }
 

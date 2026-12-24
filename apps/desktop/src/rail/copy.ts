@@ -10,10 +10,12 @@ import { copy as sharedCopy, staleSuffix, type CopyValue } from "../sharedCopy";
 
 const work = "Work";
 
+const askingYou = "asking you";
+
 const stayReasons: Partial<Record<ClearRefusal, [string, string]>> = {
-  asking: ["asking you", "asking you"],
-  open_todo: ["has an open Todo", "have an open Todo"],
-  blocker_of_open_todo: ["blocks an open Todo", "block an open Todo"],
+  asking: [askingYou, askingYou],
+  open_todo: ["has an open Todo", "have open Todos"],
+  blocker_of_open_todo: ["blocks a Todo", "block a Todo"],
   waiting: ["is waiting", "are waiting"],
   unlanded: ["has unlanded work", "have unlanded work"],
   unreported: ["has not reported", "have not reported"],
@@ -209,6 +211,14 @@ export const copy = {
   startDoor: sharedCopy.startDoor,
   rowActions: "Row actions",
   stop: sharedCopy.stop,
+  stopWaiting: (name: string) => `Stop waiting on ${name}`,
+  waitsChip: (count: number) => `${count} waits`,
+  waitsPopover: (agent: string) => `Waits of ${agent}`,
+  alreadyEnded: (name: string) => `Already ended: ${name}`,
+  wakeTip: (name: string, more: number) => more === 0 ? `Wakes after ${name}` : `Wakes after ${name} and ${more} more`,
+  waitMore: sharedCopy.plus,
+  askTip: (name: string) => `Asked ${name}`,
+  blockedTip: sharedCopy.blockedBy,
   openFolder: sharedCopy.openFolder,
   openInEditor: sharedCopy.openInEditor,
   startingDoor: sharedCopy.startingDoor,

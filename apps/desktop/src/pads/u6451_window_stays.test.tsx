@@ -66,7 +66,7 @@ it("u365d_a_pad_roundup_link_opens_through_watch_native_open_once", async () => 
       item: () => document.createElement("div"),
       walk: () => document.createElement("div"),
       fail,
-      openShelf: vi.fn(),
+      openShelf: vi.fn(), leaveSettings: vi.fn(),
     });
 
     return dispose;

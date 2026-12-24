@@ -2,6 +2,7 @@ use super::*;
 use std::ops::ControlFlow;
 
 use crate::core::here;
+use crate::first_prompt::FirstNote;
 use crate::steer_error::SteerError;
 
 const INBOX_READ: Duration = Duration::from_millis(250);
@@ -62,28 +63,35 @@ impl Shared {
                 node.door()
                     .is_some_and(|door| door.start_attribution.is_some())
             });
-            let agent = node.is_ok_and(|node| node.kind() != NodeKind::Workstream);
+            let claude_agent = node.is_ok_and(|node| {
+                node.kind() != NodeKind::Workstream
+                    && models::adapter(node.engine().as_deref()).ok()
+                        == Some(models::Adapter::ClaudeCode)
+            });
+            let as_note = !started_by_agent && claude_agent && delivery.is_some();
             let result = if started_by_agent {
                 shared.type_first_prompt(&id, &attempt, &prompt).await
             } else {
+                if as_note {
+                    shared.set_first_note(&id, &attempt, |note| {
+                        *note = FirstNote::Sending(Vec::new());
+                    });
+                }
                 let noted = shared
                     .coordinate_with_retries(&id, &attempt, &prompt, delivery.as_deref())
                     .await;
-                // U9571a: an Agent whose note started no turn gets the prompt typed. The note is
-                // out, so Messages and Steers no longer wait behind it.
-                match noted {
-                    Ok(note) if agent => {
-                        shared.settle_first_prompt(&id, &attempt);
-                        shared
-                            .type_unread_first_prompt(&id, &attempt, &prompt, note)
-                            .await
-                            .unwrap_or(Ok(()))
-                    }
-                    noted => noted.map(drop),
+                if as_note {
+                    shared.set_first_note(&id, &attempt, |note| match &noted {
+                        Ok(id) => note.sent(*id),
+                        Err(_) => *note = FirstNote::Off,
+                    });
                 }
+                noted.map(drop)
             };
             if let Some(delivery) = &delivery {
+                // A note is delivered when its turn starts, which its receipt records.
                 let settled = match &result {
+                    Ok(()) if as_note => None,
                     Ok(()) => Some(None),
                     Err(SteerError::Refused(err)) => Some(Some(err.to_string())),
                     Err(SteerError::Uncertain(_)) => None,
@@ -117,12 +125,16 @@ impl Shared {
                 log::warn!("agents: the coordination text of {id} failed: {err}");
             }
             shared.settle_first_prompt(&id, &attempt);
+            let noted = as_note && result.is_ok();
             if let Some(completion) = completion {
                 completion.send_replace(Some(match result {
                     Ok(()) => FirstSteerCompletion::Submitted,
                     Err(SteerError::Refused(_)) => FirstSteerCompletion::Refused,
                     Err(SteerError::Uncertain(_)) => FirstSteerCompletion::Uncertain,
                 }));
+            }
+            if let (true, Some(delivery)) = (noted, &delivery) {
+                shared.repeat_unstarted_note(&id, &attempt, delivery).await;
             }
         });
     }
@@ -566,7 +578,7 @@ pub(super) fn inbox_write_lined(
     id: &str,
     notes: &[claude_code::inbox::Entry],
     yolo: bool,
-) -> Result<(), contracts::agent::Inbox> {
+) -> Result<Vec<(u32, Vec<u8>)>, contracts::agent::Inbox> {
     let lined = door_lined(runs, id, notes);
     let written = launcher.inbox_write(id, lined.as_deref().unwrap_or(notes), yolo);
     if written.is_err()

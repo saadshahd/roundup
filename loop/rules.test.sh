@@ -252,6 +252,7 @@ body_check() { printf '%s\n' "$1" | loop/rules.sh pr-body; }
 expect pass 'l126_a_body_opening_with_before_and_ending_with_the_fold_passes' body_check $'Before: a. Now: b.\n\n'"$fold"
 expect pass 'l126_a_stopped_draft_passes' body_check $'Stopped: which one?\n\n'"$fold"
 expect pass 'l126_the_attribution_line_and_attached_captures_may_follow_the_fold' body_check $'Before: a. Now: b.\n\n'"$fold"$'\n\n'"$attribution"$'\n![x](https://github.com/user-attachments/assets/1)'
+expect pass 'l127_the_attribution_line_may_sit_inside_the_fold' body_check $'Before: a. Now: b.\n\n<details><summary>For Agents</summary>\n\nRefs #1\n'"$attribution"$'\n\n</details>'
 expect fail 'l126_pr_11293_a_hand_body_with_no_fold_fails' body_check $'Scenarios: CI7615a.\n\nMain run failed.\n\n'"$attribution"
 expect fail 'l126_pr_11287_a_fix_run_body_opening_with_agent_text_fails' body_check $'Continues #11250. Refs #11244.\n\nFixes both findings.\n\n'"$attribution"$'\n\n'"$fold"
 expect fail 'l126_pr_11282_a_build_body_opening_with_prose_fails' body_check $'Picking in a Pad is one click.\n\n'"$fold"

@@ -77,17 +77,16 @@ server.bind(flag('--messaging-socket-path'))
 server.listen()
 json.dump({'sessionId': '00000000-0000-4000-8000-000000000006', 'pid': os.getpid(), 'messagingSocketPath': flag('--messaging-socket-path'), 'peerProtocol': 1}, open(sessions + '/%d.json' % os.getpid(), 'w'))
 json.dump({'peerToken': token}, open(sessions + '/%d.abc.key' % os.getpid(), 'w'))
-# Claude Code drops a msg_id it took up on any connection, so the set outlives one.
-seen = set()
+seen = {}
 def take(conn):
   try:
     lines = conn.makefile()
     if json.loads(lines.readline()).get('token') != token: return
     for line in lines:
         msg = json.loads(line)
-        # A msg_id taken up before is dropped, as Claude Code drops it.
-        if msg['msg_id'] in seen: continue
-        seen.add(msg['msg_id'])
+        content = msg['message']['content']
+        if time.monotonic() - seen.get(content, float('-inf')) < 30: continue
+        seen[content] = time.monotonic()
         with open('received-' + agent + '.jsonl', 'a') as out: out.write(line)
         with open(transcript, 'a') as out: out.write(json.dumps({'type': 'user', 'origin': {'kind': 'peer', 'from': msg['from'], 'msg_id': msg['msg_id']}}) + '\n')
         hook('PostToolUse', {'transcript_path': transcript})
@@ -351,9 +350,14 @@ pub fn launch(project: &Path, data: &Path) -> rupd_harness::Rupd {
                         .unwrap_or_else(|_| "50".to_owned()),
                 )
                 .envs(
-                    std::fs::read_to_string(project.join("first-note-grace-ms"))
+                    std::fs::read_to_string(project.join("note-repeat-ms"))
                         .ok()
-                        .map(|ms| ("ROUNDUP_FIRST_NOTE_GRACE_MS", ms)),
+                        .map(|ms| ("ROUNDUP_NOTE_REPEAT_MS", ms)),
+                )
+                .envs(
+                    std::fs::read_to_string(project.join("note-repeat-by-ms"))
+                        .ok()
+                        .map(|ms| ("ROUNDUP_NOTE_REPEAT_BY_MS", ms)),
                 )
                 .envs(
                     std::fs::read_to_string(project.join("channel-deadline-ms"))
