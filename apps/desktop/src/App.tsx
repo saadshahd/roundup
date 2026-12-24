@@ -50,6 +50,7 @@ import { dismissable } from "./ink/recovery";
 import { FloatingLine } from "./ink/FloatingLine";
 import { exitText } from "./ink/exitText";
 import { attentionCounts, attentionHolders, queueEntries } from "./rail/attention";
+import { tabPlaces } from "./header/tabPlaces";
 import { createNextAction } from "./rail/nextAction";
 import { causesOf } from "./header/tab";
 import { nameOf, revealTerminal } from "./bubbles/places";
@@ -280,7 +281,7 @@ export const App = (props: {
   onSettled(() => {
     const app = props.app;
 
-    nativeHandler = import("./window/nativeOpen").then(({ watchNativeOpen }) => owner && isDisposed(owner) ? () => {} : runWithOwner(owner, () => watchNativeOpen({ solid: { createEffect, createSignal, onCleanup, untrack }, app, projects, connectionOf, item: linkedItem, walk: linkedWalk, fail: failNative, openShelf: tab => { settingsView.close(false); openShelf(tab); } }))!);
+    nativeHandler = import("./window/nativeOpen").then(({ watchNativeOpen }) => owner && isDisposed(owner) ? () => {} : runWithOwner(owner, () => watchNativeOpen({ solid: { createEffect, createSignal, onCleanup, untrack }, app, projects, connectionOf, item: linkedItem, walk: linkedWalk, fail: failNative, openShelf: tab => { settingsView.close(false); openShelf(tab); }, leaveSettings: () => settingsView.close(false) }))!);
 
     return app.onNativeOpen?.(routeNativeOpen, cause => failNative(cause));
   });
@@ -486,7 +487,7 @@ export const App = (props: {
               onClose={(path) => projects.close(path)}
               onReorder={projects.reorder}
               alerts={projectAlerts}
-              onChoose={() => void projects.choose()} onDay={(path, call) => void dayCall(connectionOf(path), call)}
+              onChoose={() => void projects.choose()} onDay={(path, call) => void dayCall(connectionOf(path), call)} places={tabPlaces(() => props.app, message => setNativeFailure({ message }))}
               app={props.app}
             /></Show>
           </WindowBar>

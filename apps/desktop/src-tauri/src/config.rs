@@ -13,6 +13,10 @@ pub const CALL_BOUND: Duration = Duration::from_secs(30);
 
 pub const PING_BOUND: Duration = Duration::from_secs(5);
 
+pub const BINARY_BOUND: Duration = Duration::from_secs(2);
+
+pub const BINARY_LATE_BOUND: Duration = Duration::from_secs(20);
+
 pub const CLOSE_BOUND: Duration = Duration::from_secs(9);
 
 pub const RESTART_MODE_BOUND: Duration = Duration::from_secs(160);
@@ -28,6 +32,8 @@ pub struct Config {
     pub call_bound: Duration,
     pub ping_bound: Duration,
     pub close_bound: Duration,
+    pub binary_bound: Duration,
+    pub binary_late_bound: Duration,
     pub restart_mode_bound: Duration,
     pub reopen_waits: [Duration; 3],
     pub data_dir: Option<PathBuf>,
@@ -59,6 +65,8 @@ impl Config {
             call_bound: CALL_BOUND,
             ping_bound: PING_BOUND,
             close_bound: CLOSE_BOUND,
+            binary_bound: BINARY_BOUND,
+            binary_late_bound: BINARY_LATE_BOUND,
             restart_mode_bound: RESTART_MODE_BOUND,
             reopen_waits: crate::reopen::WAITS,
             data_dir: None,

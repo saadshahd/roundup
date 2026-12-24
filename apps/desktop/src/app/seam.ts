@@ -204,11 +204,11 @@ const nativeAnswerSchema = v.union([
 
 export const answerOf = (answer: NativeAnswer): { accepted: boolean; suppressed: boolean } => v.parse(nativeAnswerSchema, answer);
 
-export const claudeBinarySchema = v.object({ path: v.string(), version: v.string() });
+export const claudeBinarySchema = v.object({ path: v.string(), version: v.nullable(v.string()) });
 
-export const ghStatusSchema = v.object({ signedIn: v.boolean() });
+export const ghStatusSchema = v.object({ signedIn: v.nullable(v.boolean()) });
 
-export const opencodeBinarySchema = v.object({ path: v.string(), version: v.string() });
+export const opencodeBinarySchema = v.object({ path: v.string(), version: v.nullable(v.string()) });
 
 export const menuBarActionSchema = v.variant("kind", [
   v.object({ kind: v.literal("agent"), path: v.string(), agent: v.string() }),
@@ -242,6 +242,7 @@ export type App = {
   claudeBinary(): Promise<v.InferOutput<typeof claudeBinarySchema> | null>;
   opencodeBinary(): Promise<v.InferOutput<typeof opencodeBinarySchema> | null>;
   ghStatus(): Promise<v.InferOutput<typeof ghStatusSchema> | null>;
+  onFactsChanged(listener: () => void): Unsubscribe;
   capture?: CapturePort | undefined;
   onNativeOpen?: ((listener: (request: NativeOpen) => void, fail?: (cause: string) => void) => Unsubscribe) | undefined;
   recordIdleEvidence?: ((record: IdleEvidence) => Promise<void>) | undefined;
