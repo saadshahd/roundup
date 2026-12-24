@@ -288,7 +288,12 @@ def clauses(ids, folder=Path('scenarios')):
 
 def scenario_tests(name):
     """The tests the text of scenario `name` (`clauses`) names: each backticked `<id>_…` or `test_<id>_…`."""
-    return re.findall(rf'`((?:test_)?{name.lower()}_\w+)`', clauses(name))
+    return named_tests(name, clauses(name))
+
+
+def named_tests(name, text):
+    """Each backticked `<id>_…` or `test_<id>_…` in `text`, where `<id>` is scenario `name` in lower case."""
+    return re.findall(rf'`((?:test_)?{name.lower()}_\w+)`', text)
 
 
 def on_checkout(test):
@@ -301,16 +306,18 @@ def on_checkout(test):
 
 def delivers(pr, issue):
     """L82: whether PR number `pr` delivers all the work of `issue` (its JSON): an implementation order whose scenarios
-    `main` holds, a change outside `scenarios/`, and for each scenario id every test its paragraph names after the id
-    (`u1_…`, which Python's `test_u1_…` also is), each added by a line of the diff outside `scenarios/` or already on the checkout;
-    a paragraph naming none needs one added line naming a test after the id. An order the queue cannot read, or a diff GitHub
-    refuses (over 300 files), delivers nothing."""
+    `main` holds or the PR adds, a change outside `scenarios/`, and for each scenario id every test its paragraph, on `main`
+    or as the PR leaves it, names after the id (`u1_…`, which Python's `test_u1_…` also is), each added by a line of the diff outside
+    `scenarios/` or already on the checkout; a paragraph naming none needs one added line naming a test after the id. An
+    order the queue cannot read, or a diff GitHub refuses (over 300 files), delivers nothing."""
     try:
-        row = order(issue)
+        diff = call('pr', 'diff', str(pr), '--allow-escape-sequences')
+        written = {found[1]: line for line in diff.splitlines()
+                   if (found := re.match(r'\+\*\*([A-Z]+[0-9]+[a-z]?)[ .]', line))}
+        row = order(issue, scenario_headings() | written.keys())
         if row['mode'] != 'implement':
             return False
-        diff = call('pr', 'diff', str(pr), '--allow-escape-sequences')
-        names = {name: scenario_tests(name) for name in scenario_ids(row['ids'])}
+        names = {name: scenario_tests(name) + named_tests(name, written.get(name, '')) for name in scenario_ids(row['ids'])}
         files, added, path = set(), [], ''
         for line in diff.splitlines():
             if found := re.match(r'diff --git a/(\S+) b/', line):
