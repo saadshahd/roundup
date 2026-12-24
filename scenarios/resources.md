@@ -59,3 +59,57 @@ Tests (`re10700_`): `re10700_a_calm_mac_is_not_scanned_and_marks_no_agent`, `re1
 - **Row.** The tip reads `Loading the Mac: 0.2 cores. fseventsd 81.0 GB · churn: target/, node_modules/.` (`fseventsd 81.0 GB, 1.4 cores · churn: target/.` when it is at 1 core or more); a row with no blame reads as RE10700. No panel, dashboard or toast is added.
 
 Tests (`re10701_`): `re10701_a_hot_fseventsd_blames_the_worktree_with_most_changed_dirs_and_names_them` and `re10701_a_cool_fseventsd_or_a_calm_mac_walks_nothing` (`crates/rupd/src/load.rs`, a fake Mac, no process), `re10701_dirs_count_by_top_level_dir` (`crates/rupd/src/churn.rs`, a temporary folder: stale and too-deep folders do not count), `re10701_top_reads_memory_with_its_unit` (`crates/rupd/src/load.rs`) and `re10701_the_tip_names_fseventsd_and_its_dirs` (`apps/desktop/src/rail/re10700_load.test.tsx`).
+
+**OVL1 the Daemon says when the Mac has far more work than its cores can run.** Found by the user: a Mac with 16 cores sat at a load of 200 and nothing said so. The owner accepted the limits on 2026-12-24 after a live draft; they are a guess tested on 914 readings of one 16-core Mac. Contract change (rule 4): the type `project::MacLoad {load, cores, overloaded}`, the method `mac.load` (params `null`, result `MacLoad | null`), the event `mac.loadChanged`, the method `agent.loads` (params `null`, result `ResourcesChangedEvent[]`), the term **Mac overload** in `GLOSSARY.md` and `agent.loads` under **Mac load**; no App seam command is added. Given the Daemon's fake Mac (`load.rs`) with 16 cores, when its 5 s tick reads the load averages, then `overloaded` is:
+
+- **Shows** when the 1-minute and the 5-minute average are both above 8 times the logical cores (above 128). A 1-minute spike with a 5-minute average at or under 128 does not start it.
+- **Clears** when the 1-minute average is at or under 4 times the cores (64). A reading above 64 and at or under 128 leaves `overloaded` as it was, whichever way.
+- **No new reads.** The tick takes the 5-minute average from the same `load_average()` call that gives the 1-minute one; no timer and no process read is added. `mac.load` is `null` until the first read.
+- **Pushes.** `mac.loadChanged` carries `MacLoad`. It is pushed after the first read, whatever it says; when `overloaded` changes; and, while overloaded, when `load / cores` rounded changes. After the first read a Mac that is not overloaded gets no push.
+- **Start.** A new Daemon starts as not overloaded: one that starts between the two limits says so until the show limit is passed.
+- **`agent.loads`** returns the `ResourcesChangedEvent` of every Agent with a Mac load now (RE10700), so an App that starts late learns of an Agent whose load holds steady.
+
+Also: `docs/timers.md`'s `load.rs` row names both averages; `docs/design-system.md` makes `--amber` also draw this mark, amending the `--amber` row, the "three hues" paragraph and Check D3 (and whatever tests D3) so the mark is a named exception with no `needs-you` row on screen.
+
+Tests (`ovl1_`): `ovl1_a_spike_alone_does_not_start_it_and_between_the_limits_nothing_changes`, `ovl1_pushes_after_first_read_on_change_and_never_when_calm` and `ovl1_agent_loads_lists_every_loading_agent` (`crates/rupd/src/load.rs`, the fake Mac, no process).
+
+**OVL2 the App shows one mark while any open Project's Daemon says the Mac is overloaded.** Extends OVL1. Each open Project has its own Daemon and all read the same Mac. Given several open Projects, when any connected Daemon says `overloaded`, then the App shows one `warning` mark named `This Mac is overloaded`, in `--amber` at rest and `--text` on hover, on focus and while its card is open, with the same words as its tooltip; and:
+
+- **Place.** In the open Rail it is a 24px button in the + row, its centre 25px from the Rail's right edge, in the column of the rows' ⋯ and the panel toggle; in the collapsed Rail it is a 24px button above +, its centre 28px above that of +, and its card opens to its right. The mark takes empty space, so nothing moves when it comes or goes, and it has no motion.
+- **Count.** Nothing shows when no Daemon has answered, or when at least one has answered and none says overloaded; a Daemon that has not answered does not clear it.
+
+Tests (`ovl2_`): `ovl2_one_mark_while_any_daemon_says_overloaded_and_none_when_none_does` (`apps/desktop/src/rail/ovl_notice.test.tsx`, the fake App). Place and look are policy for the design critic against the approved pictures in #12431.
+
+**OVL3 the card says how many times over the Mac is and which Agents use it most.** Extends OVL2 and RE10700. Given the mark, when its card (the App's `Menu`) opens, then it shows:
+
+- the heading `This Mac is overloaded` and the line `It has about 12 times the work its cores can run at once.` (`load / cores`, rounded);
+- `Agents using it most`, then up to 3 Agents with a Mac load of 0.5 core or more from every open Project, most cores first, each as a `bot` icon, name and cores; an Agent of another Project also shows that Project's name, which a long Agent name never pushes out; the accessible name is `Go to Card Copy in Meadow, 2.4 cores`, or `Go to Search Index, 5.2 cores` in this Project;
+- `No Agent here is using it much` and no Agent rows when no Agent has 0.5 core or more, also when one is blamed for `fseventsd` alone (RE10701);
+- the number, Agents and end times as they were when the card opened, so no row moves under the pointer; opening it again reads the latest. After an App start the Agents come from `agent.loads` as well as pushes.
+
+It never names a cause it did not read, and speaks of neither memory nor another Machine.
+
+Tests (`ovl3_`): `ovl3_the_card_states_the_multiple_and_lists_three_agents_of_all_projects`, `ovl3_with_no_agent_using_much_or_only_fseventsd_it_says_so`, `ovl3_what_shows_does_not_change_while_open_and_a_late_app_reads_agent_loads` (`apps/desktop/src/rail/ovl_notice.test.tsx`).
+
+**OVL4 pressing an Agent in the card opens its row.** Extends OVL3. Given the card lists an Agent of this Project or of another open Project, when it is pressed (also by keyboard: arrows then Enter), then that Agent opens as pressing its Rail row does, in its own Project, and the notice stays.
+
+Tests (`ovl4_`): `ovl4_pressing_an_agent_opens_it_in_its_own_project_and_the_notice_stays` (`apps/desktop/src/rail/ovl_notice.test.tsx`).
+
+**OVL5 the card dismisses the notice until it clears, for 1 hour or until tomorrow.** Extends OVL2. One choice for the whole App, kept as `overloadQuiet` in the App settings (roundup's own, not a Project's). Given the card, when `Dismiss` offers `Until it clears` (`check`), `For 1 hour` (`clock`) with its end time and `Until tomorrow` (`calendar-clock`, new in `Icon.tsx`) with `06:00`, then each hides the mark and ends as follows, also after an App restart:
+
+- **Until it clears:** at the first reading that is not overloaded; if the load clears and returns, the mark shows again. Known limit: if the load clears and returns while the App is closed, it still holds.
+- **For 1 hour:** 60 minutes after the card opened, the time the card showed; a clearing and return before then stays hidden.
+- **Until tomorrow:** at the next 06:00 on the Mac's own clock (pressed at 05:00, an hour later); a clearing and return before then stays hidden.
+- **Return.** When a timed choice ends while the Mac is overloaded, the mark comes back by itself within 15 s, or when the window is next visible.
+
+Tests (`ovl5_`): `ovl5_each_dismissal_hides_the_mark_and_ends_as_its_row_says` and `ovl5_a_dismissal_survives_an_app_restart` (`apps/desktop/src/rail/ovl_notice.test.tsx`, a moved clock).
+
+**OVL6 focus goes where the person is.** Extends OVL2 and OVL5. Given the card is open or the mark has focus, then: Esc closes the card and puts focus on the mark; a dismissal puts it on +; when the load clears while the card is open or the mark has focus, the mark and card go and focus is on +. Arrow keys, Enter and Esc work as in every menu.
+
+Tests (`ovl6_`): `ovl6_esc_a_dismissal_and_a_clearing_leave_focus_where_the_scenario_says` (`apps/desktop/src/rail/ovl_notice.test.tsx`).
+
+**OVL7 an overload only informs.** Given the Mac is overloaded, then the App raises no Dock badge, queue item, toast, notification or sound, and calls no Agent method (nothing stops, slows or changes an Agent); the notice reads `mac.load`, `mac.loadChanged` and `agent.loads` only.
+
+Tests (`ovl7_`): `ovl7_an_overload_changes_no_badge_queue_toast_or_notification_and_calls_no_agent_method` (`apps/desktop/src/rail/ovl_notice.test.tsx`, the fake App's call log).
+
+Module (OVL1–OVL7): `crates/rupd`, `crates/contracts`, `apps/desktop`. Terms: Mac overload, Mac load, Agent, Project, Rail (`GLOSSARY.md`; OVL1 adds Mac overload). Rust tests use `load.rs`'s fake Mac and web tests the fake App and a moved clock; none puts load on a machine. Work order: #12431, with the approved App patch in its first comment.

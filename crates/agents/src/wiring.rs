@@ -37,6 +37,8 @@ pub trait Wiring: Send + Sync {
     fn note_start(&self, engine: &str, at: i64) -> Result<(), RpcError>;
 
     fn starts_since(&self, since: i64) -> Result<Vec<(String, u32)>, RpcError>;
+
+    fn counting_since(&self) -> Result<Option<i64>, RpcError>;
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -179,5 +181,9 @@ impl Wiring for Quiet {
             }
         }
         Ok(counts)
+    }
+
+    fn counting_since(&self) -> Result<Option<i64>, RpcError> {
+        Ok(None)
     }
 }

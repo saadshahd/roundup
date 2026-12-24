@@ -147,7 +147,14 @@ pub(crate) struct Conflict {
 const ALPHA: f64 = 1.0;
 const BETA: f64 = 1.0;
 
+#[cfg(test)]
+thread_local! {
+    static SCORED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 fn score(candidate: &Candidate) -> f64 {
+    #[cfg(test)]
+    SCORED.with(|n| n.set(n.get() + 1));
     let h = candidate.headroom.remaining_pct / 100.0;
     let paced = (h / candidate.burn_ratio.max(1.0)).clamp(0.0, 1.0);
     candidate.outcomes.pass_rate() * paced.powf(ALPHA)
@@ -359,9 +366,9 @@ mod tests {
             cand("b", Tier::Subscription, 60.0, 1.0, 1.0, 7),
         ];
         let first = auto_route(WorkClass::JobBuild, &ord(), &pool);
-        let start = std::time::Instant::now();
+        SCORED.with(|n| n.set(0));
         let again = auto_route(WorkClass::JobBuild, &ord(), &pool);
-        assert!(start.elapsed() < std::time::Duration::from_millis(1));
+        assert_eq!(SCORED.with(|n| n.get()), 2 * (pool.len() - 1));
         assert_eq!(first, again);
     }
 
