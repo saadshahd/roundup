@@ -14,6 +14,56 @@ type Connect = dyn Fn(String) -> Pin<Box<dyn Future<Output = herdr::Result<herdr
 pub(super) struct Link {
     pub(super) conn: Arc<herdr::Conn>,
     pub(super) tx: herdr::Sender,
+    pub(super) unsent: Option<Vec<u8>>,
+}
+
+impl Link {
+    pub(super) fn send(&mut self, bytes: &[u8]) {
+        match &mut self.unsent {
+            Some(unsent) if self.conn.is_closed() => unsent.extend_from_slice(bytes),
+            _ => self.tx.send(bytes),
+        }
+    }
+
+    fn live(&mut self, conn: Arc<herdr::Conn>, tx: herdr::Sender) {
+        self.conn = conn;
+        self.tx = tx;
+        if let Some(unsent) = self.unsent.as_mut().filter(|unsent| !unsent.is_empty()) {
+            self.tx.send(&std::mem::take(unsent));
+        }
+    }
+}
+
+pub(super) enum Reach {
+    Machine {
+        remotes: Arc<Remotes>,
+        machine: String,
+        host: String,
+    },
+    Local(std::sync::Weak<Core>),
+}
+
+impl Reach {
+    async fn conn(&self) -> Result<Arc<herdr::Conn>, Error> {
+        match self {
+            Self::Machine {
+                remotes,
+                machine,
+                host,
+            } => remotes.conn(machine, host).await,
+            Self::Local(core) => match core.upgrade() {
+                Some(core) => core.conn().await,
+                None => Err(Error::core(&herdr::Error::Closed)),
+            },
+        }
+    }
+
+    fn history(&self) -> u32 {
+        match self {
+            Self::Machine { .. } => REATTACH_HISTORY,
+            Self::Local(_) => SNAPSHOT_SCROLLBACK as u32,
+        }
+    }
 }
 
 pub(super) struct Remotes {
@@ -93,70 +143,83 @@ enum Step {
 }
 
 pub(super) fn relink(
-    remotes: Arc<Remotes>,
-    machine: String,
-    host: String,
+    reach: Arc<Reach>,
     core_id: String,
     link: Arc<Mutex<Link>>,
     screen: Arc<Mutex<ScreenState>>,
 ) -> Relink {
     Box::new(move || {
-        let (remotes, machine, host) = (remotes.clone(), machine.clone(), host.clone());
-        let (core_id, link, screen) = (core_id.clone(), link.clone(), screen.clone());
+        let (reach, core_id) = (Arc::clone(&reach), core_id.clone());
+        let (link, screen) = (Arc::clone(&link), Arc::clone(&screen));
         Box::pin(async move {
-            let mut wait = Duration::from_millis(250);
-            loop {
-                remotes.mark(&machine, false);
-                let step = async {
-                    let Ok(conn) = remotes.conn(&machine, &host).await else {
-                        return Step::Retry;
-                    };
-                    match conn
-                        .call("terminal.get", serde_json::json!({"terminal": core_id}))
-                        .await
-                    {
-                        Ok(got) if got.get("state").and_then(Value::as_str) == Some("live") => {}
-                        Ok(_) => return Step::Gone(conn),
-                        Err(herdr::Error::Rpc(err)) if err.kind == "not_found" => {
-                            return Step::Gone(conn);
-                        }
-                        Err(_) => return Step::Retry,
-                    }
-                    let (cols, rows) = match screen.lock() {
-                        Ok(state) => (state.cols, state.rows),
-                        Err(_) => return Step::Gone(conn),
-                    };
-                    match conn.attach(&core_id, cols, rows, REATTACH_HISTORY).await {
-                        Ok(stream) => {
-                            stream.resize(cols, rows);
-                            Step::Live(conn, stream)
-                        }
-                        Err(_) => Step::Retry,
-                    }
-                }
-                .await;
-                match step {
-                    Step::Retry => {
-                        pause(wait).await;
-                        wait = (wait * 2).min(LONGEST_WAIT);
-                    }
-                    Step::Gone(conn) => {
-                        if let Ok(mut link) = link.lock() {
-                            link.conn = conn;
-                        }
-                        return None;
-                    }
-                    Step::Live(conn, stream) => {
-                        if let Ok(mut link) = link.lock() {
-                            link.conn = conn;
-                            link.tx = stream.sender();
-                        }
-                        return Some(stream);
-                    }
-                }
+            let again = attached_again(&reach, &core_id, &link, &screen);
+            match &*reach {
+                Reach::Machine { .. } => again.await,
+                Reach::Local(_) => tokio::time::timeout(CORE_TIMEOUT, again).await.ok()?,
             }
         })
     })
+}
+
+async fn attached_again(
+    reach: &Reach,
+    core_id: &str,
+    link: &Mutex<Link>,
+    screen: &Mutex<ScreenState>,
+) -> Option<herdr::Stream> {
+    let mut wait = Duration::from_millis(250);
+    loop {
+        if let Reach::Machine {
+            remotes, machine, ..
+        } = reach
+        {
+            remotes.mark(machine, false);
+        }
+        match step(reach, core_id, screen).await {
+            Step::Retry => {
+                pause(wait).await;
+                wait = (wait * 2).min(LONGEST_WAIT);
+            }
+            Step::Gone(conn) => {
+                if let Ok(mut link) = link.lock() {
+                    link.conn = conn;
+                }
+                return None;
+            }
+            Step::Live(conn, stream) => {
+                if let Ok(mut link) = link.lock() {
+                    link.live(conn, stream.sender());
+                }
+                return Some(stream);
+            }
+        }
+    }
+}
+
+async fn step(reach: &Reach, core_id: &str, screen: &Mutex<ScreenState>) -> Step {
+    let Ok(conn) = reach.conn().await else {
+        return Step::Retry;
+    };
+    match conn
+        .call("terminal.get", serde_json::json!({"terminal": core_id}))
+        .await
+    {
+        Ok(got) if got.get("state").and_then(Value::as_str) == Some("live") => {}
+        Ok(_) => return Step::Gone(conn),
+        Err(herdr::Error::Rpc(err)) if err.kind == "not_found" => return Step::Gone(conn),
+        Err(_) => return Step::Retry,
+    }
+    let (cols, rows) = match screen.lock() {
+        Ok(state) => (state.cols, state.rows),
+        Err(_) => return Step::Gone(conn),
+    };
+    match conn.attach(core_id, cols, rows, reach.history()).await {
+        Ok(stream) => {
+            stream.resize(cols, rows);
+            Step::Live(conn, stream)
+        }
+        Err(_) => Step::Retry,
+    }
 }
 
 #[cfg(test)]
@@ -358,7 +421,7 @@ mod tests {
     async fn dialled(listed: Value, machines: &[&str]) -> Vec<String> {
         let dir = tempfile::tempdir().unwrap();
         let mut terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
-        *terminals.core.lock().await = Some(Arc::new(local_core(listed)));
+        *terminals.core.conn.lock().await = Some(Arc::new(local_core(listed)));
         let hosts = Arc::new(Mutex::new(Vec::new()));
         let seen = Arc::clone(&hosts);
         terminals.remotes = Arc::new(Remotes::with(move |host| {

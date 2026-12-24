@@ -53,6 +53,7 @@ harness = false
 tauri-build = { version = "2", features = [] }
 
 [dev-dependencies]
+agents = { path = "../../../crates/agents", features = ["test-support"] }
 allocation-counter = "0.8.1"
 json-patch = "4"
 tauri-plugin-global-shortcut = "=2.4.1"
