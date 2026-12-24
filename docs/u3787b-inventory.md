@@ -19,13 +19,8 @@ construction and event forwarding. This work adds no dispatcher.
 |---|---|---|
 | New Agent, prompted Agent, Terminal, Ask, configured Capture; leader Project, attention, work items, Inbox, assignment, changes | Existing `App.tsx` Project projection and registered owners | #4278 / merged #4336: `u4278b_native_accelerator_runs_the_action_once`, `u4278a_unavailable_actions_are_hidden_or_explain_on_use`, `u4278b_one_step_items_carry_native_accelerators`, `u4278b_leader_hints_register_no_accelerator` |
 | Row Switcher; Agent/Bubble switch; Bubble minimise/close; Rail Remove; deletion Undo | Existing `Switcher.tsx`, `Bubbles.tsx`, `Rail.tsx` and Project-owned `todoUndo`; the Project projection includes these registered owners | `u3787b_menu_and_key_share_one_action` covers the production Switcher and Bubble minimise by key/menu; `u3787a_delete_has_no_question_and_freezes_targets_u3787b` extends the original deletion proof to both routes; `u3787a_editor_and_terminal_keep_undo` also refuses menu Undo in editors/Terminals |
-| Focused Terminal Find catalogue/label and existing menu route | `keys/chords.ts`, `App.tsx`; Terminal owner registers its action through `registerKeys` | `u3787b_menu_and_key_share_one_action` uses the connected App, real registry and registered Terminal owner; `u3787b_scoped_menu_does_not_steal_terminal_input` covers unavailable/removed owners and editor input; existing `u2539b_native_menu_projects_the_task_chords` adds actual Tauri Find event forwarding for two Projects |
 
-Find's SearchAddon, floating control and query retention remain #3853. When several Terminal owners register Find, projection and activation choose the
-available captured owner rather than stopping at an inactive registration. That
-owner invokes its captured callback once by either entry path. Without an available
-owner, the Project item is omitted under U4278a. An editor's Cmd+F opens the Switcher (U5240a). Building the menu changes no focus and writes no Terminal input.
-This is shared integration, not Z3788a implementation or native responder proof.
+An editor's Cmd+F opens the Switcher (U5240a). Building the menu changes no focus and writes no Terminal input.
 
 The Tauri event observer extends an existing parameterized forwarding proof rather
 than adding a duplicate. No existing behavioral test is removed or retired.
@@ -469,12 +464,7 @@ Native rendered observer, on build `7dbfb657723376d0d1fde1c8837152e550eb3733`:
    no Claude login is needed. Focus a native editor, open Edit > Find and compare
    the displayed Cmd+F with the key. Each must use that editor's native Find,
    preserving its editing target. An unavailable responder must disable Find.
-2. Focus a Terminal with an existing available Find registration. Open Project:
-   Find must display Option+Cmd+F; Edit must have no competing responder Find. Invoke
-   the menu and chord separately: each opens the registered Terminal Find once,
-   with no Terminal input. Leave/remove that owner: it must no longer act.
-   #3853 owns that UI; do not infer a delivered Terminal Find UI from this probe.
-3. Use File > Close Window and, in another launch, Cmd+W. Each must close
+2. Use File > Close Window and, in another launch, Cmd+W. Each must close
    the actual App window without becoming a Project-close command. The native
    harness separately checks two-window targeting and no-window availability.
    Check File/Edit at startup with no Project. Menu opening must not move focus.
