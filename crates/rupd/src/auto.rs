@@ -65,13 +65,12 @@ impl Daemon {
         } else {
             None
         };
-        let request = self.route_inner(conn, method, params);
         let never_waits = row.gate == Gate::TerminalWrite || row.entry == Entry::Rail;
-        let result = if never_waits {
-            request.await
-        } else {
-            self.agents.reading_own_write(request).await
-        };
+        let mark = self.agents.rail_mark();
+        let result = self.route_inner(conn, method, params).await;
+        if !never_waits {
+            self.agents.settle_since(mark);
+        }
         if row.observes && result.is_ok() {
             let _notice = if _guard.is_none() {
                 Some(self.auto.gate.lock().await)

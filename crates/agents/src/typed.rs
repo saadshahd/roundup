@@ -21,14 +21,14 @@ impl RailRead for Agents {
 }
 
 impl Agents {
-    pub async fn reading_own_write<T>(&self, request: impl Future<Output = T>) -> T {
-        let moved = || self.shared.rail_view.moved.load(Ordering::SeqCst);
-        let before = moved();
-        let reply = request.await;
-        if moved() != before {
+    pub fn rail_mark(&self) -> u64 {
+        self.shared.rail_view.moved.load(Ordering::SeqCst)
+    }
+
+    pub fn settle_since(&self, mark: u64) {
+        if self.rail_mark() != mark {
             self.shared.settle();
         }
-        reply
     }
 
     #[cfg(any(test, feature = "test-support"))]
