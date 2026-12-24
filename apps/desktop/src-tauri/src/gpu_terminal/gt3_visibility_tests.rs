@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 use tauri::Manager;
 
 use super::state::GpuTerminalState;
-use super::tests::{invoke, test_window};
+use super::tests::{invoke, test_window, write};
 
 #[test]
 fn gt3_hidden_and_zero_rect_skip_frames_until_visible() {
@@ -20,14 +20,7 @@ fn gt3_hidden_and_zero_rect_skip_frames_until_visible() {
         Ok(Value::Null)
     );
     assert!(state.renders().is_hidden("h1"));
-    assert_eq!(
-        invoke(
-            &window,
-            "gpu_terminal_write",
-            json!({ "terminalId": "h1", "bytes": b"hidden output\r\n" })
-        ),
-        Ok(Value::Null)
-    );
+    assert_eq!(write(&window, "h1", b"hidden output\r\n"), Ok(Value::Null));
 
     let stats_while_zero = state.manager().get("h1").map(|h| h.session().frame_stats());
     assert_eq!(stats_while_zero.map(|s| s.rows_shaped), Some(0));
@@ -53,14 +46,7 @@ fn gt3_hidden_and_zero_rect_skip_frames_until_visible() {
         .is_ok()
     );
     assert!(state.renders().is_hidden("h1"));
-    assert_eq!(
-        invoke(
-            &window,
-            "gpu_terminal_write",
-            json!({ "terminalId": "h1", "bytes": b"while zero\r\n" })
-        ),
-        Ok(Value::Null)
-    );
+    assert_eq!(write(&window, "h1", b"while zero\r\n"), Ok(Value::Null));
     let stats_after_zero_write = state.manager().get("h1").map(|h| h.session().frame_stats());
     assert_eq!(
         stats_after_zero_write.map(|s| (s.rows_shaped, s.bg_instances)),
@@ -122,22 +108,8 @@ fn gt3a_window_event_handler_resyncs_on_resized_focused_and_scale_factor_changed
         ),
         Ok(Value::Null)
     );
-    assert_eq!(
-        invoke(
-            &window,
-            "gpu_terminal_write",
-            json!({ "terminalId": "vis", "bytes": b"visible row\r\n" })
-        ),
-        Ok(Value::Null)
-    );
-    assert_eq!(
-        invoke(
-            &window,
-            "gpu_terminal_write",
-            json!({ "terminalId": "hid", "bytes": b"hidden row\r\n" })
-        ),
-        Ok(Value::Null)
-    );
+    assert_eq!(write(&window, "vis", b"visible row\r\n"), Ok(Value::Null));
+    assert_eq!(write(&window, "hid", b"hidden row\r\n"), Ok(Value::Null));
 
     let clamped_dpr = state
         .manager()

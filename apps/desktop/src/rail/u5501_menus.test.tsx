@@ -2,6 +2,7 @@ import { cleanup, fireEvent, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
 import { agent, door, workstream } from "../testing/nodes";
 import { mountRail, rowOf } from "./railFixture";
+import { copy } from "./copy";
 import { RpcError } from "../app/seam";
 
 afterEach(() => { cleanup(); localStorage.clear(); });
@@ -16,14 +17,14 @@ it("u5501_menus_change_only_the_clicked_scope", async () => {
 
   fireEvent.contextMenu(rowOf("b"));
   expect(rail.selected()).toBe("a");
-  expect(app.shownMenus.at(-1)?.items.find(item => item.id === "alerts")?.children?.filter(item => item.checked).map(item => item.id)).toEqual(["alerts:default"]);
-  await app.pickMenu("Quiet");
+  expect(app.shownMenus.at(-1)?.items.find(item => item.label === copy.settingsMenu)?.children?.filter(item => item.checked && item.id.startsWith("alerts:")).map(item => item.id)).toEqual(["alerts:default"]);
+  await app.pickMenu(copy.alertsAt(copy.alertLevels.quiet));
   await waitFor(() => expect(rail.nodes.find(node => node.id === "b")?.alert_level).toBe("quiet"));
   expect(app.calls.filter(call => call.method === "rail.setAlertLevel").map(call => call.params)).toEqual([{ project: "/project", id: "b", level: "quiet" }]);
   rowOf("b").focus();
   fireEvent.keyDown(rowOf("b"), { key: "F10", shiftKey: true });
   await waitFor(() => expect(app.shownMenus).toHaveLength(2));
-  expect(app.shownMenus.at(-1)?.items.find(item => item.id === "alerts")?.children?.filter(item => item.checked).map(item => item.id)).toEqual(["alerts:quiet"]);
+  expect(app.shownMenus.at(-1)?.items.find(item => item.label === copy.settingsMenu)?.children?.filter(item => item.checked && item.id.startsWith("alerts:")).map(item => item.id)).toEqual(["alerts:quiet"]);
   await app.closeMenu();
   expect(rail.selected()).toBe("a");
   expect(app.calls.filter(call => ["agent.spawn", "agent.resume", "message.send", "terminal.write"].includes(call.method))).toEqual([]);
@@ -34,7 +35,7 @@ it("u5501_mixed_and_empty_workstreams_have_no_checked_choice", async () => {
 
   for (const id of ["w", "empty"]) {
     fireEvent.contextMenu(rowOf(id));
-    expect(app.shownMenus.at(-1)?.items.find(item => item.id === "alerts")?.children?.filter(item => item.checked)).toEqual([]);
+    expect(app.shownMenus.at(-1)?.items.find(item => item.label === copy.settingsMenu)?.children?.filter(item => item.checked && item.id.startsWith("alerts:"))).toEqual([]);
     await app.closeMenu();
   }
 });
@@ -44,7 +45,7 @@ it("u5501_a_refused_choice_keeps_the_level_and_shows_its_cause", async () => {
   app.handlers["rail.setAlertLevel"] = () => { throw new RpcError(-32003, "Level could not be saved. Retry."); };
 
   fireEvent.contextMenu(rowOf("a"));
-  await app.pickMenu("Quiet");
+  await app.pickMenu(copy.alertsAt(copy.alertLevels.quiet));
   expect(rail.nodes[0]?.alert_level).toBe("all");
   expect(rail.commandFailure.message()).toContain("Level could not be saved");
 });

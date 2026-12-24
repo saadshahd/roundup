@@ -1,3 +1,4 @@
+import { copy } from "../copy";
 import { cleanup, fireEvent, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
 import type { RailNode } from "@contracts/agent/RailNode";
@@ -17,18 +18,20 @@ const offered = async (node: RailNode) => {
   await new Promise(resolve => setTimeout(resolve, 20));
   fireEvent.contextMenu(rowOf("x"), { clientX: 120, clientY: 80 });
 
-  return { app, labels: (app.shownMenus.at(-1)?.items ?? []).map(item => item.label).filter(label => label.startsWith("Move to ") && label !== "Move to Project" && label !== "Move to Later") };
+  const children = app.shownMenus.at(-1)?.items.find(item => item.label === copy.moveToMenu)?.children ?? [];
+
+  return { app, labels: children.map(item => item.label).filter(label => ["This Mac", "box", "dead", "lab"].includes(label)) };
 };
 
 it("mc89_menu_lists_other_reachable_machines", async () => {
   const onBox = await offered(agent("x", "done", "done", { machine: "box", worktree, has_conversation: true, engine: null }));
 
-  expect(onBox.labels).toEqual(["Move to This Mac", "Move to lab"]);
+  expect(onBox.labels).toEqual(["This Mac", "lab"]);
   onBox.app.handlers["agent.move"] = () => agent("x", "done", "done");
-  await onBox.app.pickMenu("Move to lab");
+  await onBox.app.pickMenu("lab");
   await waitFor(() => expect(railCallsTo(onBox.app, "agent.move")).toEqual([{ id: "x", machine: "lab" }]));
   cleanup();
-  expect((await offered(agent("x", "done", "done", { worktree, has_conversation: true, engine: null }))).labels).toEqual(["Move to box", "Move to lab"]);
+  expect((await offered(agent("x", "done", "done", { worktree, has_conversation: true, engine: null }))).labels).toEqual(["box", "lab"]);
   cleanup();
   expect((await offered(door("x", "done", "done", { worktree, has_conversation: true, engine: null }))).labels).toEqual([]);
   cleanup();

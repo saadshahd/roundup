@@ -84,7 +84,7 @@ export const actions: Action[] = [
     method: "rail.move",
     fire: async ({ app }) => {
       level = itemOf("free").getAttribute("aria-level");
-      await chooseAction(app, "free", "Move to…");
+      await chooseAction(app, "free", copy.aWorkstream);
       fireEvent.click(await screen.findByRole("option", { name: "Research" }));
     },
     shown: () => expect(Number(itemOf("free").getAttribute("aria-level"))).toBe(Number(level) + 1),
@@ -95,7 +95,7 @@ export const actions: Action[] = [
     mount: () => mountRail([resumable("a")], [info("t-a", { owner: "a" })]),
     method: "agent.stop",
     fire: async ({ app }) => { fireEvent.contextMenu(rowOf("a")); await app.pickMenu("Stop"); },
-    shown: () => { expect(rowIcon("a", copy.restart)).not.toBeNull(); expect(rowIcon("a", copy.stop)).toBeNull(); },
+    shown: () => { expect(rowIcon("a", copy.resume)).not.toBeNull(); expect(rowIcon("a", copy.stop)).toBeNull(); },
     call: { id: "a" },
   },
   {

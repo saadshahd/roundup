@@ -247,12 +247,12 @@ async fn h11_an_agent_that_is_gone_or_never_was_is_not_found() {
 }
 
 #[tokio::test]
-async fn h11_an_agent_that_ends_while_a_steer_waits_is_not_found() {
+async fn snd1_an_agent_that_ends_while_a_steer_waits_keeps_the_typed_outcome() {
     let (f, id) = idle(Duration::from_secs(30)).await;
     let call = steer(&f, &id, "hello");
     until_typed(&f, paste("hello").len()).await;
     f.call("agent.stop", json!({"id": id})).await.unwrap();
-    assert_eq!(call.await.unwrap().unwrap_err().code, code::NOT_FOUND);
+    assert_eq!(call.await.unwrap().unwrap_err().code, code::NOT_ACCEPTED);
 }
 
 #[tokio::test]

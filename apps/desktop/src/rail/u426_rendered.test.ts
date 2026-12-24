@@ -57,7 +57,7 @@ it.skipIf(!!process.env.ROUNDUP_CAPTURES && !captureDir("U350")).each(["tree-40"
     if (seed === "tree-40") {
       await read(`window.__fake.app.openFailure = new Error('Folder unavailable; try again')`);
       await rightClick(selector);
-      await read(`window.__fake.app.pickMenu('Open directory')`);
+      await read(`window.__fake.app.pickMenu('Finder')`);
       await wait(`document.body.textContent.includes('Folder unavailable; try again')`);
       await capture("tree-40-failure");
     }

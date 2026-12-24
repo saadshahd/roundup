@@ -31,6 +31,7 @@ fn boot(dir: &std::path::Path, data: &std::path::Path) -> (rupd_harness::Rupd, C
             .env("ROUNDUP_OPENCODE_BIN", dir.join("opencode"))
             .env("ROUNDUP_CODEX_BIN", dir.join("codex"))
             .env("ROUNDUP_AGY_BIN", dir.join("agy"))
+            .env("ROUNDUP_AGY_DIR", std::env::temp_dir())
             .env("ROUNDUP_SIDECAR_DIR", dir.join("unused-sidecar"))
             .env("CLAUDE_CONFIG_DIR", dir.join("config"))
             .env("FAKE_CLAUDE_LAUNCH_LOG", dir.join("launches"))

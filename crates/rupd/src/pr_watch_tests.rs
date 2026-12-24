@@ -661,6 +661,23 @@ async fn a10171c_a_clean_pr_clears_the_state_so_the_next_dirty_sends() {
 }
 
 #[tokio::test]
+async fn snd3_an_unknown_merge_state_repeats_no_note() {
+    let (bin, project) = gh();
+    let set = watches(&project);
+    set.watching(7, "w", None);
+    let host = Fake::default();
+    for _ in 0..5 {
+        for state in ["dirty", "unknown"] {
+            pull(&bin, "h1", false, state);
+            round(&set, project.path(), &host).await;
+            assert_eq!(set.needs()["w"], (PrNeed::Conflicts, 7));
+        }
+    }
+    assert_eq!(host.notes.lock().len(), 1);
+    assert!(set.waiting());
+}
+
+#[tokio::test]
 async fn a10171d_an_ended_owners_dirty_pr_notes_its_door() {
     let (bin, project) = gh();
     pull(&bin, "h1", false, "dirty");

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use agents::ci_loopback::{self, Attempts, Gap, Outcome, PrReader, Read, Step};
+use agents::ci_loopback::{self, Attempts, Gap, Merge, Outcome, PrReader, Read, Step};
 use contracts::agent::PrNeed;
 use contracts::{Actor, ActorKind, EventData, Kind};
 use parking_lot::Mutex;
@@ -119,16 +119,6 @@ impl PrWatches {
     }
 }
 
-fn need_of(read: &Read) -> Option<PrNeed> {
-    if read.dirty {
-        Some(PrNeed::Conflicts)
-    } else if read.behind {
-        Some(PrNeed::Behind)
-    } else {
-        None
-    }
-}
-
 fn note(number: u32, need: PrNeed) -> String {
     match need {
         PrNeed::Conflicts => format!("PR #{number} conflicts with main."),
@@ -182,7 +172,15 @@ impl PrWatches {
             if read.draft {
                 continue;
             }
-            if let Some(need) = need_of(read) {
+            let need = match read.merge {
+                Merge::Conflicts => Some(PrNeed::Conflicts),
+                Merge::Behind => Some(PrNeed::Behind),
+                Merge::Unknown if matches!(row.state, Some(PrNeed::Conflicts | PrNeed::Behind)) => {
+                    continue;
+                }
+                Merge::Unknown | Merge::Clear => None,
+            };
+            if let Some(need) = need {
                 if row.state != Some(need) || row.head.as_deref() != Some(read.head.as_str()) {
                     due.push(Due {
                         number: row.number,

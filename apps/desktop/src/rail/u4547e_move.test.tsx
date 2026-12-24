@@ -28,7 +28,7 @@ it.each(["menu", "key"])("u4547e_menu_and_key_move_to_workstream_%s", async entr
     const row = rowOf("free");
     row.focus();
 
-    if (entry === "menu") await chooseAction(m.app, "free", "Move to…");
+    if (entry === "menu") await chooseAction(m.app, "free", "A Workstream…");
     else fireEvent.keyDown(row, { key: "m", code: "KeyM" });
     const input = await screen.findByRole("combobox");
     expect(screen.getAllByRole("option").map(option => option.textContent)).toEqual(["Research"]);

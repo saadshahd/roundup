@@ -25,6 +25,7 @@ impl Run {
                 .env("ROUNDUP_OPENCODE_BIN", dir.path().join("opencode"))
                 .env("ROUNDUP_CODEX_BIN", dir.path().join("codex"))
                 .env("ROUNDUP_AGY_BIN", dir.path().join("agy"))
+                .env("ROUNDUP_AGY_DIR", std::env::temp_dir())
                 .env("ROUNDUP_SIDECAR_DIR", dir.path().join("unused-sidecar"))
                 .env("CLAUDE_CONFIG_DIR", dir.path().join("config"))
                 .env("FAKE_CLAUDE_LAUNCH_LOG", dir.path().join("launches"))

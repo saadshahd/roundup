@@ -193,6 +193,7 @@ pub struct Daemon {
     wake_gate: Arc<tokio::sync::Mutex<wake::Gate>>,
     /// B56b: wakes the single Wake deadline timer when a request is added or changed.
     wake_notify: Arc<tokio::sync::Notify>,
+    waits_dirty: Arc<tokio::sync::Notify>,
     /// H21: knows the Agent behind a calling process.
     agents: Arc<agents::Agents>,
     /// Where the Daemon reads the Rail; the Agents, except in the Messages reply tests.
