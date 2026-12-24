@@ -320,6 +320,7 @@ impl Launcher {
                 }
             }
         }
+        let version = remote.output("\"$1\" --version", &[Path::new(&ground.claude)])?;
         Ok(Facts {
             carried,
             defaults,
@@ -328,6 +329,7 @@ impl Launcher {
             delivery,
             path: machine_path(&rup, &ground.path),
             rup,
+            takes_interrupt: plan::takes_interrupt(version.as_deref()),
             inherited_mode,
             socket: checked
                 .paths

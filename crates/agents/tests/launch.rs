@@ -768,6 +768,8 @@ mod briefs;
 
 #[path = "launch/guidance.rs"]
 mod guidance;
+#[path = "launch/interrupt.rs"]
+mod interrupt;
 
 use trust::vars;
 
