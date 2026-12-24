@@ -56,7 +56,8 @@ impl WaitFold {
             self.adjust_dependents(todo.id, true, &mut touched_agents);
         }
 
-        if now_open && todo.creator.kind == ActorKind::Agent && !todo.blockers.is_empty() {
+        let holder = todo.owner.as_ref().unwrap_or(&todo.creator);
+        if now_open && holder.kind == ActorKind::Agent && !todo.blockers.is_empty() {
             let unique: Vec<u32> = todo
                 .blockers
                 .iter()
@@ -67,12 +68,12 @@ impl WaitFold {
             for &blocker in &unique {
                 self.dependents.entry(blocker).or_default().insert(todo.id);
                 if self.open.contains(&blocker) {
-                    self.increment(&todo.creator.id, blocker);
-                    touched_agents.insert(todo.creator.id.clone());
+                    self.increment(&holder.id, blocker);
+                    touched_agents.insert(holder.id.clone());
                 }
             }
             self.agent_todos
-                .insert(todo.id, (todo.creator.id.clone(), unique));
+                .insert(todo.id, (holder.id.clone(), unique));
         }
 
         self.refresh_agents(touched_agents)

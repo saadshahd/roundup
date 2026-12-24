@@ -396,6 +396,7 @@ impl Shared {
         tool_git: ToolGit,
     ) -> Result<Applied, RpcError> {
         let mut later = Vec::new();
+        let waits = run.view().waits.clone();
         let applied = self.fold_into(
             rail,
             run,
@@ -408,6 +409,9 @@ impl Shared {
             &mut later,
         );
         self.events.later.push(later);
+        if applied.is_ok() && run.view().waits != waits {
+            self.announce(Actor::daemon(), EventData::RailChanged);
+        }
         applied
     }
 

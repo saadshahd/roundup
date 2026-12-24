@@ -1,7 +1,6 @@
 import { createEffect, createRoot, flush } from "solid-js";
 import { describe, expect, it } from "vitest";
 import type { RailNode } from "@contracts/agent/RailNode";
-import type { Wait } from "@contracts/agent/Wait";
 import type { Status } from "@contracts/Status";
 import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
 import { connectEvents } from "../app/events";
@@ -145,24 +144,6 @@ describe("u3 Rail state", () => {
     await rail.settled();
 
     expect(rail.nodes.map((each) => each.id)).toEqual(["a", "b"]);
-  });
-
-  it("rwe2_a_blocker_added_and_both_todos_deleted_change_the_row_with_no_other_event", async () => {
-    let waits: Wait[] = [];
-    const { app, rail } = await open([node("a")]);
-    app.handlers["rail.tree"] = () => [node("a", { waits })];
-    const waitsOfRow = () => doorOf(rail.nodes.find((each) => each.id === "a"))?.waits.map((wait) => wait.name);
-
-    waits = [{ id: "todo:2", kind: "todo_blocker", name: "#2", endable: false }];
-    app.emit(event({ name: "rail.changed" }));
-    await rail.settled();
-    expect(waitsOfRow()).toEqual(["#2"]);
-
-    waits = [];
-    app.emit(event({ name: "rail.changed" }));
-    await rail.settled();
-    expect(waitsOfRow()).toEqual([]);
-    expect(app.calls.filter((call) => call.method === "rail.tree")).toHaveLength(3);
   });
 
   it("rt8881b_nodes_changed_updates_the_rows_it_names_and_reads_no_tree", async () => {

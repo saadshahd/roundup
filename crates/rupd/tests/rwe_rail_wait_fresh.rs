@@ -163,6 +163,7 @@ async fn rwe1_each_cause_of_a_wait_change_sends_one_rail_changed_and_lists_the_n
         assert_eq!(sent, usize::from(changes), "{name}: rail.changed count");
         assert_eq!(waits_of(&run, &id).await, after, "{name}: next rail.tree");
     }
+    other_causes(&run, &mut sub).await;
     run.finish().await;
 }
 
@@ -183,4 +184,124 @@ async fn rwe3_an_idle_rail_makes_no_rail_tree_call() {
     let _ = tokio::time::timeout(QUIET, sub.next_event()).await;
     assert_eq!(calls(), before);
     run.finish().await;
+}
+
+async fn settled_after(run: &Run, sub: &mut Client, id: &str, name: &str, want: &[&str]) {
+    let sent = rail_changes(sub, 1).await;
+    assert_eq!(sent, 1, "{name}: rail.changed count");
+    assert_eq!(waits_of(run, id).await, want, "{name}: next rail.tree");
+}
+
+async fn other_causes(run: &Run, sub: &mut Client) {
+    let owner = working(run, "owner").await;
+    let to_owner = as_agent(run, &owner).await;
+    let blocker = todo(&to_owner, "blocker").await;
+    let blocked = todo(&to_owner, "blocked").await;
+    to_owner
+        .request(
+            "todo.setBlockers",
+            json!({"id": blocked, "blockers": [blocker]}),
+        )
+        .await
+        .unwrap();
+    let listed = format!("#{blocker}");
+    until_waits(run, sub, &owner, &[listed.as_str()]).await;
+    rail_changes(sub, 0).await;
+    let heir = working(run, "heir").await;
+    to_owner
+        .request("todo.assign", json!({"id": blocked, "owner": "heir"}))
+        .await
+        .unwrap();
+    rail_changes(sub, 0).await;
+    let moved = [waits_of(run, &owner).await, waits_of(run, &heir).await];
+    assert_eq!(
+        moved,
+        [vec![], vec![listed.clone()]],
+        "move: next rail.tree"
+    );
+
+    let waiter = working(run, "waiter").await;
+    let target = working(run, "target").await;
+    let as_waiter = as_agent(run, &waiter).await;
+    let as_target = as_agent(run, &target).await;
+    rail_changes(sub, 0).await;
+
+    as_waiter
+        .request("agent.wake", json!({"ids": [target]}))
+        .await
+        .unwrap();
+    settled_after(run, sub, &waiter, "wake opened", &["target"]).await;
+    run.signal(&target, json!({"hook_event_name": "Stop"}))
+        .await;
+    settled_after(run, sub, &waiter, "wake fired", &[]).await;
+    run.signal(
+        &target,
+        json!({"hook_event_name": "UserPromptSubmit", "prompt": "again"}),
+    )
+    .await;
+    rail_changes(sub, 0).await;
+    let wake = as_waiter
+        .request("agent.wake", json!({"ids": [target]}))
+        .await
+        .unwrap();
+    settled_after(run, sub, &waiter, "wake reopened", &["target"]).await;
+    run.call(
+        "agent.wait_end",
+        json!({"id": waiter, "wait": format!("wake:{}", wake["id"])}),
+    )
+    .await;
+    settled_after(run, sub, &waiter, "wake ended", &[]).await;
+
+    as_waiter
+        .request(
+            "message.send",
+            json!({"to": "target", "kind": "question", "body": "which?"}),
+        )
+        .await
+        .unwrap();
+    settled_after(run, sub, &waiter, "ask sent", &["target"]).await;
+    as_target
+        .request(
+            "message.send",
+            json!({"to": "waiter", "kind": "note", "body": "this one"}),
+        )
+        .await
+        .unwrap();
+    settled_after(run, sub, &waiter, "ask answered", &[]).await;
+    let asked = as_waiter
+        .request(
+            "message.send",
+            json!({"to": "target", "kind": "question", "body": "again?"}),
+        )
+        .await
+        .unwrap();
+    settled_after(run, sub, &waiter, "ask sent again", &["target"]).await;
+    run.call(
+        "agent.wait_end",
+        json!({"id": waiter, "wait": format!("ask:{}", asked["id"])}),
+    )
+    .await;
+    settled_after(run, sub, &waiter, "ask ended", &[]).await;
+
+    run.signal(
+        &waiter,
+        json!({"hook_event_name": "SubagentStart", "agent_id": "C"}),
+    )
+    .await;
+    run.signal(&waiter, json!({"hook_event_name": "Stop"}))
+        .await;
+    settled_after(
+        run,
+        sub,
+        &waiter,
+        "background Agent started",
+        &["1 background Agent"],
+    )
+    .await;
+    run.signal(
+        &waiter,
+        json!({"hook_event_name": "SubagentStop", "agent_id": "C"}),
+    )
+    .await;
+    settled_after(run, sub, &waiter, "background Agent finished", &[]).await;
 }

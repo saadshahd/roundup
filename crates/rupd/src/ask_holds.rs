@@ -144,17 +144,22 @@ pub(crate) async fn keep(
     agents: Arc<agents::Agents>,
     reader: crate::digest::Reader,
     sender: Arc<std::sync::OnceLock<Arc<messages::Messages>>>,
+    dirty: Arc<tokio::sync::Notify>,
 ) {
     let mut fold = Fold::default();
     let mut applied: BTreeSet<String> = BTreeSet::new();
     let mut listed: BTreeSet<String> = BTreeSet::new();
     loop {
-        let received = events.recv().await;
+        let received = tokio::select! {
+            received = events.recv() => Some(received),
+            () = dirty.notified() => None,
+        };
         let messages = sender.get();
         let waiting = !listed.is_empty()
             || messages.is_some_and(|m| m.wakes().is_ok_and(|wakes| !wakes.is_empty()));
         let due = match received {
-            Ok(event) => match &event.data {
+            None => true,
+            Some(Ok(event)) => match &event.data {
                 EventData::AgentStatus(status) => {
                     waiting
                         || fold.engaged()
@@ -164,8 +169,8 @@ pub(crate) async fn keep(
                 EventData::RailChanged => waiting || fold.engaged() || !applied.is_empty(),
                 data => fold.apply(data) || waiting && matches!(data, EventData::MessageSent(_)),
             },
-            Err(RecvError::Lagged(_)) => true,
-            Err(RecvError::Closed) => return,
+            Some(Err(RecvError::Lagged(_))) => true,
+            Some(Err(RecvError::Closed)) => return,
         };
         if !due {
             continue;
