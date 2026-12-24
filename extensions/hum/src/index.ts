@@ -204,6 +204,12 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 
 		return kept.filter(({ saved }) => saved?.landed === true).map(({ id }) => id);
 	},
+	stopped: async () => {
+		const mine = (await $.todos.list()).filter((todo) => todo.owner?.id === "you" && !todo.done);
+		const kept = await Promise.all(mine.map(async (todo) => ({ id: todo.id, saved: await load(todo.id) })));
+
+		return kept.filter(({ saved }) => saved?.stopped === true).map(({ id }) => id);
+	},
 	save: async (id, record) => {
 		await $.store.set({ key: runKey(id), value: record ?? null });
 	},
@@ -452,6 +458,7 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 	on("click", async (_dollar, frame) => {
 		if (frame.action === "hum.add") await give(frame.inputs?.title ?? "");
 		else if (frame.action === "hum.stop" && frame.args.todo !== undefined) await (await restored()).halted(frame.args.todo);
+		else if (frame.action === "hum.give-back" && frame.args.todo !== undefined) await (await restored()).returned(frame.args.todo);
 		else if (frame.action === "hum.clear" && frame.args.todo !== undefined) await (await restored()).cleared(frame.args.todo);
 	});
 
