@@ -469,7 +469,7 @@ pub(super) fn invalid(panel: &Panel) -> Option<String> {
             }
         }
         if let Element::ActionBar { default, children } = element
-            && (!children.contains(default)
+            && ((!default.is_empty() && !children.contains(default))
                 || children
                     .iter()
                     .any(|id| !matches!(panel.elements.get(id), Some(Element::Button { .. }))))

@@ -207,7 +207,7 @@ export const SWITCHER_CLOSE = "Escape".split(" ");
 export const SWITCHER_RECORD = [["Meta", "Enter"].join("+")];
 
 // SAFETY: navigation text is defined only in this registry.
-export const PANEL_KEYS = { act: textOf("⏎") };
+export const PANEL_KEYS = { act: textOf("⏎"), add: textOf("↵") };
 
 export const ASK_KEYS = { take: textOf("Tab") };
 

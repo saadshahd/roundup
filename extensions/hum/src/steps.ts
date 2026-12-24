@@ -2,6 +2,7 @@ import picomatch from "picomatch";
 import { EVENT_MEANINGS } from "./events.ts";
 import type { Host, TodoText } from "./host.ts";
 import { alwaysStep, interactionOf } from "./machine.ts";
+import type { Held } from "./chart.ts";
 import type { Change } from "./decide/risk.ts";
 import type { HumConfig, Kind } from "./schema.ts";
 import type { Run } from "./saved.ts";
@@ -45,10 +46,10 @@ export const movesKind = (config: Config, library: { readonly kinds: Readonly<Re
 	return library.kinds[config.fallbackKind];
 };
 
-export const fixesSinceAnswer = (run: Run): number => {
-	const since = run.log.lastIndexOf("answered") + 1;
+export const fixesSinceAnswer = (run: Pick<Held, "log" | "fixRuns">): number => {
+	const since = (run.log ?? []).lastIndexOf("answered") + 1;
 
-	return run.fixRuns.filter((at) => at >= since).length;
+	return (run.fixRuns ?? []).filter((at) => at >= since).length;
 };
 
 export const promptOf = async (host: Host, library: { readonly roles: Readonly<Record<string, string>>; readonly skills?: Readonly<Record<string, readonly string[]>> | undefined }, todo: TodoText, role: string, events: readonly string[], onEvents: boolean): Promise<string> => {

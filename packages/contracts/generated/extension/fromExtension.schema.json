@@ -1061,6 +1061,30 @@
         {
           "type": "string",
           "const": "hourglass"
+        },
+        {
+          "type": "string",
+          "const": "circle-stop"
+        },
+        {
+          "type": "string",
+          "const": "x"
+        },
+        {
+          "type": "string",
+          "const": "diff"
+        },
+        {
+          "type": "string",
+          "const": "message-circle"
+        },
+        {
+          "type": "string",
+          "const": "scroll-text"
+        },
+        {
+          "type": "string",
+          "const": "undo-2"
         }
       ]
     },
