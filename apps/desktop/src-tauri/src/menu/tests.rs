@@ -594,3 +594,121 @@ fn u7887d_the_project_menu_holds_the_ten_actions_and_no_settings_id() {
         MenuCommand::Project("import-work")
     ));
 }
+
+#[test]
+fn rra1_native_submenu_separators_follow_group() {
+    let app = mock_app();
+    let grouped = |id: &str, shortcut: &str, group: Option<&str>| Item {
+        group: group.map(str::to_owned),
+        ..item(id, id, Some(shortcut), None)
+    };
+    let source = item(
+        "assignment",
+        "Assign to",
+        None,
+        Some(vec![
+            grouped("action:one", "1", Some("a")),
+            grouped("action:two", "2", Some("a")),
+            Item {
+                enabled: false,
+                ..grouped("action:hidden", "3", Some("hidden"))
+            },
+            grouped("action:three", "4", Some("b")),
+            grouped("action:four", "5", None),
+            grouped("action:five", "6", None),
+        ]),
+    );
+    let (entry, hints) = project_kind(
+        app.handle(),
+        &source,
+        false,
+        |app, id, label, enabled, accelerator| {
+            MenuItem::with_id(app, id, label, enabled, accelerator)
+        },
+    )
+    .unwrap();
+    let MenuItemKind::Submenu(sub) = entry else {
+        panic!("assignment submenu missing")
+    };
+    let layout: Vec<_> = sub
+        .items()
+        .unwrap()
+        .into_iter()
+        .map(|entry| match entry {
+            MenuItemKind::MenuItem(entry) => entry.id().0.clone(),
+            MenuItemKind::Predefined(_) => "separator".to_owned(),
+            _ => panic!("unexpected entry"),
+        })
+        .collect();
+    assert_eq!(
+        layout,
+        [
+            "action:one",
+            "action:two",
+            "separator",
+            "action:three",
+            "separator",
+            "action:four",
+            "action:five",
+        ]
+    );
+    assert_eq!(
+        hints,
+        [
+            (vec![0], "1".into()),
+            (vec![1], "2".into()),
+            (vec![3], "4".into()),
+            (vec![5], "5".into()),
+            (vec![6], "6".into()),
+        ]
+    );
+}
+
+#[test]
+fn rra1_project_menu_has_no_submenu_separators() {
+    use tauri::test::{mock_builder, mock_context, noop_assets};
+    let app = mock_builder()
+        .manage(ProjectMenu::default())
+        .menu(app_menu)
+        .build(mock_context(noop_assets()))
+        .unwrap();
+    let inputs = vec![
+        item("action:chord:⌘N", "New Agent", Some("⌘N"), None),
+        item(
+            "action:chord:⌘T",
+            "New Terminal",
+            Some("⌘T"),
+            Some(vec![
+                item("action:chord:⌘1", "First", Some("⌘1"), None),
+                item("action:chord:⌘2", "Second", Some("⌘2"), None),
+            ]),
+        ),
+        item("action:leader:P", "Switch Project", Some("⌘K P"), None),
+    ];
+    select_project_menu(app.handle().clone(), Some("/A".into()), Some(inputs)).unwrap();
+    let MenuItemKind::Submenu(project) = app.menu().unwrap().get("project-menu").unwrap() else {
+        panic!("Project submenu");
+    };
+    let top: Vec<_> = project.items().unwrap();
+    assert_eq!(
+        top.iter()
+            .filter(|entry| matches!(entry, MenuItemKind::Predefined(_)))
+            .count(),
+        1
+    );
+    let submenus: Vec<_> = top
+        .into_iter()
+        .filter_map(|entry| match entry {
+            MenuItemKind::Submenu(sub) => Some(sub),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(submenus.len(), 1);
+    let children = submenus[0].items().unwrap();
+    assert_eq!(children.len(), 2);
+    assert!(
+        children
+            .iter()
+            .all(|entry| matches!(entry, MenuItemKind::MenuItem(_)))
+    );
+}

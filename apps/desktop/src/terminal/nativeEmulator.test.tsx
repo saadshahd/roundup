@@ -145,7 +145,7 @@ describe("NativeEmulator contract and events", () => {
 
     emulator.write(new Uint8Array([65, 66]), parsed);
     await waitFor(() => expect(parsed).toHaveBeenCalledOnce());
-    expect(ipc.forCmd("gpu_terminal_write")[0]?.args).toEqual({ terminalId: "t-1", bytes: [65, 66] });
+    expect(ipc.forCmd("gpu_terminal_write")[0]?.args).toEqual(new Uint8Array([65, 66]));
 
     emulator.setSize({ cols: 100, rows: 30 });
     await settle();
@@ -921,6 +921,8 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
     const parkedCalls = ipc.calls
       .slice(beforeParkCalls)
       .filter(call => {
+        if (call.cmd === "plugin:gpu-terminal|gpu_terminal_write") return true;
+
         // SAFETY: recorded gpu-terminal IPC payloads carry either `terminalId` or `mouse.terminalId`.
         const args = call.args as { terminalId?: string; mouse?: GpuMousePayload } | undefined;
 

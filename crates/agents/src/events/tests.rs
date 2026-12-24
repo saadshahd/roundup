@@ -570,7 +570,7 @@ async fn u5483c_empty_text_without_turn_identity_remains_unknown() {
 
 #[test]
 fn b5635a_rescan_and_registry_isolation() {
-    use crate::{claude_code, events::InboxState};
+    use crate::events::InboxState;
     use std::sync::{Barrier, Mutex};
     let dir = tempfile::tempdir().unwrap();
     let state = Arc::new(InboxState::default());
@@ -600,7 +600,7 @@ fn b5635a_rescan_and_registry_isolation() {
         a.scan_using("a", &payload, |path, from| {
             wait.wait();
             resume.wait();
-            claude_code::inbox::recorded(path, from)
+            receipts::recorded(path, from)
         })
     })
     .unwrap();

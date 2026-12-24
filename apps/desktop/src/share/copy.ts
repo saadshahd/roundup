@@ -42,7 +42,7 @@ export const copy = {
   notShareLink: "That is not a Share link.",
   aSharedWorkstream: "a shared Workstream",
   denying: "Denying…",
-  shareTitle: "Share",
+  shareTitle: sharedCopy.share,
   /** @prose */
   takesKnocksUntil: (at: number) => `Takes knocks until ${new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`,
   people: "People",

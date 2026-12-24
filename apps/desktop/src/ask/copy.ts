@@ -60,7 +60,7 @@ export const copy = {
   askPlaced: (project: string, workstream: string) => `Placed in ${project} / ${workstream}`,
   askWaiting: "Needs your pick",
   askQueued: "Queued",
-  askSent: "Sent",
+  askSent: sharedCopy.sent,
   askDropped: "Dropped",
   askFailed: sharedCopy.draftStatus.failed,
   askWhere: (project: string, workstream: string) => `${project} / ${workstream}`,

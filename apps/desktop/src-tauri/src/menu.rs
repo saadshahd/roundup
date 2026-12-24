@@ -330,13 +330,21 @@ fn project_kind<R: Runtime>(
     if let Some(children) = &item.children {
         let sub = Submenu::new(app, &item.label, item.enabled)?;
         let mut hints = Vec::new();
-        for (index, child) in children
+        let mut position = 0;
+        let mut previous: Option<&Option<String>> = None;
+        for child in children
             .iter()
             .filter(|child| keep_disabled || applicable(child))
-            .enumerate()
         {
+            if previous.is_some_and(|group| group != &child.group) {
+                sub.append(&tauri::menu::PredefinedMenuItem::separator(app)?)?;
+                position += 1;
+            }
+            previous = Some(&child.group);
             let (entry, child_hints) = project_kind(app, child, keep_disabled, build)?;
             sub.append(&entry)?;
+            let index = position;
+            position += 1;
             hints.extend(child_hints.into_iter().map(|(mut path, hint)| {
                 path.insert(0, index);
                 (path, hint)

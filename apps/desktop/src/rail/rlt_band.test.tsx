@@ -5,6 +5,8 @@ import { saveViewer, viewer } from "../resize/viewer";
 import { menuProbe } from "../testing/menuProbe";
 import { mountRail, rowOf } from "./railFixture";
 
+const shownIds = () => (menuProbe.shown ?? []).flatMap(item => [item.id, ...(item.children ?? []).map(child => child.id)]);
+
 const band = () => {
   const found = document.querySelector<HTMLElement>(".rail-later");
 
@@ -55,21 +57,21 @@ it("rlt1_the_row_and_multi_select_menus_offer_the_move_on_root_items_and_agents"
   const { app } = await mountRail([...nodes(), workstream("nested", { parent: "active", order: 0 }), agent("inner", "needs-you", "ask", { parent: "active", order: 1 })]);
 
   fireEvent.contextMenu(rowOf("live"));
-  expect(menuProbe.shown?.map(item => item.id)).toContain("move-to-later");
+  expect(shownIds()).toContain("move-to-later");
   await app.closeMenu();
   fireEvent.contextMenu(rowOf("inner"));
-  expect(menuProbe.shown?.map(item => item.id)).toContain("move-to-later");
+  expect(shownIds()).toContain("move-to-later");
   await app.closeMenu();
   fireEvent.contextMenu(rowOf("nested"));
-  expect(menuProbe.shown?.map(item => item.id) ?? []).not.toContain("move-to-later");
+  expect(shownIds()).not.toContain("move-to-later");
   await app.closeMenu();
   saveViewer({ later: true });
   await waitFor(() => expect(names()).toContain("child"));
   fireEvent.contextMenu(laterRow("child"));
-  expect(menuProbe.shown?.map(item => item.id) ?? []).not.toContain("move-to-later");
+  expect(shownIds()).not.toContain("move-to-later");
   await app.closeMenu();
   fireEvent.contextMenu(laterRow("first"));
-  expect(menuProbe.shown?.map(item => item.id)).toContain("move-back-from-later");
+  expect(shownIds()).toContain("move-back-from-later");
   await app.closeMenu();
 });
 
