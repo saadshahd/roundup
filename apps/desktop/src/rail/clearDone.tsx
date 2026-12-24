@@ -14,30 +14,17 @@ import { Popover } from "../ui/Popover";
 import { copy } from "./copy";
 import { ownKeys } from "./rows";
 
-const reasons: Partial<Record<ClearRefusal, [string, string]>> = {
-  asking: ["asking you", "asking you"],
-  open_todo: ["has an open Todo", "have an open Todo"],
-  blocker_of_open_todo: ["blocks an open Todo", "block an open Todo"],
-  waiting: ["is waiting", "are waiting"],
-  unlanded: ["has unlanded work", "have unlanded work"],
-  unreported: ["has not reported", "have not reported"],
-  dirty_worktree: ["has unsaved files", "have unsaved files"],
-  worktree_unchecked: ["is not checked", "are not checked"],
-};
-
-const other: [string, string] = ["is kept", "are kept"];
-
 export const stayLines = (refused: ClearFinished["refused"]): string[] => {
   const counts = new Map<ClearRefusal | "other", number>();
 
   for (const { reason } of refused) {
     if (reason === "not_finished") continue;
-    const key = reason && reasons[reason] ? reason : "other";
+    const key = reason && copy.clearStayReasons[reason] ? reason : "other";
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
 
   return [...counts].map(([reason, count]) => {
-    const words = reason === "other" ? other : reasons[reason] ?? other;
+    const words = reason === "other" ? copy.clearStayOther : copy.clearStayReasons[reason] ?? copy.clearStayOther;
 
     return copy.clearStayLine(count, words[count === 1 ? 0 : 1]);
   });

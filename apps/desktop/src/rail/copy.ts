@@ -1,4 +1,5 @@
 import type { Kind } from "@contracts/Kind";
+import type { ClearRefusal } from "@contracts/workstream/ClearRefusal";
 import type { WorktreeCiState } from "@contracts/agent/WorktreeCiState";
 import type { AgentLoad } from "@contracts/project/AgentLoad";
 import type { FseventsdBlame } from "@contracts/project/FseventsdBlame";
@@ -8,6 +9,19 @@ import { sizeText } from "../resources/format";
 import { copy as sharedCopy, staleSuffix, type CopyValue } from "../sharedCopy";
 
 const work = "Work";
+
+const stayReasons: Partial<Record<ClearRefusal, [string, string]>> = {
+  asking: ["asking you", "asking you"],
+  open_todo: ["has an open Todo", "have an open Todo"],
+  blocker_of_open_todo: ["blocks an open Todo", "block an open Todo"],
+  waiting: ["is waiting", "are waiting"],
+  unlanded: ["has unlanded work", "have unlanded work"],
+  unreported: ["has not reported", "have not reported"],
+  dirty_worktree: ["has unsaved files", "have unsaved files"],
+  worktree_unchecked: ["is not checked", "are not checked"],
+  };
+
+const stayOther: [string, string] = ["is kept", "are kept"];
 
 const railDraftLabels = new Map([["rail-task", work], ["rail-name", sharedCopy.name]]);
 
@@ -127,6 +141,8 @@ export const copy = {
   clearGo: "Go",
   clearStay: "Stay",
   clearConfirm: (count: number) => `Clear ${count}`,
+  clearStayReasons: stayReasons,
+  clearStayOther: stayOther,
   clearStayLine: (count: number, reason: string) => `${count} ${reason}`,
   clearFailed: (cause: string) => `Clear done failed: ${cause}`,
   clearPreviewFailed: (cause: string) => `No list: ${cause}`,
