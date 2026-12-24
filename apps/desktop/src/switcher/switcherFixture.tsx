@@ -115,4 +115,4 @@ export const typeQuery = async (text: string): Promise<void> => {
   await waitFor(() => expect(input.value).toBe(text));
 };
 
-export const rows = (): string[] => [...document.querySelectorAll('.switcher .app-combobox-item:not([data-value^="action:"])')].map((row) => [...row.querySelectorAll("span:not(.glyph, .switcher-mark, .switcher-row, .failure-line):not(.glyph *)")].map((part) => part.textContent).join(" "));
+export const rows = (): string[] => [...document.querySelectorAll('.switcher .app-combobox-item:not([data-value^="action:"])')].map(row => [".switcher-name", ".switcher-owner"].flatMap(part => row.querySelector(part)?.textContent || []).join(" "));

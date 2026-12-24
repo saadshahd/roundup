@@ -4,4 +4,5 @@ import type * as search$SearchHit from "./SearchHit";
 export type Found = {
 	hits: search$SearchHit.SearchHit[],
 	more: boolean,
+	loose: boolean,
 };

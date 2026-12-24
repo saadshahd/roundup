@@ -49,7 +49,7 @@ const fakeSwitcher = (values: string[]) => {
   return { keys, picked };
 };
 
-const deps = (probe: Parameters<typeof runSwitchWorkload>[0]["probe"]) => ({ probe, sleep: async () => {}, random: () => 0, until: async () => {} });
+const deps = (probe: Parameters<typeof runSwitchWorkload>[0]["probe"]) => ({ probe, sleep: async () => {}, random: () => 0, until: async () => {}, terminalNames: ["t"] });
 
 const counting = () => {
   let opens = 0;
@@ -166,7 +166,7 @@ const realProbe = (started = true) => {
 
   if (started) stops.push(probe.start());
 
-  return { probe, sleep: async () => {}, random: () => 0, until };
+  return { probe, sleep: async () => {}, random: () => 0, until, terminalNames: ["t"] };
 };
 
 it("sp11_every_step_is_marked", async () => {

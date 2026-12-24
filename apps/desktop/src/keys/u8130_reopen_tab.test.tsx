@@ -180,7 +180,7 @@ it("u8130c_quick_add_defaults_to_option_cmd_t_and_a_saved_chord_is_kept", async 
 it("u8130c_cmd_shift_t_is_refused_for_quick_add_naming_the_holder", () => {
   const event = new KeyboardEvent("keydown", { code: "KeyT", key: "T", metaKey: true, shiftKey: true });
 
-  expect(checkRecorded("todo.capture", event)).toEqual({ refusal: expect.stringContaining("⇧⌘T is already Reopen closed tab") });
+  expect(checkRecorded("todo.capture", event)).toEqual({ refusal: expect.stringContaining("⇧⌘T is Reopen closed tab") });
 });
 
 it("u8130c_help_lists_reopen_and_the_moved_quick_add_key", () => {

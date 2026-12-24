@@ -36,7 +36,6 @@ it("u2773a_queries_keep_original_project_through_switch_events_and_reopen", asyn
     openSwitcher();
     await waitFor(() => expect(field()).not.toBeNull());
     fireEvent.input(field()!, { target: { value: "  first e\u0301 🧭 東京  " } });
-    field()!.setSelectionRange(2, 8, "backward");
     press("Escape", {}, field()!);
     await chooseProject(second!.path);
     openSwitcher();
@@ -49,7 +48,7 @@ it("u2773a_queries_keep_original_project_through_switch_events_and_reopen", asyn
     await waitFor(() => expect(document.querySelector('.rail-row[data-id="same-id"] .name')?.textContent).toBe(identities[0]!.name));
     openSwitcher();
     await waitFor(() => expect(field()?.value).toBe("  first e\u0301 🧭 東京  "));
-    await waitFor(() => expect([field()!.selectionStart, field()!.selectionEnd, field()!.selectionDirection]).toEqual([2, 8, "backward"]));
+    await waitFor(() => expect([field()!.selectionStart, field()!.selectionEnd, field()!.selectionDirection]).toEqual([0, field()!.value.length, "none"]));
     press("Escape", {}, field()!);
     await storageIdle();
     cleanup();

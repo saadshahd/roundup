@@ -284,7 +284,7 @@ function MountedEditor(props: EditorProps & { remount: (() => void) | undefined 
 
   registerKeys({ kind: "region", element: () => host }, toolbarCommands.map(({ action, label, command }) => ({
     action,
-    chords: untrack(() => chordsOf(action, action.keys.includes("⌥") ? "code" : "key")),
+    get chords() { return chordsOf(action, action.keys.includes("⌥") ? "code" : "key"); },
     capture: focus => {
       commandState();
 

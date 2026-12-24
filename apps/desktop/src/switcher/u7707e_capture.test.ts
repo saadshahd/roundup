@@ -10,7 +10,7 @@ import { captureDir } from "../testing/captures";
 
 const exec = promisify(execFile);
 
-it("u7707e_the_group_states_are_captured_for_the_critic", async () => {
+it("u7707e_the_search_states_are_captured_for_the_critic", async () => {
   const directory = captureDir("U7707e");
 
   if (!directory) return;
@@ -31,7 +31,7 @@ it("u7707e_the_group_states_are_captured_for_the_critic", async () => {
 
   const answer = (body: string) => read(`(window.__fake.app.handlers['search.find'] = ${body}, true)`);
 
-  const hits = (count: number) => `Array.from({length:${count}},(_, i)=>({kind:['message','pad','todo'][i%3],id:String(i+1),title:['Renew the token','Notes on renewal','Renew staging'][i%3],snippet:'please renew the token before friday, then renew staging',ranges:[{start:7,end:12},{start:41,end:46}],opens:i%3===0?'migrate':null}))`;
+  const hits = (count: number) => `Array.from({length:${count}},(_, i)=>({kind:['agent','pad','todo'][i%3],id:'found-'+i,removed:i%3===0,title:['Renew the token','Notes on renewal','Renew staging'][i%3],snippet:'please renew the token before friday, then renew staging',ranges:[{start:7,end:12},{start:41,end:46}]}))`;
 
   mkdirSync(directory, { recursive: true });
 
@@ -55,20 +55,20 @@ it("u7707e_the_group_states_are_captured_for_the_critic", async () => {
     await browser("press", "k");
     await browser("wait", "--fn", "document.activeElement?.matches('.switcher input')");
 
-    const options = "document.querySelectorAll('.switcher [data-value^=\"found:\"]').length";
+    const options = "document.querySelectorAll('.switcher [data-value*=\"found-\"]').length";
 
-    await answer(`() => ({ hits: ${hits(4)}, more: false })`);
+    await answer(`() => ({ hits: ${hits(4)}, more: false, loose: false })`);
     await query("renew");
     await shot("results", `${options} === 4 && !!document.querySelector('.switcher mark')`);
     expect(await read<number>("document.querySelectorAll('.switcher mark').length")).toBeGreaterThan(0);
 
-    await answer(`() => ({ hits: ${hits(20)}, more: true })`);
+    await answer(`() => ({ hits: ${hits(50)}, more: true, loose: false })`);
     await query("renew t");
-    await shot("capped", `${options} === 20`);
+    await shot("capped", `${options} > 0 && /50/.test(document.querySelector('.switcher [role=status]').textContent)`);
 
-    await answer("() => ({ hits: [], more: false })");
+    await answer("() => ({ hits: [], more: false, loose: true })");
     await query("zzqx");
-    await shot("none", `${options} === 0 && !!document.querySelector('.switcher')`);
+    await shot("none", "!!document.querySelector('.switcher [data-value=make]')");
 
     await answer("() => new Promise(() => {})");
     await query("renew s");
@@ -76,7 +76,7 @@ it("u7707e_the_group_states_are_captured_for_the_critic", async () => {
 
     await answer("() => { throw new Error('The Daemon refused the search'); }");
     await query("renew f");
-    await shot("failed", "/refused the search/.test(document.querySelector('.switcher').textContent)");
+    await shot("failed", "!!document.querySelector('.switcher [data-value=retry]')");
   } finally {
     try { await browser("close"); }
     finally { rmSync(profile, { recursive: true, force: true }); await server.close(); }

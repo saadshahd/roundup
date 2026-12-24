@@ -8,5 +8,6 @@ export type SearchHit = {
 	title: string,
 	snippet: string,
 	ranges: search$Span.Span[],
-	opens?: string | null,
+	removed?: boolean,
+	said?: number,
 };

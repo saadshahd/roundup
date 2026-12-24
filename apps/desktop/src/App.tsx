@@ -18,14 +18,14 @@ import { AppSettings } from "./settings/AppSettings";
 import { createSettingsView } from "./state/settingsView";
 import { appSettings, applyAppAppearance } from "./settings/preferences";
 import { captureActions, registerKeys } from "./keys/registry";
-import { CHORDS, LEADER, chordsOf } from "./keys/chords";
+import { CHORDS, LEADER } from "./keys/chords";
 import { dayCall } from "./header/dayCall";
 import { BusyButton } from "./ui/BusyButton";
 import "./buttons.css";
 import "./window/RestoreHost.css";
 import { lazyOnIdle, whenIdle } from "./app/idleChunks";
 import { PadHost } from "./pads/PadDrawer";
-import { lazy, createEffect, createMemo, createRoot, createSignal, createUniqueId, For, getOwner, isDisposed, Loading, onCleanup, onSettled, runWithOwner, Show, untrack, type Accessor } from "solid-js";
+import { lazy, createEffect, createMemo, createSignal, createUniqueId, For, getOwner, isDisposed, Loading, onCleanup, onSettled, runWithOwner, Show, untrack, type Accessor } from "solid-js";
 import { ChooseProject, EmptyShelf } from "./window/FirstRun";
 import { EmptyRail } from "./rail/EmptyRail";
 import { Layout } from "./window/Layout";
@@ -329,18 +329,10 @@ export const App = (props: {
 
   registerKeys({ kind: "app" }, [{ action: CHORDS["tab.reopen"], capture: () => ({ available: () => true, invoke: () => void projects.reopenClosed() }) }]);
 
-  createEffect(() => chordsOf(CHORDS["todo.capture"]), chords => runWithOwner(owner, () => createRoot(dispose => {
-    registerKeys({ kind: "app" }, [{
-      action: CHORDS["todo.capture"],
-      chords,
-      capture: () => ({
-        available: () => !captureChoosing() && (projects.active() === null || connectionOf(projects.active()!)?.daemonExit() === null),
-        invoke: () => void openCapture(),
-      }),
-    }]);
-
-    return dispose;
-  })));
+  registerKeys({ kind: "app" }, [{ action: CHORDS["todo.capture"], capture: () => ({
+    available: () => !captureChoosing() && (projects.active() === null || connectionOf(projects.active()!)?.daemonExit() === null),
+    invoke: () => void openCapture(),
+  }) }]);
 
   const storageFailures = createMemo(() => {
     const open = activeConnection();
@@ -523,7 +515,6 @@ export const App = (props: {
             <ProjectCentre panes={panes} open={activeConnection()} failure={activeFailure()} retry={() => void projects.reopen(projects.active()!)}>
               <AskBar />
               <Feedback notify={toasts.notify} />
-              <Switcher notify={toasts.notify} onFailure={setJumpFailure} onOpen={() => { if (frame.open() && frame.overlaid()) shelfFocus.toggle("key"); }} />
             </ProjectCentre>
           </Show>
           </div>
@@ -531,11 +522,12 @@ export const App = (props: {
           </div>
           </div>
         }
-        cover={<UpdatesHost app={props.app} notify={toasts.notify}><AppSettings app={props.app} project={() => projects.active()} connectionOf={connectionOf} view={settingsView} navigation={() => {
+        cover={<><UpdatesHost app={props.app} notify={toasts.notify}><AppSettings app={props.app} project={() => projects.active()} connectionOf={connectionOf} view={settingsView} navigation={() => {
             const open = activeConnection();
 
             return `${projects.active()}\n${open?.rail.selected()}`;
-          }} /></UpdatesHost>}
+          }} /></UpdatesHost>
+          <InProject open={activeConnection()}>{() => <Switcher notify={toasts.notify} onFailure={setJumpFailure} onOpen={() => { if (frame.open() && frame.overlaid()) shelfFocus.toggle("key"); }} />}</InProject></>}
         covered={settingsOpen()}
         shelfTabs={<Tabs.RootProvider value={shelfTabs} style={{ display: "contents" }} onKeyDown={shelfFocus.moveFocus}>
           <Show when={frame.rendered()}><InProject open={activeConnection()} failure={activeFailure()} failed={() => <ShelfTabs frame={frame} onToggle={shelfFocus.toggle} />}>
