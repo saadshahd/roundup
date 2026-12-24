@@ -25,15 +25,21 @@ const reasons: Partial<Record<ClearRefusal, [string, string]>> = {
   worktree_unchecked: ["is not checked", "are not checked"],
 };
 
+const other: [string, string] = ["is kept", "are kept"];
+
 export const stayLines = (refused: ClearFinished["refused"]): string[] => {
-  const counts = new Map<ClearRefusal, number>();
+  const counts = new Map<ClearRefusal | "other", number>();
 
-  for (const { reason } of refused) if (reason && reasons[reason]) counts.set(reason, (counts.get(reason) ?? 0) + 1);
+  for (const { reason } of refused) {
+    if (reason === "not_finished") continue;
+    const key = reason && reasons[reason] ? reason : "other";
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
 
-  return [...counts].flatMap(([reason, count]) => {
-    const words = reasons[reason];
+  return [...counts].map(([reason, count]) => {
+    const words = reason === "other" ? other : reasons[reason] ?? other;
 
-    return words ? [copy.clearStayLine(count, words[count === 1 ? 0 : 1])] : [];
+    return copy.clearStayLine(count, words[count === 1 ? 0 : 1]);
   });
 };
 
@@ -153,7 +159,7 @@ const Card = (props: { id: string; clear: ClearDone; primary: (element: HTMLElem
       </Show>
     </div>
     <Show when={failed()}>{cause => <p class="rail-clear-heading" role="alert">{copy.clearPreviewFailed(cause())}</p>}</Show>
-    <div class="rail-clear-actions">
+    <div class="rail-clear-actions" onKeyDown={press => { if (press.key === "Enter" || press.key === " ") press.stopPropagation(); }}>
       <button type="button" data-button="quiet" onClick={() => { props.clear.close(); setTimeout(() => props.clear.icons.get(props.id)?.focus(), 0); }}>{copy.keep}</button>
       <button type="button" data-button="primary" ref={props.primary} aria-disabled={ready() ? undefined : "true"} onClick={() => { const result = read();
 
