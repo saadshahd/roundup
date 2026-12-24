@@ -6,6 +6,7 @@
     "build": "esbuild src/index.ts --bundle --minify --keep-names --platform=node --format=esm --outfile=dist/index.js",
     "typecheck": "tsc --noEmit",
     "panels": "node test/panels.ts",
+    "stand-in": "stand-in/start.sh",
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
