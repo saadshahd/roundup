@@ -115,8 +115,16 @@ async fn cb8837c_a_sleeping_clock_never_delays_delivery_past_idle() {
     lock(&f.rail.nodes)[0] = idle;
     let attempt = contracts::agent::Ordinal::parse("1").unwrap();
     let revision = contracts::agent::Ordinal::parse("3").unwrap();
-    crate::delivery::on_status_labeled(&f.messages.inner, "m", &attempt, &revision, Kind::Idle, "")
-        .await;
+    crate::delivery::on_status_labeled(
+        &f.messages.inner,
+        "m",
+        &attempt,
+        &revision,
+        Kind::Idle,
+        "",
+        0,
+    )
+    .await;
     let written: Vec<Vec<u32>> = lock(&f.inbox.batches)
         .iter()
         .map(|batch| batch.iter().map(|w| w.0).collect())
