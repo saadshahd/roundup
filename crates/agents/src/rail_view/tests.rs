@@ -224,12 +224,15 @@ fn pv11667b_readers_answer_while_runs_is_held() {
         ),
         ("revision", Box::new(|| shared.revision() == before.1)),
     ];
+    let locks = agents.locks();
+    let held = locks.in_use();
     for (name, read) in &reads {
-        let started = std::time::Instant::now();
         assert!(read(), "{name} reads the published view");
+        let now = locks.in_use();
+        assert_eq!(now[1].taken, held[1].taken, "{name} takes no runs lock");
         assert!(
-            started.elapsed() < std::time::Duration::from_millis(16),
-            "{name}"
+            now.iter().all(|lock| lock.waiting == 0),
+            "{name} waits on no lock"
         );
     }
     assert_eq!(shared.undelivered_prompts(), before.2);
