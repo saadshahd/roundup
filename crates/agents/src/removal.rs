@@ -465,14 +465,14 @@ impl Agents {
                     let worktree = match rail.worktree_of(node) {
                         Ok(worktree) => worktree,
                         Err(err) => {
-                            release_all(&shared, &ends);
+                            release_all(shared, &ends);
                             return Err(err.into());
                         }
                     };
                     match runs.slot_mut(&node.id) {
                         Some(Slot::Running(run)) if !run.ended() => {
                             if !run.begin_closing() {
-                                release_all(&shared, &ends);
+                                release_all(shared, &ends);
                                 return Err(RpcError::conflict(format!("{} is stopping", node.id)));
                             }
                             ends.push(DeferredEnd {
@@ -484,12 +484,12 @@ impl Agents {
                             continue;
                         }
                         Some(Slot::Running(run)) if run.closing() => {
-                            release_all(&shared, &ends);
+                            release_all(shared, &ends);
                             return Err(RpcError::conflict(format!("{} is stopping", node.id)));
                         }
                         Some(Slot::Running(_)) | None => {}
                         Some(_) => {
-                            release_all(&shared, &ends);
+                            release_all(shared, &ends);
                             return Err(RpcError::conflict(format!("{} is changing", node.id)));
                         }
                     }
@@ -511,7 +511,7 @@ impl Agents {
             let out=match rail.remove_workstream(crate::rail::agent_id(&id)?,&mut removal,Some((&actor,&operation)),apply) {
                 Ok(out) => out,
                 Err(err) => {
-                    release_all(&shared, &ends);
+                    release_all(shared, &ends);
                     return Err(err.into());
                 }
             };
