@@ -10,8 +10,10 @@ import { copy as sharedCopy, staleSuffix, type CopyValue } from "../sharedCopy";
 
 const work = "Work";
 
+const askingYou = "asking you";
+
 const stayReasons: Partial<Record<ClearRefusal, [string, string]>> = {
-  asking: ["asking you", "asking you"],
+  asking: [askingYou, askingYou],
   open_todo: ["has an open Todo", "have an open Todo"],
   blocker_of_open_todo: ["blocks an open Todo", "block an open Todo"],
   waiting: ["is waiting", "are waiting"],
