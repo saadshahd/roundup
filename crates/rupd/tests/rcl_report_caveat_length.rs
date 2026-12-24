@@ -17,6 +17,7 @@ agent=os.environ['ROUNDUP_AGENT']
 call(1,'daemon.identify',{'actor':{'kind':'agent','id':agent,'parent':None}})
 call(8,'agent.signal',{'id':agent,'attempt':'1','payload':{'hook_event_name':'SessionStart','session_id':'00000000-0000-4000-8000-000000000006','source':'startup'}})
 latest=None
+noted.wait(30)
 for n in range(400):
  r=call(2,'agent.instructions',{'id':agent})
  ds=r.get('result',{}).get('deliveries',[])
