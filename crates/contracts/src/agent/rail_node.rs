@@ -81,10 +81,6 @@ impl RailNode {
         self.door()?.terminal_id.clone()
     }
 
-    pub fn card_asks(&self) -> Option<Vec<CardAsk>> {
-        self.agent()?.card_asks.clone()
-    }
-
     pub fn worktree(&self) -> Option<Worktree> {
         self.door()?.worktree.clone()
     }
@@ -497,12 +493,6 @@ pub struct AgentNode {
     )]
     #[serde(default)]
     pub can_continue_here: bool,
-    #[schemars(
-        description = "A8666a: the asks of the last moo card that listed any, in the card's order; absent on an\nAgent whose replies carried no such card."
-    )]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[specta(optional, type = Vec<CardAsk>)]
-    pub card_asks: Option<Vec<CardAsk>>,
     #[schemars(
         description = "A10171e: what the PR this Agent owns needs of it (`conflicts`, `behind`, `check failed`); absent when no watched PR of its needs it."
     )]

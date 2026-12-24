@@ -1,3 +1,4 @@
+use std::marker::PhantomData;
 use std::mem::size_of;
 use std::ptr;
 
@@ -273,6 +274,20 @@ impl RowCellsIter {
     }
 }
 
+pub struct LiveTerminal<'a> {
+    handle: ffi::GhosttyTerminal,
+    callback: PhantomData<&'a ()>,
+}
+
+impl LiveTerminal<'_> {
+    pub(crate) fn new(handle: ffi::GhosttyTerminal) -> Self {
+        Self {
+            handle,
+            callback: PhantomData,
+        }
+    }
+}
+
 pub struct RenderState {
     handle: ffi::GhosttyRenderState,
 }
@@ -291,8 +306,13 @@ impl RenderState {
     }
 
     pub fn update(&mut self, terminal: &crate::Terminal) -> Result<(), Error> {
-        // SAFETY: both handles are live.
-        result(unsafe { ffi::ghostty_render_state_update(self.handle, terminal.handle) })
+        self.capture(&LiveTerminal::new(terminal.handle))
+    }
+
+    pub fn capture(&mut self, live: &LiveTerminal<'_>) -> Result<(), Error> {
+        // SAFETY: both handles are live, and the library allows this call
+        // from inside a render hold callback.
+        result(unsafe { ffi::ghostty_render_state_update(self.handle, live.handle) })
     }
 
     pub fn clean(&mut self) -> Result<(), Error> {

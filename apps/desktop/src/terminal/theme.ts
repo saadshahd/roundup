@@ -29,3 +29,8 @@ export const terminalThemeFor = (): TerminalTheme => {
     brightCyan: value("bright-cyan"), brightWhite: value("bright-white"),
   };
 };
+
+export const nativeThemeFor = (): TerminalTheme => ({
+  ...terminalThemeFor(),
+  cursor: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(),
+});

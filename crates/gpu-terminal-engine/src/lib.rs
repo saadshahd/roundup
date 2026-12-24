@@ -1,4 +1,5 @@
 pub mod backend;
+mod cursor_blink;
 mod drawing;
 mod effects;
 mod events;
@@ -7,6 +8,7 @@ mod global_search;
 mod link_hit;
 mod manager;
 pub mod osc;
+mod render_hold;
 pub mod screen_view;
 mod screenshot;
 mod session;
@@ -17,6 +19,7 @@ pub mod turns_ux;
 use thiserror::Error;
 
 pub use backend::{GhosttyBackend, MouseGeometry};
+pub use cursor_blink::Surroundings;
 pub use drawing::{Drawing, GpuTerminal};
 pub use events::{
     ClipboardWriteEvent, HoverSegment, LinkHover, ProgramStatusEvent, TerminalEngineEvent,
