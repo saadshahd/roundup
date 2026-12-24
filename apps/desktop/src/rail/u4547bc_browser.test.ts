@@ -56,7 +56,7 @@ it("u4547b_rendered_creation_and_failure_remain_actionable", async () => {
   await lane.browser("focus", '.rail-row[data-id="' + id + '"]');
   await lane.until(`document.activeElement?.getAttribute('data-id') === ${JSON.stringify(id)}`);
   await lane.browser("press", "Shift+F10");
-  await lane.until("window.__fake.app.menuLabels().includes('First prompt…')");
+  await lane.until("window.__fake.app.shownMenus.at(-1).items.some(item => item.children?.some(child => child.label === 'First prompt…'))");
   await lane.evaluate("window.__fake.app.pickMenu('First prompt…')");
   await lane.until("document.querySelector('.mode-prompt-dialog textarea') !== null");
   await lane.capture("U4547c", "edit-first-prompt");

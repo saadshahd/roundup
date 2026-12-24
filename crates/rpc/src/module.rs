@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use bytes::Bytes;
 
@@ -141,7 +141,10 @@ impl Live {
     }
 }
 
+type HoldRailChanged = Box<dyn Fn(&Actor) -> bool + Send + Sync>;
+
 struct Shared {
+    rail_hold: OnceLock<HoldRailChanged>,
     sender: broadcast::Sender<Published>,
     log: Option<Arc<dyn EventLog>>,
     order: Mutex<Option<u64>>,
@@ -174,6 +177,7 @@ impl Bus {
         let capacity = 1024_usize.next_power_of_two();
         Self {
             shared: Arc::new(Shared {
+                rail_hold: OnceLock::new(),
                 sender: broadcast::channel(capacity).0,
                 log,
                 order: Mutex::new(None),
@@ -196,7 +200,20 @@ impl Bus {
         self.capacity
     }
 
+    pub fn hold_rail_changed(&self, hold: impl Fn(&Actor) -> bool + Send + Sync + 'static) {
+        let _ = self.shared.rail_hold.set(Box::new(hold));
+    }
+
     pub fn emit(&self, actor: Actor, data: EventData) {
+        if matches!(data, EventData::RailChanged)
+            && self.shared.rail_hold.get().is_some_and(|hold| hold(&actor))
+        {
+            return;
+        }
+        self.send_now(actor, data);
+    }
+
+    pub fn send_now(&self, actor: Actor, data: EventData) {
         let mut event = Event {
             seq: None,
             actor,

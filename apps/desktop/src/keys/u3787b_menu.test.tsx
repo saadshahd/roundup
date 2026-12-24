@@ -25,7 +25,7 @@ const owner = (terminal: HTMLElement) => {
     remove = dispose;
     disposals.push(dispose);
     registerKeys({ kind: "region", element: () => terminal }, [{
-      action: CHORDS["terminal.find"],
+      action: CHORDS["terminal.play-marks"],
       capture: focus => ({
         available: () => available() && !!focus && terminal.contains(focus),
         invoke: () => { calls.push(focus!); },
@@ -36,7 +36,7 @@ const owner = (terminal: HTMLElement) => {
   return { calls, setAvailable, remove };
 };
 
-it("u3787b_menu_and_key_share_one_action: Terminal Find from key", async () => {
+it("u3787b_menu_and_key_share_one_action: Terminal play marks from key", async () => {
   const { connected, daemon } = await mountNavigation(false, 0);
   connected().rail.select("a1");
   await waitFor(() => expect(document.activeElement?.getAttribute("data-terminal")).toBe("t-a1"));
@@ -50,7 +50,7 @@ it("u3787b_menu_and_key_share_one_action: Terminal Find from key", async () => {
   expect(document.activeElement).toBe(terminal);
   expect(find.calls).toEqual([]);
 
-  fireEvent.keyDown(terminal, { code: "KeyF", key: "f", metaKey: true });
+  fireEvent.keyDown(terminal, { code: "KeyR", key: "r", altKey: true, metaKey: true });
   flush();
 
   expect(find.calls).toEqual([terminal]);
@@ -68,7 +68,7 @@ it.each(["unavailable", "removed", "editor"])("u3787b_scoped_menu_does_not_steal
   if (!(terminal instanceof HTMLElement)) throw new Error("Terminal did not receive focus");
 
   const find = owner(terminal);
-  const captured = captureActions(terminal).find(action => action.keys === "⌘F")!;
+  const captured = captureActions(terminal).find(action => action.keys === "⌥⌘R")!;
 
   if (state === "unavailable") find.setAvailable(false);
   else if (state === "removed") find.remove();
@@ -76,11 +76,11 @@ it.each(["unavailable", "removed", "editor"])("u3787b_scoped_menu_does_not_steal
     const editor = document.createElement("textarea");
     document.body.append(editor);
     editor.focus();
-    expect(fireEvent.keyDown(editor, { code: "KeyF", key: "f", metaKey: true })).toBe(true);
+    expect(fireEvent.keyDown(editor, { code: "KeyR", key: "r", altKey: true, metaKey: true })).toBe(true);
   }
 
   flush();
-  openProjectPage("action:chord:⌘F", "/p");
+  openProjectPage("action:chord:⌥⌘R", "/p");
 
   if (state !== "editor") captured.run();
 

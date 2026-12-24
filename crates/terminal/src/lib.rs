@@ -1,4 +1,6 @@
 mod contract_handlers;
+mod core;
+use core::Core;
 mod core_tmpdir;
 mod draft;
 pub use draft::{Draft, Wait};
@@ -7,7 +9,6 @@ use error::Locked;
 pub use error::{Error, FileError};
 mod host;
 mod identity;
-pub use host::record_core;
 mod input;
 mod integration;
 mod output;
@@ -318,11 +319,7 @@ pub fn test_core() -> Option<std::path::PathBuf> {
 pub struct Terminals {
     #[cfg(feature = "test-support")]
     test_input: Option<Mutex<Box<dyn Write + Send>>>,
-    core_bin: Option<std::path::PathBuf>,
-    session: String,
-    #[cfg(feature = "test-support")]
-    scratch: std::sync::OnceLock<tempfile::TempDir>,
-    core: tokio::sync::Mutex<Option<Arc<herdr::Conn>>>,
+    core: Arc<Core>,
     remotes: Arc<Remotes>,
     shared: Arc<Shared>,
     integration_dir: std::path::PathBuf,
@@ -345,11 +342,11 @@ impl Terminals {
         Ok(Self {
             #[cfg(feature = "test-support")]
             test_input: None,
-            core_bin: host::default_core(),
-            session: host::SESSION.to_owned(),
-            #[cfg(feature = "test-support")]
-            scratch: std::sync::OnceLock::new(),
-            core: tokio::sync::Mutex::new(None),
+            core: Arc::new(Core {
+                bin: host::default_core(),
+                session: host::SESSION.to_owned(),
+                ..Core::default()
+            }),
             remotes: Arc::new(Remotes::ssh()),
             shared: Arc::new(Shared {
                 bus,

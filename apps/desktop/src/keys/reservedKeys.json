@@ -49,8 +49,8 @@
     "command": true
   },
   {
-    "key": "KeyP",
-    "shift": true,
+    "key": "KeyF",
+    "shift": false,
     "control": false,
     "option": false,
     "command": true
@@ -169,13 +169,6 @@
   },
   {
     "key": "KeyE",
-    "shift": false,
-    "control": false,
-    "option": false,
-    "command": true
-  },
-  {
-    "key": "KeyF",
     "shift": false,
     "control": false,
     "option": false,

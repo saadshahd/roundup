@@ -224,12 +224,18 @@ fn pv11667b_readers_answer_while_runs_is_held() {
         ),
         ("revision", Box::new(|| shared.revision() == before.1)),
     ];
+    let locks = agents.locks();
+    let before_reads = locks.in_use();
     for (name, read) in &reads {
-        let started = std::time::Instant::now();
         assert!(read(), "{name} reads the published view");
+        let now = locks.in_use();
+        assert_eq!(
+            now[1].taken, before_reads[1].taken,
+            "{name} takes no runs lock"
+        );
         assert!(
-            started.elapsed() < std::time::Duration::from_millis(16),
-            "{name}"
+            now.iter().all(|lock| lock.waiting == 0),
+            "{name} waits on no lock"
         );
     }
     assert_eq!(shared.undelivered_prompts(), before.2);
@@ -409,7 +415,7 @@ fn pv11667c_a_status_event_leaves_after_the_view_holds_its_status() {
     let before = shown();
     let mut events = shared.bus.subscribe();
     let rail = shared.rail();
-    shared.set_wait(&id, Some(4));
+    shared.set_changed_waits(&[(id.clone(), Some(4))]);
     assert_eq!(shown(), before);
     assert!(events.try_recv().is_err());
     drop(rail);
@@ -418,6 +424,49 @@ fn pv11667c_a_status_event_leaves_after_the_view_holds_its_status() {
     };
     assert_ne!(event.status, before);
     assert_eq!(event.status, shown());
+}
+
+#[test]
+fn rwe1_a_rail_changed_leaves_after_the_view_holds_the_waits_it_announces() {
+    let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    let Ok(mut alone) = Arc::try_unwrap(shared) else {
+        panic!("a second holder of Shared");
+    };
+    let shared = Arc::new_cyclic(|me| {
+        alone.me = me.clone();
+        alone
+    });
+    let id = running_agent(&shared, None);
+    shared.hold_rail_changes();
+    let waits = || shared.tree().unwrap()[0].door().unwrap().waits.len();
+    assert_eq!(waits(), 0);
+    let wake = crate::waits::wake(1, "beta", 0, 0);
+    let senders: [&dyn Fn(); 2] = [
+        &|| {
+            shared.set_listed_waits(std::collections::HashMap::from([(
+                id.clone(),
+                vec![wake.clone()],
+            )]))
+        },
+        &|| {
+            shared
+                .bus
+                .emit(contracts::Actor::user(), contracts::EventData::RailChanged)
+        },
+    ];
+    let mut events = shared.bus.subscribe();
+    let rail = shared.rail();
+    for send in senders {
+        send();
+    }
+    assert_eq!(waits(), 0);
+    assert!(events.try_recv().is_err(), "sent before the tree lists it");
+    drop(rail);
+    for _ in 0..2 {
+        let event = events.try_recv().unwrap().data;
+        assert!(matches!(event, contracts::EventData::RailChanged));
+        assert_eq!(waits(), 1);
+    }
 }
 
 #[test]
@@ -455,6 +504,9 @@ fn pv11667c_a_write_that_finds_a_lock_taken_is_still_published() {
 fn st4_a_process_launched_for_a_starting_agent_is_that_agents() {
     const CHILD: &str = "ST4_LAUNCHED_CHILD";
     if std::env::var_os(CHILD).is_some() {
+        use std::io::Write;
+        writeln!(std::io::stdout(), "{CHILD}").unwrap();
+        std::io::stdout().flush().unwrap();
         std::io::read_to_string(std::io::stdin()).unwrap();
         return;
     }
@@ -471,9 +523,21 @@ fn st4_a_process_launched_for_a_starting_agent_is_that_agents() {
         .env("ROUNDUP_AGENT", &id)
         .env(crate::guard::marks::PROJECT_DATA, dir.path())
         .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
         .spawn()
         .unwrap();
+    let mut reports = std::io::BufReader::new(launched.stdout.take().unwrap());
+    loop {
+        let mut line = String::new();
+        assert_ne!(
+            std::io::BufRead::read_line(&mut reports, &mut line).unwrap(),
+            0,
+            "the child exited before it reported"
+        );
+        if line.trim() == CHILD {
+            break;
+        }
+    }
     let starting = agents.agent_of_peer(launched.id());
     shared.runs().forget(&id);
     let gone = agents.agent_of_peer(launched.id());

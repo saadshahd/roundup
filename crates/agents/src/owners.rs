@@ -468,102 +468,47 @@ fn holds_no_live_run(slot: Option<&Slot>) -> bool {
 }
 
 impl Shared {
-    pub(super) async fn reattach_after_end(
-        self: &Arc<Self>,
-        id: &str,
-        attempt: &Ordinal,
-    ) -> Option<tokio::sync::broadcast::Receiver<Arc<EventData>>> {
-        let (wire, expected) = (id.to_owned(), attempt.clone());
-        let live = self
-            .on_core(here!(), move |shared| {
-                let runs = shared.runs();
-                let Some(Slot::Running(run)) = runs.slot(&wire) else {
-                    return false;
-                };
-                run.ordinal() == &expected && !run.ended() && !run.end_foreseen()
-            })
-            .await;
-        if !live {
-            return None;
-        }
-        let stored: Stored =
-            serde_json::from_slice(&std::fs::read(self.owner_file(id)).ok()?).ok()?;
-        if stored.attempt != *attempt {
-            return None;
-        }
-        let agent = crate::rail::agent_id(id).ok()?;
-        let machine = self
-            .on_core(here!(), move |shared| shared.rail().node(agent))
-            .await
-            .ok()?
-            .machine();
-        let adopted = terminal::Adopted {
-            cwd: stored.cwd,
-            cols: stored.cols,
-            rows: stored.rows,
-            program: stored.program,
-            machine,
-            draft: stored.draft.unwrap_or(terminal::Draft::Unknown),
-        };
-        let spawned = self
-            .terminals
-            .reattach(&stored.core_id, adopted, None)
-            .await
-            .ok()?;
-        let (wire, expected, terminal) = (id.to_owned(), attempt.clone(), spawned.id.clone());
-        let placed = self
-            .on_core(here!(), move |shared| {
-                let mut rail = shared.rail();
-                let mut runs = shared.runs();
-                match runs.slot_mut(&wire) {
-                    Some(Slot::Running(run))
-                        if run.ordinal() == &expected && !run.end_foreseen() =>
-                    {
-                        run.set_terminal_id(terminal.clone());
-                        rail.attach_terminal(agent, &terminal).is_ok()
-                    }
-                    _ => false,
-                }
-            })
-            .await;
-        placed.then_some(spawned.events)
-    }
-
     fn settle_quiet_reattach(self: &Arc<Self>, id: &str, attempt: &str) {
         let (shared, id, attempt) = (Arc::clone(self), id.to_owned(), attempt.to_owned());
         tokio::spawn(async move {
             tokio::time::sleep(shared.events.channel_deadline).await;
-            shared.set_channel(Actor::daemon(), &id, &attempt, Channel::Missing);
-            let mut runs = shared.runs();
-            let Some(agent) = runs.agent_mut(&id) else {
-                return;
-            };
-            let Slot::Running(run) = &mut agent.slot else {
-                return;
-            };
-            let starting = run.attempt() == attempt
-                && run
-                    .view()
-                    .status
-                    .as_ref()
-                    .is_some_and(|s| s.kind == Kind::Working && s.label == "starting");
-            if !starting {
-                return;
-            }
-            let idle = Status {
-                kind: Kind::Idle,
-                label: "idle".into(),
-                since: (shared.clock)(),
-                finished: run.view().finished.to_string(),
-                waiting: None,
-            };
-            run.observe(Observation::Restored(idle.clone()));
-            if let Err(error) =
-                shared.publish_status(run, &mut agent.facts, &id, &Actor::daemon(), idle)
-            {
-                log::warn!("agents: could not announce {id}'s Status: {error}");
-            }
+            shared
+                .on_core(here!(), move |shared| {
+                    shared.settle_reattached(&id, &attempt)
+                })
+                .await;
         });
+    }
+
+    fn settle_reattached(&self, id: &str, attempt: &str) {
+        self.set_channel(Actor::daemon(), id, attempt, Channel::Missing);
+        let mut runs = self.runs();
+        let Some(agent) = runs.agent_mut(id) else {
+            return;
+        };
+        let Slot::Running(run) = &mut agent.slot else {
+            return;
+        };
+        let starting = run.attempt() == attempt
+            && run
+                .view()
+                .status
+                .as_ref()
+                .is_some_and(|s| s.kind == Kind::Working && s.label == "starting");
+        if !starting {
+            return;
+        }
+        let idle = Status {
+            kind: Kind::Idle,
+            label: "idle".into(),
+            since: (self.clock)(),
+            finished: run.view().finished.to_string(),
+            waiting: None,
+        };
+        run.observe(Observation::Restored(idle.clone()));
+        if let Err(error) = self.publish_status(run, &mut agent.facts, id, &Actor::daemon(), idle) {
+            log::warn!("agents: could not announce {id}'s Status: {error}");
+        }
     }
 
     fn owner_file(&self, id: &str) -> PathBuf {

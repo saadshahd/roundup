@@ -5,7 +5,7 @@ use rpc::code;
 use terminal::{Output, OutputStream};
 use tokio::sync::broadcast::error::TryRecvError;
 
-use crate::common::{PATIENCE, drain, open, sh, until_exit};
+use crate::common::{PATIENCE, drain, open, sh, until_exit, until_printed};
 
 const RAW: &str = "stty -opost -echo; ";
 
@@ -228,4 +228,27 @@ async fn x14_output_subscription_lifetime() {
     let mut stream = terminals.subscribe_output(&owned.id).unwrap();
     terminals.close(&owned.id).await.unwrap();
     drain(&mut stream).await;
+}
+
+#[tokio::test]
+async fn cr8718d_a_plain_terminal_outlives_a_core_restart_with_what_was_typed_meanwhile() {
+    let dir = tempfile::tempdir().unwrap();
+    let (terminals, _) = open(&dir);
+    terminals.keep_programs_across_restarts().unwrap();
+    let mut spawned = terminals.spawn(sh(dir.path(), "exec cat")).await.unwrap();
+
+    terminals.keep_core_away(true);
+    terminals.restart_core().await.unwrap();
+    terminals
+        .write(&spawned.id, b"typed meanwhile\n")
+        .await
+        .unwrap();
+    assert!(terminals.list().await.iter().all(|t| t.running));
+    terminals.keep_core_away(false);
+
+    until_printed(&mut spawned.output, "typed meanwhile").await;
+    assert!(
+        !std::iter::from_fn(|| spawned.events.try_recv().ok())
+            .any(|event| matches!(*event, EventData::TerminalExited(_)))
+    );
 }

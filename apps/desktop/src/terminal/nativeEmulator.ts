@@ -59,8 +59,6 @@ type NativeState = {
   cachedTurns: TurnRows[];
   cachedPlayLines: PlayLine[];
   lastPlayKey: string;
-  lastFindQuery: string;
-  lastFindMatched: boolean;
   lastSentRect: RectState | null;
   lastSentFont: FontConfig | null;
   lastProposal: { size: Size; rect: RectState } | null;
@@ -127,8 +125,6 @@ const createNativeState = (initialId: string, probe?: EchoProbe, scope?: string)
     cachedTurns: [],
     cachedPlayLines: [],
     lastPlayKey: "",
-    lastFindQuery: "",
-    lastFindMatched: true,
     lastSentRect: null,
     lastSentFont: null,
     lastProposal: null,
@@ -565,7 +561,7 @@ const wireNativeSubscriptions = (state: NativeState): Promise<void> =>
     onLink: (printed) => state.surfaceInput.deliverLink(printed, (item) => { for (const listener of state.linkListeners) listener(item); }),
     onHover: (segments) => state.surfaceInput.setHover(segments),
     onFrame: (selection) => {
-      if (selection !== undefined) state.cachedSelection = selection;
+      state.cachedSelection = selection;
 
       state.lastPlayKey = "";
 
@@ -828,7 +824,7 @@ const writeNative = (state: NativeState, bytes: Uint8Array, parsed?: () => void)
   if (state.disposed) return;
 
   state.writesInFlight += 1;
-  void state.caller.call("gpu_terminal_write", { terminalId: state.surfaceId, bytes: Array.from(bytes) })
+  void state.caller.call("gpu_terminal_write", { terminalId: state.surfaceId, bytes })
     .catch(logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_write"), undefined))
     .finally(() => {
       state.writesInFlight = Math.max(0, state.writesInFlight - 1);

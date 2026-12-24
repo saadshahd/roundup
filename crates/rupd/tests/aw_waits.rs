@@ -322,21 +322,17 @@ async fn aw1_an_agent_with_a_wake_an_ask_and_a_shell_lists_three_waits_two_endab
     let wake = ask_wake(&s).await;
     let ask = ask_question(&s, "beta").await;
     std::fs::write(s.dir.path().join("clock"), "100000").unwrap();
-    std::fs::write(s.dir.path().join("tool-shell"), "").unwrap();
+    let marker = s.dir.path().join(format!("tool-shell-{}", s.w));
+    std::fs::write(&marker, "").unwrap();
+    let started = marker.with_extension("started");
     tokio::time::timeout(BOUND, async {
         let mut tick = tokio::time::interval(std::time::Duration::from_millis(50));
-        while !std::process::Command::new("pgrep")
-            .args(["-f", "shell-snapshots/snapshot-1.sh"])
-            .output()
-            .unwrap()
-            .status
-            .success()
-        {
+        while !started.exists() {
             tick.tick().await;
         }
     })
     .await
-    .expect("the tool shell started in time");
+    .expect("the waiter's tool shell started in time");
     drive(&s.user, &s.w, "UserPromptSubmit").await;
     drive(&s.user, &s.w, "Stop").await;
     let node = wait_for_waits(&s, &s.w, 3).await;
@@ -521,7 +517,7 @@ async fn aw4_an_agent_ending_its_own_wait_gets_no_note() {
         .unwrap();
     assert_eq!(own["already_ended"], false);
     assert!(body_of(&s, &s.w, "You stopped").await.is_empty());
-    assert!(node_of(&s, &s.w).await.door().unwrap().waits.is_empty());
+    wait_for_waits(&s, &s.w, 0).await;
 }
 
 #[tokio::test]

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use agents::ci_loopback::{self, Attempts, Gap, Outcome, PrReader, Read, Step};
+use agents::ci_loopback::{self, Attempts, Gap, Merge, Outcome, PrReader, Read, Step};
 use contracts::agent::PrNeed;
 use contracts::{Actor, ActorKind, EventData, Kind};
 use parking_lot::Mutex;
@@ -119,16 +119,6 @@ impl PrWatches {
     }
 }
 
-fn need_of(read: &Read) -> Option<PrNeed> {
-    if read.dirty {
-        Some(PrNeed::Conflicts)
-    } else if read.behind {
-        Some(PrNeed::Behind)
-    } else {
-        None
-    }
-}
-
 fn note(number: u32, need: PrNeed) -> String {
     match need {
         PrNeed::Conflicts => format!("PR #{number} conflicts with main."),
@@ -182,7 +172,15 @@ impl PrWatches {
             if read.draft {
                 continue;
             }
-            if let Some(need) = need_of(read) {
+            let need = match read.merge {
+                Merge::Conflicts => Some(PrNeed::Conflicts),
+                Merge::Behind => Some(PrNeed::Behind),
+                Merge::Unknown if matches!(row.state, Some(PrNeed::Conflicts | PrNeed::Behind)) => {
+                    continue;
+                }
+                Merge::Unknown | Merge::Clear => None,
+            };
+            if let Some(need) = need {
                 if row.state != Some(need) || row.head.as_deref() != Some(read.head.as_str()) {
                     due.push(Due {
                         number: row.number,
@@ -362,10 +360,11 @@ impl Host for Live {
     }
 }
 
-async fn round(watches: &PrWatches, project: &Path, host: &dyn Host) {
+async fn round(watches: &PrWatches, project: &Path, host: &dyn Host) -> bool {
     let _busy = rpc::busy::pass("pr_watch");
     register(watches, host);
     let reads = read(watches, project).await;
+    let paused = reads.iter().any(|(_, read)| *read == Err(Gap::Paused));
     for due in watches.apply(&reads) {
         if let (Some(owner), Some(body)) = (&due.owner, &due.body)
             && let Err(err) = host.note(owner, body).await
@@ -384,6 +383,7 @@ async fn round(watches: &PrWatches, project: &Path, host: &dyn Host) {
         }
         watches.noted(&due);
     }
+    paused
 }
 
 fn ending(data: &EventData) -> Option<&str> {
@@ -429,14 +429,15 @@ pub(crate) async fn watch(
     host.keep(watches.needs());
     let mut next = Instant::now();
     let mut go = !watches.all().is_empty();
+    let mut paused = false;
     loop {
-        if go {
-            round(&watches, &project, host.as_ref()).await;
+        if go && !paused {
+            paused = round(&watches, &project, host.as_ref()).await;
             go = false;
             next = Instant::now() + every;
             host.keep(watches.needs());
         }
-        let timed = watches.waiting();
+        let timed = !paused && watches.waiting();
         tokio::select! {
             event = events.recv() => {
                 match event {
@@ -457,6 +458,10 @@ pub(crate) async fn watch(
                     Err(_) => {}
                 }
                 host.keep(watches.needs());
+            }
+            () = agents::keychain::wait_while_paused(), if paused => {
+                paused = false;
+                go = true;
             }
             () = watches.changed.notified() => go = true,
             () = tokio::time::sleep_until(next), if timed => go = true,

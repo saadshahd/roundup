@@ -4,10 +4,13 @@ import { appDark, followAppAppearance } from "../settings/preferences";
 import { followPlace } from "../ui/followPlace";
 import { actorColours, itemToElement, versionOf } from "./excalidraw";
 import type { BoardElement, ShownElement } from "./excalidraw";
+import { canvasControls, once, type EscapeOutcome, type LeftToEnd } from "./escape";
 
 type ExcalidrawHandle = {
   refresh(): void;
-  updateScene(scene: { elements?: readonly BoardElement[]; collaborators?: Map<string, Highlight> }): void;
+  updateScene(scene: { elements?: readonly BoardElement[]; collaborators?: Map<string, Highlight>; appState?: { selectedElementIds: Record<string, boolean> }; captureUpdate?: "NEVER" }): void;
+  getAppState(): LeftToEnd;
+  toggleSidebar(options: { name: string; force: boolean }): boolean;
 };
 
 type Highlight = { username: string; selectedElementIds: Record<string, boolean>; color: { background: string; stroke: string } };
@@ -117,6 +120,9 @@ export const EMPTY_VIEW: BoardView = { scrollX: 0, scrollY: 0, zoom: 1, live: ne
 
 export type SurfaceMount = {
   sync(fade?: boolean): void;
+  focus(): void;
+  escape(): EscapeOutcome;
+  settle(): Promise<void>;
   selected(): BoardElement[];
   inView(): BoardElement[];
   exportSvg(elements: readonly BoardElement[]): Promise<string>;
@@ -134,6 +140,7 @@ export type SurfaceOptions = {
   onSelect(ids: readonly string[]): void;
   onView(view: BoardView): void;
   onError(): void;
+  onReady(): void;
   library: BoardLibrary;
 };
 
@@ -217,12 +224,12 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
 
       if (progress >= 1) {
         fading = false;
-        handle.updateScene({ elements: next });
+        handle.updateScene({ elements: next, captureUpdate: "NEVER" });
 
         return;
       }
 
-      handle.updateScene({ elements: [...next.map(element => added.has(element.id) ? dim(element, progress) : element), ...gone.map(element => dim(element, 1 - progress))] });
+      handle.updateScene({ elements: [...next.map(element => added.has(element.id) ? dim(element, progress) : element), ...gone.map(element => dim(element, 1 - progress))], captureUpdate: "NEVER" });
       requestAnimationFrame(frame);
     };
 
@@ -252,7 +259,7 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
       return;
     }
 
-    apiHandle.updateScene({ elements: next });
+    apiHandle.updateScene({ elements: next, captureUpdate: "NEVER" });
   };
 
   const flush = () => {
@@ -279,6 +286,8 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
         if (!disposed) stopPlace ??= followPlace(options.host, () => apiHandle?.refresh());
 
         pushScene();
+
+        announce();
       },
       onPointerUpdate: payload => {
         const active = payload.button === "down";
@@ -330,13 +339,17 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
       if (!disposed) options.onError();
     });
 
+  const announce = once(options.onReady);
+
   return {
     sync: fade => pushScene(fade),
+    ...canvasControls(options.host, () => apiHandle, flush),
     selected: () => current.filter(element => !element.isDeleted && selection.includes(element.id)),
     inView: () => current.filter(element => !element.isDeleted),
     exportSvg: elements => canvasApi ? canvasApi.exportSvg(elements) : Promise.resolve(""),
     highlight: marks => {
       apiHandle?.updateScene({
+        captureUpdate: "NEVER",
         collaborators: new Map(marks.map(mark => [mark.actor, {
           username: mark.name,
           selectedElementIds: Object.fromEntries(mark.ids.map(id => [id, true])),

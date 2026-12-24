@@ -102,12 +102,19 @@ impl Shared {
         let changed: Vec<(String, Vec<Stray>)> = self
             .on_core(here!(), move |shared| {
                 let mut runs = shared.runs();
+                let empty: &[Stray] = &[];
+                let any_diff = runs.iter().any(|(id, agent)| {
+                    agent.facts.strays.as_slice()
+                        != now.get(&id.to_string()).map_or(empty, Vec::as_slice)
+                });
                 let mut changed = Vec::new();
-                for (id, agent) in runs.iter_mut() {
-                    let stray = now.remove(&id.to_string()).unwrap_or_default();
-                    if agent.facts.strays != stray {
-                        agent.facts.strays = stray.clone();
-                        changed.push((id.to_string(), stray));
+                if any_diff {
+                    for (id, agent) in runs.iter_mut() {
+                        let stray = now.remove(&id.to_string()).unwrap_or_default();
+                        if agent.facts.strays != stray {
+                            agent.facts.strays = stray.clone();
+                            changed.push((id.to_string(), stray));
+                        }
                     }
                 }
                 changed

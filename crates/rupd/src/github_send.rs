@@ -53,7 +53,7 @@ impl Sender {
     }
 
     pub async fn repo_view(&self) -> Result<RepoView, RpcError> {
-        let out = github::run(
+        let out = github::run_paused(
             &self.gh,
             &self.dir,
             &["repo", "view", "--json", "visibility,nameWithOwner"],

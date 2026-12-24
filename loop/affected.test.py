@@ -127,6 +127,29 @@ class RustTargets(Fixture):
         self.assertEqual(self.ids("one-probe")[:2], (2, []))
 
 
+class RustAnchors(Fixture):
+    def setUp(self):
+        super().setUp()
+        patched = patch.object(affected, "HELPER_CRATES", ("beta",))
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    def ids(self, *ids):
+        out = io.StringIO()
+        with patch.object(affected, "metadata", return_value=self.meta), patch.object(
+            affected, "ROOT", self.root
+        ), contextlib.redirect_stdout(out):
+            self.assertEqual(affected.rust_targets(list(ids)), 0)
+        return out.getvalue().splitlines()
+
+    def test_t7188a_a_test_that_starts_a_helper_builds_it_in_the_same_run(self):
+        self.assertEqual(self.ids("solo_probe"), ["-p alpha --test solo", "-p beta --test calm"])
+
+    def test_t7188a_no_anchor_joins_a_selection_with_a_library_or_no_helper(self):
+        self.assertEqual(self.ids("util_probe"), ["-p alpha --lib"])
+        self.assertEqual(self.ids("quiet_probe"), ["-p plain --test quiet"])
+
+
 class RustSelection(Fixture):
     def rust(self, *changed):
         return affected.rust(list(changed), self.meta, self.root)
@@ -139,6 +162,11 @@ class RustSelection(Fixture):
             self.rust("crates/alpha/tests/solo.rs", "crates/beta/tests/calm.rs"),
             ["-p alpha --test solo", "-p beta --test calm"],
         )
+
+    def test_t7188b_a_source_edit_selects_every_test_binary_of_the_crate_and_its_dependants(self):
+        chosen = self.rust("crates/alpha/src/lib.rs")
+        self.assertEqual(chosen, ["-p alpha", "-p gamma"])
+        self.assertFalse([line for line in chosen if "--" in line], "a target flag would leave a binary out")
 
     def test_t7188b_a_module_file_selects_each_binary_that_declares_it(self):
         self.assertEqual(
@@ -176,35 +204,64 @@ class RustSelection(Fixture):
 
 
 class RustHelpers(Fixture):
+    """`beta` is the fixture's helper crate: `spawn` starts its binary."""
+
+    def setUp(self):
+        super().setUp()
+        patched = patch.object(affected, "HELPER_CRATES", ("beta",))
+        patched.start()
+        self.addCleanup(patched.stop)
+
     def helpers(self, args):
         return affected.helpers(args.split(), self.meta, self.root)
 
-    def test_t7188c_every_test_builds_the_helpers(self):
-        self.assertEqual(self.helpers("--profile ci1 --test-threads 4"), "build")
-        self.assertEqual(self.helpers("--workspace"), "build")
+    def test_t7188c_a_run_that_builds_a_helper_crates_integration_tests_builds_it_no_second_time(self):
+        for args in ("--profile ci1 --test-threads 4", "--workspace", "-p beta", "-p beta --test spawn",
+                     "-p alpha -p beta"):
+            with self.subTest(args=args):
+                self.assertEqual(self.helpers(args), [])
 
-    def test_t7188c_a_selection_builds_them_only_when_a_selected_target_reads_one(self):
-        self.assertEqual(self.helpers("-p beta --test spawn"), "build")
-        self.assertEqual(self.helpers("-p beta"), "build")
-        self.assertEqual(self.helpers("-p beta --test calm"), "skip")
-        self.assertEqual(self.helpers("-p plain --no-tests pass"), "skip")
-        self.assertEqual(
-            self.helpers("--package=plain --test=quiet quiet_probe"), "skip"
-        )
+    def test_t7188c_a_run_builds_the_helpers_it_reads_and_does_not_compile(self):
+        for args in ("-p alpha", "-p alpha --test solo", "-p gamma --test leaf", "-p beta --bin beta --lib -p alpha",
+                     "--workspace --exclude beta"):
+            with self.subTest(args=args):
+                self.assertEqual(self.helpers(args), ["beta"])
 
-    def test_t7188c_a_library_a_selected_crate_depends_on_counts_as_its_source(self):
-        self.assertEqual(self.helpers("-p gamma --test leaf"), "build")
-        self.assertEqual(self.helpers("-p alpha --test solo"), "build")
+    def test_t7188c_a_selection_that_reads_no_helper_builds_none(self):
+        for args in ("-p beta --test calm", "-p plain --no-tests pass", "--package=plain --test=quiet quiet_probe"):
+            with self.subTest(args=args):
+                self.assertEqual(self.helpers(args), [])
 
     def test_t7188c_the_decision_is_printed(self):
-        out = io.StringIO()
-        with patch.object(affected, "metadata", return_value=self.meta), patch.object(
-            affected, "ROOT", self.root
-        ), contextlib.redirect_stdout(out):
-            self.assertEqual(
-                affected.main(["affected.py", "rust-helpers", "-p", "plain"]), 0
-            )
-        self.assertEqual(out.getvalue(), "skip\n")
+        for package, printed in (("plain", "skip\n"), ("alpha", "-p beta\n")):
+            out = io.StringIO()
+            with patch.object(affected, "metadata", return_value=self.meta), patch.object(
+                affected, "ROOT", self.root
+            ), contextlib.redirect_stdout(out):
+                self.assertEqual(affected.main(["affected.py", "rust-helpers", "-p", package]), 0)
+            self.assertEqual(out.getvalue(), printed)
+
+    def test_t7188c_only_the_terminal_test_core_adds_its_feature(self):
+        self.assertEqual(affected.build_args(["rup"]), ["-p", "rup"])
+        self.assertEqual(
+            affected.build_args(["terminal"]), ["-p", "terminal", "--features", "terminal/test-support"]
+        )
+
+
+class RustContracts(unittest.TestCase):
+    def test_contracts_output_is_checked_only_when_the_changed_paths_reach_it(self):
+        workspace = {"contracts": ("crates/contracts", set()), "agents": ("crates/agents", {"contracts"})}
+        for path, fresh in (
+            ("crates/contracts/src/lib.rs", True),
+            ("packages/contracts/generated/EventData.ts", True),
+            ("justfile", True),
+            ("crates/agents/src/lib.rs", False),
+            ("crates/agents/tests/launch.rs", False),
+        ):
+            with self.subTest(path=path):
+                reached = affected.crates([path], workspace)
+                args = [] if reached == "all" else " ".join(affected.selection([(c, ()) for c in reached])).split()
+                self.assertEqual(affected.contracts(args), fresh)
 
 
 class Ping(unittest.TestCase):
@@ -228,6 +285,16 @@ class First(Fixture):
         with patch.object(affected, "ROOT", self.root):
             self.assertEqual(affected.first(changed), [app + "a.test.ts", app + "b.test.tsx"])
             self.assertEqual(affected.first(["crates/alpha/src/lib.rs"]), [])
+
+
+class Spec(unittest.TestCase):
+    def test_spl2_only_a_diff_of_scenarios_alone_is_a_spec(self):
+        only = ["scenarios/b.md", "scenarios/a.md"]
+        self.assertEqual(affected.spec(only), sorted(only))
+        for other in ("loop/affected.py", "docs/n.md", "crates/a/src/lib.rs"):
+            with self.subTest(other=other):
+                self.assertEqual(affected.spec([*only, other]), [])
+        self.assertEqual(affected.spec([]), [])
 
 
 class RustLane(Fixture):

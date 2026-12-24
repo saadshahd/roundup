@@ -330,6 +330,11 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
+  "crates/perf/tests/r12298.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
   "crates/perf/tests/panel_click.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
@@ -653,6 +658,11 @@
   "tools/release/feed.py": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Uploads the rupd symbol-file release asset through gh; launches no Daemon.",
+    "kind": "reference"
+  },
+  "apps/desktop/src/state/rwe2_real_daemon.test.ts": {
+    "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
+    "data": "Uses audited desktop fixture or a fake/client reference; no separate built-Daemon launch.",
     "kind": "reference"
   }
 }

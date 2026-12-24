@@ -62,12 +62,12 @@ it("ph9_the_menu_item_is_checked_and_the_row_shows_no_mark", async () => {
 
   await mark();
   fireEvent.contextMenu(rowOf("alpha"), { clientX: 1, clientY: 1 });
-  expect(app.shownMenus.at(-1)?.items.find(item => item.label === "No phone access")?.checked).toBe(false);
-  await app.pickMenu("No phone access");
+  expect(app.shownMenus.at(-1)?.items.flatMap(item => item.children ?? []).find(item => item.label === "Phone access")?.checked).toBe(true);
+  await app.pickMenu("Phone access");
   await waitFor(() => expect(railCallsTo(app, "phone.setHidden")).toEqual([{ node: "a", on: true }]));
 
   change({ hidden: ["a"] });
   await waitFor(() => expect(within(rowOf("alpha")).queryByRole("button", { name: /^Open on/ })).toBeNull());
   fireEvent.contextMenu(rowOf("alpha"), { clientX: 1, clientY: 1 });
-  expect(app.shownMenus.at(-1)?.items.find(item => item.label === "No phone access")?.checked).toBe(true);
+  expect(app.shownMenus.at(-1)?.items.flatMap(item => item.children ?? []).find(item => item.label === "Phone access")?.checked).toBe(false);
 });

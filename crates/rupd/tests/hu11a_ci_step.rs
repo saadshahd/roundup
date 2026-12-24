@@ -663,7 +663,7 @@ async fn hu25_the_answer_reaches_the_resumed_agent_as_a_message() {
     assert!(seen.contains("\"resume\": true"), "{seen}");
 }
 
-const MARKS: &str = "case \"$1\" in plugin) exec {FAKE} \"$@\";; esac; {FAKE} \"$@\" <&0 & i=0; while [ $i -lt 50 ]; do printf 'M%03d-' $i; i=$((i+1)); sleep 0.2; done; wait";
+const MARKS: &str = "case \"$1\" in plugin|--version) exec {FAKE} \"$@\";; esac; {FAKE} \"$@\" <&0 & i=0; while [ $i -lt 50 ]; do printf 'M%03d-' $i; i=$((i+1)); sleep 0.2; done; wait";
 
 fn marks() -> Vec<u8> {
     (0..50)
@@ -720,7 +720,7 @@ async fn hu16_the_job_log_holds_none_of_the_bytes() {
     assert!(!log.contains("M000-") && !log.contains("M049-"), "{log}");
 }
 
-const BURST: &str = "case \"$1\" in plugin) exec {FAKE} \"$@\";; esac; {FAKE} \"$@\" <&0 & sleep 1; head -c 3000000 /dev/zero | tr '\\0' x; printf 'END-'; sleep 3; wait";
+const BURST: &str = "case \"$1\" in plugin|--version) exec {FAKE} \"$@\";; esac; {FAKE} \"$@\" <&0 & sleep 1; head -c 3000000 /dev/zero | tr '\\0' x; printf 'END-'; sleep 3; wait";
 
 async fn burst_reports() -> Vec<(Option<Vec<u8>>, Value)> {
     let mut run = start_with(false, true, None, false, Some(BURST));
@@ -785,7 +785,7 @@ async fn hu38_chunks_and_gap_records_cover_every_offset_once() {
     assert!(covered > 3_000_000, "{covered}");
 }
 
-const HANDSHAKE: &str = "case \"$1\" in plugin) exec {FAKE} \"$@\";; esac\ncase \"$*\" in *--input-format*) cd {CMDS} && exec node {HANDSHAKE};; esac\n{CONV}printf 'AGENT-SCREEN-8830 '\nexec {FAKE} \"$@\"";
+const HANDSHAKE: &str = "case \"$1\" in plugin|--version) exec {FAKE} \"$@\";; esac\ncase \"$*\" in *--input-format*) cd {CMDS} && exec node {HANDSHAKE};; esac\n{CONV}printf 'AGENT-SCREEN-8830 '\nexec {FAKE} \"$@\"";
 
 fn commands_reports(run: &Run) -> Vec<Value> {
     let shown = Command::new("git")

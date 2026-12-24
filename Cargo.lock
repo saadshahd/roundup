@@ -54,12 +54,14 @@ dependencies = [
  "proptest",
  "provenance",
  "pulldown-cmark",
+ "receipts",
  "regex",
  "rpc",
  "rusqlite",
  "rusqlite_migration",
  "rustix",
  "schemars 1.2.2",
+ "semver",
  "serde",
  "serde_json",
  "serde_norway",
@@ -1240,6 +1242,7 @@ dependencies = [
  "native",
  "objc2-app-kit",
  "objc2-foundation",
+ "percent-encoding",
  "provenance",
  "reqwest",
  "rpc",
@@ -4771,6 +4774,14 @@ dependencies = [
  "bytemuck",
  "core_maths",
  "font-types",
+]
+
+[[package]]
+name = "receipts"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

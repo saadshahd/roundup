@@ -31,6 +31,7 @@ fn boot(dir: &std::path::Path, data: &std::path::Path) -> (rupd_harness::Rupd, C
             .env("ROUNDUP_OPENCODE_BIN", dir.join("opencode"))
             .env("ROUNDUP_CODEX_BIN", dir.join("codex"))
             .env("ROUNDUP_AGY_BIN", dir.join("agy"))
+            .env("ROUNDUP_AGY_DIR", std::env::temp_dir())
             .env("ROUNDUP_SIDECAR_DIR", dir.join("unused-sidecar"))
             .env("CLAUDE_CONFIG_DIR", dir.join("config"))
             .env("FAKE_CLAUDE_LAUNCH_LOG", dir.join("launches"))
@@ -287,6 +288,93 @@ async fn u11246f_sessions_count_the_last_seven_days_per_engine() {
     assert_eq!(count(&before), 0);
     run.start_door(json!({})).await.unwrap();
     assert_eq!(count(&run.status().await), 1);
+}
+
+fn sessions_of(status: &Value, engine: &str) -> Value {
+    status["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|own| own["engine"] == engine)
+        .unwrap()["count"]
+        .clone()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn u11246f_a_start_six_days_old_counts_after_a_restart_and_eight_days_does_not() {
+    const DAY_MS: i64 = 86_400_000;
+    let mut run = Run::start().await;
+    run.start_door(json!({})).await.unwrap();
+    let db = rusqlite::Connection::open(run.data.path().join("preferences.db")).unwrap();
+    let age = |days: i64| {
+        db.execute("UPDATE engine_starts SET at = at - ?1", [days * DAY_MS])
+            .unwrap();
+    };
+    age(6);
+    run.restart().await;
+    assert_eq!(sessions_of(&run.status().await, "claude-code"), 1);
+    run.start_door(json!({})).await.unwrap();
+    assert_eq!(sessions_of(&run.status().await, "claude-code"), 2);
+    age(2);
+    assert_eq!(sessions_of(&run.status().await, "claude-code"), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn u11246f_counting_since_is_stored_once() {
+    let mut run = Run::start().await;
+    let first = run.status().await["counting_since"].as_i64().unwrap();
+    assert!(first > 1_700_000_000_000, "{first}");
+    run.restart().await;
+    assert_eq!(
+        run.status().await["counting_since"].as_i64().unwrap(),
+        first
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn u11246f_an_unreadable_count_leaves_the_rest_of_the_status() {
+    let run = Run::start().await;
+    let db = rusqlite::Connection::open(run.data.path().join("preferences.db")).unwrap();
+    db.execute_batch("DROP TABLE engine_starts").unwrap();
+    let status = run.status().await;
+    assert_eq!(sessions_of(&status, "claude-code"), Value::Null);
+    assert!(
+        !status["engines"].as_array().unwrap().is_empty(),
+        "{status}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn u11246f_two_status_calls_within_five_minutes_read_limits_once() {
+    let run = Run::start().await;
+    let reads = || {
+        std::fs::read_to_string(run.dir.path().join("usage-reads"))
+            .unwrap_or_default()
+            .lines()
+            .count()
+    };
+    let mut ticks = tokio::time::interval(Duration::from_millis(50));
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            ticks.tick().await;
+            let status = run.status().await;
+            if !row(&status, "claude-code")["limits"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+            {
+                break;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    let settled = reads();
+    for _ in 0..3 {
+        run.status().await;
+    }
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(reads(), settled);
 }
 
 #[tokio::test(flavor = "multi_thread")]

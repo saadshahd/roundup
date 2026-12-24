@@ -32,13 +32,7 @@ struct Kept {
 impl Default for Core {
     fn default() -> Self {
         Self(
-            Arc::new(|| {
-                Box::pin(async {
-                    let conn = herdr::Conn::connect_local(TIMEOUT).await?;
-                    terminal::record_core(&conn, "default").await;
-                    Ok(conn)
-                })
-            }),
+            Arc::new(|| Box::pin(herdr::Conn::connect_local(TIMEOUT))),
             Some(Setup::system()).filter(Setup::has_artifacts),
             Arc::default(),
         )

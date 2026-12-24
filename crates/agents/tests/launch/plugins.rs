@@ -107,7 +107,7 @@ pub(super) fn plugin_launcher(s: &Setup) -> Launcher {
     let fake = s.root.path().join("claude");
     std::fs::write(
         &fake,
-        "#!/bin/sh\necho probe >> \"$0.probes\"\necho 'Q11 runtime hook closure: 1 pass'\n",
+        "#!/bin/sh\nif [ \"$1\" = --version ]; then echo '2.1.300 (Claude Code)'; exit 0; fi\necho probe >> \"$0.probes\"\necho 'Q11 runtime hook closure: 1 pass'\n",
     )
     .unwrap();
     std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();

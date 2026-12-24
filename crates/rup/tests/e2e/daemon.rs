@@ -161,6 +161,7 @@ fn launch(
             .env("ROUNDUP_OPENCODE_BIN", dir.path().join("opencode"))
             .env("ROUNDUP_CODEX_BIN", dir.path().join("codex"))
             .env("ROUNDUP_AGY_BIN", dir.path().join("agy"))
+            .env("ROUNDUP_AGY_DIR", std::env::temp_dir())
             .env_remove("CODEX_HOME")
             .env("ROUNDUP_CHANNEL_WAIT", "off")
             .envs(fake.iter().copied())

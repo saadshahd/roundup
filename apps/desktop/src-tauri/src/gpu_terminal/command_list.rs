@@ -12,7 +12,6 @@ macro_rules! gpu_terminal_commands {
             gpu_terminal_mouse,
             gpu_terminal_scroll,
             gpu_terminal_scroll_to_bottom,
-            gpu_terminal_find,
             gpu_terminal_selection,
             gpu_terminal_serialize,
             gpu_terminal_turns,

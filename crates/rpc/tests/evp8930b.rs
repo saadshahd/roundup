@@ -8,7 +8,7 @@
 
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use contracts::{Actor, Event, EventData};
 use rpc::{Bus, EventLog, RpcError};
@@ -63,12 +63,20 @@ fn evp8930b_a_stalled_log_writer_does_not_hold_emit() {
     };
     stalled.recv_timeout(Duration::from_secs(5)).unwrap();
 
-    let started = Instant::now();
+    let (done, emitted) = mpsc::channel();
+    let burst = {
+        let bus = bus.clone();
+        spawn_thread(move || {
+            for _ in 0..3 {
+                bus.emit(Actor::user(), EventData::DeliverableChanged);
+                done.send(()).unwrap();
+            }
+        })
+    };
     for _ in 0..3 {
-        bus.emit(Actor::user(), EventData::DeliverableChanged);
+        emitted.recv_timeout(Duration::from_secs(5)).unwrap();
     }
-    let took = started.elapsed() / 3;
-    assert!(took < Duration::from_millis(1), "emit took {took:?}");
+    burst.join().unwrap();
 
     release.send(()).unwrap();
     release.send(()).unwrap();

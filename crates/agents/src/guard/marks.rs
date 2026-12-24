@@ -7,7 +7,7 @@ use super::Reading;
 const MARK: &str = "ROUNDUP_AGENT=";
 const SOCKET: &str = "RUPD_SOCKET=";
 pub const PROJECT_DATA: &str = "ROUNDUP_PROJECT_DATA";
-const HELPER_AGE_SECS: u64 = 60;
+pub(super) const HELPER_AGE_SECS: u64 = 60;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Mark {
@@ -120,20 +120,41 @@ pub struct Proc {
 }
 
 pub fn leftover_helpers(procs: &[Proc], own: u32, mut mark: impl FnMut(&Proc) -> Mark) -> Vec<u32> {
-    procs
+    let mut helpers: Vec<u32> = procs
         .iter()
         .filter(|p| p.pid != own && p.parent == Some(1) && p.age > HELPER_AGE_SECS)
         .filter(|p| is_helper(p) && mark(p) != Mark::Other)
         .map(|p| p.pid)
-        .collect()
+        .collect();
+    if helpers.is_empty() {
+        return helpers;
+    }
+    let mut seen: HashSet<u32> = helpers.iter().copied().collect();
+    let mut grew = true;
+    while grew {
+        grew = false;
+        for p in procs {
+            if p.pid != own
+                && p.parent.is_some_and(|parent| seen.contains(&parent))
+                && seen.insert(p.pid)
+            {
+                helpers.push(p.pid);
+                grew = true;
+            }
+        }
+    }
+    helpers
 }
 
-fn is_helper(p: &Proc) -> bool {
+pub(super) fn is_helper(p: &Proc) -> bool {
     let exe = p.exe.as_deref().map(|e| e.to_string_lossy());
-    (p.name == "herdr-core" && p.args.iter().any(|a| a == "--hc-launchd"))
-        || p.name == "dns-sd"
+    p.name == "dns-sd"
+        || p.name == "chrome-headless-shell"
         || exe.is_some_and(|e| {
-            e.contains("Google Chrome for Testing") || e.contains("chrome-for-testing")
+            e.contains("Google Chrome for Testing")
+                || e.contains("chrome-for-testing")
+                || e.contains("chrome-headless-shell")
+                || e.contains("chromium_headless_shell")
         })
 }
 
@@ -419,17 +440,29 @@ mod tests {
             age,
         };
         let chrome = "/x/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing";
-        let herdr = |pid, parent, args: &[&str], age| {
-            proc(pid, parent, "herdr-core", "/b/herdr-core", args, age)
-        };
+        let headless = "/x/chromium_headless_shell-1187/chrome-mac/headless_shell";
         let procs = vec![
-            herdr(10, 1, &["--hc-launchd"], hour10),
+            proc(
+                10,
+                1,
+                "herdr-core",
+                "/b/herdr-core",
+                &["--hc-launchd"],
+                hour10,
+            ),
             proc(11, 1, "dns-sd", "/usr/bin/dns-sd", &[], hour10),
             proc(12, 1, "Google Chrome for Testing", chrome, &[], hour10),
-            herdr(20, 99, &["--hc-launchd"], hour10),
+            proc(13, 1, "chrome-headless-shell", headless, &[], hour10),
+            proc(
+                14,
+                13,
+                "chrome-headless-shell Helper",
+                headless,
+                &["--type=renderer"],
+                10,
+            ),
             proc(21, 99, "dns-sd", "/usr/bin/dns-sd", &[], hour10),
             proc(22, 99, "Google Chrome for Testing", chrome, &[], hour10),
-            herdr(30, 1, &["--other"], hour10),
             proc(
                 31,
                 1,
@@ -440,7 +473,6 @@ mod tests {
             ),
             proc(32, 1, "dns-sd", "/usr/bin/dns-sd", &[], 30),
             proc(33, 1, "dns-sd", "/usr/bin/dns-sd", &[], hour10),
-            herdr(34, 1, &["--hc-launchd"], 60),
         ];
         let got = leftover_helpers(&procs, 1000, |p| {
             if p.pid == 33 {
@@ -449,7 +481,11 @@ mod tests {
                 Mark::Nobody
             }
         });
-        assert_eq!(got, vec![10, 11, 12]);
+        assert_eq!(
+            got,
+            vec![11, 12, 13, 14],
+            "a core serves every Terminal of its session and always has the init process as parent"
+        );
         let other = [
             OsString::from("ROUNDUP_AGENT=1"),
             OsString::from("RUPD_SOCKET=/d/other.sock"),

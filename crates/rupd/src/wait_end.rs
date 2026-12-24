@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use contracts::agent::{RailNode, Wait, WaitEnded};
 use contracts::message::{Message, MessageKind};
-use contracts::{Actor, ActorKind, EventData};
+use contracts::{Actor, ActorKind};
 use rpc::{RpcError, code};
 
 use crate::Daemon;
@@ -127,7 +127,7 @@ impl Daemon {
             _ => return Err(RpcError::not_found("that wait")),
         };
         if ended {
-            self.bus.emit(Actor::daemon(), EventData::RailChanged);
+            self.waits_dirty.notify_one();
         }
         Ok(WaitEnded {
             wait,

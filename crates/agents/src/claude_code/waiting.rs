@@ -76,21 +76,24 @@ impl Source {
             return None;
         }
         let pending = pending?;
-        let (ask, keys, default) = match pending {
+        let (ask, keys, default, stop) = match pending {
             Pending::Permission { ask, keys } => (
                 Some(ask),
                 keys.then(|| vec!["y".to_owned(), "n".to_owned()]),
                 Weight::Quick,
+                false,
             ),
             Pending::Ask(label) => (
                 Some(stop_judge::question(&label).to_owned()),
                 None,
                 Weight::Deep,
+                true,
             ),
-            Pending::Other(label) => (Some(label), None, Weight::Deep),
+            Pending::Other(label) => (Some(label), None, Weight::Deep, false),
         };
         Some(Box::new(WaitingRecord {
             weight: self.declared.unwrap_or(default),
+            stop,
             ask: ask.and_then(|ask| stop_judge::readable(&ask)),
             keys,
             was_doing: self

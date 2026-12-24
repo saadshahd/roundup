@@ -16,6 +16,40 @@ pub(super) fn invoke(
     cmd: &str,
     body: Value,
 ) -> Result<Value, Value> {
+    send(
+        window,
+        cmd,
+        tauri::ipc::InvokeBody::Json(body),
+        Default::default(),
+    )
+}
+
+pub(super) fn write(
+    window: &WebviewWindow<tauri::test::MockRuntime>,
+    terminal_id: &str,
+    bytes: &[u8],
+) -> Result<Value, Value> {
+    let mut headers = tauri::http::HeaderMap::new();
+    let encoded =
+        percent_encoding::utf8_percent_encode(terminal_id, percent_encoding::NON_ALPHANUMERIC);
+    match encoded.to_string().parse() {
+        Ok(value) => headers.insert("terminal-id", value),
+        Err(err) => unreachable!("percent-encoded header: {err}"),
+    };
+    send(
+        window,
+        "gpu_terminal_write",
+        tauri::ipc::InvokeBody::Raw(bytes.to_vec()),
+        headers,
+    )
+}
+
+fn send(
+    window: &WebviewWindow<tauri::test::MockRuntime>,
+    cmd: &str,
+    body: tauri::ipc::InvokeBody,
+    headers: tauri::http::HeaderMap,
+) -> Result<Value, Value> {
     let response = tauri::test::get_ipc_response(
         window,
         tauri::webview::InvokeRequest {
@@ -26,8 +60,8 @@ pub(super) fn invoke(
                 Ok(url) => url,
                 Err(err) => unreachable!("valid static url: {err}"),
             },
-            body: tauri::ipc::InvokeBody::Json(body),
-            headers: Default::default(),
+            body,
+            headers,
             invoke_key: tauri::test::INVOKE_KEY.into(),
         },
     )?;
@@ -179,14 +213,7 @@ fn gt3_gt4_gt8_all_twenty_one_gpu_terminal_commands_and_real_engine_roundtrip() 
     stream.push_str("\x1b]133;D;0\x07");
     stream.push_str("\x1b[?2004h");
 
-    assert_eq!(
-        invoke(
-            &window,
-            "gpu_terminal_write",
-            json!({ "terminalId": "t1", "bytes": stream.as_bytes() })
-        ),
-        Ok(Value::Null)
-    );
+    assert_eq!(write(&window, "t1", stream.as_bytes()), Ok(Value::Null));
 
     let serialized = invoke(
         &window,
@@ -231,18 +258,10 @@ fn gt3_gt4_gt8_all_twenty_one_gpu_terminal_commands_and_real_engine_roundtrip() 
     assert_eq!(
         invoke(
             &window,
-            "gpu_terminal_find",
-            json!({ "terminalId": "t1", "query": "needle", "backwards": true })
-        ),
-        Ok(json!(true))
-    );
-    assert_eq!(
-        invoke(
-            &window,
             "gpu_terminal_selection",
             json!({ "terminalId": "t1" })
         ),
-        Ok(json!("needle"))
+        Ok(turn_sel)
     );
 
     let play = match invoke(
@@ -657,14 +676,7 @@ fn gt4_gt6_gpu_terminal_mouse_acl_drag_hover_wheel_and_option_keys() {
         content.push_str(&format!("line-{i:02} alpha beta\r\n"));
     }
     content.push_str("\x1b[2J\x1b[Hhello world\r\n");
-    assert_eq!(
-        invoke(
-            &window,
-            "gpu_terminal_write",
-            json!({ "terminalId": "m1", "bytes": content.as_bytes() })
-        ),
-        Ok(Value::Null)
-    );
+    assert_eq!(write(&window, "m1", content.as_bytes()), Ok(Value::Null));
 
     let state = window.state::<state::GpuTerminalState>();
     let (cell_w_css, cell_h_css) = {
@@ -814,11 +826,7 @@ fn gt4_gt6_gpu_terminal_mouse_acl_drag_hover_wheel_and_option_keys() {
     );
 
     assert_eq!(
-        invoke(
-            &window,
-            "gpu_terminal_write",
-            json!({ "terminalId": "m1", "bytes": b"\x1b[?1002h\x1b[?1006h" })
-        ),
+        write(&window, "m1", b"\x1b[?1002h\x1b[?1006h"),
         Ok(Value::Null)
     );
     captured_inputs.lock().unpoisoned().clear();

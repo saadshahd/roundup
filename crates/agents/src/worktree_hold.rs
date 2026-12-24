@@ -27,6 +27,7 @@ pub(super) struct Holds {
     wake: Arc<Notify>,
     started: std::sync::OnceLock<()>,
     refs: std::sync::OnceLock<Vec<Handle>>,
+    project_watch: std::sync::OnceLock<Handle>,
     unfolded: std::sync::OnceLock<()>,
     opening: Mutex<HashMap<String, Arc<Opening>>>,
     folds: Folds,
@@ -393,6 +394,19 @@ impl Shared {
         Ok(state)
     }
 
+    pub(super) fn watch_project(&self) {
+        self.worktree_holds.project_watch.get_or_init(|| {
+            let root = self
+                .project_dir
+                .canonicalize()
+                .unwrap_or_else(|_| self.project_dir.clone());
+            let moves = self.git.count_moves(&root);
+            file_stream::shared().register(&root, Scope::Tree, move |_| {
+                moves.fetch_add(1, Ordering::SeqCst);
+            })
+        });
+    }
+
     pub(super) fn hold_worktree(
         &self,
         id: &str,
@@ -554,9 +568,11 @@ fn with_github(state: &mut WorktreeState, github: &github_fold::Folded, head: Op
 
 async fn worker(shared: Weak<Shared>, wake: Arc<Notify>) {
     let mut due: Option<tokio::time::Instant> = None;
+    let mut paused = false;
     loop {
         let repoll = tokio::select! {
             () = wake.notified() => false,
+            () = crate::keychain::wait_while_paused(), if paused => false,
             () = tokio::time::sleep_until(due.unwrap_or_else(tokio::time::Instant::now)), if due.is_some() => true,
         };
         if repoll {
@@ -591,7 +607,7 @@ async fn worker(shared: Weak<Shared>, wake: Arc<Notify>) {
                 .remove(&id);
         }
         holds.ask_pushed_folders();
-        shared.start_asks();
+        paused = shared.start_asks();
         if shared.pending_github().is_empty() {
             due = None;
         } else if due.is_none() {
@@ -632,8 +648,16 @@ impl Shared {
             .collect()
     }
 
-    fn start_asks(&self) {
+    fn start_asks(&self) -> bool {
         let holds = &self.worktree_holds;
+        let waiting = !holds
+            .asks
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_empty();
+        if waiting && crate::keychain::paused() {
+            return true;
+        }
         let asks = std::mem::take(&mut *holds.asks.lock().unwrap_or_else(|e| e.into_inner()));
         for id in asks {
             let started = holds
@@ -688,6 +712,7 @@ impl Shared {
                 }
             });
         }
+        false
     }
 }
 

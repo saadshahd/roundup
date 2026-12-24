@@ -1,10 +1,10 @@
 # UI: Project tabs and the title share the window bar
 
-Acceptance for #1104. Ids: U449, U450, U451. The user chose one window bar holding the Project tabs and a centred Project / Workstream title, with the Shelf’s tabs at the trailing end and nothing else on the right (the user’s decision of 2026-10-18). Builds before #1093's boxed tabs; this specification changes their placement, not their appearance.
+Acceptance for #1104. Ids: U449, U450, U451. The user chose one window bar holding the Project tabs and a centred Project / Workstream title, with the Bench's button (WB7) at the trailing end and the queue centred as WB8 says (the user’s decision of 2026-10-18). Builds before #1093's boxed tabs; this specification changes their placement, not their appearance.
 
 Module: the window setup in `apps/desktop/src-tauri` and `apps/desktop/src/header/`. Layout callers (`app/Layout.tsx` and the header, Shelf and overlay rules in `styles.css`) change only as required to put those regions under the bar. No Daemon method or data contract changes. Policy: any App seam command or permission needed for window title, drag or zoom follows the Contract recipe: update every production, fake and real-harness caller in the same PR, name new public identifiers in `GLOSSARY.md`, and obtain independent review. S1 and S9's permission lists may grow only for these window operations; no arbitrary window, socket or program becomes selectable by the webview. Rule 3 still applies to each implementation PR; split native and webview work with a native blocking dependency when needed.
 
-These clauses replace U179's prohibition of Project text outside the strip and its first-run `+`-alone header; U179 and U184's strip ending at the Shelf or `Show work items`; U369's header ending at the Shelf and its full-window-height Shelf; U370's former closed-Shelf button in the header (replaced by U373’s bar tabs); and U409's Drawer top and close at window y=0. Their other clauses hold. The overflow edges are U184's (the Issue calls them U185's); U185's Daemon-exit line and `Reopen` remain working below. U440 to U443 apply later within this row without moving it back into a second row.
+These clauses replace U179's prohibition of Project text outside the strip and its first-run `+`-alone header; U179 and U184's strip ending at the Shelf or `Show work items`; U369's header ending at the Shelf and its full-window-height Shelf; U370's former closed-Shelf button in the header (replaced by WB7's button); and U409's Drawer top and close at window y=0. Their other clauses hold. The overflow edges are U184's (the Issue calls them U185's); U185's Daemon-exit line and `Reopen` remain working below. U440 to U443 apply later within this row without moving it back into a second row.
 
 The journey stage is Understand (`.agents/data/journey.md`): identify the selected Workstream while switching Projects or selecting its Door or Agents. This is title and layout acceptance, not proof of completing the whole journey.
 
@@ -44,7 +44,7 @@ Native observer (policy, only a Mac can produce it). It holds no PR: the impleme
 
 **U6382a the window bar draws no title.** Given the U26 harness with `first-run`, `tabs-8` and a selected Workstream (the owner's choice of 2026-11-06, reversing the drawn title of 2026-10-18), then:
 
-- **Bar.** The bar renders no title element or heading; it holds the window buttons, the Project tabs and the Shelf's tabs, and the Project tabs may use the width the title held. Asserted in `u6382a_bar_draws_no_title`.
+- **Bar.** The bar renders no title element or heading; it holds the window buttons, the Project tabs and WB7's button, and the Project tabs may use the width the title held. Asserted in `u6382a_bar_draws_no_title`.
 - **Native title.** The window's title still follows the open Project and Workstream as U450 says. Asserted by `u450_full_title_reaches_the_window`, which stays.
 - **Drag and zoom.** Empty bar space drags and zooms as U451 says; the tabs' behaviour (U179–U186) is unchanged.
 - **Replaces.** This replaces U449's **Long title** clause and U450's **Title** text drawn in the bar; the implementation PR deletes `u449_long_title_keeps_its_full_name` and every drawn-title assertion (rule 10). Other U449 clauses hold, including the failure text and `Reopen` in their own space below the bar when the strip has no room.
@@ -58,7 +58,7 @@ Native observer (policy, only a Mac can produce it). It holds no PR: the impleme
 
 Policy: `@solid-primitives/event-listener` (installed) is the reuse; `@solid-primitives/page-visibility` and `@solid-primitives/active-element` are rejected for entry-chunk bytes (rule 7) over what `createEventSignal` already does. No RPC, App seam command, Token or copy changes; the change moves files and rewrites their importers in one PR (rule 3 as amended).
 
-## The approved bar (WB1–WB6)
+## The approved bar (WB1–WB8)
 
 Acceptance for #12286. The owner tried a live draft beside the App of 2026-12-24 and approved it ("Approved, file the Issue"); the pictures, tables and patch in that Issue (first comment, `<!-- window-bar-approved:patch -->`) are the approved look, and where they differ the patch wins. The approved look wins over any older scenario, design Check or taste rule, including U179, U184, U440, U441, U443, U2231 to U2234, U6387a and U6544a, which `scenarios/project-tabs.md`, `ui-project-tab-box.md` and `ui-zed-tabs.md` point back here. U442 (the line under the bar) stays. Module: `apps/desktop/src/header/` and `apps/desktop/src/rail/`; no dependency, Token, RPC method or App seam command is added. Moves D2, D5 and D6 at 1512×950 dark; captures and design-critic readings are dark only (`just capture`). Observer: rendered `wb_` cases in an isolated headless browser, with roles, names, order, call counts and held items asserted; layout, spacing, colour and exact copy belong to the design critic against the Issue's pictures. Words in backticks below are the App's labels.
 
@@ -75,7 +75,7 @@ Acceptance for #12286. The owner tried a live draft beside the App of 2026-12-24
 
 Tests (`wb1_`): the sizes and fills by computed style on the states above, the width equal across open, hover, focus and mark, shrink and the kept last letters, DOM order and accessible name, the fade's length for 5 px and for a whole tab hidden, the edge marks' icon, dot and count, the scroll stop, and rename without the name moving.
 
-**WB2 the queue is one group and holds its item while the user is in it.** Given the queue at the right of the bar, then it is one `role="group"` named `Queue`, 28 px high, 6 px corners, fill `--gray-4`, in the UI font, at one width whatever it says (40ch + 24 px, up to 48ch). Left to right: Kind glyph, name, what it asks, `Quick` or `Deep`, `‹`, `1 of 4`, `›`, the clock (`Move to Later`), the check (`Mark done`).
+**WB2 the queue is one group and holds its item while the user is in it.** Given the queue, centred in the bar as WB8 says, then it is one `role="group"` named `Queue`, 28 px high, 6 px corners, fill `--gray-4`, in the UI font, at one width whatever it says (40ch + 24 px, up to 48ch). Left to right: Kind glyph, name, what it asks, `Quick` or `Deep`, `‹`, `1 of 4`, `›`, the clock (`Move to Later`), the check (`Mark done`).
 
 - **Words.** The name is weight 500, `--text`, cut with `…` only after the ask is gone; what it asks is the text the waiting list shows for that item, `--grey`, and shrinks first; the Weight is `--text-small`, `--grey`.
 - **Place.** `1 of 4`, and a click on it still opens the list. One item shows no arrows and no count. The count includes waiting Terminals; the arrows walk only Agents, use icons `left` and `right`, dim at 0.5 and are inert at the first and last.
@@ -129,3 +129,30 @@ Tests (`wb5_`): the copied text and the check's start and end, a failed copy, th
 - **Replaces.** `docs/motion.md` M1's tab-switch wording and its inventory gain these rows; M10 gains the two jumps.
 
 Tests (`wb6_`): the animated properties, durations and easing per row, instant by key, the fill's start from its drawn place on a second click, and under reduced motion no transform and the two jumps.
+
+**WB7 the button opens and closes the Bench by pointer and key.** Acceptance for #12426. The owner tried a live draft beside the App of 2026-12-24 and approved it ("Approved, file the Issue"); the pictures, tables and patch in that Issue (first comment, `<!-- dock-button-approved:patch -->`) are the approved look, and where they differ the patch wins, and all of it wins over any older scenario, design Check or taste rule. Narrows U370, U373 and U6224. Given the App, then one button sits at the far right of the bar, 28×28, 6 px corners (`--radius-control`), 8 px from the window's right edge, in the same place open, closed, peeking, full screen and at every width, with icon `panel-right` at 16 px, the same open and closed, no fill at rest and `--hover` under the pointer.
+
+- **Names.** Closed: `Open the Bench`, or `Open the Bench: 1 Pad needs you`, `Open the Bench: 3 Pads need you`; the tooltip adds the `⌘K B` chip. Open: `Close the Bench`, no chip, since `⌘K B` walks the Bench's sizes before it closes it. The tooltip is under the button with right edges in line, so it never covers the queue; `Tip` gains `below`. While the Bench is open two controls are named `Close the Bench` (this button and the Bench's ×); a test names which.
+- **Dot.** A 6 px dot in the needs-you tone with a thin ring in the bar's colour, over the icon's top right corner, shows while the Bench is closed and a Pad of the open Project needs the user (`pad.need`). Nothing shifts when it comes or goes.
+- **Use.** Click, Enter and Space open or close the Bench as U370 says, with its motion and focus return, and send only what U370 sends. With the dot showing it opens on Pads, otherwise on the last tab. `aria-expanded` follows the Bench. A press of the button with the Bench closed, then another that closes it, leaves focus on the button, as U370's return to prior focus says (`wb7_focus_returns_to_the_button_after_close`, in `apps/desktop/src/shelf/wb7_button.test.tsx`).
+- **Edges.** With no Project, or a Project that cannot connect, the button stays, with no dot, and opens the Bench as U373 says. Settings covering the window makes it inert like the rest of the bar. Dragging the empty bar moves the window and a double click zooms it, beside the queue and the button.
+- **Unchanged.** Todos and Pads and their counts stay as tabs inside the open Bench with its Maximise and ×; the edge peek and `⌘K B` work as today. No bottom-panel icon is added.
+- **Checks.** Moves D2, D5 and D6 at 1512×950 dark; `just capture` shows the Bench closed with a Pad waiting, open, nothing waiting, 14 Projects and a message, each matching the Issue's pictures. Policy: the design critic judges the look.
+
+Tests (`wb7_`): the names and counts of Pads for each state, the dot's presence (not its look), the first tab opened with and without it, focus return, `aria-expanded`, the calls sent, the button with no Project and with a failed connection, and the two `Close the Bench` controls looked up apart.
+
+**WB8 the queue keeps its place through every tab, ask, count, message and Bench change.** Acceptance for #12426. Replaces WB2's and NJ1's "free end of the bar" place. The queue is centred between the point 480 px after the window buttons' space (about four tabs) and WB7's button; only the window's width moves it.
+
+| Window | Queue's left and right edge | Button's left and right edge |
+|---|---|---|
+| 1280 (the narrowest) | 730, 1120 | 1242, 1270 |
+| 1512 | 846, 1236 | 1474, 1502 |
+| 1920 | 1050, 1440 | 1882, 1910 |
+
+- **Holds still.** These hold with 1, 4, 7 and 14 tabs, with the Bench open or closed, and whatever the queue says; a tab opening or closing never slides it. A font change may move it a few pixels, the same in every state.
+- **Tabs grow** up to 16 px before the queue, then shrink and scroll as WB1 says.
+- **Nothing waits:** the queue's place stays empty and the tabs do not take it. A queue narrower than its place (only Terminals waiting, `All clear`) is centred in the same place.
+- **A passing message** (`.notice-line`) sits 16 px left of the queue, up to 40ch wide; where the tabs leave less, it covers the last tabs and the plus until it goes, and moves nothing.
+- **Looks.** The queue's look, parts, order and motion stay as WB2, WB3 and WB6 say; the Project tabs stay as WB1 says.
+
+Tests (`wb8_`): the queue's box is the same at 1, 4, 7 and 14 tabs, Bench open and closed, and across asks and counts, at 1280 and 1512 in the rendered headless browser (1 px error; the table's numbers are the design critic's), and the message leaves every other box where it was. Policy: the design critic judges the place and look against the Issue's pictures.

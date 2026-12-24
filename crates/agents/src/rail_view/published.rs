@@ -115,6 +115,17 @@ impl Shared {
         self.publish_if_pending();
     }
 
+    pub(crate) fn hold_rail_changes(&self) {
+        let me = self.me.clone();
+        self.bus.hold_rail_changed(move |actor| {
+            let shared = me.upgrade();
+            if let Some(shared) = &shared {
+                shared.announce(actor.clone(), EventData::RailChanged);
+            }
+            shared.is_some()
+        });
+    }
+
     pub(crate) fn settle(&self) {
         if self.rail_view.behind() {
             self.publish(|state| state.behind());
@@ -163,5 +174,11 @@ impl Shared {
         }
         self.publish(|_| true);
         self.rail_view.view.load_full().unwrap_or_default()
+    }
+}
+
+impl crate::Agents {
+    pub fn hold_rail_changes(&self) {
+        self.shared.hold_rail_changes();
     }
 }
