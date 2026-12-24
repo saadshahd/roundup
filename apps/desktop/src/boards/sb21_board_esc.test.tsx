@@ -117,6 +117,19 @@ it("sb21_the_note_editor_esc_only_drops_its_note", async () => {
   keyDown(field, "Escape");
   await waitFor(() => expect(document.querySelector(".note-editor")).toBeNull());
   expect(centre()).not.toBeNull();
+});
+
+it("sb21_focus_returns_to_the_canvas_after_the_note_editor_closes", async () => {
+  const { fixture } = await open();
+
+  fixture.excalidraw.emitChange(fixture.excalidraw.elements(), { selectedElementIds: { a: true } });
+  await waitFor(() => expect(document.querySelector(`button[aria-label="${copy.note}"]`)).not.toBeNull());
+  press(copy.note);
+
+  const field = await waitFor(() => need(document.querySelector<HTMLTextAreaElement>(".note-editor textarea")));
+
+  keyDown(field, "Escape");
+  await waitFor(() => expect(document.querySelector(".note-editor")).toBeNull());
   await waitFor(() => expect(document.activeElement).toBe(document.querySelector("[data-excalidraw-canvas]")));
 });
 
