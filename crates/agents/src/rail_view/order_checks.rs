@@ -54,7 +54,6 @@ impl Shared {
         rail.node(agent)?;
         let allowed = match actor.kind {
             ActorKind::User => true,
-            // O13: a Door sets the order only of an Agent it, or an Agent under it, spawned.
             ActorKind::Agent => {
                 actor.id == id
                     || match crate::rail::agent_id(&actor.id) {

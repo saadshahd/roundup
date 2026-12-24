@@ -875,6 +875,7 @@ impl Agents {
             captured,
         } = params;
         let order = valid_explicit_order(order)?;
+        // O13: a Door sets the order only of an Agent it, or an Agent under it, spawned.
         let (actor, target, stored) = (ctx.actor.clone(), id.clone(), order.clone());
         let node = self
             .shared
