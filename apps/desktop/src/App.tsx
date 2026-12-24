@@ -522,7 +522,6 @@ export const App = (props: {
             <ProjectCentre panes={panes} open={activeConnection()} failure={activeFailure()} retry={() => void projects.reopen(projects.active()!)}>
               <AskBar />
               <Feedback notify={toasts.notify} />
-              <Switcher notify={toasts.notify} onFailure={setJumpFailure} onOpen={() => { if (frame.open() && frame.overlaid()) shelfFocus.toggle("key"); }} />
             </ProjectCentre>
           </Show>
           </div>
@@ -530,11 +529,12 @@ export const App = (props: {
           </div>
           </div>
         }
-        cover={<UpdatesHost app={props.app} notify={toasts.notify}><AppSettings app={props.app} project={() => projects.active()} connectionOf={connectionOf} view={settingsView} navigation={() => {
+        cover={<><UpdatesHost app={props.app} notify={toasts.notify}><AppSettings app={props.app} project={() => projects.active()} connectionOf={connectionOf} view={settingsView} navigation={() => {
             const open = activeConnection();
 
             return `${projects.active()}\n${open?.rail.selected()}`;
-          }} /></UpdatesHost>}
+          }} /></UpdatesHost>
+          <InProject open={activeConnection()}>{() => <Switcher notify={toasts.notify} onFailure={setJumpFailure} onOpen={() => { if (frame.open() && frame.overlaid()) shelfFocus.toggle("key"); }} />}</InProject></>}
         covered={settingsOpen()}
         shelfTabs={<Tabs.RootProvider value={shelfTabs} style={{ display: "contents" }} onKeyDown={shelfFocus.moveFocus}>
           <Show when={frame.rendered()}><InProject open={activeConnection()} failure={activeFailure()} failed={() => <ShelfTabs frame={frame} onToggle={shelfFocus.toggle} />}>

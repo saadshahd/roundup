@@ -25,15 +25,15 @@ const search = async (text: string) => {
 };
 
 const offered = async (labels: readonly string[]): Promise<string[]> => {
-  const held: string[] = [];
+  const seen: string[] = [];
 
   for (const label of labels) {
     await search(label);
 
-    if (actionNames().includes(label)) held.push(label);
+    if (actionNames().includes(label)) seen.push(label);
   }
 
-  return held;
+  return seen;
 };
 
 const show = async () => {

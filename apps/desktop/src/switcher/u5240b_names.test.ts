@@ -5,7 +5,7 @@ const name = (label: string, order = 0, at = 0): Name => ({ value: label, label,
 
 const PAD = 1, TODO = 2, ACTION = 3, DONE = 4;
 
-const held = (query: string, ...names: Name[]) => namesHolding(names, query).map(({ label }) => label);
+const matching = (query: string, ...names: Name[]) => namesHolding(names, query).map(({ label }) => label);
 
 const near = (query: string, ...names: Name[]) => namesNear(names, query).map(({ label }) => label);
 
@@ -19,7 +19,7 @@ it.each([
   ["one letter matches word starts only", "o", [name("Folded"), name("Oar")], ["Oar"]],
   ["a word inside unspaced writing", "速く", [name("検索を速くする")], ["検索を速くする"]],
 ] as const)("u5240b_names_%s", (_rule, query, names, order) => {
-  expect(held(query, ...names)).toEqual(order);
+  expect(matching(query, ...names)).toEqual(order);
 });
 
 it.each([

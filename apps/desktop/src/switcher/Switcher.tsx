@@ -34,6 +34,8 @@ import "./styles.css";
 
 type Closing = { kind: "restore" } | { kind: "item" } | { kind: "pane"; terminal: string | null };
 
+const paneCovered = (): boolean => document.querySelector(".window[data-main-area], .settings-center-content[inert], .project-center-content[inert]") !== null;
+
 const ROWS_DRAWN = 14;
 
 const rowsAbove = (list: HTMLElement): number => {
@@ -105,7 +107,7 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
   let chooseWhenFound = false;
   let selectOnFocus = false;
 
-  const [opening, setOpening] = createSignal<{ selected: string | null; actions: CapturedAction[] }>({ selected: null, actions: [] });
+  const [opening, setOpening] = createSignal<{ selected: string | null; covered: boolean; actions: CapturedAction[] }>({ selected: null, covered: false, actions: [] });
 
   const openingSurvives = () => rail.selected() === opening().selected
     && (opening().selected === null || rail.nodes.some((node) => node.id === opening().selected));
@@ -126,20 +128,20 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
 
   const thingsByValue = createMemo(() => new Map(things().map(thing => [thing.value, thing])));
 
-  const textSearch = createTextSearch(app, () => {
+  const textSearch = createTextSearch(app, { keepsPlaces: () => moved() !== null, answer: () => {
     flush();
 
     if (!chooseWhenFound || textSearch.search().state === "asking") return;
     chooseWhenFound = false;
 
     if (!rows().some(row => row.kind === "make" || row.kind === "retry")) choose(rows()[0]);
-  });
+  } });
 
   const search = textSearch.search;
 
   const named = createMemo((last: { query: string; rows: Row[] } | undefined) => {
     const query = text().trim();
-    const next = !open() ? [] : query === "" ? openingRows(rail.nodes, opening().selected) : rowsNamed(things(), query);
+    const next = !open() ? [] : query === "" ? openingRows(rail.nodes, opening().covered ? null : opening().selected) : rowsNamed(things(), query);
 
     return { query, rows: last?.query === query ? inOrderShown(last.rows, next) : next };
   });
@@ -167,7 +169,18 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
 
   const drawn = createMemo(() => rows().slice(0, Math.max(scrolled(), rows().findIndex(row => row.value === moved())) + ROWS_DRAWN));
 
-  const highlighted = () => rows().some(row => row.value === moved()) ? moved() : rows()[0]?.value ?? null;
+  const highlighted = createMemo((): string | null => {
+    if (rows().some(row => row.value === moved())) return moved();
+
+    return search().state === "asking" && named().rows.length === 0 ? null : rows()[0]?.value ?? null;
+  });
+
+  const step = (by: 1 | -1): void => {
+    const values = rows().map(row => row.value);
+    const next = values[Math.min(values.length - 1, Math.max(0, values.findIndex(value => value === highlighted()) + by))];
+
+    if (next !== undefined) setMoved(next);
+  };
 
   const highlightedAction = createMemo(() => {
     const value = highlighted();
@@ -245,6 +258,14 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
     }, () => {
       if (revision === (current()?.revision ?? null)) setCopyFailure({ revision });
     });
+  };
+
+  const discardQuery = () => {
+    const discarded = field.discard();
+
+    type("");
+
+    return discarded;
   };
 
   const close = (how: Closing): void => {
@@ -331,7 +352,7 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
     closing = { kind: "restore" };
     selectOnFocus = true;
     openingFocus = captureFocus(true);
-    setOpening({ selected: rail.selected(), actions: captureActions(document.activeElement).filter(action => action.searchable) });
+    setOpening({ selected: rail.selected(), covered: paneCovered(), actions: captureActions(document.activeElement).filter(action => action.searchable) });
     props.onOpen();
     setOpen(true);
     type(query ?? text());
@@ -346,7 +367,8 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
     { chords: SWITCHER_CLOSE, run: () => close({ kind: "restore" }) },
     { chords: ["[Control]+[Alt]+[Meta]+[Shift]+(.+)"], when: event => pressOf(event) === CHORDS["switcher.open"]?.presses[0], run: event => { if (!event.repeat) close({ kind: "restore" }); } },
     { chords: SWITCHER_RECORD, when: canRecord, run: () => { setRefusal(null); setRecording(highlighted()); } },
-    ...strandedSwitcherKeys({ panel, recording, values: () => rows().map(row => row.value), highlighted, highlight: setMoved, choose: chooseValue, focusInput: () => input?.focus() }),
+    { chords: ["[Alt]+[Meta]+ArrowDown", "[Alt]+[Meta]+ArrowUp"], when: event => event.altKey || event.metaKey, run: event => step(event.key === "ArrowDown" ? 1 : -1) },
+    ...strandedSwitcherKeys({ panel, recording, highlighted, step, choose: chooseValue, focusInput: () => input?.focus() }),
   ]);
 
   registerKeys({ kind: "layer", element: panel, active: () => recording() !== null, modal: true, parent: switcherScope }, [
@@ -389,7 +411,7 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
             onFocus={() => { if (selectOnFocus) input?.select(); selectOnFocus = false; }}
             onKeyDown={event => {
               if (event.key === "Tab" || event.key === "Enter" && (event.isComposing || event.metaKey)) event.preventDefault();
-              else if (event.key === "Enter" && rows().length === 0) chooseWhenFound = search().state === "asking";
+              else if (event.key === "Enter" && highlighted() === null) chooseWhenFound = search().state === "asking";
             }} ref={element => { input = element; }} />
           <CommandList class="app-combobox-list" aria-label={copy.search} ref={element => { list = element; }} onScroll={event => setScrolled(rowsAbove(event.currentTarget))} style={{ "--rows-below": rows().length - drawn().length }}>
             <For each={drawn()} keyed={row => row.value}>{row => <CommandItem value={row().value} data-value={row().value} label={row().label} class="app-combobox-item" tabindex={-1}>
@@ -404,7 +426,7 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
             <BusyButton kind="quiet" ref={restoreFocusOnRemoval()} busyLabel={copy.copying} onClick={copyQuery}>{copied() ? copy.queryCopied : copy.copyQuery}</BusyButton>
           </Show>
           <Show when={text() !== ""}>
-            <button data-button="quiet" ref={restoreFocusOnRemoval()} onClick={() => { void field.discard(); type(""); }}>{copy.discardQuery}</button>
+            <BusyButton kind="quiet" ref={restoreFocusOnRemoval()} busyLabel={copy.discarding} onClick={discardQuery}>{copy.discardQuery}</BusyButton>
           </Show>
         </>} />
         <DialogFailure message={copyFailure() ? copy.switcherCopyFailure : null} dismiss={() => { setCopyFailure(null); focusInput(); }} action={<>

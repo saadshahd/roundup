@@ -290,7 +290,6 @@ export const copy = {
   quickAddTodo: "Quick add Todo",
   recordingMark: "●",
   recordShortcut: "Press a shortcut",
-  shortcutRefusal: (chord: string, action: string) => `${chord} is ${action}`,
   /** @prose */
   keysUnknownAction: (name: string) => `${name} is not an action.`,
   /** @prose */

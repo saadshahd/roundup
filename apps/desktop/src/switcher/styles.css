@@ -1,5 +1,6 @@
 .switcher {
   position: fixed;
+  pointer-events: auto;
   top: calc(var(--header-height) + var(--space-5));
   left: calc(var(--fill-rail) + (100vw - var(--fill-rail) - var(--fill-reserve)) / 2);
   width: min(var(--switcher-width), calc(100vw - var(--fill-rail) - var(--fill-reserve) - var(--space-5)));
@@ -37,7 +38,6 @@
   display: block;
   width: min(var(--ask-width), calc(100vw - var(--fill-rail) - var(--fill-reserve) - var(--space-5)));
   padding: var(--space-3);
-  box-shadow: var(--elevation);
   font-size: var(--text-body);
 }
 
@@ -63,6 +63,7 @@
   box-sizing: border-box;
   height: var(--space-6);
   padding-block: 0;
+  line-height: normal;
   scroll-margin: 0;
 }
 
@@ -74,12 +75,16 @@
   min-width: 0;
 }
 
-.switcher-row > :is(.icon, .glyph) {
+.switcher-row :is(.icon, .glyph) {
   flex: none;
 }
 
-.switcher-row > .icon {
+.switcher-row .icon {
   color: var(--grey);
+}
+
+.switcher-row rect[width="18"] {
+  rx: calc(var(--radius-chip) + var(--radius-tick));
 }
 
 .switcher-name {
@@ -120,7 +125,7 @@
   color: var(--grey);
 }
 
-.switcher-row > .key-chips {
+.switcher-row .key-chips {
   flex: none;
   margin-inline-start: auto;
   padding: 0;

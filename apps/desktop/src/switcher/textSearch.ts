@@ -25,7 +25,14 @@ const stillHolds = (query: string) => {
   };
 };
 
-export const createTextSearch = (app: Pick<ProjectCalls, "rpc">, onAnswer: () => void) => {
+const inPlacesOf = (shown: readonly SearchHit[], found: readonly SearchHit[]): SearchHit[] => {
+  const fresh = new Map(found.map(hit => [thingOf(hit), hit]));
+  const places = new Set(shown.map(thingOf));
+
+  return [...shown.map(hit => fresh.get(thingOf(hit)) ?? hit), ...found.filter(hit => !places.has(thingOf(hit)))];
+};
+
+export const createTextSearch = (app: Pick<ProjectCalls, "rpc">, on: { keepsPlaces: () => boolean; answer: () => void }) => {
   const [search, setSearch] = createSignal<Search>(NOTHING);
   let turn = 0;
   let quiet: ReturnType<typeof setTimeout> | undefined;
@@ -40,15 +47,15 @@ export const createTextSearch = (app: Pick<ProjectCalls, "rpc">, onAnswer: () =>
       if (asked !== turn) return;
       clearTimeout(quiet);
       setSearch(last => ({ ...last, slow: false, ...change(last) }));
-      onAnswer();
+      on.answer();
     };
 
     quiet = setTimeout(() => { setSearch(last => ({ ...last, slow: true })); }, QUIET_MS);
     app.rpc("search.find", { query, limit: SHOWN_HITS }).then(
       found => { settle(last => {
-        const shown = new Set(last.hits.map(thingOf));
+        const hits = on.keepsPlaces() ? inPlacesOf(last.hits, found.hits).slice(0, SHOWN_HITS) : found.hits;
 
-        return { state: "answered", hits: [...last.hits, ...found.hits.filter(hit => !shown.has(thingOf(hit)))].slice(0, SHOWN_HITS), more: found.more, loose: found.loose || found.hits.length === 0 };
+        return { state: "answered", hits, more: found.more, loose: found.loose || found.hits.length === 0 };
       }); },
       () => { settle(() => ({ state: "failed" })); },
     );

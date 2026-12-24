@@ -22,11 +22,11 @@ export const RemovedAgent = (props: { id: string; said: number | null }) => {
 
   return <OpenItem item={props.id} read={read}>{({ agent, message }) => (
     <article class="removed-agent" tabindex={0} aria-label={agent.name} ref={element => queueFocus(() => element.focus({ preventScroll: true }))}>
-      <h1 dir="auto">{agent.name}</h1>
+      <h1 class="removed-agent-name" dir="auto">{agent.name}</h1>
       <p class="removed-agent-when">{agent.removed_at === undefined ? copy.removed : copy.removedAgo(railAge(agent.removed_at, now()))}</p>
-      <p dir="auto">{agent.ask}</p>
-      <Show when={agent.done}>{done => <p dir="auto">{copy.doneWhen(done())}</p>}</Show>
-      <Show when={message}>{said => <><hr /><p dir="auto">{said().body}</p></>}</Show>
+      <p class="removed-agent-words" dir="auto">{agent.ask}</p>
+      <Show when={agent.done}>{done => <p class="removed-agent-words" dir="auto">{copy.doneWhen(done())}</p>}</Show>
+      <Show when={message}>{said => <><p class="removed-agent-words" aria-hidden="true">───</p><p class="removed-agent-words" dir="auto">{said().body}</p></>}</Show>
     </article>
   )}</OpenItem>;
 };

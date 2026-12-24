@@ -54,7 +54,7 @@ export const ShortcutSettings = (props: { capture?: CapturePort | undefined; app
     const restored = press === null ? defaultPress(name) : undefined;
     const taken = restored ? holderOf(restored, name) : undefined;
 
-    if (taken) return failure(name)(copy.shortcutRefusal(shortcutLabel(restored!), taken));
+    if (taken) return failure(name)(copy.chordIs(shortcutLabel(restored!), taken));
 
     setFailed(null);
     props.onFailure(await saveAppSettings({ shortcuts: shortcutsWith(name, press) }, props.capture));
@@ -167,7 +167,7 @@ export const ShortcutSetting = (props: { field: keyof typeof ROWS; capture?: Cap
       ?? CHORD_ROWS.find(row => row.what !== copy.captureATodo && row.presses.includes(press))?.what
       ?? LEADER_ROWS.find(row => row.press.toLowerCase() === press.toLowerCase())?.what;
 
-    if (holder) return setFailure(copy.shortcutRefusal(shortcutLabel(press, event.key), holder));
+    if (holder) return setFailure(copy.chordIs(shortcutLabel(press, event.key), holder));
 
     setFailure(null);
     save(press, event.key);

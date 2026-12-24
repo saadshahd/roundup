@@ -61,7 +61,7 @@ export const SearchRow = (props: { row: Row; dismissed: (node: RailNode) => bool
   const action = () => props.recording === null && props.row.kind === "thing" && props.row.thing.kind === "action" ? props.row.thing.action : undefined;
 
   return <span class="switcher-row">
-    <Show when={iconOf(props.row)} fallback={<Show when={node()}>{shown => <KindGlyph kind={shownKind(doorStatus(shown()), props.dismissed(shown()))} decorative />}</Show>}>{name => <Icon name={name()} />}</Show>
+    <Show when={iconOf(props.row)} fallback={<Show when={node()}>{shown => <KindGlyph kind={shownKind(doorStatus(shown()), props.dismissed(shown()))} />}</Show>}>{name => <Icon name={name()} />}</Show>
     <span class="switcher-kind">{wordOf(props.row)}</span>
     <span class="switcher-name" dir="auto">{props.row.label}</span>
     <Show when={props.row.hit}>{hit => <span class="switcher-words" dir="auto"><Marked text={hit().snippet} ranges={hit().ranges} /></span>}</Show>

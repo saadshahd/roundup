@@ -75,9 +75,9 @@ it("u5239b_a_clash_or_reserved_chord_is_refused_naming_the_holder", async () => 
 
   fireEvent.click(rowOf(view, "terminal.new"));
   press("KeyN", { metaKey: true });
-  expect(await screen.findByText(copy.shortcutRefusal("⌘N", chord("agent.new").what))).toBeTruthy();
+  expect(await screen.findByText(copy.chordIs("⌘N", chord("agent.new").what))).toBeTruthy();
   press("KeyQ", { metaKey: true });
-  expect(await screen.findByText(copy.shortcutRefusal("⌘Q", copy.quitApp))).toBeTruthy();
+  expect(await screen.findByText(copy.chordIs("⌘Q", copy.quitApp))).toBeTruthy();
   press("KeyY", {});
   expect(await screen.findByText(copy.shortcutModifier)).toBeTruthy();
   expect(appSettings().shortcuts).toEqual({});
@@ -128,13 +128,22 @@ it("u5239c_the_lookup_runs_nothing_and_saves_nothing", async () => {
 it("u5239d_a_chord_a_terminal_needs_is_refused", async () => {
   const { view } = await mount();
 
-  for (const [code, mods, label] of [["KeyV", { metaKey: true }, "⌘V"], ["KeyY", { ctrlKey: true }, "⌃Y"], ["KeyY", { altKey: true, metaKey: true }, "⌥⌘Y"], ["KeyJ", { ctrlKey: true, metaKey: true }, "⌃⌘J"]] as const) {
+  for (const [code, mods, label] of [["KeyV", { metaKey: true }, "⌘V"], ["KeyY", { ctrlKey: true }, "⌃Y"], ["KeyY", { altKey: true }, "⌥Y"], ["KeyA", { metaKey: true }, "⌘A"], ["KeyX", { metaKey: true }, "⌘X"], ["KeyJ", { ctrlKey: true, metaKey: true }, "⌃⌘J"]] as const) {
     fireEvent.click(rowOf(view, "terminal.new"));
     press(code, mods);
     expect(await screen.findByText(copy.shortcutTerminal(label))).toBeTruthy();
   }
 
   expect(appSettings().shortcuts).toEqual({});
+});
+
+it("u5239d_any_free_command_chord_is_saved", async () => {
+  const { view } = await mount();
+
+  fireEvent.click(rowOf(view, "terminal.new"));
+  press("KeyY", { metaKey: true });
+  await waitFor(() => expect(appSettings().shortcuts).toEqual({ "terminal.new": "meta+KeyY" }));
+  expect(chord("terminal.new").presses).toEqual(["meta+KeyY"]);
 });
 
 it("u5239d_the_terminal_sweep_holds_with_overrides", async () => {

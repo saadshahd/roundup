@@ -130,6 +130,63 @@ it("u7707c_a_reply_keeps_the_highlight_and_the_rows_above_it", async () => {
   expect(lit()).toBe(chosen);
 });
 
+const typedAfterRe = async () => {
+  const later = Promise.withResolvers<Found>();
+  const old = [hit("todo", "5", { snippet: "a renewal", ranges: [{ start: 2, end: 4 }] }), hit("todo", "6", { snippet: "the renewal", ranges: [{ start: 4, end: 6 }] })];
+  await mount(query => query === "re" ? found(...old) : later.promise, {});
+
+  await open("re");
+  await waitFor(() => expect(values()).toContain("todo:6"));
+  await typeQuery("ren");
+
+  return { names: values().filter(value => !value.startsWith("todo:")), reply: () => { later.resolve(found(hit("todo", "6", { snippet: "one renewal", ranges: [{ start: 4, end: 7 }] }), hit("todo", "7"), hit("todo", "5", { snippet: "two renewals", ranges: [{ start: 4, end: 7 }] }))); } };
+};
+
+const markedIn = (value: string) => [row(value).querySelector(".switcher-words")?.textContent, ...[...row(value).querySelectorAll("mark")].map(mark => mark.textContent)];
+
+it("u7707c_typed_letter_by_letter_the_last_reply_sets_rows_order_and_marks", async () => {
+  const { names, reply } = await typedAfterRe();
+
+  expect(values()).toEqual([...names, "todo:5", "todo:6"]);
+  reply();
+  await waitFor(() => expect(values()).toEqual([...names, "todo:6", "todo:7", "todo:5"]));
+  expect(markedIn("todo:5")).toEqual(["two renewals", "ren"]);
+});
+
+it("u7707c_a_moved_highlight_keeps_the_rows_in_place", async () => {
+  const { names, reply } = await typedAfterRe();
+
+  switcherKey("ArrowDown", {}, present(field()));
+  const chosen = lit();
+  reply();
+  await waitFor(() => expect(values()).toEqual([...names, "todo:5", "todo:6", "todo:7"]));
+  expect(markedIn("todo:5")).toEqual(["two renewals", "ren"]);
+  expect(lit()).toBe(chosen);
+});
+
+it("u7707c_no_row_is_highlighted_before_the_first_reply", async () => {
+  const later = Promise.withResolvers<Found>();
+  await mount(query => query === "lant" ? found(hit("todo", "5", { snippet: "a lantern" })) : later.promise);
+
+  await open("lant");
+  await waitFor(() => expect(lit()).toBe("todo:5"));
+  await typeQuery("lante");
+  expect(values()).toEqual(["todo:5"]);
+  expect(lit()).toBeUndefined();
+  later.resolve(found(hit("todo", "5", { snippet: "a lantern" })));
+  await waitFor(() => expect(lit()).toBe("todo:5"));
+});
+
+it.each(["altKey", "metaKey"])("u7707c_the_arrows_move_with_%s_down", async modifier => {
+  await mount(() => found());
+
+  await open("renew");
+  switcherKey("ArrowDown", { [modifier]: true }, present(field()));
+  expect(lit()).toBe(values()[1]);
+  switcherKey("ArrowUp", { [modifier]: true }, present(field()));
+  expect(lit()).toBe(values()[0]);
+});
+
 it("u7707c_enter_before_the_reply_opens_the_first_row_that_comes", async () => {
   const pending = Promise.withResolvers<Found>();
   const { connected } = await mount(() => pending.promise, {});
