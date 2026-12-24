@@ -30,6 +30,7 @@ agents = { path = "../../../crates/agents" }
 rupd = { path = "../../../crates/rupd" }
 reqwest = { version = "0.13", default-features = false }
 semver = "1"
+percent-encoding = "2"
 storage = { path = "../../../crates/storage" }
 serde.workspace = true
 serde_json.workspace = true

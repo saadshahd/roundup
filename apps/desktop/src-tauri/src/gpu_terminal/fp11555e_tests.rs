@@ -2,7 +2,7 @@ use serde_json::json;
 use tauri::{Manager, WebviewWindow};
 
 use super::state::GpuTerminalState;
-use super::tests::{invoke, test_window};
+use super::tests::{invoke, test_window, write};
 
 #[test]
 fn fp11555e_a_hidden_gpu_terminal_holds_no_drawable_and_keeps_its_session() {
@@ -32,14 +32,7 @@ fn fp11555e_a_hidden_gpu_terminal_holds_no_drawable_and_keeps_its_session() {
         )
         .is_ok()
     );
-    assert!(
-        invoke(
-            &window,
-            "gpu_terminal_write",
-            json!({ "terminalId": "fp", "bytes": b"kept output\r\n" })
-        )
-        .is_ok()
-    );
+    assert!(write(&window, "fp", b"kept output\r\n").is_ok());
     let drew = state
         .manager()
         .get("fp")

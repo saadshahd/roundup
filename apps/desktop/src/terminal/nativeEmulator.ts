@@ -561,7 +561,7 @@ const wireNativeSubscriptions = (state: NativeState): Promise<void> =>
     onLink: (printed) => state.surfaceInput.deliverLink(printed, (item) => { for (const listener of state.linkListeners) listener(item); }),
     onHover: (segments) => state.surfaceInput.setHover(segments),
     onFrame: (selection) => {
-      if (selection !== undefined) state.cachedSelection = selection;
+      state.cachedSelection = selection;
 
       state.lastPlayKey = "";
 
@@ -824,7 +824,7 @@ const writeNative = (state: NativeState, bytes: Uint8Array, parsed?: () => void)
   if (state.disposed) return;
 
   state.writesInFlight += 1;
-  void state.caller.call("gpu_terminal_write", { terminalId: state.surfaceId, bytes: Array.from(bytes) })
+  void state.caller.call("gpu_terminal_write", { terminalId: state.surfaceId, bytes })
     .catch(logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_write"), undefined))
     .finally(() => {
       state.writesInFlight = Math.max(0, state.writesInFlight - 1);
