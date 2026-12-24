@@ -31,7 +31,7 @@ it("u7707e_the_group_states_are_captured_for_the_critic", async () => {
 
   const answer = (body: string) => read(`(window.__fake.app.handlers['search.find'] = ${body}, true)`);
 
-  const hits = (count: number) => `Array.from({length:${count}},(_, i)=>({kind:['message','pad','todo'][i%3],id:String(i+1),title:['Renew the token','Notes on renewal','Renew staging'][i%3],snippet:'please renew the token before friday, then renew staging',ranges:[{start:7,end:12},{start:41,end:46}],opens:i%3===0?'migrate':null}))`;
+  const hits = (count: number) => `Array.from({length:${count}},(_, i)=>({kind:['agent','pad','todo'][i%3],id:String(i+1),title:['Renew the token','Notes on renewal','Renew staging'][i%3],snippet:'please renew the token before friday, then renew staging',ranges:[{start:7,end:12},{start:41,end:46}]}))`;
 
   mkdirSync(directory, { recursive: true });
 
@@ -57,16 +57,16 @@ it("u7707e_the_group_states_are_captured_for_the_critic", async () => {
 
     const options = "document.querySelectorAll('.switcher [data-value^=\"found:\"]').length";
 
-    await answer(`() => ({ hits: ${hits(4)}, more: false })`);
+    await answer(`() => ({ hits: ${hits(4)}, more: false, loose: false })`);
     await query("renew");
     await shot("results", `${options} === 4 && !!document.querySelector('.switcher mark')`);
     expect(await read<number>("document.querySelectorAll('.switcher mark').length")).toBeGreaterThan(0);
 
-    await answer(`() => ({ hits: ${hits(20)}, more: true })`);
+    await answer(`() => ({ hits: ${hits(20)}, more: true, loose: false })`);
     await query("renew t");
     await shot("capped", `${options} === 20`);
 
-    await answer("() => ({ hits: [], more: false })");
+    await answer("() => ({ hits: [], more: false, loose: false })");
     await query("zzqx");
     await shot("none", `${options} === 0 && !!document.querySelector('.switcher')`);
 
