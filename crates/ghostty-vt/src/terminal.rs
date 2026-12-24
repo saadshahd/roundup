@@ -291,6 +291,17 @@ impl Terminal {
         }
     }
 
+    pub fn set_default_cursor_blink(&mut self, blink: bool) -> Result<(), Error> {
+        // SAFETY: the value is a bool, as this option documents in terminal.h.
+        result(unsafe {
+            ffi::ghostty_terminal_set(
+                self.handle,
+                ffi::GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_BLINK,
+                (&raw const blink).cast(),
+            )
+        })
+    }
+
     pub fn set_default_colors(
         &mut self,
         fg: crate::types::Rgb,

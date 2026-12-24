@@ -295,6 +295,10 @@ impl FrameBridge {
         self.content_dirty = true;
     }
 
+    pub(crate) fn cursor_blinks(&self) -> bool {
+        self.preedit.is_empty() && self.capture.cursor_blinks()
+    }
+
     pub(crate) fn set_preedit(&mut self, text: &str) {
         if self.preedit != text {
             self.preedit.clear();
