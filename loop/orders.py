@@ -173,7 +173,6 @@ def unfolded(body):
     return body.replace(f'{FOR_AGENTS}\n\n', '').removesuffix('\n\n</details>')
 
 
-# L127: the longest line of a verdict comment the user reads, and the line of a reject that came with no plain summary.
 PLAIN_CAP = 240
 NO_SUMMARY = 'The run gave no plain summary; its findings are below.'
 
