@@ -1,9 +1,10 @@
 use super::*;
+use crate::core::here;
 
 impl Shared {
     /// A16, A32, AF8717a: stop the Agent and delete its node; its work is saved before its
     /// folder goes, so no removal refuses for unlanded work.
-    pub(super) async fn remove(&self, actor: Actor, id: &str) -> Result<(), RpcError> {
+    pub(super) async fn remove(self: &Arc<Self>, actor: Actor, id: &str) -> Result<(), RpcError> {
         self.end_with(actor, id, Ending::Remove, RailPublication::Immediate)
             .await
     }
@@ -29,7 +30,13 @@ impl Shared {
         apply: impl FnOnce(&rusqlite::Transaction, &mut Removal) -> Result<T, RpcError> + Send + 'static,
     ) -> Result<(Removal, T), RpcError> {
         let _lifecycle = self.door_lifecycle.write().await;
-        let door = self.rail().node(crate::rail::agent_id(id)?)?;
+        let door = {
+            let target = id.to_owned();
+            self.on_core(here!(), move |shared| {
+                shared.rail().node(crate::rail::agent_id(&target)?)
+            })
+            .await?
+        };
         let mut stopped_live = false;
         let result = async {
             self.end_with(
@@ -620,7 +627,7 @@ impl Deferred {
 
 impl Shared {
     async fn finish_deferred(
-        &self,
+        self: &Arc<Self>,
         end: DeferredEnd,
     ) -> Result<(), (contracts::RemovalStep, RpcError)> {
         use contracts::RemovalStep;
@@ -657,7 +664,9 @@ impl Shared {
                 worktree::delete_aside_later(aside);
             }
         }
-        self.runs().forget(&end.id);
+        let gone = end.id.clone();
+        self.on_core(here!(), move |shared| shared.runs().forget(&gone))
+            .await;
         self.events.links.forget(&end.id);
         self.events.inbox.forget(&end.id);
         report_undo(
@@ -697,7 +706,10 @@ impl Agents {
     /// made again at their recorded paths from their saved work.
     pub async fn remake_worktrees(&self, root: &str) -> Result<(), RpcError> {
         let (git, project) = (self.shared.git.bounded(), self.shared.project_dir.clone());
-        let nodes = self.shared.rail().tree()?;
+        let nodes = self
+            .shared
+            .on_core(here!(), |shared| shared.rail().tree())
+            .await?;
         let mut under = vec![root.to_owned()];
         loop {
             let more: Vec<_> = nodes
@@ -713,14 +725,17 @@ impl Agents {
             }
             under.extend(more);
         }
-        let folders = {
-            let rail = self.shared.rail();
-            nodes
-                .iter()
-                .filter(|node| under.contains(&node.id))
-                .filter_map(|node| rail.worktree_of(node).transpose())
-                .collect::<Result<Vec<_>, _>>()?
-        };
+        let folders = self
+            .shared
+            .on_core(here!(), move |shared| {
+                let rail = shared.rail();
+                nodes
+                    .iter()
+                    .filter(|node| under.contains(&node.id))
+                    .filter_map(|node| rail.worktree_of(node).transpose())
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .await?;
         crate::lane::unlaned()
             .joined(move || {
                 folders.iter().try_for_each(|folder| {

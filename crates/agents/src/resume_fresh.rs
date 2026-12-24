@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::here;
 
 impl Agents {
     pub(super) async fn resume_or_start_fresh(
@@ -16,25 +17,29 @@ impl Agents {
     }
 
     async fn saved_without_transcript(&self, id: &str) -> Result<bool, RpcError> {
-        let stopped = match self.shared.runs().slot(id) {
-            None | Some(Slot::Gone) => true,
-            Some(Slot::Running(run)) => run.ended(),
-            Some(_) => false,
-        };
-        if !stopped {
-            return Ok(false);
-        }
-        let saved = {
-            let rail = self.shared.rail();
-            let agent = crate::rail::agent_id(id)?;
-            let node = rail.node(agent)?;
-            (node.kind() == NodeKind::Agent
-                && models::adapter(node.engine().as_deref()).ok()
-                    == Some(models::Adapter::ClaudeCode))
-            .then(|| rail.conversation(agent))
-            .transpose()?
-            .flatten()
-        };
+        let target = id.to_owned();
+        let saved = self
+            .shared
+            .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                let stopped = match shared.runs().slot(&target) {
+                    None | Some(Slot::Gone) => true,
+                    Some(Slot::Running(run)) => run.ended(),
+                    Some(_) => false,
+                };
+                if !stopped {
+                    return Ok(None);
+                }
+                let rail = shared.rail();
+                let agent = crate::rail::agent_id(&target)?;
+                let node = rail.node(agent)?;
+                Ok((node.kind() == NodeKind::Agent
+                    && models::adapter(node.engine().as_deref()).ok()
+                        == Some(models::Adapter::ClaudeCode))
+                .then(|| rail.conversation(agent))
+                .transpose()?
+                .flatten())
+            })
+            .await?;
         match saved {
             Some((conversation, _)) => Ok(!self.launcher.has_transcript(&conversation).await?),
             None => Ok(false),
@@ -47,18 +52,22 @@ impl Agents {
         id: &str,
         permission_mode: Option<contracts::agent::PermissionMode>,
     ) -> Result<RailNode, RpcError> {
-        let (node, first) = {
-            let rail = self.shared.rail();
-            let agent = crate::rail::agent_id(id)?;
-            let node = rail.node(agent)?;
-            let first = order::opening(
-                node.work().as_ref(),
-                rail.spawn_prompt(agent)?.as_deref(),
-                rail.pin(agent)?.as_ref(),
-                rail.order_revision(agent)?.is_some(),
-            );
-            (node, first)
-        };
+        let target = id.to_owned();
+        let (node, first) = self
+            .shared
+            .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                let rail = shared.rail();
+                let agent = crate::rail::agent_id(&target)?;
+                let node = rail.node(agent)?;
+                let first = order::opening(
+                    node.work().as_ref(),
+                    rail.spawn_prompt(agent)?.as_deref(),
+                    rail.pin(agent)?.as_ref(),
+                    rail.order_revision(agent)?.is_some(),
+                );
+                Ok((node, first))
+            })
+            .await?;
         let params = StartDoorParams {
             prompt: None,
             id: id.to_owned(),
