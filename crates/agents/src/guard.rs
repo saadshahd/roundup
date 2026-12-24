@@ -8,7 +8,7 @@ mod idle;
 pub mod marks;
 mod platform;
 mod reap;
-mod sockets;
+pub(crate) mod sockets;
 pub use cadence::{Cadence, Woken, on_change, on_changes};
 use idle::Idle;
 pub use idle::{Helped, Verdict};
@@ -132,7 +132,7 @@ pub fn listening(
     found
 }
 
-fn changed(
+pub(crate) fn changed(
     last: &mut HashMap<String, BTreeSet<u16>>,
     now: HashMap<String, BTreeSet<u16>>,
 ) -> Vec<(String, BTreeSet<u16>)> {

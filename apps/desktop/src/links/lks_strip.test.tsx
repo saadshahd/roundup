@@ -53,8 +53,8 @@ const shown = () => [...document.querySelectorAll(".link-strip .strip-link")].ma
 
 const serversNow = (app: ReturnType<typeof createFakeApp>, servers: LiveServer[]) => app.emit(event({ name: "agent.servers", data: { id: "a", servers } }));
 
-it("lks1_with_no_need_and_no_server_nothing_is_drawn_and_the_terminal_is_unchanged", async () => {
-  await mount({ pads: [needing("Elsewhere", 1, "other"), quiet("Quiet")] });
+it("lks1_with_nothing_to_show_no_element_renders_and_the_terminal_box_is_equal", async () => {
+  const { app } = await mount({ pads: [needing("Elsewhere", 1, "other"), quiet("Quiet")] });
   const terminal = document.querySelector<HTMLElement>(".pane-screen");
   const before = document.querySelector(".pane-body")?.outerHTML;
 
@@ -63,13 +63,20 @@ it("lks1_with_no_need_and_no_server_nothing_is_drawn_and_the_terminal_is_unchang
   expect(strip()).toBeNull();
   expect(terminal?.contains(document.querySelector(".link-strip"))).toBe(false);
   expect(document.querySelector(".pane-body")?.outerHTML).toBe(before);
+
+  serversNow(app, [server(3000)]);
+  await waitFor(() => expect(names()).toEqual([":3000"]));
+  serversNow(app, []);
+  await waitFor(() => expect(strip()).toBeNull());
+  expect(document.querySelector(".pane-body")?.outerHTML).toBe(before);
 });
 
-it("lks1_pads_come_first_newest_need_first_then_servers_and_a_click_opens_each_once", async () => {
-  const { app, connected } = await mount({ pads: [needing("Old", 1), needing("New", 5, "a", "pick")], servers: [server(5312, "Draft")] });
+it("lks1_the_strip_shows_open_need_pads_then_servers_and_nothing_else", async () => {
+  const { app, connected } = await mount({ pads: [needing("Old", 1), needing("New", 5, "a", "pick"), needing("Elsewhere", 9, "other"), quiet("Quiet")], servers: [server(5312, "Draft")] });
   const open = vi.spyOn(connected.padCentre, "open").mockImplementation(() => undefined);
 
   await waitFor(() => expect(names()).toEqual(["New", "Old", "Draft"]));
+  expect(screen.getByRole("group", { name: "Links" })).toBeTruthy();
 
   fireEvent.click(screen.getByRole("button", { name: "New" }));
   expect(open).toHaveBeenCalledTimes(1);
@@ -81,37 +88,43 @@ it("lks1_pads_come_first_newest_need_first_then_servers_and_a_click_opens_each_o
   expect(open).toHaveBeenCalledTimes(1);
 });
 
-it("lks1_a_server_event_adds_and_removes_links_and_an_unnamed_server_is_named_by_its_port", async () => {
-  const { app } = await mount();
+it("lks1_a_cleared_need_leaves_and_a_new_one_returns", async () => {
+  const { app, app: { handlers } } = await mount({ pads: [needing("Draft", 1)] });
 
-  expect(strip()).toBeNull();
-  serversNow(app, [server(3000)]);
-  await waitFor(() => expect(names()).toEqual([":3000"]));
-  serversNow(app, []);
+  await waitFor(() => expect(names()).toEqual(["Draft"]));
+  handlers["pad.get"] = () => quiet("Draft");
+  app.emit(event({ name: "pad.changed", data: { name: "Draft" } }));
   await waitFor(() => expect(strip()).toBeNull());
+
+  handlers["pad.get"] = () => needing("Draft", 2);
+  app.emit(event({ name: "pad.changed", data: { name: "Draft" } }));
+  await waitFor(() => expect(names()).toEqual(["Draft"]));
 });
 
-it("lks4_pointer_on_the_strip_keeps_an_ended_link_disabled_and_a_new_one_joins_at_the_left", async () => {
+const tipOf = async (target: HTMLElement) => {
+  fireEvent.focus(target);
+  fireEvent.pointerEnter(target);
+
+  return (await screen.findByRole("tooltip")).textContent;
+};
+
+it("lks4_an_ended_link_stays_disabled_while_the_pointer_is_on_the_strip", async () => {
   const { app } = await mount({ servers: [server(3000, "Old")] });
 
   await waitFor(() => expect(names()).toEqual(["Old"]));
   fireEvent.pointerEnter(strip() ?? document.body);
-
-  serversNow(app, [server(4000, "New")]);
-  await waitFor(() => expect(names()).toEqual(["New", "Old"]));
-
-  const ended = link(1);
-
-  expect(ended.getAttribute("aria-disabled")).toBe("true");
-  expect(link(0).getAttribute("aria-disabled")).toBeNull();
-  fireEvent.click(ended);
+  serversNow(app, []);
+  await waitFor(() => expect(link(0).getAttribute("aria-disabled")).toBe("true"));
+  expect(names()).toEqual(["Old"]);
+  fireEvent.click(link(0));
   expect(app.openedTargets).toEqual([]);
+  expect(await tipOf(link(0))).toBe("Server stopped");
 
   fireEvent.pointerLeave(strip() ?? document.body);
-  await waitFor(() => expect(names()).toEqual(["New"]));
+  await waitFor(() => expect(strip()).toBeNull());
 });
 
-it("lks4_keyboard_focus_on_the_strip_holds_the_row_until_focus_leaves", async () => {
+it("lks4_an_ended_link_stays_while_focus_is_within_and_leaves_when_both_go", async () => {
   const { app } = await mount({ servers: [server(3000, "Old")] });
 
   await waitFor(() => expect(names()).toEqual(["Old"]));
@@ -124,8 +137,32 @@ it("lks4_keyboard_focus_on_the_strip_holds_the_row_until_focus_leaves", async ()
   expect(kept.isConnected).toBe(true);
   fireEvent.click(kept);
   expect(app.openedTargets).toEqual([]);
+
+  fireEvent.pointerEnter(strip() ?? document.body);
   fireEvent.focusOut(kept);
+  expect(kept.isConnected).toBe(true);
+  fireEvent.pointerLeave(strip() ?? document.body);
   await waitFor(() => expect(strip()).toBeNull());
+});
+
+it("lks4_a_new_link_joins_at_the_left_without_moving_the_others", async () => {
+  const { app } = await mount({ pads: [needing("Draft", 1)], servers: [server(3000, "Old")] });
+
+  await waitFor(() => expect(names()).toEqual(["Draft", "Old"]));
+  fireEvent.pointerEnter(strip() ?? document.body);
+  serversNow(app, [server(4000, "New")]);
+  await waitFor(() => expect(names()).toEqual(["New", "Draft", "Old"]));
+  expect(link(0).getAttribute("aria-disabled")).toBeNull();
+  expect(link(1).getAttribute("aria-disabled")).toBeNull();
+  expect(link(2).getAttribute("aria-disabled")).toBe("true");
+
+  const { handlers } = app;
+
+  handlers["pad.get"] = () => quiet("Draft");
+  app.emit(event({ name: "pad.changed", data: { name: "Draft" } }));
+  await waitFor(() => expect(link(1).getAttribute("aria-disabled")).toBe("true"));
+  expect(names()).toEqual(["New", "Draft", "Old"]);
+  expect(await tipOf(link(1))).toBe("Nothing left to do here");
 });
 
 const withPaneWidth = async (width: number, servers: LiveServer[]) => {
@@ -139,15 +176,25 @@ const withPaneWidth = async (width: number, servers: LiveServer[]) => {
   flush();
 };
 
-it("lks5_with_room_every_link_shows_its_name_and_in_a_narrow_pane_none_does", async () => {
+it("lks5_names_show_for_every_link_or_for_none", async () => {
+  const servers = [server(3000, "First server"), server(4000, "Second server")];
+
+  await withPaneWidth(800, servers);
+  await waitFor(() => expect(shown()).toEqual(["First server", "Second server"]));
+  cleanup();
+
+  await withPaneWidth(150, servers);
+  await waitFor(() => expect(shown()).toEqual(["", ""]));
+});
+
+it("lks5_every_link_keeps_its_full_accessible_name", async () => {
   const servers = [server(3000, "First server"), server(4000, "Second server")];
 
   await withPaneWidth(800, servers);
   await waitFor(() => expect(names()).toEqual(["First server", "Second server"]));
-  expect(shown()).toEqual(names());
   cleanup();
 
   await withPaneWidth(150, servers);
   await waitFor(() => expect(names()).toEqual(["First server", "Second server"]));
-  expect(shown()).toEqual(["", ""]);
+  expect(screen.getByRole("button", { name: "First server" })).toBeTruthy();
 });

@@ -165,7 +165,7 @@ async fn save(s: &Setup, agent: &str, params: Value) -> Value {
 }
 
 pub(crate) async fn missing_agent(s: &Setup, agent: &str, id: &str) -> Value {
-    fail(s, agent_actor(agent), "agent.dir", json!({"id": id})).await
+    fail(s, agent_actor(agent), "agent.digest", json!({"id": id})).await
 }
 
 #[tokio::test]
@@ -269,7 +269,7 @@ async fn af9_a_failed_call_adds_a_call_to_a_draft_with_no_agent_action() {
     assert!(reply.get("error").is_some(), "{reply}");
     let all = drafts(&s).await;
     assert_eq!(all.len(), 1);
-    assert_eq!(all[0]["tool"], "agent.dir");
+    assert_eq!(all[0]["tool"], "agent.digest");
     let calls = all[0]["calls"].as_array().unwrap();
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0]["agent"], id);
@@ -278,7 +278,7 @@ async fn af9_a_failed_call_adds_a_call_to_a_draft_with_no_agent_action() {
         all[0]["text"]
             .as_str()
             .unwrap()
-            .starts_with("agent.dir failed")
+            .starts_with("agent.digest failed")
     );
     assert_eq!(count(&s, &id).await, 1);
 }
@@ -319,7 +319,7 @@ async fn af9_the_same_shape_shares_one_key_and_another_code_does_not() {
     missing_agent(&s, &id, "zz2").await;
     assert_eq!(drafts(&s).await.len(), 1);
     assert_eq!(drafts(&s).await[0]["calls"].as_array().unwrap().len(), 2);
-    let other = fail(&s, agent_actor(&id), "agent.dir", json!({})).await;
+    let other = fail(&s, agent_actor(&id), "agent.digest", json!({})).await;
     assert_eq!(other["error"]["code"], code::INVALID_PARAMS);
     let other_tool = fail(&s, agent_actor(&id), "agent.stop", json!({"id": "zz1"})).await;
     assert!(other_tool.get("error").is_some());
@@ -331,7 +331,7 @@ async fn af9_the_same_shape_shares_one_key_and_another_code_does_not() {
 async fn af9_an_app_call_and_a_feedback_call_never_record() {
     let s = setup(&gh_of("2.103.3"));
     let id = mode(&s).await;
-    let app = fail(&s, Actor::user(), "agent.dir", json!({"id": "zz"})).await;
+    let app = fail(&s, Actor::user(), "agent.digest", json!({"id": "zz"})).await;
     assert!(app.get("error").is_some());
     let blank = fail(&s, agent_actor(&id), "feedback.draft", json!({"text": " "})).await;
     assert!(blank.get("error").is_some());
@@ -370,7 +370,7 @@ async fn af9_a_call_holds_no_output_log_or_path() {
     let s = setup(&gh_of("2.103.3"));
     let id = mode(&s).await;
     let sent = json!({"id": "zz", "extra": "x"});
-    fail(&s, agent_actor(&id), "agent.dir", sent.clone()).await;
+    fail(&s, agent_actor(&id), "agent.digest", sent.clone()).await;
     let all = drafts(&s).await;
     let call = &all[0]["calls"][0];
     assert_eq!(call["input"], json!(sent.to_string()));
@@ -382,7 +382,7 @@ async fn af9_an_input_over_16_kib_keeps_its_first_16_kib_and_marks_the_rest() {
     let s = setup(&gh_of("2.103.3"));
     let id = mode(&s).await;
     let sent = json!({"id": "zz", "extra": "x".repeat(20_000)});
-    fail(&s, agent_actor(&id), "agent.dir", sent.clone()).await;
+    fail(&s, agent_actor(&id), "agent.digest", sent.clone()).await;
     let input = drafts(&s).await[0]["calls"][0]["input"]
         .as_str()
         .unwrap()
@@ -397,7 +397,7 @@ async fn af10_a_call_with_a_matching_tool_adds_a_note() {
     let id = mode(&s).await;
     missing_agent(&s, &id, "zz").await;
     let before = drafts(&s).await;
-    let drafted = save(&s, &id, note(&id, "I was fetching it", Some("agent.dir"))).await;
+    let drafted = save(&s, &id, note(&id, "I was fetching it", Some("agent.digest"))).await;
     assert_eq!(drafted["draft"], before[0]["id"]);
     let after = drafts(&s).await;
     assert_eq!(after.len(), 1);
@@ -429,7 +429,7 @@ async fn af10_a_draft_call_never_removes_or_replaces_a_draft() {
     save(&s, &id, note(&id, "one", None)).await;
     let before = drafts(&s).await;
     save(&s, &id, note(&id, "two", None)).await;
-    save(&s, &id, note(&id, "three", Some("agent.dir"))).await;
+    save(&s, &id, note(&id, "three", Some("agent.digest"))).await;
     let after = drafts(&s).await;
     assert_eq!(after.len(), before.len() + 1);
     for old in &before {
@@ -450,7 +450,7 @@ async fn af10_a_blank_text_is_invalid_and_changes_nothing() {
         &s.daemon,
         agent_actor(&id),
         "feedback.draft",
-        json!({"text": "  ", "tool": "agent.dir"}),
+        json!({"text": "  ", "tool": "agent.digest"}),
     )
     .await
     .unwrap_err();
@@ -523,7 +523,7 @@ async fn af12_drafts_survive_a_rupd_restart() {
     let mut s = setup(&gh_of("2.103.3"));
     let id = mode(&s).await;
     missing_agent(&s, &id, "zz").await;
-    save(&s, &id, note(&id, "a note", Some("agent.dir"))).await;
+    save(&s, &id, note(&id, "a note", Some("agent.digest"))).await;
     save(&s, &id, note(&id, "second", None)).await;
     let before = drafts(&s).await;
     reopened(&mut s);
@@ -699,7 +699,7 @@ fn af17_a_signal_refused_while_the_run_stops_records_no_call() {
 fn af17_other_signal_refusals_and_other_methods_still_record() {
     use crate::route::policy::refused_while_stopping as skipped;
     let stopping = RpcError::conflict("really-probe is stopping");
-    assert!(!skipped("agent.dir", &stopping));
+    assert!(!skipped("agent.digest", &stopping));
     assert!(!skipped("agent.signal", &RpcError::conflict("busy")));
     assert!(!skipped("agent.signal", &RpcError::not_found("x")));
     assert!(!skipped(
@@ -751,7 +751,7 @@ fn af19_a_signal_for_an_ended_run_records_no_call() {
 fn af19_other_signal_refusals_and_other_methods_still_record() {
     use crate::route::policy::refused_while_stopping as skipped;
     let ended = RpcError::not_found("Audit Pad Statuses has ended");
-    assert!(!skipped("agent.dir", &ended));
+    assert!(!skipped("agent.digest", &ended));
     assert!(!skipped("agent.signal", &RpcError::not_found("Audit Pad")));
     assert!(!skipped(
         "agent.signal",

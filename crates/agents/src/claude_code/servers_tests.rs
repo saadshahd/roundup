@@ -9,7 +9,7 @@ fn named(port: u16, url: &str, name: Option<&str>) -> Named {
 }
 
 #[test]
-fn lks2_only_assistant_text_blocks_are_read() {
+fn lks2_only_an_assistant_reply_naming_a_loopback_address_with_a_port_counts() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("record.jsonl");
     let lines = [
@@ -48,7 +48,7 @@ fn tr8929c_a_restart_reads_assistant_text_only_after_the_stored_offset() {
 }
 
 #[test]
-fn lks2_loopback_addresses_with_a_port_are_named_and_the_rest_are_not() {
+fn lks2_the_name_is_the_markdown_link_text_or_the_port() {
     let text = "[Links strip draft](http://localhost:5312/a?b=1), then https://127.0.0.1:8443/. \
                 Also (http://[::1]:3000/x). No port http://localhost/ nor localhost:3000, \
                 nor http://example.com:3000 nor http://localhost.evil.com:3000 nor <http://localhost:9000>.";

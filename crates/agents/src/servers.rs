@@ -103,6 +103,11 @@ impl Servers {
             .collect()
     }
 
+    fn serving(&self, id: &str, listening: &BTreeSet<u16>) -> Option<Vec<LiveServer>> {
+        let list = self.listed(id, listening);
+        self.show(id, list.clone()).then_some(list)
+    }
+
     fn show(&self, id: &str, list: Vec<LiveServer>) -> bool {
         let mut shown = self.shown.lock().unwrap_or_else(|e| e.into_inner());
         if shown.get(id).map_or(list.is_empty(), |old| *old == list) {
@@ -194,9 +199,7 @@ impl Agents {
     }
 
     pub fn serving(&self, id: &str, listening: &BTreeSet<u16>) {
-        let servers = &self.shared.events.servers;
-        let list = servers.listed(id, listening);
-        if servers.show(id, list.clone()) {
+        if let Some(list) = self.shared.events.servers.serving(id, listening) {
             self.shared.bus.emit(
                 Actor::daemon(),
                 EventData::AgentServers(Box::new(ServersEvent {
