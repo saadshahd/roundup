@@ -65,7 +65,7 @@ const cases: { name: string; mount: () => ReturnType<typeof mountRail>; expected
 ];
 
 
-const groupsOf = (app: { shownMenus: { items: { group?: string }[] }[] }) => app.shownMenus.at(-1)?.items ?? [].map(item => Number(item.group));
+const groupsOf = (app: { shownMenus: { items: { group?: string }[] }[] }) => (app.shownMenus.at(-1)?.items ?? []).map(item => Number(item.group));
 
 describe("rra1 the Rail row menu", () => {
   it.each(cases)("rra1_each_row_state_has_the_table_menu: $name", async ({ mount, expected, row }) => {
@@ -77,7 +77,7 @@ describe("rra1 the Rail row menu", () => {
     const groups = bandsOf(app.shownMenus.at(-1)?.items ?? []).map(band => Number(band.group));
     expect(groups).toEqual([...groups].sort((left, right) => left - right));
     expect(new Set(groups).size).toBe(groups.length);
-    expect(app.shownMenus.at(-1)?.items ?? [].every(item => item.enabled)).toBe(true);
+    expect((app.shownMenus.at(-1)?.items ?? []).every(item => item.enabled)).toBe(true);
   });
 
   it("rra1_empty_groups_draw_no_separator", async () => {
@@ -167,7 +167,7 @@ describe("rra1 the Rail row menu", () => {
     await app.closeMenu();
 
     open("m");
-    expect(app.shownMenus.at(-1)?.items ?? [].find(item => item.id === "restart")?.shortcut).toBe("R");
+    expect((app.shownMenus.at(-1)?.items ?? []).find(item => item.id === "restart")?.shortcut).toBe("R");
     await app.closeMenu();
 
     rowOf("m").focus();

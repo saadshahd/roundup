@@ -3,6 +3,7 @@ import { flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import { RpcError } from "../app/seam";
 import { agent, node } from "../testing/nodes";
+import { message } from "../testing/centreFixture";
 import { copy } from "./copy";
 import { mountRail, railCallsTo, rowOf } from "./railFixture";
 
@@ -13,7 +14,7 @@ afterEach(() => {
 
 type Mounted = Awaited<ReturnType<typeof mountRail>>;
 
-const ping = { pong: true, pid: 1, project: "/p", projectKey: "p-1", contract: { fingerprint: "", methods: [] } };
+const ping = { pong: true as const, pid: 1, project: "/p", projectKey: "p-1", contract: { fingerprint: "" } };
 
 const word = (name: string) => rowOf(name).querySelector<HTMLElement>(".row-note")?.textContent ?? null;
 
@@ -35,7 +36,7 @@ const copyLink = async ({ app }: Mounted) => {
 
 const sendTo = async ({ app }: Mounted) => {
   app.handlers["daemon.ping"] = () => ping;
-  app.handlers["message.send"] = () => ({});
+  app.handlers["message.send"] = () => message(1);
   open("alpha");
   await app.pickMenu(copy.sendTo("beta"));
 };
@@ -89,6 +90,7 @@ it("rra5_each_action_shows_its_word_after_success Call it a day for 2 Agents", a
     agent("a", "working", "go", { name: "alpha", parent: "w", order: 0 }),
     agent("b", "working", "go", { name: "beta", parent: "w", order: 1 }),
   ]);
+
   clock();
   app.handlers["agent.callItADay"] = () => ({ asked: ["a", "b"], kept: [] });
 
@@ -163,8 +165,11 @@ it("rra5_a_failed_action_shows_no_word", async () => {
   clock();
   mounted.app.handlers["daemon.ping"] = () => ping;
   mounted.app.handlers["message.send"] = () => { throw new RpcError(-32001, "gone"); };
+
   mounted.app.handlers["phone.setHidden"] = () => { throw new RpcError(-32001, "no phone"); };
+
   mounted.app.handlers["agent.resume"] = () => { throw new RpcError(-32001, "no resume"); };
+
   mounted.app.clipboardFailure = new Error("denied");
 
   for (const label of [copy.copyLink, copy.sendTo("beta"), copy.phoneAccess, copy.skipPermissions]) {
@@ -185,6 +190,7 @@ it("rra5_the_word_waits_for_the_call", async () => {
   const mounted = await mountPair();
   clock();
   let finish: () => void = () => {};
+
   mounted.app.handlers["phone.setHidden"] = () => new Promise<null>(resolve => { finish = () => resolve(null); });
 
   open("alpha");
