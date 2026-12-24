@@ -29,7 +29,7 @@ const sayOf = (ticket: Ticket): string => `${ticket.key} (${pointsOf(ticket)})`;
 
 export const createPulling = (host: Pulling) => ({
 	ask: async (keys: readonly string[]): Promise<Said> => {
-		if (keys.length === 0) return { deny: "Name the backlog tickets to pull, such as rup jira pull B-1 B-2" };
+		if (keys.length === 0) return { deny: "Name the backlog tickets to pull, such as rup jira pull --keys B-1,B-2" };
 
 		const saved = Object.keys(await host.pending()).map(Number);
 		const open = (await host.todos.open()).filter((todo) => saved.includes(todo.id));

@@ -144,6 +144,44 @@ describe("JR1", () => {
 		expect(slow.shown.map(textOf).filter((lines) => lines.includes("Reading Jira…"))).toHaveLength(1);
 	});
 
+	it("jr34_no_call_goes_to_an_address_atlassian_is_ending", async () => {
+		const send = serve();
+
+		await jiraOf(send).read();
+		expect(send.calls.map(({ url }) => url.pathname).filter((path) => /^\/rest\/agile\/.*\/(backlog|issue)$/.test(path))).toEqual([]);
+	});
+
+	it("jr35_more_than_50_tickets_are_added_50_at_a_time", async () => {
+		const added: string[][] = [];
+		const site = serve();
+
+		const jira = jiraOf(async (url, init) => {
+			if (init.method !== "POST") return site(url, init);
+
+			added.push(JSON.parse(String(init.body)).issues);
+
+			return new Response(null, { status: 204 });
+		});
+
+		const keys = Array.from({ length: 120 }, (_, index) => `A-${index}`);
+
+		expect(await jira.add(keys)).toEqual({ ok: true, value: null });
+		expect(added.map((each) => each.length)).toEqual([50, 50, 20]);
+		expect(added.flat()).toEqual(keys);
+	});
+
+	it("jr36_a_changed_setting_is_used_by_the_next_read", async () => {
+		let access = ACCESS;
+		const send = serve();
+		const jira = createJira(async () => access, send);
+
+		expect((await jira.read()).ok).toBe(true);
+		access = { ...ACCESS, projectKey: "Z" };
+		expect(await jira.read()).toEqual({ ok: false, failure: { kind: "failed", line: "Z has no board with sprints" } });
+		access = ACCESS;
+		expect((await jira.read()).ok).toBe(true);
+	});
+
 	it("jr1_each_failure_is_named", async () => {
 		const answering = (status: number, body: string) => jiraOf(async () => new Response(body, { status })).read();
 
