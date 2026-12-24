@@ -115,16 +115,16 @@ it("lks4_keyboard_focus_on_the_strip_holds_the_row_until_focus_leaves", async ()
   const { app } = await mount({ servers: [server(3000, "Old")] });
 
   await waitFor(() => expect(names()).toEqual(["Old"]));
-  const held = link(0);
+  const kept = link(0);
 
-  vi.spyOn(held, "matches").mockReturnValue(true);
-  fireEvent.focusIn(held);
+  vi.spyOn(kept, "matches").mockReturnValue(true);
+  fireEvent.focusIn(kept);
   serversNow(app, []);
-  await waitFor(() => expect(held.getAttribute("aria-disabled")).toBe("true"));
-  expect(held.isConnected).toBe(true);
-  fireEvent.click(held);
+  await waitFor(() => expect(kept.getAttribute("aria-disabled")).toBe("true"));
+  expect(kept.isConnected).toBe(true);
+  fireEvent.click(kept);
   expect(app.openedTargets).toEqual([]);
-  fireEvent.focusOut(held);
+  fireEvent.focusOut(kept);
   await waitFor(() => expect(strip()).toBeNull());
 });
 

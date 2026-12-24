@@ -10,7 +10,7 @@ import { resolvedWorkstream } from "../state/railTopology";
 import { useConnectedProject } from "../state/connectedProject";
 import { Tip } from "../ui/Tip";
 import { copy } from "./copy";
-import { heldRow, type Held } from "./heldRow";
+import { keptRow, type Kept } from "./keptRow";
 
 type Link = { kind: "pad"; name: string; pick: boolean } | { kind: "server"; url: string; name: string };
 
@@ -20,9 +20,9 @@ const SIDE_PX = 32;
 
 const keyOf = (link: Link) => link.kind === "pad" ? `pad:${link.name}` : `server:${new URL(link.url).port}`;
 
-type Row = { id: string | undefined; links: Held<Link>[]; named: boolean };
+type Row = { id: string | undefined; links: Kept<Link>[]; named: boolean };
 
-const StripLink = (props: { link: Held<Link>; named: boolean; open: () => void }) => {
+const StripLink = (props: { link: Kept<Link>; named: boolean; open: () => void }) => {
   const link = () => props.link.item;
 
   const tip = () => {
@@ -83,10 +83,10 @@ export const LinkStrip = (props: { active: () => boolean }) => {
     const id = props.active() ? agent() : undefined;
 
     if (!id) return { id, links: [], named: true };
-    const held = before?.id === id && (pointed() || focused());
-    const links = heldRow(before?.id === id ? before.links : [], live(id), keyOf, held);
+    const kept = before?.id === id && (pointed() || focused());
+    const links = keptRow(before?.id === id ? before.links : [], live(id), keyOf, kept);
 
-    return { id, links, named: held ? before.named : links.length * NAMED_PX <= width() / 2 - SIDE_PX };
+    return { id, links, named: kept ? before.named : links.length * NAMED_PX <= width() / 2 - SIDE_PX };
   });
 
   const open = (link: Link) => {

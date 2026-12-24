@@ -50,7 +50,7 @@ pub fn listening(pids: &[u32]) -> Vec<(u32, u16)> {
     use procfs::process::{FDTarget, Process};
     use std::collections::HashMap;
 
-    let mut held: HashMap<u64, Vec<u32>> = HashMap::new();
+    let mut owners: HashMap<u64, Vec<u32>> = HashMap::new();
     for pid in pids {
         let Some(process) = i32::try_from(*pid).ok().and_then(|p| Process::new(p).ok()) else {
             continue;
@@ -58,11 +58,11 @@ pub fn listening(pids: &[u32]) -> Vec<(u32, u16)> {
         let Ok(files) = process.fd() else { continue };
         for file in files.flatten() {
             if let FDTarget::Socket(inode) = file.target {
-                held.entry(inode).or_default().push(*pid);
+                owners.entry(inode).or_default().push(*pid);
             }
         }
     }
-    if held.is_empty() {
+    if owners.is_empty() {
         return Vec::new();
     }
     let entries = procfs::net::tcp()
@@ -72,7 +72,7 @@ pub fn listening(pids: &[u32]) -> Vec<(u32, u16)> {
     entries
         .filter(|entry| entry.state == TcpState::Listen)
         .flat_map(|entry| {
-            held.get(&entry.inode)
+            owners.get(&entry.inode)
                 .into_iter()
                 .flatten()
                 .map(|pid| (*pid, entry.local_address.port()))
