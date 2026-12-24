@@ -1,14 +1,16 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 use std::path::PathBuf;
 use std::process::Stdio;
 
 fn rupd() -> PathBuf {
-    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/release/rupd"))
+    PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../target/release/rupd"
+    ))
 }
 
 fn limit() -> f64 {
-    let budgets: serde_json::Value =
-        serde_json::from_str(include_str!("../budgets.json")).unwrap();
+    let budgets: serde_json::Value = serde_json::from_str(include_str!("../budgets.json")).unwrap();
     budgets["misspelt_search_p95_ms"]["limit"].as_f64().unwrap()
 }
 
@@ -25,7 +27,11 @@ async fn r12298_a_misspelt_word_stays_under_16_ms_p95() {
     .await
     .unwrap();
     let p95 = sample["misspelt_search_p95_ms"];
-    assert!(p95 < limit(), "misspelt_search_p95_ms p95 {p95:.1} ms, over {} ms", limit());
+    assert!(
+        p95 < limit(),
+        "misspelt_search_p95_ms p95 {p95:.1} ms, over {} ms",
+        limit()
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

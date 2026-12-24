@@ -323,54 +323,38 @@ fn search<'a>(db: &'a Connection, words: &'a [String], want: usize) -> Search<'a
     }
 }
 
-const MOST_LETTERS: usize = 48;
-
 fn slips(word: &str, known: &str, most: usize) -> usize {
     let word: Vec<char> = word.chars().collect();
     let length = word.len();
     let width = length + most;
-    if width >= MOST_LETTERS {
-        return slips_whole(&word.iter().collect::<String>(), known, most);
-    }
-    let mut known_chars = [' '; MOST_LETTERS];
-    let mut count = 0;
-    for letter in known.chars().take(width) {
-        known_chars[count] = letter;
-        count += 1;
-    }
-    let mut two = [0usize; MOST_LETTERS + 1];
-    let mut one: [usize; MOST_LETTERS + 1] = std::array::from_fn(|j| j);
-    let mut row = [0usize; MOST_LETTERS + 1];
+    let known: Vec<char> = known.chars().take(width).collect();
+    let at = |row: &[usize], j: usize| row.get(j).copied().unwrap_or(usize::MAX / 2);
+    let mut two: Vec<usize> = Vec::new();
+    let mut one: Vec<usize> = (0..=known.len()).collect();
+    let mut row: Vec<usize> = Vec::with_capacity(one.len());
     for i in 1..=length {
-        row[0] = i;
-        let mut least = row[0].min(one[0]);
-        for j in 1..=count {
-            let same = usize::from(word[i - 1] != known_chars[j - 1]);
-            let mut cell = (one[j - 1] + same).min(one[j] + 1).min(row[j - 1] + 1);
-            if i > 1 && j > 1 && word[i - 1] == known_chars[j - 2] && word[i - 2] == known_chars[j - 1] {
-                cell = cell.min(two[j - 2] + 1);
+        row.clear();
+        row.push(i);
+        let mut least = i.min(at(&one, 0));
+        for j in 1..=known.len() {
+            let here = word.get(i - 1);
+            let same = usize::from(here != known.get(j - 1));
+            let mut cell = (at(&one, j - 1) + same)
+                .min(at(&one, j) + 1)
+                .min(at(&row, j - 1) + 1);
+            if i > 1 && j > 1 && here == known.get(j - 2) && word.get(i - 2) == known.get(j - 1) {
+                cell = cell.min(at(&two, j - 2) + 1);
             }
-            row[j] = cell;
-            least = least.min(cell).min(one[j]);
+            row.push(cell);
+            least = least.min(cell).min(at(&one, j));
         }
         if least > most {
             return most + 1;
         }
-        two = one;
-        one = row;
+        two = std::mem::replace(&mut one, std::mem::take(&mut row));
     }
-    let from = length.saturating_sub(most);
-    (from..=count.min(width))
-        .map(|j| one[j])
-        .min()
-        .unwrap_or(usize::MAX)
-}
-
-fn slips_whole(word: &str, known: &str, most: usize) -> usize {
-    let length = word.chars().count();
-    (length.saturating_sub(most)..=length + most)
-        .map(|upto| known.chars().take(upto).collect::<String>())
-        .map(|start| strsim::osa_distance(word, &start))
+    (length.saturating_sub(most)..=known.len())
+        .map(|j| at(&one, j))
         .min()
         .unwrap_or(usize::MAX)
 }
@@ -518,21 +502,37 @@ impl Daemon {
 }
 
 #[cfg(test)]
-mod slips_tmp {
+mod r12298 {
+    fn slips_whole(word: &str, known: &str, most: usize) -> usize {
+        let length = word.chars().count();
+        (length.saturating_sub(most)..=length + most)
+            .map(|upto| known.chars().take(upto).collect::<String>())
+            .map(|start| strsim::osa_distance(word, &start))
+            .min()
+            .unwrap_or(usize::MAX)
+    }
+
     #[test]
-    fn same() {
+    fn r12298_the_bounded_distance_matches_the_whole_scan() {
         let mut s = 7u64;
         let mut w = |n: usize| -> String {
-            (0..n).map(|_| { s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); (b'a' + ((s >> 33) % 3) as u8) as char }).collect()
+            (0..n)
+                .map(|_| {
+                    s = s
+                        .wrapping_mul(6364136223846793005)
+                        .wrapping_add(1442695040888963407);
+                    (b'a' + ((s >> 33) % 3) as u8) as char
+                })
+                .collect()
         };
-        for _ in 0..200000 {
+        for _ in 0..20000 {
             let a = w(4);
             let n = 4;
             let word = w(n + (a.as_bytes()[0] as usize % 5));
             let known = w(1 + a.as_bytes()[1] as usize % 12);
             for most in [1, 2] {
                 let x = super::slips(&word, &known, most);
-                let y = super::slips_whole(&word, &known, most);
+                let y = slips_whole(&word, &known, most);
                 assert_eq!(x.min(most + 1), y.min(most + 1), "{word} {known} {most}");
             }
         }

@@ -397,7 +397,9 @@ const SEARCH_DISCARDED: usize = 10;
 fn pseudo_word(state: &mut u64) -> String {
     let mut word = String::new();
     for _ in 0..4 + (*state >> 60) as usize % 7 {
-        *state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        *state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         word.push(char::from(b'a' + ((*state >> 33) % 26) as u8));
     }
     word
@@ -418,7 +420,12 @@ async fn seeded_search_p95s(client: &Client, db: &Path, calls: usize) -> io::Res
         seeding
             .execute(
                 "INSERT INTO todos (title, body, created_at, pos) VALUES (?, ?, ?, ?)",
-                rusqlite::params![format!("seed {todo}"), body.join(" "), 1_700_000_000 + todo as i64, todo as i64],
+                rusqlite::params![
+                    format!("seed {todo}"),
+                    body.join(" "),
+                    1_700_000_000 + todo as i64,
+                    todo as i64
+                ],
             )
             .map_err(io::Error::other)?;
     }
@@ -438,7 +445,12 @@ async fn seeded_search_p95s(client: &Client, db: &Path, calls: usize) -> io::Res
             taken.push(ms(started.elapsed()));
         }
         let started = Instant::now();
-        ask(client, "search.find", json!({ "query": query.replacen('q', "", 0).chars().take(4).collect::<String>() })).await?;
+        ask(
+            client,
+            "search.find",
+            json!({ "query": query.replacen('q', "", 0).chars().take(4).collect::<String>() }),
+        )
+        .await?;
         if call >= SEARCH_DISCARDED {
             matching.push(ms(started.elapsed()));
         }
@@ -454,7 +466,10 @@ pub async fn search_p95s(rupd: &Path, calls: usize) -> io::Result<(f64, f64)> {
     let (mut command, _home) = crate::launch::daemon(rupd, &project)?;
     let mut child = command
         .env("RUPD_SOCKET", &socket)
-        .env("ROUNDUP_DATA_DIR", std::path::absolute(dir.path().join("data"))?)
+        .env(
+            "ROUNDUP_DATA_DIR",
+            std::path::absolute(dir.path().join("data"))?,
+        )
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .kill_on_drop(true)
