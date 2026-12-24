@@ -164,10 +164,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   const moveAgent = createMove(connected, id => rowElement(id));
   const knownTodos = useTodoList(), knownPads = usePadList();
 
-  const clearDone = createClearDone({
-    app, connected, nodes: () => rail.nodes, hide: ids => rail.hide(ids), keepRemoved: ids => rail.keepRemoved(ids), refresh: () => rail.refresh(), selected: rail.selected,
-    select: id => { setSelected([id]); rail.select(id); }, focusRow: id => focusRow(id), onFailure: (message, row) => failure.show(message, row, "rail", null, false, null),
-  });
+  const clearDone = createClearDone({ app, connected, rail, select: id => { setSelected([id]); rail.select(id); }, focusRow: id => focusRow(id), onFailure: (message, row) => failure.show(message, row, "rail", null, false, null) });
 
   const menu = createRailMenu({
     app, rail, onFailure: (message, item, details) => failure.show(message, item, "rail", null, false, details ?? null), acknowledge: failure.acknowledge, storage: connected.drafts, queue: connected.queue, phone: connected.phone,

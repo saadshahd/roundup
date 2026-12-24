@@ -4,6 +4,7 @@ import type { ClearRefusal } from "@contracts/workstream/ClearRefusal";
 import type { RailNode } from "@contracts/agent/RailNode";
 import type { AppSeam } from "../app/seam";
 import { plainFailure } from "../app/refusalCopy";
+import type { RailState } from "../state/rail";
 import type { ConnectedProject } from "../state/connectedProject";
 import { descendantsOf } from "../state/railTopology";
 import { isDoor } from "../state/doorNode";
@@ -45,11 +46,7 @@ type Preview = { kind: "reading" } | { kind: "read"; result: ClearFinished } | {
 type Context = {
   app: AppSeam;
   connected: ConnectedProject;
-  nodes: () => readonly RailNode[];
-  hide: (ids: readonly string[]) => () => void;
-  keepRemoved: (ids: readonly string[]) => void;
-  refresh: () => Promise<void>;
-  selected: () => string | null;
+  rail: Pick<RailState, "nodes" | "hide" | "keepRemoved" | "refresh" | "selected">;
   select: (id: string) => void;
   focusRow: (id: string) => void;
   onFailure: (message: string, row: string) => void;
@@ -62,7 +59,7 @@ export const createClearDone = (context: Context) => {
   const icons = new Map<string, HTMLElement>();
   let reading = 0;
 
-  const candidatesOf = (id: string) => clearable(context.nodes(), seen => !context.connected.unseen.of(seen), id);
+  const candidatesOf = (id: string) => clearable(context.rail.nodes, seen => !context.connected.unseen.of(seen), id);
 
   const offered = (id: string) => candidatesOf(id).length > 0;
 
@@ -88,8 +85,8 @@ export const createClearDone = (context: Context) => {
 
   const confirm = async (id: string, result: ClearFinished) => {
     const ids = result.cleared.map(item => item.id);
-    const lift = context.hide(ids);
-    const wasSelected = ids.includes(context.selected() ?? "");
+    const lift = context.rail.hide(ids);
+    const wasSelected = ids.includes(context.rail.selected() ?? "");
     close();
 
     if (wasSelected) context.select(id);
@@ -98,8 +95,8 @@ export const createClearDone = (context: Context) => {
     try {
       const done = await context.app.rpc("workstream.clear_finished", { id, agents: ids, todos: [] });
       const gone = new Set(done.cleared.map(item => item.id));
-      context.keepRemoved([...gone]);
-      await context.refresh();
+      context.rail.keepRemoved([...gone]);
+      await context.rail.refresh();
       lift();
 
       if (gone.size === 0) return;
@@ -110,7 +107,7 @@ export const createClearDone = (context: Context) => {
       context.connected.drafts.undo.recordCleared(receipt, result.cleared.filter(item => gone.has(item.id)).map(item => item.name), stayLines(done.refused).join(", "), "rail");
     } catch (error) {
       lift();
-      await context.refresh();
+      await context.rail.refresh();
       context.onFailure(copy.clearFailed(failure(error instanceof Error ? error : new Error(String(error)))), id);
       icons.get(id)?.focus();
     }
@@ -157,7 +154,7 @@ const Card = (props: { id: string; clear: ClearDone; primary: (element: HTMLElem
     </div>
     <Show when={failed()}>{cause => <p class="rail-clear-heading" role="alert">{copy.clearPreviewFailed(cause())}</p>}</Show>
     <div class="rail-clear-actions">
-      <button type="button" data-button="quiet" onClick={() => { props.clear.close(); setTimeout(() => props.clear.icons.get(props.id)?.focus(), 0); }}>{copy.clearKeep}</button>
+      <button type="button" data-button="quiet" onClick={() => { props.clear.close(); setTimeout(() => props.clear.icons.get(props.id)?.focus(), 0); }}>{copy.keep}</button>
       <button type="button" data-button="primary" ref={props.primary} aria-disabled={ready() ? undefined : "true"} onClick={() => { const result = read();
 
  if (result && ready()) { dismiss?.(); void props.clear.confirm(props.id, result); } }}>{copy.clearConfirm(count())}</button>

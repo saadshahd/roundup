@@ -635,11 +635,7 @@ export function createTodoUndo() {
     },
     remove, removePads, removeRailSelection,
     watch,
-    recordCleared: (receipt: RailDeletion, names: string[], kept: string, region = "") => {
-      push({ id: crypto.randomUUID(), kind: "rail", receipt, name: names[0] ?? "", cleared: names.length, regions: [region] });
-      announce({ kind: "deleted", noun: "agents", names, kept });
-      clearRedoes(region);
-    },
+    recordCleared: (receipt: RailDeletion, names: string[], kept: string, region = "") => { push({ id: crypto.randomUUID(), kind: "rail", receipt, name: names[0] ?? "", cleared: names.length, regions: [region] }); announce({ kind: "deleted", noun: "agents", names, kept }); clearRedoes(region); },
     removeRail: (id: string, name: string, region = "") => removeRailSelection([id], name, region),
     removeTodos: async (ids: readonly number[], region = "", titles: Readonly<Record<number, string>> = {}) => {
       const deleted = await removeReceipt([...ids], region, titles);
