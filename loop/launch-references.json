@@ -610,6 +610,11 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
+  "crates/storage/src/migration_additive_tests.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "The name is the sender id of an invented notice row in a temporary database.",
+    "kind": "reference"
+  },
   "crates/perf/src/launch.rs": {
     "cleanup": "Its Scratch guard stops the herdr-core the Daemon started and removes the scratch HOME; finish stops the Daemon and removes its data dir.",
     "data": "Starts each measured Daemon with a scratch HOME in /tmp, its own core session and no live HC_*, ROUNDUP_* or RUPD_* variables.",

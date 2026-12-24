@@ -885,6 +885,11 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
+  "crates/rupd/src/search_tests.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "The name is the sender id of an invented notice row; the test calls the Daemon in process on a temporary Project.",
+    "kind": "reference"
+  },
   "crates/rupd/tests/na11545b_unreceipted_resend.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
@@ -906,7 +911,6 @@
     "kind": "reference"
   },
   "crates/rupd/tests/ih11660d_never_returning_item.rs": {
-
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
