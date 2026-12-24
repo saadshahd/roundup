@@ -361,17 +361,16 @@ async fn background_shell(run: &Run, sub: &mut Client) {
             .unwrap()
             .success()
     );
+    let fake = run.dir.path().join("fake-claude");
+    let shell = format!(
+        "if [ -t 0 ]; then bash -c 'read -r _ < \"$3\"; :' shell-snapshots/snapshot-1.sh eval work '{}' </dev/null >/dev/null 2>&1 & fi\nwhile read line",
+        hold.display()
+    );
+    let script = std::fs::read_to_string(&fake).unwrap();
     let next = run.dir.path().join("fake-claude.next");
-    std::fs::write(
-        &next,
-        format!(
-            "#!/bin/sh\nbash -c 'read -r _ < \"$3\"; :' shell-snapshots/snapshot-1.sh eval work '{}' &\nwhile read line; do :; done\n",
-            hold.display()
-        ),
-    )
-    .unwrap();
+    std::fs::write(&next, script.replace("while read line", &shell)).unwrap();
     std::fs::set_permissions(&next, std::fs::Permissions::from_mode(0o755)).unwrap();
-    std::fs::rename(&next, run.dir.path().join("fake-claude")).unwrap();
+    std::fs::rename(&next, fake).unwrap();
     let id = working(run, "sheller").await;
     let (opened, shell) = tokio::sync::oneshot::channel();
     std::thread::spawn(move || opened.send(std::fs::OpenOptions::new().write(true).open(hold)));
