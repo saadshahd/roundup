@@ -18,6 +18,7 @@ provenance = { path = "../provenance" }
 storage = { path = "../storage" }
 rpc = { path = "../rpc" }
 rustix = { version = "1.1.5", features = ["fs", "process"] }
+semver = "1"
 rusqlite.workspace = true
 rusqlite_migration.workspace = true
 regex.workspace = true
