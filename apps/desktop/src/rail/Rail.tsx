@@ -9,6 +9,7 @@ import { captureFocus, provideFocusTarget, returnFocus } from "../keys/focus";
 import { type createCopyFeedback } from "../ui/CopyButton";
 import * as v from "valibot";
 import { copy } from "./copy";
+import { ClearDoneIcon, createClearDone } from "./clearDone";
 import { createEffect, createMemo, createRoot, createSignal, flush, For, onCleanup, Show, untrack } from "solid-js";
 import { Dock } from "./Dock";
 import { clearFailureOnClick } from "./clearFailureOnClick";
@@ -168,7 +169,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   const shownFailure = (id: string | undefined) => rail.nodes.find(node => node.id === id && node.kind === "agent" && node.status?.kind === "error" && !rail.dismissed(node));
 
   const moveAgent = createMove(connected, id => rowElement(id));
-  const knownTodos = useTodoList(), knownPads = usePadList();
+  const knownTodos = useTodoList(), knownPads = usePadList(), clearDone = createClearDone({ app, connected, rail, select: id => { setSelected([id]); rail.select(id); }, focusRow: id => focusRow(id), onFailure: (message, row) => failure.show(message, row, "rail", null, false, null) });
 
   const menu = createRailMenu({
     app, rail, onFailure: (message, item, details) => failure.show(message, item, "rail", null, false, details ?? null), acknowledge: failure.acknowledge, storage: connected.drafts, queue: connected.queue, phone: connected.phone,
@@ -182,7 +183,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
         { when: node.kind === "agent" && node.can_make_workstream, id: "make-workstream", label: copy.makeWorkstream, run: () => { void menu.makeWorkstream(node); } },
         { when: node.kind === "agent" && node.can_save_as_mode, id: "save-as-mode", label: copy.saveAsMode, run: () => { setDialog({ kind: "save-as-mode", id: node.id }); } },
         { when: isMode(node), id: "mode-prompt", label: copy.modePromptMenu, run: () => { setDialog({ kind: "opening-prompt", id: node.id }); } },
-        { when: node.kind === "workstream", id: "share", label: copy.shareMenu, run: () => { setDialog({ kind: "share", id: node.id }); } },
+        { when: node.kind === "workstream" && clearDone.offered(node.id), id: "clear-done", label: copy.clearDone, run: () => clearDone.request(node.id) }, { when: node.kind === "workstream", id: "share", label: copy.shareMenu, run: () => { setDialog({ kind: "share", id: node.id }); } },
         { id: "folder", label: copy.openFolder, run: actions.folder },
         { id: "editor", label: copy.openInEditor, run: actions.editor },
         { when: actions.kind === "workstream", id: "add", label: copy.addMenu, children: [
@@ -688,7 +689,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
                           topology={below()}
                           todos={todoCount(view().node.id)} marks={keepsMarks()(view().node.id)} selected={isSelected(view().node.id)}
                           actions={actionsOf(view().node)}
-                          doorAction={<Show when={isWorkstream(view().node) && rail.exitOf(view().node) !== null && !connected.queue.entryOf(view().node.id)}><IconButton aria-label={rail.doorRetryable(view().node.id) ? copy.retryDoor : copy.startDoor} aria-disabled={rail.launching(view().node.id) ? "true" : "false"} onKeyDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); failure.clear(); rail.clearWorkstreamFailure(); void rail.startDoor(view().node.id); }}><Icon name="play" /></IconButton></Show>}
+                          doorAction={<><Show when={isWorkstream(view().node) && rail.exitOf(view().node) !== null && !connected.queue.entryOf(view().node.id)}><IconButton aria-label={rail.doorRetryable(view().node.id) ? copy.retryDoor : copy.startDoor} aria-disabled={rail.launching(view().node.id) ? "true" : "false"} onKeyDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); failure.clear(); rail.clearWorkstreamFailure(); void rail.startDoor(view().node.id); }}><Icon name="play" /></IconButton></Show><Show when={isWorkstream(view().node) && clearDone.offered(view().node.id)}><ClearDoneIcon node={view().node} clear={clearDone} /></Show></>}
                           rootDivider={view().depth === 0 && branches().has(view().node.id) && view().key !== sectionRows().find(each => each.id === section.id)?.rows[0]?.key}
                           copyWith={feedback => {
                             copied.set(id, feedback);
