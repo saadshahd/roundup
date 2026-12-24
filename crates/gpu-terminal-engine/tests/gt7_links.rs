@@ -162,25 +162,20 @@ fn u365_drag_double_click_cancel_and_hover_segments_track_output_and_scroll() ->
     assert!(links_of(&press).is_empty());
     let drag =
         session.handle_mouse_event(MouseAction::Motion, Some(MouseButton::Left), 0, x1, y1, 1)?;
-    let _ = session.extend_selection(x1, y1);
     let release =
         session.handle_mouse_event(MouseAction::Release, Some(MouseButton::Left), 0, x1, y1, 1)?;
     assert!(links_of(&drag).is_empty());
     assert!(links_of(&release).is_empty());
-    let _ = session.end_selection();
 
     let dbl_press =
         session.handle_mouse_event(MouseAction::Press, Some(MouseButton::Left), 0, x0, y0, 2)?;
-    let _ = session.begin_selection(x0, y0, 2, 0);
     let dbl_up =
         session.handle_mouse_event(MouseAction::Release, Some(MouseButton::Left), 0, x0, y0, 2)?;
     assert!(links_of(&dbl_press).is_empty());
     assert!(links_of(&dbl_up).is_empty());
-    let _ = session.end_selection();
 
     let _ =
         session.handle_mouse_event(MouseAction::Press, Some(MouseButton::Left), 0, x0, y0, 1)?;
-    let _ = session.begin_selection(x0, y0, 1, 0);
     let _ = session.reset_pointer();
     let after_cancel =
         session.handle_mouse_event(MouseAction::Release, Some(MouseButton::Left), 0, x0, y0, 1)?;
