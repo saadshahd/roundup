@@ -16,6 +16,8 @@ const coreGone: ReadonlySet<string> = new Set(["core_missing", "core_too_old"]);
 
 type Page = { machines: Machine[]; version: string; failure: string | null; down: boolean };
 
+type ThisComputer = { state?: "online" | "offline"; words: string };
+
 export const MachinesSettings = (props: { app: App; project: () => string | null }) => {
   const calls = () => {
     const path = props.project();
@@ -144,6 +146,15 @@ export const MachinesSettings = (props: { app: App; project: () => string | null
   };
 
   const failure = () => listed()?.failure ?? null;
+
+  const thisComputer = (): ThisComputer => {
+    const page = listed();
+
+    if (page?.down) return { state: "offline", words: copy.machineNotConnected };
+
+    return page?.failure === null ? { state: "online", words: copy.machineConnected(page.version) } : { words: "" };
+  };
+
   const unadded = () => hosts().filter(host => !machines().some(machine => machine.name === host));
 
   return <section class="settings-group settings-machines-page">
@@ -158,9 +169,9 @@ export const MachinesSettings = (props: { app: App; project: () => string | null
       <ul class="settings-machines settings-rows" aria-label={copy.settingsMachines}>
         <li class="settings-machine">
           <span class="settings-machine-name">{copy.thisComputer}</span>
-          <span class="settings-machine-state" data-state={failure() === null && listed() !== undefined ? "online" : "offline"}>
+          <span class="settings-machine-state" data-state={thisComputer().state}>
             <span class="settings-machine-dot" aria-hidden="true" />
-            {failure() === null && listed() !== undefined ? copy.machineConnected(listed()?.version ?? "") : listed()?.down ? copy.machineNotConnected : ""}
+            {thisComputer().words}
           </span>
           <BlockedFailure message={failure()} />
         </li>

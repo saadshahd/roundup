@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
 import { ConnectedProjectContext, connectProject } from "./state/connectedProject";
 import { createFakeApp } from "./testing/fakeApp";
@@ -21,6 +21,8 @@ import { mountCentre } from "./testing/centreFixture";
 import { mountRail, rowOf } from "./rail/railFixture";
 import { event } from "./testing/nodes";
 import { Rail } from "./rail/Rail";
+import { copy as railCopy } from "./rail/copy";
+import { copy as settingsCopy } from "./settings/copy";
 import type { RailNode } from "@contracts/agent/RailNode";
 import type { RpcMethodName } from "@contracts/methods";
 import type { JSX } from "@solidjs/web";
@@ -81,9 +83,17 @@ it.each(cases.filter(([name]) => name !== "machines"))("unk1_%s_shows_its_text_w
   await waitFor(() => expect(screen.queryAllByText(wrong).length).toBeGreaterThan(0));
 });
 
+const thisComputerState = () => within(screen.getByRole("list", { name: settingsCopy.settingsMachines })).getAllByRole("listitem")[0]?.querySelector(".settings-machine-state")?.getAttribute("data-state");
+
+it.each([["while_machine.list_is_pending", unanswered], ["after_machine.list_fails", failing]] as const)("unk1_machines_this_computer_has_no_state_%s", async (_when, reply) => {
+  await mountLine("machine.list", reply, (_c, app) => <MachinesSettings app={app} project={() => "/p"} />);
+  expect(thisComputerState()).toBeNull();
+});
+
 it("unk1_machines_shows_its_text_when_machine.list_says_the_core_is_missing", async () => {
   await mountLine("machine.list", () => Promise.reject(new RpcError(-32603, "core_missing: x")), (_c, app) => <MachinesSettings app={app} project={() => "/p"} />);
   await waitFor(() => expect(screen.queryAllByText(/Not connected/).length).toBeGreaterThan(0));
+  expect(thisComputerState()).toBe("offline");
 });
 
 const menuLabels = (app: ReturnType<typeof renderTabs>["app"]) => (app.menuBar?.entries ?? []).map(entry => entry.label);
@@ -140,23 +150,23 @@ const phoneMenu = async (hidden: () => Promise<never> | string[]) => {
   await new Promise(done => setTimeout(done, 300));
   fireEvent.contextMenu(rowOf("alpha"), { clientX: 1, clientY: 1 });
 
-  return mounted.app.shownMenus.at(-1)?.items.map(item => item.label) ?? [];
+  return mounted.app.shownMenus.at(-1)?.items.flatMap(item => [item.label, ...(item.children ?? []).map(child => child.label)]) ?? [];
 };
 
 it("unk1_rail_menu_phone_access_says_nothing_false_while_phone.hidden_is_pending", async () => {
   const labels = await phoneMenu(unanswered);
   expect(labels.length).toBeGreaterThan(0);
-  expect(labels).not.toContain("No phone access");
+  expect(labels).not.toContain(railCopy.phoneAccess);
 });
 
 it("unk1_rail_menu_phone_access_says_nothing_false_after_phone.hidden_fails", async () => {
   const labels = await phoneMenu(failing);
   expect(labels.length).toBeGreaterThan(0);
-  expect(labels).not.toContain("No phone access");
+  expect(labels).not.toContain(railCopy.phoneAccess);
 });
 
 it("unk1_rail_menu_phone_access_shows_its_text_when_phone.hidden_succeeds_empty", async () => {
-  expect(await phoneMenu(() => [])).toContain("No phone access");
+  expect(await phoneMenu(() => [])).toContain(railCopy.phoneAccess);
 });
 
 const emptyRail = async (tree: () => Promise<never> | RailNode[], settle?: (app: ReturnType<typeof createFakeApp>) => void) => {
