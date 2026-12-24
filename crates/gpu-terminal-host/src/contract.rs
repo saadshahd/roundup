@@ -119,7 +119,6 @@ pub trait TerminalBackend {
     fn set_focus(&mut self, focused: bool);
     fn scroll(&mut self, delta_lines: i32);
     fn scroll_to_bottom(&mut self);
-    fn find(&mut self, query: &str, backwards: bool) -> bool;
     fn selection(&self) -> String;
     fn serialize(&self) -> SerializedScreen;
     fn screen(&self) -> &dyn Screen;

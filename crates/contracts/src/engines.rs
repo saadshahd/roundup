@@ -54,16 +54,16 @@ pub struct EngineRow {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(
-    description = "U11246f: how many sessions an Engine's own records hold for the last 7 days."
+    description = "U11246f: how many Agents roundup started on an Engine in the last 7 days, from the Daemon's own record of starts; `count` is null when the record cannot be read, which is not 0."
 )]
 pub struct EngineSessions {
     pub engine: String,
-    pub count: u32,
+    pub count: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(
-    description = "U11246: `engines.status`, what Settings › Engines shows: the pick, the wait when nothing can start, a row per Engine, when the readings were taken and the sessions of the last 7 days."
+    description = "U11246: `engines.status`, what Settings › Engines shows: the pick, the wait when nothing can start, a row per Engine, when the readings were taken, the Agents started in the last 7 days and when the Daemon began counting them."
 )]
 pub struct EnginesStatus {
     pub pick: Option<EnginePick>,
@@ -72,6 +72,8 @@ pub struct EnginesStatus {
     #[specta(type = Option<specta_typescript::Number>)]
     pub read_at: Option<i64>,
     pub sessions: Vec<EngineSessions>,
+    #[specta(type = Option<specta_typescript::Number>)]
+    pub counting_since: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]

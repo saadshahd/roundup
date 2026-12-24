@@ -20,7 +20,6 @@ export const setupMockIpc = (override?: (cmd: string, args: InvokeArgs | undefin
       if (overridden !== undefined) return overridden;
     }
 
-    if (cmd === "plugin:gpu-terminal|gpu_terminal_find") return true;
 
     if (cmd === "plugin:gpu-terminal|gpu_terminal_set_rect") {
       // SAFETY: the emulator always invokes set_rect with a rect argument; the mock reads its size.
