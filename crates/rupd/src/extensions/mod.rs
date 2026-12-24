@@ -49,7 +49,7 @@ use tokio::sync::mpsc;
 use crate::Daemon;
 use action_rows::{check_args, declared_rows};
 use approvals::Approvals;
-use child::{Child, Ended, Started};
+use child::{Child, Ended, Exit, Started};
 use manifest::Manifest;
 use panels::Renders;
 use supervise::{Holds, Supervision};
@@ -399,7 +399,7 @@ impl Host {
         tokio::spawn(async move {
             let ended = ended.await.unwrap_or(Ended {
                 in_flight: 0,
-                code: None,
+                exit: Exit::Unknown,
             });
             daemon
                 .extensions
@@ -456,8 +456,9 @@ impl Host {
                 ),
             )),
             Ok(Err(_)) => Err(format!(
-                "{}: the process exited before register finished",
-                manifest.module
+                "{}: the process {} before register finished",
+                manifest.module,
+                started.child.exit().await
             )),
             Ok(Ok(Err(cause))) => Err(format!("{}: register failed: {cause}", manifest.module)),
             Ok(Ok(Ok(actions))) => Ok((started, commands::declared(&actions, manifest))),
@@ -486,13 +487,16 @@ impl Host {
         };
         self.publish(daemon);
         if service {
-            self.after_exit(daemon, folder, ended.code);
+            self.after_exit(daemon, folder, ended.exit);
             daemon.bus.emit(Actor::daemon(), EventData::RailChanged);
         } else if ended.in_flight == 0 {
             self.problem(
                 daemon,
                 &name,
-                "the Extension's process exited; its actions are unlisted until it reloads".into(),
+                format!(
+                    "the Extension's process {}; its actions are unlisted until it reloads",
+                    ended.exit
+                ),
             );
         }
         self.reconcile(daemon, true);
@@ -809,12 +813,13 @@ impl Host {
                 Err(refusal("did not answer in time".into()))
             }
             None => {
+                let exit = child.exit().await;
                 self.problem(
                     daemon,
                     extension,
-                    format!("action {}: the process exited during the run", run.name),
+                    format!("action {}: the process {exit} during the run", run.name),
                 );
-                Err(refusal("failed: its process exited".into()))
+                Err(refusal(format!("failed: its process {exit}")))
             }
         }
     }

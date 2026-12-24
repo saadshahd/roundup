@@ -37,7 +37,9 @@ Its `bundle.macOS.files` copies the complete sidecar to `Contents/MacOS/sidecar`
 where the existing Daemon locator reads it. The App's existing `Config::locate`
 finds the adjacent Daemon and Terminal owner. No runtime lookup uses the checkout.
 `tools/sidecar/bundle.sh` supplies checksum-verified Node 22.23.3, the locked SDK,
-and notices, dereferencing workspace links before Tauri copies the directory.
+and notices, dereferencing workspace links before Tauri copies the directory. Node keeps
+the signature nodejs.org gave it: `just app-bundle` fails when the built App's `sidecar/node`
+does not verify as the Node.js Foundation's (EP35).
 
 The opt-in `apps/desktop/src-tauri/tauri.bundle.conf.json` keeps generated inputs out of
 plain Cargo and mock-runtime builds. `just app` and `just app-release <project>`
