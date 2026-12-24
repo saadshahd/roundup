@@ -223,14 +223,14 @@ impl Terminals {
                 let _ = apply(&conn, &step).await;
                 continue;
             }
-            let held = self.shared.table().is_ok_and(|table| {
+            let known_here = self.shared.table().is_ok_and(|table| {
                 table.iter().any(|(_, e)| {
                     e.handle
                         .as_ref()
                         .is_some_and(|h| h.core_id == shell.address)
                 })
             });
-            if held {
+            if known_here {
                 continue;
             }
             let adopted = Adopted {

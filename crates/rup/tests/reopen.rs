@@ -682,20 +682,14 @@ async fn user_shells_survive(terminate: bool) {
     c.request("terminal.close", json!({"id": listed[0].id}))
         .await
         .unwrap();
-    assert!(!alive_soon(in_w).await, "close ends the restored shell");
+    ended(in_w).await;
     drop(c);
     project.close().await;
-    assert!(!alive_soon(in_project).await);
+    ended(in_project).await;
 }
 
-async fn alive_soon(pid: u32) -> bool {
-    for _ in 0..50 {
-        if !alive(pid) {
-            return false;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    true
+async fn ended(pid: u32) {
+    daemon::poll_until("the shell to end", async || (!alive(pid)).then_some(())).await;
 }
 
 #[tokio::test]
@@ -717,7 +711,7 @@ async fn d6a_a_user_opened_terminal_whose_shell_ended_does_not_come_back() {
     c.request("terminal.write", json!({"id": id, "data": "ZXhpdA0="}))
         .await
         .unwrap();
-    assert!(!alive_soon(pid).await);
+    ended(pid).await;
     drop(c);
     project.restart(&fake);
     let c = project.client().await;
@@ -749,5 +743,5 @@ async fn d6a_an_attached_shutdown_leaves_no_user_opened_shell() {
     drop(c);
     project.restart(&fake);
     project.close().await;
-    assert!(!alive_soon(pid).await);
+    ended(pid).await;
 }
