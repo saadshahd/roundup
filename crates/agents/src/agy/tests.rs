@@ -284,7 +284,7 @@ impl Setup {
         let (path, temp) = (self.rup.parent().unwrap().to_owned(), self.temp.clone());
         move |name| match name {
             "PATH" => Some(path.clone().into_os_string()),
-            "TMPDIR" => Some(temp.clone().into_os_string()),
+            "ROUNDUP_AGY_DIR" => Some(temp.clone().into_os_string()),
             _ => None,
         }
     }
@@ -513,6 +513,24 @@ fn ay2_the_bin_comes_from_the_roundup_override_and_a_missing_one_is_refused() {
     let none = |name: &str| (name == "PATH").then(|| OsString::from("/nonexistent"));
     let err = launch_with(none, &setup.request()).unwrap_err();
     assert!(err.message.contains("agy") && err.message.contains("ROUNDUP_AGY_BIN"));
+}
+
+#[test]
+fn snd2_the_launch_folder_is_private_and_outside_the_folders_macos_empties() {
+    let setup = Setup::new();
+    let own = setup.var();
+    let var = |name: &str| match name {
+        "ROUNDUP_AGY_DIR" => None,
+        "TMPDIR" => Some(setup.temp.clone().into_os_string()),
+        _ => own(name),
+    };
+    let (argv, _) = launch_with(var, &setup.request()).unwrap();
+    let (dir, base) = (Path::new(&argv[2]), Path::new("/var/tmp").canonicalize());
+    let mode = std::fs::metadata(dir).unwrap().permissions().mode();
+    launch::discard_with(var, &setup.data, "7").unwrap();
+    assert_eq!(dir.parent(), base.ok().as_deref());
+    assert_eq!(mode & 0o777, 0o700);
+    assert!(!dir.exists());
 }
 
 #[test]
@@ -831,7 +849,7 @@ fn ay6_launch_bundles_moo_and_user_install_wins() {
     let home_env = home.clone();
     let var_with_home = move |name: &str| match name {
         "PATH" => Some(path_env.clone().into_os_string()),
-        "TMPDIR" => Some(temp_env.clone().into_os_string()),
+        "ROUNDUP_AGY_DIR" => Some(temp_env.clone().into_os_string()),
         "HOME" => Some(home_env.clone().into_os_string()),
         _ => None,
     };

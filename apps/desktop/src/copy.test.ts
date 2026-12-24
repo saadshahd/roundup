@@ -89,7 +89,7 @@ const visit = (node: Node, ancestors: readonly Node[], read: (node: Node, ancest
 };
 
 const STRUCTURE = new Set([
-  "layer",
+  "layer", "NEVER", "native", "sidebar", "empty", "handled",
   "Bash", "REPL", "Edit", "MultiEdit", "Write", "NotebookEdit", "textarea, select, [contenteditable]:not([contenteditable=false]), input:not([type=radio]):not([type=checkbox]):not([type=button])",
   "DOWN", "RIGHT", "POLYLINE", "SPLINES", "ORTHOGONAL", "NODES_AND_EDGES", "M  ", "L ", "L", "C ", "statechart-rule is- ",
   "Terminal font unavailable; using the fallback face",

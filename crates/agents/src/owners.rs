@@ -429,58 +429,6 @@ fn holds_no_live_run(slot: Option<&Slot>) -> bool {
 }
 
 impl Shared {
-    pub(super) async fn reattach_after_end(
-        &self,
-        id: &str,
-        attempt: &Ordinal,
-    ) -> Option<tokio::sync::broadcast::Receiver<Arc<EventData>>> {
-        {
-            let runs = self.runs();
-            let Some(Slot::Running(run)) = runs.slot(id) else {
-                return None;
-            };
-            if run.ordinal() != attempt || run.ended() || run.end_foreseen() {
-                return None;
-            }
-        }
-        let stored: Stored =
-            serde_json::from_slice(&std::fs::read(self.owner_file(id)).ok()?).ok()?;
-        if stored.attempt != *attempt {
-            return None;
-        }
-        let adopted = terminal::Adopted {
-            cwd: stored.cwd,
-            cols: stored.cols,
-            rows: stored.rows,
-            program: stored.program,
-            machine: self
-                .rail()
-                .node(crate::rail::agent_id(id).ok()?)
-                .ok()?
-                .machine(),
-            draft: stored.draft.unwrap_or(terminal::Draft::Unknown),
-        };
-        let spawned = self
-            .terminals
-            .reattach(&stored.core_id, adopted, None)
-            .await
-            .ok()?;
-        let placed = {
-            let mut rail = self.rail();
-            let mut runs = self.runs();
-            match runs.slot_mut(id) {
-                Some(Slot::Running(run)) if run.ordinal() == attempt && !run.end_foreseen() => {
-                    run.set_terminal_id(spawned.id.clone());
-                    crate::rail::agent_id(id)
-                        .and_then(|id| rail.attach_terminal(id, &spawned.id))
-                        .is_ok()
-                }
-                _ => false,
-            }
-        };
-        placed.then_some(spawned.events)
-    }
-
     fn settle_quiet_reattach(self: &Arc<Self>, id: &str, attempt: &str) {
         let (shared, id, attempt) = (Arc::clone(self), id.to_owned(), attempt.to_owned());
         tokio::spawn(async move {

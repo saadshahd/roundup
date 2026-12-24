@@ -483,6 +483,37 @@ async fn wf8928g_asks_only_while_a_check_runs_or_auto_merge_is_armed() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn kc12244c_unlock_runs_a_paused_fold_read_once_within_10s() {
+    let state = crate::keychain::stand_in(false);
+    let gh = Gh::new(
+        "https://github.com/acme/one/pull/23",
+        HEAD,
+        &[("check", "success")],
+        &["check"],
+    );
+    let fixture = Fixture::new(1, through(&gh), false).await;
+    let id = fixture.ids[0].clone();
+    let before = gh.calls().len();
+    let read = asks(&gh);
+    state.set_locked(true);
+    for _ in 0..3 {
+        fixture.shared.worktree_holds.ask(&id);
+        for _ in 0..10 {
+            tokio::time::advance(Duration::from_secs(1)).await;
+            tokio::task::yield_now().await;
+            std::thread::park_timeout(Duration::from_millis(10));
+        }
+    }
+    assert_eq!(gh.calls().len(), before);
+    state.set_locked(false);
+    let unlocked = tokio::time::Instant::now();
+    fixture.until("the paused read", || asks(&gh) > read).await;
+    assert!(unlocked.elapsed() < Duration::from_secs(10));
+    fixture.settle().await;
+    assert_eq!(asks(&gh), read + 1);
+}
+
+#[tokio::test(start_paused = true)]
 async fn wf8928g_push_and_agent_gh_command_trigger_one_ask() {
     let gh = Gh::new(
         "https://github.com/acme/one/pull/23",
