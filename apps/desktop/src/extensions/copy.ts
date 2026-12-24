@@ -7,6 +7,8 @@ export const copy = {
   sending: sharedCopy.sending,
   dismiss: sharedCopy.cancel,
   off: (name: string, project: string) => `${name} is off in ${project}`,
+  didNotStart: (name: string) => `${name} did not start`,
+  restarting: (name: string) => `${name} is restarting`,
   turnItOn: "Turn it on to give it Todos.",
   selectFailed: (name: string, reason: string) => `Selecting ${name}: ${reason}`,
   turnOn: (name: string) => `Turn on ${name}`,
