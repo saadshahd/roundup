@@ -33,9 +33,10 @@ it("u5561a_pad_disclosure_toggles_without_writing", { retry: 0, timeout: 90_000 
     if (input !== "pointer") await browser("focus", `${section} summary`);
 
     for (const open of [true, false]) {
-      const [, , visible, focused] = await batch([
+      const [, , , visible, focused] = await batch([
         input === "pointer" ? ["click", `${section} summary`] : ["press", input === "Space" ? "Space" : "Enter"],
         ["wait", "--fn", `document.querySelector('${section}').open === ${open}`],
+        ["eval", "new Promise(drawn => requestAnimationFrame(() => requestAnimationFrame(() => drawn(true))))"],
         ["eval", `document.querySelector('${section} textarea').checkVisibility({contentVisibilityAuto:true})`],
         ["eval", `document.activeElement.matches('${section} summary')`],
       ]);
