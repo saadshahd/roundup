@@ -22,6 +22,9 @@ async fn d9_workstream_removal_keeps_finite_shutdown_waits_within_the_app_bound(
 import json, os, signal, socket, sys
 # Model the capability probe, as e2e/fake_claude.py does, before
 # creating descendants that deliberately hold the Agent's PTY open.
+if sys.argv[1:] == ["--version"]:
+    print("2.1.300 (Claude Code)")
+    sys.exit(0)
 if sys.argv[1:3] == ["plugin", "test"]:
     print("Q11 runtime hook closure: 1 pass")
     sys.exit(0)

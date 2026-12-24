@@ -360,7 +360,7 @@ input retain their editor policy. `docs/u3787d-inventory.md` records the opening
 U3787b Terminal Find menu projection and captured-owner invocation are instant.
 Registering, disabling or removing the focused Terminal owner changes menu
 availability without moving focus or writing Terminal input. Other editors retain
-their own Cmd+F handling. The Find control itself belongs to Z3788a; no motion is added.
+their own Find handling. The Find control itself belongs to Z3788a; no motion is added.
 D2/D5/D6/D9 keep their existing Tokens and layout.
 
 U3787b Switcher and deletion Undo menu routes use their existing captured command

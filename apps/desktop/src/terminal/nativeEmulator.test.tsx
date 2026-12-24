@@ -748,7 +748,7 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
     bubble.remove();
   });
 
-  it("gt4_chords: supports Pane focus target and registerKeys chords (Cmd+F, Cmd+=, Cmd+0) in transparent-hole mode", async () => {
+  it("gt4_chords: supports Pane focus target and registerKeys chords (Option+Cmd+F, Cmd+=, Cmd+0) in transparent-hole mode", async () => {
     const ipc = setupMockIpc();
 
     vi.stubGlobal("matchMedia", () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }));
@@ -778,7 +778,7 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
     sentinel.focus();
     expect(document.activeElement).toBe(sentinel);
 
-    const findEvent = new KeyboardEvent("keydown", { key: "f", code: "KeyF", metaKey: true, bubbles: true, cancelable: true });
+    const findEvent = new KeyboardEvent("keydown", { key: "f", code: "KeyF", altKey: true, metaKey: true, bubbles: true, cancelable: true });
 
     sentinel.dispatchEvent(findEvent);
     flush();
@@ -817,7 +817,7 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
       code: "KeyF",
       shift: false,
       ctrl: false,
-      alt: false,
+      alt: true,
       meta: true,
     });
     flush();
