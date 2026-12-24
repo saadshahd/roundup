@@ -44,6 +44,7 @@ export const copy = {
   undoAction: (action: string) => `Undo ${action}`,
   redoAction: (action: string) => `Redo ${action}`,
   deleteAction: (count: number, noun: "Todo" | "Pad") => `Delete ${noun}${pluralSuffix(count)}`,
+  clearDoneAction: (count: number) => `Clear ${count} done`,
   todoDeleteMissing: "The chosen Todo is no longer available. Retry to check again.",
   todoRestoreUnknown: "Restoration is unconfirmed. Try Undo again.",
   remove: sharedCopy.remove,
