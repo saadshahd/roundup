@@ -9,6 +9,7 @@ import type { Said } from "../src/pull.ts";
 import { type Access, createJira, type Jira, type Send } from "../src/rest.ts";
 import type { Element } from "../../../packages/contracts/generated/extension/Element";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
+import { environment } from "../stand-in/environment.ts";
 import { ACCESS, BOARD, columnOf, driven, el, jiraOf, type Kept, last, memory, panelFor, POINTS, type Raw, raw, readOf, readsOf, serve, type Site, SPRINT, textOf, TODOS, writing } from "./site.ts";
 
 afterEach(() => {
@@ -72,7 +73,7 @@ describe("JR1", () => {
 
 		const seen = JSON.stringify([logged.flatMap((spy) => spy.mock.calls), kept]);
 
-		expect(kept).toHaveLength(2);
+		expect(kept).toHaveLength(4);
 		expect(seen).not.toContain("s3cret-token");
 		expect(seen).not.toContain(btoa("mo@acme.test:s3cret-token"));
 	});
@@ -107,14 +108,79 @@ describe("JR1", () => {
 		const ready = bundled({});
 
 		await ready.select(true);
-		expect(ready.shown).toHaveLength(1);
-		expect(JSON.stringify(ready.shown[0])).toContain("A-1");
+		expect(ready.shown).toHaveLength(2);
+		expect(JSON.stringify(last(ready.shown))).toContain("A-1");
 
 		const unset = bundled({ site: "" });
 
 		await unset.select(true);
-		expect(unset.shown).toHaveLength(1);
-		expect(JSON.stringify(unset.shown[0])).toContain("site");
+		expect(unset.shown).toHaveLength(2);
+		expect(JSON.stringify(last(unset.shown))).toContain("site");
+	});
+
+	it("jr33_the_panel_says_it_is_reading_while_jira_has_not_answered", async () => {
+		let answer = (): void => undefined;
+
+		const answered = new Promise<void>((resolve) => {
+			answer = resolve;
+		});
+
+		const site = serve();
+
+		const slow = bundled({}, async (url, init) => {
+			await answered;
+
+			return site(url, init);
+		});
+
+		const selecting = slow.select(true);
+
+		await vi.waitFor(() => expect(slow.shown.map(textOf)).toEqual([["Reading Jira…"]]));
+		answer();
+		await selecting;
+		expect(JSON.stringify(last(slow.shown))).toContain("A-1");
+
+		await slow.select(false);
+		await slow.select(true);
+		expect(slow.shown.map(textOf).filter((lines) => lines.includes("Reading Jira…"))).toHaveLength(1);
+	});
+
+	it("jr34_no_call_goes_to_an_address_atlassian_is_ending", async () => {
+		const send = serve();
+
+		await jiraOf(send).read();
+		expect(send.calls.map(({ url }) => url.pathname).filter((path) => /^\/rest\/agile\/.*\/(backlog|issue)$/.test(path))).toEqual([]);
+	});
+
+	it("jr35_more_than_50_tickets_are_added_50_at_a_time", async () => {
+		const added: string[][] = [];
+		const site = serve();
+
+		const jira = jiraOf(async (url, init) => {
+			if (init.method !== "POST") return site(url, init);
+
+			added.push(JSON.parse(String(init.body)).issues);
+
+			return new Response(null, { status: 204 });
+		});
+
+		const keys = Array.from({ length: 120 }, (_, index) => `A-${index}`);
+
+		expect(await jira.add(keys)).toEqual({ ok: true, value: null });
+		expect(added.map((each) => each.length)).toEqual([50, 50, 20]);
+		expect(added.flat()).toEqual(keys);
+	});
+
+	it("jr36_a_changed_setting_is_used_by_the_next_read", async () => {
+		let access = ACCESS;
+		const send = serve();
+		const jira = createJira(async () => access, send);
+
+		expect((await jira.read()).ok).toBe(true);
+		access = { ...ACCESS, projectKey: "Z" };
+		expect(await jira.read()).toEqual({ ok: false, failure: { kind: "failed", line: "Z has no board with sprints" } });
+		access = ACCESS;
+		expect((await jira.read()).ok).toBe(true);
 	});
 
 	it("jr1_each_failure_is_named", async () => {
@@ -397,7 +463,7 @@ describe("JR9", () => {
 		await board.select(true);
 
 		expect(readsOf(send.calls)).toBe(1);
-		expect(shown).toHaveLength(1);
+		expect(shown).toHaveLength(2);
 	});
 
 	it("jr9_a_timer_reads_while_selected", async () => {
@@ -407,8 +473,8 @@ describe("JR9", () => {
 		await vi.advanceTimersByTimeAsync(60_000);
 
 		expect(readsOf(send.calls)).toBe(2);
-		expect(shown).toHaveLength(2);
-		expect(shown[1]).toEqual(shown[0]);
+		expect(shown).toHaveLength(3);
+		expect(shown[2]).toEqual(shown[1]);
 	});
 
 	it("jr9_nothing_is_read_while_unselected", async () => {
@@ -496,7 +562,7 @@ describe("JR10", () => {
 		await board.move("A-1", "Doing");
 
 		expect(exec.calls).toContain("move A-1 Doing");
-		expect(shown).toHaveLength(2);
+		expect(shown).toHaveLength(3);
 	});
 
 	it("jr10_a_failed_move_leaves_the_card", async () => {
@@ -886,5 +952,29 @@ describe("JR29", () => {
 		await expect(b.select(true)).rejects.toThrow("sync throw");
 		expect(JSON.stringify(shown.at(-1))).toContain("Jira could not be read: sync throw");
 		await b.select(false);
+	});
+});
+
+describe("JR40", () => {
+	it("jr40_the_stand_in_answers_every_call_the_extension_makes", async () => {
+		const site = writing();
+		const asked: string[] = [];
+
+		const jira = jiraOf((to, init) => {
+			asked.push(`${(init.method ?? "GET").toLowerCase()} ${new URL(to).pathname}`);
+
+			return site(to, init);
+		});
+
+		await jira.read();
+		await jira.move("A-1", "Doing");
+		await jira.add(["B-1"]);
+		await jira.view("A-1");
+		await jira.comment("A-1", "Seen");
+
+		const answered = environment.routes.map(({ method, endpoint }) => new RegExp(`^${method} /${endpoint.replace(":key", "[^/]+")}$`));
+
+		expect(asked.length).toBeGreaterThan(8);
+		expect(asked.filter((call) => !answered.some((route) => route.test(call)))).toEqual([]);
 	});
 });

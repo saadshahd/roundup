@@ -1,5 +1,6 @@
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 import type { MenuItem } from "../../../packages/contracts/generated/extension_board/MenuItem";
+import { clip } from "./clip.ts";
 import type { Ticket } from "./rest.ts";
 
 export type Live = { readonly id: string; readonly name: string; readonly state: string; readonly branch: string };
@@ -22,7 +23,7 @@ export const nameOf = (ticket: Ticket): string => `${ticket.key} ${words(ticket.
 
 export const branchOf = (ticket: Ticket): string => `${ticket.key.toLowerCase()}-${slugOf(ticket.summary)}`.replace(/-+$/, "");
 
-export const startPrompt = (ticket: Ticket): string => `Deliver Jira ticket ${ticket.key}: ${ticket.summary}\n${ticket.url}\n\nRead it at that link, do the work, and move it when it is done.`;
+export const startPrompt = (ticket: Ticket): string => `Deliver Jira ticket ${ticket.key}: ${ticket.summary}\n${ticket.url}\n\nRead it with rup jira view --key ${ticket.key} and do the work. When it is done, move it with rup jira move --key ${ticket.key} --status <status>.`;
 
 export const sendMessage = (ticket: Ticket): string => `About Jira ticket ${ticket.key}: ${ticket.summary}\n${ticket.url}`;
 
@@ -39,7 +40,7 @@ export const menuOf = (elements: Panel["elements"], ticket: Ticket, statuses: re
 	elements[start] = {
 		kind: "sheet",
 		title: `Start an Agent for ${key}`,
-		fields: [field(elements, `${start}-name`, "Name", "name", nameOf(ticket)), field(elements, `${start}-branch`, "Branch", "branch", branchOf(ticket)), field(elements, `${start}-prompt`, "First prompt", "prompt", startPrompt(ticket))],
+		fields: [field(elements, `${start}-name`, "Name", "name", clip(nameOf(ticket))), field(elements, `${start}-branch`, "Branch", "branch", branchOf(ticket)), field(elements, `${start}-prompt`, "First prompt", "prompt", startPrompt(ticket))],
 		send: { label: "Start", action: { name: "jira.start", args: { key } } },
 	};
 
@@ -50,18 +51,18 @@ export const menuOf = (elements: Panel["elements"], ticket: Ticket, statuses: re
 
 		elements[sheet] = {
 			kind: "sheet",
-			title: `Send ${key} to ${agent.name}`,
-			fields: [field(elements, `${sheet}-agent`, "Agent", "agent", agent.name), field(elements, `${sheet}-branch`, "Branch", "branch", agent.branch), field(elements, `${sheet}-message`, "Message", "message", sendMessage(ticket))],
+			title: clip(`Send ${key} to ${agent.name}`),
+			fields: [field(elements, `${sheet}-agent`, "Agent", "agent", clip(agent.name)), field(elements, `${sheet}-branch`, "Branch", "branch", clip(agent.branch)), field(elements, `${sheet}-message`, "Message", "message", sendMessage(ticket))],
 			send: { label: "Send", action: { name: "jira.send", args: { key, agent: agent.id } } },
 		};
 
-		return [{ kind: "action", id: `m-${key}-send-${agent.id}`, label: `${agent.name} · ${agent.state}`, action: { name: "jira.sheet", args: { key }, sheet } }];
+		return [{ kind: "action", id: `m-${key}-send-${agent.id}`, label: clip(`${agent.name} · ${agent.state}`), action: { name: "jira.sheet", args: { key }, sheet } }];
 	});
 
 	const moves = statuses
 		.filter((status) => status !== ticket.status)
 		.slice(0, MAX_LIST)
-		.map((status, index): MenuItem => ({ kind: "action", id: `m-${key}-move-${index}`, label: status, action: { name: "jira.move", args: { key, status } } }));
+		.map((status, index): MenuItem => ({ kind: "action", id: `m-${key}-move-${index}`, label: clip(status), action: { name: "jira.move", args: { key, status } } }));
 
 	const items: MenuItem[] = [
 		{ kind: "action", id: `m-${key}-start`, label: "Start an Agent to deliver", action: { name: "jira.sheet", args: { key }, sheet: start } },

@@ -1,6 +1,7 @@
 use crate::field::Field;
 use std::path::{Component, Path};
 
+use contracts::Actor;
 use contracts::extension::{Capability, CommandDecl, SettingDecl, SettingKind};
 use serde_json::Value;
 
@@ -8,6 +9,24 @@ pub(super) const FILE: &str = "rup-extension.json";
 const PERMISSIONS: [&str; 9] = [
     "agents", "todos", "pads", "project", "models", "bus", "ui", "store", "clock",
 ];
+
+pub(super) fn permission_of(path: &str) -> &str {
+    match path {
+        "rail.tree" | "messages.send" => "agents",
+        _ => path
+            .split_once('.')
+            .map_or(path, |(namespace, _)| namespace),
+    }
+}
+
+pub(super) fn notes_an_agent(path: &str, params: &Value) -> bool {
+    path == "messages.send"
+        && params.field("kind") == "note"
+        && params
+            .field("to")
+            .as_str()
+            .is_some_and(|to| to != Actor::user().id)
+}
 
 const RESERVED: &str = "ext";
 

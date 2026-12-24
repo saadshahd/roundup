@@ -344,3 +344,5 @@
 .panel-card-slots { display: flex; align-items: center; gap: var(--space-2); height: var(--space-4); overflow: hidden; white-space: nowrap; color: var(--grey); font-size: var(--text-caption); }
 
 .extension-panel[data-down] :is(.panel-card, .panel-column-title) { color: var(--disabled); }
+
+.panel-sheet [data-slot="textarea"] { overflow: auto; overscroll-behavior: contain; white-space: pre-wrap; }

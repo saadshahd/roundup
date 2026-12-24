@@ -20,6 +20,7 @@ mod hu72;
 mod hu81;
 mod hu93;
 mod hu97;
+mod jr37;
 mod oc8711e;
 mod xm;
 mod xm25;
@@ -876,4 +877,38 @@ async fn ep14_sixty_seconds_alive_resets_the_wait() {
         [1, 2, 4, 8, 16, 30, 30, 1, 2].map(secs),
         "doubling to 30 s, 60 s alive starts over, 59 s does not"
     );
+}
+
+#[test]
+fn jr30_every_call_a_bundled_extension_makes_is_one_its_manifest_covers() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extensions");
+    for name in ["hum", "jira"] {
+        let folder = root.join(name);
+        let manifest = std::fs::read_to_string(folder.join("rup-extension.json")).unwrap();
+        let manifest: Value = serde_json::from_str(&manifest).unwrap();
+        let declared = manifest["permissions"].as_array().unwrap();
+        let source = std::fs::read_to_string(folder.join("src/index.ts")).unwrap();
+        let calls: std::collections::BTreeSet<_> = source
+            .split("$.")
+            .skip(1)
+            .map(|rest| {
+                rest.split(|c: char| !c.is_alphanumeric() && c != '.')
+                    .next()
+                    .unwrap()
+            })
+            .filter(|path| {
+                !["settings.", "daemon.", "github.", "ci."]
+                    .iter()
+                    .any(|open| path.starts_with(open))
+            })
+            .collect();
+        assert!(calls.contains("rail.tree"), "{name}: {calls:?}");
+        for path in calls {
+            let permission = super::manifest::permission_of(path);
+            assert!(
+                declared.iter().any(|own| own == permission),
+                "{name} calls $.{path}, which needs {permission:?}"
+            );
+        }
+    }
 }

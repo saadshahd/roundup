@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { LANES, type Lane, laneOf } from "./lane.ts";
 
@@ -48,6 +49,8 @@ type Query = Readonly<Record<string, string>>;
 
 type Get = <T>(path: string, schema: z.ZodType<T>, query?: Query) => Promise<Reply<T>>;
 
+type Page<T> = { readonly items: readonly T[]; readonly next: Query | null };
+
 type Written = { readonly transition: { readonly id: string } } | { readonly issues: readonly string[] } | { readonly body: string };
 
 type Post = (path: string, body: Written) => Promise<Reply<null>>;
@@ -57,6 +60,8 @@ type Place = { readonly owner: string; readonly board: number; readonly pointsFi
 const WAIT_MS = 30_000;
 
 const PAGE = 100;
+
+const MAX_ADDED = 50;
 
 const Me = z.object({ accountId: z.string() });
 
@@ -92,11 +97,13 @@ const Thrown = z.object({ message: z.string(), cause: z.object({ message: z.stri
 
 const UNTRUSTED = /CERT|LEAF_SIGNATURE/;
 
-const Page = z.object({ total: z.number().optional(), isLast: z.boolean().optional() });
+const BoardPage = z
+	.object({ startAt: z.number(), isLast: z.boolean(), values: z.array(Board) })
+	.transform(({ startAt, isLast, values }): Page<z.infer<typeof Board>> => ({ items: values, next: isLast || values.length === 0 ? null : { startAt: `${startAt + values.length}` } }));
 
-const BoardPage = Page.extend({ values: z.array(Board) }).transform(({ values, ...page }) => ({ ...page, items: values }));
-
-const IssuePage = Page.extend({ issues: z.array(Issue) }).transform(({ issues, ...page }) => ({ ...page, items: issues }));
+const IssuePage = z
+	.object({ nextPageToken: z.string().nullish(), issues: z.array(Issue) })
+	.transform(({ nextPageToken, issues }): Page<z.infer<typeof Issue>> => ({ items: issues, next: nextPageToken ? { nextPageToken } : null }));
 
 const Transition = z.object({ id: z.string(), name: z.string(), to: z.object({ name: z.string(), statusCategory: z.object({ key: z.string() }).optional() }) });
 
@@ -165,20 +172,20 @@ const poster =
 	(path, body) =>
 		requester(access, send)(path, { method: "POST", body }, async () => ({ ok: true, value: null }));
 
-const everyPage = async <T>(get: Get, path: string, schema: z.ZodType<{ total?: number | undefined; isLast?: boolean | undefined; items: T[] }>, query: Query = {}): Promise<Reply<readonly T[]>> => {
+const everyPage = async <T>(get: Get, path: string, schema: z.ZodType<Page<T>>, query: Query): Promise<Reply<readonly T[]>> => {
 	const items: T[] = [];
+	let next: Query | null = {};
 
-	for (;;) {
-		const page = await get(path, schema, { ...query, startAt: `${items.length}`, maxResults: `${PAGE}` });
+	while (next !== null) {
+		const page: Reply<Page<T>> = await get(path, schema, { ...query, ...next, maxResults: `${PAGE}` });
 
 		if (!page.ok) return page;
 
 		items.push(...page.value.items);
-
-		const ended = page.value.isLast ?? (page.value.total !== undefined && items.length >= page.value.total);
-
-		if (ended || page.value.items.length === 0) return { ok: true, value: items };
+		next = page.value.next;
 	}
+
+	return { ok: true, value: items };
 };
 
 const findPoints = async (get: Get, board: z.infer<typeof Board>): Promise<Reply<readonly string[]>> => {
@@ -210,10 +217,12 @@ const findBoard = async (get: Get, projectKey: string): Promise<Reply<z.infer<ty
 };
 
 export const createJira = (access: () => Promise<Access>, send: Send): Jira => {
-	let known: Place | undefined;
+	let known: { readonly access: Access; readonly place: Place } | undefined;
 
-	const placeOf = async (get: Get, projectKey: string): Promise<Reply<Place>> => {
-		if (known !== undefined) return { ok: true, value: known };
+	const placeOf = async (get: Get, access: Access): Promise<Reply<Place>> => {
+		if (known !== undefined && isDeepStrictEqual(known.access, access)) return { ok: true, value: known.place };
+
+		const projectKey = access.projectKey.trim().toUpperCase();
 
 		const [me, board] = await Promise.all([get("/rest/api/3/myself", Me), findBoard(get, projectKey)]);
 
@@ -224,7 +233,7 @@ export const createJira = (access: () => Promise<Access>, send: Send): Jira => {
 		const points = await findPoints(get, board.value);
 		const place = { owner: me.value.accountId, board: board.value.id, pointsFields: points.ok ? points.value : [] };
 
-		if (points.ok) known = place;
+		if (points.ok) known = { access, place };
 
 		return { ok: true, value: place };
 	};
@@ -243,7 +252,7 @@ export const createJira = (access: () => Promise<Access>, send: Send): Jira => {
 
 		const access = opened.value;
 		const get = getter(access, send);
-		const place = await placeOf(get, access.projectKey.trim().toUpperCase());
+		const place = await placeOf(get, access);
 
 		if (!place.ok) return place;
 
@@ -274,12 +283,12 @@ export const createJira = (access: () => Promise<Access>, send: Send): Jira => {
 
 			if (sprint === undefined) return { ok: true, value: null };
 
-			const inside = await tickets(`/rest/agile/1.0/sprint/${sprint.id}/issue`);
+			const inside = await tickets(`/rest/software/1.0/sprint/${sprint.id}/issue`);
 
 			return inside.ok ? { ok: true, value: { name: sprint.name, end: new Date(sprint.endDate).toLocaleDateString("sv"), tickets: inside.value } } : inside;
 		};
 
-		const [sprint, backlog] = await Promise.all([activeSprint(), tickets(`/rest/agile/1.0/board/${board}/backlog`)]);
+		const [sprint, backlog] = await Promise.all([activeSprint(), tickets(`/rest/software/1.0/board/${board}/backlog`)]);
 
 		if (!sprint.ok) return sprint;
 
@@ -317,7 +326,7 @@ export const createJira = (access: () => Promise<Access>, send: Send): Jira => {
 		if (!opened.ok) return opened;
 
 		const get = getter(opened.value, send);
-		const place = await placeOf(get, opened.value.projectKey.trim().toUpperCase());
+		const place = await placeOf(get, opened.value);
 
 		if (!place.ok) return place;
 
@@ -329,7 +338,15 @@ export const createJira = (access: () => Promise<Access>, send: Send): Jira => {
 
 		if (sprint === undefined) return failed("failed", "There is no active sprint to add to");
 
-		return poster(opened.value, send)(`/rest/agile/1.0/sprint/${sprint.id}/issue`, { issues: keys });
+		const post = poster(opened.value, send);
+
+		for (let from = 0; from < keys.length; from += MAX_ADDED) {
+			const added = await post(`/rest/agile/1.0/sprint/${sprint.id}/issue`, { issues: keys.slice(from, from + MAX_ADDED) });
+
+			if (!added.ok) return added;
+		}
+
+		return { ok: true, value: null };
 	};
 
 	const view = async (key: string): Promise<Reply<Detail>> => {
