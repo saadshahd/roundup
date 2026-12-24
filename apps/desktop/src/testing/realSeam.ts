@@ -226,6 +226,7 @@ export const createServedApp = (base: string, choice?: () => "choose" | "cancel"
     earlierVersions: async () => [],
     installEarlierVersion: async () => {},
     updateCore: async () => ({ roundup: null, core: null }),
+    onFactsChanged: () => () => {},
     onUpdatesChanged: () => () => {},
     onUpdateProgress: () => () => {},
     showContextMenu: async (items) => probeMenu(items),

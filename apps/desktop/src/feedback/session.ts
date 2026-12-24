@@ -15,11 +15,11 @@ import { requested, takeRequest, type Seed } from "../feedbackRequest";
 
 type Opened = { facts: FeedbackFacts | null; engines: string[] };
 
-const engineLine = async (name: string, find: () => Promise<{ version: string } | null>): Promise<string[]> => {
+const engineLine = async (name: string, find: () => Promise<{ version: string | null } | null>): Promise<string[]> => {
   try {
     const found = await find();
 
-    return found ? [`${name} ${found.version}`] : [];
+    return found?.version ? [`${name} ${found.version}`] : [];
   } catch (error) {
     if (!(error instanceof Error)) throw error;
 
