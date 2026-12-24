@@ -114,7 +114,7 @@ jobs:
       - name: Open or update the one PR
         id: pr
         if: steps.moo.outputs.moved
-        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03
         with:
           token: ${{ steps.app.outputs.token }}
           base: main
