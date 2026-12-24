@@ -16,7 +16,6 @@ use super::Launcher;
 const LOG_LINES: usize = 200;
 
 pub(super) struct Ask<'a> {
-    pub rules: Option<String>,
     pub system: &'a str,
     pub schema: &'a str,
     pub input: &'a [u8],
@@ -329,7 +328,6 @@ impl Decider {
         ask: Ask<'_>,
     ) -> Result<T, String> {
         let Ask {
-            rules,
             system,
             schema,
             input,
@@ -366,11 +364,9 @@ impl Decider {
         }
         let built_in = built_in().await;
         if let Some(log) = provider.log().or_else(|| self.log.clone()) {
-            let verdict = rules.unwrap_or_else(|| {
-                built_in
-                    .as_ref()
-                    .map_or_else(|e| format!("error: {e}"), |v| v.to_string())
-            });
+            let verdict = built_in
+                .as_ref()
+                .map_or_else(|e| format!("error: {e}"), |v| v.to_string());
             let provider_text = answer.map_or_else(|e| format!("error: {e}"), |v| v.to_string());
             append(&log, point, &verdict, &provider_text);
         }
@@ -392,7 +388,7 @@ fn confident(mut answer: serde_json::Value) -> Result<serde_json::Value, String>
 
 static LOG_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-pub(crate) fn log_shadow(path: &Path, point: Point, rules: &str, provider: &str) {
+pub(crate) fn log_beside(path: &Path, point: Point, rules: &str, provider: &str) {
     append(path, point, rules, provider);
 }
 
@@ -469,7 +465,6 @@ mod tests {
                 &launcher(dir),
                 None,
                 Ask {
-                    rules: None,
                     system: "s",
                     schema: "{}",
                     input: b"in",
@@ -560,11 +555,10 @@ mod tests {
             _: Duration,
         ) -> Result<serde_json::Value, String> {
             Ok(match point {
-                Point::StopJudge => serde_json::json!({"question": "which?", "confidence": 0.9}),
                 Point::Placement => {
                     serde_json::json!({"answers": [{"id": "span0", "confidence": 0.1, "probabilities": []}]})
                 }
-                Point::StartScreen | Point::ScreenAsk | Point::PermissionAdvice => {
+                _ => {
                     serde_json::json!({"text": "next", "confidence": 0.9})
                 }
             })
@@ -574,10 +568,8 @@ mod tests {
     #[tokio::test]
     async fn ed2_every_typed_call_goes_through_the_decider() {
         use crate::placement::{Guess, GuessRequest, Placement, Request};
-        use crate::stop_judge::StopModel;
         let dir = tempfile::tempdir().unwrap();
         let on = Toggles {
-            stop_judge: true,
             placement: true,
             start_screen: true,
             ..Toggles::default()
@@ -585,14 +577,6 @@ mod tests {
         let decider =
             Decider::default().with_provider(Arc::new(Parts), on, dir.path().join("decide.log"));
         let launcher = launcher(dir.path());
-        let stop = launcher.stop_judge().with_decider(decider.clone());
-        assert_eq!(
-            stop.question("Let me know if anything else breaks.")
-                .await
-                .unwrap()
-                .as_deref(),
-            Some("which?")
-        );
         let guess = launcher.guess().with_decider(decider.clone());
         let request = GuessRequest::new(vec![], vec![]);
         assert_eq!(guess.call(&request).await.unwrap(), "next");
@@ -638,7 +622,6 @@ mod tests {
                 &launcher(dir.path()),
                 None,
                 Ask {
-                    rules: None,
                     system: "s",
                     schema: "{}",
                     input: b"in",
@@ -670,6 +653,38 @@ mod tests {
                 .is_some()
         );
         assert_eq!(fake.0.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn ed11b_the_built_in_stop_judge_never_asks_the_provider_again() {
+        use crate::stop_judge::StopModel;
+        let dir = tempfile::tempdir().unwrap();
+        let fake = Arc::new(Fake(AtomicUsize::new(0)));
+        for (stop_judge, stop_judge_shadow) in [(true, false), (false, true)] {
+            let toggles = Toggles {
+                stop_judge,
+                stop_judge_shadow,
+                ..Toggles::default()
+            };
+            let launcher = launcher(dir.path());
+            std::fs::write(
+                dir.path().join("claude"),
+                "#!/bin/sh\nprintf '{\"structured_output\":{\"question\":\"Which one?\"}}'\n",
+            )
+            .unwrap();
+            let stop = launcher
+                .stop_judge()
+                .with_decider(with(&fake, toggles, dir.path()));
+            assert_eq!(
+                stop.question("Let me know if anything else breaks.")
+                    .await
+                    .unwrap()
+                    .as_deref(),
+                Some("Which one?")
+            );
+        }
+        assert_eq!(fake.0.load(Ordering::SeqCst), 0);
+        assert!(!dir.path().join("decide.log").exists());
     }
 
     #[tokio::test]

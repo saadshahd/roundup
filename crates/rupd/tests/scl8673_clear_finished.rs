@@ -719,8 +719,18 @@ async fn scl11745c_every_failed_check_is_refused_alone_and_a_second_call_clears_
 #[tokio::test(flavor = "multi_thread")]
 async fn scl11742b_an_empty_clear_from_a_non_door_is_still_forbidden() {
     let run = Run::start().await;
-    let error = run
-        .user
+    let other = run.agent("other").await;
+    let client = Client::connect(&run.dir.path().join("rupd.sock"))
+        .await
+        .unwrap();
+    client
+        .request(
+            "daemon.identify",
+            json!({"actor": {"kind": "agent", "id": other, "parent": run.door}}),
+        )
+        .await
+        .unwrap();
+    let error = client
         .request(
             "workstream.clear_finished",
             json!({"id": run.door, "agents": [], "todos": []}),

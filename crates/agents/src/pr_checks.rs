@@ -19,6 +19,7 @@ pub enum Gap {
     TimedOut,
     NoRequiredChecks,
     NonGithubRemote,
+    Paused,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -395,6 +396,9 @@ struct Output {
 }
 
 fn run(gh: &Path, dir: &Path, args: &[&str], deadline: Instant) -> Result<Output, Gap> {
+    if crate::keychain::paused() {
+        return Err(Gap::Paused);
+    }
     let mut command = rpc::busy::command(gh);
     command
         .current_dir(dir)

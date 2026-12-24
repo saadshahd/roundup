@@ -86,7 +86,6 @@ mod scaling {
     ];
 
     const UNGUARDED: &[&str] = &[
-        "card_asks",
         "ci_tap",
         "github_poll",
         "pr_watch",

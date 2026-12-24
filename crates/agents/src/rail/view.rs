@@ -60,16 +60,12 @@ impl Rail {
             |node, finished| (node, finished),
         )?;
         self.tree_capacity.set(flat.len().min(256));
-        let reads = &self.reads;
         let needs = &self.pr_needs;
         ordered(flat, &mut |mut node, finished| {
             let need = needs.get(&node.id).copied();
             if let contracts::agent::Role::Agent(agent) = &mut node.role {
                 agent.pr_need = need.map(|(need, _)| need);
                 agent.pr_number = need.map(|(_, number)| number);
-                for ask in agent.card_asks.iter_mut().flatten() {
-                    ask.state = crate::card_asks::state(ask, reads);
-                }
             }
             present(node, finished)
         })
@@ -249,6 +245,17 @@ fn walk(
     flat.into_iter()
         .map(|(node, finished)| present(node, finished).map_err(StoreError::from))
         .collect()
+}
+
+impl Rail {
+    pub(crate) fn keep_pr_needs(
+        &mut self,
+        needs: std::collections::BTreeMap<String, (contracts::agent::PrNeed, u32)>,
+    ) -> bool {
+        let changed = needs != self.pr_needs;
+        self.pr_needs = needs;
+        changed
+    }
 }
 
 #[cfg(test)]

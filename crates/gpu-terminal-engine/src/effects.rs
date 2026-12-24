@@ -6,6 +6,7 @@ use ghostty_vt::{
 };
 
 use crate::events::{ClipboardWriteEvent, ProgramStatusEvent};
+use crate::render_hold::SettledScreen;
 
 pub(crate) enum Signal {
     Reply(Vec<u8>),
@@ -64,7 +65,7 @@ fn location_name(location: ClipboardLocation) -> &'static str {
     }
 }
 
-pub(crate) fn build(queue: &SignalQueue, scheme: &SchemeFlag) -> Effects {
+pub(crate) fn build(queue: &SignalQueue, scheme: &SchemeFlag, capture: SettledScreen) -> Effects {
     let replies = queue.clone();
     let titles = queue.clone();
     let pwds = queue.clone();
@@ -98,6 +99,7 @@ pub(crate) fn build(queue: &SignalQueue, scheme: &SchemeFlag) -> Effects {
             (ClipboardWriteResult::Success, false)
         })),
         color_scheme: Some(Box::new(move || Some(scheme.get()))),
+        render_hold: Some(Box::new(move |hold| capture.on_hold(&hold))),
         ..Effects::default()
     }
 }

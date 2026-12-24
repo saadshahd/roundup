@@ -112,7 +112,6 @@ enum DueKind {
     Settled {
         sent: bool,
         retry: bool,
-        asks: Vec<String>,
         orders: Vec<String>,
     },
 }
@@ -282,21 +281,8 @@ pub(crate) async fn settle_doors(
         if settled.as_deref() == Some(&marker) {
             continue;
         }
-        let order: Vec<&str> = state
-            .nodes_in_order()
-            .into_iter()
-            .map(|node| node.id.as_str())
-            .collect();
-        let mut asked: Vec<&DigestNode> = children.clone();
-        asked.sort_by_key(|child| order.iter().position(|id| *id == child.id));
-        let asks = asked
-            .iter()
-            .flat_map(|child| &child.card_asks)
-            .map(|ask| ask.ask.clone())
-            .collect();
         found.push(Due {
             kind: DueKind::Settled {
-                asks,
                 orders,
                 sent: publishing.as_deref() == Some(&marker)
                     && state.has_settled_note(&door.id, &marker),
@@ -333,7 +319,6 @@ pub(crate) async fn settle_doors(
             DueKind::Settled {
                 sent,
                 retry,
-                asks,
                 orders,
             } => {
                 if !sent {
@@ -362,7 +347,7 @@ pub(crate) async fn settle_doors(
                         let since = store.pass_at(&door).unwrap_or(i64::MAX);
                         settled = reader.last_settle_pads(&door, since).or(settled);
                     }
-                    let body = settled_body(&marker, &asks, settled.as_ref());
+                    let body = settled_body(&marker, settled.as_ref());
                     let reply = reader
                         .call::<Message>(
                             "message",
@@ -388,8 +373,8 @@ pub(crate) async fn settle_doors(
     })
 }
 
-fn settled_body(marker: &str, asks: &[String], settled: Option<&pads::Settled>) -> String {
-    let body = settled_summary(marker, asks);
+fn settled_body(marker: &str, settled: Option<&pads::Settled>) -> String {
+    let body = settled_summary(marker);
     let Some(settled) = settled.filter(|settled| !settled.cleared.is_empty()) else {
         return body;
     };
@@ -407,32 +392,12 @@ fn settled_body(marker: &str, asks: &[String], settled: Option<&pads::Settled>) 
     )
 }
 
-fn settled_summary(marker: &str, asks: &[String]) -> String {
-    let head = format!(
+fn settled_summary(marker: &str) -> String {
+    format!(
         "[settled] Every Agent in this Workstream is at rest ({TOKEN}{marker}). Read the \
          authoritative Todos and Pads, reconcile them with what the Agents reported, then \
-         clear the finished children in one `workstream_clear_finished` call, and "
-    );
-    if asks.is_empty() {
-        return format!(
-            "{head}summarize for the user what is done and what remains, with the call's counts \
-             and restore link."
-        );
-    }
-    let list: String = asks
-        .iter()
-        .enumerate()
-        .map(|(n, ask)| format!("\n{}. {ask}", n + 1))
-        .collect();
-    format!(
-        "{head}summarize for the user what is done and what remains, with the call's counts \
-         and restore link. Lay the summary out by the user's asks, which the Agents' cards list \
-         as still open or newly proven, in this order:{list}\nWrite one chapter per ask, titled \
-         with the ask. Under each chapter write 2 to 5 outcomes, each titled by what exists now \
-         (a merged PR, a Pad, a passing check) with its link. Merge chapters that repeat work on \
-         one thing into one, and leave chores out. The summary stays on this machine: publish \
-         nothing, send nothing off it, call no Deliverable or GitHub write, and ask for no \
-         approval."
+         clear the finished children in one `workstream_clear_finished` call, and summarize \
+         for the user what is done and what remains, with the call's counts and restore link."
     )
 }
 

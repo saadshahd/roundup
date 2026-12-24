@@ -40,7 +40,7 @@ fn word(value: &impl serde::Serialize) -> Result<String, StoreError> {
 
 pub(super) const COLUMNS: &str = "SELECT id, kind, name, parent, ord, attempt, terminal_id,
                 worktree_path, worktree_branch, worktree_base, work, model, effort, engine,
-                conversation_id, conversation_cwd, auto, finished, opening_prompt, alert_level, start_attribution, visibility, machine, worktree_adopted, ci, card_asks, route_reason, later FROM nodes";
+                conversation_id, conversation_cwd, auto, finished, opening_prompt, alert_level, start_attribution, visibility, machine, worktree_adopted, ci, route_reason, later FROM nodes";
 
 pub(super) struct NodeRow {
     id: i64,
@@ -64,7 +64,6 @@ pub(super) struct NodeRow {
     visibility: RailVisibility,
     machine: Option<String>,
     ci: Option<CiLink>,
-    card_asks: Option<Vec<contracts::agent::CardAsk>>,
     route_reason: Option<String>,
     later: bool,
 }
@@ -117,12 +116,8 @@ impl NodeRow {
                 .get_ref(24)?
                 .as_str_or_null()?
                 .and_then(|json| serde_json::from_str(json).ok()),
-            card_asks: row
-                .get_ref(25)?
-                .as_str_or_null()?
-                .and_then(|json| serde_json::from_str(json).ok()),
-            route_reason: row.get(26)?,
-            later: row.get(27)?,
+            route_reason: row.get(25)?,
+            later: row.get(26)?,
         })
     }
 
@@ -180,7 +175,6 @@ impl NodeRow {
                 can_make_workstream: false,
                 can_save_as_mode: false,
                 can_continue_here: false,
-                card_asks: self.card_asks,
                 pr_need: None,
                 pr_number: None,
                 door: door(self.work),

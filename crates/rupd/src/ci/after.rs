@@ -85,7 +85,7 @@ pub async fn after(gh: &OsStr, repo: &Path, run_id: &str) -> io::Result<After> {
     if run_id.is_empty() || !run_id.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err(fail("the run id is not a number"));
     }
-    let shown = github::run(
+    let shown = github::run_paused(
         gh,
         &repo,
         &["run", "view", run_id, "--json", "conclusion,displayTitle"],
@@ -165,7 +165,7 @@ pub async fn after(gh: &OsStr, repo: &Path, run_id: &str) -> io::Result<After> {
         ],
         None,
     )?;
-    let dispatched = github::run(
+    let dispatched = github::run_paused(
         gh,
         &repo,
         &["workflow", "run", WORKFLOW, "-f", &format!("run={resume}")],

@@ -41,15 +41,15 @@ const anyUnmeasured = (droppables: Iterable<Droppable>, listed: (row: Droppable)
 };
 
 const measureRows = (shown: readonly { id: UniqueIdentifier; element: Element }[], axis: "x" | "y", offsetOf: (scroller: Element | null) => number) => {
-  const scroller = scrollerOf(shown[0]!.element);
-  const view = scroller?.getBoundingClientRect();
-  const shift = offsetOf(scroller);
+  const view = scrollerOf(shown[0]!.element)?.getBoundingClientRect();
   const start = axis === "x" ? "left" : "top";
   const length = axis === "x" ? "width" : "height";
   const starts: number[] = [];
   const sizes: number[] = [];
   const ids = new Set<UniqueIdentifier>();
   const elements: Element[] = [];
+  const scrollers: (Element | null)[] = [];
+  const offsets: number[] = [];
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
 
   for (const row of shown) {
@@ -59,6 +59,11 @@ const measureRows = (shown: readonly { id: UniqueIdentifier; element: Element }[
     top = Math.min(top, rect.top);
     right = Math.max(right, rect.right);
     bottom = Math.max(bottom, rect.bottom);
+    const scroller = scrollerOf(row.element);
+    const shift = offsetOf(scroller);
+
+    scrollers.push(scroller);
+    offsets.push(shift);
     starts.push(rect[start] + shift);
     sizes.push(rect[length]);
     ids.add(row.id);
@@ -70,11 +75,11 @@ const measureRows = (shown: readonly { id: UniqueIdentifier; element: Element }[
   right = Math.min(right, view?.right ?? Infinity);
   bottom = Math.min(bottom, view?.bottom ?? Infinity);
 
-  return { starts, sizes, size: sizes[0]!, box: new DOMRect(left, top, right - left, bottom - top), ids, elements, scroller, offset: shift };
+  return { starts, sizes, size: sizes[0]!, box: new DOMRect(left, top, right - left, bottom - top), ids, elements, scrollers, offsets };
 };
 
 export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined, depth: boolean) => {
-  type Lift = { starts: number[]; sizes: number[]; size: number; box: DOMRect; ids: Set<UniqueIdentifier>; elements: Element[]; scroller: Element | null; offset: number };
+  type Lift = { starts: number[]; sizes: number[]; size: number; box: DOMRect; ids: Set<UniqueIdentifier>; elements: Element[]; scrollers: (Element | null)[]; offsets: number[] };
 
   type Row = { id: UniqueIdentifier; index: number; element: Element | undefined };
 
@@ -125,11 +130,13 @@ export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined,
     return fillShifts(out, lift, from, to);
   };
 
-  const liftedMiddle = () => startOf(dragged!.from, dragged!.from) + lift!.sizes[dragged!.from]! / 2 + (axis === "x" ? pointer!.x : pointer!.y) - dragged!.at + offset(lift!.scroller) - lift!.offset;
+  const viewStart = (from: number, to: number) => startOf(from, to) - offset(lift!.scrollers[to]!);
+
+  const liftedMiddle = () => startOf(dragged!.from, dragged!.from) - lift!.offsets[dragged!.from]! + lift!.sizes[dragged!.from]! / 2 + (axis === "x" ? pointer!.x : pointer!.y) - dragged!.at;
 
   const repick = (): number => {
     const middle = liftedMiddle();
-    const distance = (index: number) => Math.abs(startOf(dragged!.from, index) + lift!.sizes[dragged!.from]! / 2 - middle);
+    const distance = (index: number) => Math.abs(viewStart(dragged!.from, index) + lift!.sizes[dragged!.from]! / 2 - middle);
     const ok = legalAll(lift!.starts.length);
     let nearest = -1;
 
@@ -171,7 +178,7 @@ export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined,
   const startAt = (from: number, to: number): number | null => {
     if (!lift || from < 0 || to < 0 || to >= lift.starts.length || from >= lift.starts.length) return null;
 
-    return startOf(from, to) - offset(lift.scroller);
+    return viewStart(from, to);
   };
 
   const snapped = () => !!lift && (legalAll(lift.starts.length), pinned);
@@ -194,7 +201,7 @@ export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined,
     const centre = liftedMiddle();
     const count = lift.starts.length;
     const half = lift.sizes[from]! / 2;
-    const slotAt = (to: number) => startOf(from, to) + half;
+    const slotAt = (to: number) => viewStart(from, to) + half;
     let last = -1;
 
     for (let to = count - 1; to >= 0 && last < 0; to -= 1) if (slotAt(to) <= centre) last = to;

@@ -425,31 +425,12 @@ pub(super) fn save_signal_conversation(
     id: &str,
     payload: &Value,
 ) -> Result<(), RpcError> {
-    keep_card_asks(rail, id, payload);
     let Some(conversation_id) = crate::hooks::see(payload).conversation else {
         return Ok(());
     };
     rail.save_conversation(crate::rail::agent_id(id)?, conversation_id, run.cwd())?;
     rail.save_conversation_yolo(crate::rail::agent_id(id)?, run.yolo())?;
     Ok(())
-}
-
-fn keep_card_asks(rail: &mut rail::Rail, id: &str, payload: &Value) {
-    if payload["hook_event_name"].as_str() != Some("Stop") {
-        return;
-    }
-    let Some(asks) = payload["last_assistant_message"]
-        .as_str()
-        .and_then(crate::card_asks::read)
-    else {
-        return;
-    };
-    let saved = crate::rail::agent_id(id)
-        .map_err(RpcError::from)
-        .and_then(|agent| Ok(rail.record_card_asks(agent, &asks)?));
-    if let Err(err) = saved {
-        log::warn!("agents: {id}: cannot keep its card asks: {}", err.message);
-    }
 }
 
 pub(super) fn is_resume_ack(payload: &Value, conversation_id: &str, forked: bool) -> bool {

@@ -13,7 +13,7 @@ Each answer gives up after 5 s. The stop judge sends the model the closing parag
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| Stop judge | on | The provider's answer decides an unclear stop |
+| Stop judge | on | The provider's answer decides an unclear stop; Claude Haiku reads one it is unsure of |
 | Permission advice | off | Each child permission prompt gets a verdict in `decide.log`; a risk at or under 0.2 allows the prompt within 3 s, and every other prompt waits for the user |
 | Decision model | `typesafe/jev-latest` | A `typesafe/`, `openrouter/` or `openai/` model |
 | Decision-model key | empty | Saved in the Keychain and read when a question is asked; empty, really reads `TYPESAFE_API_KEY`, `OPENROUTER_API_KEY` or `OPENAI_API_KEY` by the model's vendor |
@@ -23,11 +23,11 @@ Each answer gives up after 5 s. The stop judge sends the model the closing parag
 | Token life in minutes | 5 | The command runs again after this, and once when the gateway answers 401 |
 | Header for the token | `Authorization` | Sends `Bearer <token>`; any other header gets the raw token |
 
-Each toggle on costs one model call per question it asks. really keeps each answer, with its input, latency and cost, in `~/.really/roundup/recordings`, and answers a repeat from there for free.
+Each toggle on costs one model call per question it asks; an unsure stop adds a Claude Haiku call, and a second if the first fails. really keeps each answer, with its input, latency and cost, in `~/.really/roundup/recordings`, and answers a repeat from there for free.
 
 ## Value
 
-`pnpm --filter really value <absolute path to decide.log>...` prints, per point, how often the provider agrees with what happened beside the base rate, how often it left the question unread, and for permission advice its wrong approvals and Brier score beside the base rate's. On macOS each Project's `decide.log` sits in `~/Library/Application Support/dev.roundup.app/projects/<project>/`. Each live call also adds one row to `~/.really/roundup/calls.jsonl`, with its point, decision, model, latency, cost and, for permission advice, the input hash on its `decide.log` line; no input text. `really value` reads that file beside `decide.log` for cost and latency per call. With the stop judge on, the built-in judge no longer runs beside it, so the stop judge's row stays empty.
+`pnpm --filter really value <absolute path to decide.log>...` prints, per point, how often the provider agrees with what happened beside the base rate, how often it left the question unread, and for permission advice its wrong approvals and Brier score beside the base rate's. On macOS each Project's `decide.log` sits in `~/Library/Application Support/dev.roundup.app/projects/<project>/`. Each live call also adds one row to `~/.really/roundup/calls.jsonl`, with its point, decision, model, latency, cost and, for permission advice, the input hash on its `decide.log` line; no input text. `really value` reads that file beside `decide.log` for cost and latency per call. With the stop judge on, `decide.log` gets a line only for an unsure stop, with its score and what Claude Haiku answered, so the stop judge's row counts those stops and shows them all as unread.
 
 ## Try it
 
