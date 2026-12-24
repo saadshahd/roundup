@@ -404,7 +404,7 @@ it.each([
   },
   {
     name: "Project tab",
-    expected: [["call-it-a-day-all", "1"], ["folder", "3"], ["editor", "3"], ["copy-link", "3"], ["rename", "4"], ["alerts", "4"], ["project-settings", "4"], ["close", "5"]],
+    expected: [["folder", "3"], ["editor", "3"], ["copy-link", "3"], ["rename", "4"], ["alerts", "4"], ["project-settings", "4"], ["call-it-a-day-all", "4.5"], ["close", "5"]],
     receivers: [],
     mount: async () => {
       const { app } = await openTabs({ api: [agent("a", "idle", "ready")] });
