@@ -776,3 +776,16 @@ Reference commits: before `0a3a083498` (origin/main); after = origin/main + #101
 
 **Keystroke rows:** not measured. `just perf-keystroke` ended exit 2 on all three before-side runs (webview wrote no PERF line; load 20, 9.5, 6.4). The same table is in #10155 (Closes #10146).
 
+
+## R12328 same-commit start spread
+
+`r8935d_start_browser.test.ts` with `BASE` set to the head commit (`91bd2c5`, 40 loads per side), on a GitHub Actions runner in Builder run [51571120080](https://github.com/saadshahd/roundup/actions/runs/51571120080), 2026-12-24. Head-to-base ratio per stage, two runs (each took about 330 s):
+
+| Stage | Run 1 | Run 2 | Lowest | Highest |
+|---|---|---|---|---|
+| `firstRailRow` | 1.0075 | 1.0045 | 1.0045 | 1.0075 |
+| `pad` | 1.0000 | 1.0556 | 1.0000 | 1.0556 |
+| `todo` | 1.0172 | 1.0723 | 1.0172 | 1.0723 |
+| `changes` | 1.0168 | 0.9878 | 0.9878 | 1.0168 |
+
+The highest, 1.0723, is `SAME_COMMIT_HIGHEST`; `r12328b_an_over_limit_stage_fails_only_when_fresh_starts_confirm_it` judges a same-commit pair at that ratio and expects exit 0. No run exceeded 1.10 or needed a repeat.

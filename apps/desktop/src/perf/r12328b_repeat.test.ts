@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { judgeStart } from "./startMeasure";
+import { SAME_COMMIT_HIGHEST, judgeStart } from "./startMeasure";
 import type { StartPair, StartReadings } from "./startMeasure";
 
 const readings = (rail: number, pad: number, todo: number, changes: number): StartReadings => ({ firstRailRowMs: [rail], clickToLayoutMs: { pad: [pad], todo: [todo], changes: [changes] } });
@@ -7,7 +7,8 @@ const readings = (rail: number, pad: number, todo: number, changes: number): Sta
 const pair = (head: StartReadings): StartPair => ({ base: readings(800, 100, 100, 100), head });
 
 it("r12328b_an_over_limit_stage_fails_only_when_fresh_starts_confirm_it", () => {
-  const same = pair(readings(800, 110, 110, 110));
+  const high = (ms: number) => ms * SAME_COMMIT_HIGHEST;
+  const same = pair(readings(high(800), high(100), high(100), high(100)));
   const slowed = pair(readings(800, 100, 100, 130));
   const fresh = (head: number) => ({ changes: pair(readings(800, 100, 100, head)) });
 

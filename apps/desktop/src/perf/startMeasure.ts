@@ -8,6 +8,8 @@ export const START_TARGETS = { firstRailRowMs: 300, clickToLayoutP95Ms: 16 } as 
 
 export const SLOWER = 1.1;
 
+export const SAME_COMMIT_HIGHEST = 1.0723;
+
 export type StartReadings = { firstRailRowMs: number[]; clickToLayoutMs: Record<Surface, number[]> };
 
 export type StartPair = { base: StartReadings; head: StartReadings };
