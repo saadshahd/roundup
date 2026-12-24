@@ -36,7 +36,7 @@ const owner = (terminal: HTMLElement) => {
   return { calls, setAvailable, remove };
 };
 
-it("u3787b_menu_and_key_share_one_action: Terminal Find from key", async () => {
+it("u3787b_menu_and_key_share_one_action: Terminal play marks from key", async () => {
   const { connected, daemon } = await mountNavigation(false, 0);
   connected().rail.select("a1");
   await waitFor(() => expect(document.activeElement?.getAttribute("data-terminal")).toBe("t-a1"));

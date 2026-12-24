@@ -175,13 +175,6 @@
     "command": true
   },
   {
-    "key": "KeyF",
-    "shift": false,
-    "control": false,
-    "option": true,
-    "command": true
-  },
-  {
     "key": "KeyR",
     "shift": false,
     "control": false,
