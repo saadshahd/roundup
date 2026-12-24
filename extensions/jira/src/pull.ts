@@ -7,6 +7,7 @@ const NO = "No";
 
 export type Todos = {
 	readonly create: (title: string, body: string) => Promise<number>;
+	readonly assign: (id: number) => Promise<void>;
 	readonly retitle: (id: number, title: string, body: string) => Promise<void>;
 	readonly ask: (id: number, text: string, choices: readonly string[]) => Promise<void>;
 	readonly finish: (id: number, note: string | null) => Promise<void>;
@@ -60,7 +61,23 @@ export const createPulling = (host: Pulling) => ({
 
 		if (unasked !== undefined) await host.todos.retitle(unasked, title, list);
 
-		const id = unasked ?? (await host.todos.create(title, list));
+		let id = unasked;
+
+		if (id === undefined) {
+			try {
+				id = await host.todos.create(title, list);
+			} catch (error) {
+				return { deny: `failed: ${error instanceof Error ? error.message : String(error)}` };
+			}
+
+			try {
+				await host.todos.assign(id);
+			} catch (error) {
+				await host.todos.finish(id, null).catch(() => undefined);
+
+				return { deny: `failed: ${error instanceof Error ? error.message : String(error)}` };
+			}
+		}
 
 		await host.setPending({ [id]: chosen.map((ticket) => ticket.key).join(",") });
 		await host.todos.ask(id, `Add ${list} to ${sprint}?`, [YES, NO]);

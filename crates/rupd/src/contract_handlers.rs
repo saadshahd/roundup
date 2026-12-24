@@ -452,6 +452,14 @@ impl Daemon {
         waker.ask(&conn.actor, params).await
     }
 
+    pub(super) async fn agent_wait_end(
+        &self,
+        conn: &mut Conn,
+        params: contracts::agent::WaitEndParams,
+    ) -> Result<contracts::agent::WaitEnded, RpcError> {
+        self.end_wait(&conn.actor, params).await
+    }
+
     pub(super) async fn agent_check_report(
         &self,
         conn: &mut Conn,

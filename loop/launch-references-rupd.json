@@ -170,6 +170,11 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
+  "crates/rupd/tests/aw_waits.rs": {
+    "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir.",
+    "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
+    "kind": "reference"
+  },
   "crates/rupd/tests/clear_door/mod.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
@@ -389,6 +394,11 @@
     "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir.",
     "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
     "kind": "reference"
+  },
+  "crates/rupd/tests/ep38_no_process_outlives_daemon.rs": {
+    "cleanup": "Each Daemon child is killed and reaped when the test ends; the TempDir is removed with the test.",
+    "data": "Daemons open on a TempDir Project directory with their own data directory; no fallback data resolver.",
+    "kind": "fake"
   },
   "crates/rupd/tests/ep5_capability_approval.rs": {
     "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir.",

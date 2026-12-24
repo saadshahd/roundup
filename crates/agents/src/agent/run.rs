@@ -741,6 +741,13 @@ impl Run {
         self.steer.as_ref()
     }
 
+    pub(crate) fn refuses_a_steer(&self) -> bool {
+        !self.view().status.as_ref().is_some_and(crate::takes_typing)
+            || self
+                .steer()
+                .is_some_and(|steer| !steer.submitted.is_closed())
+    }
+
     pub(crate) fn wait_for_steer(&mut self, wait: SteerWait) {
         self.steer = Some(wait);
     }

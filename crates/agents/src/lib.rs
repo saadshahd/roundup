@@ -44,6 +44,7 @@ mod ci_agent;
 pub mod claude_code;
 mod continue_ci;
 pub mod lane;
+pub mod waits;
 pub use ci_agent::{CiAgent, CiStopSlot, CiStops};
 pub use rail::CiLink;
 pub(crate) mod agy;
@@ -216,6 +217,7 @@ pub struct View {
     pub(crate) commands: Arc<Vec<contracts::agent::SessionCommand>>,
     pub(crate) commands_asked: bool,
     pub(crate) reads_screen: bool,
+    pub(crate) waits: Vec<contracts::agent::Wait>,
 }
 
 pub trait AgentAdapter {

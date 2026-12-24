@@ -109,6 +109,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Expired (`PadDeletion::Expired`, deletion cause `expired`, `Pads::expire`, `Pads::start_expiry`) | none | — |
 | Digest | same | — |
 | Wake request (`agent.wake`, `WakeParams.within`, `Wake.due_at`: due in 60 minutes unless `within` names 1 to 1440 minutes) | same | — |
+| Wait (`Wait`, `WaitKind`, `DoorFacts.waits`, `agent.wait_end`: one thing an Agent waits for — a wake, an ask, a shell, background Agents or a Todo blocker) | wait | — |
 | GitHub tool (`github.prGet`, `github.issueGet`, `github.prSetBody`, `github.prReady`, `github.prAutoMerge`, `github.prCreate`, `github.branchRules`; the Door's tools `github_pr_get`, `github_issue_get`, `github_pr_set_body`, `github_pr_ready`, `github_pr_auto_merge`) | same | — |
 | Quiet Digest (`is_quiet_digest`) | same | — |
 | Rewind (`workstream.rewind`, `RewindTurn`; the provider's own rewind, M5159b) | same | roll back |

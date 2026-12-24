@@ -1,6 +1,7 @@
 #![deny(clippy::fn_params_excessive_bools, clippy::too_many_lines)]
 
 use super::*;
+use crate::core::here;
 use crate::lane::unlaned;
 
 impl Agents {
@@ -29,7 +30,7 @@ impl Agents {
         } else {
             self.launcher.clone()
         };
-        let node = self.shared.rail().node(crate::rail::agent_id(id)?)?;
+        let (node, machine, mcp) = self.launch_rows(id).await?;
         let adapter = models::adapter(node.engine().as_deref())?;
         if adapter != models::Adapter::ClaudeCode {
             if forking {
@@ -42,7 +43,7 @@ impl Agents {
         let launcher = launcher.on_machine(
             node.machine().as_deref(),
             Arc::clone(&self.shared.terminals),
-            self.shared.rail().get_machine()?.as_deref(),
+            machine.as_deref(),
         );
         let role = match node.kind() {
             NodeKind::Workstream => Role::Door,
@@ -54,10 +55,7 @@ impl Agents {
             permission,
             model: node.model(),
             effort: node.effort(),
-            mcp_off: !models::mcp_on(
-                self.shared.mcp_env.as_deref(),
-                self.shared.rail().get_mcp()?.on,
-            ),
+            mcp_off: !models::mcp_on(self.shared.mcp_env.as_deref(), mcp),
             lean: Launcher::load_lean(&self.dir, id)?,
             start_settings: Launcher::load_start_settings(&self.dir, id)?,
             extra_dirs: Launcher::load_extra_dirs(&self.dir, id)?,
@@ -109,11 +107,27 @@ impl Agents {
         Ok(spawned)
     }
 
-    fn brief_flags(&self) -> Result<(bool, bool), RpcError> {
-        let mcp = models::mcp_on(
-            self.shared.mcp_env.as_deref(),
-            self.shared.rail().get_mcp()?.on,
-        );
+    async fn launch_rows(&self, id: &str) -> Result<(RailNode, Option<String>, bool), RpcError> {
+        let target = id.to_owned();
+        self.shared
+            .on_core(here!(), move |shared| {
+                let rail = shared.rail();
+                let node = rail.node(crate::rail::agent_id(&target)?)?;
+                let machine = rail.get_machine()?;
+                let mcp = rail.get_mcp()?.on;
+                Ok((node, machine, mcp))
+            })
+            .await
+    }
+
+    async fn brief_flags(&self) -> Result<(bool, bool), RpcError> {
+        let on = self
+            .shared
+            .on_core(here!(), |shared| {
+                Ok::<_, RpcError>(shared.rail().get_mcp()?.on)
+            })
+            .await?;
+        let mcp = models::mcp_on(self.shared.mcp_env.as_deref(), on);
         Ok((mcp, self.shared.wiring.automatic_reports()?))
     }
 
@@ -134,7 +148,7 @@ impl Agents {
             permission,
             ..
         } = launch;
-        let (mcp, automatic_reports) = self.brief_flags()?;
+        let (mcp, automatic_reports) = self.brief_flags().await?;
         let (data, id_text, cwd_path) = (self.dir.clone(), id.to_owned(), cwd.to_owned());
         let (attempt_text, resume_id) = (attempt.to_string(), resume.map(str::to_owned));
         let (prompt, machine) = (prompt.map(str::to_owned), node.machine());

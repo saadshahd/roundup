@@ -1,6 +1,7 @@
 use contracts::agent::{ExtensionNode, ExtensionState, NodeBase, RailNode, Role};
 use contracts::extension::Capability;
 use serde_json::Value;
+use std::collections::HashMap;
 
 use super::Host;
 
@@ -17,18 +18,44 @@ pub(super) fn has_node(loaded: &super::Loaded) -> bool {
 
 impl Host {
     pub(super) fn placed(&self, agent: String, dir: &str) {
-        self.placements.lock().insert(agent, dir.to_owned());
+        self.placements.lock().insert(agent.clone(), dir.to_owned());
+        self.keep_placement(agent, dir);
+    }
+
+    fn keep_placement(&self, agent: String, dir: &str) {
+        if let Some(path) = &self.placed_file {
+            let _ = super::record::update(path, |kept: &mut HashMap<String, String>| {
+                kept.insert(agent, dir.to_owned()).as_deref() != Some(dir)
+            });
+        }
     }
 
     pub(crate) fn placed_if_new(&self, agent: &str, dir: &str) {
-        self.placements
-            .lock()
-            .entry(agent.to_owned())
-            .or_insert_with(|| dir.to_owned());
+        let new = {
+            let mut placements = self.placements.lock();
+            let new = !placements.contains_key(agent);
+            placements
+                .entry(agent.to_owned())
+                .or_insert_with(|| dir.to_owned());
+            new
+        };
+        if new {
+            self.keep_placement(agent.to_owned(), dir);
+        }
     }
 
     pub(crate) fn on_rail(&self, tree: Vec<RailNode>) -> Vec<RailNode> {
         let state = self.state.lock();
+        let may_place: Vec<String> = state
+            .loaded
+            .iter()
+            .filter(|(_, loaded)| {
+                [Capability::AgentsPlace, Capability::Ci]
+                    .iter()
+                    .any(|capability| loaded.granted.contains(capability))
+            })
+            .map(|(dir, _)| node_id(dir))
+            .collect();
         let nodes: Vec<RailNode> = state
             .loaded
             .iter()
@@ -67,9 +94,11 @@ impl Host {
         let mut segments: Vec<(Option<usize>, Vec<RailNode>)> = Vec::new();
         for node in tree {
             if node.parent.is_none() {
-                let owner = placements
-                    .get(&node.id)
-                    .and_then(|dir| nodes.iter().position(|ext| ext.id == node_id(dir)));
+                let owner = placements.get(&node.id).and_then(|dir| {
+                    nodes
+                        .iter()
+                        .position(|ext| ext.id == node_id(dir) && may_place.contains(&ext.id))
+                });
                 segments.push((owner, vec![node]));
             } else if let Some((_, segment)) = segments.last_mut() {
                 segment.push(node);

@@ -41,6 +41,19 @@ pub async fn written(path: &Path, ready: impl Fn(&Value) -> bool) -> Value {
     panic!("{} never became ready; last: {last}", path.display());
 }
 
+pub async fn written_text(path: &Path) -> String {
+    let mut tick = tokio::time::interval(Duration::from_millis(50));
+    for _ in 0..400 {
+        tick.tick().await;
+        if let Ok(text) = std::fs::read_to_string(path)
+            && !text.is_empty()
+        {
+            return text;
+        }
+    }
+    panic!("{} was never written", path.display());
+}
+
 impl Attested {
     pub fn start(base: &Path, project: &str, configure: impl FnOnce(&mut Command)) -> Self {
         let folder = base.join(project);
