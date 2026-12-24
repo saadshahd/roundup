@@ -83,7 +83,7 @@ run("u6239 Project tab drag", () => {
     await page.pointer("up", x, from.y);
   }, 60_000);
   it("u6239d_a_clipped_tab_follows_and_reorders", async () => {
-    await page.load("/harness.html?seed=tabs-8", 1000, 950);
+    await page.load("/harness.html?seed=tabs-8", 1512, 950);
     await page.until(`() => document.querySelectorAll('.app-tabs-list .project-tab').length >= 6`);
     await new Promise(resolve => setTimeout(resolve, 1000));
 
