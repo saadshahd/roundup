@@ -69,20 +69,7 @@ fn kind_of(nodes: &[RailNode], id: &str) -> Option<Kind> {
     nodes
         .iter()
         .find(|node| node.id == id && node.is_agent())
-        .and_then(|node| {
-            let door = node.door()?;
-            let kind = door.status.as_ref()?.kind;
-            let only_wakes = !door.waits.is_empty()
-                && door
-                    .waits
-                    .iter()
-                    .all(|wait| wait.kind == contracts::agent::WaitKind::Wake);
-            Some(if kind == Kind::Blocked && only_wakes {
-                Kind::Idle
-            } else {
-                kind
-            })
-        })
+        .and_then(agents::waits::kind_apart_from_wakes)
 }
 
 fn finished_of(

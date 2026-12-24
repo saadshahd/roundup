@@ -1,4 +1,5 @@
-use contracts::agent::{Wait, WaitKind};
+use contracts::Kind;
+use contracts::agent::{RailNode, Wait, WaitKind};
 
 const SCRIPTS: [&str; 9] = ["sh", "bash", "zsh", "py", "js", "mjs", "ts", "rb", "pl"];
 
@@ -24,6 +25,19 @@ pub fn shell(index: usize, command: &str, started: i64) -> Wait {
         endable: false,
         since: Some(started),
     }
+}
+
+#[must_use]
+pub fn kind_apart_from_wakes(node: &RailNode) -> Option<Kind> {
+    let door = node.door()?;
+    let kind = door.status.as_ref()?.kind;
+    let only_wakes =
+        !door.waits.is_empty() && door.waits.iter().all(|wait| wait.kind == WaitKind::Wake);
+    Some(if kind == Kind::Blocked && only_wakes {
+        Kind::Idle
+    } else {
+        kind
+    })
 }
 
 #[must_use]

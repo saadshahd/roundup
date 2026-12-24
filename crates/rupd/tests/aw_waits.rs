@@ -321,6 +321,7 @@ async fn aw1_an_agent_with_a_wake_an_ask_and_a_shell_lists_three_waits_two_endab
     let s = Scene::start(1_000).await;
     let wake = ask_wake(&s).await;
     let ask = ask_question(&s, "beta").await;
+    std::fs::write(s.dir.path().join("clock"), "100000").unwrap();
     std::fs::write(s.dir.path().join("tool-shell"), "").unwrap();
     tokio::time::timeout(BOUND, async {
         let mut tick = tokio::time::interval(std::time::Duration::from_millis(50));
@@ -459,7 +460,8 @@ async fn aw3_ending_a_wake_writes_one_note_and_none_after_a_restart() {
     );
     assert!(node_of(&s, &s.w).await.door().unwrap().waits.is_empty());
     s.restart().await;
-    until_kind(&s, &s.w, contracts::Kind::Idle).await;
+    until_kind(&s, &s.w, contracts::Kind::Done).await;
+    assert_eq!(end(&s, &wait).await["already_ended"], true);
     assert_eq!(body_of(&s, &s.w, "You stopped").await.len(), 1);
     assert!(node_of(&s, &s.w).await.door().unwrap().waits.is_empty());
 }
