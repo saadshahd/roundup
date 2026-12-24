@@ -2,7 +2,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use crate::extension::{PanelAction, Shade};
+use crate::extension::{Icon, PanelAction, Shade, Tone};
 
 pub const MAX_COLUMNS: u32 = 12;
 pub const MAX_COLUMN_CARDS: u32 = 200;
@@ -10,6 +10,11 @@ pub const MAX_SLOTS: u32 = 6;
 pub const MAX_MENU_ITEMS: u32 = 30;
 pub const MAX_MENU_DEPTH: u32 = 3;
 pub const MAX_SHEET_FIELDS: u32 = 12;
+pub const MAX_CONTROLS: u32 = 6;
+pub const MAX_SEGMENTS: u32 = 6;
+pub const MAX_TALLIES: u32 = 6;
+pub const MAX_PEEK_FACTS: u32 = 12;
+pub const MAX_KEY_HINTS: u32 = 16;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
@@ -25,12 +30,32 @@ pub enum MenuItem {
         id: String,
         #[schemars(length(max = 200))]
         label: String,
-        action: PanelAction,
+        action: Box<PanelAction>,
+        #[schemars(description = "EP45: what stands before the label.")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        mark: Option<ItemMark>,
+        #[schemars(description = "EP45: a quiet word at the item's end.")]
+        #[schemars(length(max = 200))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        note: Option<String>,
+        #[schemars(
+            description = "EP43: `Enter` or one capital letter that runs the item on the selected card or row."
+        )]
+        #[schemars(length(max = 5))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        key: Option<String>,
     },
     Separator,
     Submenu {
         #[schemars(length(max = 200))]
         label: String,
+        #[schemars(description = "EP45: what stands before the label.")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        mark: Option<ItemMark>,
         #[schemars(length(max = 30))]
         items: Vec<MenuItem>,
     },
@@ -48,6 +73,12 @@ pub struct Column {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub glyph: Option<Shade>,
+    #[schemars(
+        description = "EP41: the stage of work the column holds, drawn in place of `glyph`."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub stage: Option<Stage>,
     #[schemars(length(max = 200))]
     pub cards: Vec<String>,
 }
@@ -64,6 +95,10 @@ pub struct Slot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub chip: Option<String>,
+    #[schemars(description = "EP41: how the text reads; without one it is plain.")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub look: Option<Look>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
@@ -74,4 +109,163 @@ pub struct SheetSend {
     #[schemars(length(max = 200))]
     pub label: String,
     pub action: PanelAction,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(
+    description = "EP41: how far a piece of work is: a ring, a half disc, a three-quarter disc or a ticked disc."
+)]
+pub enum Stage {
+    Todo,
+    Started,
+    Review,
+    Done,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
+#[schemars(
+    description = "EP41: how a slot's text reads. Every look has one width, so an empty slot keeps its place."
+)]
+pub enum Look {
+    #[schemars(description = "A key or number, in the mono face.")]
+    Id,
+    #[schemars(description = "A short value on a tile.")]
+    Pill,
+    #[schemars(
+        description = "A person: the initials of the text on a disc, `own` for the user; with no text, no one."
+    )]
+    Person {
+        #[serde(default)]
+        own: bool,
+    },
+    #[schemars(description = "A stage glyph named by the text.")]
+    Stage { stage: Stage },
+    #[schemars(description = "A dot in the tone's colour named by the text.")]
+    Dot { tone: Tone },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
+#[schemars(description = "EP45: what stands before a menu item's label.")]
+pub enum ItemMark {
+    Icon { icon: Icon },
+    Stage { stage: Stage },
+    Dot { tone: Tone },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "EP41: a count and what it counts.")]
+pub struct Tally {
+    pub count: u32,
+    #[schemars(length(max = 200))]
+    pub label: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "EP40: one segment of a switch; `id` is the element a click names and is unique in the panel."
+)]
+pub struct Segment {
+    #[schemars(length(max = 200))]
+    pub id: String,
+    #[schemars(length(max = 200))]
+    pub label: String,
+    #[schemars(description = "EP43: the capital letter that turns the segment on.")]
+    #[schemars(length(max = 1))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub key: Option<String>,
+    pub action: PanelAction,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "EP42: a row's tick box and the action a press of it sends.")]
+pub struct Tick {
+    pub on: bool,
+    pub action: PanelAction,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "EP44: what Space shows of an item, under the item's own title.")]
+pub struct Peek {
+    #[schemars(length(max = 200))]
+    pub id: String,
+    #[schemars(length(max = 12))]
+    pub facts: Vec<PeekFact>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "EP44: one named value of a peek.")]
+pub struct PeekFact {
+    #[schemars(length(max = 200))]
+    pub label: String,
+    #[schemars(length(max = 200))]
+    pub value: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "EP43: keys and what they do.")]
+pub struct KeyHint {
+    #[schemars(length(max = 6))]
+    pub keys: Vec<String>,
+    #[schemars(length(max = 200))]
+    pub label: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "EP25: one state of a `statechart`: its label, how many times the run entered it, and what pressing it does."
+)]
+pub struct ChartState {
+    #[schemars(length(max = 200))]
+    pub id: String,
+    #[schemars(length(max = 200))]
+    pub label: String,
+    pub visits: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub open: Option<OpenAction>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "EP25: one arrow of a `statechart`, and whether the run took it.")]
+pub struct ChartArrow {
+    #[schemars(length(max = 200))]
+    pub from: String,
+    #[schemars(length(max = 200))]
+    pub to: String,
+    pub taken: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(description = "EP25: how a `statechart`'s current state reads.")]
+pub enum ChartTone {
+    Accent,
+    Amber,
+    Red,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "HU105: the Agent an open action shows.")]
+pub struct OpenAction {
+    #[schemars(length(max = 200))]
+    pub agent: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "HU7: the Todo and the choice an answer action answers with.")]
+pub struct AnswerAction {
+    pub todo: u32,
+    #[schemars(length(max = 200))]
+    pub choice: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "EP20: the item an ask action opens the Ask bar on.")]
+pub struct AskAction {
+    #[schemars(length(max = 200))]
+    pub item: String,
 }

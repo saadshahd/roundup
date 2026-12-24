@@ -2,11 +2,14 @@ import "../ui/sortable.css";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { DragDropManager, Draggable, Droppable, Feedback, KeyboardSensor, PointerSensor } from "@dnd-kit/dom";
+import type { Tally } from "@contracts/extension_board/Tally";
 import type { Column } from "@contracts/extension_board/Column";
+import { Aside, StageGlyph } from "./parts";
 import { pointerSensor } from "../ui/pointerSensor";
 
 type Props = {
   columns: readonly Column[];
+  aside: readonly Tally[];
   render: string;
   draggable: boolean;
   draw: (id: string) => JSX.Element;
@@ -94,14 +97,16 @@ export const Board = (props: Props): JSX.Element => {
     };
   };
 
-  return <div class="panel-columns">
+  return <div class="panel-columns" data-staged={props.columns.some(each => each.stage) ? "" : undefined} style={{ "--panel-columns": String(props.columns.length) }}>
     <For each={props.columns}>{column => <section class="panel-column" aria-label={column.title} ref={zone(column.id)}>
       <header class="panel-column-head">
         <Show when={column.glyph}>{shade => <span class="panel-column-glyph" data-shade={shade()} aria-hidden="true" />}</Show>
+        <Show when={column.stage}>{stage => <StageGlyph stage={stage()} />}</Show>
         <h3 class="panel-column-title">{column.title}</h3>
         <span class="panel-column-count">{cardsOf(column).length}</span>
       </header>
       <div class="panel-column-cards"><For each={cardsOf(column)}>{id => card(id)}</For></div>
     </section>}</For>
+    <Show when={props.aside.length > 0}><Aside tallies={props.aside} /></Show>
   </div>;
 };

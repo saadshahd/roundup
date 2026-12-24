@@ -1,6 +1,9 @@
 import type { Component } from "solid-js";
 import type { Icon } from "@contracts/extension/Icon";
 import type { Settling } from "@contracts/extension/Settling";
+import ArrowRight from "@lucide/solid/icons/arrow-right";
+import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
+import ArrowUpToLine from "@lucide/solid/icons/arrow-up-to-line";
 import CircleCheck from "@lucide/solid/icons/circle-check";
 import CircleStop from "@lucide/solid/icons/circle-stop";
 import CircleX from "@lucide/solid/icons/circle-x";
@@ -20,11 +23,14 @@ import MessageCircle from "@lucide/solid/icons/message-circle";
 import MessageCircleQuestionMark from "@lucide/solid/icons/message-circle-question-mark";
 import MessageSquareDiff from "@lucide/solid/icons/message-square-diff";
 import MessageSquareText from "@lucide/solid/icons/message-square-text";
+import Play from "@lucide/solid/icons/play";
+import RefreshCw from "@lucide/solid/icons/refresh-cw";
 import RotateCcw from "@lucide/solid/icons/rotate-ccw";
 import ScrollText from "@lucide/solid/icons/scroll-text";
 import Scale from "@lucide/solid/icons/scale";
 import ScanEye from "@lucide/solid/icons/scan-eye";
 import Search from "@lucide/solid/icons/search";
+import Sparkles from "@lucide/solid/icons/sparkles";
 import Split from "@lucide/solid/icons/split";
 import SquarePen from "@lucide/solid/icons/square-pen";
 import SquareStop from "@lucide/solid/icons/square-stop";
@@ -44,6 +50,7 @@ export const icons: Record<Icon, Drawing> = {
   "square-stop": SquareStop, "git-pull-request": GitPullRequest, wrench: Wrench,
   "loader-circle": LoaderCircle, clock: Clock, hourglass: Hourglass,
   "circle-stop": CircleStop, x: X, diff: Diff, "message-circle": MessageCircle, "scroll-text": ScrollText, "undo-2": Undo2,
+  "arrow-right": ArrowRight, "arrow-up-right": ArrowUpRight, "arrow-up-to-line": ArrowUpToLine, play: Play, "refresh-cw": RefreshCw, sparkles: Sparkles,
 };
 
 export const choiceIcon = (run: Settling | null | undefined): Icon => run === "find" ? "search" : run === "spike" ? "flask-conical" : "split";
