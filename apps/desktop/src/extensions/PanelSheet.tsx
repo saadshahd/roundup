@@ -65,7 +65,7 @@ export const PanelSheet = (props: { pane: Pane; sheet: Sheet; state: ReturnType<
       <form onSubmit={event => { event.preventDefault(); props.state.send(); }}>
         <For each={props.state.entries(props.sheet)}>{entry =>
           <Field.Root><Field.Label>{entry.label}</Field.Label><Show when={entry.lines} fallback={<Field.Input class="panel-field" type="text" data-mono={entry.mono ? "" : undefined} value={valueOf(entry.name)} onValueChange={value => props.state.edit(entry.name, value)} />}><Field.Textarea class="panel-field" rows={6} value={valueOf(entry.name)} onValueChange={value => props.state.edit(entry.name, value)} /></Show></Field.Root>}</For>
-        <div class="app-dialog-actions"><Dialog.CloseTrigger type="button" data-button="quiet" aria-label={copy.dismiss}>{copy.close}</Dialog.CloseTrigger><BusyButton kind="primary" type="submit" busy={props.busy} busyLabel={copy.sending}>{props.sheet.send.label} <span aria-hidden="true">⌘↵</span></BusyButton></div>
+        <div class="app-dialog-actions"><Dialog.CloseTrigger type="button" data-button="quiet" aria-label={copy.dismiss}>{copy.close}</Dialog.CloseTrigger><BusyButton kind="primary" type="submit" busy={props.busy} busyLabel={copy.sending}>{props.sheet.send.label} <span aria-hidden="true">{copy.send}</span></BusyButton></div>
       </form>
     </Dialog.Content>
   </Dialog.Root>;

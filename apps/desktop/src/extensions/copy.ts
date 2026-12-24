@@ -20,6 +20,8 @@ export const copy = {
   nobody: sharedCopy.unassigned,
   peek: "Peek",
   close: "Esc",
+  send: "⌘↵",
+  noInitial: "–",
   chart: "Workflow chart",
   chartFailed: "This Todo's chart did not draw.",
 } as const;

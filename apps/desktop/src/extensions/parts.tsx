@@ -65,7 +65,7 @@ const looks = {
   person: (look, text) => {
     const name = look.own ? copy.you : text === "" ? copy.nobody : text;
 
-    return <Tip kind="changing" text={name}>{trigger => <span {...trigger()} class="panel-person" role="img" aria-label={name} data-own={look.own ? "" : undefined} data-none={text === "" && !look.own ? "" : undefined}>{look.own ? copy.you : text === "" ? "–" : initials(text)}</span>}</Tip>;
+    return <Tip kind="changing" text={name}>{trigger => <span {...trigger()} class="panel-person" role="img" aria-label={name} data-own={look.own ? "" : undefined} data-none={text === "" && !look.own ? "" : undefined}>{look.own ? copy.you : text === "" ? copy.noInitial : initials(text)}</span>}</Tip>;
   },
   stage: (look, text) => <Tip kind="changing" text={text}>{trigger => <span {...trigger()} class="panel-slot-stage" role="img" aria-label={text}><StageGlyph stage={look.stage} /></span>}</Tip>,
   dot: (look, text) => text === "" ? <span /> : <Tip kind="changing" text={text}>{trigger => <span {...trigger()} class="panel-dot" role="img" aria-label={text} data-tone={look.tone} />}</Tip>,
@@ -110,7 +110,7 @@ export const List = (props: { element: Of<"list">; rows: readonly { id: string; 
   const tracks = createMemo(() => {
     const first = props.rows[0]?.row;
 
-    return `${first?.tick ? "var(--slot-tick) " : ""}var(--slot-lead) minmax(0, 1fr) ${tracksOf(first?.slots ?? []) ?? ""}`;
+    return [first?.tick ? "var(--slot-tick)" : "", "var(--slot-lead)", "minmax(0, 1fr)", tracksOf(first?.slots ?? []) ?? ""].filter(Boolean).join(" ");
   });
 
   return <ul class="panel-rows" aria-label={props.element.label} style={{ "grid-template-columns": tracks() }}>
