@@ -11,6 +11,7 @@ export const storageCopy = {
 } as const;
 
 export const copy = {
+  projectLink: sharedCopy.projectLink,
   stopFirst: (agent: string) => `stop ${agent} first`,
   movedTwice: (item: string, from: string, to: string) => `${item} shows in both Projects, ${from} and ${to}.`,
   osIntegrationLog: "OS integration failed",

@@ -93,6 +93,7 @@ export type FakeApp = AppSeam & {
   invalidateActions(): void;
   menuBar: MenuBar | null;
   menuBarAction(action: MenuBarAction): void;
+  factsChanged(): void;
   nativeOpen(request: NativeOpen): void;
   questions: NativeQuestion[];
   removalQuestions: RemovalQuestion[];
@@ -178,6 +179,7 @@ export const refuseUngroupedRead = (app: FakeApp, params: { id: string; group?: 
 };
 
 export const createFakeApp = (): FakeApp => {
+  const factsListeners = new Set<() => void>();
   const menuBarListeners = new Set<(action: MenuBarAction) => void>();
   const nativeListeners = new Set<(request: NativeOpen) => void>();
   let answerAction: Parameters<NonNullable<ProjectCalls["serveActions"]>>[0] | undefined;
@@ -590,6 +592,12 @@ export const createFakeApp = (): FakeApp => {
 
       return () => progressListeners.delete(listener);
     },
+    onFactsChanged: (listener) => {
+      factsListeners.add(listener);
+
+      return () => factsListeners.delete(listener);
+    },
+    factsChanged: () => factsListeners.forEach(listener => listener()),
     onUpdatesChanged: (listener) => {
       updateListeners.add(listener);
 

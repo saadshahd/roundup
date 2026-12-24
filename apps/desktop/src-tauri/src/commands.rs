@@ -6,7 +6,7 @@ use contracts::Event;
 use rpc::RpcError;
 use serde_json::Value;
 use tauri::ipc::{Channel, InvokeResponseBody};
-use tauri::{AppHandle, Runtime, State};
+use tauri::{AppHandle, Emitter, Runtime, State};
 
 #[cfg(feature = "idle-perf")]
 use crate::idle;
@@ -75,22 +75,35 @@ fn recent_projects(state: State<'_, AppState>) -> Result<Vec<String>, RpcError> 
 }
 
 #[tauri::command]
-async fn claude_binary(
+async fn claude_binary<R: Runtime>(
+    app: AppHandle<R>,
     state: State<'_, AppState>,
 ) -> Result<Option<facts::ClaudeBinary>, RpcError> {
-    Ok(state.claude_binary().await)
+    Ok(state.claude_binary(facts_changed(app)).await)
 }
 
 #[tauri::command]
-async fn opencode_binary(
+async fn opencode_binary<R: Runtime>(
+    app: AppHandle<R>,
     state: State<'_, AppState>,
 ) -> Result<Option<facts::OpencodeBinary>, RpcError> {
-    Ok(state.opencode_binary().await)
+    Ok(state.opencode_binary(facts_changed(app)).await)
 }
 
 #[tauri::command]
-async fn gh_status(state: State<'_, AppState>) -> Result<Option<facts::GhStatus>, RpcError> {
-    Ok(state.gh_status().await)
+async fn gh_status<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AppState>,
+) -> Result<Option<facts::GhStatus>, RpcError> {
+    Ok(state.gh_status(facts_changed(app)).await)
+}
+
+fn facts_changed<R: Runtime>(app: AppHandle<R>) -> impl FnOnce() + Send + 'static {
+    move || {
+        if let Err(error) = app.emit(facts::FACTS_CHANGED, ()) {
+            log::warn!(target: "roundup::shell", "report facts_changed: {error}");
+        }
+    }
 }
 
 #[tauri::command(async)]
