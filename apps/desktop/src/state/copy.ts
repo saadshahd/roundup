@@ -38,7 +38,7 @@ export const copy = {
   deleting: (ids: string) => `Deleting ${ids}`,
   deleteNotConnected: "The project is not connected yet. Try again in a moment.",
   deleteBlockedBy: (name: string) => `${name} is unconfirmed. Press Check deletion to check it, or Dismiss to leave it.`,
-  deleteStaysUnconfirmed: (name: string) => `${name} is still unconfirmed.`,
+  deleteStaysUnconfirmed: (name: string) => `${name}: the Daemon never answered, so it may or may not be removed. Look for it in the Rail; if it is still there, Remove it again. Nothing is deleted by the App, and Undo for this removal is not offered.`,
   todoUndo: sharedCopy.todoUndo,
   redo: sharedCopy.redo,
   undoAction: (action: string) => `Undo ${action}`,

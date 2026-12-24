@@ -80,7 +80,21 @@ it("u5170b_retry_or_dismiss_unblocks_remove", async () => {
   undo.dismiss();
   flush();
   expect(undo.uncertain()).toBe(false);
-  expect(undo.feedbackFailure()).toContain("is still unconfirmed");
+  expect(undo.feedbackFailure()).toContain("may or may not");
+  const before = removes();
+  await undo.removeRail("b", "Second", "rail");
+  expect(removes()).toBe(before + 1);
+});
+
+it("u12365a_dismissed_unconfirmed_removal_says_what_to_do_and_what_is_lost", async () => {
+  const { undo, removes } = harness("lose");
+  await undo.removeRail("a", "First", "rail");
+  undo.dismiss();
+  flush();
+  const line = undo.feedbackFailure() ?? "";
+
+  for (const token of ["Remove First", "may or may not", "Look for it in the Rail", "Remove it again", "Undo"]) expect(line).toContain(token);
+
   const before = removes();
   await undo.removeRail("b", "Second", "rail");
   expect(removes()).toBe(before + 1);
