@@ -1,6 +1,7 @@
 use super::*;
 use crate::claude_code::toolcall::tests::measured;
-use std::io::Cursor;
+use receipts::{recorded, recorded_from};
+use std::io::{Cursor, Read, Seek, SeekFrom};
 
 #[test]
 fn b5763b_native_and_unrelated_records_preserve_the_last_sender_entry() {

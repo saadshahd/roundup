@@ -72,7 +72,9 @@ opt-level = 3
 [profile.dev.package.serde_json]
 opt-level = 3
 
-[profile.dev.package.agents]
+# B5718a/b scan every byte of 1/16/64 MiB fixtures, too slow unoptimised. The scanner
+# has its own crate so that `agents` itself can stay at the default.
+[profile.dev.package.receipts]
 opt-level = 3
 
 [profile.dev.package.sha2]
