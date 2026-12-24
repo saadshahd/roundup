@@ -302,7 +302,7 @@ const deliveryActions = (app: AppSeam) => ({
 const exitState = (code: number | null): ExitState => code === null ? { kind: "signal" } : { kind: "code", code };
 
 export const createRailState = (app: AppSeam, events: Events, storage?: RailStorage, dismissals?: DismissalStorage, resumptions?: ResumptionStorage): RailState => {
-  const [model, setModel] = createStore<{ tree: RailNode[]; exited: Record<string, number | null> }>({ tree: [], exited: {} });
+  const [model, setModel] = createStore<{ tree: RailNode[]; exited: Record<string, number | null>; known: boolean }>({ tree: [], exited: {}, known: false });
 
   const [pending, setPending] = createSignal<readonly Pending[]>([]);
 
@@ -331,7 +331,6 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
   const [terminalFocus, setTerminalFocus] = createSignal(() => openingFocus);
   const [selectionIntent, setSelectionIntent] = createSignal<"select" | "open">("select");
   const [failure, setFailure] = createSignal<string | null>(null);
-  const [treeKnown, setTreeKnown] = createSignal(false);
   const [workstreamCreating, setWorkstreamCreating] = createSignal(false);
   let wantedWorkstream: string | null = null;
   let workstreamUnknown: string | null = null;
@@ -391,11 +390,10 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
 
   const fetchTree = async () => {
     const tree = await app.rpc("rail.tree", null);
-    setTreeKnown(true);
     const before = model.tree.map(node => ({ ...node }));
 
     flush(() => reconcileAsked(tree));
-    setModel(draft => { reconcile(withAsked(tree, snapshot(unconfirmed)), "id")(draft.tree); });
+    setModel(draft => { reconcile(withAsked(tree, snapshot(unconfirmed)), "id")(draft.tree); draft.known = true; });
     const resumptionChanged = syncResumptions(tree);
 
     settleDoors(tree);
@@ -697,8 +695,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
       if (change.kind === "rename") setModel(draft => { for (const node of draft.tree) if (node.id === id) node.name = change.asked; });
       else if (change.kind === "move") setModel(draft => { reconcile(movedTo(snapshot(model.tree), id, change.asked), "id")(draft.tree); });
     },
-    failure,
-    treeKnown,
+    failure, treeKnown: () => model.known,
     dismissed: (item) => {
       const key = failureKey(item);
 

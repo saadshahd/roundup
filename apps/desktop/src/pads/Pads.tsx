@@ -246,8 +246,7 @@ export const Pads = () => {
       </Show>
       <ForYou loaded={list.loaded()} needing={needing} homeName={homeName} open={pad => openPad(pad)} />
       <OtherPads
-        loaded={list.loaded()}
-        search={search}
+        loaded={list.loaded()} search={search}
         count={others().length}
         rows={{ selection, bulk, pads, found: search.found, homeName, onItemFailure: reportItemFailure, open: openPad }}
       />
