@@ -39,7 +39,7 @@ const open = async (first = false, nodes = [
   agent("watch", "idle", "ready", { parent: "home" }),
   door("door", "idle", "ready", { parent: "home" }),
   workstream("nested", { parent: "home" }),
-  agent("need", "error", "Fix this", { parent: "nested" }),
+  agent("need", "needs-you", "Allow it?", { parent: "nested", status: { kind: "needs-you", label: "Allow it?", since: 0, finished: "0", waiting: { weight: "quick", stop: false, ask: "Allow it?" } } }),
   agent("next", "needs-you", "Answer", { parent: "home" }),
 ], other = false) => {
   const app = createFakeApp();

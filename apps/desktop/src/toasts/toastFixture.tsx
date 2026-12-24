@@ -38,7 +38,7 @@ export const alerts = (options?: { hidden?: boolean }) => screen.queryAllByRole(
 
 export const by = (actor: Actor, data: Parameters<typeof event>[0]) => ({ ...event(data), actor });
 
-export const mountToasts = async (tree: RailNode[], options: { unreadable?: true; todos?: Todo[]; pads?: Pad[]; selected?: string | null; reducedMotion?: boolean; front?: boolean; project?: ProjectAlerts; busy?: () => boolean } = {}) => {
+export const mountToasts = async (tree: RailNode[], options: { unreadable?: true; todos?: Todo[]; pads?: Pad[]; selected?: string | null; reducedMotion?: boolean; front?: boolean; project?: ProjectAlerts; busy?: () => boolean; production?: true } = {}) => {
   const app = createFakeApp();
 
   app.handlers["rail.tree"] = () => tree;
@@ -68,7 +68,7 @@ export const mountToasts = async (tree: RailNode[], options: { unreadable?: true
   const view = render(() => {
     queue = createToastQueue(front, () => sounds.push(Date.now()), Date.now, options.busy);
     writing = createWriting(front);
-    watchProject(connected, queue.push, () => shown.push("/p"), () => true, queue.settle, createStateAlerts(alert => app.stateAlert(alert), front, message => alertFailures.push(message)), queue.suppress, () => options.project ?? "all", writing, queue.withdraw);
+    watchProject(connected, candidate => queue.push(options.production ? candidate : { ...candidate, soundOnly: false }), () => shown.push("/p"), () => true, queue.settle, createStateAlerts(alert => app.stateAlert(alert), front, message => alertFailures.push(message)), queue.suppress, () => options.project ?? "all", writing, queue.withdraw);
 
     return (
       <ToastQueueContext value={queue}>

@@ -9,7 +9,8 @@ pub(super) fn hook_status(payload: &Value) -> Option<(Kind, String)> {
     };
     match event {
         "SessionStart" | "Stop" => Some((Kind::Idle, "idle".into())),
-        "UserPromptSubmit" | "PreToolUse" | "PostToolUse" | "PostToolUseFailure"
+        "Interrupt" if payload["agent_id"].is_null() => Some((Kind::Idle, "idle".into())),
+        "Interrupt" | "UserPromptSubmit" | "PreToolUse" | "PostToolUse" | "PostToolUseFailure"
         | "ElicitationResult" => Some((Kind::Working, "working".into())),
         "PermissionRequest" => Some((Kind::NeedsYou, permission_label(payload))),
         "SpoolSetAside" => Some((Kind::NeedsYou, text("label").unwrap_or_default())),
@@ -150,6 +151,7 @@ pub(super) fn answered(payload: &Value) -> bool {
 pub(super) struct Wait {
     tool: Option<String>,
     agent_id: Option<String>,
+    starred: bool,
 }
 
 impl Wait {
@@ -158,13 +160,23 @@ impl Wait {
             "PermissionRequest" => Some(Self {
                 tool: payload["tool_name"].as_str().map(str::to_owned),
                 agent_id: payload["agent_id"].as_str().map(str::to_owned),
+                starred: false,
             }),
             "Elicitation" => Some(Self {
                 tool: None,
                 agent_id: None,
+                starred: false,
             }),
             _ => None,
         }
+    }
+
+    pub(super) fn star(&mut self) {
+        self.starred = true;
+    }
+
+    pub(super) fn answered_by_spinner(&self) -> bool {
+        self.starred && self.agent_id.is_none()
     }
 
     pub(super) fn ends_with(&self, payload: &Value) -> bool {
@@ -174,6 +186,7 @@ impl Wait {
                 "UserPromptSubmit" | "Stop" | "StopFailure" | "SessionStart" | "SessionEnd"
                 | "PermissionRequest" | "Elicitation" | "ElicitationResult",
             ) => true,
+            Some("Interrupt") => self.agent_id.as_deref() == payload["agent_id"].as_str(),
             Some("PostToolUse") if unanswered_repl_question(payload) => false,
             Some("PostToolUse" | "PostToolUseFailure") => match (&self.tool, tool) {
                 (Some(waiting), Some(done)) => {

@@ -4,7 +4,7 @@ use super::plan::{self, Facts, Plan, Spec};
 use super::remote::Ground;
 use super::*;
 use crate::id::AgentId;
-use crate::launch_files::{node_id, usable_cwd};
+use crate::launch_files::{node_id, usable_cwd, version_output};
 
 pub(super) struct Checked {
     pub id: AgentId,
@@ -152,6 +152,7 @@ impl Launcher {
             delivery,
             path: self.shell_path(),
             rup: self.rup.clone(),
+            takes_interrupt: plan::takes_interrupt(version_output(Path::new(&self.bin)).as_deref()),
             inherited_mode,
             socket: self
                 .socket_dir()

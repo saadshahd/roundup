@@ -785,6 +785,7 @@ async fn u4251c_sdk_lookup_continues_the_selected_conversation() {
             &format!(
                 r#"#!/bin/sh
 if [ "$1" = agents ]; then printf '%s' '[{{"sessionId":"{live}","pid":424242,"cwd":"{}"}}]'; exit 0; fi
+if [ "$1" = --version ]; then echo '2.1.300 (Claude Code)'; exit 0; fi
 if [ "$1" = plugin ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi
 printf 'launch %s\n' "$*" >> '{}'
 pwd >> '{}'

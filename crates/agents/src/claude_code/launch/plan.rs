@@ -24,6 +24,7 @@ pub(super) struct Facts {
     pub delivery: extras::Delivery,
     pub path: OsString,
     pub rup: PathBuf,
+    pub takes_interrupt: bool,
     pub inherited_mode: String,
     pub socket: PathBuf,
 }
@@ -36,6 +37,17 @@ pub(super) fn defaults(carried: &Value) -> Map<String, Value> {
         .filter(|(key, _)| carried.get(key).is_none())
         .map(|(key, value)| ((*key).to_owned(), json!(value)))
         .collect()
+}
+
+const INTERRUPT_SINCE: semver::Version = semver::Version::new(2, 1, 335);
+
+pub(super) fn takes_interrupt(version: Option<&str>) -> bool {
+    version
+        .and_then(|text| {
+            text.split_whitespace()
+                .find_map(|word| semver::Version::parse(word).ok())
+        })
+        .is_some_and(|version| version >= INTERRUPT_SINCE)
 }
 
 pub(super) struct Spec<'a> {
@@ -198,6 +210,7 @@ fn settings_json(spec: &Spec<'_>, facts: &Facts) -> Result<Value, RpcError> {
     let hooks: Map<String, Value> = STATE_EVENTS
         .iter()
         .chain(&super::super::background::BACKGROUND_EVENTS)
+        .filter(|event| facts.takes_interrupt || **event != "Interrupt")
         .map(|event| {
             let hook = match *event {
                 "SessionStart" => &session_start,
