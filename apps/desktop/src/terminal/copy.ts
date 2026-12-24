@@ -87,8 +87,6 @@ export const copy = {
   /** @prose */
   terminalOutputNotWatched: (cause: string) => `Terminal output not watched: ${cause}`,
   latest: "↓ Latest",
-  findLabel: "Find in Terminal",
-  findNoMatch: "No matches",
   /** @prose */
   linkNotOpened: (cause: string) => `link not opened: ${cause}`,
   /** @prose */

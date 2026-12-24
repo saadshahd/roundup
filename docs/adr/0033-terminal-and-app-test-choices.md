@@ -207,7 +207,6 @@ Each line is a choice in `apps/desktop` that the code cannot explain by itself.
 ### Keys, hints and chord table
 
 - Terminal undo stays native, and the quick-open chord reaches the Terminal while a Project is open.
-- Terminal Find has a menu entry but no working key yet, so Help does not advertise it.
 - Hint rows are rebuilt on each call, so the memo holds while they read the same and registering a key elsewhere rebuilds no hint.
 - Fitting the hint line reads layout, so it waits for a frame instead of lengthening the task that holds a cut.
 - Focus events settle in a microtask, when the active element is where focus went.

@@ -158,7 +158,7 @@ describe("u54 keyboard help", () => {
 
     const shown = [...panel!.querySelectorAll(".key-chips")].map(chip => chip.textContent);
 
-    for (const row of CHORD_ROWS.filter(row => !row.inFirstRun && row.name !== "terminal.find")) {
+    for (const row of CHORD_ROWS.filter(row => !row.inFirstRun)) {
       expect(shown, row.name).toContain(row.keys);
     }
 

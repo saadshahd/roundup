@@ -591,7 +591,7 @@ const d8 = (page: Page): Measure => {
       return JSON.stringify(layers);
     };
 
-    const surfaceShadow = el.matches(".shelf[data-open=true], .rail[data-peek] .rail-body, .app-dialog[data-slot=dialog-content][role=dialog], .app-dialog[data-slot=alert-dialog-content][role=alertdialog], .app-menu[data-slot=menu-content][role=menu], .app-popover[data-slot=popover-content], .milkdown-slash-menu, .worktree-panel, .pane .terminal-find, .app-mentions-panel, .owner-picker, .rail-confirm.app-dialog, .todo-delete-confirm.app-dialog, .import-panel, .capture.app-dialog, .new-workstream.app-dialog, .project-settings.app-dialog, .app-select-list[data-slot=select-content][role=listbox]") && shadowParts(shadow) !== "" && shadowParts(shadow) === shadowParts("var(--elevation)");
+    const surfaceShadow = el.matches(".shelf[data-open=true], .rail[data-peek] .rail-body, .app-dialog[data-slot=dialog-content][role=dialog], .app-dialog[data-slot=alert-dialog-content][role=alertdialog], .app-menu[data-slot=menu-content][role=menu], .app-popover[data-slot=popover-content], .milkdown-slash-menu, .worktree-panel, .app-mentions-panel, .owner-picker, .rail-confirm.app-dialog, .todo-delete-confirm.app-dialog, .import-panel, .capture.app-dialog, .new-workstream.app-dialog, .project-settings.app-dialog, .app-select-list[data-slot=select-content][role=listbox]") && shadowParts(shadow) !== "" && shadowParts(shadow) === shadowParts("var(--elevation)");
 
     if (shadow && shadow !== "none" && !surfaceShadow && !el.matches("aside, aside *, .bubble") && el.tagName !== "ASIDE") return { boxShadow: shadow };
 

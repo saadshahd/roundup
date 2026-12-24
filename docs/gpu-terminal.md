@@ -58,7 +58,7 @@ Layer rules: one Screen trait (`gpu_terminal_host::contract::Screen`) decouples 
 
 Data flow, one keystroke: `keyDown:` on `GpuSurfaceView` → `SurfaceInputEvent::Key` → Tauri event `gpu-terminal:input` → `nativeEmulator.ts` → `gpu_terminal_write` → engine → `KeyEncoder`/`MacKeyEvent` bytes → PTY; the shell's echo re-enters as output bytes, libghostty-vt marks rows dirty, the engine shapes only changed rows, `wgpu` draws to the `CAMetalLayer`, and `firstRectForCharacterRange` maps the cursor cell for the IME window.
 
-IPC surface (frozen Wave 1 contract, `crates/gpu-terminal-host/src/contract.rs`): commands `gpu_terminal_attach`, `set_rect`, `detach`, `write`, `resize`, `set_theme`, `set_font`, `focus`, `scroll`, `scroll_to_bottom`, `find`, `selection`, `serialize`, `turns`, `play_lines`; events `gpu-terminal:input|link|frame|rows|scroll|focus`.
+IPC surface (frozen Wave 1 contract, `crates/gpu-terminal-host/src/contract.rs`): commands `gpu_terminal_attach`, `set_rect`, `detach`, `write`, `resize`, `set_theme`, `set_font`, `focus`, `scroll`, `scroll_to_bottom`, `selection`, `serialize`, `turns`, `play_lines`; events `gpu-terminal:input|link|frame|rows|scroll|focus`.
 
 ## Vocabulary audit (GLOSSARY.md, AGENTS.md rule 6)
 
@@ -150,7 +150,7 @@ python3 tools/gpu-terminal-verify/macos_window_probe.py recipe --app roundup --o
 # 4. Stream a fixture into a Terminal to eyeball GT1/GT2, then diff a capture against the golden
 python3 tools/gpu-terminal-verify/fixtures.py --stdout ligatures_and_styles
 python3 tools/gpu-terminal-verify/image_diff.py diff /tmp/golden.png /tmp/roundup.png --diff-out /tmp/diff.png
-python3 tools/gpu-terminal-verify/image_diff.py occlusion /tmp/base.png /tmp/find.png --name Find --rect 500,40,320,44 --diff-out /tmp/find-diff.png
+python3 tools/gpu-terminal-verify/image_diff.py occlusion /tmp/base.png /tmp/menu.png --name Menu --rect 500,40,320,44 --diff-out /tmp/menu-diff.png
 
 # 5. Perf gates (R12 opt-in; ~40 s per run; AC power, Low Power Mode off, quiet machine)
 ROUNDUP_ALLOW_WINDOW=1 just perf-keystroke

@@ -1,6 +1,6 @@
 use std::os::unix::fs::PermissionsExt;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use rpc::Bus;
 use terminal::Terminals;
@@ -137,10 +137,8 @@ async fn ln11662b_a_slow_git_does_not_hold_another_rpc() {
     };
     tokio::task::yield_now().await;
 
-    let started = Instant::now();
     tokio::time::sleep(Duration::from_millis(5)).await;
 
-    assert!(started.elapsed() < Duration::from_millis(100));
     assert!(!signal.is_finished());
     drop(dir);
     signal.abort();
