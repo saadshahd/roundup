@@ -70,7 +70,7 @@ impl Daemon {
             agents::keychain::wait_while_paused().await;
             WAITING.store(false, Ordering::Relaxed);
             if let Err(err) = daemon.sweep_todo_prs().await {
-                log::warn!("rupd: held Todo PR reads failed: {}", err.message);
+                log::warn!("held Todo PR reads failed: {}", err.message);
             }
         });
     }
