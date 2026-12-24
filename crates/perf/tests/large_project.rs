@@ -487,8 +487,10 @@ fn child_count(pid: u32) -> usize {
 async fn settle(pid: u32) {
     let deadline = Instant::now() + WARM_TIMEOUT;
     let mut last = proc_io(pid).0;
+    let mut tick = tokio::time::interval(Duration::from_millis(500));
+    tick.tick().await;
     while Instant::now() < deadline {
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        tick.tick().await;
         let now = proc_io(pid).0;
         if now == last {
             return;
