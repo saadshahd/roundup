@@ -792,11 +792,12 @@ pub(crate) mod tests {
         let fake = fake_gh(bin.path(), "echo ok");
         let state = agents::keychain::stand_in(true);
         let dir = project.path().to_owned();
-        let task =
+        let mut task =
             tokio::spawn(
                 async move { run_paused(fake.as_os_str(), &dir, &["version"], None).await },
             );
-        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+        let early = tokio::time::timeout(std::time::Duration::from_millis(1500), &mut task).await;
+        assert!(early.is_err());
         assert_eq!(argv(&bin), "");
         state.set_locked(false);
         assert_eq!(task.await.unwrap().unwrap().trim(), "ok");
