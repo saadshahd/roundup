@@ -46,19 +46,7 @@ impl Shared {
             })
             .await?
         };
-        let written = self
-            .terminals
-            .write_with(&terminal_id, |writer| {
-                writer
-                    .write_all(&claude_code::submit::interrupt_bytes())
-                    .and_then(|()| writer.flush())
-                    .map_err(|err| {
-                        RpcError::unknown_outcome(format!(
-                            "Interrupt bytes may have been written: {err}"
-                        ))
-                    })
-            })
-            .await;
+        let written = self.write_interrupt(&terminal_id).await;
         if written.is_ok() {
             if by_door {
                 let target = id.to_owned();

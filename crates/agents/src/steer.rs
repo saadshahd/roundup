@@ -279,6 +279,21 @@ impl Shared {
     /// A7498a: write one `\r` alone to `id`'s Terminal, only while its Kind is still idle and no
     /// Signal has arrived since its prompt was written; a working Agent may sit at a permission
     /// prompt that an Enter would answer (H16). A failed write is logged and the wait runs on.
+    async fn write_interrupt(&self, terminal_id: &str) -> Result<(), RpcError> {
+        self.terminals
+            .write_with(terminal_id, |writer| {
+                writer
+                    .write_all(&claude_code::submit::interrupt_bytes())
+                    .and_then(|()| writer.flush())
+                    .map_err(|err| {
+                        RpcError::unknown_outcome(format!(
+                            "Interrupt bytes may have been written: {err}"
+                        ))
+                    })
+            })
+            .await
+    }
+
     async fn press_enter_once(self: &Arc<Self>, id: &str, terminal_id: &str) {
         let (target, terminal) = (id.to_owned(), terminal_id.to_owned());
         let allowed = self

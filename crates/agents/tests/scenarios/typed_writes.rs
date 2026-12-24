@@ -23,8 +23,7 @@ async fn h16_no_signal_text_reaches_the_terminal_and_only_one_function_writes_to
             "agents/src/ending.rs: 1",
             "agents/src/printed_run.rs: 1",
             "agents/src/reach.rs: 2",
-            "src/steer/interrupt.rs: 1",
-            "agents/src/steer.rs: 3",
+            "agents/src/steer.rs: 4",
             "src/phone/wire.rs: 1"
         ]
     );
