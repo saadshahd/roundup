@@ -601,6 +601,7 @@ impl Shared {
         if workstream && slot.is_none() {
             return Ok(node);
         }
+        door.waits = crate::waits::listed(entry, slot);
         door.channel = channel_in(entry);
         door.inbox = self.events.inbox.fact(id);
         if let Some(Facts {
