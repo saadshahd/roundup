@@ -241,9 +241,18 @@ it("wrw6_the_line_leaves_before_the_call_answers", async () => {
 it("wrw6_stop_reaches_the_screen_in_one_frame_with_40_agents", async () => {
   const { row, ended } = await mount([ask], undefined, 40);
   const before = Array.from({ length: 40 }, (_, index) => rowOf(`other${index}`));
+  const watcher = new MutationObserver(() => {});
 
+  before.forEach(each => watcher.observe(each, { subtree: true, childList: true, attributes: true, characterData: true }));
   fireEvent.click(stopOf(row(), "beta"));
   await waitFor(() => expect(ended()).toHaveLength(1));
+  await waitFor(() => expect(row().querySelector(".row-wait")).toBeNull());
+
+  const touched = watcher.takeRecords().length;
+
+  watcher.disconnect();
+  expect(touched).toBe(0);
+  expect(ended()).toHaveLength(1);
   expect(before.every((each, index) => rowOf(`other${index}`) === each)).toBe(true);
 });
 
