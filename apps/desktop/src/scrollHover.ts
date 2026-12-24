@@ -37,7 +37,7 @@ export const showScrollbars = (element: HTMLElement): void => {
 };
 
 export const trackScrollbars = (doc: Document): void => {
-  const entries = new Map<HTMLElement, { start: () => Scrollbars; bars?: Scrollbars; slot: HTMLElement; width: number; height: number }>();
+  const entries = new Map<HTMLElement, { start: () => Scrollbars; bars: Scrollbars | undefined; slot: HTMLElement; width: number; height: number }>();
   const roots = new Map<Document | ShadowRoot, MutationObserver>();
 
   const place = (element: HTMLElement, slot: HTMLElement) => {
@@ -112,7 +112,9 @@ export const trackScrollbars = (doc: Document): void => {
         scrollbars: { theme: "app-scrollbar", autoHide: "scroll", autoHideDelay: IDLE_MS, autoHideSuspend: false, dragScroll: true, clickScroll: false },
       });
 
-      entries.set(element, { start, slot, width: element.scrollWidth, height: element.scrollHeight });
+      const bars = element.matches("[role=listbox]") ? undefined : start();
+
+      entries.set(element, { start, bars, slot, width: element.scrollWidth, height: element.scrollHeight });
       resize.observe(element);
       place(element, slot);
     }
