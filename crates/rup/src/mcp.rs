@@ -28,7 +28,7 @@ pub(crate) mod display;
 pub(crate) mod todo_page;
 use agent_tools::{
     agent_check_report, agent_context, agent_digest, agent_extras, agent_extras_add,
-    agent_set_order, agent_set_visibility, agent_spawn, agent_wake, message_report, todo_list,
+    agent_set_order, agent_set_visibility, agent_spawn, agent_wait_end, agent_wake, message_report, todo_list,
     workstream_clear_finished, workstream_rewind,
 };
 

@@ -39,6 +39,8 @@ pub use rail_node::{
     AgentNode, DoorFacts, ExtensionNode, ExtensionState, NodeBase, Place, PrNeed, RailNode, Role,
     WorkstreamNode,
 };
+mod waits;
+pub use waits::{Wait, WaitEndParams, WaitEnded, WaitKind};
 mod worktree_facts;
 pub use worktree_facts::*;
 mod permission;

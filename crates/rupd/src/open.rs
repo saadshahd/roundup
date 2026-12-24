@@ -348,6 +348,7 @@ impl Watchers {
             self.asks,
             Arc::clone(&daemon.agents),
             daemon.reader(),
+            Arc::clone(&daemon.sender),
         ));
         set.spawn(
             daemon

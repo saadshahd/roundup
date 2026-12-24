@@ -37,6 +37,7 @@ use tokio::time::{Instant, sleep_until};
 
 mod agent;
 pub mod ask_holder;
+pub mod waits;
 mod asks;
 mod auto;
 mod auto_route;
@@ -215,6 +216,7 @@ pub struct View {
     pub(crate) commands: Arc<Vec<contracts::agent::SessionCommand>>,
     pub(crate) commands_asked: bool,
     pub(crate) reads_screen: bool,
+    pub(crate) waits: Vec<contracts::agent::Wait>,
 }
 
 pub trait AgentAdapter {

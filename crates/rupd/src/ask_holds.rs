@@ -31,7 +31,15 @@ impl Fold {
         }
     }
 
-    pub(crate) fn holds(&mut self, nodes: &[RailNode]) -> BTreeMap<String, Hold> {
+    pub(crate) fn open(&self) -> &[Message] {
+        &self.log
+    }
+
+    pub(crate) fn holds(
+        &mut self,
+        nodes: &[RailNode],
+        ended: &BTreeSet<u32>,
+    ) -> BTreeMap<String, Hold> {
         let resolve = |wire: &str| {
             nodes
                 .iter()
@@ -49,7 +57,13 @@ impl Fold {
             }
         }
         self.log = open;
-        decide(nodes, &self.log)
+        let live: Vec<Message> = self
+            .log
+            .iter()
+            .filter(|message| !ended.contains(&message.id))
+            .cloned()
+            .collect();
+        decide(nodes, &live)
     }
 }
 
@@ -129,17 +143,25 @@ pub(crate) async fn keep(
     mut events: rpc::Live,
     agents: Arc<agents::Agents>,
     reader: crate::digest::Reader,
+    sender: Arc<std::sync::OnceLock<Arc<messages::Messages>>>,
 ) {
     let mut fold = Fold::default();
     let mut applied: BTreeSet<String> = BTreeSet::new();
+    let mut listed: BTreeSet<String> = BTreeSet::new();
     loop {
+        let messages = sender.get();
+        let waiting = !listed.is_empty()
+            || messages.is_some_and(|m| m.wakes().is_ok_and(|wakes| !wakes.is_empty()));
         let due = match events.recv().await {
             Ok(event) => match &event.data {
                 EventData::AgentStatus(status) => {
-                    fold.engaged() || !applied.is_empty() || status.status.kind == Kind::NeedsYou
+                    waiting
+                        || fold.engaged()
+                        || !applied.is_empty()
+                        || status.status.kind == Kind::NeedsYou
                 }
-                EventData::RailChanged => fold.engaged() || !applied.is_empty(),
-                data => fold.apply(data),
+                EventData::RailChanged => waiting || fold.engaged() || !applied.is_empty(),
+                data => fold.apply(data) || waiting && matches!(data, EventData::MessageSent(_)),
             },
             Err(RecvError::Lagged(_)) => true,
             Err(RecvError::Closed) => return,
@@ -150,7 +172,36 @@ pub(crate) async fn keep(
         let Ok(nodes) = reader.rail().await else {
             continue;
         };
-        let holds = fold.holds(&nodes);
+        let messages = sender.get();
+        let ended: BTreeSet<u32> = messages
+            .and_then(|m| m.ended_asks().ok())
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
+        let mut holds = fold.holds(&nodes, &ended);
+        let wakes = messages
+            .and_then(|m| m.wakes().ok())
+            .unwrap_or_default();
+        let mut waits = crate::wait_end::wake_waits(&nodes, &wakes);
+        for (waiter, list) in &waits {
+            if let Some(first) = list.first() {
+                holds
+                    .entry(waiter.clone())
+                    .or_insert_with(|| Hold::Blocked(format!("waits on {}", first.name)));
+            }
+        }
+        for (asker, list) in crate::wait_end::ask_waits(&nodes, fold.open(), &ended) {
+            waits.entry(asker).or_default().extend(list);
+        }
+        let mut next: std::collections::HashMap<String, Vec<contracts::agent::Wait>> =
+            listed.iter().map(|id| (id.clone(), Vec::new())).collect();
+        next.extend(waits);
+        listed = next
+            .iter()
+            .filter(|(_, list)| !list.is_empty())
+            .map(|(id, _)| id.clone())
+            .collect();
+        agents.set_listed_waits(next);
         for stale in applied.iter().filter(|id| !holds.contains_key(*id)) {
             agents.set_ask_hold(stale, None);
         }
@@ -282,10 +333,13 @@ mod tests {
                     (true, true) => (Kind::Idle, Kind::Idle, None),
                     (false, _) => (Kind::Idle, Kind::Idle, None),
                 };
-                let placed = fold.holds(&[
-                    door(stopped, door_kind),
-                    agent("c", Some("door"), child_kind, weight),
-                ]);
+                let placed = fold.holds(
+                    &[
+                        door(stopped, door_kind),
+                        agent("c", Some("door"), child_kind, weight),
+                    ],
+                    &BTreeSet::new(),
+                );
                 let holders = placed
                     .values()
                     .filter(|hold| matches!(hold, Hold::NeedsYou(_)))

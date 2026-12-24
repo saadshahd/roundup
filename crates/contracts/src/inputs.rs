@@ -84,6 +84,7 @@ pub fn agent_inputs(method: &str) -> Inputs {
         | "agent.spawnPrompt"
         | "agent.spots"
         | "agent.stop"
+        | "agent.wait_end"
         | "agent.worktreeState"
         | "message.acceptResult"
         | "message.progress"

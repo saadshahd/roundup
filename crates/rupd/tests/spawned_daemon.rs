@@ -22,6 +22,7 @@ mod amg3_memory_guard_note;
 mod b28_messages_failure;
 mod b50_note_inbox;
 mod b54_terminal_read_scope;
+mod aw_waits;
 mod b56b_wake_deadline;
 mod d1_attached;
 mod dcl2_workstream_state;

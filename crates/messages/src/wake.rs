@@ -26,6 +26,7 @@ pub struct Wake {
     pub finished: Vec<String>,
     pub seen: u64,
     pub due_at: Option<i64>,
+    pub created_at: i64,
 }
 
 impl Wake {
@@ -107,7 +108,15 @@ impl Messages {
                 "{waiter} already has {OPEN_REQUESTS} open wake requests"
             )));
         }
-        store.insert_wake(waiter, ids, any_of, finished, seen, due_at)
+        store.insert_wake(
+            waiter,
+            ids,
+            any_of,
+            finished,
+            seen,
+            due_at,
+            (self.inner.clock)(),
+        )
     }
 
     pub fn receivers_holding(
@@ -172,6 +181,59 @@ impl Messages {
             Err(err) if err.to_string() == GONE => Ok(false),
             Err(err) => Err(err),
         }
+    }
+
+    pub async fn end_wake(&self, wake: u32, to: &str, body: Option<String>) -> Result<bool, Error> {
+        let Some(body) = body else {
+            return lock(&self.inner.store).delete_wake(wake);
+        };
+        let ctx = Ctx {
+            actor: Actor::daemon(),
+            bus: self.inner.bus.clone(),
+            touches: std::sync::Arc::clone(&self.inner.touches),
+        };
+        let params = SendParams {
+            to: to.to_owned(),
+            kind: MessageKind::Note,
+            body,
+            reply_to: None,
+            urgent: None,
+        };
+        match self
+            .send_message_with(&ctx, params, false, Payload::Note, Some(wake), None)
+            .await
+        {
+            Ok(_) => Ok(true),
+            Err(err) if err.to_string() == GONE => Ok(false),
+            Err(err) => Err(err),
+        }
+    }
+
+    pub async fn end_ask(&self, message: u32, to: &str, body: Option<String>) -> Result<bool, Error> {
+        if !lock(&self.inner.store).end_ask(message)? {
+            return Ok(false);
+        }
+        if let Some(body) = body {
+            let ctx = Ctx {
+                actor: Actor::daemon(),
+                bus: self.inner.bus.clone(),
+                touches: std::sync::Arc::clone(&self.inner.touches),
+            };
+            let params = SendParams {
+                to: to.to_owned(),
+                kind: MessageKind::Note,
+                body,
+                reply_to: None,
+                urgent: None,
+            };
+            self.send_message(&ctx, params, false, Payload::Note)
+                .await?;
+        }
+        Ok(true)
+    }
+
+    pub fn ended_asks(&self) -> Result<Vec<u32>, Error> {
+        lock(&self.inner.store).ended_asks()
     }
 
     pub async fn note_attention(&self, parent: &str, entry: &DigestEntry) -> Result<(), Error> {

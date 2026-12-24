@@ -163,6 +163,7 @@ impl NodeRow {
             overview: None,
             start_attribution: self.start_attribution,
             ended_by: None,
+            waits: Vec::new(),
         };
         let role = match self.kind {
             NodeKind::Group | NodeKind::Extension => Role::Group,
