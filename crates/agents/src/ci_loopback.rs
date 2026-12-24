@@ -147,12 +147,30 @@ impl Attempts {
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Merge {
+    Clear,
+    Conflicts,
+    Behind,
+    Unknown,
+}
+
+impl Merge {
+    fn of(state: &str) -> Self {
+        match state {
+            "dirty" => Self::Conflicts,
+            "behind" => Self::Behind,
+            "unknown" => Self::Unknown,
+            _ => Self::Clear,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Read {
     pub head: String,
     pub draft: bool,
-    pub dirty: bool,
-    pub behind: bool,
+    pub merge: Merge,
     pub pending: bool,
     pub outcome: Option<Outcome>,
 }
@@ -180,8 +198,7 @@ impl PrReader {
         if pull.state != "open" {
             return Ok(None);
         }
-        let state = pull.mergeable_state.as_deref().unwrap_or_default();
-        let (dirty, behind) = (state == "dirty", state == "behind");
+        let merge = Merge::of(pull.mergeable_state.as_deref().unwrap_or_default());
         let draft = pull.draft == Some(true);
         let outcome = if draft {
             None
@@ -204,9 +221,8 @@ impl PrReader {
         Ok(Some(Read {
             head: pull.head.sha.clone(),
             draft,
-            dirty,
-            behind,
-            pending: pull.armed() || outcome == Some(Outcome::Pending),
+            merge,
+            pending: merge == Merge::Unknown || pull.armed() || outcome == Some(Outcome::Pending),
             outcome,
         }))
     }

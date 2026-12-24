@@ -51,7 +51,7 @@ pub(crate) async fn terminal_of(f: &Fixture, id: &str) -> Option<String> {
         .and_then(|n| n.terminal_id())
 }
 
-async fn until_reattached(f: &Fixture, id: &str, before: &str) {
+pub(crate) async fn until_reattached(f: &Fixture, id: &str, before: &str) {
     f.until(|tree| {
         tree.iter()
             .find(|n| n.id == id)

@@ -84,7 +84,7 @@ Source: green `check` run [39378452452](https://github.com/saadshahd/roundup/act
 | `steer::a2703a_prompt_errors_use_rail_names` | `agents::scenarios` | 5.8 |
 | `worktree_wiring::tests::u2875c_unpublished_resources_are_reconciled_at_every_durable_step` | `agents` | 5.5 |
 | `orders::o3_a_workstream_gives_its_door_the_order_and_stopping_the_door_keeps_it` | `agents::scenarios` | 5.5 |
-| `steer::h11_an_agent_that_ends_while_a_steer_waits_is_not_found` | `agents::scenarios` | 5.4 |
+| `steer::snd1_an_agent_that_ends_while_a_steer_waits_keeps_the_typed_outcome` | `agents::scenarios` | 5.4 |
 | `tests::b1_concurrent_sends_at_the_bound_never_both_succeed` | `messages` | 5.4 |
 | `a41_removing_a_workstream_fails_its_queued_part` | `agents::asks` | 5.4 |
 | `remove::a16_a_delete_failure_after_a_successful_stop_leaves_the_node_with_its_exited_agent` | `agents::scenarios` | 5.2 |

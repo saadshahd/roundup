@@ -3,7 +3,7 @@ use std::ops::ControlFlow;
 
 use crate::core::here;
 use crate::first_prompt::FirstNote;
-use crate::steer_error::SteerError;
+use crate::steer_error::{SteerError, Typed};
 
 const INBOX_READ: Duration = Duration::from_millis(250);
 
@@ -306,12 +306,23 @@ impl Shared {
             .await
     }
 
-    async fn press_enter_once(self: &Arc<Self>, id: &str, terminal_id: &str) {
-        let (target, terminal) = (id.to_owned(), terminal_id.to_owned());
-        let allowed = self
+    async fn terminal_now(self: &Arc<Self>, id: &str, attempt: &Ordinal) -> Option<String> {
+        let (target, attempt) = (id.to_owned(), attempt.clone());
+        self.on_core(here!(), move |shared| match shared.runs().slot(&target) {
+            Some(Slot::Running(run)) if *run.ordinal() == attempt => {
+                Some(run.terminal_id().to_owned())
+            }
+            _ => None,
+        })
+        .await
+    }
+
+    async fn press_enter_once(self: &Arc<Self>, id: &str, attempt: &Ordinal) {
+        let (target, attempt) = (id.to_owned(), attempt.clone());
+        let terminal = self
             .on_core(here!(), move |shared| match shared.runs().slot(&target) {
                 Some(Slot::Running(run)) => {
-                    run.terminal_id() == terminal
+                    let allowed = *run.ordinal() == attempt
                         && !run.ended()
                         && !run.closing()
                         && run
@@ -321,17 +332,18 @@ impl Shared {
                             .is_some_and(|status| status.kind == Kind::Idle)
                         && run
                             .steer()
-                            .is_some_and(|steer| steer.signals == run.signals())
+                            .is_some_and(|steer| steer.signals == run.signals());
+                    allowed.then(|| run.terminal_id().to_owned())
                 }
-                _ => false,
+                _ => None,
             })
             .await;
-        if !allowed {
+        let Some(terminal_id) = terminal else {
             return;
-        }
+        };
         let written = self
             .terminals
-            .write_with(terminal_id, |writer| {
+            .write_with(&terminal_id, |writer| {
                 writer
                     .write_all(b"\r")
                     .and_then(|()| writer.flush())
@@ -594,18 +606,31 @@ pub const DOOR_INTERRUPT_LINE: &str =
     "Interrupted by a Door, not the user. This text is the go-ahead.";
 
 impl Shared {
-    fn not_accepted(&self, id: &str, name: String, terminal_id: &str, typed: bool) -> PromptError {
+    fn last_screen(&self, terminal_id: &str) -> Vec<String> {
         let mut screen = self.terminals.read_screen(terminal_id, None).map_or_else(
             |err| vec![format!("(the Terminal could not be read: {err})")],
             |screen| screen.lines,
         );
         screen.retain(|line| !line.trim().is_empty());
         screen.drain(..screen.len().saturating_sub(REFUSAL_LINES));
+        screen
+    }
+
+    fn not_accepted(&self, id: &str, name: String, terminal_id: &str, typed: bool) -> PromptError {
         PromptError::NotAccepted {
             id: id.to_owned(),
             name,
             typed,
-            screen,
+            screen: self.last_screen(terminal_id),
+        }
+    }
+
+    async fn typed(self: &Arc<Self>, id: &str, name: &str, attempt: &Ordinal, old: &str) -> Typed {
+        let terminal = self.terminal_now(id, attempt).await;
+        Typed {
+            id: id.to_owned(),
+            name: self.name_of(id).await.unwrap_or_else(|_| name.to_owned()),
+            screen: self.last_screen(terminal.as_deref().unwrap_or(old)),
         }
     }
 
@@ -833,68 +858,62 @@ impl Shared {
             }
             (Err(err), _) => {
                 log::warn!("agents: could not write the prompt to terminal {terminal_id}: {err}");
-                let name = self
-                    .name_of(id)
-                    .await
-                    .map_err(|error| SteerError::Uncertain(PromptError::Rail(error.into())))?;
-                let typed = err.code == code::UNKNOWN_OUTCOME;
-                let reason = self.not_accepted(id, name, &terminal_id, typed);
                 if err.code == code::UNKNOWN_OUTCOME {
-                    SteerError::Uncertain(reason)
+                    SteerError::Uncertain(self.typed(id, &name, &attempt, &terminal_id).await)
                 } else {
-                    SteerError::Refused(reason)
+                    let name = self.name_of(id).await.unwrap_or_else(|_| name.clone());
+                    SteerError::Refused(self.not_accepted(id, name, &terminal_id, false))
                 }
             }
             (Ok(()), None) => {
-                if let Some(written) = record.and_then(|r| r.written) {
-                    // The bytes are already in the Terminal: a failed announcement is uncertain.
-                    written(id).map_err(|error| SteerError::Uncertain(PromptError::Rail(error)))?;
+                if let Some(written) = record.and_then(|r| r.written)
+                    && let Err(error) = written(id)
+                {
+                    log::warn!("agents: the prompt typed to {id} was not announced: {error}");
+                    let typed = self.typed(id, &name, &attempt, &terminal_id).await;
+                    return Err(SteerError::Uncertain(typed));
                 }
                 let mut submitted = submitted;
                 // A7498a, N11547a: a prompt waits `steer_bound` for its receipt, presses Enter
                 // once, then waits `receipt_bound`.
                 let mut landed = tokio::time::timeout(self.steer_bound, &mut submitted).await;
                 if landed.is_err() {
-                    self.press_enter_once(id, &terminal_id).await;
+                    self.press_enter_once(id, &attempt).await;
                     landed = tokio::time::timeout(self.receipt_bound, &mut submitted).await;
                 }
                 match landed {
                     Ok(Ok(())) => {
-                        if let Some(delivery) = delivery {
-                            self.on_core(here!(), move |shared| {
+                        let Some(delivery) = delivery else {
+                            return Ok(());
+                        };
+                        let saved = self
+                            .on_core(here!(), move |shared| {
                                 shared.rail().instruction_state(
                                     &delivery,
                                     contracts::agent::InstructionState::Submitted,
                                 )
                             })
-                            .await
-                            .map_err(|error| {
-                                SteerError::Uncertain(PromptError::Rail(error.into()))
-                            })?;
-                        }
-                        return Ok(());
+                            .await;
+                        let Err(error) = saved else {
+                            return Ok(());
+                        };
+                        log::warn!("agents: the receipt of {id} was not saved: {error}");
+                        let typed = self.typed(id, &name, &attempt, &terminal_id).await;
+                        return Err(SteerError::Uncertain(typed));
                     }
-                    _ => {
-                        let name = self.name_of(id).await.map_err(|error| {
-                            SteerError::Uncertain(PromptError::Rail(error.into()))
-                        })?;
-                        SteerError::Uncertain(self.not_accepted(id, name, &terminal_id, true))
-                    }
+                    _ => SteerError::Uncertain(self.typed(id, &name, &attempt, &terminal_id).await),
                 }
             }
         };
         if door_line && matches!(failure, SteerError::Refused(_)) {
             self.restore_door_interrupt(id);
         }
-        let name = self
-            .name_of(id)
-            .await
-            .map_err(|error| SteerError::Uncertain(PromptError::Rail(error.into())))?;
+        let name = self.name_of(id).await.unwrap_or(name);
         let ended = {
-            let (target, terminal) = (id.to_owned(), terminal_id.clone());
+            let (target, attempt) = (id.to_owned(), attempt.clone());
             self.on_core(here!(), move |shared| {
                 match shared.runs().slot_mut(&target) {
-                    Some(Slot::Running(run)) if run.terminal_id() == terminal => {
+                    Some(Slot::Running(run)) if *run.ordinal() == attempt => {
                         run.take_steer();
                         // An unacknowledged Steer can release input without a Kind change.
                         shared.events.observed.notify_waiters();
@@ -905,13 +924,10 @@ impl Shared {
             })
             .await
         };
-        Err(if ended {
-            match failure {
-                SteerError::Refused(_) => SteerError::Refused(not_found(&name)),
-                SteerError::Uncertain(_) => SteerError::Uncertain(not_found(&name)),
-            }
-        } else {
-            failure
+        // SND1: typed text stays typed whatever became of the Agent, so no caller types it again.
+        Err(match failure {
+            SteerError::Refused(_) if ended => SteerError::Refused(not_found(&name)),
+            failure => failure,
         })
     }
 }

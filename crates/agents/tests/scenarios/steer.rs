@@ -81,7 +81,17 @@ pub(crate) async fn idle(bound: Duration) -> (Arc<Fixture>, String) {
 }
 
 pub(crate) async fn idle_over(script: &str, bound: Duration) -> (Arc<Fixture>, String) {
-    let f = Arc::new(frozen(Fixture::running(script), bound));
+    idle_in(frozen(Fixture::running(script), bound)).await
+}
+
+pub(crate) async fn idle_across_core_restarts(bound: Duration) -> (Arc<Fixture>, String) {
+    let f = frozen(Fixture::running(RECORD), bound);
+    f.terminals.keep_programs_across_restarts().unwrap();
+    idle_in(f).await
+}
+
+async fn idle_in(f: Fixture) -> (Arc<Fixture>, String) {
+    let f = Arc::new(f);
     let node = f.spawn(None, None).await.unwrap();
     until_file(&f.dir.path().join("ready")).await;
     star(f.dir.path());
@@ -247,12 +257,12 @@ async fn h11_an_agent_that_is_gone_or_never_was_is_not_found() {
 }
 
 #[tokio::test]
-async fn h11_an_agent_that_ends_while_a_steer_waits_is_not_found() {
+async fn snd1_an_agent_that_ends_while_a_steer_waits_keeps_the_typed_outcome() {
     let (f, id) = idle(Duration::from_secs(30)).await;
     let call = steer(&f, &id, "hello");
     until_typed(&f, paste("hello").len()).await;
     f.call("agent.stop", json!({"id": id})).await.unwrap();
-    assert_eq!(call.await.unwrap().unwrap_err().code, code::NOT_FOUND);
+    assert_eq!(call.await.unwrap().unwrap_err().code, code::NOT_ACCEPTED);
 }
 
 #[tokio::test]
