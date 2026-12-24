@@ -25,6 +25,7 @@ impl Agents {
             };
             match crate::waits::kind_apart_from_wakes(node).unwrap_or(status.kind) {
                 Kind::Idle | Kind::Done => {}
+                Kind::Blocked if facts.waiting => {}
                 Kind::NeedsYou | Kind::Blocked => return Ok(Some(ClearRefusal::Asking)),
                 Kind::Working | Kind::Error => return Ok(Some(ClearRefusal::NotFinished)),
             }
