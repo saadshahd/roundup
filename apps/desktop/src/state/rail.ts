@@ -390,7 +390,6 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
   const hasLiveTerminal = (node: RailNode) => isDoor(node) && node.terminal_id !== null && !(node.terminal_id in model.exited);
 
   const fetchTree = async () => {
-    setTreeKnown(false);
     const tree = await app.rpc("rail.tree", null);
     setTreeKnown(true);
     const before = model.tree.map(node => ({ ...node }));
