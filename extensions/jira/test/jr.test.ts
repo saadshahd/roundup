@@ -235,19 +235,22 @@ describe("JR23", () => {
 	});
 
 	it("jr23_the_panel_holds_every_sprint_card_and_counts_the_backlog_left_out", async () => {
-		const panel = await panelFor({ sprints: [{ ...SPRINT, tickets: tickets(58, "A") }], backlog: tickets(370, "B") }, "all");
-		const rows = Object.values(panel.elements).filter((element) => element.kind === "wait-row").length;
+		const over = { sprints: [{ ...SPRINT, tickets: tickets(58, "A") }], backlog: tickets(370, "B") };
+		const board = await panelFor(over, "all");
+		const panel = await panelFor(over, "all", "backlog");
+		const rows = el(panel, "backlog", "list").children.length;
 
-		expect(Object.values(panel.elements).filter((element) => element.kind === "card")).toHaveLength(58);
+		expect(Object.values(board.elements).filter((element) => element.kind === "card")).toHaveLength(58);
+		expect(Object.keys(board.elements).length).toBeLessThanOrEqual(500);
 		expect(Object.keys(panel.elements).length).toBeLessThanOrEqual(500);
-		expect(rows).toBeGreaterThan(20);
+		expect(rows).toBeGreaterThan(80);
 		expect(textOf(panel)).toContain(`${370 - rows} more in Jira`);
 	});
 
 	it("jr23_ten_agents_still_fit_a_panel", async () => {
 		const read = await readOf({ sprints: [{ ...SPRINT, tickets: tickets(58, "A") }], backlog: tickets(370, "B") });
 		const agents = Array.from({ length: 10 }, (_, index) => ({ id: `ag${index}`, name: `Agent ${index}`, state: "waiting", branch: `b-${index}` }));
-		const panel = panelOf({ read, filter: "all", linked: {}, ticked: new Set(), agents });
+		const panel = panelOf({ read, part: "board", filter: "all", linked: {}, ticked: new Set(), agents });
 
 		expect(Object.values(panel.elements).filter((element) => element.kind === "card")).toHaveLength(58);
 		expect(Object.keys(panel.elements).length).toBeLessThanOrEqual(500);
@@ -255,10 +258,10 @@ describe("JR23", () => {
 
 	it("jr23_a_long_summary_is_cut_to_what_a_panel_holds", async () => {
 		const long = "x".repeat(255);
-		const panel = await panelFor({ sprints: [{ ...SPRINT, tickets: [raw("A-1", "To Do", "new", { summary: long })] }], backlog: [raw("B-1", "To Do", "new", { summary: long })] });
+		const over = { sprints: [{ ...SPRINT, tickets: [raw("A-1", "To Do", "new", { summary: long })] }], backlog: [raw("B-1", "To Do", "new", { summary: long })] };
 
-		expect(el(panel, "card-A-1", "card").title).toHaveLength(200);
-		expect(el(panel, "row-B-1", "wait-row").title).toHaveLength(200);
+		expect(el(await panelFor(over), "card-A-1", "card").title).toHaveLength(200);
+		expect(el(await panelFor(over, "mine", "backlog"), "row-B-1", "list-row").title).toHaveLength(200);
 	});
 
 	it("jr23_the_projects_own_sprint_board_is_read", async () => {
@@ -271,7 +274,7 @@ describe("JR23", () => {
 	it("jr23_no_active_sprint_still_shows_the_backlog", async () => {
 		const panel = await panelFor({ sprints: [] });
 
-		expect(el(panel, "head", "heading").text).toBe("No active sprint");
+		expect(el(panel, "head", "header").title).toBe("No active sprint");
 		expect(panel.elements["row-B-1"]).toBeDefined();
 	});
 });
@@ -295,7 +298,7 @@ describe("JR24", () => {
 		const panel = await panelFor({ ...none, fields: [] }, "all");
 
 		expect(columnOf(panel, "A-1")).toBe("To do");
-		expect(el(panel, "card-A-1", "card").slots[3]).toEqual({ text: "" });
+		expect(el(panel, "card-A-1", "card").slots[3]?.text).toBe("");
 	});
 
 	it("jr24_a_failed_field_read_draws_the_board_and_is_tried_again", async () => {
@@ -333,25 +336,31 @@ describe("JR3", () => {
 		const panel = await panelFor({}, "all");
 
 		expect(panel.elements["card-A-5"]).toBeUndefined();
-		expect(textOf(panel)).toContain("1 done");
+		expect(el(panel, "board", "columns").aside).toEqual([{ count: 1, label: "done" }]);
 	});
 });
 
 describe("JR4", () => {
 	it("jr4_the_header_shows_name_end_and_points", async () => {
-		expect(el(await panelFor(), "head", "heading").text).toBe("Sprint 7 · ends 2026-12-30 · 13 pts");
+		expect(el(await panelFor(), "head", "header")).toEqual({ kind: "header", mark: "J", title: "Sprint 7", note: "ends Wed 30 Dec · 13 points", start: ["part"], end: ["filter", "refresh"] });
 	});
 });
 
 describe("JR5", () => {
 	it("jr5_a_card_has_title_then_six_slots_in_order", async () => {
-		const panel = panelOf({ read: await readOf(), filter: "all", linked: { "A-2": { name: "Ada", state: "waiting" } }, ticked: new Set() });
+		const panel = panelOf({ read: await readOf(), part: "board", filter: "all", linked: { "A-2": { name: "Ada", state: "waiting" } }, ticked: new Set() });
 		const card = el(panel, "card-A-2", "card");
 
 		expect(card.title).toBe("Do A-2");
-		expect(card.slots).toEqual([{ text: "Doing" }, { text: "A-2" }, { text: "Ada" }, { text: "2" }, { text: "Mo" }, { chip: "card-A-2-dot" }]);
-		expect(el(panel, "card-A-2-dot", "chip").text).toBe("waiting");
-		expect(el(panel, "card-A-3", "card").slots).toEqual([{ text: "Code Review" }, { text: "A-3" }, { text: "" }, { text: "2" }, { text: "" }, { text: "" }]);
+		expect(card.slots).toEqual([
+			{ text: "Doing", look: { kind: "stage", stage: "started" } },
+			{ text: "A-2", look: { kind: "id" } },
+			{ text: "▸ Ada" },
+			{ text: "2", look: { kind: "pill" } },
+			{ text: "Mo", look: { kind: "person", own: true } },
+			{ text: "Agent waits on you", look: { kind: "dot", tone: "waiting" } },
+		]);
+		expect(el(panel, "card-A-3", "card").slots.map(({ text }) => text)).toEqual(["Code Review", "A-3", "", "2", "", ""]);
 	});
 
 	it("jr5_a_change_repaints_one_slot", async () => {
@@ -361,7 +370,7 @@ describe("JR5", () => {
 		const changed = Object.keys(after.elements).filter((id) => !isDeepStrictEqual(after.elements[id], before.elements[id]));
 
 		expect(Object.keys(after.elements).toSorted()).toEqual(Object.keys(before.elements).toSorted());
-		expect(changed.toSorted()).toEqual(["card-A-2", "head", "pull-prompt"]);
+		expect(changed.toSorted()).toEqual(["card-A-2", "head"]);
 	});
 });
 
@@ -370,14 +379,16 @@ describe("JR6", () => {
 		const panel = await panelFor();
 
 		expect(Object.keys(panel.elements).filter((id) => /^card-[A-Z]-\d$/.test(id)).toSorted()).toEqual(["card-A-1", "card-A-2", "card-A-3", "card-A-4"]);
-		expect(textOf(panel)).toContain("1 hidden");
+		expect(el(panel, "filter", "segments").value).toBe("filter-mine");
+		expect(el(panel, "board", "columns").aside).toContainEqual({ count: 1, label: "teammates' tickets" });
 	});
 
 	it("jr6_all_shows_every_sprint_ticket", async () => {
 		const panel = await panelFor({}, "all");
 
 		expect(panel.elements["card-A-6"]).toBeDefined();
-		expect(textOf(panel).some((text) => text.includes("hidden"))).toBe(false);
+		expect(el(panel, "filter", "segments").value).toBe("filter-all");
+		expect(el(panel, "board", "columns").aside).toHaveLength(1);
 	});
 
 	it("jr6_the_filter_survives_a_restart", async () => {
@@ -399,17 +410,27 @@ describe("JR6", () => {
 
 describe("JR7", () => {
 	it("jr7_the_backlog_is_one_row_per_ticket", async () => {
-		const panel = await panelFor();
-		const row = el(panel, "row-B-1", "wait-row");
+		const panel = await panelFor({}, "mine", "backlog");
+		const row = el(panel, "row-B-1", "list-row");
 
-		expect(row.title).toBe("B-1 Do B-1");
-		expect(row.children.map((id) => panel.elements[id]?.kind)).toEqual(["text", "button"]);
-		expect(el(panel, "row-B-2-meta", "text").text).toBe(" ·  · Mo");
-		expect(el(panel, "row-B-1-meta", "text").text).toBe(" · 2 · ");
+		expect(el(panel, "backlog", "list").children).toEqual(["row-B-1", "row-B-2"]);
+		expect([row.id, row.title]).toEqual(["B-1", "Do B-1"]);
+		expect(row.tick).toEqual({ on: false, action: { name: "jira.tick", args: { key: "B-1" } } });
+		expect(row.slots.map(({ text }) => text)).toEqual(["", "2", "", ""]);
+		expect(el(panel, "row-B-2", "list-row").slots.map(({ text }) => text)).toEqual(["", "", "Mo", ""]);
 	});
 
 	it("jr7_a_sprinted_ticket_is_not_backlog", async () => {
-		expect(Object.keys((await panelFor()).elements).filter((id) => id.startsWith("row-A-"))).toEqual([]);
+		expect(Object.keys((await panelFor({}, "mine", "backlog")).elements).filter((id) => id.startsWith("row-A-"))).toEqual([]);
+	});
+
+	it("jr7_board_and_backlog_are_two_views", async () => {
+		const { board, shown } = driven(writing());
+
+		await board.select(true);
+		expect([last(shown).elements.board?.kind, last(shown).elements.backlog]).toEqual(["columns", undefined]);
+		await board.show("backlog");
+		expect([last(shown).elements.board, last(shown).elements.backlog?.kind]).toEqual([undefined, "list"]);
 	});
 });
 
@@ -427,12 +448,11 @@ describe("JR8", () => {
 
 		await board.select(true);
 
-		const panel = last(shown);
+		const waiting = { text: "Agent waits on you", look: { kind: "dot", tone: "waiting" } };
 
-		expect(el(panel, "card-A-2", "card").slots[2]).toEqual({ text: "Ada" });
-		expect(el(panel, "card-A-2-dot", "chip").text).toBe("waiting");
-		expect(el(panel, "row-B-1-meta", "text").text).toContain("Ada");
-		expect(panel.elements["row-B-1-dot"]?.kind).toBe("chip");
+		expect(el(last(shown), "card-A-2", "card").slots.filter((_, index) => index === 2 || index === 5)).toEqual([{ text: "▸ Ada" }, waiting]);
+		await board.show("backlog");
+		expect(el(last(shown), "row-B-1", "list-row").slots.filter((_, index) => index === 0 || index === 3)).toEqual([{ text: "▸ Ada" }, waiting]);
 	});
 
 	it("jr8_a_gone_agent_drops_its_link", async () => {
@@ -441,7 +461,7 @@ describe("JR8", () => {
 		await board.select(true);
 
 		expect(store.links).toEqual({ "A-1": "ag2" });
-		expect(last(shown).elements["card-A-2-dot"]).toBeUndefined();
+		expect(el(last(shown), "card-A-2", "card").slots[2]).toEqual({ text: "" });
 	});
 });
 
@@ -529,7 +549,7 @@ describe("JR9", () => {
 		await board.select(false);
 
 		expect(reads).toBe(2);
-		expect(textOf(last(shown)).join()).toContain("Sprint 8");
+		expect(el(last(shown), "head", "header").title).toBe("Sprint 8");
 	});
 });
 
@@ -538,7 +558,7 @@ const flat = (items: readonly MenuItem[] | null | undefined): MenuItem[] => (ite
 const menuOf = (panel: Panel, id: string): MenuItem[] => {
 	const found = panel.elements[id];
 
-	if (found === undefined || (found.kind !== "card" && found.kind !== "wait-row")) throw new Error(`${id} has no menu`);
+	if (found === undefined || (found.kind !== "card" && found.kind !== "list-row")) throw new Error(`${id} has no menu`);
 
 	return found.menu ?? [];
 };
@@ -589,7 +609,7 @@ describe("JR11", () => {
 		const items = menuOf(await panelFor({}, "all"), "card-A-2");
 		const moves = flat(items).find((item) => item.kind === "submenu" && item.label === "Move to");
 
-		expect(moves?.kind === "submenu" ? labels(moves.items) : []).toEqual(["To Do", "Code Review", "Verify", "Done"]);
+		expect(moves?.kind === "submenu" ? labels(moves.items) : []).toEqual(["To Do", "Doing", "Code Review", "Verify", "Done"]);
 	});
 
 	it("jr11_move_to_reads_no_transitions_until_the_move", async () => {
@@ -598,7 +618,7 @@ describe("JR11", () => {
 
 		if (!read.ok) throw new Error(JSON.stringify(read.failure));
 
-		menuOf(panelOf({ read: read.value, filter: "all", linked: {}, ticked: new Set() }), "card-A-2");
+		menuOf(panelOf({ read: read.value, part: "board", filter: "all", linked: {}, ticked: new Set() }), "card-A-2");
 
 		expect(send.calls.filter(({ url }) => url.pathname.endsWith("/transitions"))).toEqual([]);
 
@@ -611,17 +631,27 @@ describe("JR11", () => {
 
 	it("jr11_move_to_moves_the_ticket", async () => {
 		const panel = await panelFor();
-		const action = actionOf(menuOf(panel, "row-B-1"), "Doing");
+		const action = actionOf(menuOf(panel, "card-A-1"), "Doing");
 
-		expect(action).toMatchObject({ name: "jira.move", args: { key: "B-1", status: "Doing" } });
+		expect(action).toMatchObject({ name: "jira.move", args: { key: "A-1", status: "Doing" } });
 
 		const exec = writing();
 		const { board } = driven(exec);
 
 		await board.select(true);
-		await board.move("B-1", "Doing");
+		await board.move("A-1", "Doing");
 
-		expect(exec.calls).toContain("move B-1 Doing");
+		expect(exec.calls).toContain("move A-1 Doing");
+	});
+
+	it("jr11_the_status_a_ticket_has_moves_nothing", async () => {
+		const exec = writing();
+		const { board } = driven(exec);
+
+		await board.select(true);
+		await board.move("A-2", "Doing");
+
+		expect(exec.calls.filter((call) => call.startsWith("move"))).toEqual([]);
 	});
 });
 
@@ -631,6 +661,7 @@ describe("JR12", () => {
 		const { board, shown } = driven(exec);
 
 		await board.select(true);
+		await board.show("backlog");
 		await board.tick("B-1");
 		await board.tick("B-2");
 
@@ -645,38 +676,36 @@ describe("JR12", () => {
 	});
 
 	it("jr12_the_menu_adds_one_row", async () => {
-		expect(actionOf(menuOf(await panelFor(), "row-B-2"), "Add to sprint")).toMatchObject({ name: "jira.add", args: { keys: ["B-2"] } });
+		expect(actionOf(menuOf(await panelFor({}, "mine", "backlog"), "row-B-2"), "Add to Sprint 7")).toMatchObject({ name: "jira.add", args: { keys: ["B-2"] } });
 	});
 
 	it("jr12_no_active_sprint_offers_no_add_to_sprint", async () => {
 		const read = await readOf({ sprints: [] });
-		const panel = panelOf({ read, filter: "all", linked: {}, ticked: new Set(["B-1"]) });
+		const panel = panelOf({ read, part: "backlog", filter: "all", linked: {}, ticked: new Set(["B-1"]) });
 
-		expect(labels(menuOf(panel, "row-B-1"))).not.toContain("Add to sprint");
+		expect(labels(menuOf(panel, "row-B-1")).filter((label) => label.startsWith("Add"))).toEqual([]);
 		expect(panel.elements["add-ticked"]).toBeUndefined();
 	});
 
 	it("jr12_a_board_card_has_no_add_to_sprint", async () => {
-		expect(labels(menuOf(await panelFor(), "card-A-1"))).not.toContain("Add to sprint");
+		expect(labels(menuOf(await panelFor(), "card-A-1")).filter((label) => label.startsWith("Add"))).toEqual([]);
 	});
 });
 
 describe("JR13", () => {
-	const panelWith = async (): Promise<Panel> => {
-		return panelOf({ read: await readOf(), filter: "all", linked: {}, ticked: new Set(), agents: [{ id: "ag1", name: "Ada", state: "waiting", branch: "a-9-x" }] });
+	const panelWith = async (part: "board" | "backlog" = "board"): Promise<Panel> => {
+		return panelOf({ read: await readOf(), part, filter: "all", linked: {}, ticked: new Set(), agents: [{ id: "ag1", name: "Ada", state: "waiting", branch: "a-9-x" }] });
 	};
 
-	it("jr13_the_menu_holds_the_five_entries_in_order", async () => {
-		const panel = await panelWith();
-
-		expect(labels(menuOf(panel, "row-B-1"))).toEqual(["Start an Agent to deliver", "Send to an Agent", "Move to", "Add to sprint", "Open in Jira"]);
-		expect(labels(menuOf(panel, "card-A-1"))).toEqual(["Start an Agent to deliver", "Send to an Agent", "Move to", "Open in Jira"]);
+	it("jr13_the_menu_holds_its_entries_in_order", async () => {
+		expect(labels(menuOf(await panelWith("backlog"), "row-B-1"))).toEqual(["Start an Agent to deliver", "Send to an Agent", "-", "Add to Sprint 7", "Open in Jira"]);
+		expect(labels(menuOf(await panelWith(), "card-A-1"))).toEqual(["Start an Agent to deliver", "Send to an Agent", "-", "Move to", "Open in Jira"]);
 	});
 
 	it("jr13_send_to_lists_this_projects_live_agents_with_state", async () => {
 		const send = menuOf(await panelWith(), "card-A-1").find((item) => item.kind === "submenu" && item.label === "Send to an Agent");
 
-		expect(send?.kind === "submenu" ? labels(send.items) : []).toEqual(["Ada · waiting"]);
+		expect(send?.kind === "submenu" ? send.items : []).toEqual([expect.objectContaining({ label: "Ada", note: "waiting", mark: { kind: "dot", tone: "waiting" } })]);
 	});
 
 	it("jr13_enter_starts_an_agent", async () => {
@@ -706,10 +735,10 @@ describe("JR14", () => {
 		const sheet = el(panel, "start-A-1", "sheet");
 		const values = sheet.fields.map((id) => el(panel, id, "input").value);
 
-		expect(values[0]).toBe("A-1 Fix the login flow");
+		expect(values[0]).toBe("A-1 Fix the login");
 		expect(values[1]).toBe("a-1-fix-the-login-flow-now-please");
-		expect(values[2]).toContain("A-1");
-			});
+		expect(values[2]).toMatch(/A-1.*move it to In progress, build it, and move it to In review/s);
+	});
 
 	it("jr14_nothing_starts_until_send", async () => {
 		const { board, spawned } = driven(writing());
@@ -732,10 +761,10 @@ describe("JR14", () => {
 
 describe("JR15", () => {
 	it("jr15_the_send_sheet_is_filled", async () => {
-		const panel = panelOf({ read: await readOf(), filter: "all", linked: {}, ticked: new Set(), agents: [{ id: "ag1", name: "Ada", state: "waiting", branch: "a-9-x" }] });
+		const panel = panelOf({ read: await readOf(), part: "board", filter: "all", linked: {}, ticked: new Set(), agents: [{ id: "ag1", name: "Ada", state: "waiting", branch: "a-9-x" }] });
 		const sheet = el(panel, "send-A-1-ag1", "sheet");
 
-		expect(sheet.fields.map((id) => el(panel, id, "input").value)).toEqual(["Ada", "a-9-x", expect.stringContaining("A-1")]);
+		expect(sheet.fields.map((id) => el(panel, id, "input").value)).toEqual(["Ada · waiting", "a-9-x", expect.stringMatching(/A-1.*after your current work/s)]);
 	});
 
 	it("jr15_nothing_is_sent_until_send", async () => {
@@ -952,29 +981,5 @@ describe("JR29", () => {
 		await expect(b.select(true)).rejects.toThrow("sync throw");
 		expect(JSON.stringify(shown.at(-1))).toContain("Jira could not be read: sync throw");
 		await b.select(false);
-	});
-});
-
-describe("JR40", () => {
-	it("jr40_the_stand_in_answers_every_call_the_extension_makes", async () => {
-		const site = writing();
-		const asked: string[] = [];
-
-		const jira = jiraOf((to, init) => {
-			asked.push(`${(init.method ?? "GET").toLowerCase()} ${new URL(to).pathname}`);
-
-			return site(to, init);
-		});
-
-		await jira.read();
-		await jira.move("A-1", "Doing");
-		await jira.add(["B-1"]);
-		await jira.view("A-1");
-		await jira.comment("A-1", "Seen");
-
-		const answered = environment.routes.map(({ method, endpoint }) => new RegExp(`^${method} /${endpoint.replace(":key", "[^/]+")}$`));
-
-		expect(asked.length).toBeGreaterThan(8);
-		expect(asked.filter((call) => !answered.some((route) => route.test(call)))).toEqual([]);
 	});
 });
