@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EditingKey {
     Backspace,
@@ -37,6 +39,71 @@ pub fn key_bytes(event: KeyEvent) -> Option<&'static str> {
         EditingKey::ArrowRight if event.meta => Some("\x05"),
         EditingKey::ArrowRight => Some("\x1bf"),
         _ => None,
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReservedChord {
+    pub key: String,
+    pub shift: bool,
+    pub control: bool,
+    pub option: bool,
+    pub command: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReservedKeys {
+    pub next_key: bool,
+    pub chords: Vec<ReservedChord>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Press<'a> {
+    pub code: Option<&'a str>,
+    pub key: Option<&'a str>,
+    pub shift: bool,
+    pub control: bool,
+    pub option: bool,
+    pub command: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyOwner {
+    App,
+    MenuThenApp,
+    Terminal,
+}
+
+impl ReservedChord {
+    fn matches(&self, press: Press<'_>) -> bool {
+        self.shift == press.shift
+            && self.control == press.control
+            && self.option == press.option
+            && self.command == press.command
+            && (press.code == Some(self.key.as_str())
+                || press
+                    .key
+                    .is_some_and(|key| self.key.eq_ignore_ascii_case(key)))
+    }
+}
+
+impl ReservedKeys {
+    pub fn owner(&self, press: Press<'_>) -> KeyOwner {
+        if self.next_key || self.chords.iter().any(|chord| chord.matches(press)) {
+            return KeyOwner::App;
+        }
+        let edits_line = !(press.control || press.option || press.shift)
+            && matches!(
+                press.code,
+                Some("Backspace" | "Delete" | "ArrowLeft" | "ArrowRight")
+            );
+        if press.command && !edits_line {
+            KeyOwner::MenuThenApp
+        } else {
+            KeyOwner::Terminal
+        }
     }
 }
 
@@ -160,5 +227,120 @@ mod tests {
         };
 
         assert_eq!(key_bytes(composing_edit), None);
+    }
+
+    const PLAIN: Press<'static> = Press {
+        code: Some("KeyC"),
+        key: Some("c"),
+        shift: false,
+        control: false,
+        option: false,
+        command: false,
+    };
+
+    #[test]
+    fn gt37_every_catalogued_shortcut_goes_to_the_app() -> Result<(), serde_json::Error> {
+        let chords: Vec<ReservedChord> = serde_json::from_str(include_str!(
+            "../../../apps/desktop/src/keys/reservedKeys.json"
+        ))?;
+        let reserved = ReservedKeys {
+            next_key: false,
+            chords: chords.clone(),
+        };
+
+        assert!(!chords.is_empty());
+        for chord in &chords {
+            let press = Press {
+                code: Some(&chord.key),
+                key: None,
+                shift: chord.shift,
+                control: chord.control,
+                option: chord.option,
+                command: chord.command,
+            };
+            assert_eq!(reserved.owner(press), KeyOwner::App, "{chord:?}");
+        }
+        assert_eq!(reserved.owner(PLAIN), KeyOwner::Terminal);
+        Ok(())
+    }
+
+    #[test]
+    fn gt37_an_unreserved_key_is_the_terminals_unless_it_holds_cmd() {
+        let none = ReservedKeys::default();
+        let command = Press {
+            command: true,
+            ..PLAIN
+        };
+
+        for (press, owner) in [
+            (PLAIN, KeyOwner::Terminal),
+            (
+                Press {
+                    control: true,
+                    ..PLAIN
+                },
+                KeyOwner::Terminal,
+            ),
+            (
+                Press {
+                    option: true,
+                    ..PLAIN
+                },
+                KeyOwner::Terminal,
+            ),
+            (command, KeyOwner::MenuThenApp),
+            (
+                Press {
+                    code: Some("Backspace"),
+                    ..command
+                },
+                KeyOwner::Terminal,
+            ),
+            (
+                Press {
+                    code: Some("Backspace"),
+                    shift: true,
+                    ..command
+                },
+                KeyOwner::MenuThenApp,
+            ),
+        ] {
+            assert_eq!(none.owner(press), owner, "{press:?}");
+        }
+    }
+
+    #[test]
+    fn gt37_a_reserved_key_matches_as_printed_and_the_next_key_is_the_apps() {
+        let zoom = ReservedChord {
+            key: "=".to_owned(),
+            shift: true,
+            control: false,
+            option: false,
+            command: true,
+        };
+        let german_equal = Press {
+            code: Some("Digit0"),
+            key: Some("="),
+            shift: true,
+            command: true,
+            ..PLAIN
+        };
+
+        assert_eq!(
+            ReservedKeys {
+                next_key: false,
+                chords: vec![zoom]
+            }
+            .owner(german_equal),
+            KeyOwner::App
+        );
+        assert_eq!(
+            ReservedKeys {
+                next_key: true,
+                chords: Vec::new()
+            }
+            .owner(PLAIN),
+            KeyOwner::App
+        );
     }
 }

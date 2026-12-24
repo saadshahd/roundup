@@ -107,13 +107,25 @@ it("u8070_the_error_fold_and_the_history_fold_open_and_close", async () => {
   }
 });
 
-it("u8070_the_enter_chip_follows_panel_focus", async () => {
+it("ep34_the_default_button_carries_no_key_cap", async () => {
   await mount(extension(), () => shown("r1"));
 
   await screen.findByText("Merge it?");
   expect(panel().getElementsByClassName("key-chip")).toHaveLength(0);
   panel().focus();
-  await waitFor(() => expect(panel().getElementsByClassName("key-chip")).toHaveLength(1));
+  await waitFor(() => expect(panel().matches(":focus")).toBe(true));
+  expect(panel().getElementsByClassName("key-chip")).toHaveLength(0);
+});
+
+it("ep34_icon_acts_draw_no_button", async () => {
+  const current = shown("r1");
+  const elements = current.panel?.elements ?? {};
+  elements.actions = { kind: "action-bar", default: "", children: ["note", "ask"] };
+  await mount(extension(), () => current);
+
+  for (const name of ["Rerun", "Write a note"]) expect((await screen.findByRole("button", { name })).getAttribute("data-button")).toBe("icon");
+
+  expect(screen.getAllByRole("button").filter(button => button.getAttribute("data-button") === "primary")).toHaveLength(0);
 });
 
 it("hu7_an_answer_button_calls_todo_answer_and_no_click", async () => {
