@@ -84,11 +84,15 @@ impl GhosttyBackend {
         terminal.resize(size.cols, size.rows, CELL_WIDTH_PX, CELL_HEIGHT_PX)?;
         let queue = SignalQueue::default();
         let scheme = SchemeFlag::new(theme::color_scheme(&theme));
-        terminal.set_effects(effects::build(&queue, &scheme), UNKNOWN_MAX_BYTES)?;
+        let bridge = FrameBridge::new()?;
+        terminal.set_effects(
+            effects::build(&queue, &scheme, bridge.capture().clone()),
+            UNKNOWN_MAX_BYTES,
+        )?;
         theme::apply(&mut terminal, &theme)?;
         Ok(Self {
             view: ScreenView::new(terminal),
-            bridge: FrameBridge::new()?,
+            bridge,
             tracker: SemanticTurnTracker::new(),
             pictures: Pictures::new(),
             queue,

@@ -23,6 +23,7 @@ pub(super) struct RenderCoalescer {
     hidden: Mutex<HashSet<String>>,
     resetting: Mutex<HashSet<String>>,
     cursors: Mutex<HashMap<String, CursorRect>>,
+    hold_redraws: Mutex<HashSet<String>>,
 }
 
 impl RenderCoalescer {
@@ -68,6 +69,7 @@ impl RenderCoalescer {
         self.hidden.lock().unpoisoned().remove(terminal_id);
         self.resetting.lock().unpoisoned().remove(terminal_id);
         self.cursors.lock().unpoisoned().remove(terminal_id);
+        self.hold_redraws.lock().unpoisoned().remove(terminal_id);
     }
 }
 
@@ -118,6 +120,42 @@ fn render_one_frame<R: Runtime>(
     }
 }
 
+/// A program that never finishes its repaint sends no write to draw on, so one
+/// timer per Terminal draws when the hold runs out.
+fn redraw_after_hold<R: Runtime>(
+    window: &WebviewWindow<R>,
+    manager: &Arc<GpuTerminalManager>,
+    renders: &Arc<RenderCoalescer>,
+    terminal_id: &str,
+) {
+    if !renders.draws(terminal_id) {
+        return;
+    }
+    let Some(left) = manager
+        .get(terminal_id)
+        .and_then(|handle| handle.session().hold_left())
+    else {
+        return;
+    };
+    if !renders
+        .hold_redraws
+        .lock()
+        .unpoisoned()
+        .insert(terminal_id.to_owned())
+    {
+        return;
+    }
+    let window = window.clone();
+    let manager = Arc::clone(manager);
+    let renders = Arc::clone(renders);
+    let id = terminal_id.to_owned();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(left).await;
+        renders.hold_redraws.lock().unpoisoned().remove(&id);
+        schedule_render(&window, &manager, &renders, &id);
+    });
+}
+
 pub(super) fn schedule_render<R: Runtime>(
     window: &WebviewWindow<R>,
     manager: &Arc<GpuTerminalManager>,
@@ -126,6 +164,7 @@ pub(super) fn schedule_render<R: Runtime>(
 ) {
     if !is_wry_runtime::<R>() {
         render_one_frame(window, manager, renders, terminal_id);
+        redraw_after_hold(window, manager, renders, terminal_id);
         return;
     }
 
@@ -161,5 +200,6 @@ pub(super) fn schedule_render<R: Runtime>(
                 break;
             }
         }
+        redraw_after_hold(&win, &mgr, &coalescer, &id);
     });
 }
