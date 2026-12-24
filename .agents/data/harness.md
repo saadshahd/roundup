@@ -18,6 +18,7 @@ Data for the QA sweep and the Design critic.
 | `daemon-exits` | `agents-10`, then `daemon-exited` with code 1 |
 | `tabs-8` | eight Projects, `agents-10` in the first; a needs-you Agent in the second and an error in the eighth (U184) |
 | `conflict` | `agents-10`; the first call fails with `CONFLICT` |
+| `jira-board` | one Extension whose Panel draws the approved Jira board: header, view switch, eight list rows with ticks, key hints (U8088) |
 | `bubbles` | an Agent with one running and one exited Run, a Workstream with one Terminal, one bubble minimised (U164) |
 
 `just harness-real <project-path> <port>` (U144; default port `5199`) serves the same App on a running `rupd` at `http://localhost:<port>/harness.html?daemon=1`: the dev server relays `rpc` and `subscribe` over the socket `rpc::socket_path` names (`RUPD_SOCKET` if set), the choosers answer `null`, and `daemon-exited` fires when the socket closes. It listens on loopback only, has no `window.__fake`, and `vite build` leaves it out. Start `rupd` first; the proof it answers is `ROUNDUP_REAL_PROOF`, else 64 zeros as the end-to-end tests start it. Start `rupd` with `FAKE_CLAUDE_ON_PROMPT` (U146; `crates/rup/tests/e2e/fake_claude.py`) set to a JSON tool call and a Door answers each Message typed to it: `UserPromptSubmit`, the call with `"$prompt"` replaced by the typed text, `Stop`. It proves the webview against the real Daemon, never WKWebView, the native chooser or a real `claude`.

@@ -19,6 +19,8 @@
   --pad-highlight: var(--amber-4);
   --pad-highlight-ink: var(--amber-12);
   --button-accent-fill: #b23300;
+  --extension-mark: #0c66e4;
+  --extension-mark-ink: #ffffff;
   --button-key-ink: #fbe2da;
   --text-selection: var(--button-accent-fill);
   --text-selection-ink: var(--button-accent-ink);
@@ -244,6 +246,7 @@
   --query-rail-actions: 252px;
   --query-rail-compact: 220px;
   --query-changes-stack: 560px;
+  --query-panel-narrow: 35rem;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -513,6 +516,15 @@ button, diffs-container {
 }
 .rail[data-peek] .rail-body {
   box-shadow: var(--elevation)
+}
+.panel-peek {
+  box-shadow: var(--elevation)
+}
+.panel-columns[data-staged] .panel-card[data-selected] {
+  box-shadow: 0 0 0 1.5px var(--accent)
+}
+.panel-list-row[data-selected] {
+  box-shadow: inset 2px 0 0 var(--accent)
 }
 .pane .xterm-helper-textarea:focus-visible {
   box-shadow: none

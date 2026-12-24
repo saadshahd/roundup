@@ -191,6 +191,7 @@ export const copy = {
   creating: "Creating…",
   start: word.start,
   unassigned: "Unassigned",
+  missing: "–",
   newWorkstreamOffer: "New Workstream…",
   newWorkstreamTitle: "New Workstream",
   startNow: "Start now",

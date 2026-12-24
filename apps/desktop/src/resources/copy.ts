@@ -13,5 +13,5 @@ export const copy = {
   bytes: (value1: CopyValue) => `${value1} B`,
   percent: (value: number) => `${value}%`,
   counted: (value: string | number, noun: string) => `${value} ${noun}`,
-  missing: "–",
+  missing: sharedCopy.missing,
 } as const;
