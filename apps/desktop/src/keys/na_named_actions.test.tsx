@@ -13,12 +13,12 @@ afterEach(() => { disposals.splice(0).forEach(dispose => dispose()); cleanup(); 
 
 const PINNED = `agent.new agent.new-with-prompt workstream.new mode.new terminal.new tab.reopen leader.open switcher.open feedback.open attention.other-project todo.capture terminal.switch rail.collapse-expand rail.move rail.rename help.open
 agent.restart-mode rail.remove ask.open todo.assign-slot todo.open-draft todo.add todo.assign shelf.maximise todo.delete todo.export shelf.close rail.close-peek terminal.text-larger terminal.text-smaller
-terminal.text-reset editor.quote editor.bullet-list editor.numbered-list editor.code-block editor.italic editor.inline-code terminal.find terminal.play-marks edit.undo edit.redo settings.open settings.forward
+terminal.text-reset editor.quote editor.bullet-list editor.numbered-list editor.code-block editor.italic editor.inline-code terminal.play-marks edit.undo edit.redo settings.open settings.forward
 todo.triage-enter todo.triage-move todo.triage-assign todo.triage-workstream todo.triage-nest todo.triage-unnest todo.triage-done todo.triage-comment todo.triage-leave map.open board.pull project.choose-folder
 leader.assign leader.project leader.changes leader.row leader.bubble-minimise leader.bubble-close leader.shelf leader.rail leader.capture leader.inbox leader.resume
 row.move-up row.move-down row.nest row.unnest`.split(/\s+/);
 
-const probe = (element: Element, name = "terminal.find") => {
+const probe = (element: Element, name = "terminal.play-marks") => {
   const calls: unknown[] = [];
 
   createRoot(dispose => {
@@ -69,7 +69,7 @@ it("na2_menu_key_and_switcher_run_one_action_by_name", async () => {
 
 it.each([
   ["unknown name", "terminal.nope", [], "unknown-action", "terminal.nope"],
-  ["unknown argument", "terminal.find", [["x", "1"]], "unknown-argument", "x"],
+  ["unknown argument", "terminal.play-marks", [["x", "1"]], "unknown-argument", "x"],
   ["missing required", "todo.assign-slot", [], "missing-argument", "slot"],
   ["mistyped", "todo.assign-slot", [["slot", "two"]], "invalid-argument", "slot"],
   ["out of bounds", "todo.assign-slot", [["slot", "10"]], "invalid-argument", "slot"],
@@ -77,7 +77,7 @@ it.each([
   ["repeated", "leader.row", [["query", "a"], ["query", "b"]], "repeated-argument", "query"],
 ] as const)("na3_run_by_name_checks_name_and_arguments_then_runs_once: %s", async (_case, name, pairs, code, mention) => {
   const { terminal } = await mountTerminal();
-  const calls = probe(terminal, ACTION_ROWS.some(row => row.name === name) ? name : "terminal.find");
+  const calls = probe(terminal, ACTION_ROWS.some(row => row.name === name) ? name : "terminal.play-marks");
   const result = runAction(name, pairs, terminal);
   expect(result).toMatchObject({ status: "refused", code });
   expect(result.status === "refused" && result.message).toContain(mention);
@@ -94,14 +94,14 @@ it("na3_run_by_name_checks_name_and_arguments_then_runs_once: valid call passes 
 it("na4_availability_and_input_ownership_match_the_key", async () => {
   const { terminal } = await mountTerminal();
   const calls = probe(terminal);
-  expect(listActions(terminal).find(row => row.name === "terminal.find")?.available).toBe(true);
+  expect(listActions(terminal).find(row => row.name === "terminal.play-marks")?.available).toBe(true);
   const editor = document.createElement("textarea");
   document.body.append(editor);
   editor.focus();
-  const row = listActions(editor).find(each => each.name === "terminal.find");
+  const row = listActions(editor).find(each => each.name === "terminal.play-marks");
   expect(row).toMatchObject({ available: false, cause: expect.any(String) });
   const typed = editor.value;
-  expect(runAction("terminal.find", [], editor)).toMatchObject({ status: "refused", code: "unavailable" });
+  expect(runAction("terminal.play-marks", [], editor)).toMatchObject({ status: "refused", code: "unavailable" });
   expect(calls).toEqual([]);
   expect(editor.value).toBe(typed);
   expect(listActions(terminal).find(each => each.name === "rail.move")).toMatchObject({ available: false, cause: "needs a Rail row" });

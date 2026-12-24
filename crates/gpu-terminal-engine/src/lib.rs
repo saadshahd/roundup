@@ -4,7 +4,6 @@ mod drawing;
 mod effects;
 mod events;
 pub mod frame_bridge;
-mod global_search;
 mod link_hit;
 mod manager;
 pub mod osc;
@@ -25,7 +24,6 @@ pub use events::{
     ClipboardWriteEvent, HoverSegment, LinkHover, ProgramStatusEvent, TerminalEngineEvent,
 };
 pub use frame_bridge::FrameBridge;
-pub use global_search::{GlobalSearchHit, GlobalSearchOptions, GlobalSearchReport};
 pub use manager::GpuTerminalManager;
 pub use screenshot::{ScreenshotOptions, ScreenshotResult, ScreenshotScope};
 pub use session::GpuTerminalSession;

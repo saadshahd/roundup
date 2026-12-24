@@ -565,7 +565,11 @@ impl Daemon {
                 }
             }
             ResultCheck::PadPick { pad, block } => {
-                let picked = matches!(self.pads.get(pad), Ok(Some(found))
+                let (pads, name) = (std::sync::Arc::clone(&self.pads), pad.clone());
+                let read = agents::lane::unlaned()
+                    .joined(move || pads.get(&name))
+                    .await;
+                let picked = matches!(read, Ok(Ok(Some(found)))
                     if found.picks.iter().any(|p| p.block == *block && p.who.kind == ActorKind::User));
                 if picked {
                     ResultObservation::Passed {

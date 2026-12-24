@@ -32,8 +32,6 @@ const setupMockIpc = (override?: (cmd: string, args: InvokeArgs | undefined) => 
       if (overridden !== undefined) return overridden;
     }
 
-    if (cmd === "plugin:gpu-terminal|gpu_terminal_find") return true;
-
     if (cmd === "plugin:gpu-terminal|gpu_terminal_set_rect") {
       // SAFETY: the emulator always invokes set_rect with a rect argument; the mock reads its size.
       const rect = (args as { rect: { width: number; height: number } }).rect;
@@ -123,102 +121,6 @@ afterEach(() => {
 });
 
 describe("GPUI terminal focus handoff to DOM inputs", () => {
-  it("gt4_cmd_f_opens_find_without_synthetic_blur", async () => {
-    let releaseFocusFalse: (() => void) | undefined;
-
-    const ipc = setupMockIpc((cmd, args) => {
-      // SAFETY: gpu_terminal_focus always receives `{ terminalId, focused }`.
-      if (cmd === "plugin:gpu-terminal|gpu_terminal_focus" && (args as { focused: boolean }).focused === false) {
-        return new Promise<void>(resolve => { releaseFocusFalse = resolve; });
-      }
-
-      return undefined;
-    });
-
-    const { container } = await renderGpuPane();
-
-    await waitFor(() => expect(ipc.forCmd("gpu_terminal_focus").at(-1)?.args).toEqual({ terminalId: "t-a", focused: true }));
-
-    await emit("gpu-terminal:app-chord", {
-      terminalId: "t-a",
-      key: "f",
-      code: "KeyF",
-      shift: false,
-      ctrl: false,
-      alt: true,
-      meta: true,
-    });
-    flush();
-
-    const findInput = await waitFor(() => {
-      const found = container.querySelector<HTMLInputElement>('input[aria-label="Find in Terminal"]');
-
-      if (!found) throw new Error("expected Find input");
-
-      return found;
-    });
-
-    const blurs = vi.fn();
-
-    // listener-owner: test-local input unmounted by cleanup().
-    findInput.addEventListener("blur", blurs);
-    await waitFor(() => expect(releaseFocusFalse).toBeDefined());
-    releaseFocusFalse?.();
-    await settle();
-
-    expect(document.activeElement).toBe(findInput);
-    expect(blurs).not.toHaveBeenCalled();
-    expect(ipc.forCmd("gpu_terminal_focus").at(-1)?.args).toEqual({ terminalId: "t-a", focused: false });
-  });
-
-  it("z3788a_cmd_f_refocuses_open_find", async () => {
-    const ipc = setupMockIpc();
-    const { container, sentinel } = await renderGpuPane();
-
-    await waitFor(() => expect(ipc.forCmd("gpu_terminal_focus").at(-1)?.args).toEqual({ terminalId: "t-a", focused: true }));
-
-    await emit("gpu-terminal:app-chord", {
-      terminalId: "t-a",
-      key: "f",
-      code: "KeyF",
-      shift: false,
-      ctrl: false,
-      alt: true,
-      meta: true,
-    });
-    flush();
-
-    const findInput = await waitFor(() => {
-      const found = container.querySelector<HTMLInputElement>('input[aria-label="Find in Terminal"]');
-
-      if (!found) throw new Error("expected Find input");
-
-      return found;
-    });
-
-    fireEvent.input(findInput, { target: { value: "needle" } });
-    flush();
-
-    sentinel.focus();
-    await waitFor(() => expect(ipc.forCmd("gpu_terminal_focus").at(-1)?.args).toEqual({ terminalId: "t-a", focused: true }));
-
-    await emit("gpu-terminal:app-chord", {
-      terminalId: "t-a",
-      key: "f",
-      code: "KeyF",
-      shift: false,
-      ctrl: false,
-      alt: true,
-      meta: true,
-    });
-    flush();
-
-    await waitFor(() => expect(document.activeElement).toBe(findInput));
-    expect(findInput.selectionStart).toBe(0);
-    expect(findInput.selectionEnd).toBe("needle".length);
-    await waitFor(() => expect(ipc.forCmd("gpu_terminal_focus").at(-1)?.args).toEqual({ terminalId: "t-a", focused: false }));
-  });
-
   it("gt4_webview_wake_sentinel_focus_does_not_bounce_native_focus", async () => {
     const ipc = setupMockIpc();
     const host = document.createElement("div");
@@ -500,41 +402,6 @@ describe("GPUI terminal focus handoff to DOM inputs", () => {
     input.remove();
     bubble.remove();
     stack.remove();
-  });
-
-  it("z3788a_escape_in_find_returns_native_focus", async () => {
-    const ipc = setupMockIpc();
-    const { container, sentinel } = await renderGpuPane();
-
-    await waitFor(() => expect(ipc.forCmd("gpu_terminal_focus").at(-1)?.args).toEqual({ terminalId: "t-a", focused: true }));
-
-    await emit("gpu-terminal:app-chord", {
-      terminalId: "t-a",
-      key: "f",
-      code: "KeyF",
-      shift: false,
-      ctrl: false,
-      alt: true,
-      meta: true,
-    });
-    flush();
-
-    const findInput = await waitFor(() => {
-      const found = container.querySelector<HTMLInputElement>('input[aria-label="Find in Terminal"]');
-
-      if (!found) throw new Error("expected Find input");
-
-      return found;
-    });
-
-    await waitFor(() => expect(ipc.forCmd("gpu_terminal_focus").at(-1)?.args).toEqual({ terminalId: "t-a", focused: false }));
-
-    findInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
-    flush();
-
-    await waitFor(() => expect(container.querySelector('input[aria-label="Find in Terminal"]')).toBeNull());
-    expect(document.activeElement).toBe(sentinel);
-    await waitFor(() => expect(ipc.forCmd("gpu_terminal_focus").at(-1)?.args).toEqual({ terminalId: "t-a", focused: true }));
   });
 
   it("gt4_keyboard_tab_into_sentinel_claims_native_focus", async () => {
