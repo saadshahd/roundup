@@ -2,6 +2,7 @@ import { LADDER, type Row, type Turn, type Wait } from "./panel.ts";
 import type { Held } from "./chart.ts";
 import type { Kind } from "./schema.ts";
 import { interactionOf } from "./machine.ts";
+import { fixesSinceAnswer } from "./steps.ts";
 
 export const brief = (text: string): string => {
 	const words = (text.split(/(?<=[.!?])\s/)[0] ?? text).replace(/\.$/, "").split(/\s+/);
@@ -12,6 +13,8 @@ export const brief = (text: string): string => {
 export const UNPUSHED = "landed locally, not pushed";
 
 type Places = {
+	readonly stopped: ReadonlySet<number>;
+	readonly fixCap: number;
 	readonly landed: ReadonlySet<number>;
 	readonly runs: ReadonlyMap<number, Held>;
 	readonly parked: ReadonlyMap<number, Held>;
@@ -55,6 +58,8 @@ const turnOf = (kind: Kind, state: string, idle: boolean): Turn => {
 };
 
 const rowOf = async (id: number, at: Places, todo: (id: number) => Promise<{ title: string; blockers?: readonly number[] | undefined }>): Promise<Row> => {
+	if (at.stopped.has(id)) return { todo: id, title: (await todo(id)).title, place: "stopped", turn: undefined, rung: -1, skipped: false, chip: "stopped", after: undefined, line: undefined, cause: undefined, agents: {}, step: undefined, wait: undefined, review: false, unlanded: [], fixing: undefined };
+
 	const held = at.parked.get(id) ?? at.unmoved.get(id);
 	const run = at.runs.get(id) ?? held ?? at.ended.get(id);
 	const { title, blockers = [] } = await todo(id);
@@ -101,12 +106,13 @@ const rowOf = async (id: number, at: Places, todo: (id: number) => Promise<{ tit
 		wait: asked,
 		review: kind !== undefined && state !== undefined && rung === 4 && interactionOf(kind, state) !== undefined && at.open.has(id),
 		unlanded: at.landed.has(id) ? (at.ended.get(id)?.unlanded ?? []) : [],
+		fixing: at.runs.has(id) && !parkedAt && state !== undefined && states[state]?.invoke?.src === "fix" ? `${fixesSinceAnswer(at.runs.get(id) ?? {})}/${at.fixCap}` : undefined,
 	};
 };
 
-export const rowsOf = (ids: Iterable<number>, at: Places, host: { readonly todo: Parameters<typeof rowOf>[2]; readonly changes?: (branch: string) => Promise<{ readonly paths: readonly string[] }> }, branchOf: (todo: number) => string): Promise<Row[]> =>
+export const rowsOf = (ids: Iterable<number>, at: Places, host: { readonly todo: Parameters<typeof rowOf>[2]; readonly changes?: (branch: string) => Promise<{ readonly paths: readonly string[]; readonly files?: readonly { readonly path: string; readonly added: number; readonly removed: number }[] | undefined }> }, branchOf: (todo: number) => string): Promise<Row[]> =>
 	Promise.all([...ids].map(async (id) => {
 		const row = await rowOf(id, at, host.todo);
 
-		return row.review ? { ...row, files: (await host.changes?.(branchOf(id)))?.paths } : row;
+		return row.review ? { ...row, files: (await host.changes?.(branchOf(id)))?.files } : row;
 	}));
