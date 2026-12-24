@@ -761,9 +761,13 @@ async fn b56_the_pre_prompt_idle_makes_no_digest_push_and_no_idle_kind() {
     .await;
 }
 
-const MINUTE_MS: i64 = 60_000;
+pub(super) const MINUTE_MS: i64 = 60_000;
 
-async fn ask_within(who: &rpc::Client, ids: &[&str], within: u32) -> Result<Value, rpc::RpcError> {
+pub(super) async fn ask_within(
+    who: &rpc::Client,
+    ids: &[&str],
+    within: u32,
+) -> Result<Value, rpc::RpcError> {
     who.request("agent.wake", json!({ "ids": ids, "within": within }))
         .await
 }
@@ -878,7 +882,7 @@ async fn b56c_a_finish_during_the_downtime_fires_as_b42_not_as_a_deadline() {
     still(&user, &s.w, "[wake]", 1).await;
 }
 
-fn null_due_env(clock: &tempfile::NamedTempFile) -> [(&'static str, String); 3] {
+pub(super) fn null_due_env(clock: &tempfile::NamedTempFile) -> [(&'static str, String); 3] {
     let path = clock.path().to_str().unwrap().to_owned();
     [
         (super::daemon::CORE_PERSIST, String::new()),
@@ -887,7 +891,7 @@ fn null_due_env(clock: &tempfile::NamedTempFile) -> [(&'static str, String); 3] 
     ]
 }
 
-fn stored_dues(project: &Project) -> Vec<Option<i64>> {
+pub(super) fn stored_dues(project: &Project) -> Vec<Option<i64>> {
     project_db(project)
         .prepare("SELECT due_at FROM wakes ORDER BY id")
         .unwrap()
