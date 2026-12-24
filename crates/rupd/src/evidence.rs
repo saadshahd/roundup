@@ -198,7 +198,7 @@ impl Daemon {
         tokio::spawn(async move {
             let Ok(messages) = me.holder() else { return };
             if let Err(error) = me.result_verify(&conn, messages, id).await {
-                log::warn!("rupd: report check failed: {}", error.message);
+                log::warn!("report check failed: {}", error.message);
             }
         });
     }
