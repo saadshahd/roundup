@@ -100,10 +100,10 @@ pub(super) fn excerpt(text: &str, words: &[String], name: &str) -> Excerpt {
             continue;
         }
         for ((word, _), places) in words.iter().zip(&mut places) {
-            let held = chars
+            let matched = chars
                 .get(at..at + word.len())
                 .is_some_and(|part| part.iter().zip(word).all(|(&c, &w)| folded(c) == w));
-            if held {
+            if matched {
                 found.push((at, at + word.len()));
                 if places.len() < MOST_PLACES {
                     places.push(at);

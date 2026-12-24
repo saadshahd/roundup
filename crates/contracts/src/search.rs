@@ -46,7 +46,7 @@ pub struct SearchHit {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(
-    description = "The ranked hits, and whether a further hit exists beyond `limit`. `loose`: nothing held the words together as typed, so a word was respelt or left out, or `hits` is empty."
+    description = "The ranked hits, and whether a further hit exists beyond `limit`. `loose`: nothing has the words together as typed, so a word was respelt or left out, or `hits` is empty."
 )]
 pub struct Found {
     pub hits: Vec<SearchHit>,
