@@ -31,6 +31,7 @@ file. What it does comes from the environment, so one script serves every scenar
                            to the environment, as Claude Code does; a string by `sh -c`, a list directly
   FAKE_CLAUDE_RUN_REPORT   a file path: written with JSON [{"code", "stdout", "stderr"}] for each run
   FAKE_CLAUDE_STRAY        a script path (F5): started as `sh <path>`, a child of this process
+  FAKE_CLAUDE_TOOL_SHELL   a file path (AW1): once it exists, a tool shell `sleep 60` starts below this process, as Claude Code runs one
   FAKE_CLAUDE_MCP_STRAY    a script path (F5): a fake MCP server is started as a child of this process and
                            told to call a tool, which starts `sh <path>` under it
 
@@ -405,6 +406,16 @@ if "FAKE_CLAUDE_RELAUNCH_REPORT" in os.environ:
         json.dump(rounds, out)
 if "FAKE_CLAUDE_BRIEF_REPORT" in os.environ:
     brief_report(os.environ["FAKE_CLAUDE_BRIEF_REPORT"])
+
+
+def tool_shell(marker):
+    while not os.path.exists(marker):
+        time.sleep(0.05)
+    stray.append(subprocess.Popen(["bash", "-c", "sleep 60; :", "shell-snapshots/snapshot-1.sh", "eval", "sleep 60"], stdin=subprocess.DEVNULL))
+
+
+if "FAKE_CLAUDE_TOOL_SHELL" in os.environ:
+    threading.Thread(target=tool_shell, args=(os.environ["FAKE_CLAUDE_TOOL_SHELL"],), daemon=True).start()
 if "FAKE_CLAUDE_PROMPT_LOG" in os.environ:
     play_prompts()
 if "FAKE_CLAUDE_LAUNCH_LOG" in os.environ:

@@ -27,6 +27,14 @@ pub(super) fn agent_wake() -> Offered {
     )
 }
 
+pub(super) fn agent_wait_end() -> Offered {
+    with_own_id::<agent::WaitEndParams>(
+        "agent.wait_end",
+        "agent_wait_end",
+        "End one of your own waits that your node lists as endable (a wake or an ask), by its `wait` id, and go on without it. Ending a wait that already ended succeeds and says so. A shell, background Agents or a Todo blocker is ended where its record is held, not here.",
+    )
+}
+
 pub(super) fn todo_list() -> Offered {
     offered::<contracts::todo::ListParams>(
         "todo.list",
