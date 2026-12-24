@@ -11,7 +11,7 @@ import { RpcError } from "../app/seam";
 import type { Deletion } from "@contracts/todo/Deletion";
 import { outcomeOf, type AppSeam } from "../app/seam";
 
-export type HistoryChange = { kind: "deleted"; noun: "todos" | "pads"; names: string[] } | { kind: "moved" };
+export type HistoryChange = { kind: "deleted"; noun: "todos" | "pads"; names: string[] } | { kind: "deleted"; noun: "agents"; names: string[]; kept: string } | { kind: "moved" };
 
 type DeletionCall = { operation: string; state: "pending"; result: Promise<Deletion> } | { operation: string; state: "unknown" };
 
@@ -73,9 +73,9 @@ type PadAsk = { name: string; incarnation: string; operation: string };
 
 type PadRedo = { receipt: PadDeletion; operation: string; request: RedoDeleteParams | null };
 
-type Stacked = ({ kind: "todos"; receipt: Deletion } | { kind: "pads"; receipts: PadDeletion[] } | { kind: "rail"; receipt: RailDeletion; name: string }) & { id: string; regions: string[] };
+type Stacked = ({ kind: "todos"; receipt: Deletion } | { kind: "pads"; receipts: PadDeletion[] } | { kind: "rail"; receipt: RailDeletion; name: string; cleared?: number }) & { id: string; regions: string[] };
 
-type Redo = ({ kind: "todos"; receipt: Deletion; operation: string } | { kind: "rail"; receipt: RailDeletion; name: string; operation: string } | { kind: "pads"; source: Extract<Stacked, { kind: "pads" }>; members: PadRedo[] }) & { regions: string[] };
+type Redo = ({ kind: "todos"; receipt: Deletion; operation: string } | { kind: "rail"; receipt: RailDeletion; name: string; cleared?: number; operation: string } | { kind: "pads"; source: Extract<Stacked, { kind: "pads" }>; members: PadRedo[] }) & { regions: string[] };
 
 type Asked =
   | { kind: "todos"; ids: number[]; region: string }
@@ -107,7 +107,7 @@ const readPad = (app: AppSeam, operation: string) => app.rpc("pad.getDeletion", 
 });
 
 const actionName = (action: Stacked | Redo) => {
-  if (action.kind === "rail") return `${copy.remove} ${action.name}`;
+  if (action.kind === "rail") return action.cleared ? copy.clearDoneAction(action.cleared) : `${copy.remove} ${action.name}`;
 
   const count = action.kind === "todos" ? action.receipt.deleted.length : "receipts" in action ? action.receipts.length : action.members.length;
 
@@ -494,7 +494,7 @@ export function createTodoUndo() {
 
   const undoRail = (app: AppSeam, operation: Extract<Stacked, { kind: "rail" }>) => withRailLifted("undo", async () => {
     const receipt = await restoreRailDeletion(app, operation.receipt);
-    setRedoes(all => [...all, { kind: "rail", receipt, name: operation.name, operation: crypto.randomUUID(), regions: [...operation.regions] }]);
+    setRedoes(all => [...all, { kind: "rail", receipt, name: operation.name, cleared: operation.cleared ?? 0, operation: crypto.randomUUID(), regions: [...operation.regions] }]);
     drop(operation.id);
   });
 
@@ -559,7 +559,7 @@ export function createTodoUndo() {
 
   const redoRail = (app: AppSeam, action: Extract<Redo, { kind: "rail" }>) => withRailLifted("redo", async () => {
     const receipt = await redoRailDeletion(app, action.receipt, action.operation);
-    push({ id: crypto.randomUUID(), kind: "rail", receipt, name: action.name, regions: [...action.regions] });
+    push({ id: crypto.randomUUID(), kind: "rail", receipt, name: action.name, cleared: action.cleared ?? 0, regions: [...action.regions] });
   });
 
   const redoPads = async (app: AppSeam, action: Extract<Redo, { kind: "pads" }>) => {
@@ -635,6 +635,11 @@ export function createTodoUndo() {
     },
     remove, removePads, removeRailSelection,
     watch,
+    recordCleared: (receipt: RailDeletion, names: string[], kept: string, region = "") => {
+      push({ id: crypto.randomUUID(), kind: "rail", receipt, name: names[0] ?? "", cleared: names.length, regions: [region] });
+      announce({ kind: "deleted", noun: "agents", names, kept });
+      clearRedoes(region);
+    },
     removeRail: (id: string, name: string, region = "") => removeRailSelection([id], name, region),
     removeTodos: async (ids: readonly number[], region = "", titles: Readonly<Record<number, string>> = {}) => {
       const deleted = await removeReceipt([...ids], region, titles);

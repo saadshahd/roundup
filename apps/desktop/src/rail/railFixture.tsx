@@ -29,7 +29,7 @@ afterEach(() => {
 export const exitedTerminal = (id: string, exit_code: number | null): TerminalInfo =>
   info(`t-${id}`, { running: false, exit_code });
 
-type RailNeighbors = { autofold?: true; routing?: AskRouting; pane?: true | EmulatorFactory; drawer?: boolean; machines?: Machine[] };
+type RailNeighbors = { autofold?: true; routing?: AskRouting; pane?: true | EmulatorFactory; drawer?: boolean; undoToasts?: true; machines?: Machine[] };
 
 export const mountRail = async (
   tree: RailNode[],
@@ -63,7 +63,7 @@ export const mountRail = async (
     createDockBadge({ app, rails: () => [{ alerts: "all", nodes: attentionHolders(connected.rail.nodes, connected.rail.terminals(), connected.rail.dismissed) }], onFailure: () => {} });
 
     return (
-      <ToastHost><ConnectedProjectContext value={connected}>
+      <ToastHost undo={neighbors.undoToasts ? connected.drafts.undo : undefined}><ConnectedProjectContext value={connected}>
         <Rail />
         <Show when={neighbors.pane}>
           <Pane createEmulator={createEmulator} />
