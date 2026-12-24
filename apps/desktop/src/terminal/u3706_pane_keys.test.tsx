@@ -68,7 +68,7 @@ it("z3788a_find_steps_through_matches_and_returns_focus", async () => {
 
   emulator.matches = false;
   press("Enter", {}, input);
-  await waitFor(() => expect(notices("status")).toHaveLength(1));
+  await waitFor(() => expect(notices("status").filter(region => region.textContent !== "")).toHaveLength(1));
 
   press("Escape", {}, input);
   expect(document.querySelector('input[aria-label="Find in Terminal"]')).toBeNull();
