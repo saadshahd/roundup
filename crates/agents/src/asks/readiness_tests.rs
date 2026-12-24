@@ -32,8 +32,6 @@ async fn fixture() -> (Watched, Asks, Ctx, mpsc::UnboundedReceiver<Vec<u8>>) {
         .with_test_input(Input(tx));
     let mut shared = Arc::into_inner(w.shared).unwrap();
     shared.terminals = Arc::new(terminals);
-    shared.steer_bound = Duration::from_millis(100);
-    shared.receipt_bound = Duration::from_millis(100);
     w.shared = Arc::new_cyclic(|me| {
         shared.me = me.clone();
         shared
@@ -193,6 +191,7 @@ async fn a4899a_an_unacknowledged_steer_releases_input_without_replay() {
     let earlier = tokio::spawn(async move { agents.prompt("7013", Steer::User("earlier")).await });
     assert_eq!(input.recv().await.unwrap(), b"\x1b[200~earlier\x1b[201~");
     assert_eq!(input.recv().await.unwrap(), b"\r");
+    tokio::time::pause();
     let (waiting, waited) = oneshot::channel();
     *asks.shared.before_wait.lock().unwrap() = Some(Box::new(move || {
         waiting.send(()).unwrap();
@@ -205,9 +204,9 @@ async fn a4899a_an_unacknowledged_steer_releases_input_without_replay() {
     .await
     .unwrap();
     waited.await.unwrap();
-    waited_for(w.shared.steer_bound).await;
+    tokio::time::advance(w.shared.steer_bound).await;
     assert_eq!(input.recv().await.unwrap(), b"\r");
-    waited_for(w.shared.receipt_bound).await;
+    tokio::time::advance(w.shared.receipt_bound).await;
     assert!(matches!(
         earlier.await.unwrap(),
         Err(PromptError::NotAccepted { .. })
@@ -297,8 +296,4 @@ async fn h11972_a_first_steer_past_the_door_bound_says_nothing_was_typed() {
         err.message
     );
     assert!(input.try_recv().is_err());
-}
-
-async fn waited_for(bound: Duration) {
-    tokio::time::sleep(bound + Duration::from_millis(20)).await;
 }
