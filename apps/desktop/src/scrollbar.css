@@ -46,6 +46,7 @@
 }
 
 .xterm .xterm-slider {
+  background: var(--scrollbar-thumb);
   max-width: var(--scrollbar-thumb-width);
   margin-left: auto;
   right: var(--stroke-width);
