@@ -105,6 +105,7 @@ export type RailState = {
   placeOf(id: string): RailPlace | null;
   rename(id: string, name: string): Promise<void>;
   failure(): string | null;
+  treeKnown(): boolean;
   refresh(options?: { terminals?: boolean }): Promise<void>;
   painted(): Promise<void>;
   settled(): Promise<void>;
@@ -330,6 +331,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
   const [terminalFocus, setTerminalFocus] = createSignal(() => openingFocus);
   const [selectionIntent, setSelectionIntent] = createSignal<"select" | "open">("select");
   const [failure, setFailure] = createSignal<string | null>(null);
+  const [treeKnown, setTreeKnown] = createSignal(false);
   const [workstreamCreating, setWorkstreamCreating] = createSignal(false);
   let wantedWorkstream: string | null = null;
   let workstreamUnknown: string | null = null;
@@ -388,7 +390,9 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
   const hasLiveTerminal = (node: RailNode) => isDoor(node) && node.terminal_id !== null && !(node.terminal_id in model.exited);
 
   const fetchTree = async () => {
+    setTreeKnown(false);
     const tree = await app.rpc("rail.tree", null);
+    setTreeKnown(true);
     const before = model.tree.map(node => ({ ...node }));
 
     flush(() => reconcileAsked(tree));
@@ -695,6 +699,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
       else if (change.kind === "move") setModel(draft => { reconcile(movedTo(snapshot(model.tree), id, change.asked), "id")(draft.tree); });
     },
     failure,
+    treeKnown,
     dismissed: (item) => {
       const key = failureKey(item);
 

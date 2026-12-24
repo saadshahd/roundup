@@ -84,7 +84,7 @@ const phoneEntries = (phone: RailMenuDeps["phone"], node: RailNode): Candidate[]
   const phoneId = node.kind === "agent" ? phone.lookOf(node.id)?.phone : undefined;
 
   return [
-    { id: "no-phone-access", label: copy.noPhoneAccess, checked: phone.hidden(node.id), run: async () => { await phone.setHidden(node.id, !phone.hidden(node.id)); } },
+    { when: phone.hiddenKnown(), id: "no-phone-access", label: copy.noPhoneAccess, checked: phone.hidden(node.id), run: async () => { await phone.setHidden(node.id, !phone.hidden(node.id)); } },
     { when: phoneId !== undefined, id: "disconnect-phone", label: copy.disconnectPhone, run: async () => { if (phoneId !== undefined) await phone.disconnect(phoneId); } },
   ];
 };

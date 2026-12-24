@@ -260,7 +260,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   const keepsMarks = createMemo(() => keptMarks(treeRows(), id => todoCount(id).total > 0 || ownedCount(connected.owned.read(id)) > 0));
 
 
-  const isEmpty = () => rail.nodes.length === 0 && rail.failure() === null;
+  const isEmpty = () => rail.nodes.length === 0 && rail.failure() === null && rail.treeKnown();
 
   provideFocusTarget("rail.selected", () => untrack(container)?.closest(".rail")?.querySelector<HTMLElement>("[data-selected].rail-row"));
   const [field, setField] = createSignal<HTMLTextAreaElement>();

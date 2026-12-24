@@ -158,7 +158,7 @@ export const MachinesSettings = (props: { app: App; project: () => string | null
           <span class="settings-machine-name">{copy.thisComputer}</span>
           <span class="settings-machine-state" data-state={failure() === null && listed() !== undefined ? "online" : "offline"}>
             <span class="settings-machine-dot" aria-hidden="true" />
-            {failure() === null && listed() !== undefined ? copy.machineConnected(listed()?.version ?? "") : copy.machineNotConnected}
+            {failure() === null && listed() !== undefined ? copy.machineConnected(listed()?.version ?? "") : failure() !== null ? copy.machineNotConnected : ""}
           </span>
           <BlockedFailure message={failure()} />
         </li>

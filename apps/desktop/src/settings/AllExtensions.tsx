@@ -14,6 +14,7 @@ import { copy } from "./copy";
 
 export const createExtensionRows = (connection: () => ConnectedProject | undefined) => {
   const [rows, setRows] = createSignal<ExtensionRow[]>([]);
+  const [loaded, setLoaded] = createSignal(false);
 
   const read = async () => {
     const open = untrack(connection);
@@ -22,15 +23,16 @@ export const createExtensionRows = (connection: () => ConnectedProject | undefin
 
     const found = await open.app.rpc("extension.list", null);
 
-    if (untrack(connection) === open) setRows(found);
+    if (untrack(connection) === open) { setRows(found); setLoaded(true); }
   };
 
   createEffect(connection, () => {
     setRows([]);
+    setLoaded(false);
     void read().catch((error: Error) => logFailure("extension.list", error));
   });
 
-  return { rows, entries: () => rows().filter(row => row.chosen), read };
+  return { rows, entries: () => loaded() ? rows().filter(row => row.chosen) : undefined, read };
 };
 
 export type ExtensionRows = ReturnType<typeof createExtensionRows>;
