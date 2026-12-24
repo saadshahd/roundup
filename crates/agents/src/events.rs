@@ -846,10 +846,7 @@ pub(super) async fn watch(
             () = sleep_until(tick.unwrap_or_else(Instant::now)), if tick.is_some() => Observation::Tick,
         };
         let exited = matches!(observation, Observation::Exit { .. });
-        let max_age = if matches!(
-            observation,
-            Observation::Tick | Observation::Screen(_) | Observation::Title(_)
-        ) {
+        let max_age = if matches!(observation, Observation::Tick | Observation::Screen(_)) {
             ps_table::MAX_AGE
         } else {
             Duration::ZERO
