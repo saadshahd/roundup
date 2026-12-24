@@ -8,6 +8,9 @@ use std::process::Command;
 use std::sync::atomic::Ordering::SeqCst;
 use std::time::Instant;
 
+#[path = "worktree_hold_refusal_tests.rs"]
+mod refusal;
+
 fn git(dir: &Path, args: &[&str]) -> String {
     let output = Command::new("git")
         .current_dir(dir)
@@ -73,13 +76,16 @@ struct Fixture {
 
 impl Fixture {
     async fn new(count: usize, github: GithubFold, adopted: bool) -> Self {
+        Self::timed(count, github, adopted, Arc::new(|| 100_000)).await
+    }
+
+    async fn timed(count: usize, github: GithubFold, adopted: bool, clock: crate::Clock) -> Self {
         let repo = repository();
         git(
             repo.path(),
             &["remote", "add", "origin", "https://github.com/acme/one.git"],
         );
-        let (data, _bus, mut shared) =
-            crate::store::tests::shared_over_temp_dir(Arc::new(|| 100_000));
+        let (data, _bus, mut shared) = crate::store::tests::shared_over_temp_dir(clock);
         {
             let shared = Arc::get_mut(&mut shared).unwrap();
             shared.project_dir = repo.path().to_owned();
@@ -636,6 +642,7 @@ fn wf8928g_folded_state_shows_its_age() {
             landed: Vec::new(),
             ci: None,
             pr: None,
+            github_refusing: None,
             integrated: None,
             evidence: None,
         };
@@ -679,6 +686,7 @@ fn u7371d_the_pr_fact_carries_the_pulls_html_url() {
         landed: Vec::new(),
         ci: None,
         pr: None,
+        github_refusing: None,
         integrated: None,
         evidence: None,
     };

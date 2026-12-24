@@ -198,6 +198,12 @@ pub struct WorktreeState {
     #[specta(optional, type = WorktreePr)]
     pub pr: Option<WorktreePr>,
     #[schemars(
+        description = "GRC1: GitHub is refusing calls, and this kept PR's read was refused or held back. Omitted otherwise."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = bool)]
+    pub github_refusing: Option<bool>,
+    #[schemars(
         description = "U7371b: the branch's commits are all in the Base or its upstream. Omitted otherwise."
     )]
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -607,6 +607,7 @@ impl Git {
         Ok(WorktreeState {
             ci: None,
             pr: None,
+            github_refusing: None,
             integrated: None,
             evidence: None,
             ahead,

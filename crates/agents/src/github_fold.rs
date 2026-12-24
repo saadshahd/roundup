@@ -3,6 +3,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use crate::github_wait::GithubWait;
 use crate::pr_checks::{self, Answer, Evidence, Gap, Pull};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -16,6 +17,7 @@ pub(crate) struct Folded {
     pub(crate) evidence: Option<Evidence>,
     pub(crate) read_at: Option<u64>,
     pub(crate) behind: bool,
+    pub(crate) owed: bool,
 }
 
 impl Folded {
@@ -34,6 +36,7 @@ struct Branch {
 pub(crate) struct GithubFold {
     asker: Asker,
     branches: Mutex<HashMap<String, Branch>>,
+    wait: Arc<GithubWait>,
 }
 
 impl Default for GithubFold {
@@ -47,6 +50,7 @@ impl GithubFold {
         Self {
             asker,
             branches: Mutex::default(),
+            wait: Arc::default(),
         }
     }
 
@@ -54,6 +58,10 @@ impl GithubFold {
         Self::new(Arc::new(move |dir, endpoint, etag| {
             pr_checks::ask(&gh, dir, endpoint, etag, Instant::now() + timeout)
         }))
+    }
+
+    pub(crate) fn wait(&self) -> Arc<GithubWait> {
+        Arc::clone(&self.wait)
     }
 
     pub(crate) fn folded(&self, id: &str) -> Option<Folded> {
@@ -86,24 +94,30 @@ impl GithubFold {
         if crate::keychain::paused() {
             return kept.folded;
         }
-        let read = if has_remote(dir) {
-            read(&self.asker, dir, branch, &mut kept, now)
-        } else {
+        let read = if !has_remote(dir) {
             Ok(Folded {
                 read_at: Some(now),
                 ..Folded::default()
             })
+        } else if let Some(pass) = self.wait.enter(now) {
+            let read = read(&self.asker, dir, branch, &mut kept, now);
+            pass.end(read.as_ref().err().copied());
+            read
+        } else {
+            Err(Gap::Held)
         };
         kept.folded = match read {
             Ok(folded) => folded,
             Err(Gap::Paused) => return kept.folded,
-            Err(_) if kept.folded.pull.is_some() => Folded {
-                behind: true,
+            Err(gap) if kept.folded.pull.is_some() || gap == Gap::Held => Folded {
+                behind: kept.folded.pull.is_some(),
+                owed: self.wait.refusing(),
                 ..kept.folded
             },
             Err(gap) => Folded {
                 evidence: Some(Evidence::Incomplete(gap)),
                 read_at: Some(now),
+                owed: self.wait.refusing(),
                 ..Folded::default()
             },
         };
@@ -209,5 +223,6 @@ fn read(
         pull: Some(pull),
         read_at: Some(now),
         behind: false,
+        owed: false,
     })
 }
