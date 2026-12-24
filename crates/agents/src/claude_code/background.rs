@@ -52,6 +52,7 @@ pub struct Background {
     pub agents: BTreeSet<String>,
     pub processes: BTreeMap<u32, i64>,
     pub commands: Vec<String>,
+    pub shells: Vec<(i64, String)>,
     pub unavailable: Option<String>,
     pub stopped: bool,
 }
@@ -81,6 +82,7 @@ impl Retained {
             agents: self.agents,
             processes: BTreeMap::new(),
             commands: Vec::new(),
+            shells: Vec::new(),
             unavailable: self
                 .stopped
                 .then(|| "process table not read since the Daemon reopened".into()),
@@ -90,6 +92,17 @@ impl Retained {
 }
 
 impl Background {
+    pub(crate) fn waits(&self) -> Vec<contracts::agent::Wait> {
+        let shells = self
+            .shells
+            .iter()
+            .enumerate()
+            .map(|(index, (started, command))| crate::waits::shell(index, command, *started));
+        shells
+            .chain(crate::waits::background_agents(self.agents.len()))
+            .collect()
+    }
+
     pub fn holds(&self) -> bool {
         !self.agents.is_empty() || !self.processes.is_empty() || self.unavailable.is_some()
     }
@@ -137,15 +150,20 @@ impl Background {
         let by_pid: BTreeMap<u32, &Process> = snapshot.iter().map(|p| (p.pid, p)).collect();
         let mut work = BTreeMap::new();
         let mut commands = Vec::new();
+        let mut shells = Vec::new();
         for process in snapshot {
             if process.pid == root || !runs_tool_work(root, process, &by_pid) {
                 continue;
             }
             work.insert(process.pid, process.started);
-            commands.extend(tool_command(process));
+            if let Some(command) = tool_command(process) {
+                shells.push((process.started, command.clone()));
+                commands.push(command);
+            }
         }
         self.processes = work;
         self.commands = commands;
+        self.shells = shells;
     }
 }
 

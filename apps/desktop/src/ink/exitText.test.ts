@@ -32,6 +32,7 @@ describe("u7 exited wording", () => {
       can_resume: false, has_conversation: false, feedback_drafts: 0, can_make_workstream: false, can_save_as_mode: false, can_continue_here: false, yolo: false,
       channel: null,
       stray: [],
+      waits: [],
       model: null,
       effort: null,
       engine: null,

@@ -69,7 +69,7 @@ fn kind_of(nodes: &[RailNode], id: &str) -> Option<Kind> {
     nodes
         .iter()
         .find(|node| node.id == id && node.is_agent())
-        .and_then(|node| node.status().map(|status| status.kind))
+        .and_then(agents::waits::kind_apart_from_wakes)
 }
 
 fn finished_of(
@@ -154,6 +154,7 @@ impl Waker {
             within,
         )?;
         let id = wake.id;
+        self.bus.emit(Actor::daemon(), EventData::RailChanged);
         let replay = self.replay(&wake);
         self.decide(&mut gate, wake, &replay, &nodes, false).await;
         let fired = self.messages.wake(id)?.is_none();

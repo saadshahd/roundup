@@ -31,6 +31,7 @@ fn spawn_status_listener(inner: Arc<Inner>, mut events: rpc::Live) {
                             &status.status_revision,
                             status.status.kind,
                             &status.status.label,
+                            status.status.since,
                         ),
                     )
                     .await;
@@ -92,7 +93,7 @@ pub(super) async fn on_status(
         contracts::agent::Ordinal::parse(attempt).expect("test Attempt"),
         contracts::agent::Ordinal::parse(revision).expect("test Status revision"),
     );
-    on_status_labeled(inner, agent, &attempt, &revision, kind, "").await;
+    on_status_labeled(inner, agent, &attempt, &revision, kind, "", 0).await;
 }
 
 pub(super) async fn on_status_labeled(
@@ -102,8 +103,9 @@ pub(super) async fn on_status_labeled(
     revision: &contracts::agent::Ordinal,
     kind: Kind,
     label: &str,
+    since: i64,
 ) {
-    if let Err(err) = apply_status(inner, agent, attempt, revision, kind, label).await {
+    if let Err(err) = apply_status(inner, agent, attempt, revision, kind, label, since).await {
         log_failure("on_status", &err.to_string());
     }
 }
@@ -115,6 +117,7 @@ async fn apply_status(
     revision: &contracts::agent::Ordinal,
     kind: Kind,
     label: &str,
+    since: i64,
 ) -> Result<(), Error> {
     let at = (attempt.get(), revision.get());
     if kind == Kind::Working {
@@ -172,7 +175,10 @@ async fn apply_status(
             },
         )?;
     }
-    if !closed && ready {
+    let rest = (at.0, since);
+    let overlaid = kind == Kind::Blocked && lock(&inner.rested).get(agent) == Some(&rest);
+    if !closed && ready && !overlaid {
+        lock(&inner.rested).insert(agent.to_owned(), rest);
         on_idle(inner, agent, at, Pick::Next).await?;
     }
     Ok(())
