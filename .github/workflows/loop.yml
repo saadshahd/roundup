@@ -1,7 +1,9 @@
 name: loop
 
 on:
+  # L126: `edited` re-reads a repaired PR body. No job condition skips title edits: a skipped required check passes.
   pull_request:
+    types: [opened, synchronize, reopened, edited]
 
 concurrency:
   group: loop-${{ github.ref }}
