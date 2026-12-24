@@ -13,6 +13,8 @@ import { createExtensionRows } from "./settings/AllExtensions";
 import { ExtensionTabs } from "./settings/ExtensionPage";
 import { Tabs } from "./ui/Tabs";
 import { RpcError } from "./app/seam";
+import { connectEvents } from "./app/events";
+import { createRailState } from "./state/rail";
 import { ChooseProject } from "./window/FirstRun";
 import { copy as firstRunCopy } from "./window/copy";
 import { menuBarCopy } from "./window/copy";
@@ -99,9 +101,19 @@ it("unk1_machines_shows_its_text_when_machine.list_says_the_core_is_missing", as
 const menuLabels = (app: ReturnType<typeof renderTabs>["app"]) => (app.menuBar?.entries ?? []).map(entry => entry.label);
 
 it("unk1_menu_bar_says_nothing_false_while_rail.tree_is_pending", async () => {
-  const { app } = renderTabs({ api: [] });
-  app.of(path("api")).handlers["rail.tree"] = unanswered;
+  const { promise, resolve } = Promise.withResolvers<RailNode[]>();
+  const { app } = renderTabs({ api: [] }, false, () => 0, [], fake => { fake.of(path("api")).handlers["rail.tree"] = () => promise; });
+  await waitFor(() => expect(menuLabels(app)).toContain(menuBarCopy.open));
   await new Promise(done => setTimeout(done, 300));
+  expect(app.of(path("api")).calls.some(call => call.method === "rail.tree")).toBe(true);
+  expect(menuLabels(app)).not.toContain(menuBarCopy.empty);
+  resolve([]);
+  await waitFor(() => expect(menuLabels(app)).toContain(menuBarCopy.empty));
+});
+
+it("unk1_menu_bar_says_nothing_false_after_rail.tree_fails", async () => {
+  const { app } = await openTabs({ api: [] }, false, undefined, [], fake => { fake.of(path("api")).handlers["rail.tree"] = failing; });
+  expect(menuLabels(app)).toContain(menuBarCopy.open);
   expect(menuLabels(app)).not.toContain(menuBarCopy.empty);
 });
 
@@ -181,6 +193,18 @@ const emptyRail = async (tree: () => Promise<never> | RailNode[], settle?: (app:
   return screen.queryAllByRole("group", { name: "No Agents yet" });
 };
 
+it("unk1_rail_says_nothing_false_while_rail_tree_is_pending", async () => {
+  const app = createFakeApp();
+  app.handlers["rail.tree"] = () => [];
+  app.handlers["terminal.list"] = () => [];
+  const connected = await connectProject(app, { name: "p", path: "/p" }, () => false, () => 0);
+  app.handlers["rail.tree"] = unanswered;
+  const events = await connectEvents(app);
+  render(() => <ToastHost><ConnectedProjectContext value={{ ...connected, rail: createRailState(app, events) }}><Rail /></ConnectedProjectContext></ToastHost>);
+  await new Promise(done => setTimeout(done, 300));
+  expect(screen.queryAllByRole("group", { name: "No Agents yet" })).toEqual([]);
+});
+
 it("unk1_rail_says_nothing_false_after_rail.tree_fails_and_a_terminal_event_clears_the_failure", async () => {
   expect(await emptyRail(failing, app => app.emit(event({ name: "terminal.changed" })))).toEqual([]);
 });
@@ -206,6 +230,11 @@ it("unk1_first_run_says_nothing_false_after_the_check_fails", async () => {
   });
   expect(firstRunText(firstRunCopy.notFound)).toEqual([]);
   expect(firstRunText(firstRunCopy.ghNotSignedIn)).toEqual([]);
+});
+
+it("unk1_first_run_says_nothing_false_while_claudeBinary_is_pending", async () => {
+  await firstRun(app => { app.claudeBinary = unanswered; });
+  expect(firstRunText(firstRunCopy.notFound)).toEqual([]);
 });
 
 it("unk1_first_run_shows_its_text_when_the_check_succeeds_empty", async () => {
