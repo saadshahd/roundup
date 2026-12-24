@@ -39,6 +39,22 @@ const serve = async (app: string, dist: string) => {
   return { server, origin: server.resolvedUrls?.local[0] ?? "" };
 };
 
+const stopwatch = () => {
+  const timingsMs: Record<string, number> = {};
+
+  const timed = async <T>(phase: string, run: () => Promise<T>) => {
+    const start = performance.now();
+    const result = await run();
+
+    timingsMs[phase] = Math.round(performance.now() - start);
+    console.log(`${phase} took ${timingsMs[phase]} ms`);
+
+    return result;
+  };
+
+  return { timed, timingsMs };
+};
+
 it("r8935d_the_first_rail_row_and_first_opens_stay_within_10_percent_of_the_merge_base_in_one_chromium_job", async () => {
   const found = chromePath();
 
@@ -47,31 +63,35 @@ it("r8935d_the_first_rail_row_and_first_opens_stay_within_10_percent_of_the_merg
   const scratch = await mkdtemp(join(tmpdir(), "roundup-start-"));
   const checkout = join(REPO, "target", `start-base-${process.pid}`);
   let browser: Browser | undefined;
+  const { timed, timingsMs } = stopwatch();
   const servers: Awaited<ReturnType<typeof preview>>[] = [];
 
   try {
-    await mkdir(join(REPO, "target"), { recursive: true });
-    git("worktree", "add", "--detach", checkout, baseCommit());
-    execFileSync("pnpm", ["install", "--frozen-lockfile", "--prefer-offline", "--ignore-scripts"], { cwd: checkout, stdio: "ignore" });
-
     const baseApp = join(checkout, "apps/desktop");
 
-    await buildHarness(baseApp, join(scratch, "base"));
-    await buildHarness(process.cwd(), join(scratch, "head"));
+    await timed("builds", async () => {
+      await mkdir(join(REPO, "target"), { recursive: true });
+      git("worktree", "add", "--detach", checkout, baseCommit());
+      execFileSync("pnpm", ["install", "--frozen-lockfile", "--prefer-offline", "--ignore-scripts"], { cwd: checkout, stdio: "ignore" });
+      await buildHarness(baseApp, join(scratch, "base"));
+      await buildHarness(process.cwd(), join(scratch, "head"));
+    });
 
     const base = await serve(baseApp, join(scratch, "base"));
     const head = await serve(process.cwd(), join(scratch, "head"));
 
     servers.push(base.server, head.server);
-    browser = await chromium.launch({ executablePath: found });
+    const chrome = await chromium.launch({ executablePath: found });
+
+    browser = chrome;
 
     const origins = { base: base.origin, head: head.origin };
-    const first = await measureStart(browser, origins, LOADS);
+    const first = await timed("first", () => measureStart(chrome, origins, LOADS));
     const repeats: Repeats = {};
 
-    for (const stage of judgeStart(first).unconfirmed) repeats[stage] = await measureStart(browser, origins, LOADS, stage);
+    for (const stage of judgeStart(first).unconfirmed) repeats[stage] = await timed(`repeat ${stage}`, () => measureStart(chrome, origins, LOADS, stage));
 
-    const report = judgeStart(first, repeats);
+    const report = { ...judgeStart(first, repeats), timingsMs };
 
     await writeFile(join(REPO, "target", "start-measure.json"), JSON.stringify(report, null, 2));
     console.log(JSON.stringify(report, null, 2));
