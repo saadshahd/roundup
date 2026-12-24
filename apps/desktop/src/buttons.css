@@ -231,6 +231,6 @@ input:is(.todo-tick, [type="range"])[data-pressed="true"]:not(:disabled, [aria-d
   background-color: var(--button-surface);
 }
 
-.extension-panel button[data-button="primary"], .extension-panel button[data-button="primary"] * {
+.extension-panel button[data-button="primary"] {
   font-family: var(--font-ui);
 }

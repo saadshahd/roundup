@@ -1,3 +1,5 @@
+import { KeyChip } from "../keys/KeyChip";
+import { PANEL_KEYS } from "../keys/chords";
 import "./styles.css";
 import { createMessageToast } from "../ink/messageToast";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
@@ -75,7 +77,7 @@ const AddField = (props: { input: Of<"input">; button: Of<"button">; id: string;
 
   return <Field.Root class="panel-add">
     <Field.Input class="field-bare" type="text" value={typed()} placeholder={props.input.label} aria-label={props.input.label} disabled={props.context.down} onValueChange={setTyped} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); add(); } }} />
-    <button type="button" class="panel-add-key" aria-label={props.button.label} aria-disabled={off(props.context) ? "true" : undefined} onClick={add}><kbd class="panel-add-cap" aria-hidden="true">↵</kbd></button>
+    <button type="button" class="panel-add-key" aria-label={props.button.label} aria-disabled={off(props.context) ? "true" : undefined} onClick={add}><KeyChip keys={PANEL_KEYS.act} /></button>
   </Field.Root>;
 };
 
@@ -224,7 +226,7 @@ const drawLead = (element: Of<"heading">): JSX.Element =>
   element.tone ? <h2 class="panel-lead" data-shade={element.tone}>{element.text}</h2> : <h2 class="panel-title">{numbered(element.text)}</h2>;
 
 const drawSentence = (element: Of<"sentence">, _id: string, context: Context): JSX.Element =>
-  <p class="panel-sentence">
+  <p class="panel-sentence" data-file={element.parts[0]?.mono ? "" : undefined}>
     <For each={element.parts}>{part => part.link
       ? <button type="button" class="panel-link" onClick={() => context.choose(part.link ?? "")}>{part.text}</button>
       : <span data-shade={part.tone ?? undefined} data-mono={part.mono ? "" : undefined}>{part.text}</span>}</For>
