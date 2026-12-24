@@ -1,5 +1,6 @@
 import { plainFailure } from "../app/refusalCopy";
 import { createSignal, type Accessor } from "solid-js";
+import { createTriggerCache } from "@solid-primitives/trigger";
 import type { Message } from "@contracts/message/Message";
 import { handleEvent, type EventHandlers, type Events } from "../app/events";
 import type { AppSeam, DaemonExit } from "../app/seam";
@@ -26,7 +27,7 @@ export const createNoteQueue = (app: AppSeam, events: Events, daemonExit: Access
   const pending = new Map<string, Message[]>();
   const recipients = new Map<number, string>();
   const observed = new Set<number>();
-  const [revision, changed] = createSignal(0);
+  const [track, dirty] = createTriggerCache<string>();
   const [failures, setFailures] = createSignal<readonly NoteFailure[]>([]);
   const loaded = new Set<string>();
 
@@ -40,6 +41,7 @@ export const createNoteQueue = (app: AppSeam, events: Events, daemonExit: Access
       if (rows.length === 0) pending.delete(previous);
       else pending.set(previous, rows);
       recipients.delete(message.id);
+      dirty(previous);
     }
 
     if (waiting(message)) {
@@ -48,9 +50,8 @@ export const createNoteQueue = (app: AppSeam, events: Events, daemonExit: Access
       rows.splice(position === -1 ? rows.length : position, 0, message);
       pending.set(message.to, rows);
       recipients.set(message.id, message.to);
+      dirty(message.to);
     }
-
-    if (previous !== undefined || waiting(message)) changed(value => value + 1);
   };
 
   let counter = 0;
@@ -93,12 +94,12 @@ export const createNoteQueue = (app: AppSeam, events: Events, daemonExit: Access
 
   return {
     rows: (agent) => {
-      revision();
+      track(agent);
 
       return [...pending.get(agent) ?? []];
     },
     full: (agent) => {
-      revision();
+      track(agent);
 
       return (pending.get(agent) ?? []).filter(message => !outsideBound(message)).length >= INBOX_BOUND;
     },

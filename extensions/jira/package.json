@@ -5,6 +5,7 @@
   "scripts": {
     "build": "esbuild src/index.ts --bundle --minify --keep-names --platform=node --format=esm --outfile=dist/index.js",
     "typecheck": "tsc --noEmit",
+    "panels": "node test/panels.ts",
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {

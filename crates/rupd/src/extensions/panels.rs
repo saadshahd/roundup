@@ -5,9 +5,9 @@ use std::sync::atomic::Ordering;
 
 use contracts::extension::{
     By, Capability, ChartArrow, ChartState, CurrentPanel, Element, MAX_CHART_ARROWS,
-    MAX_CHART_STATES, MAX_COLUMN_CARDS, MAX_COLUMNS, MAX_EXCERPT, MAX_LABEL, MAX_MENU_DEPTH,
-    MAX_MENU_ITEMS, MAX_OUTCOMES, MAX_RECENT, MAX_SHEET_FIELDS, MAX_SLOTS, MAX_STEPS, MenuItem,
-    Panel, PanelAction, PanelClick, Refused, ToExtension, Via,
+    MAX_CHART_STATES, MAX_COLUMN_CARDS, MAX_COLUMNS, MAX_EXCERPT, MAX_INPUT, MAX_LABEL,
+    MAX_MENU_DEPTH, MAX_MENU_ITEMS, MAX_OUTCOMES, MAX_RECENT, MAX_SHEET_FIELDS, MAX_SLOTS,
+    MAX_STEPS, MenuItem, Panel, PanelAction, PanelClick, Refused, ToExtension, Via,
 };
 use contracts::{Actor, EventData};
 use parking_lot::Mutex;
@@ -373,12 +373,7 @@ pub(super) fn invalid(panel: &Panel) -> Option<String> {
             {
                 Some("text")
             }
-            Element::Input { label, name, value }
-                if long(label)
-                    || long(name)
-                    || name.is_empty()
-                    || value.as_deref().is_some_and(long) =>
-            {
+            Element::Input { label, name, .. } if long(label) || long(name) || name.is_empty() => {
                 Some("input")
             }
             Element::WaitRow { title, .. } if long(title) => Some("title"),
@@ -452,6 +447,15 @@ pub(super) fn invalid(panel: &Panel) -> Option<String> {
             }
             _ => None,
         };
+        if let Element::Input {
+            value: Some(value), ..
+        } = element
+            && value.chars().count() > MAX_INPUT as usize
+        {
+            return Some(format!(
+                "element `{id}`: its value is too long (at most {MAX_INPUT} characters)"
+            ));
+        }
         if let Some(what) = cause {
             return Some(format!(
                 "element `{id}`: its {what} is empty, too long (at most {MAX_LABEL} characters) or not plain"

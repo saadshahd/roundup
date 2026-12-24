@@ -276,7 +276,7 @@ describe("JR21", () => {
 
 		await board.open("A-1");
 
-		expect(shown).toHaveLength(1);
+		expect(shown).toHaveLength(2);
 		expect(isDeepStrictEqual(last(shown), before)).toBe(true);
 	});
 });
