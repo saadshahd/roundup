@@ -41,4 +41,5 @@ export type Saved = {
 	readonly ci?: { readonly step: string; readonly branch: string };
 	readonly kindAsked?: true;
 	readonly landed?: true | undefined;
+	readonly stopped?: true | undefined;
 };
