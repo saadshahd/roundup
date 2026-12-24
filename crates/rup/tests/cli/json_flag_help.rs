@@ -116,5 +116,18 @@ async fn rp3_the_report_help_example_parses_with_pad_pick() {
     let text = out(&on(&dir.path().join("none"))
         .rup(&["help", "message", "report"])
         .await);
-    assert!(text.contains("pad-pick"), "{text}");
+    let example = text.rsplit("Example:\n").next().unwrap();
+    let rest = &example[example.find("--check").unwrap() + "--check".len() + 2..];
+    let end = rest.find("' --").or_else(|| rest.rfind('\'')).unwrap();
+    let shown: Value = serde_json::from_str(&rest[..end]).unwrap();
+    let report = |check: Value| {
+        serde_json::from_value::<contracts::message::ReportParams>(json!({
+            "project": "p", "id": "me", "key": "k", "delivery": "d", "result": "r", "next": "n",
+            "target": {"id": "t", "revision": "1"}, "state": "reported", "check": check,
+        }))
+    };
+    report(shown).unwrap();
+    report(json!({"kind": "pad-pick", "pad": "notes", "block": "pick 1 under “Colors”"})).unwrap();
+    let flag = text.find("--check <").unwrap();
+    assert!(text[flag..].lines().next().unwrap().contains("pad-pick"), "{text}");
 }

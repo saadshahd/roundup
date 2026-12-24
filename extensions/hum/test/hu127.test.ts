@@ -44,7 +44,7 @@ describe("HU127", () => {
 		const row = read(fixture(2, { place: "queued", turn: undefined, rung: 0, chip: "next", after: "Starts after #1 or #2" }));
 
 		expect(row.sentence("after")).toBe("Starts after #1 or #2");
-		expect(row.buttons).toEqual([["Start next", null, true], ["Take it out of hum's line", "square-stop", false]]);
+		expect(row.buttons).toEqual([["Take it out of hum's line", "circle-stop", false], ["Start next", null, true]]);
 	});
 
 	it("hu127_talk_your_turn", () => {
@@ -80,7 +80,7 @@ describe("HU127", () => {
 		const row = read(fixture(1, { turn: "hum", rung: 3, agents }));
 
 		expect(row.track).toMatchObject({ at: 3, passed: [0, 1, 2], label: "hum", tone: "text" });
-		expect(row.buttons).toEqual([["Check output", "list-checks", true], ["Stop", "square-stop", false]]);
+		expect(row.buttons).toEqual([["Check output", "scroll-text", false], ["Stop", "circle-stop", false]]);
 	});
 
 	it("hu127_fixing", () => {
@@ -91,11 +91,12 @@ describe("HU127", () => {
 	});
 
 	it("hu127_your_review", () => {
-		const row = read(fixture(1, { turn: "you", rung: 4, review: true, wait: waitFixture(1, { choices: ["Approve", "Stop"] }), agents, files: ["a.md", "b.md"] }));
+		const row = read(fixture(1, { turn: "you", rung: 4, review: true, wait: waitFixture(1, { choices: ["Approve", "Stop"] }), agents, files: [{ path: "a.md", added: 1, removed: 0 }, { path: "b.md", added: 2, removed: 1 }] }));
 
 		expect(row.track).toMatchObject({ at: 4, passed: [0, 1, 2, 3], label: "you", tone: "amber" });
-		expect(row.sentence("files")).toBe("a.md b.md");
-		expect(row.buttons).toEqual([["Approve and land", null, true], ["Diff", "file-diff", false], ["Ask for changes", "message-square-diff", false]]);
+		expect(row.sentence("file-0")).toBe("+1 a.md");
+		expect(row.sentence("file-1")).toBe("+2 \u22121 b.md");
+		expect(row.buttons).toEqual([["Diff", "diff", false], ["Ask for changes", "message-circle", false], ["Approve and land", null, true]]);
 	});
 
 	it("hu127_landing", () => {
@@ -109,7 +110,7 @@ describe("HU127", () => {
 
 		expect(row.tone).toBe("pass");
 		expect(row.track).toMatchObject({ at: 5, passed: [0, 1, 2, 3, 4], label: "", tone: "green" });
-		expect(row.buttons).toEqual([["Clear", "circle-x", true]]);
+		expect(row.buttons).toEqual([["Clear", "x", false]]);
 	});
 
 	it("hu127_stuck", () => {
@@ -118,7 +119,7 @@ describe("HU127", () => {
 		expect(row.tone).toBe("fault");
 		expect(row.track).toMatchObject({ at: 3, label: "stuck", tone: "red" });
 		expect(row.sentence("cause")).toBe("Conflict with main in a.md");
-		expect(row.buttons.map(([label]) => label)).toEqual(["Rebuild on main", "Stop"]);
+		expect(row.buttons.map(([label]) => label)).toEqual(["Check Agent", "Rebuild on main", "Stop"]);
 	});
 
 	it("hu127_a_skipped_step_is_an_outline", () => {
