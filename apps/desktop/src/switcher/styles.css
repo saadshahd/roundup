@@ -10,49 +10,8 @@
   border: var(--hairline-width) solid var(--hairline);
 }
 
-.switcher-row {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.switcher-mark {
-  width: var(--space-4);
-  height: var(--space-4);
-}
-
-.switcher-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.switcher-action { flex: 1; min-width: 0; }
-.switcher-action .switcher-name { flex: 1; }
-
-.switcher-owner {
-  flex: none;
-  max-width: 40%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--grey);
-}
-
 .centre-stack {
   position: relative;
-}
-
-.switcher-row .failure-line {
-  font-size: inherit;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .switcher .mounted-line {
@@ -73,37 +32,106 @@
   font-family: var(--font-ui);
 }
 
-.switcher[role="dialog"] {
+.switcher-search {
+  box-sizing: content-box;
+  display: block;
+  width: min(var(--ask-width), calc(100vw - var(--fill-rail) - var(--fill-reserve) - var(--space-5)));
   padding: var(--space-3);
+  box-shadow: var(--elevation);
+  font-size: var(--text-body);
 }
-.switcher[role="dialog"] .app-combobox-list {
+
+.switcher-search .app-combobox-input {
+  height: calc(var(--space-6) + 2 * var(--hairline-width));
+  line-height: var(--space-4);
+}
+
+.switcher-search .app-combobox-list {
+  box-sizing: border-box;
+  height: calc(var(--space-6) * 10);
+  max-height: none;
   margin-block-start: var(--space-2);
 }
 
-.switcher[role="dialog"] .app-combobox-item {
-  padding-block: var(--space-2);
+.switcher-search .app-combobox-item {
+  box-sizing: border-box;
+  height: var(--space-6);
+  padding-block: 0;
+  scroll-margin: 0;
 }
 
-.switcher[role="dialog"] .app-combobox-group-label {
-  padding-block: var(--space-3) var(--space-2);
+.switcher-row {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
-.switcher[role="dialog"] .app-combobox-input:focus-visible {
+.switcher-row > :is(.icon, .glyph) {
+  flex: none;
+}
+
+.switcher-row > .icon {
+  color: var(--grey);
+}
+
+.switcher-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.switcher-row:has(.switcher-words) .switcher-name {
+  flex: 0 0 auto;
+  max-width: 45%;
+}
+
+.switcher-words {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--grey);
+}
+
+.switcher-words mark {
+  color: var(--text);
+  background: none;
+  font-weight: 600;
+}
+
+.switcher-owner {
+  flex: none;
+  max-width: 40%;
+  margin-inline-start: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--grey);
+}
+
+.switcher-row > .key-chips {
+  flex: none;
+  margin-inline-start: auto;
+  padding: 0;
+}
+
+.switcher-search .app-combobox-input:focus-visible {
   outline: 0;
 }
 
 .switcher-footer {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
+  justify-content: space-between;
+  height: var(--space-4);
   margin: var(--space-2) 0 0;
   padding-inline: var(--space-2);
   color: var(--grey);
-}
-
-.switcher-recording {
-  flex: none;
-  color: var(--grey);
+  line-height: var(--space-4);
 }
 
 .switcher-kind {
@@ -115,23 +143,3 @@
   white-space: nowrap;
 }
 
-.switcher-snippet {
-  flex-basis: 100%;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--grey);
-}
-.switcher-snippet mark {
-  color: var(--text);
-  background: none;
-  font-weight: 600;
-  text-decoration: underline;
-}
-
-.switcher-text-more {
-  margin: var(--space-2) 0 0;
-  padding-inline: var(--space-2);
-  color: var(--grey);
-}

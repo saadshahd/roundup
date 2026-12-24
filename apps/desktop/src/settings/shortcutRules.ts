@@ -18,7 +18,7 @@ export const ownerOf = (press: string): string | undefined => RESERVED().get(pre
 export const isModifier = (event: KeyboardEvent) => ["Control", "Alt", "Meta", "Shift", "CapsLock"].includes(event.key) || event.isComposing;
 
 export const checkRecorded = (name: string, event: KeyboardEvent): { press: string } | { refusal: string } => {
-  if (!event.metaKey && !event.ctrlKey) return { refusal: copy.shortcutModifier };
+  if (!event.metaKey && !event.ctrlKey && !event.altKey) return { refusal: copy.shortcutModifier };
 
   const press = pressOf(event);
   const label = shortcutLabel(press, event.key);

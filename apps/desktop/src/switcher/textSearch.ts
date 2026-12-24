@@ -1,67 +1,82 @@
-import { createEffect, createMemo, createSignal, untrack } from "solid-js";
-import type { Found } from "@contracts/search/Found";
+import { createSignal, onCleanup, untrack } from "solid-js";
 import type { SearchHit } from "@contracts/search/SearchHit";
 import type { ProjectCalls } from "../app/seam";
+import { asksForWords, flatten, startsWord, wordsOf } from "./names";
 
-export const MIN_QUERY = 2;
-
-export const SHOWN_HITS = 20;
+export const SHOWN_HITS = 50;
 
 const QUIET_MS = 150;
 
-export const foundValue = (hit: SearchHit): string => `found:${hit.kind}:${hit.id}`;
+type State = "asking" | "answered" | "failed";
 
-type Answer = { key: string } & ({ found: Found } | { cause: string });
+type Search = { query: string; state: State; hits: readonly SearchHit[]; more: boolean; loose: boolean; slow: boolean };
 
-export const createTextSearch = (app: Pick<ProjectCalls, "rpc">, query: () => string | null) => {
-  const trimmed = createMemo(() => query()?.trim() ?? "");
-  const asking = () => [...trimmed()].length >= MIN_QUERY;
-  const [tries, setTries] = createSignal("");
-  const key = createMemo(() => `${tries()}:${trimmed()}`);
-  const [answer, setAnswer] = createSignal<Answer | null>(null);
-  const [dismissed, setDismissed] = createSignal("");
-  const [slow, setSlow] = createSignal("");
+const NOTHING: Search = { query: "", state: "answered", hits: [], more: false, loose: true, slow: false };
 
-  createEffect(key, asked => {
-    if (!untrack(asking)) return;
+export const thingOf = (hit: SearchHit): string => `${hit.kind}:${hit.id}`;
 
-    const words = untrack(trimmed);
-    const timer = setTimeout(() => { setSlow(asked); }, QUIET_MS);
-    const settle = (reply: Answer): void => { if (untrack(key) === asked) setAnswer(reply); };
+const stillHolds = (query: string) => {
+  const words = wordsOf(query);
 
-    app.rpc("search.find", { query: words }).then(
-      found => { settle({ key: asked, found }); },
-      (thrown: Error) => { settle({ key: asked, cause: thrown.message }); },
-    ).finally(() => { clearTimeout(timer); });
+  return (hit: SearchHit): boolean => {
+    const text = `${flatten(hit.title)}${flatten(hit.snippet)}`;
 
-    return () => { clearTimeout(timer); };
-  });
+    return words.every(word => startsWord(text, word));
+  };
+};
 
-  const current = (): Answer | null => {
-    const reply = answer();
+export const createTextSearch = (app: Pick<ProjectCalls, "rpc">, onAnswer: () => void) => {
+  const [search, setSearch] = createSignal<Search>(NOTHING);
+  let turn = 0;
+  let quiet: ReturnType<typeof setTimeout> | undefined;
 
-    return asking() && reply?.key === key() ? reply : null;
+  const drop = (): void => { turn += 1; clearTimeout(quiet); };
+
+  const call = (query: string): void => {
+    drop();
+    const asked = turn;
+
+    const settle = (change: (last: Search) => Partial<Search>): void => {
+      if (asked !== turn) return;
+      clearTimeout(quiet);
+      setSearch(last => ({ ...last, slow: false, ...change(last) }));
+      onAnswer();
+    };
+
+    quiet = setTimeout(() => { setSearch(last => ({ ...last, slow: true })); }, QUIET_MS);
+    app.rpc("search.find", { query, limit: SHOWN_HITS }).then(
+      found => { settle(last => {
+        const shown = new Set(last.hits.map(thingOf));
+
+        return { state: "answered", hits: [...last.hits, ...found.hits.filter(hit => !shown.has(thingOf(hit)))].slice(0, SHOWN_HITS), more: found.more, loose: found.loose || found.hits.length === 0 };
+      }); },
+      () => { settle(() => ({ state: "failed" })); },
+    );
   };
 
-  const found = () => {
-    const reply = current();
-
-    return reply && "found" in reply ? reply.found : null;
-  };
-
-  const awaiting = () => asking() && current() === null;
+  onCleanup(drop);
 
   return {
-    hits: (): SearchHit[] => found()?.hits.slice(0, SHOWN_HITS) ?? [],
-    more: () => found()?.more === true,
-    awaiting,
-    searching: () => awaiting() && slow() === key(),
-    failure: () => {
-      const reply = current();
+    search,
+    ask: (typed: string): void => {
+      const query = typed.trim();
 
-      return reply && "cause" in reply && dismissed() !== reply.key ? reply.cause : null;
+      if (!asksForWords(query)) {
+        drop();
+        setSearch({ ...NOTHING, query });
+
+        return;
+      }
+
+      const last = untrack(search);
+
+      setSearch({ query, state: "asking", hits: last.query !== "" && query.startsWith(last.query) ? last.hits.filter(stillHolds(query)) : [], more: false, loose: false, slow: false });
+      call(query);
     },
-    retry: () => { setDismissed(""); setTries(crypto.randomUUID()); },
-    dismiss: () => { setDismissed(key()); },
+    retry: (): void => {
+      setSearch(last => ({ ...last, state: "asking" }));
+      call(untrack(search).query);
+    },
+    stop: (): void => { drop(); setSearch(NOTHING); },
   };
 };

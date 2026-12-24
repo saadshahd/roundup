@@ -290,12 +290,12 @@ export const copy = {
   quickAddTodo: "Quick add Todo",
   recordingMark: "●",
   recordShortcut: "Press a shortcut",
-  shortcutRefusal: (chord: string, action: string) => `${chord} is already ${action}.`,
+  shortcutRefusal: (chord: string, action: string) => `${chord} is ${action}`,
   /** @prose */
   keysUnknownAction: (name: string) => `${name} is not an action.`,
   /** @prose */
   keysSharedPress: (press: string, other: string) => `${press} is also the key of ${other}.`,
-  shortcutModifier: "Use one key with ⌘ or ⌃.",
+  shortcutModifier: "Add ⌘, ⌥ or ⌃",
   findKey: "Find a key",
   saveToFile: "Save to file…",
   chordIs: (chord: string, action: string) => `${chord} is ${action}`,

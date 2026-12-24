@@ -69,12 +69,6 @@
   color: var(--grey);
 }
 
-.app-combobox-group-label {
-  padding: var(--space-2) var(--space-3) var(--space-1);
-  color: var(--grey);
-  font-size: var(--text-caption);
-}
-
 .app-popover.choice-picker {
   box-sizing: border-box;
   width: max-content;

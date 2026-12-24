@@ -1,10 +1,9 @@
-import { isDoor } from "../state/doorNode";
-import type { KeyText } from "../keys/chords";
 import { Dialog, DialogContent } from "@ui-sdk/solid/dialog";
+import { Command, CommandInput, CommandItem, CommandList } from "@ui-sdk/solid/command";
 import { captureFocus, focusTarget, queueFocus } from "../keys/focus";
 import { writeText } from "../app/clipboard";
 import { dismissable } from "../ink/recovery";
-import { DialogFailure, StatusNote } from "../ink/MountedLine";
+import { DialogFailure } from "../ink/MountedLine";
 import { createEffect, createMemo, createSignal, flush, For, onCleanup, Show, untrack } from "solid-js";
 import { createCopyFeedback } from "../ui/CopyButton";
 import * as v from "valibot";
@@ -13,38 +12,28 @@ import type { ActionRow } from "@contracts/action/ActionRow";
 import { createReply } from "../state/read";
 import { copy } from "./copy";
 import { BusyButton } from "../ui/BusyButton";
-import { KindGlyph } from "../ink/KindGlyph";
-import { errorCause, Line, shownKind } from "../ink/FailureLine";
-import { Combobox } from "../ui/Combobox";
 import { trackSurface } from "../ui/openSurfaces";
 import { useConnectedProject } from "../state/connectedProject";
-import { captureActions, modalOutside, modalOpen, registerKeys } from "../keys/registry";
+import { captureActions, modalOutside, modalOpen, registerKeys, type CapturedAction } from "../keys/registry";
 import { CHORDS, LEADER, SWITCHER_CLOSE, SWITCHER_KEYS, SWITCHER_RECORD, CHORD_ROWS, pressOf, recordable } from "../keys/chords";
 import { KeyChip } from "../keys/KeyChip";
 import { checkRecorded, isModifier, shortcutsWith } from "../settings/shortcutRules";
 import { saveAppSettings } from "../settings/preferences";
 import { useTodoList } from "../todos/todoList";
-import { Icon } from "../ink/Icon";
-import { PAD_ICON } from "../shelf/frame";
 import { usePadList } from "../pads/padList";
-import { KeyHint } from "../keys/KeyHint";
-import { revealTerminal } from "../bubbles/places";
-import { entriesOf, itemsMatching, matching, userActionsOf, USER_PREFIX, type Entry } from "./entries";
+import { actionThings, NEAR_ROWS, nodeThings, openingRows, padThings, rowsFound, rowsNamed, rowsNear, terminalThings, todoThings, type Row, type Thing } from "./entries";
 import type { ToastQueue } from "../toasts/queue";
 import { strandedSwitcherKeys } from "./strandedKeys";
-import { createTextSearch } from "./textSearch";
-import { chooseHit, FoundRow, openItem, SearchStatus, untitledHits } from "./foundHits";
-import { selectionOf } from "../state/storage";
+import { createTextSearch, SHOWN_HITS } from "./textSearch";
 import { createDraftField } from "../state/draftField";
+import { openRemoved, openThing } from "./openings";
+import { SearchRow } from "./SearchRow";
+import { namesHolding } from "./names";
 import "./styles.css";
 
-type Closing = { kind: "restore" } | { kind: "item" } | { kind: "action"; focus: HTMLElement | null } | { kind: "pane"; terminal: string | null };
-
-const finalFocusOption = (closing: Closing) => closing.kind === "action" && !closing.focus?.isConnected ? "none" as const : () => finalFocus(closing);
+type Closing = { kind: "restore" } | { kind: "item" } | { kind: "pane"; terminal: string | null };
 
 const finalFocus = (closing: Closing): HTMLElement | null => {
-  if (closing.kind === "action") return closing.focus?.isConnected ? closing.focus : null;
-
   if (closing.kind !== "pane") return null;
 
   if (closing.terminal !== null) return focusTarget(`bubble.${closing.terminal}`) ?? null;
@@ -52,14 +41,26 @@ const finalFocus = (closing: Closing): HTMLElement | null => {
   return focusTarget("thread.composer") ?? focusTarget("pane.terminal") ?? null;
 };
 
-const ownerOf = (entry: Entry): string | undefined => "owner" in entry ? entry.owner : undefined;
+const inOrderShown = (shown: readonly Row[], rows: readonly Row[]): Row[] => {
+  const current = new Map(rows.map(row => [row.value, row]));
+
+  const kept = shown.flatMap(({ value }) => {
+    const row = current.get(value);
+
+    current.delete(value);
+
+    return row ? [row] : [];
+  });
+
+  return [...kept, ...current.values()];
+};
 
 export const Switcher = (props: { onFailure: (message: string | null) => void; onOpen: () => void; notify?: ToastQueue["notify"] | undefined }) => {
-  const { app, events, rail, project, drafts, drawer, padCentre } = useConnectedProject();
+  const connected = useConnectedProject();
+  const { app, events, rail, project, drafts } = connected;
   const todos = useTodoList();
   const pads = usePadList();
   const [open, setOpen] = createSignal(false);
-  const [dispatching, setDispatching] = createSignal(false);
   trackSurface(open);
 
   const destination = { surface: "switcher", object: project.path, recipient: null };
@@ -73,111 +74,138 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
     return problem && (problem.destination === null || problem.destination.surface === destination.surface) ? problem : null;
   });
 
-  const retained = untrack(current);
-  const restored = v.safeParse(v.string(), retained?.value.query);
+  const restored = v.safeParse(v.string(), untrack(current)?.value.query);
   const [text, setText] = createSignal(restored.success ? restored.output : "");
   const feedback = createCopyFeedback();
   const copied = feedback.copied;
   createEffect(createMemo(() => JSON.stringify([text(), current()?.revision])), feedback.reset);
   const [copyFailure, setCopyFailure] = createSignal<{ revision: string | null } | null>(null);
-  const [highlighted, setHighlighted] = createSignal<string | null>(null);
-  let restoring = false;
-  let savedSelection = retained?.selection ?? null;
-  let input: HTMLInputElement | undefined;
+  const [moved, setMoved] = createSignal<string | null>(null);
   const [panel, setPanel] = createSignal<HTMLElement>();
-
+  let input: HTMLInputElement | undefined;
+  let list: HTMLElement | undefined;
   let closing: Closing = { kind: "restore" };
+  let chooseWhenFound = false;
 
-  const [opening, setOpening] = createSignal<{ selected: string | null; actions: ReturnType<typeof captureActions> }>({ selected: null, actions: [] });
+  const [opening, setOpening] = createSignal<{ selected: string | null; actions: CapturedAction[] }>({ selected: null, actions: [] });
 
   const openingSurvives = () => rail.selected() === opening().selected
     && (opening().selected === null || rail.nodes.some((node) => node.id === opening().selected));
 
-  const actions = createMemo(() => openingSurvives() ? opening().actions.filter((action) => action.available()) : []);
-
-  const entries = createMemo(() => entriesOf(rail.nodes, rail.terminals()));
-
-  const items = createMemo(() => itemsMatching(rail.nodes, todos.all(), pads.pads(), text()));
-
-  const [asked, setAsked] = createSignal(false), [gone, setGone] = createSignal<string | null>(null);
-  const search = createTextSearch(app, () => open() && asked() ? text() : null);
-  const found = createMemo(() => untitledHits(search.hits(), items()));
-  const byValue = createMemo(() => new Map([...entries(), ...items(), ...found()].map(entry => [entry.value, entry])));
-
   const answer = createReply(() => true, (): Promise<ActionRow[]> => app.rpc("action.userList", null).catch((): ActionRow[] => []));
 
   onCleanup(events.subscribe(event => { if (event.name === "action.userChanged") answer.refetch(); }));
-  const userActions = createMemo(() => userActionsOf(answer.reply() ?? []));
 
-  const shown = createMemo(() => [
-    ...matching(entries(), text()),
-    ...items(),
-    ...matching([...actions(), ...userActions()], text()),
-    ...found(),
-  ]);
+  const actions = createMemo(() => openingSurvives() ? opening().actions.filter(action => action.available()) : []);
 
-  const highlightedCommand = createMemo(() => {
-    const action = actions().find(candidate => candidate.value === highlighted());
+  const things = createMemo((): Thing[] => open() ? [
+    ...nodeThings(rail.nodes),
+    ...terminalThings(rail.nodes, rail.terminals()),
+    ...padThings(rail.nodes, pads.pads()),
+    ...todoThings(todos.all()),
+    ...actionThings(actions(), answer.reply() ?? []),
+  ] : []);
+
+  const thingsByValue = createMemo(() => new Map(things().map(thing => [thing.value, thing])));
+
+  const textSearch = createTextSearch(app, () => {
+    flush();
+
+    if (!chooseWhenFound || textSearch.search().state === "asking") return;
+    chooseWhenFound = false;
+
+    if (!rows().some(row => row.kind === "make" || row.kind === "retry")) choose(rows()[0]);
+  });
+
+  const search = textSearch.search;
+
+  const named = createMemo((last: { query: string; rows: Row[] } | undefined) => {
+    const query = text().trim();
+    const next = !open() ? [] : query === "" ? openingRows(rail.nodes, opening().selected) : rowsNamed(things(), query);
+
+    return { query, rows: last?.query === query ? inOrderShown(last.rows, next) : next };
+  });
+
+  const makeName = () => openingSurvives() && namesHolding(actionThings(opening().actions, []), text()).length === 0 ? text().trim() : "";
+
+  const rows = createMemo((): Row[] => {
+    const names = named().rows;
+    const { query, state, hits, loose } = search();
+
+    if (query === "" || query !== named().query) return names;
+
+    const below = (above: readonly Row[]) => [...above, ...rowsFound(hits, thingsByValue(), new Set(above.map(row => row.value)))];
+
+    if (state === "failed") return [...below(names), { kind: "retry", value: "retry", label: copy.searchFailed }];
+
+    if (names.length > 0 || state === "asking" || !loose) return below(names);
+
+    const name = makeName();
+
+    return [...below(rowsNear(things(), query)).slice(0, NEAR_ROWS), ...(name === "" ? [] : [{ kind: "make" as const, value: "make", label: copy.makeWorkstream(name) }])];
+  });
+
+  const highlighted = () => rows().some(row => row.value === moved()) ? moved() : rows()[0]?.value ?? null;
+
+  const highlightedAction = createMemo(() => {
+    const value = highlighted();
+    const thing = value === null ? undefined : thingsByValue().get(value);
+
+    return thing?.kind === "action" ? thing.action : undefined;
+  });
+
+  const [recording, setRecording] = createSignal<string | null>(null);
+  const [refusal, setRefusal] = createSignal<string | null>(null);
+
+  const canRecord = () => {
+    const action = highlightedAction();
     const chord = action && !action.value.startsWith("action:leader") ? CHORD_ROWS.find(row => row.name === action.name) : undefined;
 
-    return action && chord && recordable(chord) && shown().some(entry => entry.value === action.value) ? action : undefined;
-  });
+    return recording() === null && chord !== undefined && recordable(chord);
+  };
 
-  const [nameFocused, setNameFocused] = createSignal(false);
-  const [recording, setRecording] = createSignal<string | null>(null);
-  const [refusal, setRefusal] = createSignal<{ value: string; cause: string } | null>(null);
-  const canRecord = () => nameFocused() && recording() === null && highlightedCommand() !== undefined;
-
-  const footer = () => recording() !== null ? [{ keys: SWITCHER_KEYS.close, label: copy.footerCancel }] : [
-    { keys: SWITCHER_KEYS.move, label: copy.footerMove }, { keys: SWITCHER_KEYS.choose, label: copy.footerChoose }, { keys: SWITCHER_KEYS.close, label: copy.footerClose },
-    ...(canRecord() ? [{ keys: SWITCHER_KEYS.record, label: copy.footerRecord }] : []),
-  ];
-
-  const keysOf = (action: { value: string; name: string; keys: KeyText }) => action.value.startsWith("action:leader") ? action.keys : CHORD_ROWS.find(row => row.name === action.name)?.keys ?? action.keys;
-
-  createEffect(() => [shown(), highlighted()] as const, ([list, value]) => {
-    if (!list.some((entry) => entry.value === value)) setHighlighted(list[0]?.value ?? null);
-  });
+  const note = () => search().slow ? copy.searching : search().more ? copy.firstFound(SHOWN_HITS) : "";
 
   const retain = (): void => {
-    if (!open() || restoring) return;
-
-    const previous = current();
-
-    const selection = input ? selectionOf(input) : previous?.selection ?? null;
-
-    if (!previous && text() === "") return;
+    if (!current() && text() === "") return;
     field.save();
-    field.keep({ query: text() }, selection);
+    field.keep({ query: text() }, null);
   };
 
-  onCleanup(() => { if (open()) retain(); });
+  const type = (query: string): void => {
+    chooseWhenFound = false;
+    setText(query);
+    setMoved(null);
+    setRecording(null);
+    setRefusal(null);
+    textSearch.ask(query);
+    flush();
 
-  const restoreQueryFocus = (): void => {
-    const selection = input ? selectionOf(input) : null;
-
-    queueFocus(() => {
-      if (!open() || !input?.isConnected) return;
-      input.focus();
-
-      if (selection) input.setSelectionRange(selection.start, selection.end, selection.direction);
-    });
+    if (list) list.scrollTop = 0;
   };
 
-  const retentionLine = dismissable(() => retentionProblem() ? copy.switcherRetentionFailure(retentionProblem()!.operation, project.name) : null);
+  const focusInput = (): void => queueFocus(() => { if (untrack(open) && input?.isConnected) input.focus(); });
+
+  const retentionCause = createMemo(() => {
+    const problem = retentionProblem();
+
+    return problem ? copy.switcherRetentionFailure(problem.operation, project.name) : null;
+  });
+
+  const retentionLine = dismissable(retentionCause);
 
   const restoreFocusOnRemoval = () => {
     let element: HTMLElement | undefined;
 
     onCleanup(() => {
-      if (element?.contains(document.activeElement)) restoreQueryFocus();
+      if (element?.contains(document.activeElement)) focusInput();
     });
 
     return (node: HTMLElement): void => { element = node; };
   };
 
   createEffect(retentionProblem, (problem, previous) => {
-    if (!problem && previous) restoreQueryFocus();
+    if (!problem && previous) focusInput();
   }, { defer: true });
 
   createEffect(() => [copyFailure(), current()?.revision ?? null] as const, ([failure, revision]) => {
@@ -197,33 +225,21 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
   };
 
   const close = (how: Closing): void => {
-    retain();
     closing = how;
+    chooseWhenFound = false;
+    textSearch.stop();
     setOpen(false);
+    flush();
   };
 
-  const choose = (entry: Entry): void => {
-    if (entry.kind === "found") return chooseHit(entry.hit, { connected: { drawer, padCentre, project, rail }, closeWith: close, onFailure: props.onFailure, gone: setGone });
-
-    if (entry.kind === "node") {
-      rail.select(entry.node.id);
-      flush();
-    }
-
-    close(entry.kind === "todo" || entry.kind === "pad" ? { kind: "item" } : { kind: "pane", terminal: entry.kind === "terminal" ? entry.terminal.id : null });
-    props.onFailure(null);
-
-    if (entry.kind === "todo") return openItem({ drawer, padCentre, project }, "todo", String(entry.todo.id));
-
-    if (entry.kind === "pad") return openItem({ drawer, padCentre, project }, "pad", entry.pad.name);
-
-    if (entry.kind === "terminal") revealTerminal(rail, project.path, entry.terminal);
+  const forget = (): void => {
+    void field.discard();
+    setText("");
   };
 
   const [making, setMaking] = createSignal(false), [makeFailure, setMakeFailure] = createSignal<string | null>(null);
-  const makeName = () => openingSurvives() && shown().length === 0 && matching(opening().actions, text()).length === 0 ? text().trim() : "";
 
-  createEffect(text, () => { setMakeFailure(null); setGone(null); }, { defer: true });
+  createEffect(text, () => { setMakeFailure(null); }, { defer: true });
 
   const make = async (): Promise<void> => {
     const name = makeName();
@@ -236,51 +252,50 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
       const failure = await rail.createNamedWorkstream(name);
 
       if (failure !== null) setMakeFailure(failure);
-      else if (open()) { props.onFailure(null); close({ kind: "pane", terminal: null }); }
+      else if (open()) { props.onFailure(null); close({ kind: "pane", terminal: null }); forget(); }
     } finally { setMaking(false); }
   };
 
-  const runUserAction = (entry: Entry): void => {
-    const name = entry.value.slice(USER_PREFIX.length);
-
-    close({ kind: "action", focus: null });
-    props.onFailure(null);
+  const runUserAction = (name: string, label: string): void => {
     app.rpc("action.run", { name, args: [] }).catch((failure: RpcError) => {
-      props.notify?.({ key: `${USER_PREFIX}${name}`, item: `${USER_PREFIX}${name}`, project: project.path, kind: "error", name: entry.label, line: failure.message, selected: false, open: () => null });
+      const key = `action:user:${name}`;
+
+      props.notify?.({ key, item: key, project: project.path, kind: "error", name: label, line: failure.message, selected: false, open: () => null });
     });
   };
 
-  const chooseValue = (value: string | null): void => {
-    const user = userActions().find(candidate => candidate.value === value);
+  const choose = (row: Row | undefined): void => {
+    if (row === undefined) return;
 
-    if (user) return runUserAction(user);
+    if (row.kind === "make") return void make();
 
-    const action = opening().actions.find((candidate) => candidate.value === value);
+    if (row.kind === "retry") return textSearch.retry();
 
-    if (action) {
-      if (!openingSurvives() || !action.available()) return;
-      closing = { kind: "action", focus: null };
-      setDispatching(true);
-      flush();
+    if (row.kind === "gone") {
+      close({ kind: "item" });
+      forget();
+      props.onFailure(null);
 
-      try { action.run(); }
-      finally {
-        close(closing);
-        setDispatching(false);
-        const target = closing.kind === "action" ? closing.focus : null;
-
-        if (target) queueFocus(() => { if (target.isConnected) target.focus(); });
-      }
-
-      return;
+      return openRemoved(connected, row.hit);
     }
 
-    const entry = [...matching(entries(), text()), ...items(), ...found()].find((candidate) => candidate.value === value);
+    const { thing } = row;
 
-    if (entry) choose(entry);
+    if (thing.kind === "action" && !(openingSurvives() && thing.action.available())) return;
+
+    if (thing.kind === "node") openThing(connected, thing);
+    close(thing.kind === "node" ? { kind: "pane", terminal: null } : thing.kind === "terminal" ? { kind: "pane", terminal: thing.terminal.id } : thing.kind === "action" || thing.kind === "user" ? { kind: "restore" } : { kind: "item" });
+    forget();
+    props.onFailure(null);
+
+    if (thing.kind === "action") thing.action.run();
+    else if (thing.kind === "user") runUserAction(thing.name, thing.label);
+    else if (thing.kind !== "node") openThing(connected, thing);
   };
 
-  createEffect(createMemo(() => open() && !dispatching() && panel() !== undefined && modalOutside(panel())), outside => { if (outside) untrack(() => close({ kind: "pane", terminal: null })); });
+  const chooseValue = (value: string | null): void => choose(rows().find(row => row.value === value));
+
+  createEffect(createMemo(() => open() && panel() !== undefined && modalOutside(panel())), outside => { if (outside) untrack(() => close({ kind: "pane", terminal: null })); });
 
   let openingFocus = captureFocus();
 
@@ -290,136 +305,83 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
     openingFocus = captureFocus(true);
     setOpening({ selected: rail.selected(), actions: captureActions(document.activeElement).filter(action => action.searchable) });
     props.onOpen();
-    setRecording(null);
-    setRefusal(null);
-    savedSelection = query === undefined ? current()?.selection ?? null : null;
-    restoring = true;
-
-    setAsked(query !== undefined);
-
-    if (query !== undefined) setText(query);
     setOpen(true);
+    type(query ?? text());
   };
 
   registerKeys({ kind: "leader" }, [{ action: LEADER["leader.row"], searchable: false, capture: () => ({ available: () => !open() && !modalOpen(), invoke: args => show(args?.query === undefined ? undefined : String(args.query)) }) }]);
   registerKeys({ kind: "app" }, [{ action: CHORDS["switcher.open"], searchable: false, capture: () => ({ available: () => !open() && !modalOpen(), invoke: () => show() }) }]);
 
-  const switcherScope = { kind: "layer", element: panel, active: () => open() && !dispatching(), modal: true } as const;
+  const switcherScope = { kind: "layer", element: panel, active: open, modal: true } as const;
 
   registerKeys(switcherScope, [
     { chords: SWITCHER_CLOSE, run: () => close({ kind: "restore" }) },
     { chords: ["[Control]+[Alt]+[Meta]+[Shift]+(.+)"], when: event => pressOf(event) === CHORDS["switcher.open"]?.presses[0], run: event => { if (!event.repeat) close({ kind: "restore" }); } },
-    { chords: SWITCHER_RECORD, when: canRecord, run: () => { setRefusal(null); setRecording(highlightedCommand()!.value); } },
-    ...strandedSwitcherKeys({ panel, recording, values: () => shown().map(entry => entry.value), highlighted, highlight: setHighlighted, choose: chooseValue, focusInput: () => input?.focus() }),
+    { chords: SWITCHER_RECORD, when: canRecord, run: () => { setRefusal(null); setRecording(highlighted()); } },
+    ...strandedSwitcherKeys({ panel, recording, values: () => rows().map(row => row.value), highlighted, highlight: setMoved, choose: chooseValue, focusInput: () => input?.focus() }),
   ]);
 
   registerKeys({ kind: "layer", element: panel, active: () => recording() !== null, modal: true, parent: switcherScope }, [
     { chords: ["Escape"], run: () => { setRecording(null); setRefusal(null); } },
     { chords: ["[Control]+[Alt]+[Meta]+[Shift]+(.+)"], when: event => !isModifier(event), run: event => {
-      const value = recording();
-      const action = actions().find(candidate => candidate.value === value);
+      const action = highlightedAction();
 
       if (!action) return;
 
       const checked = checkRecorded(action.name, event);
 
-      if ("refusal" in checked) {
-        setRefusal({ value: action.value, cause: checked.refusal });
-
-        return;
-      }
+      if ("refusal" in checked) return void setRefusal(checked.refusal);
 
       void saveAppSettings({ shortcuts: shortcutsWith(action.name, checked.press) }).then(failure => {
-        if (failure) setRefusal({ value: action.value, cause: failure });
-        else { setRefusal(null); setRecording(null); }
+        setRefusal(failure);
+
+        if (!failure) setRecording(null);
       });
     } },
   ]);
 
-  const entryRow = (entry: Entry) => entry.kind === "found" ? <FoundRow hit={entry.hit} nodes={rail.nodes} /> : <span class="switcher-row">
-    <Show when={entry.kind === "node" && isDoor(entry.node) && entry.node.status} fallback={entry.kind === "todo" ? <KindGlyph kind={entry.todo.blocked ? "blocked" : "idle"} decorative /> : entry.kind === "pad" ? <Icon name={PAD_ICON} /> : <span class="switcher-mark" />}>{(status) => <KindGlyph kind={shownKind(status(), entry.kind === "node" && rail.dismissed(entry.node))} decorative />}</Show>
-    <Show when={entry.kind === "todo" || entry.kind === "pad"}><span class="switcher-kind">{entry.kind === "todo" ? copy.kindTodo : copy.kindPad}</span></Show>
-    <span class="switcher-name">{entry.label}</span>
-    <Show when={ownerOf(entry)}><span class="switcher-owner">{ownerOf(entry)}</span></Show>
-    <Show when={entry.kind === "node" && !rail.dismissed(entry.node)}><Show when={errorCause(entry.kind === "node" && isDoor(entry.node) ? entry.node.status : undefined, false)}>{cause => <Line label={cause()} />}</Show></Show>
-  </span>;
-
   return (
-    <Dialog open={open()} modal="trap-focus" closeOnOutsidePress onOpenChange={isOpen => { if (!isOpen) close({ kind: "restore" }); }}>
-      <DialogContent class="switcher" aria-label={copy.switcherLabel} initialFocus={() => openingFocus.target(() => input)} finalFocus={finalFocusOption(closing)} ref={setPanel}>
-        <Combobox.Root autoFocus={false} focusScope={panel} onDismiss={() => close({ kind: "pane", terminal: null })} initialFocus={openingFocus} inputValue={text()} inputRef={(element) => {
-          input = element;
-        }} inputEvents={{
-          input: () => {
-            restoring = false;
-            setAsked(true);
-            setText(input?.value ?? text());
-            flush();
+    <Dialog open={open()} modal closeOnOutsidePress onOpenChange={isOpen => { if (!isOpen) close({ kind: "restore" }); }}>
+      <DialogContent class="switcher switcher-search" aria-label={copy.search} initialFocus={() => openingFocus.target(() => input)} finalFocus={() => finalFocus(closing)} ref={setPanel} onMouseDown={event => {
+        if (event.target instanceof Element && !event.target.closest("input, button")) event.preventDefault();
+      }}>
+        <Command class="app-combobox" value={highlighted()} filter={false} loop={false} query={text()} onAction={chooseValue}
+          onValueChange={(value, details) => {
+            const still = details.reason === "item-hover" && details.event instanceof MouseEvent && !details.event.movementX && !details.event.movementY;
+
+            if (recording() !== null || still || details.reason !== "item-hover" && details.reason !== "list-navigation") details.cancel();
+            else setMoved(value);
+          }}
+          onQueryChange={(query, details) => {
+            if (details.reason === "escape-key") return details.cancel();
+            type(query);
             retain();
-          },
-          select: retain,
-          focus: () => {
-            setNameFocused(true);
-
-            if (!restoring || !input) return;
-            restoring = false;
-
-            if (savedSelection) input.setSelectionRange(savedSelection.start, savedSelection.end, savedSelection.direction);
-          },
-          keydown: event => {
-            if (event.key !== "Enter" || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || makeName() === "") return;
-            event.preventDefault(); void make();
-          },
-          keyup: retain,
-          pointerup: retain,
-          blur: (event) => {
-            setNameFocused(false);
-
-            if (dispatching() && event.relatedTarget instanceof HTMLElement && !panel()?.contains(event.relatedTarget) && closing.kind === "action") closing = { kind: "action", focus: event.relatedTarget };
-
-            if (event.relatedTarget instanceof Element && event.relatedTarget.closest(".switcher .mounted-line")) return;
-            retain();
-          },
-        }} items={shown()} contentRow={item => !item.value.startsWith("action:")} group={(item) => item.value.startsWith("action:") ? copy.switcherActions : item.value.startsWith("found:") ? copy.textMatches : undefined} highlightedValue={highlighted()} onHighlightChange={setHighlighted} onInput={() => {}}
-          onSelect={(value) => chooseValue(value)}
-          label={copy.switcherLabel} placeholder={copy.switcherPlaceholder} empty={search.awaiting() ? null : makeName() === "" ? copy.noMatch : <>{copy.makeWorkstream} {copy.workstreamName(makeName())} <KeyChip keys={SWITCHER_KEYS.choose} /></>}
-          row={(item) => {
-            const action = actions().find((candidate) => candidate.value === item.value);
-            const entry = byValue().get(item.value);
-
-            if (action) return <>
-              <Show when={recording() === action.value} fallback={<KeyHint class="switcher-action" labelClass="switcher-name" chipAfter keys={keysOf(action)}>{action.label}</KeyHint>}>
-                <span class="switcher-action key-hint"><span class="switcher-name">{action.label}</span> <span class="switcher-recording">{copy.pressAKey}</span></span>
-              </Show>
-            </>;
-
-            if (!entry && item.value.startsWith(USER_PREFIX)) return <span class="switcher-action key-hint"><span class="switcher-name">{item.label}</span></span>;
-
-            if (!entry) return null;
-
-            return entryRow(entry);
-          }} />
-        <SearchStatus search={search} />
-        <StatusNote text={gone() !== null && copy.agentGone} live="polite" />
+          }}>
+          <CommandInput class="app-combobox-input" aria-label={copy.search} placeholder={copy.search} dir="auto" spellcheck="false" autocorrect="off" autocapitalize="off"
+            onFocus={() => input?.select()}
+            onKeyDown={event => {
+              if (event.key === "Tab" || event.key === "Enter" && (event.isComposing || event.metaKey)) event.preventDefault();
+              else if (event.key === "Enter" && rows().length === 0) chooseWhenFound = search().state === "asking";
+            }} ref={element => { input = element; }} />
+          <CommandList class="app-combobox-list" aria-label={copy.search} ref={element => { list = element; }}>
+            <For each={rows()} keyed={row => row.value}>{row => <CommandItem value={row().value} data-value={row().value} label={row().label} class="app-combobox-item" tabindex={-1}>
+              <SearchRow row={row()} dismissed={rail.dismissed} recording={recording() === row().value ? refusal() ?? copy.pressAKey : null} />
+            </CommandItem>}</For>
+          </CommandList>
+        </Command>
+        <p class="switcher-footer"><span role="status">{note()}</span><Show when={canRecord()}><span class="switcher-footer-key"><KeyChip keys={SWITCHER_KEYS.record} /> {copy.footerRecord}</span></Show></p>
         <DialogFailure message={makeFailure()} dismiss={() => setMakeFailure(null)} />
-        <p class="switcher-footer"><For each={footer()}>{key => <span class="switcher-footer-key"><KeyChip keys={key.keys} /> {key.label}</span>}</For></p>
-        <DialogFailure message={retentionLine.message()} dismiss={() => { retentionLine.dismiss(); restoreQueryFocus(); }} recover={{ run: () => { drafts.retry(); }, label: copy.retryStorage }} action={<>
+        <DialogFailure message={retentionLine.message()} dismiss={() => { retentionLine.dismiss(); focusInput(); }} recover={{ run: () => { drafts.retry(); }, label: copy.retryStorage }} action={<>
           <Show when={text() !== "" && !copyFailure()}>
             <BusyButton kind="quiet" ref={restoreFocusOnRemoval()} busyLabel={copy.copying} onClick={copyQuery}>{copied() ? copy.queryCopied : copy.copyQuery}</BusyButton>
           </Show>
           <Show when={text() !== ""}>
-            <button data-button="quiet" ref={restoreFocusOnRemoval()} onClick={() => {
-              const draft = current();
-
-              if (draft) drafts.discard(draft.revision);
-              setText("");
-            }}>{copy.discardQuery}</button>
+            <button data-button="quiet" ref={restoreFocusOnRemoval()} onClick={() => { void field.discard(); type(""); }}>{copy.discardQuery}</button>
           </Show>
         </>} />
-        <DialogFailure message={copyFailure() ? copy.switcherCopyFailure : null} dismiss={() => { setCopyFailure(null); restoreQueryFocus(); }} action={<>
+        <DialogFailure message={copyFailure() ? copy.switcherCopyFailure : null} dismiss={() => { setCopyFailure(null); focusInput(); }} action={<>
           <BusyButton kind="quiet" ref={restoreFocusOnRemoval()} busyLabel={copy.copying} onClick={copyQuery}>{copied() ? copy.queryCopied : copy.copyQuery}</BusyButton>
         </>} />
-        <Show when={refusal()}>{shown => <DialogFailure message={shown().cause} dismiss={() => { setRefusal(null); restoreQueryFocus(); }} />}</Show>
       </DialogContent>
     </Dialog>
   );
