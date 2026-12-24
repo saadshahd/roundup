@@ -250,6 +250,20 @@ impl Shared {
         }
     }
 
+    pub(super) fn note_started_turn(&self, rail: &mut crate::rail::Rail, run: &mut Run, id: &str) {
+        let submitted = crate::rail::agent_id(id)
+            .and_then(|agent| rail.submit_first_note(agent, run.attempt()));
+        match submitted {
+            Ok(true) => {
+                run.first_mut().note = FirstNote::Off;
+                self.bus
+                    .emit(Actor::daemon(), contracts::EventData::RailChanged);
+            }
+            Ok(false) => {}
+            Err(err) => log::warn!("agents: first delivery of {id} not submitted: {err}"),
+        }
+    }
+
     fn first_note_taken(&self, id: &str, ids: &[u32]) {
         if let Some(Slot::Running(run)) = self.runs().slot_mut(id) {
             run.first_mut().note.took(ids);

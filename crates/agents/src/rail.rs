@@ -362,6 +362,21 @@ impl Rail {
         ).optional()?)
     }
 
+    pub(super) fn submit_first_note(
+        &mut self,
+        agent: AgentId,
+        attempt: &str,
+    ) -> Result<bool, StoreError> {
+        let Some(delivery) = self.first_instruction(agent, attempt)? else {
+            return Ok(false);
+        };
+        Ok(self.db.execute(
+            "UPDATE instruction_deliveries SET state='submitted', cause=NULL
+             WHERE id=? AND message IS NOT NULL AND state IN ('prepared','uncertain')",
+            [delivery],
+        )? == 1)
+    }
+
     /// U7951a: keep the start time of a first delivery with it, so a restart re-arms its bound from there.
     pub(super) fn stamp_instruction(
         &mut self,
