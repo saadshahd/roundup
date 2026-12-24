@@ -275,6 +275,8 @@
     Method { name: "agent.wait_end", params: "agent_WaitEndParams", result: "agent_WaitEnded" },
     Method { name: "agent.checkReport", params: "agent_CheckReportParams", result: "null" },
     Method { name: "project.resources", params: "agent_NodeId", result: "project_AgentResources" },
+    Method { name: "mac.load", params: "null", result: "project_MacLoad | null" },
+    Method { name: "agent.loads", params: "null", result: "project_ResourcesChangedEvent[]" },
     Method { name: "message.progress", params: "message_ProgressParams", result: "message_Progress" },
     Method { name: "message.report", params: "message_ReportParams", result: "message_ResultReport" },
     Method { name: "message.acceptResult", params: "message_AcceptResultParams", result: "message_ResultAcceptance" },

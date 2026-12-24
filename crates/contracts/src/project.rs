@@ -303,6 +303,22 @@ pub struct ResourcesChangedEvent {
     pub load: Option<AgentLoad>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "OVL1: the Mac's load now; `overloaded` is kept by the Daemon from tick to tick."
+)]
+pub struct MacLoad {
+    #[schemars(description = "The 1-minute load average.")]
+    pub load: f64,
+    #[schemars(description = "Logical cores.")]
+    #[specta(type = specta_typescript::Number)]
+    pub cores: u64,
+    #[schemars(
+        description = "Over 8 times the cores by the 1- and 5-minute averages, until the 1-minute one is at 4 times or under."
+    )]
+    pub overloaded: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 #[schemars(
