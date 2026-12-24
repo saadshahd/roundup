@@ -195,7 +195,7 @@ input:is(.todo-tick, [type="range"])[data-pressed="true"]:not(:disabled, [aria-d
 
 [data-button], [data-button] *,
 .hint-line .hint-action, .hint-action * {
-  font-family: var(--font-mono); /* taste-skill-ignore: design-system.md requires mono for action captions. */
+  font-family: var(--button-font, var(--font-mono)); /* taste-skill-ignore: design-system.md requires mono for action captions. */
 }
 
 .tab-name, .tab-name *, .app-picker-value, .shelf-group-name, .overview-name,
@@ -216,11 +216,12 @@ input:is(.todo-tick, [type="range"])[data-pressed="true"]:not(:disabled, [aria-d
   white-space: normal;
 }
 
-.extension-panel button[data-button="primary"] {
+.extension-panel:has(.panel-split[data-columns]) button[data-button="primary"] {
   --button-radius: var(--radius-control);
   --button-inline: var(--space-3);
   min-height: calc(var(--space-1) * 7.75);
   padding-block: calc(var(--space-1) * 1.5);
+  --button-font: var(--font-ui);
   font-family: var(--font-ui);
   font-size: var(--text-body);
   --button-surface: var(--button-accent-fill);
@@ -228,7 +229,7 @@ input:is(.todo-tick, [type="range"])[data-pressed="true"]:not(:disabled, [aria-d
   background-color: var(--button-surface);
 }
 
-.extension-panel button[data-button="primary"]:hover:not(:disabled, [aria-disabled="true"]) {
+.extension-panel:has(.panel-split[data-columns]) button[data-button="primary"]:hover:not(:disabled, [aria-disabled="true"]) {
   color: var(--button-key-ink);
   background-color: var(--button-surface);
 }

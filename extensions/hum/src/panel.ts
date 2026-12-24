@@ -104,7 +104,7 @@ const diff = (id: string, row: Row): [string, Element][] => {
 
 const filesOf = (id: string, elements: Panel["elements"], files: NonNullable<Row["files"]>): string[] =>
 	files.map(({ path, added, removed }, index) => {
-		elements[`${id}-file-${index}`] = { kind: "sentence", parts: [{ text: `+${added}`, tone: "green", mono: true }, { text: ` ${MINUS}${removed} `, tone: "red", mono: true }, { text: path, mono: true }] };
+		elements[`${id}-file-${index}`] = { kind: "sentence", parts: [{ text: `+${added}`, tone: "green", mono: true }, removed === 0 ? { text: " ", mono: true } : { text: ` ${MINUS}${removed} `, tone: "red", mono: true }, { text: path, mono: true }] };
 
 		return `${id}-file-${index}`;
 	});

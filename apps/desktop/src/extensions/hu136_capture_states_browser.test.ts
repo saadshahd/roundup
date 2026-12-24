@@ -28,7 +28,7 @@ afterAll(async () => { await page?.close(); });
 
 const show = (panel: Wire, on: boolean) => page.call(`(panel, on) => {
   window.__fake.app.handlers["rail.tree"] = () => [{ id: "ext:/hum", name: "hum", parent: null, order: 0, kind: "extension", state: on ? "running" : "stopped", health: null, panel: true }];
-  window.__fake.app.handlers["panel.read"] = () => ({ dir: "/hum", render: "r" + Math.random(), panel });
+  window.__fake.app.handlers["panel.read"] = () => on ? { dir: "/hum", render: "r" + Math.random(), panel } : { dir: "/hum" };
   window.__fake.app.handlers["action.list"] = () => [];
   const actor = { kind: "user", id: "user", parent: null };
   window.__fake.app.emit({ name: "rail.changed", actor });
@@ -48,7 +48,7 @@ it.skipIf(output === null)("hu136_capture_states", async () => {
 
   await show(kept[0] ?? null, false);
   await page.call(`() => document.querySelector('.rail-row[data-extension], [data-node="ext:/hum"], .rail-row')?.click()`);
-  await page.until(`() => Boolean(document.querySelector('.extension-panel'))`);
+  await page.until(`() => Boolean(document.querySelector('.extension-panel .empty-state-actions'))`);
   await shot("off");
 
   await show(kept[0] ?? null, true);

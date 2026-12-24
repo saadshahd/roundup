@@ -94,7 +94,7 @@ describe("HU127", () => {
 		const row = read(fixture(1, { turn: "you", rung: 4, review: true, wait: waitFixture(1, { choices: ["Approve", "Stop"] }), agents, files: [{ path: "a.md", added: 1, removed: 0 }, { path: "b.md", added: 2, removed: 1 }] }));
 
 		expect(row.track).toMatchObject({ at: 4, passed: [0, 1, 2, 3], label: "you", tone: "amber" });
-		expect(row.sentence("file-0")).toBe("+1 \u22120 a.md");
+		expect(row.sentence("file-0")).toBe("+1 a.md");
 		expect(row.sentence("file-1")).toBe("+2 \u22121 b.md");
 		expect(row.buttons).toEqual([["Diff", "diff", false], ["Ask for changes", "message-circle", false], ["Approve and land", null, true]]);
 	});
