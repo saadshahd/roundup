@@ -23,7 +23,7 @@ const surfaces: {
   {
     name: "Switcher",
     open: () => key("P", { metaKey: true, shiftKey: true }),
-    shown: () => screen.queryByRole("dialog", { name: /switch/i }),
+    shown: () => screen.queryByRole("dialog", { name: "Search" }),
   },
   {
     name: "Help",

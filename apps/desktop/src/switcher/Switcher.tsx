@@ -4,6 +4,7 @@ import { captureFocus, focusTarget, queueFocus } from "../keys/focus";
 import { writeText } from "../app/clipboard";
 import { dismissable } from "../ink/recovery";
 import { DialogFailure } from "../ink/MountedLine";
+import { makeEventListener } from "@solid-primitives/event-listener";
 import { createEffect, createMemo, createSignal, flush, For, onCleanup, Show, untrack } from "solid-js";
 import { createCopyFeedback } from "../ui/CopyButton";
 import * as v from "valibot";
@@ -39,6 +40,14 @@ const rowsAbove = (list: HTMLElement): number => {
   const height = list.querySelector<HTMLElement>("[role=option]")?.offsetHeight ?? 0;
 
   return height === 0 ? 0 : Math.ceil(list.scrollTop / height);
+};
+
+const closingOn = (thing: Thing): Closing => {
+  if (thing.kind === "node") return { kind: "pane", terminal: null };
+
+  if (thing.kind === "terminal") return { kind: "pane", terminal: thing.terminal.id };
+
+  return { kind: thing.kind === "action" || thing.kind === "user" ? "restore" : "item" };
 };
 
 const finalFocus = (closing: Closing): HTMLElement | null => {
@@ -278,6 +287,8 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
     });
   };
 
+  const runs = (thing: Thing): boolean => thing.kind !== "action" || openingSurvives() && thing.action.available();
+
   const choose = (row: Row | undefined): void => {
     if (row === undefined) return;
 
@@ -295,10 +306,10 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
 
     const { thing } = row;
 
-    if (thing.kind === "action" && !(openingSurvives() && thing.action.available())) return;
+    if (!runs(thing)) return;
 
     if (thing.kind === "node") openThing(connected, thing);
-    close(thing.kind === "node" ? { kind: "pane", terminal: null } : thing.kind === "terminal" ? { kind: "pane", terminal: thing.terminal.id } : thing.kind === "action" || thing.kind === "user" ? { kind: "restore" } : { kind: "item" });
+    close(closingOn(thing));
     forget();
     props.onFailure(null);
 
@@ -310,6 +321,8 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
   const chooseValue = (value: string | null): void => choose(rows().find(row => row.value === value));
 
   createEffect(createMemo(() => open() && panel() !== undefined && modalOutside(panel())), outside => { if (outside) untrack(() => close({ kind: "pane", terminal: null })); });
+
+  makeEventListener(document, "focusin", event => { if (open() && event.target instanceof Node && panel()?.contains(event.target) === false) close({ kind: "pane", terminal: null }); });
 
   let openingFocus = captureFocus();
 

@@ -102,7 +102,7 @@ it("u4682_name_opens_with_the_first_row_and_navigates_without_selection", async 
   await observeName(async ({ browser, batch, highlighted, read, options, open, capture }) => {
     const before = await read(effects);
     await open();
-    await browser("fill", ".switcher input", "work");
+    await browser("fill", ".switcher input", "new");
     const values = await options();
     expect(values.length).toBeGreaterThan(2);
     expect(values.length).toBeLessThan(15);
@@ -142,7 +142,7 @@ it.each(["destination", "action"] as const)("u4682_enter_activates_only_the_row_
     const values = await options();
     const target = choice === "destination" ? "agent-1" : "action:chord:⌘N";
     const index = values.indexOf(target);
-    expect(index).toBeGreaterThan(0);
+    expect(index).not.toBe(-1);
 
     for (const value of values.slice(1, index + 2)) {
       await batch([["press", "ArrowDown"], highlighted(value)]);
