@@ -187,9 +187,9 @@ it("u3804_a_clashing_chord_is_refused_naming_the_holder", async () => {
   await section("Shortcuts");
   fireEvent.click(screen.getByLabelText(/^Quick add Todo /, { selector: "button" }));
   fireEvent.keyDown(window, { key: "n", code: "KeyN", metaKey: true });
-  expect(await screen.findByText(/⌘N is already New Agent/)).toBeTruthy();
+  expect(await screen.findByText(/⌘N is New Agent/)).toBeTruthy();
   fireEvent.keyDown(window, { key: "q", code: "KeyQ", metaKey: true });
-  expect(await screen.findByText(/⌘Q is already Quit roundup/)).toBeTruthy();
+  expect(await screen.findByText(/⌘Q is Quit roundup/)).toBeTruthy();
   expect(appSettings().quickAdd).toBe("alt+meta+KeyT");
   fireEvent.keyDown(window, { key: "Escape", code: "Escape" });
   expect(screen.getByRole("tab", { name: "Shortcuts" }).getAttribute("aria-selected")).toBe("true");

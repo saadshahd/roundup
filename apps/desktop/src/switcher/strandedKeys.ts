@@ -3,9 +3,8 @@ import type { registerKeys } from "../keys/registry";
 type Deps = {
   panel: () => HTMLElement | undefined;
   recording: () => string | null;
-  values: () => readonly string[];
   highlighted: () => string | null;
-  highlight: (value: string) => void;
+  step: (by: 1 | -1) => void;
   choose: (value: string | null) => void;
   focusInput: () => void;
 };
@@ -16,12 +15,7 @@ export const strandedSwitcherKeys = (deps: Deps): Parameters<typeof registerKeys
   run: event => {
     if (event.key === "Enter") return deps.choose(deps.highlighted());
 
-    const values = deps.values();
-    const current = deps.highlighted();
-    const at = current === null ? -1 : values.indexOf(current);
-    const next = values[Math.min(values.length - 1, Math.max(0, at + (event.key === "ArrowDown" ? 1 : -1)))];
-
-    if (next !== undefined) deps.highlight(next);
+    deps.step(event.key === "ArrowDown" ? 1 : -1);
     deps.focusInput();
   },
 }];

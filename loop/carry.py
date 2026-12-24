@@ -20,6 +20,9 @@ MAX_LINT_FIX_CHAIN = 5
 TEST_PATH = re.compile(r'\.test\.[^/]+$|tests\.rs$|(?:^|/)tests/')
 TEST_HUNK = re.compile(r'@@[^@]*@@ (?:pub(?:\([a-z]+\))? )?mod \w*tests \{')
 OUTSIDE = re.compile(r'^[ +-]\S', re.M)
+TEST_SUPPORT = re.compile(rf'{TEST_PATH.pattern}|Fixture\.tsx?$|(?:^|/)src/testing/')
+ASSERTION = re.compile(r'\bassert|\bexpect\(')
+SKIPPED = re.compile(r'\.(?:skip|only|todo)\b|#\[ignore')
 
 
 def without_tests(diff):
@@ -48,6 +51,31 @@ def patch_id(head, tests=True):
     diff = diff if tests else without_tests(diff)
     found = subprocess.run(['git', 'patch-id', '--stable'], input=diff, check=True, text=True, capture_output=True).stdout
     return found.split()[0] if found else ''
+
+
+def only_tests(earlier, head):
+    """Whether `head` is `earlier` plus commits with no merge that change only test files and test support
+    (`TEST_SUPPORT`), delete none, add no skipped test and remove no more assertion lines than they add."""
+    try:
+        compared = orders.gh('api', f'repos/{{owner}}/{{repo}}/compare/{earlier}...{head}')
+    except subprocess.CalledProcessError:
+        return False
+    commits, files = compared.get('commits') or [], compared.get('files') or []
+    if compared.get('status') != 'ahead' or len(commits) != compared.get('total_commits') or not 0 < len(files) < 300:
+        return False
+    if any(len(commit.get('parents') or []) != 1 for commit in commits):
+        return False
+    removed, added = 0, []
+    for changed in files:
+        paths = [changed.get('filename', ''), changed.get('previous_filename') or changed.get('filename', '')]
+        if changed.get('status') == 'removed' or not changed.get('patch') or not all(map(TEST_SUPPORT.search, paths)):
+            return False
+        for line in changed['patch'].splitlines():
+            if line.startswith('+'):
+                added.append(line)
+            elif line.startswith('-') and ASSERTION.search(line):
+                removed += 1
+    return removed <= sum(bool(ASSERTION.search(line)) for line in added) and not any(map(SKIPPED.search, added))
 
 
 def verified_lint_fix_run(run_id):
@@ -114,13 +142,16 @@ def strip_lint_fixes(head):
 
 def stands_for(head, earlier, marker, allow_lint_fix=False):
     """Whether a `marker` comment (`VERDICT:` or `CRITIC:`) that names `earlier` holds for `head`: it names that head,
-    the diff there has the same patch-id (L24), or (when `allow_lint_fix`) stripping consecutive verified `lint-fix`
-    commits from `head` reaches `earlier` or its patch-id. For the design critic the diff leaves test files out (L103)."""
+    the diff there has the same patch-id (L24), for a `VERDICT:` only tests changed since (`only_tests`), or (when
+    `allow_lint_fix`) stripping consecutive verified `lint-fix` commits from `head` reaches `earlier` or its patch-id. For
+    the design critic the diff leaves test files out (L103)."""
     if earlier == head:
         return True
     tests = marker != 'CRITIC:'
     now = patch_id(head, tests)
     if bool(now) and patch_id(earlier, tests) == now:
+        return True
+    if marker == 'VERDICT:' and only_tests(earlier, head):
         return True
     if not allow_lint_fix:
         return False
@@ -157,6 +188,8 @@ def carried_approval(current, marker):
         if earlier == head:
             return (earlier, False) if approved else ('', False)
         if now and pid(earlier) == now:
+            return (earlier, False) if approved else ('', False)
+        if marker == 'VERDICT:' and only_tests(earlier, head):
             return (earlier, False) if approved else ('', False)
         if stripped is None:
             stripped = strip_lint_fixes(head)

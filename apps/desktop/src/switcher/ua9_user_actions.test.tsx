@@ -19,24 +19,31 @@ const show = async () => {
   await waitFor(() => expect(document.activeElement).toBe(field()));
 };
 
+const ask = async (query: string) => {
+  fireEvent.input(field()!, { target: { value: query } });
+  await waitFor(() => expect(field()!.value).toBe(query));
+};
+
 it("ua9_user_actions_follow_the_built_in_actions_and_rank_with_them", async () => {
-  let rows = [user("user.deploy", "Deploy site"), user("user.sync", "Sync notes"), user("user.pick", "Pick", { args: [{ key: "t", type: "string", required: true }] })];
+  let rows = [user("user.note", "New note"), user("user.sync", "Sync notes"), user("user.pick", "New pick", { args: [{ key: "t", type: "string", required: true }] })];
   const { app } = await mountSwitcher("ops", undefined, undefined, undefined, { userActions: () => rows });
   await show();
-  await waitFor(() => expect(actionValues().slice(-2)).toEqual(["action:user:user.deploy", "action:user:user.sync"]));
+  await ask("new");
+  await waitFor(() => expect(actionValues()).toContain("action:user:user.note"));
+  expect(actionValues().at(-1)).toBe("action:user:user.note");
   expect(actionValues()).not.toContain("action:user:user.pick");
 
-  fireEvent.input(field()!, { target: { value: "sync" } });
-  await waitFor(() => expect(actionValues()[0]).toBe("action:user:user.sync"));
+  await ask("sync");
+  expect(actionValues()).toEqual(["action:user:user.sync"]);
 
-  fireEvent.input(field()!, { target: { value: "" } });
   press("Escape", {}, field()!);
   await waitFor(() => expect(field()).toBeNull());
-  rows = [user("user.other", "Other thing")];
+  rows = [user("user.other", "New thing")];
   app.emit(event({ name: "action.userChanged" }));
   await show();
-  await waitFor(() => expect(actionValues().slice(-1)).toEqual(["action:user:user.other"]));
-  expect(actionValues()).not.toContain("action:user:user.deploy");
+  await ask("new");
+  await waitFor(() => expect(actionValues()).toContain("action:user:user.other"));
+  expect(actionValues()).not.toContain("action:user:user.note");
 });
 
 it("ua10_choosing_a_user_action_runs_it_once_by_name", async () => {
@@ -77,16 +84,16 @@ it("ua12_user_actions_move_nothing_built_in", async () => {
   let rows: ActionRow[] = [];
   const { app } = await mountSwitcher("ops", undefined, undefined, undefined, { userActions: () => rows });
   await show();
-  const base = options().map(row => row.dataset.value);
+  await ask("new");
+  const base = actionValues();
   press("Escape", {}, field()!);
   await waitFor(() => expect(field()).toBeNull());
 
-  rows = [user("agent.new", "Imposter"), user("user.deploy", "Deploy site")];
+  rows = [user("agent.new", "New imposter"), user("user.deploy", "New site")];
   app.emit(event({ name: "action.userChanged" }));
   await show();
-  await waitFor(() => expect(actionValues()).toContain("action:user:user.deploy"));
-  expect(actionValues()).not.toContain("action:user:agent.new");
-  expect(options().map(row => row.dataset.value).slice(0, base.length)).toEqual(base);
+  await ask("new");
+  await waitFor(() => expect(actionValues()).toEqual([...base, "action:user:user.deploy"]));
 
   press("Escape", {}, field()!);
   await waitFor(() => expect(field()).toBeNull());
@@ -94,10 +101,9 @@ it("ua12_user_actions_move_nothing_built_in", async () => {
   app.handlers["action.userList"] = () => { throw new RpcError(-32000, "boom"); };
 
   app.emit(event({ name: "action.userChanged" }));
-
   await show();
-
-  expect(options().map(row => row.dataset.value)).toEqual(base);
+  await ask("new");
+  await waitFor(() => expect(actionValues()).toEqual(base));
 });
 
 it.each([
@@ -114,6 +120,7 @@ it.each([
   read.mockReturnValueOnce(earlier.promise).mockReturnValueOnce(later.promise);
   const { app } = await mountSwitcher("ops", undefined, undefined, undefined, { userActions: read });
   await show();
+  await ask("action");
 
   if (overlap === "event/event") {
     await waitFor(() => expect(actionValues()).toContain("action:user:user.initial"));
@@ -140,5 +147,6 @@ it.each([
   press("Escape", {}, field()!);
   await waitFor(() => expect(field()).toBeNull());
   await show();
+  await ask("action");
   expect(actionValues().filter(value => value.startsWith("action:user:"))).toEqual(expected);
 });

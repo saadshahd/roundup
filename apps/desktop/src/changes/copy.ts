@@ -19,7 +19,7 @@ export const copy = {
   lenses: { modules: "Modules", logic: "Logic", tests: sharedCopy.tests },
   tabCount: (lens: string, count: number) => `${lens} ${count}`,
   rootFolder: "./",
-  callStatus: { added: "Added", removed: "Removed", changed: "Changed" },
+  callStatus: { added: "Added", removed: sharedCopy.removed, changed: "Changed" },
   trace: "Trace",
   /** @prose */
   tracing: (language: string) => `Tracing ${language} calls`,

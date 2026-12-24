@@ -23,12 +23,12 @@ export const shelfRowKeys = <Id,>(props: {
   move?: (id: Id, event: KeyboardEvent) => void;
 }) => {
   registerKeys({ kind: "app" }, [
-    { chords: untrack(() => chordsOf(CHORDS["todo.delete"])), when: event => canShelfKey(event) && strandedFocus(event, ".shelf") && props.clicked?.() !== undefined, run: () => {
+    { get chords() { return chordsOf(CHORDS["todo.delete"]); }, when: event => canShelfKey(event) && strandedFocus(event, ".shelf") && props.clicked?.() !== undefined, run: () => {
       const id = props.clicked?.();
 
       if (id !== undefined) props.remove(id);
     } },
-    { chords: untrack(() => chordsOf(CHORDS["todo.export"])), when: event => canShelfKey(event) && strandedFocus(event, ".shelf") && props.clicked?.() !== undefined && props.exportPad !== undefined, run: () => {
+    { get chords() { return chordsOf(CHORDS["todo.export"]); }, when: event => canShelfKey(event) && strandedFocus(event, ".shelf") && props.clicked?.() !== undefined && props.exportPad !== undefined, run: () => {
       const id = props.clicked?.();
 
       if (id !== undefined) props.exportPad?.(id);

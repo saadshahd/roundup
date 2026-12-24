@@ -83,12 +83,6 @@ it("u2572b_a_real_action_choice_reports_creation_failure_without_writing_to_a_Te
               writeFileSync(join(directory, `${width}-${name}.checks.json`), JSON.stringify(await read("window.__checks()"), null, 2));
             }
 
-            await browser("fill", ".switcher input", "");
-            await browser("press", "Tab");
-            await browser("press", "End");
-            await browser("screenshot", join(directory, `${width}-last-destination.png`));
-            writeFileSync(join(directory, `${width}-last-destination.checks.json`), JSON.stringify(await read("window.__checks()"), null, 2));
-            await browser("press", "Shift+Tab");
             await browser("fill", ".switcher input", "new");
             await browser("press", "ArrowDown");
             await browser("screenshot", join(directory, `${width}-actions-boundary.png`));

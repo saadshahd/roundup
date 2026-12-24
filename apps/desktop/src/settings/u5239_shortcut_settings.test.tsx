@@ -9,6 +9,7 @@ import { createFakeApp } from "../testing/fakeApp";
 import { ACTION_ROWS, CHORDS, type ChordName, HELP_ROWS, type Chord } from "../keys/chords";
 import { copy } from "./copy";
 import { ToastHost } from "../testing/toastHost";
+import { registerKeys } from "../keys/registry";
 
 afterEach(async () => { cleanup(); vi.restoreAllMocks(); await saveAppSettings({ shortcuts: {}, quickAdd: "alt+meta+KeyT" }); localStorage.clear(); });
 
@@ -58,13 +59,24 @@ it("u5239a_a_new_table_entry_gets_a_row", async () => {
   }
 });
 
-it("u5239b_a_recorded_key_runs_the_action_at_once_and_after_reload", async () => {
+it.each([["its table keys", undefined], ["keys of its own", ["Meta+t"]]])("u5239b_a_recorded_key_runs_the_action_at_once_and_after_reload: %s", async (_, chords) => {
   await freeTShift();
   const { view } = await mount();
+  const run = vi.fn();
+
+  render(() => {
+    registerKeys({ kind: "app" }, [{ action: CHORDS["terminal.new"], ...(chords && { chords }), capture: () => ({ available: () => true, invoke: run }) }]);
+
+    return null;
+  });
+  const before = chord("terminal.new").presses[0]!;
 
   fireEvent.click(rowOf(view, "terminal.new"));
   press("KeyT", { metaKey: true, altKey: true });
   await waitFor(() => expect(appSettings().shortcuts).toEqual({ "terminal.new": "alt+meta+KeyT" }));
+  await waitFor(() => { press("KeyT", { metaKey: true, altKey: true }); expect(run).toHaveBeenCalledTimes(1); });
+  press(before.split("+").at(-1)!, { metaKey: before.includes("meta"), altKey: before.includes("alt"), shiftKey: before.includes("shift"), ctrlKey: before.includes("ctrl") });
+  expect(run).toHaveBeenCalledTimes(1);
   expect(chord("terminal.new").presses).toEqual(["alt+meta+KeyT"]);
   expect(HELP_ROWS.find(row => row.what === chord("terminal.new").what)?.keys).toBe("⌥⌘T");
   expect(JSON.parse(localStorage.getItem("roundup:app-settings")!).shortcuts).toEqual({ "terminal.new": "alt+meta+KeyT" });
@@ -75,11 +87,11 @@ it("u5239b_a_clash_or_reserved_chord_is_refused_naming_the_holder", async () => 
 
   fireEvent.click(rowOf(view, "terminal.new"));
   press("KeyN", { metaKey: true });
-  expect(await screen.findByText(copy.shortcutRefusal("⌘N", chord("agent.new").what))).toBeTruthy();
+  expect(await screen.findByText(copy.chordIs("⌘N", chord("agent.new").what))).toBeTruthy();
   press("KeyQ", { metaKey: true });
-  expect(await screen.findByText(copy.shortcutRefusal("⌘Q", copy.quitApp))).toBeTruthy();
+  expect(await screen.findByText(copy.chordIs("⌘Q", copy.quitApp))).toBeTruthy();
   press("KeyY", {});
-  expect(await screen.findByText(copy.shortcutModifier)).toBeTruthy();
+  expect(await screen.findByText(copy.shortcutCommand)).toBeTruthy();
   expect(appSettings().shortcuts).toEqual({});
 });
 
@@ -97,6 +109,19 @@ it("u5239b_escape_cancels_and_reset_restores_the_default", async () => {
   fireEvent.click(view.getAllByRole("button", { name: copy.reset })[0]!);
   await waitFor(() => expect(appSettings().shortcuts).toEqual({}));
   expect(chord("terminal.new").presses).toEqual(["meta+KeyT"]);
+});
+
+it.each(["terminal.new", "todo.capture"] as const)("u5239b_escape_closes_settings_right_after_reset: %s", async (name) => {
+  await saveAppSettings(name === "todo.capture" ? { quickAdd: "meta+shift+KeyY" } : { shortcuts: { [name]: "alt+meta+KeyJ" }, quickAdd: "alt+meta+KeyT" });
+  const { view } = await mount();
+  const reset = await view.findByRole("button", { name: copy.reset });
+  const find = view.getByRole("button", { name: copy.findKey });
+
+  reset.focus();
+  fireEvent.click(reset);
+  await waitFor(() => expect(view.queryByRole("button", { name: copy.reset })).toBeNull());
+  fireEvent.keyDown(document.activeElement!, { key: "Escape", code: "Escape" });
+  await waitFor(() => expect(find.isConnected).toBe(false));
 });
 
 it("u5239c_a_pressed_key_names_its_action_or_says_free", async () => {
@@ -128,13 +153,22 @@ it("u5239c_the_lookup_runs_nothing_and_saves_nothing", async () => {
 it("u5239d_a_chord_a_terminal_needs_is_refused", async () => {
   const { view } = await mount();
 
-  for (const [code, mods, label] of [["KeyV", { metaKey: true }, "⌘V"], ["KeyY", { ctrlKey: true }, "⌃Y"], ["KeyY", { altKey: true, metaKey: true }, "⌥⌘Y"], ["KeyJ", { ctrlKey: true, metaKey: true }, "⌃⌘J"]] as const) {
+  for (const [code, mods, label] of [["KeyV", { metaKey: true }, "⌘V"], ["KeyY", { ctrlKey: true }, "⌃Y"], ["KeyY", { altKey: true }, "⌥Y"], ["KeyA", { metaKey: true }, "⌘A"], ["KeyX", { metaKey: true }, "⌘X"], ["KeyJ", { ctrlKey: true, metaKey: true }, "⌃⌘J"]] as const) {
     fireEvent.click(rowOf(view, "terminal.new"));
     press(code, mods);
     expect(await screen.findByText(copy.shortcutTerminal(label))).toBeTruthy();
   }
 
   expect(appSettings().shortcuts).toEqual({});
+});
+
+it("u5239d_any_free_command_chord_is_saved", async () => {
+  const { view } = await mount();
+
+  fireEvent.click(rowOf(view, "terminal.new"));
+  press("KeyY", { metaKey: true });
+  await waitFor(() => expect(appSettings().shortcuts).toEqual({ "terminal.new": "meta+KeyY" }));
+  expect(chord("terminal.new").presses).toEqual(["meta+KeyY"]);
 });
 
 it("u5239d_the_terminal_sweep_holds_with_overrides", async () => {
