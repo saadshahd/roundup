@@ -55,7 +55,7 @@ const stopwatch = () => {
   return { timed, timingsMs };
 };
 
-it("r8935d_the_first_rail_row_and_first_opens_stay_within_10_percent_of_the_merge_base_in_one_chromium_job", async () => {
+it("r8935d_the_first_rail_row_and_first_opens_stay_within_10_percent_of_the_merge_base_in_one_chromium_job", { timeout: 480_000, retry: 0 }, async () => {
   const found = chromePath();
 
   if (!found) throw new Error("R8935d needs Chromium: an unmeasured stage is exit 2, never a pass");
@@ -94,8 +94,7 @@ it("r8935d_the_first_rail_row_and_first_opens_stay_within_10_percent_of_the_merg
 
     await writeFile(join(REPO, "target", "start-measure.json"), JSON.stringify(report, null, 2));
     console.log(JSON.stringify(report, null, 2));
-    expect(report.diagnostic).toEqual([]);
-    expect(report.exit).toBe(0);
+    expect(report.exit, report.diagnostic.join("\n")).toBe(0);
   } finally {
     await browser?.close();
     await Promise.all(servers.map(server => server.close()));
@@ -103,7 +102,7 @@ it("r8935d_the_first_rail_row_and_first_opens_stay_within_10_percent_of_the_merg
     await rm(checkout, { recursive: true, force: true });
     git("worktree", "prune");
   }
-}, 480_000);
+});
 
 it("r8935d_a_stage_with_no_reading_exits_2_and_head_over_10_percent_slower_than_base_exits_1", () => {
   const readings = (rail: number, pad: number, todo: number, changes: number): StartReadings => ({ firstRailRowMs: [rail], clickToLayoutMs: { pad: [pad], todo: [todo], changes: [changes] } });

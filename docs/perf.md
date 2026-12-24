@@ -798,6 +798,7 @@ A repeat measures every over-limit stage in one pass of 20 starts a side. Cost o
 | First measure, 40 starts a side | 295 s on the slowest runner seen | [run 51676348838](https://github.com/saadshahd/roundup/actions/runs/51676348838) |
 | Repeat of the first Rail row alone, 40 starts a side | 139 s | [run 51679679685](https://github.com/saadshahd/roundup/actions/runs/51679679685) |
 | Repeat of Changes alone, 40 starts a side | 165 s | [run 51679679685](https://github.com/saadshahd/roundup/actions/runs/51679679685) |
+| Forced repeat of all four, one pass of 20 starts a side | 151 s; 462 s with builds and first measure, exit 0 | [run 51681859052](https://github.com/saadshahd/roundup/actions/runs/51681859052) |
 
 A start costs about 1.7 s before any surface opens, so four separate repeats cannot fit in 480 s.
 
