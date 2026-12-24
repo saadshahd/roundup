@@ -4,6 +4,7 @@ import { TreeItem } from "@ui-sdk/solid/tree";
 import type { RailNode } from "@contracts/agent/RailNode";
 import { KindGlyph } from "../ink/KindGlyph";
 import { Trunks, tabStop } from "../ui/TreeView";
+import { openOnRelease } from "../ui/contextMenu";
 import { copy } from "./copy";
 import type { NodeRow } from "./layout";
 
@@ -11,7 +12,7 @@ const SLOTS_BEFORE = ["todos", "changes", "restart"] as const;
 
 type Extension = Extract<RailNode, { kind: "extension" }>;
 
-export const ExtensionRow = (props: { row: NodeRow; tabbable: boolean; onOpen: () => void; sortRef: (element: HTMLElement | undefined) => void }) => {
+export const ExtensionRow = (props: { row: NodeRow; tabbable: boolean; onOpen: () => void; onOpenMenu: (x: number, y: number) => void; sortRef: (element: HTMLElement | undefined) => void }) => {
   let element: HTMLDivElement | undefined;
 
   const node = (): Extension => {
@@ -33,6 +34,7 @@ export const ExtensionRow = (props: { row: NodeRow; tabbable: boolean; onOpen: (
   return <TreeItem value={node().id} class="rail-row row-wash" data-id={node().id} data-mode="true" data-extension="true"
     aria-label={[node().name, copy.modeWord, ...(down() ? [copy.blocked] : [])].join(copy.comma)}
     style={{ "--tree-depth": props.row.depth, "--indent": `calc(${props.row.depth} * var(--rail-step) + var(--rail-inset))` }}
+    onContextMenu={(press: MouseEvent) => openOnRelease(press, props.onOpenMenu)}
     onClick={choose} ref={el => { element = el; props.sortRef(el); }} render={tabStop(() => props.tabbable)}>
     <Trunks depth={props.row.depth} trail={props.row.trail} stem={false} />
     <p class="line">

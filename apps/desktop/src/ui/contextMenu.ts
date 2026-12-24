@@ -47,12 +47,10 @@ const find = (entries: MenuEntry[], id: string): MenuEntry | undefined => {
 
 const groups = [
   ["open", "reply", "dismiss", "recover"],
-  ["start-now", "dequeue", "move-up", "move-down"],
-  ["start", "pick-up", "restart", "call-it-a-day", "normal", "yolo", "hand-off", "stop", "disconnect-phone", "resume"],
+  ["mark-done", "start-now", "dequeue", "start", "resume", "stop", "restart", "pick-up", "hand-off", "call-it-a-day", "clear-done", "move-up", "move-down"],
   ["complete"],
-  ["folder", "editor", "send", "copy-link", "copy"],
-  ["rename", "alerts", "no-phone-access", "clear", "mode-prompt", "assign", "make-yours", "move", "move-up", "move-down", "make-workstream", "save-as-mode", "share"],
-  ["add", "move-to-later", "move-back-from-later"],
+  ["add", "folder", "editor", "open-in", "send", "copy-link", "copy", "share", "share-menu"],
+  ["rename", "clear", "assign", "make-yours", "move", "move-to-later", "move-back-from-later", "move-to-project", "move-to-machine", "move-to", "move-up", "move-down", "make-workstream", "save-as-mode", "alerts", "no-phone-access", "disconnect-phone", "yolo", "mode-prompt", "settings"],
   ["remove", "delete", "close"],
 ];
 
@@ -69,13 +67,14 @@ export const contextMenu = async (app: Pick<App, "showContextMenu">, model: Menu
   const queue = model.some(entry => entry.id === "dequeue");
 
   const ordered = groups.flatMap((ids, index) => ids.flatMap(id => {
-    if ((id === "move-up" || id === "move-down") && (queue ? index !== 1 : index !== 5)) return [];
+    if ((id === "move-up" || id === "move-down") && (queue ? index !== 1 : index !== 4)) return [];
 
-    return model.flatMap(entry => entry.id === id ? [{ ...entry, group: String(index) }] : []);
+    return model.flatMap(entry => entry.id === id || entry.id.startsWith(`${id}:`) ? [{ ...entry, group: String(index) }] : []);
   }));
 
   const known = new Set(groups.flat());
-  const entries = applicable([...ordered, ...model.filter(entry => !known.has(entry.id))]);
+  const listed = (id: string) => known.has(id) || known.has(id.split(":", 1)[0] ?? id);
+  const entries = applicable([...ordered, ...model.filter(entry => !listed(entry.id))]);
   const chosen = await app.showContextMenu(entries.map(wire), x, y);
   const entry = chosen === null ? undefined : find(entries, chosen);
 
@@ -105,6 +104,7 @@ export const linkEntries = (
   fail: (message: string) => void,
   copied: () => void = () => {},
   feedback?: ReturnType<typeof createCopyFeedback>,
+  sent: () => void = () => {},
 ): MenuEntry[] => {
   const attempt = async (call: (link: string) => Promise<void>, verb: "copy" | "send" = "send") => {
     try {
@@ -136,6 +136,7 @@ export const linkEntries = (
         const params: RpcMethods["message.send"]["params"] = { to: agent.id, kind: "note", body: copy.linkNote(link), replyTo: null };
 
         await app.rpc("message.send", params);
+        sent();
       }),
     }]);
 
