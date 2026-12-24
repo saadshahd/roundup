@@ -1,27 +1,52 @@
 use super::*;
 
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ClearFacts {
+    pub adopted: bool,
+    pub waiting: bool,
+    pub owns_open_todo: bool,
+}
+
 impl Agents {
     pub async fn clear_refusal(
         &self,
         node: &RailNode,
-        adopted: bool,
+        facts: ClearFacts,
     ) -> Result<Option<contracts::workstream::ClearRefusal>, RpcError> {
         use contracts::workstream::ClearRefusal;
         let stopped =
             node.door().and_then(|door| door.ended_by) == Some(contracts::agent::EndedBy::UserStop);
-        if stopped && adopted {
-            return Ok(None);
-        }
-        let Some(status) = node.status().filter(|_| !stopped) else {
-            if stopped {
-                return self.stopped_refusal(node, stopped).await;
+        if !(stopped && facts.adopted) {
+            let Some(status) = node.status().filter(|_| !stopped) else {
+                if !stopped {
+                    return Ok(Some(ClearRefusal::NotFinished));
+                }
+                return self.held_refusal(node, stopped, facts).await;
+            };
+            match status.kind {
+                Kind::Idle | Kind::Done => {}
+                Kind::NeedsYou | Kind::Blocked => return Ok(Some(ClearRefusal::Asking)),
+                Kind::Working | Kind::Error => return Ok(Some(ClearRefusal::NotFinished)),
             }
-            return Ok(Some(ClearRefusal::NotFinished));
-        };
-        match status.kind {
-            Kind::Idle | Kind::Done => {}
-            Kind::NeedsYou | Kind::Blocked => return Ok(Some(ClearRefusal::Asking)),
-            Kind::Working | Kind::Error => return Ok(Some(ClearRefusal::NotFinished)),
+        }
+        self.held_refusal(node, stopped, facts).await
+    }
+
+    async fn held_refusal(
+        &self,
+        node: &RailNode,
+        stopped: bool,
+        facts: ClearFacts,
+    ) -> Result<Option<contracts::workstream::ClearRefusal>, RpcError> {
+        use contracts::workstream::ClearRefusal;
+        if facts.waiting {
+            return Ok(Some(ClearRefusal::Waiting));
+        }
+        if facts.owns_open_todo {
+            return Ok(Some(ClearRefusal::OpenTodo));
+        }
+        if stopped && facts.adopted {
+            return Ok(None);
         }
         self.stopped_refusal(node, stopped).await
     }

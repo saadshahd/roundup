@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use agents::ClearFacts;
 use contracts::agent::NodeKind;
 use contracts::workstream::{
     ClearFinished, ClearFinishedParams, ClearItem, ClearKind, ClearRefusal,
@@ -54,18 +55,37 @@ impl Daemon {
         conn: &mut Conn,
         p: ClearFinishedParams,
     ) -> Result<ClearFinished, RpcError> {
-        let ClearFinishedParams { id, agents, todos } = p;
+        let ClearFinishedParams {
+            id,
+            agents,
+            todos,
+            preview,
+        } = p;
         let reader = self.reader();
         let nodes = reader.rail().await?;
         let door = nodes
             .iter()
             .find(|n| n.id == id && n.kind() == NodeKind::Workstream)
             .ok_or_else(|| RpcError::not_found(&id))?;
-        if conn.actor.kind != ActorKind::Agent || conn.actor.id != door.id {
+        let by_user = conn.actor.kind == ActorKind::User;
+        if !by_user && (conn.actor.kind != ActorKind::Agent || conn.actor.id != door.id) {
             return Err(RpcError::forbidden(
-                "only the Door of a Workstream clears its finished work",
+                "only the user or the Door of a Workstream clears its finished work",
             ));
         }
+        let all_todos: Vec<contracts::todo::TodoRow> = reader
+            .call(
+                "todo",
+                "todo.list",
+                serde_json::Value::Null,
+                Actor::daemon(),
+            )
+            .await?;
+        let waits = self
+            .sender
+            .get()
+            .ok_or_else(|| RpcError::internal("Messages are not open"))?
+            .open_waits()?;
         let open_jobs: HashSet<String> = {
             let messages = self
                 .sender
@@ -111,10 +131,30 @@ impl Daemon {
                 continue;
             }
             let adopted = adopted_by_another(&nodes, node);
+            let waiting = waits.iter().any(|(waiter, asked)| {
+                *waiter == node.id
+                    && asked.as_ref().is_none_or(|to| {
+                        nodes
+                            .iter()
+                            .any(|n| n.id == *to && n.kind() == NodeKind::Agent)
+                    })
+            });
+            let owns_open_todo = by_user
+                && all_todos.iter().any(|t| {
+                    !t.done
+                        && t.owner
+                            .as_ref()
+                            .is_some_and(|o| o.kind == ActorKind::Agent && o.id == node.id)
+                });
+            let facts = ClearFacts {
+                adopted,
+                waiting,
+                owns_open_todo,
+            };
             let reason = if open_jobs.contains(&node.id) {
                 Some(ClearRefusal::Unreported)
             } else {
-                self.agents.clear_refusal(node, adopted).await?
+                self.agents.clear_refusal(node, facts).await?
             };
             match reason {
                 Some(reason) => refused.push(named(Some(reason))),
@@ -125,18 +165,10 @@ impl Daemon {
             }
         }
 
-        let all_todos: Vec<contracts::todo::TodoRow> = reader
-            .call(
-                "todo",
-                "todo.list",
-                serde_json::Value::Null,
-                Actor::daemon(),
-            )
-            .await?;
         let open = |t: &&contracts::todo::TodoRow| !t.done;
         let mut clear_todos = Vec::new();
         let mut seen_todos = HashSet::new();
-        for wanted in todos.iter().filter(|w| seen_todos.insert(**w)) {
+        for wanted in todos.iter().filter(|w| !by_user && seen_todos.insert(**w)) {
             let todo = all_todos
                 .iter()
                 .find(|t| t.id == *wanted)
@@ -165,6 +197,15 @@ impl Daemon {
         }
 
         let key = format!("clear-{}-{}", door.id, provenance::now_ms());
+        if preview {
+            let restore = contracts::link::object_link("restore", &key, &self.project_key);
+            return Ok(ClearFinished {
+                summary: summary(&cleared, &restore),
+                cleared,
+                refused,
+                operation: key,
+            });
+        }
         if !clear_todos.is_empty() {
             Box::pin(self.route(
                 &mut user,
