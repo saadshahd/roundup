@@ -111,6 +111,7 @@ pub const EVENT_NAMES: &[&str] = &[
     "agent.worktreeState",
     "agent.printedCommands",
     "agent.resourcesChanged",
+    "mac.loadChanged",
     "agent.completed",
     "deliverable.published",
     "deliverable.changed",

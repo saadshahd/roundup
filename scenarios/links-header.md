@@ -87,7 +87,7 @@ Regression Checks on main:
 
 **LH30 Off stops the side call after a turn.** _Retired by LKS6 ([#12380](https://github.com/saadshahd/roundup/issues/12380))_: the side call is gone.
 
-**LH31 the Rail's PR chip opens its PR.** See U7371d (`scenarios/ui-worktree-status.md`); the chip opens whatever the switch says, because it is the Rail's own and not the header's. Asserted there.
+**LH31 the Rail's PR mark opens its PR.** See U7371d (`scenarios/ui-worktree-status.md`); the chip opens whatever the switch says, because it is the Rail's own and not the header's. Asserted there.
 
 ## The links strip (LKS1 to LKS6)
 
@@ -109,6 +109,6 @@ Policy, Must not: no model call for links; no count, fold, menu or setting that 
 
 Regression Checks on main:
 
-1. `scenarios/links-header.md`, LH12 and LH31: no overlay covers a row of Terminal text, and the Rail's PR chip opens its PR.
+1. `scenarios/links-header.md`, LH12 and LH31: no overlay covers a row of Terminal text, and the Rail's PR mark opens its PR.
 2. `scenarios/pads.md`, PA2: the Daemon clears a Pad's need.
 3. `scenarios/side-call-logs.md`, SN1 to SN4: the stop check's log stands.

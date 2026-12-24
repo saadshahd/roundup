@@ -15,6 +15,13 @@ export const copy = {
   moreLines: (lines: number, characters: number) => `${lines} more lines · ${characters} characters`,
   showEarlier: (count: number) => `Show ${count} earlier`,
   beat: (option: string) => `beat ${option}`,
+  tick: (name: string) => `Select ${name}`,
+  you: sharedCopy.you,
+  nobody: sharedCopy.unassigned,
+  peek: "Peek",
+  close: "Esc",
+  send: "⌘↵",
+  noInitial: sharedCopy.missing,
   chart: "Workflow chart",
   chartFailed: "This Todo's chart did not draw.",
 } as const;

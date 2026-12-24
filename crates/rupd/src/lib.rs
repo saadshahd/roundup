@@ -60,6 +60,7 @@ mod ise8838_tests;
 mod jobs;
 mod link;
 mod load;
+mod mac_overload;
 mod machine_install;
 mod machines;
 mod memory_guard;

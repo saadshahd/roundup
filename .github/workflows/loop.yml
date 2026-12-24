@@ -2,6 +2,7 @@ name: loop
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
 
 concurrency:
   group: loop-${{ github.ref }}
