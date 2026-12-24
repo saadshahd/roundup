@@ -211,7 +211,6 @@ impl Launcher {
         }
     }
 
-    /// The line written for each note, so a note can be written again byte for byte.
     pub fn inbox_write(
         &self,
         agent: &str,

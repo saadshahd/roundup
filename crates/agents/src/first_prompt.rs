@@ -7,8 +7,6 @@ fn waited(now: i64, write: &NoteWrite) -> Duration {
     Duration::from_millis(now.saturating_sub(write.at).max(0) as u64)
 }
 
-/// U9571e: when the note of a first prompt that started no turn is written again, and past
-/// which time it no longer is, since Claude Code would take it as new.
 #[derive(Clone, Copy)]
 pub(crate) struct NoteRepeat {
     pub(crate) after: Duration,
@@ -30,15 +28,10 @@ impl NoteRepeat {
 }
 
 impl Agents {
-    /// U9571e: a different note between a first prompt's note and its repeat would let the
-    /// repeat start a second turn.
     pub fn holds_behind_first_note(&self, id: &str) -> bool {
         matches!(self.shared.runs().slot(id), Some(Slot::Running(run)) if run.first().note.holds_others())
     }
 
-    /// B50(c): tell `observer` the Message ids an Agent's transcript records as another
-    /// session's message, as its Signals arrive. Set once, after the Daemon opens Messages.
-    /// A first note's receipt also ends its repeat and hold.
     pub fn observe_inbox(&self, observer: crate::InboxObserver) {
         let shared = Arc::downgrade(&self.shared);
         let _ = self
@@ -55,12 +48,10 @@ impl Agents {
     }
 }
 
-/// U9571e: the note carrying a first prompt, while it may still need writing again.
 #[derive(Default)]
 pub(crate) enum FirstNote {
     #[default]
     Off,
-    /// Its Message id is not known yet, so every note written may be it.
     Sending(Vec<NoteWrite>),
     Unwritten(u32),
     Unstarted(Box<NoteWrite>),
@@ -275,8 +266,9 @@ impl Shared {
 
     pub(super) async fn repeat_unstarted_note(&self, id: &str, attempt: &str, delivery: &str) {
         let read = BOUND_READ.min(self.note_repeat.after / 4);
+        let mut tick = tokio::time::interval(read);
         loop {
-            tokio::time::sleep(read).await;
+            tick.tick().await;
             let unstarted = self
                 .rail()
                 .instruction_prepared(delivery)
@@ -322,7 +314,6 @@ impl Shared {
             log::warn!("agents: the note of {id} was not written again: {state:?}");
         }
         drop(runs);
-        // The note still waits in the inbox: working until its turn or the bound.
         if let Err(err) = self.observe(Actor::daemon(), id, attempt, Observation::Delivered) {
             log::warn!("agents: {id} kept its Status behind its first note: {err}");
         }

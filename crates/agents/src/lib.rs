@@ -300,7 +300,6 @@ pub const RECEIPT_BOUND: Duration = Duration::from_secs(60);
 
 pub const FIRST_PROMPT_BOUND: Duration = Duration::from_secs(60);
 
-/// U9571e: a first prompt's note is not written again past this, inside Claude Code's repeat check.
 pub const NOTE_REPEAT_BY: Duration = Duration::from_secs(25);
 
 pub const ORDER_RETRIES: u32 = 5;
