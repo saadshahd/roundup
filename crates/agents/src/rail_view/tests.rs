@@ -229,7 +229,10 @@ fn pv11667b_readers_answer_while_runs_is_held() {
     for (name, read) in &reads {
         assert!(read(), "{name} reads the published view");
         let now = locks.in_use();
-        assert_eq!(now[1].taken, before_reads[1].taken, "{name} takes no runs lock");
+        assert_eq!(
+            now[1].taken, before_reads[1].taken,
+            "{name} takes no runs lock"
+        );
         assert!(
             now.iter().all(|lock| lock.waiting == 0),
             "{name} waits on no lock"
