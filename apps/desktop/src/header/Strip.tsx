@@ -183,6 +183,28 @@ const provideStripTargets = (list: () => HTMLElement | undefined) => {
   provideFocusTarget("strip.add", () => list()?.closest(".strip")?.querySelector<HTMLElement>(".strip-add"));
 };
 
+const createBarMotion = (props: { tabs: StripTab[]; active: string | null }, list: () => HTMLElement | undefined, elements: ReadonlyMap<string, HTMLElement>) => {
+  const reducedMotion = useContext(ReducedMotionContext);
+  const reduced = () => reducedMotion?.() ?? false;
+  const closeGap = createCloseGap(() => untrack(reduced));
+
+  createEffect(() => props.tabs.map(tab => tab.path).join("\n"), () => {
+    const inner = list();
+    const add = inner?.closest<HTMLElement>(".strip")?.querySelector<HTMLElement>(".strip-add");
+
+    if (inner) closeGap(inner, new Map([...elements, ...(add ? [["+", add] as const] : [])]));
+  });
+
+  const fillOf = (path: string | null) => path === null ? null : elements.get(path)?.querySelector(".tab-fill") ?? null;
+
+  createEffect(() => props.active, (path, before) => {
+    const from = fillOf(before ?? null);
+    const to = fillOf(path);
+
+    if (from && to && from !== to && byPointer() && !untrack(reduced)) slideFill(from, to);
+  });
+};
+
 const createOverflow = (props: { tabs: StripTab[]; active: string | null }) => {
   const [left, setLeft] = createSignal<Edge | null>(null, { equals: sameEdge });
 
@@ -300,25 +322,7 @@ const createOverflow = (props: { tabs: StripTab[]; active: string | null }) => {
 
   createEffect(layoutKey, () => untrack(measure));
 
-  const reducedMotion = useContext(ReducedMotionContext);
-  const reduced = () => reducedMotion?.() ?? false;
-  const closeGap = createCloseGap(() => untrack(reduced));
-
-  createEffect(() => props.tabs.map(tab => tab.path).join("\n"), () => {
-    const strip = list?.closest<HTMLElement>(".strip");
-    const add = strip?.querySelector<HTMLElement>(".strip-add");
-
-    if (list) closeGap(list, new Map([...elements, ...(add ? [["+", add] as const] : [])]));
-  });
-
-  const fillOf = (path: string | null) => path === null ? null : elements.get(path)?.querySelector(".tab-fill") ?? null;
-
-  createEffect(() => props.active, (path, before) => {
-    const from = fillOf(before ?? null);
-    const to = fillOf(path);
-
-    if (from && to && from !== to && byPointer() && !untrack(reduced)) slideFill(from, to);
-  });
+  createBarMotion(props, () => list, elements);
 
   createEffect(
     () => props.active,
@@ -417,10 +421,7 @@ export const Strip = (props: {
     next,
   } = createClosing(props);
 
-  const paths = createMemo(() => props.tabs.map((tab) => tab.path), {
-    equals: (a, b) =>
-      a.length === b.length && a.every((path, at) => path === b[at]),
-  });
+  const paths = createMemo(() => props.tabs.map((tab) => tab.path), { equals: (a, b) => a.length === b.length && a.every((path, at) => path === b[at]) });
 
   const otherProject = () => ({
     available: () =>

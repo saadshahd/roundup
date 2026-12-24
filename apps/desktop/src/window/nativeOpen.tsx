@@ -18,6 +18,28 @@ export type OpenRequest = Extract<NativeOpen, { kind: "project" }> | { kind: "li
 
 const INVALID_PARAMS = -32602;
 
+const linkedSelector = ({ app, projects, connectionOf, fail, leaveSettings }: Pick<Parameters<typeof watchNativeOpen>[0], "app" | "projects" | "connectionOf" | "fail" | "leaveSettings">) =>
+  async (listed: readonly { path: string; running: boolean }[], url: string) => {
+    const key = new URL(url).searchParams.get("project");
+
+    for (const { path, running } of listed) {
+      const own = running
+        ? await projectKeyOf(app.forProject(path)).catch(() => null)
+        : await app.canonicalProjectPath(path).then(keyOfPath).catch(() => null);
+
+      if (own !== key) continue;
+
+      projects.select(path);
+      connectionOf(path)?.settingsView.close(false);
+      leaveSettings();
+      fail(null);
+
+      return null;
+    }
+
+    return [];
+  };
+
 export const watchNativeOpen = ({ solid: { createEffect, createSignal, onCleanup, untrack }, app, projects, connectionOf, item, walk, fail, openShelf, leaveSettings }: {
   solid: Pick<typeof Solid, "createEffect" | "createSignal" | "onCleanup" | "untrack">;
   app: App;
@@ -29,6 +51,7 @@ export const watchNativeOpen = ({ solid: { createEffect, createSignal, onCleanup
   openShelf: (tab: ShelfTab) => void;
   leaveSettings: () => void;
 }) => {
+  const selectLinked = linkedSelector({ app, projects, connectionOf, fail, leaveSettings });
   const origins = new WeakMap<object, { url: string; before: Element | null }>();
 
   const senderOf = (path: string, before: Element | null) => {
@@ -160,27 +183,6 @@ export const watchNativeOpen = ({ solid: { createEffect, createSignal, onCleanup
     }
 
     return failures;
-  };
-
-  const selectLinked = async (listed: readonly { path: string; running: boolean }[], url: string) => {
-    const key = new URL(url).searchParams.get("project");
-
-    for (const { path, running } of listed) {
-      const own = running
-        ? await projectKeyOf(app.forProject(path)).catch(() => null)
-        : await app.canonicalProjectPath(path).then(keyOfPath).catch(() => null);
-
-      if (own !== key) continue;
-
-      projects.select(path);
-      connectionOf(path)?.settingsView.close(false);
-      leaveSettings();
-      fail(null);
-
-      return null;
-    }
-
-    return [];
   };
 
   const read = async (request: OpenRequest, focus: ReturnType<typeof captureFocus>, offer: boolean) => {

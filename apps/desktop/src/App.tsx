@@ -50,9 +50,7 @@ import { dismissable } from "./ink/recovery";
 import { FloatingLine } from "./ink/FloatingLine";
 import { exitText } from "./ink/exitText";
 import { attentionCounts, attentionHolders, queueEntries } from "./rail/attention";
-import type { TabPlaces } from "./header/ProjectTab";
-import { projectKeyOf } from "./projectLink";
-import { goToSetting } from "./settings/place";
+import { tabPlaces } from "./header/tabPlaces";
 import { createNextAction } from "./rail/nextAction";
 import { causesOf } from "./header/tab";
 import { nameOf, revealTerminal } from "./bubbles/places";
@@ -452,26 +450,6 @@ export const App = (props: {
   createMessageToast({ started: true, get message() { return nativeFailure()?.message; }, dismiss: () => setNativeFailure(null), get recover() { return nativeFailure()?.action; } }, toasts);
   createMessageToast({ started: true, get message() { return storageLine.message(); }, dismiss: storageLine.dismiss, recover: { run: () => Promise.all(storageFailures().map(problem => problem.retry())), label: storageCopy.saveRetry } }, toasts);
 
-  const opened = (opening: Promise<void>) => void opening.catch((error: Error) => setNativeFailure({ message: plainFailure(error) }));
-
-  const placesOf = (path: string): TabPlaces => ({
-    link: async () => {
-      try {
-        await props.app.writeClipboardText(copy.projectLink(encodeURIComponent(await projectKeyOf(props.app.forProject(path)))));
-
-        return true;
-      } catch (error) {
-        if (!(error instanceof Error)) throw error;
-        setNativeFailure({ message: plainFailure(error) });
-
-        return false;
-      }
-    },
-    folder: () => opened(props.app.openTarget({ kind: "path", path, line: null })),
-    editor: () => opened(props.app.openInEditor(path)),
-    settings: () => { goToSetting("project", null, path); },
-  });
-
   const sharing = untrack(() => sharingOf(props.guest, props.app, activeConnection, error => setNativeFailure({ message: plainFailure(error) })));
 
   return (
@@ -509,8 +487,7 @@ export const App = (props: {
               onClose={(path) => projects.close(path)}
               onReorder={projects.reorder}
               alerts={projectAlerts}
-              onChoose={() => void projects.choose()} onDay={(path, call) => void dayCall(connectionOf(path), call)}
-              places={placesOf}
+              onChoose={() => void projects.choose()} onDay={(path, call) => void dayCall(connectionOf(path), call)} places={tabPlaces(() => props.app, message => setNativeFailure({ message }))}
               app={props.app}
             /></Show>
           </WindowBar>
