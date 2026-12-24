@@ -83,6 +83,9 @@ impl GithubFold {
                 name: branch.to_owned(),
                 ..Branch::default()
             });
+        if crate::keychain::paused() {
+            return kept.folded;
+        }
         let read = if has_remote(dir) {
             read(&self.asker, dir, branch, &mut kept, now)
         } else {
@@ -93,6 +96,7 @@ impl GithubFold {
         };
         kept.folded = match read {
             Ok(folded) => folded,
+            Err(Gap::Paused) => return kept.folded,
             Err(_) if kept.folded.pull.is_some() => Folded {
                 behind: true,
                 ..kept.folded
