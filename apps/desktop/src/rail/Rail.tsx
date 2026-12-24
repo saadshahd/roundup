@@ -169,9 +169,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   const shownFailure = (id: string | undefined) => rail.nodes.find(node => node.id === id && node.kind === "agent" && node.status?.kind === "error" && !rail.dismissed(node));
 
   const moveAgent = createMove(connected, id => rowElement(id));
-  const knownTodos = useTodoList(), knownPads = usePadList();
-
-  const clearDone = createClearDone({ app, connected, rail, select: id => { setSelected([id]); rail.select(id); }, focusRow: id => focusRow(id), onFailure: (message, row) => failure.show(message, row, "rail", null, false, null) });
+  const knownTodos = useTodoList(), knownPads = usePadList(), clearDone = createClearDone({ app, connected, rail, select: id => { setSelected([id]); rail.select(id); }, focusRow: id => focusRow(id), onFailure: (message, row) => failure.show(message, row, "rail", null, false, null) });
 
   const menu = createRailMenu({
     app, rail, onFailure: (message, item, details) => failure.show(message, item, "rail", null, false, details ?? null), acknowledge: failure.acknowledge, storage: connected.drafts, queue: connected.queue, phone: connected.phone,
@@ -185,8 +183,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
         { when: node.kind === "agent" && node.can_make_workstream, id: "make-workstream", label: copy.makeWorkstream, run: () => { void menu.makeWorkstream(node); } },
         { when: node.kind === "agent" && node.can_save_as_mode, id: "save-as-mode", label: copy.saveAsMode, run: () => { setDialog({ kind: "save-as-mode", id: node.id }); } },
         { when: isMode(node), id: "mode-prompt", label: copy.modePromptMenu, run: () => { setDialog({ kind: "opening-prompt", id: node.id }); } },
-        { when: node.kind === "workstream" && clearDone.offered(node.id), id: "clear-done", label: copy.clearDone, run: () => clearDone.request(node.id) },
-        { when: node.kind === "workstream", id: "share", label: copy.shareMenu, run: () => { setDialog({ kind: "share", id: node.id }); } },
+        { when: node.kind === "workstream" && clearDone.offered(node.id), id: "clear-done", label: copy.clearDone, run: () => clearDone.request(node.id) }, { when: node.kind === "workstream", id: "share", label: copy.shareMenu, run: () => { setDialog({ kind: "share", id: node.id }); } },
         { id: "folder", label: copy.openFolder, run: actions.folder },
         { id: "editor", label: copy.openInEditor, run: actions.editor },
         { when: actions.kind === "workstream", id: "add", label: copy.addMenu, children: [
