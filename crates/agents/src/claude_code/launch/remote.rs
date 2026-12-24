@@ -328,6 +328,7 @@ impl Launcher {
             delivery,
             path: machine_path(&rup, &ground.path),
             rup,
+            interrupt_hook: false,
             inherited_mode,
             socket: checked
                 .paths

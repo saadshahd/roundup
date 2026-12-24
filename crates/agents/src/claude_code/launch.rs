@@ -39,6 +39,10 @@ pub const STATE_EVENTS: [&str; 9] = [
     "SessionEnd",
 ];
 
+pub const INTERRUPT_EVENT: &str = "Interrupt";
+
+const INTERRUPT_SINCE: semver::Version = semver::Version::new(2, 1, 335);
+
 static TRUSTING: Mutex<()> = Mutex::new(());
 
 #[cfg(any(test, feature = "test-support"))]
@@ -66,6 +70,7 @@ pub struct Launcher {
     pub(crate) fork_session: bool,
     plugins: Arc<OnceCell<Delivery>>,
     pub(super) sockets: Arc<std::sync::OnceLock<tempfile::TempDir>>,
+    interrupt_hook: Arc<std::sync::OnceLock<bool>>,
     pub(super) retained_inboxes: Arc<Mutex<std::collections::HashMap<String, PathBuf>>>,
     pub(super) modes: Arc<Mutex<std::collections::HashMap<String, super::models::LaunchMode>>>,
     pub(super) overviews: Arc<super::overview_cache::Reads>,
@@ -240,6 +245,7 @@ impl Launcher {
             fork_session: false,
             plugins: Arc::new(OnceCell::new()),
             sockets: Arc::new(std::sync::OnceLock::new()),
+            interrupt_hook: Arc::new(std::sync::OnceLock::new()),
             retained_inboxes: Default::default(),
             modes: Arc::default(),
             overviews: Arc::default(),
@@ -376,6 +382,24 @@ impl Launcher {
         .collect();
         launcher.sidecar = Sidecar::beside(exe, var("ROUNDUP_SIDECAR_DIR"));
         Ok(launcher)
+    }
+
+    pub(super) fn knows_interrupt_hook(&self) -> bool {
+        *self.interrupt_hook.get_or_init(|| {
+            let Ok(out) = std::process::Command::new(&self.bin)
+                .arg("--version")
+                .stdin(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .output()
+            else {
+                return false;
+            };
+            String::from_utf8_lossy(&out.stdout)
+                .split_whitespace()
+                .next()
+                .and_then(|word| semver::Version::parse(word).ok())
+                .is_some_and(|found| found >= INTERRUPT_SINCE)
+        })
     }
 
     pub fn program(&self) -> Option<PathBuf> {

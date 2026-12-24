@@ -152,6 +152,7 @@ impl Launcher {
             delivery,
             path: self.shell_path(),
             rup: self.rup.clone(),
+            interrupt_hook: self.knows_interrupt_hook(),
             inherited_mode,
             socket: self
                 .socket_dir()

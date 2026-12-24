@@ -26,6 +26,7 @@ pub(super) struct Facts {
     pub rup: PathBuf,
     pub inherited_mode: String,
     pub socket: PathBuf,
+    pub interrupt_hook: bool,
 }
 
 const DEFAULTS: [(&str, &str); 2] = [("outputStyle", "hold:Plain"), ("theme", "auto")];
@@ -197,6 +198,7 @@ fn settings_json(spec: &Spec<'_>, facts: &Facts) -> Result<Value, RpcError> {
     ] }]);
     let hooks: Map<String, Value> = STATE_EVENTS
         .iter()
+        .chain(facts.interrupt_hook.then_some(&super::INTERRUPT_EVENT))
         .chain(&super::super::background::BACKGROUND_EVENTS)
         .map(|event| {
             let hook = match *event {

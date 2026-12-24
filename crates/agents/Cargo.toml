@@ -37,6 +37,7 @@ shlex = "2.0.1"
 pulldown-cmark = { version = "0.13.6", default-features = false }
 wait-timeout = "0.2.1"
 which = "8.0.6"
+semver = "1"
 terminal = { path = "../terminal" }
 tempfile.workspace = true
 thiserror.workspace = true
