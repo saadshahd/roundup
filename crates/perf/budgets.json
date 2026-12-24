@@ -12,5 +12,6 @@
   "terminal_write_p95_ms": {"noise": 0.001, "baseline": {"linux-boxd": 0.055, "macos": 0.0365}, "max_load_per_cpu": {"linux": 2.0, "macos": 0.45}},
   "ping_p95_ms": {"noise": 0.001, "baseline": {"linux-boxd": 0.025}, "max_load_per_cpu": {"linux": 2.0}},
   "rail_tree_10_p95_ms": {"limit": 2},
+  "misspelt_search_p95_ms": {"limit": 16},
   "rail_tree_40_p95_ms": {"noise": 0.001, "baseline": {"linux-boxd": 0.265, "macos": 0.1345}, "max_load_per_cpu": {"linux": 2.0, "macos": 0.45}}
 }
