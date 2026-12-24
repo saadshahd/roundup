@@ -80,7 +80,8 @@ export const mountRail = async (
 };
 
 export const itemOf = (name: string): HTMLElement => {
-  const row = within(screen.getByRole("tree", { name: "Rail" })).getByText(name).closest<HTMLElement>("[role=treeitem]");
+  const rail = screen.getByRole("tree", { name: "Rail" }).closest<HTMLElement>(".rail") ?? document.body;
+  const row = within(rail).getByText(name).closest<HTMLElement>("[role=treeitem]");
 
   if (!row) throw new Error(`no row for ${name}`);
 
