@@ -106,6 +106,15 @@ impl Scene {
         }
     }
 
+    async fn working(&self, name: &str) -> String {
+        let mut sub = Client::connect(&self.daemon.socket).await.unwrap();
+        sub.request("events.subscribe", Value::Null).await.unwrap();
+        let id = spawn_named(&self.user, self.dir.path(), name, Some(&self.door)).await;
+        started(&self.user, &mut sub, &[&id]).await;
+        drive(&self.user, &id, "UserPromptSubmit").await;
+        id
+    }
+
     fn set_clock(&self, ms: i64) {
         std::fs::write(&self.clock, ms.to_string()).unwrap();
     }
@@ -270,14 +279,8 @@ async fn b56a_within_outside_1_to_1440_is_invalid_params_and_saves_nothing() {
         .await
         .unwrap();
     assert_eq!(r2["fired"], false);
-    let c = spawn_named(&s.user, s.dir.path(), "gamma", Some(&s.door)).await;
-    let d = spawn_named(&s.user, s.dir.path(), "delta", Some(&s.door)).await;
-    let mut sub = Client::connect(&s.daemon.socket).await.unwrap();
-    sub.request("events.subscribe", Value::Null).await.unwrap();
-    started(&s.user, &mut sub, &[&c, &d]).await;
-    for id in [&c, &d] {
-        drive(&s.user, id, "UserPromptSubmit").await;
-    }
+    let c = s.working("gamma").await;
+    let d = s.working("delta").await;
     let lists: [Vec<&String>; 8] = [
         vec![&s.b],
         vec![&c],
@@ -459,11 +462,14 @@ async fn b56b_the_deadline_note_is_outside_b22_and_b1s_32() {
     .await
     .unwrap();
 
+    let c = s.working("gamma").await;
+    let (a, b) = (&s.a, &s.b);
+    let lists = [vec![a], vec![b], vec![&c], vec![a, b], vec![a, &c]];
     let mut now = 10_000;
     for wave in 0..2 {
-        for _ in 0..5 {
+        for list in &lists {
             s.as_w
-                .request("agent.wake", json!({ "ids": [s.a], "within": 1 }))
+                .request("agent.wake", json!({ "ids": list, "within": 1 }))
                 .await
                 .unwrap();
         }
@@ -478,7 +484,6 @@ async fn b56b_the_deadline_note_is_outside_b22_and_b1s_32() {
             .iter()
             .all(|n| n["body"].as_str().unwrap().starts_with("[wake] deadline"))
     );
-    let _ = (&s.dir, &s.door);
 }
 
 #[tokio::test]
