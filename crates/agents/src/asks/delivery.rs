@@ -35,14 +35,22 @@ impl Intake {
             let Some((id, ord, mut part)) = pending else {
                 return Ok(());
             };
-            if self
-                .agents
-                .shared
-                .runs()
-                .slot(workstream)
-                .is_some_and(Slot::closing)
-            {
+            let (closing, working) = {
+                let runs = self.agents.shared.runs();
+                let slot = runs.slot(workstream);
+                (
+                    slot.is_some_and(Slot::closing),
+                    matches!(slot, Some(Slot::Running(run))
+                        if !run.ended() && !run.view().ended && run.refuses_a_steer()),
+                )
+            };
+            if closing {
                 observed.await;
+                continue;
+            }
+            if working {
+                self.stay_queued(workstream, &id, ord, part, observed)
+                    .await?;
                 continue;
             }
             let node = self.agents.shared.node(workstream);
@@ -126,28 +134,8 @@ impl Intake {
                         Err(PromptError::Busy { .. }) => {
                             part.state = State::Queued;
                             self.store()?.update(&id, ord, &part, State::Typed)?;
-                            #[cfg(test)]
-                            self.before_wait();
-                            let since = *lock(&self.queued_since, "Ask queue clock")?
-                                .entry((id.clone(), ord))
-                                .or_insert_with(tokio::time::Instant::now);
-                            let deadline = since + QUEUED_BOUND;
-                            if tokio::time::timeout_at(deadline, observed).await.is_err() {
-                                let name = self
-                                    .agents
-                                    .shared
-                                    .rail()
-                                    .name_or_gone(workstream)
-                                    .map_err(|err| RpcError::internal(err.to_string()))?;
-                                self.fail(
-                                    &id,
-                                    ord,
-                                    part,
-                                    format!(
-                                        "{name} is still working; it did not take this in 5 minutes"
-                                    ),
-                                )?;
-                            }
+                            self.stay_queued(workstream, &id, ord, part, observed)
+                                .await?;
                             continue;
                         }
                         Err(PromptError::NotFound { .. }) => {
@@ -161,6 +149,39 @@ impl Intake {
                 self.fail(&id, ord, part, reason)?;
             }
         }
+    }
+
+    async fn stay_queued(
+        &self,
+        workstream: &str,
+        id: &str,
+        ord: usize,
+        part: Part,
+        observed: tokio::sync::futures::Notified<'_>,
+    ) -> Result<(), RpcError> {
+        #[cfg(test)]
+        self.before_wait();
+        let since = *lock(&self.queued_since, "Ask queue clock")?
+            .entry((id.to_owned(), ord))
+            .or_insert_with(tokio::time::Instant::now);
+        if tokio::time::timeout_at(since + QUEUED_BOUND, observed)
+            .await
+            .is_err()
+        {
+            let name = self
+                .agents
+                .shared
+                .rail()
+                .name_or_gone(workstream)
+                .map_err(|err| RpcError::internal(err.to_string()))?;
+            self.fail(
+                id,
+                ord,
+                part,
+                format!("{name} is still working; it did not take this in 5 minutes"),
+            )?;
+        }
+        Ok(())
     }
 
     pub(super) fn fail(

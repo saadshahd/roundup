@@ -69,7 +69,6 @@ impl Shared {
             .status
             .as_ref()
             .map_or(Kind::Working, |status| status.kind);
-        let takes_typing = run.view().status.as_ref().is_some_and(crate::takes_typing);
         if let Some(attempt) = want.record_attempt.as_deref() {
             if run.attempt() != attempt {
                 return Err(SteerError::Refused(not_found(&want.name)));
@@ -114,12 +113,7 @@ impl Shared {
         {
             Ok(ControlFlow::Continue(completion))
         } else {
-            if ahead
-                || !takes_typing
-                || run
-                    .steer()
-                    .is_some_and(|steer| !steer.submitted.is_closed())
-            {
+            if ahead || run.refuses_a_steer() {
                 return Err(SteerError::Refused(PromptError::Busy {
                     id: want.id.clone(),
                     name: want.name.clone(),

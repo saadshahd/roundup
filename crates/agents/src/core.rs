@@ -83,6 +83,12 @@ impl<S: Send + 'static> Core<S> {
         site: &'static str,
         work: impl FnOnce(&mut S) -> T + Send + 'static,
     ) -> T {
+        #[cfg(test)]
+        let _clock_waits = {
+            let (held, released) = std::sync::mpsc::channel::<()>();
+            tokio::task::spawn_blocking(move || released.recv());
+            held
+        };
         self.wake();
         let (reply, answer) = oneshot::channel();
         let job: Job<S> = (
