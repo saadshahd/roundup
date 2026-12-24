@@ -58,7 +58,7 @@ it("u5645a_reconciled_structure_updates_once_and_view_changes_do_not_rebuild", a
   const inner = rail.nodes.find(node => node.id === "inner");
   const initial = construction.mock.calls.length;
   const [unfolded, setUnfolded] = createSignal<ReadonlySet<string | null>>(new Set());
-  const { projection, dispose } = createRoot(dispose => ({ projection: createRailTree(connected, unfolded, () => undefined), dispose }));
+  const { projection, dispose } = createRoot(dispose => ({ projection: createRailTree(connected, unfolded, () => []), dispose }));
   expect(construction.mock.calls.length).toBe(initial);
   const canonical = projection.topology();
 

@@ -42,8 +42,17 @@ const anyUnmeasured = (droppables: Iterable<Droppable>, listed: (row: Droppable)
 
 const measureRows = (shown: readonly { id: UniqueIdentifier; element: Element }[], axis: "x" | "y", offsetOf: (scroller: Element | null) => number) => {
   const scroller = scrollerOf(shown[0]!.element);
-  const view = scroller?.getBoundingClientRect();
   const shift = offsetOf(scroller);
+  const homes = new Map<Element | null, Element | null>();
+
+  const homeOf = (element: Element) => {
+    const parent = element.parentElement;
+
+    if (!homes.has(parent)) homes.set(parent, scrollerOf(element));
+
+    return homes.get(parent) ?? null;
+  };
+
   const start = axis === "x" ? "left" : "top";
   const length = axis === "x" ? "width" : "height";
   const starts: number[] = [];
@@ -54,26 +63,23 @@ const measureRows = (shown: readonly { id: UniqueIdentifier; element: Element }[
 
   for (const row of shown) {
     const rect = row.element.getBoundingClientRect();
+    const home = homeOf(row.element);
+    const view = home?.getBoundingClientRect();
 
-    left = Math.min(left, rect.left);
-    top = Math.min(top, rect.top);
-    right = Math.max(right, rect.right);
-    bottom = Math.max(bottom, rect.bottom);
-    starts.push(rect[start] + shift);
+    left = Math.min(left, Math.max(rect.left, view?.left ?? -Infinity));
+    top = Math.min(top, Math.max(rect.top, view?.top ?? -Infinity));
+    right = Math.max(right, Math.min(rect.right, view?.right ?? Infinity));
+    bottom = Math.max(bottom, Math.min(rect.bottom, view?.bottom ?? Infinity));
+    starts.push(rect[start] + (home === scroller ? shift : 0));
     sizes.push(rect[length]);
     ids.add(row.id);
     elements.push(row.element);
   }
 
-  left = Math.max(left, view?.left ?? -Infinity);
-  top = Math.max(top, view?.top ?? -Infinity);
-  right = Math.min(right, view?.right ?? Infinity);
-  bottom = Math.min(bottom, view?.bottom ?? Infinity);
-
   return { starts, sizes, size: sizes[0]!, box: new DOMRect(left, top, right - left, bottom - top), ids, elements, scroller, offset: shift };
 };
 
-export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined, depth: boolean) => {
+export const fixedSlots = (axis: "x" | "y", holds: (element: Element) => boolean, depth: boolean) => {
   type Lift = { starts: number[]; sizes: number[]; size: number; box: DOMRect; ids: Set<UniqueIdentifier>; elements: Element[]; scroller: Element | null; offset: number };
 
   type Row = { id: UniqueIdentifier; index: number; element: Element | undefined };
@@ -91,7 +97,7 @@ export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined,
   let reading: DepthReading | undefined;
   let steps: { slot: number; lo: number; steps: DepthStep[] } | null = null;
 
-  const listed = (row: Droppable): row is Droppable & Row => isSortable(row) && !!row.element && !!list()?.contains(row.element);
+  const listed = (row: Droppable): row is Droppable & Row => isSortable(row) && !!row.element && holds(row.element);
 
   const rowsOf = (): Row[] => [...dragged?.manager.registry.droppables ?? []].filter(listed);
 

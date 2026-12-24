@@ -16,8 +16,8 @@ import type { RailState } from "../state/rail";
 
 export const sections: { id: RailSection; label: string; icon: typeof KIND_ICON[keyof typeof KIND_ICON] }[] = [
   { id: "workstreams", label: copy.workstreamsHead, icon: KIND_ICON.workstream },
-  { id: "modes", label: copy.modesHead, icon: KIND_ICON.mode },
   { id: "agents", label: copy.agentsHead, icon: KIND_ICON.agent },
+  { id: "modes", label: copy.modesHead, icon: KIND_ICON.mode },
 ];
 
 type BandId = RailSection | "later";
@@ -61,10 +61,10 @@ const cancelTranslates = (row: HTMLElement) => {
   }
 };
 
-const createLiftMotion = (container: Accessor<HTMLElement | undefined>, lifted: Accessor<string | null>) => {
+const createLiftMotion = (regions: Accessor<readonly HTMLElement[]>, lifted: Accessor<string | null>) => {
   let drawn = new Map<string, number>();
   const slides = new WeakMap<HTMLElement, Animation>();
-  const rows = () => [...container()?.querySelectorAll<HTMLElement>(".rail-row[data-id]") ?? []];
+  const rows = () => regions().flatMap(region => [...region.querySelectorAll<HTMLElement>(".rail-row[data-id]")]);
 
   createEffect(lifted, () => { queueMicrotask(() => {
     const before = drawn;
@@ -92,10 +92,10 @@ const createLiftMotion = (container: Accessor<HTMLElement | undefined>, lifted: 
   return () => { drawn = new Map(rows().filter(row => !row.closest("[inert], [hidden]")).map(row => [row.dataset.id!, row.getBoundingClientRect().top])); };
 };
 
-export const createRailTree = (connected: ConnectedProject, unfolded: Accessor<ReadonlySet<string | null>>, container: Accessor<HTMLElement | undefined> = () => undefined) => {
+export const createRailTree = (connected: ConnectedProject, unfolded: Accessor<ReadonlySet<string | null>>, regions: Accessor<readonly HTMLElement[]> = () => []) => {
   const { rail, now } = connected;
   const [lifted, setLifted] = createSignal<string | null>(null);
-  const keepDrawn = createLiftMotion(container, lifted);
+  const keepDrawn = createLiftMotion(regions, lifted);
   const collapsed = rail.collapsed;
   const topology = rail.topology;
   const hasDeferred = createMemo(() => topology().deferred.includes(true));

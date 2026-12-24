@@ -224,7 +224,7 @@ it("u5645a_one_topology_serves_rows_and_collection_at_40_and_400", async () => {
     for (const id of connected.rail.collapsed()) connected.rail.toggleCollapsed(id);
     flush();
     createRoot(dispose => {
-      const tree = createRailTree(connected, () => new Set(), () => undefined);
+      const tree = createRailTree(connected, () => new Set(), () => []);
       expect(tree.rows().map(row => row.key)).toEqual(expected.map(id => `node:${id}`));
       expect(itemValues(tree.items()).filter(id => !id.startsWith("section:"))).toEqual(expected);
       expect(tree.sectionRows().map(section => section.id)).toEqual(["workstreams", "modes", "agents"]);
