@@ -54,6 +54,7 @@ dependencies = [
  "proptest",
  "provenance",
  "pulldown-cmark",
+ "receipts",
  "regex",
  "rpc",
  "rusqlite",
@@ -4773,6 +4774,14 @@ dependencies = [
  "bytemuck",
  "core_maths",
  "font-types",
+]
+
+[[package]]
+name = "receipts"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
