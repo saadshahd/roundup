@@ -73,6 +73,7 @@ export const subscribeNativeSurfaceEvents = async (handlers: NativeSurfaceEventH
       handlers.sentinel.dispatchEvent(new KeyboardEvent("keydown", {
         key: payload.key,
         code: payload.code,
+        repeat: payload.repeat,
         shiftKey: payload.shift,
         ctrlKey: payload.ctrl,
         altKey: payload.alt,

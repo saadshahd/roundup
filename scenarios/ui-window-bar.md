@@ -57,3 +57,75 @@ Native observer (policy, only a Mac can produce it). It holds no PR: the impleme
 - **Menu.** `window/menuBar.ts` owns the Project menu items (their group in row data), one `undoAction` that the key and the menu both run, and the writer of the menu bar (U5502), where the latest menu wins. Test: `u450_the_latest_menu_write_wins`, which makes two writes in sequence with the first reply held and asserts the native menu ends as the second. U449, U450, U451 (window bar), U3566 and U5502's existing observers move with their files and keep passing.
 
 Policy: `@solid-primitives/event-listener` (installed) is the reuse; `@solid-primitives/page-visibility` and `@solid-primitives/active-element` are rejected for entry-chunk bytes (rule 7) over what `createEventSignal` already does. No RPC, App seam command, Token or copy changes; the change moves files and rewrites their importers in one PR (rule 3 as amended).
+
+## The approved bar (WB1–WB6)
+
+Acceptance for #12286. The owner tried a live draft beside the App of 2026-12-24 and approved it ("Approved, file the Issue"); the pictures, tables and patch in that Issue (first comment, `<!-- window-bar-approved:patch -->`) are the approved look, and where they differ the patch wins. The approved look wins over any older scenario, design Check or taste rule, including U179, U184, U440, U441, U443, U2231 to U2234, U6387a and U6544a, which `scenarios/project-tabs.md`, `ui-project-tab-box.md` and `ui-zed-tabs.md` point back here. U442 (the line under the bar) stays. Module: `apps/desktop/src/header/` and `apps/desktop/src/rail/`; no dependency, Token, RPC method or App seam command is added. Moves D2, D5 and D6 at 1512×950 dark; captures and design-critic readings are dark only (`just capture`). Observer: rendered `wb_` cases in an isolated headless browser, with roles, names, order, call counts and held items asserted; layout, spacing, colour and exact copy belong to the design critic against the Issue's pictures. Words in backticks below are the App's labels.
+
+**WB1 the tabs and the strip's edges have the approved look.** Given the strip with one, four and many Projects, then:
+
+- **Tab.** 28 px high, corners `--radius-control`, 2 px between tabs. The open tab has fill `--gray-4`, name `--text` and no side lines; a hovered or key-focused tab has fill `--hover`, name `--text` and shows its ×; other tabs have name `--grey` and no fill. The line under the bar stays (U442).
+- **Width.** The name plus a 16 px mark slot, 4 px, a 20 px ×, 4 px. It never changes with open, hover, focus or a mark (U6387a, U6544a). When tabs do not fit they share the strip's own column, not the empty bar beside it; a name over 8 characters shrinks to at least 10ch and keeps its last letters after `…`, a shorter one never shrinks.
+- **Mark.** A 6 px dot in the same tones, centred in the slot left of the name on its centre line. The name comes first in the DOM, so a tab's accessible name still starts with the Project's name, and a click on a mark goes to its cause.
+- **×.** Icon `x`, 20×20, 4 px corners, its own `--hover` fill, shown on the open, hovered or focused tab.
+- **Rename.** The name does not move; the frame has the tab's box with 6 px corners.
+- **Plus.** Icon `plus`, 28×28, 6 px corners, 4 px after the last tab, `--hover` fill; `Open Project` stays its name.
+- **Edges.** At each end that hides something, a fade of `--space-5` over whatever is there, the open tab too, growing with the hidden pixels (5 px hidden fades 5 px). A mark hidden past an edge shows icon `left` or `right`, one 6 px dot in its tone and the count when over 1, arrow and count `--grey`. Scrolling a tab into view stops `--space-5` from the edge, clear of the fade.
+- **Replaces.** The look clauses of U179, U184, U440, U441, U443, U6387a and U6544a; U449 points here. Terminal tabs keep the flat tab (U2231 to U2234, component `FlatTab`); only Project tabs follow this clause. Opening rename still does not select the tab (U2234).
+
+Tests (`wb1_`): the sizes and fills by computed style on the states above, the width equal across open, hover, focus and mark, shrink and the kept last letters, DOM order and accessible name, the fade's length for 5 px and for a whole tab hidden, the edge marks' icon, dot and count, the scroll stop, and rename without the name moving.
+
+**WB2 the queue is one group and holds its item while the user is in it.** Given the queue at the right of the bar, then it is one `role="group"` named `Queue`, 28 px high, 6 px corners, fill `--gray-4`, in the UI font, at one width whatever it says (40ch + 24 px, up to 48ch). Left to right: Kind glyph, name, what it asks, `Quick` or `Deep`, `‹`, `1 of 4`, `›`, the clock (`Move to Later`), the check (`Mark done`).
+
+- **Words.** The name is weight 500, `--text`, cut with `…` only after the ask is gone; what it asks is the text the waiting list shows for that item, `--grey`, and shrinks first; the Weight is `--text-small`, `--grey`.
+- **Place.** `1 of 4`, and a click on it still opens the list. One item shows no arrows and no count. The count includes waiting Terminals; the arrows walk only Agents, use icons `left` and `right`, dim at 0.5 and are inert at the first and last.
+- **Actions.** `Move to Later`, then `Mark done` at the far end; with nothing to mark done the check is dim and inert. Only Terminals waiting shows just the count that opens the list, as wide as its text, and one Terminal also its glyph. Nothing waiting shows nothing.
+- **Held.** While the pointer or focus is in the group, a new ask never replaces the one shown; only the count changes. Selecting another waiting Agent, in the Rail or by the arrows, still shows that one. When both leave, the group shows what its usual order gives.
+- **Owner of entry.** #12272 owns when an item enters and leaves the queue, whichever merges first; an item it clears without `Mark done` leaves with no green check and no `All clear`.
+- **Replaces.** The parts, order, arrows and count of NQB1, NQB2 and NJ1; what each control does stays.
+
+Tests (`wb2_`): role and name, the order of the controls, the counts with Terminals, one item and Terminals only, the dim and inert ends, the held item with a new ask and with a selection, and an item cleared elsewhere leaving without the check.
+
+**WB3 `Mark done` shows the check, ignores a second press, and ends in `All clear`.** Given the queue of WB2, then:
+
+- **Check.** When the item leaves the queue its glyph turns to a green (`--green`) `check` and the old words stay for 70% of 420 ms, then the words of the item the usual order shows next come in. When nothing left the queue no check shows, and a later leave by itself shows none either.
+- **Second press.** A second `Mark done` during the check does nothing; `Move to Later` during it acts on the next item.
+- **Last.** Marking the last item done shows a green `check` and `All clear` for 1500 ms, then nothing, or the count when Terminals still wait. A new ask ends it at once.
+
+Tests (`wb3_`): the check on the leaving item, the second press leaving one call, `Move to Later` during the check acting on the next item, no check when nothing left, `All clear` for 1500 ms on a fake clock then nothing, the count with Terminals, and a new ask ending it.
+
+**WB4 the Project tab's menu has the approved items, order, counts and omissions.** Given a Project tab, then its menu stays the native menu and opens by right-click, `⇧F10` or the Menu key on a focused tab. Labels are sentence case; `|` is a separator, and the order comes from the `groups` list in `apps/desktop/src/ui/contextMenu.ts`:
+
+`Open directory`, `Open in editor`, `Copy link` | `Rename` F2, `Alerts` ▸, `Project settings` | `Pick up 2 stopped Agents`, `Call it a day for 6 Agents` | `Close` ⌫, `Close others`, `Close to the left`, `Close to the right`
+
+- **Items.** `Open directory` opens the folder in Finder, `Open in editor` in the user's editor, `Project settings` opens that Project's Settings page. The two Agent items are today's actions with the count (`1 Agent` for one), with their own ids `pick-up-all` and `call-it-a-day-all`, left out at zero, with their separator when both are out. `Close others`, `to the left` and `to the right` are today's actions, still asking first when Agents work there, and left out when no tab matches. Rename, Alerts and Close are unchanged. An action that fails shows the App's usual failure line.
+- **Order.** Whichever of this work and the Rail row's menu merges second keeps this menu's order.
+- **Replaces.** The Project tab row of `scenarios/ui-native-menus.md` and PU10's items, words and order.
+
+Tests (`wb4_`): the item ids and labels in order for live, stopped and no Agents and for the first and last tab, the counts including one, the omissions and separators, the same menu by right-click and by key, and the failure line.
+
+**WB5 `Copy link` copies the Project's link, and the link opens the Project.** Given a Project tab, then:
+
+- **Copy.** `Copy link` copies `roundup://project?project=<projectKey>` and shows a green `check` in that tab's mark slot for 1500 ms, then the mark returns; a failed copy shows no check and the App's usual failure line. `Copy Project metadata` stays retired.
+- **Open.** Opening that link selects the Project's tab and closes Settings, the App's or the Project's; an open tab whose Project has exited is selected too. A closed but recent Project gets the offer `<name> is not open.` with its open button; an unknown key gets `The Project <key> is not open.`
+- **Form.** It has no `<id>`, the App alone handles it, and it is never sent to `link.read` (LK1, PL1, PL2).
+
+Tests (`wb5_`): the copied text and the check's start and end, a failed copy, the link selecting a running, an exited and a Settings-covered Project, the offer for a closed Project, the refusal for an unknown key, and no `link.read` call.
+
+**WB6 the motion table, its interruptions and reduced motion.** All curves are `--easing-out`; only `transform` and `opacity` move. Opening a tab and walking the queue by key are instant (M1). Closing a tab, adding one and `Mark done` move the same by key and by pointer; these three are the named exceptions to M1.
+
+| When | What moves | Time |
+|---|---|---|
+| Another tab opened by the pointer | the open fill slides and stretches from the old tab to the new one | `--duration-reorder` |
+| A tab closes | the tabs after it and the plus slide into the gap | `--duration-layout` |
+| A tab is added | it fades in | `--duration-key` |
+| The queue shows another item after a pointer | new words come 8 px from the side walked to (from the right with no arrow) and fade in, the old go 8 px the other way and fade out | in `--duration-key`, out `--duration-press` |
+| `Mark done` | the check of WB3, then the next item's words come in from the right | `--duration-tick`, then `--duration-key` |
+| The last one marked done | `All clear`, fading over the last 12% | `--duration-copy` |
+
+- **Interrupted.** A second click takes over at once; the fill and the closing tabs start from where they are drawn, never from their old rest place.
+- **Reduced motion.** Nothing travels; the fill and the closing gap jump, and words only fade (M10).
+- **Engine.** The browser's `element.animate` or the Motion library, named in the PR's `Reuse:`; what moves, the times and the interruptions stay the same. Drag to reorder is unchanged.
+- **Replaces.** `docs/motion.md` M1's tab-switch wording and its inventory gain these rows; M10 gains the two jumps.
+
+Tests (`wb6_`): the animated properties, durations and easing per row, instant by key, the fill's start from its drawn place on a second click, and under reduced motion no transform and the two jumps.
