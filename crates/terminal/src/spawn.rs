@@ -204,6 +204,59 @@ impl Terminals {
         self.reconcile_open(project, agents).await
     }
 
+    pub async fn restore_user_shells(&self, project: &str, owners: &[String]) -> usize {
+        let Ok(conn) = self.core().await else {
+            return 0;
+        };
+        let Ok(owned) = crate::reconcile::list_owned(&conn, project).await else {
+            return 0;
+        };
+        let mut restored = 0;
+        for shell in owned {
+            let known = shell.owner == project || owners.contains(&shell.owner);
+            if shell.finished || !known {
+                let step = if shell.finished {
+                    Step::Remove(shell.address)
+                } else {
+                    Step::End(shell.address)
+                };
+                let _ = apply(&conn, &step).await;
+                continue;
+            }
+            let held = self.shared.table().is_ok_and(|table| {
+                table.iter().any(|(_, e)| {
+                    e.handle
+                        .as_ref()
+                        .is_some_and(|h| h.core_id == shell.address)
+                })
+            });
+            if held {
+                continue;
+            }
+            let adopted = Adopted {
+                cwd: shell.cwd,
+                cols: 80,
+                rows: 24,
+                program: shell.program,
+                machine: None,
+                draft: Draft::Unknown,
+            };
+            if self
+                .reattach(&shell.address, adopted, Some(shell.owner))
+                .await
+                .is_ok()
+            {
+                restored += 1;
+            }
+        }
+        if restored > 0 {
+            self.shared
+                .bus
+                .emit(Actor::daemon(), EventData::TerminalChanged);
+        }
+        restored
+    }
+
     async fn keep_finished(&self, conn: &Arc<herdr::Conn>, address: &str) -> Result<(), Error> {
         let got = conn
             .call("terminal.get", serde_json::json!({"terminal": address}))

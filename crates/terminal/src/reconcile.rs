@@ -7,6 +7,55 @@ pub(crate) const PROJECT: &str = "roundup.project";
 pub(crate) const AGENT: &str = "roundup.agent";
 const ATTEMPT: &str = "roundup.attempt";
 const SOCKET: &str = "roundup.socket";
+const OWNER: &str = "roundup.owner";
+
+pub fn owner_labels(project: &str, owner: &str) -> Value {
+    json!({PROJECT: project, OWNER: owner})
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Owned {
+    pub address: String,
+    pub owner: String,
+    pub cwd: String,
+    pub program: String,
+    pub finished: bool,
+}
+
+pub fn parse_owned(project: &str, reply: &Value) -> Vec<Owned> {
+    let Some(list) = reply.get("terminals").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    list.iter()
+        .filter_map(|t| {
+            let label = |key: &str| t.pointer(&format!("/labels/{key}"))?.as_str();
+            if label(PROJECT)? != project || label(AGENT).is_some() {
+                return None;
+            }
+            Some(Owned {
+                address: t.get("address")?.as_str()?.to_owned(),
+                owner: label(OWNER)?.to_owned(),
+                cwd: t
+                    .get("cwd")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned(),
+                program: crate::spawn::basename(t.pointer("/argv/0").and_then(Value::as_str)),
+                finished: t.get("state").and_then(Value::as_str) == Some("finished"),
+            })
+        })
+        .collect()
+}
+
+pub async fn list_owned(conn: &herdr::Conn, project: &str) -> Result<Vec<Owned>, herdr::Error> {
+    let reply = conn
+        .call(
+            "terminal.list",
+            json!({"all": true, "labels": {PROJECT: project}}),
+        )
+        .await?;
+    Ok(parse_owned(project, &reply))
+}
 
 pub fn labels(project: &str, agent: &str, attempt: &str, socket: Option<&Path>) -> Value {
     let mut labels = serde_json::Map::from_iter([
@@ -247,6 +296,26 @@ mod tests {
             }]
         );
         assert_eq!(plan(&listed, &agents()), [Step::Attach("t1".into())]);
+    }
+
+    #[test]
+    fn d6a_only_owner_labelled_shells_of_this_project_are_parsed() {
+        let reply = json!({"terminals":[
+            {"address":"s1","state":"live","argv":["/bin/zsh"],"labels":owner_labels("p","w")},
+            {"address":"s2","state":"finished","labels":owner_labels("p","p")},
+            {"address":"s3","state":"live","labels":owner_labels("q","w")},
+            {"address":"t1","state":"live","labels":labels("p","a","1",None)},
+        ]});
+        let owned = parse_owned("p", &reply);
+        assert_eq!(
+            owned
+                .iter()
+                .map(|o| (&*o.address, &*o.owner, o.finished))
+                .collect::<Vec<_>>(),
+            [("s1", "w", false), ("s2", "p", true)]
+        );
+        assert_eq!(owned[0].program, "zsh");
+        assert!(parse("p", &reply).iter().all(|l| l.agent == "a"));
     }
 
     #[test]
