@@ -26,29 +26,35 @@ pub async fn resume_turns(reader: Reader, agents: Arc<agents::Agents>, mut event
         let wait = agents
             .until_next_resume()
             .unwrap_or(Duration::from_secs(3600));
-        let sleep = tokio::time::sleep(wait);
-        tokio::pin!(sleep);
-        loop {
-            tokio::select! {
-                event = events.recv() => match event {
-                    Ok(Event { data: EventData::MessageSent(m), .. }) => {
-                        if m.body != agents::RESUME_BODY {
-                            agents.withdraw_resume(&m.to);
-                        }
-                        break;
+        if !wait_for_wake(&agents, &mut events, wait).await {
+            return;
+        }
+    }
+}
+
+async fn wait_for_wake(agents: &agents::Agents, events: &mut rpc::Live, wait: Duration) -> bool {
+    let sleep = tokio::time::sleep(wait);
+    tokio::pin!(sleep);
+    loop {
+        tokio::select! {
+            event = events.recv() => match event {
+                Ok(Event { data: EventData::MessageSent(m), .. }) => {
+                    if m.body != agents::RESUME_BODY {
+                        agents.withdraw_resume(&m.to);
                     }
-                    Ok(Event { data: EventData::AgentStatus(s), .. })
-                        if matches!(s.status.kind, Kind::Error | Kind::Blocked) =>
-                    {
-                        break;
-                    }
-                    Ok(Event { data: EventData::RailChanged, .. })
-                    | Err(RecvError::Lagged(_)) => break,
-                    Ok(_) => continue,
-                    Err(RecvError::Closed) => return,
-                },
-                () = sleep.as_mut() => break,
-            }
+                    return true;
+                }
+                Ok(Event { data: EventData::AgentStatus(s), .. })
+                    if matches!(s.status.kind, Kind::Error | Kind::Blocked) =>
+                {
+                    return true;
+                }
+                Ok(Event { data: EventData::RailChanged, .. })
+                | Err(RecvError::Lagged(_)) => return true,
+                Ok(_) => continue,
+                Err(RecvError::Closed) => return false,
+            },
+            () = sleep.as_mut() => return true,
         }
     }
 }

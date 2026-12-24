@@ -88,6 +88,9 @@ impl Shared {
         if writes.paths.is_empty() && writes.shell.is_none() {
             return None;
         }
+        if writes.shell.is_some() {
+            self.watch_project();
+        }
         let (cwd, edits, starts, before, others) = {
             let mut runs = self.runs();
             let (cwd, edits, starts, take_before) = {

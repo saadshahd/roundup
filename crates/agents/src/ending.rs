@@ -275,7 +275,6 @@ impl Shared {
 
     /// AF8717f: sweep every ten minutes until the Daemon ends.
     pub(super) fn start_sweeping(&self) {
-        self.watch_project();
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             return;
         };
