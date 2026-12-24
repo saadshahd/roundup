@@ -62,6 +62,7 @@ dependencies = [
  "schemars 1.2.2",
  "serde",
  "serde_json",
+ "serde_norway",
  "sha2",
  "shlex",
  "stats_alloc",

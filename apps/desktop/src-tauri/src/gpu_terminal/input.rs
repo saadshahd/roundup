@@ -558,6 +558,7 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
             ) {
                 crate::diagnostics::failure("emit gpu-terminal text commit", &error);
             }
+            super::render::keep_cursor_lit(window, manager, renders, terminal_id);
         }
         SurfaceInputEvent::FocusChanged { focused } => {
             let Some(handle) = manager.get(terminal_id) else {
@@ -594,6 +595,7 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
                 }
                 Err(error) => engine_failure("encode gpu-terminal keyDown", &error),
             }
+            super::render::keep_cursor_lit(window, manager, renders, terminal_id);
         }
         SurfaceInputEvent::KeyUp(key_ev) => {
             let Some(handle) = manager.get(terminal_id) else {

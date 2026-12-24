@@ -3,4 +3,5 @@ export type ClearFinishedParams = {
 	id: string,
 	agents: string[],
 	todos: number[],
+	preview?: boolean,
 };
