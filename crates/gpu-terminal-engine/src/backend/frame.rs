@@ -9,6 +9,7 @@ use crate::{EngineError, FrameSnapshot, theme};
 
 impl GhosttyBackend {
     pub fn frame(&mut self) -> Result<FrameSnapshot, EngineError> {
+        self.end_replaced_highlight();
         let theme = theme::renderer_theme(&self.theme);
         let snapshot = self
             .bridge

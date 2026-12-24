@@ -6,8 +6,8 @@ use ghostty_vt::{
     Terminal,
 };
 use gpu_terminal_host::contract::{
-    PrintedLink, Screen, ScrollPlace, ScrollRange, SerializedScreen, Size, TerminalBackend,
-    TerminalEvent, ThemePalette, TurnRow,
+    Screen, ScrollPlace, ScrollRange, SerializedScreen, Size, TerminalBackend, TerminalEvent,
+    ThemePalette, TurnRow,
 };
 use gpu_terminal_host::links::{BundledSuffixes, SuffixSource};
 use gpu_terminal_host::mac_keys::{self, KeyEvent as MacKeyEvent};
@@ -26,22 +26,15 @@ use crate::turns_ux::SemanticTurnTracker;
 use crate::{EngineError, osc, theme};
 
 mod frame;
+mod select;
+
+use select::Selecting;
 
 const UNKNOWN_MAX_BYTES: usize = 4096;
 const CELL_WIDTH_PX: u32 = 8;
 const CELL_HEIGHT_PX: u32 = 16;
 const SCROLLBACK_LINES: usize = 10_000;
 const SCROLLBACK_MAX_BYTES: usize = 8 * 1024 * 1024;
-const LINK_DRAG_THRESHOLD_CSS_PX: f32 = 3.0;
-
-struct PressedLink {
-    link: PrintedLink,
-    press_x_px: f32,
-    press_y_px: f32,
-    anchor: Option<PointCoord>,
-    mouse_tracking: bool,
-    dragged: bool,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MouseGeometry {
@@ -65,10 +58,7 @@ pub struct GhosttyBackend {
     geometry: MouseGeometry,
     dpr: f32,
     padding_px: [u32; 4],
-    select_anchor: Option<PointCoord>,
-    select_origin: Option<PointCoord>,
-    select_dragged: bool,
-    pressed_link: Option<PressedLink>,
+    selecting: Selecting,
     hover_px: Option<(f32, f32)>,
     hovered_link: Option<LinkHover>,
     link_rows: RowCache,
@@ -109,10 +99,7 @@ impl GhosttyBackend {
             },
             dpr: 1.0,
             padding_px: [0; 4],
-            select_anchor: None,
-            select_origin: None,
-            select_dragged: false,
-            pressed_link: None,
+            selecting: Selecting::default(),
             hover_px: None,
             hovered_link: None,
             link_rows: RowCache::default(),
@@ -133,6 +120,13 @@ impl GhosttyBackend {
         if !bytes.is_empty() {
             self.emit(TerminalEngineEvent::Input { bytes, user_input });
         }
+    }
+
+    fn emit_typed(&mut self, bytes: Vec<u8>, action: KeyAction) {
+        if !bytes.is_empty() && action != KeyAction::Release {
+            self.end_highlight();
+        }
+        self.emit_input(bytes, true);
     }
 
     fn settle(&mut self) {
@@ -197,7 +191,7 @@ impl GhosttyBackend {
         }
         let bytes = self.encoder.encode(&event)?;
         let sent = !bytes.is_empty();
-        self.emit_input(bytes, true);
+        self.emit_typed(bytes, action);
         Ok(sent)
     }
 
@@ -234,7 +228,7 @@ impl GhosttyBackend {
     pub fn editing_key(&mut self, event: MacKeyEvent) -> bool {
         match mac_keys::key_bytes(event) {
             Some(bytes) => {
-                self.emit_input(bytes.as_bytes().to_vec(), true);
+                self.emit_typed(bytes.as_bytes().to_vec(), KeyAction::Press);
                 true
             }
             None => false,
@@ -242,7 +236,7 @@ impl GhosttyBackend {
     }
 
     pub fn commit_text(&mut self, text: &str) {
-        self.emit_input(text.as_bytes().to_vec(), true);
+        self.emit_typed(text.as_bytes().to_vec(), KeyAction::Press);
     }
 
     fn content_changed(&mut self) {
@@ -259,6 +253,7 @@ impl GhosttyBackend {
         if text.is_empty() {
             return Ok(true);
         }
+        self.end_highlight();
         let accepted = self.mutate_terminal().paste(&Paste::text(text))?;
         self.settle_replies(true);
         Ok(accepted)
@@ -293,17 +288,14 @@ impl GhosttyBackend {
     }
 
     pub(crate) fn reset(&mut self) {
-        let _ = self.mutate_terminal().set_selection(None);
+        self.end_highlight();
+        self.selecting = Selecting::default();
         self.mutate_terminal().vt_write(b"\x1bc");
         let _ = self
             .mutate_terminal()
             .scroll_viewport(ScrollViewport::Bottom);
         self.tracker = SemanticTurnTracker::new();
         self.pictures = Pictures::new();
-        self.select_anchor = None;
-        self.select_origin = None;
-        self.select_dragged = false;
-        self.pressed_link = None;
         self.settle();
         self.refresh_hover();
         self.emit_scroll();
@@ -361,7 +353,7 @@ impl GhosttyBackend {
         self.encoder.macos_option_as_alt(OptionAsAlt::True)?;
         let event = shift::key_event(action, key, mods, text, unshifted_codepoint)?;
         let bytes = self.encoder.encode(&event)?;
-        self.emit_input(bytes, true);
+        self.emit_typed(bytes, action);
         Ok(self.drain_events())
     }
 
@@ -401,37 +393,6 @@ impl GhosttyBackend {
         self.drain_events()
     }
 
-    pub(crate) fn reset_pointer(&mut self) -> Vec<TerminalEngineEvent> {
-        self.pressed_link = None;
-        self.select_anchor = None;
-        self.select_dragged = false;
-        self.drain_events()
-    }
-
-    fn select_at_px(&mut self, x_px: f32, y_px: f32, click_count: isize) {
-        let Some(coord) = self.viewport_coord(x_px, y_px) else {
-            return;
-        };
-        let selection = match click_count {
-            2 => self
-                .view
-                .terminal()
-                .select_word_at(PointTag::Screen, coord)
-                .ok()
-                .flatten(),
-            3 => self
-                .view
-                .terminal()
-                .select_line_at(PointTag::Screen, coord)
-                .ok()
-                .flatten(),
-            _ => None,
-        };
-        if let Some(selection) = selection {
-            let _ = self.mutate_terminal().set_selection(Some(&selection));
-        }
-    }
-
     pub(crate) fn handle_mouse_event(
         &mut self,
         action: MouseAction,
@@ -441,94 +402,13 @@ impl GhosttyBackend {
         y_px: f32,
         click_count: isize,
     ) -> Result<Vec<TerminalEngineEvent>, EngineError> {
-        let link_mods_allowed =
-            (mods & (ghostty_vt::GHOSTTY_MODS_CTRL | ghostty_vt::GHOSTTY_MODS_ALT)) == 0;
-        let cell_hit = self.cell_at_px(x_px, y_px);
-
         if action == MouseAction::Motion {
             self.hover_px = Some((x_px, y_px));
             if button.is_none() {
                 self.refresh_hover();
             }
         }
-
-        if action == MouseAction::Press && button == Some(MouseButton::Left) {
-            self.pressed_link = None;
-            if link_mods_allowed
-                && let Some((col, row)) = cell_hit
-                && let Some(hit) = self.link_hit_at(col, row)
-            {
-                let mouse_tracking = self.is_mouse_tracking();
-                let multi_click = click_count > 1;
-                if mouse_tracking {
-                    if multi_click {
-                        self.select_at_px(x_px, y_px, click_count);
-                    } else {
-                        let _ = self.mutate_terminal().set_selection(None);
-                    }
-                }
-                self.pressed_link = Some(PressedLink {
-                    link: hit.printed,
-                    press_x_px: x_px,
-                    press_y_px: y_px,
-                    anchor: self.viewport_coord(x_px, y_px),
-                    mouse_tracking,
-                    dragged: multi_click,
-                });
-                if mouse_tracking {
-                    return Ok(self.drain_events());
-                }
-                return Ok(self.drain_events());
-            }
-        }
-
-        if action == MouseAction::Motion
-            && button == Some(MouseButton::Left)
-            && let Some(pressed) = self.pressed_link.as_mut()
-        {
-            let threshold = LINK_DRAG_THRESHOLD_CSS_PX * self.dpr.max(1.0);
-            let moved = (x_px - pressed.press_x_px).hypot(y_px - pressed.press_y_px) > threshold;
-            if moved || self.select_dragged {
-                pressed.dragged = true;
-            }
-            if pressed.mouse_tracking {
-                if pressed.dragged
-                    && let (Some(anchor), Some(coord)) =
-                        (pressed.anchor, self.viewport_coord(x_px, y_px))
-                    && let Ok(selection) = self.view.terminal().select_range(
-                        PointTag::Screen,
-                        anchor,
-                        PointTag::Screen,
-                        coord,
-                        false,
-                    )
-                {
-                    let _ = self.mutate_terminal().set_selection(Some(&selection));
-                }
-                return Ok(self.drain_events());
-            }
-            return Ok(self.drain_events());
-        }
-
-        if action == MouseAction::Release
-            && button == Some(MouseButton::Left)
-            && let Some(pressed) = self.pressed_link.take()
-        {
-            let has_selection = !self.selection().is_empty();
-            if !pressed.dragged
-                && click_count <= 1
-                && !has_selection
-                && link_mods_allowed
-                && let Some((col, row)) = cell_hit
-                && self
-                    .link_hit_at(col, row)
-                    .is_some_and(|current| current.printed == pressed.link)
-            {
-                self.emit(TerminalEngineEvent::Link(pressed.link));
-            }
-            if pressed.mouse_tracking {
-                return Ok(self.drain_events());
-            }
+        if self.select_with_pointer(action, button, mods, (x_px, y_px), click_count) {
             return Ok(self.drain_events());
         }
 
@@ -566,100 +446,6 @@ impl GhosttyBackend {
         Ok(self.drain_events())
     }
 
-    pub(crate) fn begin_selection(&mut self, x_px: f32, y_px: f32, click_count: isize, mods: Mods) {
-        if self.is_mouse_tracking() {
-            return;
-        }
-        let Some(coord) = self.viewport_coord(x_px, y_px) else {
-            return;
-        };
-        if click_count == 1
-            && mods & ghostty_vt::GHOSTTY_MODS_SHIFT != 0
-            && let Some(origin) = self.select_origin
-            && matches!(self.view.terminal().selection(), Ok(Some(_)))
-        {
-            self.select_anchor = Some(origin);
-            self.select_dragged = true;
-            self.extend_selection(x_px, y_px);
-            return;
-        }
-        self.select_dragged = false;
-        let selection = match click_count {
-            2 => {
-                self.select_origin = Some(coord);
-                self.view
-                    .terminal()
-                    .select_word_at(PointTag::Screen, coord)
-                    .ok()
-                    .flatten()
-            }
-            3 => {
-                self.select_origin = Some(coord);
-                self.view
-                    .terminal()
-                    .select_line_at(PointTag::Screen, coord)
-                    .ok()
-                    .flatten()
-            }
-            _ => {
-                self.select_anchor = Some(coord);
-                self.select_origin = Some(coord);
-                let _ = self.mutate_terminal().set_selection(None);
-                None
-            }
-        };
-        if let Some(selection) = selection {
-            let _ = self.mutate_terminal().set_selection(Some(&selection));
-        }
-    }
-
-    pub(crate) fn extend_selection(&mut self, x_px: f32, y_px: f32) {
-        let Some(anchor) = self.select_anchor else {
-            return;
-        };
-        let Some(coord) = self.viewport_coord(x_px, y_px) else {
-            return;
-        };
-        if !self.select_dragged && coord == anchor {
-            return;
-        }
-        self.select_dragged = true;
-        if let Ok(selection) = self.view.terminal().select_range(
-            PointTag::Screen,
-            anchor,
-            PointTag::Screen,
-            coord,
-            false,
-        ) {
-            let _ = self.mutate_terminal().set_selection(Some(&selection));
-        }
-    }
-
-    pub(crate) fn end_selection(&mut self) {
-        self.select_anchor = None;
-        self.select_dragged = false;
-    }
-
-    fn viewport_coord(&self, x_px: f32, y_px: f32) -> Option<PointCoord> {
-        let cols = self.view.cols();
-        let rows = self.view.rows();
-        let term_x = x_px - (self.padding_px[0] as f32);
-        let term_y = y_px - (self.padding_px[1] as f32);
-        if term_x < 0.0 || term_y < 0.0 || cols == 0 || rows == 0 {
-            return None;
-        }
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let col =
-            ((term_x / (self.geometry.cell_width.max(1) as f32)).floor() as usize).min(cols - 1);
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let row =
-            ((term_y / (self.geometry.cell_height.max(1) as f32)).floor() as usize).min(rows - 1);
-        Some(PointCoord {
-            x: u16::try_from(col).unwrap_or(u16::MAX),
-            y: u32::try_from(self.view.viewport_y().saturating_add(row)).unwrap_or(u32::MAX),
-        })
-    }
-
     fn link_hit_at(&self, col: usize, row: usize) -> Option<LinkHit> {
         crate::link_hit::link_hit_at(
             &self.view,
@@ -671,6 +457,9 @@ impl GhosttyBackend {
     }
 
     pub fn set_preedit(&mut self, text: &str) {
+        if !text.is_empty() {
+            self.end_highlight();
+        }
         self.bridge.set_preedit(text);
     }
 
@@ -699,7 +488,7 @@ impl GhosttyBackend {
             PointCoord { x: end_x, y: end_y },
             false,
         ) {
-            let _ = self.mutate_terminal().set_selection(Some(&sel));
+            self.highlight(Some(&sel));
         }
         Some(range)
     }
@@ -729,6 +518,7 @@ impl GhosttyBackend {
 impl TerminalBackend for GhosttyBackend {
     fn write(&mut self, bytes: &[u8]) {
         self.content_changed();
+        self.selecting.recheck();
         let mut rest = bytes;
         while !rest.is_empty() {
             let (consumed, ended) = self
@@ -753,9 +543,11 @@ impl TerminalBackend for GhosttyBackend {
     }
 
     fn resize(&mut self, size: Size) {
+        self.end_replaced_highlight();
         let _ = self
             .mutate_terminal()
             .resize(size.cols, size.rows, CELL_WIDTH_PX, CELL_HEIGHT_PX);
+        self.follow_reflow();
         self.settle();
         self.refresh_hover();
         self.emit(TerminalEngineEvent::Frame);
@@ -834,31 +626,12 @@ impl TerminalBackend for GhosttyBackend {
             .ok()
             .flatten()
         };
-        match found {
-            Some(selection) => {
-                let _ = self.mutate_terminal().set_selection(Some(&selection));
-                self.emit(TerminalEngineEvent::Frame);
-                true
-            }
-            None => false,
-        }
+        self.highlight(found.as_ref());
+        found.is_some()
     }
 
     fn selection(&self) -> String {
-        let terminal = self.view.terminal();
-        let Ok(Some(selection)) = terminal.selection() else {
-            return String::new();
-        };
-        let Ok(mut formatter) = Formatter::new(terminal) else {
-            return String::new();
-        };
-        if formatter.set_selection(Some(&selection)).is_err() {
-            return String::new();
-        }
-        formatter
-            .format()
-            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-            .unwrap_or_default()
+        self.selecting.copied().to_owned()
     }
 
     fn serialize(&self) -> SerializedScreen {

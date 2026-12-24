@@ -378,9 +378,18 @@ impl FrameBridge {
                     });
                     return;
                 }
-                let mut row_cells = Vec::with_capacity(usize::from(cols));
+                let mut row_cells: Vec<RenderCell> = Vec::with_capacity(usize::from(cols));
                 cells.for_each_cell(|cell| {
-                    row_cells.push(convert_cell(&cell, theme, &palette));
+                    let mut converted = convert_cell(&cell, theme, &palette);
+                    if cell.wide == Wide::SpacerTail
+                        && let Some(lead) = row_cells.last()
+                    {
+                        converted.flags.set(
+                            CellFlags::SELECTED,
+                            lead.flags.contains(CellFlags::SELECTED),
+                        );
+                    }
+                    row_cells.push(converted);
                 });
                 fresh.push(RenderRow {
                     row_id: id,

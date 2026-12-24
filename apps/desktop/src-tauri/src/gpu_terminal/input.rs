@@ -19,7 +19,7 @@ use gpu_terminal_engine::{GpuTerminalManager, GpuTerminalSession};
 use super::events::{
     AppChordEventPayload, EVENT_APP_CHORD, EVENT_INPUT, InputEventPayload, emit_engine_events,
 };
-use super::render::RenderCoalescer;
+use super::render::{RenderCoalescer, schedule_render, scroll_while_dragged_past_edge};
 use super::state::{capture_snapshot, capture_snapshot_for_events, engine_failure};
 
 fn modifiers_to_ghostty_mods(mods: KeyModifiers) -> Mods {
@@ -223,7 +223,7 @@ fn handle_native_key_up(
 fn handle_native_pointer(
     session: &mut GpuTerminalSession,
     ptr: &PointerEvent,
-) -> Result<(Vec<TerminalEngineEvent>, bool), EngineError> {
+) -> Result<Vec<TerminalEngineEvent>, EngineError> {
     let dpr = f64::from(session.cell_metrics().dpr).max(1.0);
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let x_px = (ptr.x * dpr) as f32;
@@ -246,32 +246,7 @@ fn handle_native_pointer(
         },
     };
     let mods = modifiers_to_ghostty_mods(ptr.modifiers);
-    let selection_before = if session.is_mouse_tracking() {
-        Some(session.selection())
-    } else {
-        None
-    };
-    let mut events =
-        session.handle_mouse_event(action, button, mods, x_px, y_px, ptr.click_count)?;
-    if let Some(before) = selection_before {
-        let needs_render = session.selection() != before;
-        return Ok((events, needs_render));
-    }
-    let (selection, needs_render) = if ptr.button == PointerButton::Left {
-        match ptr.kind {
-            PointerKind::Down => (
-                session.begin_selection(x_px, y_px, ptr.click_count, mods),
-                true,
-            ),
-            PointerKind::Dragged => (session.extend_selection(x_px, y_px), true),
-            PointerKind::Up => (session.end_selection(), true),
-            PointerKind::Moved => (Vec::new(), false),
-        }
-    } else {
-        (Vec::new(), false)
-    };
-    events.extend(selection);
-    Ok((events, needs_render))
+    session.handle_mouse_event(action, button, mods, x_px, y_px, ptr.click_count)
 }
 
 const COARSE_WHEEL_LINES_PER_UNIT: f64 = 3.0;
@@ -436,7 +411,7 @@ fn handle_scroll_input(
     scrolls: &ScrollAccumulators,
     terminal_id: &str,
     scroll: &ScrollInput,
-) -> Result<(Vec<TerminalEngineEvent>, bool), EngineError> {
+) -> Result<Vec<TerminalEngineEvent>, EngineError> {
     let metrics = session.cell_metrics();
     let dpr = f64::from(metrics.dpr).max(1.0);
     let cell_h_css = (f64::from(metrics.cell_height_px) / dpr).max(1.0);
@@ -450,12 +425,8 @@ fn handle_scroll_input(
         visible_rows,
         mouse_tracking,
     ) {
-        ScrollOutcome::None => Ok((Vec::new(), false)),
-        ScrollOutcome::ViewportLines(delta_lines) => {
-            let events = session.scroll(delta_lines);
-            let moved = !events.is_empty();
-            Ok((events, moved))
-        }
+        ScrollOutcome::None => Ok(Vec::new()),
+        ScrollOutcome::ViewportLines(delta_lines) => Ok(session.scroll(delta_lines)),
         ScrollOutcome::MouseWheelSteps { up, count } => {
             let button = if up {
                 MouseButton::Four
@@ -478,7 +449,7 @@ fn handle_scroll_input(
                     1,
                 )?);
             }
-            Ok((events, false))
+            Ok(events)
         }
     }
 }
@@ -494,28 +465,9 @@ pub(super) fn dispatch_scroll_input<R: Runtime>(
     let Some(handle) = manager.get(terminal_id) else {
         return;
     };
-    let result = {
-        let mut session = handle.session();
-        handle_scroll_input(&mut session, scrolls, terminal_id, scroll).map(
-            |(mut events, needs_render)| {
-                if needs_render {
-                    events.retain(|event| !matches!(event, TerminalEngineEvent::Frame));
-                }
-                let snapshot =
-                    (!events.is_empty()).then(|| capture_snapshot_for_events(&session, &events));
-                (events, needs_render, snapshot)
-            },
-        )
-    };
+    let result = handle_scroll_input(&mut handle.session(), scrolls, terminal_id, scroll);
     match result {
-        Ok((events, needs_render, snapshot)) => {
-            if let Some(snapshot) = snapshot {
-                emit_engine_events(window, terminal_id, events, &snapshot);
-            }
-            if needs_render {
-                super::render::schedule_render(window, manager, renders, terminal_id);
-            }
-        }
+        Ok(events) => emit_and_draw(window, manager, renders, terminal_id, events),
         Err(error) => engine_failure("handle gpu-terminal scroll", &error),
     }
 }
@@ -548,16 +500,11 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
             if text.is_empty() {
                 return;
             }
-            if let Err(error) = window.emit(
-                EVENT_INPUT,
-                InputEventPayload {
-                    terminal_id: terminal_id.to_owned(),
-                    bytes: text.into_bytes(),
-                    user_input: true,
-                },
-            ) {
-                crate::diagnostics::failure("emit gpu-terminal text commit", &error);
-            }
+            let Some(handle) = manager.get(terminal_id) else {
+                return;
+            };
+            let events = handle.session().commit_text(&text);
+            emit_and_draw(window, manager, renders, terminal_id, events);
         }
         SurfaceInputEvent::FocusChanged { focused } => {
             let Some(handle) = manager.get(terminal_id) else {
@@ -577,21 +524,15 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
                 (events, snapshot)
             };
             emit_engine_events(window, terminal_id, events, &snapshot);
-            super::render::schedule_render(window, manager, renders, terminal_id);
+            schedule_render(window, manager, renders, terminal_id);
         }
         SurfaceInputEvent::KeyDown(key_ev) => {
             let Some(handle) = manager.get(terminal_id) else {
                 return;
             };
-            let result = {
-                let mut session = handle.session();
-                handle_native_key_down(&mut session, &key_ev)
-                    .map(|events| (events, capture_snapshot(&session)))
-            };
+            let result = handle_native_key_down(&mut handle.session(), &key_ev);
             match result {
-                Ok((events, snapshot)) => {
-                    emit_engine_events(window, terminal_id, events, &snapshot);
-                }
+                Ok(events) => emit_and_draw(window, manager, renders, terminal_id, events),
                 Err(error) => engine_failure("encode gpu-terminal keyDown", &error),
             }
         }
@@ -615,18 +556,11 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
             let Some(handle) = manager.get(terminal_id) else {
                 return;
             };
-            let result = {
-                let mut session = handle.session();
-                handle_native_pointer(&mut session, &ptr).map(|(events, needs_render)| {
-                    (events, needs_render, capture_snapshot(&session))
-                })
-            };
+            let result = handle_native_pointer(&mut handle.session(), &ptr);
             match result {
-                Ok((events, needs_render, snapshot)) => {
-                    emit_engine_events(window, terminal_id, events, &snapshot);
-                    if needs_render {
-                        super::render::schedule_render(window, manager, renders, terminal_id);
-                    }
+                Ok(events) => {
+                    emit_and_draw(window, manager, renders, terminal_id, events);
+                    scroll_while_dragged_past_edge(window, manager, renders, terminal_id);
                 }
                 Err(error) => engine_failure("handle gpu-terminal pointer", &error),
             }
@@ -644,13 +578,13 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
                 native::gpu_surface::copy_to_clipboard(&selection);
             }
         }
-        SurfaceInputEvent::Paste { text } => paste(window, manager, terminal_id, &text),
+        SurfaceInputEvent::Paste { text } => paste(window, manager, renders, terminal_id, &text),
         SurfaceInputEvent::PasteImage { png } => {
             if manager.get(terminal_id).is_none() {
                 return;
             }
             match crate::paste::save_in_cache("image/png", &png) {
-                Ok(path) => paste(window, manager, terminal_id, &pasted_path(&path)),
+                Ok(path) => paste(window, manager, renders, terminal_id, &pasted_path(&path)),
                 Err(error) => {
                     let _ = crate::diagnostics::report(
                         "save gpu-terminal pasted image",
@@ -671,7 +605,7 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
                 return;
             };
             handle.session().set_preedit(&preedit.text);
-            super::render::schedule_render(window, manager, renders, terminal_id);
+            schedule_render(window, manager, renders, terminal_id);
         }
         SurfaceInputEvent::PasteFiles { paths } => {
             if manager.get(terminal_id).is_none() {
@@ -683,7 +617,7 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
                 .map(|path| pasted_path(&path))
                 .collect();
             if !pasted.is_empty() {
-                paste(window, manager, terminal_id, &pasted);
+                paste(window, manager, renders, terminal_id, &pasted);
             }
         }
         SurfaceInputEvent::ModifiersChanged(_) | SurfaceInputEvent::Pinch(_) => {}
@@ -693,21 +627,39 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
 fn paste<R: Runtime>(
     window: &WebviewWindow<R>,
     manager: &Arc<GpuTerminalManager>,
+    renders: &Arc<RenderCoalescer>,
     terminal_id: &str,
     text: &str,
 ) {
     let Some(handle) = manager.get(terminal_id) else {
         return;
     };
-    let result = {
-        let mut session = handle.session();
-        session
-            .paste(text)
-            .map(|events| (events, capture_snapshot(&session)))
-    };
+    let result = handle.session().paste(text);
     match result {
-        Ok((events, snapshot)) => emit_engine_events(window, terminal_id, events, &snapshot),
+        Ok(events) => emit_and_draw(window, manager, renders, terminal_id, events),
         Err(error) => engine_failure("paste into gpu-terminal", &error),
+    }
+}
+
+/// Sends the events to the App; a `Frame` among them draws a frame instead, which reports itself.
+pub(super) fn emit_and_draw<R: Runtime>(
+    window: &WebviewWindow<R>,
+    manager: &Arc<GpuTerminalManager>,
+    renders: &Arc<RenderCoalescer>,
+    terminal_id: &str,
+    mut events: Vec<TerminalEngineEvent>,
+) {
+    let sent = events.len();
+    events.retain(|event| !matches!(event, TerminalEngineEvent::Frame));
+    let draws = events.len() < sent;
+    if !events.is_empty()
+        && let Some(handle) = manager.get(terminal_id)
+    {
+        let snapshot = capture_snapshot_for_events(&handle.session(), &events);
+        emit_engine_events(window, terminal_id, events, &snapshot);
+    }
+    if draws {
+        schedule_render(window, manager, renders, terminal_id);
     }
 }
 
@@ -820,18 +772,14 @@ fn macos_keycode_to_dom(code: u16) -> (Option<&'static str>, Option<&'static str
 pub(super) fn dispatch_pointer_reset<R: Runtime>(
     window: &WebviewWindow<R>,
     manager: &Arc<GpuTerminalManager>,
+    renders: &Arc<RenderCoalescer>,
     terminal_id: &str,
 ) {
     let Some(handle) = manager.get(terminal_id) else {
         return;
     };
-    let (events, snapshot) = {
-        let mut session = handle.session();
-        let events = session.reset_pointer();
-        let snapshot = capture_snapshot(&session);
-        (events, snapshot)
-    };
-    emit_engine_events(window, terminal_id, events, &snapshot);
+    let events = handle.session().reset_pointer();
+    emit_and_draw(window, manager, renders, terminal_id, events);
 }
 
 pub(super) fn dispatch_pointer_leave<R: Runtime>(

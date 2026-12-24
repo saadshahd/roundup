@@ -409,7 +409,12 @@ pub(crate) fn gpu_terminal_mouse<R: Runtime>(
     }
     match mouse.action.as_str() {
         "cancel" => {
-            dispatch_pointer_reset(&window, state.manager(), &mouse.terminal_id);
+            dispatch_pointer_reset(
+                &window,
+                state.manager(),
+                state.renders(),
+                &mouse.terminal_id,
+            );
             return Ok(());
         }
         "leave" => {
