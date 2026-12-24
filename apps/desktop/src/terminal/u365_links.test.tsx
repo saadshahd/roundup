@@ -511,6 +511,7 @@ describe("u365h link provider guard", () => {
         return get(row);
       };
 
+      // SAFETY: same pinned xterm 6.1 `_core` shape as above.
       const hyperlinks = trackHyperlinks(term as Terminal & { _core: Core }, () => {});
 
       for (let row = 0; row < term.rows; row++) {
