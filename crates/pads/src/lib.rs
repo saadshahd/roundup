@@ -38,6 +38,11 @@ pub struct Pads {
 }
 
 impl Pads {
+    #[cfg(feature = "test-support")]
+    pub fn hold(&self) -> impl Sized + '_ {
+        self.store.lock()
+    }
+
     pub fn get(&self, name: &str) -> Result<Option<contracts::pad::Pad>, RpcError> {
         Ok(self.store()?.get(name).map_err(Error::internal)?)
     }

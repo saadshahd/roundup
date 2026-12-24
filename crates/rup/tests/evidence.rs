@@ -11,17 +11,19 @@ async fn u3078b_delivery_report_acceptance_and_verification_are_distinct() {
     assert_eq!(r["report"]["instruction"]["order"]["done"], "Login passes");
     assert_eq!(r["report"]["instruction"]["workstream"], e.home);
     assert_eq!(r["acceptances"], json!([]));
-    assert_eq!(r["observations"], json!([]));
+    let arrival = r["observations"].clone();
+    assert_eq!(arrival.as_array().unwrap().len(), 1);
     let accepted = e.accept().await;
     let progress = e.progress().await;
     assert_eq!(progress["results"][0]["acceptances"], json!([accepted]));
-    assert_eq!(progress["results"][0]["observations"], json!([]));
+    assert_eq!(progress["results"][0]["observations"], arrival);
     let verified = e
         .client
         .request("message.verifyResult", e.result_id())
         .await
         .unwrap();
     assert_eq!(verified["verdict"], "passed");
+    assert_eq!(arrival, json!([verified]));
     assert_eq!(
         verified["revision"],
         "622e44dcf9a79b1243b22f75897645840444764efd9793a71e243458313d9ad4"
@@ -74,7 +76,13 @@ async fn u3078b_public_reports_cannot_forge_authority() {
     );
     assert_eq!(e.progress().await, before);
     assert_eq!(before["results"][0]["acceptances"], json!([]));
-    assert_eq!(before["results"][0]["observations"], json!([]));
+    assert_eq!(
+        before["results"][0]["observations"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
 }
 
 #[tokio::test]
@@ -367,7 +375,7 @@ async fn u3078c_target_and_output_replacements_preserve_only_exact_version_accep
         e.report["publication"]["target"]["sha256"]
     );
     assert_eq!(results[6]["acceptances"], json!([]));
-    assert_eq!(results[6]["observations"], json!([]));
+    assert_eq!(results[6]["observations"].as_array().unwrap().len(), 1);
 }
 
 #[tokio::test]

@@ -384,7 +384,7 @@ export type message_ResolveResultParams = { project: string, id: string, report:
 
 export type message_ResultAcceptance = { actor: Actor, evidence: string, };
 
-export type message_ResultCheck = { "kind": "publication", sha256: string, } | { "kind": "pr-checks", repository: string, number: number, head: string, } | { "kind": "unsupported", source: string, };
+export type message_ResultCheck = { "kind": "publication", sha256: string, } | { "kind": "pr-checks", repository: string, number: number, head: string, } | { "kind": "pad-pick", pad: string, block: string, } | { "kind": "unsupported", source: string, };
 
 export type message_ResultId = { project: string, id: string, report: string, };
 

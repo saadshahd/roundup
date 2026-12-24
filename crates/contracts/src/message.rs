@@ -191,7 +191,7 @@ pub struct ResultTarget {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 #[schemars(
-    description = "Only the declared condition is checked; no observation verifies all work."
+    description = "Only the declared condition is checked; no observation verifies all work. `kind` is `publication`, `pr-checks`, `pad-pick` or `unsupported`."
 )]
 pub enum ResultCheck {
     #[schemars(
@@ -204,6 +204,13 @@ pub enum ResultCheck {
         repository: String,
         number: u32,
         head: String,
+    },
+    #[schemars(
+        description = "Passes when the user picked in `block` of the Pad named `pad`; a pick by an Agent or a relayed choice never does."
+    )]
+    PadPick {
+        pad: String,
+        block: String,
     },
     Unsupported {
         source: String,
