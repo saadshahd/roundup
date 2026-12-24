@@ -80,7 +80,10 @@ async fn until_waits(run: &Run, sub: &mut Client, id: &str, want: &[&str]) {
 }
 
 async fn quiet(sub: &mut Client) {
-    while tokio::time::timeout(QUIET, sub.next_event()).await.is_ok() {}
+    let _ = tokio::time::timeout(BOUND, async {
+        while tokio::time::timeout(QUIET, sub.next_event()).await.is_ok() {}
+    })
+    .await;
 }
 
 async fn rail_changes(run: &Run, sub: &mut Client, id: &str) -> (usize, Vec<String>) {
@@ -95,11 +98,14 @@ async fn rail_changes(run: &Run, sub: &mut Client, id: &str) -> (usize, Vec<Stri
         }
     }
     let first = waits_of(run, id).await;
-    while let Ok(Some(event)) = tokio::time::timeout(QUIET, sub.next_event()).await {
-        if matches!(event.data, EventData::RailChanged) {
-            seen += 1;
+    let _ = tokio::time::timeout(BOUND, async {
+        while let Ok(Some(event)) = tokio::time::timeout(QUIET, sub.next_event()).await {
+            if matches!(event.data, EventData::RailChanged) {
+                seen += 1;
+            }
         }
-    }
+    })
+    .await;
     (seen, first)
 }
 
@@ -182,7 +188,7 @@ async fn rwe1_each_cause_of_a_wait_change_sends_one_rail_changed_and_lists_the_n
     other_causes(&run, &mut sub).await;
     idle_status_change(&run, &mut sub).await;
     background_shell(&run, &mut sub).await;
-    run.finish().await;
+    rupd::test_support::within("the Daemon to stop its terminals", BOUND, run.finish()).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -377,6 +383,13 @@ async fn background_shell(run: &Run, sub: &mut Client) {
     quiet(sub).await;
     run.signal(&id, json!({"hook_event_name": "Stop"})).await;
     settled_after(run, sub, &id, "background shell started", &["shell"]).await;
-    writeln!(shell).unwrap();
+    rupd::test_support::within(
+        "the tool shell's fifo took the newline",
+        BOUND,
+        tokio::task::spawn_blocking(move || writeln!(shell)),
+    )
+    .await
+    .unwrap()
+    .unwrap();
     settled_after(run, sub, &id, "background shell finished", &[]).await;
 }
