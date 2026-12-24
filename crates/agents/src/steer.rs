@@ -1,4 +1,7 @@
 use super::*;
+use std::ops::ControlFlow;
+
+use crate::core::here;
 use crate::steer_error::SteerError;
 
 const INBOX_READ: Duration = Duration::from_millis(250);
@@ -39,12 +42,19 @@ impl Shared {
             shared.wait_for_channel(&id, &attempt).await;
             // U7946c: this task is the spawn's only write of its first prompt, so it lands once,
             // however late `SessionStart` arrives.
-            let delivery = crate::rail::agent_id(&id)
-                .and_then(|agent| shared.rail().first_instruction(agent, &attempt))
-                .unwrap_or_else(|err| {
-                    log::warn!("agents: no delivery state for {id}: {err}");
-                    None
-                });
+            let delivery = {
+                let (id, attempt) = (id.clone(), attempt.clone());
+                shared
+                    .on_core(here!(), move |shared| {
+                        crate::rail::agent_id(&id)
+                            .and_then(|agent| shared.rail().first_instruction(agent, &attempt))
+                    })
+                    .await
+            }
+            .unwrap_or_else(|err| {
+                log::warn!("agents: no delivery state for {id}: {err}");
+                None
+            });
             // A5765g: a row `project.start` made has no user to type its first turn, and an inbox
             // note leaves an idle Claude waiting, so its prompt is typed and submitted.
             let node = shared.node(&id);
@@ -73,14 +83,25 @@ impl Shared {
                 }
             };
             if let Some(delivery) = &delivery {
-                let saved = match &result {
-                    Ok(()) => shared
-                        .rail()
-                        .instruction_state(delivery, contracts::agent::InstructionState::Submitted),
-                    Err(SteerError::Refused(err)) => {
-                        shared.rail().refuse_instruction(delivery, &err.to_string())
+                let settled = match &result {
+                    Ok(()) => Some(None),
+                    Err(SteerError::Refused(err)) => Some(Some(err.to_string())),
+                    Err(SteerError::Uncertain(_)) => None,
+                };
+                let saved = match settled {
+                    Some(refusal) => {
+                        let delivery = delivery.clone();
+                        shared
+                            .on_core(here!(), move |shared| match refusal {
+                                None => shared.rail().instruction_state(
+                                    &delivery,
+                                    contracts::agent::InstructionState::Submitted,
+                                ),
+                                Some(why) => shared.rail().refuse_instruction(&delivery, &why),
+                            })
+                            .await
                     }
-                    Err(SteerError::Uncertain(_)) => Ok(()),
+                    None => Ok(()),
                 };
                 if let Err(err) = saved {
                     log::warn!("agents: delivery state of {id} not saved: {err}");
@@ -109,31 +130,39 @@ impl Shared {
     /// A4452a, A4452d: roundup's own text reaches `id` as a Message to its Claude inbox and writes
     /// no byte to its Terminal. `attempt` fences a stale start. The answer is the Message's id.
     pub(super) async fn coordinate(
-        &self,
+        self: &Arc<Self>,
         from: Actor,
         id: &str,
         attempt: Option<&str>,
         text: String,
     ) -> Result<u32, SteerError> {
-        let name = self
-            .rail()
-            .name_or_gone(id)
-            .map_err(|error| SteerError::Refused(PromptError::Rail(error.into())))?;
-        let terminal_id = match self.runs().slot(id) {
-            Some(Slot::Running(run))
-                if attempt.is_none_or(|attempt| run.attempt() == attempt)
-                    && !run.ended()
-                    && !run.closing() =>
-            {
-                run.terminal_id().to_owned()
-            }
-            _ => {
-                return Err(SteerError::Refused(PromptError::NotFound {
-                    id: id.to_owned(),
-                    name,
-                }));
-            }
-        };
+        let (target, wanted) = (id.to_owned(), attempt.map(str::to_owned));
+        let (name, terminal_id) = self
+            .on_core(here!(), move |shared| {
+                let name = shared
+                    .rail()
+                    .name_or_gone(&target)
+                    .map_err(|error| SteerError::Refused(PromptError::Rail(error.into())))?;
+                let terminal_id = match shared.runs().slot(&target) {
+                    Some(Slot::Running(run))
+                        if wanted
+                            .as_deref()
+                            .is_none_or(|attempt| run.attempt() == attempt)
+                            && !run.ended()
+                            && !run.closing() =>
+                    {
+                        run.terminal_id().to_owned()
+                    }
+                    _ => {
+                        return Err(SteerError::Refused(PromptError::NotFound {
+                            id: target.clone(),
+                            name,
+                        }));
+                    }
+                };
+                Ok((name, terminal_id))
+            })
+            .await?;
         match self.wiring.coordinate(from, id.to_owned(), text).await {
             Ok(Delivery::Sent(message)) => Ok(message),
             Ok(Delivery::Refused) => Err(SteerError::Refused(self.not_accepted(
@@ -152,10 +181,10 @@ impl Shared {
     /// server has reported its Channel, so a first turn never finds a `roundup` tool missing. The
     /// wait ends at the connection, `first_prompt_bound`, a `missing` Channel, or (TS14) `idle`
     /// with a listening inbox, which can come later than `idle` and sends no event of its own.
-    async fn wait_for_channel(&self, id: &str, attempt: &str) {
+    async fn wait_for_channel(self: &Arc<Self>, id: &str, attempt: &str) {
         let mcp = self
-            .rail()
-            .get_mcp()
+            .on_core(here!(), |shared| shared.rail().get_mcp())
+            .await
             .is_ok_and(|mcp| models::mcp_on(self.mcp_env.as_deref(), mcp.on));
         // A Door's Messages already wait for its Channel (B51), so only an Agent's first prompt
         // waits here.
@@ -171,16 +200,20 @@ impl Shared {
             loop {
                 let observed = self.events.observed.notified();
                 let idle = {
-                    let runs = self.runs();
-                    runs.agent(id)
-                        .filter(|agent| {
-                            agent.slot.attempt() == attempt
-                                && channel_in(Some(agent)) == Some(Channel::Pending)
-                        })
-                        .map(|agent| {
-                            matches!(&agent.slot, Slot::Running(run)
-                                if run.view().status.as_ref().is_some_and(|s| s.kind == Kind::Idle))
-                        })
+                    let (id, attempt) = (id.to_owned(), attempt.to_owned());
+                    self.on_core(here!(), move |shared| {
+                        let runs = shared.runs();
+                        runs.agent(&id)
+                            .filter(|agent| {
+                                agent.slot.attempt() == attempt
+                                    && channel_in(Some(agent)) == Some(Channel::Pending)
+                            })
+                            .map(|agent| {
+                                matches!(&agent.slot, Slot::Running(run)
+                                    if run.view().status.as_ref().is_some_and(|s| s.kind == Kind::Idle))
+                            })
+                    })
+                    .await
                 };
                 match idle {
                     None => return,
@@ -198,7 +231,7 @@ impl Shared {
     /// A5765g: once the Attempt's session has started and is idle, type `text` as its first prompt
     /// and submit it, as a Mode's is typed; the wait is bounded and nothing is typed if it ends.
     async fn type_first_prompt(
-        &self,
+        self: &Arc<Self>,
         id: &str,
         attempt: &str,
         text: &str,
@@ -206,57 +239,66 @@ impl Shared {
         let ready = async {
             loop {
                 let observed = self.events.observed.notified();
-                match self.runs().slot(id) {
-                    Some(Slot::Running(run))
-                        if run.attempt() == attempt && !run.ended() && !run.closing() =>
-                    {
-                        let idle = matches!(&run.view().status, Some(s) if s.kind == Kind::Idle);
-                        if run.session_started().is_some() && idle {
-                            return;
+                let (target, wanted) = (id.to_owned(), attempt.to_owned());
+                let settled = self
+                    .on_core(here!(), move |shared| match shared.runs().slot(&target) {
+                        Some(Slot::Running(run))
+                            if run.attempt() == wanted && !run.ended() && !run.closing() =>
+                        {
+                            let idle =
+                                matches!(&run.view().status, Some(s) if s.kind == Kind::Idle);
+                            run.session_started().is_some() && idle
                         }
-                    }
-                    _ => return,
+                        _ => true,
+                    })
+                    .await;
+                if settled {
+                    return;
                 }
                 observed.await;
             }
         };
         let _ = tokio::time::timeout(self.ready_bound, ready).await;
-        self.prompt(
-            id,
-            text,
-            Some(attempt),
-            true,
-            false,
-            Some(PromptRecord {
-                attempt: None,
-                revision: None,
-                written: None,
-                retry_enter: true,
-            }),
-        )
-        .await
+        Arc::clone(self)
+            .prompt(
+                id,
+                text,
+                Some(attempt),
+                true,
+                false,
+                Some(PromptRecord {
+                    attempt: None,
+                    revision: None,
+                    written: None,
+                    retry_enter: true,
+                }),
+            )
+            .await
     }
 
     /// A7498a: write one `\r` alone to `id`'s Terminal, only while its Kind is still idle and no
     /// Signal has arrived since its prompt was written; a working Agent may sit at a permission
     /// prompt that an Enter would answer (H16). A failed write is logged and the wait runs on.
-    async fn press_enter_once(&self, id: &str, terminal_id: &str) {
-        let allowed = match self.runs().slot(id) {
-            Some(Slot::Running(run)) => {
-                run.terminal_id() == terminal_id
-                    && !run.ended()
-                    && !run.closing()
-                    && run
-                        .view()
-                        .status
-                        .as_ref()
-                        .is_some_and(|status| status.kind == Kind::Idle)
-                    && run
-                        .steer()
-                        .is_some_and(|steer| steer.signals == run.signals())
-            }
-            _ => false,
-        };
+    async fn press_enter_once(self: &Arc<Self>, id: &str, terminal_id: &str) {
+        let (target, terminal) = (id.to_owned(), terminal_id.to_owned());
+        let allowed = self
+            .on_core(here!(), move |shared| match shared.runs().slot(&target) {
+                Some(Slot::Running(run)) => {
+                    run.terminal_id() == terminal
+                        && !run.ended()
+                        && !run.closing()
+                        && run
+                            .view()
+                            .status
+                            .as_ref()
+                            .is_some_and(|status| status.kind == Kind::Idle)
+                        && run
+                            .steer()
+                            .is_some_and(|steer| steer.signals == run.signals())
+                }
+                _ => false,
+            })
+            .await;
         if !allowed {
             return;
         }
@@ -286,27 +328,32 @@ impl Agents {
         id: &str,
         attempt: &str,
     ) -> Result<FirstSteerCompletion, PromptError> {
-        let name = self
+        let (target, wanted) = (id.to_owned(), attempt.to_owned());
+        let (name, subscribed) = self
             .shared
-            .rail()
-            .name_or_gone(id)
-            .map_err(|error| PromptError::Rail(error.into()))?;
+            .on_core(here!(), move |shared| {
+                let name = shared
+                    .rail()
+                    .name_or_gone(&target)
+                    .map_err(|error| PromptError::Rail(error.into()))?;
+                let runs = shared.runs();
+                let subscribed = match runs.slot(&target) {
+                    Some(Slot::Running(run)) if run.attempt() == wanted => {
+                        Some(run.first().subscribe())
+                    }
+                    _ => None,
+                };
+                Ok::<_, PromptError>((name, subscribed))
+            })
+            .await?;
         let missing = || PromptError::NotFound {
             id: id.to_owned(),
             name: name.clone(),
         };
-        let mut completion = {
-            let runs = self.shared.runs();
-            let Some(Slot::Running(run)) = runs.slot(id) else {
-                return Err(missing());
-            };
-            if run.attempt() != attempt {
-                return Err(missing());
-            }
-            let Some(completion) = run.first().subscribe() else {
-                return Ok(FirstSteerCompletion::Refused);
-            };
-            completion
+        let mut completion = match subscribed {
+            None => return Err(missing()),
+            Some(None) => return Ok(FirstSteerCompletion::Refused),
+            Some(Some(completion)) => completion,
         };
         loop {
             if let Some(result) = *completion.borrow_and_update() {
@@ -336,6 +383,7 @@ impl Agents {
             Steer::Message(text) => (text, false, true),
         };
         self.shared
+            .clone()
             .prompt(id, text, None, verbatim, guarded, None)
             .await
             .map_err(PromptError::from)
@@ -349,27 +397,38 @@ impl Agents {
         let Ok(agent) = crate::rail::agent_id(id) else {
             return Handover::Typed;
         };
-        let (engine, session) = {
-            let rail = self.shared.rail();
-            let engine = rail.node(agent).ok().and_then(|node| node.engine());
-            let session = rail.conversation(agent).ok().flatten().map(|(id, _)| id);
-            (engine, session)
-        };
+        let (engine, session) = self
+            .shared
+            .on_core(here!(), move |shared| {
+                let rail = shared.rail();
+                let engine = rail.node(agent).ok().and_then(|node| node.engine());
+                let session = rail.conversation(agent).ok().flatten().map(|(id, _)| id);
+                (engine, session)
+            })
+            .await;
         if models::adapter(engine.as_deref()) != Ok(models::Adapter::OpenCode) {
             return Handover::Typed;
         }
-        let attempt = match self.shared.runs().slot(id) {
-            Some(Slot::Running(run))
-                if run.side_channel_open()
-                    && !run.ended()
-                    && !run.closing()
-                    && !run.view().ended
-                    && !run.relaunching()
-                    && run.view().status.as_ref().is_some_and(crate::takes_typing) =>
-            {
-                run.attempt().to_owned()
-            }
-            _ => return Handover::Typed,
+        let target = id.to_owned();
+        let attempt = match self
+            .shared
+            .on_core(here!(), move |shared| match shared.runs().slot(&target) {
+                Some(Slot::Running(run))
+                    if run.side_channel_open()
+                        && !run.ended()
+                        && !run.closing()
+                        && !run.view().ended
+                        && !run.relaunching()
+                        && run.view().status.as_ref().is_some_and(crate::takes_typing) =>
+                {
+                    Some(run.attempt().to_owned())
+                }
+                _ => None,
+            })
+            .await
+        {
+            Some(attempt) => attempt,
+            None => return Handover::Typed,
         };
         let Some(socket) = opencode::inbox_socket(
             |name| std::env::var_os(name),
@@ -395,11 +454,16 @@ impl Agents {
             opencode::Reply::Absent => Handover::Typed,
             opencode::Reply::Acked => Handover::Delivered,
             opencode::Reply::Unacked(why) => {
-                if let Some(Slot::Running(run)) = self.shared.runs().slot_mut(id)
-                    && run.attempt() == attempt
-                {
-                    run.trip_side_channel();
-                }
+                let target = id.to_owned();
+                self.shared
+                    .on_core(here!(), move |shared| {
+                        if let Some(Slot::Running(run)) = shared.runs().slot_mut(&target)
+                            && run.attempt() == attempt
+                        {
+                            run.trip_side_channel();
+                        }
+                    })
+                    .await;
                 log::warn!("agents: {id}: plugin did not acknowledge Message {message}: {why}");
                 Handover::Unacked(why)
             }
@@ -518,6 +582,12 @@ impl Shared {
         }
     }
 
+    async fn name_of(self: &Arc<Self>, id: &str) -> Result<String, crate::rail::error::StoreError> {
+        let id = id.to_owned();
+        self.on_core(here!(), move |shared| shared.rail().name_or_gone(&id))
+            .await
+    }
+
     pub(super) fn take_door_interrupt(&self, id: &str) -> bool {
         match self.runs().slot_mut(id) {
             Some(Slot::Running(run)) if run.door_interrupted() => {
@@ -552,7 +622,7 @@ impl Shared {
     /// User slash commands also accept post-write local-command Signals (A2698a). `first` binds the initial Steer to its Attempt. Nothing is written again on any failure.
     #[async_recursion::async_recursion]
     pub(super) async fn prompt(
-        &self,
+        self: Arc<Self>,
         id: &str,
         text: &str,
         first: Option<&str>,
@@ -561,136 +631,42 @@ impl Shared {
         record: Option<PromptRecord>,
     ) -> Result<(), SteerError> {
         let name = self
-            .rail()
-            .name_or_gone(id)
+            .name_of(id)
+            .await
             .map_err(|error| SteerError::Refused(PromptError::Rail(error.into())))?;
         let not_found = |name: &str| PromptError::NotFound {
             id: id.to_owned(),
             name: name.to_owned(),
         };
-        if first.is_none() && record.is_none() && !verbatim && self.session_pending(id) {
+        if first.is_none() && record.is_none() && !verbatim && {
+            let target = id.to_owned();
+            self.on_core(here!(), move |shared| shared.session_pending(&target))
+                .await
+        } {
             return self.queue_before_session(id, text).await;
         }
+        let first_attempt = first.map(str::to_owned);
+        let record_attempt = record.as_ref().and_then(|record| record.attempt.clone());
+        let record_retry_enter = record.as_ref().is_some_and(|record| record.retry_enter);
+        let has_record = record.is_some();
         let (terminal_id, attempt, submitted, slash_written) = loop {
-            let mut completion = {
-                let mut runs = self.runs();
-                let Some(Slot::Running(run)) = runs.slot_mut(id) else {
-                    return Err(SteerError::Refused(match runs.slot(id) {
-                        Some(Slot::Starting { .. } | Slot::Resuming { .. }) => PromptError::Busy {
-                            id: id.to_owned(),
-                            name: name.clone(),
-                            kind: Kind::Working,
-                        },
-                        _ => not_found(&name),
-                    }));
+            let admitted = {
+                let want = admission::Admission {
+                    id: id.to_owned(),
+                    name: name.clone(),
+                    text: text.to_owned(),
+                    first: first_attempt.clone(),
+                    verbatim,
+                    record_attempt: record_attempt.clone(),
+                    has_record,
+                    retry_enter: record_retry_enter,
                 };
-                if (run.relaunching() || run.resumed_cold() && !verbatim)
-                    && first.is_none()
-                    && record.is_none()
-                {
-                    return Err(SteerError::Refused(PromptError::Busy {
-                        id: id.to_owned(),
-                        name: name.clone(),
-                        kind: Kind::Working,
-                    }));
-                }
-                if first.is_some_and(|attempt| attempt != run.attempt())
-                    || run.ended()
-                    || run.closing()
-                    || run.view().ended
-                {
-                    return Err(SteerError::Refused(not_found(&name)));
-                }
-                let kind = run
-                    .view()
-                    .status
-                    .as_ref()
-                    .map_or(Kind::Working, |status| status.kind);
-                let takes_typing = run.view().status.as_ref().is_some_and(crate::takes_typing);
-                if let Some(attempt) = record.as_ref().and_then(|record| record.attempt.as_deref())
-                {
-                    if run.attempt() != attempt {
-                        return Err(SteerError::Refused(not_found(&name)));
-                    }
-                    let started = run.session_started();
-                    if started.is_some_and(|started| {
-                        tokio::time::Instant::now() >= started + START_DOOR_ACK_BOUND
-                    }) {
-                        return Err(SteerError::Refused(self.not_accepted(
-                            id,
-                            name.clone(),
-                            run.terminal_id(),
-                            false,
-                        )));
-                    }
-                    if started.is_none() || !run.starred() || kind != Kind::Idle {
-                        return Err(SteerError::Refused(PromptError::Busy {
-                            id: id.to_owned(),
-                            name: name.clone(),
-                            kind,
-                        }));
-                    }
-                }
-                if !verbatim
-                    && first.is_none()
-                    && record.is_none()
-                    && matches!(kind, Kind::Idle)
-                    && self
-                        .terminals
-                        .read_screen(run.terminal_id(), None)
-                        .is_ok_and(|screen| crate::jobs::prompt_holds_text(&screen.lines))
-                {
-                    return Err(SteerError::Refused(PromptError::Busy {
-                        id: id.to_owned(),
-                        name: name.clone(),
-                        kind,
-                    }));
-                }
-                let ahead = run.first().pending() && first.is_none();
-                // An idle Signal can precede the first Steer's task resuming from its ack.
-                // Subscribe under the admission lock so Busy cannot miss the final wake-up.
-                if ahead
-                    && matches!(kind, Kind::Idle | Kind::Error | Kind::Done)
-                    && run.first().acknowledged()
-                    && let Some(completion) = run.first().subscribe()
-                {
-                    completion
-                } else {
-                    if ahead
-                        || !takes_typing
-                        || run
-                            .steer()
-                            .is_some_and(|steer| !steer.submitted.is_closed())
-                    {
-                        return Err(SteerError::Refused(PromptError::Busy {
-                            id: id.to_owned(),
-                            name: name.clone(),
-                            kind,
-                        }));
-                    }
-                    let (steer, submitted) = oneshot::channel();
-                    // A7498a: a Mode's first prompt is typed as a Door's is, so a slash command
-                    // counts A2698a's acceptances too.
-                    let slash_written = (verbatim
-                        && (first.is_none() || record.as_ref().is_some_and(|r| r.retry_enter))
-                        && text.starts_with('/'))
-                    .then(|| Arc::new(Mutex::new(false)));
-                    run.wait_for_steer(SteerWait {
-                        signals: run.signals(),
-                        submitted: steer,
-                        slash_written: slash_written.clone(),
-                    });
-                    // The first Steer stays ahead of Messages through physical completion.
-                    if first.is_some() {
-                        run.first_mut().begin_write();
-                    }
-                    break (
-                        run.terminal_id().to_owned(),
-                        run.ordinal().clone(),
-                        submitted,
-                        slash_written,
-                    );
-                }
+                self.on_core(here!(), move |shared| Shared::admit(shared, &want))
+                    .await?
+            };
+            let mut completion = match admitted {
+                ControlFlow::Break(admitted) => break admitted,
+                ControlFlow::Continue(completion) => completion,
             };
             completion
                 .wait_for(Option::is_some)
@@ -698,19 +674,29 @@ impl Shared {
                 .map_err(|_| SteerError::Refused(not_found(&name)))?;
         };
         let delivery = {
-            let mut rail = self.rail();
-            if first.is_some() {
-                crate::rail::agent_id(id).and_then(|id| rail.first_instruction(id, &attempt))
-            } else if let Some(revision) = record.as_ref().and_then(|r| r.revision.as_deref()) {
-                rail.prepare_instruction(revision, &attempt, text, false)
-                    .map(Some)
-            } else {
-                Ok(None)
-            }
+            let (target, attempt, text) = (id.to_owned(), attempt.clone(), text.to_owned());
+            let first = first.is_some();
+            let revision = record.as_ref().and_then(|r| r.revision.clone());
+            self.on_core(here!(), move |shared| {
+                let mut rail = shared.rail();
+                if first {
+                    crate::rail::agent_id(&target)
+                        .and_then(|id| rail.first_instruction(id, &attempt))
+                } else if let Some(revision) = revision {
+                    rail.prepare_instruction(&revision, &attempt, &text, false)
+                        .map(Some)
+                } else {
+                    Ok(None)
+                }
+            })
+            .await
         }
         .map_err(|error| SteerError::Refused(PromptError::Rail(error.into())))?;
-        let door_line =
-            first.is_none() && record.is_none() && !verbatim && self.take_door_interrupt(id);
+        let door_line = first.is_none() && record.is_none() && !verbatim && {
+            let target = id.to_owned();
+            self.on_core(here!(), move |shared| shared.take_door_interrupt(&target))
+                .await
+        };
         let lined;
         let text = if door_line {
             lined = format!("{DOOR_INTERRUPT_LINE}\n{text}");
@@ -784,14 +770,20 @@ impl Shared {
             let tries = if error.code == code::NOT_FOUND {
                 crate::ORDER_RETRIES
             } else {
-                self.rail()
-                    .note_instruction_try(delivery)
-                    .map_err(|error| SteerError::Refused(PromptError::Rail(error.into())))?
+                let delivery = delivery.clone();
+                self.on_core(here!(), move |shared| {
+                    shared.rail().note_instruction_try(&delivery)
+                })
+                .await
+                .map_err(|error| SteerError::Refused(PromptError::Rail(error.into())))?
             };
             if tries >= crate::ORDER_RETRIES {
-                self.rail()
-                    .refuse_instruction(delivery, &error.message)
-                    .map_err(|error| SteerError::Refused(PromptError::Rail(error.into())))?;
+                let (delivery, cause) = (delivery.clone(), error.message.clone());
+                self.on_core(here!(), move |shared| {
+                    shared.rail().refuse_instruction(&delivery, &cause)
+                })
+                .await
+                .map_err(|error| SteerError::Refused(PromptError::Rail(error.into())))?;
                 break write;
             }
             self.pause_between_tries().await;
@@ -799,23 +791,23 @@ impl Shared {
         let failure = match (effect, refusal.get()) {
             (Ok(()), Some(refusal)) => {
                 let name = self
-                    .rail()
-                    .name_or_gone(id)
+                    .name_of(id)
+                    .await
                     .map_err(|error| SteerError::Refused(PromptError::Rail(error.into())))?;
                 SteerError::Refused(refusal.error(id, name))
             }
             (Err(err), _) if err.code == code::NOT_FOUND => {
                 let name = self
-                    .rail()
-                    .name_or_gone(id)
+                    .name_of(id)
+                    .await
                     .map_err(|error| SteerError::Refused(PromptError::Rail(error.into())))?;
                 return Err(SteerError::Refused(not_found(&name)));
             }
             (Err(err), _) => {
                 log::warn!("agents: could not write the prompt to terminal {terminal_id}: {err}");
                 let name = self
-                    .rail()
-                    .name_or_gone(id)
+                    .name_of(id)
+                    .await
                     .map_err(|error| SteerError::Uncertain(PromptError::Rail(error.into())))?;
                 let typed = err.code == code::UNKNOWN_OUTCOME;
                 let reason = self.not_accepted(id, name, &terminal_id, typed);
@@ -841,19 +833,21 @@ impl Shared {
                 match landed {
                     Ok(Ok(())) => {
                         if let Some(delivery) = delivery {
-                            self.rail()
-                                .instruction_state(
+                            self.on_core(here!(), move |shared| {
+                                shared.rail().instruction_state(
                                     &delivery,
                                     contracts::agent::InstructionState::Submitted,
                                 )
-                                .map_err(|error| {
-                                    SteerError::Uncertain(PromptError::Rail(error.into()))
-                                })?;
+                            })
+                            .await
+                            .map_err(|error| {
+                                SteerError::Uncertain(PromptError::Rail(error.into()))
+                            })?;
                         }
                         return Ok(());
                     }
                     _ => {
-                        let name = self.rail().name_or_gone(id).map_err(|error| {
+                        let name = self.name_of(id).await.map_err(|error| {
                             SteerError::Uncertain(PromptError::Rail(error.into()))
                         })?;
                         SteerError::Uncertain(self.not_accepted(id, name, &terminal_id, true))
@@ -865,18 +859,23 @@ impl Shared {
             self.restore_door_interrupt(id);
         }
         let name = self
-            .rail()
-            .name_or_gone(id)
+            .name_of(id)
+            .await
             .map_err(|error| SteerError::Uncertain(PromptError::Rail(error.into())))?;
-        let mut runs = self.runs();
-        let ended = match runs.slot_mut(id) {
-            Some(Slot::Running(run)) if run.terminal_id() == terminal_id => {
-                run.take_steer();
-                // An unacknowledged Steer can release input without a Kind change.
-                self.events.observed.notify_waiters();
-                run.ended() || run.closing()
-            }
-            _ => true,
+        let ended = {
+            let (target, terminal) = (id.to_owned(), terminal_id.clone());
+            self.on_core(here!(), move |shared| {
+                match shared.runs().slot_mut(&target) {
+                    Some(Slot::Running(run)) if run.terminal_id() == terminal => {
+                        run.take_steer();
+                        // An unacknowledged Steer can release input without a Kind change.
+                        shared.events.observed.notify_waiters();
+                        run.ended() || run.closing()
+                    }
+                    _ => true,
+                }
+            })
+            .await
         };
         Err(if ended {
             match failure {
@@ -889,6 +888,7 @@ impl Shared {
     }
 }
 
+mod admission;
 mod interrupt;
 
 #[cfg(test)]

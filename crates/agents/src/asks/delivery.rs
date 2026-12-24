@@ -102,6 +102,7 @@ impl Intake {
                     match self
                         .agents
                         .shared
+                        .clone()
                         .prompt(
                             workstream,
                             &part.text,
