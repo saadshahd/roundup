@@ -8,7 +8,7 @@ import { endLeader } from "./registry";
 
 afterEach(cleanup);
 
-const KEPT = ["meta+KeyN", "meta+shift+KeyN", "alt+meta+KeyN", "meta+shift+KeyM", "meta+KeyT", "meta+shift+KeyT", "meta+KeyK", "meta+shift+KeyP", "meta+shift+KeyF", "meta+shift+KeyJ", "alt+meta+KeyT", "meta+shift+Backspace", "meta+shift+KeyG", "meta+KeyS", "meta+Slash", "meta+KeyZ", "meta+shift+KeyZ", "meta+Comma"];
+const KEPT = ["meta+KeyN", "meta+shift+KeyN", "alt+meta+KeyN", "meta+shift+KeyM", "meta+KeyT", "meta+shift+KeyT", "meta+KeyK", "meta+KeyF", "meta+shift+KeyF", "meta+shift+KeyJ", "alt+meta+KeyT", "meta+shift+Backspace", "meta+shift+KeyG", "meta+KeyS", "meta+Slash", "meta+KeyZ", "meta+shift+KeyZ", "meta+Comma"];
 
 const TERMINALS_OWN = ["meta+KeyC", "meta+KeyV", "meta+Equal", "meta+Minus", "meta+Digit0", "meta+shift+Equal"];
 

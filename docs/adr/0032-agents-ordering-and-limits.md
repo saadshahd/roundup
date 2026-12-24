@@ -156,7 +156,7 @@ Each line is a choice in `crates/agents` that the code cannot explain by itself.
 - A process an Agent left that re-parents to init before any reading saw it is found by reading init's children after the Agent ends.
 - A marked pid stays a root, so it remains the Agent's after its parent exits.
 - `start` with `pid` names a process even after the pid is reused.
-- A leftover helper is a `herdr-core --hc-launchd` server, a `dns-sd` or a Chrome for Testing with parent pid 1 older than `HELPER_AGE_SECS`, a younger one may still be starting.
+- A leftover helper is a `dns-sd` or a Chrome for Testing with parent pid 1 older than `HELPER_AGE_SECS`, a younger one may still be starting. A `herdr-core` server is never one: launchd starts it, so its parent is pid 1 while it serves every Terminal of its session.
 - An ended Agent is one not in `live` with no `protected` process, because while its own program runs every process it started is its.
 - The live set is read after the process readings.
 - `kern.memorystatus_vm_pressure_level` reads 1 normal, 2 warning, 4 critical, and Linux reads 1.

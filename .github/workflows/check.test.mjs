@@ -332,6 +332,42 @@ function jobsRunning(event, results = {}) {
   return Object.entries(workflow.jobs).filter(([, job]) => job.if === undefined || evaluate(job.if, context)).map(([name]) => name);
 }
 
+test('spl1_a_spec_pr_with_no_web_lane_builds_no_daemon', () => {
+  const daemon = (event_name, spec, web) => evaluate(workflow.jobs.daemon.if,
+    { github: { event_name, event: {} }, needs: { plan: { outputs: { spec, web, daemon_hit: '', kept: '' } } } });
+
+  assert.equal(daemon('pull_request', 'true', ''), false);
+  assert.equal(daemon('pull_request', 'true', 'true'), true);
+  assert.equal(daemon('pull_request', '', ''), true);
+  assert.equal(daemon('push', '', ''), true);
+
+  const box = sandbox('spl1');
+
+  try {
+    const { repo, commit } = fixture(box);
+    execFileSync('cp', [join(root, 'loop/spec_only.py'), join(repo, 'loop/spec_only.py')]);
+    mkdirSync(join(repo, 'scenarios'));
+    const step = workflow.jobs.plan.steps.find(step => step.id === 'spec');
+
+    const spec = base => {
+      writeFileSync(join(box.dir, 'output'), '');
+      const result = box.run(step.run, { BASE: base }, repo);
+      assert.equal(result.status, 0, result.stderr);
+
+      return box.read('output').trim();
+    };
+
+    const start = commit('start', 'docs/n.md', 'n');
+    const specOnly = commit('spec', 'scenarios/a.md', 'a');
+    assert.equal(spec(start), 'spec=true');
+    commit('code', 'crates/a/src/lib.rs', '// a');
+    assert.equal(spec(start), 'spec=');
+    assert.equal(spec(specOnly), 'spec=');
+  } finally {
+    box.cleanup();
+  }
+});
+
 test('test_l82_a_builder_pr_runs_every_shard_after_one_fails', () => {
   for (const [event_name, head_ref, cancels] of [['pull_request', 'build/u1', false], ['pull_request', 'hand/u1', true], ['push', '', false]]) {
     for (const suite of ['rust', 'web']) {

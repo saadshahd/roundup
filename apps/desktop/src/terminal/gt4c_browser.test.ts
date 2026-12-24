@@ -51,7 +51,7 @@ it("gt4c_find_larger_and_reset_act_from_a_focused_xterm_terminal", async () => {
   await read(`window.__writes = ${writes}`);
   const stored = `(JSON.parse(localStorage.getItem('roundup:app-settings') ?? '{}').fontSize ?? 'default')`;
 
-  await browser("press", "Meta+f");
+  await browser("press", "Alt+Meta+f");
   await wait(`document.activeElement === document.querySelector('input[aria-label="Find in Terminal"]')`);
   await browser("press", "Escape");
   await wait(`!document.querySelector('input[aria-label="Find in Terminal"]')`);

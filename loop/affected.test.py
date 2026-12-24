@@ -230,6 +230,16 @@ class First(Fixture):
             self.assertEqual(affected.first(["crates/alpha/src/lib.rs"]), [])
 
 
+class Spec(unittest.TestCase):
+    def test_spl2_only_a_diff_of_scenarios_alone_is_a_spec(self):
+        only = ["scenarios/b.md", "scenarios/a.md"]
+        self.assertEqual(affected.spec(only), sorted(only))
+        for other in ("loop/affected.py", "docs/n.md", "crates/a/src/lib.rs"):
+            with self.subTest(other=other):
+                self.assertEqual(affected.spec([*only, other]), [])
+        self.assertEqual(affected.spec([]), [])
+
+
 class RustLane(Fixture):
     """CI7295g: a CI lane builds only the test binaries its nextest profile names that the diff reaches."""
 
