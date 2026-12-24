@@ -292,14 +292,10 @@ fn cache_fresh(entry: &CachedFootprint, pid: u32, now_secs: u64, max_age: Durati
 fn shared_top(
     path: &Path,
     pid: u32,
-    now: SystemTime,
+    now_secs: u64,
     max_age: Duration,
     run_top: impl FnOnce() -> Option<u64>,
 ) -> Option<u64> {
-    let now_secs = now
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .ok()
-        .map_or(0, |d| d.as_secs());
     if let Some(entry) = read_cached_footprint(path)
         && cache_fresh(&entry, pid, now_secs, max_age)
     {
@@ -473,11 +469,12 @@ impl Machine for LiveMachine {
             Some(String::from_utf8_lossy(&out.stdout).into_owned())
         };
         let cache = shared_footprint_path();
+        let now_secs = u64::try_from(provenance::now_ms()).unwrap_or(0) / 1000;
         self.footprint.read(
             Instant::now(),
             || ps_resident(&ask("/bin/ps", &["-o", "rss=", "-p"])?),
             || {
-                shared_top(&cache, pid, SystemTime::now(), FOOTPRINT_EVERY, || {
+                shared_top(&cache, pid, now_secs, FOOTPRINT_EVERY, || {
                     top_memory(&ask("/usr/bin/top", &["-l", "1", "-stats", "mem", "-pid"])?)
                 })
             },
@@ -891,31 +888,31 @@ mod tests {
     fn dl11566b_shared_cache_runs_top_once_across_readers() {
         let dir = tempfile::tempdir().unwrap();
         let cache = dir.path().join("fseventsd.json");
-        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let now_secs = 1_700_000_000;
         let mut runs = 0;
 
-        let first = shared_top(&cache, 60, now, FOOTPRINT_EVERY, || {
+        let first = shared_top(&cache, 60, now_secs, FOOTPRINT_EVERY, || {
             runs += 1;
             Some(2 << 30)
         });
-        let second = shared_top(
+        let second = shared_top(&cache, 60, now_secs + 10, FOOTPRINT_EVERY, || {
+            runs += 1;
+            Some(3 << 30)
+        });
+        assert_eq!(first, Some(2 << 30));
+        assert_eq!(second, Some(2 << 30));
+        assert_eq!(runs, 1);
+
+        let refreshed = shared_top(
             &cache,
             60,
-            now + Duration::from_secs(10),
+            now_secs + FOOTPRINT_EVERY.as_secs(),
             FOOTPRINT_EVERY,
             || {
                 runs += 1;
                 Some(3 << 30)
             },
         );
-        assert_eq!(first, Some(2 << 30));
-        assert_eq!(second, Some(2 << 30));
-        assert_eq!(runs, 1);
-
-        let refreshed = shared_top(&cache, 60, now + FOOTPRINT_EVERY, FOOTPRINT_EVERY, || {
-            runs += 1;
-            Some(3 << 30)
-        });
         assert_eq!(refreshed, Some(3 << 30));
         assert_eq!(runs, 2);
     }

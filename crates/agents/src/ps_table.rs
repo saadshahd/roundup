@@ -217,7 +217,10 @@ mod tests {
             .filter(|row| row.kind == contracts::BusyKind::Spawn && row.name == "ps")
             .map(|row| row.calls)
             .sum();
-        assert_eq!(spawned, 0, "in-process Apple reader must spawn 0 ps processes");
+        assert_eq!(
+            spawned, 0,
+            "in-process Apple reader must spawn 0 ps processes"
+        );
         let parsed = crate::claude_code::background::snapshot(&snapshot.with_etime(), 0);
         let me = std::process::id();
         assert!(
