@@ -12,8 +12,8 @@ const WAITER_PROMPT: &str = "Wait for updates";
 
 struct Scene {
     daemon: rupd_harness::Rupd,
-    _dir: tempfile::TempDir,
-    _data: tempfile::TempDir,
+    dir: tempfile::TempDir,
+    data: tempfile::TempDir,
     user: Client,
     a: String,
     b: String,
@@ -21,30 +21,31 @@ struct Scene {
     as_w: Client,
 }
 
+fn launch(dir: &Path, data: &Path) -> rupd_harness::Rupd {
+    let rupd = PathBuf::from(env!("CARGO_BIN_EXE_rupd"));
+    let rup = rupd.with_file_name("rup");
+    assert!(rup.is_file(), "cargo build -p rup first");
+    let fake = Path::new(env!("CARGO_MANIFEST_DIR")).join("../rup/tests/e2e/fake_claude.py");
+    rupd_harness::start(&rupd, dir, true, |command| {
+        command
+            .current_dir(dir)
+            .env("CLAUDE_CONFIG_DIR", dir.join("claude-config"))
+            .env("ROUNDUP_RUP_BIN", &rup)
+            .env("ROUNDUP_CLAUDE_BIN", &fake)
+            .env("ROUNDUP_DATA_DIR", data)
+            .env("RUPD_MESSAGES_CLOCK", dir.join("clock"))
+            .env("RUPD_AGENTS_CLOCK", dir.join("clock"))
+            .env("FAKE_CLAUDE_PROMPT_LOG", dir.join("prompts.jsonl"))
+            .env("FAKE_CLAUDE_TOOL_SHELL", dir.join("tool-shell"));
+    })
+}
+
 impl Scene {
     async fn start(initial_clock: i64) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let data = tempfile::tempdir().unwrap();
-        let clock = dir.path().join("clock");
-        let prompts = dir.path().join("prompts.jsonl");
-        std::fs::write(&clock, initial_clock.to_string()).unwrap();
-
-        let rupd = PathBuf::from(env!("CARGO_BIN_EXE_rupd"));
-        let rup = rupd.with_file_name("rup");
-        assert!(rup.is_file(), "cargo build -p rup first");
-        let fake = Path::new(env!("CARGO_MANIFEST_DIR")).join("../rup/tests/e2e/fake_claude.py");
-
-        let daemon = rupd_harness::start(&rupd, dir.path(), true, |command| {
-            command
-                .current_dir(dir.path())
-                .env("CLAUDE_CONFIG_DIR", dir.path().join("claude-config"))
-                .env("ROUNDUP_RUP_BIN", &rup)
-                .env("ROUNDUP_CLAUDE_BIN", &fake)
-                .env("ROUNDUP_DATA_DIR", data.path())
-                .env("RUPD_MESSAGES_CLOCK", &clock)
-                .env("RUPD_AGENTS_CLOCK", &clock)
-                .env("FAKE_CLAUDE_PROMPT_LOG", &prompts);
-        });
+        std::fs::write(dir.path().join("clock"), initial_clock.to_string()).unwrap();
+        let daemon = launch(dir.path(), data.path());
         let user = Client::connect(&daemon.socket).await.unwrap();
         let mut sub = Client::connect(&daemon.socket).await.unwrap();
         sub.request("events.subscribe", Value::Null).await.unwrap();
@@ -89,14 +90,23 @@ impl Scene {
         .unwrap();
         Self {
             daemon,
-            _dir: dir,
-            _data: data,
+            dir,
+            data,
             user,
             a,
             b,
             w,
             as_w,
         }
+    }
+
+    async fn restart(&mut self) {
+        let _ = self.daemon.child.kill();
+        let _ = self.daemon.child.wait();
+        let _ = std::fs::remove_file(&self.daemon.socket);
+        self.daemon = launch(self.dir.path(), self.data.path());
+        self.user = Client::connect(&self.daemon.socket).await.unwrap();
+        self.as_w = self.as_agent(&self.w).await;
     }
 
     async fn as_agent(&self, id: &str) -> Client {
@@ -248,53 +258,271 @@ async fn stop_notes(s: &Scene) -> usize {
         .count()
 }
 
-#[tokio::test]
-async fn aw1_a_wake_is_listed_endable_and_aw2_reads_blocked() {
-    let s = Scene::start(1_000).await;
-    let wait = ask_wake(&s).await;
-    let node = wait_for_waits(&s, &s.w, 1).await;
-    let door = node.door().unwrap();
-    assert_eq!(door.waits[0].id, wait);
-    assert_eq!(door.waits[0].name, "alpha");
-    assert!(door.waits[0].endable);
-    assert_eq!(door.status.as_ref().unwrap().kind, contracts::Kind::Blocked);
+async fn until_kind(s: &Scene, id: &str, kind: contracts::Kind) {
+    let mut sub = Client::connect(&s.daemon.socket).await.unwrap();
+    sub.request("events.subscribe", Value::Null).await.unwrap();
+    tokio::time::timeout(BOUND, async {
+        loop {
+            let node = node_of(s, id).await;
+            if node.status().is_some_and(|st| st.kind == kind) {
+                return;
+            }
+            sub.next_event().await.expect("event stream stayed open");
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("the Agent read {kind:?} in time"));
 }
 
-#[tokio::test]
-async fn aw3_ending_a_wake_writes_one_note_and_aw5_a_second_end_writes_none() {
-    let s = Scene::start(1_000).await;
-    let wait = ask_wake(&s).await;
-    wait_for_waits(&s, &s.w, 1).await;
-    let first = s
-        .user
-        .request("agent.wait_end", json!({ "id": s.w, "wait": wait }))
+async fn kind_now(s: &Scene, id: &str) -> contracts::Kind {
+    node_of(s, id).await.status().unwrap().kind
+}
+
+async fn ask_question(s: &Scene, to: &str) -> String {
+    let sent = s
+        .as_w
+        .request(
+            "message.send",
+            json!({ "to": to, "kind": "question", "body": "which one?" }),
+        )
         .await
         .unwrap();
-    assert_eq!(first["already_ended"], false);
-    assert_eq!(stop_notes(&s).await, 1);
-    let body = s
-        .user
-        .request("message.list", json!({ "to": s.w }))
+    format!("ask:{}", sent["id"])
+}
+
+async fn messages_to(s: &Scene, id: &str) -> Vec<Value> {
+    s.user
+        .request("message.list", json!({ "to": id }))
         .await
         .unwrap()
         .as_array()
         .unwrap()
-        .iter()
-        .find(|m| m["body"].as_str().unwrap().starts_with("You stopped"))
-        .unwrap()["body"]
-        .clone();
-    assert_eq!(body, "You stopped the wait on alpha. Go on without it.");
-    let second = s
-        .user
+        .clone()
+}
+
+async fn body_of(s: &Scene, id: &str, start: &str) -> Vec<Value> {
+    messages_to(s, id)
+        .await
+        .into_iter()
+        .filter(|m| m["body"].as_str().unwrap().starts_with(start))
+        .collect()
+}
+
+async fn end(s: &Scene, wait: &str) -> Value {
+    s.user
         .request("agent.wait_end", json!({ "id": s.w, "wait": wait }))
         .await
-        .unwrap();
-    assert_eq!(second["already_ended"], true);
-    assert_eq!(stop_notes(&s).await, 1);
+        .unwrap()
 }
 
 #[tokio::test]
-async fn aw4_an_agent_ends_its_own_wait_without_a_note_and_not_another_agents() {
+async fn aw1_an_agent_with_a_wake_an_ask_and_a_shell_lists_three_waits_two_endable() {
+    use contracts::agent::WaitKind;
+    let s = Scene::start(1_000).await;
+    let wake = ask_wake(&s).await;
+    let ask = ask_question(&s, "beta").await;
+    std::fs::write(s.dir.path().join("tool-shell"), "").unwrap();
+    tokio::time::timeout(BOUND, async {
+        while !std::process::Command::new("pgrep")
+            .args(["-f", "shell-snapshots/snapshot-1.sh"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("the tool shell started in time");
+    drive(&s.user, &s.w, "UserPromptSubmit").await;
+    drive(&s.user, &s.w, "Stop").await;
+    let node = wait_for_waits(&s, &s.w, 3).await;
+    let listed = &node.door().unwrap().waits;
+    let rows: Vec<_> = listed
+        .iter()
+        .map(|w| (w.id.as_str(), w.kind, w.name.as_str(), w.endable))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (wake.as_str(), WaitKind::Wake, "alpha", true),
+            (ask.as_str(), WaitKind::Ask, "beta", true),
+            ("shell:0", WaitKind::Shell, "shell", false),
+        ]
+    );
+    assert_eq!(listed[2].command.as_deref(), Some("sleep 60"));
+    assert_eq!(listed.iter().filter(|w| w.endable).count(), 2);
+}
+
+#[tokio::test]
+async fn aw1_a_question_to_the_user_adds_no_wait() {
+    let s = Scene::start(1_000).await;
+    ask_question(&s, "you").await;
+    ask_wake(&s).await;
+    let node = wait_for_waits(&s, &s.w, 1).await;
+    assert_eq!(node.door().unwrap().waits[0].name, "alpha");
+}
+
+#[tokio::test]
+async fn aw1_a_change_of_waits_reaches_the_rail_event() {
+    let s = Scene::start(1_000).await;
+    let mut sub = Client::connect(&s.daemon.socket).await.unwrap();
+    sub.request("events.subscribe", Value::Null).await.unwrap();
+    let wake = ask_wake(&s).await;
+    let mut seen = Vec::new();
+    tokio::time::timeout(BOUND, async {
+        loop {
+            let event = sub.next_event().await.expect("event stream stayed open");
+            let rail = matches!(event.data, EventData::RailChanged);
+            seen.push(rail);
+            if rail && node_of(&s, &s.w).await.door().unwrap().waits.len() == 1 {
+                return;
+            }
+        }
+    })
+    .await
+    .expect("a Rail event follows the new wait");
+    end(&s, &wake).await;
+    tokio::time::timeout(BOUND, async {
+        loop {
+            let event = sub.next_event().await.expect("event stream stayed open");
+            if matches!(event.data, EventData::RailChanged)
+                && node_of(&s, &s.w).await.door().unwrap().waits.is_empty()
+            {
+                return;
+            }
+        }
+    })
+    .await
+    .expect("a Rail event follows the ended wait");
+    assert!(seen.contains(&true));
+}
+
+#[tokio::test]
+async fn aw2_an_idle_agent_with_an_open_wake_reads_blocked() {
+    let s = Scene::start(1_000).await;
+    assert_eq!(kind_now(&s, &s.w).await, contracts::Kind::Idle);
+    ask_wake(&s).await;
+    until_kind(&s, &s.w, contracts::Kind::Blocked).await;
+    let node = node_of(&s, &s.w).await;
+    assert_eq!(node.status().unwrap().label, "waits on alpha");
+}
+
+#[tokio::test]
+async fn aw2_working_needs_you_and_error_keep_their_kind() {
+    use contracts::Kind;
+    let s = Scene::start(1_000).await;
+    ask_wake(&s).await;
+    wait_for_waits(&s, &s.w, 1).await;
+    drive(&s.user, &s.w, "UserPromptSubmit").await;
+    until_kind(&s, &s.w, Kind::Working).await;
+    assert_eq!(node_of(&s, &s.w).await.door().unwrap().waits.len(), 1);
+    drive(&s.user, &s.w, "PermissionRequest").await;
+    until_kind(&s, &s.w, Kind::NeedsYou).await;
+    drive(&s.user, &s.w, "UserPromptSubmit").await;
+    drive(&s.user, &s.w, "StopFailure").await;
+    until_kind(&s, &s.w, Kind::Error).await;
+    assert_eq!(node_of(&s, &s.w).await.door().unwrap().waits.len(), 1);
+}
+
+#[tokio::test]
+async fn aw2_a_blocked_waiter_does_not_hold_back_a_wake_on_it() {
+    let s = Scene::start(1_000).await;
+    ask_wake(&s).await;
+    until_kind(&s, &s.w, contracts::Kind::Blocked).await;
+    let as_b = s.as_agent(&s.b).await;
+    drive(&s.user, &s.b, "Stop").await;
+    let reply = as_b
+        .request("agent.wake", json!({ "ids": [s.w] }))
+        .await
+        .unwrap();
+    assert_eq!(reply["fired"], true);
+    assert_eq!(kind_now(&s, &s.w).await, contracts::Kind::Blocked);
+}
+
+#[tokio::test]
+async fn aw3_ending_a_wake_writes_one_note_and_none_after_a_restart() {
+    let mut s = Scene::start(1_000).await;
+    let wait = ask_wake(&s).await;
+    wait_for_waits(&s, &s.w, 1).await;
+    let ended = end(&s, &wait).await;
+    assert_eq!(ended["already_ended"], false);
+    let notes = body_of(&s, &s.w, "You stopped").await;
+    assert_eq!(notes.len(), 1);
+    assert_eq!(notes[0]["from"]["id"], "rupd");
+    assert_eq!(notes[0]["kind"], "note");
+    assert_eq!(
+        notes[0]["body"],
+        "You stopped the wait on alpha. Go on without it."
+    );
+    assert!(node_of(&s, &s.w).await.door().unwrap().waits.is_empty());
+    s.restart().await;
+    until_kind(&s, &s.w, contracts::Kind::Idle).await;
+    assert_eq!(body_of(&s, &s.w, "You stopped").await.len(), 1);
+    assert!(node_of(&s, &s.w).await.door().unwrap().waits.is_empty());
+}
+
+#[tokio::test]
+async fn aw3_ending_an_ask_writes_one_note() {
+    let s = Scene::start(1_000).await;
+    let wait = ask_question(&s, "beta").await;
+    let node = wait_for_waits(&s, &s.w, 1).await;
+    assert_eq!(node.door().unwrap().waits[0].id, wait);
+    end(&s, &wait).await;
+    let notes = body_of(&s, &s.w, "You stopped").await;
+    assert_eq!(notes.len(), 1);
+    assert_eq!(
+        notes[0]["body"],
+        "You stopped the wait on beta. Go on without it."
+    );
+    assert!(node_of(&s, &s.w).await.door().unwrap().waits.is_empty());
+}
+
+#[tokio::test]
+async fn aw3_the_note_goes_to_the_inbox_not_the_terminal() {
+    let s = Scene::start(1_000).await;
+    let wait = ask_wake(&s).await;
+    wait_for_waits(&s, &s.w, 1).await;
+    end(&s, &wait).await;
+    tokio::time::timeout(BOUND, async {
+        loop {
+            let notes = body_of(&s, &s.w, "You stopped").await;
+            if notes.iter().all(|m| m["status"] == "delivered") && !notes.is_empty() {
+                return;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the note was taken up");
+    let log = std::fs::read_to_string(s.dir.path().join("prompts.jsonl")).unwrap();
+    let lines: Vec<Value> = log
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|line| line["prompt"].as_str().unwrap().starts_with("You stopped"))
+        .collect();
+    assert_eq!(lines.len(), 1, "{log}");
+    assert!(lines[0]["inbox"].is_string(), "{log}");
+}
+
+#[tokio::test]
+async fn aw4_an_agent_ending_its_own_wait_gets_no_note() {
+    let s = Scene::start(1_000).await;
+    let wait = ask_wake(&s).await;
+    wait_for_waits(&s, &s.w, 1).await;
+    let own = s
+        .as_w
+        .request("agent.wait_end", json!({ "id": s.w, "wait": wait }))
+        .await
+        .unwrap();
+    assert_eq!(own["already_ended"], false);
+    assert!(body_of(&s, &s.w, "You stopped").await.is_empty());
+    assert!(node_of(&s, &s.w).await.door().unwrap().waits.is_empty());
+}
+
+#[tokio::test]
+async fn aw4_an_agent_ending_another_agents_wait_is_forbidden() {
     let s = Scene::start(1_000).await;
     let wait = ask_wake(&s).await;
     wait_for_waits(&s, &s.w, 1).await;
@@ -304,31 +532,92 @@ async fn aw4_an_agent_ends_its_own_wait_without_a_note_and_not_another_agents() 
         .await
         .unwrap_err();
     assert_eq!(err.code, code::FORBIDDEN);
-    let own = s
-        .as_w
-        .request("agent.wait_end", json!({ "id": s.w, "wait": wait }))
+    assert_eq!(node_of(&s, &s.w).await.door().unwrap().waits.len(), 1);
+    assert!(body_of(&s, &s.w, "You stopped").await.is_empty());
+    let err = s
+        .user
+        .request("agent.wait_end", json!({ "id": "nobody", "wait": wait }))
         .await
-        .unwrap();
-    assert_eq!(own["already_ended"], false);
+        .unwrap_err();
+    assert_eq!(err.code, code::NOT_FOUND);
+    let err = s
+        .user
+        .request("agent.wait_end", json!({ "id": s.w, "wait": "nonsense" }))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, code::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn aw5_ending_a_wait_twice_writes_nothing_the_second_time() {
+    let s = Scene::start(1_000).await;
+    let wait = ask_wake(&s).await;
+    wait_for_waits(&s, &s.w, 1).await;
+    assert_eq!(end(&s, &wait).await["already_ended"], false);
+    assert_eq!(stop_notes(&s).await, 1);
+    assert_eq!(end(&s, &wait).await["already_ended"], true);
+    assert_eq!(stop_notes(&s).await, 1);
+}
+
+#[tokio::test]
+async fn aw5_a_wake_that_fired_just_before_leaves_only_its_wake_note() {
+    let s = Scene::start(1_000).await;
+    let wait = ask_wake(&s).await;
+    drive(&s.user, &s.a, "Stop").await;
+    tokio::time::timeout(BOUND, async {
+        while body_of(&s, &s.w, "[wake]").await.is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the wake fired");
+    let ended = end(&s, &wait).await;
+    assert_eq!(ended["already_ended"], true);
+    assert_eq!(body_of(&s, &s.w, "[wake]").await.len(), 1);
+    assert!(body_of(&s, &s.w, "You stopped").await.is_empty());
+}
+
+#[tokio::test]
+async fn aw6_a_shell_a_background_agent_and_a_todo_blocker_are_refused_with_the_reason() {
+    let s = Scene::start(1_000).await;
+    let wait = ask_wake(&s).await;
+    wait_for_waits(&s, &s.w, 1).await;
+    for (id, owner) in [
+        ("shell:0", "shell"),
+        ("background_agents", "started them"),
+        ("todo:3", "blocker list"),
+    ] {
+        let err = s
+            .user
+            .request("agent.wait_end", json!({ "id": s.w, "wait": id }))
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, code::INVALID_PARAMS, "{id}");
+        assert!(err.message.contains(owner), "{id}: {}", err.message);
+    }
+    let node = node_of(&s, &s.w).await;
+    assert_eq!(node.door().unwrap().waits[0].id, wait);
     assert_eq!(stop_notes(&s).await, 0);
 }
 
 #[tokio::test]
-async fn aw6_a_shell_is_refused_with_the_reason() {
+async fn aw6_an_ended_ask_no_longer_blocks_and_a_late_answer_arrives() {
     let s = Scene::start(1_000).await;
-    let err = s
-        .user
-        .request("agent.wait_end", json!({ "id": s.w, "wait": "shell:0" }))
-        .await
-        .unwrap_err();
-    assert_eq!(err.code, code::INVALID_PARAMS);
-    let err = s
-        .user
+    let wait = ask_question(&s, "beta").await;
+    until_kind(&s, &s.w, contracts::Kind::Blocked).await;
+    end(&s, &wait).await;
+    until_kind(&s, &s.w, contracts::Kind::Idle).await;
+    assert!(node_of(&s, &s.w).await.door().unwrap().waits.is_empty());
+    let as_b = s.as_agent(&s.b).await;
+    let answer = as_b
         .request(
-            "agent.wait_end",
-            json!({ "id": "nobody", "wait": "wake:1" }),
+            "message.send",
+            json!({ "to": "waiter", "kind": "note", "body": "the second one" }),
         )
         .await
-        .unwrap_err();
-    assert_eq!(err.code, code::NOT_FOUND);
+        .unwrap();
+    let late = body_of(&s, &s.w, "the second one").await;
+    assert_eq!(late.len(), 1);
+    assert_eq!(late[0]["id"], answer["id"]);
+    until_kind(&s, &s.w, contracts::Kind::Idle).await;
 }

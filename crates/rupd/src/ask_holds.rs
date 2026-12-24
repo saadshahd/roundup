@@ -149,10 +149,11 @@ pub(crate) async fn keep(
     let mut applied: BTreeSet<String> = BTreeSet::new();
     let mut listed: BTreeSet<String> = BTreeSet::new();
     loop {
+        let received = events.recv().await;
         let messages = sender.get();
         let waiting = !listed.is_empty()
             || messages.is_some_and(|m| m.wakes().is_ok_and(|wakes| !wakes.is_empty()));
-        let due = match events.recv().await {
+        let due = match received {
             Ok(event) => match &event.data {
                 EventData::AgentStatus(status) => {
                     waiting
