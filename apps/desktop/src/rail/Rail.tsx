@@ -44,6 +44,7 @@ import { contextMenu } from "../ui/contextMenu";
 import { createRailDrag } from "./drag";
 import { makeEventListener } from "@solid-primitives/event-listener";
 import { RailToggle } from "./RailToggle";
+import { createRailRegions } from "./railRegions";
 import { bandOpen, createRailTree, laterBand, laterCount, sameList, sections, setBandOpen } from "./railTree";
 import { laterEntry } from "./later";
 import { RailFooter } from "./RailFooter";
@@ -133,6 +134,12 @@ const guardCtrlClick = (element: HTMLElement, settleItems: () => void) => {
   makeEventListener(element, "keydown", disarm, { capture: true });
   makeEventListener(element, "pointerdown", ctrlClick.press, { capture: true });
   makeEventListener(element, "click", ctrlClick.click, { capture: true });
+};
+
+const watchRegion = (element: HTMLElement, settleItems: () => void, tree: () => DropRules & { rows: readonly TreeRow[] }, commit: (move: SortableMove) => void, report: (id: string | null) => void) => {
+  guardCtrlClick(element, settleItems);
+  rowKeys(element, tree, commit);
+  trackFocus(element, report);
 };
 
 export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: { collapsed: boolean; onToggle: () => void } } = {}) => {
@@ -246,19 +253,13 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     if (prompt !== undefined) keepDraft(String(prompt));
   };
 
-  const [container, setContainer] = createSignal<HTMLElement>();
-  const [modesMount, setModesMount] = createSignal<HTMLElement>();
-  const [laterMount, setLaterMount] = createSignal<HTMLElement>();
-  const docks = createMemo((): readonly HTMLElement[] => [modesMount(), laterMount()].filter((dock): dock is HTMLElement => dock !== undefined), { equals: sameList });
-  const regions = createMemo((): readonly HTMLElement[] => [container(), ...docks()].filter((region): region is HTMLElement => region !== undefined), { equals: sameList });
-
+  const { container, setContainer, modesMount, setModesMount, laterMount, setLaterMount, docks, regions } = createRailRegions();
   const { topology, sectionRows, rows, items, settleItems, branches, expanded, nodeRows, nodeIds, indexOf, treeRows, byKey, lifted, dropRules } = createRailTree(connected, unfolded, regions);
 
   const keepsMarks = createMemo(() => keptMarks(treeRows(), id => todoCount(id).total > 0 || ownedCount(connected.owned.read(id)) > 0));
 
 
   const isEmpty = () => rail.nodes.length === 0 && rail.failure() === null;
-
 
   provideFocusTarget("rail.selected", () => untrack(container)?.closest(".rail")?.querySelector<HTMLElement>("[data-selected].rail-row"));
   const [field, setField] = createSignal<HTMLTextAreaElement>();
@@ -595,9 +596,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     return { available: () => !!id && !!focus?.isConnected && !focus?.closest("[data-dnd-dragging]") && daemonExit() === null && editingName() === null && rail.nodes.some(node => node.id === id), invoke: () => { if (id) setEditingName(id); } };
   } });
 
-  registerKeys({ kind: "region", element: container }, [rename()]);
-  registerKeys({ kind: "region", element: modesMount }, [rename()]);
-  registerKeys({ kind: "region", element: laterMount }, [rename()]);
+  for (const element of [container, modesMount, laterMount]) registerKeys({ kind: "region", element }, [rename()]);
   registerKeys({ kind: "app" }, [rename(strandedRow), ...strandedRowKeys({ nodes: () => rail.nodes, ids: nodeIds, selected: rail.selected, collapsed: rail.collapsed, active: () => daemonExit() === null, toggle: rail.toggleCollapsed, go: next => { setSelected([next]); rail.select(next); focusRow(next); } })]);
 
   createEffect(
@@ -609,13 +608,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     },
   );
 
-  createEffect(regions, elements => {
-    for (const element of elements) {
-      guardCtrlClick(element, settleItems);
-      rowKeys(element, () => ({ rows: treeRows(), ...dropRules }), moveTo);
-      trackFocus(element, setFocused);
-    }
-  });
+  createEffect(regions, elements => elements.forEach(element => watchRegion(element, settleItems, () => ({ rows: treeRows(), ...dropRules }), moveTo, setFocused)));
 
   const holdScroll = holdingPlace();
 
