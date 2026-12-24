@@ -39,9 +39,6 @@ pub type GhosttyKittyGraphicsImage = *const GhosttyKittyGraphicsImageImpl;
 pub enum GhosttyKittyGraphicsPlacementIteratorImpl {}
 pub type GhosttyKittyGraphicsPlacementIterator = *mut GhosttyKittyGraphicsPlacementIteratorImpl;
 
-pub enum GhosttySearchImpl {}
-pub type GhosttySearch = *mut GhosttySearchImpl;
-
 pub enum GhosttyFormatterImpl {}
 pub type GhosttyFormatter = *mut GhosttyFormatterImpl;
 

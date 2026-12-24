@@ -3,8 +3,7 @@ use std::time::Instant;
 
 use ghostty_vt::{
     EXTRAS_ALL, Formatter, Key, KeyAction, KeyEncoder, KeyEvent, Mods, MouseAction, MouseButton,
-    MouseEncoder, MouseEvent, OptionAsAlt, Paste, PointCoord, PointTag, ScrollViewport, Search,
-    Terminal,
+    MouseEncoder, MouseEvent, OptionAsAlt, Paste, PointCoord, PointTag, ScrollViewport, Terminal,
 };
 use gpu_terminal_host::contract::{
     Screen, ScrollPlace, ScrollRange, SerializedScreen, Size, TerminalBackend, TerminalEvent,
@@ -618,26 +617,6 @@ impl TerminalBackend for GhosttyBackend {
         self.refresh_hover();
         self.emit_scroll();
         self.emit(TerminalEngineEvent::Frame);
-    }
-
-    fn find(&mut self, query: &str, backwards: bool) -> bool {
-        let found = {
-            let Ok(mut search) = Search::new(self.mutate_terminal()) else {
-                return false;
-            };
-            if search.set_needle(Some(query.as_bytes())).is_err() || search.run().is_err() {
-                return false;
-            }
-            if backwards {
-                search.select_prev()
-            } else {
-                search.select_next()
-            }
-            .ok()
-            .flatten()
-        };
-        self.highlight(found.as_ref());
-        found.is_some()
     }
 
     fn selection(&self) -> String {

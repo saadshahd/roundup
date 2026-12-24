@@ -231,7 +231,6 @@ fn gt3_gt4_gt8_all_twenty_one_gpu_terminal_commands_and_real_engine_roundtrip() 
     assert_eq!(
         invoke(
             &window,
-            "gpu_terminal_find",
             json!({ "terminalId": "t1", "query": "needle", "backwards": true })
         ),
         Ok(json!(true))
