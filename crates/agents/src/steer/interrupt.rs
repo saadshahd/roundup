@@ -1,10 +1,6 @@
 use super::*;
 
 impl Shared {
-    /// H13, H16: the other place a Terminal is written on an Agent's behalf. One `ESC` goes out
-    /// when `id` has a turn to end; this returns when the Agent's title shows it is no longer
-    /// working (`Kind::Idle`) or a question's Kind leaves `needs-you` (H4702a). Physical completion precedes the title timeout; `NOT_ACKED`
-    /// means the Escape was written but its outcome is uncertain. Nothing is retried.
     pub(crate) async fn interrupt(
         self: &Arc<Self>,
         id: &str,
@@ -50,8 +46,6 @@ impl Shared {
             })
             .await?
         };
-        // B6: an enqueue acknowledgement cannot bound the Escape's effect. Await its
-        // physical completion so no timeout result leaves a future write behind.
         let written = self
             .terminals
             .write_with(&terminal_id, |writer| {
@@ -75,7 +69,6 @@ impl Shared {
                 })
                 .await;
             }
-            // TS11: the Esc may leave no title, so the watcher reads the Adapter's next Tick now.
             self.wake_table_read(id);
         }
         let error = match written {

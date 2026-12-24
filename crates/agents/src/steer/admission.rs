@@ -107,8 +107,6 @@ impl Shared {
             }));
         }
         let ahead = run.first().pending() && want.first.is_none();
-        // An idle Signal can precede the first Steer's task resuming from its ack.
-        // Subscribe under the admission lock so Busy cannot miss the final wake-up.
         if ahead
             && matches!(kind, Kind::Idle | Kind::Error | Kind::Done)
             && run.first().acknowledged()
@@ -129,8 +127,6 @@ impl Shared {
                 }));
             }
             let (steer, submitted) = oneshot::channel();
-            // A7498a: a Mode's first prompt is typed as a Door's is, so a slash command
-            // counts A2698a's acceptances too.
             let slash_written = (want.verbatim
                 && (want.first.is_none() || want.retry_enter)
                 && want.text.starts_with('/'))
@@ -140,7 +136,6 @@ impl Shared {
                 submitted: steer,
                 slash_written: slash_written.clone(),
             });
-            // The first Steer stays ahead of Messages through physical completion.
             if want.first.is_some() {
                 run.first_mut().begin_write();
             }
