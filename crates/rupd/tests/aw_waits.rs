@@ -323,6 +323,7 @@ async fn aw1_an_agent_with_a_wake_an_ask_and_a_shell_lists_three_waits_two_endab
     let ask = ask_question(&s, "beta").await;
     std::fs::write(s.dir.path().join("tool-shell"), "").unwrap();
     tokio::time::timeout(BOUND, async {
+        let mut tick = tokio::time::interval(std::time::Duration::from_millis(50));
         while !std::process::Command::new("pgrep")
             .args(["-f", "shell-snapshots/snapshot-1.sh"])
             .output()
@@ -330,7 +331,7 @@ async fn aw1_an_agent_with_a_wake_an_ask_and_a_shell_lists_three_waits_two_endab
             .status
             .success()
         {
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            tick.tick().await;
         }
     })
     .await
