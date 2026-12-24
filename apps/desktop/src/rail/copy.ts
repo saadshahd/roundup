@@ -19,7 +19,7 @@ const stayReasons: Partial<Record<ClearRefusal, [string, string]>> = {
   unreported: ["has not reported", "have not reported"],
   dirty_worktree: ["has unsaved files", "have unsaved files"],
   worktree_unchecked: ["is not checked", "are not checked"],
-  };
+};
 
 const stayOther: [string, string] = ["is kept", "are kept"];
 
