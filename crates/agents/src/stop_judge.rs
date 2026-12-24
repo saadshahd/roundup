@@ -16,6 +16,10 @@ const MAX_LABEL: usize = 120;
 
 const ASKS_LABEL: &str = "asks: ";
 
+const IDLE_UNREAD: &str = "its stop stays idle, unread by the model";
+
+const ASKS_UNREAD: &str = "its unsure stop shows needs-you, unread by the model";
+
 pub(crate) fn label(question: &str) -> String {
     format!("{ASKS_LABEL}{question}")
 }
@@ -244,6 +248,13 @@ impl Reading {
     }
 }
 
+fn first_words(sentences: &[String], text: &str) -> Option<String> {
+    match sentences.first() {
+        Some(first) => Some(first.clone()),
+        None => readable(&sentence(&without_inline_code(&closing(model_input(text))))),
+    }
+}
+
 fn resolve_decide_answer(
     answers: &[Answer],
     sentences: &[String],
@@ -254,10 +265,6 @@ fn resolve_decide_answer(
         (DecideVerdict::Reports, _) => return Ok(Reading::Reports),
         _ => {}
     }
-    let Some(first) = sentences.first() else {
-        let tail = without_inline_code(&closing(model_input(text)));
-        return Ok(readable(&sentence(&tail)).map_or(Reading::Reports, Reading::Asks));
-    };
     let mut choice_answer = None;
     for answer in answers {
         if answer.id() == CHOICE_ID {
@@ -279,10 +286,11 @@ fn resolve_decide_answer(
             }
         }
     }
-    let picked = choice_answer
-        .and_then(|probabilities| pick_choice_sentence(probabilities, sentences))
-        .unwrap_or_else(|| first.clone());
-    Reading::of(Some(picked))
+    Reading::of(
+        choice_answer
+            .and_then(|probabilities| pick_choice_sentence(probabilities, sentences))
+            .or_else(|| first_words(sentences, text)),
+    )
 }
 
 fn pick_choice_sentence(
@@ -383,7 +391,13 @@ impl Shared {
                             Ok(Reading::Unsure(confidence)) => {
                                 let built_in = built_in().await;
                                 log(&built_in, &format!("middle confidence={confidence}"));
-                                built_in
+                                built_in.or_else(|cause| {
+                                    let words = first_words(&request.sentences, &stop.text)
+                                        .and_then(|words| readable(&words))
+                                        .ok_or_else(|| cause.clone())?;
+                                    shared.log_stop_failure(&id, ASKS_UNREAD, &cause);
+                                    Ok(Reading::Asks(words))
+                                })
                             }
                             settled => settled,
                         },
@@ -399,7 +413,7 @@ impl Shared {
             let question = match answer {
                 Ok(Reading::Asks(question)) => question,
                 Ok(Reading::Reports | Reading::Unsure(_)) => return,
-                Err(err) => return shared.log_stop_failure(&id, &err),
+                Err(err) => return shared.log_stop_failure(&id, IDLE_UNREAD, &err),
             };
             let judged = Observation::Judged {
                 turn: stop.turn.clone(),
@@ -416,13 +430,13 @@ impl Shared {
 }
 
 impl Shared {
-    pub(crate) fn log_stop_failure(&self, id: &str, cause: &str) {
+    pub(crate) fn log_stop_failure(&self, id: &str, effect: &str, cause: &str) {
         let name = self.rail().name_or_gone(id).unwrap_or_default();
         crate::links::log_failure(
             &self.rail_view.data_dir.join("stop-check.log"),
             id,
             &name,
-            "its stop stays idle, unread by the model",
+            effect,
             cause,
         );
     }
@@ -818,20 +832,28 @@ mod tests {
     fn sn2_the_same_cause_five_times_is_one_line_x5() {
         let fixture = fixture(Ok(None), None);
         for _ in 0..5 {
-            fixture.shared.log_stop_failure(&fixture.id, "boom");
+            fixture
+                .shared
+                .log_stop_failure(&fixture.id, IDLE_UNREAD, "boom");
         }
         let log = stop_log(&fixture);
         assert_eq!(log.lines().count(), 1, "{log}");
         assert!(log.trim_end().ends_with("boom x5"), "{log}");
-        fixture.shared.log_stop_failure(&fixture.id, "other");
-        fixture.shared.log_stop_failure("agent-other", "other");
+        fixture
+            .shared
+            .log_stop_failure(&fixture.id, IDLE_UNREAD, "other");
+        fixture
+            .shared
+            .log_stop_failure("agent-other", IDLE_UNREAD, "other");
         assert_eq!(stop_log(&fixture).lines().count(), 3);
     }
 
     #[test]
     fn sn3_an_empty_cause_is_refused() {
         let fixture = fixture(Ok(None), None);
-        fixture.shared.log_stop_failure(&fixture.id, " \n ");
+        fixture
+            .shared
+            .log_stop_failure(&fixture.id, IDLE_UNREAD, " \n ");
         assert_eq!(stop_log(&fixture), "");
     }
 
@@ -840,7 +862,7 @@ mod tests {
         let fixture = fixture(Ok(None), None);
         fixture
             .shared
-            .log_stop_failure(&fixture.id, "exit: exit status: 1");
+            .log_stop_failure(&fixture.id, IDLE_UNREAD, "exit: exit status: 1");
         let log = stop_log(&fixture);
         assert!(
             log.contains("no cause: the call exited without output"),
