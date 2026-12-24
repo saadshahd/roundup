@@ -330,7 +330,7 @@
   cursor: default;
 }
 
-.panel-card[aria-pressed="true"] { background: var(--selected); }
+.panel-card[data-selected] { background: var(--selected); }
 
 .panel-card-title {
   display: -webkit-box;

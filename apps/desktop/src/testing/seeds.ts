@@ -26,6 +26,7 @@ import { fromBase64, toBase64 } from "../terminal/base64";
 import type { FakeApp } from "./fakeApp";
 import { agent, mode, workstream, MINUTE, door, USER } from "./nodes";
 import { padHandlers, todoHandlers } from "./stores";
+import { JIRA_BOARD_NODE, jiraBoard } from "./jiraBoard";
 
 const CONFLICT = -32003;
 
@@ -33,7 +34,7 @@ const NOT_FOUND = -32001;
 
 const KINDS: Kind[] = ["error", "needs-you", "blocked", "working", "idle", "done"];
 
-export const SEEDS = ["first-run", "first-run-five", "first-run-missing-binary", "agents-10", "menu-bar-10", "tree-40", "selection", "daemon-exits", "conflict", "empty-project", "door-stopped", "door-report", "earlier-run", "context-bar", "tabs-8", "bubbles", "resources", "import-candidates", "note-queue"] as const;
+export const SEEDS = ["first-run", "first-run-five", "first-run-missing-binary", "agents-10", "menu-bar-10", "tree-40", "selection", "daemon-exits", "conflict", "empty-project", "door-stopped", "door-report", "earlier-run", "context-bar", "tabs-8", "bubbles", "resources", "import-candidates", "note-queue", "jira-board"] as const;
 
 export type SeedName = (typeof SEEDS)[number];
 
@@ -596,6 +597,8 @@ export const seedApp = (name: SeedName, now: number): Controls => {
           agent("runner", "working", "running tests", { name: "runner", parent: "first-workstream", status: statusAt(now, "working", "running tests", 2) }),
           agent("dense", "working", "eight Runs", { name: "dense", parent: "first-workstream", order: 1, status: statusAt(now, "working", "eight Runs", 1) }),
         ]
+      : name === "jira-board"
+      ? [JIRA_BOARD_NODE]
       : name === "door-stopped"
       ? [door("first-workstream", "done", "finished", { name: "first workstream", waiting: 3, status: statusAt(now, "done", "finished", 0) })]
       : tree;
@@ -664,6 +667,12 @@ export const seedApp = (name: SeedName, now: number): Controls => {
     const dense = { memory_bytes: 999.9e9, cpu_percent: 1600, disk_bytes: 12.3e12 };
 
     app.handlers["project.resources"] = ({ id }) => id === "worktree-agent" ? { id, ...dense } : { id, memory_bytes: 5e6, cpu_percent: 0, disk_bytes: null };
+  }
+
+  if (name === "jira-board") {
+    app.handlers["action.list"] = () => [];
+    app.handlers["panel.read"] = () => jiraBoard();
+    app.handlers["panel.click"] = () => null;
   }
 
   if (name === "daemon-exits") afterFirstLoad(app, () => app.exitDaemon({ code: 1 }));

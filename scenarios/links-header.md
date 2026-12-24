@@ -95,7 +95,7 @@ Regression Checks on main:
 
 **LH30 Off stops the side call after a turn.** Given the preference Off, when an Agent's turn stops with text that LH1's gate would pass, then no gate read and no model call of LH2 run and no usage is spent (P9), and the Agent's stored set is unchanged; given it On again, the gate runs from the next turn stop. The Daemon learns the preference through an existing preference path or one contract field (Contract recipe, rule 4; the build run names which, and every caller changes in its PR). Asserted in `lh30_off_runs_no_gate_and_no_model_call` and `lh30_on_again_runs_the_gate_from_the_next_turn` in `crates/agents/src/claude_code/links_tests.rs` (fake model that counts calls).
 
-**LH31 the Rail's PR chip opens its PR.** See U7371d (`scenarios/ui-worktree-status.md`); the chip opens whatever the switch says, because it is the Rail's own and not the header's. Asserted there.
+**LH31 the Rail's PR mark opens its PR.** See U7371d (`scenarios/ui-worktree-status.md`); the chip opens whatever the switch says, because it is the Rail's own and not the header's. Asserted there.
 
 ## The links strip (LKS1 to LKS6)
 
@@ -117,6 +117,6 @@ Policy, Must not: no model call for links; no count, fold, menu or setting that 
 
 Regression Checks on main:
 
-1. `scenarios/links-header.md`, LH12 and LH31: no overlay covers a row of Terminal text, and the Rail's PR chip opens its PR.
+1. `scenarios/links-header.md`, LH12 and LH31: no overlay covers a row of Terminal text, and the Rail's PR mark opens its PR.
 2. `scenarios/pads.md`, PA2: the Daemon clears a Pad's need.
 3. `scenarios/side-call-logs.md`, SN1 to SN4: the stop check's log stands.
