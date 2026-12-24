@@ -434,7 +434,7 @@ standard Close Window uses the same native validation and `performClose:`.
 The existing Edit clipboard/undo commands retain their manual availability,
 including Terminal Copy's webview event route.
 
-An enabled Option+Cmd+F registration in the projected Project menu removes responder
+An enabled Cmd+F registration in the projected Project menu removes responder
 Find. The Project accelerator and captured registry route remain its sole owner;
 removal/unavailability restores the responder menu without caching a selection.
 Installation also runs with no open Project. Hint decoration, nested/context

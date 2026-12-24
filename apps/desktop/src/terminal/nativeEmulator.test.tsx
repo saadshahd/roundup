@@ -743,7 +743,7 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
     bubble.remove();
   });
 
-  it("gt4_chords: supports Pane focus target and registerKeys chords (Option+Cmd+F, Cmd+=, Cmd+0) in transparent-hole mode", async () => {
+  it("gt4_chords: supports Pane focus target and registerKeys chords (Cmd+=) in transparent-hole mode", async () => {
     const ipc = setupMockIpc();
 
     vi.stubGlobal("matchMedia", () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }));
