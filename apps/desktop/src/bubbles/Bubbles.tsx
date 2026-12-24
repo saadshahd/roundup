@@ -632,7 +632,7 @@ export const Bubbles = (props: {
 
   registerKeys({ kind: "app" }, [{
     action: CHORDS["terminal.switch"],
-    when: () => hasTerminalFocus(document.activeElement),
+    when: (press) => hasTerminalFocus(press.target instanceof Element ? press.target : null),
     capture: switchPair,
   }]);
 

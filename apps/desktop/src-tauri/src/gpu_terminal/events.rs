@@ -78,6 +78,7 @@ pub(super) struct AppChordEventPayload {
     pub(super) terminal_id: String,
     pub(super) key: String,
     pub(super) code: String,
+    pub(super) repeat: bool,
     pub(super) shift: bool,
     pub(super) ctrl: bool,
     pub(super) alt: bool,
