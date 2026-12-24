@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use ghostty_vt::{Key, KeyAction, Mods, MouseAction, MouseButton};
 use gpu_renderer::{CellMetrics, FontConfig, FrameSnapshot, FrameStats, GpuTerminalRenderer};
@@ -547,13 +548,18 @@ impl GpuTerminalSession {
     }
 
     #[must_use]
+    pub fn hold_left(&self) -> Option<Duration> {
+        self.backend.hold_left()
+    }
+
+    #[must_use]
     pub fn cursor_rect_css(&self) -> (f64, f64, f64, f64) {
         let metrics = self.metrics;
         let dpr = self.dpr.max(1.0);
         let cell_w = f64::from(metrics.cell_width_px) / dpr;
         let cell_h = f64::from(metrics.cell_height_px) / dpr;
         let screen = self.backend.screen();
-        let (cursor_abs_row, cursor_col) = screen.cursor();
+        let (cursor_abs_row, cursor_col) = self.backend.shown_cursor();
         let viewport_y = screen.viewport_y();
         let view_row = cursor_abs_row.saturating_sub(viewport_y);
         let x = f64::from(self.padding_left_css) + (cursor_col as f64) * cell_w;
@@ -569,7 +575,7 @@ impl GpuTerminalSession {
         let count = screen.rows();
         let base_y = screen.base_y();
         let viewport_y = screen.viewport_y();
-        let (cursor_abs_row, _) = screen.cursor();
+        let (cursor_abs_row, _) = self.backend.shown_cursor();
         let cursor = if cursor_abs_row >= viewport_y
             && cursor_abs_row < viewport_y.saturating_add(count)
             && viewport_y == base_y
