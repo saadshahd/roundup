@@ -13,6 +13,8 @@ export const copy = {
   pads: sharedCopy.pads,
   deletedOne: (value1: CopyValue) => `Deleted "${value1}"`,
   deletedMany: (value1: CopyValue, value2: CopyValue) => `Deleted ${value1} ${value2}`,
+  cleared: (count: CopyValue) => `Cleared ${count}`,
+  clearedKept: (count: CopyValue, kept: CopyValue) => `Cleared ${count} · ${kept}`,
   changedTodo: sharedCopy.changedTodo,
   updateName: sharedCopy.updateName,
   roundup: sharedCopy.roundup,
