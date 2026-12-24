@@ -29,14 +29,20 @@ export const ShelfToggle = (props: ShelfToggleProps) => {
   );
 };
 
-export const ProjectShelfToggle = (props: Omit<ShelfToggleProps, "needs"> & { frame: { setTab: (tab: ShelfTab) => void } }) => {
-  const list = usePadList();
-  const needs = createMemo(() => list.pads().filter(pad => pad.need).length);
+type PadsShelfToggleProps = Omit<ShelfToggleProps, "needs"> & { frame: { setTab: (tab: ShelfTab) => void }; needs: number };
 
+export const PadsShelfToggle = (props: PadsShelfToggleProps) => {
   const toggle = (source: ActivationSource) => {
-    if (!props.frame.open() && needs() > 0) props.frame.setTab("pads");
+    if (!props.frame.open() && props.needs > 0) props.frame.setTab("pads");
     props.onToggle(source);
   };
 
-  return <ShelfToggle frame={props.frame} onToggle={toggle} needs={needs()} />;
+  return <ShelfToggle frame={props.frame} onToggle={toggle} needs={props.needs} />;
+};
+
+export const ProjectShelfToggle = (props: Omit<PadsShelfToggleProps, "needs">) => {
+  const list = usePadList();
+  const needs = createMemo(() => list.pads().filter(pad => pad.need).length);
+
+  return <PadsShelfToggle {...props} needs={needs()} />;
 };
