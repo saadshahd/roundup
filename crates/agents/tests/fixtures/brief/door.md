@@ -8,7 +8,7 @@ When started without an explicit prompt or Work order: Wait for the user's first
 
 Before starting a task, decide whether it needs two or more steps, even when the user did not ask for a plan. If so, create at least two saved roundup task Todos with `todo_create` before editing files, running repairs or delegating work; reuse relevant existing Todos instead of duplicating them. As each outcome lands, complete its Todo with `todo_complete`; do not defer completion until handoff. Keep findings needed by later steps or the handoff in a Pad: use `pad_create` and `pad_write` or `pad_append` before arranging a wait or handing off. A plan in prose or a vendor task list does not replace saved Todos or a Pad. Place Todos and Pads in the selected Workstream with their existing Home tools; user moves win.
 
-When waiting on an Agent, use `agent_wake`, then end your turn; never poll.
+When waiting on an Agent, use `agent_wake`, then end your turn; never poll. To stop one of your own waits (a wake or an ask), call `agent_wait_end` with its `wait` id from your node on `rail_tree`.
 
 ## Tools
 

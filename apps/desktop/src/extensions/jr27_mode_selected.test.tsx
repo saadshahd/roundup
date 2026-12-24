@@ -48,5 +48,5 @@ it("jr27_selection_failure_shows_one_toast", async () => {
 
   connected.rail.select("ext:/jira");
 
-  await waitFor(() => expect(screen.getAllByText("Selecting jira: boom").map(line => line.closest(".app-toast") !== null)).toEqual([true]));
+  await waitFor(() => expect(screen.getAllByText("Selecting Jira: boom").map(line => line.closest(".app-toast") !== null)).toEqual([true]));
 });

@@ -16,6 +16,7 @@ struct Fx {
     daemon: Attested,
     project: PathBuf,
     extensions: PathBuf,
+    base: PathBuf,
     _root: tempfile::TempDir,
 }
 
@@ -43,6 +44,7 @@ impl Fx {
             daemon,
             project,
             extensions,
+            base,
             _root: root,
         }
     }
@@ -86,6 +88,13 @@ export function register(on, hello) {{
 }
 
 impl Fx {
+    async fn restart(&mut self) {
+        self.daemon.kill();
+        let base = self.base.clone();
+        self.daemon = Attested::start(&base, "proj", |command| fake_claude(command, &base));
+        self.daemon.capabilities("hum", |_| true).await;
+    }
+
     async fn hello_granted(&self, folder: &str, granted: &[&str]) -> Value {
         let file = self.extensions.join(folder).join("hello.json");
         written(&file, |hello| same_set(&hello["granted"], granted)).await
@@ -281,4 +290,31 @@ async fn hu82_a_step_agent_sits_under_hums_mode() {
 #[test]
 fn hu82_the_manifest_grants_agents_place() {
     assert!(hum_uses().iter().any(|used| used == "agents.place"));
+}
+
+#[tokio::test]
+async fn ep37_a_placed_agent_is_under_its_node_after_a_restart() {
+    let mut fx = Fx::start(&[("hum", &["panel", "agents.place"])]).await;
+    fx.granted("hum", &["panel", "agents.place"]).await;
+    let named = fx.spawn_as("hum", &json!({})).await;
+    assert!(named["error"].is_null(), "{named}");
+    fx.restart().await;
+    let tree = fx.daemon.tree().await;
+    let placed = tree.iter().find(|n| n["id"] == named["id"]).unwrap();
+    assert_eq!(placed["parent"], "ext:hum");
+}
+
+#[tokio::test]
+async fn ep37_a_placement_without_its_grant_goes_to_the_project_root() {
+    let mut fx = Fx::start(&[("hum", &["panel", "agents.place"])]).await;
+    fx.granted("hum", &["panel", "agents.place"]).await;
+    let named = fx.spawn_as("hum", &json!({})).await;
+    assert!(named["error"].is_null(), "{named}");
+    fx.daemon.kill();
+    write_ext(&fx.extensions, &fx.project, "hum", &["panel"]);
+    fx.restart().await;
+    fx.hello_granted("hum", &["panel"]).await;
+    let tree = fx.daemon.tree().await;
+    let placed = tree.iter().find(|n| n["id"] == named["id"]).unwrap();
+    assert!(placed["parent"].is_null(), "{placed}");
 }

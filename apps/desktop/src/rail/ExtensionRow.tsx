@@ -1,14 +1,11 @@
-import { For } from "solid-js";
 import Puzzle from "@lucide/solid/icons/puzzle";
 import { TreeItem } from "@ui-sdk/solid/tree";
 import type { RailNode } from "@contracts/agent/RailNode";
-import { KindGlyph } from "../ink/KindGlyph";
+import { extensionLabel } from "../extensions/label";
 import { Trunks, tabStop } from "../ui/TreeView";
 import { openOnRelease } from "../ui/contextMenu";
 import { copy } from "./copy";
 import type { NodeRow } from "./layout";
-
-const SLOTS_BEFORE = ["todos", "changes", "restart"] as const;
 
 type Extension = Extract<RailNode, { kind: "extension" }>;
 
@@ -23,7 +20,8 @@ export const ExtensionRow = (props: { row: NodeRow; tabbable: boolean; onOpen: (
     return current;
   };
 
-  const down = () => node().state === "stopped";
+  const dim = () => node().state === "stopped" || node().state === "refused";
+  const stateWord = () => (node().state === "stopped" ? copy.stopped : node().state === "refused" ? copy.refused : undefined);
 
   const choose = (event: MouseEvent) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -32,20 +30,15 @@ export const ExtensionRow = (props: { row: NodeRow; tabbable: boolean; onOpen: (
   };
 
   return <TreeItem value={node().id} class="rail-row row-wash" data-id={node().id} data-mode="true" data-extension="true"
-    aria-label={[node().name, copy.modeWord, ...(down() ? [copy.blocked] : [])].join(copy.comma)}
+    aria-label={[extensionLabel(node().name), copy.modeWord, ...(stateWord() ? [stateWord()] : [])].join(copy.comma)}
+    data-dim={dim() ? "" : undefined}
     style={{ "--tree-depth": props.row.depth, "--indent": `calc(${props.row.depth} * var(--rail-step) + var(--rail-inset))` }}
     onContextMenu={(press: MouseEvent) => openOnRelease(press, props.onOpenMenu)}
     onClick={choose} ref={el => { element = el; props.sortRef(el); }} render={tabStop(() => props.tabbable)}>
     <Trunks depth={props.row.depth} trail={props.row.trail} stem={false} />
     <p class="line">
       <span class="row-state"><Puzzle size={16} aria-hidden="true" /></span>
-      <span class="name-group"><span class="name">{node().name}</span></span>
-      <span class="row-tail">
-        <For each={SLOTS_BEFORE}>{slot => <span class="action-slot" data-slot={slot} />}</For>
-        <span class="action-slot" data-slot="run">{down() ? <KindGlyph kind="blocked" label={copy.blocked} /> : <KindGlyph kind="idle" decorative />}</span>
-        <span class="action-slot" data-slot="more" />
-      </span>
-      <span class="row-age" />
+      <span class="name-group"><span class="name">{extensionLabel(node().name)}</span></span>
     </p>
   </TreeItem>;
 };

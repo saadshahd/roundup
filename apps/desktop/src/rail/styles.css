@@ -634,3 +634,6 @@
 .rail-section.rail-later::before { content: none; }
 .section-count { color: var(--grey); font-variant-numeric: tabular-nums; }
 
+
+.rail-row[data-extension] .row-state { display: inline-flex; align-items: center; justify-content: center; }
+.rail-row[data-extension][data-dim] :is(.row-state, .name) { color: var(--disabled); }

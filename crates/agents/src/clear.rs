@@ -23,7 +23,7 @@ impl Agents {
                 }
                 return self.stay_refusal(node, stopped, facts).await;
             };
-            match status.kind {
+            match crate::waits::kind_apart_from_wakes(node).unwrap_or(status.kind) {
                 Kind::Idle | Kind::Done => {}
                 Kind::NeedsYou | Kind::Blocked => return Ok(Some(ClearRefusal::Asking)),
                 Kind::Working | Kind::Error => return Ok(Some(ClearRefusal::NotFinished)),

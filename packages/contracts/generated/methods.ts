@@ -71,6 +71,8 @@ import type { Spots as agent_Spots } from "./agent/Spots";
 import type { SpotsParams as agent_SpotsParams } from "./agent/SpotsParams";
 import type { StartDoorParams as agent_StartDoorParams } from "./agent/StartDoorParams";
 import type { StopReply as agent_StopReply } from "./agent/StopReply";
+import type { WaitEndParams as agent_WaitEndParams } from "./agent/WaitEndParams";
+import type { WaitEnded as agent_WaitEnded } from "./agent/WaitEnded";
 import type { WakeParams as agent_WakeParams } from "./agent/WakeParams";
 import type { Woken as agent_Woken } from "./agent/Woken";
 import type { WorktreeState as agent_WorktreeState } from "./agent/WorktreeState";
@@ -589,6 +591,7 @@ export type RpcMethods = {
   "agent.skills": { params: agent_NodeId; result: agent_Skills };
   "agent.digest": { params: agent_NodeId; result: agent_Digest };
   "agent.wake": { params: agent_WakeParams; result: agent_Woken };
+  "agent.wait_end": { params: agent_WaitEndParams; result: agent_WaitEnded };
   "agent.checkReport": { params: agent_CheckReportParams; result: null };
   "project.resources": { params: agent_NodeId; result: project_AgentResources };
   "message.progress": { params: message_ProgressParams; result: message_Progress };
