@@ -305,6 +305,23 @@ fn gt48_a_lost_release_does_not_leave_the_drag_going() -> TestResult {
 }
 
 #[test]
+fn gt49_the_program_hears_no_release_of_a_drag_it_never_saw_start() -> TestResult {
+    let terminal = terminal(40, 4)?;
+    write(&terminal, MOUSE_REPORTING);
+    write(&terminal, b"https://example.com/page");
+    let pointer = Pointer::new(&terminal);
+    pointer.send(MouseAction::Press, (0.0, 0.0))?;
+    pointer.send(MouseAction::Motion, (9.0, 0.0))?;
+    let _ = terminal
+        .session()
+        .handle_mouse_event(MouseAction::Motion, None, 0, 60.0, 10.0, 1)?;
+    let events = pointer.send(MouseAction::Release, (9.0, 0.0))?;
+    let reported = |event: &TerminalEngineEvent| matches!(event, TerminalEngineEvent::Input { .. });
+    assert!(!events.iter().any(reported));
+    Ok(())
+}
+
+#[test]
 fn gt48_a_drag_above_the_top_still_selects() -> TestResult {
     let terminal = terminal(8, 4)?;
     write(&terminal, b"r0\r\nr1\r\nr2");

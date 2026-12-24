@@ -14,6 +14,7 @@ const LINK_DRAG_THRESHOLD_CSS_PX: f32 = 3.0;
 #[derive(Default)]
 pub(super) struct Selecting {
     press: Option<Press>,
+    took_press: bool,
     anchor: Option<Anchor>,
     highlighted: Option<String>,
     recheck: bool,
@@ -102,6 +103,7 @@ impl GhosttyBackend {
         match (action, button) {
             (MouseAction::Press, Some(MouseButton::Left)) => {
                 self.selecting.press = None;
+                self.selecting.took_press = false;
                 let link = self.link_at_px(mods, at_px);
                 let shift = mods & ghostty_vt::GHOSTTY_MODS_SHIFT != 0;
                 if self.is_mouse_tracking() && link.is_none() && !shift {
@@ -109,6 +111,7 @@ impl GhosttyBackend {
                     return false;
                 }
                 self.press_at(link, shift, at_px, click_count);
+                self.selecting.took_press = true;
                 true
             }
             (MouseAction::Motion, Some(MouseButton::Left)) if self.selecting.press.is_some() => {
@@ -120,8 +123,9 @@ impl GhosttyBackend {
                 false
             }
             (MouseAction::Release, Some(MouseButton::Left)) => {
+                let took_press = std::mem::take(&mut self.selecting.took_press);
                 let Some(press) = self.let_go() else {
-                    return false;
+                    return took_press;
                 };
                 if !press.dragged
                     && let Some(link) = press.link
