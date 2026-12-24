@@ -367,18 +367,6 @@ impl DoorHarness {
             agents::FirstSteerCompletion::Submitted
         );
     }
-    async fn parked(&self, id: &Value) {
-        tokio::time::sleep(Duration::from_millis(150)).await;
-        tokio::time::timeout(Duration::from_secs(5), async {
-            while self.h.list().await[0]["id"] != *id
-                || self.h.list().await[0]["parts"][0]["state"] != "queued"
-            {
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-        })
-        .await
-        .unwrap();
-    }
     async fn changed(&self, events: &mut rpc::Live, id: &Value, state: &str) -> Value {
         loop {
             let wire = serde_json::to_value(
@@ -710,7 +698,7 @@ async fn a41_removing_a_workstream_fails_its_queued_part() {
     f.signal(&id, "UserPromptSubmit").await;
     let mut events = f.h.ctx.bus.subscribe();
     let ask = f.h.send("@Work later").await;
-    f.parked(&ask["id"]).await;
+    f.changed(&mut events, &ask["id"], "queued").await;
     f.h.agents
         .call(&f.h.ctx, "rail.remove", json!({"id":id}))
         .await

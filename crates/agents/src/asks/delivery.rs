@@ -131,10 +131,7 @@ impl Intake {
                             let since = *lock(&self.queued_since, "Ask queue clock")?
                                 .entry((id.clone(), ord))
                                 .or_insert_with(tokio::time::Instant::now);
-                            let deadline = since
-                                + Duration::from_millis(
-                                    self.queued_bound.load(std::sync::atomic::Ordering::SeqCst),
-                                );
+                            let deadline = since + QUEUED_BOUND;
                             if tokio::time::timeout_at(deadline, observed).await.is_err() {
                                 let name = self
                                     .agents
