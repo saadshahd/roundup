@@ -6,7 +6,7 @@ import { CHORD_ROWS, chordsOf } from "../keys/chords";
 import reservedKeys from "../keys/reservedKeys.json";
 import { armLeader, endLeader, registerKeys, reservedKeysAt } from "../keys/registry";
 import { createNativeGpuEmulators } from "./nativeEmulator";
-import { setupMockIpc } from "../testing/nativeEmulatorHarness";
+import { settle, setupMockIpc } from "../testing/nativeEmulatorHarness";
 
 afterEach(() => { endLeader(); clearMocks(); document.body.replaceChildren(); });
 
@@ -116,6 +116,40 @@ it("gt37_a_shortcut_from_the_surface_acts_once_while_held_and_without_dom_focus"
     await emit("gpu-terminal:app-chord", { ...press, repeat: false });
     await emit("gpu-terminal:app-chord", { ...press, repeat: true });
     expect(act).toHaveBeenCalledTimes(1);
+    emulator.dispose();
+    dispose();
+  });
+});
+
+it("gt38_a_reopened_terminal_takes_the_keyboard_once_its_view_shows", async () => {
+  const held: (() => void)[] = [];
+  let hold = false;
+
+  const { forCmd } = setupMockIpc((cmd, args) => {
+    if (cmd !== "plugin:gpu-terminal|gpu_terminal_set_rect" || !hold || !JSON.stringify(args).includes('"visible":true')) return undefined;
+
+    return new Promise<void>((resolve) => { held.push(resolve); });
+  });
+
+  const focused = () => forCmd("gpu_terminal_focus").filter(({ args }) => JSON.stringify(args).includes('"focused":true')).length;
+
+  await createRoot(async dispose => {
+    const emulator = createNativeGpuEmulators()("t-38");
+
+    await emulator.ready;
+    emulator.show(hostAt(), true);
+    await expect.poll(focused).toBe(1);
+    emulator.park?.();
+    await expect.poll(() => JSON.stringify(forCmd("gpu_terminal_set_rect").at(-1)?.args)).toContain('"visible":false');
+    await settle();
+    hold = true;
+    emulator.show(hostAt(), true);
+    await expect.poll(() => held.length).toBe(1);
+    await settle();
+    expect(focused()).toBe(1);
+    hold = false;
+    held.forEach(release => release());
+    await expect.poll(focused).toBe(2);
     emulator.dispose();
     dispose();
   });

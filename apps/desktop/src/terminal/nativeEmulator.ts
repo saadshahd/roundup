@@ -272,15 +272,15 @@ const syncHostFlag = (state: NativeState, visible: boolean): void => {
   }
 };
 
-const focusAfterReveal = (state: NativeState, becameVisible: boolean): void => {
-  if (!becameVisible || !state.wantFocusOnVisible || state.parked || state.rectDirty || isExternalEditableFocus(state.element)) return;
+const focusAfterReveal = (state: NativeState): void => {
+  if (!state.nativeVisible || !state.wantFocusOnVisible || state.parked || state.rectInFlight || isExternalEditableFocus(state.element)) return;
 
   state.wantFocusOnVisible = false;
   state.desiredNativeFocus = true;
   sendNativeFocusCommand(state, true);
 };
 
-const applySetRectResult = (state: NativeState, next: RectState, fitted: Size, becameVisible: boolean): void => {
+const applySetRectResult = (state: NativeState, next: RectState, fitted: Size): void => {
   if (state.disposed || !state.attached) return;
 
   state.lastProposal = { size: fitted, rect: next };
@@ -298,12 +298,9 @@ const applySetRectResult = (state: NativeState, next: RectState, fitted: Size, b
   } else if (!next.visible) {
     state.nativeVisible = false;
   }
-
-  focusAfterReveal(state, becameVisible);
 };
 
 const sendSetRect = (state: NativeState, next: RectState): void => {
-  const becameVisible = next.visible && !state.lastSentRect?.visible;
   const hidingShown = !next.visible && state.lastSentRect?.visible === true;
 
   state.lastSentRect = next;
@@ -318,7 +315,7 @@ const sendSetRect = (state: NativeState, next: RectState): void => {
     visible: next.visible,
     crop: state.crop.cols > 0 || state.crop.rows > 0 ? state.crop : undefined,
   }))
-    .then(fitted => applySetRectResult(state, next, fitted, becameVisible))
+    .then(fitted => applySetRectResult(state, next, fitted))
     .catch((error) => {
       logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_set_rect"), undefined)(error);
 
@@ -340,6 +337,8 @@ const sendSetRect = (state: NativeState, next: RectState): void => {
         state.rectDirtyForce = false;
         syncRectNow(state, nextForce);
       }
+
+      focusAfterReveal(state);
     });
 };
 
@@ -420,7 +419,7 @@ const setNativeFocus = (state: NativeState, focused: boolean, notifyNative: bool
   if (!focused || notifyNative) state.surfaceInput.clearWebviewBlur();
 
   if (!notifyNative) {
-    if (!focused && state.lastSentRect?.visible) state.wantFocusOnVisible = false;
+    if (!focused && state.nativeVisible) state.wantFocusOnVisible = false;
 
     return;
   }
@@ -436,7 +435,7 @@ const setNativeFocus = (state: NativeState, focused: boolean, notifyNative: bool
 
     if (!state.lastSentRect?.visible) syncRectNow(state);
 
-    if (!state.lastSentRect?.visible) {
+    if (!state.nativeVisible) {
       state.wantFocusOnVisible = true;
 
       return;
