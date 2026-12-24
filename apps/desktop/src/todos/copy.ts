@@ -177,7 +177,7 @@ export const copy = {
   newTodoTitle: sharedCopy.newTodoTitle,
   newTodoPlaceholder: "New Todo",
   noTodosYet: "No Todos yet",
-  clearDone: "Clear done",
+  clearDone: sharedCopy.clearDone,
   copy: sharedCopy.copy,
   reorder: "Move with Alt+Up or Alt+Down.",
   addNotes: "Add notes",

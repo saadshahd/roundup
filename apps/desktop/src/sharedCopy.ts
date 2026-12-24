@@ -163,6 +163,7 @@ export const copy = {
   delete: "Delete",
   terminalOutcomeUnknown: "Outcome is unknown. ",
   keep: "Keep",
+  clearDone: "Clear done",
   dontAskAgain: "Don't ask again",
   padBody: "Pad body",
   addPad: "Add Pad",
