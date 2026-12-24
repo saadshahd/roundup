@@ -53,6 +53,7 @@ mod rr8703a_removed_agent_methods;
 mod rs9995_report_and_socket;
 mod scl11901_stopped_job;
 mod scl11916_comma_list;
+mod scl12256_user_clear;
 mod scl8673_clear_finished;
 mod sp8684d_gone_agent_line;
 mod sp8684j_old_socket_queue;

@@ -44,6 +44,7 @@ import { contextMenu } from "../ui/contextMenu";
 import { createRailDrag } from "./drag";
 import { makeEventListener } from "@solid-primitives/event-listener";
 import { RailToggle } from "./RailToggle";
+import { createRailRegions } from "./railRegions";
 import { bandOpen, createRailTree, laterBand, laterCount, sameList, sections, setBandOpen } from "./railTree";
 import { laterEntry } from "./later";
 import { RailFooter } from "./RailFooter";
@@ -86,11 +87,11 @@ const trackFocus = (element: HTMLElement, report: (id: string | null) => void) =
 
 const replacesSelection = (details: { reason: string; event?: Event | undefined }) => details.reason === "item-press" && details.event instanceof MouseEvent && !details.event.ctrlKey && !details.event.metaKey && !details.event.shiftKey;
 
-const focusFirstRowUnlessMoved = (tree: () => HTMLElement | undefined) => queueMicrotask(() => {
+const focusFirstRowUnlessMoved = (regions: () => readonly HTMLElement[]) => queueMicrotask(() => {
   const active = document.activeElement;
 
-  if (active instanceof HTMLElement && active !== document.body && tree()?.contains(active) && active.isConnected) return;
-  tree()?.querySelector<HTMLElement>(ROW)?.focus();
+  if (active instanceof HTMLElement && active !== document.body && regions().some(region => region.contains(active)) && active.isConnected) return;
+  regions().flatMap(region => [...region.querySelectorAll<HTMLElement>(ROW)])[0]?.focus();
 });
 
 const selectsAll = (details: { reason: string; event?: Event | undefined }) => details.reason === "list-navigation" && details.event instanceof KeyboardEvent && (details.event.metaKey || details.event.ctrlKey) && !details.event.shiftKey && !details.event.altKey && details.event.key.toLowerCase() === "a";
@@ -133,6 +134,12 @@ const guardCtrlClick = (element: HTMLElement, settleItems: () => void) => {
   makeEventListener(element, "keydown", disarm, { capture: true });
   makeEventListener(element, "pointerdown", ctrlClick.press, { capture: true });
   makeEventListener(element, "click", ctrlClick.click, { capture: true });
+};
+
+const watchRegion = (element: HTMLElement, settleItems: () => void, tree: () => DropRules & { rows: readonly TreeRow[] }, commit: (move: SortableMove) => void, report: (id: string | null) => void) => {
+  guardCtrlClick(element, settleItems);
+  rowKeys(element, tree, commit);
+  trackFocus(element, report);
 };
 
 export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: { collapsed: boolean; onToggle: () => void } } = {}) => {
@@ -246,19 +253,18 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     if (prompt !== undefined) keepDraft(String(prompt));
   };
 
-  const { topology, sectionRows, rows, items, settleItems, branches, expanded, nodeRows, nodeIds, indexOf, treeRows, byKey, lifted, dropRules } = createRailTree(connected, unfolded, () => container());
+  const { container, setContainer, modesMount, setModesMount, laterMount, setLaterMount, docks, regions } = createRailRegions();
+  const { topology, sectionRows, rows, items, settleItems, branches, expanded, nodeRows, nodeIds, indexOf, treeRows, byKey, lifted, dropRules } = createRailTree(connected, unfolded, regions);
 
   const keepsMarks = createMemo(() => keptMarks(treeRows(), id => todoCount(id).total > 0 || ownedCount(connected.owned.read(id)) > 0));
 
 
   const isEmpty = () => rail.nodes.length === 0 && rail.failure() === null;
 
-
-  const [container, setContainer] = createSignal<HTMLElement>();
   provideFocusTarget("rail.selected", () => untrack(container)?.closest(".rail")?.querySelector<HTMLElement>("[data-selected].rail-row"));
   const [field, setField] = createSignal<HTMLTextAreaElement>();
 
-  const rowElement = (id: string) => container()?.querySelector<HTMLElement>(`${ROW}[data-id="${CSS.escape(id)}"]`) ?? undefined;
+  const rowElement = (id: string) => regions().map(region => region.querySelector<HTMLElement>(`${ROW}[data-id="${CSS.escape(id)}"]`)).find(row => row !== null) ?? undefined;
 
   const [focused, setFocused] = createSignal<string | null>(null);
   let unmounted: string | null = null;
@@ -268,7 +274,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
     unmounted = null;
 
-    if (!id || document.activeElement !== document.body && !container()?.contains(document.activeElement)) return;
+    if (!id || document.activeElement !== document.body && !regions().some(region => region.contains(document.activeElement))) return;
     const visible = current.some(row => row.kind === "node" ? row.node.id === id : row.key === id);
 
     if (visible) return;
@@ -276,7 +282,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     const parent = ancestors.find(ancestor => current.some(row => row.kind === "node" && row.node.id === ancestor));
 
     if (!parent) {
-      focusFirstRowUnlessMoved(container);
+      focusFirstRowUnlessMoved(regions);
 
       return;
     }
@@ -412,7 +418,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     }
   };
 
-  const { railStep, pointerOutside } = createRailDrag(rail, container, openRow);
+  const { railStep, pointerOutside } = createRailDrag(rail, container, docks, openRow);
 
   const trueIndex = (id: string, parent: string | null, shown: number): number => {
     if (shown === 0) return 0;
@@ -590,7 +596,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     return { available: () => !!id && !!focus?.isConnected && !focus?.closest("[data-dnd-dragging]") && daemonExit() === null && editingName() === null && rail.nodes.some(node => node.id === id), invoke: () => { if (id) setEditingName(id); } };
   } });
 
-  registerKeys({ kind: "region", element: container }, [rename()]);
+  for (const element of [container, modesMount, laterMount]) registerKeys({ kind: "region", element }, [rename()]);
   registerKeys({ kind: "app" }, [rename(strandedRow), ...strandedRowKeys({ nodes: () => rail.nodes, ids: nodeIds, selected: rail.selected, collapsed: rail.collapsed, active: () => daemonExit() === null, toggle: rail.toggleCollapsed, go: next => { setSelected([next]); rail.select(next); focusRow(next); } })]);
 
   createEffect(
@@ -602,15 +608,9 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     },
   );
 
-  createEffect(container, element => {
-    if (!element) return;
-    guardCtrlClick(element, settleItems);
-    rowKeys(element, () => ({ rows: treeRows(), ...dropRules }), moveTo);
-    trackFocus(element, setFocused);
-  });
+  createEffect(regions, elements => elements.forEach(element => watchRegion(element, settleItems, () => ({ rows: treeRows(), ...dropRules }), moveTo, setFocused)));
 
   const holdScroll = holdingPlace();
-  const [laterMount, setLaterMount] = createSignal<HTMLElement>();
 
   return (
     <>
@@ -631,7 +631,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
         />
       </Show>
       <Sortable.Root
-        class="rail-sortable" ids={nodeIds()} external={projectTabDrop(otherProjects, id => rail.nodes.find(node => node.id === id))}
+        class="rail-sortable" ids={nodeIds()} docks={docks()} external={projectTabDrop(otherProjects, id => rail.nodes.find(node => node.id === id))}
         tree={{
           rows: treeRows(),
           indent: railStep(),
@@ -653,9 +653,10 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
         value={selected()} onValueChange={chooseRows}
       >
         <For each={[...sections, laterBand]}>{section => <Show when={sectionRows().find(each => each.id === section.id)}>
-          <Dock mount={section.id === "later" ? laterMount() : undefined}>
+          <Dock mount={section.id === "later" ? laterMount() : section.id === "modes" ? modesMount() : undefined}>
           <div class={section.id === "later" ? "rail-section rail-later" : "rail-section"} role="group" aria-label={section.label}>
             <SectionHead icon={section.icon} label={section.label} count={section.id === "later" ? laterCount(topology()) : undefined} disclosure={{ value: `section:${section.id}`, open: bandOpen(rail, section.id), setOpen: open => setBandOpen(rail, section.id, open) }} />
+        <div class="rail-section-rows" data-scroll={section.id === "modes" ? "" : undefined}>
         <For each={sectionRows().find(each => each.id === section.id)?.rows.map(row => row.key) ?? []}>
           {(key) => (
             <Show when={byKey().get(key)}>
@@ -736,6 +737,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
             </Show>
           )}
         </For>
+        </div>
           </div>
           </Dock>
         </Show>}</For>
@@ -746,7 +748,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
       <RailDialogs dialog={dialog} close={() => setDialog(null)} menu={menu} rowElement={rowElement} />
       <RailConfirm menu={menu} rowElement={rowElement} />
-      <RailFooter laterMount={setLaterMount} later={sectionRows().some(each => each.id === "later")} asking={asking} canSpawn={canSpawn} startAgent={startAgent} createWorkstream={createWorkstream} openCreateMode={() => setDialog({ kind: "create-mode" })} openAdopt={() => setDialog({ kind: "adopt-worktree" })} openShareLink={() => setDialog({ kind: "open-share-link" })} />
+      <RailFooter modesMount={setModesMount} modes={sectionRows().some(each => each.id === "modes")} laterMount={setLaterMount} later={sectionRows().some(each => each.id === "later")} asking={asking} canSpawn={canSpawn} startAgent={startAgent} createWorkstream={createWorkstream} openCreateMode={() => setDialog({ kind: "create-mode" })} openAdopt={() => setDialog({ kind: "adopt-worktree" })} openShareLink={() => setDialog({ kind: "open-share-link" })} />
     </>
   );
 };

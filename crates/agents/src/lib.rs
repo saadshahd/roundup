@@ -491,6 +491,7 @@ mod jobs;
 pub use jobs::{IDLE_END_AFTER, IdleWatch, JobStop, OpenJob};
 pub use owners::LostChild;
 mod clear;
+pub use clear::ClearFacts;
 mod model_wiring;
 mod offshoot;
 mod owners;
