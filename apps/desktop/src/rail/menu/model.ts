@@ -111,7 +111,7 @@ const dayEntries = (deps: CallDeps, node: RailNode): Candidate[] => {
   const exited = agents.length - live;
 
   return [
-    { when: scoped && live > 0, id: "call-it-a-day", label: copy.callItADayFor(live), run: reported(deps, node, async () => { await deps.app.rpc("agent.callItADay", { scope: node.id }); deps.tell(node.id, copy.asked(live)); }) },
+    { when: scoped && live > 0, id: "call-it-a-day", label: copy.callItADayFor(live), run: reported(deps, node, async () => { await deps.app.rpc("agent.callItADay", { scope: node.id }); deps.tell(node.id, copy.askTip(live)); }) },
     { when: exited > 0, id: "pick-up", label: scoped ? copy.pickUpStopped(exited) : copy.pickUpFromNote, run: reported(deps, node, async () => { await deps.app.rpc("agent.pickUp", { id: scoped ? null : node.id, scope: scoped ? node.id : null }); }) },
   ];
 };

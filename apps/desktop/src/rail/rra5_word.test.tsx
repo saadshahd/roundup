@@ -96,7 +96,7 @@ it("rra5_each_action_shows_its_word_after_success Call it a day for 2 Agents", a
   open("ship");
   await app.pickMenu(copy.callItADayFor(2));
 
-  await waitFor(() => expect(word("ship")).toBe(copy.asked(2)));
+  await waitFor(() => expect(word("ship")).toBe(copy.askTip(2)));
   expect(railCallsTo(app, "agent.callItADay")).toEqual([{ scope: "w" }]);
 });
 

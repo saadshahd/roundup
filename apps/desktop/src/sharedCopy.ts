@@ -47,6 +47,8 @@ export const copy = {
   removed: "Removed",
   agents: `${word.agent}s`,
   sent: "Sent",
+  callItADayFor: (count: number) => `Call it a day for ${count} ${count === 1 ? word.agent : `${word.agent}s`}`,
+  pickUpStopped: (count: number) => `Pick up ${count} stopped ${count === 1 ? word.agent : `${word.agent}s`}`,
   editor: "Editor",
   share: "Share",
   defaultChoice: "Default",
