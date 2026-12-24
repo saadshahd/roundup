@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::here;
 
 pub(super) struct State {
     /// The same Terminals, behind the seam `stop` and `remove` kill through: real in production,
@@ -73,7 +74,10 @@ impl Agents {
         &self,
         spare: &std::collections::HashSet<String>,
     ) -> Result<(), RpcError> {
-        let nodes = self.shared.rail().tree()?;
+        let nodes = self
+            .shared
+            .on_core(here!(), |shared| shared.rail().tree())
+            .await?;
         let mut exits = tokio::task::JoinSet::new();
         for terminal_id in nodes
             .into_iter()
@@ -307,12 +311,16 @@ impl Shared {
         });
     }
 
-    pub(super) async fn stop(&self, actor: Actor, id: &str) -> Result<(), RpcError> {
+    pub(super) async fn stop(self: &Arc<Self>, actor: Actor, id: &str) -> Result<(), RpcError> {
         self.end_with(actor, id, Ending::Stop, RailPublication::Immediate)
             .await
     }
 
-    pub(super) async fn stop_for_relaunch(&self, actor: Actor, id: &str) -> Result<(), RpcError> {
+    pub(super) async fn stop_for_relaunch(
+        self: &Arc<Self>,
+        actor: Actor,
+        id: &str,
+    ) -> Result<(), RpcError> {
         self.end_with(actor, id, Ending::Relaunch, RailPublication::Immediate)
             .await
     }
@@ -325,13 +333,18 @@ impl Shared {
 
     /// G5: stop the Agent and delete its node, Worktree directory and branch whatever their
     /// state.
-    pub(super) async fn discard(&self, actor: Actor, id: &str) -> Result<(), RpcError> {
-        if self
-            .rail()
-            .node(crate::rail::agent_id(id)?)?
-            .worktree()
-            .is_none()
-        {
+    pub(super) async fn discard(self: &Arc<Self>, actor: Actor, id: &str) -> Result<(), RpcError> {
+        let target = id.to_owned();
+        let bare = self
+            .on_core(here!(), move |shared| -> Result<bool, RpcError> {
+                Ok(shared
+                    .rail()
+                    .node(crate::rail::agent_id(&target)?)?
+                    .worktree()
+                    .is_none())
+            })
+            .await?;
+        if bare {
             return Err(RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}")));
         }
         self.end_with(actor, id, Ending::Discard, RailPublication::Immediate)
@@ -340,14 +353,13 @@ impl Shared {
 
     /// A32: stop the Agent and delete its node, leaving its Worktree directory and branch as they
     /// are, whatever their state.
-    pub(super) async fn retire(&self, actor: Actor, id: &str) -> Result<(), RpcError> {
+    pub(super) async fn retire(self: &Arc<Self>, actor: Actor, id: &str) -> Result<(), RpcError> {
         self.end_with(actor, id, Ending::Retire, RailPublication::Immediate)
             .await
     }
 
-    #[async_recursion::async_recursion]
     pub(super) async fn end_with(
-        &self,
+        self: &Arc<Self>,
         actor: Actor,
         id: &str,
         ending: Ending,
@@ -357,90 +369,116 @@ impl Shared {
             ending,
             Ending::Stop | Ending::Relaunch | Ending::Idle | Ending::StopForRemoval
         );
-        let (terminal_id, worktree) = {
-            let rail = self.rail();
-            let mut node = rail.node(crate::rail::agent_id(id)?)?;
-            let own = rail.worktree_of(&node)?;
-            let mut runs = self.runs();
-            if !remove
-                && node.terminal_id().is_none()
-                && runs
-                    .slot(id)
-                    .is_none_or(|s| matches!(s, Slot::Running(r) if r.ended()))
-            {
-                return Ok(());
-            }
-            match runs.slot_mut(id) {
-                Some(Slot::Starting { .. }) => {
-                    return Err(RpcError::conflict(format!("{id} is still starting")));
+        let claimed = {
+            let (id, ending) = (id.to_owned(), ending);
+            self.on_core(here!(), move |shared| {
+                let id = id.as_str();
+                let rail = shared.rail();
+                let mut node = rail.node(crate::rail::agent_id(id)?)?;
+                let own = rail.worktree_of(&node)?;
+                let mut runs = shared.runs();
+                if !remove
+                    && node.terminal_id().is_none()
+                    && runs
+                        .slot(id)
+                        .is_none_or(|s| matches!(s, Slot::Running(r) if r.ended()))
+                {
+                    return Ok(None);
                 }
-                // A22: whichever of a resume, a stop or a remove claims the id first wins.
-                Some(Slot::Resuming { .. }) => {
-                    return Err(RpcError::conflict(format!("{id} is resuming")));
-                }
-                Some(Slot::Running(run)) => {
-                    if !run.begin_closing() {
-                        return Err(RpcError::conflict(format!("{id} is stopping")));
+                match runs.slot_mut(id) {
+                    Some(Slot::Starting { .. }) => {
+                        return Err(RpcError::conflict(format!("{id} is still starting")));
                     }
-                    if let Some(door) = node.door_mut() {
-                        door.terminal_id = Some(run.terminal_id().to_owned());
+                    // A22: whichever of a resume, a stop or a remove claims the id first wins.
+                    Some(Slot::Resuming { .. }) => {
+                        return Err(RpcError::conflict(format!("{id} is resuming")));
+                    }
+                    Some(Slot::Running(run)) => {
+                        if !run.begin_closing() {
+                            return Err(RpcError::conflict(format!("{id} is stopping")));
+                        }
+                        if let Some(door) = node.door_mut() {
+                            door.terminal_id = Some(run.terminal_id().to_owned());
+                        }
+                    }
+                    None | Some(Slot::Gone) => {
+                        runs.put(id, Slot::Closing);
+                    }
+                    Some(Slot::ResumeCleanup {
+                        terminal_id,
+                        pending,
+                        error,
+                        ..
+                    }) => {
+                        if *pending {
+                            return Err(error.clone());
+                        }
+                        if let Some(door) = node.door_mut() {
+                            door.terminal_id = Some(terminal_id.clone());
+                        }
+                        *pending = true;
+                    }
+                    Some(Slot::Closing) => {
+                        return Err(RpcError::conflict(format!("{id} is being removed")));
                     }
                 }
-                None | Some(Slot::Gone) => {
-                    runs.put(id, Slot::Closing);
-                }
-                Some(Slot::ResumeCleanup {
-                    terminal_id,
-                    pending,
-                    error,
-                    ..
-                }) => {
-                    if *pending {
-                        return Err(error.clone());
-                    }
-                    if let Some(door) = node.door_mut() {
-                        door.terminal_id = Some(terminal_id.clone());
-                    }
-                    *pending = true;
-                }
-                Some(Slot::Closing) => {
-                    return Err(RpcError::conflict(format!("{id} is being removed")));
-                }
-            }
-            (
-                node.terminal_id(),
-                matches!(ending, Ending::Remove | Ending::Discard)
-                    .then_some(own)
-                    .flatten(),
-            )
+                Ok(Some((
+                    node.terminal_id(),
+                    matches!(ending, Ending::Remove | Ending::Discard)
+                        .then_some(own)
+                        .flatten(),
+                )))
+            })
+            .await?
         };
-        let stopped = if let Some(Agent {
-            slot: Slot::Running(run),
-            facts,
-        }) = self.runs().agent_mut(id)
+        let Some((terminal_id, worktree)) = claimed else {
+            return Ok(());
+        };
         {
-            if ending == Ending::Idle {
-                run.note_end(contracts::agent::EndedBy::Idle, None);
-            }
-            if ending == Ending::Relaunch {
-                run.note_relaunch(true);
-            }
-            self.apply(None, run, facts, id, &actor, Observation::Stopped, None)?;
-            run.end().map(|end| (run.attempt().to_owned(), end.clone()))
-        } else {
-            None
-        };
-        self.run_later();
-        // RS8854: taken after `runs` is released, as the rail's lock comes first.
-        if let Some((attempt, end)) = stopped {
-            self.rail()
-                .record_run_end(crate::rail::agent_id(id)?, &attempt, &end)?;
+            let (id, actor) = (id.to_owned(), actor.clone());
+            self.on_core(here!(), move |shared| {
+                let id = id.as_str();
+                let stopped = if let Some(Agent {
+                    slot: Slot::Running(run),
+                    facts,
+                }) = shared.runs().agent_mut(id)
+                {
+                    if ending == Ending::Idle {
+                        run.note_end(contracts::agent::EndedBy::Idle, None);
+                    }
+                    if ending == Ending::Relaunch {
+                        run.note_relaunch(true);
+                    }
+                    shared.apply(None, run, facts, id, &actor, Observation::Stopped, None)?;
+                    run.end().map(|end| (run.attempt().to_owned(), end.clone()))
+                } else {
+                    None
+                };
+                shared.run_later();
+                // RS8854: taken after `runs` is released, as the rail's lock comes first.
+                if let Some((attempt, end)) = stopped {
+                    shared
+                        .rail()
+                        .record_run_end(crate::rail::agent_id(id)?, &attempt, &end)?;
+                }
+                Ok::<(), RpcError>(())
+            })
+            .await?;
         }
         let killed = match terminal_id {
             Some(terminal_id) => {
                 let killed =
                     kill_or_already_gone(&*self.ending.kill, &self.terminals, &terminal_id).await;
-                if matches!(self.runs().slot(id), Some(Slot::ResumeCleanup { .. })) {
+                let target = id.to_owned();
+                let cleaning = self
+                    .on_core(here!(), move |shared| {
+                        matches!(
+                            shared.runs().slot(&target),
+                            Some(Slot::ResumeCleanup { .. })
+                        )
+                    })
+                    .await;
+                if cleaning {
                     match killed {
                         Ok(()) => self.confirm_terminal_exit(&terminal_id).await,
                         Err(err) => Err(err),
@@ -472,7 +510,13 @@ impl Shared {
                 .await
                 .map_err(RpcError::internal)?;
             if let Err(err) = removed {
-                self.rail().detach_terminal(crate::rail::agent_id(id)?)?;
+                let target = id.to_owned();
+                self.on_core(here!(), move |shared| {
+                    shared
+                        .rail()
+                        .detach_terminal(crate::rail::agent_id(&target)?)
+                })
+                .await?;
                 self.release_closing(id, true);
                 if publication == RailPublication::Immediate {
                     self.bus.emit(actor, EventData::RailChanged);
@@ -481,44 +525,50 @@ impl Shared {
             }
         }
         let result = {
-            let mut rail = self.rail();
-            let mut runs = self.runs();
-            self.events.observed.notify_waiters();
-            if let Err(err) = killed {
-                if let Some(Slot::Running(run)) = runs.slot_mut(id) {
-                    run.release_closing(false);
-                } else if let Some(Slot::ResumeCleanup { pending, .. }) = runs.slot_mut(id) {
-                    *pending = false;
-                } else {
-                    runs.take(id);
+            let target = id.to_owned();
+            self.on_core(here!(), move |shared| {
+                let id = target.as_str();
+                let mut rail = shared.rail();
+                let mut runs = shared.runs();
+                shared.events.observed.notify_waiters();
+                if let Err(err) = killed {
+                    if let Some(Slot::Running(run)) = runs.slot_mut(id) {
+                        run.release_closing(false);
+                    } else if let Some(Slot::ResumeCleanup { pending, .. }) = runs.slot_mut(id) {
+                        *pending = false;
+                    } else {
+                        runs.take(id);
+                    }
+                    return Err(err);
                 }
-                return Err(err);
-            }
-            let result = if remove {
-                rail.remove(crate::rail::agent_id(id)?)
-            } else {
-                rail.detach_terminal(crate::rail::agent_id(id)?)
-            };
-            if remove {
-                rail.feedback_forget_agent(id)?;
-                // A failed delete keeps the node, so its facts stay with it.
-                if result.is_ok() {
-                    self.events.links.forget(id);
-                    self.events.inbox.forget(id);
-                    runs.forget(id);
+                let result = if remove {
+                    rail.remove(crate::rail::agent_id(id)?)
                 } else {
-                    runs.take(id);
+                    rail.detach_terminal(crate::rail::agent_id(id)?)
+                };
+                if remove {
+                    rail.feedback_forget_agent(id)?;
+                    // A failed delete keeps the node, so its facts stay with it.
+                    if result.is_ok() {
+                        shared.events.links.forget(id);
+                        shared.events.inbox.forget(id);
+                        runs.forget(id);
+                    } else {
+                        runs.take(id);
+                    }
+                } else if let Some(Slot::Running(run)) = runs.slot_mut(id) {
+                    run.finish_closing();
+                } else if let Some(Slot::ResumeCleanup {
+                    old: Some(mut old), ..
+                }) = runs.take(id)
+                {
+                    old.finish_closing();
+                    runs.put(id, Slot::Running(*old));
                 }
-            } else if let Some(Slot::Running(run)) = runs.slot_mut(id) {
-                run.finish_closing();
-            } else if let Some(Slot::ResumeCleanup {
-                old: Some(mut old), ..
-            }) = runs.take(id)
-            {
-                old.finish_closing();
-                runs.put(id, Slot::Running(*old));
-            }
-            result
+                result?;
+                Ok::<(), RpcError>(())
+            })
+            .await
         };
         result?;
         if publication == RailPublication::Immediate && ending != Ending::StopForRemoval {
@@ -691,270 +741,4 @@ pub(super) enum Ending {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::sync::Arc;
-
-    use contracts::EventData;
-    use contracts::terminal::{ExitedEvent, SpawnParams, TitleEvent};
-    use rpc::Bus;
-
-    use terminal::Terminals;
-    use tokio::sync::broadcast;
-    use tokio::sync::broadcast::error::TryRecvError;
-
-    use tokio::time::Instant;
-
-    use crate::tests::*;
-    /// A lag skips the events it dropped, but must not end the wait on its own: only
-    /// `TerminalExited` may. With capacity 1, every send before a read overwrites the one before
-    /// it, so the receiver sees exactly one `Lagged`, then the last message sent.
-    #[tokio::test]
-    async fn wait_for_exit_keeps_waiting_past_a_lag() {
-        let (tx, mut rx) = broadcast::channel(1);
-        tx.send(Arc::new(EventData::TerminalTitle(TitleEvent {
-            id: "1".into(),
-            title: "a".into(),
-        })))
-        .unwrap();
-        tx.send(Arc::new(EventData::TerminalTitle(TitleEvent {
-            id: "1".into(),
-            title: "b".into(),
-        })))
-        .unwrap();
-        tx.send(Arc::new(EventData::TerminalExited(ExitedEvent {
-            id: "1".into(),
-            code: Some(0),
-        })))
-        .unwrap();
-
-        crate::ending::wait_for_exit(&mut rx).await;
-
-        // Had the lag ended the wait instead of being skipped past, `TerminalExited` would still
-        // be sitting unread here.
-        assert!(matches!(rx.try_recv(), Err(TryRecvError::Empty)));
-    }
-    /// An ordinary event (a title change, say output) must not end the wait on its own: only
-    /// `TerminalExited` may. A large capacity means both sends land without a lag, so a mutant
-    /// that returns on any `Ok(_)` would stop at the title and leave `TerminalExited` unread.
-    #[tokio::test]
-    async fn wait_for_exit_keeps_waiting_past_an_ordinary_event() {
-        let (tx, mut rx) = broadcast::channel(8);
-        tx.send(Arc::new(EventData::TerminalTitle(TitleEvent {
-            id: "1".into(),
-            title: "a".into(),
-        })))
-        .unwrap();
-        tx.send(Arc::new(EventData::TerminalExited(ExitedEvent {
-            id: "1".into(),
-            code: Some(0),
-        })))
-        .unwrap();
-
-        crate::ending::wait_for_exit(&mut rx).await;
-
-        // Had the title event ended the wait, `TerminalExited` would still be sitting unread here.
-        assert!(matches!(rx.try_recv(), Err(TryRecvError::Empty)));
-    }
-    /// A kill that fails must return its error at once, not wait for an exit event from a program
-    /// the kill never touched: a real Terminal that ignores its exit keys proves the wait after the
-    /// kill is skipped, since it would otherwise run out `KILL_WAIT_BOUND` before returning. The
-    /// program reads raw, so the exit keys are input to it and not a signal.
-    #[tokio::test]
-    async fn kill_or_already_gone_returns_a_failed_kills_error_without_waiting() {
-        let dir = tempfile::tempdir().unwrap();
-        let terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
-        let spawned = spawn_raw(&terminals, dir.path(), "sleep 30").await;
-        // The core starts on real time; only the waits after it run on the paused clock.
-        tokio::time::pause();
-        let began = Instant::now();
-
-        let err = crate::ending::kill_or_already_gone(&FailingKill, &terminals, &spawned.id)
-            .await
-            .unwrap_err();
-
-        assert_eq!(err.code, rpc::code::INTERNAL);
-        assert!(began.elapsed() < crate::CLEAN_EXIT_BOUND + crate::KILL_WAIT_BOUND / 2);
-    }
-
-    /// What a kill finds of the program's input when it is asked to kill.
-    struct RecordedKill(std::path::PathBuf, std::sync::Mutex<Vec<Vec<u8>>>);
-
-    #[async_trait::async_trait]
-    impl crate::KillsTerminals for RecordedKill {
-        async fn kill(&self, _id: &str) -> Result<(), rpc::RpcError> {
-            // The core's connection tasks write after `Terminals::write` returns, so each wait
-            // yields to them on the one thread the paused clock runs on.
-            for _ in 0..100 {
-                let seen = std::fs::read(&self.0).unwrap_or_default();
-                if seen.len() >= crate::claude_code::EXIT_PRESSES {
-                    break;
-                }
-                std::thread::sleep(std::time::Duration::from_millis(20));
-                tokio::task::yield_now().await;
-            }
-            self.1
-                .lock()
-                .unwrap()
-                .push(std::fs::read(&self.0).unwrap_or_default());
-            Ok(())
-        }
-    }
-
-    /// Spawn `script` once its terminal reads raw, so `^C` reaches it as input, not as SIGINT.
-    async fn spawn_raw(
-        terminals: &Terminals,
-        dir: &std::path::Path,
-        script: &str,
-    ) -> terminal::Spawned {
-        let ready = dir.join("ready");
-        let spawned = terminals
-            .spawn(SpawnParams {
-                cwd: dir.to_string_lossy().into_owned(),
-                command: Some(vec![
-                    "sh".into(),
-                    "-c".into(),
-                    format!("stty raw -echo; touch {}; {script}", ready.display()),
-                ]),
-                env: Default::default(),
-                unset: Vec::new(),
-                cols: 80,
-                rows: 24,
-                machine: None,
-            })
-            .await
-            .unwrap();
-        while !ready.exists() {
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        spawned
-    }
-
-    /// A7: stopping an Agent whose Claude Code exits on its exit keys types them into its
-    /// Terminal and sends no signal, so Claude Code counts the end as a clean one.
-    #[tokio::test]
-    async fn a7_stop_types_claude_codes_exit_keys_and_sends_no_kill() {
-        let dir = tempfile::tempdir().unwrap();
-        let typed = dir.path().join("typed");
-        let (arrived, parked) = tokio::sync::oneshot::channel();
-        let arrived = Arc::new(std::sync::Mutex::new(Some(arrived)));
-        let (release, released) = tokio::sync::mpsc::channel(1);
-        let released = Arc::new(tokio::sync::Mutex::new(released));
-        let terminals = Arc::new(
-            Terminals::open(dir.path(), Bus::new())
-                .unwrap()
-                .with_exit_hold(move || {
-                    let arrived = Arc::clone(&arrived);
-                    let released = Arc::clone(&released);
-                    async move {
-                        arrived.lock().unwrap().take().unwrap().send(()).unwrap();
-                        released.lock().await.recv().await.unwrap();
-                    }
-                }),
-        );
-        let spawned = spawn_raw(
-            &terminals,
-            dir.path(),
-            &format!("head -c 3 > {}", typed.display()),
-        )
-        .await;
-        let kill = Arc::new(RecordedKill(typed.clone(), Default::default()));
-        let mut stopping = {
-            let terminals = Arc::clone(&terminals);
-            let kill = Arc::clone(&kill);
-            let id = spawned.id.clone();
-            tokio::spawn(async move {
-                crate::ending::kill_or_already_gone(&*kill, &terminals, &id).await
-            })
-        };
-        parked.await.unwrap();
-        // Hold Terminal publication after process exit: cleanup must still await its event.
-        let premature = tokio::time::timeout(crate::KILL_WAIT_BOUND / 2, &mut stopping).await;
-        release.try_send(()).unwrap();
-        assert!(premature.is_err(), "stop returned before Terminal exit");
-        stopping.await.unwrap().unwrap();
-
-        assert!(
-            !terminals
-                .list()
-                .await
-                .iter()
-                .any(|t| t.id == spawned.id && t.running)
-        );
-        assert_eq!(std::fs::read(&typed).unwrap(), b"\x03\x03\x03");
-        assert!(kill.1.lock().unwrap().is_empty(), "no kill was needed");
-    }
-
-    /// A7: a Claude Code that ignores its exit keys is killed once `CLEAN_EXIT_BOUND` has passed,
-    /// after all three keys were typed, and the failure is reported on stderr.
-    #[tokio::test]
-    async fn a7_stop_kills_a_claude_code_that_ignores_its_exit_keys_after_the_bound() {
-        let dir = tempfile::tempdir().unwrap();
-        let typed = dir.path().join("typed");
-        let terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
-        let spawned = spawn_raw(
-            &terminals,
-            dir.path(),
-            &format!("cat > {}", typed.display()),
-        )
-        .await;
-        let kill = RecordedKill(typed, Default::default());
-        tokio::time::pause();
-        let began = Instant::now();
-
-        crate::ending::kill_or_already_gone(&kill, &terminals, &spawned.id)
-            .await
-            .unwrap();
-
-        assert!(began.elapsed() >= crate::CLEAN_EXIT_BOUND);
-        assert_eq!(*kill.1.lock().unwrap(), vec![b"\x03\x03\x03".to_vec()]);
-    }
-
-    #[tokio::test]
-    async fn dl11566e_a_stop_under_poll_load_replies_within_its_bound() {
-        let dir = tempfile::tempdir().unwrap();
-        let terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
-        let typed = dir.path().join("typed");
-        let script = format!("cat > {}", typed.display());
-        let spawned = spawn_raw(&terminals, dir.path(), &script).await;
-        let kill = RecordedKill(typed, Default::default());
-        let (started, running) = std::sync::mpsc::channel();
-        let polls: Vec<_> = (0..20)
-            .map(|_| {
-                let started = started.clone();
-                crate::lane::thread("test", move || {
-                    let mut poll = rpc::busy::command("cat");
-                    poll.stdin(std::process::Stdio::piped());
-                    rpc::busy::counted(&mut poll, |poll| {
-                        let mut child = poll.spawn().unwrap();
-                        started.send(child.stdin.take().unwrap()).unwrap();
-                        child.wait().unwrap()
-                    })
-                })
-                .unwrap()
-            })
-            .collect();
-        let inputs: Vec<_> = running.iter().take(20).collect();
-        tokio::time::pause();
-        let began = Instant::now();
-
-        crate::ending::kill_or_already_gone(&kill, &terminals, &spawned.id)
-            .await
-            .unwrap();
-
-        let took = began.elapsed();
-        assert!(
-            polls.iter().all(|poll| !poll.is_finished()),
-            "the polls still run"
-        );
-        drop(inputs);
-        for poll in polls {
-            poll.join().unwrap();
-        }
-        let bound = crate::CLEAN_EXIT_BOUND + crate::KILL_WAIT_BOUND;
-        assert!(took >= crate::CLEAN_EXIT_BOUND, "the program ignored it");
-        assert!(
-            took <= bound + std::time::Duration::from_secs(1),
-            "{took:?}"
-        );
-    }
-}
+mod tests;

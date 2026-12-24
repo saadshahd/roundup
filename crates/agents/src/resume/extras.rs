@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::here;
 
 impl Agents {
     pub(crate) async fn add_extras(
@@ -7,27 +8,44 @@ impl Agents {
         ExtrasAddParams { id, extras }: ExtrasAddParams,
     ) -> Result<RailNode, RpcError> {
         self.shared.guard_reach(&ctx.actor, &id, false)?;
-        self.shared.rail().node(crate::rail::agent_id(&id)?)?;
+        {
+            let target = id.clone();
+            self.shared
+                .on_core(here!(), move |shared| {
+                    shared.rail().node(crate::rail::agent_id(&target)?)
+                })
+                .await?;
+        }
         let lean = Launcher::load_lean(&self.dir, &id)?;
         claude_code::extras::resolve(&self.launcher.extras_sources(self.project_dir()), &extras)?;
         let Some(mut lean) = lean else {
             return self.shared.node(&id);
         };
-        let live = match self.shared.runs().slot(&id) {
-            Some(Slot::Running(run)) => !run.ended(),
-            Some(_) => return Err(RpcError::conflict(format!("{id} is starting or stopping"))),
-            None => false,
-        };
-        if live
-            && !self
-                .shared
-                .rail()
-                .has_conversation(crate::rail::agent_id(&id)?)?
-        {
-            return Err(RpcError::conflict(format!(
-                "{id} has no saved conversation yet to resume with the extras"
-            )));
-        }
+        let target = id.clone();
+        let live = self
+            .shared
+            .on_core(here!(), move |shared| -> Result<bool, RpcError> {
+                let live = match shared.runs().slot(&target) {
+                    Some(Slot::Running(run)) => !run.ended(),
+                    Some(_) => {
+                        return Err(RpcError::conflict(format!(
+                            "{target} is starting or stopping"
+                        )));
+                    }
+                    None => false,
+                };
+                if live
+                    && !shared
+                        .rail()
+                        .has_conversation(crate::rail::agent_id(&target)?)?
+                {
+                    return Err(RpcError::conflict(format!(
+                        "{target} has no saved conversation yet to resume with the extras"
+                    )));
+                }
+                Ok(live)
+            })
+            .await?;
         lean.extras = claude_code::extras::merged(&lean.extras, &extras);
         lean.fresh_brief = true;
         if live {

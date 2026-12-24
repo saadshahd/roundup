@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::claude_code::{Holder, Permission};
+use crate::core::here;
 use crate::id::AgentId;
 
 mod ack_timeout;
@@ -57,38 +58,44 @@ impl Agents {
         permission_mode: Option<contracts::agent::PermissionMode>,
         tells_own_stop: bool,
     ) -> Result<RailNode, RpcError> {
-        if matches!(
-            self.shared.rail().node(crate::rail::agent_id(id)?)?.kind(),
-            NodeKind::Group | NodeKind::Extension
-        ) {
-            return Err(RpcError::conflict("a Group has no program to resume"));
-        }
-        models::check_permissions(&ctx.actor, permission_mode)?;
-        // A5213: a Workstream resumes its Door's conversation in the mode it last ran in.
-        let mode = {
-            let rail = self.shared.rail();
-            let node = rail.node(crate::rail::agent_id(id)?)?;
-            match (node.kind(), mode) {
-                (_, Some(mode)) => Some(mode),
-                (NodeKind::Group | NodeKind::Extension, _) => {
-                    return Err(RpcError::conflict("a Group has no program"));
+        let actor = ctx.actor.clone();
+        let target = id.to_owned();
+        let mode = self
+            .shared
+            .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                let id = target.as_str();
+                if matches!(
+                    shared.rail().node(crate::rail::agent_id(id)?)?.kind(),
+                    NodeKind::Group | NodeKind::Extension
+                ) {
+                    return Err(RpcError::conflict("a Group has no program to resume"));
                 }
-                (NodeKind::Agent, None) => None,
-                (NodeKind::Workstream, None) => {
-                    if matches!(self.shared.runs().slot(id), Some(Slot::Running(run)) if !run.ended())
-                    {
-                        return Err(RpcError::conflict(format!(
-                            "{id} is a Workstream whose Door is running"
-                        )));
+                models::check_permissions(&actor, permission_mode)?;
+                // A5213: a Workstream resumes its Door's conversation in the mode it last ran in.
+                let rail = shared.rail();
+                let node = rail.node(crate::rail::agent_id(id)?)?;
+                Ok(match (node.kind(), mode) {
+                    (_, Some(mode)) => Some(mode),
+                    (NodeKind::Group | NodeKind::Extension, _) => {
+                        return Err(RpcError::conflict("a Group has no program"));
                     }
-                    Some(if rail.conversation_yolo(crate::rail::agent_id(id)?)? {
-                        contracts::agent::ResumeMode::Yolo
-                    } else {
-                        contracts::agent::ResumeMode::Normal
-                    })
-                }
-            }
-        };
+                    (NodeKind::Agent, None) => None,
+                    (NodeKind::Workstream, None) => {
+                        if matches!(shared.runs().slot(id), Some(Slot::Running(run)) if !run.ended())
+                        {
+                            return Err(RpcError::conflict(format!(
+                                "{id} is a Workstream whose Door is running"
+                            )));
+                        }
+                        Some(if rail.conversation_yolo(crate::rail::agent_id(id)?)? {
+                            contracts::agent::ResumeMode::Yolo
+                        } else {
+                            contracts::agent::ResumeMode::Normal
+                        })
+                    }
+                })
+            })
+            .await?;
         self.resume_conversation(
             ctx,
             id,
@@ -120,8 +127,14 @@ impl Agents {
         size: (u16, u16),
     ) -> Result<RailNode, RpcError> {
         // A8473g: a live run of the conversation is reattached, never doubled.
-        if matches!(self.shared.runs().slot(id), Some(Slot::Running(run)) if !run.ended() && !run.closing())
-        {
+        let target = id.to_owned();
+        let live = self
+            .shared
+            .on_core(here!(), move |shared| {
+                matches!(shared.runs().slot(&target), Some(Slot::Running(run)) if !run.ended() && !run.closing())
+            })
+            .await;
+        if live {
             return self.shared.node(id);
         }
         self.resume_conversation(
@@ -156,13 +169,13 @@ impl Agents {
             }
             return self.shared.node(id);
         }
-        if resumption.tells_own_stop && self.ended_by_roundup(id) {
+        if resumption.tells_own_stop && self.ended_by_roundup(id).await {
             resumption.prompt = Some(match resumption.prompt.take() {
                 Some(prompt) => format!("{ROUNDUP_STOPPED_LINE}\n\n{prompt}"),
                 None => ROUNDUP_STOPPED_LINE.to_owned(),
             });
         }
-        let mut reserved = self.reserve_resume(id, &resumption)?;
+        let mut reserved = self.reserve_resume(id, &resumption).await?;
         if publication == RailPublication::Immediate {
             ctx.emit(EventData::RailChanged);
         }
@@ -190,13 +203,23 @@ impl Agents {
         self.shared.node(id)
     }
 
-    fn ended_by_roundup(&self, id: &str) -> bool {
+    async fn ended_by_roundup(&self, id: &str) -> bool {
         use contracts::agent::EndedBy;
-        let live = match self.shared.runs().slot(id) {
-            Some(Slot::Running(run)) => run.ended_by(),
-            _ => None,
-        };
-        let ended_by = live.or_else(|| self.run_end(id).ok().flatten().map(|end| end.ended_by));
+        let target = id.to_owned();
+        let ended_by = self
+            .shared
+            .on_core(here!(), move |shared| {
+                let live = match shared.runs().slot(&target) {
+                    Some(Slot::Running(run)) => run.ended_by(),
+                    _ => None,
+                };
+                live.or_else(|| {
+                    let node = crate::rail::agent_id(&target).ok()?;
+                    let end = shared.rail().run_end(node).ok().flatten()?;
+                    Some(end.ended_by)
+                })
+            })
+            .await;
         matches!(
             ended_by,
             Some(EndedBy::AppQuit | EndedBy::DaemonRestart | EndedBy::Guard | EndedBy::Idle)
@@ -204,20 +227,37 @@ impl Agents {
     }
 
     /// Check the slot, allocate the Attempt and park the old run in `Slot::Resuming`.
-    fn reserve_resume(&self, id: &str, resumption: &Resumption<'_>) -> Result<Reserved, RpcError> {
-        let Resumption {
-            conversation,
-            fork,
-            prompt,
-            mode,
-            ..
-        } = resumption;
-        let mut rail = self.shared.rail();
+    async fn reserve_resume(
+        &self,
+        id: &str,
+        resumption: &Resumption<'_>,
+    ) -> Result<Reserved, RpcError> {
+        let target = id.to_owned();
+        let conversation = resumption
+            .conversation
+            .map(|(id, cwd)| (id.to_owned(), cwd.to_owned()));
+        let (fork, prompt, mode) = (resumption.fork, resumption.prompt.clone(), resumption.mode);
+        self.shared
+            .on_core(here!(), move |shared| {
+                Self::reserve_on_core(shared, &target, conversation, fork, prompt, mode)
+            })
+            .await
+    }
+
+    fn reserve_on_core(
+        shared: &Shared,
+        id: &str,
+        conversation: Option<(String, String)>,
+        fork: bool,
+        prompt: Option<String>,
+        mode: Option<contracts::agent::ResumeMode>,
+    ) -> Result<Reserved, RpcError> {
+        let mut rail = shared.rail();
         rail.node(crate::rail::agent_id(id)?)?;
-        let mut runs = self.shared.runs();
+        let mut runs = shared.runs();
         Self::check_slot(&runs, id, mode.is_some())?;
         let saved = match conversation {
-            Some((id, cwd)) => Some(((*id).to_owned(), (*cwd).to_owned())),
+            Some(saved) => Some(saved),
             None => rail.conversation(crate::rail::agent_id(id)?)?,
         };
         let saved = match saved {
@@ -245,7 +285,7 @@ impl Agents {
         if let Some(from) = relaunched {
             rail.carry_instructions(crate::rail::agent_id(id)?, &from, attempt.as_str())?;
         }
-        self.shared.events.observed.notify_waiters();
+        shared.events.observed.notify_waiters();
         let old = match runs.take(id) {
             Some(Slot::Running(run)) => Some(Box::new(run)),
             _ => None,
@@ -256,12 +296,12 @@ impl Agents {
             Slot::Resuming {
                 mode: mode.unwrap_or_default(),
                 attempt: attempt.clone(),
-                since: (self.shared.clock)(),
+                since: (shared.clock)(),
                 old,
                 conversation_id: conversation_id.clone(),
-                fork: *fork,
+                fork,
                 cwd: saved_cwd.clone(),
-                prompt: prompt.clone(),
+                prompt,
                 starred: false,
                 terminal_id: None,
                 parked: VecDeque::new(),
@@ -270,7 +310,7 @@ impl Agents {
         );
         Ok(Reserved {
             attempt,
-            fork: *fork,
+            fork,
             conversation_id,
             saved_cwd,
             done_rx,
@@ -333,9 +373,16 @@ impl Agents {
                     .await
                     .unwrap_or_else(|err| Err(RpcError::internal(err)))?;
                 if let Some(branch) = followed {
-                    let node = crate::rail::agent_id(id)?;
-                    (self.shared.rail().follow_worktree_branch(node, &branch))
-                        .map_err(RpcError::internal)?;
+                    let target = id.to_owned();
+                    self.shared
+                        .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                            let node = crate::rail::agent_id(&target)?;
+                            shared
+                                .rail()
+                                .follow_worktree_branch(node, &branch)
+                                .map_err(RpcError::internal)
+                        })
+                        .await?;
                 }
                 Ok(())
             }
@@ -349,32 +396,47 @@ impl Agents {
     /// Stop the run being replaced, if it still lives, and wait for its Terminal to exit.
     async fn stop_replaced_run(&self, ctx: &Ctx, id: &str) -> Result<(), RpcError> {
         let stop_terminal = {
-            let mut runs = self.shared.runs();
-            match runs.agent_mut(id) {
-                Some(Agent {
-                    slot: Slot::Resuming { old: Some(old), .. },
-                    facts,
-                }) if !old.ended() => {
-                    self.shared.apply(
-                        None,
-                        old,
-                        facts,
-                        id,
-                        &ctx.actor,
-                        Observation::Stopped,
-                        None,
-                    )?;
-                    Some(old.terminal_id().to_owned())
-                }
-                _ => None,
-            }
+            let (target, actor) = (id.to_owned(), ctx.actor.clone());
+            self.shared
+                .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                    let id = target.as_str();
+                    let mut runs = shared.runs();
+                    let stop_terminal = match runs.agent_mut(id) {
+                        Some(Agent {
+                            slot: Slot::Resuming { old: Some(old), .. },
+                            facts,
+                        }) if !old.ended() => {
+                            shared.apply(
+                                None,
+                                old,
+                                facts,
+                                id,
+                                &actor,
+                                Observation::Stopped,
+                                None,
+                            )?;
+                            Some(old.terminal_id().to_owned())
+                        }
+                        _ => None,
+                    };
+                    drop(runs);
+                    shared.run_later();
+                    Ok(stop_terminal)
+                })
+                .await?
         };
-        self.shared.run_later();
         if let Some(terminal) = stop_terminal {
             self.shared.stop_and_confirm(&terminal).await?;
-            if let Some(Slot::Resuming { old: Some(old), .. }) = self.shared.runs().slot_mut(id) {
-                old.exit();
-            }
+            let target = id.to_owned();
+            self.shared
+                .on_core(here!(), move |shared| {
+                    if let Some(Slot::Resuming { old: Some(old), .. }) =
+                        shared.runs().slot_mut(&target)
+                    {
+                        old.exit();
+                    }
+                })
+                .await;
         }
         Ok(())
     }
@@ -454,7 +516,7 @@ impl Agents {
         };
         let terminal_id = spawned.id.clone();
         let observed = self.shared.resume_effect("claim", &terminal_id).await;
-        if !self.claim_terminal(id, attempt, &terminal_id) {
+        if !self.claim_terminal(id, attempt, &terminal_id).await {
             return Ended::Unclaimed(self.unclaimed_cleanup(id, &terminal_id).await);
         }
         let effect = match observed {
@@ -530,19 +592,24 @@ impl Agents {
     }
 
     /// Record the new Terminal in the Attempt's slot; false when the slot is no longer ours.
-    fn claim_terminal(&self, id: &str, attempt: &Ordinal, terminal_id: &str) -> bool {
-        let mut runs = self.shared.runs();
-        match runs.slot_mut(id) {
-            Some(Slot::Resuming {
-                attempt: active,
-                terminal_id: slot,
-                ..
-            }) if active == attempt => {
-                *slot = Some(terminal_id.to_owned());
-                true
-            }
-            _ => false,
-        }
+    async fn claim_terminal(&self, id: &str, attempt: &Ordinal, terminal_id: &str) -> bool {
+        let (id, attempt, terminal_id) = (id.to_owned(), attempt.clone(), terminal_id.to_owned());
+        self.shared
+            .on_core(here!(), move |shared| {
+                let mut runs = shared.runs();
+                match runs.slot_mut(&id) {
+                    Some(Slot::Resuming {
+                        attempt: active,
+                        terminal_id: slot,
+                        ..
+                    }) if *active == attempt => {
+                        *slot = Some(terminal_id);
+                        true
+                    }
+                    _ => false,
+                }
+            })
+            .await
     }
 
     /// A14's attempt check already keeps a stop/remove from claiming a Resuming id; nothing else
@@ -816,181 +883,4 @@ fn core_lost(error: &RpcError) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::tests::*;
-
-    #[tokio::test]
-    async fn u7191d_resume_cleanup_frees_after_a_failure() {
-        for (failure, freed) in [
-            ("core_closed: the core closed", true),
-            ("core_silent: no answer", false),
-        ] {
-            let (dir, _bus, shared) = shared_over_temp_dir(Arc::new(|| 0));
-            let id = running_agent(&shared, None);
-            let agents = owner_agents(shared, dir.path())
-                .with_resume_effect(move |_, _| Err(RpcError::internal(failure)));
-            let shared = agents.shared.clone();
-            {
-                let mut runs = shared.runs();
-                let Some(Slot::Running(old)) = runs.take(&id) else {
-                    panic!("running_agent leaves a Running slot");
-                };
-                runs.put(
-                    &id,
-                    Slot::ResumeCleanup {
-                        old: Some(Box::new(old)),
-                        attempt: contracts::agent::Ordinal::parse("1").unwrap(),
-                        terminal_id: "1".into(),
-                        pending: true,
-                        error: RpcError::internal("failed"),
-                    },
-                );
-            }
-            let (done, result) = oneshot::channel();
-            Shared::finish_cleanup(
-                shared.clone(),
-                id.clone(),
-                "1".into(),
-                RpcError::internal("resume failed"),
-                done,
-            )
-            .await;
-            assert!(result.await.unwrap().is_err());
-            let runs = shared.runs();
-            if freed {
-                assert!(matches!(runs.slot(&id), Some(Slot::Running(_))));
-            } else {
-                assert!(matches!(
-                    runs.slot(&id),
-                    Some(Slot::ResumeCleanup { pending: false, .. })
-                ));
-            }
-        }
-    }
-
-    fn ctx(bus: Bus) -> Ctx {
-        Ctx {
-            actor: Actor::user(),
-            bus,
-            touches: Arc::new(provenance::Touches::in_memory().unwrap()),
-        }
-    }
-
-    #[tokio::test]
-    async fn a2693a_stop_failure_launches_nothing() {
-        let (dir, bus, shared) = shared_over_temp_dir(Arc::new(|| 0));
-        let id = running_agent(&shared, None);
-        shared
-            .rail()
-            .allocate_attempt(crate::rail::agent_id(&id).unwrap())
-            .unwrap();
-        shared
-            .rail()
-            .save_conversation(
-                crate::rail::agent_id(&id).unwrap(),
-                "11111111-1111-1111-1111-111111111111",
-                &dir.path().to_string_lossy(),
-            )
-            .unwrap();
-        let launches = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let launched = launches.clone();
-        let agents = owner_agents(shared, dir.path())
-            .with_terminal_kills(|_| async { Err(RpcError::internal("kill failed")) })
-            .with_resume_effect(move |_, _| {
-                launched.fetch_add(1, Ordering::SeqCst);
-                Ok(())
-            });
-        let error = agents
-            .resume(
-                &ctx(bus),
-                &id,
-                Some(contracts::agent::ResumeMode::Yolo),
-                None,
-            )
-            .await
-            .unwrap_err();
-        assert!(error.message.contains("kill failed"), "{error}");
-        assert_eq!(launches.load(Ordering::SeqCst), 0);
-        assert!(agents.shared.terminals.list().await.is_empty());
-        let runs = agents.shared.runs();
-        assert!(matches!(runs.slot(&id), Some(Slot::Running(run)) if !run.yolo()));
-    }
-
-    #[tokio::test]
-    async fn a2693a_a_stop_or_removal_claim_refuses_an_explicit_resume() {
-        for remove in [false, true] {
-            let (dir, bus, shared) = shared_over_temp_dir(Arc::new(|| 0));
-            let id = running_agent(&shared, None);
-            shared
-                .rail()
-                .allocate_attempt(crate::rail::agent_id(&id).unwrap())
-                .unwrap();
-            shared
-                .rail()
-                .save_conversation(
-                    crate::rail::agent_id(&id).unwrap(),
-                    "11111111-1111-1111-1111-111111111111",
-                    &dir.path().to_string_lossy(),
-                )
-                .unwrap();
-            let (entered, mut entries) = tokio::sync::mpsc::unbounded_channel();
-            let release = Arc::new(tokio::sync::Notify::new());
-            let released = release.clone();
-            let agents = owner_agents(shared, dir.path()).with_terminal_kills(move |_| {
-                let entered = entered.clone();
-                let release = released.clone();
-                async move {
-                    entered.send(()).unwrap();
-                    release.notified().await;
-                    Ok(())
-                }
-            });
-            let shared = agents.shared.clone();
-            let ending = async {
-                if remove {
-                    shared.remove(Actor::user(), &id).await
-                } else {
-                    shared.stop(Actor::user(), &id).await
-                }
-            };
-            tokio::pin!(ending);
-            tokio::select! {
-                entry = entries.recv() => entry.unwrap(),
-                result = &mut ending => panic!("ending completed before release: {result:?}"),
-            }
-            let error = agents
-                .resume(
-                    &ctx(bus),
-                    &id,
-                    Some(contracts::agent::ResumeMode::Yolo),
-                    None,
-                )
-                .await
-                .unwrap_err();
-            assert_eq!(error.code, code::CONFLICT);
-            assert!(error.message.contains("stopping"), "{error}");
-            assert_eq!(
-                agents
-                    .shared
-                    .rail()
-                    .node(crate::rail::agent_id(&id).unwrap())
-                    .unwrap()
-                    .attempt()
-                    .as_deref(),
-                Some("1")
-            );
-            assert!(agents.shared.terminals.list().await.is_empty());
-            release.notify_one();
-            ending.await.unwrap();
-            assert_eq!(
-                agents
-                    .shared
-                    .rail()
-                    .node(crate::rail::agent_id(&id).unwrap())
-                    .is_err(),
-                remove
-            );
-        }
-    }
-}
+mod tests;
