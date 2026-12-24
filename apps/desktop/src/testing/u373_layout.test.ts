@@ -55,4 +55,22 @@ run("u373 the tabs", () => {
     expect(steps, "Shift+Tab did not leave the Shelf panel within 64 presses").toBeLessThan(64);
     expect(await page.call<string>(`() => document.activeElement.id`)).toBe("shelf-tab-todos");
   });
+
+  it("u373_focus_stays_on_the_bench_panel_when_its_content_draws", async () => {
+    await load();
+    await page.until(`() => document.querySelector('.shelf .todo-row-button') !== null`);
+
+    expect(await page.call<boolean>(`async () => {
+      const panel = document.querySelector('.shelf [role="tabpanel"]:has(.todo-row-button)');
+
+      for (const child of panel.children) child.inert = true;
+      await Promise.resolve();
+      panel.focus();
+
+      for (const child of panel.children) child.inert = false;
+      await Promise.resolve();
+
+      return document.activeElement === panel;
+    }`)).toBe(true);
+  });
 });

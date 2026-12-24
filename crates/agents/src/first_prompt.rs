@@ -118,7 +118,7 @@ impl Shared {
     }
 
     pub(super) async fn type_unread_first_prompt(
-        &self,
+        self: &Arc<Self>,
         id: &str,
         attempt: &str,
         text: &str,
@@ -165,7 +165,7 @@ impl Shared {
             log::warn!("agents: the waiting note of {id} was not taken back: {err}");
             false
         });
-        let typed = self
+        let typed = Arc::clone(self)
             .prompt(id, text, Some(attempt), true, false, Some(record))
             .await;
         if taken_back && matches!(typed, Err(SteerError::Refused(_))) {

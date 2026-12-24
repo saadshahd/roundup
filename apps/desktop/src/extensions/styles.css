@@ -291,7 +291,7 @@
 .panel-detail-head [data-button="icon"]:hover { color: var(--text); }
 .panel-detail-head svg { width: var(--space-4); height: var(--space-4); }
 
-.panel-columns { display: flex; gap: var(--space-4); align-items: flex-start; min-height: 0; overflow-x: auto; overscroll-behavior: contain; }
+.panel-columns { display: flex; gap: var(--space-4); min-height: 0; overflow-x: auto; overscroll-behavior: contain; }
 
 .panel-column { display: flex; flex-direction: column; flex: 1 1 0; min-width: calc(var(--space-6) * 5); gap: var(--space-2); }
 

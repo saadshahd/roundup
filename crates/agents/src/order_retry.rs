@@ -7,7 +7,7 @@ impl Shared {
     }
 
     pub(super) async fn coordinate_with_retries(
-        &self,
+        self: &Arc<Self>,
         id: &str,
         attempt: &str,
         prompt: &str,

@@ -21,7 +21,7 @@ impl Agents {
 
 impl crate::Shared {
     pub(crate) async fn queue_before_session(
-        &self,
+        self: &std::sync::Arc<Self>,
         id: &str,
         text: &str,
     ) -> Result<(), crate::steer_error::SteerError> {
