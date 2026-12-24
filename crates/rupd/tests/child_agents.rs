@@ -15,6 +15,7 @@ mod door_terminals;
 mod idle;
 #[path = "support/rupd_harness.rs"]
 mod rupd_harness;
+mod saved_work;
 #[path = "support/user_steer.rs"]
 mod user_steer;
 
