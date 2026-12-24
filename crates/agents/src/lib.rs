@@ -469,6 +469,7 @@ impl Agents {
 mod dispatch;
 mod door;
 mod later;
+mod project_settings;
 mod typed;
 pub use removal::{Deferred, EndFailure};
 pub use typed::RailRead;
