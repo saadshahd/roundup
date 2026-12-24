@@ -331,6 +331,7 @@ impl Host {
                 return;
             }
             self.begin(&folder_name);
+            daemon.bus.emit(Actor::daemon(), EventData::RailChanged);
             if let Some(old) = self.take_live(daemon, &folder_name) {
                 old.end(StopReason::Reload).await;
             }

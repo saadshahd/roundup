@@ -1,6 +1,6 @@
-# The Jira Extension shows the sprint as a board and the backlog as a list, and hands a ticket to an Agent by right-click (JR1–JR29)
+# The Jira Extension shows the sprint as a board and the backlog as a list, and hands a ticket to an Agent by right-click (JR1–JR38)
 
-Module: `extensions/jira` (new), with `docs/extension-interface.md` and `GLOSSARY.md`. Ids: JR1–JR27. Principles: P3, P14, P16 (`PRINCIPLES.md`); EP9, EP10, EP13, EP30–EP32 (`scenarios/extension-panels.md`). Work order: [#11384](https://github.com/saadshahd/roundup/issues/11384) (JR1–JR9); JR10–JR15 and JR16–JR21 follow in child Issues, each blocked by the one before and naming its ids. Tests ship with the implementing Issue.
+Module: `extensions/jira` (new), with `docs/extension-interface.md` and `GLOSSARY.md`. Ids: JR1–JR38. Principles: P3, P14, P16 (`PRINCIPLES.md`); EP9, EP10, EP13, EP30–EP32 (`scenarios/extension-panels.md`). Work order: [#11384](https://github.com/saadshahd/roundup/issues/11384) (JR1–JR9); JR10–JR15 and JR16–JR21 follow in child Issues, each blocked by the one before and naming its ids. Tests ship with the implementing Issue.
 
 Decided by the owner (2026-12-20), verbatim: "we need a board that it's backend is jira - and that is not related to dos - all what I need is to be able to right click ticket and send it to an agent or start an agent to deliver the ticket"; confirm first: "Show first"; "srpint tickets, and backlog list to be able to add to sprint or ask agents to pull from it into sprint, and filter mode to show all what is assigned to me + unassigned todos, that default - with an all mode thhat shows all the spint tickets" ("unassigned todos" read as unassigned Jira tickets).
 
@@ -51,6 +51,8 @@ New terms (Ticket, Sprint, Backlog, Filter) enter `GLOSSARY.md` in the implement
 **JR24 points come from the field the board uses.** Given the board's configuration names an estimation field, then a ticket's points are that field; else the story-point field scoped to the board's project; else an unscoped one (`jr24_points_come_from_the_board_then_the_project_then_the_site`). With none, the board is drawn without points (`jr24_no_points_field_still_draws_the_board`). When the field list cannot be read, the board is drawn without points and the next read looks again (`jr24_a_failed_field_read_draws_the_board_and_is_tried_again`).
 
 **JR25 an Extension reaches the network as the Mac does.** Given the Daemon has `HTTPS_PROXY` or `NO_PROXY` in its environment, when an Extension calls `fetch`, then the call goes through that proxy, and the certificates the Mac's system store trusts are trusted (`jr25_an_extension_uses_the_proxy_and_the_system_certificates`). This holds for every Extension. A proxy set only in a shell's profile or in System Settings is not seen by an App opened from the Finder (policy).
+
+**JR32 a shipped Extension starts again as an installed one does.** Bug: in `Roundup.app 0.1.0-alpha.37722` an Extension the App ships never started again after its process ended or its first start took over 10 s, since the restart looked only in `~/.roundup/extensions`. Given a `service` Extension that ships with the App, when its process ends (`jr32_a_bundled_extension_whose_process_ends_starts_again`), its first start fails (`jr32_a_bundled_extension_whose_first_start_failed_starts_again`) or the owner restarts it (`jr32_restart_starts_a_bundled_extension_again`), then it starts again under EP14's waits, and its Mode stays on the Rail meanwhile.
 
 ## Moving a ticket and the sprint
 
