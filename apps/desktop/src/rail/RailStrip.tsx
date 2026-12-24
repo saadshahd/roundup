@@ -5,6 +5,7 @@ import { Icon } from "../ink/Icon";
 import { KIND_ICON } from "../ink/kindIcon";
 import { IconButton } from "../ui/IconButton";
 import { AppTree } from "../ui/TreeView";
+import { OverloadNotice } from "./OverloadNotice";
 import { captureActions } from "../keys/registry";
 import { useConnectedProject } from "../state/connectedProject";
 import { copy } from "./copy";
@@ -23,7 +24,9 @@ export const RailStrip = () => {
   const items = createMemo(() => marks().map(node => ({ value: node.id, label: node.name })));
 
   const current = () => resolvedWorkstream(rail.nodes, rail.selected());
-  const add = () => captureActions(document.activeElement).find(action => action.name === "workstream.new")?.run();
+  let add: HTMLButtonElement | undefined;
+
+  const addWorkstream = () => captureActions(document.activeElement).find(action => action.name === "workstream.new")?.run();
 
   return (
     <nav class="rail-strip" aria-label={copy.railStrip}>
@@ -53,7 +56,8 @@ export const RailStrip = () => {
             }}</For>
         </AppTree>
       </div>
-      <IconButton bare class="rail-strip-add" aria-label={copy.addWorkstreamWord.trim()} onClick={add}><Icon name="plus" /></IconButton>
+      <OverloadNotice side="right" after={() => add} />
+      <IconButton bare class="rail-strip-add" ref={(element: HTMLButtonElement) => { add = element; }} aria-label={copy.addWorkstreamWord.trim()} onClick={addWorkstream}><Icon name="plus" /></IconButton>
     </nav>
   );
 };
