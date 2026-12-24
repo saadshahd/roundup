@@ -116,16 +116,26 @@ clippy base="":
 test-rust *args:
     just build-helpers {{args}}
     cargo nextest run {{args}}
-    just contracts-fresh
+    just contracts-fresh-if-selected {{args}}
 
 [private]
 build-helpers *args:
     #!/usr/bin/env bash
     set -euo pipefail
-    decision=$(python3 loop/affected.py rust-helpers {{args}})
+    build=$(python3 loop/affected.py rust-helpers {{args}})
+    case $build in
+        skip) echo "no helper binary to build beside this run: build skipped" ;;
+        *) exec cargo build --quiet $build ;;
+    esac
+
+[private]
+contracts-fresh-if-selected *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    decision=$(python3 loop/affected.py rust-contracts {{args}})
     case $decision in
-        build) exec cargo build --quiet -p rupd -p rup -p terminal --features terminal/test-support ;;
-        skip) echo "no selected test starts a helper binary: build skipped" ;;
+        fresh) exec just contracts-fresh ;;
+        skip) echo "the run selects no contracts crate: generated output check skipped" ;;
     esac
 
 # The test binaries holding the tests named for <ids>.

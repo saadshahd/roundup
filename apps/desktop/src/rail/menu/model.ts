@@ -1,7 +1,6 @@
 import { failureDetails, plainFailure } from "../../app/refusalCopy";
 import { hasConversation, isDoor, isYolo } from "../../state/doorNode";
 import { alertLevel } from "../alertLevel";
-import type { createCopyFeedback } from "../../ui/CopyButton";
 import type { ConnectedProject } from "../../state/connectedProject";
 import { copy } from "../copy";
 import { createSignal, flush } from "solid-js";
@@ -23,6 +22,7 @@ import { offered } from "./entries";
 import { createModeRestart } from "./modeRestart";
 import { createAgentRestart } from "./agentRestart";
 import type { Candidate } from "./entries";
+import { arranged } from "./arrange";
 
 export type Removed = () => (() => void) | void;
 
@@ -47,10 +47,10 @@ type RailMenuDeps = {
   queue: QueueView;
   phone: ReturnType<typeof createPhoneView>;
   extra: (node: RailNode) => MenuEntry[];
-  feedback: (id: string) => ReturnType<typeof createCopyFeedback> | undefined;
   known: () => Known | null;
   projects?: () => readonly { path: string; name: string; move: (node: RailNode) => void }[];
   machines?: () => readonly string[];
+  tell?: (id: string, words: string) => void;
 };
 
 const removeParams = ({ node: { id } }: Removing, scope: "this" | "all") => scope === "all" ? { id, scope } : { id };
@@ -80,33 +80,39 @@ const handOff = async ({ app, rail }: Pick<RailMenuDeps, "app" | "rail">, node: 
   if (outcome.kind === "applied" && outcome.value.waiting === true) refuse();
 };
 
-const phoneEntries = (phone: RailMenuDeps["phone"], node: RailNode): Candidate[] => {
-  const phoneId = node.kind === "agent" ? phone.lookOf(node.id)?.phone : undefined;
+type CallDeps = Pick<RailMenuDeps, "app" | "rail" | "onFailure" | "acknowledge"> & { tell: NonNullable<RailMenuDeps["tell"]> };
 
-  return [
-    { when: phone.hiddenKnown(), id: "no-phone-access", label: copy.noPhoneAccess, checked: phone.hidden(node.id), run: async () => { await phone.setHidden(node.id, !phone.hidden(node.id)); } },
-    { when: phoneId !== undefined, id: "disconnect-phone", label: copy.disconnectPhone, run: async () => { if (phoneId !== undefined) await phone.disconnect(phoneId); } },
-  ];
+const toggleYolo = (restart: ReturnType<typeof createAgentRestart>["restart"], tell: CallDeps["tell"], node: RailNode) => {
+  const on = !isYolo(node);
+
+  return restart(node, on ? "yolo" : "normal", () => tell(node.id, on ? copy.yoloOn : copy.yoloOff));
 };
 
-type DayDeps = Pick<RailMenuDeps, "app" | "rail" | "onFailure" | "acknowledge">;
-
-const dayCall = ({ onFailure, acknowledge }: DayDeps, node: RailNode, call: () => Promise<void>) => async () => {
+const reported = ({ onFailure, acknowledge }: CallDeps, node: RailNode, call: () => Promise<void>) => async () => {
   const failed = await failureOf(call);
 
   if (failed === null) acknowledge(node.id);
   else onFailure(failed, node.id);
 };
 
-const dayEntries = (deps: DayDeps, node: RailNode): Candidate[] => {
-  const scoped = node.kind === "workstream";
-  const agents = scoped ? descendantsOf(deps.rail.nodes, node.id).filter(each => each.kind === "agent") : node.kind === "agent" ? [node] : [];
-  const live = agents.some(each => isRunning(each, deps.rail.exitOf(each)));
-  const exited = agents.some(each => !isRunning(each, deps.rail.exitOf(each)));
+const phoneEntries = (deps: CallDeps, phone: RailMenuDeps["phone"], node: RailNode): Candidate[] => {
+  const phoneId = node.kind === "agent" ? phone.lookOf(node.id)?.phone : undefined;
 
   return [
-    { when: scoped && live, id: "call-it-a-day", label: copy.callItADay, run: dayCall(deps, node, async () => { await deps.app.rpc("agent.callItADay", { scope: node.id }); }) },
-    { when: exited, id: "pick-up", label: copy.pickUp, run: dayCall(deps, node, async () => { await deps.app.rpc("agent.pickUp", { id: scoped ? null : node.id, scope: scoped ? node.id : null }); }) },
+    { when: phone.hiddenKnown(), id: "no-phone-access", label: copy.phoneAccess, checked: !phone.hidden(node.id), run: reported(deps, node, async () => { const off = !phone.hidden(node.id); await phone.setHidden(node.id, off); deps.tell(node.id, off ? copy.phoneOff : copy.phoneOn); }) },
+    { when: phoneId !== undefined, id: "disconnect-phone", label: copy.disconnectPhone, run: reported(deps, node, async () => { if (phoneId !== undefined) await phone.disconnect(phoneId); }) },
+  ];
+};
+
+const dayEntries = (deps: CallDeps, node: RailNode): Candidate[] => {
+  const scoped = node.kind === "workstream";
+  const agents = scoped ? descendantsOf(deps.rail.nodes, node.id).filter(each => each.kind === "agent") : node.kind === "agent" ? [node] : [];
+  const live = agents.filter(each => isRunning(each, deps.rail.exitOf(each))).length;
+  const exited = agents.length - live;
+
+  return [
+    { when: scoped && live > 0, id: "call-it-a-day", label: copy.callItADayFor(live), run: reported(deps, node, async () => { await deps.app.rpc("agent.callItADay", { scope: node.id }); deps.tell(node.id, copy.askTip(live)); }) },
+    { when: exited > 0, id: "pick-up", label: scoped ? copy.pickUpStopped(exited) : copy.pickUpFromNote, run: reported(deps, node, async () => { await deps.app.rpc("agent.pickUp", { id: scoped ? null : node.id, scope: scoped ? node.id : null }); }) },
   ];
 };
 
@@ -133,7 +139,7 @@ const machineEntries = ({ app, rail }: Pick<RailMenuDeps, "app" | "rail">, node:
   return targets.map(machine => ({ id: `move-to-machine:${machine ?? ""}`, label: copy.moveToMachine(machine ?? copy.thisMac), run: async () => { await railCommand(rail, { item: node.id, call: () => app.rpc("agent.move", { id: node.id, machine }) }); } }));
 };
 
-export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, rename, queue, phone, extra, feedback, known, projects, machines }: RailMenuDeps) => {
+export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, rename, queue, phone, extra, known, projects, machines, tell = () => {} }: RailMenuDeps) => {
   const [state, setState] = createSignal<Confirming | null>(null);
   let removingSelection = false;
   const { restart } = createAgentRestart(app, rail, onFailure);
@@ -142,7 +148,7 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
 
   const close = () => setState(null);
 
-  const open = (node: RailNode, exit: ExitState | null, x: number, y: number, removed?: Removed) => contextMenu(app, entries(node, exit, removed), x, y);
+  const open = (node: RailNode, exit: ExitState | null, x: number, y: number, removed?: Removed) => contextMenu(app, arranged(entries(node, exit, removed)), x, y);
 
   const stopNow = (node: RailNode) => {
     close();
@@ -344,28 +350,27 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
     const running = isRunning(node, exit);
 
     return [
-      renameEntry(node), ...dayEntries({ app, rail, onFailure, acknowledge }, node),
-      { when: hasConversation(node) || isMode(node), id: "restart", label: copy.restart, shortcut: isMode(node) ? "R" : undefined, run: () => { if (isMode(node)) restartRow(node.id); else requestRestart(node, exit); } },
-      { when: isYolo(node) && !isMode(node) && running, id: "normal", label: copy.startNormal, run: () => restart(node, "normal") },
-      { when: !isYolo(node) && (running || (isDoor(node) && node.can_resume)), id: "yolo", label: copy.startYolo, run: () => restart(node, "yolo") },
+      renameEntry(node), ...dayEntries({ app, rail, onFailure, acknowledge, tell }, node),
+      { when: (hasConversation(node) && (running || node.kind !== "workstream")) || isMode(node), id: "restart", label: running ? copy.restart : copy.resume, shortcut: isMode(node) ? "R" : undefined, run: () => { if (isMode(node)) restartRow(node.id); else requestRestart(node, exit); } },
+      { when: isYolo(node) ? !isMode(node) && running : running || (isDoor(node) && node.can_resume), id: "yolo", label: copy.skipPermissions, checked: isYolo(node), run: () => toggleYolo(restart, tell, node) },
       { when: canHandOff(node, exit), id: "hand-off", label: copy.handOff, run: () => handOff({ app, rail }, node) },
       { when: running, id: "stop", label: copy.stop, run: () => requestStop(node, exit) },
     ];
   };
 
   const entries = (node: RailNode, exit: ExitState | null, removed?: Removed): MenuEntry[] => {
-    if (node.kind === "extension" || node.kind === "group") return offered([renameEntry(node), ...(node.kind === "group" ? phoneEntries(phone, node) : []), ...extra(node)]);
+    if (node.kind === "extension" || node.kind === "group") return offered([renameEntry(node), ...(node.kind === "group" ? phoneEntries({ app, rail, onFailure, acknowledge, tell }, phone, node) : []), ...extra(node)]);
     const remove: MenuEntry = { id: "remove", label: copy.remove, shortcut: "⇧⌘⌫", run: () => requestRemove(node, exit, removed) };
     const queued = node.kind === "workstream" ? queue.entryOf(node.id) : null;
 
-    if (queued || (node.kind === "workstream" && node.attempt === null)) return offered([...(queued ? queuedEntries(node) : []), ...(node.kind === "workstream" ? dayEntries({ app, rail, onFailure, acknowledge }, node) : []), projectEntry(node, projects), ...phoneEntries(phone, node), ...extra(node), alertsEntry(node), remove]);
+    if (queued || (node.kind === "workstream" && node.attempt === null)) return offered([...(queued ? queuedEntries(node) : []), ...(node.kind === "workstream" ? dayEntries({ app, rail, onFailure, acknowledge, tell }, node) : []), projectEntry(node, projects), ...phoneEntries({ app, rail, onFailure, acknowledge, tell }, phone, node), ...extra(node), alertsEntry(node), remove]);
 
     return offered([
       ...lifecycleEntries(node, exit),
       alertsEntry(node), projectEntry(node, projects), ...machineEntries({ app, rail }, node, machines),
-      ...phoneEntries(phone, node),
+      ...phoneEntries({ app, rail, onFailure, acknowledge, tell }, phone, node),
       ...extra(node),
-      ...linkEntries(app, { kind: node.kind, id: node.id }, rail.nodes, (candidate) => isRunning(candidate, rail.exitOf(candidate)), (message) => onFailure(message, node.id), () => acknowledge(node.id), feedback(node.id)),
+      ...linkEntries(app, { kind: node.kind, id: node.id }, rail.nodes, (candidate) => isRunning(candidate, rail.exitOf(candidate)), (message) => onFailure(message, node.id), () => { acknowledge(node.id); tell(node.id, copy.copied); }, undefined, () => tell(node.id, copy.sent)),
       remove,
     ]);
   };

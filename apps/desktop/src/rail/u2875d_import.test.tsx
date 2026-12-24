@@ -221,7 +221,7 @@ describe("u2875d the import panel is an ordinary Rail action", () => {
 
     await waitFor(() => expect(rowOf("a1").closest("[role=treeitem]")?.getAttribute("aria-selected")).toBe("true"));
     fireEvent.contextMenu(rowOf("a1"));
-    expect(app.menuLabels()).toContain(copy.restart);
+    expect(app.menuLabels()).toContain(copy.resume);
     await app.closeMenu();
     fireEvent.contextMenu(rowOf("w1"));
     expect(app.menuLabels()).toContain(copy.startDoor);

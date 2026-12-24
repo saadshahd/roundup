@@ -93,7 +93,7 @@ impl InboxState {
     }
 
     pub(crate) fn scan(self: &Arc<Self>, agent: &str, payload: &serde_json::Value) {
-        self.scan_using(agent, payload, claude_code::inbox::recorded);
+        self.scan_using(agent, payload, receipts::recorded);
     }
 
     pub(super) fn scan_using(

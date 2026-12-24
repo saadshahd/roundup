@@ -80,12 +80,8 @@ it("sb15_the_board_covers_the_bottom_bar_to_the_window_edge", () => {
   expect(frame).not.toContain("--rail-actions-height");
 });
 
-it("sb15_the_bottom_handle_is_the_one_way_to_close_the_board", async () => {
+it("sb15_the_bottom_handle_closes_the_board", async () => {
   const fixture = await openWith([item("a", 0)]);
-
-  fireEvent.keyDown(need(document.querySelector(".board-inner")), { key: "Escape", bubbles: true });
-  void fireEvent.keyDown(document.body, { code: "KeyS", key: "s", metaKey: true });
-  expect(centre()).not.toBeNull();
 
   shut();
   await waitFor(() => expect(centre()).toBeNull());

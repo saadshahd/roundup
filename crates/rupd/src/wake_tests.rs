@@ -50,6 +50,7 @@ fn waker_of(daemon: &crate::Daemon, messages: &Arc<messages::Messages>) -> Waker
         bus: daemon.bus.clone(),
         gate: Arc::clone(&daemon.wake_gate),
         notify: Arc::clone(&daemon.wake_notify),
+        waits_dirty: Arc::clone(&daemon.waits_dirty),
         clock_file: None,
         todos: Arc::clone(&daemon.todos),
         ctx: Arc::new(daemon.ctx(Actor::daemon())),

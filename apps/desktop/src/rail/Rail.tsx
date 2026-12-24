@@ -6,7 +6,7 @@ import { createMove, MovePicker } from "./MovePicker";
 import { EmptyRail } from "./EmptyRail";
 import { failureOf } from "../app/failureOf";
 import { captureFocus, provideFocusTarget, returnFocus } from "../keys/focus";
-import { type createCopyFeedback } from "../ui/CopyButton";
+import { createNotes } from "./notes";
 import * as v from "valibot";
 import { copy } from "./copy";
 import { ClearDoneIcon, createClearDone } from "./clearDone";
@@ -162,8 +162,9 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     }
   });
 
+  const startLabel = (node: RailNode) => rail.doorRetryable(node.id) ? copy.retryDoor : hasConversation(node) ? copy.resume : copy.startDoor;
   const [dialog, setDialog] = createSignal<RailDialog | null>(null);
-  const copied = new Map<string, ReturnType<typeof createCopyFeedback>>();
+  const { notes, tell } = createNotes();
 
   const failed = (node: RailNode) => node.kind === "agent" && node.status?.kind === "error" && !rail.dismissed(node);
   const shownFailure = (id: string | undefined) => rail.nodes.find(node => node.id === id && node.kind === "agent" && node.status?.kind === "error" && !rail.dismissed(node));
@@ -191,10 +192,10 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
           { id: "add-pad", label: copy.pad, enabled: daemonExit() === null, run: () => connected.createIn("pad", node.id) },
           { id: "add-terminal", label: copy.addTerminalMenu, enabled: daemonExit() === null, run: () => connected.createIn("terminal", node.id) },
         ] },
-        { when: actions.kind === "workstream" && rail.exitOf(node) !== null && !connected.queue.entryOf(node.id), id: "start", label: rail.doorRetryable(node.id) ? copy.retryDoor : copy.startDoor, enabled: !rail.launching(node.id), run: () => { failure.clear(); rail.clearWorkstreamFailure(); void rail.startDoor(node.id); } },
+        { when: actions.kind === "workstream" && rail.exitOf(node) !== null && !connected.queue.entryOf(node.id), id: "start", label: startLabel(node), enabled: !rail.launching(node.id), run: () => { failure.clear(); rail.clearWorkstreamFailure(); void rail.startDoor(node.id); } },
       ]);
     },
-    feedback: id => copied.get(id), projects: otherProjects, machines: connected.machines.names,
+    projects: otherProjects, machines: connected.machines.names, tell,
     known: () => knownTodos.isLoaded() && !knownTodos.failure() && knownPads.loaded() && !knownPads.failure() ? { todos: knownTodos.all(), pads: knownPads.pads() } : null,
   });
 
@@ -470,23 +471,23 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     if (failed !== null) failure.show(failed);
   };
 
-  const rowIcons = (node: RailNode): Pick<RowActions, "folder" | "editor"> => ({
+  const rowIcons = (node: RailNode): Pick<RowActions, "folder" | "editor" | "menu"> => ({
+    menu: click => {
+      if (!(click.currentTarget instanceof HTMLElement)) return;
+      const box = click.currentTarget.getBoundingClientRect();
+      void menu.open(node, rail.exitOf(node), box.left, box.bottom);
+    },
     folder: () => void opened(() => app.openTarget({ kind: "path", path: directoryOf(node), line: null })),
     editor: () => void opened(() => app.openInEditor(directoryOf(node))),
   });
 
-  const agentActions = (node: RailNode, base: Pick<RowActions, "folder" | "editor">) => {
+  const agentActions = (node: RailNode, base: Pick<RowActions, "folder" | "editor" | "menu">) => {
     const exit = rail.exitOf(node);
     const actions: Extract<RowActions, { kind: "agent" }> = { ...base, kind: "agent" };
 
     if (isMode(node)) actions.restart = {
       pending: menu.restartPending(node.id),
       run: () => { menu.restartRow(node.id); },
-      menu: click => {
-        if (!(click.currentTarget instanceof HTMLElement)) return;
-        const box = click.currentTarget.getBoundingClientRect();
-        void menu.open(node, rail.exitOf(node), box.left, box.bottom);
-      },
     };
 
     if (menu.isRunning(node, exit)) Object.assign(actions, { stop: () => menu.requestStop(node, exit), ci: node.kind === "agent" && node.place !== undefined });
@@ -499,7 +500,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     const base = rowIcons(node);
 
     switch (node.kind) {
-      case "workstream": return { ...base, kind: "workstream" };
+      case "workstream": return menu.isRunning(node, rail.exitOf(node)) && node.attempt !== null ? { ...base, kind: "workstream", stop: () => menu.requestStop(node, rail.exitOf(node)) } : { ...base, kind: "workstream" };
       case "group": case "extension": return { ...base, kind: "group" };
       case "agent": return agentActions(node, base);
     }
@@ -688,14 +689,9 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
                           row={view()}
                           topology={below()}
                           todos={todoCount(view().node.id)} marks={keepsMarks()(view().node.id)} selected={isSelected(view().node.id)}
-                          actions={actionsOf(view().node)}
-                          doorAction={<><Show when={isWorkstream(view().node) && rail.exitOf(view().node) !== null && !connected.queue.entryOf(view().node.id)}><IconButton aria-label={rail.doorRetryable(view().node.id) ? copy.retryDoor : copy.startDoor} aria-disabled={rail.launching(view().node.id) ? "true" : "false"} onKeyDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); failure.clear(); rail.clearWorkstreamFailure(); void rail.startDoor(view().node.id); }}><Icon name="play" /></IconButton></Show><Show when={isWorkstream(view().node) && clearDone.offered(view().node.id)}><ClearDoneIcon node={view().node} clear={clearDone} /></Show></>}
+                          actions={actionsOf(view().node)} note={notes().get(view().node.id)}
+                          doorAction={<Show when={isWorkstream(view().node) && rail.exitOf(view().node) !== null && !connected.queue.entryOf(view().node.id)}><IconButton aria-label={startLabel(view().node)} aria-disabled={rail.launching(view().node.id) ? "true" : "false"} onKeyDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); failure.clear(); rail.clearWorkstreamFailure(); void rail.startDoor(view().node.id); }}><Icon name="play" /></IconButton></Show>} clearAction={<Show when={isWorkstream(view().node) && clearDone.offered(view().node.id)}><ClearDoneIcon node={view().node} clear={clearDone} /></Show>}
                           rootDivider={view().depth === 0 && branches().has(view().node.id) && view().key !== sectionRows().find(each => each.id === section.id)?.rows[0]?.key}
-                          copyWith={feedback => {
-                            copied.set(id, feedback);
-
-                            return () => { if (copied.get(id) === feedback) copied.delete(id); };
-                          }}
                           editing={editingName() === view().node.id}
                           multiple={selected().length > 1}
                           tabbable={tabbableId() === view().node.id}
@@ -715,7 +711,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
                           lifted={parts.isDragging()} folded={lifted() === view().node.id}
                           sortRef={parts.ref}
                           onOpenMenu={(x, y) => void openSelectionMenu(view().node, x, y)}
-                        />}><ExtensionRow row={view()} tabbable={tabbableId() === view().node.id} onOpen={() => openRow(view().node.id)} sortRef={parts.ref} /></Show>
+                        />}><ExtensionRow row={view()} tabbable={tabbableId() === view().node.id} onOpen={() => openRow(view().node.id)} onOpenMenu={(x, y) => void openSelectionMenu(view().node, x, y)} sortRef={parts.ref} /></Show>
                         }</Sortable.Item>
                         );
                       }}

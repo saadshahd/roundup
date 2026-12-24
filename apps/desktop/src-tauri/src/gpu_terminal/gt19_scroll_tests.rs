@@ -8,7 +8,7 @@ use tauri::{Listener, Manager};
 use super::events::{EVENT_FRAME, EVENT_INPUT, EVENT_SCROLL};
 use super::input::dispatch_surface_input;
 use super::state::GpuTerminalState;
-use super::tests::{invoke, test_window};
+use super::tests::{invoke, test_window, write};
 use crate::Unpoisoned;
 
 fn attach_filled_terminal(
@@ -41,11 +41,7 @@ fn attach_filled_terminal(
         payload.push_str(&format!("row-{i:06} conversation text\r\n"));
     }
     assert_eq!(
-        invoke(
-            window,
-            "gpu_terminal_write",
-            json!({ "terminalId": terminal_id, "bytes": payload.as_bytes() })
-        ),
+        write(window, terminal_id, payload.as_bytes()),
         Ok(Value::Null)
     );
     let state = window.state::<GpuTerminalState>();
@@ -296,11 +292,7 @@ fn attach_mouse_tracking_terminal(
     });
     let (cell_h_css, _base_y) = attach_filled_terminal(window, terminal_id, 100);
     assert_eq!(
-        invoke(
-            window,
-            "gpu_terminal_write",
-            json!({ "terminalId": terminal_id, "bytes": b"\x1b[?1002h\x1b[?1006h" })
-        ),
+        write(window, terminal_id, b"\x1b[?1002h\x1b[?1006h"),
         Ok(Value::Null)
     );
     captured_inputs.lock().unpoisoned().clear();

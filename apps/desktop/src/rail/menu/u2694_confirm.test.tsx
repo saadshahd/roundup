@@ -1,3 +1,4 @@
+import { copy } from "../copy";
 import { questionDialog, answerQuestion } from "../../shelf/bulkQuestionHarness";
 import { notice } from "../../testing/notices";
 import { questionProbe } from "../../testing/menuProbe";
@@ -158,7 +159,7 @@ describe("u2694 the Rail's menu actions", () => {
     app.handlers["message.send"] = () => Promise.reject(new RpcError(-32003, "inbox closed"));
 
     open("a");
-    await app.pickMenu("b");
+    await app.pickMenu(copy.sendTo("b"));
 
     expect(await screen.findByText("inbox closed")).toBeTruthy();
   });

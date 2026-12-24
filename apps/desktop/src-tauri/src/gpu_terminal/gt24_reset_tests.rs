@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 use tauri::Manager;
 
 use super::state::GpuTerminalState;
-use super::tests::{invoke, test_window};
+use super::tests::{invoke, test_window, write};
 
 #[test]
 fn gt24_a_reset_draws_no_blank_frame_before_the_snapshot_lands() {
@@ -24,14 +24,7 @@ fn gt24_a_reset_draws_no_blank_frame_before_the_snapshot_lands() {
         ),
         Ok(Value::Null)
     );
-    assert_eq!(
-        invoke(
-            &window,
-            "gpu_terminal_write",
-            json!({ "terminalId": "r1", "bytes": b"before reset\r\n" })
-        ),
-        Ok(Value::Null)
-    );
+    assert_eq!(write(&window, "r1", b"before reset\r\n"), Ok(Value::Null));
     let shown = glyphs();
     assert!(shown.is_some_and(|n| n > 0));
 
@@ -50,14 +43,7 @@ fn gt24_a_reset_draws_no_blank_frame_before_the_snapshot_lands() {
     );
     assert_eq!(glyphs(), shown);
 
-    assert_eq!(
-        invoke(
-            &window,
-            "gpu_terminal_write",
-            json!({ "terminalId": "r1", "bytes": b"snapshot\r\n" })
-        ),
-        Ok(Value::Null)
-    );
+    assert_eq!(write(&window, "r1", b"snapshot\r\n"), Ok(Value::Null));
     let serialized = invoke(
         &window,
         "gpu_terminal_serialize",

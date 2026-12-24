@@ -16,6 +16,7 @@ import { keepBoardAgent } from "./boardAgent";
 import { pullBoard } from "./open";
 import { boardSession } from "./session";
 import { resetBoardCanvas, useBoardCanvas, type BoardCanvasProps, type CanvasGesture } from "./surface";
+import type { LeftToEnd } from "./escape";
 import type { BoardElement, CanvasOp } from "./excalidraw";
 
 export const HOME = "home";
@@ -41,9 +42,12 @@ export type FakeBoard = {
 export type FakeExcalidraw = {
   elements(): readonly BoardElement[];
   props(): BoardCanvasProps | undefined;
-  emitChange(elements: readonly BoardElement[], appState?: CanvasGesture): void;
+  emitChange(elements: readonly BoardElement[], appState?: CanvasGesture & LeftToEnd): void;
   emitPointer(button: "down" | "up"): void;
+  state(): LeftToEnd;
   sceneUpdates: number;
+  captures: (string | undefined)[];
+  closedSidebars: number;
 };
 
 export const fakeBoard = (initial: BoardItem[] = []): FakeBoard => ({
@@ -129,18 +133,23 @@ const railNodes = (withAgent = true, stopped = false): RailNode[] => withScopeRo
 export const installFakeExcalidraw = (): FakeExcalidraw => {
   let latest: readonly BoardElement[] = [];
   let current: BoardCanvasProps | undefined;
+  let state: LeftToEnd = {};
 
   const fake: FakeExcalidraw = {
     elements: () => latest,
     props: () => current,
     emitChange: (elements, appState) => {
       latest = elements;
+      state = { ...state, ...appState };
       current?.onChange(elements, appState);
     },
     emitPointer: button => {
       current?.onPointerUpdate?.({ button });
     },
+    state: () => state,
     sceneUpdates: 0,
+    captures: [],
+    closedSidebars: 0,
   };
 
   useBoardCanvas(async () => ({
@@ -148,6 +157,7 @@ export const installFakeExcalidraw = (): FakeExcalidraw => {
       const node = document.createElement("div");
 
       node.setAttribute("data-excalidraw-canvas", "true");
+      node.tabIndex = -1;
       host.append(node);
 
       return {
@@ -159,7 +169,18 @@ export const installFakeExcalidraw = (): FakeExcalidraw => {
             updateScene: scene => {
               fake.sceneUpdates += 1;
 
+              fake.captures.push(scene.captureUpdate);
+
               if (scene.elements) latest = scene.elements;
+
+              if (scene.appState) fake.emitChange(latest, scene.appState);
+            },
+            getAppState: () => state,
+            toggleSidebar: () => {
+              fake.closedSidebars += 1;
+              state = { ...state, openSidebar: null };
+
+              return false;
             },
           });
         },
