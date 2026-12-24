@@ -44,7 +44,7 @@ Observer for UA1–UA8: `crates/rupd` tests over a real socket with a fake App c
 
 Observer for UA9–UA12: Vitest in `apps/desktop/src/switcher/` on the real Switcher and connected App with a fake Daemon connection, as `u2572_actions.test.tsx` does; no browser. The Toast of UA11 is asserted by its call and text, its look is the design critic's (nothing new renders: the rows and the Toast are existing components).
 
-**UA9 the Switcher lists them.** Given the Daemon's `action.userList` holds `user.deploy` and `user.sync`, when the Switcher opens and with a query, then both appear in the Actions group after the built-in actions, labelled with their label, in the Daemon's order, and the query ranks them with the built-ins as Z3788b ranks actions. Given the list changes (`action.userChanged`), then the next open shows the new set. Given a User action with a required argument, then it is not shown (policy: arguments are typed in `rup do`; the Switcher sends none). Test: `ua9_user_actions_follow_the_built_in_actions_and_rank_with_them`.
+**UA9 the Switcher lists them.** Given the Daemon's `action.userList` holds `user.deploy` and `user.sync`, when the user types a query that names them, then they appear after the built-in actions that rank the same, labelled with their label, in the Daemon's order (U5240b in `scenarios/ui-quick-jump.md`; no action shows before typing, as the owner approved on 2026-12-23). Given the list changes (`action.userChanged`), then the next open shows the new set. Given a User action with a required argument, then it is not shown (policy: arguments are typed in `rup do`; the Switcher sends none). Test: `ua9_user_actions_follow_the_built_in_actions_and_rank_with_them`.
 
 **UA10 choosing runs it.** Given the Switcher showing `user.deploy`, when the user chooses it, then the App sends `action.run {name: "user.deploy", args: {}}` once, the Switcher closes, and focus returns where it was before it opened. Test: `ua10_choosing_a_user_action_runs_it_once_by_name`.
 
@@ -57,7 +57,6 @@ Observer for UA9–UA12: Vitest in `apps/desktop/src/switcher/` on the real Swit
 A throwing Hook is skipped with one Toast and the caller goes on (UA6). Permissions are declared and enforced by `rupd` (UA2, UA4). A User action cannot take a built-in name (UA3, UA12). A bad Extension never stops the Daemon (UA8). Built-in actions keep NA2's one-name rule and NA10's confirm and undo.
 
 Policy: the deliverable's observers are Vitest and Rust tests; the Toast and Switcher rows are existing components with new text and rows only, so the design critic has nothing new to judge here and no Mac observation is needed.
-
 
 ## Overlapping App reads (#5480)
 

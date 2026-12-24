@@ -263,6 +263,7 @@
     Method { name: "terminal.output", params: "terminal_OutputSelect", result: "terminal_OutputStarted" },
     Method { name: "terminal.outputStop", params: "terminal_TerminalId", result: "null" },
     Method { name: "search.find", params: "search_FindParams", result: "search_Found" },
+    Method { name: "search.removedAgent", params: "agent_NodeId", result: "search_RemovedAgent" },
     Method { name: "todo.checkPr", params: "todo_TodoId", result: "todo_PrCheck" },
     Method { name: "todo.checkPrs", params: "null", result: "todo_PrCheck[]" },
     Method { name: "todo.refs", params: "todo_TodoId", result: "todo_Ref[]" },

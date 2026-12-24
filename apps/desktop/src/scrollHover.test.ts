@@ -21,6 +21,40 @@ it("u3800g_scroll_hover_marks_new_areas", async () => {
   area.remove();
 });
 
+it("u3530b_the_first_scroll_keeps_the_caret_of_the_text_inside", async () => {
+  const area = document.body.appendChild(document.createElement("section")).appendChild(document.createElement("div"));
+  const text = area.appendChild(document.createElement("p"));
+
+  area.style.overflowY = "auto";
+  area.contentEditable = "true";
+  text.textContent = "words";
+  trackScrollbars(document);
+  await frame();
+  await frame();
+  getSelection()?.collapse(text.firstChild, 3);
+  area.dispatchEvent(new Event("scroll"));
+  expect([getSelection()?.anchorNode, getSelection()?.anchorOffset]).toEqual([text.firstChild, 3]);
+  area.parentElement?.remove();
+});
+
+it("u3530b_a_list_builds_its_bar_at_the_first_scroll", async () => {
+  const area = document.body.appendChild(document.createElement("section")).appendChild(document.createElement("div"));
+
+  area.style.overflowY = "auto";
+  area.setAttribute("role", "listbox");
+  area.append(document.createElement("div"));
+  trackScrollbars(document);
+  await frame();
+  await frame();
+  const bar = () => area.parentElement?.querySelector(".scrollbar-slot > .os-scrollbar");
+
+  expect(area.parentElement?.querySelector(".scrollbar-slot")).not.toBeNull();
+  expect(bar()).toBeNull();
+  area.dispatchEvent(new Event("scroll"));
+  expect(bar()).not.toBeNull();
+  area.parentElement?.remove();
+});
+
 const spyLayout = () => {
   const proto = Element.prototype;
 

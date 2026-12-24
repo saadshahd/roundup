@@ -245,6 +245,7 @@ import type { TodoAssignParams as project_TodoAssignParams } from "./project/Tod
 import type { TodoUpdateParams as project_TodoUpdateParams } from "./project/TodoUpdateParams";
 import type { FindParams as search_FindParams } from "./search/FindParams";
 import type { Found as search_Found } from "./search/Found";
+import type { RemovedAgent as search_RemovedAgent } from "./search/RemovedAgent";
 import type { DecideParams as share_DecideParams } from "./share/DecideParams";
 import type { EditParams as share_EditParams } from "./share/EditParams";
 import type { Edited as share_Edited } from "./share/Edited";
@@ -583,6 +584,7 @@ export type RpcMethods = {
   "terminal.output": { params: terminal_OutputSelect; result: terminal_OutputStarted };
   "terminal.outputStop": { params: terminal_TerminalId; result: null };
   "search.find": { params: search_FindParams; result: search_Found };
+  "search.removedAgent": { params: agent_NodeId; result: search_RemovedAgent };
   "todo.checkPr": { params: todo_TodoId; result: todo_PrCheck };
   "todo.checkPrs": { params: null; result: todo_PrCheck[] };
   "todo.refs": { params: todo_TodoId; result: todo_Ref[] };

@@ -15,7 +15,7 @@ export type DrawerState = {
   source: Accessor<ActivationSource>;
 };
 
-export const fillsCentre = (kind: string | undefined) => kind === "todo" || kind === "pad";
+export const fillsCentre = (kind: string | undefined) => kind === "todo" || kind === "pad" || kind === "removed-agent";
 
 export const DRAWER_EASING = "var(--easing-out)";
 

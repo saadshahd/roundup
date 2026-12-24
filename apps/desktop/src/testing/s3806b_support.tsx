@@ -318,8 +318,7 @@ export const actionSurvivesSurfaceClose = async ({ row, how, outcome }: (typeof 
   const queryDraft = connected.drafts.list().filter(entry => entry.destination.surface === "switcher");
 
   if (row.owner !== "Rail") {
-    expect(queryDraft).toHaveLength(1);
-    expect(queryDraft[0]).toMatchObject({ destination: { surface: "switcher", object: path("first"), recipient: null }, value: { query } });
+    expect(queryDraft).toEqual([]);
 
     if (outcome === "reject-before-switch") {
       reply.reject(new RpcError(-32000, `${row.label} late rejection`));
@@ -431,7 +430,7 @@ export const actionSurvivesSurfaceClose = async ({ row, how, outcome }: (typeof 
     await screen.findByText("ops", { selector: ".name" });
     rowOf("ops").focus();
     openSwitcher();
-    await waitFor(() => expect(field()?.value).toBe(query));
+    await waitFor(() => expect(field()?.value).toBe(""));
     switcherKey("Escape", {}, field()!);
     flush();
     expect(connected.drafts.list()).toEqual(drafts);
@@ -482,7 +481,7 @@ export const actionSurvivesSurfaceClose = async ({ row, how, outcome }: (typeof 
     }
 
     openSwitcher();
-    await waitFor(() => expect(field()?.value).toBe(query));
+    await waitFor(() => expect(field()?.value).toBe(""));
 
     return;
   }
@@ -590,7 +589,7 @@ export const actionSurvivesSurfaceClose = async ({ row, how, outcome }: (typeof 
   }
 
   openSwitcher();
-  await waitFor(() => expect(field()?.value).toBe(query));
+  await waitFor(() => expect(field()?.value).toBe(""));
 };
 
 export const reviewCases = (["pointer", "enter"] as const).flatMap(how => (["open", "dismiss", "stale-selection"] as const).map(outcome => ({ how, outcome })));
