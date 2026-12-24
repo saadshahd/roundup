@@ -131,16 +131,26 @@ def row(measured, run, result, url):
 
 
 def render(rows):
-    """The text of a scorecard comment: `rows` as JSON on its first line, then a table of them."""
-    lines = [f"{MARK}{json.dumps(rows, separators=(',', ':'))} -->", '**Scorecard**', '',
-             '| run | prompt | model | tokens | result |', '| --- | --- | --- | --- | --- |']
+    """The text of a scorecard comment: `rows` as JSON on its first line, one line the user reads (`summary`), then a table
+    of the rows, folded (L127)."""
+    lines = ['| run | prompt | model | tokens | result |', '| --- | --- | --- | --- | --- |']
     fixes = 0
     for each in rows:
         fixes += each['run'] == 'fix'
         name = f'fix {fixes}' if each['run'] == 'fix' else each['run']
         lines.append(f"| [{name}]({each['url']}) | {each['prompt']}.md {each['version']} | {each['model']} | "
                      f"{short(each['tokens'])} | {each['result']} |")
-    return '\n'.join(lines)
+    return orders.folded(f"{MARK}{json.dumps(rows, separators=(',', ':'))} -->\n{summary(rows)}", '\n'.join(lines))
+
+
+def summary(rows):
+    """`rows` as `389k tokens, 2 runs, rejected`: `rejected` while the last review or critic run of either kind rejected,
+    `+` after the tokens when a run left no count."""
+    counted = [each['tokens'] for each in rows if each['tokens'] is not None]
+    tokens = f"{short(sum(counted))}{'+' if len(counted) < len(rows) else ''} tokens" if counted else 'tokens unknown'
+    last = {each['run']: each['result'] for each in rows if each['result'] in ('approve', 'reject')}
+    verdict = [('rejected' if 'reject' in last.values() else 'approved')] if last else []
+    return ', '.join([tokens, f"{len(rows)} run{'s' if len(rows) != 1 else ''}", *verdict])
 
 
 def parse(body):
