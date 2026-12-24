@@ -37,20 +37,18 @@ impl Call {
 #[async_trait]
 impl StopModel for Call {
     async fn question(&self, text: &str) -> Result<Option<String>, String> {
-        let verdict = rules(text);
-        match &verdict {
-            Verdict::Asks(question) => return Ok(Some(question.clone())),
+        match rules(text) {
+            Verdict::Asks(question) => return Ok(Some(question)),
             Verdict::Reports => return Ok(None),
             Verdict::Unclear => {}
         }
         let answer = self
             .decider
             .run::<Answer>(
-                Some(super::Point::StopJudge),
+                None,
                 &self.launcher,
                 None,
                 super::decide::Ask {
-                    rules: Some(format!("{verdict:?}")),
                     system: SYSTEM,
                     schema: &schema(),
                     input: model_input(text).as_bytes(),

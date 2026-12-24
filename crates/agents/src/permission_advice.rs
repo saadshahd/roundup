@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use tokio::sync::watch;
 
 use crate::Shared;
-use crate::claude_code::decide::{Decider, Mode, Point, log_shadow};
+use crate::claude_code::decide::{Decider, Mode, Point, log_beside};
 
 const BOUND: Duration = Duration::from_secs(20);
 
@@ -237,7 +237,7 @@ impl Shared {
                                 "agent={id} tool={} input={} answer={answer}",
                                 prompt.tool, prompt.input
                             );
-                            log_shadow(
+                            log_beside(
                                 &log,
                                 Point::PermissionAdvice,
                                 &record,
