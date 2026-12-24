@@ -45,7 +45,7 @@ Starting values. The thresholds in the checks are fixed; a value that fails a th
 | `--grey` | `var(--gray-11)` | `var(--gray-11)` | secondary text, Glyph tone of `blocked`, `idle`, `done` |
 | `--disabled` | `#707070` | `#999999` | the label of a button that cannot act (4.5:1 on `--ground` and `--sunken`) |
 | `--press-opacity` | `0.9` | same | immediate button feedback, including filled buttons and independently coloured Glyphs |
-| `--accent` | `#b23300` | `#fc6a3e` | Glyph tone of `working`, the primary action |
+| `--accent` | `#b23300` | `#fc6a3e` | Glyph tone of `working`, the primary action, the native Terminal's cursor (GT35) |
 | `--fork-red` | `#cb0011` | `#fe6a74` | the red swatch of the Fork sheet (FS5979c); the `--accent` of the red Fork colour |
 | `--fork-orange` | `#b23300` | `#fc6a3e` | the orange swatch of the Fork sheet (FS5979c); the `--accent` of the orange Fork colour |
 | `--fork-amber` | `#905b00` | `#fcbd4f` | the amber swatch of the Fork sheet (FS5979c); the `--accent` of the amber Fork colour |

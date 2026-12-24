@@ -3,7 +3,7 @@ import { makeEventListener } from "@solid-primitives/event-listener";
 import type { ConnectedProject } from "../state/connectedProject";
 import { ROW } from "./rows";
 
-export const createRailDrag = (rail: ConnectedProject["rail"], container: () => HTMLElement | undefined, openRow: (id: string) => void) => {
+export const createRailDrag = (rail: ConnectedProject["rail"], container: () => HTMLElement | undefined, docks: () => readonly HTMLElement[], openRow: (id: string) => void) => {
   const [railStep, setRailStep] = createSignal(1);
 
   let pointerAt: { x: number; y: number } | null = null;
@@ -11,14 +11,16 @@ export const createRailDrag = (rail: ConnectedProject["rail"], container: () => 
   let released: boolean | null = null;
 
   const outside = (point: { x: number; y: number }) => {
-    const box = container()?.getBoundingClientRect();
+    const boxes = [container(), ...docks()].flatMap(region => region ? [region.getBoundingClientRect()] : []);
 
-    return box !== undefined && (point.x < box.left || point.x >= box.right || point.y < box.top || point.y >= box.bottom);
+    return boxes.length > 0 && boxes.every(box => point.x < box.left || point.x >= box.right || point.y < box.top || point.y >= box.bottom);
   };
 
   const pointerOutside = () => released ?? (pointerAt !== null && outside(pointerAt));
 
-  createEffect(container, tree => {
+  createEffect(() => [container(), ...docks()].filter((region): region is HTMLElement => region !== undefined), regions => {
+    const tree = regions[0];
+
     if (!tree) return;
 
     if (tree) {
@@ -58,7 +60,7 @@ export const createRailDrag = (rail: ConnectedProject["rail"], container: () => 
       makeEventListener(window, "pointermove", follow, { capture: true }),
       makeEventListener(window, "pointerup", release, { capture: true }),
       makeEventListener(window, "keydown", clear, { capture: true }),
-      makeEventListener(tree, "keydown", enter, { capture: true }),
+      ...regions.map(region => makeEventListener(region, "keydown", enter, { capture: true })),
     ];
 
     return () => stops.forEach(stop => stop());

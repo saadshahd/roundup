@@ -28,10 +28,10 @@ afterEach(() => { cleanup(); localStorage.clear(); });
 
 it("u4547a_sections_partition_the_tree", async () => {
   await mountRail(tree());
-  expect(rowNames()).toEqual(["plain", "plain-child", "plain-second", "mode", "mode-child", "root"]);
+  expect(rowNames()).toEqual(["plain", "plain-child", "plain-second", "root", "mode", "mode-child"]);
   const sections = heads().map(head => head.closest<HTMLElement>(".rail-section")!);
   expect(sections.map(section => within(section!).getAllByRole("treeitem").filter(row => row.hasAttribute("data-id")).map(row => row.getAttribute("data-id"))))
-    .toEqual([["plain", "plain-child", "plain-second"], ["mode", "mode-child"], ["root"]]);
+    .toEqual([["plain", "plain-child", "plain-second"], ["root"], ["mode", "mode-child"]]);
 });
 
 it.each([[], ["plain"], ["mode"], ["root"], ["plain", "mode"], ["plain", "root"], ["mode", "root"]].map(ids => ({ ids })))(
@@ -55,8 +55,8 @@ it("u4547a_heading_actions_change_only_the_named_section", async () => {
   await settled();
   app.calls.length = 0;
   const plain = heading(0);
-  const mode = heading(1);
-  const root = heading(2);
+  const root = heading(1);
+  const mode = heading(2);
   plain.focus();
   fireEvent.click(plain);
   await settled();
@@ -91,12 +91,12 @@ it("u4547a_section_state_survives_reopen_for_every_project", async () => {
   fireEvent.click(rowOf("plain").querySelector('button[aria-label="Expand"]')!);
   await settled();
   fireEvent.click(heading(0));
-  fireEvent.click(heading(2));
+  fireEvent.click(heading(1));
   await settled();
   cleanup();
   await reopen("/other");
-  expect(heads().map(head => head.getAttribute("aria-expanded"))).toEqual(["false", "true", "false"]);
-  fireEvent.click(heading(1));
+  expect(heads().map(head => head.getAttribute("aria-expanded"))).toEqual(["false", "false", "true"]);
+  fireEvent.click(heading(2));
   await settled();
   cleanup();
   await reopen("/p");
@@ -116,7 +116,7 @@ it("u5645c_sections_and_stable_order_survive_mode_prompt_clearing", async () => 
 
   const { rail, app } = await mountRail(nodes());
   const members = () => heads().map(head => [...head.closest<HTMLElement>(".rail-section")!.querySelectorAll(".rail-row")].map(row => row.getAttribute("data-id")));
-  expect(members()).toEqual([["plain", "nested"], ["mode", "mode-child"], ["root"]]);
+  expect(members()).toEqual([["plain", "nested"], ["root"], ["mode", "mode-child"]]);
   app.handlers["rail.tree"] = () => nodes().map(node => node.id === "mode" ? { ...node, mode_prompt: "" } : node);
   await rail.refresh();
   expect(members()).toEqual([["plain", "nested"], ["mode", "mode-child", "root"]]);
