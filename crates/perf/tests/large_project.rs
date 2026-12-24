@@ -24,7 +24,6 @@ const CHANGES_PER_TODO: usize = 16;
 const PADS: usize = 100;
 const EVENTS: usize = 9_000;
 const CALLS: usize = 25;
-const BASELINE_MULTIPLE: f64 = 20.0;
 const TIMEOUT: Duration = Duration::from_secs(10);
 const WARM_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -452,22 +451,135 @@ fn r5220_an_unsampled_read_method_fails_the_gate() {
     );
 }
 
+const WORK_CALLS: usize = 20;
+const READ_BYTES_TOLERANCE: u64 = 16 * 1024;
+const READ_CALLS_TOLERANCE: u64 = 40;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Work {
+    rchar: u64,
+    syscr: u64,
+    children: usize,
+}
+
+fn proc_io(pid: u32) -> (u64, u64) {
+    let io = std::fs::read_to_string(format!("/proc/{pid}/io")).unwrap();
+    let field = |name: &str| {
+        io.lines()
+            .find_map(|line| line.strip_prefix(name)?.trim().parse::<u64>().ok())
+            .unwrap()
+    };
+    (field("rchar:"), field("syscr:"))
+}
+
+fn child_count(pid: u32) -> usize {
+    std::fs::read_dir("/proc")
+        .unwrap()
+        .filter_map(|entry| {
+            let stat = std::fs::read_to_string(entry.ok()?.path().join("stat")).ok()?;
+            let after_name = stat.rsplit_once(')')?.1;
+            after_name.split_whitespace().nth(1)?.parse::<u32>().ok()
+        })
+        .filter(|parent| *parent == pid)
+        .count()
+}
+
+async fn settle(pid: u32) {
+    let deadline = Instant::now() + WARM_TIMEOUT;
+    let mut last = proc_io(pid).0;
+    while Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let now = proc_io(pid).0;
+        if now == last {
+            return;
+        }
+        last = now;
+    }
+}
+
+async fn models_list_work(project: &Path, data: &Path, config: &Path) -> Work {
+    let daemon = start(&project.canonicalize().unwrap(), data, config);
+    let pid = daemon.child.id();
+    let client = rpc::Client::connect(&daemon.socket).await.unwrap();
+    tokio::time::timeout(WARM_TIMEOUT, client.request("models.list", Value::Null))
+        .await
+        .expect("models.list warm-up")
+        .unwrap();
+    settle(pid).await;
+    let (rchar, syscr) = proc_io(pid);
+    let children = child_count(pid);
+    for _ in 0..WORK_CALLS {
+        tokio::time::timeout(TIMEOUT, client.request("models.list", Value::Null))
+            .await
+            .expect("models.list")
+            .unwrap();
+    }
+    let (rchar_after, syscr_after) = proc_io(pid);
+    Work {
+        rchar: rchar_after - rchar,
+        syscr: syscr_after - syscr,
+        children: child_count(pid).saturating_sub(children),
+    }
+}
+
+fn work_differences(small: Work, large: Work) -> Vec<String> {
+    let mut out = Vec::new();
+    if small.rchar.abs_diff(large.rchar) > READ_BYTES_TOLERANCE {
+        out.push(format!(
+            "models.list bytes read (rchar) differ: small {} vs large {}, tolerance {READ_BYTES_TOLERANCE}",
+            small.rchar, large.rchar
+        ));
+    }
+    if small.syscr.abs_diff(large.syscr) > READ_CALLS_TOLERANCE {
+        out.push(format!(
+            "models.list read calls (syscr) differ: small {} vs large {}, tolerance {READ_CALLS_TOLERANCE}",
+            small.syscr, large.syscr
+        ));
+    }
+    if small.children != large.children {
+        out.push(format!(
+            "models.list programs started differ: small {} vs large {}",
+            small.children, large.children
+        ));
+    }
+    out
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 6)]
-async fn r5355_models_list_cost_is_not_the_project() {
-    let fixture = generate();
-    let daemon = start(
-        &fixture.project().canonicalize().unwrap(),
-        &fixture.data(),
-        &fixture.config(),
-    );
-    let only = ["models.list".to_owned(), "daemon.ping".to_owned()];
-    let p95s = measure(&daemon, 0, Some(&only)).await.unwrap();
-    let ms = p95s["models.list"];
-    let baseline = p95s["daemon.ping"];
-    assert!(
-        ms < budget("alone_p95_ms") / 2.0 || ms < baseline * BASELINE_MULTIPLE,
-        "models.list p95 {ms:.1} ms, over half of the alone limit and over {BASELINE_MULTIPLE}x the {baseline:.1} ms of daemon.ping"
-    );
+async fn r12450a_models_list_work_is_the_same_on_a_small_and_a_large_project() {
+    let small = tempfile::tempdir().unwrap();
+    for dir in ["project", "data", "claude"] {
+        std::fs::create_dir(small.path().join(dir)).unwrap();
+    }
+    let small_work = models_list_work(
+        &small.path().join("project"),
+        &small.path().join("data"),
+        &small.path().join("claude"),
+    )
+    .await;
+    let large = generate();
+    let large_work = models_list_work(&large.project(), &large.data(), &large.config()).await;
+    let differences = work_differences(small_work, large_work);
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+#[test]
+fn r12450b_a_models_list_that_walks_the_project_fails_the_work_count() {
+    let small = Work {
+        rchar: 2_000,
+        syscr: 60,
+        children: 0,
+    };
+    let walking = Work {
+        rchar: 2_000 + 300 * 4096,
+        syscr: 60 + 300 * 20,
+        children: 1,
+    };
+    assert!(work_differences(small, small).is_empty());
+    let differences = work_differences(small, walking).join("\n");
+    assert!(differences.contains("rchar) differ: small 2000 vs large 1230800"));
+    assert!(differences.contains("syscr) differ: small 60 vs large 6060"));
+    assert!(differences.contains("started differ: small 0 vs large 1"));
 }
 
 #[test]
