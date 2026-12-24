@@ -47,7 +47,3 @@ mkdir -p "$dest/$sdk"
 for file in package.json sdk.mjs LICENSE.md README.md; do
     cp "$src/$sdk/$file" "$dest/$sdk/"
 done
-if [ "$(uname -s)" = Darwin ]; then
-    strip -x "$dest/node"
-    codesign --force --sign - "$dest/node"
-fi

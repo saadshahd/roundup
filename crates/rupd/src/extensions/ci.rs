@@ -29,7 +29,7 @@ impl Host {
         Some(match child.run(name, args, self.timeout).await {
             Some(Ok(ran)) => ran.failure.map_or(Ok(()), Err),
             Some(Err(())) => Err("no answer in time".into()),
-            None => Err("its process exited".into()),
+            None => Err(format!("its process {}", child.exit().await)),
         })
     }
 }

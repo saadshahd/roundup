@@ -37,5 +37,5 @@ async fn jr29_a_throwing_read_is_not_a_process_exit() {
         refused.contains("failed: Jira could not be read: boom"),
         "{refused}"
     );
-    assert!(!refused.contains("its process exited"), "{refused}");
+    assert!(!refused.contains("its process"), "{refused}");
 }
