@@ -189,6 +189,7 @@ const observerTable = {
     aliases: { U447: "U4898" },
   },
   "src/rail/u522_browser.test.ts": ["U522"],
+  "src/rail/cd12257_capture.test.ts": ["CD12257f"],
   "src/rail/u520_tree_walk.test.ts": [
     "U5483a",
     "U5483b",

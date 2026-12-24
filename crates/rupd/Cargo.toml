@@ -6,7 +6,7 @@ version.workspace = true
 autotests = false
 
 [features]
-test-support = ["agents/test-support", "terminal/test-support"]
+test-support = ["agents/test-support", "pads/test-support", "terminal/test-support"]
 ghostty-vt = ["terminal/ghostty-vt"]
 
 [dependencies]

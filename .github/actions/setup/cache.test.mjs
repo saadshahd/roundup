@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -207,6 +207,41 @@ exit 0
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('test_ci12324a_an_apt_attempt_waits_for_dpkgs_lock_and_names_a_holder_that_outlasts_the_wait', async () => {
+  const run = (holdSeconds, wait) => {
+    const dir = mkdtempSync(join(tmpdir(), 'ci12324a-'));
+    const bin = join(dir, 'bin');
+    execFileSync('mkdir', [bin]);
+    writeFileSync(join(bin, 'dpkg'), '#!/bin/bash\nexit 0\n', { mode: 0o755 });
+    writeFileSync(join(bin, 'apt-get'), `#!/bin/bash
+[ "$1" = update ] && exit 0
+if fuser -s "$APT_LOCK" 2>/dev/null; then echo "dpkg: error: dpkg database lock was locked by another process" >&2; exit 2; fi
+exit 0
+`, { mode: 0o755 });
+    const lock = join(dir, 'lock');
+    writeFileSync(lock, '');
+    const holder = spawn('bash', ['-c', `exec 9>"${lock}"; exec -a lock-holder sleep ${holdSeconds}`], { stdio: 'ignore' });
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, APT_LOCK: lock, APT_LOCK_WAIT: String(wait) };
+
+    try {
+      return spawnSync('bash', [join(import.meta.dirname, 'apt-retry.sh'), 'dpkg --configure -a && apt-get update && apt-get install -y x'], { env, timeout: 30000, encoding: 'utf8' });
+    } finally {
+      holder.kill('SIGKILL');
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  assert.equal(run(2, 10).status, 0);
+  const late = run(30, 1);
+  assert.notEqual(late.status, 0);
+  assert.match(late.stderr, /still held after 1s by:/);
+  assert.match(late.stderr, /\d+ lock-holder 30/);
+
+  const steps = setup.runs.steps;
+
+  for (const name of ['Start tracer packages', 'Start Tauri packages']) assert.match(steps.find(s => s.name === name).run, /DPkg::Lock::Timeout=300/);
 });
 
 test('test_ci7615b_apt_steps_read_no_microsoft_source', async () => {
