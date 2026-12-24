@@ -271,16 +271,23 @@ mod tests {
 
     #[test]
     fn ar8_a_start_does_not_wait_for_a_slow_read() {
-        let slow: Reader = Arc::new(|_| {
-            std::thread::sleep(Duration::from_millis(600));
-            one("", 10.0)
+        let (release, gate) = std::sync::mpsc::channel::<()>();
+        let gate = Mutex::new(gate);
+        let finished = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let slow: Reader = Arc::new({
+            let finished = Arc::clone(&finished);
+            move |_| {
+                gate.lock().unwrap().recv().unwrap();
+                finished.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                one("", 10.0)
+            }
         });
         let limits = Limits::new(vec![("e", slow)]);
-        let began = Instant::now();
         limits.refresh("e");
         let seen = limits.reading("e", "", Reading::unknown(1.0));
-        assert!(began.elapsed() < Duration::from_millis(300));
+        assert_eq!(finished.load(std::sync::atomic::Ordering::SeqCst), 0);
         assert_eq!(seen.read_at, None);
+        release.send(()).unwrap();
         idle(&limits);
         let seen = limits.reading("e", "", Reading::unknown(1.0));
         assert!((seen.headroom.remaining_pct - 90.0).abs() < 1e-9);
