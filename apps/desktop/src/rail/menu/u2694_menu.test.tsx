@@ -366,7 +366,7 @@ it("u3515d_exhausted_targets_preserve_picker_policy_and_native_omission", async 
 it.each([
   {
     name: "Workstream row",
-    expected: [["yolo", "2"], ["stop", "2"], ["folder", "4"], ["editor", "4"], ["send", "4"], ["copy-link", "4"], ["rename", "5"], ["alerts", "5"], ["no-phone-access", "5"], ["share", "5"], ["add", "6"], ["move-to-later", "6"], ["remove", "7"]],
+    expected: [["yolo", "2"], ["stop", "2"], ["folder", "4"], ["editor", "4"], ["send", "4"], ["copy-link", "4"], ["rename", "5"], ["alerts", "5"], ["no-phone-access", "5"], ["share", "5"], ["add", "7"], ["move-to-later", "7"], ["remove", "8"]],
     receivers: ["a"],
     mount: async () => {
       const { app } = await mountRail([door("w", "idle", "ready"), agent("a", "idle", "ready")]);
@@ -376,7 +376,7 @@ it.each([
   },
   {
     name: "Agent row",
-    expected: [["yolo", "2"], ["hand-off", "2"], ["stop", "2"], ["folder", "4"], ["editor", "4"], ["send", "4"], ["copy-link", "4"], ["rename", "5"], ["alerts", "5"], ["no-phone-access", "5"], ["make-workstream", "5"], ["save-as-mode", "5"], ["move-to-later", "6"], ["remove", "7"]],
+    expected: [["yolo", "2"], ["hand-off", "2"], ["stop", "2"], ["folder", "4"], ["editor", "4"], ["send", "4"], ["copy-link", "4"], ["rename", "5"], ["alerts", "5"], ["no-phone-access", "5"], ["make-workstream", "5"], ["save-as-mode", "5"], ["move-to-later", "7"], ["remove", "8"]],
     receivers: ["b"],
     mount: async () => {
       const { app } = await mountRail([agent("a", "idle", "ready", { can_make_workstream: true, can_save_as_mode: true }), agent("b", "idle", "ready", { order: 1 })]);
@@ -386,7 +386,7 @@ it.each([
   },
   {
     name: "Workstream row waiting on a Todo",
-    expected: [["start-now", "1"], ["dequeue", "1"], ["folder", "4"], ["editor", "4"], ["alerts", "5"], ["no-phone-access", "5"], ["share", "5"], ["add", "6"], ["move-to-later", "6"], ["remove", "7"]],
+    expected: [["start-now", "1"], ["dequeue", "1"], ["folder", "4"], ["editor", "4"], ["alerts", "5"], ["no-phone-access", "5"], ["share", "5"], ["add", "7"], ["move-to-later", "7"], ["remove", "8"]],
     receivers: [],
     mount: async () => {
       const { app, connected } = await mountRail([workstream("first"), workstream("middle", { order: 1 }), workstream("last", { order: 2 })]);
@@ -398,7 +398,7 @@ it.each([
   },
   {
     name: "Project tab",
-    expected: [["call-it-a-day", "2"], ["rename", "5"], ["alerts", "5"], ["close", "7"]],
+    expected: [["folder", "4"], ["editor", "4"], ["copy-link", "4"], ["rename", "5"], ["alerts", "5"], ["project-settings", "5"], ["call-it-a-day-all", "6"], ["close", "8"]],
     receivers: [],
     mount: async () => {
       const { app } = await openTabs({ api: [agent("a", "idle", "ready")] });
@@ -408,7 +408,7 @@ it.each([
   },
   {
     name: "Terminal tab",
-    expected: [["send", "4"], ["copy-link", "4"], ["rename", "5"], ["close", "7"]],
+    expected: [["send", "4"], ["copy-link", "4"], ["rename", "5"], ["close", "8"]],
     receivers: ["a"],
     mount: async () => {
       const { app, container } = await mountBubbles("w", [info("shell", { owner: "w" })], [workstream("w"), agent("a", "idle", "ready", { parent: "w" })]);
@@ -418,7 +418,7 @@ it.each([
   },
   {
     name: "Terminal Bubble bar",
-    expected: [["send", "4"], ["copy-link", "4"], ["rename", "5"], ["close", "7"]],
+    expected: [["send", "4"], ["copy-link", "4"], ["rename", "5"], ["close", "8"]],
     receivers: ["a"],
     mount: async () => {
       const { app } = await mountBubbles("w", [info("shell", { owner: "w" })], [workstream("w"), agent("a", "idle", "ready", { parent: "w" })]);
@@ -428,7 +428,7 @@ it.each([
   },
   {
     name: "Work-item Pad",
-    expected: [["open", "0"], ["send", "4"], ["copy-link", "4"], ["rename", "5"], ["delete", "7"]],
+    expected: [["open", "0"], ["send", "4"], ["copy-link", "4"], ["rename", "5"], ["delete", "8"]],
     receivers: ["a", "b"],
     mount: async () => {
       const { app, connected } = await openShelf([padOf("notes", { kind: "agent", id: "a", parent: null })]);
@@ -443,7 +443,7 @@ it.each([
   },
   {
     name: "Work-item Todo",
-    expected: [["open", "0"], ["complete", "3"], ["send", "4"], ["copy-link", "4"], ["rename", "5"], ["assign", "5"], ["move", "5"], ["move-up", "5"], ["move-down", "5"], ["delete", "7"]],
+    expected: [["open", "0"], ["complete", "3"], ["send", "4"], ["copy-link", "4"], ["rename", "5"], ["assign", "5"], ["move", "5"], ["move-up", "5"], ["move-down", "5"], ["delete", "8"]],
     receivers: ["a", "b"],
     mount: async () => {
       const owner = { kind: "agent" as const, id: "a", parent: null };

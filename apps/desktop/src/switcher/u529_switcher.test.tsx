@@ -15,6 +15,8 @@ const type = (text: string) => {
   flush();
 };
 
+const asks = (app: Awaited<ReturnType<typeof mountSwitcher>>["app"]) => app.calls.filter(call => call.method !== "search.find").length;
+
 describe("u529 ⌘K switches to an Agent or Terminal by name", () => {
   it("u529_cmd_k_lists_agents_doors_groups_and_terminals_and_filters_as_you_type", async () => {
     await mountSwitcher();
@@ -22,10 +24,13 @@ describe("u529 ⌘K switches to an Agent or Terminal by name", () => {
     await waitFor(() => expect(field()).not.toBeNull());
 
     await waitFor(() => expect(document.activeElement).toBe(field()));
-    expect(rows()).toEqual(["Cy", "Bob", "lead", "Ann", "ops", "Dee", "build shell ops"]);
+    expect(rows()).toEqual(["Bob lead", "lead", "Ann lead", "Cy lead", "ops", "Dee ops"]);
 
     type("AN");
-    await waitFor(() => expect(rows()).toEqual(["Ann"]));
+    await waitFor(() => expect(rows()).toEqual(["Ann lead"]));
+
+    type("shell");
+    expect(rows()).toEqual(["build shell ops"]);
 
     type("zzz");
     expect(rows()).toEqual([]);
@@ -37,7 +42,7 @@ describe("u529 ⌘K switches to an Agent or Terminal by name", () => {
     openSwitcher();
     await waitFor(() => expect(field()).not.toBeNull());
     type("dee");
-    await waitFor(() => expect(rows()).toEqual(["Dee"]));
+    await waitFor(() => expect(rows()).toEqual(["Dee ops"]));
     press("Enter", {}, field()!);
 
     await waitFor(() => expect(connected.rail.selected()).toBe("dee"));
@@ -136,16 +141,15 @@ it("u2773a_queries_controlled_input_restores_without_execution", async () => {
 });
 
 
-it("u2773b_the_query_draft_survives_a_close", async () => {
+it("u2773b_a_chosen_row_clears_the_query", async () => {
   await mountSwitcher("ann");
   openSwitcher();
   await waitFor(() => expect(field()).not.toBeNull());
   type("dee");
-  await waitFor(() => expect(rows()).toEqual(["Dee"]));
   press("Enter", {}, field()!);
   await waitFor(() => expect(field()).toBeNull());
   openSwitcher();
-  await waitFor(() => expect(field()?.value).toBe("dee"));
+  await waitFor(() => expect(field()?.value).toBe(""));
 });
 
 it("u2773a_queries_restores_exact_work", async () => {
@@ -156,26 +160,26 @@ it("u2773a_queries_restores_exact_work", async () => {
   type(exact);
   field()!.setSelectionRange(2, 9, "backward");
   press("Escape", {}, field()!);
-  const calls = app.calls.length;
+  const calls = asks(app);
   openSwitcher();
   await waitFor(() => expect(field()?.value).toBe(exact));
-  await waitFor(() => expect([field()!.selectionStart, field()!.selectionEnd, field()!.selectionDirection]).toEqual([2, 9, "backward"]));
+  await waitFor(() => expect([field()!.selectionStart, field()!.selectionEnd]).toEqual([0, exact.length]));
   expect(connected.rail.selected()).toBe("ann");
-  expect(app.calls.length).toBe(calls);
+  expect(asks(app)).toBe(calls);
 
   await waitFor(() => expect(localStorage.getItem("roundup:drafts:/p")).toContain("東京"));
   cleanup();
   const reopened = await mountSwitcher("ann");
   const origin = document.querySelector<HTMLElement>('[role="tree"] [tabindex="0"]')!;
   origin.focus();
-  const reopenedCalls = reopened.app.calls.length;
+  const reopenedCalls = asks(reopened.app);
   await Promise.resolve();
   expect(document.activeElement).toBe(origin);
   expect(field()).toBeNull();
   openSwitcher();
   await waitFor(() => expect(field()?.value).toBe(exact));
-  await waitFor(() => expect([field()!.selectionStart, field()!.selectionEnd, field()!.selectionDirection]).toEqual([2, 9, "backward"]));
-  expect(reopened.app.calls.length).toBe(reopenedCalls);
+  await waitFor(() => expect([field()!.selectionStart, field()!.selectionEnd]).toEqual([0, exact.length]));
+  expect(asks(reopened.app)).toBe(reopenedCalls);
 });
 
 
@@ -190,10 +194,10 @@ it.each(["write", "read", "invalid"])("u2773e_recovery_actions_keep_surface_draf
   const { app } = await mountSwitcher();
   vi.spyOn(app, "clipboardWrite").mockImplementation(writeText);
   const write = failure === "write" ? vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("full"); }) : null;
-  const calls = app.calls.filter(call => call.method !== "search.find").length;
+  const calls = asks(app);
   openSwitcher();
   await waitFor(() => expect(field()).not.toBeNull());
-  const dialog = within(screen.getByRole("dialog", { name: "Switch to" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Search" }));
   type(exact);
   expect(await dialog.findByRole("alert")).toBeDefined();
   expect(field()!.value).toBe(exact);
@@ -216,7 +220,7 @@ it.each(["write", "read", "invalid"])("u2773e_recovery_actions_keep_surface_draf
   expect(field()!.value).toBe(exact);
   expect(document.activeElement).toBe(field());
   expect([field()!.selectionStart, field()!.selectionEnd, field()!.selectionDirection]).toEqual([2, 9, "backward"]);
-  expect(app.calls.filter(call => call.method !== "search.find").length).toBe(calls);
+  expect(asks(app)).toBe(calls);
 
   const refuse = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("full"); });
   type("newer query");
@@ -226,7 +230,7 @@ it.each(["write", "read", "invalid"])("u2773e_recovery_actions_keep_surface_draf
   flush();
   expect(field()!.value).toBe("");
   await waitFor(() => expect(JSON.parse(localStorage.getItem(key)!).drafts).toEqual([]));
-  expect(app.calls.filter(call => call.method !== "search.find").length).toBe(calls);
+  expect(asks(app)).toBe(calls);
 });
 
 it("u2773e_unreadable_query_offers_only_retry_until_there_is_text", async () => {
@@ -256,7 +260,7 @@ it.each(["dismiss", "copy", "discard", "failed discard", "unrelated discard", "f
     type(exact);
     field()!.setSelectionRange(2, 9, "backward");
     fireEvent.select(field()!);
-    const calls = app.calls.length;
+    const calls = asks(app);
     await screen.findByRole("button", { name: "Copy query" });
     fireEvent.click(await screen.findByRole("button", { name: "Copy query" }));
     await screen.findByRole("alert", { name: copy.switcherCopyFailure });
@@ -288,7 +292,7 @@ it.each(["dismiss", "copy", "discard", "failed discard", "unrelated discard", "f
     if (!discards) expect([field()!.selectionStart, field()!.selectionEnd, field()!.selectionDirection]).toEqual([2, 9, "backward"]);
     expect(connected.drafts.list()).toEqual(action === "unrelated discard" ? before.filter(draft => draft.revision !== other.revision) : discards ? [other] : before);
     expect(connected.rail.selected()).toBe("ann");
-    expect(app.calls.length).toBe(calls);
+    expect(asks(app)).toBe(calls);
 
     if (action === "dismiss" || action === "copy" || action === "failed discard") expect(screen.getByRole("alert", { name: /won't be kept/ })).toBeDefined();
   },

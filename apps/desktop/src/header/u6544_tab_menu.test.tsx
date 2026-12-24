@@ -36,22 +36,22 @@ it("u6544b_close_others_left_right", async () => {
   const labels = () => app.menuLabels();
 
   open("a");
-  expect(labels()).toEqual(expect.arrayContaining(["Close", "Close Others", "Close to the Right"]));
-  expect(labels()).not.toContain("Close to the Left");
+  expect(labels()).toEqual(expect.arrayContaining(["Close", "Close others", "Close to the right"]));
+  expect(labels()).not.toContain("Close to the left");
   await app.closeMenu();
 
   open("c");
-  expect(labels()).not.toContain("Close to the Right");
-  expect(labels()).toContain("Close to the Left");
+  expect(labels()).not.toContain("Close to the right");
+  expect(labels()).toContain("Close to the left");
   await app.closeMenu();
 
   open("b");
-  await app.pickMenu("Close Others");
+  await app.pickMenu("Close others");
   await waitFor(() => expect(app.closed.sort()).toEqual([path("a"), path("c")]));
   app.closed.length = 0;
   await waitFor(() => expect(projectTabs().map(each => each.textContent)).toEqual(["b"]));
   open("b");
-  expect(labels()).not.toContain("Close Others");
+  expect(labels()).not.toContain("Close others");
   await app.closeMenu();
 });
 
@@ -59,12 +59,12 @@ it("u6544b_close_to_the_left_and_right_close_only_that_side", async () => {
   const { app } = await openTabs({ a: [], b: [], c: [] });
 
   open("b");
-  await app.pickMenu("Close to the Left");
+  await app.pickMenu("Close to the left");
   await waitFor(() => expect(app.closed).toEqual([path("a")]));
   app.closed.length = 0;
 
   open("b");
-  await app.pickMenu("Close to the Right");
+  await app.pickMenu("Close to the right");
   await waitFor(() => expect(app.closed).toEqual([path("c")]));
 });
 
@@ -72,7 +72,7 @@ it("u6544b_bulk_close_asks_about_one_project_then_closes_the_rest", async () => 
   const { app } = await openTabs({ a: [], b: [agent("w", "working", "x")], c: [], d: [] });
 
   open("d");
-  await app.pickMenu("Close to the Left");
+  await app.pickMenu("Close to the left");
   await questionDialog();
   await waitFor(() => expect([...app.closed].sort()).toEqual([path("a"), path("c")]));
   await answerQuestion(true);
@@ -83,7 +83,7 @@ it("u6578a_multi_close_asks_each_running_tab_in_turn", async () => {
   const { app } = await openTabs({ a: [agent("w", "working", "x")], b: [agent("v", "working", "y")], c: [], d: [] });
 
   open("d");
-  await app.pickMenu("Close Others");
+  await app.pickMenu("Close others");
   await questionDialog();
   await waitFor(() => expect(app.closed).toEqual([path("c")]));
   await answerQuestion(true);

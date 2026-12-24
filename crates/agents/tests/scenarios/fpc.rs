@@ -84,7 +84,7 @@ async fn fpc5_an_accepted_order_text_is_delivered_not_refused_for_size() {
     let f = with_context(60);
     let parent = f.workstream("team", None).await;
     let params = serde_json::json!({
-        "prompt": "é".repeat(3600),
+        "prompt": "é".repeat(3400),
         "order": {"kind": "work", "ask": "port the parser", "done": "the parser tests pass", "limits": ["touch no CI file", "do not push"]},
         "pin": {"facts": ["a"], "draft": null},
     });

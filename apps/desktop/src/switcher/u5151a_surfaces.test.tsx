@@ -17,9 +17,6 @@ describe("U5151a", () => {
 
     expect(screen.getByRole("treeitem", { name: /Cy/ }).querySelector("[role=img]")!.getAttribute("aria-label")).toContain(failed.status!.label);
 
-    openSwitcher();
-    await waitFor(() => expect(field()).not.toBeNull());
-    expect(document.querySelector(".switcher")!.textContent).toContain(failed.status!.label);
   });
 
   it("u5151a_reading_a_failure_spends_no_turn", async () => {

@@ -10,6 +10,8 @@ export const keyOfPath = async (path: string): Promise<string> => {
 
 export const isPlaceLink = (url: string) => /^roundup:\/\/(shelf|settings)\//.test(url);
 
+export const isProjectLink = (url: string) => /^roundup:\/\/project\/?\?/.test(url);
+
 export const inProject = async (app: AppSeam, url: string): Promise<string> => {
   const link = URL.canParse(url) ? new URL(url) : null;
 

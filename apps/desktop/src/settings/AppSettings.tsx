@@ -10,6 +10,7 @@ import { Icon } from "../ink/Icon";
 import { IconButton } from "../ui/IconButton";
 import { dismissable } from "../ink/recovery";
 import { createMessageToast } from "../ink/messageToast";
+import { CHORDS } from "../keys/chords";
 import { registerKeys } from "../keys/registry";
 import { Combobox } from "../ui/Combobox";
 import { Tabs } from "../ui/Tabs";
@@ -158,7 +159,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
     view.close();
   })));
   registerKeys({ kind: "app" }, [
-    { chords: ["Meta+Comma"], run: () => show() },
+    { action: CHORDS["settings.open"], capture: () => ({ available: () => !view.open(), invoke: () => show() }) },
     { chords: ["Meta+BracketLeft"], when: () => view.open(), run: event => { event.preventDefault(); back(); } },
     { chords: ["Meta+BracketRight"], when: () => forward() && !view.open(), run: event => { event.preventDefault(); show(); } },
   ]);
