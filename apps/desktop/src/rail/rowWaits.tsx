@@ -139,7 +139,7 @@ export const createRowWaits = (args: { node: () => RailNode; focusRow: () => voi
               const parts = partsOf(wait);
 
               return <li class="rail-wait-line">
-                <WaitIcon wait={wait} /><span class="rail-wait-name">{parts.name}</span><Show when={parts.more > 0}><span class="rail-wait-more">+{parts.more}</span></Show>
+                <WaitIcon wait={wait} /><span class="rail-wait-name">{parts.name}</span><Show when={parts.more > 0}><span class="rail-wait-more">{copy.waitMore(parts.more)}</span></Show>
                 <Show when={wait.endable}><WaitStop wait={wait} onStop={() => { void stop(wait); }} /></Show>
               </li>;
             }}</For>
