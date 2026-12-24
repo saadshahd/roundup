@@ -11,8 +11,6 @@ import { BusyButton } from "../ui/BusyButton";
 import { Disclosure } from "../ui/Disclosure";
 import { IconButton } from "../ui/IconButton";
 import { Listbox, ListboxItem } from "../ui/Listbox";
-import { KeyChip } from "../keys/KeyChip";
-import { PANEL_KEYS } from "../keys/chords";
 import { choiceIcon, icons, stepState } from "./icons";
 import { EmptyState } from "../ink/EmptyState";
 import { Field } from "../ui/Field";
@@ -77,7 +75,7 @@ const AddField = (props: { input: Of<"input">; button: Of<"button">; id: string;
 
   return <Field.Root class="panel-add">
     <Field.Input class="field-bare" type="text" value={typed()} placeholder={props.input.label} aria-label={props.input.label} disabled={props.context.down} onValueChange={setTyped} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); add(); } }} />
-    <button type="button" class="panel-add-key" aria-label={props.button.label} aria-disabled={off(props.context) ? "true" : undefined} onClick={add}><KeyChip keys={PANEL_KEYS.act} /></button>
+    <button type="button" class="panel-add-key" aria-label={props.button.label} aria-disabled={off(props.context) ? "true" : undefined} onClick={add}><kbd class="panel-add-cap" aria-hidden="true">↵</kbd></button>
   </Field.Root>;
 };
 
@@ -125,18 +123,19 @@ const drawStack = (element: Of<"stack">, _id: string, context: Context): JSX.Ele
   };
 
   return <div class="panel-stack">
-    {drawOthers(empty ? others.filter(id => !bare.includes(id)) : others, context)}
-    {empty ? emptyState() : null}
-    <Show when={waits.length > 0}>
+    <Show when={waits.length > 0 || empty}>
       <div class="panel-split">
         <div class="panel-list">
-        <Listbox class="panel-waits" label={copy.waits} disabled={context.down} value={context.chosen} onValueChange={context.choose}><For each={rows}>{({ id, gap }) => { const row = context.panel.elements[id];
+        {drawOthers(empty ? others.filter(id => !bare.includes(id)) : others, context)}
+        {empty ? emptyState() : null}
+        <Show when={waits.length > 0}><Listbox class="panel-waits" label={copy.waits} disabled={context.down} value={context.chosen} onValueChange={context.choose}><For each={rows}>{({ id, gap }) => { const row = context.panel.elements[id];
 
- return row?.kind === "wait-row" ? drawWait(row, id, context, gap) : null; }}</For></Listbox>
+ return row?.kind === "wait-row" ? drawWait(row, id, context, gap) : null; }}</For></Listbox></Show>
         </div>
         <div class="panel-detail">{detail()}</div>
       </div>
     </Show>
+    <Show when={waits.length === 0 && !empty}>{drawOthers(others, context)}</Show>
   </div>;
 };
 
@@ -295,7 +294,7 @@ const drawQuiet = (element: Of<"button">, id: string, context: Context): JSX.Ele
 
 const drawDefault = (element: Of<"button">, id: string, context: Context): JSX.Element =>
   <BusyButton kind="primary" class="panel-default" busyLabel={copy.sending} aria-disabled={blocked(element, context) ? "true" : undefined} onClick={() => blocked(element, context) ? undefined : press(element, id, context)}>
-    {element.label}<Show when={context.focused && !blocked(element, context) && !element.action.answer}><KeyChip keys={PANEL_KEYS.act} /></Show>
+    {element.label}
   </BusyButton>;
 
 const shadeTone = (shade: Shade | null | undefined) => shade === "amber" ? "waiting" : shade === "red" ? "fault" : shade === "green" ? "pass" : "neutral";
@@ -605,7 +604,7 @@ const ExtensionPanel = (props: { id: string; name: string; down: boolean; health
     }}
     onFocusIn={() => setFocused(true)} onFocusOut={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
     <Show when={props.down && drawing()}><p class="panel-health">{props.health}</p></Show>
-    <Show when={drawing()} keyed fallback={<Show when={props.down} fallback={<p class="panel-empty">{copy.beforeShow}</p>}><EmptyState art="sitting-reading" {...{ title: copy.off(props.name, project.name) }} line={copy.turnItOn} action={<BusyButton kind="primary" busyLabel={copy.sending} onClick={() => app.rpc("extension.setOn", { dir: dir(), on: true })}>{copy.turnOn(props.name)}</BusyButton>} /></Show>}>
+    <Show when={drawing()} keyed fallback={<Show when={props.down} fallback={<p class="panel-empty">{copy.beforeShow}</p>}><div class="panel-split"><div class="panel-list"><EmptyState art="sitting-reading" {...{ title: copy.off(props.name, project.name) }} line={copy.turnItOn} action={<BusyButton kind="primary" busyLabel={copy.sending} onClick={() => app.rpc("extension.setOn", { dir: dir(), on: true })}>{copy.turnOn(props.name)}</BusyButton>} /></div><div class="panel-detail" /></div></Show>}>
       {({ panel, render }) => draw(panel.root, contextOf({ panel, render }))}
     </Show>
     <PanelMenu controller={menu} items={items()} onChoose={choose} restore={() => section} />

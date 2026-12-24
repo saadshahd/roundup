@@ -115,7 +115,7 @@ it("u8083_the_add_button_draws_as_a_key_cap", async () => {
   await mount(node(), flow);
 
   await screen.findByLabelText("Add a Todo");
-  expect(document.querySelector(".panel-add .panel-add-key .key-chip")).not.toBeNull();
+  expect(document.querySelector(".panel-add .panel-add-key .panel-add-cap")).not.toBeNull();
 });
 
 it("u8083_an_empty_stack_draws_the_doodle", async () => {

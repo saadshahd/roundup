@@ -19,7 +19,7 @@ export type Turn = "stuck" | "you" | "agent" | "hum";
 export type Row = {
 	readonly todo: number;
 	readonly title: string;
-	readonly place: "running" | "queued" | "waiting" | "landed";
+	readonly place: "running" | "queued" | "waiting" | "landed" | "stopped";
 	readonly turn: Turn | undefined;
 	readonly rung: number;
 	readonly skipped: boolean;
@@ -32,7 +32,8 @@ export type Row = {
 	readonly wait: Wait | undefined;
 	readonly review: boolean;
 	readonly unlanded: readonly string[];
-	readonly files?: readonly string[] | undefined;
+	readonly files?: readonly { readonly path: string; readonly added: number; readonly removed: number }[] | undefined;
+	readonly fixing?: string | undefined;
 };
 
 type Part = Extract<Element, { kind: "sentence" }>["parts"][number];
@@ -43,9 +44,11 @@ const REBUILDS = ["Run again", "Restart"];
 
 const TONE = { stuck: "red", you: "amber", agent: "accent", hum: "text" } as const;
 
-const ORDER = ["stuck", "you", "agent", "hum", "queued", "waiting", "landed"] as const;
+const ORDER = ["stuck", "you", "agent", "hum", "queued", "waiting", "landed", "stopped"] as const;
 
 const stageOf = (row: Row): (typeof ORDER)[number] => (row.place === "running" ? (row.turn ?? "agent") : row.place);
+
+const MINUS = "\u2212";
 
 type Button = Extract<Element, { kind: "button" }>;
 
@@ -57,7 +60,7 @@ const button = (label: string, action: Button["action"], icon?: Button["icon"]):
 	return made;
 };
 
-const answer = (todo: number, choice: string, label = choice): Element => button(label, { name: "answer", args: {}, answer: { todo, choice } });
+const answer = (todo: number, choice: string, label = choice, icon?: Button["icon"]): Element => button(label, { name: "answer", args: {}, answer: { todo, choice } }, icon);
 
 const click = (name: string, todo: number, label: string, icon: Extract<Element, { kind: "button" }>["icon"]): Element => button(label, { name, args: { todo } }, icon);
 
@@ -65,7 +68,7 @@ const open = (agent: string, label: string, icon: Extract<Element, { kind: "butt
 
 const latest = (row: Row): string | undefined => Object.entries(row.agents).toSorted(([a], [b]) => Number(a) - Number(b)).at(-1)?.[1];
 
-const stop = (todo: number): Element => click("hum.stop", todo, "Stop", "square-stop");
+const stop = (todo: number): Element => click("hum.stop", todo, "Stop", "circle-stop");
 
 const partsOf = (text: string): Part[] => text.split("`").map((piece, index): Part => (index % 2 === 1 ? { text: piece, mono: true } : { text: piece })).filter((part) => part.text !== "");
 
@@ -74,9 +77,13 @@ const trackOf = (row: Row): Element => {
 	const at = Math.min(row.rung, LADDER.length - 1);
 	const turn = row.turn;
 
+	const steps: string[] = [...LADDER];
+
+	if (row.fixing !== undefined && at === 3) steps[3] = `Check ${row.fixing}`;
+
 	const made: Extract<Element, { kind: "step-track" }> = {
 		kind: "step-track",
-		steps: [...LADDER],
+		steps,
 		at,
 		passed: LADDER.flatMap((_name, index) => (index < at && !(row.skipped && index === 0) ? [index] : [])),
 		actions: LADDER.map((_name, index) => (row.agents[index] === undefined || index > row.rung && !landed ? null : { name: "open", args: {}, open: { agent: row.agents[index] } })),
@@ -92,8 +99,15 @@ const trackOf = (row: Row): Element => {
 const diff = (id: string, row: Row): [string, Element][] => {
 	const agent = latest(row);
 
-	return agent === undefined ? [] : [[`${id}-diff`, open(agent, "Diff", "file-diff")]];
+	return agent === undefined ? [] : [[`${id}-diff`, open(agent, "Diff", "diff")]];
 };
+
+const filesOf = (id: string, elements: Panel["elements"], files: NonNullable<Row["files"]>): string[] =>
+	files.map(({ path, added, removed }, index) => {
+		elements[`${id}-file-${index}`] = { kind: "sentence", parts: [{ text: `+${added}`, tone: "green", mono: true }, { text: ` ${MINUS}${removed} `, tone: "red", mono: true }, { text: path, mono: true }] };
+
+		return `${id}-file-${index}`;
+	});
 
 const addRow = (elements: Panel["elements"], row: Row): void => {
 	const id = `wait-${row.todo}`;
@@ -102,19 +116,22 @@ const addRow = (elements: Panel["elements"], row: Row): void => {
 	const tracked = row.place === "landed" || row.place === "running";
 	const stage = stageOf(row);
 	const now = row.agents[row.rung];
-	const tone = stage === "stuck" ? "fault" : stage === "you" ? "waiting" : stage === "landed" ? "pass" : "neutral";
+	const tone = stage === "stuck" ? "fault" : stage === "you" ? "waiting" : stage === "landed" ? "pass" : stage === "stopped" ? "quiet" : "neutral";
+	let primary = "";
 
 	elements[`${id}-title`] = { kind: "heading", text: `#${row.todo} ${row.title}` };
+
+	if (tracked) {
+		children.push(`${id}-track`);
+		elements[`${id}-track`] = trackOf(row);
+	}
 
 	if (row.cause !== undefined) {
 		children.push(`${id}-cause`);
 		elements[`${id}-cause`] = { kind: "sentence", parts: partsOf(row.cause) };
 	}
 
-	if (row.files !== undefined && row.files.length > 0) {
-		children.push(`${id}-files`);
-		elements[`${id}-files`] = { kind: "sentence", parts: row.files.flatMap((path, index): Part[] => [...(index === 0 ? [] : [{ text: " " }]), { text: path, mono: true }]) };
-	}
+	if (row.files !== undefined && row.files.length > 0) children.push(...filesOf(id, elements, row.files));
 
 	if (row.unlanded.length > 0) {
 		children.push(`${id}-unlanded`);
@@ -126,34 +143,46 @@ const addRow = (elements: Panel["elements"], row: Row): void => {
 		elements[`${id}-after`] = { kind: "text", text: row.after };
 	}
 
-	if (tracked) {
-		children.push(`${id}-track`);
-		elements[`${id}-track`] = trackOf(row);
-	}
+	if (stage === "stopped") {
+		children.push(`${id}-kept`);
+		elements[`${id}-kept`] = { kind: "text", text: "Its branch keeps the work" };
+		buttons.push([`${id}-give-back`, click("hum.give-back", row.todo, "Give it back to hum", "undo-2")]);
+	} else if (row.place === "queued" && row.after !== undefined) {
+		buttons.push([`${id}-leave`, click("hum.stop", row.todo, "Take it out of hum's line", "circle-stop")], [`${id}-start`, answer(row.todo, "Start next")]);
+		primary = `${id}-start`;
+	} else if (stage === "you" && row.wait !== undefined && row.review) {
+		buttons.push(...diff(id, row), [`${id}-changes`, button("Ask for changes", { name: "ask", args: {}, ask: { item: String(row.todo) } }, "message-circle")], [`${id}-approve`, answer(row.todo, "Approve", "Approve and land")]);
+		primary = `${id}-approve`;
+	} else if (stage === "you" && row.wait !== undefined) {
+		row.wait.choices.forEach((choice, index) => buttons.push([`${id}-choice-${index}`, answer(row.todo, choice)]));
+		primary = `${id}-choice-0`;
+	} else if (stage === "you" && now !== undefined) {
+		buttons.push([`${id}-answer`, open(now, "Answer the Agent")]);
+		primary = `${id}-answer`;
+	} else if (stage === "stuck" && row.wait !== undefined) {
+		if (now !== undefined) buttons.push([`${id}-terminal`, open(now, `${row.step ?? LADDER[row.rung] ?? ""} Agent`, "square-terminal")]);
 
-	if (row.place === "queued" && row.after !== undefined) buttons.push([`${id}-start`, answer(row.todo, "Start next")], [`${id}-leave`, click("hum.stop", row.todo, "Take it out of hum's line", "square-stop")]);
-	else if (stage === "you" && row.wait !== undefined && row.review) buttons.push([`${id}-approve`, answer(row.todo, "Approve", "Approve and land")], ...diff(id, row), [`${id}-changes`, button("Ask for changes", { name: "ask", args: {}, ask: { item: String(row.todo) } }, "message-square-diff")]);
-	else if (stage === "you" && row.wait !== undefined) row.wait.choices.forEach((choice, index) => buttons.push([`${id}-choice-${index}`, answer(row.todo, choice)]));
-	else if (stage === "you" && now !== undefined) buttons.push([`${id}-answer`, open(now, "Answer the Agent")]);
-	else if (stage === "stuck" && row.wait !== undefined) row.wait.choices.forEach((choice, index) => buttons.push([`${id}-choice-${index}`, answer(row.todo, choice, REBUILDS.includes(choice) ? "Rebuild on main" : choice)]));
-	else if (stage === "landed") buttons.push([`${id}-clear`, click("hum.clear", row.todo, "Clear", "circle-x")]);
+		row.wait.choices.forEach((choice, index) => buttons.push(REBUILDS.includes(choice) ? [`${id}-choice-${index}`, answer(row.todo, choice, "Rebuild on main")] : [`${id}-choice-${index}`, answer(row.todo, choice, choice, choice === "Stop" ? "circle-stop" : undefined)]));
+		primary = buttons.find(([key]) => key.includes("-choice-") && REBUILDS.includes(row.wait?.choices[Number(key.split("-").at(-1))] ?? ""))?.[0] ?? "";
+	} else if (stage === "landed") buttons.push([`${id}-clear`, click("hum.clear", row.todo, "Clear", "x")]);
 
-	if (row.place === "running" && now !== undefined && row.step !== undefined && stage !== "stuck") buttons.push([`${id}-terminal`, open(now, `${row.step} Agent`)]);
+	if (row.place === "running" && now !== undefined && row.step !== undefined && stage !== "stuck" && !row.review) buttons.push([`${id}-terminal`, open(now, `${row.step} Agent`)]);
 
-	if (stage === "hum" && latest(row) !== undefined) buttons.push([`${id}-output`, open(latest(row) ?? "", "Check output", "list-checks")]);
+	if (stage === "hum" && row.rung === 3 && latest(row) !== undefined) buttons.push([`${id}-output`, open(latest(row) ?? "", "Check output", "scroll-text")]);
 
-	if (stage === "agent" || stage === "hum" || stage === "you" && !row.review && row.wait === undefined) buttons.push([`${id}-stop`, stop(row.todo)]);
+	if (stage === "agent" || stage === "hum" && row.rung === 3 || stage === "you" && !row.review && row.wait === undefined) buttons.push([`${id}-stop`, stop(row.todo)]);
 
 	if (buttons.length > 0) {
 		children.push(`${id}-actions`);
-		elements[`${id}-actions`] = { kind: "action-bar", default: buttons.find(([key]) => /-(start|approve|answer|choice-0|clear)$/.test(key))?.[0] ?? buttons[0]?.[0] ?? "", children: buttons.map(([key]) => key) };
+		elements[`${id}-actions`] = { kind: "action-bar", default: primary, children: buttons.map(([key]) => key) };
 
 		for (const [key, element] of buttons) elements[key] = element;
 	}
 
 	if (!tracked && row.chip !== undefined) {
 		elements[`${id}-chip`] = { kind: "chip", text: row.chip, tone: "neutral" };
-		elements[id] = { kind: "wait-row", icon: "clock", tone, title: `#${row.todo} ${row.title}`, chip: `${id}-chip`, children };
+		elements[`${id}-line`] = { kind: "step-track", steps: [...LADDER], at: 0, passed: [], label: "" };
+		elements[id] = { kind: "wait-row", icon: "clock", tone, title: `#${row.todo} ${row.title}`, chip: `${id}-chip`, track: `${id}-line`, children };
 	} else elements[id] = { kind: "wait-row", icon: "clock", tone, title: `#${row.todo} ${row.title}`, track: `${id}-track`, children };
 };
 
@@ -171,7 +200,7 @@ export const panelOf = (rows: readonly Row[]): Panel => {
 		children.push("empty", "empty-line");
 	}
 
-	for (const row of rows.toSorted((a, b) => ORDER.indexOf(stageOf(a)) - ORDER.indexOf(stageOf(b)) || (a.line ?? 0) - (b.line ?? 0) || a.todo - b.todo)) {
+	for (const row of rows.filter((each) => each.place !== "waiting").toSorted((a, b) => ORDER.indexOf(stageOf(a)) - ORDER.indexOf(stageOf(b)) || (a.line ?? 0) - (b.line ?? 0) || a.todo - b.todo)) {
 		addRow(elements, row);
 		children.push(`wait-${row.todo}`);
 	}

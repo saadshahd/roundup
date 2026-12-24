@@ -309,6 +309,7 @@ const observerTable = {
     "U462",
   ],
   "src/header/u6993_name_gap.test.ts": ["U6993"],
+  "src/extensions/hu136_capture_states_browser.test.ts": ["hum"],
   "src/ui/u3010c_copy_rendered.test.ts": ["U3010c"],
   "src/ui/u3295_capture.test.ts": ["U3295a", "U3295b"],
   "src/ui/u3310_browser.test.ts": ["U3310"],
