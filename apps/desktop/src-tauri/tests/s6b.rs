@@ -76,10 +76,11 @@ fn s6b_gh_status_is_null_without_gh_and_pending_past_the_bound() {
         "PATH=/usr/bin:/bin exec sleep 2 > '{}'",
         pipe.display()
     ));
-    let ends_with_the_sleep = std::thread::spawn(move || {
+    let ends_with_the_sleep = agents::lane::thread("s6b-fifo", move || {
         std::io::Read::read_to_end(&mut std::fs::File::open(pipe).unwrap(), &mut Vec::new())
             .unwrap();
-    });
+    })
+    .unwrap();
     assert_eq!(gh_status(&[empty.path()]), Value::Null);
     assert_eq!(gh_status(&[silent.path()]), json!({"signedIn": null}));
     ends_with_the_sleep.join().unwrap();
