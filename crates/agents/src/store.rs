@@ -69,6 +69,7 @@ impl Agents {
             "agents.db"
         });
         let mut rail = rail::Rail::open(&db)?;
+        crate::limits::global().keep_in(&db, crate::limits::unix_now());
         git.keep_facts(&db);
         let enrolled = rail.get_prepared()?.enrolled;
         git.set_enrolled(&enrolled.iter().map(PathBuf::from).collect::<Vec<_>>());

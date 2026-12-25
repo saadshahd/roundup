@@ -264,7 +264,7 @@ impl Agents {
         let waiting = Arc::clone(global);
         let _ = crate::lane::unlaned()
             .joined(move || {
-                waiting.wait_idle(limits::BOUND + std::time::Duration::from_secs(1));
+                waiting.wait_idle(limits::SLOW_BOUND + std::time::Duration::from_secs(1));
             })
             .await;
         self.engines_view()
