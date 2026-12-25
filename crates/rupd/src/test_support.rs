@@ -387,3 +387,9 @@ impl PhoneSessions {
         self.0.phones()
     }
 }
+
+impl crate::Daemon {
+    pub async fn hold_auto_gate(&self) -> tokio::sync::OwnedMutexGuard<()> {
+        self.auto.hold().await
+    }
+}
