@@ -40,7 +40,7 @@ fn word(value: &impl serde::Serialize) -> Result<String, StoreError> {
 
 pub(super) const COLUMNS: &str = "SELECT id, kind, name, parent, ord, attempt, terminal_id,
                 worktree_path, worktree_branch, worktree_base, work, model, effort, engine,
-                conversation_id, conversation_cwd, auto, finished, opening_prompt, alert_level, start_attribution, visibility, machine, worktree_adopted, ci, route_reason, later FROM nodes";
+                conversation_id, conversation_cwd, auto, finished, opening_prompt, alert_level, start_attribution, visibility, machine, worktree_adopted, ci, route_reason, later, later_until, returned_at, settled FROM nodes";
 
 pub(super) struct NodeRow {
     id: i64,
@@ -66,6 +66,10 @@ pub(super) struct NodeRow {
     ci: Option<CiLink>,
     route_reason: Option<String>,
     later: bool,
+    later_until: Option<i64>,
+    returned_at: Option<i64>,
+    settled: bool,
+    conversation: Option<String>,
 }
 
 impl NodeRow {
@@ -118,6 +122,10 @@ impl NodeRow {
                 .and_then(|json| serde_json::from_str(json).ok()),
             route_reason: row.get(25)?,
             later: row.get(26)?,
+            later_until: row.get(27)?,
+            returned_at: row.get(28)?,
+            settled: row.get(29)?,
+            conversation: row.get(14)?,
         })
     }
 
@@ -130,6 +138,9 @@ impl NodeRow {
             visibility: self.visibility,
             alert_level: self.alert_level,
             later: self.later,
+            later_until: self.later_until,
+            returned_at: self.returned_at,
+            settled: self.settled,
         };
         let attempt = Ordinal::new(self.attempt).or_else(|| self.ci.is_some().then(Ordinal::first));
         let door = |work| DoorFacts {
@@ -141,6 +152,7 @@ impl NodeRow {
             worktree: self.worktree,
             can_resume: self.can_resume,
             has_conversation: self.can_resume,
+            conversation: self.conversation,
             yolo: false,
             feedback_drafts: 0,
             channel: None,

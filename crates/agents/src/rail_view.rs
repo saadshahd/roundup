@@ -155,6 +155,11 @@ pub(super) struct State {
     pub(super) publishing: Mutex<()>,
     pub(super) launching: peer::Launching,
     queued: Mutex<VecDeque<Queued>>,
+    /// RPA3: each Agent's last announced Status kind, and those that have just started to work,
+    /// ask or fail, until the next publish brings their settled rows back.
+    last_kinds: Mutex<HashMap<String, Kind>>,
+    woke: Mutex<Vec<String>>,
+    pub(super) snoozes: Arc<tokio::sync::Notify>,
     /// RC8901h: earliest `quiet_since` across active working runs, or `i64::MAX` when none.
     pub(super) earliest_quiet: AtomicI64,
     pub(super) quiet: Mutex<QuietIndex>,
@@ -178,6 +183,9 @@ impl State {
             publishing: Mutex::new(()),
             launching: Default::default(),
             queued: Default::default(),
+            last_kinds: Default::default(),
+            woke: Default::default(),
+            snoozes: Default::default(),
             earliest_quiet: AtomicI64::new(i64::MAX),
             quiet: Default::default(),
             opened,
@@ -190,7 +198,37 @@ impl State {
         self.moved.fetch_add(1, Ordering::SeqCst) + 1
     }
 
+    fn note_kind(&self, status: &contracts::agent::StatusEvent) {
+        let kind = status.status.kind;
+        let announced = self
+            .last_kinds
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(status.id.clone(), kind);
+        let before = announced.or_else(|| {
+            let view = self.view.load();
+            let tree = view.as_ref()?.tree.as_ref().ok()?;
+            let node = tree.iter().find(|node| node.id == status.id)?;
+            Some(node.status()?.kind)
+        });
+        if matches!(kind, Kind::Working | Kind::NeedsYou | Kind::Error)
+            && before.is_some_and(|before| before != kind)
+        {
+            self.woke
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(status.id.clone());
+        }
+    }
+
+    fn take_woke(&self) -> Vec<String> {
+        std::mem::take(&mut *self.woke.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
     fn queue(&self, actor: Actor, event: EventData) {
+        if let EventData::AgentStatus(status) = &event {
+            self.note_kind(status);
+        }
         let mut queued = self.queued.lock().unwrap_or_else(PoisonError::into_inner);
         let moved = self.touch();
         queued.push_back(Queued {

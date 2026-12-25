@@ -219,6 +219,7 @@ export const CONTRACT = {
     "rail.restore": "604175d283a23c19",
     "rail.setAlertLevel": "b782edfd95a71788",
     "rail.setLater": "0b1f1b34d2a04430",
+    "rail.setSettled": "867fb636ff6ecaca",
     "rail.startDoor": "16de491a0a11f0fd",
     "rail.tree": "2ed0e295de4937dc",
     "route.list": "5aac961a9745025c",

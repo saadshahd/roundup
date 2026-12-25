@@ -10,4 +10,7 @@ export type NodeBase = {
 	visibility?: agent$RailVisibility.RailVisibility,
 	alert_level?: agent$AlertLevel.AlertLevel,
 	later?: boolean,
+	later_until?: number | null,
+	returned_at?: number | null,
+	settled?: boolean,
 };

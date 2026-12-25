@@ -240,6 +240,18 @@ pub struct NodeBase {
     #[serde(default)]
     #[specta(optional)]
     pub later: bool,
+    #[schemars(description = "RPA6: when a snooze ends, in ms; `None` outside one with a time.")]
+    #[serde(default)]
+    #[specta(optional, type = Option<specta_typescript::Number>)]
+    pub later_until: Option<i64>,
+    #[schemars(description = "RPA6: when the last timed snooze ended, in ms.")]
+    #[serde(default)]
+    #[specta(optional, type = Option<specta_typescript::Number>)]
+    pub returned_at: Option<i64>,
+    #[schemars(description = "RPA2: the user put this row away until it works, asks or fails.")]
+    #[serde(default)]
+    #[specta(optional)]
+    pub settled: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
@@ -322,6 +334,10 @@ pub struct DoorFacts {
     )]
     #[serde(default)]
     pub has_conversation: bool,
+    #[schemars(description = "RRA7: the id of the Agent's conversation.")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub conversation: Option<String>,
     #[schemars(
         description = "AF14: how many Feedback drafts include a call or note of this Agent; the Rail row shows it with the mark."
     )]

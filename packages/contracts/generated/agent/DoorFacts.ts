@@ -22,6 +22,7 @@ export type DoorFacts = {
 	worktree: agent$Worktree.Worktree | null,
 	can_resume: boolean,
 	has_conversation: boolean,
+	conversation?: string | null,
 	feedback_drafts: number,
 	yolo: boolean,
 	channel: agent$Channel.Channel | null,
