@@ -189,6 +189,20 @@ async fn pu2_the_pickup_argv_has_no_resume() {
 #[tokio::test]
 async fn pu2_a_failed_start_keeps_the_old_agent() {
     let (run, a) = stopped_with_note("Next step: x").await;
+    tokio::time::timeout(BOUND, async {
+        loop {
+            if tree(&run)
+                .await
+                .iter()
+                .any(|n| n["id"] == a && n["can_pick_up"] == true)
+            {
+                return;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
     std::fs::remove_file(run.dir.path().join("claude")).unwrap();
     let before = tree(&run).await;
     let err = run
