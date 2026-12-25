@@ -93,6 +93,7 @@ import { ProjectPicker } from "./switcher/ProjectPicker";
 import type { ShelfRequest } from "./state/projectView";
 import { createShelfFrame } from "./shelf/frame";
 import { Shelf, createShelfTabs, ShelfTabs, ProjectShelfTabs } from "./shelf/Shelf";
+import { ProjectShelfToggle, ShelfToggle } from "./shelf/ShelfToggle";
 import { shelfKeys } from "./shelf/keys";
 import { createEdgePeek } from "./ui/edgePeek";
 import { createWidths } from "./resize/widths";
@@ -366,7 +367,7 @@ export const App = (props: {
   const railPeeking = createRailPeek(widths.collapsed, () => focusTarget("rail.region") ?? null);
   const shelfTabs = createShelfTabs(frame);
   const shelfFocus = shelfKeys({ frame, shelf: shelfElement, connection: activeConnection });
-  createEdgePeek({ edge: "trailing", region: shelfElement, state: frame, promote: (target) => { if (!target.closest(".shelf-tabs")) frame.promote(); } });
+  createEdgePeek({ edge: "trailing", region: shelfElement, state: frame, handle: ".shelf-toggle", promote: (target) => { if (!target.closest(".shelf-tabs, .shelf-toggle")) frame.promote(); } });
 
   const views = [
     ["resources", copy.resources],
@@ -459,8 +460,7 @@ export const App = (props: {
         tabs={projects.active() === null ? {} : { ...tabs().getContentProps({ value: projects.active()! }), "aria-label": activeTab()?.project.name }}
         widths={widths}
         onOverlaid={frame.setOverlaid}
-        railOpen={projects.tabs().length > 0}
-        busy={activeBusy()}
+        railOpen={projects.tabs().length > 0} busy={activeBusy()}
         shelfPlacement={{ maximised: frame.maximised(), onMaximise: frame.toggleMaximise, open: frame.open(), peeking: frame.peeking(), covering: frame.covering(), rendered: frame.rendered(), shown: frame.shown(), animated: frame.animated(), keyed: frame.keyed(), folding: frame.folding(), reducedMotion: props.reducedMotion(), onClose: source => shelfFocus.toggle(source), onSettle: frame.settle, attach: frame.attach, sliding: frame.sliding() }}
         header={
           <WindowBar
@@ -471,6 +471,7 @@ export const App = (props: {
             rail={railOf(projects.active() ?? "")}
             notice={<Toasts queue={toasts} />}
             next={<NextSlot queue={next.queue()} entries={next.entries()} current={next.current()} now={Date.now} onPick={next.pick} onTerminal={next.openTerminal} done={next.done} onLater={next.later} />}
+            shelf={<Show when={activeConnection()} fallback={<ShelfToggle frame={frame} onToggle={shelfFocus.toggle} />}><InProject open={activeConnection()}>{() => <ProjectShelfToggle frame={frame} onToggle={shelfFocus.toggle} />}</InProject></Show>}
           >
             <Show when={projects.tabs().length > 0}><Strip
               tabs={stripTabs()}

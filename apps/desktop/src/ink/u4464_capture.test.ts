@@ -195,7 +195,7 @@ it.skipIf(!captureDir("U4464") && !captureDir("U5163"))("u5606_capture_empty_vie
       await load("empty-project");
 
       if (await read(`!!document.querySelector('.window[data-shelf="open"]')`)) {
-        await browser("click", '[aria-label="Close the Bench"]');
+        await browser("click", '.shelf [aria-label="Close the Bench"]');
         await wait(`!document.querySelector('.window[data-shelf="open"]')`);
       }
 

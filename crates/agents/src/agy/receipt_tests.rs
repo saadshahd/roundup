@@ -101,6 +101,7 @@ async fn ay8_an_agy_child_that_never_starts_still_leaves_prepared_with_a_cause()
     tokio::task::yield_now().await;
     tokio::time::advance(crate::FIRST_PROMPT_BOUND + std::time::Duration::from_secs(1)).await;
     tokio::task::yield_now().await;
+    shared.on_core("test", |_| ()).await;
     let agent = crate::rail::agent_id(&id).unwrap();
     let del = &shared.rail().instructions(agent, "/").unwrap().deliveries[0];
     assert_eq!(del.state, InstructionState::Uncertain);
@@ -208,6 +209,7 @@ async fn sd4_a_receipt_after_the_bound_submits_and_clears_the_undelivered_cause(
     tokio::task::yield_now().await;
     tokio::time::advance(crate::FIRST_PROMPT_BOUND + std::time::Duration::from_secs(1)).await;
     tokio::task::yield_now().await;
+    shared.on_core("test", |_| ()).await;
     assert_eq!(delivery_state(&shared, &id), InstructionState::Uncertain);
     shared
         .observe(

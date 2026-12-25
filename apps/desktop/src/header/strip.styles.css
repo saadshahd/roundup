@@ -189,7 +189,11 @@
   --rule: var(--hairline-width);
   --bar-fill: var(--gray-4);
   display: grid;
-  grid-template-columns: calc(var(--space-5) * 5) minmax(min(32ch, 100%), 1fr) auto minmax(0, 40ch) minmax(calc(40ch + var(--space-5)), 48ch);
+  --lights: calc(var(--space-5) * 5);
+  --tabs-room: calc(var(--space-5) * 20);
+  --control: calc(var(--space-5) + var(--space-1));
+  --queue: clamp(calc(40ch + var(--space-5)), calc(100% - var(--lights) - var(--control) - 32ch - 2 * var(--space-4)), 48ch);
+  grid-template-columns: var(--lights) minmax(0, 1fr) var(--queue) max(var(--space-4), calc((100% - var(--lights) - var(--tabs-room) - var(--queue) - var(--control)) / 2)) var(--control);
   align-items: center;
   height: 100%;
   padding-inline: var(--space-2);
@@ -197,15 +201,34 @@
   user-select: none;
 }
 
+.bar-start { grid-column: 2; display: flex; justify-content: space-between; height: 100%; min-width: 0; padding-inline-end: var(--space-4); }
+.tabs-slot { display: flex; flex: 0 1 auto; min-width: 0; height: 100%; }
+
 .notice-slot {
-  grid-column: 4;
+  position: relative;
+  flex: 0 0 0;
   min-width: 0;
 }
 
+.notice-slot .notice-line { position: absolute; inset-block: 0; inset-inline-end: 0; width: 40ch; height: auto; margin: 0; padding-block: var(--space-2); }
+.notice-slot .notice-line:has(.app-toast) { background-color: var(--sunken); }
+
+.shelf-slot { grid-column: 5; display: flex; justify-content: flex-end; }
+
+.shelf-toggle[data-button="icon"] {
+  --button-radius: var(--radius-control);
+  position: relative;
+  width: var(--control);
+  height: var(--control);
+}
+
+.shelf-toggle[data-button="icon"]:hover { --button-surface: var(--hover); }
+.shelf-toggle .tab-mark { position: absolute; inset: var(--space-1) var(--space-1) auto auto; width: calc(var(--space-3) / 2); height: calc(var(--space-3) / 2); box-sizing: content-box; margin: calc(var(--hairline-width) * -1); border: var(--hairline-width) solid var(--sunken); background-clip: padding-box; }
+
 .next-slot {
-  grid-column: 5;
+  grid-column: 3;
   display: flex;
-  justify-content: flex-end;
+  justify-content: center;
   align-items: center;
   min-width: 0;
 }
@@ -283,7 +306,7 @@
 
 .traffic-lights { grid-column: 1; grid-row: 1; height: 100%; }
 
-.window-bar .strip { grid-column: 2; overflow: clip; }
+.window-bar .strip { overflow: clip; }
 
 .tab-actions {
   display: flex;

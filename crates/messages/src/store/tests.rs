@@ -181,6 +181,13 @@ fn old_row(db: &rusqlite::Connection, from: &contracts::Actor, body: &str) -> i6
     db.last_insert_rowid()
 }
 
+fn unaged(mut payload: crate::pushes::Payload) -> crate::pushes::Payload {
+    if let crate::pushes::Payload::Digest { as_of, .. } = &mut payload {
+        as_of.clear();
+    }
+    payload
+}
+
 fn message(id: u32, body: &str) -> contracts::message::Message {
     contracts::message::Message {
         id,
@@ -226,10 +233,12 @@ fn b6506_the_backfill_keeps_every_digests_weight_and_fold() {
     let plain_payload = Payload::Digest {
         entries: vec![a.clone()],
         stands_for: 1,
+        as_of: Vec::new(),
     };
     let folded_payload = Payload::Digest {
         entries: vec![b.clone()],
         stands_for: 4,
+        as_of: Vec::new(),
     };
     let (merged, merged_payload) =
         pushes::merged((&older, &plain_payload), (&newer, &folded_payload));
@@ -273,7 +282,7 @@ fn b6506_the_backfill_keeps_every_digests_weight_and_fold() {
         plain_payload,
         folded_payload,
         rollup_payload,
-        merged_payload,
+        unaged(merged_payload),
     ];
     for ((id, body), expected) in ids.iter().zip(digests).zip(expected) {
         assert_eq!(payload(*id), expected, "{body}");

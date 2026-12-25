@@ -244,9 +244,9 @@ export const Pads = () => {
       <Show when={isEmpty() && !naming() && !failure.message() && !list.failure() && !itemFailure()}>
         <EmptyState art="reading-side" {...{ title: copy.noPadsYet }} line={copy.emptyPadsLine} action={<button type="button" data-button="primary" onClick={() => openField()}>{copy.addPadWord}</button>} />
       </Show>
-      <ForYou needing={needing} homeName={homeName} open={pad => openPad(pad)} />
+      <ForYou loaded={list.loaded()} needing={needing} homeName={homeName} open={pad => openPad(pad)} />
       <OtherPads
-        search={search}
+        loaded={list.loaded()} search={search}
         count={others().length}
         rows={{ selection, bulk, pads, found: search.found, homeName, onItemFailure: reportItemFailure, open: openPad }}
       />
@@ -293,10 +293,10 @@ const ForYouRow = (props: { pad: PadRow; home: string; open: () => void }) => {
   );
 };
 
-const ForYou = (props: { needing: Accessor<readonly PadRow[]>; homeName: (pad: PadRow) => string; open: (pad: PadRow) => void }) => (
+const ForYou = (props: { loaded: boolean; needing: Accessor<readonly PadRow[]>; homeName: (pad: PadRow) => string; open: (pad: PadRow) => void }) => (
   <section class="pads-for-you" aria-label={copy.forYou}>
     <h2 class="pads-section-title">{copy.forYou}</h2>
-    <Show when={props.needing().length > 0} fallback={<p class="pads-nothing">{copy.nothingWaits}</p>}>
+    <Show when={props.needing().length > 0} fallback={<Show when={props.loaded}><p class="pads-nothing">{copy.nothingWaits}</p></Show>}>
       <div class="shelf-list" role="list">
         <For each={props.needing()} keyed={pad => pad.incarnation}>{pad => <ForYouRow pad={pad()} home={props.homeName(pad())} open={() => props.open(pad())} />}</For>
       </div>
@@ -319,13 +319,13 @@ const createPadSearch = (others: Accessor<readonly PadRow[]>, homeName: (pad: Pa
   return { searching, setSearching, query, setQuery, found, close };
 };
 
-const OtherPads = (props: { search: ReturnType<typeof createPadSearch>; count: number; rows: ComponentProps<typeof PadRows> }) => (
+const OtherPads = (props: { loaded: boolean; search: ReturnType<typeof createPadSearch>; count: number; rows: ComponentProps<typeof PadRows> }) => (
   <>
     <PadClearedLines />
-    <button type="button" class="pads-count-line" aria-expanded={props.search.searching() ? "true" : "false"} onClick={() => props.search.searching() ? props.search.close() : props.search.setSearching(true)}>
+    <Show when={props.loaded}><button type="button" class="pads-count-line" aria-expanded={props.search.searching() ? "true" : "false"} onClick={() => props.search.searching() ? props.search.close() : props.search.setSearching(true)}>
       <Icon name="search" />
       <span>{copy.otherPads(props.count)}</span>
-    </button>
+    </button></Show>
     <Show when={props.search.searching()}>
       <input type="text" class="pads-search field-inline" role="searchbox" aria-label={copy.findPad} placeholder={copy.findPad} spellcheck={false} autocomplete="off"
         value={props.search.query()}

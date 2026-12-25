@@ -187,12 +187,12 @@ const tabOf = (dir: string) => `extension:${dir}`;
 
 const Tab = (props: { entry: ExtensionEntry }) => <Tabs.Trigger value={tabOf(props.entry.dir)}>{props.entry.name}</Tabs.Trigger>;
 
-export const ExtensionTabs = (props: { entries: ExtensionEntry[]; project: string }) => {
-  const appWide = () => props.entries.filter(entry => entry.appWide);
-  const own = () => props.entries.filter(entry => !entry.appWide);
+export const ExtensionTabs = (props: { entries: ExtensionEntry[] | undefined; project: string }) => {
+  const appWide = () => (props.entries ?? []).filter(entry => entry.appWide);
+  const own = () => (props.entries ?? []).filter(entry => !entry.appWide);
 
   return <>
-    <div class="settings-category" aria-hidden="true">{copy.categoryAppExtensions(appWide().length)}</div>
+    <Show when={props.entries !== undefined}><div class="settings-category" aria-hidden="true">{copy.categoryAppExtensions(appWide().length)}</div></Show>
     <Tabs.Trigger value={ALL}>{copy.allExtensions}</Tabs.Trigger>
     <For each={appWide()} keyed={entry => entry.dir}>{entry => <Tab entry={entry()} />}</For>
     <Show when={own().length > 0}>
@@ -207,7 +207,7 @@ export const ExtensionContents = (props: { extensions: ExtensionRows; connection
 
   return <>
     <Tabs.Content value={ALL}><Show when={props.connection} keyed>{open => <AllExtensions connection={open} extensions={props.extensions} />}</Show></Tabs.Content>
-    <For each={props.extensions.entries()} keyed={entry => entry.dir}>{entry => <Tabs.Content value={tabOf(entry().dir)}>
+    <For each={props.extensions.entries() ?? []} keyed={entry => entry.dir}>{entry => <Tabs.Content value={tabOf(entry().dir)}>
       <Show when={props.connection} keyed>{open => <ExtensionPage connection={open} dir={entry().dir} name={entry().name} selected={tabs().value === tabOf(entry().dir)} />}</Show>
     </Tabs.Content>}</For>
   </>;

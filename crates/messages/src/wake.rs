@@ -287,6 +287,7 @@ impl Messages {
         let payload = Payload::Digest {
             entries: vec![entry.clone()],
             stands_for,
+            as_of: Vec::new(),
         };
         self.send_message(&ctx, params, false, payload)
             .await

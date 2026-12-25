@@ -15,8 +15,6 @@ export const clockTime = new Intl.DateTimeFormat("en-GB", {
   hour: "2-digit", minute: "2-digit", hourCycle: "h23", numberingSystem: "latn",
 });
 
-export const staleSuffix = ", stale";
-
 export const draftSurfaceLabels = new Map(Object.entries({ "mode-create": word.newMode, "opening-prompt": word.firstPrompt, "row-name": word.name, rail: "Project item", agent: word.agent, workstream: word.workstream, terminal: word.terminal, orders: "Order", pads: word.pad, todos: word.todo, thread: "Thread", brief: "Brief", notes: "Notes", steer: "Steer", ask: word.ask, header: "Project name", bubbles: "Terminal name", changes: "Agent notes", terminal_selection: "Terminal selection", queries: word.search }));
 
 export const draftProblem = (cause: string) => `${cause === "write" ? "Storage could not save typed text for reload." : cause === "capacity" ? "Storage for typed text is full." : cause === "changed" ? "Another window has changed stored typed text." : cause === "unreadable" ? "Could not read stored typed text." : "Could not restore stored typed text."} Stored data has been preserved.`;
@@ -204,7 +202,6 @@ export const copy = {
   assign: word.assign,
   assignTodo: word.assign,
   overview: "Overview",
-  readAgo: (age: string) => `Read ${age} ago`,
   rail: "Rail",
   create: "Create",
   addWorkstreamWord: " Workstream",
@@ -223,8 +220,8 @@ export const copy = {
   doorStoppedBecause: (name: string, reason: string) => `${name} stopped. ${reason}`,
   doorStartResumes: "Start picks up the same conversation.",
   doorStartFresh: "Start begins a new conversation.",
-  worktreePrText: (number: number, stale: boolean) => `#${number}${stale ? staleSuffix : ""}`,
   shelfLabel: word.bench,
+  closeShelf: "Close the Bench",
   askBarLabel: word.ask,
   terminal: word.terminal,
   todos: word.todos,
@@ -236,7 +233,6 @@ export const copy = {
   updates: "Updates",
   updateName: (program: string, version: string) => `${program} ${version}`,
   newMode: word.newMode,
-  questionMark: "?",
   triage: "Triage",
   auto: "Auto",
   askBarShortcut: "Focus Ask bar",

@@ -47,6 +47,7 @@ export const mountRail = async (
   app.handlers["terminal.list"] = () => terminals;
   app.handlers["pad.list"] = () => pads;
   app.handlers["machine.list"] = () => ({ machines: neighbors.machines ?? [], version: "0.1.21" });
+  app.handlers["phone.hidden"] = () => [];
   setup?.(app);
 
   const createEmulator = neighbors.pane === true ? fakeEmulators().factory : neighbors.pane;

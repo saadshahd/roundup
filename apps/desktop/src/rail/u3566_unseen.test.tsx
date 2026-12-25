@@ -48,6 +48,23 @@ describe("u3566 a finish waits to be read", () => {
     await waitFor(() => expect(unread(row("b"))).toBe(false));
   });
 
+  it("rrt5_the_dot_shows_in_every_state", async () => {
+    const { app } = await openTabs({ api: [agent("a", "idle", "x"), agent("b", "working", "x")] });
+
+    fireEvent.click(row("a"));
+    finish(app, "api", "b", 2, "idle", "1");
+    await waitFor(() => expect(unread(row("b"))).toBe(true));
+
+    fireEvent.pointerEnter(row("b"));
+    expect(unread(row("b"))).toBe(true);
+    fireEvent.mouseDown(row("b"));
+    expect(unread(row("b"))).toBe(true);
+    row("b").focus();
+    expect(unread(row("b"))).toBe(true);
+    fireEvent.pointerLeave(row("b"));
+    expect(unread(row("b"))).toBe(true);
+  });
+
   it("u3566a_only_unviewed_finishes_wait", async () => {
     const { app } = await openTabs({ api: [agent("a", "working", "x"), agent("b", "working", "x")] });
 
