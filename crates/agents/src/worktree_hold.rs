@@ -281,15 +281,28 @@ impl Shared {
         Ok(rail.worktree_of(&rail.node(crate::rail::agent_id(wire)?)?)?)
     }
 
+    async fn worktree_location_of(
+        self: &Arc<Self>,
+        id: &str,
+    ) -> Result<Option<crate::worktree::WorktreeLocation>, RpcError> {
+        let wire = id.to_owned();
+        self.on_core(crate::core::here!(), move |shared| -> Result<_, RpcError> {
+            Ok(shared
+                .rail()
+                .worktree_location(crate::rail::agent_id(&wire)?)?)
+        })
+        .await
+    }
+
     pub(super) async fn first_worktree_state(
-        &self,
+        self: &Arc<Self>,
         id: &str,
         fresh: bool,
     ) -> Result<(WorktreeState, Option<Arc<Mutex<Fold>>>), RpcError> {
         let Some(record) = self.node(id)?.worktree() else {
             return Err(RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}")));
         };
-        let location = self.rail().worktree_location(crate::rail::agent_id(id)?)?;
+        let location = self.worktree_location_of(id).await?;
         let (git, _) = self.git.at(location.as_ref(), &self.project_dir);
         let worktree = worktree::Worktree::of(id, &record, location);
         #[cfg(test)]
@@ -355,7 +368,7 @@ impl Shared {
     }
 
     async fn compute_worktree_state(
-        &self,
+        self: &Arc<Self>,
         id: &str,
         read: Read,
     ) -> Result<WorktreeState, RpcError> {
@@ -370,7 +383,7 @@ impl Shared {
         let (mut state, head) = match folded {
             Some(folded) => folded,
             None => {
-                let location = self.rail().worktree_location(crate::rail::agent_id(id)?)?;
+                let location = self.worktree_location_of(id).await?;
                 let (git, project) = self.git.bounded().at(location.as_ref(), &self.project_dir);
                 let agent = id.to_owned();
                 let worktree = worktree::Worktree::of(id, &record, location);
@@ -769,7 +782,7 @@ impl Shared {
 }
 
 impl Shared {
-    pub(super) async fn recompute(&self, id: &str, changes: Changes) {
+    pub(super) async fn recompute(self: &Arc<Self>, id: &str, changes: Changes) {
         let Some(record) = self.node(id).ok().and_then(|node| node.worktree()) else {
             self.worktree_holds
                 .kept
