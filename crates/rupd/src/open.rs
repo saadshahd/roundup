@@ -328,10 +328,17 @@ pub struct Watchers {
 }
 
 impl Watchers {
-    pub(crate) fn spawn(
+    pub(crate) async fn start(self, daemon: &Daemon) -> tokio::task::JoinSet<()> {
+        let (first_turn, mut first_turns) = tokio::sync::mpsc::channel(1);
+        let set = self.spawn(daemon, first_turn);
+        first_turns.recv().await;
+        set
+    }
+
+    fn spawn(
         self,
         daemon: &Daemon,
-        first_listing: tokio::sync::oneshot::Sender<std::convert::Infallible>,
+        first_turn: tokio::sync::mpsc::Sender<std::convert::Infallible>,
     ) -> tokio::task::JoinSet<()> {
         let mut set = tokio::task::JoinSet::new();
         let todos = Arc::clone(&daemon.todos);
@@ -342,6 +349,7 @@ impl Watchers {
                 let todos = Arc::clone(&todos);
                 async move { todos.list_all().ok() }
             },
+            first_turn.clone(),
         ));
         set.spawn(Arc::clone(&daemon.program_statuses).run(
             self.programs,
@@ -355,7 +363,7 @@ impl Watchers {
             daemon.reader(),
             Arc::clone(&daemon.sender),
             Arc::clone(&daemon.waits_dirty),
-            first_listing,
+            first_turn,
         ));
         set.spawn(
             daemon
@@ -450,7 +458,7 @@ impl Daemon {
 
     pub(crate) fn watch(&self, watchers: Watchers) {
         watchers
-            .spawn(self, tokio::sync::oneshot::channel().0)
+            .spawn(self, tokio::sync::mpsc::channel(1).0)
             .detach_all();
     }
 }
@@ -591,5 +599,82 @@ mod digest_tests {
             let seen = open_digests(dir.path(), &observers).unwrap();
             assert_eq!(seen.holds_working_digests(), on, "{raw:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod restore_tests {
+    use super::*;
+    use contracts::agent::WaitKind;
+    use serde_json::{Value, json};
+    use std::os::unix::fs::PermissionsExt;
+
+    async fn call(daemon: &Daemon, method: &'static str, params: Value, actor: Actor) -> Value {
+        let namespace = method.split_once('.').unwrap().0;
+        daemon
+            .reader()
+            .call(namespace, method, params, actor)
+            .await
+            .unwrap()
+    }
+
+    fn daemon_with_fake_claude(dir: &Path) -> (Daemon, Watchers) {
+        let fake = dir.join("fake-claude");
+        std::fs::write(&fake, "#!/bin/sh\nif [ \"$1\" = plugin ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\nwhile read line; do :; done\n").unwrap();
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let rup = dir.join("rup");
+        std::fs::write(&rup, "").unwrap();
+        let launcher = agents::claude_code::Launcher::new(
+            fake.to_str().unwrap(),
+            dir.join("claude.json"),
+            rup,
+            None,
+        );
+        Daemon::open_stores(dir, &dir.join("data"), Observers::from_env(), |own| {
+            own.with_launcher_for_test(launcher)
+        })
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a33_rpw4_saved_waits_are_listed_once_the_watchers_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let (daemon, watchers) = daemon_with_fake_claude(dir.path());
+        let name = json!({"name": "Ship"});
+        let node = call(&daemon, "rail.createWorkstream", name, Actor::user()).await;
+        let door = node["id"].as_str().unwrap().to_owned();
+        call(
+            &daemon,
+            "rail.startDoor",
+            json!({"id": door}),
+            Actor::user(),
+        )
+        .await;
+        let child = json!({"name": "alpha", "parent": door, "cwd": dir.path()});
+        let child = crate::auto_tests::call(&daemon, "agent.spawn", child).await;
+        let child = child["id"].as_str().unwrap().to_owned();
+        let as_door = Actor {
+            kind: ActorKind::Agent,
+            id: door.clone(),
+            parent: None,
+        };
+        let mut todos = Vec::new();
+        for title in ["blocker", "blocked"] {
+            let params = json!({"title": title});
+            todos.push(call(&daemon, "todo.create", params, as_door.clone()).await["id"].clone());
+        }
+        let blocked = json!({"id": todos[1], "blockers": [todos[0]]});
+        call(&daemon, "todo.setBlockers", blocked, as_door).await;
+        let messages = daemon.sender.get().unwrap();
+        messages
+            .save_wake(&door, &[child], false, &[], 0, None)
+            .unwrap();
+
+        let _running = watchers.start(&daemon).await;
+
+        let tree = daemon.rail.tree().unwrap();
+        let listed = tree.iter().find(|node| node.id == door).unwrap().door();
+        let kinds: Vec<WaitKind> = listed.unwrap().waits.iter().map(|wait| wait.kind).collect();
+        assert_eq!(kinds, [WaitKind::Wake, WaitKind::TodoBlocker]);
     }
 }

@@ -1,6 +1,7 @@
 use rpc::RpcError;
 
 use crate::Agents;
+use crate::core::here;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Provider {
@@ -40,12 +41,18 @@ impl Agents {
         if let Some(unavailable) = provider.unavailable() {
             return unavailable;
         }
-        let saved =
-            match crate::rail::agent_id(id).and_then(|id| self.shared.rail().conversation(id)) {
-                Ok(Some(saved)) => saved,
-                Ok(None) => return Outcome::Failed("it has no saved conversation yet".into()),
-                Err(error) => return Outcome::Failed(RpcError::from(error).message),
-            };
+        let key = id.to_owned();
+        let saved = match self
+            .shared
+            .on_core(here!(), move |shared| {
+                crate::rail::agent_id(&key).and_then(|id| shared.rail().conversation(id))
+            })
+            .await
+        {
+            Ok(Some(saved)) => saved,
+            Ok(None) => return Outcome::Failed("it has no saved conversation yet".into()),
+            Err(error) => return Outcome::Failed(RpcError::from(error).message),
+        };
         match self
             .launcher
             .rewind_files(&saved.0, std::path::Path::new(&saved.1), turn)

@@ -3,6 +3,7 @@ use std::collections::HashSet;
 use contracts::agent::Role;
 
 use super::*;
+use crate::core::here;
 
 impl Agents {
     pub(super) async fn rail_set_later(
@@ -23,7 +24,13 @@ impl Agents {
                 format!("cannot snooze until {until}: that time is not later than now"),
             ));
         }
-        if self.shared.rail().set_later(&p.ids, p.later, p.until)? {
+        if self
+            .shared
+            .on_core(here!(), move |shared| {
+                shared.rail().set_later(&p.ids, p.later, p.until)
+            })
+            .await?
+        {
             ctx.emit(EventData::RailChanged);
         }
         self.shared.rail_view.snoozes.notify_one();
@@ -38,32 +45,38 @@ impl Agents {
         if ctx.actor.kind == ActorKind::Ext {
             return Err(RpcError::forbidden("an Extension may not settle items"));
         }
-        let tree = self.shared.refreshed_tree()?;
-        let mut targets = Vec::with_capacity(p.ids.len());
-        for wire in &p.ids {
-            let refuse = |why: &str| {
-                RpcError::new(
-                    rpc::code::INVALID_PARAMS,
-                    format!("cannot settle {wire}: {why}"),
-                )
-            };
-            let takes = tree
-                .iter()
-                .find(|node| &node.id == wire)
-                .is_some_and(|node| match &node.role {
-                    Role::Workstream(_) => true,
-                    Role::Agent(agent) => agent.mode_prompt.is_none(),
-                    Role::Group | Role::Extension(_) => false,
-                });
-            if !takes {
-                return Err(refuse("it is neither an Agent nor a Workstream"));
-            }
-            if p.settled && works(&tree, wire) {
-                return Err(refuse("something in it is working"));
-            }
-            targets.push(crate::rail::agent_id(wire)?);
-        }
-        if self.shared.rail().set_settled(&targets, p.settled)? {
+        if self
+            .shared
+            .on_core(here!(), move |shared| {
+                let tree = shared.refreshed_tree()?;
+                let mut targets = Vec::with_capacity(p.ids.len());
+                for wire in &p.ids {
+                    let refuse = |why: &str| {
+                        RpcError::new(
+                            rpc::code::INVALID_PARAMS,
+                            format!("cannot settle {wire}: {why}"),
+                        )
+                    };
+                    let takes = tree
+                        .iter()
+                        .find(|node| &node.id == wire)
+                        .is_some_and(|node| match &node.role {
+                            Role::Workstream(_) => true,
+                            Role::Agent(agent) => agent.mode_prompt.is_none(),
+                            Role::Group | Role::Extension(_) => false,
+                        });
+                    if !takes {
+                        return Err(refuse("it is neither an Agent nor a Workstream"));
+                    }
+                    if p.settled && works(&tree, wire) {
+                        return Err(refuse("something in it is working"));
+                    }
+                    targets.push(crate::rail::agent_id(wire)?);
+                }
+                Ok::<_, RpcError>(shared.rail().set_settled(&targets, p.settled)?)
+            })
+            .await?
+        {
             ctx.emit(EventData::RailChanged);
         }
         Ok(())
@@ -76,13 +89,20 @@ impl Agents {
             let Some(shared) = me.upgrade() else {
                 return;
             };
-            let ended = shared.rail().end_snoozes((shared.clock)());
+            let (ended, next) = shared
+                .on_core(here!(), |shared| {
+                    (
+                        shared.rail().end_snoozes((shared.clock)()),
+                        shared.rail().next_snooze_end(),
+                    )
+                })
+                .await;
             match ended {
                 Ok(true) => shared.announce(Actor::daemon(), EventData::RailChanged),
                 Ok(false) => {}
                 Err(error) => log::warn!("agents: could not end a snooze: {error}"),
             }
-            let next = shared.rail().next_snooze_end().unwrap_or_else(|error| {
+            let next = next.unwrap_or_else(|error| {
                 log::warn!("agents: could not read the next snooze: {error}");
                 None
             });

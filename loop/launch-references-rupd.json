@@ -120,6 +120,11 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
+  "crates/rupd/src/open.rs": {
+    "cleanup": "Launches no built executable; the fake claude script and the Daemon's data sit in the test's TempDir, which drops with the test.",
+    "data": "Its unit test opens the Daemon in-process with an explicit data directory inside a TempDir and a fake claude; no fallback data resolver.",
+    "kind": "in-process"
+  },
   "crates/rupd/src/pr_watch.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
