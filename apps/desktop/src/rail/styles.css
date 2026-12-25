@@ -618,7 +618,7 @@
 .rail-row[data-extension] .row-state { display: inline-flex; align-items: center; justify-content: center; }
 .rail-row[data-extension][data-dim] :is(.row-state, .name) { color: var(--disabled); }
 
-.rail-row .row-wait { display: inline-flex; flex: 0 8 auto; align-items: center; gap: var(--space-1); box-sizing: border-box; min-inline-size: min(calc(var(--space-6) * 4), max-content); max-inline-size: 60%; color: var(--grey); font-size: var(--text-caption); }
+.rail-row .row-wait { display: inline-flex; flex: 0 999 auto; align-items: center; gap: var(--space-1); box-sizing: border-box; min-inline-size: var(--space-4); overflow: hidden; max-inline-size: 60%; color: var(--grey); font-size: var(--text-caption); }
 .rail-row .row-wait-name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wait-icon { display: inline-flex; flex: none; align-items: center; cursor: default; }
 .wait-icon .icon { inline-size: var(--space-3); block-size: var(--space-3); }
@@ -635,3 +635,10 @@
 .rail-wait-name { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rail-wait-more { flex: none; color: var(--grey); font-size: var(--text-caption); }
 .rail-wait-line .wait-stop { flex: none; margin-inline-start: auto; inline-size: var(--space-5); block-size: var(--space-5); }
+.rail-row[data-wait="one"]:has(.row-wait) .row-end { min-inline-size: calc(var(--rail-slot) * 3); }
+.rail-row .action-slot[data-slot="work"] { color: var(--grey); }
+.wait-tip { white-space: pre-line; }
+.rail-waits-work { margin: 0; padding-block: var(--space-1); color: var(--grey); font-size: var(--text-caption); }
+.rail-wait-line[data-ended] { color: var(--grey); }
+.rail-wait-ended { flex: none; margin-inline-start: auto; padding-inline-end: var(--space-1); font-size: var(--text-caption); }
+.rail-row:has(.row-wait) .name-group { flex: 1 1 auto; }
