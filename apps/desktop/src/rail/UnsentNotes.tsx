@@ -74,6 +74,17 @@ const Line = (props: { text: string; failure: string | null }) => (
   </div>
 );
 
+const DiscardAll = (props: { count: number; onClick: () => Promise<void> }) => (
+  <BusyButton
+    kind="quiet"
+    class="rail-unsent-discard"
+    busyLabel={copy.unsentDiscarding}
+    onClick={props.onClick}
+  >
+    <Icon name="trash" /> {copy.unsentDiscard(props.count)}
+  </BusyButton>
+);
+
 const Card = (props: {
   reached: { id: string; name: string; unreachable?: string };
   pending: readonly Message[];
@@ -229,14 +240,7 @@ const Card = (props: {
               unanswered().length !== props.pending.length
             }
           >
-            <BusyButton
-              kind="quiet"
-              class="rail-unsent-discard"
-              busyLabel={copy.unsentDiscarding}
-              onClick={discard}
-            >
-              <Icon name="trash" /> {copy.unsentDiscard(props.pending.length)}
-            </BusyButton>
+            <DiscardAll count={props.pending.length} onClick={discard} />
           </Show>
         </Disclosure>
       </Show>
