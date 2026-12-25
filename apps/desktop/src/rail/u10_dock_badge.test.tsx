@@ -1,4 +1,6 @@
 import { cleanup } from "@solidjs/testing-library";
+import { createRoot, createSignal, flush } from "solid-js";
+import { createDockBadge } from "./DockBadge";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mountRail } from "./railFixture";
 import { agent, event, workstream, door, terminal } from "../testing/nodes";
@@ -51,5 +53,38 @@ describe("u10 Dock badge", () => {
     await rail.settled();
 
     expect(app.badges).toEqual([1]);
+  });
+
+  it("u10_a_change_in_one_project_reads_no_other_projects_rows", () => {
+    const read: string[] = [];
+    const [rows, setRows] = createSignal([agent("first", "needs-you", "x")], { ownedWrite: true });
+    const still = [agent("second", "needs-you", "x")];
+    const badges: number[] = [];
+
+    createRoot(dispose => {
+      createDockBadge({
+        app: { setDockBadge: async count => { badges.push(count); } },
+        paths: () => ["/first", "/second"],
+        rail: path => ({
+          get nodes() { return path === "/first" ? rows() : still; },
+          terminals: () => [],
+          dismissed: () => {
+            read.push(path);
+
+            return false;
+          },
+        }),
+        alerts: () => "all",
+        onFailure: () => {},
+      });
+      flush();
+      read.length = 0;
+      setRows([agent("first", "working", "x")]);
+      flush();
+
+      expect(badges).toEqual([2, 1]);
+      expect(read).not.toContain("/second");
+      dispose();
+    });
   });
 });
