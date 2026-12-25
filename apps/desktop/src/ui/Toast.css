@@ -67,7 +67,7 @@
   color: var(--grey);
   font-size: var(--text-body);
   line-height: var(--space-5);
-  background-color: var(--bar-fill, var(--gray-4));
+  background-color: var(--button-neutral);
   border-radius: var(--radius-control);
 }
 
