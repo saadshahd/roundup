@@ -279,7 +279,7 @@ it.each(["dismiss", "acknowledge", "remove"] as const)("p3557c_failure_lifetime_
   expect((await toasts().findByRole("alert", { name: message })).textContent).toBe(message);
 
   if (transition === "dismiss") {
-    const dismiss = within(toasts().getByRole("alert", { name: message }).parentElement!).getByRole("button", { name: "Dismiss" });
+    const dismiss = within(toasts().getByRole("alert", { name: message }).closest<HTMLElement>(".app-toast")!).getByRole("button", { name: "Dismiss" });
 
     dismiss.focus();
     fireEvent.click(dismiss);

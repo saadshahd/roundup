@@ -85,7 +85,7 @@ describe("u2 first run", () => {
     fireEvent.click(await screen.findByText("Choose Project…"));
     await screen.findByText("not a directory", { selector: ".ink" });
 
-    expect(container.querySelectorAll(".ink").length).toBe(1);
+    expect(container.querySelectorAll(".ink:not(.glyph)").length).toBe(1);
   });
 
   it("u3_a_failed_rail_refetch_shows_the_message_in_ink_in_the_centre", async () => {

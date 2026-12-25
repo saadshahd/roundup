@@ -181,7 +181,7 @@ impl Agents {
         let shared = &self.shared;
         {
             let NodeId { id } = p;
-            if let Some(ended) = shared.already_ended(&ctx.actor, &id)? {
+            if let Some(ended) = shared.already_ended(&ctx.actor, &id).await? {
                 return Ok(ended);
             }
             let ci = {
@@ -324,9 +324,10 @@ impl Agents {
                 path,
                 to,
                 group,
+                from,
             } = p;
             shared.guard_reach(&ctx.actor, &id, true)?;
-            self.compare_file(&id, &path, to, group).await
+            self.compare_file(&id, &path, to, group, from).await
         }
     }
 
@@ -567,7 +568,7 @@ impl Agents {
     ) -> Result<(), RpcError> {
         {
             let choice = p;
-            self.set_auto(ctx, choice)?;
+            self.set_auto(ctx, choice).await?;
             Ok(())
         }
     }

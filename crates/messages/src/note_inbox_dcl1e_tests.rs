@@ -133,3 +133,49 @@ async fn dcl1e_only_roundup_updates_or_a_busy_agent_never_show() {
     assert_eq!(sent.status, MessageStatus::Pending);
     assert_eq!(busy.failure_to_show("agy-1"), None, "a busy Agent");
 }
+
+fn rail_changes(events: &mut rpc::Live) -> usize {
+    let mut told = 0;
+    while let Ok(event) = events.try_recv() {
+        told += matches!(event.data, contracts::EventData::RailChanged) as usize;
+    }
+    told
+}
+
+#[tokio::test(start_paused = true)]
+async fn dcl1f_typing_again_on_the_draft_emits_rail_changed_and_hides_the_sign() {
+    let (messages, typist) = typing().await;
+    let mut events = messages.inner.bus.subscribe();
+    *lock(&typist.idle) = Some(MINUTE);
+    failure::sign_pass(&messages.inner);
+    assert_eq!(rail_changes(&mut events), 1);
+
+    *lock(&typist.idle) = Some(0);
+    typist.keys.notify_one();
+    tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+    assert_eq!(rail_changes(&mut events), 1);
+    assert_eq!(messages.failure_to_show("agy-1"), None);
+
+    typist.keys.notify_one();
+    tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+    assert_eq!(rail_changes(&mut events), 0, "a key while hidden");
+}
+
+#[tokio::test(start_paused = true)]
+async fn dcl1f_the_sign_returns_one_minute_after_the_new_key() {
+    let (messages, typist) = typing().await;
+    let mut events = messages.inner.bus.subscribe();
+    *lock(&typist.idle) = Some(MINUTE);
+    failure::sign_pass(&messages.inner);
+    *lock(&typist.idle) = Some(0);
+    typist.keys.notify_one();
+    tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+    while events.try_recv().is_ok() {}
+
+    let now = typist.now.load(Ordering::SeqCst);
+    assert_eq!(failure::sign_pass(&messages.inner), Some(now + MINUTE));
+    *lock(&typist.idle) = Some(MINUTE);
+    failure::sign_pass(&messages.inner);
+    assert_eq!(rail_changes(&mut events), 1);
+    assert_eq!(messages.failure_to_show("agy-1"), Some(failure::DRAFT_OPEN));
+}

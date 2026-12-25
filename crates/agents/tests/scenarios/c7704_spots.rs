@@ -220,7 +220,7 @@ async fn c7704f_an_agent_without_a_worktree_posts_and_is_read_through_its_group(
     let other = tempfile::tempdir().unwrap();
     git(other.path(), &["init", "-q", "-b", "main"]);
     let unwritten = write(other.path(), "x.rs", NINE);
-    let group = json!({"repo": project.display().to_string(), "branch": git(&project, &["rev-parse", "--abbrev-ref", "HEAD"])});
+    let group = json!({"repo": project.display().to_string(), "checkout": project.display().to_string(), "branch": git(&project, &["rev-parse", "--abbrev-ref", "HEAD"]), "base_commit": git(&project, &["rev-parse", "HEAD"])});
 
     post(
         &f,
@@ -252,7 +252,7 @@ async fn c7704f_an_agent_without_a_worktree_posts_and_is_read_through_its_group(
         "{}",
         error.message
     );
-    let stranger = json!({"repo": other.path().display().to_string(), "branch": "main"});
+    let stranger = json!({"repo": other.path().display().to_string(), "checkout": other.path().display().to_string(), "branch": "main", "base_commit": git(&project, &["rev-parse", "HEAD"])});
     let error = f
         .call("agent.spots", json!({"id": id, "group": stranger}))
         .await

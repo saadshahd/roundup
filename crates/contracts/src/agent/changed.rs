@@ -59,17 +59,23 @@ pub struct OwnedGroup {
     pub checkout: String,
     pub branch: String,
     pub base: String,
+    #[schemars(
+        description = "CHO1a: the commit `files` differ from, the Base `base` names; `agent.compareFile` reads from it."
+    )]
+    pub base_commit: String,
     pub files: Vec<ChangedFile>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(
-    description = "The `repo` and `branch` of one `OwnedGroup` (U7853a): the Owned group key that\n`agent.compareFile` reads a file of, through the Agent's recorded writes."
+    description = "One `OwnedGroup` (U7853a, CHO1a): the checkout folder and Base commit that\n`agent.compareFile` reads a file of, never the branch's name; `branch` only names the group."
 )]
 pub struct OwnedGroupKey {
     pub repo: String,
     pub branch: String,
+    pub checkout: String,
+    pub base_commit: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]

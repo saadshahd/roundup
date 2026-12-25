@@ -22,6 +22,7 @@ impl Git {
             checkout: project.display().to_string(),
             branch: branch.to_owned(),
             base: name,
+            base_commit: base.clone(),
             files: self.files_against(project, &base, Some(&reference))?,
         })
     }
