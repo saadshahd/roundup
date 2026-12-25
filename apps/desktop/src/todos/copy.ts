@@ -140,7 +140,7 @@ export const copy = {
   prLinking: "Linking…",
   prUnlink: "Unlink",
   prUnlinking: "Unlinking…",
-  prLabel: (pr: number) => sharedCopy.worktreePrText(pr),
+  prLabel: (pr: number) => `#${pr}`,
   prBad: "Enter a pull request number, 1 or more.",
   prRetry: sharedCopy.retry,
   prReread: sharedCopy.retry,
