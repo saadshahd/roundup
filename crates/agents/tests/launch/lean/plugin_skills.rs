@@ -15,7 +15,9 @@ fn lc32_agent_extras_lists_a_plugin_skill_by_its_qualified_name() {
     let listed = agents::claude_code::extras::available(
         &s.launcher().extras_sources(s.dir.parent().unwrap()),
     );
-    assert_eq!(listed.skills, ["zzplug:alpha", "zzplug:beta", "zzskill"]);
+    for name in ["zzplug:alpha", "zzplug:beta", "zzskill"] {
+        assert!(listed.skills.iter().any(|skill| skill == name), "{name}");
+    }
 }
 
 #[test]

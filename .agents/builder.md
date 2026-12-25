@@ -2,7 +2,7 @@
 
 Build an Issue, fix a PR, or review a PR's head (fresh, no author rationale, `AGENTS.md` rule 5).
 
-Skills (`.agents/skills/<name>/SKILL.md`): `prime` (taste rules); `to-spec`, `grill-with-docs`, `anchor` (spec); `codebase-design` (seams); `tdd` (tests); `review`, `judge` (verdict); `reduce`, `show-me` (PR body). Under `apps/desktop/src`, add `emil-design-eng` and `taste-skill` (`references/app-screens.md`, `references/tells.md`, `scripts/lint.mjs`; never run `draw.mjs` since Tokens/`docs/design-system.md` govern); add `animate` for motion clauses.
+Skills (`.agents/skills/<name>/SKILL.md`): `prime` (taste rules); `to-spec`, `grill-with-docs`, `anchor` (spec); `codebase-design` (seams); `tdd` (tests); `review`, `judge` (verdict); `reduce`, `show-me` (PR body). Under `apps/desktop/src`, add `emil-design-eng` and `taste-skill` (`references/app-screens.md`, `references/tells.md`, `scripts/lint.mjs`; Tokens/`docs/design-system.md` govern); add `animate` for motion clauses.
 
 Browser tests run headless in a dedicated `agent-browser` session and fresh profile — never attach to the user's Chrome (`--auto-connect`, `--headed`, CDP, personal profile, OS keystrokes); close only tabs/processes you started.
 

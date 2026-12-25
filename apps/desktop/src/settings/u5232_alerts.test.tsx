@@ -38,7 +38,7 @@ it("u5232b_the_group_lists_five_states_with_three_switches", async () => {
   await open();
 
   const groups = await screen.findAllByRole("group");
-  const states = groups.map(group => group.getAttribute("aria-label")).filter(label => label !== null && label !== "Agents" && label !== "Alerts" && label !== "Skipped questions");
+  const states = groups.map(group => group.getAttribute("aria-label")).filter(label => label !== null && label !== "Agents" && label !== "Alerts" && label !== "Actions that no longer ask");
   const header = document.querySelector(".settings-alert-head");
 
   expect(states).toEqual(["Working", "Blocked", "Needs you", "Error", "Done"]);
@@ -49,10 +49,11 @@ it("u5232b_the_group_lists_five_states_with_three_switches", async () => {
   expect(within(screen.getByRole("group", { name: "Done" })).getAllByRole("switch")).toHaveLength(3);
 });
 
-it("u11215f_reset_warnings_sits_on_alerts_under_skipped_questions", async () => {
+it("u11215f_ask_again_sits_on_alerts_under_actions_that_no_longer_ask", async () => {
+  await saveAppSettings({ suppressed: ["close-terminal"] });
   await open();
 
-  const group = await screen.findByRole("group", { name: "Skipped questions" });
+  const group = await screen.findByRole("group", { name: "Actions that no longer ask" });
 
   expect(within(group).getAllByRole("button")).toHaveLength(1);
 });
