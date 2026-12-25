@@ -178,13 +178,14 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
     daemon.start_pad_expiry();
     daemon.start_pad_answer_clear();
     daemon.start_resource_pushes();
-    if let Err(err) = daemon.start_phone().await {
-        let _ = writeln!(io::stderr(), "rupd: phone access did not start: {err}");
-    }
     let root = rpc::spool::root()?;
     let retained = daemon.reattach_owners().await.map_err(io::Error::other)?;
     daemon.start_memory_guard(&retained)?;
     daemon.start_mac_load(&retained)?;
+    let running = watchers.start(&daemon).await;
+    if let Err(err) = daemon.start_phone().await {
+        let _ = writeln!(io::stderr(), "rupd: phone access did not start: {err}");
+    }
     for old in retained {
         if old == path {
             continue;
@@ -196,7 +197,7 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
     daemon.delete_leftover_worktrees();
     tokio::spawn(crate::drain::run(root, path.clone()));
     if !attached {
-        return crate::serve(listener, daemon, watchers).await;
+        return crate::connection::serve_watched(listener, daemon, running).await;
     }
     let mut by = contracts::agent::EndedBy::AppQuit;
     let ended = async {
@@ -215,7 +216,7 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
             closed
         });
         tokio::select! {
-            served = crate::serve(listener, Arc::clone(&daemon), watchers) => {
+            served = crate::connection::serve_watched(listener, Arc::clone(&daemon), running) => {
                 by = contracts::agent::EndedBy::DaemonRestart;
                 served
             }
