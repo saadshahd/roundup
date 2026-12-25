@@ -155,6 +155,7 @@ export const CONTRACT = {
     "models.list": "e135644577bcc30d",
     "pad.append": "aba8002d414d28b9",
     "pad.appendSection": "f52915bfc6906151",
+    "pad.archived": "0f35f782954df93a",
     "pad.cleared": "e14c564f2497a095",
     "pad.create": "3a63e0298120b20d",
     "pad.delete": "1f2a0571dc78f97e",

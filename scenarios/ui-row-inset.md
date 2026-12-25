@@ -30,7 +30,7 @@ Specification validation: `loop/rules.sh vocab` and `loop/rules.sh scenario-ids`
 Given U26's `tree-40` at 1512×950 in dark with the Drawer's Todos and Pads lists open (root, child and grandchild rows, a 300-character Todo title, a 120-character Pad name and a 60-character group name), and U26's `bubbles` with its Workstream selected so its Terminal tab shows, when they render at rest, then (policy, design critic):
 
 1. A depth-0 Todo title, Pad name and group name each start 44 CSS px from the Drawer's left edge, within 1 px. Each deeper level adds one `--tree-step`.
-2. Each Todo and Pad row's wash (`.row-wash::after`) runs from 16 CSS px after the Drawer's left edge to 16 CSS px before its right edge, the header's inset, within 1 px. A depth-0 row's leading mark starts 20 CSS px from the Drawer's left edge, within 1 px; each deeper level adds one `--tree-step`.
+2. Each Todo and Pad row's wash (`.row-wash::after`) runs from 12 CSS px after the Drawer's left edge to 12 CSS px before its right edge (amended by PA34, `pads.md`, from 16 to 16), within 1 px. A depth-0 row's leading mark starts 20 CSS px from the Drawer's left edge, within 1 px; each deeper level adds one `--tree-step`.
 3. The first Terminal tab's name starts 44 CSS px from the Terminal bar's left edge, within 1 px.
 4. Rail names stay at 44 (U4898), and Rail washes keep their main boxes.
 5. U4707's other clauses hold: glyphs and group chevrons share one x per depth, each elbow meets its parent's glyph centre, rows stay one 32 px line, and each leading mark stays inside its row's wash.
