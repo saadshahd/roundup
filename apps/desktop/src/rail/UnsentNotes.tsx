@@ -40,6 +40,37 @@ const needOf = (cause: string | undefined): Need =>
 
 const isUpdate = (message: Message) => message.from.kind === "ext";
 
+const Open = (props: { label: string; onClick: () => void }) => (
+  <button type="button" data-button="primary" onClick={() => props.onClick()}>
+    {props.label}
+  </button>
+);
+
+const MessageList = (props: {
+  messages: readonly Message[];
+  senderOf: (message: Message) => string;
+  copyable: boolean;
+  onCopyFailure: (error: Error) => void;
+}) => {
+  const connected = useConnectedProject();
+
+  return (
+    <ul class="rail-unsent-messages">
+      <For each={props.messages}>
+        {(message) => (
+          <UnsentMessage
+            app={connected.app}
+            message={message}
+            from={props.senderOf(message)}
+            copyable={props.copyable}
+            onCopyFailure={props.onCopyFailure}
+          />
+        )}
+      </For>
+    </ul>
+  );
+};
+
 const Card = (props: {
   reached: { id: string; name: string; unreachable?: string };
   pending: readonly Message[];
@@ -118,12 +149,6 @@ const Card = (props: {
     if (discarded) dismiss?.();
   };
 
-  const Open = (own: { label: string }) => (
-    <button type="button" data-button="primary" onClick={open}>
-      {own.label}
-    </button>
-  );
-
   return (
     <>
       <h2>{copy.unsentTitle[need()](asked(), name(), props.pending.length)}</h2>
@@ -137,7 +162,7 @@ const Card = (props: {
         <div class="rail-unsent-actions">
           <Switch>
             <Match when={need() === "text"}>
-              <Open label={copy.unsentGoToText} />
+              <Open onClick={open} label={copy.unsentGoToText} />
               <BusyButton
                 kind="quiet"
                 busyLabel={copy.unsentSending}
@@ -147,7 +172,7 @@ const Card = (props: {
               </BusyButton>
             </Match>
             <Match when={need() === "answer"}>
-              <Open label={copy.unsentOpenTerminal} />
+              <Open onClick={open} label={copy.unsentOpenTerminal} />
               <Show when={unanswered().length === props.pending.length}>
                 <BusyButton
                   kind="quiet"
@@ -159,11 +184,11 @@ const Card = (props: {
               </Show>
             </Match>
             <Match when={need() === "conversation"}>
-              <Open label={copy.unsentOpenTerminal} />
+              <Open onClick={open} label={copy.unsentOpenTerminal} />
             </Match>
             <Match when={need() === "write"}>
               <Show when={retries() > 1}>
-                <Open label={copy.unsentOpenTerminal} />
+                <Open onClick={open} label={copy.unsentOpenTerminal} />
               </Show>
               <BusyButton
                 kind={retries() > 1 ? "quiet" : "primary"}
@@ -184,21 +209,14 @@ const Card = (props: {
           )}
           defaultOpen={need() === "answer"}
         >
-          <ul class="rail-unsent-messages">
-            <For each={messages()}>
-              {(message) => (
-                <UnsentMessage
-                  app={connected.app}
-                  message={message}
-                  from={senderOf(message)}
-                  copyable={need() === "answer"}
-                  onCopyFailure={(error) =>
-                    setFailure(clipboardFailure("copy", error))
-                  }
-                />
-              )}
-            </For>
-          </ul>
+          <MessageList
+            messages={messages()}
+            senderOf={senderOf}
+            copyable={need() === "answer"}
+            onCopyFailure={(error) =>
+              setFailure(clipboardFailure("copy", error))
+            }
+          />
           <Show
             when={
               need() !== "answer" ||
