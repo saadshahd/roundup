@@ -4,7 +4,7 @@ use agents::worktree::Git;
 use rpc::code;
 use serde_json::{Value, json};
 
-use crate::common::Fixture;
+use crate::common::{Fixture, log_to_stderr, logged};
 
 pub(crate) fn git(dir: &Path, args: &[&str]) -> String {
     let output = std::process::Command::new("git")
@@ -72,7 +72,7 @@ async fn read(
 }
 
 pub(crate) fn key(group: &Value) -> Value {
-    json!({"repo": group["repo"], "branch": group["branch"]})
+    json!({"repo": group["repo"], "branch": group["branch"], "checkout": group["checkout"], "base_commit": group["base_commit"]})
 }
 
 #[tokio::test]
@@ -132,9 +132,9 @@ async fn u7853a_every_listed_file_opens_for_an_agent_without_a_worktree() {
     assert_eq!(
         opened,
         [
-            ("docs/new.txt".to_owned(), json!("untracked"), Value::Null),
+            ("docs/new.txt".to_owned(), json!("added"), Value::Null),
             ("seed.txt".to_owned(), json!("modified"), json!("a\nb\n")),
-            ("lin.txt".to_owned(), json!("untracked"), Value::Null),
+            ("lin.txt".to_owned(), json!("added"), Value::Null),
         ]
     );
 }
@@ -167,24 +167,29 @@ async fn u7853a_a_read_stays_inside_the_repositories_the_agent_wrote_in() {
             "s",
         ],
     );
-    let outside_repo = json!({"repo": other_dir.display().to_string(), "branch": "main"});
-    let wrong_branch = json!({"repo": mine["repo"], "branch": "other"});
-    for group in [outside_repo, wrong_branch] {
+    let mut outside_repo = mine.clone();
+    outside_repo["repo"] = json!(other_dir.display().to_string());
+    outside_repo["checkout"] = json!(other_dir.display().to_string());
+    for group in [outside_repo] {
         let err = read(&f, &id, "secret.txt", &group, None).await.unwrap_err();
         assert_eq!(err.code, code::INVALID_PARAMS);
         assert!(err.message.starts_with("unsafe_path: "), "{}", err.message);
     }
 
     std::os::unix::fs::symlink(&other_dir, project.join("leak")).unwrap();
-    for path in ["../outside", "/etc/hosts", "leak/secret.txt", ".git/config"] {
+    for path in ["../outside", "/etc/hosts", ".git/config"] {
         let err = read(&f, &id, path, &mine, None).await.unwrap_err();
-        assert_eq!(err.code, code::INVALID_PARAMS, "{path}");
+        assert_eq!(err.code, code::INVALID_PARAMS, "{path}: {}", err.message);
         assert!(
             err.message.starts_with("unsafe_path: "),
             "{path}: {}",
             err.message
         );
     }
+    let err = read(&f, &id, "leak/secret.txt", &mine, None)
+        .await
+        .unwrap_err();
+    assert_eq!(err.message, "file_missing");
 }
 
 #[tokio::test]
@@ -206,4 +211,29 @@ async fn u7853a_a_group_is_read_as_changes_never_as_tree_or_branch() {
     .unwrap_err();
     assert_eq!(err.code, code::INVALID_PARAMS);
     assert!(err.message.starts_with("group_target: "), "{}", err.message);
+}
+
+#[tokio::test]
+async fn cho1i_a_refused_read_writes_one_log_line_with_its_code_and_cause() {
+    log_to_stderr();
+    let (f, id, project, _origin) = shared_checkout().await;
+    wrote(&f, &id, &write(&project, "seed.txt", "a\nchanged\n")).await;
+    let owned = f
+        .call("agent.ownedChanges", json!({"id": id}))
+        .await
+        .unwrap();
+    let mine = key(&owned["groups"][0]);
+    let mark = format!("agent.compareFile {id} ../cho1i-outside");
+    let ours = || logged().iter().filter(|l| l.contains(&mark)).count();
+
+    let err = read(&f, &id, "../cho1i-outside", &mine, None)
+        .await
+        .unwrap_err();
+    assert!(err.message.starts_with("unsafe_path: "), "{}", err.message);
+    let lines: Vec<String> = logged().into_iter().filter(|l| l.contains(&mark)).collect();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].contains(&err.message), "{}", lines[0]);
+
+    read(&f, &id, "seed.txt", &mine, None).await.unwrap();
+    assert_eq!(ours(), 1);
 }

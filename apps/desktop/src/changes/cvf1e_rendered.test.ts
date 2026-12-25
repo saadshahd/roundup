@@ -36,7 +36,7 @@ const FILES = [
   sized("README.md", 1, 1),
 ];
 
-type Group = { repo: string; checkout: string; branch: string; base: string; files: ChangedFile[] };
+type Group = { repo: string; checkout: string; branch: string; base: string; base_commit: string; files: ChangedFile[] };
 
 const present = (expression: string) => "!!document.querySelector(" + JSON.stringify(expression) + ")";
 
@@ -64,7 +64,7 @@ it("cvf1e_the_read_line_holds_still_captured_for_the_critic", async () => {
   const until = (expression: string) => browser("wait", "--fn", expression);
 
   const serve = (files: ChangedFile[]) => {
-    const groups: Group[] = [{ repo: "/p/transform-education", checkout: "/p/transform-education", branch: "main", base: "main", files }];
+    const groups: Group[] = [{ repo: "/p/transform-education", checkout: "/p/transform-education", branch: "main", base: "main", base_commit: "1111111", files }];
 
     return read(`(() => {
       const handlers = window.__fake.app.handlers;

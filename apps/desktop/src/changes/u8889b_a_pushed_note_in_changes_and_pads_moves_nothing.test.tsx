@@ -56,7 +56,7 @@ it("u8889b_a_pushed_note_in_changes_and_pads_moves_nothing: a Pad note's failed 
   await screen.findByText("why?");
 
   fireEvent.click(await screen.findByRole("button", { name: "Send note: auth-refactor" }));
-  const card = (await screen.findByLabelText(refusal.message)).closest<HTMLElement>(".app-toasts .message-body");
+  const card = (await screen.findByLabelText(refusal.message)).closest<HTMLElement>(".app-toast");
 
   expect(card).not.toBeNull();
   expect(document.querySelectorAll(".pad-note [role=status]")).toHaveLength(0);

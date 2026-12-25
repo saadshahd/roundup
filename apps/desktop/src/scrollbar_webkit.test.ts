@@ -155,7 +155,7 @@ const SCENES: { query: string; open?: (page: Page) => Promise<void>; areas: stri
     query: "/src/changes/u2540.html",
     open: async (page) => {
       await page.evaluate(() => {
-        window.__fake.app.handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: "/p", checkout: "/p", branch: "main", base: "main", files: [{ path: "a.ts", status: "modified", line: 1, counts: null, blob: null }] }] });
+        window.__fake.app.handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: "/p", checkout: "/p", branch: "main", base: "main", base_commit: "1111111", files: [{ path: "a.ts", status: "modified", line: 1, counts: null, blob: null }] }] });
         window.__fake.setStatus("agent-1", "idle", "idle");
       });
       await page.hover(".rail-row:has(.changes-icon) >> nth=0");

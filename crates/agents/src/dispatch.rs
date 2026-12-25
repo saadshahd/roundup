@@ -324,9 +324,10 @@ impl Agents {
                 path,
                 to,
                 group,
+                from,
             } = p;
             shared.guard_reach(&ctx.actor, &id, true)?;
-            self.compare_file(&id, &path, to, group).await
+            self.compare_file(&id, &path, to, group, from).await
         }
     }
 
