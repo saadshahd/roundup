@@ -379,6 +379,8 @@ impl Phone {
     }
 }
 
+const REOPEN_WITHIN: std::time::Duration = std::time::Duration::from_secs(15);
+
 async fn acquire(parts: &Parts) -> io::Result<Option<Serving>> {
     std::fs::create_dir_all(&parts.dir)?;
     let lock = std::fs::File::create(parts.dir.join("server.lock"))?;
@@ -443,6 +445,11 @@ async fn acquire(parts: &Parts) -> io::Result<Option<Serving>> {
             socket.as_os_str().as_encoded_bytes(),
         )?;
     }
+    let desk = Arc::clone(&parts.desk);
+    tokio::spawn(async move {
+        tokio::time::sleep(REOPEN_WITHIN).await;
+        desk.drop_unviewed();
+    });
     let feed = (parts.feed)(Arc::clone(&parts.hub));
     Ok(Some(Serving {
         _server: server,

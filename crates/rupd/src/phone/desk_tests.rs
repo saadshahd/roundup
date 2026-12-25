@@ -127,6 +127,7 @@ pub(super) struct World {
     pub(super) desk: Arc<Desk>,
     pub(super) hub: Arc<Hub>,
     quiet: Arc<Quiet>,
+    access: Arc<Access>,
 }
 
 pub(super) fn world(hidden: &'static [&'static str]) -> World {
@@ -138,7 +139,7 @@ pub(super) fn world(hidden: &'static [&'static str]) -> World {
         "Home",
         fake.clone(),
         Arc::clone(&hub),
-        access,
+        Arc::clone(&access),
         Arc::new(move |id| hidden.contains(&id)),
     );
     World {
@@ -146,6 +147,7 @@ pub(super) fn world(hidden: &'static [&'static str]) -> World {
         desk,
         hub,
         quiet,
+        access,
     }
 }
 
@@ -534,4 +536,19 @@ async fn ph7_the_new_agent_opens_live_and_shows_on_the_rail() {
         ),
         "another phone did not start it and it needs nobody"
     );
+}
+
+#[tokio::test]
+async fn ph8_a_kept_open_agent_the_phone_never_reopens_is_dropped() {
+    let w = world(&[]);
+    let code = w.access.issue_code();
+    w.access.sign_in(&code, "iPhone");
+    let id = w.access.phones()[0].id;
+    let open = contracts::phone::PhoneOpen {
+        agent: "a".into(),
+        name: "a".into(),
+    };
+    w.access.set_open(id, Some(open));
+    w.desk.drop_unviewed();
+    assert_eq!(w.access.phones()[0].open, None);
 }
