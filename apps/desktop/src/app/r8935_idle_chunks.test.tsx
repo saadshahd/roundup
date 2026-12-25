@@ -1,3 +1,4 @@
+import { copy } from "../pads/copy";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
@@ -35,7 +36,7 @@ const afterFirstPaint = async () => {
 
 const openEverything = async () => {
   const seen: string[] = [];
-  const watch = new MutationObserver(records => { for (const record of records) for (const node of record.addedNodes) if (/loading/i.test(node.textContent ?? "")) seen.push(node.textContent ?? ""); });
+  const watch = new MutationObserver(records => { for (const record of records) for (const node of record.addedNodes) if (/loading/i.test((node.textContent ?? "").replace(copy.surfaceLoading(copy.pads), ""))) seen.push(node.textContent ?? ""); });
 
   watch.observe(document.body, { childList: true, subtree: true });
 

@@ -30,6 +30,7 @@ export const copy = {
   addPadWord: "+ Pad",
   emptyPadsLine: sharedCopy.emptyPadsLine,
   pads: sharedCopy.pads,
+  dotted: sharedCopy.dotted,
   rename: sharedCopy.rename,
   copied: sharedCopy.copied,
   exportMd: sharedCopy.exportMd,

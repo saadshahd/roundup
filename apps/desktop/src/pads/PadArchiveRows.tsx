@@ -8,7 +8,6 @@ import { useDisplayNow } from "../state/clock";
 import { BusyButton } from "../ui/BusyButton";
 import { PadsUnread } from "./PadsUnread";
 import { createCutTitle } from "../ui/cutTitle";
-import { copy as sharedCopy } from "../sharedCopy";
 import { copy } from "./copy";
 import type { Fate, PadArchive } from "./padArchive";
 
@@ -48,7 +47,7 @@ const ArchivedRow = (props: RowProps) => {
         <span {...cut.attrs()} class="shelf-title">{props.entry.name}</span>
       </button>
       <span class="pads-row-meta" role="status">
-        <Show when={fate()} fallback={sharedCopy.dotted(props.entry.home_name ?? props.homeName(props.entry.home), age(props.entry.updated_at, now()))}>
+        <Show when={fate()} fallback={copy.dotted(props.entry.home_name ?? props.homeName(props.entry.home), age(props.entry.updated_at, now()))}>
           {found => <span class={found().kind === "refused" || stuck() ? "pads-refused" : undefined}>{stuck() ? copy.notPutBack : fateText(found(), props.homeName)}</span>}
         </Show>
       </span>

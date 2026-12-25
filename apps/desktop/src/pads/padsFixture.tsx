@@ -260,3 +260,9 @@ export const waitForReload = async (app: FakeApp, atLeast = 1) => {
 };
 
 export const writeAdopted = () => Promise.resolve();
+
+export const renamePadRow = async (name: string) => {
+  const button = (await screen.findByText(name, { selector: ".shelf-title" })).closest<HTMLElement>(".pad-name")!;
+  button.focus();
+  fireEvent.keyDown(button, { key: "F2" });
+};
