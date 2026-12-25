@@ -2,7 +2,7 @@ export const messageFaults = (kind: string): string[] => {
   const pill = document.querySelector(".app-toast[data-front]") ?? document.querySelector(".app-toast");
   const queue = document.querySelector(".next-slot");
   const close = pill?.querySelector("[aria-label=Close], [data-dismiss-failure]");
-  const body = pill?.querySelector(".app-toast-body, .app-toast-action");
+  const body = pill?.querySelector(".undo-toast-line, [data-slot=toast-description], .message-body .ink, .app-toast-action");
 
   if (!pill || !queue || !close || !body) return ["missing part"];
 
