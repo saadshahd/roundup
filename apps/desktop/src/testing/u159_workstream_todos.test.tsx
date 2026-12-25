@@ -69,7 +69,7 @@ const tab = async (name: "Todos" | "Pads") => {
   await waitFor(() => expect(document.querySelector(name === "Todos" ? "[data-shelf-scope] [aria-label^=\"Add Todo: \"]" : "[data-shelf-scope] [aria-label=\"Add Pad\"]")).not.toBeNull());
 
   if (name === "Pads") {
-    await waitFor(() => expect(document.querySelector(".pads-tab .pads-count-line")).not.toBeNull());
+    await waitFor(() => expect(document.querySelector(".pads-tab .pads-search")).not.toBeNull());
     showPadsSearch();
   }
 };

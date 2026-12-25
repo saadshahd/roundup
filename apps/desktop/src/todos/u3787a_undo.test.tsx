@@ -395,7 +395,7 @@ for (const entry of ["selection", "single", "clear-done"] as const) {
 const showPads = async (name?: string) => {
   showShelfTab("Pads");
   await waitFor(() => {
-    if (!document.querySelector(".pads-tab .pads-count-line")) throw new Error("Pads search is loading");
+    if (!document.querySelector(".pads-tab .pads-search")) throw new Error("Pads search is loading");
 
     showPadsSearch();
   });

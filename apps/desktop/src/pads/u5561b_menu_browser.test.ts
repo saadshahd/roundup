@@ -12,7 +12,7 @@ it.each(["pointer", "Return"].flatMap(input => [false, true].map(present => ({ i
   await read(`window.__fake.app.rpc('pad.write', ${JSON.stringify({ name: "pad-3", text: initial })})`);
 
   if (await read("document.querySelector('#shelf-tab-pads').getAttribute('aria-expanded') !== 'true'")) await browser("click", "#shelf-tab-pads");
-  await wait("!!document.querySelector('.pads-count-line')");
+  await wait("!!document.querySelector('.pads-search')");
   await openPad("!!document.querySelector('.ProseMirror')");
   await browser("click", ".pad-spine");
   await wait("!document.querySelector('.pad-centre .ProseMirror')");
@@ -27,7 +27,7 @@ it.each(["pointer", "Return"].flatMap(input => [false, true].map(present => ({ i
   await browser("click", ".drawer .close");
   await wait("!document.querySelector('.drawer .todo-detail-title')");
   await browser("click", "#shelf-tab-pads");
-  await wait("!!document.querySelector('.pads-count-line')");
+  await wait("!!document.querySelector('.pads-search')");
   await openPad("!!document.querySelector('.ProseMirror')");
   await browser("focus", ".ProseMirror");
   await browser("press", "Control+Home");

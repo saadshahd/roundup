@@ -22,7 +22,7 @@ beforeAll(async () => {
   await lane.browser("set", "media", "dark");
   await lane.until(`!!document.querySelector("#shelf-tab-pads")`);
   await lane.evaluate(`(() => { const tab = document.querySelector('#shelf-tab-pads'); if (tab.getAttribute('aria-expanded') !== 'true') tab.click(); return true; })()`);
-  await lane.until(`!!document.querySelector('.pads-count-line')`);
+  await lane.until(`!!document.querySelector('.pads-search')`);
   await lane.evaluate(openPadsSearch);
   await lane.until(`!!document.querySelector('.pads-tab [data-pad="pad-0"]')`);
 }, 180_000);

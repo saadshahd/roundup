@@ -132,10 +132,9 @@ export const openShelf = async (pads: Pad[], onRail = false, keepDrafts = false,
     return <DisplayClockContext value={now.subscribe}><ToastHost><ConnectedProjectContext value={connected}><Content /></ConnectedProjectContext></ToastHost></DisplayClockContext>;
   });
 
-  await waitFor(() => expect(document.querySelector(".pads-count-line")).not.toBeNull());
+  await waitFor(() => expect(document.querySelector(".pads-search, [data-pad-need], .empty-state")).not.toBeNull());
 
   if (reading.search !== false) {
-    fireEvent.click(document.querySelector<HTMLElement>(".pads-count-line")!);
     await waitFor(() => expect(document.querySelectorAll("[data-shelf-row]")).toHaveLength(pads.filter(pad => !pad.need).length));
   } else {
     await waitFor(() => expect(app.calls.some(call => call.method === "pad.list")).toBe(true));
@@ -172,13 +171,7 @@ const trackEditors = () => {
 export const findPadRow = async (name: string) => {
   const find = () => [...document.querySelectorAll<HTMLButtonElement>(".pad-name")].find(row => row.textContent === name);
 
-  const listed = () => waitFor(() => {
-    const line = document.querySelector<HTMLElement>('.pads-count-line[aria-expanded="false"]');
-
-    if (!find() && line) fireEvent.click(line);
-
-    expect(find()).toBeDefined();
-  });
+  const listed = () => waitFor(() => expect(find()).toBeDefined());
 
   await listed();
   await new Promise(resolve => setTimeout(resolve));

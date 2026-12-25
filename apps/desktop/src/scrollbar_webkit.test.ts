@@ -135,7 +135,7 @@ const SCENES: { query: string; open?: (page: Page) => Promise<void>; areas: stri
     open: async (page) => {
       await page.evaluate((body) => window.__fake.app.rpc("pad.write", { name: "pad-3", text: body }), longText);
       await page.click("#shelf-tab-pads");
-      await page.waitForSelector(".pads-count-line");
+      await page.waitForSelector(".pads-search");
       await page.evaluate(openPadsSearch);
       await page.focus('.pads-tab [data-pad="pad-3"] .pad-name');
       await page.keyboard.press("Enter");

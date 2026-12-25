@@ -109,7 +109,7 @@ it.each(["pad", "todo"].flatMap(kind => ["pointer", "Enter", "Space"].map(activa
 
   if (kind === "pad") {
     await browser("click", "#shelf-tab-pads");
-    await wait("document.querySelector('.pads-tab .pads-count-line')");
+    await wait("document.querySelector('.pads-tab .pads-search')");
     await browser("eval", openPadsSearch);
   }
 
@@ -186,7 +186,7 @@ it.skipIf(!captureDir("U4908") && !ageCaptures().length).each([true, false].flat
     await wait(`document.querySelector('.${kind}-tab')`);
 
     if (kind === "pads") {
-      await wait("document.querySelector('.pads-tab .pads-count-line')");
+      await wait("document.querySelector('.pads-tab .pads-search')");
       await browser("eval", openPadsSearch);
     }
 

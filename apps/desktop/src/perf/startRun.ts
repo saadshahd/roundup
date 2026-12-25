@@ -56,8 +56,7 @@ const openSurface = async (page: Page, surface: Surface) => {
   if (prepare !== "changes") await page.evaluate(tab => document.querySelector<HTMLElement>(`#shelf-tab-${tab}`)?.click(), prepare);
 
   if (prepare === "pads") {
-    await page.waitForSelector(".pads-count-line, [data-shelf-row][data-pad]", { state: "attached" });
-    await page.evaluate(() => document.querySelector<HTMLElement>(".pads-count-line[aria-expanded=false]")?.click());
+    await page.waitForSelector(".pads-search, [data-shelf-row][data-pad]", { state: "attached" });
   }
 
   if (prepare === "changes") {

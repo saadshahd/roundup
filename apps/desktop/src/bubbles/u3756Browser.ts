@@ -110,7 +110,7 @@ export const richPadInitialization = async (intervene: boolean) => {
     app.handlers['pad.read'] = params => new Promise(resolve => { window.finishPad = () => resolve(read(params)); });
     const tab = document.querySelector('#shelf-tab-pads[role=tab]'); if (tab.getAttribute('aria-expanded') !== 'true') tab.click();
   })()`);
-  await wait(`!!document.querySelector('.pads-count-line')`);
+  await wait(`!!document.querySelector('.pads-search')`);
   await read(openPadsSearch);
   await wait(`!!document.querySelector('[data-pad="pad-3"] .pad-name')`);
   await browser("click", '[data-pad="pad-3"] .pad-name');
