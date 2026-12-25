@@ -201,6 +201,7 @@ pub struct PinCheck {
 )]
 pub struct CheckReportParams {
     pub agent: String,
+    #[serde(default)]
     pub verdicts: Vec<PinCheck>,
 }
 

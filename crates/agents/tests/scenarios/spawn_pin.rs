@@ -366,6 +366,36 @@ async fn a8646a_a_bad_check_changes_nothing() {
 }
 
 #[tokio::test]
+async fn a12554a_a_check_without_verdicts_names_the_field_and_the_pin_size() {
+    let f = Fixture::running("sleep 30");
+    let (parent, child) = pinned_child(&f).await;
+    let ctx = rpc::Ctx {
+        actor: contracts::Actor {
+            kind: contracts::ActorKind::Agent,
+            id: parent,
+            parent: None,
+        },
+        ..f.ctx()
+    };
+    for params in [
+        json!({"agent": child}),
+        json!({"agent": child, "verdicts": []}),
+    ] {
+        let params = serde_json::from_value(params).unwrap();
+        let err = f.agents.check_report(&ctx, params).unwrap_err();
+        assert_eq!(err.code, code::INVALID_PARAMS);
+        assert!(err.message.contains("verdicts"), "{}", err.message);
+        assert!(err.message.contains("holds 3 facts"), "{}", err.message);
+        assert!(
+            err.message.contains(r#"{"fact":1,"kind":"held"}"#),
+            "{}",
+            err.message
+        );
+    }
+    assert_eq!(checks(&f, &child).await, Value::Null);
+}
+
+#[tokio::test]
 async fn a8646e_an_out_of_range_call_names_every_number_and_the_size() {
     let f = Fixture::running("sleep 30");
     let (parent, child) = pinned_child(&f).await;
