@@ -34,7 +34,7 @@ function gateRow(scenario, event, results, expected, row) {
   });
 }
 
-const dispatchSkips = ['first', 'mac-package', 'cache', 'cache-sweep'];
+const dispatchSkips = ['first', 'bundle-build', 'cache', 'cache-sweep'];
 
 gateRow('ci5915a_dispatch_accepts_only_the_packaging_skip', 'workflow_dispatch',
   { ...success, ...Object.fromEntries(dispatchSkips.map(name => [name, 'skipped'])) }, 0, 'only the push-only jobs skipped');
@@ -289,7 +289,7 @@ test('test_ci8179c_a_docs_only_merge_skips_the_lanes_and_passes', () => {
     const lanesRun = box.run(aggregate.run, {
       EVENT: 'push',
       NEEDS: JSON.stringify(Object.fromEntries(dependencies.map(name =>
-        [name, { result: ['plan', 'daemon', 'cache', 'cache-sweep', 'mac-package', 'observers'].includes(name) ? 'success' : 'skipped' }]))),
+        [name, { result: ['plan', 'daemon', 'cache', 'cache-sweep', 'bundle-build', 'observers'].includes(name) ? 'success' : 'skipped' }]))),
     });
 
     assert.equal(lanesRun.status, 0, lanesRun.stderr);
@@ -391,11 +391,11 @@ test('test_ci8179e_the_nightly_runs_everything_and_publishes_nothing', () => {
     assert.ok(running.includes(name), `${name} runs on the nightly`);
   }
 
-  for (const name of ['mac-package', 'bundle', 'publish', 'main-guard', 'first']) {
+  for (const name of ['bundle-build', 'bundle', 'publish', 'main-guard', 'first']) {
     assert.ok(!running.includes(name), `${name} does not run on the nightly`);
   }
 
-  for (const name of ['mac-package', 'bundle', 'publish', 'main-guard']) {
+  for (const name of ['bundle-build', 'bundle', 'publish', 'main-guard']) {
     assert.ok(jobsRunning('push').includes(name), `${name} still runs on a push`);
   }
 
@@ -460,7 +460,7 @@ test('test_l121_ovh_light_routing_guards_fork_prs_and_defaults_to_ubuntu', () =>
 
   const blocked = new Set([
     'first', 'bundle', 'bundle-build', 'rust', 'web', 'daemon', 'chromium', 'contracts', 'observers',
-    'mac', 'mac-clippy', 'mac-package', 'nightly-red', 'triage-run', 'build', 'fix-run', 'review-run',
+    'mac', 'mac-clippy', 'nightly-red', 'triage-run', 'build', 'fix-run', 'review-run',
     'critic-run', 'lint', 'lint-web', 'lint-fix', 'lint-push', 'rules', 'sweep',
   ]);
 

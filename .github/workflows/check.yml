@@ -435,6 +435,7 @@ jobs:
         with: { name: 'release-${{ runner.os }}-${{ github.run_attempt }}', path: target/release-evidence/, if-no-files-found: error, retention-days: 30 }
       - name: Build the unsigned ${{ matrix.channel }} update archive
         id: app-bundle
+        timeout-minutes: ${{ matrix.channel == 'dev' && 20 || 75 }}
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         env: { APP_BUNDLE_UPDATER: '1', RUN_NUMBER: '${{ github.run_number }}', CHANNEL: '${{ matrix.channel }}' }
         run: |
