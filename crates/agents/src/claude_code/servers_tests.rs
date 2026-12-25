@@ -219,7 +219,7 @@ fn lks6_a_server_shows_only_while_its_named_port_is_listening_and_agents_naming_
 }
 
 #[test]
-fn lks2_a_port_held_by_another_agent_or_program_shows_nothing() {
+fn lks2_a_port_owned_by_another_agent_or_program_shows_nothing() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let (mut live, reports, _) = guard(only("a", &[port]));
