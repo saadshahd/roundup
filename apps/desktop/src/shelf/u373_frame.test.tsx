@@ -223,7 +223,7 @@ describe("u373 the Shelf has two tabs", () => {
     const todoField = await screen.findByLabelText("New Todo title");
     await waitFor(() => expect(document.activeElement).toBe(todoField));
     fireEvent.click(tabNamed("Pads"));
-    fireEvent.click(await within(shelf()).findByRole("button", { name: "Add Pad" }));
+    fireEvent.click(await within(shelf()).findByRole("button", { name: "+ Pad" }));
     const padField = await screen.findByLabelText("Pad name");
     await waitFor(() => expect(document.activeElement).toBe(padField));
   });

@@ -587,7 +587,7 @@ for (const kind of ["todo", "pad"] as const) {
     if (kind === "pad") await showPads();
 
     const row = kind === "todo" ? await screen.findByLabelText(/^(Idle|Blocked|Done) #5 /) : (await screen.findByText("first", { selector: ".pad-name .shelf-title" })).closest<HTMLElement>(".pad-name")!;
-    fireEvent.click(row);
+    fireEvent.click(row, { metaKey: true });
     fireEvent.keyDown(row, { key: "Backspace", code: "Backspace" });
     await screen.findByRole("alert", { name: kind === "todo" ? "Couldn't delete 1 Todo" : "Couldn't delete 1 Pad" });
     fireEvent.click(screen.getByRole("button", { name: "Details" }));
