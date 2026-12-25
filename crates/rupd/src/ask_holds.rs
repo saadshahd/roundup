@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::convert::Infallible;
 use std::sync::Arc;
 
 use agents::ask_holder::{Addressee, Ask, Hold, Reach, holders};
@@ -6,6 +7,7 @@ use contracts::agent::{NodeKind, RailNode};
 use contracts::message::{Message, MessageKind};
 use contracts::{ActorKind, EventData, Kind, Weight};
 use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::oneshot;
 
 #[derive(Default)]
 pub(crate) struct Fold {
@@ -145,14 +147,20 @@ pub(crate) async fn keep(
     reader: crate::digest::Reader,
     sender: Arc<std::sync::OnceLock<Arc<messages::Messages>>>,
     dirty: Arc<tokio::sync::Notify>,
+    first_listing: oneshot::Sender<Infallible>,
 ) {
     let mut fold = Fold::default();
     let mut applied: BTreeSet<String> = BTreeSet::new();
     let mut listed: BTreeSet<String> = BTreeSet::new();
+    let mut first_listing = Some(first_listing);
     loop {
-        let received = tokio::select! {
-            received = events.recv() => Some(received),
-            () = dirty.notified() => None,
+        let until_turn_ends = first_listing.take();
+        let received = match until_turn_ends {
+            Some(_) => None,
+            None => tokio::select! {
+                received = events.recv() => Some(received),
+                () = dirty.notified() => None,
+            },
         };
         let messages = sender.get();
         let waiting = !listed.is_empty()
