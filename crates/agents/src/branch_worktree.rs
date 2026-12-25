@@ -87,7 +87,7 @@ impl Agents {
     }
 
     pub async fn unpushed_note(&self, id: &str) -> Option<String> {
-        let record = self.shared.worktree_of(id).ok()??;
+        let record = self.shared.worktree_on_core(id).await.ok()??;
         let (git, _) = self
             .shared
             .git

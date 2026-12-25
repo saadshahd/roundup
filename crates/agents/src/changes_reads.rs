@@ -103,10 +103,10 @@ impl Agents {
             }
             None => {
                 let git = self.shared.git.bounded();
-                let worktree = self
-                    .shared
-                    .worktree_of(id)?
-                    .ok_or_else(|| RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}")))?;
+                let worktree =
+                    self.shared.worktree_on_core(id).await?.ok_or_else(|| {
+                        RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}"))
+                    })?;
                 let (git, _) = git.at(worktree.location.as_ref(), self.project_dir());
                 crate::lane::unlaned()
                     .joined(move || git.compare_file(&worktree.path, &path, to))
