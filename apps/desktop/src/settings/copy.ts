@@ -1,4 +1,5 @@
 import type { Kind } from "@contracts/Kind";
+import type { EngineWhy } from "@contracts/engines/EngineWhy";
 import { clockTime, copy as sharedCopy, wordsOf } from "../sharedCopy";
 import type { Capability } from "@contracts/extension/Capability";
 import type { DecideVerdict } from "@contracts/extension_settings/DecideVerdict";
@@ -213,6 +214,11 @@ export const copy = {
   settingsEngines: "Engines",
   enginesDescription: "Which engines start new Agents, and how much each has left.",
   enginesStart: (label: string) => `New Agents start on ${label}.`,
+  enginesWhy: (why: EngineWhy) => why.kind === "first" ? `First in your order, with ${copy.enginesLeft(why.remaining_pct)}.`
+    : why.kind === "unread" ? "Its limit has not been read yet."
+    : why.kind === "free" ? "Every plan is out, and free models have no limit."
+    : why.kind === "failed" ? "Its limit could not be read just now."
+    : why.reserved ? `${why.label} is at its reserve.` : `${why.label} has none left.`,
   enginesNone: "No engine can take new work.",
   enginesWait: (label: string, back: number, now: number) => { const hours = Math.max(1, Math.ceil((back * 1000 - now) / 3_600_000));
 
