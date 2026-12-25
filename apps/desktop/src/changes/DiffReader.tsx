@@ -168,7 +168,9 @@ const createComparisonRead = (props: ReadProps) => {
 
   const waiting = createMemo(() => props.waiting === true);
 
-  const params = () => compareParams(props.id, props.path, props.to ?? "tree", props.group, props.from);
+  const from = createMemo(() => props.from);
+
+  const params = () => compareParams(props.id, props.path, props.to ?? "tree", props.group, from());
 
   const worktree = createMemo(() => worktrees.read(props.id));
 

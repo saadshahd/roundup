@@ -279,7 +279,6 @@ async fn u2540a_refuses_paths_outside_the_worktree() {
         "../secret",
         "a/../../secret",
         "escape/secret",
-        "link",
         ".git",
         ".roundup/secret",
         "./link",
@@ -296,6 +295,14 @@ async fn u2540a_refuses_paths_outside_the_worktree() {
         };
         assert_eq!(err.code, want, "{name}: {err:?}");
     }
+    let link = f
+        .call("agent.compareFile", json!({"id": id, "path": "link"}))
+        .await
+        .unwrap();
+    assert_eq!(
+        link["new"]["text"],
+        outside.path().join("secret").to_str().unwrap()
+    );
     assert_eq!(
         std::fs::read(outside.path().join("secret")).unwrap(),
         b"outside"
