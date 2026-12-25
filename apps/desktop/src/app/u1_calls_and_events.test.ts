@@ -330,7 +330,7 @@ describe("u1 calls and events", () => {
     warn.mockRestore();
   });
 
-  it("fs5979a_a_stop_called_before_listen_resolves_releases_the_listener", async () => {
+  it("u1_a_stop_called_before_listen_resolves_releases_the_listener", async () => {
     let finish: () => void = () => {};
 
     const unlistened: unknown[] = [];
@@ -342,7 +342,7 @@ describe("u1 calls and events", () => {
       return null;
     });
 
-    const stop = createTauriApp().onForkSheet(() => {});
+    const stop = createTauriApp().onFeedback(() => {});
     await attached();
     stop();
     expect(unlistened).toEqual([]);

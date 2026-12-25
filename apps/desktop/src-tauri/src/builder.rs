@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use rpc::RpcError;
 use tauri::{AppHandle, Builder, Manager, Runtime};
@@ -88,7 +88,7 @@ pub(crate) fn build_with_feedback<R: Runtime>(
                 feedback(app.handle(), message, Some(1));
                 return Ok(());
             }
-            show_fork(app, data_dir.as_deref(), channel);
+            show_fork(app, channel);
             updates::watch(app.handle(), installed, core_feed);
             #[cfg(target_vendor = "apple")]
             native::project_menu_hints(app.handle(), Vec::new())?;
@@ -159,7 +159,7 @@ pub(crate) fn build_with_feedback<R: Runtime>(
         })
 }
 
-fn show_fork<R: Runtime>(app: &mut tauri::App<R>, data_dir: Option<&Path>, channel: Channel) {
+fn show_fork<R: Runtime>(app: &mut tauri::App<R>, channel: Channel) {
     let identity = app.state::<fork_app::Identity>();
     let fork = identity.0.clone();
     if let Some(window) = app.get_webview_window("main") {
@@ -169,25 +169,19 @@ fn show_fork<R: Runtime>(app: &mut tauri::App<R>, data_dir: Option<&Path>, chann
         };
         let _ = window.set_title(&title);
     }
-    #[cfg(not(target_vendor = "apple"))]
-    let _ = data_dir;
     #[cfg(target_vendor = "apple")]
-    show_dock_icon(
-        app.handle(),
-        data_dir.filter(|_| fork.is_some()).map(Path::to_path_buf),
-        channel,
-    );
+    show_dock_icon(app.handle(), channel);
 }
 
 #[cfg(target_vendor = "apple")]
-fn show_dock_icon<R: Runtime>(app: &AppHandle<R>, fork_folder: Option<PathBuf>, channel: Channel) {
+fn show_dock_icon<R: Runtime>(app: &AppHandle<R>, channel: Channel) {
+    let Some(colour) = channel.dock_colour() else {
+        return;
+    };
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let image = match channel.dock_colour() {
-            Some(colour) => fork_app::channel_icon(colour),
-            None => fork_folder.as_deref().and_then(fork_app::fork_icon),
-        };
-        let Some(png) = image.and_then(|image| fork_app::png(&image)) else {
+        let Some(png) = fork_app::channel_icon(colour).and_then(|image| fork_app::png(&image))
+        else {
             return;
         };
         if let Err(error) = app.run_on_main_thread(move || native::set_application_icon(&png)) {

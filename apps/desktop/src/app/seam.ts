@@ -128,12 +128,7 @@ export const SEAM_COMMANDS = [
   "check_updates",
   "look_for_updates",
   "feedback_facts",
-  "fork_branch",
   "fork_colour",
-  "fork_make",
-  "fork_list",
-  "fork_rename",
-  "fork_recolour",
   "rename_project",
   "rpc",
   "link_read",
@@ -225,7 +220,6 @@ export type MenuBar = {
   dock: MenuBar["entries"];
 };
 
-export type ForkPick = { key: string; agents: "all" | "none" | string[] };
 
 export type StateAlert = { agent: string; title: string; body: string; alert: boolean; sound: boolean };
 
@@ -235,7 +229,6 @@ export type FeedbackFacts = v.InferOutput<typeof feedbackFactsSchema>;
 
 export const stateAlertClickedSchema = v.object({ agent: v.string() });
 
-export type ForkListed = { path: string; name: string; colour: ForkColour; collides: string | null };
 
 export type App = {
   recentProjects(): Promise<string[]>;
@@ -286,13 +279,7 @@ export type App = {
   onFileDrop(listener: (drop: FileDrop) => void): Unsubscribe;
   selectProjectMenu(path: string | null, items?: MenuItem[]): Promise<void>;
   onProjectPage(listener: (page: { path: string; command: string }) => void): Unsubscribe;
-  forkBranch(): Promise<string>;
   forkColour(): Promise<ForkColour | null>;
-  forkMake(params: { name: string; colour: ForkColour; projects: ForkPick[] }): Promise<void>;
-  forkList(): Promise<ForkListed[]>;
-  forkRename(path: string, name: string): Promise<void>;
-  forkRecolour(path: string, colour: ForkColour): Promise<void>;
-  onForkSheet(listener: () => void): Unsubscribe;
   onFeedback(listener: () => void): Unsubscribe;
   onDockReopen(listener: () => void): Unsubscribe;
   onAppSettings(listener: (page: AppSettingsPage | null) => void): Unsubscribe;

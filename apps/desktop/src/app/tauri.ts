@@ -11,7 +11,7 @@ import type { Event as DaemonEvent } from "@contracts/Event";
 import { methodNotFoundMessage } from "./contractMatch";
 import { actionRequestSchema, appSettingsPageSchema, updateFactsSchema, earlierVersionsSchema, updateProgressSchema, stateAlertClickedSchema, daemonExitedSchema, INTERNAL_CODE, listedProjectSchema, projectSchema, retryRead, rpcFailureSchema, RpcError } from "./seam";
 import { copy } from "./copy";
-import type { App, ForkListed, CaptureAction, CaptureState, OutputMessage, Unsubscribe } from "./seam";
+import type { App, CaptureAction, CaptureState, OutputMessage, Unsubscribe } from "./seam";
 
 const METHOD_NOT_FOUND = -32601;
 
@@ -196,19 +196,7 @@ export const createTauriApp = (): App => {
     onFileDrop: tauriFileDrop(getCurrentWebview, () => dropScale(navigator.platform, window.devicePixelRatio)),
     selectProjectMenu: (path, items) => command("select_project_menu", { path, items }),
     onProjectPage: (listener) => subscribe(() => listen("open-project-page", event => listener(v.parse(projectPageSchema, event.payload)))),
-    forkBranch: () => parsedCommand(v.string(), "fork_branch", {}),
     forkColour: () => parsedCommand(v.nullable(v.picklist(["red", "orange", "amber", "green", "teal", "blue", "violet", "pink"])), "fork_colour", {}),
-    forkMake: async (params) => {
-      await command("fork_make", params);
-    },
-    forkList: () => parsedCommand(v.array(v.object({ path: v.string(), name: v.string(), colour: v.picklist(["red", "orange", "amber", "green", "teal", "blue", "violet", "pink"]), collides: v.nullable(v.string()) })), "fork_list", {}),
-    forkRename: async (path, name) => {
-      await command("fork_rename", { path, name });
-    },
-    forkRecolour: async (path, colour) => {
-      await command("fork_recolour", { path, colour });
-    },
-    onForkSheet: (listener) => subscribe(() => listen("open-fork-sheet", listener)),
     onFeedback: (listener) => subscribe(() => listen("open-feedback", listener)), onDockReopen: (listener) => subscribe(() => listen("dock-reopen", listener)),
     onAppSettings: (listener) => subscribe(() => listen("open-app-settings", event => listener(v.parse(appSettingsPageSchema, event.payload) ?? null))),
     onDaemonExited: (listener) =>
