@@ -3,15 +3,15 @@ import type { FileComparison } from "@contracts/agent/FileComparison";
 import { copy } from "./copy";
 import { compareParams, noticeFor, revisionOf } from "./fileState";
 
-const withheld = (why: "nested" | "permission" | "oversize"): FileComparison => ({
+const unshown = (why: "nested" | "permission" | "oversize"): FileComparison => ({
   base: "b", oldPath: "a", newPath: "a", status: "modified",
-  old: { kind: "text", revision: "o", text: "x" }, new: { kind: "withheld", why },
+  old: { kind: "text", revision: "o", text: "x" }, new: { kind: "unshown", why },
 });
 
-it.each(["nested", "permission", "oversize"] as const)("cho1b_a_withheld_%s_side_says_why_in_plain_words", why => {
-  const value = withheld(why);
+it.each(["nested", "permission", "oversize"] as const)("cho1b_a_unshown_%s_side_says_why_in_plain_words", why => {
+  const value = unshown(why);
 
-  expect(noticeFor({ value, hidden: null, loading: false, slow: false, failed: false, coarse: false, path: "a" })).toBe(copy.withheld[why]);
+  expect(noticeFor({ value, hidden: null, loading: false, slow: false, failed: false, coarse: false, path: "a" })).toBe(copy.unshown[why]);
   expect(revisionOf(value)).toContain(why);
 });
 

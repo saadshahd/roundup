@@ -2,7 +2,7 @@ use std::io::Read;
 use std::path::Path;
 
 use contracts::agent::{
-    ChangedFile, ChangedFiles, ChangedStatus, CompareTarget, LineCounts, Withheld,
+    ChangedFile, ChangedFiles, ChangedStatus, CompareTarget, LineCounts, Unshown,
 };
 use rpc::{RpcError, code};
 
@@ -441,7 +441,7 @@ impl Git {
 pub(super) enum Side {
     Absent,
     Bytes(Vec<u8>),
-    Withheld(Withheld),
+    Unshown(Unshown),
 }
 
 impl Git {
@@ -476,14 +476,16 @@ impl Git {
             .next()
             .ok_or_else(|| failed("missing blob revision"))?;
         match kind {
-            Some("commit") => Ok(Side::Bytes(format!("Subproject commit {oid}\n").into_bytes())),
+            Some("commit") => Ok(Side::Bytes(
+                format!("Subproject commit {oid}\n").into_bytes(),
+            )),
             Some("blob") => {
                 let size: u64 = words
                     .next()
                     .and_then(|size| size.parse().ok())
                     .ok_or_else(|| failed("invalid tree entry"))?;
                 if size > BUDGET {
-                    return Ok(Side::Withheld(Withheld::Oversize));
+                    return Ok(Side::Unshown(Unshown::Oversize));
                 }
                 let output = self
                     .output(dir, &["cat-file", "blob", oid], None)
@@ -498,21 +500,18 @@ impl Git {
     }
 
     pub(super) fn as_gitlink(&self, dir: &Path, path: &str, old: &Side, new: Side) -> Side {
-        if !matches!(new, Side::Withheld(Withheld::Nested)) {
+        if !matches!(new, Side::Unshown(Unshown::Nested)) {
             return new;
         }
         let path = path.trim_end_matches('/');
         let kept = matches!(old, Side::Bytes(bytes) if bytes.starts_with(b"Subproject commit "));
         let staged = || {
-            self.run(
-                dir,
-                &["--literal-pathspecs", "ls-files", "-s", "--", path],
-            )
-            .ok()
-            .and_then(|row| {
-                let mut words = row.split_whitespace();
-                (words.next() == Some("160000")).then(|| words.next().map(str::to_owned))?
-            })
+            self.run(dir, &["--literal-pathspecs", "ls-files", "-s", "--", path])
+                .ok()
+                .and_then(|row| {
+                    let mut words = row.split_whitespace();
+                    (words.next() == Some("160000")).then(|| words.next().map(str::to_owned))?
+                })
         };
         let Some(staged) = kept.then(String::new).or_else(staged) else {
             return new;
@@ -613,7 +612,7 @@ pub(super) fn read_worktree_file(root: &Path, path: &str) -> Result<Side, RpcErr
                     Err(_) => Ok(Side::Absent),
                 };
             }
-            Err(Errno::ACCESS | Errno::PERM) => return Ok(Side::Withheld(Withheld::Permission)),
+            Err(Errno::ACCESS | Errno::PERM) => return Ok(Side::Unshown(Unshown::Permission)),
             Err(err) => return Err(invalid("unsafe_path", err)),
         };
         if !last {
@@ -623,7 +622,7 @@ pub(super) fn read_worktree_file(root: &Path, path: &str) -> Result<Side, RpcErr
         let file = std::fs::File::from(fd);
         let meta = file.metadata().map_err(failed)?;
         if meta.is_dir() {
-            return Ok(Side::Withheld(Withheld::Nested));
+            return Ok(Side::Unshown(Unshown::Nested));
         }
         if !meta.is_file() {
             return Err(invalid("unsafe_path", "not a regular file"));
@@ -633,7 +632,7 @@ pub(super) fn read_worktree_file(root: &Path, path: &str) -> Result<Side, RpcErr
             .read_to_end(&mut bytes)
             .map_err(failed)?;
         if u64::try_from(bytes.len()).map_err(failed)? > BUDGET {
-            return Ok(Side::Withheld(Withheld::Oversize));
+            return Ok(Side::Unshown(Unshown::Oversize));
         }
         return Ok(Side::Bytes(bytes));
     }
@@ -650,7 +649,7 @@ pub(super) fn file_content(side: Side) -> Result<contracts::agent::FileContent, 
                 revision: "absent".into(),
             });
         }
-        Side::Withheld(why) => return Ok(FileContent::Withheld { why }),
+        Side::Unshown(why) => return Ok(FileContent::Unshown { why }),
         Side::Bytes(bytes) => bytes,
     };
     let revision = format!("sha256:{:x}", Sha256::digest(&bytes));
@@ -669,8 +668,8 @@ pub(super) fn file_content(side: Side) -> Result<contracts::agent::FileContent, 
         });
     }
     if bytes.len() > CONTENT_LIMIT {
-        return Ok(FileContent::Withheld {
-            why: Withheld::Oversize,
+        return Ok(FileContent::Unshown {
+            why: Unshown::Oversize,
         });
     }
     if bytes.contains(&0) {

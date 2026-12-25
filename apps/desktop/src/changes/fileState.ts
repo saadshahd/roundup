@@ -15,7 +15,7 @@ export const compareParams = (id: string, path: string, to: CompareTarget, group
   return params;
 };
 
-export const revisionOfSide = (side: FileComparison["old"]) => side.kind === "withheld" ? `withheld:${side.why}` : side.revision;
+export const revisionOfSide = (side: FileComparison["old"]) => side.kind === "unshown" ? `unshown:${side.why}` : side.revision;
 
 const TOO_LARGE_LINES = 20000;
 
@@ -68,9 +68,9 @@ export const noticeFor = (input: NoticeInput): string | null => {
     return image === "mode" ? copy.modeOnly : image === "large" ? copy.withSizes(copy.tooLarge, imageSizes(value)) : null;
   }
 
-  const withheld = [value.old, value.new].find(side => side.kind === "withheld");
+  const unshown = [value.old, value.new].find(side => side.kind === "unshown");
 
-  if (withheld) return copy.withheld[withheld.why];
+  if (unshown) return copy.unshown[unshown.why];
 
   if (!drawsLines(value)) return copy.binaryDiff;
 

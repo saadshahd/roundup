@@ -195,7 +195,13 @@ fn cho1c_a_slow_git_is_never_told_as_a_refused_file_or_as_no_changes() {
     };
     let late = reader.with_bound(std::time::Duration::ZERO).bounded();
     let read = late
-        .compare_group_file(&edits, &key, "a.txt", contracts::agent::CompareTarget::Tree, None)
+        .compare_group_file(
+            &edits,
+            &key,
+            "a.txt",
+            contracts::agent::CompareTarget::Tree,
+            None,
+        )
         .unwrap_err()
         .message;
     let list = late
@@ -204,7 +210,8 @@ fn cho1c_a_slow_git_is_never_told_as_a_refused_file_or_as_no_changes() {
         .message;
     for message in [&read, &list] {
         assert!(
-            message.starts_with("worktree_failed") && message.contains("bound"),
+            message.starts_with(crate::worktree::failed("").message.trim_end())
+                && message.contains("bound"),
             "{message}"
         );
     }

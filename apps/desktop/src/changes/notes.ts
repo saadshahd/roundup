@@ -20,7 +20,7 @@ const content = v.variant("kind", [
   v.strictObject({ kind: v.literal("binary"), revision: v.string() }),
   v.strictObject({ kind: v.literal("text"), revision: v.string(), text: v.string() }),
   v.strictObject({ kind: v.literal("image"), revision: v.string(), mime: v.string(), size: v.number() }),
-  v.strictObject({ kind: v.literal("withheld"), why: v.picklist(["nested", "permission", "oversize"]) }),
+  v.strictObject({ kind: v.literal("unshown"), why: v.picklist(["nested", "permission", "oversize"]) }),
 ]);
 
 const comparison = v.strictObject({
@@ -28,7 +28,7 @@ const comparison = v.strictObject({
   status: v.nullable(v.picklist(["added", "modified", "deleted", "renamed", "untracked"])), old: content, new: content,
 });
 
-export const notable = (value: FileComparison) => [value.old, value.new].every(side => side.kind !== "binary" && side.kind !== "withheld");
+export const notable = (value: FileComparison) => [value.old, value.new].every(side => side.kind !== "binary" && side.kind !== "unshown");
 
 const offset = v.pipe(v.number(), v.integer(), v.minValue(0));
 

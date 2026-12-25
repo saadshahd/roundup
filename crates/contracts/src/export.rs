@@ -105,7 +105,7 @@ pub fn types() -> specta::Types {
         .register::<crate::agent::RailMoved>()
         .register::<crate::agent::FetchedMain>()
         .register::<crate::agent::FileContent>()
-        .register::<crate::agent::Withheld>()
+        .register::<crate::agent::Unshown>()
         .register::<crate::agent::FileComparison>()
         .register::<crate::agent::Landed>()
         .register::<crate::agent::Order>()

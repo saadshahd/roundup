@@ -46,9 +46,16 @@ async fn ln11662a_a_running_key_is_joined_not_rerun() {
         runs.fetch_add(1, Ordering::SeqCst) + 1
     };
 
-    let (first, second) = tokio::join!(join.run("agent", work()), join.run("agent", work()));
+    let (first, second, third) = tokio::join!(
+        join.run("agent", work()),
+        join.run("agent", work()),
+        join.run("agent", work())
+    );
 
-    assert_eq!((first, second, runs.load(Ordering::SeqCst)), (1, 1, 1));
+    assert_eq!(
+        (first, second, third, runs.load(Ordering::SeqCst)),
+        (1, 2, 2, 2)
+    );
 }
 
 #[tokio::test]
@@ -143,7 +150,10 @@ async fn jn12130a_callers_during_the_run_share_one_more_read() {
         join.run("agent", work())
     );
 
-    assert_eq!((first, second, third, runs.load(Ordering::SeqCst)), (1, 2, 2, 2));
+    assert_eq!(
+        (first, second, third, runs.load(Ordering::SeqCst)),
+        (1, 2, 2, 2)
+    );
 }
 
 #[tokio::test]
@@ -170,7 +180,7 @@ async fn jn12130a_owned_changes_after_a_write_sees_the_write() {
 #[tokio::test]
 async fn cho1h_lane_wait_is_not_counted_against_the_bound() {
     let lane = Arc::new(Lane::new(1));
-    let held = {
+    let running = {
         let lane = Arc::clone(&lane);
         tokio::spawn(async move {
             lane.blocking(|| std::thread::sleep(Duration::from_millis(300)))
@@ -187,7 +197,7 @@ async fn cho1h_lane_wait_is_not_counted_against_the_bound() {
             late.owned_groups(std::path::Path::new("/"), &[]).len()
         })
         .await;
-    held.await.unwrap();
+    running.await.unwrap();
     assert!(started.elapsed() > Duration::from_millis(150));
     assert_eq!(waited, 0);
 }

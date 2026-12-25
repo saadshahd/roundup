@@ -6,8 +6,8 @@ use contracts::agent::{
 };
 use rpc::{RpcError, code};
 
-use super::landed::{checkout_of, main_checkout};
 use super::comparison::{file_content, read_worktree_file};
+use super::landed::{checkout_of, main_checkout};
 use super::{Git, Worktree, WorktreeError, failed, invalid, is_late};
 
 type Sites = BTreeMap<(PathBuf, PathBuf), BTreeSet<PathBuf>>;
@@ -108,15 +108,23 @@ impl Git {
     }
 
     fn commit_of(&self, top: &Path, commit: &str) -> Result<(), RpcError> {
-        self.run(top, &["rev-parse", "--verify", "--quiet", &format!("{commit}^{{commit}}")])
-            .map(drop)
-            .map_err(|err| {
-                if is_late(&err) {
-                    self.slow(err)
-                } else {
-                    invalid("unsafe_path", "the Base is not a commit in the checkout")
-                }
-            })
+        self.run(
+            top,
+            &[
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                &format!("{commit}^{{commit}}"),
+            ],
+        )
+        .map(drop)
+        .map_err(|err| {
+            if is_late(&err) {
+                self.slow(err)
+            } else {
+                invalid("unsafe_path", "the Base is not a commit in the checkout")
+            }
+        })
     }
 
     fn group_checkout(
@@ -329,10 +337,7 @@ impl Git {
 }
 
 fn refused_site() -> RpcError {
-    invalid(
-        "unsafe_path",
-        "not a checkout the Agent wrote in",
-    )
+    invalid("unsafe_path", "not a checkout the Agent wrote in")
 }
 
 fn new_absent() -> FileContent {
@@ -342,7 +347,7 @@ fn new_absent() -> FileContent {
 }
 
 fn group_status(old: &FileContent, new: &FileContent, renamed: bool) -> Option<ChangedStatus> {
-    let withheld = |side: &FileContent| matches!(side, FileContent::Withheld { .. });
+    let unshown = |side: &FileContent| matches!(side, FileContent::Unshown { .. });
     if renamed {
         return Some(ChangedStatus::Renamed);
     }
@@ -352,7 +357,7 @@ fn group_status(old: &FileContent, new: &FileContent, renamed: bool) -> Option<C
     if *old == new_absent() {
         return Some(ChangedStatus::Added);
     }
-    (withheld(old) || withheld(new) || old != new).then_some(ChangedStatus::Modified)
+    (unshown(old) || unshown(new) || old != new).then_some(ChangedStatus::Modified)
 }
 
 #[cfg(test)]

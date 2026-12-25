@@ -39,7 +39,10 @@ struct Shop {
 fn shop() -> Shop {
     let t = tempfile::tempdir().unwrap();
     let root = std::fs::canonicalize(t.path()).unwrap();
-    assert!(git(&root, &["init", "-q", "--bare", "-b", "main", "origin.git"]));
+    assert!(git(
+        &root,
+        &["init", "-q", "--bare", "-b", "main", "origin.git"]
+    ));
     assert!(git(&root, &["clone", "-q", "origin.git", "main"]));
     let main = root.join("main");
     for n in ["docs/a.md", "docs/b.md", "docs/c.md", "keep.txt"] {
@@ -50,7 +53,17 @@ fn shop() -> Shop {
     git(&main, &["push", "-qu", "origin", "main"]);
     git(&main, &["remote", "set-head", "origin", "main"]);
     let work = root.join("tree");
-    assert!(git(&main, &["worktree", "add", "-q", "-b", "own/x", work.to_str().unwrap()]));
+    assert!(git(
+        &main,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "own/x",
+            work.to_str().unwrap()
+        ]
+    ));
     let before = Git::from_env().list_before(&work, &[]);
     Shop {
         _t: t,
@@ -148,7 +161,13 @@ fn cho1a_a_file_that_no_longer_differs_says_so() {
     let (g, edits, groups) = listed(&s, edit);
     put(&s.work, "docs/a.md", b"one\ntwo\nthree\nfour\nfive\nsix\n");
     let read = g
-        .compare_group_file(&edits, &key_of(&groups[0]), "docs/a.md", CompareTarget::Tree, None)
+        .compare_group_file(
+            &edits,
+            &key_of(&groups[0]),
+            "docs/a.md",
+            CompareTarget::Tree,
+            None,
+        )
         .unwrap();
     assert_eq!(read.status, None);
 }
@@ -173,7 +192,13 @@ fn cho1b_every_listed_entry_opens() {
             Box::new(|s| {
                 assert!(git(
                     &s.work,
-                    &["submodule", "add", "-q", s.root.join("origin.git").to_str().unwrap(), "sub"]
+                    &[
+                        "submodule",
+                        "add",
+                        "-q",
+                        s.root.join("origin.git").to_str().unwrap(),
+                        "sub"
+                    ]
                 ))
             }),
         ),
@@ -186,7 +211,13 @@ fn cho1b_every_listed_entry_opens() {
         ),
         (
             "5 MiB of text",
-            Box::new(|s| put(&s.work, "big.txt", "line of text\n".repeat(410_000).as_bytes())),
+            Box::new(|s| {
+                put(
+                    &s.work,
+                    "big.txt",
+                    "line of text\n".repeat(410_000).as_bytes(),
+                )
+            }),
         ),
         (
             "no permission",
@@ -218,7 +249,11 @@ fn cho1b_each_entry_shows_its_own_text() {
     let s = shop();
     let (g, edits, groups) = listed(&s, |s| {
         symlink("keep.txt", s.work.join("link")).unwrap();
-        put(&s.work, "big.txt", "line of text\n".repeat(410_000).as_bytes());
+        put(
+            &s.work,
+            "big.txt",
+            "line of text\n".repeat(410_000).as_bytes(),
+        );
         put(&s.work, "inner/x.txt", b"x\n");
         assert!(git(&s.work.join("inner"), &["init", "-q"]));
     });
@@ -229,11 +264,15 @@ fn cho1b_each_entry_shows_its_own_text() {
     assert!(matches!(read("link").new, FileContent::Text { text, .. } if text == "keep.txt"));
     assert!(matches!(
         read("big.txt").new,
-        FileContent::Withheld { why: contracts::agent::Withheld::Oversize }
+        FileContent::Unshown {
+            why: contracts::agent::Unshown::Oversize
+        }
     ));
     assert!(matches!(
         read("inner/").new,
-        FileContent::Withheld { why: contracts::agent::Withheld::Nested }
+        FileContent::Unshown {
+            why: contracts::agent::Unshown::Nested
+        }
     ));
 }
 
@@ -245,7 +284,11 @@ fn cho1b_a_path_that_leaves_the_checkout_is_still_unsafe() {
         let err = g
             .compare_group_file(&edits, &key_of(&groups[0]), path, CompareTarget::Tree, None)
             .unwrap_err();
-        assert!(err.message.starts_with("unsafe_path"), "{path}: {}", err.message);
+        assert!(
+            err.message.starts_with("unsafe_path"),
+            "{path}: {}",
+            err.message
+        );
     }
 }
 
@@ -258,13 +301,22 @@ fn cho1c_a_removed_worktree_answers_worktree_missing_for_the_file_and_leaves_the
     let err = g
         .compare_group_file(&edits, &key, "docs/a.md", CompareTarget::Tree, None)
         .unwrap_err();
-    assert!(err.message.starts_with("worktree_missing"), "{}", err.message);
-    assert!(g.owned_groups_since(&s.root, &edits, &s.before.starts).is_empty());
+    assert!(
+        err.message.starts_with("worktree_missing"),
+        "{}",
+        err.message
+    );
+    assert!(
+        g.owned_groups_since(&s.root, &edits, &s.before.starts)
+            .is_empty()
+    );
 }
 
 #[test]
 fn cho1g_a_list_asked_for_during_a_read_shows_what_changed_since() {
-    let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
     rt.block_on(async {
         let join = std::sync::Arc::new(agents::lane::Join::<&'static str>::default());
         let (moved, wait) = tokio::sync::oneshot::channel::<()>();
@@ -294,13 +346,21 @@ fn counted(s: &Shop) -> (Git, PathBuf) {
     let bin = s.root.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     let real = String::from_utf8(
-        std::process::Command::new("which").arg("git").output().unwrap().stdout,
+        std::process::Command::new("which")
+            .arg("git")
+            .output()
+            .unwrap()
+            .stdout,
     )
     .unwrap();
     let log = s.root.join("git.log");
     std::fs::write(
         bin.join("git"),
-        format!("#!/bin/sh\necho x >> {}\nexec {} \"$@\"\n", log.display(), real.trim()),
+        format!(
+            "#!/bin/sh\necho x >> {}\nexec {} \"$@\"\n",
+            log.display(),
+            real.trim()
+        ),
     )
     .unwrap();
     std::fs::set_permissions(
@@ -325,7 +385,13 @@ fn cho1h_a_file_read_starts_at_most_two_git_processes() {
         let (counting, log) = counted(&s);
         let group = &groups[0];
         let read = counting
-            .compare_group_file(&edits, &key_of(group), "docs/a.md", CompareTarget::Tree, None)
+            .compare_group_file(
+                &edits,
+                &key_of(group),
+                "docs/a.md",
+                CompareTarget::Tree,
+                None,
+            )
             .unwrap();
         assert!(read.status.is_some());
         let runs = std::fs::read_to_string(&log).map_or(0, |text| text.lines().count());
