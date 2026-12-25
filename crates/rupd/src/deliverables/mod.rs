@@ -106,19 +106,6 @@ impl Publications {
         store::project_in(&self.db.lock()).map_err(RpcError::internal)
     }
 
-    pub(crate) fn made_files(
-        &self,
-    ) -> std::result::Result<Vec<(String, String, String)>, RpcError> {
-        let db = self.db.lock();
-        Ok(store::list_in(&db, None)
-            .map_err(RpcError::internal)?
-            .into_iter()
-            .filter(|record| record.maker.kind == ActorKind::Agent)
-            .filter(|record| !matches!(record.target, PublishedTarget::External { .. }))
-            .map(|record| (record.maker.id, record.id, record.title))
-            .collect())
-    }
-
     pub(crate) fn invalidate_revoked(&self) -> std::result::Result<(), RpcError> {
         let db = self.db.lock();
         for id in store::left_with_pad_in(&db)? {

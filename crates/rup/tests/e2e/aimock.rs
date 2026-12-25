@@ -8,7 +8,7 @@ pub const REAL_BOUND: Duration = Duration::from_secs(120);
 
 pub const KEY: &str = "sk-mock-key-000000000000000000000001";
 
-pub const SHARED: [&str; 4] = ["stop_judge", "links_call", "placement", "note"];
+pub const SHARED: [&str; 3] = ["stop_judge", "placement", "note"];
 
 pub struct Model {
     child: Child,

@@ -10,7 +10,6 @@ fn e8570_both_harnesses_load_one_shared_set_for_every_one_shot() {
     let web = std::fs::read_to_string(root.join("apps/desktop/src/testing/realModel.ts")).unwrap();
     let sources = [
         ("stop_judge", "crates/agents/src/claude_code/stop.rs"),
-        ("links_call", "crates/agents/src/claude_code/links.rs"),
         ("placement", "crates/agents/src/claude_code/placement.rs"),
         ("note", "crates/agents/src/claude_code/note.rs"),
     ];
@@ -52,7 +51,7 @@ fn e8570_both_harnesses_load_one_shared_set_for_every_one_shot() {
             }
         }
     }
-    assert_eq!(aimock::SHARED.len(), 4);
+    assert_eq!(aimock::SHARED.len(), 3);
 }
 
 #[test]

@@ -329,16 +329,17 @@ Each line is a choice in `apps/desktop` that the code cannot explain by itself.
 - Lazy content is loaded before a reversal is measured.
 - The full-viewport Drawer fixture needs a window resize after the width floor changes, so layout measures again.
 
-### Links header
+### Links strip
 
-- A status with no revision yet is told apart from the next one by the time it began.
-- A header ref runs before its element is attached, so the pane or header around it is read later.
+- The strip over an Agent's Terminal holds a Pad with an open need and a server that runs; with neither it draws nothing (owner, 2026-12-24, #12380). The owner picked the live draft over today's eight icons, so the approved look wins over older Checks.
+- No model call reads the turn for links: the owner's words "the rest is pure fluff and noise" removed the tracker, asked, file, made, PR, Editor and Terminal links, the `+N` count, the collapse arrow and the `Links header` setting.
+- A server is named by the Agent's own reply and proved by that Agent's own process listening now. Tool output is not read, since transcripts hold hundreds of `localhost:3000` stack lines.
+- Ports are read on the memory guard's existing wakes, only for Agents that named an address; the Daemon adds no timer and sends no request to a server.
+- While the pointer or focus is on the strip no link moves: an ended link stays struck through until both leave.
+- Every link shows its name or none does, by the room there is, and keeps its full accessible name.
+- The Terminal's box and top inset are the same with or without the strip.
 - The app sends no folder path when opening an Agent's folder; the Daemon names it.
-- json-render has no Solid 2 release, so the app patches its build until upstream supports it (owner, 2026-11-17).
-- The links catalogue carries no descriptions because no model reads it.
-- A made icon stands a step apart from the links, so the Agent's links and its work read apart without a label.
-- The links popover sits beside the header on one row, never over the header's icons or over Terminal text.
-- A header tooltip stays within five words.
+- A status with no revision yet is told apart from the next one by the time it began.
 
 ### Project map
 
