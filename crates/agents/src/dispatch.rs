@@ -260,6 +260,7 @@ impl Agents {
         p: contracts::agent::NodeId,
     ) -> Result<contracts::agent::PrintedCommands, RpcError> {
         self.printed_commands_read(&p.id)
+            .await
             .map(|(commands, read_at)| contracts::agent::PrintedCommands { commands, read_at })
     }
 
