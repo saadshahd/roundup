@@ -169,5 +169,5 @@ export const createRowWaits = (args: { node: () => RailNode; focusRow: () => voi
     </span>
   </Show>;
 
-  return { Chip, work, tipsBeside };
+  return { Chip, work, tipsBeside, open };
 };
