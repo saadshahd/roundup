@@ -990,3 +990,6 @@ mod failed;
 
 #[path = "worktree_hold_listing_tests.rs"]
 mod listing;
+
+#[path = "worktree_hold_preview_tests.rs"]
+mod preview;
