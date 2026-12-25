@@ -85,12 +85,13 @@ async fn reads_the_checkout(method: &str) {
 
 async fn refuses_a_group(method: &str) {
     let (f, id, sites, _keep) = writes().await;
-    let repo = sites[0].0["repo"].clone();
     let params = json!({});
-    for group in [
-        json!({"repo": repo, "branch": "nowhere"}),
-        json!({"repo": "/tmp", "branch": "main"}),
-    ] {
+    let mut nowhere = sites[0].0.clone();
+    nowhere["checkout"] = json!("/nowhere/wt");
+    let mut elsewhere = sites[0].0.clone();
+    elsewhere["repo"] = json!("/tmp");
+    elsewhere["checkout"] = json!("/tmp");
+    for group in [nowhere, elsewhere] {
         let err = f
             .call(method, with_group(&id, &group, params.clone()))
             .await

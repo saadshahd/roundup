@@ -33,7 +33,7 @@ const started = async () => {
     daemon.handlers["rail.tree"] = () => [agent(`${path}-1`, "working", "x", { name: `scout-${path.slice(1)}`, worktree: WORKTREE })];
     daemon.handlers["agent.worktreeState"] = () => ({ ahead: 0, behind: 0, dirty: true });
     daemon.handlers["agent.changedFiles"] = () => ({ files: [{ path: "src/a.ts", status: "modified", line: 1, counts: null, blob: null }] });
-    daemon.handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: WORKTREE.path, checkout: WORKTREE.path, branch: WORKTREE.branch, base: "main", files: [{ path: "src/a.ts", status: "modified", line: 1, counts: null, blob: null }] }] });
+    daemon.handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: WORKTREE.path, checkout: WORKTREE.path, branch: WORKTREE.branch, base: "main", base_commit: "1111111", files: [{ path: "src/a.ts", status: "modified", line: 1, counts: null, blob: null }] }] });
   }
 
   render(() => <App app={app} reducedMotion={() => false} clock={() => 0} initialShelfOpen />);

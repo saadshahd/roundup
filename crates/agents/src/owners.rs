@@ -327,6 +327,10 @@ impl Agents {
         self.shared.terminals.clear_draft(&terminal);
     }
 
+    pub async fn user_typed(&self) {
+        self.shared.terminals.user_typed().await;
+    }
+
     pub fn draft_idle(&self, id: &str) -> Option<std::time::Duration> {
         let terminal = match self.shared.runs().slot(id) {
             Some(Slot::Running(run)) => run.terminal_id().to_owned(),

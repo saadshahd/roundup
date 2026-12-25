@@ -6,7 +6,7 @@ import { copy } from "./copy";
 import { refuseUngroupedRead } from "../testing/fakeApp";
 import { mountControl } from "./harness";
 
-export const COMPARISON: FileComparison = { base: "base-commit", oldPath: "src/a.ts", newPath: "src/a.ts", status: "modified", old: { kind: "text", revision: "old-revision", text: "before\nsecond old\n" }, new: { kind: "text", revision: "new-revision", text: "after\nsecond new\n" } };
+export const COMPARISON = { base: "base-commit", oldPath: "src/a.ts", newPath: "src/a.ts", status: "modified", old: { kind: "text", revision: "old-revision", text: "before\nsecond old\n" }, new: { kind: "text", revision: "new-revision", text: "after\nsecond new\n" } } satisfies FileComparison;
 
 export const noteList = () => screen.queryByRole("list", { name: copy.notes });
 

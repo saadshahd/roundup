@@ -186,7 +186,7 @@ it.each(["click", "arrow"] as const)("u9870l_a_left_surface_stops_updating_%s", 
   const file = (path: string) => ({ path, status: "modified" as const, line: 1, counts: null, blob: null });
   let files = [file("a.ts")];
 
-  app.handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: "/p/work", checkout: "/p/work", branch: "work", base: "main", files }] });
+  app.handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: "/p/work", checkout: "/p/work", branch: "work", base: "main", base_commit: "1111111", files }] });
   render(() => <App app={app} initialShelfOpen={false} reducedMotion={() => true} clock={Date.now} prepareIdle={each => { connected = each; }} />);
   await screen.findAllByRole("treeitem");
   const agent = connected?.rail.nodes.find(node => node.kind === "agent");
