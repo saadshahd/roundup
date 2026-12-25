@@ -1,7 +1,7 @@
 use super::*;
 
 #[tokio::test(start_paused = true)]
-async fn grc2_each_read_held_back_runs_once_github_answers() {
+async fn grc2_each_waiting_read_runs_once_github_answers() {
     let gh = Gh::new(
         "https://github.com/acme/one/pull/23",
         HEAD,
@@ -30,7 +30,7 @@ async fn grc2_each_read_held_back_runs_once_github_answers() {
     now.store(220_000, SeqCst);
     tokio::time::advance(Duration::from_secs(120)).await;
     fixture
-        .until("the held reads", || asks(&gh) >= first + 4)
+        .until("the waiting reads", || asks(&gh) >= first + 4)
         .await;
     fixture.settle().await;
     assert_eq!(asks(&gh), first + 4);

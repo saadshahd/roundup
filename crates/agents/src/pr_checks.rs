@@ -23,7 +23,7 @@ pub enum Gap {
     NonGithubRemote,
     Paused,
     Limited(Limit),
-    Held,
+    Waiting,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -446,7 +446,7 @@ pub(super) fn evidence_wire(evidence: Evidence, stale: bool) -> WorktreeEvidence
         },
         Evidence::Incomplete(gap) => incomplete(match gap {
             Gap::NoRequiredChecks => S::Incomplete,
-            Gap::ReadFailed | Gap::Paused | Gap::Limited(_) | Gap::Held => S::Unknown,
+            Gap::ReadFailed | Gap::Paused | Gap::Limited(_) | Gap::Waiting => S::Unknown,
             Gap::GhMissing
             | Gap::Refused
             | Gap::NotLoggedIn

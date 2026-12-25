@@ -104,12 +104,12 @@ impl GithubFold {
             pass.end(read.as_ref().err().copied());
             read
         } else {
-            Err(Gap::Held)
+            Err(Gap::Waiting)
         };
         kept.folded = match read {
             Ok(folded) => folded,
             Err(Gap::Paused) => return kept.folded,
-            Err(gap) if kept.folded.pull.is_some() || gap == Gap::Held => Folded {
+            Err(gap) if kept.folded.pull.is_some() || gap == Gap::Waiting => Folded {
                 behind: kept.folded.pull.is_some(),
                 owed: self.wait.refusing(),
                 ..kept.folded

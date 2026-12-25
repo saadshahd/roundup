@@ -305,7 +305,7 @@ async fn read(watches: &PrWatches, project: &Path, host: &dyn Host) -> Reads {
         .await
         .unwrap_or(Err(Gap::ReadFailed));
         if let Err(gap) = &read
-            && !matches!(gap, Gap::Paused | Gap::Held | Gap::Limited(_))
+            && !matches!(gap, Gap::Paused | Gap::Waiting | Gap::Limited(_))
         {
             log::debug!("rupd: pr watch read failed: {gap:?}");
         }
@@ -382,7 +382,7 @@ async fn round(watches: &PrWatches, project: &Path, host: &dyn Host) -> Unread {
         paused: reads.iter().any(|(_, read)| *read == Err(Gap::Paused)),
         refused: reads
             .iter()
-            .any(|(_, read)| matches!(read, Err(Gap::Held | Gap::Limited(_)))),
+            .any(|(_, read)| matches!(read, Err(Gap::Waiting | Gap::Limited(_)))),
     };
     for due in watches.apply(&reads) {
         if let (Some(owner), Some(body)) = (&due.owner, &due.body)

@@ -190,7 +190,7 @@ impl PrReader {
         number: u64,
         now: u64,
     ) -> Result<Option<Read>, Gap> {
-        let pass = wait.enter(now).ok_or(Gap::Held)?;
+        let pass = wait.enter(now).ok_or(Gap::Waiting)?;
         let read = self.pull(gh, dir, number);
         pass.end(read.as_ref().err().copied());
         read
