@@ -85,7 +85,7 @@ Tests (`ovl2_`): `ovl2_one_mark_while_any_daemon_says_overloaded_and_none_when_n
 - the heading `This Mac is overloaded` and the line `It has about 12 times the work its cores can run at once.` (`load / cores`, rounded);
 - `Agents using it most`, then up to 3 Agents with a Mac load of 0.5 core or more from every open Project, most cores first, each as a `bot` icon, name and cores; an Agent of another Project also shows that Project's name, which a long Agent name never pushes out; the accessible name is `Go to Card Copy in Meadow, 2.4 cores`, or `Go to Search Index, 5.2 cores` in this Project;
 - `No Agent here is using it much` and no Agent rows when no Agent has 0.5 core or more, also when one is blamed for `fseventsd` alone (RE10701);
-- the number, Agents and end times as they were when the card opened, so no row moves under the pointer; opening it again reads the latest. After an App start the Agents come from `agent.loads` as well as pushes.
+- the number, Agents and end times as they were when the card opened, so no row moves under the pointer; opening it again reads the latest. After an App start the Agents come from `agent.loads` as well as pushes; the App reads it once from each open Project's Daemon, when the Mac is first overloaded, so a calm Mac costs no read.
 
 It never names a cause it did not read, and speaks of neither memory nor another Machine.
 
