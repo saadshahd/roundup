@@ -2,7 +2,7 @@
 import json
 import sys
 
-MAIN_JOBS = ["cache", "mac-package", "cache-sweep", "bundle-build", "bundle", "publish"]
+MAIN_JOBS = ["cache", "cache-sweep", "bundle-build", "bundle", "publish"]
 UPSTREAM = {"bundle": "bundle-build", "publish": "bundle"}
 
 

@@ -189,7 +189,7 @@ class Release(unittest.TestCase):
 
 
 WORKFLOW = pathlib.Path(__file__).parents[2] / ".github/workflows/check.yml"
-LANES = ["plan", "rust", "mac-clippy", "mac", "mac-package", "web", "chromium"]
+LANES = ["plan", "rust", "mac-clippy", "mac", "web", "chromium"]
 
 
 def jobs():
@@ -234,7 +234,7 @@ class Publish(unittest.TestCase):
         self.assertTrue(set(LANES + ["check", "bundle-build", "bundle"]) <= reaches(all_jobs, "publish"))
         self.assertNotIn("publish", reaches(all_jobs, "check"))
         self.assertNotIn("bundle", reaches(all_jobs, "check"))
-        self.assertNotIn("bundle-build", reaches(all_jobs, "check"))
+        self.assertIn("bundle-build", reaches(all_jobs, "check"))
 
     def test_df7078a_no_step_outside_publish_names_gh_release(self):
         for name, body in jobs().items():
@@ -272,7 +272,7 @@ class Publish(unittest.TestCase):
         self.assertEqual(main_jobs.skipped(needs(**{**ok, "publish": "skipped"})), ["publish"])
         self.assertEqual(main_jobs.skipped(needs(**{**ok, "lanes": "failure", "bundle-build": "skipped", "bundle": "skipped"})), [])
         self.assertEqual(main_jobs.skipped(needs(**{**ok, "bundle": "failure", "publish": "skipped"})), [])
-        self.assertTrue(main_jobs.MAIN_JOBS and {"bundle-build", "bundle", "publish", "cache-sweep", "mac-package", "cache"} == set(main_jobs.MAIN_JOBS))
+        self.assertTrue(main_jobs.MAIN_JOBS and {"bundle-build", "bundle", "publish", "cache-sweep", "cache"} == set(main_jobs.MAIN_JOBS))
         self.assertIn("main-guard", jobs())
         self.assertNotIn("main-guard", reaches(jobs(), "check"))
 
