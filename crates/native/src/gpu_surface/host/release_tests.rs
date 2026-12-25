@@ -47,11 +47,17 @@ pub(crate) fn fp11555f_a_released_gpu_terminal_keeps_no_surface_of_its_size() {
     )
     .unwrap_or_else(|err| unreachable!("renderer failed: {err}"));
     let frame = super::opacity_tests::opaque_layer_frame(gpu_renderer::Rgba::new(20, 24, 28, 255));
-    for _ in 0..4 {
-        GpuSurfaceHost::with_layer_transaction(|| renderer.render_to_surface(&frame))
-            .unwrap_or_else(|err| unreachable!("render failed: {err}"));
-    }
+    let mut draw = || {
+        for _ in 0..4 {
+            GpuSurfaceHost::with_layer_transaction(|| renderer.render_to_surface(&frame))
+                .unwrap_or_else(|err| unreachable!("render failed: {err}"));
+        }
+    };
+    draw();
     assert!(surfaces_of_that_size() > 0, "a drawn layer holds drawables");
+    // On screen the window server holds the last shown drawable, which only a shown frame shows.
+    window.makeKeyAndOrderFront(None);
+    draw();
 
     host.set_rect(rect, 2.0, false)
         .unwrap_or_else(|err| unreachable!("hide failed: {err}"));
@@ -66,6 +72,7 @@ pub(crate) fn fp11555f_a_released_gpu_terminal_keeps_no_surface_of_its_size() {
             wait_counted.recv().ok();
         });
         wait_released.recv().ok();
+        std::thread::sleep(std::time::Duration::from_secs(1));
         let kept = surfaces_of_that_size();
         counted.send(()).ok();
         assert_eq!(kept, 0, "a released layer keeps drawables");

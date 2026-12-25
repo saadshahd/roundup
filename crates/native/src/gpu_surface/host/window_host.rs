@@ -50,8 +50,21 @@ fn has_non_empty_rect(rect: SurfaceRect) -> bool {
     rect.width.is_finite() && rect.height.is_finite() && rect.width > 0.0 && rect.height > 0.0
 }
 
+/// Puts `view` where the Terminal is composited: under the webview, else over the vibrancy.
+fn insert_view(content: &NSView, webview: Option<&NSView>, view: &NSView) {
+    if let Some(wk) = webview {
+        content.addSubview_positioned_relativeTo(view, NSWindowOrderingMode::Below, Some(wk));
+    } else if let Some(vev) = find_topmost_visual_effect(content) {
+        content.addSubview_positioned_relativeTo(view, NSWindowOrderingMode::Above, Some(&vev));
+    } else {
+        content.addSubview(view);
+    }
+}
+
 pub struct GpuSurfaceHost {
     view: Retained<GpuSurfaceView>,
+    /// A hidden view leaves the view tree, so the window's content view is kept here.
+    content: Retained<NSView>,
     last_rect: Cell<SurfaceRect>,
     _mtm: MainThreadMarker,
 }
@@ -75,21 +88,12 @@ impl GpuSurfaceHost {
 
         *view.ivars().webview.borrow_mut() = target_webview.as_ref().map(Weak::from_retained);
 
-        if let Some(ref wk) = target_webview {
-            content.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Below, Some(wk));
-        } else if let Some(vev) = find_topmost_visual_effect(&content) {
-            content.addSubview_positioned_relativeTo(
-                &view,
-                NSWindowOrderingMode::Above,
-                Some(&vev),
-            );
-        } else {
-            content.addSubview(&view);
-        }
+        insert_view(&content, target_webview.as_deref(), &view);
 
         view.ivars().scale.set(sanitize_scale(dpr));
         let host = Self {
             view,
+            content,
             last_rect: Cell::new(rect),
             _mtm: mtm,
         };
@@ -113,27 +117,24 @@ impl GpuSurfaceHost {
         visible: bool,
         on_resize: impl FnOnce() -> T,
     ) -> Result<T, SurfaceError> {
-        // SAFETY: `superview` is read on the main thread while `self.view` is live.
-        let parent = unsafe { self.view.superview() }.ok_or(SurfaceError::MissingWindow)?;
         let was_hidden = self.view.isHidden();
         let effective_visible = visible && has_non_empty_rect(rect);
 
         if effective_visible {
             let promote = was_hidden || self.view.is_first_responder();
-            self.ensure_z_order(&parent, promote);
+            self.ensure_z_order(promote);
         }
 
         CATransaction::begin();
         CATransaction::setDisableActions(true);
         let (effective_scale, px_w, px_h) =
-            self.apply_rect_in_transaction(&parent, rect, dpr, effective_visible);
+            self.apply_rect_in_transaction(rect, dpr, effective_visible);
         let result = on_resize();
         self.restore_metal_layer_properties(effective_visible, effective_scale, px_w, px_h);
         CATransaction::commit();
 
         if !effective_visible {
-            self.view.restore_webview_focus();
-            self.ensure_z_order(&parent, false);
+            self.leave_view_tree();
         }
         Ok(result)
     }
@@ -175,6 +176,13 @@ impl GpuSurfaceHost {
         }
     }
 
+    /// A `CAMetalLayer` gives up its last shown drawable only while it is off screen.
+    fn leave_view_tree(&self) {
+        self.view.restore_webview_focus();
+        self.view.removeFromSuperview();
+        CATransaction::flush();
+    }
+
     fn compute_frame_in_parent(&self, parent: &NSView, rect: SurfaceRect) -> NSRect {
         let webview = self
             .view
@@ -202,15 +210,14 @@ impl GpuSurfaceHost {
 
     fn apply_rect_in_transaction(
         &self,
-        parent: &NSView,
         rect: SurfaceRect,
         dpr: f64,
         visible: bool,
     ) -> (f64, f64, f64) {
-        let frame = self.compute_frame_in_parent(parent, rect);
+        let frame = self.compute_frame_in_parent(&self.content, rect);
         let effective_visible = visible && frame.size.width > 0.0 && frame.size.height > 0.0;
         let fallback_scale = self
-            .view
+            .content
             .window()
             .map(|window| window.backingScaleFactor())
             .unwrap_or(1.0);
@@ -264,26 +271,25 @@ impl GpuSurfaceHost {
     {
         run_on_main_sync(webview, move |_mtm| {
             let effective_visible = visible && has_non_empty_rect(rect);
-            let parent = SURFACES.with(|surfaces| {
+            SURFACES.with(|surfaces| {
                 let map = surfaces.borrow();
                 let host = map
                     .get(&terminal_id)
                     .ok_or_else(|| SurfaceError::NotFound(terminal_id.clone()))?;
-                // SAFETY: `superview` is read on the main thread while `host.view` is live.
-                let parent = unsafe { host.view.superview() }.ok_or(SurfaceError::MissingWindow)?;
                 if effective_visible {
                     let promote = host.view.isHidden() || host.view.is_first_responder();
-                    host.ensure_z_order(&parent, promote);
+                    host.ensure_z_order(promote);
                 }
-                Ok::<_, SurfaceError>(parent)
+                Ok::<_, SurfaceError>(())
             })?;
 
             CATransaction::begin();
             CATransaction::setDisableActions(true);
             let layer_props = SURFACES.with(|surfaces| {
-                surfaces.borrow().get(&terminal_id).map(|host| {
-                    host.apply_rect_in_transaction(&parent, rect, dpr, effective_visible)
-                })
+                surfaces
+                    .borrow()
+                    .get(&terminal_id)
+                    .map(|host| host.apply_rect_in_transaction(rect, dpr, effective_visible))
             });
             let result = on_resize();
             if let Some((effective_scale, px_w, px_h)) = layer_props {
@@ -303,8 +309,7 @@ impl GpuSurfaceHost {
             if !effective_visible {
                 SURFACES.with(|surfaces| {
                     if let Some(host) = surfaces.borrow().get(&terminal_id) {
-                        host.view.restore_webview_focus();
-                        host.ensure_z_order(&parent, false);
+                        host.leave_view_tree();
                     }
                 });
             }
@@ -347,15 +352,12 @@ impl GpuSurfaceHost {
     }
 
     pub(crate) fn set_focused(&self, focused: bool) -> Result<bool, SurfaceError> {
-        let window = self.view.window().ok_or(SurfaceError::MissingWindow)?;
+        let window = self.content.window().ok_or(SurfaceError::MissingWindow)?;
         if focused {
             if self.view.isHidden() {
                 return Ok(false);
             }
-            // SAFETY: `superview` is read on the main thread while `self.view` is live.
-            if let Some(parent) = unsafe { self.view.superview() } {
-                self.ensure_z_order(&parent, true);
-            }
+            self.ensure_z_order(true);
             Ok(window.makeFirstResponder(Some(&self.view)))
         } else {
             self.view.restore_webview_focus();
@@ -409,7 +411,20 @@ impl GpuSurfaceHost {
         self.view.removeFromSuperview();
     }
 
-    fn ensure_z_order(&self, parent: &NSView, raise_above_siblings: bool) {
+    fn ensure_z_order(&self, raise_above_siblings: bool) {
+        let parent = &*self.content;
+        // SAFETY: `superview` is read on the main thread while `self.view` is live.
+        if unsafe { self.view.superview() }.is_none() {
+            let webview = self
+                .view
+                .ivars()
+                .webview
+                .borrow()
+                .as_ref()
+                .and_then(Weak::load)
+                .or_else(|| find_wk_webview(parent));
+            insert_view(parent, webview.as_deref(), &self.view);
+        }
         let Some(wk) = self
             .view
             .ivars()
@@ -683,7 +698,7 @@ fn resync_window_ptr(
         let map = surfaces.borrow();
         let mut results = Vec::new();
         for (terminal_id, host) in map.iter() {
-            let belongs = host.view.window().is_some_and(|window| {
+            let belongs = host.content.window().is_some_and(|window| {
                 std::ptr::eq(Retained::as_ptr(&window).cast::<c_void>(), target_window)
             });
             if !belongs {
