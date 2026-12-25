@@ -521,10 +521,6 @@
 .rail-unsent :is(h2, p) { margin: 0; font-size: inherit; overflow-wrap: anywhere; }
 .rail-unsent h2 { font-weight: 600; }
 .rail-unsent p { color: var(--grey); }
-.rail-unsent-line { display: grid; }
-.rail-unsent-line p { grid-area: 1 / 1; }
-.rail-unsent p[data-covered] { visibility: hidden; }
-.rail-unsent p[role="alert"] { color: var(--red); }
 .rail-unsent-actions { display: flex; gap: var(--space-2); }
 .rail-unsent-waiting { min-width: 0; padding-top: var(--space-2); border-top: var(--hairline-width) solid var(--hairline); }
 .rail-unsent-waiting[data-slot] button[data-button][type="button"] { --button-surface: var(--transparent); --button-inline: 0; --button-font: var(--font-ui); color: var(--grey); }
