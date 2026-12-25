@@ -548,8 +548,8 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Continuation (`ContinuationAction`, `ContinuationChoice`, `Reconciliation`, `ResumeWorkParams`, `message.reconcileWork`, `message.resumeWork`) | same | — |
 | Session command (`SessionCommand`, `SessionCommands`, `agent.commands`, `Observation::Commands`) | same | — |
 | Delivery retry (`message.retryDelivery`) | Retry | — |
-| Unsent Messages (`message.dropUnsent`, `UnsentNotes`) | unsent, Mark done | — |
-| Send now (`message.sendNow`, `UnsentMessage`) | Send now — I cleared it | — |
+| Unsent Messages (`message.dropUnsent`, `UnsentNotes`) | unsent, Discard, It arrived | — |
+| Send now (`message.sendNow`, `UnsentMessage`) | Send now | — |
 | Resent (`Message.resent`) | Resent | — |
 | Result resolution (`ResultResolution`, `ResultOutcome`, `ResolveResultParams`, `message.resolveResult`) | same | — |
 | Progress (`Progress`, `ProgressParams`, `ResultProgress`, `message.progress`) | same | — |

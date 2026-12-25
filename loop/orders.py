@@ -25,7 +25,7 @@ COOLDOWN = 15 * 60
 COOLDOWN_CAP = 4 * 3600
 ASK_STRIKES = 6
 # The repository is public: only the user and the loop's own Apps (a stall Issue, a Builder's prerequisite) file work. The
-# user's Issue builds; an App's waits for the user's thumbs-up on it.
+# user's Issue builds; an App's, and an error report the roundup App files as the user, waits for a thumbs-up on it.
 OWNER = 'saadshahd'
 APPS = ('claude[bot]', 'github-actions[bot]')
 
@@ -212,10 +212,25 @@ def work_issue(issue):
     return filer(issue) in (OWNER, *APPS)
 
 
+REPORT = re.compile(r'^## What happened\s*$.*^## Done when\s+The behaviour above no longer happens; a scenario and a test name it\.'
+                    r'.*^## Diagnostics\s+- roundup ', re.M | re.S)
+
+
+def app_report(issue):
+    """Whether the Issue is an error report the roundup App filed through the user's own `gh`: its body holds what
+    `send_feedback` (`crates/rupd/src/feedback.rs`) writes, around which a specify run adds its lines."""
+    return filer(issue) == OWNER and REPORT.search(issue['body'] or '') is not None
+
+
+def needs_approval(issue):
+    """Whether the Issue builds only after a thumbs-up from the user or triage: a loop App or the roundup App filed it."""
+    return filer(issue) in APPS or app_report(issue)
+
+
 def approvals(issues):
-    """The numbers of the open Issues among `issues` that a loop App filed and the user or triage approved with a
-    thumbs-up, in one call. A reaction's author is GitHub's own record, so `claude[bot]` cannot self-approve."""
-    numbers = [issue['number'] for issue in issues if issue['state'] == 'open' and filer(issue) in APPS]
+    """The numbers of the open Issues among `issues` that need approval (`needs_approval`) and that the user or triage approved
+    with a thumbs-up, in one call. A reaction's author is GitHub's own record, so `claude[bot]` cannot self-approve."""
+    numbers = [issue['number'] for issue in issues if issue['state'] == 'open' and needs_approval(issue)]
     found = graphql(' '.join(f'i{n}:issue(number:{n}){{reactions(content:THUMBS_UP,last:100){{nodes{{user{{login}}}}}}}}'
                              for n in numbers)) if numbers else {}
     approvers = {OWNER, BOT, BOT.removesuffix('[bot]')}
@@ -224,15 +239,16 @@ def approvals(issues):
 
 
 def released(issues, dependencies, approved):
-    """The numbers of the open Issues among `issues` that may build: the user filed them, `approved` (from `approvals`)
+    """The numbers of the open Issues among `issues` that may build: the user wrote them, `approved` (from `approvals`)
     holds them, or they block an open Issue that may build, so a Builder's prerequisite or split builds as the Issue it
-    serves does. `dependencies` maps an Issue to its blockers, as `classify` reads them."""
+    serves does. An App report never builds as a blocker alone: it needs its verdict. `dependencies` maps an Issue to its blockers, as `classify` reads them."""
     work = {issue['number'] for issue in issues if issue['state'] == 'open' and work_issue(issue)}
-    may = {issue['number'] for issue in issues if issue['number'] in work and (filer(issue) == OWNER or issue['number'] in approved)}
+    may = {issue['number'] for issue in issues if issue['number'] in work and (not needs_approval(issue) or issue['number'] in approved)}
+    unjudged = {issue['number'] for issue in issues if app_report(issue)} - may
     pending = list(may)
     while pending:
         for dep in dependencies.get(pending.pop(), []):
-            if dep['number'] in work and dep['number'] not in may:
+            if dep['number'] in work and dep['number'] not in may | unjudged:
                 may.add(dep['number'])
                 pending.append(dep['number'])
     return may
@@ -397,7 +413,7 @@ def holds(dep):
 
 def classify(issues, dependencies, prs, approved=frozenset()):
     """Return observable states; malformed orders and unavailable dependencies never become ready. An open Issue a loop
-    App filed is `waiting` unless `released` finds it may build."""
+    App or the roundup App filed is `waiting` unless `released` finds it may build."""
     may_build = released(issues, dependencies, approved)
     headings = scenario_headings() if any(work_issue(i) for i in issues) else set()
     rows = []
@@ -440,7 +456,8 @@ def classify(issues, dependencies, prs, approved=frozenset()):
                 elif frozen(issue):
                     row.update(state='waiting', reason='loop machinery; only the user changes it (L118)')
                 elif number not in may_build:
-                    row.update(state='waiting', reason="filed by a loop App; waits for the user's thumbs-up")
+                    row.update(state='waiting', reason="an App report; waits for triage's verdict" if app_report(issue)
+                               else "filed by a loop App; waits for the user's thumbs-up")
                 elif held := waits(issue):
                     row.update(state='waiting', reason=f'waits on {WAITS[held[0]]} ({held[0]})')
                 elif number in cycles:

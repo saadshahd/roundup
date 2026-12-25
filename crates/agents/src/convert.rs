@@ -110,7 +110,7 @@ impl Agents {
         self.shared.node(&mode.id)
     }
 
-    pub(super) fn create_mode(
+    pub(super) async fn create_mode(
         &self,
         ctx: &Ctx,
         CreateModeParams {
@@ -122,8 +122,8 @@ impl Agents {
         if ctx.actor.kind == ActorKind::Ext {
             return Err(RpcError::forbidden("an Extension may not create a Mode"));
         }
-        let name = name.trim();
-        if let Some(too_long) = crate::name::too_long(name) {
+        let name = name.trim().to_owned();
+        if let Some(too_long) = crate::name::too_long(&name) {
             return Err(RpcError::new(code::INVALID_PARAMS, too_long));
         }
         if name.is_empty() {
@@ -141,21 +141,27 @@ impl Agents {
                 "the Mode prompt is too long",
             ));
         }
-        let mut rail = self.shared.rail();
-        let mode = rail.insert_agent(crate::rail::NewAgent {
-            name,
-            start_attribution: start_attribution.as_ref(),
-            mode_prompt: Some(&prompt),
-            ..Default::default()
-        })?;
-        rail.set_user_named(crate::rail::agent_id(&mode.id)?)?;
-        drop(rail);
+        let attribution = start_attribution.clone();
+        let mode = self
+            .shared
+            .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                let mut rail = shared.rail();
+                let mode = rail.insert_agent(crate::rail::NewAgent {
+                    name: &name,
+                    start_attribution: attribution.as_ref(),
+                    mode_prompt: Some(&prompt),
+                    ..Default::default()
+                })?;
+                rail.set_user_named(crate::rail::agent_id(&mode.id)?)?;
+                Ok(mode)
+            })
+            .await?;
         Self::touch_creation(ctx, &mode.id, start_attribution.as_ref())?;
         ctx.emit(EventData::RailChanged);
         self.shared.node(&mode.id)
     }
 
-    pub(super) fn set_mode_prompt(
+    pub(super) async fn set_mode_prompt(
         &self,
         ctx: &Ctx,
         ModePromptParams { id, prompt }: ModePromptParams,
@@ -165,22 +171,31 @@ impl Agents {
                 "an Extension may not set a Mode prompt",
             ));
         }
-        let prompt = prompt.as_deref().filter(|text| !text.trim().is_empty());
-        if prompt.is_some_and(|text| text.chars().count() > contracts::agent::MODE_PROMPT_MAX) {
+        let prompt = prompt.filter(|text| !text.trim().is_empty());
+        if prompt
+            .as_deref()
+            .is_some_and(|text| text.chars().count() > contracts::agent::MODE_PROMPT_MAX)
+        {
             return Err(RpcError::new(
                 code::INVALID_PARAMS,
                 "the Mode prompt is too long",
             ));
         }
-        let mut rail = self.shared.rail();
-        let node = rail.node(crate::rail::agent_id(&id)?)?;
-        if node.kind() != NodeKind::Agent
-            || (node.parent.is_some() && (prompt.is_some() || node.mode_prompt().is_none()))
-        {
-            return Err(RpcError::not_found("root Agent"));
-        }
-        if rail.set_mode_prompt(crate::rail::agent_id(&id)?, prompt)? {
-            drop(rail);
+        let wire = id.clone();
+        let changed = self
+            .shared
+            .on_core(here!(), move |shared| -> Result<bool, RpcError> {
+                let mut rail = shared.rail();
+                let node = rail.node(crate::rail::agent_id(&wire)?)?;
+                if node.kind() != NodeKind::Agent
+                    || (node.parent.is_some() && (prompt.is_some() || node.mode_prompt().is_none()))
+                {
+                    return Err(RpcError::not_found("root Agent"));
+                }
+                Ok(rail.set_mode_prompt(crate::rail::agent_id(&wire)?, prompt.as_deref())?)
+            })
+            .await?;
+        if changed {
             ctx.touch(contracts::Verb::Wrote, &format!("agent:{id}"))?;
             ctx.emit(EventData::RailChanged);
         }

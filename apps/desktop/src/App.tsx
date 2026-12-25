@@ -419,7 +419,7 @@ export const App = (props: {
 
   onCleanup(shelfFocus.stop);
 
-  createDockBadge({ app: untrack(() => props.app), rails: () => connectedEntries(connections()).map(([path, connection]) => ({ alerts: projectAlerts.level(path), nodes: holdersOf(connection.rail.nodes, inProject(next.entries(), path), connection.rail.dismissed) })), onFailure: hide });
+  createDockBadge({ app: untrack(() => props.app), paths: () => connectedEntries(connections()).map(([path]) => path), rail: railOf, alerts: path => projectAlerts.level(path), onFailure: hide });
 
   const panes = createProjectPanes({
     toasts, active: projects.active, connectionOf, createEmulator: (path) => props.createEmulator ?? lazyXtermEmulators(path), observeTerminal: (path, id) => props.observeTerminal?.(path, id),

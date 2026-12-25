@@ -121,6 +121,17 @@ impl Drawing<'_> {
         Ok(())
     }
 
+    pub fn release_drawables(&mut self) -> Result<(), EngineError> {
+        let none = SurfaceRect {
+            x: 0.0,
+            y: 0.0,
+            width: 0.0,
+            height: 0.0,
+        };
+        lock(self.session).set_rect(&mut self.renderer, none, 0.0, false)?;
+        Ok(())
+    }
+
     #[must_use]
     pub fn live_target_px(&self) -> u64 {
         self.renderer.live_target_px()
