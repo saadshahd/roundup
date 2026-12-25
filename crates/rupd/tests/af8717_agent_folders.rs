@@ -2,6 +2,7 @@ mod delete_failures;
 mod folder_states;
 
 use crate::child_run;
+use crate::saved_work::{picture, unsaved_work, wait_gone};
 use child_run::Run;
 use rpc::Client;
 use serde_json::{Value, json};
@@ -44,39 +45,6 @@ fn git_out(dir: &Path, args: &[&str]) -> String {
         .unwrap();
     assert!(out.status.success(), "git {args:?}");
     String::from_utf8(out.stdout).unwrap()
-}
-
-fn unsaved_work(folder: &Path) {
-    std::fs::write(folder.join("kept.txt"), "one").unwrap();
-    git(folder, &["add", "kept.txt"]);
-    git(
-        folder,
-        &[
-            "-c",
-            "user.name=t",
-            "-c",
-            "user.email=t@t",
-            "commit",
-            "-q",
-            "-m",
-            "ahead",
-        ],
-    );
-    std::fs::write(folder.join("kept.txt"), "unstaged edit").unwrap();
-    std::fs::write(folder.join("staged.txt"), "staged").unwrap();
-    git(folder, &["add", "staged.txt"]);
-    std::fs::write(folder.join("fresh.txt"), "new file").unwrap();
-}
-
-fn picture(folder: &Path) -> (String, String, Vec<String>) {
-    let bytes = ["kept.txt", "staged.txt", "fresh.txt"]
-        .map(|name| std::fs::read_to_string(folder.join(name)).unwrap())
-        .to_vec();
-    (
-        git_out(folder, &["status", "--porcelain"]),
-        git_out(folder, &["log", "--format=%s", "main..HEAD"]),
-        bytes,
-    )
 }
 
 #[tokio::test]
@@ -241,15 +209,6 @@ async fn wait_launched(folder: &Path) {
             started.elapsed() < Duration::from_secs(10),
             "{folder:?} never launched"
         );
-        tick.tick().await;
-    }
-}
-
-async fn wait_gone(paths: &[std::path::PathBuf], within: Duration) {
-    let started = Instant::now();
-    let mut tick = tokio::time::interval(Duration::from_millis(50));
-    while paths.iter().any(|p| p.exists()) {
-        assert!(started.elapsed() < within, "{paths:?} still there");
         tick.tick().await;
     }
 }
