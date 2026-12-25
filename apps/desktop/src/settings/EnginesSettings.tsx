@@ -15,10 +15,12 @@ import { EngineMark } from "../ink/EngineMark";
 import { copy } from "./copy";
 import { SettingsGroup } from "./SettingsShell";
 
-const failedLine = (row: EngineRow) => copy.enginesFailed(row.read_at, row.limits.length ? Math.min(...row.limits.map(limit => limit.remaining_pct)) : null);
+const known = (row: EngineRow) => row.limits.filter(limit => limit.known);
+
+const failedLine = (row: EngineRow) => copy.enginesFailed(row.read_at, known(row).length ? Math.min(...known(row).map(limit => limit.remaining_pct)) : null);
 
 const Limits = (props: { row: EngineRow }) => (
-  <For each={props.row.limits}>{limit => <div class="settings-engine-limit" role="group" aria-label={limit.label}>
+  <For each={known(props.row)}>{limit => <div class="settings-engine-limit" role="group" aria-label={limit.label}>
     <span class="settings-engine-limit-name">{limit.label}</span>
     <Show when={!limit.out} fallback={<><span class="settings-engine-out">{copy.enginesOut}</span><span class="settings-engine-when">{copy.enginesBack(limit.resets_at)}</span></>}>
       <Progress label={limit.label} value={limit.remaining_pct} max={100}><span class="settings-engine-left">{copy.enginesLeft(limit.remaining_pct)}</span></Progress>
@@ -29,8 +31,8 @@ const Limits = (props: { row: EngineRow }) => (
 
 const Body = (props: { row: EngineRow }) => (
   <Show when={props.row.installed} fallback={<p class="settings-engine-note">{copy.enginesNotInstalled}</p>}>
-    <Show when={props.row.failed}><p class="settings-engine-note">{failedLine(props.row)}</p></Show>
-    <Show when={props.row.free} fallback={<Show when={props.row.limits.length > 0 || props.row.failed} fallback={<p class="settings-engine-note">{copy.enginesReading}</p>}><Show when={!props.row.failed}><Limits row={props.row} /></Show></Show>}>
+    <Show when={props.row.failed !== null}><p class="settings-engine-note">{failedLine(props.row)}</p></Show>
+    <Show when={props.row.free} fallback={<Show when={known(props.row).length > 0 || props.row.failed !== null} fallback={<p class="settings-engine-note">{copy.enginesReading}</p>}><Show when={props.row.failed === null}><Limits row={props.row} /></Show></Show>}>
       <p class="settings-engine-note">{copy.enginesFree}</p>
     </Show>
   </Show>
@@ -109,7 +111,7 @@ export const EnginesSettings = (props: { app: App; project: string }) => {
           <Show when={current().wait}>{wait => <p class="settings-hint">{copy.enginesWait(wait().label, wait().back, Date.now())}</p>}</Show>
         </>}>{pick => <>
           <p class="settings-engines-pick">{copy.enginesStart(pick().label)}</p>
-          <p class="settings-hint">{pick().why}</p>
+          <p class="settings-hint">{copy.enginesWhy(pick().why)}</p>
         </>}</Show>
       </div>
       {(() => {
