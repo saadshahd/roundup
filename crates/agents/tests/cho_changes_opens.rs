@@ -131,7 +131,7 @@ fn cho1a_a_listed_file_still_opens_after_the_branch_moves() {
             assert_eq!(groups[0].files.len(), 1);
             assert!(git(&s.work, args));
             let r = refused(&g, &edits, &groups);
-            (!r.is_empty()).then(|| (*name, r))
+            (!r.is_empty()).then_some((*name, r))
         })
         .collect();
     assert!(failed.is_empty(), "{failed:#?}");
@@ -175,7 +175,8 @@ fn cho1a_a_file_that_no_longer_differs_says_so() {
 #[test]
 fn cho1b_every_listed_entry_opens() {
     use std::os::unix::fs::{PermissionsExt, symlink};
-    let acts: Vec<(&str, Box<dyn Fn(&Shop)>)> = vec![
+    type Act = Box<dyn Fn(&Shop)>;
+    let acts: Vec<(&str, Act)> = vec![
         (
             "new symlink",
             Box::new(|s| symlink("keep.txt", s.work.join("link")).unwrap()),
@@ -225,7 +226,7 @@ fn cho1b_every_listed_entry_opens() {
                 put(&s.work, "locked.txt", b"x\n");
                 std::fs::set_permissions(
                     s.work.join("locked.txt"),
-                    std::fs::Permissions::from_mode(0),
+                    std::fs::Permissions::from_mode(0o0),
                 )
                 .unwrap()
             }),
@@ -237,7 +238,7 @@ fn cho1b_every_listed_entry_opens() {
             let s = shop();
             let (g, edits, groups) = listed(&s, |s| act(s));
             let r = refused(&g, &edits, &groups);
-            (!r.is_empty()).then(|| (*name, r))
+            (!r.is_empty()).then_some((*name, r))
         })
         .collect();
     assert!(failed.is_empty(), "{failed:#?}");

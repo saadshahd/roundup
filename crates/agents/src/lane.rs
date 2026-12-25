@@ -123,15 +123,14 @@ impl<V: Clone> Join<V> {
             let _turn = gate.lock().await;
             {
                 let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
-                if let Some(reads) = entries.get_mut(key) {
-                    if reads
+                if let Some(reads) = entries.get_mut(key)
+                    && reads
                         .queued
                         .as_ref()
                         .is_some_and(|queued| Arc::ptr_eq(queued, &cell))
-                    {
-                        reads.queued = None;
-                        reads.running = Some(Arc::clone(&cell));
-                    }
+                {
+                    reads.queued = None;
+                    reads.running = Some(Arc::clone(&cell));
                 }
             }
             let _leave = Leave {

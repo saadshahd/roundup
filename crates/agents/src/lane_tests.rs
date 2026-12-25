@@ -113,18 +113,19 @@ async fn jn12130a_a_caller_after_completion_runs_its_own_work() {
         let _ = gate.acquire().await;
         runs.fetch_add(1, Ordering::SeqCst) + 1
     });
-    let joiner = join.run("agent", async { unreachable!("a running key is joined") });
-    tokio::pin!(leader, joiner);
+    let during = join.run("agent", async { runs.fetch_add(1, Ordering::SeqCst) + 1 });
+    tokio::pin!(leader, during);
     assert!(poll_once(leader.as_mut()).await.is_none());
-    assert!(poll_once(joiner.as_mut()).await.is_none());
+    assert!(poll_once(during.as_mut()).await.is_none());
     gate.add_permits(1);
     assert_eq!(leader.await, 1);
+    assert_eq!(during.await, 2);
 
     let after = join
         .run("agent", async { runs.fetch_add(1, Ordering::SeqCst) + 1 })
         .await;
 
-    assert_eq!((after, runs.load(Ordering::SeqCst)), (2, 2));
+    assert_eq!((after, runs.load(Ordering::SeqCst)), (3, 3));
 }
 
 async fn poll_once<F: Future>(mut fut: std::pin::Pin<&mut F>) -> Option<F::Output> {
