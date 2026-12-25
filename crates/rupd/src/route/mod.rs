@@ -139,6 +139,10 @@ impl Daemon {
         .then(|| agents::call_input(&params));
         let pad_read = policy::read_pad_name(method, &params);
         let agent_refs = policy::agent_refs(method, &params);
+        let read_terminal = TERMINAL_ID_METHODS
+            .contains(&method)
+            .then(|| params.get("id").and_then(Value::as_str).map(str::to_owned))
+            .flatten();
         let counted = row.is_some();
         let work = Box::pin(self.answer(conn, row, actor, method, params));
         let outcome = if counted {
@@ -155,6 +159,10 @@ impl Daemon {
                 && agent_refs
                     .iter()
                     .any(|text| self.agents.names_removed_agent(text)))
+            && !(err.code == code::NOT_FOUND
+                && read_terminal
+                    .as_deref()
+                    .is_some_and(|id| self.terminals.was_removed(id)))
             && !(err.code == code::NOT_FOUND
                 && pad_read
                     .as_deref()
