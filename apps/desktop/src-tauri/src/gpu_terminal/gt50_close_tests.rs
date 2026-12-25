@@ -17,13 +17,13 @@ fn gt50_closing_a_gpu_terminal_keeps_its_renderer_and_no_drawable() {
         )
         .is_ok()
     );
-    let held = state.manager().get("closed");
-    let held = held.as_deref();
+    let closed = state.manager().get("closed");
+    let closed = closed.as_deref();
     assert_eq!(
-        held.map(|handle| handle.drawing().render_rgba().is_ok()),
+        closed.map(|handle| handle.drawing().render_rgba().is_ok()),
         Some(true)
     );
-    let viewport = held.map(|handle| handle.session().viewport_px());
+    let viewport = closed.map(|handle| handle.session().viewport_px());
 
     assert!(
         invoke(
@@ -35,8 +35,11 @@ fn gt50_closing_a_gpu_terminal_keeps_its_renderer_and_no_drawable() {
     );
 
     assert_eq!(
-        held.map(|handle| handle.drawing().live_target_px()),
+        closed.map(|handle| handle.drawing().live_target_px()),
         Some(0)
     );
-    assert_eq!(held.map(|handle| handle.session().viewport_px()), viewport);
+    assert_eq!(
+        closed.map(|handle| handle.session().viewport_px()),
+        viewport
+    );
 }
