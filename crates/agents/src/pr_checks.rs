@@ -8,6 +8,8 @@ use std::time::Instant;
 use serde::Deserialize;
 use wait_timeout::ChildExt;
 
+use crate::github_wait::Limit;
+
 const LIMIT: u64 = 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,6 +22,8 @@ pub enum Gap {
     NoRequiredChecks,
     NonGithubRemote,
     Paused,
+    Limited(Limit),
+    Waiting,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,8 +113,30 @@ pub(crate) fn ask(
         (Some(404), _) => Answer::Missing,
         (_, 4) => Answer::Failed(Gap::NotLoggedIn),
         (None, 1) if non_github_remote(dir) => Answer::Failed(Gap::NonGithubRemote),
+        (Some(status @ (403 | 429)), _) => {
+            Answer::Failed(limit(status, &text).map_or(Gap::ReadFailed, Gap::Limited))
+        }
         _ => Answer::Failed(Gap::ReadFailed),
     }
+}
+
+fn limit(status: u16, text: &str) -> Option<Limit> {
+    let (_, _, body) = split_response(text);
+    let head = &text[..text.len() - body.len()];
+    let header = |want: &str| {
+        head.lines().find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            name.trim().eq_ignore_ascii_case(want).then(|| value.trim())
+        })
+    };
+    let number = |want: &str| header(want).and_then(|value| value.parse().ok());
+    if let Some(seconds) = number("retry-after") {
+        return Some(Limit::After(seconds));
+    }
+    if header("x-ratelimit-remaining") == Some("0") {
+        return Some(number("x-ratelimit-reset").map_or(Limit::Unsaid, Limit::Reset));
+    }
+    (status == 429 || body.to_ascii_lowercase().contains("rate limit")).then_some(Limit::Unsaid)
 }
 
 pub fn split_response(text: &str) -> (Option<u16>, Option<String>, &str) {
