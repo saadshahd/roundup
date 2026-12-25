@@ -125,6 +125,7 @@ impl Daemon {
         } else {
             work.await
         };
+        let outcome = outcome.map_err(|err| explain_missing_terminal_id(method, err));
         if let (Err(err), Some(input)) = (&outcome, input)
             && conn.actor.kind == ActorKind::Agent
             && self.automatic_reports()
@@ -889,4 +890,25 @@ mod tests {
         );
         daemon.terminals.kill(&spawned.id).await.unwrap();
     }
+}
+
+const TERMINAL_ID_METHODS: [&str; 4] = [
+    "terminal.search",
+    "terminal.read",
+    "terminal.screen",
+    "terminal.snapshot",
+];
+
+fn explain_missing_terminal_id(method: &str, mut error: RpcError) -> RpcError {
+    if TERMINAL_ID_METHODS.contains(&method)
+        && error.code == code::INVALID_PARAMS
+        && error.message.contains("missing field `id`")
+        && !error.message.contains("`rail.tree`")
+    {
+        error.message = format!(
+            "{}; `id` is the `terminal_id` of the Agent's node in `rail.tree`, not an Agent id or name; pass that",
+            error.message
+        );
+    }
+    error
 }
