@@ -7,7 +7,7 @@ beforeAll(openBrowser, 90_000);
 afterAll(closeBrowser);
 
 const chip = async () => {
-  await read("(() => { window.__fake.app.emit({ actor: { kind: 'ext', id: 'wt', parent: null }, name: 'agent.worktreeState', data: { id: 'worktree-agent', state: { ahead: 2, behind: 0, dirty: false, ci: { state: 'passed', stale: false }, pr: { number: 9, stale: false } } } }); return true; })()");
+  await read("(() => { window.__fake.app.emit({ actor: { kind: 'ext', id: 'wt', parent: null }, name: 'agent.worktreeState', data: { id: 'worktree-agent', state: { ahead: 2, behind: 0, dirty: false, ci: { state: 'passed', stale: false }, pr: { number: 9, stale: false, url: 'https://x/pull/9' } } } }); return true; })()");
   const rendered = "!!document.querySelector('.rail-row[data-id=\"worktree-agent\"] .pr-mark')";
   await browser("wait", "--fn", rendered);
   await browser("eval", `document.querySelector('.rail-row[data-id="worktree-agent"]').focus()`);
