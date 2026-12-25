@@ -62,6 +62,9 @@ fn migrations() -> Vec<M<'static>> {
         M::up(include_str!(
             "../../storage/migrations/project/0113-instruction-agent-indexes.sql"
         )),
+        M::up(include_str!(
+            "../../storage/migrations/project/0117-values-kept-across-restart.sql"
+        )),
     ]
 }
 
