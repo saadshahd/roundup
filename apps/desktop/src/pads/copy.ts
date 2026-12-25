@@ -90,7 +90,7 @@ export const copy = {
   bulletList: sharedCopy.bulletList,
   numberedList: sharedCopy.numberedList,
   checklist: "Checklist",
-  link: "Link",
+  link: sharedCopy.link,
   codeBlock: sharedCopy.codeBlock,
   quote: sharedCopy.quote,
   table: "Table",

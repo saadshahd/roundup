@@ -260,6 +260,7 @@ export const copy = {
   resume: "Resume",
   resumeUnfinished: "Resume unfinished work",
   copy: "Copy",
+  link: "Link",
   restart: "Restart",
   restarting: "Restarting…",
   comma: ", ",

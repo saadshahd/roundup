@@ -91,10 +91,8 @@ impl Agents {
             };
             let (ended, next) = shared
                 .on_core(here!(), |shared| {
-                    (
-                        shared.rail().end_snoozes((shared.clock)()),
-                        shared.rail().next_snooze_end(),
-                    )
+                    let rail = shared.rail();
+                    (rail.end_snoozes((shared.clock)()), rail.next_snooze_end())
                 })
                 .await;
             match ended {
