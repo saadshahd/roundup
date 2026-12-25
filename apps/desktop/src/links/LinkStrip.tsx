@@ -34,7 +34,7 @@ const StripLink = (props: { link: Kept<Link>; named: boolean; open: () => void }
 
   return (
     <Tip kind="changing" below text={tip()}>
-      {trigger => <button {...trigger({ type: "button" as const, onClick: () => { if (!props.link.gone) props.open(); } })} aria-label={link().name} class="strip-link" data-kind={link().kind} data-gone={props.link.gone ? "" : undefined} aria-disabled={props.link.gone ? "true" : undefined}>
+      {trigger => <button {...trigger({ onClick: () => { if (!props.link.gone) props.open(); } })} type="button" aria-label={link().name} class="strip-link" data-kind={link().kind} data-gone={props.link.gone ? "" : undefined} aria-disabled={props.link.gone ? "true" : undefined}>
         <Icon name={link().kind === "pad" ? "sticky-note" : "server"} />
         <Show when={props.named}><span class="strip-name">{link().name}</span></Show>
       </button>}

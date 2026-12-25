@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { expect, it } from "vitest";
 import terminal from "./styles.css?raw";
-import links from "../links/strip.css?raw";
+
+const links = readFileSync(resolve(process.cwd(), "src/links/strip.css"), "utf8");
 
 const space = { "--space-1": 4, "--space-2": 8, "--space-5": 24, "--space-6": 32 } satisfies Record<string, number>;
 
@@ -36,7 +39,6 @@ const within = (top: string | undefined, size: string | undefined): void => {
 it("lh12_no_overlay_on_the_terminal_intersects_a_text_row", () => {
   expect(inset).toBeGreaterThanOrEqual(px("var(--space-1)") * 2 + px("var(--space-5)"));
 
-  console.log(JSON.stringify(links.slice(0,80)));
   const header = rule(links, ".link-strip");
 
   expect(px(prop(header, "inset-block-start") ?? "") + px("var(--space-5)")).toBeLessThanOrEqual(inset);
