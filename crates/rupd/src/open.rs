@@ -150,11 +150,6 @@ impl Daemon {
             rail_told: Default::default(),
             observers: observers.clone(),
             resources: Default::default(),
-            made: Arc::new(crate::made::Made::new(
-                Arc::clone(&pads),
-                Arc::clone(&publications),
-                bus.clone(),
-            )),
             pr_watches: Arc::new(crate::pr_watch::PrWatches::open(dir.join("pr_watch.json"))),
             publications,
             prompt_effect_gate: observers.prompt_effect_gate.clone(),
@@ -226,7 +221,6 @@ impl Daemon {
             auto: self.bus.subscribe(),
             queue: self.bus.subscribe(),
             rail: self.bus.subscribe(),
-            made: self.bus.subscribe(),
             pr_watch: self.bus.subscribe(),
             #[cfg(test)]
             extra: Vec::new(),
@@ -323,14 +317,17 @@ pub struct Watchers {
     queue: rpc::Live,
     asks: rpc::Live,
     rail: rpc::Live,
-    made: rpc::Live,
     pr_watch: rpc::Live,
     #[cfg(test)]
     extra: Vec<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>>,
 }
 
 impl Watchers {
-    pub(crate) fn spawn(self, daemon: &Daemon) -> tokio::task::JoinSet<()> {
+    pub(crate) fn spawn(
+        self,
+        daemon: &Daemon,
+        first_listing: tokio::sync::oneshot::Sender<std::convert::Infallible>,
+    ) -> tokio::task::JoinSet<()> {
         let mut set = tokio::task::JoinSet::new();
         let todos = Arc::clone(&daemon.todos);
         set.spawn(waits::keep(
@@ -353,6 +350,7 @@ impl Watchers {
             daemon.reader(),
             Arc::clone(&daemon.sender),
             Arc::clone(&daemon.waits_dirty),
+            first_listing,
         ));
         set.spawn(
             daemon
@@ -376,7 +374,6 @@ impl Watchers {
             crate::pr_watch::EVERY,
             self.pr_watch,
         ));
-        set.spawn(Arc::clone(&daemon.made).watch(self.made));
         if let Some(waker) = daemon.waker() {
             set.spawn(waker.run(self.wakes));
         }
@@ -447,7 +444,9 @@ impl Daemon {
     }
 
     pub(crate) fn watch(&self, watchers: Watchers) {
-        watchers.spawn(self).detach_all();
+        watchers
+            .spawn(self, tokio::sync::oneshot::channel().0)
+            .detach_all();
     }
 }
 

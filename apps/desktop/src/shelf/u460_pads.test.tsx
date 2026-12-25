@@ -29,5 +29,5 @@ it("u460_open_pad_drawer_observes_bulk_delete", async () => {
   await confirmDeletion();
   await screen.findByText(/Pad notes was deleted/);
   expect(connected.padCentre.current()).not.toBeNull();
-  expect(app.calls.filter((call) => call.method.startsWith("agent.") && call.method !== "agent.linksHeader")).toEqual([]);
+  expect(app.calls.filter((call) => call.method.startsWith("agent."))).toEqual([]);
 });

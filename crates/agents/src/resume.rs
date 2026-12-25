@@ -204,8 +204,8 @@ impl Agents {
         }
         outcome?;
         self.shared.retry_ends().remove(id);
-        self.save_current_owner(id, rpc::socket_path().ok());
-        self.shared.node(id)
+        self.save_current_owner(id, rpc::socket_path().ok()).await;
+        self.shared.node_on_core(id).await
     }
 
     async fn ended_by_roundup(&self, id: &str) -> bool {

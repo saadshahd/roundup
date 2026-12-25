@@ -162,6 +162,7 @@ impl Fold {
         WorktreeState {
             ci: None,
             pr: None,
+            github_refusing: None,
             integrated: self.integrated.then_some(true),
             evidence: None,
             ahead: self.ahead,

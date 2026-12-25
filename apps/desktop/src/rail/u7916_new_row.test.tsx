@@ -292,7 +292,7 @@ const shownPane = () =>
   waitFor(() =>
     expect(
       document.querySelector(
-        '.pane [data-agent="made"], .pane-group[aria-label="made one"]',
+        '.pane .pane-screen, .pane-group[aria-label="made one"]',
       ),
     ).not.toBeNull(),
   );

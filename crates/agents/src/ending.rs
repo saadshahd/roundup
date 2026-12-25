@@ -554,7 +554,7 @@ impl Shared {
                     rail.feedback_forget_agent(id)?;
                     // A failed delete keeps the node, so its facts stay with it.
                     if result.is_ok() {
-                        shared.events.links.forget(id);
+                        shared.events.servers.forget(id, &shared.rail_view.data_dir);
                         shared.events.inbox.forget(id);
                         runs.forget(id);
                     } else {

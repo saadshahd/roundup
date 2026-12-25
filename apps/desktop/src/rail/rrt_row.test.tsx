@@ -113,3 +113,21 @@ it("rrt6_the_level_is_in_the_state_tooltip_only", async () => {
   expect(rowOf("l").querySelector("[aria-label*='Alerts: All']")).toBeTruthy();
   expect(rowOf("d").querySelector("[aria-label*='Alerts:']")).toBeNull();
 });
+
+it("grc4_the_pr_mark_says_github_is_refusing_only_while_its_read_is_old", async () => {
+  const read_at = Math.floor(Date.now() / 1000) - 11 * 60;
+  const pr = { number: 12289, stale: true, read_at, url: "https://x/pull/12289" };
+  const { app } = await serve({ ahead: 0, behind: 0, dirty: false, ci, pr, github_refusing: true });
+  const name = () => mark()?.getAttribute("aria-label");
+
+  const said = "PR #12289, Checks running, read 11m ago, GitHub is refusing calls";
+  const button = await screen.findByRole("button", { name: `${said}, opens in browser` });
+
+  fireEvent.pointerEnter(button, { pointerType: "mouse" });
+  const tip = await screen.findByRole("tooltip");
+
+  expect(button.getAttribute("aria-label")).toBe(`${tip.textContent}, opens in browser`);
+
+  app.emit({ actor: { kind: "ext", id: "wt", parent: null }, name: "agent.worktreeState", data: { id: "a", state: { ahead: 0, behind: 0, dirty: false, ci, pr: { ...pr, stale: false } } } });
+  await waitFor(() => expect(name()).toBe("PR #12289, Checks running, opens in browser"));
+});

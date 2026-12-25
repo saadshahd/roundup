@@ -47,3 +47,4 @@ IC8900e: each `interval(`, `interval_at(`, `sleep(` and `sleep_until(` outside t
 | `crates/terminal/src/remote.rs` | one wait between attempts to reach a Machine | none: the back-off is the delay |
 | `crates/agents/src/guard.rs` | 20 ms once, for a process 2 s old or less that reads an empty environment (Linux) | none: a finished `execve` has no event |
 | `crates/agents/src/keychain.rs` | 1 s look at the login keychain while it is locked | none: a keychain lock has no event |
+| `crates/agents/src/github_wait.rs` | one wait to the end of a GitHub refusal (GRC2); none while GitHub answers | none: GitHub sends no event when a refusal ends; a test read ending wakes its waiters |

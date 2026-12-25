@@ -7,7 +7,6 @@ Every real-Claude test on aimock (`crates/rup/tests/e2e/aimock.rs`, `apps/deskto
 | Kind | Fixture | Fires only when |
 |---|---|---|
 | Stop judge (`stop_judge.rs`) | `stop_judge.json` | a Stop's last message the rules cannot read as asking or not |
-| Links (`links.rs`) | `links_call.json` | a turn ends with links in its text |
 | Placement (`placement.rs`) | `placement.json` | an Ask is placed into Workstreams |
 | Note (`note.rs`) | `note.json` | a Door restarts and a Note is written from its conversation |
 | `[structured-output-enforce]` retry | none | a one-shot's turn ends without its `StructuredOutput` call, which happens when the first request got no answer; it carries the same system prompt as the one-shot it retries |

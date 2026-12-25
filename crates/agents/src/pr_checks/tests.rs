@@ -31,6 +31,7 @@ done
 echo "$ep ${etag:+etag}" >> "$d/calls"
 [ -f "$d/sleep" ] && sleep 30
 [ -f "$d/fail" ] && exit $(cat "$d/fail")
+[ -f "$d/refuse" ] && { cat "$d/refuse"; exit 1; }
 case "$ep" in
 *"/pulls?"*) if [ -f "$d/pull.json" ]; then body="[$(cat "$d/pull.json")]"; else body="[]"; fi ;;
 */pulls/*) if [ -f "$d/pull.json" ]; then body=$(cat "$d/pull.json"); else printf 'HTTP/2.0 404 Not Found\n\n{}'; exit 1; fi ;;

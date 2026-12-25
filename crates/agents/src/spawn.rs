@@ -642,7 +642,13 @@ impl Agents {
         let spawned = self
             .shared
             .terminals
-            .spawn_shell_owned(&cwd, &shell, &owner, BTreeMap::new(), size)
+            .spawn_user_shell(
+                &cwd,
+                &shell,
+                &owner,
+                &self.project_dir().to_string_lossy(),
+                size,
+            )
             .await?;
         Ok(Opened {
             terminal_id: spawned.id,

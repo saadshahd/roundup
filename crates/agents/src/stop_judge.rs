@@ -432,7 +432,7 @@ impl Shared {
 impl Shared {
     pub(crate) fn log_stop_failure(&self, id: &str, effect: &str, cause: &str) {
         let name = self.rail().name_or_gone(id).unwrap_or_default();
-        crate::links::log_failure(
+        crate::stop_log::log_failure(
             &self.rail_view.data_dir.join("stop-check.log"),
             id,
             &name,

@@ -7,6 +7,8 @@ struct Fake {
     fail: Mutex<bool>,
     worktree: Mutex<Vec<(String, u64)>>,
     door: Option<String>,
+    github: Arc<GithubWait>,
+    now: std::sync::atomic::AtomicU64,
 }
 
 #[async_trait::async_trait]
@@ -17,6 +19,12 @@ impl Host for Fake {
         }
         self.notes.lock().push((to.into(), body.into()));
         Ok(())
+    }
+    fn github_wait(&self) -> (Arc<GithubWait>, u64) {
+        (
+            Arc::clone(&self.github),
+            self.now.load(std::sync::atomic::Ordering::SeqCst),
+        )
     }
     fn keep(&self, _: BTreeMap<String, (PrNeed, u32)>) {}
     fn agent_ids(&self) -> Option<Vec<String>> {
@@ -39,6 +47,7 @@ case "$*" in
   *) exit 1;;
 esac
 [ -f "$d/broken" ] && exit 1
+[ -f "$d/refuse" ] && { cat "$d/refuse"; exit 1; }
 tag="\"$(cksum < "$f" | cut -d' ' -f1)\""
 case "$*" in *"If-None-Match: $tag"*) printf 'HTTP/2.0 304 Not Modified\r\n\r\n'; exit 1;; esac
 printf 'HTTP/2.0 200 OK\r\nEtag: %s\r\n\r\n' "$tag"
@@ -722,4 +731,21 @@ fn a10171d_a_done_owner_keeps_its_watch() {
     };
     assert_eq!(ending(&done(Kind::Done)), None);
     assert_eq!(ending(&done(Kind::Error)), Some("w"));
+}
+
+#[tokio::test]
+async fn grc2_the_pr_watch_holds_its_reads_until_the_shared_wait_ends() {
+    let (bin, project) = gh();
+    pull(&bin, "h1", false, "clean");
+    let set = watches(&project);
+    set.watching(7, "w", None);
+    let host = Fake::default();
+    put(&bin, "refuse", "HTTP/2.0 429 No\r\n\r\n{}");
+    assert!(round(&set, project.path(), &host).await.refused);
+    assert!(round(&set, project.path(), &host).await.refused);
+    assert_eq!(calls(&bin, "api"), 1);
+    std::fs::remove_file(bin.path().join("refuse")).unwrap();
+    host.now.store(120, std::sync::atomic::Ordering::SeqCst);
+    assert!(!round(&set, project.path(), &host).await.refused);
+    assert!(calls(&bin, "api") > 1);
 }

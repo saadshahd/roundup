@@ -104,9 +104,9 @@ pub enum EventData {
     AgentStray(agent::StrayEvent),
     #[serde(rename = "agent.toolCall")]
     AgentToolCall(Box<agent::ToolCallEvent>),
-    #[schemars(description = "LH4: the Agent's link set changed; read `agent.links`.")]
-    #[serde(rename = "agent.links")]
-    AgentLinks(Box<crate::links::LinksEvent>),
+    #[schemars(description = "LKS3: the Agent's server list changed; read `agent.servers`.")]
+    #[serde(rename = "agent.servers")]
+    AgentServers(Box<crate::servers::ServersEvent>),
     #[schemars(
         description = "OC8788a: the Agent's Worktree state changed; the Daemon holds it, so the App never asks on a timer."
     )]
@@ -117,9 +117,6 @@ pub enum EventData {
     )]
     #[serde(rename = "agent.printedCommands")]
     AgentPrintedCommands(Box<agent::PrintedCommandsEvent>),
-    #[schemars(description = "LH20: what the Agent made for the user changed; read `agent.made`.")]
-    #[serde(rename = "agent.made")]
-    AgentMade(agent::NodeId),
     #[schemars(
         description = "RE9023, RE10700: the Agent's memory, CPU, disk or Mac load moved; read `project.resources` for the first three."
     )]

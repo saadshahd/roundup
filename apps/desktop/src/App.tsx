@@ -2,7 +2,7 @@ import pRetry from "p-retry";
 import { createProjectOpening, ProjectOpening } from "./window/ProjectOpening";
 import { isTextEntry, focusTarget } from "./keys/focus";
 import { focusPane } from "./bubbles/focus";
-import { LinksHeader } from "./links/LinksHeader";
+import { LinkStrip } from "./links/LinkStrip";
 import { ResumeBar } from "./continuation/ResumeBar";
 import { createProjectPanes } from "./terminal/ProjectPanes";
 import { InProject } from "./window/InProject";
@@ -428,7 +428,7 @@ export const App = (props: {
 
   const panes = createProjectPanes({
     toasts, active: projects.active, connectionOf, createEmulator: (path) => props.createEmulator ?? lazyXtermEmulators(path), observeTerminal: (path, id) => props.observeTerminal?.(path, id),
-    arrival: projects.arrival, focusPane, notice: jumpFailure, openObject: (url, surface) => routeNativeOpen({ kind: "link", url, surface }), over: active => <ResumeBar notify={toasts.notify} active={active} projects={() => connectedEntries(connections()).map(([, connection]) => connection)} />, header: active => <LinksHeader active={active} />,
+    arrival: projects.arrival, focusPane, notice: jumpFailure, openObject: (url, surface) => routeNativeOpen({ kind: "link", url, surface }), over: active => <ResumeBar notify={toasts.notify} active={active} projects={() => connectedEntries(connections()).map(([, connection]) => connection)} />, header: active => <LinkStrip active={active} />,
   });
 
   createMessageToast({ started: true, get message() { return railLine.message(); }, dismiss: railLine.dismiss, get recover() { return projects.readFailure() && projects.tabs().length > 0 && !windowFailure() && !activeTab()?.exit ? { run: () => projects.reload() } : undefined; },

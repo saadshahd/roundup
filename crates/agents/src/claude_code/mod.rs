@@ -13,7 +13,6 @@ pub mod inbox;
 mod launch;
 mod launch_files;
 mod launch_lean;
-pub(crate) mod links;
 mod models;
 mod note;
 mod one_shot;
@@ -22,12 +21,12 @@ mod placement;
 mod printed;
 mod profiles;
 mod rewind;
+pub(crate) mod servers;
 pub mod start_settings;
 pub mod submit;
 pub mod toolcall;
 pub use decide::{DecideSlot, Decider, Point, Provider, Toggles};
 pub use guess::Call as GuessCall;
-pub use links::Call as LinksCall;
 pub use note::{Call as NoteCall, Parts as NoteParts};
 pub use placement::Call as PlacementCall;
 pub use stop::Call as StopCall;
@@ -876,7 +875,5 @@ pub(super) use crate::id::is_uuid;
 
 #[cfg(test)]
 mod commands_tests;
-#[cfg(test)]
-mod links_tests;
 #[cfg(test)]
 mod status_tests;

@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use crate::github_fold::{Asker, get};
+use crate::github_wait::GithubWait;
 pub use crate::pr_checks::Gap;
 use crate::pr_checks::{self, Pull};
 
@@ -181,7 +182,21 @@ pub struct PrReader {
 }
 
 impl PrReader {
-    pub fn read(&self, gh: &Path, dir: &Path, number: u64) -> Result<Option<Read>, Gap> {
+    pub fn read(
+        &self,
+        wait: &GithubWait,
+        gh: &Path,
+        dir: &Path,
+        number: u64,
+        now: u64,
+    ) -> Result<Option<Read>, Gap> {
+        let pass = wait.enter(now).ok_or(Gap::Waiting)?;
+        let read = self.pull(gh, dir, number);
+        pass.end(read.as_ref().err().copied());
+        read
+    }
+
+    fn pull(&self, gh: &Path, dir: &Path, number: u64) -> Result<Option<Read>, Gap> {
         let gh = gh.to_owned();
         let asker: Asker = Arc::new(move |dir, endpoint, etag| {
             pr_checks::ask(&gh, dir, endpoint, etag, Instant::now() + TIMEOUT)

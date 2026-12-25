@@ -223,12 +223,15 @@ impl Agents {
         bound: Duration,
     ) -> Result<RailNode, RpcError> {
         let id = params.id.as_str();
-        let parked = self.shared.node(id)?;
-        let under_root = parked.parent.as_deref().is_none_or(|parent| {
-            self.shared
-                .node(parent)
-                .is_ok_and(|node| node.kind() == NodeKind::Agent && node.parent.is_none())
-        });
+        let parked = self.shared.node_on_core(id).await?;
+        let under_root = match parked.parent.as_deref() {
+            None => true,
+            Some(parent) => self
+                .shared
+                .node_on_core(parent)
+                .await
+                .is_ok_and(|node| node.kind() == NodeKind::Agent && node.parent.is_none()),
+        };
         if parked.kind() != NodeKind::Agent
             || !under_root
             || parked
@@ -323,7 +326,7 @@ impl Agents {
             }
             return Err(RpcError::conflict(cause));
         }
-        self.shared.node(id).map_err(|error| {
+        self.shared.node_on_core(id).await.map_err(|error| {
             RpcError::unknown_outcome(format!(
                 "fresh Mode Agent started but could not be read: {error}"
             ))
@@ -444,7 +447,7 @@ impl Agents {
         };
         if self.attach_live(id).await {
             ctx.emit(EventData::RailChanged);
-            return self.shared.node(id);
+            return self.shared.node_on_core(id).await;
         }
         let listed = self.shared.terminals.list().await;
         let (wire, now) = (id.to_owned(), self.now());
@@ -540,7 +543,7 @@ impl Agents {
             return Err(err);
         }
         ctx.emit(EventData::RailChanged);
-        self.shared.node(id)
+        self.shared.node_on_core(id).await
     }
 }
 

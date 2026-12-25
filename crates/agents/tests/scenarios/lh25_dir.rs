@@ -1,7 +1,6 @@
 use std::path::{Path, PathBuf};
 
 use agents::worktree::Git;
-use rpc::code;
 use serde_json::{Value, json};
 
 use crate::common::Fixture;
@@ -48,8 +47,7 @@ async fn wrote(f: &Fixture, id: &str, path: &Path) {
 }
 
 async fn folder(f: &Fixture, id: &str) -> PathBuf {
-    let read = f.call("agent.dir", json!({"id": id})).await.unwrap();
-    PathBuf::from(read["path"].as_str().unwrap())
+    shell_cwd(f, json!(id)).await
 }
 
 #[tokio::test]
@@ -94,15 +92,6 @@ async fn lh25_a_missing_checkout_falls_back() {
     std::fs::remove_dir_all(lane.path().join("lane")).unwrap();
 
     assert_eq!(folder(&f, &agent).await, project);
-}
-
-#[tokio::test]
-async fn lh25_an_unknown_node_is_not_found() {
-    let f = Fixture::new();
-
-    let err = f.call("agent.dir", json!({"id": "999"})).await.unwrap_err();
-
-    assert_eq!(err.code, code::NOT_FOUND);
 }
 
 async fn shell_cwd(f: &Fixture, owner: Value) -> PathBuf {

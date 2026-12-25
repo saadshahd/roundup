@@ -203,7 +203,6 @@ impl Agents {
                 events: events::State::new(
                     channel_deadline_from_env(),
                     Arc::new(launcher.stop_judge()),
-                    Arc::new(launcher.links_call()),
                 ),
                 scan: Scan::new(scan_interval_from_env()),
                 wiring,
@@ -236,13 +235,6 @@ impl Agents {
             }
         }
         self.configure(|shared| shared.ending.kill = Arc::new(Kills(kill)))
-    }
-
-    /// LH2: the model the links side call asks, instead of the vendor's. Call it before the first
-    /// call is made.
-    #[must_use]
-    pub fn with_links_model(self, model: impl crate::LinksModel + 'static) -> Self {
-        self.configure(|shared| shared.events.links_model = Arc::new(model))
     }
 
     /// B6: observe a Resume's Terminal before recording its id, after recording it, and
@@ -751,7 +743,6 @@ pub(super) mod tests {
             events: events::State::new(
                 crate::CHANNEL_DEADLINE,
                 Arc::new(crate::stop_judge::Absent),
-                Arc::new(crate::links::Absent),
             ),
             scan: crate::Scan::new(crate::SCAN_INTERVAL),
             wiring: crate::Quiet::default().shared(),
@@ -868,7 +859,6 @@ pub(super) mod tests {
             events: events::State::new(
                 crate::CHANNEL_DEADLINE,
                 Arc::new(crate::stop_judge::Absent),
-                Arc::new(crate::links::Absent),
             ),
             scan: crate::Scan::new(crate::SCAN_INTERVAL),
             wiring: crate::Quiet::default().shared(),
@@ -988,7 +978,6 @@ pub(super) mod tests {
             events: events::State::new(
                 crate::CHANNEL_DEADLINE,
                 Arc::new(crate::stop_judge::Absent),
-                Arc::new(crate::links::Absent),
             ),
             scan: crate::Scan::new(crate::SCAN_INTERVAL),
             wiring: crate::Quiet::default().shared(),

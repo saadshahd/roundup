@@ -184,24 +184,82 @@ impl Terminals {
         project: &str,
         agents: &[String],
     ) -> Result<(Vec<Step>, Vec<Listed>), Error> {
-        #[cfg(feature = "test-support")]
-        if self.core.conn.lock().await.is_none() {
+        if self.core.conn.lock().await.is_none()
+            && (cfg!(feature = "test-support") || !self.earlier_session_may_exist())
+        {
             return Ok(Default::default());
         }
-        #[cfg(not(feature = "test-support"))]
-        if self.core.conn.lock().await.is_none() {
-            let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
-            let tmpdir = std::env::var_os("TMPDIR").map(std::path::PathBuf::from);
-            if !core_session_may_exist(
-                self.core.bin.as_deref(),
-                home.as_deref(),
-                tmpdir.as_deref(),
-                &self.core.session,
-            ) {
-                return Ok(Default::default());
+        self.reconcile_open(project, agents).await
+    }
+
+    fn earlier_session_may_exist(&self) -> bool {
+        if cfg!(feature = "test-support") {
+            return crate::host::kept_programs_tmp(None).is_some();
+        }
+        let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+        let tmpdir = std::env::var_os("TMPDIR").map(std::path::PathBuf::from);
+        core_session_may_exist(
+            self.core.bin.as_deref(),
+            home.as_deref(),
+            tmpdir.as_deref(),
+            &self.core.session,
+        )
+    }
+
+    pub async fn restore_user_shells(&self, project: &str, owners: &[String]) -> usize {
+        if self.core.conn.lock().await.is_none() && !self.earlier_session_may_exist() {
+            return 0;
+        }
+        let Ok(conn) = self.core().await else {
+            return 0;
+        };
+        let Ok(owned) = crate::reconcile::list_owned(&conn, project).await else {
+            return 0;
+        };
+        let mut restored = 0;
+        for shell in owned {
+            let known = shell.owner == project || owners.contains(&shell.owner);
+            if shell.finished || !known {
+                let step = if shell.finished {
+                    Step::Remove(shell.address)
+                } else {
+                    Step::End(shell.address)
+                };
+                let _ = apply(&conn, &step).await;
+                continue;
+            }
+            let known_here = self.shared.table().is_ok_and(|table| {
+                table.iter().any(|(_, e)| {
+                    e.handle
+                        .as_ref()
+                        .is_some_and(|h| h.core_id == shell.address)
+                })
+            });
+            if known_here {
+                continue;
+            }
+            let adopted = Adopted {
+                cwd: shell.cwd,
+                cols: 80,
+                rows: 24,
+                program: shell.program,
+                machine: None,
+                draft: Draft::Unknown,
+            };
+            if self
+                .reattach(&shell.address, adopted, Some(shell.owner))
+                .await
+                .is_ok()
+            {
+                restored += 1;
             }
         }
-        self.reconcile_open(project, agents).await
+        if restored > 0 {
+            self.shared
+                .bus
+                .emit(Actor::daemon(), EventData::TerminalChanged);
+        }
+        restored
     }
 
     async fn keep_finished(&self, conn: &Arc<herdr::Conn>, address: &str) -> Result<(), Error> {
@@ -563,7 +621,6 @@ where
     }
 }
 
-#[cfg(any(not(feature = "test-support"), test))]
 fn core_session_may_exist(
     core_bin: Option<&Path>,
     home: Option<&Path>,

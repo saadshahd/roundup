@@ -601,3 +601,139 @@ async fn a_hook_over_the_first_socket_moves_the_rail(
         })
         .await;
 }
+
+async fn open_shell(c: &rpc::Client, workstream: Option<&str>) -> (String, u32) {
+    let opened = c
+        .request("terminal.open", json!({"workstream": workstream}))
+        .await
+        .unwrap();
+    let id = opened["terminal_id"].as_str().unwrap().to_owned();
+    let pid = daemon::poll_until("the shell's pid", async || {
+        terminals(c)
+            .await
+            .into_iter()
+            .find(|t| t.id == id)
+            .and_then(|t| t.program_pid)
+    })
+    .await;
+    (id, pid)
+}
+
+async fn terminals(c: &rpc::Client) -> Vec<contracts::terminal::TerminalInfo> {
+    serde_json::from_value(c.request("terminal.list", Value::Null).await.unwrap()).unwrap()
+}
+
+fn reopen(project: &mut daemon::Project, fake: &[(&str, &str)], terminate: bool) {
+    if terminate {
+        std::process::Command::new("kill")
+            .args(["-TERM", &project.pid().to_string()])
+            .status()
+            .unwrap();
+    }
+    project.restart(fake);
+}
+
+async fn user_shells_survive(terminate: bool) {
+    let fake = [(daemon::CORE_PERSIST, "")];
+    let mut project = daemon::start(&fake);
+    let c = project.client().await;
+    let w = c
+        .request("rail.createWorkstream", json!({"name":"Ship"}))
+        .await
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let agent = project.spawn_agent(&c).await;
+    let (_, in_w) = open_shell(&c, Some(&w)).await;
+    let (_, in_project) = open_shell(&c, None).await;
+    drop(c);
+    reopen(&mut project, &fake, terminate);
+    let c = project.client().await;
+    let mut listed = terminals(&c).await;
+    let mut owners: Vec<(Option<String>, Option<u32>)> = listed
+        .iter()
+        .filter(|t| t.owner.as_deref() != Some(agent.id.as_str()) && t.owner.is_some())
+        .map(|t| (t.owner.clone(), t.program_pid))
+        .collect();
+    owners.sort();
+    let mut want = vec![
+        (Some(w.clone()), Some(in_w)),
+        (
+            Some(project.dir.path().to_string_lossy().into_owned()),
+            Some(in_project),
+        ),
+    ];
+    want.sort();
+    assert_eq!(
+        owners, want,
+        "each shell is back once with its pid and owner"
+    );
+    assert!(alive(in_w) && alive(in_project));
+    listed.retain(|t| t.owner.as_deref() == Some(w.as_str()));
+    c.request("terminal.close", json!({"id": listed[0].id}))
+        .await
+        .unwrap();
+    ended(in_w).await;
+    drop(c);
+    project.close().await;
+    ended(in_project).await;
+}
+
+async fn ended(pid: u32) {
+    daemon::poll_until("the shell to end", async || (!alive(pid)).then_some(())).await;
+}
+
+#[tokio::test]
+async fn d6a_a_user_opened_terminal_survives_a_killed_daemon_with_its_shell() {
+    user_shells_survive(false).await;
+}
+
+#[tokio::test]
+async fn d6a_a_user_opened_terminal_survives_a_terminated_daemon_with_its_shell() {
+    user_shells_survive(true).await;
+}
+
+#[tokio::test]
+async fn d6a_a_user_opened_terminal_whose_shell_ended_does_not_come_back() {
+    let fake = [(daemon::CORE_PERSIST, "")];
+    let mut project = daemon::start(&fake);
+    let c = project.client().await;
+    let (id, pid) = open_shell(&c, None).await;
+    c.request("terminal.write", json!({"id": id, "data": "ZXhpdA0="}))
+        .await
+        .unwrap();
+    ended(pid).await;
+    drop(c);
+    project.restart(&fake);
+    let c = project.client().await;
+    assert!(terminals(&c).await.is_empty());
+}
+
+#[tokio::test]
+async fn d6a_a_second_reopen_lists_each_user_opened_terminal_once() {
+    let fake = [(daemon::CORE_PERSIST, "")];
+    let mut project = daemon::start(&fake);
+    let c = project.client().await;
+    let (_, pid) = open_shell(&c, None).await;
+    drop(c);
+    for _ in 0..2 {
+        project.restart(&fake);
+        let c = project.client().await;
+        let listed = terminals(&c).await;
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].program_pid, Some(pid));
+    }
+}
+
+#[tokio::test]
+async fn d6a_an_attached_shutdown_leaves_no_user_opened_shell() {
+    let fake = [(daemon::CORE_PERSIST, "")];
+    let mut project = daemon::start(&fake);
+    let c = project.client().await;
+    let (_, pid) = open_shell(&c, None).await;
+    drop(c);
+    project.restart(&fake);
+    project.close().await;
+    ended(pid).await;
+}
