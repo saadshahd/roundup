@@ -21,9 +21,9 @@ const RowIcon = (props: { name: "rotate-cw" | "pause" | "play" | "more"; label: 
   </IconButton>
 );
 
-const Slot = (props: { name: "restart" | "run" | "wait" | "more"; children?: JSX.Element }) => <span class="action-slot" data-slot={props.name}>{props.children}</span>;
+const Slot = (props: { name: "restart" | "run" | "more"; children?: JSX.Element }) => <span class="action-slot" data-slot={props.name}>{props.children}</span>;
 
-export const RowIcons = (props: { actions: RowActions; clearAction?: JSX.Element; wait?: JSX.Element; children?: JSX.Element }) => {
+export const RowIcons = (props: { actions: RowActions; clearAction?: JSX.Element; children?: JSX.Element }) => {
   const own = () => props.actions.kind === "group" ? undefined : props.actions;
   const agent = () => props.actions.kind === "agent" ? props.actions : undefined;
 
@@ -34,7 +34,6 @@ export const RowIcons = (props: { actions: RowActions; clearAction?: JSX.Element
       <Show when={own()?.stop}>{stop => <RowIcon name="pause" label={copy.stop} onClick={stop()} tooltip={agent()?.ci ? copy.stopCancelsRun : undefined} />}</Show>
       <Show when={agent()?.play}>{play => <RowIcon name="play" label={copy.resume} onClick={play()} />}</Show>
     </Slot>
-    <Show when={props.wait}><Slot name="wait">{props.wait}</Slot></Show>
     <Slot name="more"><RowIcon name="more" label={copy.rowActions} onClick={click => props.actions.menu(click)} /></Slot>
   </span>;
 };
