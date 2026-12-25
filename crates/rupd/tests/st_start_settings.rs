@@ -17,6 +17,10 @@ def call(id, method, params):
         reply = json.loads(lines.readline())
         if reply.get("id") == id:
             return reply
+if len(sys.argv) > 6:
+    import os, time
+    while not os.path.exists(sys.argv[6]):
+        time.sleep(0.02)
 if sys.argv[2]:
     call(1, "daemon.identify", {"actor": json.loads(sys.argv[2])})
 open(sys.argv[5], "w").write(json.dumps(call(2, sys.argv[3], json.loads(sys.argv[4]))))
@@ -33,6 +37,18 @@ struct Child<'a> {
     out: &'a Path,
     method: &'a str,
     params: Option<fn(&Path) -> Value>,
+    detach: Option<Detach<'a>>,
+}
+
+enum Marks {
+    Own,
+    Named(&'static str),
+    Removed,
+}
+
+struct Detach<'a> {
+    marks: Marks,
+    wait_for: &'a Path,
 }
 
 fn rupd(dir: &Path, data: &Path, root: &Path, child: Option<Child<'_>>) -> rupd_harness::Rupd {
@@ -51,6 +67,7 @@ fn rupd(dir: &Path, data: &Path, root: &Path, child: Option<Child<'_>>) -> rupd_
             out,
             method,
             params,
+            detach,
         }) = child
         {
             let socket = dir.join("rupd.sock");
@@ -58,19 +75,32 @@ fn rupd(dir: &Path, data: &Path, root: &Path, child: Option<Child<'_>>) -> rupd_
                 || json!({"cwd": dir, "role": "job", "prompt": "p", "settings": {"env": {"A": "1"}}}),
                 |params| params(dir),
             );
-            cmd.env(
-                "FAKE_CLAUDE_CHILD_PROCESS",
-                json!([
-                    "python3",
-                    root.join("caller.py"),
-                    socket,
-                    "",
-                    method,
-                    params.to_string(),
-                    out
-                ])
-                .to_string(),
-            );
+            let mut argv = vec![
+                "python3".to_owned(),
+                root.join("caller.py").display().to_string(),
+                socket.display().to_string(),
+                String::new(),
+                method.to_owned(),
+                params.to_string(),
+                out.display().to_string(),
+            ];
+            if let Some(Detach { marks, wait_for }) = detach {
+                argv.push(wait_for.display().to_string());
+                let env = match marks {
+                    Marks::Own => vec![],
+                    Marks::Named(id) => vec!["env".to_owned(), format!("ROUNDUP_AGENT={id}")],
+                    Marks::Removed => ["env", "-u", "ROUNDUP_AGENT", "-u", "ROUNDUP_PROJECT_DATA"]
+                        .map(str::to_owned)
+                        .to_vec(),
+                };
+                argv.splice(0..0, env);
+                let mut wrapped = ["sh", "-c", "( \"$@\" & ) &", "sh"]
+                    .map(str::to_owned)
+                    .to_vec();
+                wrapped.extend(argv);
+                argv = wrapped;
+            }
+            cmd.env("FAKE_CLAUDE_CHILD_PROCESS", json!(argv).to_string());
         }
     })
 }
@@ -81,6 +111,7 @@ impl Run {
             out,
             method: "agent.spawn",
             params: None,
+            detach: None,
         });
         Self::start_with(child).await
     }
@@ -297,4 +328,57 @@ async fn sd5_the_spool_line_is_applied_when_the_temporary_directory_is_spelled_t
         .await
         .unwrap();
     run.saved_conversation(&node["id"]).await;
+}
+
+async fn detached_spawn_with_settings(marks: Marks) -> (Value, usize) {
+    let out = tempfile::tempdir().unwrap();
+    let reply = out.path().join("child.json");
+    let gate = out.path().join("go");
+    let run = Run::start_with(Some(Child {
+        out: &reply,
+        method: "agent.spawn",
+        params: Some(|dir| json!({"cwd": dir, "settings": {"env": {"A": "1"}}})),
+        detach: Some(Detach {
+            marks,
+            wait_for: &gate,
+        }),
+    }))
+    .await;
+    let agent = run
+        .user
+        .request("agent.spawn", run.spawn_params(None))
+        .await
+        .unwrap();
+    run.saved_conversation(&agent["id"]).await;
+    std::fs::write(&gate, "").unwrap();
+    let reply = reply_at(&reply).await;
+    let agents = run.agents().await;
+    (reply, agents)
+}
+
+#[tokio::test]
+async fn dc12501a_a_detached_child_is_refused_what_its_agent_is_refused() {
+    let (reply, agents) = detached_spawn_with_settings(Marks::Own).await;
+    assert_eq!(reply["error"]["code"], FORBIDDEN, "{reply}");
+    assert!(
+        reply["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("settings")
+    );
+    assert_eq!(agents, 1, "only the user's Agent");
+}
+
+#[tokio::test]
+async fn dc12501b_a_detached_child_of_an_ended_agent_is_not_the_user() {
+    let (reply, agents) = detached_spawn_with_settings(Marks::Named("gone")).await;
+    assert_eq!(reply["error"]["code"], FORBIDDEN, "{reply}");
+    assert_eq!(agents, 1, "only the user's Agent");
+}
+
+#[tokio::test]
+async fn dc12501c_the_same_child_without_marks_is_the_user() {
+    let (reply, agents) = detached_spawn_with_settings(Marks::Removed).await;
+    assert!(reply.get("error").is_none(), "{reply}");
+    assert_eq!(agents, 2, "the user's Agent and the child's");
 }

@@ -1,8 +1,6 @@
-use std::collections::{HashMap, HashSet};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::collections::HashMap;
 
-use crate::id::AgentId;
-use crate::{Agent, Agents, Slot};
+use crate::Agents;
 
 const MAX_DEPTH: usize = 128;
 
@@ -22,42 +20,8 @@ pub fn parent_lookups() -> usize {
     LOOKUPS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-#[derive(Default)]
-pub(crate) struct Launching(Mutex<HashSet<String>>);
-
-impl Launching {
-    fn ids(&self) -> MutexGuard<'_, HashSet<String>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    pub(crate) fn note(&self, id: &str, slot: &Slot) {
-        if matches!(
-            slot,
-            Slot::Starting { .. } | Slot::Resuming { .. } | Slot::ResumeCleanup { .. }
-        ) {
-            self.ids().insert(id.to_owned());
-        }
-    }
-
-    pub(crate) fn drop_published(&self, runs: &HashMap<AgentId, Agent>) {
-        self.ids().retain(|id| {
-            matches!(
-                AgentId::parse(id).and_then(|id| runs.get(&id)),
-                Some(Agent {
-                    slot: Slot::Starting { .. }
-                        | Slot::Resuming { .. }
-                        | Slot::ResumeCleanup { .. }
-                        | Slot::Closing,
-                    ..
-                })
-            )
-        });
-    }
-}
-
 impl Agents {
     pub fn agent_of_peer(&self, pid: u32) -> Option<String> {
-        let launching = self.shared.rail_view.launching.ids().clone();
         let claudes: HashMap<u32, String> = self
             .running_programs()
             .into_iter()
@@ -67,7 +31,7 @@ impl Agents {
             let environ = crate::guard::inherited_environ(pid);
             crate::guard::marks::launched_for(&environ, self.dir.as_os_str()).map(str::to_owned)
         };
-        agent_above(pid, &claudes, &launching, launched_for, parent_of)
+        agent_above(pid, &claudes, launched_for, parent_of)
     }
 }
 
@@ -101,29 +65,24 @@ fn native_parent(pid: u32) -> Option<u32> {
 pub(crate) fn agent_above(
     pid: u32,
     claudes: &HashMap<u32, String>,
-    launching: &HashSet<String>,
     launched_for: impl Fn(u32) -> Option<String>,
     parent_of: impl Fn(u32) -> Option<u32>,
 ) -> Option<String> {
     #[cfg(feature = "test-support")]
     CLASSIFIED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    if claudes.is_empty() && launching.is_empty() {
-        return None;
-    }
+    let mut marked = None;
     let mut at = Some(pid);
     for _ in 0..MAX_DEPTH {
-        let current = at?;
+        let Some(current) = at else { break };
         if let Some(agent) = claudes.get(&current) {
             return Some(agent.clone());
         }
-        if !launching.is_empty()
-            && let Some(agent) = launched_for(current).filter(|agent| launching.contains(agent))
-        {
-            return Some(agent);
+        if marked.is_none() {
+            marked = launched_for(current);
         }
         at = parent_of(current);
     }
-    None
+    marked
 }
 
 #[cfg(test)]
@@ -139,7 +98,7 @@ mod tests {
             10 => Some(1),
             _ => None,
         };
-        let above = |pid, claudes| agent_above(pid, claudes, &HashSet::new(), |_| None, tree);
+        let above = |pid, claudes| agent_above(pid, claudes, |_| None, tree);
         assert_eq!(above(30, &claudes).as_deref(), Some("a1"));
         assert_eq!(above(10, &claudes).as_deref(), Some("a1"));
         assert_eq!(above(40, &claudes), None);
@@ -147,12 +106,20 @@ mod tests {
     }
 
     #[test]
+    fn dc12501a_marks_find_the_agent_when_the_parents_do_not() {
+        let tree = |pid| (pid == 30).then_some(20);
+        let marks = |pid| (pid == 30).then(|| "a1".to_owned());
+        assert_eq!(
+            agent_above(30, &HashMap::new(), marks, tree).as_deref(),
+            Some("a1")
+        );
+        assert_eq!(agent_above(30, &HashMap::new(), |_| None, tree), None);
+    }
+
+    #[test]
     fn h21_a_parent_loop_is_no_agent() {
         let claudes = HashMap::from([(10, "a1".to_owned())]);
-        assert_eq!(
-            agent_above(5, &claudes, &HashSet::new(), |_| None, |_| Some(6)),
-            None
-        );
+        assert_eq!(agent_above(5, &claudes, |_| None, |_| Some(6)), None);
     }
 
     #[test]
