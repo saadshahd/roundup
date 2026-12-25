@@ -428,6 +428,7 @@ export const padHandlers = (store: PadStore, announce: Announce, actor: () => Ac
     },
     "pad.keep": ({ name, kept }) => changePad(store, announce, name, (pad) => ({ ...pad, kept })),
     "pad.cleared": () => structuredClone(store.cleared ?? []),
+    "pad.archived": () => [],
     "pad.getDeletion": ({ operation }) => structuredClone(retained(operation).receipt),
     "pad.restore": (id) => {
       if (id.project !== project) throw new RpcError(-32002, "deletion belongs to another Project");

@@ -380,16 +380,7 @@ it.each(["todos", "pads"] as const)("u3787a_handoff_redo_clears_only_the_destina
   } finally { connected.stopTerminalScheme(); }
 }, 120_000);
 
-const openPadsSearch = async (within: string) => {
-  const line = await waitFor(() => {
-    const line = document.querySelector<HTMLElement>(`${within} .pads-count-line`);
-    expect(line).not.toBeNull();
-
-    return line!;
-  });
-
-  if (line.getAttribute("aria-expanded") === "false") fireEvent.click(line);
-};
+const openPadsSearch = (within: string) => waitFor(() => expect(document.querySelector(`${within} .pads-search`)).not.toBeNull());
 
 describe("U3787a connected App regions", () => {
 it.each(["todos", "pads", "shelf-todos", "shelf-pads", "clear-done", "drawer-todo", "drawer-pad"])("u3787a_%s_delete_undo_redo_without_feedback", async kind => {

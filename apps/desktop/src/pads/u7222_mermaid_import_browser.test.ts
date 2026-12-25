@@ -13,7 +13,7 @@ it("u7222_a_mermaid_flowchart_imports_into_the_drawing", async () => {
   await wait("Boolean(document.querySelector('#shelf-tab-pads') && window.__fake)");
   await browser("eval", `window.__fake.app.rpc('pad.write', ${JSON.stringify({ name: "pad-3", text: drawing })})`);
   await browser("eval", "(() => { const tab = document.querySelector('#shelf-tab-pads'); if (tab.getAttribute('aria-expanded') !== 'true') tab.click(); })()");
-  await wait("!!document.querySelector('.pads-count-line')");
+  await wait("!!document.querySelector('.pads-search')");
   await browser("eval", openPadsSearch);
   await wait("Boolean(document.querySelector('[data-shelf-row] .pad-name'))");
   await browser("eval", "[...document.querySelectorAll('[data-shelf-row] .pad-name')].find(row => row.textContent === 'pad-3').focus()");

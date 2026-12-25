@@ -50,7 +50,7 @@ it("u7488b_hover_and_focus_reveal_and_selection_reveals_off_the_rail", async () 
     await waitFor(() => expect(root.dataset.reveal).toBe("shown"));
     fireEvent.focusOut(row, { relatedTarget: document.body });
     await waitFor(() => expect(root.dataset.reveal).toBeUndefined());
-    fireEvent.click(row);
+    fireEvent.click(row, root.classList.contains("shelf-row") ? { shiftKey: true } : {});
 
     if (root.classList.contains("rail-row")) expect(root.dataset.reveal).toBeUndefined();
     else await waitFor(() => expect(root.dataset.reveal).toBe("shown"));

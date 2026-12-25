@@ -69,7 +69,9 @@ impl Agents {
         start: StartDoorParams,
     ) -> Result<RailNode, RpcError> {
         let id = start.id.clone();
-        self.shared.guard_reach(&ctx.actor, &id, false)?;
+        self.shared
+            .guard_reach_on_core(&ctx.actor, &id, false)
+            .await?;
         let door = self.start_door(ctx, start).await?;
         Self::touch_rail(ctx, &id)?;
         Ok(door)

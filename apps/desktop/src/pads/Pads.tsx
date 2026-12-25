@@ -1,9 +1,9 @@
 import { plainFailure } from "../app/refusalCopy";
 import { createEventListener } from "@solid-primitives/event-listener";
 import { applied, applying } from "../app/pending";
-import { Age } from "../shelf/Age";
+import { age } from "../shelf/Age";
 import { exportPad } from "./padExport";
-import { queueFocus } from "../keys/focus";
+import { focusTarget, queueFocus } from "../keys/focus";
 import { modalOpen, registerKeys } from "../keys/registry";
 import { CHORD_ROWS } from "../keys/chords";
 import { CopyButton, createCopyFeedback } from "../ui/CopyButton";
@@ -27,22 +27,24 @@ import { EmptyState } from "../ink/EmptyState";
 
 import { createEffect, createMemo, createProjection, createSignal, For, onCleanup, Show, untrack, useContext, type Accessor, type ComponentProps, type Setter } from "solid-js";
 import type { PadRow } from "@contracts/pad/PadRow";
+import type { ArchivedPad } from "@contracts/pad/ArchivedPad";
 import { dismissable } from "../ink/recovery";
 import { createMessageToast } from "../ink/messageToast";
 import { failedLabel } from "../ink/failedLabel";
-import { OpenButton } from "../ink/OpenButton";
 import { ShelfRow } from "../ink/ShelfRow";
 import { useConnectedProject, useCreation } from "../state/connectedProject";
 import { createFailure, type Failure } from "./failure";
 import type { App } from "../app/seam";
 import { shownPads } from "./shownPads";
 import { shelfScope } from "../shelf/scope";
-import { ScopeAction } from "../shelf/ScopeAction";
 import { createDraftField } from "../state/draftField";
 import { padTitle } from "./padCutTitle";
-import type { RailNode } from "@contracts/agent/RailNode";
 import { usePadList } from "./padList";
-import { PadClearedLines } from "./PadClearedLines";
+import { createPadArchive } from "./padArchive";
+import { PadArchiveRows } from "./PadArchiveRows";
+import { createPadQuery, walkPadStops, PadSearch } from "./PadSearch";
+import { PadsUnread } from "./PadsUnread";
+import { useDisplayNow } from "../state/clock";
 import { usePadRead } from "./padRead";
 import { createRowReveal } from "../ui/rowReveal";
 import { selectionOf } from "../state/storage";
@@ -80,6 +82,29 @@ const createPadFailure = (pads: () => readonly PadRow[]) => {
   return { itemFailure, setItemFailure, reportItemFailure, itemLabel };
 };
 
+const createPadResults = (connected: ReturnType<typeof useConnectedProject>, shown: ReturnType<typeof shownPads>, archive: ReturnType<typeof createPadArchive>, query: ReturnType<typeof createPadQuery>) => {
+  const placeName = (home: string | null) => connected.rail.nodes.find(node => node.kind === "workstream" && node.id === home)?.name ?? connected.project.name;
+  const homeName = (pad: PadRow) => placeName(pad.home);
+
+  const needing = createMemo<readonly PadRow[]>(previous => query.searching() && previous ? previous
+    : shown().filter(pad => pad.need && !archive.holds(pad.incarnation)).toSorted((a, b) => b.need!.at - a.need!.at));
+
+  const found = createMemo(() => shown().filter(pad => !archive.holds(pad.incarnation)
+    && (query.searching() ? query.matches(pad.name, padTitle(pad, connected.rail.nodes), homeName(pad)) : !pad.need)).toSorted((a, b) => b.updated_at - a.updated_at));
+
+  const foundArchived = createMemo(() => query.searching() ? archive.entries().filter(entry => query.matches(entry.name, entry.home_name ?? placeName(entry.home))) : archive.entries());
+
+  return { placeName, homeName, needing, found, foundArchived };
+};
+
+const PadResults = (props: { rows: ComponentProps<typeof PadRows>; query: ReturnType<typeof createPadQuery>; archive: ReturnType<typeof createPadArchive>; archived: Accessor<readonly ArchivedPad[]>; placeName: (home: string | null) => string; open: (name: string) => void }) => (
+  <div class="pads-results" data-searching={props.query.searching() ? "true" : undefined}>
+    <PadRows {...props.rows} />
+    <Show when={props.query.searching() && props.rows.found().length === 0 && props.archived().length === 0}><p class="pads-line" role="status"><span class="pads-line-text">{copy.noMatch(props.query.text().trim())}</span></p></Show>
+    <PadArchiveRows archive={props.archive} found={props.archived} leads={props.query.searching() && props.rows.found().length === 0} searching={props.query.searching()} homeName={props.placeName} open={props.open} />
+  </div>
+);
+
 export const Pads = () => {
   const connected = useConnectedProject();
   const shelf = useContext(ShelfActions);
@@ -115,9 +140,8 @@ export const Pads = () => {
 
   const forget = () => { void draft.discard(); setName(""); };
 
-  let plusButton: HTMLButtonElement | undefined;
   const failure = createFailure();
-  const listNote = dismissable(() => list.failure() ?? (retentionProblem() ? copy.draftRetention(connected.project.name, copy.pad, retentionProblem()!.cause) : null));
+  const listNote = dismissable(() => (list.loaded() ? list.failure() : null) ?? (retentionProblem() ? copy.draftRetention(connected.project.name, copy.pad, retentionProblem()!.cause) : null));
   const { itemFailure, setItemFailure, reportItemFailure, itemLabel } = createPadFailure(pads);
   createMessageToast({ started: true,
     get message() { return itemFailure()?.message ?? failure.message() ?? listNote.message(); }, dismiss: () => itemFailure() ? setItemFailure(null) : failure.message() ? failure.clear() : listNote.dismiss(),
@@ -158,18 +182,18 @@ export const Pads = () => {
     event.preventDefault();
 
     if (event.key === "Enter" && name().trim()) void create();
-    else { setNaming(false); plusButton?.focus(); }
+    else { setNaming(false); focusTarget("shelf.search")?.focus(); }
   });
 
   const shown = shownPads(connected, list);
   const padRead = usePadRead(list);
-  const needing = createMemo(() => shown().filter(pad => pad.need).toSorted((a, b) => b.need!.at - a.need!.at));
-  const others = createMemo(() => shown().filter(pad => !pad.need).toSorted((a, b) => b.updated_at - a.updated_at));
-  const homeName = (pad: PadRow) => connected.rail.nodes.find(node => node.kind === "workstream" && node.id === pad.home)?.name ?? connected.project.name;
-  const search = createPadSearch(others, homeName, () => connected.rail.nodes);
-  const walked = () => search.searching() ? search.found() : [];
+  const archive = createPadArchive(connected, list);
+  const query = createPadQuery(archive.release);
+  const { placeName, homeName, needing, found, foundArchived } = createPadResults(connected, shown, archive, query);
+  const [section, setSection] = createSignal<HTMLElement>();
+  createEventListener(section, "keydown", walkPadStops, { capture: true });
 
-  const selection = createSelection(() => walked().map((pad) => pad.incarnation), () => connected.rail.selected() ?? "overview");
+  const selection = createSelection(() => found().map((pad) => pad.incarnation), () => connected.rail.selected() ?? "overview");
 
   const openPad = (pad: PadRow) => {
     const name = pad.name;
@@ -181,7 +205,7 @@ export const Pads = () => {
     selected: selection.selected,
     afterRemoval: selection.afterRemoval,
     focused: selection.focused,
-    targets: () => walked().map((pad) => ({ id: pad.incarnation, label: pad.name })),
+    targets: () => found().map((pad) => ({ id: pad.incarnation, label: pad.name })),
     context: () => connected.rail.selected() ?? "overview",
     noun: copy.pads, replace: selection.replace, clear: selection.clear, cancelSelection: selection.cancel,
     blocked: () => connected.drafts.undo.pending() || connected.drafts.undo.uncertain(),
@@ -224,32 +248,20 @@ export const Pads = () => {
     setNaming(true);
   };
 
-  const isEmpty = createMemo(() => list.loaded() && shown().length === 0);
+  const isEmpty = createMemo(() => list.loaded() && shown().length === 0 && archive.entries().length === 0 && !archive.failed());
+  const unread = () => !list.loaded() && list.failure() !== null;
 
   return (
-    <section data-history-region={shelf ? "shelf" : "pads"} aria-label={copy.pads} class="pads-tab">
-      <ScopeAction tab="pads">
-        <button
-          data-button="add"
-          type="button"
-          aria-label={copy.addPad}
-          class="shelf-add"
-          ref={(button) => (plusButton = button)}
-          onClick={() => openField()}
-        >
-          <Icon name="plus" />
-          <span>{copy.pad}</span>
-        </button>
-      </ScopeAction>
+    <section data-history-region={shelf ? "shelf" : "pads"} aria-label={copy.pads} class="pads-tab" ref={setSection}>
       <Show when={isEmpty() && !naming() && !failure.message() && !list.failure() && !itemFailure()}>
         <EmptyState art="reading-side" {...{ title: copy.noPadsYet }} line={copy.emptyPadsLine} action={<button type="button" data-button="primary" onClick={() => openField()}>{copy.addPadWord}</button>} />
       </Show>
-      <ForYou loaded={list.loaded()} needing={needing} homeName={homeName} open={pad => openPad(pad)} />
-      <OtherPads
-        loaded={list.loaded()} search={search}
-        count={others().length}
-        rows={{ selection, bulk, pads, found: search.found, homeName, onItemFailure: reportItemFailure, open: openPad }}
-      />
+      <Show when={unread()}><PadsUnread text={copy.unread} retry={() => list.reload()} /></Show>
+      <Show when={!list.loaded() && !unread()}><p class="pads-line" role="status" aria-busy="true"><span class="pads-line-text">{copy.surfaceLoading(copy.pads)}</span></p></Show>
+      <Show when={list.loaded() && !isEmpty()}>
+        <PadNeeds needing={needing} homeName={homeName} open={openPad} />
+        <PadSearch query={query} live={shown().length} archived={archive.count()} />
+      </Show>
       <Show when={naming()}>
         <div class="shelf-list">
           <ShelfRow glyph={<Icon name={PAD_ICON} />} class="entry-row pad-inset">
@@ -272,76 +284,65 @@ export const Pads = () => {
           </ShelfRow>
         </div>
       </Show>
+      <Show when={list.loaded() && !isEmpty()}>
+        <PadResults rows={{ selection, bulk, pads, found, searching: query.searching(), homeName, onItemFailure: reportItemFailure, open: openPad }} query={query} archive={archive} archived={foundArchived} placeName={placeName} open={name => connected.padCentre.open(name)} />
+      </Show>
 
       <bulk.Bar />
     </section>
   );
 };
 
-const ForYouRow = (props: { pad: PadRow; home: string; open: () => void }) => {
-  const rail = useConnectedProject().rail;
+const NeedRow = (props: { pad: PadRow; home: string; open: () => void }) => {
+  const { rail, padCentre: centre } = useConnectedProject();
+  const title = () => padTitle(props.pad, rail.nodes);
+  const cut = createCutTitle(title);
+  const why = createCutTitle(() => props.pad.need!.why);
 
   return (
-  <ShelfRow class="pad-inset" role="listitem" glyph={<Icon name={PAD_ICON} />}>
+  <ShelfRow class="pad-inset" role="listitem" data-open={centre.current()?.name === props.pad.name ? "true" : undefined} glyphClass={centre.current()?.name === props.pad.name ? "glyph-accent" : undefined} glyph={<Icon name={PAD_ICON} />}>
     <div class="pad-row-head">
-      <button type="button" class="pad-name" data-pad-need={props.pad.name} onClick={() => props.open()}>
-        <span class="shelf-title">{padTitle(props.pad, rail.nodes)}</span>
+      <button type="button" class="pad-name" data-pad-stop data-pad-need={props.pad.name} onClick={() => props.open()}>
+        <span {...cut.attrs()} class="shelf-title">{title()}</span>
       </button>
     </div>
-    <span class="pads-need-meta"><span class="pads-need-kind">{props.pad.need!.kind}</span> <span>{copy.needWhere(props.pad.need!.why, props.home)}</span></span>
+    <span {...why.attrs()} class="pads-need-meta"><span class="pads-need-kind">{props.pad.need!.kind}</span> <span>{copy.needWhere(props.pad.need!.why, props.home)}</span></span>
   </ShelfRow>
   );
 };
 
-const ForYou = (props: { loaded: boolean; needing: Accessor<readonly PadRow[]>; homeName: (pad: PadRow) => string; open: (pad: PadRow) => void }) => (
-  <section class="pads-for-you" aria-label={copy.forYou}>
-    <h2 class="pads-section-title">{copy.forYou}</h2>
-    <Show when={props.needing().length > 0} fallback={<Show when={props.loaded}><p class="pads-nothing">{copy.nothingWaits}</p></Show>}>
-      <div class="shelf-list" role="list">
-        <For each={props.needing()} keyed={pad => pad.incarnation}>{pad => <ForYouRow pad={pad()} home={props.homeName(pad())} open={() => props.open(pad())} />}</For>
-      </div>
+const LEADING_NEEDS = 3;
+
+const PadNeeds = (props: { needing: Accessor<readonly PadRow[]>; homeName: (pad: PadRow) => string; open: (pad: PadRow) => void }) => {
+  const [open, setOpen] = createSignal(false);
+  const lead = () => props.needing().length > LEADING_NEEDS + 1 ? props.needing().slice(0, LEADING_NEEDS) : props.needing();
+  const rest = () => props.needing().slice(lead().length);
+
+  const Rows = (rows: { pads: readonly PadRow[] }) => <div class="shelf-list" role="list">
+    <For each={rows.pads} keyed={pad => pad.incarnation}>{pad => <NeedRow pad={pad()} home={props.homeName(pad())} open={() => props.open(pad())} />}</For>
+  </div>;
+
+  return (
+    <Show when={props.needing().length > 0}>
+      <section class="pads-needs" aria-label={copy.forYou}>
+        <Rows pads={lead()} />
+        <Show when={rest().length > 0}>
+          <button type="button" class="pads-line row-wash" data-pad-stop aria-expanded={open() ? "true" : "false"} onClick={() => setOpen(on => !on)}>
+            <span class="pads-line-text">{copy.moreNeed(rest().length)}</span><Icon name={open() ? "down" : "right"} />
+          </button>
+          <Show when={open()}><Rows pads={rest()} /></Show>
+        </Show>
+      </section>
     </Show>
-  </section>
-);
-
-const createPadSearch = (others: Accessor<readonly PadRow[]>, homeName: (pad: PadRow) => string, nodes: Accessor<readonly RailNode[]>) => {
-  const [searching, setSearching] = createSignal(false);
-  const [query, setQuery] = createSignal("");
-
-  const found = createMemo(() => {
-    const needle = query().trim().toLowerCase();
-
-    return needle === "" ? others() : others().filter(pad => pad.name.toLowerCase().includes(needle) || padTitle(pad, nodes()).toLowerCase().includes(needle) || homeName(pad).toLowerCase().includes(needle));
-  });
-
-  const close = () => { setSearching(false); setQuery(""); };
-
-  return { searching, setSearching, query, setQuery, found, close };
+  );
 };
-
-const OtherPads = (props: { loaded: boolean; search: ReturnType<typeof createPadSearch>; count: number; rows: ComponentProps<typeof PadRows> }) => (
-  <>
-    <PadClearedLines />
-    <Show when={props.loaded}><button type="button" class="pads-count-line" aria-expanded={props.search.searching() ? "true" : "false"} onClick={() => props.search.searching() ? props.search.close() : props.search.setSearching(true)}>
-      <Icon name="search" />
-      <span>{copy.otherPads(props.count)}</span>
-    </button></Show>
-    <Show when={props.search.searching()}>
-      <input type="text" class="pads-search field-inline" role="searchbox" aria-label={copy.findPad} placeholder={copy.findPad} spellcheck={false} autocomplete="off"
-        value={props.search.query()}
-        ref={element => queueFocus(() => element.isConnected && element.focus())}
-        onInput={event => props.search.setQuery(event.currentTarget.value)}
-        onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); props.search.close(); } }} />
-      <PadRows {...props.rows} />
-    </Show>
-  </>
-);
 
 const PadRows = (props: {
   selection: ReturnType<typeof createSelection<string>>;
   bulk: ReturnType<typeof createBulkDelete<string>>;
   pads: Accessor<readonly PadRow[]>;
   found: Accessor<readonly PadRow[]>;
+  searching: boolean;
   homeName: (pad: PadRow) => string;
   onItemFailure: (pad: PadRow, message: string | null, action: string) => void;
   open: (pad: PadRow, source: "key" | "pointer") => void;
@@ -362,6 +363,7 @@ const PadRow = (props: Parameters<typeof PadRows>[0] & { pad: PadRow; isSelected
   const connected = useConnectedProject();
   const pad = untrack(() => props.pad);
   const copied = createCopyFeedback();
+  const now = useDisplayNow(() => true);
   const useList = usePadList();
   const [editing, setEditing] = createSignal(false);
   const [asked, setAsked] = createSignal<string | null>(null);
@@ -428,15 +430,11 @@ const PadRow = (props: Parameters<typeof PadRows>[0] & { pad: PadRow; isSelected
           <ShelfRow
             {...reveal}
             data-pad={pad.name}
-            onClick={event => {
-              if (!editing() && !props.bulk.pending() && event.target instanceof Element && !event.target.closest("button, input")) { props.selection.click(pad.incarnation, event); row?.focus(); }
-            }}
-            onDblClick={event => {
-              if (!editing() && event.target instanceof Element && !event.target.closest("button, input")) open("pointer");
-            }}
             data-incarnation={pad.incarnation}
+            data-pad-first={props.searching && props.found()[0]?.incarnation === pad.incarnation ? "" : undefined}
             data-editing={String(editing())}
             data-selected={props.isSelected(pad.incarnation) ? "true" : undefined}
+            data-open={connected.padCentre.current()?.name === pad.name ? "true" : undefined}
             data-shelf-row
             onContextMenu={(event: MouseEvent) => openOnRelease(event, (x, y) => void contextMenu(connected.app, [
               { id: "open", label: copy.openDraft, run: () => open("pointer") },
@@ -445,6 +443,7 @@ const PadRow = (props: Parameters<typeof PadRows>[0] & { pad: PadRow; isSelected
               { id: "delete", label: copy.delete, run: () => { props.selection.replace([pad.incarnation]); props.bulk.ask(false, pad.incarnation); } },
             ], x, y))}
             class="pad-inset" role="listitem" tabindex="-1"
+            glyphClass={connected.padCentre.current()?.name === pad.name ? "glyph-accent" : undefined}
             glyph={<Icon name={PAD_ICON} />}
             connections={<RenameMark object={`pad:${pad.incarnation}`} />}
           >
@@ -461,19 +460,20 @@ const PadRow = (props: Parameters<typeof PadRows>[0] & { pad: PadRow; isSelected
                 props.selection.register(pad.incarnation, element);
                 setRowField(element);
               }}
-              onDblClick={() => open("pointer")}
-              onClick={(event) => { if (!props.bulk.pending()) props.selection.click(pad.incarnation, event); row?.focus(); }}
+              data-pad-stop
+              onClick={(event) => {
+                if (props.bulk.pending()) return;
+
+                if (event.shiftKey || event.metaKey) { props.selection.click(pad.incarnation, event); row?.focus(); }
+                else open("pointer");
+              }}
 
             >
-              <span {...nameCut.attrs()} class="shelf-title" onDblClick={event => { event.stopPropagation(); rename(); }}>{copied.copied() ? copy.copied : asked() ?? padTitle(pad, connected.rail.nodes)}</span>
+              <span {...nameCut.attrs()} class="shelf-title">{copied.copied() ? copy.copied : asked() ?? padTitle(pad, connected.rail.nodes)}</span>
             </button>
             </Show>
-            <Show when={!editing()}>
-              <Age updatedAt={pad.updated_at} />
-              <OpenButton name={pad.name} onOpen={() => open("pointer")} />
-            </Show>
             </div>
-            <span class="pads-row-meta">{props.homeName(pad)}{pad.visibility === "internal" ? ` · ${copy.internal}` : ""}</span>
+            <span class="pads-row-meta">{copy.needWhere(props.homeName(pad), age(pad.updated_at, now()))}</span>
           </ShelfRow>
   );
 };

@@ -58,10 +58,25 @@ it.each(shelf)("u3787c_each_list_navigates_visible_rows Shelf navigation %s", as
   const before = app.calls.length;
   rows[0]!.focus();
 
-  for (const [key, at] of [["ArrowUp", 0], ["ArrowDown", 1], ["ArrowUp", 0], ["End", 4], ["ArrowDown", 4], ["Home", 0]] as const) {
+  if (tab === "Pads") {
+    fireEvent.keyDown(rows[0]!, { key: "ArrowUp" });
+    await settled();
+    expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Search Pads by name or Workstream" }));
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    await settled();
+    expect(document.activeElement).toBe(rows[0]);
+  }
+
+  for (const [key, at] of [["ArrowDown", 1], ["ArrowUp", 0], ["End", 4], ["ArrowDown", 4], ["Home", 0]] as const) {
     fireEvent.keyDown(document.activeElement!, { key });
     await settled();
     expect(document.activeElement).toBe(rows[at]);
+  }
+
+  if (tab !== "Pads") {
+    fireEvent.keyDown(rows[0]!, { key: "ArrowUp" });
+    await settled();
+    expect(document.activeElement).toBe(rows[0]);
   }
 
   expect(document.querySelector('.drawer[data-open="true"]')).toBeNull();
