@@ -51,7 +51,7 @@ finally:
     await browser("open", `${real.base}/harness.html?view=workstreams&items=1&tabs=1&daemon=1`);
     await wait("!!document.querySelector('#shelf-tab-pads')");
     await browser("click", "#shelf-tab-pads");
-    await wait("!!document.querySelector('.pads-count-line')");
+    await wait("!!document.querySelector('.pads-search')");
 
     const openPad = async () => {
       await wait(`(() => { ${openPadsSearch}; return !!document.querySelector('.pad-name'); })()`);

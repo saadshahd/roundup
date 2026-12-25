@@ -36,7 +36,7 @@ const unanswered = () => new Promise<never>(() => {});
 
 const cases: [string, RpcMethodName, (c: ConnectedProject, app: ReturnType<typeof createFakeApp>) => JSX.Element, RegExp][] = [
   ["inbox", "todo.list", () => <Inbox />, /Nothing needs you/],
-  ["pads", "pad.list", () => <Pads />, /Nothing waits on you|^0 other/],
+  ["pads", "pad.list", () => <Pads />, /No Pads yet/],
   ["reports", "feedback.drafts", () => <ReportsPane agent="a" />, /No reports drafted/],
   ["machines", "machine.list", (_c, app) => <MachinesSettings app={app} project={() => "/p"} />, /Not connected/],
   ["extensions", "extension.list", c => {
@@ -57,6 +57,7 @@ const mountLine = async (method: RpcMethodName, handler: Reply, screenOf: (c: Co
   app.handlers["rail.tree"] = () => [agent("a", "working", "go", { name: "alpha" })];
   app.handlers["terminal.list"] = () => [];
   app.handlers["pad.list"] = () => [];
+  app.handlers["pad.archived"] = () => [];
   app.handlers["todo.unread"] = () => [];
   app.handlers["todo.list"] = () => [];
   app.handlers["machine.sshHosts"] = () => [];

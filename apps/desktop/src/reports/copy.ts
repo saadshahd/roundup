@@ -12,7 +12,7 @@ export const copy = {
   open: sharedCopy.openDraft,
   drop: sharedCopy.drop,
   undo: sharedCopy.todoUndo,
-  undoing: sharedCopy.undoing,
+  undoing: "Undoing…",
   reportText: "Describe the report",
   merge: "Merge",
   dropping: "Dropping…",

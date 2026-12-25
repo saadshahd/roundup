@@ -113,7 +113,6 @@ export const copy = {
   openEvidence: (value1: CopyValue) => `Open ${value1}`,
   recoverNotes: "Recover notes",
   todoUndo: "Undo",
-  undoing: "Undoing…",
   redo: "Redo",
   todoDeleteRetry: "Check deletion",
   chooseFolder: "Choose Project…",
