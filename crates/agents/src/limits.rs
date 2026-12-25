@@ -7,6 +7,7 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 pub(crate) const BOUND: Duration = Duration::from_secs(10);
+pub(crate) const SLOW_BOUND: Duration = Duration::from_secs(30);
 
 pub(crate) type Groups = Vec<(String, Reading)>;
 pub(crate) type Reader = Arc<dyn Fn(i64) -> Result<Groups, String> + Send + Sync>;
@@ -32,13 +33,13 @@ pub(crate) fn run(
         })
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    let mut child = command.spawn().map_err(|err| err.to_string())?;
+    let mut child = command.spawn().map_err(|_| "command missing".to_owned())?;
     let mut stdin = child.stdin.take();
     if let Some(pipe) = stdin.as_mut() {
         let _ = pipe.write_all(input.as_bytes());
         let _ = pipe.flush();
     }
-    let mut stdout = child.stdout.take().ok_or("no stdout")?;
+    let mut stdout = child.stdout.take().ok_or("unreadable")?;
     let (send, receive) = std::sync::mpsc::channel();
     crate::lane::thread("limits-read", move || {
         let mut buffer = [0u8; 4096];
@@ -75,10 +76,10 @@ pub(crate) fn run(
     if finished || outcome.is_err() {
         let _ = child.kill();
     }
-    let status = child.wait().map_err(|err| err.to_string())?;
+    let status = child.wait().map_err(|_| "unreadable".to_owned())?;
     outcome?;
     if !finished && !status.success() {
-        return Err(format!("exited with {status}"));
+        return Err("non-zero exit".to_owned());
     }
     Ok(String::from_utf8_lossy(&seen).into_owned())
 }
@@ -92,6 +93,8 @@ pub(crate) struct Limits {
     cache: Mutex<HashMap<(String, String), Reading>>,
     flights: Mutex<HashSet<&'static str>>,
     failed: Mutex<HashSet<String>>,
+    reasons: Mutex<HashMap<String, String>>,
+    kept_in: Mutex<Option<std::path::PathBuf>>,
     landed: Condvar,
 }
 
@@ -105,7 +108,7 @@ pub(crate) fn global() -> &'static Arc<Limits> {
                 crate::claude_code::engines()
                     .first()
                     .map_or("claude-code", |own| own.0),
-                Arc::new(move |now| crate::claude_code::read_limits(now, bound)),
+                Arc::new(move |now| crate::claude_code::read_limits(now, SLOW_BOUND)),
             ),
             (
                 crate::codex::engine().0,
@@ -127,6 +130,8 @@ impl Limits {
             cache: Mutex::default(),
             flights: Mutex::default(),
             failed: Mutex::default(),
+            reasons: Mutex::default(),
+            kept_in: Mutex::default(),
             landed: Condvar::new(),
         })
     }
@@ -159,6 +164,10 @@ impl Limits {
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .remove(engine);
+                self.reasons
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .remove(engine);
                 let mut cache = self
                     .cache
                     .lock()
@@ -166,14 +175,102 @@ impl Limits {
                 for (group, reading) in groups {
                     cache.insert((engine.to_owned(), group), reading.read_at(now));
                 }
+                drop(cache);
+                self.save(engine);
             }
             Err(reason) => {
-                log::debug!("limits: {engine} was not read: {reason}");
+                if self.reason_changed(engine, &reason) {
+                    log::warn!("limits: {engine} was not read: {reason}");
+                }
                 self.failed
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .insert(engine.to_owned());
             }
+        }
+    }
+
+    fn reason_changed(&self, engine: &str, reason: &str) -> bool {
+        self.reasons
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(engine.to_owned(), reason.to_owned())
+            .as_deref()
+            != Some(reason)
+    }
+
+    pub(crate) fn keep_in(&self, db: &std::path::Path, now: i64) {
+        *self
+            .kept_in
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(db.to_path_buf());
+        let Ok(conn) = rusqlite::Connection::open(db) else {
+            return;
+        };
+        let Ok(mut stmt) = conn.prepare(
+            "SELECT engine, grp, remaining_pct, resets_at, cost_weight, burn_ratio, window_secs, read_at
+             FROM engine_readings WHERE resets_at > ?",
+        ) else {
+            return;
+        };
+        let Ok(rows) = stmt.query_map([now], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                Reading {
+                    headroom: crate::auto_route::QuotaHeadroom {
+                        remaining_pct: row.get(2)?,
+                        resets_at: row.get(3)?,
+                        cost_weight: row.get(4)?,
+                    },
+                    burn_ratio: row.get(5)?,
+                    window_secs: row.get(6)?,
+                    read_at: Some(row.get(7)?),
+                },
+            ))
+        }) else {
+            return;
+        };
+        let mut cache = self
+            .cache
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for (engine, group, reading) in rows.flatten() {
+            cache.entry((engine, group)).or_insert(reading);
+        }
+    }
+
+    fn save(&self, engine: &str) {
+        let Some(db) = self
+            .kept_in
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+        else {
+            return;
+        };
+        let Ok(conn) = rusqlite::Connection::open(db) else {
+            return;
+        };
+        for (group, reading) in self.groups(engine) {
+            let Some(read_at) = reading.read_at else {
+                continue;
+            };
+            let _ = conn.execute(
+                "INSERT OR REPLACE INTO engine_readings
+                 (engine, grp, remaining_pct, resets_at, cost_weight, burn_ratio, window_secs, read_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                rusqlite::params![
+                    engine,
+                    group,
+                    reading.headroom.remaining_pct,
+                    reading.headroom.resets_at,
+                    reading.headroom.cost_weight,
+                    reading.burn_ratio,
+                    reading.window_secs,
+                    read_at
+                ],
+            );
         }
     }
 
@@ -363,5 +460,84 @@ mod tests {
             Duration::from_millis(200),
         );
         assert!(out.is_err());
+    }
+
+    fn kept(dir: &std::path::Path) -> std::path::PathBuf {
+        let path = dir.join("agents.db");
+        crate::rail::Rail::open(&path).unwrap();
+        path
+    }
+
+    #[test]
+    fn ar13d_a_restart_with_a_failing_read_keeps_the_last_good_reading_and_its_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = kept(dir.path());
+        let first = Limits::new(Vec::new());
+        first.keep_in(&path, 0);
+        first.settle("e", one("", 40.0), 111);
+        let second = Limits::new(Vec::new());
+        second.keep_in(&path, 0);
+        second.settle("e", Err("no answer within 30s".into()), 222);
+        let seen = second.reading("e", "", Reading::unknown(1.0));
+        assert_eq!(seen.read_at, Some(111));
+        assert!((seen.headroom.remaining_pct - 60.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn ar13d_a_saved_reading_whose_window_has_reset_is_not_current() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = kept(dir.path());
+        let first = Limits::new(Vec::new());
+        first.keep_in(&path, 0);
+        first.settle("e", one("", 40.0), 111);
+        let second = Limits::new(Vec::new());
+        second.keep_in(&path, 1001);
+        assert_eq!(second.reading("e", "", Reading::unknown(1.0)).read_at, None);
+    }
+
+    #[test]
+    fn ar13d_a_failed_read_does_not_overwrite_a_good_reading() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = kept(dir.path());
+        let first = Limits::new(Vec::new());
+        first.keep_in(&path, 0);
+        first.settle("e", one("", 40.0), 111);
+        first.settle("e", Err("no weekly line".into()), 222);
+        let second = Limits::new(Vec::new());
+        second.keep_in(&path, 0);
+        assert_eq!(
+            second.reading("e", "", Reading::unknown(1.0)).read_at,
+            Some(111)
+        );
+    }
+
+    #[test]
+    fn ar13d_each_engine_keeps_its_own_reading() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = kept(dir.path());
+        let first = Limits::new(Vec::new());
+        first.keep_in(&path, 0);
+        first.settle("a", one("", 10.0), 1);
+        first.settle("b", one("", 70.0), 2);
+        let second = Limits::new(Vec::new());
+        second.keep_in(&path, 0);
+        assert_eq!(
+            second.reading("a", "", Reading::unknown(1.0)).read_at,
+            Some(1)
+        );
+        assert_eq!(
+            second.reading("b", "", Reading::unknown(1.0)).read_at,
+            Some(2)
+        );
+    }
+
+    #[test]
+    fn ar13e_the_same_reason_twice_writes_one_line_and_a_change_writes_another() {
+        let limits = Limits::new(Vec::new());
+        assert!(limits.reason_changed("e", "no weekly line"));
+        assert!(!limits.reason_changed("e", "no weekly line"));
+        assert!(limits.reason_changed("e", "unreadable"));
+        limits.settle("e", one("", 1.0), 1);
+        assert!(limits.reason_changed("e", "unreadable"));
     }
 }
