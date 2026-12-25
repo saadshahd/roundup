@@ -96,15 +96,15 @@ pub(crate) fn agent_above(
 ) -> Option<String> {
     #[cfg(feature = "test-support")]
     CLASSIFIED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let marked = launched_for(pid);
-    if claudes.is_empty() {
-        return marked;
-    }
+    let mut marked = None;
     let mut at = Some(pid);
     for _ in 0..MAX_DEPTH {
         let Some(current) = at else { break };
         if let Some(agent) = claudes.get(&current) {
             return Some(agent.clone());
+        }
+        if marked.is_none() {
+            marked = launched_for(current);
         }
         at = parent_of(current);
     }
@@ -140,6 +140,19 @@ mod tests {
             Some("a1")
         );
         assert_eq!(agent_above(30, &HashMap::new(), |_| None, tree), None);
+    }
+
+    #[test]
+    fn dc12548a_a_parents_marks_find_the_agent_when_the_callers_do_not() {
+        let claudes = HashMap::from([(10, "m".to_owned())]);
+        let tree = |pid| match pid {
+            30 => Some(20),
+            20 => Some(1),
+            _ => None,
+        };
+        let marks = |pid| (pid == 20).then(|| "n".to_owned());
+        assert_eq!(agent_above(30, &claudes, marks, tree).as_deref(), Some("n"));
+        assert_eq!(agent_above(30, &claudes, |_| None, tree), None);
     }
 
     #[test]

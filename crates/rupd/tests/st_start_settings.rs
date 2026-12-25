@@ -44,6 +44,7 @@ enum Marks {
     Own,
     Named(&'static str),
     Removed,
+    Parent,
 }
 
 struct Detach<'a> {
@@ -92,6 +93,11 @@ fn rupd(dir: &Path, data: &Path, root: &Path, child: Option<Child<'_>>) -> rupd_
                     Marks::Removed => ["env", "-u", "ROUNDUP_AGENT", "-u", "ROUNDUP_PROJECT_DATA"]
                         .map(str::to_owned)
                         .to_vec(),
+                    Marks::Parent => ["sh", "-c", "\"$@\" & wait", "sh"]
+                        .into_iter()
+                        .chain(["env", "-u", "ROUNDUP_AGENT", "-u", "ROUNDUP_PROJECT_DATA"])
+                        .map(str::to_owned)
+                        .collect(),
                 };
                 argv.splice(0..0, env);
                 let mut wrapped = ["sh", "-c", "( \"$@\" & ) &", "sh"]
@@ -381,4 +387,11 @@ async fn dc12501c_the_same_child_without_marks_is_the_user() {
     let (reply, agents) = detached_spawn_with_settings(Marks::Removed).await;
     assert!(reply.get("error").is_none(), "{reply}");
     assert_eq!(agents, 2, "the user's Agent and the child's");
+}
+
+#[tokio::test]
+async fn dc12548a_a_child_of_a_detached_shell_is_refused_what_its_agent_is_refused() {
+    let (reply, agents) = detached_spawn_with_settings(Marks::Parent).await;
+    assert_eq!(reply["error"]["code"], FORBIDDEN, "{reply}");
+    assert_eq!(agents, 1, "only the user's Agent");
 }
