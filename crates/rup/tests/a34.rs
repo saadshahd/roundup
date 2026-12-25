@@ -295,6 +295,10 @@ async fn failed_storage_removal(database: &str, trigger: &str) {
         .request("events.subscribe", Value::Null)
         .await
         .unwrap();
+    while tokio::time::timeout(Duration::from_millis(500), client.next_event())
+        .await
+        .is_ok()
+    {}
 
     let err = client
         .request("rail.remove", json!({ "id": ws }))
