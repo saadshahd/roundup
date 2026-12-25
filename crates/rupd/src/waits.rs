@@ -1,9 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::convert::Infallible;
 use std::sync::Arc;
 
 use contracts::todo::Todo;
 use contracts::{ActorKind, EventData};
 use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::mpsc;
 
 #[cfg(test)]
 pub fn waits(todos: &[Todo]) -> HashMap<String, u32> {
@@ -183,8 +185,12 @@ impl WaitFold {
     }
 }
 
-pub async fn keep<F, Fut>(mut events: rpc::Live, agents: Arc<agents::Agents>, read: F)
-where
+pub async fn keep<F, Fut>(
+    mut events: rpc::Live,
+    agents: Arc<agents::Agents>,
+    read: F,
+    first_turn: mpsc::Sender<Infallible>,
+) where
     F: Fn() -> Fut,
     Fut: Future<Output = Option<Vec<Todo>>>,
 {
@@ -196,6 +202,7 @@ where
         }
         None => WaitFold::default(),
     };
+    drop(first_turn);
     loop {
         match events.recv().await {
             Ok(event) => {

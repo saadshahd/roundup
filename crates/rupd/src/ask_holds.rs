@@ -7,7 +7,7 @@ use contracts::agent::{NodeKind, RailNode};
 use contracts::message::{Message, MessageKind};
 use contracts::{ActorKind, EventData, Kind, Weight};
 use tokio::sync::broadcast::error::RecvError;
-use tokio::sync::oneshot;
+use tokio::sync::mpsc;
 
 #[derive(Default)]
 pub(crate) struct Fold {
@@ -147,14 +147,14 @@ pub(crate) async fn keep(
     reader: crate::digest::Reader,
     sender: Arc<std::sync::OnceLock<Arc<messages::Messages>>>,
     dirty: Arc<tokio::sync::Notify>,
-    first_listing: oneshot::Sender<Infallible>,
+    first_turn: mpsc::Sender<Infallible>,
 ) {
     let mut fold = Fold::default();
     let mut applied: BTreeSet<String> = BTreeSet::new();
     let mut listed: BTreeSet<String> = BTreeSet::new();
-    let mut first_listing = Some(first_listing);
+    let mut first_turn = Some(first_turn);
     loop {
-        let until_turn_ends = first_listing.take();
+        let until_turn_ends = first_turn.take();
         let received = match until_turn_ends {
             Some(_) => None,
             None => tokio::select! {
