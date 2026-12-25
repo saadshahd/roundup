@@ -146,6 +146,7 @@ impl Agents {
                 }
             }
         }
+        self.restore_user_shells().await;
         for (id, path) in &records {
             if !kept.contains(id) {
                 let _ = std::fs::remove_file(path);
@@ -176,6 +177,21 @@ impl Agents {
                 })
             })
             .collect()
+    }
+
+    async fn restore_user_shells(&self) {
+        if self.forked {
+            return;
+        }
+        let Ok(nodes) = self.shared.rail().tree() else {
+            return;
+        };
+        let owners: Vec<String> = nodes.into_iter().map(|node| node.base.id).collect();
+        let project = self.project_dir().to_string_lossy().into_owned();
+        self.shared
+            .terminals
+            .restore_user_shells(&project, &owners)
+            .await;
     }
 
     async fn reconcile_core(&self) -> Vec<terminal::reconcile::Listed> {

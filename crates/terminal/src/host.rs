@@ -168,7 +168,7 @@ pub(super) fn core_vars(scratch: Option<&std::path::Path>) -> BTreeMap<String, S
 }
 
 #[cfg(feature = "test-support")]
-fn kept_programs_tmp(scratch: Option<&std::path::Path>) -> Option<(String, String)> {
+pub(super) fn kept_programs_tmp(scratch: Option<&std::path::Path>) -> Option<(String, String)> {
     let process = std::env::var_os("TMPDIR").map(std::path::PathBuf::from);
     let dir = scratch
         .map(std::path::Path::to_path_buf)
@@ -179,7 +179,7 @@ fn kept_programs_tmp(scratch: Option<&std::path::Path>) -> Option<(String, Strin
 }
 
 #[cfg(not(feature = "test-support"))]
-fn kept_programs_tmp(_: Option<&std::path::Path>) -> Option<(String, String)> {
+pub(super) fn kept_programs_tmp(_: Option<&std::path::Path>) -> Option<(String, String)> {
     None
 }
 

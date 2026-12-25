@@ -402,12 +402,17 @@ impl Terminals {
     }
 
     pub async fn spawn_owned(&self, params: SpawnParams, owner: &str) -> Result<Spawned, RpcError> {
-        Ok(self.spawn_owned_in(params, owner).await?)
+        Ok(self.spawn_owned_in(params, owner, None).await?)
     }
 
-    async fn spawn_owned_in(&self, params: SpawnParams, owner: &str) -> Result<Spawned, Error> {
+    async fn spawn_owned_in(
+        &self,
+        params: SpawnParams,
+        owner: &str,
+        labels: Option<Value>,
+    ) -> Result<Spawned, Error> {
         let forgot = self.evict_for_cap(owner)?;
-        let spawned = self.start(params, Some(owner.to_owned()), None).await;
+        let spawned = self.start(params, Some(owner.to_owned()), labels).await;
         if forgot || spawned.is_ok() {
             self.shared
                 .bus
@@ -425,7 +430,21 @@ impl Terminals {
         size: (u16, u16),
     ) -> Result<Spawned, RpcError> {
         Ok(self
-            .spawn_shell_owned_in(cwd, shell, owner, env, size)
+            .spawn_shell_owned_in(cwd, shell, owner, env, size, None)
+            .await?)
+    }
+
+    pub async fn spawn_user_shell(
+        &self,
+        cwd: &str,
+        shell: &str,
+        owner: &str,
+        project: &str,
+        size: (u16, u16),
+    ) -> Result<Spawned, RpcError> {
+        let labels = crate::reconcile::owner_labels(project, owner);
+        Ok(self
+            .spawn_shell_owned_in(cwd, shell, owner, BTreeMap::new(), size, Some(labels))
             .await?)
     }
 
@@ -436,6 +455,7 @@ impl Terminals {
         owner: &str,
         env: BTreeMap<String, String>,
         size: (u16, u16),
+        labels: Option<Value>,
     ) -> Result<Spawned, Error> {
         window(size.0, size.1)?;
         let start =
@@ -453,6 +473,7 @@ impl Terminals {
                 machine: None,
             },
             owner,
+            labels,
         )
         .await
     }
