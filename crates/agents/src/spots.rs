@@ -20,12 +20,18 @@ impl Agents {
             self.project_dir(),
         );
         let worktree = record.map(|record| record.path);
-        let folder = worktree
-            .clone()
-            .or_else(|| match self.shared.runs().slot(&p.id) {
-                Some(Slot::Running(run)) => Some(PathBuf::from(run.cwd())),
-                _ => None,
-            });
+        let folder = match worktree.clone() {
+            Some(path) => Some(path),
+            None => {
+                let key = p.id.clone();
+                self.shared
+                    .on_core(here!(), move |shared| match shared.runs().slot(&key) {
+                        Some(Slot::Running(run)) => Some(PathBuf::from(run.cwd())),
+                        _ => None,
+                    })
+                    .await
+            }
+        };
         let Some(folder) = folder else {
             return Err(RpcError::new(
                 code::INVALID_PARAMS,
@@ -59,12 +65,17 @@ impl Agents {
         id: &str,
         group: Option<OwnedGroupKey>,
     ) -> Result<Spots, RpcError> {
+        let key = id.to_owned();
         let posted = self
             .shared
-            .runs()
-            .agent(id)
-            .map(|agent| agent.facts.posted())
-            .unwrap_or_default();
+            .on_core(here!(), move |shared| {
+                shared
+                    .runs()
+                    .agent(&key)
+                    .map(|agent| agent.facts.posted())
+                    .unwrap_or_default()
+            })
+            .await;
         let worktree = self.diff_worktree(id, group, CompareTarget::Tree).await?;
         let (git, _) = self
             .shared
