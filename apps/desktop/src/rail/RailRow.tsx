@@ -87,9 +87,9 @@ const MachineIcon = (props: { node: RailNode }) => {
   </span>}</Show></>;
 };
 
-const PhoneMark = (props: { id: string }) => {
+const PhoneMark = (props: { id: string; agent: boolean }) => {
   const connected = useConnectedProject();
-  const look = () => connected.phone.hidden(props.id) ? undefined : connected.phone.lookOf(props.id);
+  const look = () => connected.phone.hidden(props.id) || !props.agent ? undefined : connected.phone.lookOf(props.id);
 
   const open = (event: MouseEvent, phone: number) => {
     event.stopPropagation();
@@ -343,7 +343,7 @@ export const RailRowView = (props: {
       <Show when={unread()}><span class="unread-dot row-secondary" data-state="" role="img" aria-label={copy.unreadResult} /></Show><Show when={door()}>{d => <InboxFullBadge id={d().id} />}</Show>
       <Show when={queuedBadge()}>{badge => <span class="light queue-badge row-secondary">{badge()}</span>}</Show>
       <Show when={!isGroup()}><MachineIcon node={props.row.node} /></Show>
-      <Show when={props.row.node.kind === "agent"}><PhoneMark id={props.row.node.id} /></Show>
+      <PhoneMark id={props.row.node.id} agent={props.row.node.kind === "agent"} />
       <Show when={unreachable()}>{reached => <UnsentNotes reached={reached()} onOpen={props.onOpen} onFailure={props.onFailure} />}</Show>
       <Show when={!workstream() && resumeWait() && !resumeWait()?.at && doorStatus()?.kind === "error"}><BusyButton kind="quiet" class="rail-resume" busyLabel={copy.resuming} aria-label={copy.resumeAgent(props.row.node.name)} onClick={resumeAct}>{copy.resume}</BusyButton></Show>
       <ContinueButton node={props.row.node} onFailure={props.onFailure} />

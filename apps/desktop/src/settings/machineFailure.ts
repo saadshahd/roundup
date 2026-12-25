@@ -24,4 +24,8 @@ export const installFailure = (error: Error, host: string): string => {
   return copy.installCoreFailed(host, cause.includes("{") ? "" : cause);
 };
 
+const coreGoneKinds: ReadonlySet<string> = new Set(["core_missing", "core_too_old"]);
+
+export const coreGone = (error: Error): boolean => coreGoneKinds.has(kindOf(error.message));
+
 export const coreMissing = (error: Error): boolean => kindOf(error.message) === "hc_missing";
