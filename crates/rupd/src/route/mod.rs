@@ -151,14 +151,21 @@ impl Daemon {
             work.await
         };
         let outcome = outcome.map_err(|err| explain_missing_terminal_id(method, err));
+        let removed_agent = match &outcome {
+            Err(err) if err.code == code::NOT_FOUND => {
+                let mut removed = false;
+                for text in &agent_refs {
+                    removed = removed || self.agents.names_removed_agent(text).await;
+                }
+                removed
+            }
+            _ => false,
+        };
         if let (Err(err), Some(input)) = (&outcome, input)
             && conn.actor.kind == ActorKind::Agent
             && self.automatic_reports()
             && !refused_while_stopping(method, err)
-            && !(err.code == code::NOT_FOUND
-                && agent_refs
-                    .iter()
-                    .any(|text| self.agents.names_removed_agent(text)))
+            && !removed_agent
             && !(err.code == code::NOT_FOUND
                 && read_terminal
                     .as_deref()
@@ -170,7 +177,8 @@ impl Daemon {
         {
             let recorded = self
                 .agents
-                .record_failed_call(&conn.actor.id, method, err, &input);
+                .record_failed_call(&conn.actor.id, method, err, &input)
+                .await;
             if matches!(recorded, Ok(false)) {
                 let agents = Arc::clone(&self.agents);
                 let (agent, tool, failure) =
