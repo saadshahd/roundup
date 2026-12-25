@@ -16,6 +16,7 @@ async fn tg15_send_now_clears_the_draft_and_types_only_a_message_on_the_draft() 
         None,
         "a quiet wait is no failure"
     );
+    assert_eq!(messages.delivery_failure("agy-1"), None);
     let quiet = messages.send_now(&ctx, MessageId { id: typing.id }).await;
     assert_eq!(typist.clears.load(Ordering::SeqCst), 1);
     assert_eq!(quiet.unwrap().waiting.as_deref(), Some(failure::DRAFT_OPEN));

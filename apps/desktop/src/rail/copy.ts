@@ -99,28 +99,34 @@ export const copy = {
   continueHereAgent: (agent: string) => `Continue here: ${agent}`,
   collapseRail: "Collapse the Rail",
   expandRail: "Expand the Rail",
-  openUnreachable: () => sharedCopy.openDraft,
-  retryUnreachable: () => sharedCopy.retryDoor,
   unsentName: (count: number | null, agent: string) => `${count === null ? "Unsent" : `${count} unsent`}: ${agent}`,
   unsentYou: "you",
-  unsentLoss: (count: number | null, agent: string, senders: string[], updates: number) =>
-    count === 0
-      ? `Nothing waits for ${agent}.`
-      : [count === 1 ? `1 Message may not have reached ${agent}.` : `${count ?? "Some"} Messages may not have reached ${agent}.`, senders.length > 0 ? `From ${senders.join(", ")}.` : "", updates === 1 ? "1 is a roundup update." : updates > 1 ? `${updates} are roundup updates.` : ""].filter(Boolean).join(" "),
-  unsentRetryWhy: (count: number | null, agent: string) => {
-    const them = count === 1 ? "it" : "them";
-
-    return `Retry writes ${them} to ${agent} again. It costs nothing until ${agent} reads ${them}.`;
+  unsentTitle: {
+    text: (count: number) => count === 1 ? "1 Message waits behind your text" : `${count} Messages wait behind your text`,
+    answer: (count: number, agent: string) => `Did ${agent} get ${count === 1 ? "this Message" : `these ${count} Messages`}?`,
+    conversation: (_: number, agent: string) => `roundup can't read ${agent}'s conversation`,
+    write: (count: number, agent: string) => `${count === 1 ? "1 Message" : `${count} Messages`} can't reach ${agent}`,
+    nothing: (_: number, agent: string, left: number) => left === 0 ? `Sent to ${agent}` : `Sending to ${agent}`,
   },
-  unsentOpenWhy: (agent: string) => `roundup can't read ${agent}'s transcript. Open ${agent} to see why.`,
-  unsentTypedOnce: (agent: string) => `${agent} never confirmed these Messages after one typing. Retry can't help: roundup types each Message once.`,
-  unsentSendNow: "Send now — I cleared it",
+  unsentLine: {
+    text: (count: number, agent: string) => `Text you typed is still in ${agent}. Send it, and the ${count === 1 ? "Message follows" : "Messages follow"}. If the box is empty, send now.`,
+    answer: (count: number) => `roundup typed ${count === 1 ? "it" : "them"} and saw no answer. Look in the Terminal. If ${count === 1 ? "it is" : "one is"} missing, copy it here and paste it there.`,
+    conversation: (count: number) => `${count === 1 ? "1 Message waits" : `${count} Messages wait`} until it can. Check that the Agent still runs.`,
+    write: () => "roundup keeps trying by itself.",
+    nothing: (_: number, __: string, left: number) => left === 0 ? "Nothing waits now." : "They go one at a time, each when the Agent is free.",
+  },
+  unsentFrom: (senders: string[], messages: number, updates: number) =>
+    [messages === 0 ? "" : `${messages} from ${senders.length === 1 ? (senders[0] ?? "") : `${senders.length} senders`}`, updates === 0 ? "" : updates === 1 ? "1 roundup update" : `${updates} roundup updates`].filter(Boolean).join(", "),
+  unsentGoToText: "Go to the text",
+  unsentOpenTerminal: "Open Terminal",
+  unsentSendNow: "Send now",
   unsentSending: sharedCopy.sending,
-  unsentSendNowWhy: "Send now types a held Message once. It is for when you cleared the box but roundup saw no submit.",
-  unsentResent: "Resent",
-  unsentDelivered: "delivered",
-  unsentRetriedTwice: (agent: string) => `Retry left the same cause twice, so another Retry won't reach ${agent}.`,
-  markingDone: "Marking done…",
+  unsentTryNow: "Try now",
+  unsentArrived: (count: number) => count === 1 ? "It arrived" : "They arrived",
+  unsentClearing: "Clearing…",
+  unsentDiscard: (count: number) => count === 1 ? "Discard it" : `Discard all ${count}`,
+  unsentDiscarding: "Discarding…",
+  unsentCopy: (from: string) => `Copy the Message from ${from}`,
   create: sharedCopy.create,
   engine: sharedCopy.engine,
   engineDefault: sharedCopy.automatic,
