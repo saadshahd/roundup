@@ -635,12 +635,18 @@ impl Deferred {
         if failures.is_empty() {
             return Ok(());
         }
-        for (id, _) in closing
-            .iter()
+        let released: Vec<String> = closing
+            .into_iter()
             .filter(|(id, closing)| *closing && failures.iter().any(|failed| &failed.id == id))
-        {
-            self.shared.release_closing(id, false);
-        }
+            .map(|(id, _)| id)
+            .collect();
+        self.shared
+            .on_core(here!(), move |shared| {
+                for id in &released {
+                    shared.release_closing(id, false);
+                }
+            })
+            .await;
         Err(failures)
     }
 }
@@ -663,7 +669,9 @@ impl Shared {
                 .unwatched()
                 .at(worktree.location.as_ref(), &self.project_dir);
             // SF8922a: another Agent may have taken the folder since the last refresh.
-            self.refresh_occupied(&end.id);
+            let target = end.id.clone();
+            self.on_core(here!(), move |shared| shared.refresh_occupied(&target))
+                .await;
             // AF8717b: the work is saved before the directory is set aside.
             let saved = Arc::new(std::sync::atomic::AtomicBool::new(false));
             let seen = Arc::clone(&saved);

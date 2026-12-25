@@ -5,6 +5,7 @@
     clippy::indexing_slicing
 )]
 
+mod cdc_clear_done;
 mod clear_door;
 #[path = "support/fake_github.rs"]
 mod fake_github;
@@ -53,6 +54,7 @@ mod rp_report_proof;
 mod rr8703a_removed_agent_methods;
 mod rs9995_report_and_socket;
 mod rwe_rail_wait_fresh;
+mod saved_work;
 mod scl11901_stopped_job;
 mod scl11916_comma_list;
 mod scl12256_user_clear;
