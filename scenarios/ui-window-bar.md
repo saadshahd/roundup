@@ -94,6 +94,8 @@ Tests (`wb2_`): role and name, the order of the controls, the counts with Termin
 
 Tests (`wb3_`): the check on the leaving item, the second press leaving one call, `Move to Later` during the check acting on the next item, no check when nothing left, `All clear` for 1500 ms on a fake clock then nothing, the count with Terminals, and a new ask ending it.
 
+Amended by ACT1 (`scenarios/ui-actions-that-act.md`): WB4's `Pick up N stopped Agents` and `Call it a day for N Agents` count only the Agents the call starts or asks, and hide at zero.
+
 **WB4 the Project tab's menu has the approved items, order, counts and omissions.** Given a Project tab, then its menu stays the native menu and opens by right-click, `⇧F10` or the Menu key on a focused tab. Labels are sentence case; `|` is a separator, and the order comes from the `groups` list in `apps/desktop/src/ui/contextMenu.ts`:
 
 `Open directory`, `Open in editor`, `Copy link` | `Rename` F2, `Alerts` ▸, `Project settings` | `Pick up 2 stopped Agents`, `Call it a day for 6 Agents` | `Close` ⌫, `Close others`, `Close to the left`, `Close to the right`
