@@ -316,11 +316,14 @@ pub(crate) fn sign_pass(inner: &Arc<Inner>) -> Option<i64> {
 }
 
 pub(crate) fn watch_keys(inner: &Arc<Inner>, inbox: Arc<dyn NoteInbox>) {
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        return;
+    };
     if inner.inbox.set(Arc::clone(&inbox)).is_err() {
         return;
     }
     let inner = Arc::downgrade(inner);
-    tokio::spawn(async move {
+    runtime.spawn(async move {
         loop {
             inbox.typed().await;
             let Some(inner) = inner.upgrade() else {
