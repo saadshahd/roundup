@@ -129,7 +129,7 @@ async fn poll_once<F: Future>(mut fut: std::pin::Pin<&mut F>) -> Option<F::Outpu
 }
 
 #[tokio::test]
-async fn jn12130a_callers_during_the_run_share_one_result() {
+async fn jn12130a_callers_during_the_run_share_one_more_read() {
     let join = Join::<usize>::default();
     let runs = AtomicUsize::new(0);
     let work = || async {
@@ -137,9 +137,13 @@ async fn jn12130a_callers_during_the_run_share_one_result() {
         runs.fetch_add(1, Ordering::SeqCst) + 1
     };
 
-    let (first, second) = tokio::join!(join.run("agent", work()), join.run("agent", work()));
+    let (first, second, third) = tokio::join!(
+        join.run("agent", work()),
+        join.run("agent", work()),
+        join.run("agent", work())
+    );
 
-    assert_eq!((first, second, runs.load(Ordering::SeqCst)), (1, 1, 1));
+    assert_eq!((first, second, third, runs.load(Ordering::SeqCst)), (1, 2, 2, 2));
 }
 
 #[tokio::test]

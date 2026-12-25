@@ -1,7 +1,9 @@
 use std::io::Read;
 use std::path::Path;
 
-use contracts::agent::{ChangedFile, ChangedFiles, ChangedStatus, CompareTarget, LineCounts};
+use contracts::agent::{
+    ChangedFile, ChangedFiles, ChangedStatus, CompareTarget, LineCounts, Withheld,
+};
 use rpc::{RpcError, code};
 
 use super::{Git, Worktree, WorktreeError, failed, invalid};
@@ -378,10 +380,7 @@ impl Git {
         use contracts::agent::FileComparison;
         let current = match to {
             CompareTarget::Tree => read_worktree_file(dir, path)?,
-            CompareTarget::Branch => {
-                validate_comparison_path(path)?;
-                self.read_head_file(dir, head, path)?
-            }
+            CompareTarget::Branch => self.tree_side(dir, head, path)?,
         };
         let base = match base {
             Some(base) => base.to_owned(),
@@ -416,56 +415,16 @@ impl Git {
                 old_path = file.from.unwrap_or_else(|| path.to_owned());
             }
         }
-        validate_comparison_path(&old_path)?;
-        let entry = self
-            .run(
-                dir,
-                &[
-                    "--literal-pathspecs",
-                    "ls-tree",
-                    "-z",
-                    &base,
-                    "--",
-                    &old_path,
-                ],
-            )
-            .map_err(failed)?;
-        let old = if entry.is_empty() {
-            None
-        } else {
-            let metadata = entry
-                .split('\t')
-                .next()
-                .ok_or_else(|| failed("invalid tree entry"))?;
-            let mut words = metadata.split_whitespace();
-            let mode = words.next();
-            let kind = words.next();
-            let oid = words
-                .next()
-                .ok_or_else(|| failed("missing blob revision"))?;
-            if kind != Some("blob") || mode == Some("120000") {
-                return Err(invalid("unsafe_path", "not a regular Base file"));
-            }
-            let size: u64 = self
-                .run(dir, &["cat-file", "-s", oid])
-                .map_err(failed)?
-                .parse()
-                .map_err(failed)?;
-            if size > BUDGET {
-                return Err(failed("comparison content exceeds the 16 MiB read budget"));
-            }
-            let output = self
-                .output(dir, &["cat-file", "blob", oid], None)
-                .map_err(failed)?;
-            if !output.status.success() {
-                return Err(failed("cannot read Base blob"));
-            }
-            Some(output.stdout)
-        };
-        if to == CompareTarget::Tree && status.is_none() && old.is_none() && current.is_some() {
+        let old = self.tree_side(dir, &base, &old_path)?;
+        let current = self.as_gitlink(dir, path, &old, current);
+        if to == CompareTarget::Tree
+            && status.is_none()
+            && matches!(old, Side::Absent)
+            && !matches!(current, Side::Absent)
+        {
             status = Some(ChangedStatus::Untracked);
         }
-        if old.is_none() && current.is_none() {
+        if matches!(old, Side::Absent) && matches!(current, Side::Absent) {
             return Err(RpcError::new(code::NOT_FOUND, "file_missing"));
         }
         Ok(FileComparison {
@@ -479,32 +438,94 @@ impl Git {
     }
 }
 
+pub(super) enum Side {
+    Absent,
+    Bytes(Vec<u8>),
+    Withheld(Withheld),
+}
+
 impl Git {
-    fn read_head_file(
-        &self,
-        dir: &Path,
-        head: &str,
-        path: &str,
-    ) -> Result<Option<Vec<u8>>, RpcError> {
-        let object = format!("{head}:{path}");
-        let Ok(kind) = self.run(dir, &["cat-file", "-t", &object]) else {
-            return Ok(None);
+    pub(super) fn tree_side(&self, dir: &Path, rev: &str, path: &str) -> Result<Side, RpcError> {
+        validate_comparison_path(path.trim_end_matches('/'))?;
+        let entry = self
+            .run(
+                dir,
+                &[
+                    "--literal-pathspecs",
+                    "ls-tree",
+                    "-z",
+                    "-l",
+                    &format!("{rev}^{{commit}}"),
+                    "--",
+                    path.trim_end_matches('/'),
+                ],
+            )
+            .map_err(|err| {
+                if super::is_late(&err) {
+                    self.slow(&err)
+                } else {
+                    invalid("unsafe_path", "not a commit in the checkout")
+                }
+            })?;
+        let Some(meta) = entry.split('\t').next().filter(|meta| !meta.is_empty()) else {
+            return Ok(Side::Absent);
         };
-        if kind != "blob" {
-            return Err(invalid("unsafe_path", "not a regular file"));
+        let mut words = meta.split_whitespace();
+        let (_mode, kind) = (words.next(), words.next());
+        let oid = words
+            .next()
+            .ok_or_else(|| failed("missing blob revision"))?;
+        match kind {
+            Some("commit") => Ok(Side::Bytes(format!("Subproject commit {oid}\n").into_bytes())),
+            Some("blob") => {
+                let size: u64 = words
+                    .next()
+                    .and_then(|size| size.parse().ok())
+                    .ok_or_else(|| failed("invalid tree entry"))?;
+                if size > BUDGET {
+                    return Ok(Side::Withheld(Withheld::Oversize));
+                }
+                let output = self
+                    .output(dir, &["cat-file", "blob", oid], None)
+                    .map_err(|err| self.slow(err))?;
+                if !output.status.success() {
+                    return Err(failed("cannot read Base blob"));
+                }
+                Ok(Side::Bytes(output.stdout))
+            }
+            _ => Ok(Side::Absent),
         }
-        let size: u64 = self
-            .run(dir, &["cat-file", "-s", &object])
-            .map_err(failed)?
-            .parse()
-            .map_err(failed)?;
-        if size > BUDGET {
-            return Err(failed("comparison content exceeds the 16 MiB read budget"));
+    }
+
+    pub(super) fn as_gitlink(&self, dir: &Path, path: &str, old: &Side, new: Side) -> Side {
+        if !matches!(new, Side::Withheld(Withheld::Nested)) {
+            return new;
         }
-        let output = self
-            .output(dir, &["cat-file", "blob", &object], None)
-            .map_err(failed)?;
-        Ok(output.status.success().then_some(output.stdout))
+        let path = path.trim_end_matches('/');
+        let kept = matches!(old, Side::Bytes(bytes) if bytes.starts_with(b"Subproject commit "));
+        let staged = || {
+            self.run(
+                dir,
+                &["--literal-pathspecs", "ls-files", "-s", "--", path],
+            )
+            .ok()
+            .and_then(|row| {
+                let mut words = row.split_whitespace();
+                (words.next() == Some("160000")).then(|| words.next().map(str::to_owned))?
+            })
+        };
+        let Some(staged) = kept.then(String::new).or_else(staged) else {
+            return new;
+        };
+        let head = self
+            .run(&dir.join(path), &["rev-parse", "HEAD"])
+            .ok()
+            .filter(|head| !head.is_empty())
+            .unwrap_or(staged);
+        if head.is_empty() {
+            return new;
+        }
+        Side::Bytes(format!("Subproject commit {head}\n").into_bytes())
     }
 }
 
@@ -561,8 +582,10 @@ fn validate_comparison_path(path: &str) -> Result<(), RpcError> {
     Ok(())
 }
 
-pub(super) fn read_worktree_file(root: &Path, path: &str) -> Result<Option<Vec<u8>>, RpcError> {
+pub(super) fn read_worktree_file(root: &Path, path: &str) -> Result<Side, RpcError> {
     use rustix::fs::{Mode, OFlags, open, openat};
+    use rustix::io::Errno;
+    let path = path.trim_end_matches('/');
     validate_comparison_path(path)?;
     let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK;
     let mut directory = open(root, flags | OFlags::DIRECTORY, Mode::empty())
@@ -582,7 +605,15 @@ pub(super) fn read_worktree_file(root: &Path, path: &str) -> Result<Option<Vec<u
         );
         let fd = match opened {
             Ok(fd) => fd,
-            Err(rustix::io::Errno::NOENT) => return Ok(None),
+            Err(Errno::NOENT | Errno::NOTDIR) => return Ok(Side::Absent),
+            Err(Errno::LOOP) if !last => return Ok(Side::Absent),
+            Err(Errno::LOOP) => {
+                return match std::fs::read_link(root.join(path)) {
+                    Ok(target) => Ok(Side::Bytes(target.as_os_str().as_encoded_bytes().to_vec())),
+                    Err(_) => Ok(Side::Absent),
+                };
+            }
+            Err(Errno::ACCESS | Errno::PERM) => return Ok(Side::Withheld(Withheld::Permission)),
             Err(err) => return Err(invalid("unsafe_path", err)),
         };
         if !last {
@@ -590,7 +621,11 @@ pub(super) fn read_worktree_file(root: &Path, path: &str) -> Result<Option<Vec<u
             continue;
         }
         let file = std::fs::File::from(fd);
-        if !file.metadata().map_err(failed)?.is_file() {
+        let meta = file.metadata().map_err(failed)?;
+        if meta.is_dir() {
+            return Ok(Side::Withheld(Withheld::Nested));
+        }
+        if !meta.is_file() {
             return Err(invalid("unsafe_path", "not a regular file"));
         }
         let mut bytes = Vec::new();
@@ -598,23 +633,25 @@ pub(super) fn read_worktree_file(root: &Path, path: &str) -> Result<Option<Vec<u
             .read_to_end(&mut bytes)
             .map_err(failed)?;
         if u64::try_from(bytes.len()).map_err(failed)? > BUDGET {
-            return Err(failed("comparison content exceeds the 16 MiB read budget"));
+            return Ok(Side::Withheld(Withheld::Oversize));
         }
-        return Ok(Some(bytes));
+        return Ok(Side::Bytes(bytes));
     }
     Err(invalid("unsafe_path", "missing file"))
 }
 
-pub(super) fn file_content(
-    bytes: Option<Vec<u8>>,
-) -> Result<contracts::agent::FileContent, RpcError> {
+pub(super) fn file_content(side: Side) -> Result<contracts::agent::FileContent, RpcError> {
     use base64::Engine;
     use contracts::agent::FileContent;
     use sha2::{Digest, Sha256};
-    let Some(bytes) = bytes else {
-        return Ok(FileContent::Absent {
-            revision: "absent".into(),
-        });
+    let bytes = match side {
+        Side::Absent => {
+            return Ok(FileContent::Absent {
+                revision: "absent".into(),
+            });
+        }
+        Side::Withheld(why) => return Ok(FileContent::Withheld { why }),
+        Side::Bytes(bytes) => bytes,
     };
     let revision = format!("sha256:{:x}", Sha256::digest(&bytes));
     let mime = if bytes.contains(&0) || std::str::from_utf8(&bytes).is_err() {
@@ -632,7 +669,9 @@ pub(super) fn file_content(
         });
     }
     if bytes.len() > CONTENT_LIMIT {
-        return Err(failed("comparison content exceeds 4 MiB"));
+        return Ok(FileContent::Withheld {
+            why: Withheld::Oversize,
+        });
     }
     if bytes.contains(&0) {
         return Ok(FileContent::Binary { revision });

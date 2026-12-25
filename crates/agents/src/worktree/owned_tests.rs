@@ -161,3 +161,51 @@ fn u9463a_a_shared_checkout_lists_the_files_its_commits_changed() {
     files.sort_unstable();
     assert_eq!(files, ["committed.txt", "edited.txt"]);
 }
+#[test]
+fn cho1c_a_slow_git_is_never_told_as_a_refused_file_or_as_no_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = std::fs::canonicalize(dir.path()).unwrap();
+    let git = |args: &[&str]| {
+        assert!(
+            std::process::Command::new("git")
+                .current_dir(&root)
+                .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+                .args(args)
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
+    };
+    git(&["init", "-q", "-b", "main"]);
+    std::fs::write(root.join("a.txt"), "one\n").unwrap();
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "seed"]);
+    git(&["checkout", "-qb", "own/x"]);
+    std::fs::write(root.join("a.txt"), "two\n").unwrap();
+    let edits = [root.join("a.txt").display().to_string()];
+    let reader = Git::from_env();
+    let groups = reader.owned_groups(&root, &edits);
+    assert_eq!(groups[0].files.len(), 1);
+    let key = contracts::agent::OwnedGroupKey {
+        repo: groups[0].repo.clone(),
+        branch: groups[0].branch.clone(),
+        checkout: groups[0].checkout.clone(),
+        base_commit: groups[0].base_commit.clone(),
+    };
+    let late = reader.with_bound(std::time::Duration::ZERO).bounded();
+    let read = late
+        .compare_group_file(&edits, &key, "a.txt", contracts::agent::CompareTarget::Tree, None)
+        .unwrap_err()
+        .message;
+    let list = late
+        .read_owned_groups(&root, &edits, &[])
+        .unwrap_err()
+        .message;
+    for message in [&read, &list] {
+        assert!(
+            message.starts_with("worktree_failed") && message.contains("bound"),
+            "{message}"
+        );
+    }
+}

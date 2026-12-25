@@ -31,6 +31,18 @@ pub enum FileContent {
         #[specta(optional, type = String)]
         data: Option<String>,
     },
+    #[schemars(
+        description = "CHO1b: a side the Daemon holds back and says why, in place of refusing the file."
+    )]
+    Withheld { why: Withheld },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Withheld {
+    Nested,
+    Permission,
+    Oversize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
