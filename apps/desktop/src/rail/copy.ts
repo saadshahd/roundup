@@ -125,7 +125,7 @@ export const copy = {
   unsentArrived: (count: number) => count === 1 ? "It arrived" : "They arrived",
   unsentClearing: "Clearing…",
   unsentDiscard: (count: number) => count === 1 ? "Discard it" : `Discard all ${count}`,
-  unsentDiscarding: "Discarding…",
+  unsentDiscarding: sharedCopy.discarding,
   unsentCopy: (from: string) => `Copy the Message from ${from}`,
   create: sharedCopy.create,
   engine: sharedCopy.engine,
