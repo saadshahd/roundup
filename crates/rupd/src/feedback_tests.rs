@@ -283,6 +283,28 @@ async fn af9_a_failed_call_adds_a_call_to_a_draft_with_no_agent_action() {
     assert_eq!(count(&s, &id).await, 1);
 }
 
+#[tokio::test]
+async fn ta12530_a_failed_call_draft_holds_the_terminal_id_sentence() {
+    let s = setup(&gh_of("2.103.3"));
+    let id = mode(&s).await;
+    let reply = fail(
+        &s,
+        agent_actor(&id),
+        "terminal.search",
+        json!({"agent": "1134", "pattern": "x"}),
+    )
+    .await;
+    assert!(reply.get("error").is_some(), "{reply}");
+    let all = drafts(&s).await;
+    let text = all[0]["text"].as_str().unwrap();
+    assert!(text.starts_with("terminal.search failed"), "{text}");
+    assert!(text.contains("missing field `id`"), "{text}");
+    assert!(
+        text.contains("`terminal_id`") && text.contains("`rail.tree`"),
+        "{text}"
+    );
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn af9_a_call_failing_under_a_locked_database_answers_at_once_and_records_after() {
     let s = setup(&gh_of("2.103.3"));

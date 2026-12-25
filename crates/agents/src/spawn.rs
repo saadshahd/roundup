@@ -647,6 +647,7 @@ impl Agents {
                 &shell,
                 &owner,
                 &self.project_dir().to_string_lossy(),
+                &self.dir.to_string_lossy(),
                 size,
             )
             .await?;

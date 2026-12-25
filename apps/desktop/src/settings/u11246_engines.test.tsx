@@ -255,3 +255,38 @@ it("u11246h_a_keyboard_move_calls_engines_set_order_once", async () => {
   fireEvent.keyDown(await page.findByRole("button", { name: "Move Codex" }), { key: "ArrowUp", altKey: true });
   await waitFor(() => expect(callsTo(app, "engines.setOrder").map(call => call.params)).toEqual([{ order: ["codex", "claude-code", "opencode"] }]));
 });
+
+const ei2Rows = [
+  row("claude-code", "Claude Code", { on: false }),
+  row("codex", "Codex", { limits: [{ label: "This week", remaining_pct: 0, resets_at: now() + HOUR, out: true }] }),
+  row("agy", "Antigravity", { limits: [], read_at: null }),
+  row("opencode", "OpenCode", { installed: false }),
+  row("mystery", "Mystery"),
+];
+
+it("ei2_each_engine_row_shows_its_own_icon_in_every_state", async () => {
+  const { page } = await mount(() => status({ engines: ei2Rows }));
+
+  const mark = async (name: string) => {
+    const icon = (await page.findByRole("group", { name })).querySelector(".settings-engine-name")?.firstElementChild;
+
+    return `${icon?.getAttribute("src")}${icon?.getAttribute("style")}${icon?.getAttribute("class")}`;
+  };
+
+  expect(await mark("Claude Code")).toContain("claude-color");
+  expect(await mark("Codex")).toContain("openai");
+  expect(await mark("Antigravity")).toContain("antigravity-color");
+  expect(await mark("OpenCode")).toContain("opencode");
+  expect(await mark("Mystery")).toContain("lucide-terminal");
+});
+
+it("ei2_the_icon_adds_no_accessible_name", async () => {
+  const { page } = await mount(() => status({ engines: ei2Rows }));
+
+  for (const { label } of ei2Rows) {
+    const group = await page.findByRole("group", { name: label });
+
+    expect(group.querySelector(".settings-engine-name")?.textContent).toBe(label);
+    expect(within(group).queryAllByRole("img")).toHaveLength(0);
+  }
+});
