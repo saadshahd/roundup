@@ -2,6 +2,7 @@ mod publication;
 
 use super::*;
 use crate::claude_code::{Listed, Listing};
+use crate::core::here;
 use contracts::project::{
     ImportCandidate, ImportCommitParams, ImportDiscoverParams, ImportDiscovery, ImportDisposition,
     ImportExclusion, ImportExclusionCause, ImportFailure, ImportList, ImportListParams,
@@ -40,8 +41,15 @@ impl Agents {
             .collect()
     }
 
-    fn import_listing(&self, found: Listing) -> Result<ImportList, RpcError> {
-        let rail = self.shared.rail();
+    async fn import_listing(&self, found: Listing) -> Result<ImportList, RpcError> {
+        self.shared
+            .on_core(here!(), move |shared| {
+                Self::import_listing_on(&shared.rail(), found)
+            })
+            .await
+    }
+
+    fn import_listing_on(rail: &crate::rail::Rail, found: Listing) -> Result<ImportList, RpcError> {
         let mut out = ImportList {
             candidates: Vec::new(),
             excluded: Vec::new(),
@@ -98,12 +106,15 @@ impl Agents {
                 ((self.shared.clock)(), period_ms(params.period)),
             )
             .await?;
-        let out = self.import_listing(found)?;
+        let out = self.import_listing(found).await?;
         if ctx.actor.kind == ActorKind::Agent {
+            let wire = ctx.actor.id.clone();
             let node = self
                 .shared
-                .rail()
-                .node(crate::rail::agent_id(&ctx.actor.id)?)?;
+                .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                    Ok(shared.rail().node(crate::rail::agent_id(&wire)?)?)
+                })
+                .await?;
             let directory = self.dir.join("import-lists");
             std::fs::create_dir_all(&directory).map_err(RpcError::internal)?;
             let mut file =
@@ -116,8 +127,14 @@ impl Agents {
         Ok(out)
     }
 
-    fn import_agent_list(&self, agent: &str) -> Result<ImportList, RpcError> {
-        let node = self.shared.rail().node(crate::rail::agent_id(agent)?)?;
+    async fn import_agent_list(&self, agent: &str) -> Result<ImportList, RpcError> {
+        let wire = agent.to_owned();
+        let node = self
+            .shared
+            .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                Ok(shared.rail().node(crate::rail::agent_id(&wire)?)?)
+            })
+            .await?;
         if node.kind() != NodeKind::Agent {
             return Err(RpcError::forbidden("the listing identity must be an Agent"));
         }
@@ -141,7 +158,7 @@ impl Agents {
     ) -> Result<ImportDiscovery, RpcError> {
         extension_refused(ctx)?;
         let listed = if let Some(agent) = &params.agent {
-            self.import_agent_list(agent)?
+            self.import_agent_list(agent).await?
         } else {
             let found = self
                 .launcher
@@ -167,7 +184,8 @@ impl Agents {
                     .collect(),
                 excluded: found.excluded,
                 ..Default::default()
-            })?
+            })
+            .await?
         };
         Ok(ImportDiscovery {
             candidates: listed
@@ -191,11 +209,10 @@ impl Agents {
         params: ImportCommitParams,
     ) -> Result<ImportResult, RpcError> {
         extension_refused(ctx)?;
-        let listed = params
-            .agent
-            .as_deref()
-            .map(|agent| self.import_agent_list(agent))
-            .transpose()?;
+        let listed = match params.agent.as_deref() {
+            Some(agent) => Some(self.import_agent_list(agent).await?),
+            None => None,
+        };
         if let Some(listed) = &listed
             && !params.selections.iter().all(|pick| {
                 listed.candidates.iter().any(|candidate| {
@@ -241,10 +258,13 @@ impl Agents {
                     }
                 }
                 Err(err) => {
+                    let source = selection.source.clone();
                     let published = self
                         .shared
-                        .rail()
-                        .closed_source(&selection.source)?
+                        .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                            Ok(shared.rail().closed_source(&source)?)
+                        })
+                        .await?
                         .filter(|(_, _, published)| *published);
                     ImportOutcome {
                         source: selection.source,

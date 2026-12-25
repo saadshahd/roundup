@@ -110,6 +110,7 @@
     Method { name: "pad.pick", params: "pad_PadPickParams", result: "pad_PadPicked" },
     Method { name: "pad.keep", params: "pad_KeepParams", result: "pad_Pad" },
     Method { name: "pad.cleared", params: "null", result: "pad_SettleClear[]" },
+    Method { name: "pad.archived", params: "null", result: "pad_ArchivedPad[]" },
     Method { name: "pad.move", params: "pad_MoveParams", result: "pad_Pad" },
     Method { name: "pad.delete", params: "pad_DeleteParams", result: "pad_Deletion" },
     Method { name: "pad.redoDelete", params: "pad_RedoDeleteParams", result: "pad_Deletion" },

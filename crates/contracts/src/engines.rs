@@ -3,13 +3,34 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[serde(tag = "kind", rename_all = "camelCase")]
 #[schemars(
-    description = "U11246b: the Engine Automatic would start a new Agent on now, and one line of why."
+    description = "EGP1: why Automatic picked an Engine: `first` with the percent left, `unread` with no reading yet, `failed` when its last read failed, `skipped` when an Engine ahead of it is out or at the reserve (`until` is when that one can start again), `free` when the pick is a free model."
+)]
+pub enum EngineWhy {
+    First {
+        remaining_pct: u8,
+    },
+    Unread,
+    Failed,
+    Skipped {
+        label: String,
+        reserved: bool,
+        #[specta(type = specta_typescript::Number)]
+        until: i64,
+    },
+    Free,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "U11246b, EGP1, EGP2: the Engine Automatic would start a new Agent on now, and one line of why."
 )]
 pub struct EnginePick {
     pub engine: String,
     pub label: String,
-    pub why: String,
+    pub why: EngineWhy,
+    pub next: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -33,11 +54,14 @@ pub struct EngineLimit {
     #[specta(type = specta_typescript::Number)]
     pub resets_at: i64,
     pub out: bool,
+    pub known: bool,
+    #[specta(type = Option<specta_typescript::Number>)]
+    pub runs_out_at: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(
-    description = "U11246c, U11246d: one Engine's row. `limits` is empty while nothing has been read; `free` is an Engine with no limit; `failed` is a last read that failed, with `limits` and `read_at` kept from the last good one."
+    description = "U11246c, U11246d: one Engine's row. `limits` lists an Engine's limits by name before the first read, each with `known` false; `free` is an Engine with no limit; `failed` is the cause in words of a last read that failed, with `limits` and `read_at` kept from the last good one."
 )]
 pub struct EngineRow {
     pub engine: String,
@@ -49,7 +73,9 @@ pub struct EngineRow {
     pub limits: Vec<EngineLimit>,
     #[specta(type = Option<specta_typescript::Number>)]
     pub read_at: Option<i64>,
-    pub failed: bool,
+    pub failed: Option<String>,
+    pub reserved: bool,
+    pub models: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
