@@ -434,7 +434,7 @@ async fn failed_worktree_removal(failure: &str) {
         std::env::var("PATH").unwrap()
     );
     let project = daemon::start_in(dir, tempfile::tempdir().unwrap(), &[("PATH", &path)]);
-    let client = project.client().await;
+    let mut client = project.client().await;
     client
         .request("project.setWorktrees", json!({ "on": true, "check": null }))
         .await
@@ -481,6 +481,14 @@ async fn failed_worktree_removal(failure: &str) {
         .request("pad.setStorage", json!({ "files": true }))
         .await
         .unwrap();
+    client
+        .request("events.subscribe", Value::Null)
+        .await
+        .unwrap();
+    while tokio::time::timeout(std::time::Duration::from_millis(500), client.next_event())
+        .await
+        .is_ok()
+    {}
     let mut before = client.request("rail.tree", Value::Null).await.unwrap();
     let todos_before = client.request("todo.list", Value::Null).await.unwrap();
     let pads_before = client.request("pad.list", Value::Null).await.unwrap();
