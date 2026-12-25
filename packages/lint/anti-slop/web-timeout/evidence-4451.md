@@ -132,10 +132,7 @@ Validation: reuse `node --test packages/lint/anti-slop/web-timeout/timeout.test.
 [Build run 40783012875](https://github.com/saadshahd/roundup/actions/runs/40783012875)
 started the 46 retained files with the existing capture flags, App/test source
 `747edad92dea4ab2a4cf82770f3fa81377434831`, and unchanged caps/retries.
-`capture-40783012875.json` records the exact command, environment flags,
-reporter-only config, source SHA, emitted failures and log identity.
-`capture-40783012875.log.gz` preserves the diagnostic output; read it with
-`gzip -dc packages/lint/anti-slop/web-timeout/capture-40783012875.log.gz`.
+Its command record and log are in git history (`capture-40783012875.*`).
 
 Nine tests failed across Header, Inbox, Progress, Ask, Import and Settings. The
 invocation was interrupted to stay within the Builder budget: Vitest exit **130**,
