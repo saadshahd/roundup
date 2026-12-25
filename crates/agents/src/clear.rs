@@ -1,4 +1,17 @@
 use super::*;
+use contracts::workstream::ClearRefusal;
+
+fn stopped_by_user(node: &RailNode) -> bool {
+    node.door().and_then(|door| door.ended_by) == Some(contracts::agent::EndedBy::UserStop)
+}
+
+fn unmerged_reason(stopped: bool, dirty: bool, ahead: bool) -> Option<ClearRefusal> {
+    if stopped && dirty {
+        Some(ClearRefusal::DirtyWorktree)
+    } else {
+        (dirty || ahead).then_some(ClearRefusal::Unlanded)
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ClearFacts {
@@ -8,56 +21,33 @@ pub struct ClearFacts {
 }
 
 impl Agents {
-    pub async fn clear_refusal(
-        &self,
-        node: &RailNode,
-        facts: ClearFacts,
-    ) -> Result<Option<contracts::workstream::ClearRefusal>, RpcError> {
-        use contracts::workstream::ClearRefusal;
-        let stopped =
-            node.door().and_then(|door| door.ended_by) == Some(contracts::agent::EndedBy::UserStop);
-        if !(stopped && facts.adopted) {
-            let Some(status) = node.status().filter(|_| !stopped) else {
-                if !stopped {
-                    return Ok(Some(ClearRefusal::NotFinished));
-                }
-                return self.stay_refusal(node, stopped, facts).await;
+    pub fn clear_hold(node: &RailNode, facts: ClearFacts) -> Option<ClearRefusal> {
+        if !stopped_by_user(node) {
+            let Some(status) = node.status() else {
+                return Some(ClearRefusal::NotFinished);
             };
             match crate::waits::kind_apart_from_wakes(node).unwrap_or(status.kind) {
                 Kind::Idle | Kind::Done => {}
                 Kind::Blocked if facts.waiting => {}
-                Kind::NeedsYou | Kind::Blocked => return Ok(Some(ClearRefusal::Asking)),
-                Kind::Working | Kind::Error => return Ok(Some(ClearRefusal::NotFinished)),
+                Kind::NeedsYou | Kind::Blocked => return Some(ClearRefusal::Asking),
+                Kind::Working | Kind::Error => return Some(ClearRefusal::NotFinished),
             }
         }
-        self.stay_refusal(node, stopped, facts).await
+        if facts.waiting {
+            return Some(ClearRefusal::Waiting);
+        }
+        facts.owns_open_todo.then_some(ClearRefusal::OpenTodo)
     }
 
-    async fn stay_refusal(
+    pub async fn unmerged(
         &self,
         node: &RailNode,
-        stopped: bool,
         facts: ClearFacts,
-    ) -> Result<Option<contracts::workstream::ClearRefusal>, RpcError> {
-        use contracts::workstream::ClearRefusal;
-        if facts.waiting {
-            return Ok(Some(ClearRefusal::Waiting));
-        }
-        if facts.owns_open_todo {
-            return Ok(Some(ClearRefusal::OpenTodo));
-        }
+    ) -> Result<Option<ClearRefusal>, RpcError> {
+        let stopped = stopped_by_user(node);
         if stopped && facts.adopted {
             return Ok(None);
         }
-        self.stopped_refusal(node, stopped).await
-    }
-
-    async fn stopped_refusal(
-        &self,
-        node: &RailNode,
-        stopped: bool,
-    ) -> Result<Option<contracts::workstream::ClearRefusal>, RpcError> {
-        use contracts::workstream::ClearRefusal;
         let Some(worktree) = self.shared.worktree_of(&node.id)? else {
             return Ok(None);
         };
@@ -73,12 +63,27 @@ impl Agents {
         else {
             return Ok(Some(ClearRefusal::WorktreeUnchecked));
         };
-        Ok(if stopped && dirty != 0 {
-            Some(ClearRefusal::DirtyWorktree)
-        } else if dirty != 0 || ahead != 0 {
-            Some(ClearRefusal::Unlanded)
-        } else {
-            None
+        Ok(unmerged_reason(stopped, dirty != 0, ahead != 0))
+    }
+
+    pub async fn kept_unmerged(
+        &self,
+        node: &RailNode,
+        facts: ClearFacts,
+    ) -> Result<Option<ClearRefusal>, RpcError> {
+        let stopped = stopped_by_user(node);
+        if stopped && facts.adopted {
+            return Ok(None);
+        }
+        let Some(worktree) = self.shared.worktree_of(&node.id)? else {
+            return Ok(None);
+        };
+        if worktree.location.is_none() && !worktree.path.exists() {
+            return self.unmerged(node, facts).await;
+        }
+        Ok(match self.worktree_state(&node.id, false).await {
+            Ok(state) => unmerged_reason(stopped, state.dirty, state.ahead != 0),
+            Err(_) => Some(ClearRefusal::WorktreeUnchecked),
         })
     }
 

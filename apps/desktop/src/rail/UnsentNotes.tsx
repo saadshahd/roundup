@@ -180,14 +180,14 @@ export const UnsentNotes = (props: {
             {...attributes}
             type="button"
             data-button="quiet"
-            class="rail-unreachable"
+            class="rail-unreachable rail-message-mark"
             aria-label={copy.unsentName(count(), name())}
             onClick={(event: MouseEvent) => {
               event.stopPropagation();
               attributes.onClick?.(event);
             }}
           >
-            {copy.unsent(count())}
+            <Icon name="send" />
           </button>
         )}
       />

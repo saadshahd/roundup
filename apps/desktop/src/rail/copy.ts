@@ -17,10 +17,18 @@ const stayReasons: Partial<Record<ClearRefusal, [string, string]>> = {
   open_todo: ["has an open Todo", "have open Todos"],
   blocker_of_open_todo: ["blocks a Todo", "block a Todo"],
   waiting: ["is waiting", "are waiting"],
-  unlanded: ["has unlanded work", "have unlanded work"],
-  unreported: ["has not reported", "have not reported"],
-  dirty_worktree: ["has unsaved files", "have unsaved files"],
-  worktree_unchecked: ["is not checked", "are not checked"],
+};
+
+const unmerged = "Has changes that are not merged";
+
+const clearNotes: Partial<Record<ClearRefusal, string>> = {
+  unlanded: unmerged,
+  dirty_worktree: unmerged,
+  unreported: "Stopped before it reported",
+  worktree_unchecked: "Its files could not be checked",
+  asking: "Is asking you a question",
+  waiting: "Is waiting for another Agent",
+  open_todo: "Has an open Todo",
 };
 
 const stayOther: [string, string] = ["is kept", "are kept"];
@@ -93,7 +101,6 @@ export const copy = {
   expandRail: "Expand the Rail",
   openUnreachable: () => sharedCopy.openDraft,
   retryUnreachable: () => sharedCopy.retryDoor,
-  unsent: (count: number | null) => (count === null ? "unsent" : `${count} unsent`),
   unsentName: (count: number | null, agent: string) => `${count === null ? "Unsent" : `${count} unsent`}: ${agent}`,
   unsentYou: "you",
   unsentLoss: (count: number | null, agent: string, senders: string[], updates: number) =>
@@ -141,14 +148,21 @@ export const copy = {
   markDone: sharedCopy.markDone,
   clearDone: sharedCopy.clearDone,
   clearTitle: (count: number) => `Clear ${count} done?`,
-  clearGo: "Go",
+  /** @prose */
+  clearNone: "Nothing to clear yet",
+  /** @prose */
+  clearUnread: "Could not read what is done",
+  /** @prose */
+  clearNotes,
+  /** @prose */
+  clearNoteOther: "Is still in use",
+  clearUndo: "⌘Z brings back what you clear, files included.",
   clearStay: "Stay",
   clearConfirm: (count: number) => `Clear ${count}`,
   clearStayReasons: stayReasons,
   clearStayOther: stayOther,
   clearStayLine: (count: number, reason: string) => `${count} ${reason}`,
   clearFailed: (cause: string) => `Clear done failed: ${cause}`,
-  clearPreviewFailed: (cause: string) => `No list: ${cause}`,
   dismissalUnsaved: (agent: string) => `The dismissal for ${agent} did not save; it returns after reload.`,
   dismissedFailure: sharedCopy.dismissedFailure,
   retryStorage: sharedCopy.retryStorage,
@@ -198,7 +212,8 @@ export const copy = {
   railStrip: sharedCopy.workstreams,
   markName: (name: string, state: string, needs: number, unread: boolean) => [name, state, ...(needs > 0 ? [sharedCopy.needYou(needs)] : []), ...(unread ? [copy.unreadResult] : [])].join(", "),
   expand: "Expand",
-  hiddenAgents: (n: number) => `${n} hidden ${sharedCopy.agents}`,
+  expandHidden: (n: number) => n > 0 ? `Show ${n === 1 ? "1 Agent" : `${n} Agents`}` : copy.expand,
+  foldTip: (fold: string, state: string) => `${fold} · ${state}`,
   loadLevel: { high: sharedCopy.high, heavy: "Heavy" } satisfies Record<LoadLevel, string>,
   loadTip: (load: AgentLoad) => [
     `Loading the Mac: ${cores(load.cores)}.`,
@@ -248,9 +263,8 @@ export const copy = {
   stopWaiting: (name: string) => `Stop waiting on ${name}`,
   shells: (count: number) => count === 1 ? "1 shell" : `${count} shells`,
   runs: (work: string) => `Runs ${work}`,
-  alsoRuns: (work: string) => `also runs ${work}`,
   waitEnded: sharedCopy.ended,
-  waitsChip: (count: number) => `${count} waits`,
+  waitsChip: (count: number) => count === 1 ? "1 wait" : `${count} waits`,
   waitsPopover: (agent: string) => `Waits of ${agent}`,
   alreadyEnded: (name: string) => `Already ended: ${name}`,
   wakeTip: (name: string, more: number) => more === 0 ? `Wakes after ${name}` : `Wakes after ${name} and ${more} more`,
@@ -276,7 +290,6 @@ export const copy = {
   thisMac: sharedCopy.thisMac,
   machineOffline: "offline",
   machineAway: "away",
-  reportMark: "🐞",
   reportsDrafted: (count: number) => `${count} ${count === 1 ? "report" : "reports"} drafted`,
   openOnPhone: (phone: string) => `Open on ${phone}`,
   disconnectPhone: "Disconnect phone",
@@ -341,7 +354,6 @@ export const copy = {
   listUnread: (list: "todo" | "pad") => `${list === "todo" ? sharedCopy.todos : sharedCopy.pads} could not be read.`,
   goes: (value1: CopyValue) => `Goes: ${value1}`,
   needsYou: sharedCopy.needsYou,
-  padNeedMark: (count: CopyValue) => `▤ ${count}`,
   todoProgress: (done: CopyValue, total: CopyValue) => `${done}/${total} Todos`,
   comma: sharedCopy.comma,
   andMore: sharedCopy.andMore,
