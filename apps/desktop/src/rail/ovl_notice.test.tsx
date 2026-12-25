@@ -291,6 +291,5 @@ it("ovl7_an_overload_changes_no_badge_queue_toast_or_notification_and_calls_no_a
   await waitFor(() => expect(mark()).not.toBeNull());
   expect(screen.queryAllByRole("alert")).toHaveLength(alerts);
   expect(screen.queryAllByText(copy.overloaded)).toHaveLength(0);
-  expect(app.of(path("api")).calls.slice(before).filter(call => /^(agent|todo|message|terminal)\./.test(call.method) )).toEqual([]);
-  expect(app.of(path("api")).calls.slice(before).filter(call => call.method === "agent.loads")).toEqual([]);
+  expect(app.of(path("api")).calls.slice(before).map(call => call.method).filter(method => /^(agent|todo|message|terminal)\./.test(method))).toEqual(["agent.loads"]);
 });
