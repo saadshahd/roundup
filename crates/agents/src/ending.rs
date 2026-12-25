@@ -496,7 +496,9 @@ impl Shared {
                 .git
                 .bounded()
                 .at(worktree.location.as_ref(), &self.project_dir);
-            self.refresh_occupied(id);
+            let target = id.to_owned();
+            self.on_core(here!(), move |shared| shared.refresh_occupied(&target))
+                .await;
             let removed = crate::lane::unlaned()
                 .joined(move || {
                     if ending == Ending::Discard {
@@ -517,7 +519,9 @@ impl Shared {
                         .detach_terminal(crate::rail::agent_id(&target)?)
                 })
                 .await?;
-                self.release_closing(id, true);
+                let target = id.to_owned();
+                self.on_core(here!(), move |shared| shared.release_closing(&target, true))
+                    .await;
                 if publication == RailPublication::Immediate {
                     self.bus.emit(actor, EventData::RailChanged);
                 }
