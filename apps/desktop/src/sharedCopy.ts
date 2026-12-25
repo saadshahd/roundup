@@ -91,6 +91,7 @@ export const copy = {
   },
   dismissFailure: dismiss,
   moveToLater: "Move to Later",
+  showMore: "Show more",
   report: "Report…",
   reports: "Reports",
   dismissedFailure: (label: string) => `Dismissed: ${label}`,

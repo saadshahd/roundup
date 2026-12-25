@@ -39,23 +39,40 @@
 
 .message-body {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  inline-size: 100%;
-  min-inline-size: 0;
+  flex: 1;
+  align-items: flex-start;
+  gap: calc(var(--space-3) / 2);
+  min-width: 0;
 }
 
-.message-body .ink {
-  flex: 1 1 calc(var(--space-6) * 5);
-  min-inline-size: 0;
+.message-body p.ink {
+  flex: 1;
+  min-width: 0;
   margin: 0;
 }
 
-.message-body .glyph {
-  margin-inline-end: var(--space-1);
+.message-body p.ink[data-kind="error"]:not(button) { color: var(--text); }
+
+.message-glyph {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: var(--space-5);
 }
 
-.message-body:has(.failure-details) .ink {
-  flex: 1 1 100%;
+.message-actions {
+  --button-font: var(--font-ui);
+  gap: calc(var(--space-1) / 2);
 }
+
+.message-actions [data-button="quiet"] {
+  --button-inline: var(--space-2);
+  --button-radius: var(--radius-chip);
+  --button-surface: var(--hover);
+  height: var(--space-5);
+  color: var(--text);
+}
+
+.message-actions [data-button="quiet"]:is(:hover, :focus-visible) { --button-surface: var(--gray-6); }
+
+.message-actions button[data-busy-button]::after { content: none; }
