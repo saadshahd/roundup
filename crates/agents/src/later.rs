@@ -1,4 +1,3 @@
-use std::collections::HashSet;
 
 use contracts::agent::Role;
 
@@ -82,7 +81,6 @@ impl Agents {
         Ok(())
     }
 
-    /// RPA6: ends each timed snooze at its time, and those already past at once.
     pub async fn end_snoozes(&self) {
         let me = self.shared.me.clone();
         loop {
@@ -119,23 +117,9 @@ impl Agents {
 }
 
 fn works(tree: &[RailNode], id: &str) -> bool {
-    let mut within = HashSet::from([id]);
-    loop {
-        let children: Vec<&str> = tree
-            .iter()
-            .filter(|node| node.parent.as_deref().is_some_and(|up| within.contains(up)))
-            .map(|node| node.id.as_str())
-            .collect();
-        let before = within.len();
-        within.extend(children);
-        if within.len() == before {
-            break;
-        }
-    }
     tree.iter().any(|node| {
-        within.contains(node.id.as_str())
-            && node
-                .status()
-                .is_some_and(|status| status.kind == Kind::Working)
+        node.status()
+            .is_some_and(|status| status.kind == Kind::Working)
+            && (node.id == id || node.ancestors(tree).any(|above| above.id == id))
     })
 }

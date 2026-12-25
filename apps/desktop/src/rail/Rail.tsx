@@ -47,12 +47,7 @@ import { makeEventListener } from "@solid-primitives/event-listener";
 import { RailToggle } from "./RailToggle";
 import { createRailRegions } from "./railRegions";
 import { bandOpen, createRailTree, laterBand, laterCount, sameList, sections, setBandOpen } from "./railTree";
-import { snooze, snoozeEntry } from "./later";
-import { settleEntries, settleOf } from "./settle";
-import { copyEntries } from "./copyEntries";
-import { createRowHistory } from "./rowHistory";
-import { UndoLately } from "./UndoLately";
-import { afterElseBefore } from "../keys/survivor";
+import { createPutAway } from "./putAway";
 import { RailFooter } from "./RailFooter";
 import { createLaunch, railCommand } from "./railCommands";
 import { moveTargets, projectTabDrop } from "./moveTargets";
@@ -169,7 +164,6 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   const startLabel = (node: RailNode) => rail.doorRetryable(node.id) ? copy.retryDoor : hasConversation(node) ? copy.resume : copy.startDoor;
   const [dialog, setDialog] = createSignal<RailDialog | null>(null);
   const { notes, tell, hold } = createNotes();
-  const history = createRowHistory(connected.drafts.undo);
 
   const shownFailure = (id: string | undefined) => rail.nodes.find(node => node.id === id && node.kind === "agent" && node.status?.kind === "error" && !rail.dismissed(node));
 
@@ -183,10 +177,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
       const actions = actionsOf(node);
 
       return offered([
-        ...settleEntries(app, rail, history, [node]).map(entry => entry.id === "settle" ? { ...entry, run: () => settleRows([node]) } : entry),
-        ...snoozeRows([node]),
-        ...copyEntries(connected, node, { copied: () => { failure.acknowledge(node.id); tell(node.id, copy.copied); }, fail: message => failure.show(message, node.id, "rail", null, false, null) }),
-        { when: moveAgent.available(node.id), id: "move", label: copy.moveTo, shortcut: "M", run: () => moveAgent.open(node.id) },
+        ...rowEntries(node, connected, { copied: () => { failure.acknowledge(node.id); tell(node.id, copy.copied); }, fail: message => failure.show(message, node.id, "rail", null, false, null) }), { when: moveAgent.available(node.id), id: "move", label: copy.moveTo, shortcut: "M", run: () => moveAgent.open(node.id) },
         { when: node.kind === "agent" && node.can_make_workstream, id: "make-workstream", label: copy.makeWorkstream, run: () => { void menu.makeWorkstream(node); } },
         { when: node.kind === "agent" && node.can_save_as_mode, id: "save-as-mode", label: copy.saveAsMode, run: () => { setDialog({ kind: "save-as-mode", id: node.id }); } },
         { when: isMode(node), id: "mode-prompt", label: copy.modePromptMenu, run: () => { setDialog({ kind: "opening-prompt", id: node.id }); } },
@@ -335,35 +326,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   };
 
   const focusRow = (id: string) => controller.focus(id);
-
-  // Called before the rows leave; the result moves focus once they have.
-  const focusAfterLeave = (nodes: readonly RailNode[]) => {
-    const ids = new Set(nodes.map(node => node.id));
-    const initialHeld = focused();
-    const next = initialHeld !== null && ids.has(initialHeld) ? afterElseBefore(nodeIds(), initialHeld, id => !ids.has(id) && !ancestorsOf(topology(), id).some(each => ids.has(each))) : undefined;
-
-    return () => {
-      flush();
-
-      if (next !== undefined && !nodeIds().includes(initialHeld!)) requestAnimationFrame(() => focusRow(next));
-    };
-  };
-
-  const settleRows = (nodes: readonly RailNode[]) => {
-    const land = focusAfterLeave(nodes);
-
-    void settleOf(app, rail, history, nodes).run();
-    land();
-  };
-
-  const snoozeAt = (nodes: readonly RailNode[]) => (until: number | null) => {
-    const land = focusAfterLeave(nodes);
-
-    void snooze(app, rail, history, nodes, until);
-    land();
-  };
-
-  const snoozeRows = (nodes: readonly RailNode[]) => snoozeEntry(rail, nodes, Date.now(), snoozeAt(nodes));
+  const { settleRows, rowEntries, selectionEntries, undoAt, undoLately } = createPutAway({ app, rail, drafts: connected.drafts.undo, chosen: node => selectedNodes().length > 1 && isSelected(node.id) ? selectedNodes() : [node], gone: () => daemonExit() !== null, focused, focus: focusRow, nodeIds, topology });
 
   const selectedNodes = () => nodeRows().flatMap(row => isSelected(row.node.id) ? [row.node] : []);
 
@@ -406,7 +369,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
         setSelected([group.id]);
         setEditingName(group.id);
       } },
-      ...settleEntries(app, rail, history, chosen), ...snoozeRows(chosen), { id: "remove-selection", label: copy.removeAll, shortcut: "⇧⌘⌫", run: () => removeSelection(chosen) },
+      ...selectionEntries(chosen), { id: "remove-selection", label: copy.removeAll, shortcut: "⇧⌘⌫", run: () => removeSelection(chosen) },
     ], x, y);
   };
 
@@ -602,22 +565,11 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
   clearFailureOnClick(rail);
 
-  const settles = (id: string | null | undefined) => rail.nodes.find(node => node.id === id && settleOf(app, rail, history, [node]).offered());
-
   registerKeys({ kind: "app" }, [
     { action: CHORDS["rail.move"], when: press => moveAgent.available(keyedRowIdAt(press, rail.selected())), capture: focus => {
       const id = rowIdAt(focus, rail.selected());
 
       return { available: () => !!id && !!focus?.isConnected && moveAgent.available(id), invoke: () => { if (id) moveAgent.open(id); } };
-    } },
-    { action: CHORDS["rail.settle"], when: press => settles(keyedRowIdAt(press, rail.selected())) !== undefined, capture: focus => {
-      const id = rowIdAt(focus, rail.selected());
-
-      return { available: () => !!focus?.isConnected && daemonExit() === null && settles(id) !== undefined, invoke: () => {
-        const node = settles(id);
-
-        if (node) settleRows(selectedNodes().length > 1 && isSelected(node.id) ? selectedNodes() : [node]);
-      } };
     } },
     { action: CHORDS["agent.restart-mode"], when: press => rail.nodes.some(node => node.id === keyedRowIdAt(press, rail.selected()) && isMode(node)), capture: focus => {
       const id = rowIdAt(focus, rail.selected());
@@ -659,18 +611,6 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   createEffect(regions, elements => elements.forEach(element => watchRegion(element, settleItems, () => ({ rows: treeRows(), ...dropRules }), moveTo, setFocused)));
 
   const holdScroll = holdingPlace();
-
-  const undoLatest = () => {
-    const ids = history.latest()?.ids ?? [];
-
-    void connected.drafts.undo.undo("rail").then(() => {
-      flush();
-
-      if (ids[0] !== undefined) focusRow(ids[0]);
-    });
-  };
-
-  const undoLately = (at: string) => <Show when={history.latest()?.at === at}><UndoLately undo={undoLatest} /></Show>;
 
   return (
     <>
@@ -776,7 +716,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
                     </Show>
                     <Show when={fold()}>
                       {(view) => (
-                        <TreeItem value={view().key} class="rail-fold row-wash row-wash-inert" data-id={view().key} aria-label={copy.foldLabel(view())} data-undo={history.latest()?.at === view().key.slice(5) ? "" : undefined}
+                        <TreeItem value={view().key} class="rail-fold row-wash row-wash-inert" data-id={view().key} aria-label={copy.foldLabel(view())} data-undo={undoAt(view().key.slice(5)) ? "" : undefined}
                           style={{ "--indent": `calc(${view().depth} * var(--rail-step) + var(--rail-inset))` }}
                           onClick={click => { if (!click.defaultPrevented) setUnfolded(open => toggled(open, view().key.slice(5))); }}
                           render={tabStop(() => false)}>

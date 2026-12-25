@@ -292,6 +292,32 @@ const createHistoryFeed = () => {
   };
 };
 
+const rowSteps = (setRedoes: (change: (all: Redo[]) => Redo[]) => void, drop: (id: string) => void, push: (action: Stacked) => void, moved: (region: string) => void) => ({
+  recordRow: (change: RowChange, region = "") => {
+    push({ id: crypto.randomUUID(), kind: "row", ...change, regions: [...new Set([region, ""])] });
+    moved(region);
+  },
+  undoRow: async ({ id, name, back, again, regions }: Extract<Stacked, { kind: "row" }>) => {
+    if (!await back()) return;
+    setRedoes(all => [...all, { kind: "row", name, back, again, operation: crypto.randomUUID(), regions: [...regions] }]);
+    drop(id);
+  },
+  redoRow: async (action: Extract<Redo, { kind: "row" }>) => {
+    const { name, back, again, regions } = action;
+
+    if (await again()) push({ id: crypto.randomUUID(), kind: "row", name, back, again, regions: [...regions] });
+    else setRedoes(all => [...all, { ...action }]);
+  },
+});
+
+type Single = Exclude<Redo, { kind: "pads" }>;
+
+const redoSingle = (action: Single, redo: { [K in Single["kind"]]: (action: Extract<Single, { kind: K }>) => Promise<void> }) => {
+  if (action.kind === "todos") return redo.todos(action);
+
+  return action.kind === "rail" ? redo.rail(action) : redo.row(action);
+};
+
 export function createTodoUndo() {
   const [history, setHistory] = createStore<{ stack: Stacked[] }>({ stack: [] });
   const stack = () => history.stack;
@@ -335,7 +361,7 @@ export function createTodoUndo() {
   };
 
   const clearRedoes = (region: string) => setRedoes(all => all.map(action => ({ ...action, regions: action.regions.filter(owner => owner !== region) })).filter(action => action.regions.length > 0));
-
+  const { undoRow, redoRow, recordRow } = rowSteps(setRedoes, drop, push, region => { announce({ kind: "moved" }); clearRedoes(region); });
   const unconfirmedName = () => unconfirmed(work());
 
   const block = () => {
@@ -553,26 +579,6 @@ export function createTodoUndo() {
     drop(operation.id);
   };
 
-  const undoRow = async ({ id, name, back, again, regions }: Extract<Stacked, { kind: "row" }>) => {
-    if (!await back()) return;
-    setRedoes(all => [...all, { kind: "row", name, back, again, operation: crypto.randomUUID(), regions: [...regions] }]);
-    drop(id);
-  };
-
-  // A change the Daemon refused stays redoable: the copy outlives the removal of the entry that was tried.
-  const redoRow = async (action: Extract<Redo, { kind: "row" }>) => {
-    const { name, back, again, regions } = action;
-
-    if (await again()) push({ id: crypto.randomUUID(), kind: "row", name, back, again, regions: [...regions] });
-    else setRedoes(all => [...all, { ...action }]);
-  };
-
-  const redoSingle = (app: AppSeam, action: Exclude<Redo, { kind: "pads" }>) => {
-    if (action.kind === "todos") return redoTodos(app, action);
-
-    return action.kind === "rail" ? redoRail(app, action) : redoRow(action);
-  };
-
   const undoNow = async (region?: string) => {
     const operation = stack().findLast(action => region === undefined || action.regions.includes(region));
 
@@ -647,7 +653,7 @@ export function createTodoUndo() {
     announce({ kind: "moved" });
 
     try {
-      if (action.kind !== "pads") await redoSingle(app, action);
+      if (action.kind !== "pads") await redoSingle(action, { todos: todo => redoTodos(app, todo), rail: removal => redoRail(app, removal), row: redoRow });
       else {
         const causes = await redoPads(app, action);
 
@@ -681,9 +687,7 @@ export function createTodoUndo() {
       connection = app;
       forwarding ??= { ...app, rpc: (method, params) => connection!.rpc(method, params) };
     },
-    remove, removePads, removeRailSelection, recordCleared: (receipt: RailDeletion, names: string[], kept: string, region = "") => { push({ id: crypto.randomUUID(), kind: "rail", receipt, name: names[0] ?? "", cleared: names.length, regions: [region] }); announce({ kind: "deleted", noun: "agents", names, kept }); clearRedoes(region); },
-    watch,
-    recordRow: (change: RowChange, region = "") => { push({ id: crypto.randomUUID(), kind: "row", ...change, regions: [...new Set([region, ""])] }); announce({ kind: "moved" }); clearRedoes(region); },
+    remove, removePads, removeRailSelection, watch, recordRow, recordCleared: (receipt: RailDeletion, names: string[], kept: string, region = "") => { push({ id: crypto.randomUUID(), kind: "rail", receipt, name: names[0] ?? "", cleared: names.length, regions: [region] }); announce({ kind: "deleted", noun: "agents", names, kept }); clearRedoes(region); },
     removeRail: (id: string, name: string, region = "") => removeRailSelection([id], name, region),
     removeTodos: async (ids: readonly number[], region = "", titles: Readonly<Record<number, string>> = {}) => {
       const deleted = await removeReceipt([...ids], region, titles);

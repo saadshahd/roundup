@@ -1,5 +1,3 @@
-/// Returns at the wall-clock time `at_ms`. A tokio timer stands still while a Mac sleeps, so on
-/// Apple systems the kernel holds an absolute one.
 #[cfg(target_vendor = "apple")]
 pub(crate) async fn until(at_ms: i64, now_ms: i64) {
     if let Err(error) = kernel_timer(at_ms).await {

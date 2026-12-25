@@ -1,6 +1,3 @@
-//! RPA3: the Agents that have just started to work, ask or fail, kept until the next publish
-//! brings their settled rows back.
-
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
@@ -14,7 +11,6 @@ pub(crate) struct Wakes {
 }
 
 impl Wakes {
-    /// `published` is the Agent's kind in the last tree, read only before its first Status here.
     pub(super) fn note(&self, status: &StatusEvent, published: impl FnOnce() -> Option<Kind>) {
         let kind = status.status.kind;
         let announced = self

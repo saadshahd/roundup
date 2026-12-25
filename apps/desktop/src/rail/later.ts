@@ -71,7 +71,6 @@ export const snooze = async (app: Pick<AppSeam, "rpc">, rail: Drawn, history: Ro
   const ids = before.map(node => node.id);
   const go = () => setLater(app, rail, ids, true, until);
 
-  // Snoozing clears `settled`, so undoing has to settle a row from the fold again.
   const back = async () => {
     const restored = await Promise.all(before.map(node => setLater(app, rail, [node.id], node.later, node.until)));
     const settled = before.flatMap(node => node.settled ? [node.id] : []);

@@ -44,7 +44,6 @@ const backKey = (id: string) => `back:${id}`;
 
 const returnedSince = (node: RailNode, seen: string | undefined): boolean => (node.returned_at ?? 0) > Number(seen ?? 0);
 
-// What looking at a row marks as seen: its newest finish and its return from Later.
 const viewedChanges = (node: RailNode, seen: Readonly<Record<string, string>>) => {
   const changes = {
     ...(BigInt(seen[node.id] ?? "0") < finishes(node) && { [node.id]: finishes(node).toString() }),
