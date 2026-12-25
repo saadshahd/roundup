@@ -3,6 +3,7 @@ use std::sync::PoisonError;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 
 use super::*;
+use crate::core::here;
 use crate::id::AgentId;
 use contracts::agent::{Ordinal, Role};
 
@@ -874,66 +875,44 @@ impl Agents {
             captured,
         } = params;
         let order = valid_explicit_order(order)?;
-        self.shared.rail().node(crate::rail::agent_id(&id)?)?;
-        let allowed = match ctx.actor.kind {
-            ActorKind::User => true,
-            // O13: a Door sets the order only of an Agent it, or an Agent under it, spawned.
-            ActorKind::Agent => {
-                ctx.actor.id == id
-                    || match crate::rail::agent_id(&ctx.actor.id) {
-                        Ok(door) => self
-                            .shared
-                            .rail()
-                            .spawned_under(crate::rail::agent_id(&id)?, door)?,
-                        Err(_) => false,
-                    }
-            }
-            ActorKind::Ext | ActorKind::Guest => false,
-        };
-        if !allowed {
-            return Err(RpcError::forbidden(format!(
-                "{} may not set the order of {}",
-                if ctx.actor.kind == ActorKind::Agent {
-                    self.rail_name(&ctx.actor.id)?
-                } else {
-                    ctx.actor.id.clone()
-                },
-                self.rail_name(&id)?
-            )));
-        }
-        let node =
-            self.shared
-                .rail()
-                .set_order(crate::rail::agent_id(&id)?, &order, captured.as_ref())?;
+        // O13: a Door sets the order only of an Agent it, or an Agent under it, spawned.
+        let (actor, target, stored) = (ctx.actor.clone(), id.clone(), order.clone());
+        let node = self
+            .shared
+            .on_core(here!(), move |shared| {
+                shared.store_order(&actor, &target, &stored, captured.as_ref())
+            })
+            .await?;
         ctx.touch(contracts::Verb::Wrote, &format!("agent:{id}"))?;
         ctx.emit(EventData::RailChanged);
-        if let Some(attempt) = node.attempt() {
-            let title = match &order {
-                Order::Work { title, .. } => title.clone(),
-                Order::Clarification { .. } => None,
-            };
-            let _ = self.shared.observe(
-                Actor::daemon(),
-                &id,
-                attempt.as_str(),
-                crate::Observation::Order(title),
-            );
-        }
-        if ctx.actor.id != id {
-            // A4452d: a changed Order reaches the target's inbox, never its Terminal.
-            let shared = Arc::clone(&self.shared);
-            let mut text = order::steer(&order, None);
-            let mut delivery = None;
-            if let Some(attempt) = node.attempt() {
-                let mut rail = shared.rail();
-                let agent = crate::rail::agent_id(&id)?;
-                if let Some(revision) = rail.order_revision(agent)? {
-                    let (prepared, kept) =
-                        rail.prepare_hinted(agent, &revision, attempt.as_str(), &text, false)?;
-                    delivery = Some(prepared);
-                    text = kept;
+        let (target, attempt) = (id.clone(), node.attempt());
+        // A4452d: a changed Order reaches the target's inbox, never its Terminal.
+        let steers = ctx.actor.id != id;
+        let (text, delivery) = self
+            .shared
+            .on_core(here!(), move |shared| {
+                let text = order::steer(&order, None);
+                let Some(attempt) = attempt else {
+                    return Ok((text, None));
+                };
+                let title = match &order {
+                    Order::Work { title, .. } => title.clone(),
+                    Order::Clarification { .. } => None,
+                };
+                let _ = shared.observe(
+                    Actor::daemon(),
+                    &target,
+                    attempt.as_str(),
+                    crate::Observation::Order(title),
+                );
+                if steers {
+                    shared.hint_order(&target, attempt.as_str(), text)
+                } else {
+                    Ok((text, None))
                 }
-            }
+            })
+            .await?;
+        if steers {
             // User orders use the same physical-delivery admission as user Messages:
             // retained automatic notes can follow this instruction, never precede it.
             let from = if ctx.actor.kind == ActorKind::User {
@@ -941,11 +920,16 @@ impl Agents {
             } else {
                 Actor::daemon()
             };
-            let sent = shared.coordinate(from, &id, None, text).await;
-            if let (Ok(_), Some(delivery)) = (&sent, &delivery) {
-                shared
-                    .rail()
-                    .instruction_state(delivery, contracts::agent::InstructionState::Submitted)?;
+            let sent = self.shared.coordinate(from, &id, None, text).await;
+            if let (Ok(_), Some(delivery)) = (&sent, delivery) {
+                self.shared
+                    .on_core(here!(), move |shared| {
+                        shared.rail().instruction_state(
+                            &delivery,
+                            contracts::agent::InstructionState::Submitted,
+                        )
+                    })
+                    .await?;
             }
             if let Err(err) = sent {
                 if ctx.actor.kind == ActorKind::Agent {
@@ -956,7 +940,9 @@ impl Agents {
                 log::warn!("agents: the new order of {id} was not sent: {err}");
             }
         }
-        self.shared.node(&node.id)
+        self.shared
+            .on_core(here!(), move |shared| shared.node(&node.id))
+            .await
     }
 }
 

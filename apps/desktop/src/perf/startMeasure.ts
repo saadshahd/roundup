@@ -10,6 +10,8 @@ export const SLOWER = 1.1;
 
 export const SAME_COMMIT_HIGHEST = 1.0723;
 
+const REPEAT_LOADS = 20;
+
 export type StartReadings = { firstRailRowMs: number[]; clickToLayoutMs: Record<Surface, number[]> };
 
 export type StartPair = { base: StartReadings; head: StartReadings };
@@ -28,6 +30,14 @@ export type StartReport = {
 };
 
 export type Repeats = Partial<Record<Stage, StartPair>>;
+
+export const repeatStart = async (stages: readonly Stage[], measure: (loads: number, stages: readonly Stage[]) => Promise<StartPair>): Promise<Repeats> => {
+  if (stages.length === 0) return {};
+
+  const pair = await measure(REPEAT_LOADS, stages);
+
+  return Object.fromEntries(stages.map(stage => [stage, pair]));
+};
 
 const sorted = (values: number[]) => [...values].sort((a, b) => a - b);
 

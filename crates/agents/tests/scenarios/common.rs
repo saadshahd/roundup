@@ -455,6 +455,12 @@ impl Fixture {
             .unwrap_or_else(|| "1".into())
     }
 
+    pub async fn core_turn(&self, id: &str) {
+        self.call("agent.spawnPrompt", serde_json::json!({ "id": id }))
+            .await
+            .unwrap();
+    }
+
     pub async fn tree(&self) -> Vec<RailNode> {
         let tree = self.call("rail.tree", Value::Null).await.unwrap();
         serde_json::from_value(tree).unwrap()
