@@ -66,7 +66,7 @@ it("u2744a_shelf_scope_agent_lists_only_its_own", async () => {
 
 const tab = async (name: "Todos" | "Pads") => {
   fireEvent.click(within(document.querySelector<HTMLElement>(".shelf-tabs")!).getByText(name, { exact: true }).closest<HTMLElement>('[role="tab"]')!);
-  await waitFor(() => expect(document.querySelector(name === "Todos" ? "[data-shelf-scope] [aria-label^=\"Add Todo: \"]" : "[data-shelf-scope] [aria-label=\"Add Pad\"]")).not.toBeNull());
+  await waitFor(() => expect(document.querySelector(name === "Todos" ? "[data-shelf-scope] [aria-label^=\"Add Todo: \"]" : ".pads-tab .pads-search")).not.toBeNull());
 
   if (name === "Pads") {
     await waitFor(() => expect(document.querySelector(".pads-tab .pads-search")).not.toBeNull());
