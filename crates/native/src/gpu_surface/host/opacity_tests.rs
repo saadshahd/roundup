@@ -3,7 +3,7 @@ use objc2_app_kit::NSVisualEffectView;
 use super::tests::test_window;
 use super::*;
 
-fn opaque_layer_frame(bg: gpu_renderer::Rgba) -> gpu_renderer::FrameSnapshot {
+pub(super) fn opaque_layer_frame(bg: gpu_renderer::Rgba) -> gpu_renderer::FrameSnapshot {
     let theme = gpu_renderer::ThemePalette {
         bg,
         ..gpu_renderer::ThemePalette::default()

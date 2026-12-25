@@ -1,6 +1,6 @@
 # The App's footprint stays bounded while it idles (FP11555)
 
-Module: `apps/desktop/src` (`app/events.ts`, `scrollHover.ts`, `terminal/`, `state/`). Ids: FP11555a–FP11555e. Work order: [#11555](https://github.com/saadshahd/roundup/issues/11555) (extends IP7168, U8892, CB8787). Terms: Daemon, Project, Agent, Terminal (`GLOSSARY.md`). Rule 7 holds.
+Module: `apps/desktop/src` (`app/events.ts`, `scrollHover.ts`, `terminal/`, `state/`). Ids: FP11555a–FP11555f. Work order: [#11555](https://github.com/saadshahd/roundup/issues/11555) (extends IP7168, U8892, CB8787). Terms: Daemon, Project, Agent, Terminal (`GLOSSARY.md`). Rule 7 holds.
 
 Observed on `Roundup.app` `0.1.0-alpha.35538` after 22 min: the App and its WebContent held 1.26 GB (468 MB `IOSurface`, 463 MB `WebKit Malloc`, 69 `RemoteImageBufferSetProxy`), `requestAnimationFrame` ran in 30 of 36 timer ticks while idle, `work.json` held 185 `roundup:terminal-scrollback` entries (2.08 MB) and the Event replay held all 10,964 saved Events. No RPC or contract change.
 
@@ -14,11 +14,14 @@ Observed on `Roundup.app` `0.1.0-alpha.35538` after 22 min: the App and its WebC
 
 **FP11555e a hidden GPU Terminal gives up its drawables and keeps its session.** Given a GPU Terminal shown with output on its screen, when it is hidden (U8892g), then once the hide has returned its native surface holds no drawable and no render target for its surface id, its engine session is still held, and its screen is unchanged; and when it is shown again, then it draws from that session and `gpu_terminal_attach` replays no snapshot. Given 10 GPU Terminals in 4 Projects with one shown, then the drawables held are those of the shown Terminal alone, whatever `MAX_LIVE_EMULATORS` (U8892j) is. Tests: `fp11555e_a_hidden_gpu_terminal_holds_no_drawable_and_keeps_its_session` in `apps/desktop/src-tauri/src/gpu_terminal/tests.rs` (fake surface counting live drawables per surface id, as U8892k does; reads 0 after a hide, fails when the session is dropped), and `fp11555e_showing_a_hidden_gpu_terminal_replays_no_snapshot` in `apps/desktop/src/terminal/nativeEmulator.test.tsx` (fake caller; fails when a show sends a snapshot or a second attach). The cap is not lowered to pass.
 
+**FP11555f a released GPU Terminal keeps no surface of its size.** Given a GPU Terminal's real `CAMetalLayer` that has drawn frames, when its drawables are released (FP11555e) on a thread that lives on, then the process holds no `IOSurface` of the Terminal's size. A layer resized and never presented again keeps its old drawables. Test: `fp11555f_a_released_gpu_terminal_keeps_no_surface_of_its_size` in `crates/native/src/gpu_surface/host/release_tests.rs`, on a Mac only: the CI lanes build `native` without `gpu-terminal`.
+
 ## Verification
 
 | Command | Pass | Failure row, one per failure |
 |---|---|---|
 | `pnpm --filter desktop exec vitest run -t fp11555` | exit 0, FP11555b–c and FP11555e web test selected | command, exit code, failed test or missing selection |
 | `cargo nextest run -p desktop fp11555e` | exit 0, FP11555e selected | command, exit code, failed test or missing selection |
+| `cargo test -p native --features gpu-terminal --lib -- fp11555f_a_released_gpu_terminal_keeps_no_surface_of_its_size` on a Mac, in the Atlas helper with `ROUNDUP_ALLOW_WINDOW=1` | exit 0 | command, exit code, surfaces kept |
 | `loop/rules.sh scenario-ids` | exit 0 | command, exit code, duplicate heading |
 | `loop/rules.sh vocab` | exit 0 | command, exit code, offending name |

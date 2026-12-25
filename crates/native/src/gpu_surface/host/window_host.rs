@@ -720,3 +720,7 @@ pub(crate) mod focus_tests;
 #[cfg(test)]
 #[path = "opacity_tests.rs"]
 pub(crate) mod opacity_tests;
+
+#[cfg(test)]
+#[path = "release_tests.rs"]
+pub(crate) mod release_tests;
