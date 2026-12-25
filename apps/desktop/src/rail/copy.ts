@@ -76,6 +76,7 @@ export const copy = {
   prChecks: { passed: "Checks passed", failed: prNeed["check-failed"], running: "Checks running", "no-ci": "No checks", conflicts: prNeed.conflicts, error: unknownChecks, unknown: unknownChecks } satisfies Record<WorktreeCiState, string>,
   prNamed: (number: number, draft: boolean) => [`PR #${number}`, ...(draft ? ["draft"] : [])].join(" "),
   prReadAgo: (age: string) => `read ${age} ago`,
+  prRefusing: "GitHub is refusing calls",
   blocked: sharedCopy.blocked,
   retrying: sharedCopy.retrying,
   resuming: sharedCopy.resuming,

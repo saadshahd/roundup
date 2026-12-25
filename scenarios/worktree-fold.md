@@ -38,6 +38,8 @@ These clauses move Worktree and GitHub state from readers that start `wt` and `g
 
 **GRC3 The log says it once.** Given refusals start and later end, then the Daemon's log has one line holding `GitHub is refusing calls` and the time of the next try, and one line saying GitHub answers again; neither names an account or holds `gh` output. Test: `grc3_one_log_line_starts_the_refusals_and_one_ends_them`.
 
+**GRC4 The PR mark says GitHub is refusing calls.** Given a kept PR whose read is stale while `github_refusing` is set, then the PR mark's tooltip ends with `GitHub is refusing calls`, after the read's age, and its accessible name holds the same words before `opens in browser`; at any other time neither holds them. The mark's icon, colour, place and size and the row's text stay as RRT3 has them. Test: `grc4_the_pr_mark_says_github_is_refusing_only_while_its_read_is_old`.
+
 ## Not
 
 Slowing a landing, a removal or Changes; showing stale state without its age.
