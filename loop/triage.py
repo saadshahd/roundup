@@ -19,7 +19,6 @@ PREFIX = '<!-- triage:'
 APPROVE_MARKER = '<!-- triage:approve -->'
 REJECT_MARKER = '<!-- triage:reject -->'
 USER_MARKER = '<!-- triage:user -->'
-# Its own marker, so approved reports use none of the bot-filed Issues' hourly cap.
 REPORT_MARKER = '<!-- triage:approve report -->'
 APPROVE_CAP = 10
 CAP_WINDOW = 3600
@@ -37,7 +36,8 @@ SCHEMA = {
 
 
 def recent_approvals(now=None, marker=APPROVE_MARKER):
-    """Count `marker` comments by `github-actions[bot]` in the last hour."""
+    """Count `marker` comments by `github-actions[bot]` in the last hour. App reports have a marker of their
+    own (`REPORT_MARKER`), so they use none of the bot-filed Issues' cap."""
     now = time.time() if now is None else now
     since = datetime.fromtimestamp(now - CAP_WINDOW, timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
     pages = orders.gh('api', f'repos/{{owner}}/{{repo}}/issues/comments?since={since}&per_page=100',

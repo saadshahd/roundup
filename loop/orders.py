@@ -212,13 +212,13 @@ def work_issue(issue):
     return filer(issue) in (OWNER, *APPS)
 
 
-# The body `send_feedback` (`crates/rupd/src/feedback.rs`) writes. A specify run adds its lines around these.
 REPORT = re.compile(r'^## What happened\s*$.*^## Done when\s+The behaviour above no longer happens; a scenario and a test name it\.'
                     r'.*^## Diagnostics\s+- roundup ', re.M | re.S)
 
 
 def app_report(issue):
-    """Whether the Issue is an error report the roundup App filed through the user's own `gh`."""
+    """Whether the Issue is an error report the roundup App filed through the user's own `gh`: its body holds what
+    `send_feedback` (`crates/rupd/src/feedback.rs`) writes, around which a specify run adds its lines."""
     return filer(issue) == OWNER and REPORT.search(issue['body'] or '') is not None
 
 

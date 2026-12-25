@@ -173,7 +173,6 @@ jobs:
           ISSUE: ${{ needs.task.outputs.issue }}
           RAN: ${{ needs.task.outputs.mode == 'fast' && 'true' || needs.triage-run.outputs.ran || 'false' }}
         run: |
-          # A failed post still lets the next Issue go on; the job then ends with the post's code.
           posted=0
           { cat "$RUNNER_TEMP/answer/answer.txt" 2>/dev/null || true; } | python3 loop/triage.py post "$ISSUE" "$RAN" || posted=$?
           code=0

@@ -303,6 +303,10 @@ class GitHub:
         return self.writes[-1][-1].removeprefix('state_reason=') if self.writes else 'untouched'
 
 
+def queue_fields(body):
+    return [line for line in body.splitlines() if line.startswith(('Key: ', 'Mode: '))]
+
+
 def closed(number, reason, **changes):
     return dict(app_report(number, state='closed', **changes), state_reason=reason)
 
@@ -393,8 +397,8 @@ class AppReportTests(unittest.TestCase):
                 line = next(line for line in body.splitlines() if line.startswith('- #20: '))
                 self.assertEqual(line.count('`'), 4)
                 self.assertIn(BUILD, line)
-                self.assertEqual([l for l in body.splitlines() if l.startswith(('Key: ', 'Mode: '))],
-                                 [l for l in target['body'].splitlines() if l.startswith(('Key: ', 'Mode: '))])
+                self.assertEqual(queue_fields(body),
+                                 queue_fields(target['body']))
                 self.assertEqual(orders.app_report(dict(target, body=body)), orders.app_report(target))
                 self.assertTrue(github.writes[1][-1].startswith('body=<!-- triage:reject -->\nDuplicate of #12, '))
                 self.assertEqual(triage.with_evidence(body, app_report()), body)
