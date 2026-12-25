@@ -113,6 +113,7 @@ import type { Resolution as deliverable_Resolution } from "./deliverable/Resolut
 import type { DescribeParams as describe_DescribeParams } from "./describe/DescribeParams";
 import type { MethodDescription as describe_MethodDescription } from "./describe/MethodDescription";
 import type { MethodList as describe_MethodList } from "./describe/MethodList";
+import type { EngineSignIn as engines_EngineSignIn } from "./engines/EngineSignIn";
 import type { EnginesStatus as engines_EnginesStatus } from "./engines/EnginesStatus";
 import type { SetEngineOn as engines_SetEngineOn } from "./engines/SetEngineOn";
 import type { SetEngineOrder as engines_SetEngineOrder } from "./engines/SetEngineOrder";
@@ -380,6 +381,7 @@ export type RpcMethods = {
   "engines.status": { params: null; result: engines_EnginesStatus };
   "engines.setOn": { params: engines_SetEngineOn; result: null };
   "engines.setOrder": { params: engines_SetEngineOrder; result: null };
+  "engines.signIn": { params: engines_EngineSignIn; result: terminal_Opened };
   "engines.read": { params: null; result: engines_EnginesStatus };
   "models.list": { params: null; result: project_ModelList };
   "project.rename": { params: project_RenameParams; result: null };

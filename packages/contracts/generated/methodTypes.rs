@@ -59,6 +59,7 @@
     Method { name: "engines.status", params: "null", result: "engines_EnginesStatus" },
     Method { name: "engines.setOn", params: "engines_SetEngineOn", result: "null" },
     Method { name: "engines.setOrder", params: "engines_SetEngineOrder", result: "null" },
+    Method { name: "engines.signIn", params: "engines_EngineSignIn", result: "terminal_Opened" },
     Method { name: "engines.read", params: "null", result: "engines_EnginesStatus" },
     Method { name: "models.list", params: "null", result: "project_ModelList" },
     Method { name: "project.rename", params: "project_RenameParams", result: "null" },

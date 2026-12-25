@@ -1,7 +1,7 @@
 use super::*;
 use contracts::engines::{
-    EngineLimit, EnginePick, EngineRow, EngineSessions, EngineWait, EngineWhy, EnginesStatus,
-    SetEngineOn, SetEngineOrder,
+    EngineLimit, EnginePick, EngineRow, EngineSessions, EngineSignIn, EngineWait, EngineWhy,
+    EnginesStatus, SetEngineOn, SetEngineOrder,
 };
 
 const WEEK_MS: i64 = 7 * 24 * 60 * 60 * 1000;
@@ -16,15 +16,43 @@ fn plan_of(engine: &str) -> &'static str {
     }
 }
 
+fn bin_of(engine: &str) -> Option<launch_files::Bin> {
+    match models::adapter(Some(engine)) {
+        Ok(models::Adapter::ClaudeCode) => Some(Launcher::BIN),
+        Ok(models::Adapter::OpenCode) => Some(opencode::BIN),
+        Ok(models::Adapter::Codex) => Some(codex::BIN),
+        Ok(models::Adapter::Agy) => Some(agy::BIN),
+        Err(_) => None,
+    }
+}
+
 fn installed(engine: &str) -> bool {
-    let bin = match models::adapter(Some(engine)) {
-        Ok(models::Adapter::ClaudeCode) => Launcher::BIN,
-        Ok(models::Adapter::OpenCode) => opencode::BIN,
-        Ok(models::Adapter::Codex) => codex::BIN,
-        Ok(models::Adapter::Agy) => agy::BIN,
-        Err(_) => return false,
-    };
-    which::which(bin.chosen()).is_ok()
+    bin_of(engine).is_some_and(|bin| which::which(bin.chosen()).is_ok())
+}
+
+fn install_url(engine: &str) -> &'static str {
+    match models::adapter(Some(engine)) {
+        Ok(models::Adapter::ClaudeCode) => claude_code::INSTALL_URL,
+        Ok(models::Adapter::Codex) => codex::INSTALL_URL,
+        Ok(models::Adapter::Agy) => agy::INSTALL_URL,
+        _ => opencode::INSTALL_URL,
+    }
+}
+
+fn sign_in_args(engine: &str) -> Vec<&'static str> {
+    match models::adapter(Some(engine)) {
+        Ok(models::Adapter::ClaudeCode) => claude_code::SIGN_IN.to_vec(),
+        Ok(models::Adapter::Codex) => codex::SIGN_IN.to_vec(),
+        Ok(models::Adapter::Agy) => agy::SIGN_IN.to_vec(),
+        _ => opencode::SIGN_IN.to_vec(),
+    }
+}
+
+fn sign_in_argv(engine: &str) -> Option<Vec<String>> {
+    let bin = which::which(bin_of(engine)?.chosen()).ok()?;
+    let mut argv = vec![bin.to_string_lossy().into_owned()];
+    argv.extend(sign_in_args(engine).into_iter().map(str::to_owned));
+    Some(argv)
 }
 
 fn limit_label(group: &str, window_secs: i64) -> String {
@@ -77,6 +105,7 @@ fn pick_facts(
     candidates: &[auto_route::Candidate],
     pick: &auto_route::Candidate,
     failed: &dyn Fn(&str) -> bool,
+    signed_out: &dyn Fn(&str) -> bool,
     label: &dyn Fn(&str) -> String,
 ) -> (EngineWhy, Option<String>) {
     let floor = auto_route::WorkClass::Fix.reserve_floor();
@@ -99,6 +128,8 @@ fn pick_facts(
         EngineWhy::Free
     } else if let Some(skipped) = skipped {
         skipped
+    } else if signed_out(&pick.engine) {
+        EngineWhy::SignedOut
     } else if failed(&pick.engine) {
         EngineWhy::Failed
     } else if pick.tier == auto_route::Tier::Unread {
@@ -197,6 +228,7 @@ impl Agents {
                     &candidates,
                     pick,
                     &|engine| limits::global().failed(engine).is_some(),
+                    &|engine| limits::global().signed_in(engine) == Some(false),
                     &|engine| self.engine_label(engine),
                 );
                 Ok((
@@ -246,14 +278,14 @@ impl Agents {
             let free = offer.id == opencode::engine().0;
             let groups = global.groups(&offer.id);
             let failed = global.failed(&offer.id);
-            if installed
-                && global.reads(&offer.id)
-                && (groups.is_empty()
-                    || failed.is_some()
-                    || groups
-                        .iter()
-                        .any(|(_, r)| r.read_at.is_some_and(|at| now - at > STALE_SECS)))
-            {
+            let signed_out = global.signed_in(&offer.id) == Some(false);
+            let due = global.check_due(&offer.id, STALE_SECS);
+            let read_due = groups.is_empty()
+                || failed.is_some()
+                || groups
+                    .iter()
+                    .any(|(_, r)| r.read_at.is_some_and(|at| now - at > STALE_SECS));
+            if installed && global.reads(&offer.id) && (due || (!signed_out && read_due)) {
                 global.refresh(&offer.id);
             }
             let mut limits: std::collections::BTreeMap<String, EngineLimit> = groups
@@ -301,6 +333,10 @@ impl Agents {
                 .filter(|model| offer.id != opencode::engine().0 || opencode::is_free(&model.id))
                 .map(|model| model.label.clone())
                 .collect();
+            let (signed_in, install_url) = (
+                global.signed_in(&offer.id),
+                install_url(&offer.id).to_owned(),
+            );
             rows.push(EngineRow {
                 plan: plan_of(&offer.id).to_owned(),
                 on: !off.iter().any(|own| own == &offer.id),
@@ -313,6 +349,8 @@ impl Agents {
                 failed: failed.as_deref().and_then(failure_words),
                 reserved,
                 models,
+                signed_in,
+                install_url,
             });
         }
         let startable = self.startable()?;
@@ -374,6 +412,68 @@ impl Agents {
         Ok(())
     }
 
+    pub(super) async fn engines_sign_in(
+        &self,
+        ctx: &Ctx,
+        p: EngineSignIn,
+    ) -> Result<contracts::terminal::Opened, RpcError> {
+        models::check_engine(Some(&p.engine))?;
+        if p.engine == models::AUTO {
+            return Err(RpcError::new(
+                code::INVALID_PARAMS,
+                "Automatic is not an engine to sign in to",
+            ));
+        }
+        let Some(argv) = sign_in_argv(&p.engine) else {
+            return Err(RpcError::conflict(format!(
+                "{} is not installed.",
+                self.engine_label(&p.engine)
+            )));
+        };
+        let (cols, rows) = self.default_terminal_size();
+        let cwd = self.project_dir().to_string_lossy().into_owned();
+        let spawned = self
+            .shared
+            .terminals
+            .spawn_owned(
+                TerminalSpawn {
+                    cwd: cwd.clone(),
+                    command: Some(argv),
+                    env: std::collections::BTreeMap::new(),
+                    unset: Vec::new(),
+                    cols,
+                    rows,
+                    machine: None,
+                },
+                &cwd,
+            )
+            .await?;
+        self.check_after_exit(&spawned.id, &p.engine);
+        ctx.touch(contracts::Verb::Wrote, &format!("engines:{}", p.engine))?;
+        Ok(contracts::terminal::Opened {
+            terminal_id: spawned.id,
+        })
+    }
+
+    fn check_after_exit(&self, terminal: &str, engine: &str) {
+        let Ok(mut events) = self.shared.terminals.subscribe(terminal) else {
+            limits::global().check_again(engine);
+            return;
+        };
+        let engine = engine.to_owned();
+        tokio::spawn(async move {
+            loop {
+                match events.recv().await {
+                    Ok(event) if matches!(*event, EventData::TerminalExited(_)) => break,
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(_) => break,
+                    Ok(_) => {}
+                }
+            }
+            limits::global().check_again(&engine);
+        });
+    }
+
     pub(super) async fn engines_read(&self, _ctx: &Ctx) -> Result<EnginesStatus, RpcError> {
         let global = limits::global();
         global.refresh_all();
@@ -413,6 +513,14 @@ mod tests {
     }
 
     fn facts(candidates: &[Candidate], failed: &[&str]) -> (EngineWhy, Option<String>) {
+        facts_signed_out(candidates, failed, &[])
+    }
+
+    fn facts_signed_out(
+        candidates: &[Candidate],
+        failed: &[&str],
+        signed_out: &[&str],
+    ) -> (EngineWhy, Option<String>) {
         let routed = auto_route::auto_route(auto_route::WorkClass::Fix, &order(), candidates)
             .expect("a pick");
         let pick = candidates.get(routed.index).expect("the picked candidate");
@@ -421,6 +529,7 @@ mod tests {
             candidates,
             pick,
             &|engine| failed.contains(&engine),
+            &|engine| signed_out.contains(&engine),
             &|engine| engine.to_uppercase(),
         )
     }
@@ -576,5 +685,164 @@ mod tests {
     fn egp7_an_engine_that_is_out_is_not_reserved() {
         assert!(!reserved_of(&[limit(0, true)]));
         assert!(!reserved_of(&[]));
+    }
+
+    #[test]
+    fn egp9_signed_out_follows_skipped_in_the_why_order() {
+        let sub = |engine, pct| cand(engine, Tier::Subscription, pct, 900);
+        let pool = [sub("a", 90.0), sub("b", 80.0)];
+        assert_eq!(facts_signed_out(&pool, &[], &["a"]).0, EngineWhy::SignedOut);
+        assert_eq!(
+            facts_signed_out(&pool, &["a"], &["a"]).0,
+            EngineWhy::SignedOut
+        );
+        let passed = [sub("a", 0.0), sub("b", 80.0)];
+        assert!(matches!(
+            facts_signed_out(&passed, &[], &["b"]).0,
+            EngineWhy::Skipped { .. }
+        ));
+        let free = [sub("a", 0.0), cand("free", Tier::Free, 100.0, i64::MAX)];
+        assert_eq!(facts_signed_out(&free, &[], &["free"]).0, EngineWhy::Free);
+    }
+
+    fn checked(answer: Option<bool>) -> Arc<limits::Limits> {
+        let checker: limits::Checker = Arc::new(move || answer);
+        let reader: limits::Reader = Arc::new(|_| {
+            Ok(vec![(
+                String::new(),
+                Reading::from_windows(
+                    &[auto_route::Window {
+                        used_pct: 10.0,
+                        resets_at: 1000,
+                        window_secs: 500,
+                    }],
+                    0,
+                    1.0,
+                ),
+            )])
+        });
+        let limits = limits::Limits::with_checks(vec![("e", reader)], vec![("e", checker)]);
+        limits.set_now(0);
+        limits
+    }
+
+    fn settled(limits: &Arc<limits::Limits>) {
+        limits.refresh("e");
+        limits.wait_idle(std::time::Duration::from_secs(5));
+    }
+
+    #[test]
+    fn egp9_signed_in_is_true_false_or_null_by_the_rules() {
+        for (answer, said) in [(Some(false), Some(false)), (None, Some(true))] {
+            let limits = checked(answer);
+            assert_eq!(limits.signed_in("e"), None);
+            settled(&limits);
+            assert_eq!(limits.signed_in("e"), said);
+        }
+        let plain = limits::Limits::new(vec![]);
+        assert_eq!(plain.signed_in("opencode"), None);
+    }
+
+    #[test]
+    fn egp9_a_good_limit_read_proves_signed_in() {
+        let limits = checked(Some(true));
+        settled(&limits);
+        assert_eq!(limits.signed_in("e"), Some(true));
+        let unchecked = checked(None);
+        settled(&unchecked);
+        assert_eq!(unchecked.signed_in("e"), Some(true));
+        assert!(!unchecked.groups("e").is_empty());
+    }
+
+    #[test]
+    fn egp9_a_failed_check_is_null_never_false() {
+        let checker: limits::Checker = Arc::new(|| None);
+        let reader: limits::Reader = Arc::new(|_| Err("unreadable".to_owned()));
+        let limits = limits::Limits::with_checks(vec![("e", reader)], vec![("e", checker)]);
+        settled(&limits);
+        assert_eq!(limits.signed_in("e"), None);
+        let missing = limits::run(
+            std::ffi::OsStr::new("/nonexistent/roundup-bin"),
+            &[],
+            "",
+            limits::never,
+            std::time::Duration::from_secs(1),
+        );
+        assert_eq!(missing, Err("command missing".to_owned()));
+    }
+
+    #[test]
+    fn egp9_a_signed_out_engine_is_not_read_and_keeps_its_limits() {
+        let limits = checked(Some(false));
+        let good = Reading::from_windows(
+            &[auto_route::Window {
+                used_pct: 40.0,
+                resets_at: 1000,
+                window_secs: 500,
+            }],
+            0,
+            1.0,
+        );
+        limits.settle("e", Ok(vec![(String::new(), good)]), 7);
+        limits.settle("e", Err("hung".into()), 8);
+        assert!(limits.failed("e").is_some());
+        settled(&limits);
+        assert_eq!(limits.signed_in("e"), Some(false));
+        assert_eq!(limits.failed("e"), None);
+        let kept = limits.groups("e");
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].1.read_at, Some(7));
+        assert!(!limits.check_due("e", 300));
+    }
+
+    #[test]
+    fn egp9_automatic_picks_the_same_engine_signed_in_or_out() {
+        let order = order();
+        let pool = [
+            cand("a", Tier::Subscription, 90.0, 900),
+            cand("b", Tier::Subscription, 95.0, 900),
+        ];
+        let route = || {
+            auto_route::auto_route(auto_route::WorkClass::Fix, &order, &pool)
+                .unwrap()
+                .index
+        };
+        let signed_in = route();
+        let limits = checked(Some(false));
+        settled(&limits);
+        assert_eq!(limits.signed_in("e"), Some(false));
+        assert_eq!(route(), signed_in);
+        assert_eq!(pool[signed_in].engine, "a");
+    }
+
+    #[test]
+    fn egp10_each_engine_runs_its_own_sign_in_command() {
+        assert_eq!(sign_in_args("claude-code"), ["auth", "login"]);
+        assert_eq!(sign_in_args("codex"), ["login"]);
+        assert_eq!(sign_in_args("agy"), ["login"]);
+        assert_eq!(sign_in_args("opencode"), ["auth", "login"]);
+    }
+
+    #[test]
+    fn egp10_the_terminal_ending_makes_the_next_status_check_again() {
+        let limits = checked(Some(false));
+        settled(&limits);
+        assert!(!limits.check_due("e", 300));
+        limits.check_again("e");
+        assert!(limits.check_due("e", 300));
+    }
+
+    #[test]
+    fn egp11_every_row_has_its_makers_install_page() {
+        assert_eq!(
+            install_url("claude-code"),
+            "https://code.claude.com/docs/en/setup"
+        );
+        assert_eq!(
+            install_url("codex"),
+            "https://developers.openai.com/codex/cli"
+        );
+        assert_eq!(install_url("agy"), "https://antigravity.google/download");
+        assert_eq!(install_url("opencode"), "https://opencode.ai/docs");
     }
 }
