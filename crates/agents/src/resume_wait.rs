@@ -4,6 +4,7 @@ use backon::{BackoffBuilder, ExponentialBuilder};
 use contracts::{Kind, Status};
 
 use super::*;
+use crate::core::here;
 
 const RESUMES: usize = 3;
 
@@ -111,57 +112,64 @@ impl Shared {
 }
 
 impl Agents {
-    pub fn take_due_resumes(&self) -> Vec<String> {
-        let now = (self.shared.clock)();
-        let due = {
-            let mut runs = self.shared.runs();
-            if !runs
-                .values()
-                .any(|agent| agent.facts.resume.as_ref().is_some_and(|e| e.is_due(now)))
-            {
-                return Vec::new();
-            }
-            take_due(
-                runs.iter_mut()
-                    .map(|(id, agent)| (id, &mut agent.facts.resume)),
-                now,
-            )
-        };
-        if !due.is_empty() {
-            self.shared
-                .bus
-                .emit(Actor::daemon(), EventData::RailChanged);
-        }
-        due
+    pub async fn take_due_resumes(&self) -> Vec<String> {
+        self.shared
+            .on_core(here!(), |shared| {
+                let now = (shared.clock)();
+                let due = {
+                    let mut runs = shared.runs();
+                    if !runs
+                        .values()
+                        .any(|agent| agent.facts.resume.as_ref().is_some_and(|e| e.is_due(now)))
+                    {
+                        return Vec::new();
+                    }
+                    take_due(
+                        runs.iter_mut()
+                            .map(|(id, agent)| (id, &mut agent.facts.resume)),
+                        now,
+                    )
+                };
+                if !due.is_empty() {
+                    shared.bus.emit(Actor::daemon(), EventData::RailChanged);
+                }
+                due
+            })
+            .await
     }
 
-    pub fn withdraw_resume(&self, id: &str) {
-        let moved = {
-            let mut runs = self.shared.runs();
-            if !runs.agent(id).is_some_and(|a| a.facts.resume.is_some()) {
-                return;
-            }
-            runs.agent_mut(id)
-                .is_some_and(|agent| agent.facts.resume.take().is_some())
-        };
-        if moved {
-            self.shared
-                .bus
-                .emit(Actor::daemon(), EventData::RailChanged);
-        }
+    pub async fn withdraw_resume(&self, id: &str) {
+        let id = id.to_owned();
+        self.shared
+            .on_core(here!(), move |shared| {
+                let moved = {
+                    let mut runs = shared.runs();
+                    if !runs.agent(&id).is_some_and(|a| a.facts.resume.is_some()) {
+                        return;
+                    }
+                    runs.agent_mut(&id)
+                        .is_some_and(|agent| agent.facts.resume.take().is_some())
+                };
+                if moved {
+                    shared.bus.emit(Actor::daemon(), EventData::RailChanged);
+                }
+            })
+            .await;
     }
 
-    pub fn until_next_resume(&self) -> Option<Duration> {
-        let runs = self.shared.runs();
-        let at = runs
-            .values()
-            .filter_map(|agent| agent.facts.resume.as_ref())
-            .filter(|e| !e.running && !e.awaiting)
-            .filter_map(|e| e.at)
-            .min()?;
-        Some(Duration::from_millis(
-            (at - (self.shared.clock)()).max(0) as u64
-        ))
+    pub async fn until_next_resume(&self) -> Option<Duration> {
+        self.shared
+            .on_core(here!(), |shared| {
+                let runs = shared.runs();
+                let at = runs
+                    .values()
+                    .filter_map(|agent| agent.facts.resume.as_ref())
+                    .filter(|e| !e.running && !e.awaiting)
+                    .filter_map(|e| e.at)
+                    .min()?;
+                Some(Duration::from_millis((at - (shared.clock)()).max(0) as u64))
+            })
+            .await
     }
 
     pub fn resume_wait(&self, id: &str) -> Option<contracts::agent::ResumeWait> {
@@ -321,8 +329,8 @@ mod tests {
         let agents = crate::store::tests::owner_agents(Arc::clone(&shared), dir.path());
         let moved_before = shared.rail_view.moved.load(Ordering::SeqCst);
         let rev_before = shared.revision();
-        assert!(agents.take_due_resumes().is_empty());
-        agents.withdraw_resume(&id);
+        assert!(agents.take_due_resumes().await.is_empty());
+        agents.withdraw_resume(&id).await;
         assert_eq!(shared.rail_view.moved.load(Ordering::SeqCst), moved_before);
         assert_eq!(shared.revision(), rev_before);
     }
