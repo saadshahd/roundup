@@ -195,8 +195,18 @@ pub struct PinCheck {
     pub fixed: Option<bool>,
 }
 
+fn verdicts_required(schema: &mut schemars::Schema) {
+    if let Some(required) = schema
+        .get_mut("required")
+        .and_then(serde_json::Value::as_array_mut)
+    {
+        required.push("verdicts".into());
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(
+    transform = verdicts_required,
     description = "A8646a: `agent.checkReport`, a parent's verdicts on the pin facts of child `agent`'s report.\nAny subset of the facts may be named. `drifted` sends the child one note."
 )]
 pub struct CheckReportParams {
