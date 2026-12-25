@@ -711,8 +711,6 @@ li[aria-selected="true"] svg {
   color: var(--amber);
 }
 
-.pad-inset:is(:active, :has(:focus-visible)) .pads-need-kind { color: color-mix(in srgb, var(--amber) 70%, var(--text)); }
-
 .pads-need-meta,
 .pads-row-meta {
   display: block;
