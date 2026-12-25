@@ -278,6 +278,14 @@ async fn failed_storage_removal(database: &str, trigger: &str) {
             )
         })
         .collect();
+    client
+        .request("events.subscribe", Value::Null)
+        .await
+        .unwrap();
+    while tokio::time::timeout(Duration::from_millis(500), client.next_event())
+        .await
+        .is_ok()
+    {}
     let rail_before = client.request("rail.tree", Value::Null).await.unwrap();
     let todos_before = client.request("todo.list", Value::Null).await.unwrap();
     let pads_before = client.request("pad.list", Value::Null).await.unwrap();
@@ -291,14 +299,6 @@ async fn failed_storage_removal(database: &str, trigger: &str) {
         .unwrap();
     let db = rusqlite::Connection::open(project.data_dir().join(database)).unwrap();
     db.execute_batch(trigger).unwrap();
-    client
-        .request("events.subscribe", Value::Null)
-        .await
-        .unwrap();
-    while tokio::time::timeout(Duration::from_millis(500), client.next_event())
-        .await
-        .is_ok()
-    {}
 
     let err = client
         .request("rail.remove", json!({ "id": ws }))
