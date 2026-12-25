@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agents::ci_loopback::{self, Attempts, Gap, Merge, Outcome, PrReader, Read, Step};
+use agents::github_wait::GithubWait;
 use contracts::agent::PrNeed;
 use contracts::{Actor, ActorKind, EventData, Kind};
 use parking_lot::Mutex;
@@ -291,17 +292,20 @@ impl PrWatches {
 }
 
 #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
-async fn read(watches: &PrWatches, project: &Path) -> Reads {
+async fn read(watches: &PrWatches, project: &Path, host: &dyn Host) -> Reads {
     let gh = PathBuf::from(crate::github::program());
     let mut reads = Vec::new();
     for row in watches.all() {
         let (reader, gh, dir) = (Arc::clone(&watches.reader), gh.clone(), project.to_owned());
         let number = row.number;
-        let read = tokio::task::spawn_blocking(move || reader.read(&gh, &dir, u64::from(number)))
-            .await
-            .unwrap_or(Err(Gap::ReadFailed));
+        let (wait, now) = host.github_wait();
+        let read = tokio::task::spawn_blocking(move || {
+            reader.read(&wait, &gh, &dir, u64::from(number), now)
+        })
+        .await
+        .unwrap_or(Err(Gap::ReadFailed));
         if let Err(gap) = &read
-            && *gap != Gap::Paused
+            && !matches!(gap, Gap::Paused | Gap::Waiting | Gap::Limited(_))
         {
             log::debug!("rupd: pr watch read failed: {gap:?}");
         }
@@ -317,6 +321,7 @@ pub(crate) trait Host: Send + Sync {
     fn agent_ids(&self) -> Option<Vec<String>>;
     fn worktree_prs(&self) -> Vec<(String, u64)>;
     fn door_of(&self, owner: &str) -> Option<String>;
+    fn github_wait(&self) -> (Arc<GithubWait>, u64);
 }
 
 pub(crate) struct Live {
@@ -336,6 +341,10 @@ impl Host for Live {
             )
             .await
             .map(drop)
+    }
+
+    fn github_wait(&self) -> (Arc<GithubWait>, u64) {
+        self.agents.github_wait()
     }
 
     fn keep(&self, needs: BTreeMap<String, (PrNeed, u32)>) {
@@ -360,11 +369,21 @@ impl Host for Live {
     }
 }
 
-async fn round(watches: &PrWatches, project: &Path, host: &dyn Host) -> bool {
+struct Unread {
+    paused: bool,
+    refused: bool,
+}
+
+async fn round(watches: &PrWatches, project: &Path, host: &dyn Host) -> Unread {
     let _busy = rpc::busy::pass("pr_watch");
     register(watches, host);
-    let reads = read(watches, project).await;
-    let paused = reads.iter().any(|(_, read)| *read == Err(Gap::Paused));
+    let reads = read(watches, project, host).await;
+    let unread = Unread {
+        paused: reads.iter().any(|(_, read)| *read == Err(Gap::Paused)),
+        refused: reads
+            .iter()
+            .any(|(_, read)| matches!(read, Err(Gap::Waiting | Gap::Limited(_)))),
+    };
     for due in watches.apply(&reads) {
         if let (Some(owner), Some(body)) = (&due.owner, &due.body)
             && let Err(err) = host.note(owner, body).await
@@ -383,7 +402,7 @@ async fn round(watches: &PrWatches, project: &Path, host: &dyn Host) -> bool {
         }
         watches.noted(&due);
     }
-    paused
+    unread
 }
 
 fn ending(data: &EventData) -> Option<&str> {
@@ -430,9 +449,12 @@ pub(crate) async fn watch(
     let mut next = Instant::now();
     let mut go = !watches.all().is_empty();
     let mut paused = false;
+    let mut refused = false;
+    let (wait, _) = host.github_wait();
     loop {
         if go && !paused {
-            paused = round(&watches, &project, host.as_ref()).await;
+            let unread = round(&watches, &project, host.as_ref()).await;
+            (paused, refused) = (unread.paused, unread.refused);
             go = false;
             next = Instant::now() + every;
             host.keep(watches.needs());
@@ -461,6 +483,10 @@ pub(crate) async fn watch(
             }
             () = agents::keychain::wait_while_paused(), if paused => {
                 paused = false;
+                go = true;
+            }
+            () = wait.ready(host.github_wait().1), if refused => {
+                refused = false;
                 go = true;
             }
             () = watches.changed.notified() => go = true,

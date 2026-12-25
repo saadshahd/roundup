@@ -49,7 +49,8 @@ pub async fn serve(
     daemon: Arc<Daemon>,
     watchers: Watchers,
 ) -> io::Result<()> {
-    let mut running = watchers.spawn(&daemon);
+    let (first_listing, waits_listed) = tokio::sync::oneshot::channel();
+    let mut running = watchers.spawn(&daemon, first_listing);
     let reading_dir = listener
         .local_addr()
         .ok()
@@ -73,6 +74,7 @@ pub async fn serve(
             SOCKET_CHECK,
         ));
     }
+    let _ = waits_listed.await;
     tokio::select! {
         accepted = accept(listener, daemon) => accepted,
         Some(ended) = running.join_next() => Err(io::Error::other(match ended {

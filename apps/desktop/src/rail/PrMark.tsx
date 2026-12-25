@@ -14,7 +14,7 @@ import { ownKeys } from "./rows";
 
 type Connected = ReturnType<typeof useConnectedProject>;
 
-type RowPr = { number: number; draft: boolean; url?: string | undefined; need: PrNeed | null; ci: WorktreeCiState | null; readAt: number | null };
+type RowPr = { number: number; draft: boolean; url?: string | undefined; need: PrNeed | null; ci: WorktreeCiState | null; readAt: number | null; refusing: boolean };
 
 const needOf = (ci: WorktreeCiState | undefined): PrNeed | null => ci === "failed" ? "check-failed" : ci === "conflicts" ? "conflicts" : null;
 
@@ -22,7 +22,7 @@ const prOf = (connected: Connected, node: RailNode): RowPr | null => {
   if (node.kind !== "agent") return null;
 
   const read = connected.worktrees.read(node.id);
-  const { pr, ci } = read?.failure === null ? read.state : {};
+  const { pr, ci, github_refusing } = read?.failure === null ? read.state : {};
   const number = pr?.number ?? node.pr_number;
   const old = [pr, ci].flatMap(fact => fact?.stale && fact.read_at !== undefined ? [fact.read_at * 1000] : []);
 
@@ -33,6 +33,7 @@ const prOf = (connected: Connected, node: RailNode): RowPr | null => {
     need: node.pr_need ?? needOf(ci?.state),
     ci: ci?.state ?? null,
     readAt: old.length ? Math.min(...old) : null,
+    refusing: github_refusing === true && old.length > 0,
   };
 };
 
@@ -54,7 +55,7 @@ export const PrMark = (props: { node: RailNode }) => {
       return at === null ? "" : copy.prReadAgo(railAge(at, now()));
     };
 
-    const said = () => [copy.prNamed(shown().number, shown().draft), state(), read()].filter(Boolean).join(copy.comma);
+    const said = () => [copy.prNamed(shown().number, shown().draft), state(), read(), shown().refusing ? copy.prRefusing : ""].filter(Boolean).join(copy.comma);
 
     const icon = () => <Icon name={shown().draft ? "pr-draft" : "pr"} />;
 
