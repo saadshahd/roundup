@@ -27,6 +27,7 @@ import { EmptyState } from "../ink/EmptyState";
 
 import { createEffect, createMemo, createProjection, createSignal, For, onCleanup, Show, untrack, useContext, type Accessor, type ComponentProps, type Setter } from "solid-js";
 import type { PadRow } from "@contracts/pad/PadRow";
+import type { ArchivedPad } from "@contracts/pad/ArchivedPad";
 import { dismissable } from "../ink/recovery";
 import { createMessageToast } from "../ink/messageToast";
 import { failedLabel } from "../ink/failedLabel";
@@ -80,6 +81,29 @@ const createPadFailure = (pads: () => readonly PadRow[]) => {
 
   return { itemFailure, setItemFailure, reportItemFailure, itemLabel };
 };
+
+const createPadResults = (connected: ReturnType<typeof useConnectedProject>, shown: ReturnType<typeof shownPads>, archive: ReturnType<typeof createPadArchive>, query: ReturnType<typeof createPadQuery>) => {
+  const placeName = (home: string | null) => connected.rail.nodes.find(node => node.kind === "workstream" && node.id === home)?.name ?? connected.project.name;
+  const homeName = (pad: PadRow) => placeName(pad.home);
+
+  const needing = createMemo<readonly PadRow[]>(held => query.searching() && held ? held
+    : shown().filter(pad => pad.need && !archive.holds(pad.incarnation)).toSorted((a, b) => b.need!.at - a.need!.at));
+
+  const found = createMemo(() => shown().filter(pad => !archive.holds(pad.incarnation)
+    && (query.searching() ? query.matches(pad.name, padTitle(pad, connected.rail.nodes), homeName(pad)) : !pad.need)).toSorted((a, b) => b.updated_at - a.updated_at));
+
+  const foundArchived = createMemo(() => query.searching() ? archive.entries().filter(entry => query.matches(entry.name, entry.home_name ?? placeName(entry.home))) : archive.entries());
+
+  return { placeName, homeName, needing, found, foundArchived };
+};
+
+const PadResults = (props: { rows: ComponentProps<typeof PadRows>; query: ReturnType<typeof createPadQuery>; archive: ReturnType<typeof createPadArchive>; archived: Accessor<readonly ArchivedPad[]>; placeName: (home: string | null) => string; open: (name: string) => void }) => (
+  <div class="pads-results" data-searching={props.query.searching() ? "true" : undefined}>
+    <PadRows {...props.rows} />
+    <Show when={props.query.searching() && props.rows.found().length === 0 && props.archived().length === 0}><p class="pads-line" role="status"><span class="pads-line-text">{copy.noMatch(props.query.text().trim())}</span></p></Show>
+    <PadArchiveRows archive={props.archive} found={props.archived} leads={props.query.searching() && props.rows.found().length === 0} searching={props.query.searching()} homeName={props.placeName} open={props.open} />
+  </div>
+);
 
 export const Pads = () => {
   const connected = useConnectedProject();
@@ -165,16 +189,7 @@ export const Pads = () => {
   const padRead = usePadRead(list);
   const archive = createPadArchive(connected, list);
   const query = createPadQuery(archive.release);
-  const placeName = (home: string | null) => connected.rail.nodes.find(node => node.kind === "workstream" && node.id === home)?.name ?? connected.project.name;
-  const homeName = (pad: PadRow) => placeName(pad.home);
-
-  const needing = createMemo<readonly PadRow[]>(held => query.searching() && held ? held
-    : shown().filter(pad => pad.need && !archive.holds(pad.incarnation)).toSorted((a, b) => b.need!.at - a.need!.at));
-
-  const found = createMemo(() => shown().filter(pad => !archive.holds(pad.incarnation)
-    && (query.searching() ? query.matches(pad.name, padTitle(pad, connected.rail.nodes), homeName(pad)) : !pad.need)).toSorted((a, b) => b.updated_at - a.updated_at));
-
-  const foundArchived = createMemo(() => query.searching() ? archive.entries().filter(entry => query.matches(entry.name, entry.home_name ?? placeName(entry.home))) : archive.entries());
+  const { placeName, homeName, needing, found, foundArchived } = createPadResults(connected, shown, archive, query);
   const [section, setSection] = createSignal<HTMLElement>();
   createEventListener(section, "keydown", walkPadStops, { capture: true });
 
@@ -270,11 +285,7 @@ export const Pads = () => {
         </div>
       </Show>
       <Show when={list.loaded() && !isEmpty()}>
-        <div class="pads-results" data-searching={query.searching() ? "true" : undefined}>
-          <PadRows selection={selection} bulk={bulk} pads={pads} found={found} searching={query.searching()} homeName={homeName} onItemFailure={reportItemFailure} open={openPad} />
-          <Show when={query.searching() && found().length === 0 && foundArchived().length === 0}><p class="pads-line" role="status"><span class="pads-line-text">{copy.noMatch(query.text().trim())}</span></p></Show>
-          <PadArchiveRows archive={archive} found={foundArchived} leads={query.searching() && found().length === 0} searching={query.searching()} homeName={placeName} open={name => connected.padCentre.open(name)} />
-        </div>
+        <PadResults rows={{ selection, bulk, pads, found, searching: query.searching(), homeName, onItemFailure: reportItemFailure, open: openPad }} query={query} archive={archive} archived={foundArchived} placeName={placeName} open={name => connected.padCentre.open(name)} />
       </Show>
 
       <bulk.Bar />

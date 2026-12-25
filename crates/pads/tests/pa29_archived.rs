@@ -223,3 +223,23 @@ async fn pa30_an_expired_pad_restores() {
         "secret"
     );
 }
+
+#[tokio::test]
+async fn pa31_a_restored_pad_survives_the_hourly_check() {
+    let w = world();
+    w.make("old", None).await;
+    w.now.fetch_add(15 * DAY, Ordering::SeqCst);
+    assert_eq!(w.pads.expire(&ctx(Actor::user())).unwrap(), ["old"]);
+    let row = w.archived().await.remove(0);
+    w.call("pad.restore", id(&row)).await;
+
+    assert!(w.pads.expire(&ctx(Actor::user())).unwrap().is_empty());
+    w.now.fetch_add(3_600_000, Ordering::SeqCst);
+    assert!(w.pads.expire(&ctx(Actor::user())).unwrap().is_empty());
+    assert_eq!(
+        w.call("pad.read", json!({"name":"old","touch":false}))
+            .await["name"],
+        "old"
+    );
+    assert!(w.archived().await.is_empty());
+}

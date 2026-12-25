@@ -75,7 +75,7 @@ export const deferred = <T,>(): Deferred<T> => {
 
 const reloaded = new WeakMap<FakeApp, () => Promise<void>>();
 
-export const openShelf = async (pads: Pad[], onRail = false, keepDrafts = false, project = "/p", reading: { now?: number; read?: Record<string, string> | null; search?: boolean; wrap?: (app: ReturnType<typeof createFakeApp>) => void } = {}) => {
+export const openShelf = async (pads: Pad[], onRail = false, keepDrafts = false, project = "/p", reading: { now?: number; read?: Record<string, string> | null; search?: boolean; bare?: boolean; wrap?: (app: ReturnType<typeof createFakeApp>) => void } = {}) => {
   if (!keepDrafts) localStorage.removeItem(`roundup:drafts:${project}`);
 
   if (reading.read !== null) padReadStorage(project).write(reading.read ?? {});
@@ -131,6 +131,8 @@ export const openShelf = async (pads: Pad[], onRail = false, keepDrafts = false,
 
     return <DisplayClockContext value={now.subscribe}><ToastHost><ConnectedProjectContext value={connected}><Content /></ConnectedProjectContext></ToastHost></DisplayClockContext>;
   });
+
+  if (reading.bare === true) return { app, state, connected, calls: () => app.calls.map((call) => call.method) };
 
   await waitFor(() => expect(document.querySelector(".pads-search, [data-pad-need], .empty-state")).not.toBeNull());
 

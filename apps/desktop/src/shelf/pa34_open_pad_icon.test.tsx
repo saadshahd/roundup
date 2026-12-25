@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
-import { AGENT, openShelf, padOf } from "./padsFixture";
+import { AGENT, openShelf, padOf } from "../pads/padsFixture";
 
 afterEach(cleanup);
 
