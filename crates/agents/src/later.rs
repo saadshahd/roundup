@@ -1,4 +1,3 @@
-
 use contracts::agent::Role;
 
 use super::*;
