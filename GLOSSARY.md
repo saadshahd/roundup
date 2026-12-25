@@ -634,3 +634,5 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 **Attested connection.** A connection to the Daemon that sent `app.attest` with the secret the Daemon wrote at its start, which only the App that started it holds (`scenarios/extension-panels.md`, EP1). A method behind `Gate::Attested` is `FORBIDDEN` on any other connection.
 
 **Lane.** One of four fixed bounds on blocking work in `agents::lane`: git reads (4 permits), folds (3), deletes (1 worker, low priority) and the ping's wait for the Rail (1). A job with a key already running joins it; a lane keyed by Agent id runs that Agent's jobs in order (`scenarios/blocking-lanes.md`, LN11662).
+
+**Unshown.** A side of a Changed file's comparison that the Daemon holds back and answers with its reason (`nested`, `permission` or `oversize`) in place of refusing the file (`scenarios/ui-changes-opens.md`, CHO1b). The App tells the reason in plain words.

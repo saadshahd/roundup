@@ -79,7 +79,10 @@ async fn unk2_posted_changes_marks_survive_a_restart() {
         )
         .await
         .unwrap();
-    let params = json!({"id": id, "group": {"repo": project, "branch": "main"}});
+    let owned = first.call("agent.ownedChanges", json!({"id": id})).await;
+    let group = &owned["groups"][0];
+    let params = json!({"id": id, "group": {"repo": group["repo"], "branch": group["branch"],
+        "checkout": group["checkout"], "base_commit": group["base_commit"]}});
     let before = first.call("agent.spots", params.clone()).await;
     assert_eq!(before["spots"][0]["message"], "look here", "{before}");
     first.stop().await;

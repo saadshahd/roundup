@@ -8,7 +8,7 @@ import { failureOf } from "../app/failureOf";
 
 export type Reach = { to: "tree" | "branch" } | { group: OwnedGroupKey };
 
-export const reachKey = (reach: Reach | null): string | null => !reach ? null : "group" in reach ? `${reach.group.repo}\0${reach.group.branch}` : reach.to;
+export const reachKey = (reach: Reach | null): string | null => !reach ? null : "group" in reach ? `${reach.group.repo}\0${reach.group.checkout}\0${reach.group.base_commit}` : reach.to;
 
 export type OwnedRead = { failure: null; groups: OwnedGroup[] } | { failure: string };
 
