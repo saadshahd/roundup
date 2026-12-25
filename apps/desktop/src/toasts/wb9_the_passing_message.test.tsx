@@ -6,7 +6,9 @@ import { createFakeApp } from "../testing/fakeApp";
 import { agent, USER } from "../testing/nodes";
 import { createTodoUndo } from "../state/undo";
 import css from "../ui/Toast.css?raw";
-import { MessageBody } from "../ink/messageToast";
+import { createMessageToast, ToastQueueContext } from "../ink/messageToast";
+import { requested, takeRequest } from "../feedbackRequest";
+import { copy as toastCopy } from "./copy";
 import { watchDeletions } from "./deletions";
 import { createToastQueue } from "./queue";
 import { Toasts } from "./Toasts";
@@ -25,12 +27,15 @@ const settle = async () => {
   await vi.advanceTimersToNextFrame();
 };
 
-const mountUndo = async () => {
+const mountUndo = async (restoreFails = false) => {
   const rpc = async (method: string, params: { operation: string; ids?: number[] }) => {
     switch (method) {
       case "daemon.ping": return { projectKey: "p" };
       case "todo.delete": return { operation: params.operation, deleted: params.ids ?? [], missing: [], state: "deleted" };
-      case "todo.restore": return { operation: params.operation, deleted: [], missing: [], state: "restored", restoration: "r" };
+      case "todo.restore":
+        if (restoreFails) throw new Error("Daemon refused the restore");
+
+        return { operation: params.operation, deleted: [], missing: [], state: "restored", restoration: "r" };
       default: return null;
     }
   };
@@ -44,7 +49,9 @@ const mountUndo = async () => {
     queue = createToastQueue(() => true, () => {});
     watchDeletions(undo, queue, "/p");
 
-    return <Toasts queue={queue} />;
+    return <ToastQueueContext value={queue}>
+      <Toasts queue={queue} />
+    </ToastQueueContext>;
   });
 
   return { undo, settle, queue: () => queue };
@@ -85,18 +92,102 @@ it("wb9_undo_leaves_at_once_and_nothing_replaces_it", async () => {
 });
 
 it("wb9_a_failed_undo_shows_its_failure_for_ten_seconds", async () => {
-  const { undo, settle, queue } = await mountUndo();
+  const { undo, settle } = await mountUndo(true);
   await undo.removeTodos([1], "shelf", { 1: "one" });
   await settle();
-  queue().message({ id: "undo-failed", body: () => <MessageBody message="Restore failed" />, closed: () => {}, started: true });
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
   await settle();
   await vi.advanceTimersByTimeAsync(300);
 
+  expect(card().querySelector(".undo-toast-undo")).toBeNull();
+  expect(card().textContent).toMatch(/restore/i);
   expect(before(card().querySelector(".message-body") ?? card(), named("Dismiss"))).toBe(true);
-  await vi.advanceTimersByTimeAsync(9500);
+  await vi.advanceTimersByTimeAsync(9000);
   expect(document.querySelector(".app-toast")).not.toBeNull();
-  await vi.advanceTimersByTimeAsync(1000);
+  await vi.advanceTimersByTimeAsync(1500);
   expect(document.querySelector(".app-toast")).toBeNull();
+});
+
+const chipped = async (button: HTMLElement) => {
+  fireEvent.keyDown(document.body, { key: "Tab" });
+  button.focus();
+  await vi.advanceTimersByTimeAsync(800);
+  flush();
+
+  return screen.getByRole("tooltip").textContent ?? "";
+};
+
+it("wb9_undo_tooltip_carries_the_command_z_chip", async () => {
+  const { undo, settle } = await mountUndo();
+  await undo.removeTodos([1], "shelf", { 1: "Launch Notes" });
+  await settle();
+
+  expect(await chipped(named("Undo"))).toMatch(/Undo.*⌘.*Z/s);
+});
+
+it("wb9_show_more_tooltip_names_the_count", async () => {
+  const { app } = await mountToasts(tree(), { todos: [1, 2, 3].map((id) => todo(id, USER, `task ${id}`)) });
+
+  await raise(app, 3);
+
+  const more = named("Show 2 more");
+
+  expect(await chipped(more)).toContain(more.getAttribute("aria-label"));
+});
+
+it("wb9_an_error_orders_retry_report_dismiss_and_each_acts", async () => {
+  const queue = createToastQueue(() => true, () => {});
+  const run = vi.fn();
+  const dismiss = vi.fn();
+
+  takeRequest();
+  render(() => {
+    createMessageToast({ started: true, message: "Cannot read work.", dismiss, recover: { run } }, queue);
+
+    return <ToastQueueContext value={queue}><Toasts queue={queue} /></ToastQueueContext>;
+  });
+  await settle();
+
+  const retry = named("Retry");
+  const report = card().querySelector("[data-report-failure]");
+  const cross = card().querySelector("[data-dismiss-failure]");
+
+  expect(before(retry, report ?? card())).toBe(true);
+  expect(before(report ?? card(), cross ?? card())).toBe(true);
+  expect(card().querySelector("[aria-label=Close]")).toBeNull();
+  fireEvent.click(retry);
+  expect(run).toHaveBeenCalledTimes(1);
+  fireEvent.click(named("Report…"));
+  expect(requested()?.seed).toEqual({ kind: "error", text: "Cannot read work." });
+  fireEvent.click(named("Dismiss"));
+  expect(dismiss).toHaveBeenCalledTimes(1);
+});
+
+it("wb9_update_ready_reads_name_then_is_ready_with_a_mark", async () => {
+  const queue = createToastQueue(() => true, () => {});
+
+  render(() => <Toasts queue={queue} />);
+  queue.notify({ key: "u", item: "u", kind: "done", name: toastCopy.updateName("roundup", "0.42.0"), line: toastCopy.updateReady, selected: false, open: () => null, project: "/p" });
+  await settle();
+
+  expect(named("roundup 0.42.0: is ready")).toBeTruthy();
+  expect(card().querySelector(".app-toast-glyph:not(:empty)")).not.toBeNull();
+  expect(within(card()).getAllByRole("button")).toHaveLength(2);
+});
+
+it.each([
+  [["Invoice Export"], "", 'Cleared "Invoice Export"'],
+  [["a", "b", "c", "d", "e", "f", "g"], "", "Cleared 7 Agents"],
+  [["a", "b"], "1 asking you", "Cleared 2 Agents, kept 1 asking you"],
+])("wb9_cleared_words_%#", async (names, kept, words) => {
+  const { undo, settle } = await mountUndo();
+
+  // SAFETY: the history only forwards the receipt to a later undo, which this test never presses.
+  undo.recordCleared({} as never, names, kept, "rail");
+  await settle();
+
+  expect(card().querySelector(".undo-toast-line")?.textContent).toBe(words);
+  expect(before(card().querySelector(".undo-toast-line") ?? card(), named("Undo"))).toBe(true);
 });
 
 const tree = () => ["a", "b", "c"].map((id) => agent(id, "working", "x", { name: `agent ${id}` }));

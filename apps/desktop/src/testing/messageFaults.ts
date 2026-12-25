@@ -26,7 +26,15 @@ export const messageFaults = (kind: string): string[] => {
 
   if (box.right - close.getBoundingClientRect().right > 8) faults.push("empty end");
 
-  if (kind === "error" && body.getBoundingClientRect().width < 150) faults.push("words under 150px");
+  const named = (label: string) => parts.some(el => el.tagName === "BUTTON" && el.textContent?.trim() === label);
+
+  if (kind.startsWith("cleared") || kind === "deleted") {
+    if (!named("Undo")) faults.push("no Undo button");
+  }
+
+  if (kind === "retry" && !named("Retry")) faults.push("no Retry button");
+
+  if ((kind === "error" || kind === "retry") && body.getBoundingClientRect().width < 150) faults.push("words under 150px");
 
   const families = new Set(parts.flatMap(el => (el.textContent?.trim() ? [getComputedStyle(el).fontFamily] : [])));
 
