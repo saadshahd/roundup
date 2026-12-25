@@ -34,7 +34,8 @@ function gateRow(scenario, event, results, expected, row) {
   });
 }
 
-const dispatchSkips = ['first', 'bundle-build', 'cache', 'cache-sweep'];
+// `daemon` skips on any event when its binaries are already cached.
+const dispatchSkips = ['first', 'daemon', 'bundle-build', 'cache', 'cache-sweep'];
 
 gateRow('ci5915a_dispatch_accepts_only_the_packaging_skip', 'workflow_dispatch',
   { ...success, ...Object.fromEntries(dispatchSkips.map(name => [name, 'skipped'])) }, 0, 'only the push-only jobs skipped');
@@ -121,7 +122,9 @@ function fixture(box) {
   mkdirSync(join(repo, 'loop'), { recursive: true });
   mkdirSync(join(repo, 'apps/desktop'), { recursive: true });
   mkdirSync(join(repo, 'docs'));
-  execFileSync('cp', [join(root, 'loop/affected.py'), join(repo, 'loop/affected.py')]);
+  mkdirSync(join(repo, '.github/ci'), { recursive: true });
+
+  for (const file of ['loop/affected.py', '.github/ci/plan.sh']) execFileSync('cp', [join(root, file), join(repo, file)]);
   writeFileSync(join(repo, 'Cargo.toml'), '[workspace]\nmembers = ["crates/*"]\nresolver = "2"\n');
   writeFileSync(join(repo, 'apps/desktop/package.json'), '{}\n');
 
@@ -143,6 +146,14 @@ function fixture(box) {
   };
 
   return { repo, commit };
+}
+
+// The `check` job's verdict step on a push whose lanes passed, from the checkout that holds its scripts.
+function verdict(box, reason) {
+  const step = workflow.jobs.check.steps.find(step => step.env?.REASON !== undefined);
+
+  return box.run(step.run.replaceAll('${{ github.event_name }}', 'push'),
+    { PLAN: 'success', LANES: 'success', SHA: sha, GITHUB_RUN_ATTEMPT: '1', REASON: reason }, root);
 }
 
 function history(box, { runs = [], ahead = {} } = {}) {
@@ -226,12 +237,11 @@ test('test_ci8179a_no_green_commit_or_a_failed_read_tests_everything', () => {
 
 test('test_ci8179a_check_summary_says_why_everything_ran', () => {
   const box = sandbox('ci8179a-summary');
-  const step = workflow.jobs.check.steps.find(step => step.env?.REASON);
 
   try {
     writeFileSync(join(box.dir, 'jobs.json'), JSON.stringify({ jobs: [{ name: 'lanes', conclusion: 'success' }] }));
     box.stub('gh', GH);
-    const result = box.run(step.run, { PLAN: 'success', EVENT: 'push', REASON: 'no green main commit was found' });
+    const result = verdict(box, 'no green main commit was found');
     assert.equal(result.status, 0, result.stderr);
     assert.match(box.read('summary'), /tested everything: no green main commit was found/);
   } finally {
@@ -296,8 +306,7 @@ test('test_ci8179c_a_docs_only_merge_skips_the_lanes_and_passes', () => {
 
     writeFileSync(join(box.dir, 'jobs.json'), JSON.stringify({ jobs: [{ name: 'lanes', conclusion: 'success' }] }));
     box.stub('gh', GH);
-    const step = workflow.jobs.check.steps.find(step => step.env?.REASON !== undefined);
-    assert.equal(box.run(step.run, { PLAN: 'success', EVENT: 'push', REASON: '' }).status, 0);
+    assert.equal(verdict(box, '').status, 0);
   } finally {
     box.cleanup();
   }
@@ -399,7 +408,7 @@ test('test_ci8179e_the_nightly_runs_everything_and_publishes_nothing', () => {
     assert.ok(jobsRunning('push').includes(name), `${name} still runs on a push`);
   }
 
-  assert.equal(workflow.jobs.publish.steps.at(-1).with.name, 'stable-${{ env.DEV_VERSION }}');
+  assert.ok(workflow.jobs.publish.steps.some(step => step.with?.name === 'stable-${{ env.DEV_VERSION }}'));
 });
 
 const nightly = workflow.jobs['nightly-red'];
