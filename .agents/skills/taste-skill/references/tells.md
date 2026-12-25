@@ -4,10 +4,10 @@ A tell is a device that makes a page read as generated. Tells are not bad design
 began as good ideas on good sites. They became tells by being produced by default, everywhere, without
 a reason. That is why this registry is dated, and why it never names a replacement font, colour or
 component: every published "use this instead" list has become the next wave of tells within months.
-Replacements here are procedures (draw from the library, derive from the subject), not products.
+Replacements here are procedures (derive from the subject), not products.
 
-`scripts/inspect.mjs` and `scripts/lint.mjs` detect most entries. Status: **banned** means the
-inspector fails the page; **warned** means it flags it and you need a reason.
+`scripts/lint.mjs` detects many entries. Status: **banned** means the
+page fails; **warned** means it flags it and you need a reason.
 
 ## Contents
 
@@ -44,9 +44,9 @@ inspector fails the page; **warned** means it flags it and you need a reason.
 | Bento grid of rounded tiles as the feature section | warned as card rows | A composed section; tiles only in the dense-tiles direction, filled, strict sizes |
 | Near-black ground with one neon accent and a glow | banned via shadow, gradient | A dealt dark palette, no glow |
 | Floating rounded pill navigation with blur | warned | A plain bar |
-| Fake dashboard hero built from grey bars and donut charts | no rule; see imagery.md §7 | A real interface fragment, or no image |
+| Fake dashboard hero built from grey bars and donut charts | no rule | A real interface fragment, or no image |
 | Decorative status dot ("Available for work", pulsing "live") | lint: bounce | Remove |
-| Fade-and-rise on every section | no rule; see motion.md | One signature move |
+| Fade-and-rise on every section | no rule | One signature move |
 
 ## 3. Third wave (2025–2026): the "fix" that became the look
 
@@ -86,30 +86,28 @@ against 57% of weak ones.
 | Tell | Status | Do instead |
 | --- | --- | --- |
 | Headline as a full sentence at display size, three or four lines | banned (over two lines) | A title of about five words; the rest goes below |
-| Stock section order: hero, logos, features, testimonial, pricing, CTA | no rule; see copy.md §1 | The order of the argument |
+| Stock section order: hero, logos, features, testimonial, pricing, CTA | no rule | The order of the argument |
 | Every section the same layout family | critique.md pass 9 | Different composition per section, from the sheet |
 | Everything centred | warned over 72% | Left-anchored, one centred moment |
 | One medium border radius (12–16px) on everything | none | Square or fully round, chosen once |
 | Nine nearly equal font sizes | warned over 9 | Five sizes, far apart |
-| Invented social proof: logos, quotes, star rows, "10,000+ teams" | copy.md §5 | Real proof, or none |
+| Invented social proof: logos, quotes, star rows, "10,000+ teams" | no rule | Real proof, or none |
 | Text or a CSS box where a picture belongs | critique.md cap | A real picture, or a design that needs none |
 
 ## 6. Copy tells
 
 Flagged by `lint.mjs`: the genre's verbs and adjectives (unlock, supercharge, seamless, elevate,
 effortless, cutting-edge, all-in-one …); the correction ("not just X, it's Y"); tricolon headlines;
-"Get started" and "Learn more" as labels; more than a handful of em dashes; lorem ipsum. See
-`copy.md` §6.
+"Get started" and "Learn more" as labels; more than a handful of em dashes; lorem ipsum.
 
 ## 7. Motion tells
 
 Identical fade-up on every block; a dozen staggered hero entrances; hover lift on every card; bounce
-easing; infinite loops that mean nothing; reveals that fail and leave a blank band. See `motion.md` §9.
+easing; infinite loops that mean nothing; reveals that fail and leave a blank band.
 
 ## 8. Why removal is not enough
 
 A page with every tell removed and nothing put in their place is an empty page with good manners, and
 that is a tell too (the "avoidance aesthetic": anyone could guess it from the category plus the list of
-things to avoid). The tells were filling a gap where an idea should have been. The order of work in
-`SKILL.md` exists to fill that gap first: the idea from the subject, the dealt composition, real
-pictures or committed type, and only then the checks.
+things to avoid). The tells were filling a gap where an idea should have been. Fill that gap first: the idea from
+the subject, then real pictures or committed type, and only then the checks.

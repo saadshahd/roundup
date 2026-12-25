@@ -1,3 +1,0 @@
-PROOF q9 direct PTY (Terminals.write → output): n=200 p50=0.011 ms p95=0.013 ms max=0.048 ms
-PROOF q9 Rex write → data stream: n=200 p50=0.122 ms p95=0.157 ms max=0.391 ms
-PROOF q9 Rex block.event key → data stream: n=200 p50=0.072 ms p95=0.095 ms max=0.153 ms
