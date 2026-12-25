@@ -263,8 +263,6 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
   const isEmpty = () => rail.nodes.length === 0 && rail.failure() === null && rail.treeKnown();
 
-  createEffect(connected.phone.hiddenKnown, () => {});
-
   provideFocusTarget("rail.selected", () => untrack(container)?.closest(".rail")?.querySelector<HTMLElement>("[data-selected].rail-row"));
   const [field, setField] = createSignal<HTMLTextAreaElement>();
 
