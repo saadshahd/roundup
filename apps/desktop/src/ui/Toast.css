@@ -54,27 +54,33 @@
 }
 
 .app-toast-clip {
+  --button-font: var(--font-ui);
   position: relative;
+  isolation: isolate;
   overflow: hidden;
+  box-sizing: border-box;
   display: flex;
-  align-items: baseline;
-  background-color: var(--selected-hover);
+  align-items: flex-start;
+  min-height: var(--control);
+  padding-block: calc(var(--space-1) / 2);
+  padding-inline: calc(var(--space-1) / 2);
+  color: var(--grey);
+  font-size: var(--text-body);
+  line-height: var(--space-5);
+  background-color: var(--bar-fill, var(--gray-4));
   border-radius: var(--radius-control);
 }
 
-.app-toast-report {
-  flex-shrink: 0;
-  margin-inline-end: var(--space-3);
-  font-size: var(--text-small);
+.app-toast-clip [data-button="icon"] {
+  --button-radius: var(--radius-chip);
+  flex: none;
 }
 
-.app-toast:not([data-front], [data-expanded]) * {
-  visibility: hidden;
-}
+.app-toast-clip [data-button="icon"]:is(:hover, :focus-visible) { --button-surface: var(--hover); }
 
 .app-toast[data-starting-style],
 .app-toast[data-ending-style] {
-  translate: var(--toast-swipe-x, var(--length-zero)) calc(var(--y) - var(--space-2));
+  translate: var(--toast-swipe-x, var(--length-zero)) calc(var(--y) - var(--space-1));
   opacity: 0;
 }
 
@@ -84,15 +90,11 @@
 
 .app-toast-bar {
   position: absolute;
-  inset: auto var(--radius-control) 0;
-  height: var(--stroke-width);
-  background-color: var(--grey);
+  inset: 0;
+  z-index: -1;
+  background-color: var(--hover);
   transform-origin: left center;
   animation: app-toast-drain var(--toast-time) linear forwards;
-}
-
-.app-toast[data-ending-style] .app-toast-bar {
-  display: none;
 }
 
 @keyframes app-toast-drain {
@@ -101,99 +103,54 @@
   }
 }
 
-.app-toast-action {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--space-1);
-  flex: 1;
-  min-width: 0;
-  min-height: var(--space-5);
-  padding: var(--space-2) var(--space-3);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--text-small);
-  text-align: left;
-  border-radius: var(--radius-control);
-}
-
+.app-toast-action,
 .app-toast-body {
+  --button-inline: calc(var(--space-3) / 2);
+  --button-radius: var(--radius-chip);
+  display: flex;
   flex: 1;
   min-width: 0;
-  display: flex;
-  align-items: center;
-  min-height: var(--space-5);
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--text-small);
-  overflow-wrap: anywhere;
+  gap: calc(var(--space-3) / 2);
+  padding-inline: calc(var(--space-3) / 2);
 }
 
-.app-toast-heading {
-  flex-shrink: 0;
-  min-width: 0;
-  max-width: 100%;
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-1);
-}
+.app-toast-action:is(:hover, :focus-visible) { --button-surface: var(--hover); }
 
 .app-toast-glyph {
   display: flex;
   align-items: center;
-  flex-shrink: 0;
-  height: 1lh;
+  flex: none;
+  height: var(--space-5);
 }
 
-.app-toast-glyph:empty {
-  display: none;
-}
+.app-toast-glyph:empty { display: none; }
 
 .app-toast [data-slot="toast-title"] {
-  flex: 0 1 auto;
+  flex: none;
+  max-width: 60%;
   min-width: 0;
   margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   color: var(--text);
   font-size: inherit;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .app-toast [data-slot="toast-description"] {
   flex: 0 1 auto;
-  order: 0;
   min-width: 0;
   margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--grey);
+  color: inherit;
   font-size: inherit;
-  white-space: nowrap;
-}
-
-@media (prefers-color-scheme: dark) {
- :root:not([data-mode="light"]) .app-toast-clip {
-    background-color: var(--selected);
-  }
-}
-
-:root[data-mode="dark"] .app-toast-clip {
-  background-color: var(--selected);
 }
 
 @media (prefers-reduced-motion: reduce) {
  .app-toast[data-slot="toast"] {
     transition: none;
   }
-}
 
-.app-toast[data-type="error"] [data-slot="toast-title"],
-.app-toast[data-type="error"] [data-slot="toast-description"] {
-  overflow: visible;
-  text-overflow: clip;
-  white-space: normal;
-  overflow-wrap: anywhere;
+ .app-toast-bar {
+    animation-timing-function: steps(5);
+  }
 }
 
 :where([data-slot="toast-list"]) {

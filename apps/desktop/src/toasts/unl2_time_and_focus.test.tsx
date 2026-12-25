@@ -51,8 +51,8 @@ const paths = {
   "an Extension's problem": { time: NOTICE_MS, raise: ({ app }) => app.emit(event({ name: "extension.problem", data: { extension: "hum", cause: "stopped" } })) },
   "a notice for the user's own act": { time: NOTICE_MS, raise: ({ queue }) => queue.notify(notice("roundup 2")) },
   "the summary of many": { time: NOTICE_MS, raise: ({ app }) => NAMES.forEach((id) => app.emit(status(id, "needs-you"))) },
-  "a deletion's Undo": { time: NOTICE_MS, raise: ({ queue }) => void queue.message({ id: "undo", body: () => <UndoBody line="Deleted" undo={() => {}} close={() => {}} />, closed: () => {}, started: true, timed: true }) },
-  "a view's failure": { time: FAILURE_MS, raise: ({ queue }) => void queue.message({ id: "view", body: () => <MessageBody message="Could not save" dismiss={() => {}} recover={{ run: () => {} }} />, closed: () => {}, started: true }) },
+  "a deletion's Undo": { time: NOTICE_MS, raise: ({ queue }) => void queue.message({ id: "undo", body: () => <UndoBody line="Deleted" undo={() => {}} />, closed: () => {}, started: true, timed: true }) },
+  "a view's failure": { time: FAILURE_MS, raise: ({ queue }) => void queue.message({ id: "view", body: () => <MessageBody message="Could not save" recover={{ run: () => {} }} />, closed: () => {}, started: true }) },
   "a Toast whose target cannot be read": {
     time: FAILURE_MS,
     raise: async ({ app }) => {
@@ -124,7 +124,7 @@ it("unl2b_a_press_on_a_toast_or_plus_n_leaves_focus_where_it_was", async () => {
   const { app, queue } = await mountToasts(tree());
 
   app.emit(status("a", "needs-you"));
-  queue.message({ id: "view", body: () => <MessageBody message="Could not save" dismiss={() => {}} />, closed: () => {}, started: true });
+  queue.message({ id: "view", body: () => <MessageBody message="Could not save" />, closed: () => {}, started: true });
   await settle();
 
   const front = found(cards()[0]);
@@ -169,7 +169,7 @@ it("unl2b_no_key_moves_focus_to_a_toast", async () => {
 it("unl2b_a_toast_is_announced_once_and_politely", async () => {
   const { queue } = await mountToasts(tree());
 
-  queue.message({ id: "view", body: () => <MessageBody message="Could not save" dismiss={() => {}} />, closed: () => {}, started: true });
+  queue.message({ id: "view", body: () => <MessageBody message="Could not save" />, closed: () => {}, started: true });
   await settle();
   await vi.advanceTimersByTimeAsync(300);
 

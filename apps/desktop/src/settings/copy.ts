@@ -148,7 +148,7 @@ export const copy = {
   earlierFailed: "Couldn't read the version list. Try again.",
   dataNewer: "Your data is newer than this version.",
   install: "Install",
-  showMore: "Show more",
+  showMore: sharedCopy.showMore,
   earlierDate: (iso: string) => {
     const day = new Date(iso);
 
