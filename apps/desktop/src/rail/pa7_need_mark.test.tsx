@@ -26,10 +26,11 @@ const markOf = (name: string): HTMLElement => {
 
 const twoNeeds = () => [needing("old", "w", 1, "read the plan"), needing("new", "w", 2, NEWEST_WHY), needing("elsewhere", "v", 5, "other"), padOf("quiet", AGENT)];
 
-it("pa7_two_needs_in_one_workstream_one_on_a_removed_agents_pad_give_two_on_its_door_row", async () => {
+it("crr6_pa7_two_needs_in_one_workstream_one_on_a_removed_agents_pad_give_one_mark_on_its_door_row", async () => {
   await mountRail(tree, [], undefined, undefined, {}, twoNeeds());
-  await waitFor(() => expect(mark("w")?.textContent).toBe(copy.padNeedMark(2)));
-  await waitFor(() => expect(mark("v")?.textContent).toBe(copy.padNeedMark(1)));
+  await waitFor(() => expect(mark("w")?.getAttribute("aria-label")).toContain(NEWEST_WHY));
+  await waitFor(() => expect(mark("v")?.getAttribute("aria-label")).toContain("other"));
+  expect(mark("w")?.textContent).toBe("");
   expect(mark("c")).toBeNull();
 });
 
@@ -58,7 +59,7 @@ it("pa7_no_need_shows_no_mark", async () => {
   expect(rowOf("w").querySelector("[data-slot=needs]")).not.toBeNull();
 });
 
-it("pa7_clearing_one_need_gives_one", async () => {
+it("pa7_clearing_the_newest_need_names_the_next", async () => {
   let pads = twoNeeds();
 
   const { app } = await mountRail(tree, [], undefined, undefined, {}, [], undefined, fake => {
@@ -66,8 +67,8 @@ it("pa7_clearing_one_need_gives_one", async () => {
     fake.handlers["pad.get"] = ({ name }) => pads.find(pad => pad.name === name) ?? padOf(name, AGENT);
   });
 
-  await waitFor(() => expect(mark("w")?.textContent).toBe(copy.padNeedMark(2)));
+  await waitFor(() => expect(mark("w")?.getAttribute("aria-label")).toContain(NEWEST_WHY));
   pads = pads.map(pad => pad.name === "new" ? { ...padOf("new", AGENT), home: "w", revision: 2 } : pad);
   app.emit(event({ name: "pad.changed", data: { name: "new" } }));
-  await waitFor(() => expect(mark("w")?.textContent).toBe(copy.padNeedMark(1)));
+  await waitFor(() => expect(mark("w")?.getAttribute("aria-label")).toContain("read the plan"));
 });
