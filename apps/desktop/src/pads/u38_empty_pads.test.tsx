@@ -10,7 +10,6 @@ import { createFakeApp } from "../testing/fakeApp";
 import { Pads } from "./Pads";
 import { usePadList } from "./padList";
 import { deferred, openShelf, padOf, AGENT } from "./padsFixture";
-import { notice, notices } from "../testing/notices";
 import { ToastHost } from "../testing/toastHost";
 
 const render = (view: () => JSX.Element) => renderWithoutClock(() => <DisplayClockContext value={() => () => 0}><ToastHost>{view()}</ToastHost></DisplayClockContext>);
@@ -28,6 +27,7 @@ describe("u38 empty Pads", () => {
     app.handlers["pad.list"] = () => pending.promise;
 
     app.handlers["rail.tree"] = () => withScopeRow([]);
+    app.handlers["pad.archived"] = () => [];
     const connected = await connectProject(app, { name: "p", path: "/p" }, () => false, () => 0);
     await showEverything(connected);
 
@@ -40,11 +40,11 @@ describe("u38 empty Pads", () => {
     ));
     flush();
 
-    expect(screen.queryByRole("group", { name: /No Pads/ })).toBeNull();
+    expect(screen.queryByText("No Pads yet")).toBeNull();
 
     pending.resolve([]);
 
-    expect(await screen.findByRole("group", { name: /No Pads/ })).toBeTruthy();
+    expect(await screen.findByText("No Pads yet")).toBeTruthy();
   });
 
   it("u38_no_pads_yet_disappears_once_a_pad_exists", async () => {
@@ -72,6 +72,7 @@ describe("u38 empty Pads", () => {
     };
 
     app.handlers["rail.tree"] = () => withScopeRow([]);
+    app.handlers["pad.archived"] = () => [];
     const connected = await connectProject(app, { name: "p", path: "/p" }, () => false, () => 0);
     await showEverything(connected);
 
@@ -118,6 +119,7 @@ describe("u38 empty Pads", () => {
     };
 
     app.handlers["rail.tree"] = () => withScopeRow([]);
+    app.handlers["pad.archived"] = () => [];
     const connected = await connectProject(app, { name: "p", path: "/p" }, () => false, () => 0);
     await showEverything(connected);
 
@@ -174,6 +176,7 @@ describe("u38 empty Pads", () => {
     };
 
     app.handlers["rail.tree"] = () => withScopeRow([]);
+    app.handlers["pad.archived"] = () => [];
     const connected = await connectProject(app, { name: "p", path: "/p" }, () => false, () => 0);
     await showEverything(connected);
 
@@ -185,19 +188,19 @@ describe("u38 empty Pads", () => {
       </ToastHost>
     ));
 
-    await waitFor(() => expect(notices("alert")).toHaveLength(1));
-    const exhausted = notice("alert");
+    await screen.findByText("Pads could not load.");
 
     expect(calls).toBe(READ_ATTEMPTS);
 
     app.emit({ actor: AGENT, name: "pad.changed", data: { name: "auth-notes" } });
     await waitFor(() => expect(calls).toBe(READ_ATTEMPTS + 1));
 
-    expect(notice("alert")).toBe(exhausted);
+    expect(screen.getByText("Pads could not load.")).toBeTruthy();
 
     retry.resolve([]);
 
-    await waitFor(() => expect(notices("alert")).toHaveLength(0));
+    await screen.findByText("No Pads yet");
+    expect(screen.queryByText("Pads could not load.")).toBeNull();
     expect(calls).toBe(READ_ATTEMPTS + 1);
   });
 
@@ -209,6 +212,7 @@ describe("u38 empty Pads", () => {
     };
 
     app.handlers["rail.tree"] = () => withScopeRow([]);
+    app.handlers["pad.archived"] = () => [];
     const connected = await connectProject(app, { name: "p", path: "/p" }, () => false, () => 0);
     await showEverything(connected);
 
@@ -220,7 +224,8 @@ describe("u38 empty Pads", () => {
       </ToastHost>
     ));
 
-    expect((await screen.findByText(/daemon says no/)).textContent).toBe("daemon says no");
+    expect(await screen.findByText("Pads could not load.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
     expect(screen.queryByText("No Pads yet")).toBeNull();
   });
 });

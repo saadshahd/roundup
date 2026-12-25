@@ -32,6 +32,8 @@ const ArchivedRow = (props: RowProps) => {
 
   const restore = async () => { if (!busy() && await props.archive.restore(props.entry)) props.open(props.entry.name); };
 
+  const activate = () => (live() ? props.open(props.entry.name) : restore());
+
   const putBack = async () => { if (!busy()) setStuck(!await props.archive.putBack(props.entry)); };
 
   return (
@@ -41,11 +43,11 @@ const ArchivedRow = (props: RowProps) => {
           <Icon name={live() ? "archive" : "archive-arrow-up"} />
         </BusyButton>
       </span>}>
-      <button type="button" class="pad-name" data-pad-stop onClick={() => { if (live()) props.open(props.entry.name); else void restore(); }}>
+      <button type="button" class="pad-name" data-pad-stop onClick={activate}>
         <span {...cut.attrs()} class="shelf-title">{props.entry.name}</span>
       </button>
       <span class="pads-row-meta" role="status">
-        <Show when={fate()} fallback={`${props.entry.home_name ?? props.homeName(props.entry.home)} · ${age(props.entry.updated_at, now())}`}>
+        <Show when={fate()} fallback={copy.archivedMeta(props.entry.home_name ?? props.homeName(props.entry.home), age(props.entry.updated_at, now()))}>
           {found => <span class={found().kind === "refused" || stuck() ? "pads-refused" : undefined}>{stuck() ? copy.notPutBack : fateText(found(), props.homeName)}</span>}
         </Show>
       </span>

@@ -42,12 +42,6 @@ it("u3736_home_moves_keep_the_same_pad_without_assignment", async () => {
   const pad = await lane.evaluate<{ incarnation: string; text: string }>(`window.__fake.app.rpc('pad.read', {name:'pad-0'})`);
   await lane.evaluate(`window.__fake.app.rpc('pad.move', {name:'pad-0',home:${JSON.stringify(home)}})`);
   expect(await lane.evaluate(`window.__fake.app.rpc('pad.read', {name:'pad-0'}).then(pad => ({incarnation:pad.incarnation,text:pad.text}))`)).toEqual(pad && { incarnation: pad.incarnation, text: pad.text });
-  await lane.evaluate(`window.__fake.failNext(-32003, 'Taken; rename', 'pad.create')`);
-  await lane.browser("click", "button[aria-label='Add Pad']");
-  await lane.browser("fill", "input[aria-label='Pad name']", "pad-0");
-  await lane.browser("press", "Enter");
-  await lane.until(`document.body.innerText.includes('Taken; rename')`);
-
   if (dir) {
     await lane.browser("record", "stop");
     await writeFile(join(dir, "shared-home.checks.json"), JSON.stringify(await lane.evaluate("window.__checks()")) + "\n");

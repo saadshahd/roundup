@@ -91,8 +91,6 @@ it("u3791c_enter_intervene_review_failure_journey", async () => {
     await evaluate(openPadsSearch);
     await until("!!document.querySelector('.pad-name')");
     await browser("click", ".pad-name");
-    await until("document.activeElement?.matches('.pad-name')");
-    await browser("press", "Enter");
     await editWalk(browser);
     await until("!!document.querySelector('.pad-centre[data-open=true] [contenteditable=true]')");
     await capture("U3791c", "review-recovered");

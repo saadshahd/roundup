@@ -8,9 +8,9 @@ declare global {
   }
 }
 
-const OPEN: Record<Surface, { target: string; ready: string; event: "dblclick" | "click"; prepare: "todos" | "pads" | "changes" }> = {
+const OPEN: Record<Surface, { target: string; ready: string; event: "dblclick" | "click" | "both"; prepare: "todos" | "pads" | "changes" }> = {
   todo: { target: '.todo-row[data-todo="1"]', ready: ".todo-detail", event: "dblclick", prepare: "todos" },
-  pad: { target: "[data-shelf-row][data-pad]", ready: "[data-walk], .ProseMirror", event: "dblclick", prepare: "pads" },
+  pad: { target: "[data-shelf-row][data-pad] .pad-name", ready: "[data-walk], .ProseMirror", event: "both", prepare: "pads" },
   changes: { target: ".changes-icon", ready: ".changes-side .changes-tree [data-row]", event: "click", prepare: "changes" },
 };
 
@@ -36,7 +36,8 @@ const timeOpen = (page: Page, { target, ready, event }: (typeof OPEN)[Surface]) 
 
   watch.observe(document, { childList: true, subtree: true, attributes: true });
   setTimeout(() => { watch.disconnect(); reject(new Error(`${ready} never laid out`)); }, 5000);
-  element.dispatchEvent(new MouseEvent(event, { bubbles: true, cancelable: true, detail: event === "dblclick" ? 2 : 1 }));
+
+  for (const type of event === "both" ? ["click", "dblclick"] : [event]) element.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, detail: type === "dblclick" ? 2 : 1 }));
 
   if (settled()) watch.disconnect();
 }), { target, ready, event });
@@ -56,7 +57,8 @@ const openSurface = async (page: Page, surface: Surface) => {
   if (prepare !== "changes") await page.evaluate(tab => document.querySelector<HTMLElement>(`#shelf-tab-${tab}`)?.click(), prepare);
 
   if (prepare === "pads") {
-    await page.waitForSelector(".pads-search, [data-shelf-row][data-pad]", { state: "attached" });
+    await page.waitForSelector(".pads-search, .pads-count-line, [data-shelf-row][data-pad]", { state: "attached" });
+    await page.evaluate(() => document.querySelector<HTMLElement>(".pads-count-line[aria-expanded=false]")?.click());
   }
 
   if (prepare === "changes") {

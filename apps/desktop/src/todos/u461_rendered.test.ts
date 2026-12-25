@@ -187,7 +187,7 @@ describe("u3789a connected browser rows", () => {
         const row = kind === "todo" ? `.todos-tab [data-todo="${todo.id}"] .todo-row-button` : '.pads-tab [data-pad="row pad"] .pad-name';
         await until(`!!document.querySelector('${row}')`);
         await evaluate("window.__rowCalls.length = 0");
-        await browser("click", row);
+        await browser(kind === "pad" ? "focus" : "click", row);
         await until(`document.activeElement === document.querySelector('${row}')`);
         expect(await evaluate("window.__rowCalls.filter(call => ['todo.get','todo.readHistory','todo.getHistory','pad.read','agent.spawn','agent.resume','rail.startDoor'].includes(call.method))")).toEqual([]);
 

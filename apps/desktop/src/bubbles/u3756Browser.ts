@@ -114,8 +114,6 @@ export const richPadInitialization = async (intervene: boolean) => {
   await read(openPadsSearch);
   await wait(`!!document.querySelector('[data-pad="pad-3"] .pad-name')`);
   await browser("click", '[data-pad="pad-3"] .pad-name');
-  await wait(`document.activeElement === document.querySelector('[data-pad="pad-3"] .pad-name')`);
-  await browser("press", "Enter");
   await wait(`!!window.finishPad`);
 
   if (intervene) await newer("bubble");

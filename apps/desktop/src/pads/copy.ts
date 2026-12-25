@@ -61,6 +61,7 @@ export const copy = {
   findPad: "Search Pads by name or Workstream",
   noMatch: (query: string) => `No Pad matches “${query}”.`,
   archived: (count: number) => `${count} archived`,
+  archivedMeta: (home: string, when: string) => `${home} · ${when}`,
   archiveUnread: "Archived Pads could not load.",
   retry: sharedCopy.retry,
   retrying: sharedCopy.retrying,

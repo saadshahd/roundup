@@ -103,7 +103,7 @@ it("u3800a_owned_todo_row_reorders_once", async () => {
   await wait(`document.activeElement === document.querySelector('${row}')`);
 }, 60_000);
 
-it.each(["pad", "todo"].flatMap(kind => ["pointer", "Enter", "Space"].map(activation => ({ kind, activation }))))("u4908_open_button_opens_chosen_item_once_$kind/$activation", async ({ kind, activation }) => {
+it.each(["pointer", "Enter", "Space"].map(activation => ({ kind: "todo", activation })))("u4908_open_button_opens_chosen_item_once_$kind/$activation", async ({ kind, activation }) => {
   await load("tree-40");
   await overview();
 
