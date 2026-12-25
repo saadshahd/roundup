@@ -1,6 +1,6 @@
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 import { LANES, laneOf } from "./lane.ts";
-import type { Filter } from "./model.ts";
+import type { Filter, Shown } from "./model.ts";
 import { branchOf, nameOf, sendMessage, startPrompt } from "./menu.ts";
 import { pullName, pullPrompt } from "./pull-prompt.ts";
 import { type Linked, lineOf, panelOf, READING, type View } from "./panel.ts";
@@ -38,6 +38,7 @@ export const createBoard = (host: Host) => {
 	let timer: ReturnType<typeof setInterval> | undefined;
 	let last: Read | undefined;
 	let filter: Filter | undefined;
+	let part: Shown = "board";
 	let reading = false;
 	let again = false;
 	const ticked = new Set<string>();
@@ -60,7 +61,7 @@ export const createBoard = (host: Host) => {
 
 		const agents = (await host.agents()).map((agent) => ({ ...agent, branch: agent.branch ?? "" }));
 
-		const view: View = { read: last, filter: await filterOf(), linked: await linked(), ticked, agents };
+		const view: View = { read: last, part, filter: await filterOf(), linked: await linked(), ticked, agents };
 
 		if (notice !== undefined) view.notice = notice;
 
@@ -180,12 +181,19 @@ export const createBoard = (host: Host) => {
 			await host.setFilter(next);
 			await draw();
 		},
+		show: async (next: Shown): Promise<void> => {
+			part = next;
+			await draw();
+		},
+		refresh: async (): Promise<void> => void (await refresh()),
 		tick: async (key: string): Promise<void> => {
 			if (!ticked.delete(key)) ticked.add(key);
 
 			await draw();
 		},
-		move: async (key: string, status: string): Promise<void> => changed(host.jira.move(key, status)),
+		move: async (key: string, status: string): Promise<void> => {
+			if (ticketOf(key)?.status !== status) await changed(host.jira.move(key, status));
+		},
 		drop: async (card: string, column: string): Promise<void> => {
 			const ticket = ticketOf(card.replace(/^card-/, ""));
 			const lane = LANES.find((each) => each.id === column);

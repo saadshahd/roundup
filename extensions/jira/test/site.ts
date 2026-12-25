@@ -89,7 +89,7 @@ export const readOf = async (over: Partial<Site> = {}) => {
 	return read.value;
 };
 
-export const panelFor = async (over: Partial<Site> = {}, filter: "mine" | "all" = "mine"): Promise<Panel> => panelOf({ read: await readOf(over), filter, linked: {}, ticked: new Set() });
+export const panelFor = async (over: Partial<Site> = {}, filter: "mine" | "all" = "mine", part: "board" | "backlog" = "board"): Promise<Panel> => panelOf({ read: await readOf(over), part, filter, linked: {}, ticked: new Set() });
 
 export const el = <K extends Element["kind"]>(panel: Panel, id: string, kind: K): Extract<Element, { kind: K }> => {
 	const found = panel.elements[id];

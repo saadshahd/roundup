@@ -124,6 +124,8 @@ pub(crate) enum Payload {
     Digest {
         entries: Vec<DigestEntry>,
         stands_for: u32,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        as_of: Vec<u32>,
     },
     Wake {
         ids: Vec<String>,
@@ -149,6 +151,17 @@ impl Payload {
         }
     }
 
+    fn aged(&self, id: u32) -> impl Iterator<Item = (u32, DigestEntry)> + '_ {
+        let as_of = match self {
+            Payload::Digest { as_of, .. } => as_of.as_slice(),
+            _ => &[],
+        };
+        self.entries()
+            .iter()
+            .enumerate()
+            .map(move |(i, entry)| (as_of.get(i).copied().unwrap_or(id), entry.clone()))
+    }
+
     pub(crate) fn names(&self) -> Vec<String> {
         self.entries().iter().map(|e| e.name.clone()).collect()
     }
@@ -158,6 +171,7 @@ impl Payload {
             Payload::Digest {
                 entries,
                 stands_for,
+                ..
             } => matches!(entries.as_slice(), [entry]
                 if body == counted(&digest::push_body(entry), *stands_for)),
             _ => false,
@@ -284,14 +298,6 @@ fn compose(header: &str, entries: &[DigestEntry], children: usize) -> (String, V
     (body, rolled)
 }
 
-fn newest_per_child(entries: impl IntoIterator<Item = DigestEntry>) -> Vec<DigestEntry> {
-    let mut seen = std::collections::HashSet::new();
-    entries
-        .into_iter()
-        .filter(|entry| seen.insert(entry.name.clone()))
-        .collect()
-}
-
 pub(crate) fn merged(
     (older, older_payload): (&Message, &Payload),
     (newer, newer_payload): (&Message, &Payload),
@@ -301,19 +307,22 @@ pub(crate) fn merged(
         "{PREFIX} [{count} earlier updates: #{} #{}]",
         older.id, newer.id
     );
-    let entries = newest_per_child(
-        newer_payload
-            .entries()
-            .iter()
-            .chain(older_payload.entries())
-            .cloned(),
-    );
+    let mut aged: Vec<(u32, DigestEntry)> = newer_payload
+        .aged(newer.id)
+        .chain(older_payload.aged(older.id))
+        .collect();
+    aged.sort_by_key(|(as_of, _)| std::cmp::Reverse(*as_of));
+    let mut seen = std::collections::HashSet::new();
+    aged.retain(|(_, entry)| seen.insert(entry.name.clone()));
+    let (mut as_of, entries): (Vec<u32>, Vec<DigestEntry>) = aged.into_iter().unzip();
     let (body, entries) = compose(&header, &entries, usize::MAX);
+    as_of.truncate(entries.len());
     (
         body,
         Payload::Digest {
             entries,
             stands_for: count,
+            as_of,
         },
     )
 }
@@ -335,6 +344,7 @@ pub(crate) fn rollup_body(waiting: &[(String, DigestEntry, u32)]) -> (String, Pa
         Payload::Digest {
             entries,
             stands_for: count,
+            as_of: Vec::new(),
         },
     )
 }
@@ -623,6 +633,7 @@ async fn fold_pending(inner: &Arc<Inner>, door: &str) {
         let empty = Payload::Digest {
             entries: Vec::new(),
             stands_for: 1,
+            as_of: Vec::new(),
         };
         if let Err(err) = messages
             .send_message(&ctx, params.clone(), true, empty)
@@ -721,6 +732,7 @@ fn plan(
             Payload::Digest {
                 entries: vec![entry.clone()],
                 stands_for: 1,
+                as_of: Vec::new(),
             },
         ),
         waiting => rollup_body(waiting),
@@ -781,6 +793,7 @@ async fn send_digest(
                 Payload::Digest {
                     entries: Vec::new(),
                     stands_for: 1,
+                    as_of: Vec::new(),
                 },
             )
             .await

@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { z } from "zod";
 import { type Agent, createBoard } from "./board.ts";
-import type { Filter } from "./model.ts";
+import type { Filter, Shown } from "./model.ts";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 import { createCommands } from "./commands.ts";
 import { createPulling, type Said } from "./pull.ts";
@@ -39,7 +39,7 @@ type TodoFrame = { readonly id: number; readonly event: string; readonly answer?
 
 const SELF = "ext:jira";
 
-type Click = { readonly action: string; readonly args: { readonly key?: string; readonly card?: string; readonly column?: string; readonly keys?: readonly string[]; readonly status?: string; readonly agent?: string; readonly filter?: Filter }; readonly inputs?: unknown };
+type Click = { readonly action: string; readonly args: { readonly key?: string; readonly card?: string; readonly column?: string; readonly keys?: readonly string[]; readonly status?: string; readonly agent?: string; readonly filter?: Filter; readonly part?: Shown }; readonly inputs?: unknown };
 
 type On = {
 	show(panel: Panel): Promise<void>;
@@ -113,6 +113,8 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 
 	on("click", async (_dollar, frame) => {
 		if (frame.action === "jira.filter" && frame.args.filter !== undefined) await board.filter(frame.args.filter);
+		else if (frame.action === "jira.show" && frame.args.part !== undefined) await board.show(frame.args.part);
+		else if (frame.action === "jira.refresh") await board.refresh();
 		else if (frame.action === "jira.tick" && frame.args.key !== undefined) await board.tick(frame.args.key);
 		else if (frame.action === "jira.move" && frame.args.key !== undefined && frame.args.status !== undefined) await board.move(frame.args.key, frame.args.status);
 		else if (frame.action === "jira.drop" && frame.args.card !== undefined && frame.args.column !== undefined) await board.drop(frame.args.card, frame.args.column);

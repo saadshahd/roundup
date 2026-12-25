@@ -33,8 +33,8 @@ const calling = (): Send & { calls: string[]; writes: string[] } => {
 describe("JR39", () => {
 	it("jr39_every_command_a_prompt_names_runs_as_written", async () => {
 		const { commands }: { commands: { name: string; args: { key: string }[] }[] } = JSON.parse(readFileSync(new URL("../rup-extension.json", import.meta.url), "utf8"));
-		const panel = await panelFor({}, "all");
-		const prompts = Object.values(panel.elements).flatMap((element) => (element.kind === "input" && element.name === "prompt" ? [element.value ?? ""] : []));
+		const panels = [await panelFor({}, "all"), await panelFor({}, "all", "backlog")];
+		const prompts = panels.flatMap((panel) => Object.values(panel.elements)).flatMap((element) => (element.kind === "input" && element.name === "prompt" ? [element.value ?? ""] : []));
 		const named = prompts.flatMap((prompt) => [...prompt.matchAll(/rup jira ([a-z]+)((?: --[a-z]+ \S+)*)/g)].map(([, name, flags]) => ({ name, args: [...(flags ?? "").matchAll(/--([a-z]+)/g)].map(([, key]) => ({ key })) })));
 
 		expect(new Set(named.map(({ name }) => name))).toEqual(new Set(["view", "move", "pull"]));
@@ -45,7 +45,7 @@ describe("JR39", () => {
 
 describe("JR16", () => {
 	it("jr16_the_pull_sheet_names_the_sprints_points", async () => {
-		const panel = await panelFor({}, "all");
+		const panel = await panelFor({}, "all", "backlog");
 		const prompt = el(panel, "pull-prompt", "input").value ?? "";
 
 		expect(el(panel, "pull", "sheet").fields).toContain("pull-prompt");
@@ -315,14 +315,15 @@ describe("JR21", () => {
 		const { board, shown } = driven(writing());
 
 		await board.select(true);
+		await board.show("backlog");
 
 		const before = last(shown);
 
-		for (const sheet of ["start-A-1", "pull"]) expect(before.elements[sheet]?.kind).toBe("sheet");
+		for (const sheet of ["start-B-1", "pull"]) expect(before.elements[sheet]?.kind).toBe("sheet");
 
 		await board.open("A-1");
 
-		expect(shown).toHaveLength(2);
+		expect(shown).toHaveLength(3);
 		expect(isDeepStrictEqual(last(shown), before)).toBe(true);
 	});
 });

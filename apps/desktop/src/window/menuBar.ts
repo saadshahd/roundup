@@ -125,6 +125,8 @@ export const watchMenuBar = (options: {
       onCleanup(() => clearTimeout(timer));
     }
 
+    const known = tabs.every(tab => !tab.exit && options.connection(tab.project.path)?.rail.treeKnown());
+
     const entries = (limit: number): MenuBar["entries"] => {
       const result: MenuBar["entries"] = [];
       let group: boolean | undefined;
@@ -135,7 +137,7 @@ export const watchMenuBar = (options: {
         result.push({ label: row.label, subtitle: row.subtitle, state: row.state, since: row.since, action: row.action });
       }
 
-      if (shown.length === 0) result.push({ label: menuBarCopy.empty, action: null });
+      if (shown.length === 0 && known) result.push({ label: menuBarCopy.empty, action: null });
 
       if (earlier > 0) result.push({ label: menuBarCopy.earlier(earlier), action: { kind: "open" } });
 

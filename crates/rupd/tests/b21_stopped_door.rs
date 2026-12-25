@@ -911,13 +911,20 @@ async fn dcl10_failed_start_preserves_backlog_and_cause() {
     assert_eq!(after[1]["kind"], "question", "{after:?}");
     run.newest().await;
     let digests = run.digests().await;
-    let review = digests
+    let queued: Vec<&str> = digests
         .iter()
-        .filter(|d| {
-            d["status"] != "dropped" && d["body"].as_str().unwrap().contains("open todos: 2")
-        })
-        .count();
-    assert_eq!(review, 1, "fact queued twice: {digests:?}");
+        .filter(|d| d["status"] != "dropped")
+        .filter_map(|d| d["body"].as_str())
+        .filter(|body| body.contains("open todos: 2"))
+        .filter_map(|body| body.split("review is ").nth(1)?.split(' ').next())
+        .collect();
+    let distinct: std::collections::HashSet<&str> = queued.iter().copied().collect();
+    assert!(!queued.is_empty(), "fact lost: {digests:?}");
+    assert_eq!(
+        queued.len(),
+        distinct.len(),
+        "fact queued twice: {digests:?}"
+    );
     let config = run.dir.path().join("config");
     wait(|| transcript(&config).contains("[open jobs]")).await;
     let written = transcript(&config);

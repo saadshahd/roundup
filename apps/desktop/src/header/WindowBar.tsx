@@ -76,12 +76,12 @@ export const WindowBar = (props: {
       if (event.button === 0 && empty(event.target)) void action(event.detail === 2 ? "zoom" : "drag");
     }}>
       <div class="traffic-lights" aria-hidden="true" />
-      <div style={{ display: "contents" }} inert={props.covered || undefined}>
-        {props.children}
-        {props.shelf}
+      <div class="bar-start">
+        <div class="tabs-slot" inert={props.covered || undefined}>{props.children}</div>
+        <div class="notice-slot">{props.notice}</div>
       </div>
-      <div class="notice-slot">{props.notice}</div>
       <div class="next-slot" inert={props.covered || undefined}>{props.next}</div>
+      <div class="shelf-slot" inert={props.covered || undefined}>{props.shelf}</div>
     </div>
   );
 };

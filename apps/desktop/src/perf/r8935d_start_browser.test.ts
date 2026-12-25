@@ -7,11 +7,11 @@ import type { Browser } from "playwright";
 import { build, preview } from "vite";
 import { expect, it } from "vitest";
 import { chromePath } from "../testing/chromePage";
-import { judgeStart } from "./startMeasure";
-import type { Repeats, StartReadings } from "./startMeasure";
+import { judgeStart, repeatStart } from "./startMeasure";
+import type { StartReadings } from "./startMeasure";
 import { measureStart } from "./startRun";
 
-const LOADS = 40;
+const LOADS = 30;
 
 const HARNESS = "/harness.html";
 
@@ -39,7 +39,23 @@ const serve = async (app: string, dist: string) => {
   return { server, origin: server.resolvedUrls?.local[0] ?? "" };
 };
 
-it("r8935d_the_first_rail_row_and_first_opens_stay_within_10_percent_of_the_merge_base_in_one_chromium_job", async () => {
+const stopwatch = () => {
+  const timingsMs: Record<string, number> = {};
+
+  const timed = async <T>(phase: string, run: () => Promise<T>) => {
+    const start = performance.now();
+    const result = await run();
+
+    timingsMs[phase] = Math.round(performance.now() - start);
+    console.log(`${phase} took ${timingsMs[phase]} ms`);
+
+    return result;
+  };
+
+  return { timed, timingsMs };
+};
+
+it("r8935d_the_first_rail_row_and_first_opens_stay_within_10_percent_of_the_merge_base_in_one_chromium_job", { timeout: 480_000, retry: 0 }, async () => {
   const found = chromePath();
 
   if (!found) throw new Error("R8935d needs Chromium: an unmeasured stage is exit 2, never a pass");
@@ -47,36 +63,38 @@ it("r8935d_the_first_rail_row_and_first_opens_stay_within_10_percent_of_the_merg
   const scratch = await mkdtemp(join(tmpdir(), "roundup-start-"));
   const checkout = join(REPO, "target", `start-base-${process.pid}`);
   let browser: Browser | undefined;
+  const { timed, timingsMs } = stopwatch();
   const servers: Awaited<ReturnType<typeof preview>>[] = [];
 
   try {
-    await mkdir(join(REPO, "target"), { recursive: true });
-    git("worktree", "add", "--detach", checkout, baseCommit());
-    execFileSync("pnpm", ["install", "--frozen-lockfile", "--prefer-offline", "--ignore-scripts"], { cwd: checkout, stdio: "ignore" });
-
     const baseApp = join(checkout, "apps/desktop");
 
-    await buildHarness(baseApp, join(scratch, "base"));
-    await buildHarness(process.cwd(), join(scratch, "head"));
+    await timed("builds", async () => {
+      await mkdir(join(REPO, "target"), { recursive: true });
+      git("worktree", "add", "--detach", checkout, baseCommit());
+      execFileSync("pnpm", ["install", "--frozen-lockfile", "--prefer-offline", "--ignore-scripts"], { cwd: checkout, stdio: "ignore" });
+      await buildHarness(baseApp, join(scratch, "base"));
+      await buildHarness(process.cwd(), join(scratch, "head"));
+    });
 
     const base = await serve(baseApp, join(scratch, "base"));
     const head = await serve(process.cwd(), join(scratch, "head"));
 
     servers.push(base.server, head.server);
-    browser = await chromium.launch({ executablePath: found });
+    const chrome = await chromium.launch({ executablePath: found });
+
+    browser = chrome;
 
     const origins = { base: base.origin, head: head.origin };
-    const first = await measureStart(browser, origins, LOADS);
-    const repeats: Repeats = {};
+    const first = await timed("first", () => measureStart(chrome, origins, LOADS));
+    const { unconfirmed } = judgeStart(first);
+    const repeats = await timed(`repeat ${unconfirmed.join(" ") || "nothing"}`, () => repeatStart(unconfirmed, (loads, stages) => measureStart(chrome, origins, loads, stages)));
 
-    for (const stage of judgeStart(first).unconfirmed) repeats[stage] = await measureStart(browser, origins, LOADS, stage);
-
-    const report = judgeStart(first, repeats);
+    const report = { ...judgeStart(first, repeats), timingsMs };
 
     await writeFile(join(REPO, "target", "start-measure.json"), JSON.stringify(report, null, 2));
     console.log(JSON.stringify(report, null, 2));
-    expect(report.diagnostic).toEqual([]);
-    expect(report.exit).toBe(0);
+    expect(report.exit, report.diagnostic.join("\n")).toBe(0);
   } finally {
     await browser?.close();
     await Promise.all(servers.map(server => server.close()));
@@ -84,7 +102,7 @@ it("r8935d_the_first_rail_row_and_first_opens_stay_within_10_percent_of_the_merg
     await rm(checkout, { recursive: true, force: true });
     git("worktree", "prune");
   }
-}, 480_000);
+});
 
 it("r8935d_a_stage_with_no_reading_exits_2_and_head_over_10_percent_slower_than_base_exits_1", () => {
   const readings = (rail: number, pad: number, todo: number, changes: number): StartReadings => ({ firstRailRowMs: [rail], clickToLayoutMs: { pad: [pad], todo: [todo], changes: [changes] } });

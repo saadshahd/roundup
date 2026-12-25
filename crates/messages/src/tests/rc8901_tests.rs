@@ -37,6 +37,7 @@ fn digest(weight: u32) -> crate::pushes::Payload {
     crate::pushes::Payload::Digest {
         entries: Vec::new(),
         stands_for: weight,
+        as_of: Vec::new(),
     }
 }
 
