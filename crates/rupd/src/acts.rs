@@ -1,7 +1,7 @@
 use crate::*;
 use contracts::EventData;
-use contracts::agent::{DayKept, NodeKind, RailNode};
-use std::collections::HashSet;
+use contracts::agent::{DayKept, NodeKind, RailNode, Role};
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 use tokio::sync::broadcast::error::RecvError;
 
@@ -10,6 +10,7 @@ pub(crate) struct Acts {
     sender: Arc<std::sync::OnceLock<Arc<messages::Messages>>>,
     reader: digest::Reader,
     jobs: crate::jobs::Jobs,
+    bus: rpc::Bus,
 }
 
 impl Acts {
@@ -19,6 +20,7 @@ impl Acts {
             sender: Arc::clone(&daemon.sender),
             reader: daemon.reader(),
             jobs: crate::jobs::Jobs::new(daemon),
+            bus: daemon.bus.clone(),
         }
     }
 
@@ -116,17 +118,33 @@ impl Acts {
             .await
             .into_iter()
             .collect();
-        self.agents.set_acts(
-            rail.iter()
-                .filter(|n| n.kind() == NodeKind::Agent)
-                .map(|n| {
-                    (
-                        n.id.clone(),
-                        (asked.contains(&n.id), started.contains(&n.id)),
-                    )
-                })
-                .collect(),
-        );
+        let acts: HashMap<String, (bool, bool)> = rail
+            .iter()
+            .filter(|n| n.kind() == NodeKind::Agent)
+            .map(|n| {
+                (
+                    n.id.clone(),
+                    (asked.contains(&n.id), started.contains(&n.id)),
+                )
+            })
+            .collect();
+        let moved: HashSet<String> = self.agents.set_acts(acts.clone()).into_iter().collect();
+        let changed: Vec<RailNode> = rail
+            .into_iter()
+            .filter(|n| moved.contains(&n.id))
+            .map(|mut n| {
+                let flags = acts.get(&n.id).copied();
+                if let (Role::Agent(agent), Some((call, pick))) = (&mut n.role, flags) {
+                    agent.can_call_it_a_day = call;
+                    agent.can_pick_up = pick;
+                }
+                n
+            })
+            .collect();
+        if !changed.is_empty() {
+            self.bus
+                .emit(Actor::daemon(), EventData::RailNodesChanged(changed));
+        }
     }
 }
 

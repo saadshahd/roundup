@@ -1,5 +1,4 @@
 use super::*;
-use contracts::EventData;
 use contracts::agent::{RailNode, Role};
 use std::sync::PoisonError;
 
@@ -19,19 +18,20 @@ impl Shared {
         }
     }
 
-    pub(super) fn set_acts(&self, next: HashMap<String, (bool, bool)>) {
-        let moved = {
+    pub(super) fn set_acts(&self, next: HashMap<String, (bool, bool)>) -> Vec<String> {
+        {
             let mut acts = self
                 .rail_view
                 .acts
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
-            let moved = *acts != next;
+            let moved: Vec<String> = next
+                .iter()
+                .filter(|(id, now)| acts.get(*id).copied().unwrap_or_default() != **now)
+                .map(|(id, _)| id.clone())
+                .collect();
             *acts = next;
             moved
-        };
-        if moved {
-            self.announce(crate::Actor::daemon(), EventData::RailChanged);
         }
     }
 }

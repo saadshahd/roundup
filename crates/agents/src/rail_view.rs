@@ -768,8 +768,8 @@ impl Agents {
         self.shared.set_waits(waits);
     }
 
-    pub fn set_acts(&self, acts: HashMap<String, (bool, bool)>) {
-        self.shared.set_acts(acts);
+    pub fn set_acts(&self, acts: HashMap<String, (bool, bool)>) -> Vec<String> {
+        self.shared.set_acts(acts)
     }
 
     pub fn set_ask_hold(&self, wire: &str, hold: Option<crate::ask_holder::Hold>) {
