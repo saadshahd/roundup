@@ -6,7 +6,7 @@ import type { Events } from "../app/events";
 
 export const createPhoneView = (app: AppSeam, events: Events, daemonExit: Accessor<unknown>) => {
   const [looking, setLooking] = createSignal<PhoneLook[]>([]);
-  const [hidden, setHidden] = createSignal<ReadonlySet<string>>(new Set());
+  const [hidden, setHidden] = createSignal<ReadonlySet<string> | undefined>(undefined);
   let asked = false;
 
   const load = () => {
@@ -32,7 +32,12 @@ export const createPhoneView = (app: AppSeam, events: Events, daemonExit: Access
     hidden: (node: string): boolean => {
       read();
 
-      return hidden().has(node);
+      return hidden()?.has(node) ?? false;
+    },
+    hiddenKnown: (): boolean => {
+      read();
+
+      return hidden() !== undefined;
     },
     disconnect: (phone: number) => app.rpc("phone.disconnect", { id: phone }),
     setHidden: (node: string, on: boolean) => app.rpc("phone.setHidden", { node, on }),

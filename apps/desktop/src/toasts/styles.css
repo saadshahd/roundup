@@ -27,6 +27,10 @@
   width: anchor-size(width);
 }
 
+.notice-line .app-toasts:not(:has(.app-toast)) {
+  pointer-events: none;
+}
+
 .notice-line:not([data-open]) .app-toasts {
   height: anchor-size(height);
 }

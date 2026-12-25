@@ -99,7 +99,7 @@ const phoneEntries = (deps: CallDeps, phone: RailMenuDeps["phone"], node: RailNo
   const phoneId = node.kind === "agent" ? phone.lookOf(node.id)?.phone : undefined;
 
   return [
-    { id: "no-phone-access", label: copy.phoneAccess, checked: !phone.hidden(node.id), run: reported(deps, node, async () => { const off = !phone.hidden(node.id); await phone.setHidden(node.id, off); deps.tell(node.id, off ? copy.phoneOff : copy.phoneOn); }) },
+    { when: phone.hiddenKnown(), id: "no-phone-access", label: copy.phoneAccess, checked: !phone.hidden(node.id), run: reported(deps, node, async () => { const off = !phone.hidden(node.id); await phone.setHidden(node.id, off); deps.tell(node.id, off ? copy.phoneOff : copy.phoneOn); }) },
     { when: phoneId !== undefined, id: "disconnect-phone", label: copy.disconnectPhone, run: reported(deps, node, async () => { if (phoneId !== undefined) await phone.disconnect(phoneId); }) },
   ];
 };

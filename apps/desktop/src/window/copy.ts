@@ -92,7 +92,7 @@ export const copy = {
   /** @prose */
   projectStartFailed: (path: string, id: string, stage: string, cause: string) => `${path}: row ${id} was created; ${stage} failed: ${cause}. Inspect it before retrying.`,
   close: sharedCopy.close,
-  closeShelf: "Close the Bench",
+  closeShelf: sharedCopy.closeShelf,
   maximise: sharedCopy.maximise,
   restore: sharedCopy.restore,
   newAgent: sharedCopy.newAgent,

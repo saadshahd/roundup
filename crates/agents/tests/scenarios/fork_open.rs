@@ -822,6 +822,7 @@ mod update_keeps_runs {
         tokio::time::pause();
         tokio::time::advance(agents::CHANNEL_DEADLINE + std::time::Duration::from_secs(1)).await;
         tokio::task::yield_now().await;
+        f.core_turn(&id).await;
 
         let tree = f.tree().await;
         assert_eq!(status_of(&tree, &id).kind, Kind::Idle);
@@ -852,6 +853,7 @@ mod update_keeps_runs {
         tokio::time::pause();
         tokio::time::advance(agents::CHANNEL_DEADLINE + std::time::Duration::from_secs(1)).await;
         tokio::task::yield_now().await;
+        f.core_turn(&id).await;
 
         assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Idle);
     }
@@ -875,6 +877,7 @@ mod update_keeps_runs {
         tokio::time::pause();
         tokio::time::advance(agents::CHANNEL_DEADLINE + std::time::Duration::from_secs(1)).await;
         tokio::task::yield_now().await;
+        f.core_turn(&id).await;
 
         let tree = f.tree().await;
         assert_eq!(status_of(&tree, &id).kind, Kind::Idle);
