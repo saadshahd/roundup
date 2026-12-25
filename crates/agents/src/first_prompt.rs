@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::here;
 use std::ops::ControlFlow;
 
 const BOUND_READ: Duration = Duration::from_secs(1);
@@ -149,11 +150,17 @@ impl Shared {
                 "no receipt within {} s of the spawn",
                 shared.first_prompt_bound.as_secs_f64()
             );
-            match crate::rail::agent_id(&id).and_then(|agent| {
-                shared
-                    .rail()
-                    .expire_first_instruction(agent, &attempt, &cause)
-            }) {
+            let (key, mark, reason) = (id.clone(), attempt.clone(), cause.clone());
+            let expired = shared
+                .on_core(here!(), move |shared| {
+                    crate::rail::agent_id(&key).and_then(|agent| {
+                        shared
+                            .rail()
+                            .expire_first_instruction(agent, &mark, &reason)
+                    })
+                })
+                .await;
+            match expired {
                 Ok(true) => {
                     log::warn!("agents: prompt not delivered to {id}: {cause}");
                     shared.lapse_unstarted(&id, &attempt);
@@ -278,14 +285,22 @@ impl Shared {
         }
     }
 
-    pub(super) async fn repeat_unstarted_note(&self, id: &str, attempt: &str, delivery: &str) {
+    pub(super) async fn repeat_unstarted_note(
+        self: &Arc<Self>,
+        id: &str,
+        attempt: &str,
+        delivery: &str,
+    ) {
         let read = BOUND_READ.min(self.note_repeat.after / 4);
         let mut tick = tokio::time::interval(read);
         loop {
             tick.tick().await;
+            let key = delivery.to_owned();
             let unstarted = self
-                .rail()
-                .instruction_prepared(delivery)
+                .on_core(here!(), move |shared| {
+                    shared.rail().instruction_prepared(&key)
+                })
+                .await
                 .unwrap_or_else(|err| {
                     log::warn!("agents: delivery state of {id} not read: {err}");
                     false

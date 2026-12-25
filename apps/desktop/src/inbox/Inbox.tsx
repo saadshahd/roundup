@@ -55,12 +55,14 @@ export const createInbox = () => {
   const unread = createReply(() => true, () => app.rpc("todo.unread", null));
 
   const comments = (): readonly UnreadComment[] => unread.reply() ?? [];
-  const failure = () => unread.error()?.message ?? null;
-  const loaded = () => unread.reply() !== undefined || unread.error() !== undefined;
   const refresh = oncePerTick(unread.refetch);
 
   const listed = createReply(() => true, () => app.rpc("todo.list", null));
+  const loaded = () => unread.reply() !== undefined && listed.reply() !== undefined;
+
   const userTodos = (): readonly TodoRow[] => (listed.reply() ?? []).filter(row => !row.done && row.handling === "user" && (row.owner === null || row.owner.kind === "user"));
+
+  const failure = () => unread.error()?.message ?? listed.error()?.message ?? null;
 
   const relist = oncePerTick(listed.refetch);
 

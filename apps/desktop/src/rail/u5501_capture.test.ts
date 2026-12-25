@@ -28,7 +28,7 @@ it.skipIf(!captureDir("U5501")).each(["tree-40", "agents-10"])("u5501_rendered_l
       app.emit({ actor: {kind:'user',id:'you',parent:null}, name:'rail.changed' });
       return true;
     })()`);
-    await lane.until("!!document.querySelector('[data-state=alert-level]')");
+    await lane.until("!!document.querySelector('.rail-row [aria-label*=Alerts]')");
     await lane.evaluate(`(() => {
       const app = window.__fake.app;
       const nodes = app.handlers['rail.tree']();
@@ -74,7 +74,7 @@ it.skipIf(!captureDir("U5721"))("u5721_rendered_workstream_selection_and_failed_
       app.emit({ actor: {kind:'user',id:'you',parent:null}, name:'rail.changed' });
       return true;
     })()`);
-    await lane.until("!!document.querySelector('[data-state=alert-level]')");
+    await lane.until("!!document.querySelector('.rail-row [aria-label*=Alerts]')");
     await lane.evaluate("window.__fake.setStatus(window.__alertDoor, 'working', 'Reviewing')");
     await lane.evaluate("window.__fake.setStatus(window.__alertDoor, 'needs-you', 'Review the original Terminal before continuing with the release and confirm compatibility with the existing Project')");
     await lane.until("!!document.querySelector('.rail-footer .disclosure-trigger')");
