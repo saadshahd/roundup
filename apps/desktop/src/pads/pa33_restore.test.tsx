@@ -33,12 +33,16 @@ it("pa33_a_click_on_the_row_or_its_button_restores_once_and_opens_the_pad", asyn
 
 it("pa33_each_state_shows_its_second_line_and_button", async () => {
   const world = await openArchive([plain("live", 1)], [archivedOf("homed", { home: AGENT.id }), archivedOf("rooted")]);
-  const held = found(world.app.handlers["pad.restore"]);
+  const original = found(world.app.handlers["pad.restore"]);
   let release: () => void = () => {};
 
   const gate = new Promise<void>(resolve => { release = resolve; });
 
-  world.app.handlers["pad.restore"] = async params => { await gate; return held(params); };
+  world.app.handlers["pad.restore"] = async params => {
+    await gate;
+
+    return original(params);
+  };
 
   await unfold("2 archived");
   expect(button("homed", "Restore")).toBeDefined();

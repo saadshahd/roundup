@@ -86,7 +86,7 @@ const createPadResults = (connected: ReturnType<typeof useConnectedProject>, sho
   const placeName = (home: string | null) => connected.rail.nodes.find(node => node.kind === "workstream" && node.id === home)?.name ?? connected.project.name;
   const homeName = (pad: PadRow) => placeName(pad.home);
 
-  const needing = createMemo<readonly PadRow[]>(held => query.searching() && held ? held
+  const needing = createMemo<readonly PadRow[]>(previous => query.searching() && previous ? previous
     : shown().filter(pad => pad.need && !archive.holds(pad.incarnation)).toSorted((a, b) => b.need!.at - a.need!.at));
 
   const found = createMemo(() => shown().filter(pad => !archive.holds(pad.incarnation)

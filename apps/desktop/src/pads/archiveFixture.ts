@@ -26,6 +26,7 @@ export const openArchive = async (pads: Pad[], archived: ArchivedPad[], options:
       return [...list];
     };
   } });
+
   const { app, state } = shelf;
   const original = found(app.handlers["pad.delete"]);
 

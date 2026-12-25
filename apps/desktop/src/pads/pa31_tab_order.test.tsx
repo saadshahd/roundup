@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor } from "@solidjs/testing-library";
+import { cleanup, fireEvent, screen, waitFor, within } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
 import type { Pad } from "@contracts/pad/Pad";
 import { archivedOf, found, openArchive } from "./archiveFixture";
@@ -58,9 +58,7 @@ it("pa31_a_need_row_shows_kind_reason_and_workstream", async () => {
 
   const meta = found(document.querySelector<HTMLElement>(".pads-need-meta"));
 
-  expect(meta.querySelector(".pads-need-kind")?.textContent).toBe(kind);
-  expect(meta.textContent).toContain(why);
-  expect(meta.textContent).toContain(AGENT_WORKSTREAM);
+  for (const text of [kind, why, AGENT_WORKSTREAM]) expect(within(meta).getByText(new RegExp(text))).toBeDefined();
   expect(screen.getByRole("region", { name: copy.forYou })).toBeDefined();
 });
 
@@ -95,10 +93,15 @@ it("pa31_loading_and_failures_show_their_words_and_retry", async () => {
   cleanup();
 
   let listFails = true;
+
   const failing = await openShelf([plain("kept", 1)], false, false, "/p", { bare: true, wrap: app => {
     const list = found(app.handlers["pad.list"]);
 
-    app.handlers["pad.list"] = params => { if (listFails) throw new RpcError(-32603, "list failed"); return list(params); };
+    app.handlers["pad.list"] = params => {
+      if (listFails) throw new RpcError(-32603, "list failed");
+
+      return list(params);
+    };
   } });
 
   await screen.findByText(copy.unread);
