@@ -180,9 +180,6 @@ impl Agents {
     }
 
     async fn restore_user_shells(&self) {
-        if self.forked {
-            return;
-        }
         let Ok(nodes) = self.shared.rail().tree() else {
             return;
         };
@@ -190,7 +187,7 @@ impl Agents {
         let project = self.project_dir().to_string_lossy().into_owned();
         self.shared
             .terminals
-            .restore_user_shells(&project, &owners)
+            .restore_user_shells(&project, &self.dir.to_string_lossy(), &owners)
             .await;
     }
 
