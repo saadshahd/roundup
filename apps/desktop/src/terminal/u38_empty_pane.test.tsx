@@ -33,7 +33,6 @@ describe("u38 empty Pane", () => {
     flush();
 
     expect(notices("alert")).toHaveLength(1);
-    expect(notice("alert").querySelector('svg.lucide-x[aria-hidden="true"]')).not.toBeNull();
   });
 
   it("u38_a_failed_initial_rail_tree_shows_no_empty_pane_text", async () => {

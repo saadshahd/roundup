@@ -210,7 +210,7 @@
   min-width: 0;
 }
 
-.notice-slot .notice-line { position: absolute; inset-block: 0; inset-inline-end: 0; width: 40ch; height: auto; margin: 0; padding-block: calc((var(--header-height) - var(--control)) / 2); }
+.notice-slot .notice-line { position: absolute; inset-block-start: 50%; translate: 0 -50%; inset-inline-end: 0; width: 40ch; height: var(--control); margin: 0; }
 
 .shelf-slot { grid-column: 5; display: flex; justify-content: flex-end; }
 
