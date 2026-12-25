@@ -1,11 +1,25 @@
 use contracts::{Actor, ActorKind, Kind};
 use rpc::RpcError;
 
+use std::sync::Arc;
+
 use crate::Shared;
 use crate::agent::{Runs, Slot};
+use crate::core::here;
 
 impl Shared {
-    pub(crate) fn already_ended(
+    pub(crate) async fn already_ended(
+        self: &Arc<Self>,
+        actor: &Actor,
+        id: &str,
+    ) -> Result<Option<contracts::agent::StopReply>, RpcError> {
+        let actor = actor.clone();
+        let id = id.to_owned();
+        self.on_core(here!(), move |shared| shared.already_ended_now(&actor, &id))
+            .await
+    }
+
+    fn already_ended_now(
         &self,
         actor: &Actor,
         id: &str,
