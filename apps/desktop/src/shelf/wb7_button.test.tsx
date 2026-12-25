@@ -1,9 +1,11 @@
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
-import { createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { copy } from "./copy";
 import { PadsShelfToggle, ShelfToggle } from "./ShelfToggle";
+import { createShelfFrame } from "./frame";
 import type { ShelfTab } from "./frame";
+import { shelfKeys } from "./keys";
 
 afterEach(cleanup);
 
@@ -104,5 +106,49 @@ describe("WB7 with a Project", () => {
 
     fireEvent.click(screen.getByRole("button", { name: copy.closeShelf }));
     expect(current()).toBe("todos");
+  });
+});
+
+describe("WB7 focus", () => {
+  it("wb7_focus_returns_to_the_button_after_close", async () => {
+    const shelf = document.createElement("div");
+    const tab = document.createElement("button");
+
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-selected", "true");
+    shelf.className = "shelf";
+    shelf.append(tab);
+    document.body.append(shelf);
+
+    const dispose = createRoot((stop) => {
+      const frame = createShelfFrame(() => "/wb7", () => true, () => {}, false);
+      const keys = shelfKeys({ frame, shelf: () => shelf });
+
+      render(() => <ShelfToggle frame={frame} onToggle={keys.toggle} />);
+
+      return () => { keys.stop(); stop(); };
+    });
+
+    const press = async () => {
+      const button = screen.getByRole("button", { name: /the Bench/ });
+
+      button.focus();
+      fireEvent.click(button);
+      flush();
+      await Promise.resolve();
+
+      return button;
+    };
+
+    const button = await press();
+
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    tab.focus();
+    await press();
+    expect(screen.getByRole("button", { name: copy.openShelf }).getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: copy.openShelf }));
+
+    dispose();
+    shelf.remove();
   });
 });
