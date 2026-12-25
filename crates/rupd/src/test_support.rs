@@ -387,3 +387,30 @@ pub fn reply_daemon_with(
     daemon.rail = state.clone();
     (daemon, watchers, state, messages)
 }
+
+pub struct PhoneSessions(crate::phone::Access);
+
+impl PhoneSessions {
+    pub fn kept_in(dir: &std::path::Path, later: std::time::Duration) -> Self {
+        let access = crate::phone::Access::new(crate::phone::Clock::new());
+        access.clock().advance(later);
+        access.restore(dir);
+        Self(access)
+    }
+
+    pub fn sign_in(&self, label: &str) -> u32 {
+        let crate::phone::SignIn::Granted(token) = self.0.sign_in(&self.0.issue_code(), label)
+        else {
+            panic!("the phone was refused");
+        };
+        self.0.session(&token).unwrap().0
+    }
+
+    pub fn open(&self, id: u32, open: contracts::phone::PhoneOpen) {
+        self.0.set_open(id, Some(open));
+    }
+
+    pub fn phones(&self) -> Vec<crate::SignedIn> {
+        self.0.phones()
+    }
+}
