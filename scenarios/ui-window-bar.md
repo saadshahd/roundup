@@ -58,7 +58,7 @@ Native observer (policy, only a Mac can produce it). It holds no PR: the impleme
 
 Policy: `@solid-primitives/event-listener` (installed) is the reuse; `@solid-primitives/page-visibility` and `@solid-primitives/active-element` are rejected for entry-chunk bytes (rule 7) over what `createEventSignal` already does. No RPC, App seam command, Token or copy changes; the change moves files and rewrites their importers in one PR (rule 3 as amended).
 
-## The approved bar (WB1–WB8)
+## The approved bar (WB1–WB9)
 
 Acceptance for #12286. The owner tried a live draft beside the App of 2026-12-24 and approved it ("Approved, file the Issue"); the pictures, tables and patch in that Issue (first comment, `<!-- window-bar-approved:patch -->`) are the approved look, and where they differ the patch wins. The approved look wins over any older scenario, design Check or taste rule, including U179, U184, U440, U441, U443, U2231 to U2234, U6387a and U6544a, which `scenarios/project-tabs.md`, `ui-project-tab-box.md` and `ui-zed-tabs.md` point back here. U442 (the line under the bar) stays. Module: `apps/desktop/src/header/` and `apps/desktop/src/rail/`; no dependency, Token, RPC method or App seam command is added. Moves D2, D5 and D6 at 1512×950 dark; captures and design-critic readings are dark only (`just capture`). Observer: rendered `wb_` cases in an isolated headless browser, with roles, names, order, call counts and held items asserted; layout, spacing, colour and exact copy belong to the design critic against the Issue's pictures. Words in backticks below are the App's labels.
 
@@ -152,7 +152,35 @@ Tests (`wb7_`): the names and counts of Pads for each state, the dot's presence 
 - **Holds still.** These hold with 1, 4, 7 and 14 tabs, with the Bench open or closed, and whatever the queue says; a tab opening or closing never slides it. A font change may move it a few pixels, the same in every state.
 - **Tabs grow** up to 16 px before the queue, then shrink and scroll as WB1 says.
 - **Nothing waits:** the queue's place stays empty and the tabs do not take it. A queue narrower than its place (only Terminals waiting, `All clear`) is centred in the same place.
-- **A passing message** (`.notice-line`) sits 16 px left of the queue, up to 40ch wide; where the tabs leave less, it covers the last tabs and the plus until it goes, and moves nothing.
+- **A passing message** (`.notice-line`) sits 16 px left of the queue, as wide as its words, up to 40ch (WB9); where the tabs leave less, it covers the last tabs and the plus until it goes, and moves nothing.
 - **Looks.** The queue's look, parts, order and motion stay as WB2, WB3 and WB6 say; the Project tabs stay as WB1 says.
 
 Tests (`wb8_`): the queue's box is the same at 1, 4, 7 and 14 tabs, Bench open and closed, and across asks and counts, at 1280 and 1512 in the rendered headless browser (1 px error; the table's numbers are the design critic's), and the message leaves every other box where it was. Policy: the design critic judges the place and look against the Issue's pictures.
+
+**WB9 the passing message is one pill beside the queue.** Acceptance for #12574. The owner tried a live draft beside the App of 2026-12-25 and approved it ("B: the grey drains"); the pictures, tables and patch in that Issue (first comment, `<!-- passing-message-approved:patch -->`) are the approved look, and where they differ the patch wins, and all of it wins over any older scenario, design Check or taste rule. Narrows WB8's message, U411, U3790, U3792, U3793, U7059, U8910a, U9657a, U9657b and UNL1 as their amendments say. Given a passing message, then it is one pill beside the queue, not a card squeezed into the bar.
+
+- **Box.** 28 px high (`--control`), 6 px corners (`--radius-control`), the queue's fill (`--bar-fill`), 2 px padding, no Project tint; as wide as its words, 40ch (324 px) at most. Its right edge is 16 px left of the queue and its top level with the queue's; it covers the last tabs only where it sits, over the bar's own ground. At 1512 wide `Cleared "Invoice Export"` runs from 586 px to 831 px, 5 px from the top, with the queue at 847 px.
+- **Text.** 13 px UI font on a 24 px line, one family in every part (buttons included). A name is medium weight in `--text`; what happened is `--grey`. Cut words take one line with an ellipsis; on an error the full text shows in a tooltip below; a name keeps at most 60% of the row.
+- **Order.** Mark, words, button, bug icon, `+N`, cross. Each button is 24 px high with 4 px corners (`--radius-chip`). The cross is always last and in the same place on every kind.
+- **Kinds.**
+
+| Kind | Mark | Words | Buttons before the cross |
+|---|---|---|---|
+| Cleared one Agent | none | `Cleared "Invoice Export"` | Undo |
+| Cleared many | none | `Cleared 7 Agents` | Undo |
+| Cleared, some kept | none | `Cleared 2 Agents, kept 1 asking you` | Undo |
+| Deleted a Todo or Pad | none | `Deleted "Launch Notes"`, as U9657a says | Undo |
+| Notice from an Agent | the Agent's own mark | **Invoice Export** Changed Todo "…" | none; the words open its target, as today |
+| Update ready | the grey check | **roundup 0.42.0** is ready | none |
+| Error from a view | the queue's red mark | the error's own words | Retry when it has one, then the bug icon |
+| Error in a file | the queue's red mark | **roundup.toml** line 12: … | the bug icon |
+
+- **Buttons.** Undo and Retry have a filled shape (`--hover`, `--gray-6` under the pointer or with the keyboard on them). Undo's tooltip adds the `⌘Z` chip; ⌘Z works as today and no `⌘Z` or warning Glyph shows in the pill. The bug icon replaces the word `Report…` and keeps that accessible name. The cross replaces the word `Dismiss` on errors and keeps the name `Dismiss` there; on every other kind it is named `Close`. `Agent needs you` is drawn so its look is settled; no event raises it and this work adds none.
+- **States.** The time left is a `--hover` fill over the whole pill behind the words, draining right to left over 5 s, or 10 s for an error, `aria-hidden`. The pointer resting on the pill stops the time and the fill, which go on from where they were. It fades in and moves down 4 px in 200 ms; it fades out and moves up 4 px in 150 ms. A newer message replaces it with the new pill solid at once and only its words fading in, so there is no gap or blink. Under reduced motion it comes, goes and is replaced at once and the fill drops in five steps.
+- **More waiting.** `+3` sits inside the pill before the cross, with the tooltip `Show 3 more`; pressed, it opens the rest: all messages at the full 40ch, 8 px apart, newest at the top in the same place, words in full on as many lines as they need, each with the elevation shadow. `+3` stays filled; pressed again it folds the rest.
+- **Keyboard.** Tab reaches the button, the bug icon, `+N`, then the cross; the one with focus takes the hover fill. No message takes focus by itself.
+- **Undo pressed.** The message leaves at once and nothing replaces it; if the undo fails, the failure takes its place for 10 s.
+- **Unchanged.** Which events show a message, its sound, its 5 s and 10 s, its place, the queue, the Project tabs and the Bench button; U410's events, UNL2a's times, UNL2b's focus and one undo per deletion (U9657b).
+- **Checks.** Moves D2, D5 and D6 at 1512×950 dark; `just capture` shows each kind and each state, and the design critic judges them against the Issue's pictures.
+
+Tests (`wb9_`): `wb9_every_message_fits_the_bar` in a rendered WebKit test, each kind in the bar beside the queue at 1280 and 1512, asserting the message and the queue share top and height (1 px error), no button or word box is cut by the pill except words that end in an ellipsis, at most 8 px is empty after the cross, an error with Retry gives its words at least 150 px, and every shown part computes to one font family; it fails on today's code. In jsdom: the words, order and accessible names per kind, the tooltips (`Show N more`, Undo's `⌘Z` chip), the pause on the pointer, Tab order, Undo leaving at once and a failed undo's 10 s failure, and `wb9_reduced_motion_drops_the_fill_in_five_steps`.
