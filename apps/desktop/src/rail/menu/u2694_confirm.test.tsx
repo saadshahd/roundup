@@ -115,7 +115,7 @@ describe("u2694 the Rail's menu actions", () => {
 
   it("u2694b_escape_returns_focus_to_the_invoking_row_for_keyboard_navigation", async () => {
     const { app } = await mountCentre([workstream("a"), agent("run", "working", "busy", { parent: "a" }), agent("b", "idle", "idle")], { select: "b" });
-    fireEvent.click(within(rowOf("a")).getByRole("button", { name: "Expand" }));
+    fireEvent.click(within(rowOf("a")).getByRole("button", { name: /^(Expand|Show \d+ Agents?)$/ }));
     await settled();
     rowOf("a").focus();
     fireEvent.keyDown(rowOf("a"), { key: "ContextMenu" });

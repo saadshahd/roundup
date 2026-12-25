@@ -3,7 +3,6 @@ import type { ClearRefusal } from "@contracts/workstream/ClearRefusal";
 import type { WorktreeCiState } from "@contracts/agent/WorktreeCiState";
 import type { AgentLoad } from "@contracts/project/AgentLoad";
 import type { FseventsdBlame } from "@contracts/project/FseventsdBlame";
-import type { LoadLevel } from "@contracts/project/LoadLevel";
 
 import { sizeText } from "../resources/format";
 import { clockTime, copy as sharedCopy, type CopyValue } from "../sharedCopy";
@@ -236,8 +235,7 @@ export const copy = {
   markName: (name: string, state: string, needs: number, unread: boolean) => [name, state, ...(needs > 0 ? [sharedCopy.needYou(needs)] : []), ...(unread ? [copy.unreadResult] : [])].join(", "),
   expand: "Expand",
   expandHidden: (n: number) => n > 0 ? `Show ${n === 1 ? "1 Agent" : `${n} Agents`}` : copy.expand,
-  foldTip: (fold: string, state: string) => `${fold} · ${state}`,
-  loadLevel: { high: sharedCopy.high, heavy: "Heavy" } satisfies Record<LoadLevel, string>,
+  foldTip: sharedCopy.dotted,
   loadTip: (load: AgentLoad) => [
     `Loading the Mac: ${cores(load.cores)}.`,
     ...(load.top.length > 0 ? [`${load.top.map(p => `${p.name} ${p.cores.toFixed(1)}`).join(", ")}.`] : []),

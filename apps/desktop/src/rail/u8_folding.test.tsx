@@ -16,7 +16,7 @@ describe("u8 Workstream folding", () => {
     await mountRail([workstream("migrate"), agent("a", "working", "w", { parent: "migrate" })]);
     fireEvent.click(rowOf("migrate").querySelector("button[aria-label=Collapse]")!);
 
-    fireEvent.click(rowOf("migrate").querySelector("button[aria-label=Expand]")!);
+    fireEvent.click(rowOf("migrate").querySelector('.rail-chevron[aria-expanded=false]')!);
 
     expect(rowNames()).toEqual(["migrate", "a"]);
   });

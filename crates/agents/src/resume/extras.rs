@@ -65,7 +65,10 @@ impl Agents {
                 )
                 .await;
             if resumed.is_err() {
-                self.shared.abandon_relaunch(&id);
+                let target = id.clone();
+                self.shared
+                    .on_core(here!(), move |shared| shared.abandon_relaunch(&target))
+                    .await;
             }
             resumed?;
         }
