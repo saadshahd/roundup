@@ -8,9 +8,10 @@ pub(crate) const AGENT: &str = "roundup.agent";
 const ATTEMPT: &str = "roundup.attempt";
 const SOCKET: &str = "roundup.socket";
 const OWNER: &str = "roundup.owner";
+const DATA: &str = "roundup.data";
 
-pub fn owner_labels(project: &str, owner: &str) -> Value {
-    json!({PROJECT: project, OWNER: owner})
+pub fn owner_labels(project: &str, data: &str, owner: &str) -> Value {
+    json!({PROJECT: project, DATA: data, OWNER: owner})
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,14 +23,14 @@ pub struct Owned {
     pub finished: bool,
 }
 
-pub fn parse_owned(project: &str, reply: &Value) -> Vec<Owned> {
+pub fn parse_owned(project: &str, data: &str, reply: &Value) -> Vec<Owned> {
     let Some(list) = reply.get("terminals").and_then(Value::as_array) else {
         return Vec::new();
     };
     list.iter()
         .filter_map(|t| {
             let label = |key: &str| t.pointer(&format!("/labels/{key}"))?.as_str();
-            if label(PROJECT)? != project || label(AGENT).is_some() {
+            if label(PROJECT)? != project || label(DATA)? != data || label(AGENT).is_some() {
                 return None;
             }
             Some(Owned {
@@ -47,14 +48,18 @@ pub fn parse_owned(project: &str, reply: &Value) -> Vec<Owned> {
         .collect()
 }
 
-pub async fn list_owned(conn: &herdr::Conn, project: &str) -> Result<Vec<Owned>, herdr::Error> {
+pub async fn list_owned(
+    conn: &herdr::Conn,
+    project: &str,
+    data: &str,
+) -> Result<Vec<Owned>, herdr::Error> {
     let reply = conn
         .call(
             "terminal.list",
-            json!({"all": true, "labels": {PROJECT: project}}),
+            json!({"all": true, "labels": {PROJECT: project, DATA: data}}),
         )
         .await?;
-    Ok(parse_owned(project, &reply))
+    Ok(parse_owned(project, data, &reply))
 }
 
 pub fn labels(project: &str, agent: &str, attempt: &str, socket: Option<&Path>) -> Value {
@@ -301,12 +306,12 @@ mod tests {
     #[test]
     fn d6a_only_owner_labelled_shells_of_this_project_are_parsed() {
         let reply = json!({"terminals":[
-            {"address":"s1","state":"live","argv":["/bin/zsh"],"labels":owner_labels("p","w")},
-            {"address":"s2","state":"finished","labels":owner_labels("p","p")},
-            {"address":"s3","state":"live","labels":owner_labels("q","w")},
+            {"address":"s1","state":"live","argv":["/bin/zsh"],"labels":owner_labels("p","d","w")},
+            {"address":"s2","state":"finished","labels":owner_labels("p","d","p")},
+            {"address":"s3","state":"live","labels":owner_labels("q","d","w")},
             {"address":"t1","state":"live","labels":labels("p","a","1",None)},
         ]});
-        let owned = parse_owned("p", &reply);
+        let owned = parse_owned("p", "d", &reply);
         assert_eq!(
             owned
                 .iter()
@@ -316,6 +321,16 @@ mod tests {
         );
         assert_eq!(owned[0].program, "zsh");
         assert!(parse("p", &reply).iter().all(|l| l.agent == "a"));
+    }
+
+    #[test]
+    fn fop5978g_only_this_data_folders_shells_are_parsed() {
+        let reply = json!({"terminals":[
+            {"address":"other","state":"live","labels":owner_labels("p","fork","w")},
+            {"address":"ended","state":"finished","labels":owner_labels("p","fork","w")},
+            {"address":"unmarked","state":"live","labels":{PROJECT:"p",OWNER:"w"}},
+        ]});
+        assert_eq!(parse_owned("p", "live", &reply), []);
     }
 
     #[test]

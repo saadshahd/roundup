@@ -4,6 +4,7 @@ import { clockTime, copy as sharedCopy, wordsOf } from "../sharedCopy";
 import type { Capability } from "@contracts/extension/Capability";
 import type { DecideVerdict } from "@contracts/extension_settings/DecideVerdict";
 import type { LastAnswer } from "@contracts/extension_settings/LastAnswer";
+import type { QuestionKey } from "./preferences";
 
 const VERDICTS: Record<DecideVerdict, string> = { asks: "the Agent asks you something", reports: "the Agent asks nothing", approve: "allow", hold: "left for you", unsure: "not sure" };
 
@@ -17,7 +18,6 @@ export const copy = {
   addedList: (waiting: Capability[]) => waiting.map(wordsOf).join("; "),
   removing: sharedCopy.removing,
   discarding: sharedCopy.discarding,
-  resetting: "Resetting…",
   updating: "Updating…",
   settingsMachines: "Machines",
   settingsPhone: "Phone",
@@ -198,14 +198,20 @@ export const copy = {
   model: "Model",
   reset: "Reset",
   dontAskAgain: sharedCopy.dontAskAgain,
-  resetWarnings: "Reset warnings",
   iconNamesHide: "Hide",
   iconNamesOnce: "Show once",
   iconNamesAlways: "Always show",
   iconNamesLabel: "Icon names",
-  resetWarningsLabel: "Skipped questions",
-  skippedCount: (count: number) => count === 0 ? "No questions skipped" : count === 1 ? "1 question skipped" : `${count} questions skipped`,
-  skippedHint: (count: number) => count === 0 ? "A question you tell not to ask again shows here." : "Reset to ask again.",
+  askAgainHeading: "Actions that no longer ask",
+  askAgain: "Ask again",
+  askAgainName: (action: string) => `Ask again: ${action}`,
+  askAgainActions: {
+    "close-terminal": "Close a Terminal that is still running",
+    "new-terminal-again": "Open a Terminal again after an unclear result",
+    "new-workstream-again": "Start a Workstream again after an unclear result",
+    "close-project": "Close a Project and stop its Agents",
+    "rail-confirm": "Stop, restart or remove anything in the Rail",
+  } satisfies Record<QuestionKey, string>,
   /** @prose */
   noSettingsPage: (page: string) => `There is no Settings page "${page}".`,
   /** @prose */

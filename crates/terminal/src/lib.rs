@@ -440,9 +440,10 @@ impl Terminals {
         shell: &str,
         owner: &str,
         project: &str,
+        data: &str,
         size: (u16, u16),
     ) -> Result<Spawned, RpcError> {
-        let labels = crate::reconcile::owner_labels(project, owner);
+        let labels = crate::reconcile::owner_labels(project, data, owner);
         Ok(self
             .spawn_shell_owned_in(cwd, shell, owner, BTreeMap::new(), size, Some(labels))
             .await?)

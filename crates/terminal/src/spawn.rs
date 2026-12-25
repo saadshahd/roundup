@@ -206,14 +206,14 @@ impl Terminals {
         )
     }
 
-    pub async fn restore_user_shells(&self, project: &str, owners: &[String]) -> usize {
+    pub async fn restore_user_shells(&self, project: &str, data: &str, owners: &[String]) -> usize {
         if self.core.conn.lock().await.is_none() && !self.earlier_session_may_exist() {
             return 0;
         }
         let Ok(conn) = self.core().await else {
             return 0;
         };
-        let Ok(owned) = crate::reconcile::list_owned(&conn, project).await else {
+        let Ok(owned) = crate::reconcile::list_owned(&conn, project, data).await else {
             return 0;
         };
         let mut restored = 0;
