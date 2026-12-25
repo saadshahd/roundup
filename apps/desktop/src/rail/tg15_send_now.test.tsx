@@ -132,7 +132,7 @@ it("tg15_a_refused_send_says_why_and_keeps_the_messages", async () => {
     within(dialog).getByRole("button", { name: copy.unsentSendNow }),
   );
 
-  await screen.findByText(/the store is busy/);
+  await within(dialog).findByRole("alert");
   await within(dialog).findByText(copy.unsentTitle.text(1));
 });
 

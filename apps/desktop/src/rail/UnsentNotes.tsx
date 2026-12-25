@@ -13,7 +13,6 @@ import {
 import type { Message } from "@contracts/message/Message";
 import { clipboardFailure } from "../app/clipboard";
 import { plainFailure } from "../app/refusalCopy";
-import { createMessageToast } from "../ink/messageToast";
 import { useConnectedProject } from "../state/connectedProject";
 import { BusyButton } from "../ui/BusyButton";
 import { Disclosure } from "../ui/Disclosure";
@@ -80,14 +79,6 @@ const Card = (props: {
   const [tries, setTries] = createStore({ count: 0 });
   const retries = () => tries.count;
   const name = () => props.reached.name;
-
-  createMessageToast({
-    started: true,
-    get message() {
-      return failure();
-    },
-    dismiss: () => setFailure(null),
-  });
   const need = () => needOf(props.reached.unreachable);
   const messages = () => props.pending.filter((each) => !isUpdate(each));
 
@@ -162,8 +153,11 @@ const Card = (props: {
   return (
     <>
       <h2>{copy.unsentTitle[need()](asked(), name(), props.pending.length)}</h2>
-      <div>
-        <p>{copy.unsentLine[need()](asked(), name(), props.pending.length)}</p>
+      <div class="rail-unsent-line">
+        <p data-covered={failure() === null ? undefined : ""}>
+          {copy.unsentLine[need()](asked(), name(), props.pending.length)}
+        </p>
+        <Show when={failure()}>{(words) => <p role="alert">{words()}</p>}</Show>
       </div>
       <Show when={need() !== "nothing"}>
         <div class="rail-unsent-actions">
