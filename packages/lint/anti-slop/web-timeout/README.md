@@ -27,7 +27,7 @@ exception identity uses exact repository-relative file and full containing-suite
 test title, never a line number. Parameterized tests use their static title template.
 Dynamic titles cannot receive an exception. No existing timeout or retry changes.
 
-`fixtures.jsonl` records every boundary fixture's input, diagnostic and exit code
+`timeout.test.mjs` runs every boundary fixture
 through `pnpm lint --no-ignore --config <isolated-config> --format json <fixture>`.
 The 104 retained fixtures include 68 negatives, each with its own diagnostic and
 exit code. The over-limit alias fixture added during development was removed:
@@ -130,8 +130,7 @@ here. In particular, merely starting a Daemon is not a process-need justificatio
 Before any T3779c cut, #3828 still requires justified timeout exceptions and normal
 lint activation, retained-clause mappings, and equivalent successful base/head CI
 timings with setup and retries distinguished. Keep T3779b’s baseline and shrinking
-enforcement (including Python), now enabled through normal lint. The earlier consumer/timing audit remains in
-`../web-cost/`. This slice changes no product path or protected observer.
+enforcement (including Python), now enabled through normal lint. This slice changes no product path or protected observer.
 
 ## App timeout inventory and timing evidence (T4451a / T4451b)
 
