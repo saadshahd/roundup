@@ -259,7 +259,6 @@ struct Shared {
     steer: SteerSettings,
     events: events::State,
     rail_view: rail_view::State,
-    posted: spots::Posted,
     drafts: feedback_draft::Drafts,
     ending: ending::State,
     resume_effect: Option<ResumeEffect>,

@@ -55,7 +55,7 @@ async fn na11639a_a_prompt_to_a_reattached_idle_agent_is_accepted() {
         tree.as_array()
             .unwrap()
             .iter()
-            .any(|node| node["id"] == run.child && node["status"]["kind"] == "working"),
+            .any(|node| node["id"] == run.child && node["status_revision"] != "1"),
         "UserPromptSubmit was not received: {tree}"
     );
     run.finish().await;

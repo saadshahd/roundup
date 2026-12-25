@@ -333,3 +333,26 @@ impl Rail {
             .and_then(|json| serde_json::from_str(&json).ok()))
     }
 }
+
+impl Rail {
+    pub fn keep_facts(&mut self, id: AgentId, facts: &str) -> Result<(), StoreError> {
+        self.db.execute(
+            "UPDATE nodes SET facts = ? WHERE id = ?",
+            params![facts, id.get()],
+        )?;
+        Ok(())
+    }
+
+    pub fn kept_facts(&self) -> Result<Vec<(AgentId, String)>, StoreError> {
+        let mut kept = self
+            .db
+            .prepare("SELECT CAST(id AS TEXT), facts FROM nodes WHERE facts IS NOT NULL")?;
+        let rows = kept
+            .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get(1)?)))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(id, facts)| Some((AgentId::parse(&id)?, facts)))
+            .collect())
+    }
+}
