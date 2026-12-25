@@ -51,6 +51,12 @@ type NoticeInput = {
   path: string;
 };
 
+const imageNotice = (value: FileComparison) => {
+  const image = imageHidden(value);
+
+  return image === "mode" ? copy.modeOnly : image === "large" ? copy.withSizes(copy.tooLarge, imageSizes(value)) : null;
+};
+
 export const noticeFor = (input: NoticeInput): string | null => {
   const { value } = input;
 
@@ -62,11 +68,7 @@ export const noticeFor = (input: NoticeInput): string | null => {
 
   if (input.hidden) return HIDDEN_NOTICE[input.hidden];
 
-  if (imageSides(value)) {
-    const image = imageHidden(value);
-
-    return image === "mode" ? copy.modeOnly : image === "large" ? copy.withSizes(copy.tooLarge, imageSizes(value)) : null;
-  }
+  if (imageSides(value)) return imageNotice(value);
 
   const unshown = [value.old, value.new].find(side => side.kind === "unshown");
 
