@@ -598,7 +598,7 @@ export const reviewChangesSurviveSurfaceClose = async ({ how, outcome }: (typeof
   const { app, connected } = await mountApp();
   const reviewed = agent("reviewed", "idle", "ready", { parent: "ops", worktree: { path: "/first/.roundup/reviewed", branch: "reviewed", adopted: false, base: "main" } });
   app.handlers["rail.tree"] = () => [workstream("ops"), reviewed];
-  app.handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: "/first", checkout: "/first", branch: "reviewed", base: "main", files: [{ path: "a.ts", status: "modified", line: 1, counts: null, blob: null }] }] });
+  app.handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: "/first", checkout: "/first", branch: "reviewed", base: "main", base_commit: "1111111", files: [{ path: "a.ts", status: "modified", line: 1, counts: null, blob: null }] }] });
   await connected.rail.refresh();
   connected.rail.select("reviewed");
   await waitFor(() => expect(document.querySelector(".changes-icon")).not.toBeNull());

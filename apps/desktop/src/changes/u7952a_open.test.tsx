@@ -12,7 +12,7 @@ import { comparison } from "./viewHarness";
 afterEach(cleanup);
 
 const OWNED: OwnedChanges = { groups: [
-  { repo: "/p", checkout: "/tmp/loop-own/u1", branch: "own/x", base: "main", files: [{ path: "crates/a.rs", status: "modified", line: 7, counts: { added: 1, removed: 0 }, blob: null }] },
+  { repo: "/p", checkout: "/tmp/loop-own/u1", branch: "own/x", base: "main", base_commit: "1111111", files: [{ path: "crates/a.rs", status: "modified", line: 7, counts: { added: 1, removed: 0 }, blob: null }] },
 ] };
 
 const openOwned = async () => {

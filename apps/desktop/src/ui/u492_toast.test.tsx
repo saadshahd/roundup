@@ -33,14 +33,15 @@ it.each(["empty", "immediate", "hovered", "focused", "exiting"])("u492_idle_and_
 
     if (state === "hovered" || state === "focused") await vi.advanceTimersToNextFrame();
 
-    if (state === "hovered") fireEvent.pointerEnter(screen.getByRole("button"));
+    if (state === "hovered") fireEvent.pointerEnter(screen.getByRole("button", { name: "Agent Needs you" }));
 
-    if (state === "focused") fireEvent.focusIn(screen.getByRole("button"));
+    if (state === "focused") fireEvent.focusIn(screen.getByRole("button", { name: "Agent Needs you" }));
 
     if (state === "exiting") toast.dismiss("one");
   }
 
   view.unmount();
+  await vi.advanceTimersByTimeAsync(0);
   const calls = dismissed.mock.calls.length;
   expect(document.querySelector('[data-slot="toast"]')).toBeNull();
   expect(vi.getTimerCount()).toBe(0);
@@ -57,9 +58,9 @@ it("u492_configured_limit_never_replays_evicted_cards", async () => {
 
   for (const id of ["old", "a", "b", "summary"]) toast.show({ id, name: id, content: "Changed", duration: 60_000 });
   await vi.advanceTimersByTimeAsync(200);
-  screen.getByRole<HTMLButtonElement>("button").focus();
+  screen.getByRole<HTMLButtonElement>("button", { name: "summary Changed" }).focus();
   await vi.advanceTimersByTimeAsync(0);
-  expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["summary Changed", "b Changed", "a Changed"]);
+  expect(screen.getAllByRole("button", { name: /Changed$/ }).map((button) => button.textContent)).toEqual(["summary Changed", "b Changed", "a Changed"]);
 
   for (const id of ["a", "b", "summary"]) toast.dismiss(id);
   await vi.advanceTimersByTimeAsync(10000);

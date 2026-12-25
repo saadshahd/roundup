@@ -315,6 +315,36 @@ pub(crate) fn sign_pass(inner: &Arc<Inner>) -> Option<i64> {
     next
 }
 
+pub(crate) fn watch_keys(inner: &Arc<Inner>, inbox: Arc<dyn NoteInbox>) {
+    if inner.inbox.set(Arc::clone(&inbox)).is_err() {
+        return;
+    }
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        return;
+    };
+    let inner = Arc::downgrade(inner);
+    runtime.spawn(async move {
+        loop {
+            inbox.typed().await;
+            let Some(inner) = inner.upgrade() else {
+                break;
+            };
+            keyed(&inner);
+        }
+    });
+}
+
+fn keyed(inner: &Arc<Inner>) {
+    let waiting = lock(&inner.failures)
+        .cause
+        .values()
+        .any(|cause| *cause == DRAFT_OPEN);
+    if waiting {
+        sign_pass(inner);
+        inner.work.notify_one();
+    }
+}
+
 pub(crate) fn rail_changed(inner: &Inner) {
     inner.work.notify_one();
     inner
