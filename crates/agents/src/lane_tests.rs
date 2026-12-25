@@ -166,3 +166,28 @@ async fn jn12130a_owned_changes_after_a_write_sees_the_write() {
 
     assert_eq!((earlier, later), (0, 1));
 }
+
+#[tokio::test]
+async fn cho1h_lane_wait_is_not_counted_against_the_bound() {
+    let lane = Arc::new(Lane::new(1));
+    let held = {
+        let lane = Arc::clone(&lane);
+        tokio::spawn(async move {
+            lane.blocking(|| std::thread::sleep(Duration::from_millis(300)))
+                .await;
+        })
+    };
+    tokio::task::yield_now().await;
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let git = crate::worktree::Git::from_env().with_bound(Duration::from_millis(150));
+    let started = std::time::Instant::now();
+    let waited = lane
+        .blocking(move || {
+            let late = git.bounded();
+            late.owned_groups(std::path::Path::new("/"), &[]).len()
+        })
+        .await;
+    held.await.unwrap();
+    assert!(started.elapsed() > Duration::from_millis(150));
+    assert_eq!(waited, 0);
+}
