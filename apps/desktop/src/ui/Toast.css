@@ -62,11 +62,12 @@
   display: flex;
   align-items: flex-start;
   min-height: var(--control);
-  padding: 0;
+  padding-block: calc(var(--space-1) / 2);
+  padding-inline: calc(var(--space-1) / 2);
   color: var(--grey);
   font-size: var(--text-body);
   line-height: var(--space-5);
-  background-color: var(--button-neutral);
+  background-color: var(--bar-fill, var(--gray-4));
   border-radius: var(--radius-control);
 }
 
@@ -104,13 +105,13 @@
 
 .app-toast-action,
 .app-toast-body {
-  --button-inline: var(--space-1);
+  --button-inline: calc(var(--space-3) / 2);
   --button-radius: var(--radius-chip);
   display: flex;
   flex: 1;
   min-width: 0;
-  gap: var(--space-1);
-  padding-inline: var(--space-1);
+  gap: calc(var(--space-3) / 2);
+  padding-inline: calc(var(--space-3) / 2);
 }
 
 .app-toast-action:is(:hover, :focus-visible) { --button-surface: var(--hover); }
