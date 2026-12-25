@@ -603,6 +603,12 @@ impl Shared {
         Ok(node)
     }
 
+    pub(super) async fn node_on_core(self: &Arc<Self>, wire: &str) -> Result<RailNode, RpcError> {
+        let wire = wire.to_owned();
+        self.on_core(here!(), move |shared| shared.node(&wire))
+            .await
+    }
+
     pub(super) fn node(&self, wire: &str) -> Result<RailNode, RpcError> {
         let rail = self.rail();
         let runs = self.runs();
