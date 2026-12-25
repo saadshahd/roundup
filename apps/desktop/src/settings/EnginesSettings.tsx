@@ -11,6 +11,7 @@ import { Disclosure } from "../ui/Disclosure";
 import { Progress } from "../ui/Progress";
 import { Switch } from "../ui/Switch";
 import { Sortable } from "../ui/sortable";
+import { EngineMark } from "../ink/EngineMark";
 import { copy } from "./copy";
 import { SettingsGroup } from "./SettingsShell";
 
@@ -118,7 +119,7 @@ export const EnginesSettings = (props: { app: App; project: string }) => {
         const card = (row: EngineRow, handle?: JSX.Element) => <>
           <div class="settings-engine-head">
             {handle}
-            <span class="settings-engine-name">{row.label}</span>
+            <span class="settings-engine-name"><EngineMark engine={row.engine} />{row.label}</span>
             <span class="settings-engine-plan">{row.plan}</span>
             <Switch checked={row.on} disabled={!row.installed} onCheckedChange={on => void turn(row.engine, on)}><span class="settings-visually-hidden">{copy.enginesSwitch(row.label)}</span></Switch>
           </div>
