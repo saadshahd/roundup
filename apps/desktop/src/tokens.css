@@ -70,6 +70,7 @@
   --sunken: var(--gray-2);
   --rail-ground: var(--sunken);
   --hover: rgba(0, 0, 0, 0.04);
+  --row-walk-wash: color-mix(in srgb, var(--text) 10%, transparent);
   --selected: rgba(178, 51, 0, 0.07);
   --selected-hover: rgba(178, 51, 0, 0.10);
   --blur-bubble-backdrop: 12px;

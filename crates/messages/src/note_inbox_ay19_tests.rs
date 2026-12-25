@@ -12,6 +12,7 @@ pub(super) struct Typist {
     pub(super) handed: Mutex<Vec<(u32, String)>>,
     pub(super) wait: Mutex<Option<agents::Wait>>,
     pub(super) clears: std::sync::atomic::AtomicUsize,
+    pub(super) idle: Mutex<Option<i64>>,
 }
 
 #[async_trait]
@@ -29,6 +30,9 @@ impl NoteInbox for Typist {
         self.clears
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         lock(&self.wait).take_if(|wait| *wait == agents::Wait::Draft);
+    }
+    fn draft_idle_ms(&self, _: &str) -> Option<i64> {
+        *lock(&self.idle)
     }
     async fn prompt(&self, _: &str, text: &str) -> Result<(), PromptError> {
         if let Some(wait) = *lock(&self.wait) {
@@ -102,6 +106,7 @@ pub(super) async fn idle_agy(channel: Channel) -> (Messages, Arc<BatchRail>, Arc
         handed: Mutex::default(),
         wait: Mutex::default(),
         clears: 0.into(),
+        idle: Mutex::new(Some(i64::MAX)),
     });
     let clock = Arc::clone(&typist);
     let env = Env {

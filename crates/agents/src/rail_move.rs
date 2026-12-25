@@ -34,15 +34,25 @@ impl Agents {
                 pin: None,
             };
             if node.kind() == NodeKind::Agent {
-                {
-                    let rail = self.shared.rail();
-                    let agent = rail::agent_id(&node.id)?;
-                    moved.role = rail.role(agent)?;
-                    moved.spawner = rail.spawner(agent)?;
-                    moved.spawn_prompt = rail.spawn_prompt(agent)?;
-                    moved.pin = rail.pin(agent)?;
-                }
-                let saved = self.shared.rail().conversation(rail::agent_id(&node.id)?)?;
+                let wire = node.id.clone();
+                let (role, spawner, spawn_prompt, pin, saved) = self
+                    .shared
+                    .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                        let rail = shared.rail();
+                        let agent = rail::agent_id(&wire)?;
+                        Ok((
+                            rail.role(agent)?,
+                            rail.spawner(agent)?,
+                            rail.spawn_prompt(agent)?,
+                            rail.pin(agent)?,
+                            rail.conversation(agent)?,
+                        ))
+                    })
+                    .await?;
+                moved.role = role;
+                moved.spawner = spawner;
+                moved.spawn_prompt = spawn_prompt;
+                moved.pin = pin;
                 let claude = models::adapter(node.engine().as_deref()).ok()
                     == Some(models::Adapter::ClaudeCode);
                 let written = match &saved {
@@ -57,10 +67,13 @@ impl Agents {
                         .conversation_path(self.project_dir(), &session)?
                         .to_string_lossy()
                         .into_owned();
+                    let wire = node.id.clone();
                     let yolo = self
                         .shared
-                        .rail()
-                        .conversation_yolo(rail::agent_id(&node.id)?)?;
+                        .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                            Ok(shared.rail().conversation_yolo(rail::agent_id(&wire)?)?)
+                        })
+                        .await?;
                     moved.conversation = Some(MovedConversation {
                         session,
                         records,
@@ -128,61 +141,72 @@ impl Agents {
         made: &mut Made,
     ) -> Result<Vec<String>, RpcError> {
         let mut notes = Vec::new();
-        {
-            let mut rail = self.shared.rail();
-            for item in &moved.nodes {
-                let node = &item.node;
-                let parent = node.parent.as_ref().and_then(|old| {
-                    made.ids
-                        .iter()
-                        .find(|id| &id.from == old)
-                        .map(|id| id.to.clone())
-                });
-                let attribution = node.door().and_then(|door| door.start_attribution.clone());
-                let spawner = item.spawner.as_ref().map(|old| {
-                    made.ids
-                        .iter()
-                        .find(|id| &id.from == old)
-                        .map_or_else(|| old.clone(), |id| id.to.clone())
-                });
-                let inserted = match node.kind() {
-                    NodeKind::Agent => rail.insert_agent(rail::NewAgent {
-                        name: &node.name,
-                        parent: parent.as_deref(),
-                        work: node.work().as_ref(),
-                        start_attribution: attribution.as_ref(),
-                        visibility: node.visibility,
-                        spawn_prompt: item.spawn_prompt.as_deref(),
-                        spawner: spawner.as_deref(),
-                        role: item.role,
-                        engine: node.engine().as_deref(),
-                        model: node.model().as_deref(),
-                        effort: node.effort().as_deref(),
-                        route_reason: None,
-                        mode_prompt: node.mode_prompt().as_deref(),
-                        pin: item.pin.as_ref(),
-                        machine: node.machine().as_deref(),
-                    }),
-                    kind => rail.insert_ordered(
-                        kind,
-                        &node.name,
-                        parent.as_deref(),
-                        None,
-                        node.work().as_ref(),
-                        attribution.as_ref(),
-                    ),
-                }?;
-                made.ids.push(MovedId {
-                    from: node.id.clone(),
-                    to: inserted.id.clone(),
-                });
-                if let Some(status) = node.status() {
-                    self.shared
-                        .rail_view
-                        .keep_status(&inserted.id, Some(status.clone()));
-                }
-            }
-        }
+        let nodes = moved.nodes.clone();
+        let mut ids = std::mem::take(&mut made.ids);
+        let (ids, inserted) = self
+            .shared
+            .on_core(here!(), move |shared| {
+                let mut rail = shared.rail();
+                let result = (|| -> Result<(), RpcError> {
+                    for item in &nodes {
+                        let node = &item.node;
+                        let parent = node.parent.as_ref().and_then(|old| {
+                            ids.iter()
+                                .find(|id| &id.from == old)
+                                .map(|id| id.to.clone())
+                        });
+                        let attribution =
+                            node.door().and_then(|door| door.start_attribution.clone());
+                        let spawner = item.spawner.as_ref().map(|old| {
+                            ids.iter()
+                                .find(|id| &id.from == old)
+                                .map_or_else(|| old.clone(), |id| id.to.clone())
+                        });
+                        let inserted = match node.kind() {
+                            NodeKind::Agent => rail.insert_agent(rail::NewAgent {
+                                name: &node.name,
+                                parent: parent.as_deref(),
+                                work: node.work().as_ref(),
+                                start_attribution: attribution.as_ref(),
+                                visibility: node.visibility,
+                                spawn_prompt: item.spawn_prompt.as_deref(),
+                                spawner: spawner.as_deref(),
+                                role: item.role,
+                                engine: node.engine().as_deref(),
+                                model: node.model().as_deref(),
+                                effort: node.effort().as_deref(),
+                                route_reason: None,
+                                mode_prompt: node.mode_prompt().as_deref(),
+                                pin: item.pin.as_ref(),
+                                machine: node.machine().as_deref(),
+                            }),
+                            kind => rail.insert_ordered(
+                                kind,
+                                &node.name,
+                                parent.as_deref(),
+                                None,
+                                node.work().as_ref(),
+                                attribution.as_ref(),
+                            ),
+                        }?;
+                        ids.push(MovedId {
+                            from: node.id.clone(),
+                            to: inserted.id.clone(),
+                        });
+                        if let Some(status) = node.status() {
+                            shared
+                                .rail_view
+                                .keep_status(&inserted.id, Some(status.clone()));
+                        }
+                    }
+
+                    Ok(())
+                })();
+                (ids, result)
+            })
+            .await;
+        made.ids = ids;
+        inserted?;
         for item in &moved.nodes {
             if item.node.kind() == NodeKind::Agent {
                 let to = made
