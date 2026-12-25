@@ -29,7 +29,7 @@
   background-color: var(--terminal-background);
 }
 
-.strip-link > svg { flex: none; }
+.strip-link svg { flex: none; }
 
 .strip-name {
   min-inline-size: 0;
@@ -39,8 +39,6 @@
 }
 
 .link-strip .strip-link:is(:hover, :focus-visible) { color: var(--text); }
-
-.link-strip .strip-link:focus-visible { outline-offset: -2px; }
 
 .link-strip .strip-link[data-gone] {
   color: var(--grey);

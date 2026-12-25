@@ -172,9 +172,7 @@ impl Shared {
     pub(crate) fn publish_servers(&self, id: &str) {
         let list = self.events.servers.list(id);
         let mut shown = lock(&self.events.servers.shown);
-        let before = shown
-            .get(id)
-            .map_or(true, |before| before.servers.is_empty());
+        let before = shown.get(id).is_none_or(|before| before.servers.is_empty());
         if list.servers.is_empty() && before {
             shown.remove(id);
             return;

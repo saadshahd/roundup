@@ -204,7 +204,7 @@ impl Live {
             })
             .map(|r| r.pid)
             .collect();
-        let Some(held) = sockets::listening(&pids) else {
+        let Some(bound) = sockets::listening(&pids) else {
             return;
         };
         let now = wanted
@@ -213,7 +213,7 @@ impl Live {
                 let open = readings
                     .iter()
                     .filter(|r| r.agent.as_deref() == Some(agent.as_str()))
-                    .filter_map(|r| held.get(&r.pid))
+                    .filter_map(|r| bound.get(&r.pid))
                     .flatten()
                     .copied()
                     .filter(|port| named.contains(port))

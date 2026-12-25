@@ -3,6 +3,6 @@ export const copy = {
   region: "Links",
   padMustRead: (name: string) => `Read: ${name}`,
   padPick: (name: string) => `Pick: ${name}`,
-  padRead: "Nothing left to do here",
+  padRead: "Pad cleared",
   serverStopped: "Server stopped",
 };

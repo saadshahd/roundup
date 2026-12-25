@@ -6,7 +6,7 @@ pub fn listening(pids: &HashSet<u32>) -> Option<HashMap<u32, HashSet<u16>>> {
     use procfs::net::TcpState;
     use procfs::process::{FDTarget, Process};
 
-    let mut held: HashMap<u64, Vec<u32>> = HashMap::new();
+    let mut bound: HashMap<u64, Vec<u32>> = HashMap::new();
     for pid in pids {
         let Ok(raw) = i32::try_from(*pid) else {
             continue;
@@ -17,7 +17,7 @@ pub fn listening(pids: &HashSet<u32>) -> Option<HashMap<u32, HashSet<u16>>> {
         let Ok(files) = process.fd() else { continue };
         for file in files.flatten() {
             if let FDTarget::Socket(inode) = file.target {
-                held.entry(inode).or_default().push(*pid);
+                bound.entry(inode).or_default().push(*pid);
             }
         }
     }
@@ -28,7 +28,7 @@ pub fn listening(pids: &HashSet<u32>) -> Option<HashMap<u32, HashSet<u16>>> {
         .chain(procfs::net::tcp6().unwrap_or_default())
         .filter(|entry| entry.state == TcpState::Listen)
     {
-        for pid in held.get(&entry.inode).into_iter().flatten() {
+        for pid in bound.get(&entry.inode).into_iter().flatten() {
             ports
                 .entry(*pid)
                 .or_default()
