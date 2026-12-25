@@ -93,3 +93,43 @@ async fn dcl1e_the_write_failure_shows_at_the_fourth_failed_try_and_goes_when_a_
     assert_eq!(messages.failure_to_show("agy-1"), None);
     assert_eq!(messages.delivery_failure("agy-1"), None);
 }
+
+#[tokio::test(start_paused = true)]
+async fn dcl1e_never_confirmed_and_unreadable_show_as_before() {
+    let (messages, _rail, _typist, ctx) = idle_agy(Channel::Missing).await;
+    messages.send(&ctx, note("hello")).await.unwrap();
+    for cause in [failure::UNCONFIRMED, failure::UNREADABLE] {
+        failure::record(&messages.inner, "agy-1", cause);
+        assert_eq!(messages.failure_to_show("agy-1"), Some(cause));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn dcl1e_only_roundup_updates_or_a_busy_agent_never_show() {
+    let (messages, _rail, typist, mut ctx) = idle_agy(Channel::Up).await;
+    *lock(&typist.wait) = Some(agents::Wait::Draft);
+    *lock(&typist.idle) = Some(MINUTE);
+    ctx.actor = Actor {
+        kind: ActorKind::Ext,
+        id: "extension".into(),
+        parent: None,
+    };
+    messages.send(&ctx, note("an update")).await.unwrap();
+    assert_eq!(
+        messages.delivery_failure("agy-1"),
+        Some(failure::DRAFT_OPEN)
+    );
+    assert_eq!(messages.failure_to_show("agy-1"), None, "only updates wait");
+
+    let (busy, rail, _typist, ctx) = idle_agy(Channel::Up).await;
+    lock(&rail.nodes)[0]
+        .door_mut()
+        .unwrap()
+        .status
+        .as_mut()
+        .unwrap()
+        .kind = contracts::Kind::Working;
+    let sent = busy.send(&ctx, note("later")).await.unwrap();
+    assert_eq!(sent.status, MessageStatus::Pending);
+    assert_eq!(busy.failure_to_show("agy-1"), None, "a busy Agent");
+}
