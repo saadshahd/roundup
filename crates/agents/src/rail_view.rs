@@ -121,6 +121,11 @@ impl crate::agent::Runs for RunsGuard<'_> {
         self.guard.agent_mut(id)
     }
 
+    fn facts_mut(&mut self, id: &str) -> Option<&mut crate::agent::Facts> {
+        self.shared.rail_view.touch();
+        self.guard.facts_mut(id)
+    }
+
     fn forget(&mut self, id: &str) -> Option<Agent> {
         self.shared.rail_view.set_quiet(id, None);
         self.shared.rail_view.touch();

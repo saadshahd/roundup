@@ -104,6 +104,7 @@ impl Host {
         {
             loaded.last_answer = LastAnswer::Unasked;
         }
+        self.save_answer(&p.dir);
         Ok(())
     }
 

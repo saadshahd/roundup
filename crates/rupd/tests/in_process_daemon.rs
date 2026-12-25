@@ -66,6 +66,8 @@ mod tf8931e_binary_output;
 mod ts7_compaction_in_turn;
 mod u3787a_pad_restore;
 mod u7191h_restart_hold_model;
+mod unk2_restart_keeps_agent_values;
+mod unk2_restart_keeps_phone_sessions;
 mod workstream_measurement;
 
 #[test]
