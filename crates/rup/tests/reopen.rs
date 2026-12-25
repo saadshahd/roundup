@@ -660,15 +660,7 @@ async fn user_shells_survive(terminate: bool) {
     let mut want = vec![
         (Some(w.clone()), Some(in_w)),
         (
-            Some(
-                project
-                    .dir
-                    .path()
-                    .canonicalize()
-                    .unwrap()
-                    .to_string_lossy()
-                    .into_owned(),
-            ),
+            Some(project.dir.path().to_string_lossy().into_owned()),
             Some(in_project),
         ),
     ];
