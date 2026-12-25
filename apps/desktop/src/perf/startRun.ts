@@ -95,8 +95,10 @@ const measureLoad = async (context: BrowserContext, origin: string, surfaces: re
   }
 };
 
-export const measureStart = async (browser: Browser, origins: { base: string; head: string }, loads: number, stage?: Stage): Promise<StartPair> => {
-  const surfaces = stage === undefined ? SURFACES : SURFACES.filter(surface => surface === stage);
+type Origins = { base: string; head: string };
+
+export const measureStart = async (browser: Browser, origins: Origins, loads: number, stages?: readonly Stage[]): Promise<StartPair> => {
+  const surfaces = stages === undefined ? SURFACES : SURFACES.filter(surface => stages.includes(surface));
   const context = await browser.newContext({ viewport: { width: 1512, height: 950 } });
   const empty = (): StartReadings => ({ firstRailRowMs: [], clickToLayoutMs: { pad: [], todo: [], changes: [] } });
   const pair: StartPair = { base: empty(), head: empty() };

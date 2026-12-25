@@ -722,6 +722,7 @@ mod tests {
         let payload = crate::pushes::Payload::Digest {
             entries: vec![entry],
             stands_for: 1,
+            as_of: Vec::new(),
         };
         let history = lock(&messages.inner.store)
             .insert(
