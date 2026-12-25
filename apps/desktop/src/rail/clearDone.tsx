@@ -1,3 +1,4 @@
+import { BusyButton } from "../ui/BusyButton";
 import { For, Show, createSignal } from "solid-js";
 import type { ClearFinished } from "@contracts/workstream/ClearFinished";
 import type { ClearRefusal } from "@contracts/workstream/ClearRefusal";
@@ -184,18 +185,15 @@ const Card = (props: { id: string; clear: ClearDone; primary: (element: HTMLElem
     <div class="rail-clear-actions" onKeyDown={press => { if (press.key === "Enter" || press.key === " ") press.stopPropagation(); }}>
       <Show when={failed() !== null || go().length > 0} fallback={<button type="button" data-button="quiet" ref={props.primary} onClick={leave}>{copy.close}</button>}>
         <button type="button" data-button="quiet" onClick={leave}>{failed() === null ? copy.keep : copy.close}</button>
-        <button type="button" data-button="primary" ref={props.primary} onClick={() => {
+        <BusyButton kind="primary" busyLabel={copy.retrying} ref={props.primary} onClick={() => {
           const result = read();
 
-          if (!result) {
-            void props.clear.request(props.id);
-
-            return;
-          }
-
+          if (!result) return props.clear.request(props.id);
           dismiss?.();
           props.clear.confirm(props.id, result);
-        }}>{failed() === null ? copy.clearConfirm(go().length) : copy.retry}</button>
+
+          return undefined;
+        }}>{failed() === null ? copy.clearConfirm(go().length) : copy.retry}</BusyButton>
       </Show>
     </div>
   </>;
