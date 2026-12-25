@@ -220,7 +220,7 @@ async fn cdc9_one_slow_save_does_not_hold_the_other_clears() {
     std::fs::write(heavy_folder.join("big.bin"), vec![7u8; 200 << 20]).unwrap();
     let light = run.agent("light").await;
     unsaved_work(&folder(&run, &light).await);
-    let held = run.daemon.hold_auto_gate().await;
+    let held = rupd::test_support::hold_auto_gate(&run.daemon).await;
 
     let started = std::time::Instant::now();
     let result = tokio::time::timeout(

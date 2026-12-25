@@ -11,6 +11,7 @@ pub(crate) struct Auto {
 }
 
 impl Auto {
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) async fn hold(&self) -> tokio::sync::OwnedMutexGuard<()> {
         Arc::clone(&self.gate).lock_owned().await
     }
