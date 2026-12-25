@@ -237,7 +237,12 @@ async fn lc7_a_known_extra_joins_the_start() {
     run.idle(&user, &parent.id).await;
     let door = as_agent(&run.project, &parent).await;
     let names = door.request("agent.extras", Value::Null).await.unwrap();
-    assert!(names["skills"].as_array().unwrap().contains(&json!("zzskill")));
+    assert!(
+        names["skills"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("zzskill"))
+    );
     assert_eq!(names["plugins"], json!(["zzplug@market"]));
     assert_eq!(names["mcp"], json!(["computer-use", "zzserver"]));
     run.spawn(
