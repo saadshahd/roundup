@@ -1,13 +1,17 @@
 use contracts::data::{ForkColour, ForkRecord};
+#[cfg(any(test, target_vendor = "apple"))]
 use icns::{Image as Icon, PixelFormat};
 use std::fs;
 use std::path::Path;
 use tauri::image::Image;
 
+#[cfg(any(test, target_vendor = "apple"))]
 const ARTWORK: &[u8] = include_bytes!("../icons/artwork.png");
 
+#[cfg(any(test, target_vendor = "apple"))]
 const PLATE: [u8; 3] = [0xe8, 0x57, 0x2a];
 
+#[cfg(any(test, target_vendor = "apple"))]
 const PLATE_REACH: f64 = 60.0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -43,6 +47,7 @@ pub(crate) fn read(folder: &Path) -> Option<Fork> {
         })
 }
 
+#[cfg(any(test, target_vendor = "apple"))]
 fn hue(colour: ForkColour) -> f64 {
     match colour {
         ForkColour::Red => 355.0,
@@ -69,6 +74,7 @@ pub(crate) fn accent(colour: ForkColour) -> [u8; 3] {
     }
 }
 
+#[cfg(any(test, target_vendor = "apple"))]
 pub(crate) fn is_plate(rgb: [u8; 3]) -> bool {
     let sum: f64 = rgb
         .iter()
@@ -78,6 +84,7 @@ pub(crate) fn is_plate(rgb: [u8; 3]) -> bool {
     sum.sqrt() <= PLATE_REACH
 }
 
+#[cfg(any(test, target_vendor = "apple"))]
 fn to_hsl([r, g, b]: [u8; 3]) -> (f64, f64, f64) {
     let [r, g, b] = [r, g, b].map(|c| f64::from(c) / 255.0);
     let max = r.max(g).max(b);
@@ -98,6 +105,7 @@ fn to_hsl([r, g, b]: [u8; 3]) -> (f64, f64, f64) {
     (hue * 60.0, saturation, lightness)
 }
 
+#[cfg(any(test, target_vendor = "apple"))]
 fn from_hsl(hue: f64, saturation: f64, lightness: f64) -> [u8; 3] {
     let chroma = (1.0 - (2.0 * lightness - 1.0).abs()) * saturation;
     let sector = hue.rem_euclid(360.0) / 60.0;
@@ -114,6 +122,7 @@ fn from_hsl(hue: f64, saturation: f64, lightness: f64) -> [u8; 3] {
     [r, g, b].map(|c| ((c + base).clamp(0.0, 1.0) * 255.0).round() as u8)
 }
 
+#[cfg(any(test, target_vendor = "apple"))]
 pub(crate) fn render_icon(artwork: &[u8], colour: ForkColour) -> Result<Icon, String> {
     let mut icon = Icon::read_png(std::io::Cursor::new(artwork)).map_err(|e| e.to_string())?;
     if icon.pixel_format() != PixelFormat::RGBA {
