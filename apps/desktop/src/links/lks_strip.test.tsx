@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
-import type { Pad } from "@contracts/pad/Pad";
+import type { PadRow } from "@contracts/pad/PadRow";
 import type { Server } from "@contracts/servers/Server";
 import { padReadStorage } from "../pads/padRead";
 import { ConnectedProjectContext, connectProject } from "../state/connectedProject";
@@ -15,19 +15,19 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const needing = (name: string): Pad => ({ incarnation: `${name}-1`, name, text: "x", updated_at: 0, revision: 1, home: "a", creator: { kind: "agent", id: "a", parent: null }, visibility: "shown", need: { kind: "read", why: "read it", by: { kind: "agent", id: "gone", parent: null }, at: 1 } });
+const needing = (name: string): PadRow => ({ incarnation: `${name}-1`, name, updated_at: 0, revision: 1, home: "a", creator: { kind: "agent", id: "a", parent: null }, visibility: "shown", need: { kind: "read", why: "read it", by: { kind: "agent", id: "gone", parent: null }, at: 1 } });
 
 const vite: Server = { url: "http://localhost:5173/", name: "vite" };
 
 const unnamed: Server = { url: "http://localhost:3000/", name: null };
 
-const mount = async (setup: { pads?: Pad[]; servers?: Server[] } = {}) => {
+const mount = async (setup: { pads?: PadRow[]; servers?: Server[] } = {}) => {
   const app = createFakeApp();
   let shelf = setup.pads ?? [];
 
   app.handlers["rail.tree"] = () => [door("a", "idle", "waiting")];
   app.handlers["pad.list"] = () => shelf;
-  app.handlers["pad.get"] = ({ name }: { name: string }) => shelf.find(pad => pad.name === name) ?? shelf[0];
+  app.handlers["pad.get"] = ({ name }: { name: string }) => shelf.find(pad => pad.name === name) ?? shelf[0] ?? needing(name);
   app.handlers["agent.servers"] = () => ({ servers: setup.servers ?? [] });
   padReadStorage("/p").write({});
 
@@ -39,7 +39,8 @@ const mount = async (setup: { pads?: Pad[]; servers?: Server[] } = {}) => {
   flush();
 
   const pane = view.container.querySelector<HTMLElement>(".pane-body") ?? document.body;
-  const reshelve = async (next: Pad[]) => {
+
+  const reshelve = async (next: PadRow[]) => {
     shelf = next;
 
     for (const name of new Set([...next, ...(setup.pads ?? [])].map(pad => pad.name))) app.emit(event({ name: "pad.changed", data: { name } }));
@@ -52,10 +53,16 @@ const mount = async (setup: { pads?: Pad[]; servers?: Server[] } = {}) => {
 
 const serversNow = (app: ReturnType<typeof createFakeApp>, servers: Server[]) => app.emit(event({ name: "agent.servers", data: { id: "a", list: { servers } } }));
 
+const quiet = (pad: PadRow, revision = pad.revision): PadRow => {
+  const { need: _need, ...rest } = pad;
+
+  return { ...rest, revision };
+};
+
 const labels = () => screen.getAllByRole("button").map(each => each.getAttribute("aria-label"));
 
 it("lks1_the_strip_shows_open_need_pads_then_servers_and_nothing_else", async () => {
-  const { connected } = await mount({ pads: [{ ...needing("Old"), need: { kind: "read", why: "x", by: { kind: "agent", id: "gone", parent: null }, at: 1 } }, { ...needing("Plan"), need: { kind: "read", why: "x", by: { kind: "agent", id: "gone", parent: null }, at: 5 } }, { ...needing("Pick"), need: { kind: "pick", why: "choose", by: { kind: "agent", id: "gone", parent: null }, at: 3 } }, { ...needing("Quiet"), need: undefined }], servers: [vite] });
+  const { connected } = await mount({ pads: [{ ...needing("Old"), need: { kind: "read", why: "x", by: { kind: "agent", id: "gone", parent: null }, at: 1 } }, { ...needing("Plan"), need: { kind: "read", why: "x", by: { kind: "agent", id: "gone", parent: null }, at: 5 } }, { ...needing("Pick"), need: { kind: "pick", why: "choose", by: { kind: "agent", id: "gone", parent: null }, at: 3 } }, quiet(needing("Quiet"))], servers: [vite] });
   const open = vi.spyOn(connected.padCentre, "open");
 
   await waitFor(() => expect(labels()).toEqual(["Plan", "Pick", "Old", "vite"]));
@@ -70,7 +77,7 @@ it("lks1_a_cleared_need_leaves_and_a_new_one_returns", async () => {
   const { reshelve } = await mount({ pads: [pad] });
 
   await waitFor(() => expect(labels()).toEqual(["Plan"]));
-  await reshelve([{ ...pad, need: undefined, revision: 2 }]);
+  await reshelve([quiet(pad, 2)]);
   await waitFor(() => expect(screen.queryByRole("group", { name: copy.region })).toBeNull());
   await reshelve([{ ...pad, revision: 3 }]);
   await waitFor(() => expect(labels()).toEqual(["Plan"]));
