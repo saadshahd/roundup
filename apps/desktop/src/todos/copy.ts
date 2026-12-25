@@ -102,7 +102,7 @@ export const copy = {
   todoDetails: "Todo details",
   todoPriorities: [
     { value: null, label: "No priority" }, { value: "low", label: "Low" }, { value: "medium", label: "Medium" },
-    { value: "high", label: sharedCopy.high }, { value: "urgent", label: "Urgent" },
+    { value: "high", label: "High" }, { value: "urgent", label: "Urgent" },
   ] as const,
   todoPriority: "Priority",
   blockedByCount: sharedCopy.blockedBy,

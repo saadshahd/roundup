@@ -37,7 +37,7 @@ const fixture = async (clock?: () => number) => {
 
   fireEvent.click(tab("api"));
   await waitFor(() => expect(row("other")).not.toBeNull());
-  fireEvent.click(within(row("w")).getByRole("button", { name: "Expand" }));
+  fireEvent.click(within(row("w")).getByRole("button", { name: /^(Expand|Show \d+ Agents?)$/ }));
   await waitFor(() => expect(row("child")).not.toBeNull());
 
   return mounted;

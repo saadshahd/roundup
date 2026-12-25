@@ -211,7 +211,7 @@ export const copy = {
   railStrip: sharedCopy.workstreams,
   markName: (name: string, state: string, needs: number, unread: boolean) => [name, state, ...(needs > 0 ? [sharedCopy.needYou(needs)] : []), ...(unread ? [copy.unreadResult] : [])].join(", "),
   expand: "Expand",
-  expandHidden: (n: number) => n > 0 ? `Show ${n === 1 ? "1 Agent" : `${n} Agents`}` : copy.expand,
+  expandHidden: (n: number) => n > 0 ? `Show ${n === 1 ? "1 Agent" : `${n} ${sharedCopy.agents}`}` : copy.expand,
   foldTip: sharedCopy.dotted,
   loadTip: (load: AgentLoad) => [
     `Loading the Mac: ${cores(load.cores)}.`,

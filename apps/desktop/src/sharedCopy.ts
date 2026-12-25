@@ -30,7 +30,6 @@ export const labels = new Map([
  ]);
 
 export const copy = {
-  high: "High",
   quick: "Quick",
   deep: "Deep",
   alertAgentGone: "Agent is gone",
