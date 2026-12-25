@@ -166,26 +166,37 @@ impl Shared {
             .at(worktree.location.as_ref(), &self.project_dir);
         let id = id.to_owned();
         let me = self.me.clone();
-        runtime.spawn_blocking(move || {
-            let _turn = FOLDER_TURN.lock().unwrap_or_else(|e| e.into_inner());
-            // Read on the blocking thread: the end that spawned this still holds the locks.
+        let blocking = runtime.clone();
+        runtime.spawn(async move {
             let Some(shared) = me.upgrade() else { return };
-            shared.refresh_occupied(&id);
-            let worktree = if worktree.adopted {
-                shared.creator_of(&id, &worktree).unwrap_or(worktree)
-            } else {
-                worktree
-            };
-            drop(shared);
-            match git.release_ended(&project, &worktree) {
-                Ok(Some(aside)) => {
-                    if let Err(err) = worktree::delete_aside(&aside) {
-                        log::warn!("agents: could not delete {id}'s ended folder: {err}");
+            let read = id.clone();
+            let worktree = shared
+                .on_core(here!(), move |shared| {
+                    shared.refresh_occupied(&read);
+                    if worktree.adopted {
+                        shared.creator_of(&read, &worktree).unwrap_or(worktree)
+                    } else {
+                        worktree
                     }
-                }
-                Ok(None) => {}
-                Err(err) => log::warn!("agents: could not release {id}'s ended folder: {err}"),
-            }
+                })
+                .await;
+            drop(shared);
+            let _ = blocking
+                .spawn_blocking(move || {
+                    let _turn = FOLDER_TURN.lock().unwrap_or_else(|e| e.into_inner());
+                    match git.release_ended(&project, &worktree) {
+                        Ok(Some(aside)) => {
+                            if let Err(err) = worktree::delete_aside(&aside) {
+                                log::warn!("agents: could not delete {id}'s ended folder: {err}");
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(err) => {
+                            log::warn!("agents: could not release {id}'s ended folder: {err}")
+                        }
+                    }
+                })
+                .await;
         });
     }
 
@@ -261,23 +272,34 @@ impl Shared {
             return;
         };
         let me = self.me.clone();
-        // The entries are read on the blocking thread: an Agent's end calls this while it
-        // owns the Rail and run locks, and reading them here would wait on itself.
-        runtime.spawn_blocking(move || {
+        let blocking = runtime.clone();
+        runtime.spawn(async move {
             let Some(shared) = me.upgrade() else { return };
-            let entries = shared.sweep_entries();
+            let entries = shared
+                .on_core(here!(), |shared| {
+                    let entries = shared.sweep_entries();
+                    if entries.iter().any(|entry| entry.ended) {
+                        shared.refresh_occupied("");
+                    }
+                    entries
+                })
+                .await;
             if entries.iter().all(|entry| !entry.ended) {
                 return;
             }
             let (git, project) = (shared.git.bounded(), shared.project_dir.clone());
-            let _turn = FOLDER_TURN.lock().unwrap_or_else(|e| e.into_inner());
-            shared.refresh_occupied("");
             drop(shared);
-            let volume = worktree::PathVolume(project.clone());
-            let (_, failed) = git.sweep_low_disk(&project, &volume, worktree::DISK_FLOOR, entries);
-            for failure in failed {
-                log::warn!("agents: low-disk sweep: {failure}");
-            }
+            let _ = blocking
+                .spawn_blocking(move || {
+                    let _turn = FOLDER_TURN.lock().unwrap_or_else(|e| e.into_inner());
+                    let volume = worktree::PathVolume(project.clone());
+                    let (_, failed) =
+                        git.sweep_low_disk(&project, &volume, worktree::DISK_FLOOR, entries);
+                    for failure in failed {
+                        log::warn!("agents: low-disk sweep: {failure}");
+                    }
+                })
+                .await;
         });
     }
 
