@@ -115,7 +115,8 @@ it.each([1, 10, 40])("u5645b_one_todo_pass_counts_creators_for_every_agent (%i A
   const control = await waitFor(() => within(rowOf("a0")).getByRole("button", { name: "1/2 Todos" }));
   expect(visits.read()).toBe(4);
 
-  for (let at = 1; at < count; at += 1) expect(rowOf(`a${at}`).querySelector("[data-pads-control]")).toBeNull();
+  expect(document.querySelectorAll('.rail-row[data-id^="a"]')).toHaveLength(count);
+  expect([...document.querySelectorAll("[data-pads-control]")]).toEqual([control]);
   fireEvent.click(control);
   await settled();
   expect(connected.padsOwner()).toBe("a0");
