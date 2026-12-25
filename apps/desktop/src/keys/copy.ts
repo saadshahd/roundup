@@ -24,6 +24,7 @@ export const copy = {
   settingsForward: sharedCopy.settingsForward,
   openDraft: sharedCopy.openDraft,
   redo: sharedCopy.redo,
+  settle: sharedCopy.settle,
   undoFocused: sharedCopy.todoUndo,
   redoFocused: sharedCopy.redo,
   chooseFolder: sharedCopy.chooseFolder,

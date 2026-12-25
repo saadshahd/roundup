@@ -14,7 +14,7 @@ import { copy } from "./copy";
 
 export type AskMoves = {
   done: (item: QueueItem) => { offered: () => boolean; run: () => void } | undefined;
-  onLater: (item: QueueItem) => void;
+  onLater: (item: QueueItem, x: number, y: number) => void;
 };
 
 const inert = (on: boolean) => (on ? undefined : "true");
@@ -195,8 +195,8 @@ export const NextSlot = (
           </span>
           <Show when={shown()}>{item => (
             <span class="ask-actions">
-              <IconButton aria-label={copy.moveToLater} tooltip={copy.moveToLater} aria-disabled={inert(canLater(item().node))} onClick={() => props.onLater(item())}><Icon name="clock" /></IconButton>
-              <IconButton class="ask-done" aria-label={copy.markDone} tooltip={copy.markDone} aria-disabled={inert(props.done(item())?.offered() === true)} onClick={finish}><Icon name="check" /></IconButton>
+              <IconButton aria-label={copy.snooze} tooltip={copy.snooze} aria-haspopup="menu" aria-disabled={inert(canLater(item().node))} onClick={event => { const box = event.currentTarget.getBoundingClientRect(); props.onLater(item(), box.left, box.bottom); }}><Icon name="clock" /></IconButton>
+              <IconButton class="ask-done" aria-label={copy.settle} tooltip={copy.settle} aria-disabled={inert(props.done(item())?.offered() === true)} onClick={finish}><Icon name="check" /></IconButton>
             </span>
           )}</Show>
         </Show>

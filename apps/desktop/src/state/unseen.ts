@@ -24,6 +24,7 @@ const publicationsSchema = storageSchema("roundup:seen-publications", v.record(v
 
 export type UnseenState = {
   of(id: string): boolean;
+  back(id: string): boolean;
   finishAt(id: string): number;
   publicationAt(id: string): number | null;
   publicationFailure(): string | null;
@@ -38,6 +39,20 @@ export type UnseenState = {
 };
 
 const finishes = (node: RailNode): bigint => BigInt(isDoor(node) ? node.status?.finished ?? "0" : "0");
+
+const backKey = (id: string) => `back:${id}`;
+
+const returnedSince = (node: RailNode, seen: string | undefined): boolean => (node.returned_at ?? 0) > Number(seen ?? 0);
+
+// What looking at a row marks as seen: its newest finish and its return from Later.
+const viewedChanges = (node: RailNode, seen: Readonly<Record<string, string>>) => {
+  const changes = {
+    ...(BigInt(seen[node.id] ?? "0") < finishes(node) && { [node.id]: finishes(node).toString() }),
+    ...(returnedSince(node, seen[backKey(node.id)]) && { [backKey(node.id)]: String(node.returned_at) }),
+  };
+
+  return Object.keys(changes).length > 0 ? changes : undefined;
+};
 
 export const createUnseen = (
   nodes: () => readonly RailNode[],
@@ -106,12 +121,14 @@ export const createUnseen = (
     acknowledge(counts);
   });
 
+  const returned = (node: RailNode | undefined) => node !== undefined && returnedSince(node, read()[backKey(node.id)]);
+
   createEffect(() => {
     const node = viewing() ? byId().get(selected() ?? "") : undefined;
 
     if (!node || !baselined()) return undefined;
 
-    return BigInt(read()[node.id] ?? "0") < finishes(node) ? { [node.id]: finishes(node).toString() } : undefined;
+    return viewedChanges(node, read());
   }, changes => {
     if (changes) acknowledge(changes);
   });
@@ -210,11 +227,13 @@ export const createUnseen = (
   const of = (id: string): boolean => {
     const node = byId().get(id);
 
-    return baselined() && node !== undefined && !workstreamChild(node) && finishes(node) > BigInt(read()[id] ?? "0");
+    return baselined() && node !== undefined && (returned(node) || !workstreamChild(node) && finishes(node) > BigInt(read()[id] ?? "0"));
   };
 
+  const back = (id: string): boolean => returned(byId().get(id));
+
   return {
-    of,
+    of, back,
     finishAt: id => finishTimes()[id]?.at ?? 0,
     publicationAt: id => {
       const node = byId().get(id);

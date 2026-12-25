@@ -168,6 +168,7 @@ const reads = new Set<RpcMethodName>([
 
 const pendingUnseen = (settled: Accessor<UnseenState | null>): UnseenState => ({
   of: id => settled()?.of(id) ?? false,
+  back: id => settled()?.back(id) ?? false,
   finishAt: id => settled()?.finishAt(id) ?? 0,
   publicationAt: id => settled()?.publicationAt(id) ?? null,
   publicationFailure: () => settled()?.publicationFailure() ?? null,

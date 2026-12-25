@@ -12,7 +12,7 @@ export const statusOf = (node: RailNode): Status | null => isDoor(node) ? node.s
 
 export type Holder = { status?: Status | null; alert_level?: RailNode["alert_level"] };
 
-export const raisesAttention = (node: RailNode): node is DoorNode => isDoor(node) && node.later !== true && node.alert_level !== "quiet" && !(node.kind === "workstream" && node.attempt === null);
+export const raisesAttention = (node: RailNode): node is DoorNode => isDoor(node) && node.later !== true && node.settled !== true && node.alert_level !== "quiet" && !(node.kind === "workstream" && node.attempt === null);
 
 export type AttentionEntry = { kind: "agent"; node: DoorNode; status: Status } | { kind: "terminal"; terminal: TerminalInfo; status: Status };
 

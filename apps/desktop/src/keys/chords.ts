@@ -60,6 +60,7 @@ const CHORD_TABLE = {
   "row.unnest": { name: "row.unnest", keys: "⌥←", what: copy.rowUnnest, presses: [], inRail: true },
   "rail.move": { name: "rail.move", keys: "M", what: copy.moveTo, presses: ["KeyM"], inRail: true },
   "rail.rename": { name: "rail.rename", keys: copy.renameChord, what: copy.rename, presses: [copy.renameChord], inRail: true },
+  "rail.settle": { name: "rail.settle", keys: "S", what: copy.settle, presses: ["KeyS"], inRail: true },
   "help.open": { name: "help.open", keys: "?", what: copy.help, presses: [] },
   "agent.restart-mode": { name: "agent.restart-mode", keys: "R", what: copy.restartMode, presses: ["KeyR"], inRail: true },
   "rail.remove": { name: "rail.remove", keys: "⇧⌘⌫", what: copy.remove, presses: ["meta+shift+Backspace"], hint: { label: copy.remove, at: { rail: 2 } } },
