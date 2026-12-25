@@ -34,7 +34,7 @@ describe("rra3 start and resume", () => {
 
     open("a");
 
-    expect(menuBands(app)[0]).toEqual([copy.startDoor]);
+    expect(menuBands(app)[0]).toEqual([`${copy.snooze} ›`, copy.startDoor]);
     expect(buttons("a", copy.startDoor)).toHaveLength(1);
     expect(buttons("a", copy.resume)).toEqual([]);
   });
@@ -47,7 +47,7 @@ describe("rra3 start and resume", () => {
     await waitFor(() => expect(buttons("a", copy.retryDoor)).toHaveLength(1));
     open("a");
 
-    expect(menuBands(app)[0]).toEqual([copy.retryDoor]);
+    expect(menuBands(app)[0]).toEqual([`${copy.snooze} ›`, copy.retryDoor]);
     expect(buttons("a", copy.startDoor)).toEqual([]);
   });
 

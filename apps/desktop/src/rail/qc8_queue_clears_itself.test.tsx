@@ -4,6 +4,7 @@ import { changed, openTabs, path, treeOf } from "../header/stripFixture";
 import { copy } from "../header/copy";
 import { agent, info } from "../testing/nodes";
 import type { RailNode } from "@contracts/agent/RailNode";
+import { answerPutAway } from "../testing/putAway";
 
 type Wait = "stop" | "error" | "ask" | "permission";
 
@@ -60,6 +61,7 @@ const mount = async (keep = false, nodes: RailNode[] = [idle("a"), idle("b")]) =
   const opened = await openTabs({ api: nodes }, keep);
   const daemon = opened.app.of(path("api"));
 
+  answerPutAway(daemon);
   daemon.handlers["terminal.list"] = () => [info("t-a", { owner: "a" }), info("t-b", { owner: "b" })];
   daemon.handlers["terminal.snapshot"] = () => ({ data: "", cols: 100, rows: 30, after: 0 });
   daemon.handlers["terminal.resize"] = () => null;

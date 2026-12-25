@@ -697,6 +697,9 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
     },
     failure, treeKnown: () => model.known,
     dismissed: (item) => {
+      // A settled row raises nothing until the Daemon brings it back (RPA2).
+      if ("settled" in item && item.settled === true) return true;
+
       const key = failureKey(item);
 
       return key !== null && dismissedKeys().has(key);

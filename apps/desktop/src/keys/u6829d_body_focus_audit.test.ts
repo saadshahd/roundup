@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { CHORD_ROWS, SWITCHER_KEYS } from "./chords";
 
-const COVERED = ["todo.delete", "todo.export", "rail.rename", "rail.move", "agent.restart-mode", "rail.collapse-expand"];
+const COVERED = ["todo.delete", "todo.export", "rail.rename", "rail.move", "agent.restart-mode", "rail.collapse-expand", "rail.settle"];
 
 const EXEMPT = {
   "settings.forward": "an App-wide chord, not bound to a row",

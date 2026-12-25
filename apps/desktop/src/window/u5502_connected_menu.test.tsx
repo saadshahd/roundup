@@ -6,6 +6,7 @@ import { unseenStorage } from "../state/unseen";
 import { chooseAction, settled } from "../rail/railFixture";
 import type { FakeApp } from "../testing/fakeApp";
 import { notices } from "../testing/notices";
+import { answerPutAway } from "../testing/putAway";
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
@@ -256,7 +257,8 @@ it("u5502_quiet_exclusions_and_messages_do_not_light_the_mark", async () => {
   fireEvent.click(tab("api"));
   await waitFor(() => expect(tab("api").getAttribute("aria-selected")).toBe("true"));
   finish(app, "api", "quiet-ready");
-  await chooseAction(app, "excluded", "Mark done");
+  answerPutAway(app.of(path("api")));
+  await chooseAction(app, "excluded", "Settle");
   await waitFor(() => expect(actions(app)).toEqual([{ kind: "agent", path: path("api"), agent: "eligible" }]));
   const menu = app.menuBar;
   const daemon = app.of(path("api"));
