@@ -49,13 +49,14 @@ impl Run {
     }
 
     async fn settled(&self, id: &str, field: &str, want: bool) {
+        let mut tick = tokio::time::interval(Duration::from_millis(20));
         tokio::time::timeout(Duration::from_secs(10), async {
             loop {
+                tick.tick().await;
                 let node = self.served.node(id).await;
                 if node.is_some_and(|node| node[field].as_bool() == Some(want)) {
                     return;
                 }
-                tokio::time::sleep(Duration::from_millis(20)).await;
             }
         })
         .await

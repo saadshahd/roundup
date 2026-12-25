@@ -763,7 +763,6 @@ impl Agents {
         self.shared.set_waits(waits);
     }
 
-    /// ACT1a: what `agent.callItADay` would ask and a scoped `agent.pickUp` would start, per Agent.
     pub fn set_acts(&self, acts: HashMap<String, (bool, bool)>) {
         self.shared.set_acts(acts);
     }
