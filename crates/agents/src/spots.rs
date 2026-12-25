@@ -1,34 +1,8 @@
-use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
-use std::sync::Mutex;
 
 use super::*;
-use crate::worktree::PlacedSpot;
+use crate::core::here;
 use contracts::agent::{CompareTarget, OwnedGroupKey, PostSpotsParams, Spots};
-
-#[derive(Default)]
-pub(crate) struct Posted(Mutex<HashMap<String, BTreeMap<String, Vec<PlacedSpot>>>>);
-
-impl Posted {
-    fn replace(&self, id: &str, source: String, spots: Vec<PlacedSpot>) {
-        let mut all = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        let sources = all.entry(id.to_owned()).or_default();
-        if spots.is_empty() {
-            sources.remove(&source);
-        } else {
-            sources.insert(source, spots);
-        }
-    }
-
-    fn of(&self, id: &str) -> Vec<(String, PlacedSpot)> {
-        let all = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        all.get(id)
-            .into_iter()
-            .flatten()
-            .flat_map(|(source, spots)| spots.iter().map(|spot| (source.clone(), spot.clone())))
-            .collect()
-    }
-}
 
 impl Agents {
     pub(super) async fn post_spots(&self, p: PostSpotsParams) -> Result<(), RpcError> {
@@ -68,7 +42,15 @@ impl Agents {
             })
             .await
             .map_err(|err| RpcError::from(worktree::WorktreeError::Failed(err.to_string())))??;
-        self.shared.posted.replace(&p.id, source, placed);
+        let id = p.id;
+        self.shared
+            .on_core(here!(), move |shared| {
+                if let Some(facts) = shared.runs().facts_mut(&id) {
+                    facts.post(source, placed);
+                }
+                shared.keep_facts(&id);
+            })
+            .await;
         Ok(())
     }
 
@@ -77,7 +59,12 @@ impl Agents {
         id: &str,
         group: Option<OwnedGroupKey>,
     ) -> Result<Spots, RpcError> {
-        let posted = self.shared.posted.of(id);
+        let posted = self
+            .shared
+            .runs()
+            .agent(id)
+            .map(|agent| agent.facts.posted())
+            .unwrap_or_default();
         let worktree = self.diff_worktree(id, group, CompareTarget::Tree).await?;
         let (git, _) = self
             .shared
@@ -97,5 +84,30 @@ impl Agents {
             .map_err(|err| RpcError::from(worktree::WorktreeError::Failed(err.to_string())))?
             .map_err(|err| RpcError::from(worktree::WorktreeError::Failed(err)))?;
         Ok(Spots { spots })
+    }
+}
+
+impl Shared {
+    pub(crate) fn keep_facts(&self, id: &str) {
+        if !self.runs().agent(id).is_some_and(|a| a.facts.unsaved()) {
+            return;
+        }
+        let Ok(node) = crate::rail::agent_id(id) else {
+            return;
+        };
+        let mut rail = self.rail();
+        let Some(facts) = self
+            .runs()
+            .agent_mut(id)
+            .and_then(|a| a.facts.take_unsaved())
+        else {
+            return;
+        };
+        let kept = facts
+            .map_err(|err| err.to_string())
+            .and_then(|facts| rail.keep_facts(node, &facts).map_err(|err| err.to_string()));
+        if let Err(err) = kept {
+            log::warn!("agents: {id}: facts not kept: {err}");
+        }
     }
 }

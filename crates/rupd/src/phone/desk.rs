@@ -361,6 +361,8 @@ impl Desk {
         let (view, resize) = {
             let mut state = self.state.lock();
             let Some(view) = state.views.remove(&phone) else {
+                drop(state);
+                self.access.set_open(phone, None);
                 return;
             };
             let State { views, sizes, .. } = &mut *state;
@@ -388,6 +390,15 @@ impl Desk {
         self.access.set_open(phone, None);
         if let Some((cols, rows)) = resize {
             let _ = view.seam.resize(&view.terminal, cols, rows).await;
+        }
+    }
+
+    pub(crate) fn drop_unviewed(&self) {
+        let viewed: Vec<u32> = self.state.lock().views.keys().copied().collect();
+        for phone in self.access.phones() {
+            if phone.open.is_some() && !viewed.contains(&phone.id) {
+                self.access.set_open(phone.id, None);
+            }
         }
     }
 

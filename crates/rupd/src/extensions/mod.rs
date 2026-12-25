@@ -93,6 +93,7 @@ struct State {
     reported: HashSet<(String, String, &'static str)>,
     listed: Vec<(ActionRow, String)>,
     supervised: HashMap<String, Supervision>,
+    unclaimed_answers: HashMap<String, contracts::extension::LastAnswer>,
 }
 
 struct Loaded {
@@ -178,7 +179,13 @@ impl Host {
             Err(err) => log::warn!("panel render counter not opened, panels refused: {err}"),
         }
         match store::Store::open(&daemon.data_dir.join("project.db")) {
-            Ok(opened) => *self.store.lock() = Some(opened),
+            Ok(opened) => {
+                match opened.answers() {
+                    Ok(answers) => self.state.lock().unclaimed_answers = answers,
+                    Err(err) => log::warn!("extension answers not read: {err}"),
+                }
+                *self.store.lock() = Some(opened);
+            }
             Err(err) => log::warn!("extension store not opened, $.store.set refused: {err}"),
         }
         Self::run_leases(Arc::clone(daemon));
@@ -362,6 +369,7 @@ impl Host {
         let old = {
             let mut state = self.state.lock();
             state.reported.retain(|(ext, ..)| *ext != name);
+            let last_answer = state.unclaimed_answers.remove(&folder_name);
             state.loaded.insert(
                 folder_name.clone(),
                 Loaded {
@@ -374,7 +382,7 @@ impl Host {
                     shown: None,
                     health: None,
                     settings: manifest.settings.clone(),
-                    last_answer: contracts::extension::LastAnswer::default(),
+                    last_answer: last_answer.unwrap_or_default(),
                     description: manifest.description.clone(),
                     off: false,
                     toggles: agents::claude_code::Toggles::default(),
@@ -385,6 +393,7 @@ impl Host {
         if let Some(child) = old.and_then(|old| old.live) {
             child.stop();
         }
+        self.save_answer(&folder_name);
         self.tell_unheard(&folder_name, &child).await;
         self.problems_of_declaring(daemon, &name, causes);
         self.reconcile(daemon, true);

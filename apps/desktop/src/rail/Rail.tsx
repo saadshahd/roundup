@@ -170,7 +170,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   const shownFailure = (id: string | undefined) => rail.nodes.find(node => node.id === id && node.kind === "agent" && node.status?.kind === "error" && !rail.dismissed(node));
 
   const moveAgent = createMove(connected, id => rowElement(id));
-  const knownTodos = useTodoList(), knownPads = usePadList(), clearDone = createClearDone({ app, connected, rail, select: id => { setSelected([id]); rail.select(id); }, focusRow: id => focusRow(id), onFailure: (message, row) => failure.show(message, row, "rail", null, false, null) });
+  const knownTodos = useTodoList(), knownPads = usePadList(), clearDone = createClearDone({ app, connected, rail, todos: () => knownTodos.all(), select: id => { setSelected([id]); rail.select(id); }, focusRow: id => focusRow(id), onFailure: (message, row) => failure.show(message, row, "rail", null, false, null) });
 
   const menu = createRailMenu({
     app, rail, onFailure: (message, item, details) => failure.show(message, item, "rail", null, false, details ?? null), acknowledge: failure.acknowledge, storage: connected.drafts, queue: connected.queue, phone: connected.phone,

@@ -8,7 +8,7 @@ use super::{Git, invalid};
 pub const MAX_SPOTS: usize = 200;
 const MAX_MESSAGE: usize = 500;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PlacedSpot {
     pub path: PathBuf,
     pub start: u32,
