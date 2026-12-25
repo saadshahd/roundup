@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::io::{Read as _, Write as _};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -95,6 +96,7 @@ pub(crate) struct Limits {
     failed: Mutex<HashSet<String>>,
     reasons: Mutex<HashMap<String, String>>,
     kept_in: Mutex<Option<std::path::PathBuf>>,
+    clock: AtomicI64,
     landed: Condvar,
 }
 
@@ -132,16 +134,33 @@ impl Limits {
             failed: Mutex::default(),
             reasons: Mutex::default(),
             kept_in: Mutex::default(),
+            clock: AtomicI64::new(i64::MIN),
             landed: Condvar::new(),
         })
     }
 
+    #[cfg(test)]
+    pub(crate) fn set_now(&self, now: i64) {
+        self.clock.store(now, Ordering::Relaxed);
+    }
+
+    fn now(&self) -> i64 {
+        match self.clock.load(Ordering::Relaxed) {
+            i64::MIN => unix_now(),
+            fixed => fixed,
+        }
+    }
+
     pub(crate) fn reading(&self, engine: &str, group: &str, none: Reading) -> Reading {
+        let now = self.now();
         let cache = self
             .cache
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        match cache.get(&(engine.to_owned(), group.to_owned())) {
+        match cache
+            .get(&(engine.to_owned(), group.to_owned()))
+            .filter(|kept| kept.headroom.resets_at > now)
+        {
             Some(kept) => Reading {
                 headroom: crate::auto_route::QuotaHeadroom {
                     cost_weight: none.headroom.cost_weight,
@@ -275,13 +294,14 @@ impl Limits {
     }
 
     pub(crate) fn groups(&self, engine: &str) -> Vec<(String, Reading)> {
+        let now = self.now();
         let cache = self
             .cache
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut kept: Vec<(String, Reading)> = cache
             .iter()
-            .filter(|((own, _), _)| own == engine)
+            .filter(|((own, _), reading)| own == engine && reading.headroom.resets_at > now)
             .map(|((_, group), reading)| (group.clone(), *reading))
             .collect();
         kept.sort_by(|a, b| a.0.cmp(&b.0));
@@ -353,6 +373,12 @@ mod tests {
         )
     }
 
+    fn fresh(readers: Vec<(&'static str, Reader)>) -> Arc<Limits> {
+        let limits = Limits::new(readers);
+        limits.set_now(0);
+        limits
+    }
+
     fn one(group: &str, used: f64) -> Result<Groups, String> {
         Ok(vec![(group.to_owned(), reading(used))])
     }
@@ -379,7 +405,7 @@ mod tests {
                 one("", 10.0)
             }
         });
-        let limits = Limits::new(vec![("e", slow)]);
+        let limits = fresh(vec![("e", slow)]);
         limits.refresh("e");
         let seen = limits.reading("e", "", Reading::unknown(1.0));
         assert_eq!(finished.load(std::sync::atomic::Ordering::SeqCst), 0);
@@ -392,7 +418,7 @@ mod tests {
 
     #[test]
     fn ar8_a_failed_read_keeps_the_last_good_reading_with_its_time() {
-        let limits = Limits::new(vec![("e", Arc::new(|_| Err("down".into())) as Reader)]);
+        let limits = fresh(vec![("e", Arc::new(|_| Err("down".into())) as Reader)]);
         limits.settle("e", one("", 40.0), 111);
         limits.settle("e", Err("hung".into()), 222);
         let kept = limits.reading("e", "", Reading::unknown(1.0));
@@ -402,7 +428,7 @@ mod tests {
 
     #[test]
     fn ar8_a_missing_command_reads_as_no_reading_and_starts_still_work() {
-        let limits = Limits::new(vec![(
+        let limits = fresh(vec![(
             "e",
             Arc::new(|_| {
                 run(
@@ -429,7 +455,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(200));
             one("", 10.0)
         });
-        let limits = Limits::new(vec![("e", slow)]);
+        let limits = fresh(vec![("e", slow)]);
         limits.refresh_all();
         limits.refresh_all();
         idle(&limits);
@@ -472,10 +498,10 @@ mod tests {
     fn ar13d_a_restart_with_a_failing_read_keeps_the_last_good_reading_and_its_time() {
         let dir = tempfile::tempdir().unwrap();
         let path = kept(dir.path());
-        let first = Limits::new(Vec::new());
+        let first = fresh(Vec::new());
         first.keep_in(&path, 0);
         first.settle("e", one("", 40.0), 111);
-        let second = Limits::new(Vec::new());
+        let second = fresh(Vec::new());
         second.keep_in(&path, 0);
         second.settle("e", Err("no answer within 30s".into()), 222);
         let seen = second.reading("e", "", Reading::unknown(1.0));
@@ -484,13 +510,36 @@ mod tests {
     }
 
     #[test]
+    fn ar13f_a_cached_reading_past_its_reset_is_not_current_while_reads_keep_failing() {
+        let limits = fresh(Vec::new());
+        limits.settle("e", one("", 40.0), 111);
+        limits.set_now(1001);
+        limits.settle("e", Err("down".into()), 1001);
+        assert_eq!(limits.reading("e", "", Reading::unknown(1.0)).read_at, None);
+        assert!(limits.groups("e").is_empty());
+    }
+
+    #[test]
+    fn ar13f_a_cached_reading_before_its_reset_is_still_current() {
+        let limits = fresh(Vec::new());
+        limits.settle("e", one("", 40.0), 111);
+        limits.set_now(999);
+        limits.settle("e", Err("down".into()), 999);
+        assert_eq!(
+            limits.reading("e", "", Reading::unknown(1.0)).read_at,
+            Some(111)
+        );
+        assert_eq!(limits.groups("e").len(), 1);
+    }
+
+    #[test]
     fn ar13d_a_saved_reading_whose_window_has_reset_is_not_current() {
         let dir = tempfile::tempdir().unwrap();
         let path = kept(dir.path());
-        let first = Limits::new(Vec::new());
+        let first = fresh(Vec::new());
         first.keep_in(&path, 0);
         first.settle("e", one("", 40.0), 111);
-        let second = Limits::new(Vec::new());
+        let second = fresh(Vec::new());
         second.keep_in(&path, 1001);
         assert_eq!(second.reading("e", "", Reading::unknown(1.0)).read_at, None);
     }
@@ -499,11 +548,11 @@ mod tests {
     fn ar13d_a_failed_read_does_not_overwrite_a_good_reading() {
         let dir = tempfile::tempdir().unwrap();
         let path = kept(dir.path());
-        let first = Limits::new(Vec::new());
+        let first = fresh(Vec::new());
         first.keep_in(&path, 0);
         first.settle("e", one("", 40.0), 111);
         first.settle("e", Err("no weekly line".into()), 222);
-        let second = Limits::new(Vec::new());
+        let second = fresh(Vec::new());
         second.keep_in(&path, 0);
         assert_eq!(
             second.reading("e", "", Reading::unknown(1.0)).read_at,
@@ -515,11 +564,11 @@ mod tests {
     fn ar13d_each_engine_keeps_its_own_reading() {
         let dir = tempfile::tempdir().unwrap();
         let path = kept(dir.path());
-        let first = Limits::new(Vec::new());
+        let first = fresh(Vec::new());
         first.keep_in(&path, 0);
         first.settle("a", one("", 10.0), 1);
         first.settle("b", one("", 70.0), 2);
-        let second = Limits::new(Vec::new());
+        let second = fresh(Vec::new());
         second.keep_in(&path, 0);
         assert_eq!(
             second.reading("a", "", Reading::unknown(1.0)).read_at,
@@ -564,7 +613,7 @@ mod tests {
     fn ar13e_a_failed_read_writes_its_engine_and_reason_at_warn() {
         let _ = log::set_logger(&Capture);
         log::set_max_level(log::LevelFilter::Info);
-        let limits = Limits::new(Vec::new());
+        let limits = fresh(Vec::new());
         limits.settle("ar13e-warn", Err("no weekly line".into()), 1);
         assert_eq!(
             lines_of("ar13e-warn"),
@@ -579,7 +628,7 @@ mod tests {
     fn ar13e_the_same_reason_twice_writes_one_line() {
         let _ = log::set_logger(&Capture);
         log::set_max_level(log::LevelFilter::Info);
-        let limits = Limits::new(Vec::new());
+        let limits = fresh(Vec::new());
         limits.settle("ar13e-twice", Err("unreadable".into()), 1);
         limits.settle("ar13e-twice", Err("unreadable".into()), 2);
         assert_eq!(lines_of("ar13e-twice").len(), 1);
@@ -592,7 +641,7 @@ mod tests {
     fn ar13e_a_changed_reason_writes_a_new_line() {
         let _ = log::set_logger(&Capture);
         log::set_max_level(log::LevelFilter::Info);
-        let limits = Limits::new(Vec::new());
+        let limits = fresh(Vec::new());
         limits.settle("ar13e-change", Err("no weekly line".into()), 1);
         limits.settle("ar13e-change", Err("unreadable".into()), 2);
         let lines = lines_of("ar13e-change");
@@ -604,7 +653,7 @@ mod tests {
     fn ar13e_the_line_holds_no_output_text_or_account_detail() {
         let _ = log::set_logger(&Capture);
         log::set_max_level(log::LevelFilter::Info);
-        let limits = Limits::new(Vec::new());
+        let limits = fresh(Vec::new());
         limits.settle("ar13e-quiet", Err("unreadable".into()), 1);
         let lines = lines_of("ar13e-quiet");
         assert_eq!(lines[0].1, "limits: ar13e-quiet was not read: unreadable");
@@ -618,7 +667,7 @@ mod tests {
             seen.fetch_add(1, Ordering::SeqCst);
             Err("no weekly line".into())
         });
-        let limits = Limits::new(vec![("e", failing)]);
+        let limits = fresh(vec![("e", failing)]);
         limits.refresh("e");
         idle(&limits);
         std::thread::sleep(Duration::from_millis(200));
@@ -640,7 +689,7 @@ mod tests {
             l.fetch_sub(1, Ordering::SeqCst);
             one("", 10.0)
         });
-        let limits = Limits::new(vec![("e", slow)]);
+        let limits = fresh(vec![("e", slow)]);
         for _ in 0..4 {
             limits.refresh("e");
         }

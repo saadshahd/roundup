@@ -1,5 +1,6 @@
 use super::*;
 use crate::context_fit;
+use crate::core::here;
 use contracts::agent::Order;
 
 pub(super) struct Takes {
@@ -38,13 +39,18 @@ impl Agents {
         let base = format!(
             "Read Pad `{pad}` with `pad_read` first: it holds the detail this order leaves out."
         );
+        let caller_id = caller.id.clone();
         let pin_len = self
             .shared
-            .rail()
-            .pin(crate::rail::agent_id(&caller.id)?)?
-            .as_ref()
-            .and_then(crate::order::pin_line)
-            .map_or(0, |line| "\n\n".len() + line.len())
+            .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                Ok(shared
+                    .rail()
+                    .pin(crate::rail::agent_id(&caller_id)?)?
+                    .as_ref()
+                    .and_then(crate::order::pin_line)
+                    .map_or(0, |line| "\n\n".len() + line.len()))
+            })
+            .await?
             + crate::rail::hint_reserve();
         let size = |details: &str| pin_len + crate::order::steer(&order, Some(details)).len();
         let limit = context_fit::MAX_BODY_BYTES;
@@ -344,7 +350,15 @@ impl Agents {
     ) -> Result<RailNode, RpcError> {
         let node = self.pickable(id)?;
         let order = node.work();
-        let role = self.shared.rail().role(crate::rail::agent_id(id)?)?;
+        let wire = id.to_owned();
+        let (role, pin) = self
+            .shared
+            .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                let rail = shared.rail();
+                let key = crate::rail::agent_id(&wire)?;
+                Ok((rail.role(key)?, rail.pin(key)?))
+            })
+            .await?;
         let (text, cut) = match note.char_indices().nth(NOTE_MAX) {
             Some((end, _)) => (&note[..end], true),
             None => (note, false),
@@ -380,10 +394,7 @@ impl Agents {
                  Never raise a `settled` decision again unless the owner does.\n\n{briefing}{text}"
             )
         };
-        let pin_len = self
-            .shared
-            .rail()
-            .pin(crate::rail::agent_id(id)?)?
+        let pin_len = pin
             .as_ref()
             .and_then(crate::order::pin_line)
             .map_or(0, |line| "\n\n".len() + line.len());
