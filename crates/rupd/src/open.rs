@@ -330,7 +330,11 @@ pub struct Watchers {
 }
 
 impl Watchers {
-    pub(crate) fn spawn(self, daemon: &Daemon) -> tokio::task::JoinSet<()> {
+    pub(crate) fn spawn(
+        self,
+        daemon: &Daemon,
+        first_listing: tokio::sync::oneshot::Sender<std::convert::Infallible>,
+    ) -> tokio::task::JoinSet<()> {
         let mut set = tokio::task::JoinSet::new();
         let todos = Arc::clone(&daemon.todos);
         set.spawn(waits::keep(
@@ -353,6 +357,7 @@ impl Watchers {
             daemon.reader(),
             Arc::clone(&daemon.sender),
             Arc::clone(&daemon.waits_dirty),
+            first_listing,
         ));
         set.spawn(
             daemon
@@ -447,7 +452,9 @@ impl Daemon {
     }
 
     pub(crate) fn watch(&self, watchers: Watchers) {
-        watchers.spawn(self).detach_all();
+        watchers
+            .spawn(self, tokio::sync::oneshot::channel().0)
+            .detach_all();
     }
 }
 
