@@ -67,6 +67,13 @@ const MessageList = (props: {
   );
 };
 
+const Line = (props: { text: string; failure: string | null }) => (
+  <div class="rail-unsent-line">
+    <p data-covered={props.failure === null ? undefined : ""}>{props.text}</p>
+    <Show when={props.failure}>{(words) => <p role="alert">{words()}</p>}</Show>
+  </div>
+);
+
 const Card = (props: {
   reached: { id: string; name: string; unreachable?: string };
   pending: readonly Message[];
@@ -153,12 +160,10 @@ const Card = (props: {
   return (
     <>
       <h2>{copy.unsentTitle[need()](asked(), name(), props.pending.length)}</h2>
-      <div class="rail-unsent-line">
-        <p data-covered={failure() === null ? undefined : ""}>
-          {copy.unsentLine[need()](asked(), name(), props.pending.length)}
-        </p>
-        <Show when={failure()}>{(words) => <p role="alert">{words()}</p>}</Show>
-      </div>
+      <Line
+        text={copy.unsentLine[need()](asked(), name(), props.pending.length)}
+        failure={failure()}
+      />
       <Show when={need() !== "nothing"}>
         <div class="rail-unsent-actions">
           <Switch>
