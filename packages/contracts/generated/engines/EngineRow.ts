@@ -13,4 +13,6 @@ export type EngineRow = {
 	failed: string | null,
 	reserved: boolean,
 	models: string[],
+	signed_in: boolean | null,
+	install_url: string,
 };

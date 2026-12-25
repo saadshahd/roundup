@@ -16,7 +16,7 @@ const HOUR = 3600;
 
 const now = () => Math.floor(Date.now() / 1000);
 
-const row = (engine: string, label: string, patch: Partial<EngineRow> = {}): EngineRow => ({ engine, label, plan: "Max", installed: true, on: true, free: false, limits: [{ label: "This week", remaining_pct: 91, resets_at: now() + 40 * HOUR, out: false, known: true, runs_out_at: null }], read_at: now() - 60, failed: null, reserved: false, models: [], ...patch });
+const row = (engine: string, label: string, patch: Partial<EngineRow> = {}): EngineRow => ({ engine, label, plan: "Max", installed: true, on: true, free: false, limits: [{ label: "This week", remaining_pct: 91, resets_at: now() + 40 * HOUR, out: false, known: true, runs_out_at: null }], read_at: now() - 60, failed: null, reserved: false, models: [], signed_in: null, install_url: "https://example.com/install", ...patch });
 
 const status = (patch: Partial<EnginesStatus> = {}): EnginesStatus => ({
   pick: { engine: "claude-code", label: "Claude Code", why: { kind: "first", remaining_pct: 91 }, next: null },
@@ -85,6 +85,11 @@ it("u11246c_a_row_shows_a_bar_per_limit_with_left_and_reset", async () => {
   claude.getByText("91% left");
   claude.getByText("40% left");
   expect(claude.getAllByText(/^resets /)).toHaveLength(2);
+});
+
+it("egp9_signed_out_is_worded_by_the_page", async () => {
+  const { page } = await mount(() => status({ pick: { engine: "claude-code", label: "Claude Code", why: { kind: "signedOut" }, next: null } }));
+  await page.findByText("First in your order, but not signed in.");
 });
 
 it("egp5_a_limit_not_yet_known_is_not_drawn", async () => {

@@ -5,7 +5,7 @@ use specta::Type;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 #[schemars(
-    description = "EGP1: why Automatic picked an Engine: `first` with the percent left, `unread` with no reading yet, `failed` when its last read failed, `skipped` when an Engine ahead of it is out or at the reserve (`until` is when that one can start again), `free` when the pick is a free model."
+    description = "EGP1: why Automatic picked an Engine: `first` with the percent left, `unread` with no reading yet, `failed` when its last read failed, `skipped` when an Engine ahead of it is out or at the reserve (`until` is when that one can start again), `signedOut` when nothing was skipped and the pick is signed out, `free` when the pick is a free model."
 )]
 pub enum EngineWhy {
     First {
@@ -19,6 +19,7 @@ pub enum EngineWhy {
         #[specta(type = specta_typescript::Number)]
         until: i64,
     },
+    SignedOut,
     Free,
 }
 
@@ -61,7 +62,7 @@ pub struct EngineLimit {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(
-    description = "U11246c, U11246d: one Engine's row. `limits` lists an Engine's limits by name before the first read, each with `known` false; `free` is an Engine with no limit; `failed` is the cause in words of a last read that failed, with `limits` and `read_at` kept from the last good one."
+    description = "U11246c, U11246d: one Engine's row. `limits` lists an Engine's limits by name before the first read, each with `known` false; `free` is an Engine with no limit; `failed` is the cause in words of a last read that failed, with `limits` and `read_at` kept from the last good one; `signed_in` is true or false from the Engine's own answer and null when it cannot be told (EGP9); `install_url` is the maker's install page (EGP11)."
 )]
 pub struct EngineRow {
     pub engine: String,
@@ -76,6 +77,8 @@ pub struct EngineRow {
     pub failed: Option<String>,
     pub reserved: bool,
     pub models: Vec<String>,
+    pub signed_in: Option<bool>,
+    pub install_url: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -117,4 +120,13 @@ pub struct SetEngineOrder {
 pub struct SetEngineOn {
     pub engine: String,
     pub on: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(
+    description = "EGP10: `engines.signIn`, start one Engine's own sign-in in a Terminal in the Project's root."
+)]
+pub struct EngineSignIn {
+    pub engine: String,
 }

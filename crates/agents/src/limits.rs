@@ -12,6 +12,7 @@ pub(crate) const SLOW_BOUND: Duration = Duration::from_secs(30);
 
 pub(crate) type Groups = Vec<(String, Reading)>;
 pub(crate) type Reader = Arc<dyn Fn(i64) -> Result<Groups, String> + Send + Sync>;
+pub(crate) type Checker = Arc<dyn Fn() -> Option<bool> + Send + Sync>;
 
 pub(crate) fn unix_now() -> i64 {
     time::OffsetDateTime::now_utc().unix_timestamp()
@@ -91,6 +92,8 @@ pub(crate) fn never(_: &str) -> bool {
 
 pub(crate) struct Limits {
     readers: Vec<(&'static str, Reader)>,
+    checkers: Vec<(&'static str, Checker)>,
+    signs: Mutex<HashMap<String, (Option<bool>, i64)>>,
     cache: Mutex<HashMap<(String, String), Reading>>,
     flights: Mutex<HashSet<&'static str>>,
     reasons: Mutex<HashMap<String, String>>,
@@ -120,14 +123,40 @@ pub(crate) fn global() -> &'static Arc<Limits> {
                 Arc::new(move |now| crate::agy::read_limits(now, bound)),
             ),
         ];
-        Limits::new(readers)
+        let checkers: Vec<(&'static str, Checker)> = vec![
+            (
+                crate::claude_code::engines()
+                    .first()
+                    .map_or("claude-code", |own| own.0),
+                Arc::new(move || crate::claude_code::signed_in(bound)),
+            ),
+            (
+                crate::codex::engine().0,
+                Arc::new(move || crate::codex::signed_in(bound)),
+            ),
+            (
+                crate::agy::engine().0,
+                Arc::new(move || crate::agy::signed_in(bound)),
+            ),
+        ];
+        Limits::with_checks(readers, checkers)
     })
 }
 
 impl Limits {
+    #[cfg(test)]
     pub(crate) fn new(readers: Vec<(&'static str, Reader)>) -> Arc<Self> {
+        Self::with_checks(readers, Vec::new())
+    }
+
+    pub(crate) fn with_checks(
+        readers: Vec<(&'static str, Reader)>,
+        checkers: Vec<(&'static str, Checker)>,
+    ) -> Arc<Self> {
         Arc::new(Self {
             readers,
+            checkers,
+            signs: Mutex::default(),
             cache: Mutex::default(),
             flights: Mutex::default(),
             reasons: Mutex::default(),
@@ -170,6 +199,41 @@ impl Limits {
         }
     }
 
+    fn note_sign(&self, engine: &str, signed: Option<bool>, now: i64) {
+        self.signs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(engine.to_owned(), (signed, now));
+    }
+
+    pub(crate) fn signed_in(&self, engine: &str) -> Option<bool> {
+        self.signs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(engine)
+            .and_then(|(signed, _)| *signed)
+    }
+
+    pub(crate) fn check_due(&self, engine: &str, stale_secs: i64) -> bool {
+        let now = self.now();
+        let signs = self
+            .signs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match signs.get(engine) {
+            None => true,
+            Some((Some(false), at)) => now - at > stale_secs,
+            Some(_) => false,
+        }
+    }
+
+    pub(crate) fn check_again(&self, engine: &str) {
+        self.signs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(engine);
+    }
+
     pub(crate) fn reads(&self, engine: &str) -> bool {
         self.readers.iter().any(|(id, _)| *id == engine)
     }
@@ -177,6 +241,9 @@ impl Limits {
     pub(crate) fn settle(&self, engine: &str, read: Result<Groups, String>, now: i64) {
         match read {
             Ok(groups) => {
+                if self.checks(engine) {
+                    self.note_sign(engine, Some(true), now);
+                }
                 self.reasons
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -197,6 +264,10 @@ impl Limits {
                 }
             }
         }
+    }
+
+    fn checks(&self, engine: &str) -> bool {
+        self.checkers.iter().any(|(id, _)| *id == engine)
     }
 
     fn reason_changed(&self, engine: &str, reason: &str) -> bool {
@@ -342,6 +413,11 @@ impl Limits {
         let Some((id, reader)) = self.readers.iter().find(|(id, _)| *id == engine) else {
             return;
         };
+        let checker = self
+            .checkers
+            .iter()
+            .find(|(own, _)| own == id)
+            .map(|(_, checker)| Arc::clone(checker));
         let started = self
             .flights
             .lock()
@@ -353,7 +429,18 @@ impl Limits {
         let (me, id, reader) = (Arc::clone(self), *id, Arc::clone(reader));
         crate::lane::thread("limits-refresh", move || {
             let now = unix_now();
-            me.settle(id, reader(now), now);
+            let signed = checker.as_ref().and_then(|check| check());
+            if checker.is_some() {
+                me.note_sign(id, signed, now);
+            }
+            if signed == Some(false) {
+                me.reasons
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .remove(id);
+            } else {
+                me.settle(id, reader(now), now);
+            }
             me.flights
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)

@@ -259,6 +259,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("engines.read", PLAIN),
     ("engines.setOn", PLAIN),
     ("engines.setOrder", PLAIN),
+    ("engines.signIn", Policy { gate: Gate::UserOnly, ..PLAIN }),
     ("engines.status", PLAIN),
     ("events.subscribe", Policy { settles: true, ..PLAIN }),
     ("extension.approve", Policy { gate: Gate::Attested, ..PLAIN }),
