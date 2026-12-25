@@ -241,7 +241,9 @@ impl Agents {
                 "group_target: the file list is read through agent.ownedChanges",
             ));
         }
-        self.shared.guard_reach(&ctx.actor, &id, true)?;
+        self.shared
+            .guard_reach_on_core(&ctx.actor, &id, true)
+            .await?;
         self.changed_files(&id, to).await
     }
 
@@ -286,7 +288,9 @@ impl Agents {
         ctx: &Ctx,
         p: contracts::agent::PostSpotsParams,
     ) -> Result<(), RpcError> {
-        self.shared.guard_reach(&ctx.actor, &p.id, true)?;
+        self.shared
+            .guard_reach_on_core(&ctx.actor, &p.id, true)
+            .await?;
         if ctx.actor.kind == contracts::ActorKind::Agent && ctx.actor.id != p.id {
             return Err(RpcError::forbidden("an Agent posts only its own spots"));
         }
@@ -308,7 +312,9 @@ impl Agents {
         p: contracts::agent::NodeId,
     ) -> Result<contracts::agent::OwnedChanges, RpcError> {
         let NodeId { id } = p;
-        self.shared.guard_reach(&ctx.actor, &id, true)?;
+        self.shared
+            .guard_reach_on_core(&ctx.actor, &id, true)
+            .await?;
         self.owned_changes(&id).await
     }
 
@@ -618,7 +624,7 @@ impl Agents {
         p: contracts::agent::NodeId,
     ) -> Result<contracts::servers::ServerList, RpcError> {
         let shared = &self.shared;
-        shared.guard_reach(&ctx.actor, &p.id, true)?;
+        shared.guard_reach_on_core(&ctx.actor, &p.id, true).await?;
         Ok(shared.events.servers.get(&p.id))
     }
 
@@ -628,7 +634,7 @@ impl Agents {
         p: contracts::agent::NodeId,
     ) -> Result<contracts::agent::SessionCommands, RpcError> {
         let shared = &self.shared;
-        shared.guard_reach(&ctx.actor, &p.id, true)?;
+        shared.guard_reach_on_core(&ctx.actor, &p.id, true).await?;
         let read = || match shared.runs().slot(&p.id) {
             Some(Slot::Running(run)) => {
                 let view = run.view();
