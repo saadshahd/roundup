@@ -211,36 +211,18 @@ impl Daemon {
 
     async fn pick_up_scope(&self, actor: &Actor, scope: &str) -> Result<PickedUp, RpcError> {
         let rail = self.rail().await?;
-        let index = crate::rail_index::RailIndex::new(&rail);
-        let jobs = crate::jobs::Jobs::new(self);
+        let starts = crate::acts::Acts::new(self)
+            .starts(actor, &rail, scope)
+            .await;
         let mut done = PickedUp {
             started: Vec::new(),
             failed: Vec::new(),
         };
-        for node in rail
-            .iter()
-            .filter(|n| n.kind() == NodeKind::Agent && index.is_under(n, scope))
-        {
-            if self.agents.pickable(&node.id).is_err() || jobs.current_reported(&node.id) {
-                continue;
-            }
-            let noted = self
-                .reader()
-                .call::<contracts::pad::Pad>(
-                    "pad",
-                    "pad.read",
-                    json!({"name": format!("note-{}", node.id)}),
-                    actor.clone(),
-                )
-                .await
-                .is_ok();
-            if !noted {
-                continue;
-            }
-            match self.pick_up_one(actor, &node.id, true).await {
+        for id in starts {
+            match self.pick_up_one(actor, &id, true).await {
                 Ok(started) => done.started.push(started),
                 Err(err) => done.failed.push(PickUpFailure {
-                    id: node.id.clone(),
+                    id,
                     error: err.message,
                 }),
             }

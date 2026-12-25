@@ -128,6 +128,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Launch facts (`LaunchFacts`, `Permission`; `Request` to the Launcher; `Launch`, `Origin`, `Attach` to a start) | none | — |
 | Conversation overview (`ConversationOverview`, `RailNode.overview`) | same | — |
 | Conversion offer (`RailNode.can_make_workstream`, `RailNode.can_save_as_mode`) | same | — |
+| Act offers (`RailNode.can_call_it_a_day`, `RailNode.can_pick_up`: the Daemon's answer to whether Call it a day would ask this Agent, or Pick up would start it) | same | — |
 | Import (`project.importDiscover`, `project.importCommit`, `ImportPeriod`, `ImportCandidate`, `ImportSelection`, `ImportResult`) | same | — |
 | Vendor listing sidecar (`import.list`, `ImportList`, `ImportListed`, `ImportLive`) | same | — |
 | Conversation card (`ConversationCard`, `ConversationOverview.card`) | same | — |

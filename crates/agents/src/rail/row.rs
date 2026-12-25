@@ -176,6 +176,8 @@ impl NodeRow {
                 can_make_workstream: false,
                 can_save_as_mode: false,
                 can_continue_here: false,
+                can_call_it_a_day: false,
+                can_pick_up: false,
                 pr_need: None,
                 pr_number: None,
                 door: door(self.work),

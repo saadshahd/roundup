@@ -1,6 +1,6 @@
 use crate::*;
 use contracts::EventData;
-use contracts::agent::{CallItADayParams, CalledItADay, DayEnded, DayKept, NodeKind};
+use contracts::agent::{CallItADayParams, CalledItADay, DayEnded};
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -32,51 +32,7 @@ impl Daemon {
         if scope != "project" && !rail.iter().any(|n| n.id == scope) {
             return Err(RpcError::not_found(&scope));
         }
-        let index = crate::rail_index::RailIndex::new(&rail);
-        let jobs = crate::jobs::Jobs::new(self);
-        let open_jobs: HashSet<String> = match self.sender.get() {
-            Some(messages) => self
-                .agents
-                .open_jobs(|agent| {
-                    Ok(messages
-                        .result_reports(agent)?
-                        .into_iter()
-                        .map(|report| report.attempt)
-                        .collect())
-                })?
-                .into_iter()
-                .map(|job| job.id)
-                .collect(),
-            None => HashSet::new(),
-        };
-        let live: Vec<&contracts::agent::RailNode> = rail
-            .iter()
-            .filter(|n| {
-                n.kind() == NodeKind::Agent
-                    && index.is_under(n, &scope)
-                    && self.agents.live_agent(&n.id)
-            })
-            .collect();
-        let kept: Vec<DayKept> = live
-            .iter()
-            .filter(|n| open_jobs.contains(&n.id))
-            .map(|n| DayKept {
-                id: n.id.clone(),
-                reason: contracts::workstream::ClearRefusal::Unreported,
-            })
-            .collect();
-        let asked: Vec<String> = rail
-            .iter()
-            .filter(|n| {
-                n.kind() == NodeKind::Agent
-                    && index.is_under(n, &scope)
-                    && self.agents.live_agent(&n.id)
-                    && !open_jobs.contains(&n.id)
-                    && !jobs.waiting(&n.id)
-                    && n.status().map(|s| s.kind) != Some(contracts::Kind::NeedsYou)
-            })
-            .map(|n| n.id.clone())
-            .collect();
+        let (asked, kept) = crate::acts::Acts::new(self).asks(&rail, &scope)?;
         let day = self.day()?;
         let waiting = asked.clone();
         let mut busy = HashSet::new();

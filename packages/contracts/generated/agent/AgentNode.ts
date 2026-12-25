@@ -11,6 +11,8 @@ export type AgentNode = {
 	can_make_workstream: boolean,
 	can_save_as_mode: boolean,
 	can_continue_here: boolean,
+	can_call_it_a_day: boolean,
+	can_pick_up: boolean,
 	pr_need?: agent$PrNeed.PrNeed,
 	pr_number?: number,
 } & agent$DoorFacts.DoorFacts;

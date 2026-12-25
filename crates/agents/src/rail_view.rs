@@ -149,6 +149,7 @@ struct Queued {
 pub(super) struct State {
     pub(super) locks: Arc<crate::Locks>,
     pub(super) statuses: Mutex<HashMap<String, Status>>,
+    pub(super) acts: Mutex<HashMap<String, (bool, bool)>>,
     /// OC8734a: how many times `runs` was taken to write or a Status was shown, which no store of
     /// `agents.db` sees.
     pub(super) moved: AtomicU64,
@@ -174,6 +175,7 @@ impl State {
         Self {
             locks: Default::default(),
             statuses: Default::default(),
+            acts: Default::default(),
             moved: AtomicU64::new(0),
             compactions_rev: AtomicU64::new(0),
             view: arc_swap::ArcSwapOption::empty(),
@@ -620,7 +622,9 @@ impl Shared {
     }
 
     pub(super) fn tree(&self) -> Result<Vec<RailNode>, RpcError> {
-        self.view().tree.clone()
+        let mut nodes = self.view().tree.clone()?;
+        self.stamp_acts(&mut nodes);
+        Ok(nodes)
     }
 
     pub(super) fn settled_tree(&self) -> Result<Vec<RailNode>, RpcError> {
@@ -634,6 +638,7 @@ impl Shared {
                 door.status = Some(status.clone());
             }
         }
+        self.stamp_acts(&mut nodes);
         Ok(nodes)
     }
 }
@@ -756,6 +761,11 @@ impl Agents {
     /// A33: `waits` maps each Agent to the lowest open blocker of its blocked Todos.
     pub fn set_waits(&self, waits: HashMap<String, u32>) {
         self.shared.set_waits(waits);
+    }
+
+    /// ACT1a: what `agent.callItADay` would ask and a scoped `agent.pickUp` would start, per Agent.
+    pub fn set_acts(&self, acts: HashMap<String, (bool, bool)>) {
+        self.shared.set_acts(acts);
     }
 
     pub fn set_ask_hold(&self, wire: &str, hold: Option<crate::ask_holder::Hold>) {

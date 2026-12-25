@@ -494,6 +494,16 @@ pub struct AgentNode {
     #[serde(default)]
     pub can_continue_here: bool,
     #[schemars(
+        description = "ACT1a: true exactly when `agent.callItADay` would ask this Agent: live, no Door, and not one the call keeps (it needs you, waits on an answer or holds an open job)."
+    )]
+    #[serde(default)]
+    pub can_call_it_a_day: bool,
+    #[schemars(
+        description = "ACT1a, ACT1c: true exactly when a scoped `agent.pickUp` would start this Agent: exited, with a Pickup note and no reported job."
+    )]
+    #[serde(default)]
+    pub can_pick_up: bool,
+    #[schemars(
         description = "A10171e: what the PR this Agent owns needs of it (`conflicts`, `behind`, `check failed`); absent when no watched PR of its needs it."
     )]
     #[serde(default, skip_serializing_if = "Option::is_none")]

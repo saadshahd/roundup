@@ -1,0 +1,157 @@
+use crate::*;
+use contracts::EventData;
+use contracts::agent::{DayKept, NodeKind, RailNode};
+use std::collections::HashSet;
+use std::time::Duration;
+use tokio::sync::broadcast::error::RecvError;
+
+pub(crate) struct Acts {
+    agents: Arc<agents::Agents>,
+    sender: Arc<std::sync::OnceLock<Arc<messages::Messages>>>,
+    reader: digest::Reader,
+    jobs: crate::jobs::Jobs,
+}
+
+impl Acts {
+    pub(crate) fn new(daemon: &Daemon) -> Self {
+        Self {
+            agents: Arc::clone(&daemon.agents),
+            sender: Arc::clone(&daemon.sender),
+            reader: daemon.reader(),
+            jobs: crate::jobs::Jobs::new(daemon),
+        }
+    }
+
+    pub(crate) fn asks(
+        &self,
+        rail: &[RailNode],
+        scope: &str,
+    ) -> Result<(Vec<String>, Vec<DayKept>), RpcError> {
+        let index = crate::rail_index::RailIndex::new(rail);
+        let open_jobs: HashSet<String> = match self.sender.get() {
+            Some(messages) => self
+                .agents
+                .open_jobs(|agent| {
+                    Ok(messages
+                        .result_reports(agent)?
+                        .into_iter()
+                        .map(|report| report.attempt)
+                        .collect())
+                })?
+                .into_iter()
+                .map(|job| job.id)
+                .collect(),
+            None => HashSet::new(),
+        };
+        let live: Vec<&RailNode> = rail
+            .iter()
+            .filter(|n| {
+                n.kind() == NodeKind::Agent
+                    && index.is_under(n, scope)
+                    && self.agents.live_agent(&n.id)
+            })
+            .collect();
+        let kept = live
+            .iter()
+            .filter(|n| open_jobs.contains(&n.id))
+            .map(|n| DayKept {
+                id: n.id.clone(),
+                reason: contracts::workstream::ClearRefusal::Unreported,
+            })
+            .collect();
+        let asked = live
+            .iter()
+            .filter(|n| {
+                !open_jobs.contains(&n.id)
+                    && !self.jobs.waiting(&n.id)
+                    && n.status().map(|s| s.kind) != Some(contracts::Kind::NeedsYou)
+            })
+            .map(|n| n.id.clone())
+            .collect();
+        Ok((asked, kept))
+    }
+
+    pub(crate) async fn starts(
+        &self,
+        actor: &Actor,
+        rail: &[RailNode],
+        scope: &str,
+    ) -> Vec<String> {
+        let index = crate::rail_index::RailIndex::new(rail);
+        let mut ids = Vec::new();
+        for node in rail
+            .iter()
+            .filter(|n| n.kind() == NodeKind::Agent && index.is_under(n, scope))
+        {
+            if self.agents.pickable(&node.id).is_err() || self.jobs.current_reported(&node.id) {
+                continue;
+            }
+            let noted = self
+                .reader
+                .call::<contracts::pad::Pad>(
+                    "pad",
+                    "pad.read",
+                    json!({"name": format!("note-{}", node.id)}),
+                    actor.clone(),
+                )
+                .await
+                .is_ok();
+            if noted {
+                ids.push(node.id.clone());
+            }
+        }
+        ids
+    }
+
+    async fn tell(&self) {
+        let Ok(rail) = self.reader.rail().await else {
+            return;
+        };
+        let asked: HashSet<String> = self
+            .asks(&rail, "project")
+            .map(|(asked, _)| asked.into_iter().collect())
+            .unwrap_or_default();
+        let started: HashSet<String> = self
+            .starts(&Actor::daemon(), &rail, "project")
+            .await
+            .into_iter()
+            .collect();
+        self.agents.set_acts(
+            rail.iter()
+                .filter(|n| n.kind() == NodeKind::Agent)
+                .map(|n| {
+                    (
+                        n.id.clone(),
+                        (asked.contains(&n.id), started.contains(&n.id)),
+                    )
+                })
+                .collect(),
+        );
+    }
+}
+
+fn moves(data: &EventData) -> bool {
+    matches!(
+        data,
+        EventData::RailChanged
+            | EventData::AgentStatus(_)
+            | EventData::PadChanged(_)
+            | EventData::MessageSent(_)
+            | EventData::MessageDelivered(_)
+            | EventData::MessageDropped(_)
+    )
+}
+
+pub(crate) async fn keep(mut events: rpc::Live, acts: Acts) {
+    acts.tell().await;
+    loop {
+        match events.recv().await {
+            Ok(event) if !moves(&event.data) => continue,
+            Ok(_) | Err(RecvError::Lagged(_)) => {}
+            Err(RecvError::Closed) => return,
+        }
+        while let Ok(Ok(_)) = tokio::time::timeout(Duration::from_millis(30), events.recv()).await {
+        }
+        acts.tell().await;
+    }
+}
