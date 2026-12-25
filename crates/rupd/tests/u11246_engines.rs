@@ -263,7 +263,7 @@ async fn u11246b_engines_status_pick_equals_the_automatic_launch_choice() {
     stub_opencode(&run);
     let status = run.status().await;
     let pick = status["pick"]["engine"].as_str().unwrap().to_owned();
-    assert!(!status["pick"]["why"].as_str().unwrap().is_empty());
+    assert!(!status["pick"]["why"]["kind"].as_str().unwrap().is_empty());
     let door = run.start_door(json!({})).await.unwrap();
     assert_eq!(door["engine"], pick.as_str(), "{door}");
     run.set_on(&pick, false).await;
@@ -358,10 +358,11 @@ async fn u11246f_two_status_calls_within_five_minutes_read_limits_once() {
         loop {
             ticks.tick().await;
             let status = run.status().await;
-            if !row(&status, "claude-code")["limits"]
+            if row(&status, "claude-code")["limits"]
                 .as_array()
                 .unwrap()
-                .is_empty()
+                .iter()
+                .any(|limit| limit["known"] == true)
             {
                 break;
             }
@@ -461,4 +462,69 @@ async fn u11246h_a_start_naming_no_engine_follows_the_kept_order() {
     assert_eq!(status["pick"]["engine"], "codex", "{status}");
     run.set_on("codex", false).await;
     assert_eq!(run.status().await["pick"]["engine"], "claude-code");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn egp5_limits_are_listed_by_name_before_the_first_read() {
+    let run = Run::start().await;
+    let status = run.status().await;
+    let limits = row(&status, "claude-code")["limits"].as_array().unwrap();
+    let first = &limits[0];
+    if first["known"] == false {
+        assert_eq!(first["label"], "This week");
+        assert_eq!(first["remaining_pct"], 0);
+        assert_eq!(first["resets_at"], 0);
+        assert_eq!(first["out"], false);
+        assert_eq!(first["runs_out_at"], Value::Null);
+    }
+    assert!(
+        row(&status, "opencode")["limits"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn egp8_models_lists_only_what_automatic_can_start() {
+    let run = Run::start().await;
+    let status = run.status().await;
+    let offers = run.user.request("models.list", Value::Null).await.unwrap();
+    let offered: Vec<Value> = offers["engines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|offer| offer["id"] == "claude-code")
+        .unwrap()["models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|model| model["label"].clone())
+        .collect();
+    assert!(!offered.is_empty());
+    assert_eq!(
+        row(&status, "claude-code")["models"].as_array().unwrap(),
+        &offered
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn egp8_opencode_lists_only_its_free_models() {
+    let run = Run::start().await;
+    let status = run.status().await;
+    let models = row(&status, "opencode")["models"].as_array().unwrap();
+    let offers = run.user.request("models.list", Value::Null).await.unwrap();
+    let free: Vec<Value> = offers["engines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|offer| offer["id"] == "opencode")
+        .unwrap()["models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|model| model["id"].as_str().unwrap().ends_with("-free"))
+        .map(|model| model["label"].clone())
+        .collect();
+    assert_eq!(models, &free);
 }

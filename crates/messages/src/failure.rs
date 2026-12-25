@@ -7,6 +7,8 @@ use super::*;
 
 const SHOWN_AFTER_MISSES: u32 = 4;
 const READ_RETRY_MS: i64 = 5_000;
+const SHOWN_WRITE_FAILS: u32 = 4;
+const DRAFT_QUIET_MS: i64 = 60_000;
 
 pub(crate) const UNREADABLE: &str = "transcript unreadable";
 pub(crate) const WRITE_FAILED: &str = "inbox write failed";
@@ -80,6 +82,8 @@ pub(crate) struct Failures {
     seen: HashSet<String>,
     written: HashSet<String>,
     misses: HashMap<String, u32>,
+    write_fails: HashMap<String, u32>,
+    shown: HashSet<String>,
     pub(crate) jitter: Option<u64>,
 }
 
@@ -92,6 +96,8 @@ impl Default for Failures {
             seen: HashSet::new(),
             written: HashSet::new(),
             misses: HashMap::new(),
+            write_fails: HashMap::new(),
+            shown: HashSet::new(),
             jitter: (!cfg!(test)).then(|| {
                 use std::hash::{BuildHasher, Hasher};
                 std::collections::hash_map::RandomState::new()
@@ -110,6 +116,8 @@ impl Failures {
         self.seen.remove(agent);
         self.written.remove(agent);
         self.misses.remove(agent);
+        self.write_fails.remove(agent);
+        self.shown.remove(agent);
     }
 
     fn retain_waiting(&mut self, waiting: &[String]) {
@@ -117,6 +125,8 @@ impl Failures {
             .chain(self.typed.keys())
             .chain(self.seen.iter().chain(self.written.iter()))
             .chain(self.misses.keys())
+            .chain(self.write_fails.keys())
+            .chain(self.shown.iter())
             .filter(|agent| !waiting.contains(agent))
             .cloned()
             .collect();
@@ -149,6 +159,13 @@ pub(crate) fn wrote(inner: &Inner, agent: &str) {
     let mut failures = lock(&inner.failures);
     failures.since.insert(agent.to_owned(), now);
     failures.written.insert(agent.to_owned());
+    failures.write_fails.remove(agent);
+}
+
+pub(crate) fn write_failed(inner: &Inner, agent: &str) {
+    let mut failures = lock(&inner.failures);
+    *failures.write_fails.entry(agent.to_owned()).or_insert(0) += 1;
+    failures.cause.insert(agent.to_owned(), WRITE_FAILED);
 }
 
 pub(crate) fn unconfirm(inner: &Inner, agent: &str, at: store::Binding, id: u32) -> bool {
@@ -242,6 +259,9 @@ pub(crate) fn clear(inner: &Inner, agent: &str, cause: &'static str) {
     let mut failures = lock(&inner.failures);
     if failures.cause.get(agent) == Some(&cause) {
         failures.cause.remove(agent);
+        if cause == WRITE_FAILED {
+            failures.write_fails.remove(agent);
+        }
     }
 }
 
@@ -255,13 +275,44 @@ pub(crate) fn settle(inner: &Inner, agent: &str) -> Result<(), Error> {
 
 pub(super) async fn sweep(inner: &Arc<Inner>) -> Option<i64> {
     let _busy = rpc::busy::pass("sweep");
-    match try_sweep(inner).await {
+    let due = match try_sweep(inner).await {
         Ok(due) => due,
         Err(err) => {
             log_failure("sweep", &err.to_string());
             Some((inner.clock)() + READ_RETRY_MS)
         }
+    };
+    let sign = sign_pass(inner);
+    due.into_iter().chain(sign).min()
+}
+
+pub(crate) fn sign_pass(inner: &Arc<Inner>) -> Option<i64> {
+    let messages = Messages {
+        inner: Arc::clone(inner),
+    };
+    let causes = messages.delivery_failures();
+    let now = (inner.clock)();
+    let mut next: Option<i64> = None;
+    let mut shown = HashSet::new();
+    for (agent, cause) in &causes {
+        if *cause == DRAFT_OPEN
+            && let Some(idle) = inner.inbox.get().and_then(|i| i.draft_idle_ms(agent))
+            && idle < DRAFT_QUIET_MS
+        {
+            let at = now.saturating_add(DRAFT_QUIET_MS - idle);
+            next = Some(next.map_or(at, |n| n.min(at)));
+        }
+        if messages.failure_to_show(agent).is_some() {
+            shown.insert(agent.clone());
+        }
     }
+    let moved = std::mem::replace(&mut lock(&inner.failures).shown, shown.clone()) != shown;
+    if moved {
+        inner
+            .bus
+            .emit(Actor::daemon(), contracts::EventData::RailChanged);
+    }
+    next
 }
 
 pub(crate) fn rail_changed(inner: &Inner) {
@@ -445,12 +496,40 @@ impl Messages {
         lock(&self.inner.failures).cause.clone()
     }
 
+    pub fn shown_failures(&self) -> std::collections::HashMap<String, &'static str> {
+        self.delivery_failures()
+            .into_keys()
+            .filter_map(|agent| Some((self.failure_to_show(&agent)?, agent)))
+            .map(|(cause, agent)| (agent, cause))
+            .collect()
+    }
+
     pub fn delivery_failure(&self, agent: &str) -> Option<&'static str> {
         lock(&self.inner.failures).cause.get(agent).copied()
     }
 
     pub fn failure_to_show(&self, agent: &str) -> Option<&'static str> {
         let cause = self.delivery_failure(agent)?;
+        let shown = match cause {
+            WRITE_FAILED => {
+                lock(&self.inner.failures)
+                    .write_fails
+                    .get(agent)
+                    .copied()
+                    .unwrap_or(0)
+                    >= SHOWN_WRITE_FAILS
+            }
+            DRAFT_OPEN => self
+                .inner
+                .inbox
+                .get()
+                .and_then(|inbox| inbox.draft_idle_ms(agent))
+                .is_some_and(|idle| idle >= DRAFT_QUIET_MS),
+            _ => true,
+        };
+        if !shown {
+            return None;
+        }
         let asks_user = match lock(&self.inner.store).list_pending_to(agent) {
             Ok(pending) => pending.iter().any(|m| m.from.kind != ActorKind::Ext),
             Err(err) => {

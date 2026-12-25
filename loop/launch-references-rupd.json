@@ -984,5 +984,10 @@
     "cleanup": "Launches no Daemon or executable; the TempDir is removed with the test.",
     "data": "Reads and writes the Phone's session file in the test's TempDir through test_support::PhoneSessions; no fallback data resolver.",
     "kind": "reference"
+  },
+  "crates/rupd/tests/af15_removed_terminal.rs": {
+    "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir.",
+    "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
+    "kind": "reference"
   }
 }

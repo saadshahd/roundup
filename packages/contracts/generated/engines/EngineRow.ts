@@ -10,5 +10,7 @@ export type EngineRow = {
 	free: boolean,
 	limits: engines$EngineLimit.EngineLimit[],
 	read_at: number | null,
-	failed: boolean,
+	failed: string | null,
+	reserved: boolean,
+	models: string[],
 };

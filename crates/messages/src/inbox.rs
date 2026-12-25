@@ -310,7 +310,7 @@ fn commit(
         lock(&inner.snapshotted).insert((agent.to_owned(), at.0));
     }
     if written.is_err() {
-        failure::record(inner, agent, failure::WRITE_FAILED);
+        failure::write_failed(inner, agent);
         lock(&inner.store)
             .db
             .execute(

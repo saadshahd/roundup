@@ -186,6 +186,7 @@ import type { StopHandoverParams as message_StopHandoverParams } from "./message
 import type { Urgent as message_Urgent } from "./message/Urgent";
 import type { AppendParams as pad_AppendParams } from "./pad/AppendParams";
 import type { AppendSectionParams as pad_AppendSectionParams } from "./pad/AppendSectionParams";
+import type { ArchivedPad as pad_ArchivedPad } from "./pad/ArchivedPad";
 import type { CreateParams as pad_CreateParams } from "./pad/CreateParams";
 import type { DeleteParams as pad_DeleteParams } from "./pad/DeleteParams";
 import type { Deletion as pad_Deletion } from "./pad/Deletion";
@@ -430,6 +431,7 @@ export type RpcMethods = {
   "pad.pick": { params: pad_PadPickParams; result: pad_PadPicked };
   "pad.keep": { params: pad_KeepParams; result: pad_Pad };
   "pad.cleared": { params: null; result: pad_SettleClear[] };
+  "pad.archived": { params: null; result: pad_ArchivedPad[] };
   "pad.move": { params: pad_MoveParams; result: pad_Pad };
   "pad.delete": { params: pad_DeleteParams; result: pad_Deletion };
   "pad.redoDelete": { params: pad_RedoDeleteParams; result: pad_Deletion };
