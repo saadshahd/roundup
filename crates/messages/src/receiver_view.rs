@@ -117,6 +117,7 @@ mod tests {
                 let payload = Payload::Digest {
                     entries: entries.clone(),
                     stands_for: 1,
+                    as_of: Vec::new(),
                 };
                 (m.id, payload)
             })

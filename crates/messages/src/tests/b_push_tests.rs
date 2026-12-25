@@ -233,6 +233,43 @@ async fn b22_the_twenty_first_open_digest_merges_the_oldest_two() {
 }
 
 #[tokio::test]
+async fn dtc4_a_merge_of_an_earlier_merge_keeps_the_newest_fact() {
+    let dir = tempfile::tempdir().unwrap();
+    let h = Pushes::new(dir.path());
+    let ctx = rpc::Ctx {
+        actor: Actor::daemon(),
+        bus: h.bus.clone(),
+        touches: Arc::clone(&h.touches),
+    };
+    let send = |merge: bool, entries: Vec<DigestEntry>| {
+        let params = SendParams {
+            to: "top".to_owned(),
+            kind: MessageKind::Note,
+            body: "[digest]".to_owned(),
+            reply_to: None,
+            urgent: None,
+        };
+        let payload = pushes::Payload::Digest {
+            entries,
+            stands_for: 1,
+            as_of: Vec::new(),
+        };
+        h.messages.send_message(&ctx, params, merge, payload)
+    };
+    send(false, vec![entry("review", 0)]).await.unwrap();
+    send(false, vec![entry("job", 0)]).await.unwrap();
+    send(false, vec![entry("review", 2), entry("other", 0)])
+        .await
+        .unwrap();
+    send(true, Vec::new()).await.unwrap();
+    let last = send(true, Vec::new()).await.unwrap();
+
+    let payload = h.pl(&last);
+    let review = payload.entries().iter().find(|e| e.name == "review");
+    assert_eq!(review.map(|e| e.todos), Some(2), "{}", last.body);
+}
+
+#[tokio::test]
 async fn b22_a_merge_counts_the_changes_a_merged_digest_already_counted() {
     let dir = tempfile::tempdir().unwrap();
     let h = Pushes::new(dir.path());
@@ -843,6 +880,7 @@ async fn b6506_the_body_is_the_rendering_of_the_payload() {
         let pushes::Payload::Digest {
             entries,
             stands_for,
+            ..
         } = &payload
         else {
             unreachable!("{payload:?}")

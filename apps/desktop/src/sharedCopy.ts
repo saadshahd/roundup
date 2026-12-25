@@ -221,6 +221,7 @@ export const copy = {
   doorStartResumes: "Start picks up the same conversation.",
   doorStartFresh: "Start begins a new conversation.",
   shelfLabel: word.bench,
+  closeShelf: "Close the Bench",
   askBarLabel: word.ask,
   terminal: word.terminal,
   todos: word.todos,

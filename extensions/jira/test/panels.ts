@@ -17,8 +17,8 @@ export const drawn = async () => {
 	return [
 		READING,
 		panelOf({ failure: { kind: "failed", line: LONG } }),
-		panelOf({ read, filter: "all", linked: { "A-1": agent, "A-10": agent }, ticked: new Set(["A-10"]), agents: [agent], notice: LONG }),
-		panelOf({ read: await readOf({ sprints: [], backlog: [] }), filter: "mine", linked: {}, ticked: new Set() }),
+		...(["board", "backlog"] as const).map((part) => panelOf({ read, part, filter: "all", linked: { "A-1": agent, "A-10": agent }, ticked: new Set(["A-10"]), agents: [agent], notice: LONG })),
+		panelOf({ read: await readOf({ sprints: [], backlog: [] }), part: "board", filter: "mine", linked: {}, ticked: new Set() }),
 	];
 };
 
