@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::here;
 use contracts::agent::{CreateModeParams, ModePromptParams, Order, ResumeMode, SaveAsModeParams};
 
 impl Agents {
@@ -7,21 +8,26 @@ impl Agents {
             return Err(RpcError::forbidden("an Extension may not convert an Agent"));
         }
         let _lifecycle = self.shared.door_lifecycle.read().await;
-        let live = {
-            let mut rail = self.shared.rail();
-            let node = rail.node(crate::rail::agent_id(id)?)?;
-            if node.kind() != NodeKind::Agent
-                || node.parent.is_some()
-                || node.mode_prompt().is_some()
-                || !rail.has_conversation(crate::rail::agent_id(id)?)?
-                || !rail.convert_kind(crate::rail::agent_id(id)?, true)?
-            {
-                return Err(RpcError::conflict(format!(
-                    "{id} is not a root Agent with a saved conversation"
-                )));
-            }
-            matches!(self.shared.runs().slot(id), Some(Slot::Running(run)) if !run.ended())
-        };
+        let wire = id.to_owned();
+        let live = self
+            .shared
+            .on_core(here!(), move |shared| -> Result<bool, RpcError> {
+                let id = wire.as_str();
+                let mut rail = shared.rail();
+                let node = rail.node(crate::rail::agent_id(id)?)?;
+                if node.kind() != NodeKind::Agent
+                    || node.parent.is_some()
+                    || node.mode_prompt().is_some()
+                    || !rail.has_conversation(crate::rail::agent_id(id)?)?
+                    || !rail.convert_kind(crate::rail::agent_id(id)?, true)?
+                {
+                    return Err(RpcError::conflict(format!(
+                        "{id} is not a root Agent with a saved conversation"
+                    )));
+                }
+                Ok(matches!(shared.runs().slot(id), Some(Slot::Running(run)) if !run.ended()))
+            })
+            .await?;
         if live
             && let Err(error) = self
                 .resume_conversation(
@@ -41,9 +47,15 @@ impl Agents {
                 )
                 .await
         {
+            let wire = id.to_owned();
             self.shared
-                .rail()
-                .convert_kind(crate::rail::agent_id(id)?, false)?;
+                .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                    shared
+                        .rail()
+                        .convert_kind(crate::rail::agent_id(&wire)?, false)?;
+                    Ok(())
+                })
+                .await?;
             return Err(error);
         }
         ctx.emit(EventData::RailChanged);
@@ -67,27 +79,32 @@ impl Agents {
                 "{id} keeps the user's full setup: it was not started by an Agent"
             )));
         };
-        let mode = {
-            let mut rail = self.shared.rail();
-            let agent = rail.node(crate::rail::agent_id(&id)?)?;
-            if agent.kind() != NodeKind::Agent || agent.mode_prompt().is_some() {
-                return Err(RpcError::conflict(format!("{id} is not an ordinary Agent")));
-            }
-            let prompt = match &agent.work() {
-                Some(Order::Work { ask, .. }) if !ask.trim().is_empty() => ask.clone(),
-                _ => agent.name.clone(),
-            };
-            let mode = rail.insert_agent(crate::rail::NewAgent {
-                name,
-                engine: agent.engine().as_deref(),
-                model: agent.model().as_deref(),
-                effort: agent.effort().as_deref(),
-                mode_prompt: Some(&prompt),
-                ..Default::default()
-            })?;
-            rail.set_user_named(crate::rail::agent_id(&mode.id)?)?;
-            mode
-        };
+        let (wire, name) = (id.clone(), name.to_owned());
+        let mode = self
+            .shared
+            .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                let id = wire;
+                let mut rail = shared.rail();
+                let agent = rail.node(crate::rail::agent_id(&id)?)?;
+                if agent.kind() != NodeKind::Agent || agent.mode_prompt().is_some() {
+                    return Err(RpcError::conflict(format!("{id} is not an ordinary Agent")));
+                }
+                let prompt = match &agent.work() {
+                    Some(Order::Work { ask, .. }) if !ask.trim().is_empty() => ask.clone(),
+                    _ => agent.name.clone(),
+                };
+                let mode = rail.insert_agent(crate::rail::NewAgent {
+                    name: &name,
+                    engine: agent.engine().as_deref(),
+                    model: agent.model().as_deref(),
+                    effort: agent.effort().as_deref(),
+                    mode_prompt: Some(&prompt),
+                    ..Default::default()
+                })?;
+                rail.set_user_named(crate::rail::agent_id(&mode.id)?)?;
+                Ok(mode)
+            })
+            .await?;
         Launcher::save_lean(&self.dir, &mode.id, &lean)?;
         ctx.emit(EventData::RailChanged);
         self.shared.node(&mode.id)
