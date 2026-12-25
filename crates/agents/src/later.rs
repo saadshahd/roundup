@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::here;
 
 impl Agents {
     pub(super) async fn rail_set_later(
@@ -11,7 +12,13 @@ impl Agents {
                 "an Extension may not move items to Later",
             ));
         }
-        if self.shared.rail().set_later(&p.ids, p.later)? {
+        if self
+            .shared
+            .on_core(here!(), move |shared| {
+                shared.rail().set_later(&p.ids, p.later)
+            })
+            .await?
+        {
             ctx.emit(EventData::RailChanged);
         }
         Ok(())
