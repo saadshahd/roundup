@@ -87,7 +87,7 @@ async fn refuses_a_group(method: &str) {
     let (f, id, sites, _keep) = writes().await;
     let params = json!({});
     let mut nowhere = sites[0].0.clone();
-    nowhere["branch"] = json!("nowhere");
+    nowhere["checkout"] = json!("/nowhere/wt");
     let mut elsewhere = sites[0].0.clone();
     elsewhere["repo"] = json!("/tmp");
     elsewhere["checkout"] = json!("/tmp");
