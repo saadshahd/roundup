@@ -125,7 +125,7 @@ it("u9870j_a_covered_changes_view_holds_nothing", async () => {
   await waitFor(() => expect(view()).not.toBeNull());
 });
 
-const sections = { pad: ".pad-centre", board: ".board-centre", changes: ".changes-view", pane: ".pane-body, .pane-screen, .project-center-content, .hint-line, .links-header", map: ".map-level, .map-crumbs" };
+const sections = { pad: ".pad-centre", board: ".board-centre", changes: ".changes-view", pane: ".pane-body, .pane-screen, .project-center-content, .hint-line, .link-strip", map: ".map-level, .map-crumbs" };
 
 const others = (counts: Record<string, number>, own: string) => Object.keys(counts).filter(name => name !== own && name !== "pane");
 
