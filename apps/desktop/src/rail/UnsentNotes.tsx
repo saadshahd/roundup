@@ -1,4 +1,15 @@
-import { For, Match, Show, Switch, createEffect, createSignal } from "solid-js";
+import {
+  For,
+  Match,
+  Show,
+  Switch,
+  createEffect,
+  createMemo,
+  createSignal,
+  createStore,
+  flush,
+  refresh,
+} from "solid-js";
 import type { Message } from "@contracts/message/Message";
 import { clipboardFailure } from "../app/clipboard";
 import { plainFailure } from "../app/refusalCopy";
@@ -38,7 +49,8 @@ const Card = (props: {
   const connected = useConnectedProject();
   const dismiss = Popover.dismiss();
   const [failure, setFailure] = createSignal<string | null>(null);
-  const [retries, setRetries] = createSignal(0);
+  const [tries, setTries] = createStore({ count: 0 });
+  const retries = () => tries.count;
   const name = () => props.reached.name;
   const need = () => needOf(props.reached.unreachable);
   const messages = () => props.pending.filter((each) => !isUpdate(each));
@@ -69,30 +81,38 @@ const Card = (props: {
     dismiss?.();
   };
 
-  const sendNow = () =>
-    act(copy.unsentSendNow, async () => {
-      const held = props.pending.find((each) => each.waiting === DRAFT);
+  const sendNow = async () => {
+    const pinned = props.pending.find((each) => each.waiting === DRAFT);
 
-      if (!held) return null;
+    return act(copy.unsentSendNow, async () => {
+      if (!pinned) return null;
 
-      return connected.app.rpc("message.sendNow", { id: held.id }).then(
+      return connected.app.rpc("message.sendNow", { id: pinned.id }).then(
         () => null,
         (error) =>
           error instanceof Error ? plainFailure(error) : String(error),
       );
     });
+  };
 
-  const retry = () =>
-    act(copy.unsentTryNow, async () => {
-      const failed = await connected.rail.retryDelivery(props.reached.id);
-      setRetries((count) => count + 1);
+  const retry = async () => {
+    const id = props.reached.id;
+
+    return act(copy.unsentTryNow, async () => {
+      const failed = await connected.rail.retryDelivery(id);
+      setTries((draft) => {
+        draft.count += 1;
+      });
 
       return failed;
     });
+  };
 
   const discard = async () => {
+    const id = props.reached.id;
+
     const discarded = await act(copy.unsentDiscard(props.pending.length), () =>
-      connected.rail.dropUnsent(props.reached.id),
+      connected.rail.dropUnsent(id),
     );
 
     if (discarded) dismiss?.();
@@ -208,24 +228,24 @@ export const UnsentNotes = (props: {
   const { app } = useConnectedProject();
   const [pending, setPending] = createSignal<readonly Message[] | null>(null);
 
-  let latest = 0;
+  const read = createMemo(() => {
+    const { id } = props.reached;
+
+    void props.reached.unreachable;
+
+    return app
+      .rpc("message.list", { to: id, status: "pending" })
+      .catch(() => null);
+  });
+
+  createEffect(read, (next) => {
+    if (next !== null) setPending(next);
+  });
 
   const load = async () => {
-    const turn = ++latest;
-
-    const next = await app
-      .rpc("message.list", { to: props.reached.id, status: "pending" })
-      .catch(() => null);
-
-    if (next !== null && turn === latest) setPending(next);
+    await refresh(read);
+    flush();
   };
-
-  createEffect(
-    () => [props.reached.id, props.reached.unreachable] as const,
-    () => {
-      void load();
-    },
-  );
 
   const label = () =>
     copy.unsentName(pending()?.length ?? null, props.reached.name);

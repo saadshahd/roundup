@@ -189,7 +189,7 @@ export const RailRowView = (props: {
 
   const unreachable = () => [props.row.node, ...(props.row.collapsed ? descendantsOf(props.topology, props.row.node.id) : [])].filter(isDoor).find(node => node.unreachable);
   const [unsentShown, setUnsentShown] = createSignal(false);
-  const unsentTo = createMemo((held: ReturnType<typeof unreachable>) => unreachable() ?? (unsentShown() ? held : undefined));
+  const unsentTo = createMemo((last: ReturnType<typeof unreachable>) => unreachable() ?? (unsentShown() ? last : undefined));
 
   const waiting = () => props.row.node.kind === "workstream" ? props.row.node.waiting : undefined;
   const door = () => isDoor(props.row.node) ? props.row.node : undefined;
