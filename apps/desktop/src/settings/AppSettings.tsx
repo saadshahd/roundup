@@ -401,7 +401,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
           <Tabs.Trigger value="Shortcuts">{copy.settingsShortcuts}</Tabs.Trigger>
           <div class="settings-category" aria-hidden="true">{copy.categoryDevices}</div>
           <Tabs.Trigger value="Machines">{copy.settingsMachines}</Tabs.Trigger><Tabs.Trigger value="Phone">{copy.settingsPhone}</Tabs.Trigger><Tabs.Trigger value="Sharing">{copy.settingsSharing}</Tabs.Trigger>
-          <ExtensionTabs entries={extensions.entries()} project={projectName()} />
+          <ExtensionTabs entries={viewed() === null ? [] : extensions.entries()} project={projectName()} />
           <div class="settings-category" aria-hidden="true">{copy.categoryRoundup}</div>
           <Tabs.Trigger value="Updates">{copy.settingsUpdates}</Tabs.Trigger>
         </Tabs.List>

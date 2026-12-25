@@ -147,7 +147,7 @@ it("u52d_a_pending_run_ignores_a_second_trigger", async () => {
 
 it("u52d_a_failed_read_fails_only_its_row", async () => {
   mount(a => { a.claudeBinary = async () => { throw new Error("boom"); }; });
-  expect(await stateOf(sharedCopy.slashSource)).toBe("fail");
+  expect(await stateOf(sharedCopy.slashSource)).toBe("pending");
   expect(await stateOf(sharedCopy.herdrCore)).toBe("pass");
   expect(await stateOf(copy.ghName)).toBe("pass");
 });

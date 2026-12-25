@@ -10,9 +10,11 @@ import { copy } from "./copy";
 import { IconButton } from "../ui/IconButton";
 import { BusyButton } from "../ui/BusyButton";
 import { Icon } from "../ink/Icon";
-import { coreMissing, installFailure, machineFailure } from "./machineFailure";
+import { coreGone, coreMissing, installFailure, machineFailure } from "./machineFailure";
 
-type Page = { machines: Machine[]; version: string; failure: string | null };
+type Page = { machines: Machine[]; version: string; failure: string | null; down: boolean };
+
+type ThisComputer = { state?: "online" | "offline"; words: string };
 
 export const MachinesSettings = (props: { app: App; project: () => string | null }) => {
   const calls = () => {
@@ -25,11 +27,11 @@ export const MachinesSettings = (props: { app: App; project: () => string | null
     try {
       const { machines, version } = await project.rpc("machine.list", null);
 
-      return { machines, version, failure: null };
+      return { machines, version, failure: null, down: false };
     } catch (error) {
       if (!(error instanceof Error)) throw error;
 
-      return { machines: [], version: "", failure: machineFailure(error, "list") };
+      return { machines: [], version: "", failure: machineFailure(error, "list"), down: coreGone(error) };
     }
   };
 
@@ -67,7 +69,7 @@ export const MachinesSettings = (props: { app: App; project: () => string | null
 
   const machines = () => listed()?.machines ?? [];
 
-  const setMachines = (next: Machine[]) => setListed(page => ({ machines: next, version: page?.version ?? "", failure: null }));
+  const setMachines = (next: Machine[]) => setListed(page => ({ machines: next, version: page?.version ?? "", failure: null, down: false }));
 
   const add = async (name: string, host = false): Promise<AddOutcome> => {
     const project = calls();
@@ -142,6 +144,15 @@ export const MachinesSettings = (props: { app: App; project: () => string | null
   };
 
   const failure = () => listed()?.failure ?? null;
+
+  const thisComputer = (): ThisComputer => {
+    const page = listed();
+
+    if (page?.down) return { state: "offline", words: copy.machineNotConnected };
+
+    return page?.failure === null ? { state: "online", words: copy.machineConnected(page.version) } : { words: "" };
+  };
+
   const unadded = () => hosts().filter(host => !machines().some(machine => machine.name === host));
 
   return <section class="settings-group settings-machines-page">
@@ -156,9 +167,9 @@ export const MachinesSettings = (props: { app: App; project: () => string | null
       <ul class="settings-machines settings-rows" aria-label={copy.settingsMachines}>
         <li class="settings-machine">
           <span class="settings-machine-name">{copy.thisComputer}</span>
-          <span class="settings-machine-state" data-state={failure() === null && listed() !== undefined ? "online" : "offline"}>
+          <span class="settings-machine-state" data-state={thisComputer().state}>
             <span class="settings-machine-dot" aria-hidden="true" />
-            {failure() === null && listed() !== undefined ? copy.machineConnected(listed()?.version ?? "") : copy.machineNotConnected}
+            {thisComputer().words}
           </span>
           <BlockedFailure message={failure()} />
         </li>

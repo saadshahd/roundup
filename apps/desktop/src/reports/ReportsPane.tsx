@@ -18,6 +18,7 @@ const firstLine = (text: string) => text.trim().split("\n")[0] ?? "";
 export const ReportsPane = (props: { agent: string }) => {
   const { app, events } = useConnectedProject();
   const [drafts, setDrafts] = createSignal<readonly Draft[]>([]);
+  const [read, setRead] = createSignal(false);
   const [opened, setOpened] = createSignal<string | null>(null);
   const [chosen, setChosen] = createSignal<readonly string[]>([]);
   const [edits, setEdits] = createSignal<Readonly<Record<string, string>>>({});
@@ -29,6 +30,7 @@ export const ReportsPane = (props: { agent: string }) => {
   const load = async () => {
     try {
       setDrafts(await app.rpc("feedback.drafts", { agent: untrack(() => props.agent) }));
+      setRead(true);
     } catch (error) {
       if (!(error instanceof Error)) throw error;
 
@@ -88,7 +90,7 @@ export const ReportsPane = (props: { agent: string }) => {
   return <section class="reports-pane" data-agent={props.agent}>
     <Show when={current()} fallback={<>
       <h2 class="reports-title">{copy.reports}</h2>
-      <Show when={listed().length > 0} fallback={<p class="reports-empty">{copy.noDrafts}</p>}>
+      <Show when={listed().length > 0} fallback={<Show when={read()}><p class="reports-empty">{copy.noDrafts}</p></Show>}>
         <ul class="reports-list">
           <For each={listed()}>{draft => <li class="reports-row" data-draft={draft.id}>
             <Checkbox checked={chosen().includes(draft.id)} onCheckedChange={on => choose(draft.id, on)}>
