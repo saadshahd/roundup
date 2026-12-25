@@ -278,7 +278,7 @@ export default defineConfig({
         },
       },
     ],
-    server: { deps: { inline: [/solid-js/, /@solidjs\/web/, /@excalidraw/, /@json-render\/solid/] } },
+    server: { deps: { inline: [/solid-js/, /@solidjs\/web/, /@excalidraw/] } },
   },
   resolve: {
     conditions: ["browser", "development|production"],

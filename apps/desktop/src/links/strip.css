@@ -1,0 +1,55 @@
+.link-strip {
+  position: absolute;
+  inset-block-start: var(--space-1);
+  inset-inline-end: var(--space-2);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-inline-size: calc(50% - var(--space-6));
+  overflow: auto clip;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.strip-link:first-child { margin-inline-start: auto; }
+
+.link-strip .strip-link {
+  --button-inline: var(--space-1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  flex: 0 1 auto;
+  min-inline-size: var(--space-5);
+  max-inline-size: 24ch;
+  block-size: var(--space-5);
+  font-size: var(--text-small);
+  color: var(--grey);
+  background-color: var(--terminal-background);
+}
+
+.strip-link > svg { flex: none; }
+
+.strip-name {
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.link-strip .strip-link:is(:hover, :focus-visible) { color: var(--text); }
+
+.link-strip .strip-link:focus-visible { outline-offset: -2px; }
+
+.link-strip .strip-link[data-gone] {
+  color: var(--grey);
+  opacity: 0.5;
+  cursor: default;
+}
+
+.strip-link[data-gone] .strip-name { text-decoration: line-through; }
+
+.pane-read-only ~ .link-strip {
+  inset-inline-end: calc(var(--space-2) + var(--space-4) + var(--space-1));
+}

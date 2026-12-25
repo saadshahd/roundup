@@ -21,10 +21,8 @@ import { createWorktreeState } from "./worktrees";
 import { createAgentLoads } from "./agentLoads";
 import { createMacLoad } from "./overload";
 import { createChangePlaces } from "./changePlaces";
-import { createLinkSets } from "./linkSets";
-import { createMadeItems } from "./madeItems";
-import type { MadeItems } from "./madeItems";
-import type { LinkSets } from "./linkSets";
+import { createServers } from "./servers";
+import type { Servers } from "./servers";
 import { createOwnedChanges } from "../changes/owned";
 import { createMachines } from "./machines";
 import { createPhoneView } from "./phone";
@@ -130,8 +128,7 @@ export type ConnectedProject = ProjectView & {
   continuation: Continuation;
   importing: ReturnType<typeof createImport>;
   worktrees: ReturnType<typeof createWorktreeState>;
-  links: LinkSets;
-  made: MadeItems;
+  servers: Servers;
   owned: ReturnType<typeof createOwnedChanges>;
   changePlaces: ReturnType<typeof createChangePlaces>;
   machines: ReturnType<typeof createMachines>;
@@ -156,8 +153,8 @@ const reads = new Set<RpcMethodName>([
   "terminal.snapshot", "terminal.screen", "terminal.read", "terminal.search",
   "todo.list", "todo.get", "todo.listHanded", "todo.getHistory", "todo.comments",
   "todo.unread", "todo.refs", "todo.deletion", "pad.list", "pad.read", "pad.getDeletion",
-  "agent.worktreeState", "machine.list", "agent.changedFiles", "agent.callPaths", "agent.ownedChanges", "agent.dir", "agent.remoteMain", "agent.compareFile", "agent.spawnPrompt",
-  "agent.links", "agent.made", "agent.instructions", "agent.context", "agent.brief", "agent.skills", "agent.digest", "agent.extras",
+  "agent.worktreeState", "machine.list", "agent.changedFiles", "agent.callPaths", "agent.ownedChanges", "agent.remoteMain", "agent.compareFile", "agent.spawnPrompt",
+  "agent.servers", "agent.instructions", "agent.context", "agent.brief", "agent.skills", "agent.digest", "agent.extras",
   "project.get", "project.resources", "mac.load", "agent.loads", "models.list", "import.list", "project.importDiscover",
   "message.get", "message.list", "message.reconcileWork",
   "route.list", "ask.list",
@@ -242,8 +239,6 @@ export const connectProject = async (
 
     throw closed();
   }
-
-  runWithOwner(children, () => createEffect(() => appSettings().linksHeader, on => { void app.rpc("agent.linksHeader", { on }).catch(cause => logFailure(copy.linksHeaderLog, cause)); }));
 
   serveActions(app).catch(error => logFailure(copy.actionsUnregistered, error));
 
@@ -330,7 +325,7 @@ export const connectProject = async (
     return node && isDoor(node) ? node.name : null;
   };
 
-  return { ...projectView, project, drafts, app, events, rail, removalFailures: inChildren(() => createRemovalFailures(events)), loads: inChildren(() => createAgentLoads(app, events)), macLoad: inChildren(() => createMacLoad(app, events, daemonExit)), panels: inChildren(() => createPanels(app, events)), held, terminalScheme, unseen, queue, continuation, importing, worktrees: createWorktreeState(app, rail, events, daemonExit), links: inChildren(() => createLinkSets(app, events, daemonExit)), made: inChildren(() => createMadeItems(app, events, daemonExit)), owned: inChildren(() => createOwnedChanges(app, events, daemonExit)), changePlaces: createChangePlaces(), machines: createMachines(app, now, daemonExit), phone: inChildren(() => createPhoneView(app, events, daemonExit)), refused: inChildren(() => createRefused(app, events, daemonExit)), drawer: createDrawer(), padCentre: createPadCentre(selectedDoorName, events), asks, routing, settingsView: drafts.settingsView, notes: createNoteQueue(app, events, daemonExit), reducedMotion, now, contractNotice, daemonExit, stopTerminalScheme: () => { stopped = true; stopChildren(); terminalScheme.stop(); } };
+  return { ...projectView, project, drafts, app, events, rail, removalFailures: inChildren(() => createRemovalFailures(events)), loads: inChildren(() => createAgentLoads(app, events)), macLoad: inChildren(() => createMacLoad(app, events, daemonExit)), panels: inChildren(() => createPanels(app, events)), held, terminalScheme, unseen, queue, continuation, importing, worktrees: createWorktreeState(app, rail, events, daemonExit), servers: inChildren(() => createServers(app, events, daemonExit)), owned: inChildren(() => createOwnedChanges(app, events, daemonExit)), changePlaces: createChangePlaces(), machines: createMachines(app, now, daemonExit), phone: inChildren(() => createPhoneView(app, events, daemonExit)), refused: inChildren(() => createRefused(app, events, daemonExit)), drawer: createDrawer(), padCentre: createPadCentre(selectedDoorName, events), asks, routing, settingsView: drafts.settingsView, notes: createNoteQueue(app, events, daemonExit), reducedMotion, now, contractNotice, daemonExit, stopTerminalScheme: () => { stopped = true; stopChildren(); terminalScheme.stop(); } };
 };
 
 export const ProjectDraftsContext = createContext<ReturnType<typeof createProjectDrafts> | null>(null);
