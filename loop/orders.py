@@ -319,14 +319,10 @@ def clauses(ids, folder=Path('scenarios')):
     return '\n\n'.join(['\n'.join(text).rstrip() for text in found.values()] + missing)
 
 
-def scenario_tests(name):
-    """The tests the text of scenario `name` (`clauses`) names: each backticked `<id>_…` or `test_<id>_…`."""
-    return named_tests(name, clauses(name))
-
-
 def named_tests(name, text):
-    """Each backticked `<id>_…` or `test_<id>_…` in `text`, where `<id>` is scenario `name` in lower case."""
-    return re.findall(rf'`((?:test_)?{name.lower()}_\w+)`', text)
+    """Each backticked `<id>_…` or `test_<id>_…` in `text`, where `<id>` is scenario `name` in lower case, or any scenario
+    id when `name` is ''."""
+    return re.findall(rf'`((?:test_)?{name.lower() or "[a-z]+[0-9]+[a-z]?"}_\w+)`', text)
 
 
 def on_checkout(test):
@@ -341,7 +337,9 @@ def delivers(pr, issue):
     """L82: whether PR number `pr` delivers all the work of `issue` (its JSON): an implementation order whose scenarios
     `main` holds or the PR adds, a change outside `scenarios/`, and for each scenario id every test its paragraph, on `main`
     or as the PR leaves it, names after the id (`u1_…`, which Python's `test_u1_…` also is), each added by a line of the diff outside
-    `scenarios/` or already on the checkout; a paragraph naming none needs one added line naming a test after the id. An
+    `scenarios/` or already on the checkout. A paragraph naming none after the id needs one added line naming a test after
+    it, or else every test it names after other ids, added or on the checkout, where the diff adds at least one test some
+    paragraph names: tests already there prove nothing by themselves. An
     order the queue cannot read, or a diff GitHub refuses (over 300 files), delivers nothing."""
     try:
         diff = call('pr', 'diff', str(pr), '--allow-escape-sequences')
@@ -350,7 +348,7 @@ def delivers(pr, issue):
         row = order(issue, scenario_headings() | written.keys())
         if row['mode'] != 'implement':
             return False
-        names = {name: scenario_tests(name) + named_tests(name, written.get(name, '')) for name in scenario_ids(row['ids'])}
+        texts = {name: clauses(name) + written.get(name, '') for name in scenario_ids(row['ids'])}
         files, added, path = set(), [], ''
         for line in diff.splitlines():
             if found := re.match(r'diff --git a/(\S+) b/', line):
@@ -360,9 +358,20 @@ def delivers(pr, issue):
             elif path in files and line.startswith('+') and not line.startswith('+++ '):
                 added.append(line)
         code = '\n'.join(added)
+
+        def adds(test):
+            return re.search(rf'(?<![a-z0-9]){test}\b', code)
+
+        def present(tests):
+            return all(adds(test) or on_checkout(test) for test in tests)
+
+        own = {name: named_tests(name, text) for name, text in texts.items()}
+        named = {name: named_tests('', text) for name, text in texts.items()}
+        proven = any(adds(test) for tests in named.values() for test in tests)
         return bool(files) and all(
-            all(re.search(rf'(?<![a-z0-9]){test}\b', code) or on_checkout(test) for test in tests) if tests
-            else re.search(rf'(?<![a-z0-9]){name.lower()}_', code) for name, tests in names.items())
+            present(own[name]) if own[name]
+            else re.search(rf'(?<![a-z0-9]){name.lower()}_', code) or proven and named[name] and present(named[name])
+            for name in texts)
     except (KeyError, TypeError, ValueError, subprocess.CalledProcessError) as error:
         print(f'PR #{pr}: the Issue order or the diff is unreadable, so no Closes line: {error}', file=sys.stderr)
         return False
@@ -629,8 +638,7 @@ def task(number):
     else:
         completion = ('Close this implementation Issue only when its full acceptance is demonstrated; a specification-only PR '
                       f'does not close it. The loop writes Closes #{number} instead when the PR changes a file outside '
-                      'scenarios/ and adds a test named after each scenario id; write it yourself only for acceptance that rule '
-                      'cannot see.')
+                      'scenarios/ and adds the tests the scenarios name; write it yourself only for acceptance that rule cannot see.')
     print(f"Work order: {issue['html_url']}\n\n{issue['body']}\n\n"
           f"Mode: {row['mode']}. Use this Issue as the canonical work order. The loop links the PR with Refs #{number} (L82). {completion} "
           "Put progress and unresolved engineering questions on the Issue, not in scenario Work tables." + cancelled)
