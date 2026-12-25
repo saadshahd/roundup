@@ -725,7 +725,7 @@ mod tests {
     fn egp5_the_saved_reading_names_the_limits_first() {
         let dir = tempfile::tempdir().unwrap();
         let path = kept(dir.path());
-        let first = Limits::new(Vec::new());
+        let first = fresh(Vec::new());
         first.keep_in(&path, 0);
         first.settle("e", one("Gemini Models", 40.0), 111);
         let later = Limits::new(Vec::new());
