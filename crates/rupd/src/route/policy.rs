@@ -322,6 +322,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("models.list", PLAIN),
     ("pad.append", Policy { serial: Serial::Yes, ..PLAIN }),
     ("pad.appendSection", Policy { serial: Serial::Yes, ..PLAIN }),
+    ("pad.archived", PLAIN),
     ("pad.cleared", PLAIN),
     ("pad.create", Policy { after: After::PadCreate, serial: Serial::Yes, ..PLAIN }),
     ("pad.delete", Policy { after: After::PadDelete, ..PLAIN }),
