@@ -63,7 +63,7 @@ it("u11246a_the_page_reads_engines_status_when_it_opens", async () => {
 it("u11246b_the_top_line_names_the_pick_and_its_why", async () => {
   const { page } = await mount(() => status());
   await page.findByText("New Agents start on Claude Code.");
-  page.getByText("First in your order, with 91% left.");
+  page.getByText("It is first in your order, with 91% left.");
 });
 
 it("u11246b_every_other_engine_out_names_opencode", async () => {
