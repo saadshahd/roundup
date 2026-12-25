@@ -1,5 +1,6 @@
 import type { Updates } from "../state/updates";
 import { copy } from "./copy";
+import { appSettings } from "./preferences";
 
 export type Entry = {
   id: string;
@@ -104,6 +105,14 @@ export const settingsEntries = ({
       group: copy.groupReports,
       label: copy.automaticReports,
       description: copy.automaticReportsHint,
+    },
+    {
+      id: "askAgain",
+      page: copy.settingsAlerts,
+      group: copy.askAgainHeading,
+      label: copy.askAgain,
+      description: appSettings().suppressed.map((key) => copy.askAgainActions[key]).join(". "),
+      when: () => appSettings().suppressed.length > 0,
     },
     {
       id: "fontFamily",
