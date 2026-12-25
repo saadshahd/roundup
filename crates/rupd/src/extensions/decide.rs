@@ -136,6 +136,23 @@ impl Host {
                 cause,
             },
         };
+        drop(state);
+        self.save_answer(dir);
+    }
+
+    pub(super) fn save_answer(&self, dir: &str) {
+        let store = self.store.lock();
+        let answer = self
+            .state
+            .lock()
+            .loaded
+            .get(dir)
+            .map(|l| l.last_answer.clone());
+        if let (Some(store), Some(answer)) = (store.as_ref(), answer)
+            && let Err(err) = store.keep_answer(dir, &answer)
+        {
+            log::warn!("extension answer not kept: {err}");
+        }
     }
 
     pub(super) fn last_answer(&self, dir: &str) -> Option<LastAnswer> {

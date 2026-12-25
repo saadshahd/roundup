@@ -1,5 +1,7 @@
+use std::collections::HashMap;
 use std::path::Path;
 
+use contracts::extension::LastAnswer;
 use parking_lot::Mutex;
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::Value;
@@ -46,10 +48,37 @@ impl Store {
         Ok(old)
     }
 
+    pub(super) fn answers(&self) -> rusqlite::Result<HashMap<String, LastAnswer>> {
+        let db = self.0.lock();
+        let mut all = db.prepare("SELECT dir, answer FROM extension_answers")?;
+        let rows = all
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(dir, answer)| Some((dir, serde_json::from_str(&answer).ok()?)))
+            .collect())
+    }
+
+    pub(super) fn keep_answer(&self, dir: &str, answer: &LastAnswer) -> rusqlite::Result<()> {
+        let db = self.0.lock();
+        match serde_json::to_string(answer) {
+            Ok(text) if *answer != LastAnswer::Unasked => db.execute(
+                "INSERT INTO extension_answers(dir, answer) VALUES (?1, ?2)
+                 ON CONFLICT(dir) DO UPDATE SET answer = excluded.answer",
+                [dir, &text],
+            )?,
+            _ => db.execute("DELETE FROM extension_answers WHERE dir = ?1", [dir])?,
+        };
+        Ok(())
+    }
+
     pub(super) fn forget(&self, dir: &str) -> rusqlite::Result<()> {
-        self.0
-            .lock()
-            .execute("DELETE FROM extension_store WHERE dir = ?1", [dir])?;
+        let db = self.0.lock();
+        db.execute("DELETE FROM extension_store WHERE dir = ?1", [dir])?;
+        db.execute("DELETE FROM extension_answers WHERE dir = ?1", [dir])?;
         Ok(())
     }
 }
