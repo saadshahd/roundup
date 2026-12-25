@@ -51,7 +51,7 @@ const open = async (app: Parameters<typeof railCallsTo>[0]) => {
 
 it("cd12257a_clear_done_shows_only_for_a_finished_and_seen_agent", async () => {
   const { app } = await mount();
-  expect(icon()?.tabIndex).toBe(-1);
+  expect(icons().length).toBeLessThan(1);
   fireEvent.contextMenu(rowOf("w"));
   expect(app.menuLabels()).toContain("Clear done");
   await app.closeMenu();

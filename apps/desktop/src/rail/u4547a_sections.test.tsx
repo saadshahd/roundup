@@ -88,7 +88,7 @@ it("u4547a_section_state_survives_reopen_for_every_project", async () => {
   };
 
   await reopen("/p");
-  fireEvent.click(rowOf("plain").querySelector('button[aria-label="Expand"]')!);
+  fireEvent.click(rowOf("plain").querySelector('.rail-chevron[aria-expanded=false]')!);
   await settled();
   fireEvent.click(heading(0));
   fireEvent.click(heading(1));

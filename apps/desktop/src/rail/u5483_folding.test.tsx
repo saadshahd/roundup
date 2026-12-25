@@ -2,6 +2,7 @@ import { cleanup, fireEvent, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
 import { agent, workstream, NOW, event } from "../testing/nodes";
 import { mountRail, rowNames, rowOf, settled } from "./railFixture";
+import { copy } from "./copy";
 
 afterEach(cleanup);
 
@@ -42,7 +43,7 @@ it("u5940a_collapsed_workstream_counts_only_children_in_progress", async () => {
   ]);
 
   rail.toggleCollapsed("stream");
-  await waitFor(() => expect(screen.getAllByRole("img", { name: /^1 hidden/ })).toHaveLength(1));
+  await waitFor(() => expect(screen.getAllByRole("button", { name: copy.expandHidden(1) })).toHaveLength(1));
 });
 
 it("u5940a_working_idle_one_minute_then_working_returns", async () => {

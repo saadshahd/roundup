@@ -31,7 +31,7 @@ it("u7488a_slots_keep_one_order", async () => {
   for (const name of ["alpha"]) expect(slotsOf(itemOf(name))).toEqual(SLOTS);
 });
 
-it("u7488b_hover_focus_and_selection_share_one_reveal", async () => {
+it("u7488b_hover_and_focus_reveal_and_selection_reveals_off_the_rail", async () => {
   for (const kind of cases) {
     const { row, view } = await target(kind);
     const root = row.closest<HTMLElement>(".rail-row, .shelf-row");
@@ -44,12 +44,16 @@ it("u7488b_hover_focus_and_selection_share_one_reveal", async () => {
     await waitFor(() => expect(root.dataset.reveal).toBe("shown"));
     fireEvent.pointerLeave(root);
     await waitFor(() => expect(root.dataset.reveal).toBeUndefined());
+    fireEvent.keyDown(document, { key: "Tab" });
+    row.focus();
     fireEvent.focusIn(row);
     await waitFor(() => expect(root.dataset.reveal).toBe("shown"));
     fireEvent.focusOut(row, { relatedTarget: document.body });
     await waitFor(() => expect(root.dataset.reveal).toBeUndefined());
     fireEvent.click(row);
-    await waitFor(() => expect(root.dataset.reveal).toBe("shown"));
+
+    if (root.classList.contains("rail-row")) expect(root.dataset.reveal).toBeUndefined();
+    else await waitFor(() => expect(root.dataset.reveal).toBe("shown"));
     view.unmount();
     cleanup();
   }

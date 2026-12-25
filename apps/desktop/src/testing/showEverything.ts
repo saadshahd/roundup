@@ -40,7 +40,7 @@ export const showEverythingInApp = async (_name = /backend/, tab: "Todos" | "Pad
 
 export const openFoldedRail = async (): Promise<void> => {
   const { fireEvent, waitFor } = await import("@solidjs/testing-library");
-  const folded = () => [...document.querySelectorAll<HTMLElement>('.rail-tree button[aria-label="Expand"][aria-expanded="false"]')];
+  const folded = () => [...document.querySelectorAll<HTMLElement>('.rail-tree button:is([aria-label="Expand"], .rail-chevron)[aria-expanded="false"]')];
 
   for (let pass = 0; pass < 8 && folded().length > 0; pass += 1) {
     const clicked = folded();

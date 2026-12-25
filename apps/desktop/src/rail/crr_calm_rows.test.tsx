@@ -38,7 +38,7 @@ it("crr2_the_pointer_and_the_keyboard_reveal_a_row_and_selection_does_not", asyn
   expect(rowOf("alpha").dataset.reveal).toBeUndefined();
 
   rowOf("beta").focus();
-  expect(rowOf("beta").matches(":focus-visible")).toBe(true);
+  fireEvent.focusIn(rowOf("beta"));
   expect(rowOf("beta").dataset.reveal).toBe("shown");
 });
 

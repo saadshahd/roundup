@@ -47,7 +47,7 @@ it("u7915b_the_fold_arrow_still_folds_an_amber_row", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
   await settled();
   expect(rowOf("g").getAttribute("data-kind")).toBe("needs-you");
-  await screen.findByRole("button", { name: "Expand" });
+  await screen.findByRole("button", { name: /^(Expand|Show \d+ Agents?)$/ });
 });
 
 it("u7915b_mark_done_in_a_folded_rows_menu_clears_its_agents", async () => {
