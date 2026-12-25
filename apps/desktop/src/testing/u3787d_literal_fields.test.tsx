@@ -101,7 +101,13 @@ it.each(inventory)("u3787d_each_field_keeps_literal_input %s", async opening => 
     showShelfTab(opening === "New Pad" ? "Pads" : "Todos");
 
     if (opening === "New Todo" || opening === "New Pad") {
-      fireEvent.click(await screen.findByRole("button", { name: opening === "New Todo" ? "Add Todo: Overview" : "Add Pad" }));
+      if (opening === "New Pad") {
+        fireEvent.contextMenu(await waitFor(() => { const found = document.querySelector<HTMLElement>('.rail-row[data-id="home"]'); expect(found).not.toBeNull();
+
+ return found!; }));
+        await app.pickMenu("Pad");
+      } else fireEvent.click(await screen.findByRole("button", { name: "Add Todo: Overview" }));
+
       field = await screen.findByRole("textbox", { name: opening === "New Todo" ? "New Todo title" : "Pad name" });
     } else {
       const group = await waitFor(() => { const found = document.querySelector<HTMLElement>('.todos-tab [data-shelf-group="unassigned"] .shelf-group-control'); expect(found).not.toBeNull();

@@ -8,9 +8,9 @@ import type { Pad } from "@contracts/pad/Pad";
 import { connectProject, ConnectedProjectContext } from "../state/connectedProject";
 import { createFakeApp } from "../testing/fakeApp";
 import { Pads } from "./Pads";
+import { copy } from "./copy";
 import { usePadList } from "./padList";
 import { deferred, openShelf, padOf, AGENT } from "./padsFixture";
-import { notice, notices } from "../testing/notices";
 import { ToastHost } from "../testing/toastHost";
 
 const render = (view: () => JSX.Element) => renderWithoutClock(() => <DisplayClockContext value={() => () => 0}><ToastHost>{view()}</ToastHost></DisplayClockContext>);
@@ -28,6 +28,7 @@ describe("u38 empty Pads", () => {
     app.handlers["pad.list"] = () => pending.promise;
 
     app.handlers["rail.tree"] = () => withScopeRow([]);
+    app.handlers["pad.archived"] = () => [];
     const connected = await connectProject(app, { name: "p", path: "/p" }, () => false, () => 0);
     await showEverything(connected);
 
@@ -40,23 +41,23 @@ describe("u38 empty Pads", () => {
     ));
     flush();
 
-    expect(screen.queryByRole("group", { name: /No Pads/ })).toBeNull();
+    expect(screen.queryByText(copy.noPadsYet)).toBeNull();
 
     pending.resolve([]);
 
-    expect(await screen.findByRole("group", { name: /No Pads/ })).toBeTruthy();
+    expect(await screen.findByText(copy.noPadsYet)).toBeTruthy();
   });
 
   it("u38_no_pads_yet_disappears_once_a_pad_exists", async () => {
     const { app, state } = await openShelf([]);
 
-    await screen.findByText("No Pads yet");
+    await screen.findByText(copy.noPadsYet);
 
     state.pads = [padOf("auth-notes", AGENT)];
     app.emit({ actor: AGENT, name: "pad.changed", data: { name: "auth-notes" } });
 
     await screen.findByText("auth-notes");
-    expect(screen.queryByText("No Pads yet")).toBeNull();
+    expect(screen.queryByText(copy.noPadsYet)).toBeNull();
   });
 
   it("u38_a_stale_first_pad_list_reply_never_sets_no_pads_yet_before_the_newest_one_lands", async () => {
@@ -72,6 +73,7 @@ describe("u38 empty Pads", () => {
     };
 
     app.handlers["rail.tree"] = () => withScopeRow([]);
+    app.handlers["pad.archived"] = () => [];
     const connected = await connectProject(app, { name: "p", path: "/p" }, () => false, () => 0);
     await showEverything(connected);
 
@@ -118,6 +120,7 @@ describe("u38 empty Pads", () => {
     };
 
     app.handlers["rail.tree"] = () => withScopeRow([]);
+    app.handlers["pad.archived"] = () => [];
     const connected = await connectProject(app, { name: "p", path: "/p" }, () => false, () => 0);
     await showEverything(connected);
 
@@ -158,7 +161,7 @@ describe("u38 empty Pads", () => {
     state.pads = [];
     app.emit({ actor: AGENT, name: "pad.changed", data: { name: "auth-notes" } });
 
-    expect(await screen.findByText("No Pads yet")).toBeTruthy();
+    expect(await screen.findByText(copy.noPadsYet)).toBeTruthy();
     expect(screen.queryByText("auth-notes")).toBeNull();
   });
 
@@ -174,6 +177,7 @@ describe("u38 empty Pads", () => {
     };
 
     app.handlers["rail.tree"] = () => withScopeRow([]);
+    app.handlers["pad.archived"] = () => [];
     const connected = await connectProject(app, { name: "p", path: "/p" }, () => false, () => 0);
     await showEverything(connected);
 
@@ -185,19 +189,19 @@ describe("u38 empty Pads", () => {
       </ToastHost>
     ));
 
-    await waitFor(() => expect(notices("alert")).toHaveLength(1));
-    const exhausted = notice("alert");
+    await screen.findByText(copy.unread);
 
     expect(calls).toBe(READ_ATTEMPTS);
 
     app.emit({ actor: AGENT, name: "pad.changed", data: { name: "auth-notes" } });
     await waitFor(() => expect(calls).toBe(READ_ATTEMPTS + 1));
 
-    expect(notice("alert")).toBe(exhausted);
+    expect(screen.getByText(copy.unread)).toBeTruthy();
 
     retry.resolve([]);
 
-    await waitFor(() => expect(notices("alert")).toHaveLength(0));
+    await screen.findByText(copy.noPadsYet);
+    expect(screen.queryByText(copy.unread)).toBeNull();
     expect(calls).toBe(READ_ATTEMPTS + 1);
   });
 
@@ -209,6 +213,7 @@ describe("u38 empty Pads", () => {
     };
 
     app.handlers["rail.tree"] = () => withScopeRow([]);
+    app.handlers["pad.archived"] = () => [];
     const connected = await connectProject(app, { name: "p", path: "/p" }, () => false, () => 0);
     await showEverything(connected);
 
@@ -220,7 +225,8 @@ describe("u38 empty Pads", () => {
       </ToastHost>
     ));
 
-    expect((await screen.findByText(/daemon says no/)).textContent).toBe("daemon says no");
-    expect(screen.queryByText("No Pads yet")).toBeNull();
+    expect(await screen.findByText(copy.unread)).toBeTruthy();
+    expect(screen.getByRole("button", { name: copy.retry })).toBeTruthy();
+    expect(screen.queryByText(copy.noPadsYet)).toBeNull();
   });
 });
