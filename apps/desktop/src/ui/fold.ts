@@ -4,17 +4,25 @@ import { createRoot, createEffect, type Accessor } from "solid-js";
 
 const folds = '[data-slot="tree-item"][data-branch], [data-slot="tree-indicator"], [data-slot="collapsible-trigger"], [data-group-toggle], .rail-chevron, .rail-group-chevron, .section-head, [data-fold]';
 
-const movers = '[role="treeitem"], .rail-row, .todo-row, .pad-fold';
-
-const bodies = '[data-slot="tree-group"], [data-slot="collapsible-panel"], .shelf-group-body, .todo-group-body, .todo-group-content, .pad-fold-list';
+const bodies = '[data-slot="tree-group"], [data-slot="collapsible-panel"], .shelf-group-body, .todo-group-body, .todo-group-content, .pad-fold-list, .rail-section .rail-row, .rail-fold';
 
 const tag = "data-layout";
+
+const movedBy = (control: Element, scope: Element): readonly Element[] => {
+  const moved: Element[] = [control.closest(".shelf-row") ?? control];
+
+  for (let at = control; at !== scope && at.parentElement; at = at.parentElement) {
+    for (let next = at.nextElementSibling; next; next = next.nextElementSibling) if (!next.matches('[hidden]')) moved.push(next);
+  }
+
+  return moved;
+};
 
 const turning = "data-fold-motion";
 
 type Session = { scope: Element };
 
-type Leaving = { body: HTMLElement; parent: Element; next: Node | null; rect: DOMRect };
+type Shown = { body: HTMLElement; parent: Element; next: Node | null; rect: DOMRect; opacity: number };
 
 export type FoldEngine = {
   animate: (element: Element, keyframes: Record<string, string[] | number[]>, options: { duration: number; ease?: Ease }) => { cancel: () => void } | void;
@@ -33,11 +41,16 @@ export const motion: FoldEngine = {
 };
 
 const scrollRegion = (from: Element): Element => {
+  let region: Element | null = null;
+
   for (let at = from.parentElement; at; at = at.parentElement) {
-    if (/auto|scroll/.test(getComputedStyle(at).overflowY) && at.scrollHeight > at.clientHeight) return at;
+    if (!/auto|scroll/.test(getComputedStyle(at).overflowY)) continue;
+    region = at;
+
+    if (at.scrollHeight > at.clientHeight) break;
   }
 
-  return from.closest('[role="tree"], section') ?? from.ownerDocument.body;
+  return region ?? from.closest('[role="tree"], section') ?? from.ownerDocument.body;
 };
 
 export function foldMotion(doc: Document, reduced: Accessor<boolean>, { animate, animateLayout }: FoldEngine = motion): () => void {
@@ -65,26 +78,35 @@ export function foldMotion(doc: Document, reduced: Accessor<boolean>, { animate,
       for (const row of scope.querySelectorAll(`[${tag}]`)) row.removeAttribute(tag);
     };
 
-    const leave = (body: HTMLElement, parent: Element, next: Node | null, rect: DOMRect) => {
+    const leaving = new Map<HTMLElement, () => void>();
+
+    const leave = ({ body, parent, next, rect, opacity }: Shown) => {
       const unmounted = !body.isConnected;
 
       if (unmounted ? !parent.isConnected : !body.hidden) return;
       const inert = body.hasAttribute("inert");
       const aria = body.getAttribute("aria-hidden");
-      const placed = { position: "fixed", top: `${rect.top}px`, left: `${rect.left}px`, width: `${rect.width}px`, height: `${rect.height}px`, margin: "0", pointerEvents: "none" };
       body.setAttribute("inert", "");
       body.setAttribute("aria-hidden", "true");
-      Object.assign(body.style, placed);
+
+      body.removeAttribute(tag);
+
+      for (const row of body.querySelectorAll(`[${tag}]`)) row.removeAttribute(tag);
+      Object.assign(body.style, { position: "fixed", top: "0", left: "0", width: `${rect.width}px`, height: `${rect.height}px`, margin: "0", pointerEvents: "none" });
 
       if (unmounted) parent.insertBefore(body, next?.parentNode === parent ? next : null);
       else body.hidden = false;
-      const fading = animate(body, { opacity: [1, 0] }, { duration: seconds, ease });
+      const origin = body.getBoundingClientRect();
+      Object.assign(body.style, { top: `${rect.top - origin.top}px`, left: `${rect.left - origin.left}px` });
+      const fading = animate(body, { opacity: [opacity, 0] }, { duration: seconds, ease });
 
-      setTimeout(() => {
+      const end = () => {
+        clearTimeout(timer);
+        leaving.delete(body);
         fading?.cancel();
 
         if (unmounted) return body.remove();
-        Object.assign(body.style, Object.fromEntries([...Object.keys(placed), "opacity"].map(name => [name, ""])));
+        Object.assign(body.style, Object.fromEntries(["position", "top", "left", "width", "height", "margin", "pointerEvents", "opacity"].map(name => [name, ""])));
 
         if (!inert) body.removeAttribute("inert");
 
@@ -92,7 +114,10 @@ export function foldMotion(doc: Document, reduced: Accessor<boolean>, { animate,
         else body.setAttribute("aria-hidden", aria);
 
         body.hidden = !body.hasAttribute("data-open");
-      }, seconds * 1000);
+      };
+
+      const timer = setTimeout(end, seconds * 1000);
+      leaving.set(body, end);
     };
 
     const press = (event: MouseEvent) => {
@@ -103,11 +128,20 @@ export function foldMotion(doc: Document, reduced: Accessor<boolean>, { animate,
 
       if (!control || control.closest(':disabled, [aria-disabled="true"]')) return;
       const scope = scrollRegion(control);
+      const faded = new Map([...leaving.keys()].map(body => [body, Number(getComputedStyle(body).opacity)]));
+
+      for (const end of leaving.values()) end();
+      const open = () => [...scope.querySelectorAll<HTMLElement>(bodies)].filter(body => !body.hidden);
+      const before = new Set(open());
+
+      const arrive = (options: { duration: number; ease?: Ease }) => {
+        const arrived = open().filter(body => !before.has(body));
+
+        for (const body of arrived) if (!arrived.some(each => each !== body && each.contains(body))) animate(body, { opacity: [faded.get(body) ?? 0, 1] }, options);
+      };
 
       if (reduced()) {
-        void settled(scope).then(() => {
-          for (const body of scope.querySelectorAll<HTMLElement>(bodies)) if (body.hasAttribute("data-open")) animate(body, { opacity: [0, 1] }, { duration: fade });
-        });
+        void settled(scope).then(() => arrive({ duration: fade }));
 
         return;
       }
@@ -117,11 +151,10 @@ export function foldMotion(doc: Document, reduced: Accessor<boolean>, { animate,
       if (running && !retargeting) clear(running.scope);
       scope.setAttribute(turning, "");
 
-      for (const row of scope.querySelectorAll(movers)) row.setAttribute(tag, "position");
+      for (const block of movedBy(control, scope)) block.setAttribute(tag, "position");
       const session: Session = { scope };
       running = session;
-      const known = new Set(scope.querySelectorAll<HTMLElement>(bodies));
-      const before: Leaving[] = [...known].flatMap(body => body.parentElement ? [{ body, parent: body.parentElement, next: body.nextSibling, rect: body.getBoundingClientRect() }] : []);
+      const shown: Shown[] = [...before].flatMap(body => body.parentElement ? [{ body, parent: body.parentElement, next: body.nextSibling, rect: body.getBoundingClientRect(), opacity: Number(getComputedStyle(body).opacity) }] : []);
       const pressed = control.getBoundingClientRect().top;
 
       const hold = () => {
@@ -136,23 +169,23 @@ export function foldMotion(doc: Document, reduced: Accessor<boolean>, { animate,
       void animateLayout(scope, () => settled(scope).then(did => {
         changed = did;
 
-        if (did) hold();
+        if (!did) return;
+        hold();
+        arrive({ duration: seconds, ease });
+
+        for (const each of shown) {
+          if (each.body.isConnected && !each.body.hidden && each.body.hasAttribute("data-closed")) {
+            const watch = new MutationObserver(() => { if (each.body.hidden || !each.body.isConnected) { watch.disconnect(); leave(each); } });
+            watch.observe(each.body, { attributes: true, attributeFilter: ["hidden"] });
+            watch.observe(each.parent, { childList: true });
+            setTimeout(() => watch.disconnect(), 200);
+          } else leave(each);
+        }
       }), { duration: seconds, ease }).then(group => {
         if (!changed) {
           if (running === session) { running = null; clear(scope); }
 
           return;
-        }
-
-        if (!retargeting) for (const body of scope.querySelectorAll<HTMLElement>(bodies)) if (!known.has(body)) animate(body, { opacity: [0, 1] }, { duration: seconds, ease });
-
-        for (const { body, parent, next, rect } of before) {
-          if (body.isConnected && !body.hidden && body.hasAttribute("data-closed")) {
-            const watch = new MutationObserver(() => { if (body.hidden || !body.isConnected) { watch.disconnect(); leave(body, parent, next, rect); } });
-            watch.observe(body, { attributes: true, attributeFilter: ["hidden"] });
-            watch.observe(parent, { childList: true });
-            setTimeout(() => watch.disconnect(), 200);
-          } else leave(body, parent, next, rect);
         }
 
         void group.finished.finally(() => {
