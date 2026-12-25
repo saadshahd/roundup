@@ -20,7 +20,7 @@ afterEach(async () => { cleanup(); endLeader(); await storageIdle(); localStorag
 
 const press = (options: { repeat?: boolean } = {}) => {
   const click = new MouseEvent("click", { bubbles: true, cancelable: true });
-  screen.getByRole("button", { name: /^◉ Next:/ }).dispatchEvent(click);
+  screen.getByLabelText(/^◉ Next:/, { selector: "button" }).dispatchEvent(click);
   flush();
   void options;
 
@@ -223,7 +223,7 @@ it.each(["help", "switcher", "capture", "recording"])("nj2_modal_layers_block_th
 
   key("Escape", { key: "Escape" });
 
-  if (layer === "recording") fireEvent.click(screen.getByRole("button", { name: "← Back" }));
+  if (layer === "recording") fireEvent.click(screen.getByLabelText("← Back", { selector: "button" }));
   await openAsk();
   expect(await screen.findByLabelText("Ask", { selector: '[role="textbox"]' })).toHaveProperty("value", draft);
 });
