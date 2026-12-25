@@ -38,19 +38,27 @@ impl Agents {
         terminal_id: &str,
         inherited: Option<PathBuf>,
     ) -> Result<(), RpcError> {
-        let Some((core_id, adopted)) = self.shared.terminals.core_record(terminal_id)? else {
+        self.shared
+            .save_owner_with(&self.launcher, id, terminal_id, inherited)
+    }
+}
+
+impl Shared {
+    pub(super) fn save_owner_with(
+        &self,
+        launcher: &Launcher,
+        id: &str,
+        terminal_id: &str,
+        inherited: Option<PathBuf>,
+    ) -> Result<(), RpcError> {
+        let Some((core_id, adopted)) = self.terminals.core_record(terminal_id)? else {
             return Ok(());
         };
-        let Some(attempt) = self
-            .shared
-            .rail()
-            .node(crate::rail::agent_id(id)?)?
-            .attempt()
-        else {
+        let Some(attempt) = self.rail().node(crate::rail::agent_id(id)?)?.attempt() else {
             return Ok(());
         };
         let (status, channel, background) = {
-            let runs = self.shared.runs();
+            let runs = self.runs();
             let live = match runs.slot(id) {
                 Some(Slot::Running(run)) if run.attempt() == attempt.as_str() => {
                     Some((run.view().status.clone(), run.view().retained.clone()))
@@ -65,7 +73,7 @@ impl Agents {
             let (status, background) = live.unwrap_or_default();
             (status, channel, background)
         };
-        let file = self.shared.owner_file(id);
+        let file = self.owner_file(id);
         let socket = match std::fs::read(&file)
             .ok()
             .and_then(|body| serde_json::from_slice::<Stored>(&body).ok())
@@ -80,8 +88,8 @@ impl Agents {
             cols: adopted.cols,
             rows: adopted.rows,
             program: adopted.program,
-            input_started: self.input_started(id),
-            inbox: Some(self.launcher.socket_path(id).map_err(RpcError::internal)?),
+            input_started: matches!(self.runs().slot(id), Some(Slot::Running(run)) if run.input_started()),
+            inbox: Some(launcher.socket_path(id).map_err(RpcError::internal)?),
             socket,
             background,
             status,
@@ -95,7 +103,9 @@ impl Agents {
         std::fs::create_dir_all(dir).map_err(RpcError::internal)?;
         std::fs::write(file, body).map_err(RpcError::internal)
     }
+}
 
+impl Agents {
     pub async fn reattach_owners(&self) -> Vec<String> {
         let records: Vec<(String, PathBuf)> = std::fs::read_dir(self.dir.join("owners"))
             .into_iter()
@@ -254,32 +264,38 @@ impl Agents {
         if !self.reattach(id, stored).await {
             return false;
         }
-        self.save_current_owner(id, socket);
+        self.save_current_owner(id, socket).await;
         true
     }
 
-    pub(super) fn save_current_owner(&self, id: &str, inherited: Option<PathBuf>) {
-        let terminal = match self.shared.runs().slot(id) {
-            Some(Slot::Running(run)) => run.terminal_id().to_owned(),
-            _ => return,
-        };
-        if let Err(error) = self.save_owner(id, &terminal, inherited) {
-            log::warn!("agents: could not save {id}'s owner: {error}");
-        }
+    pub(super) async fn save_current_owner(&self, id: &str, inherited: Option<PathBuf>) {
+        let (target, launcher) = (id.to_owned(), self.launcher.clone());
+        self.shared
+            .on_core(here!(), move |shared| {
+                let terminal = match shared.runs().slot(&target) {
+                    Some(Slot::Running(run)) => run.terminal_id().to_owned(),
+                    _ => return,
+                };
+                if let Err(error) = shared.save_owner_with(&launcher, &target, &terminal, inherited)
+                {
+                    log::warn!("agents: could not save {target}'s owner: {error}");
+                }
+            })
+            .await;
     }
 
     pub async fn save_drafts(&self) {
-        let mut saved = self.drafts();
+        let mut saved = self.drafts().await;
         loop {
             self.shared.terminals.draft_moved().await;
-            let now = self.drafts();
+            let now = self.drafts().await;
             for (id, terminal, draft) in &now {
                 let was = saved
                     .iter()
                     .find(|(_, t, _)| t == terminal)
                     .map_or(terminal::Draft::Clear, |(_, _, was)| *was);
                 if was != *draft {
-                    self.save_current_owner(id, None);
+                    self.save_current_owner(id, None).await;
                 }
             }
             saved = now;
@@ -294,23 +310,26 @@ impl Agents {
         self.shared.terminals.clear_draft(&terminal);
     }
 
-    fn drafts(&self) -> Vec<(String, String, terminal::Draft)> {
-        let terminals: Vec<(String, String)> = self
-            .shared
-            .runs()
-            .iter()
-            .filter_map(|(id, agent)| match &agent.slot {
-                Slot::Running(run) => Some((id.to_string(), run.terminal_id().to_owned())),
-                _ => None,
+    async fn drafts(&self) -> Vec<(String, String, terminal::Draft)> {
+        self.shared
+            .on_core(here!(), |shared| {
+                let terminals: Vec<(String, String)> = shared
+                    .runs()
+                    .iter()
+                    .filter_map(|(id, agent)| match &agent.slot {
+                        Slot::Running(run) => Some((id.to_string(), run.terminal_id().to_owned())),
+                        _ => None,
+                    })
+                    .collect();
+                terminals
+                    .into_iter()
+                    .filter_map(|(id, terminal)| {
+                        let draft = shared.terminals.draft(&terminal)?;
+                        Some((id, terminal, draft))
+                    })
+                    .collect()
             })
-            .collect();
-        terminals
-            .into_iter()
-            .filter_map(|(id, terminal)| {
-                let draft = self.shared.terminals.draft(&terminal)?;
-                Some((id, terminal, draft))
-            })
-            .collect()
+            .await
     }
 
     pub fn retained_sockets(&self) -> Vec<PathBuf> {
@@ -446,7 +465,7 @@ impl Agents {
                 .program_pid(&spawned.id)
                 .and_then(crate::guard::inherited_socket);
             if inherited.is_some() {
-                self.save_current_owner(id, inherited);
+                self.save_current_owner(id, inherited).await;
             }
         }
         tokio::spawn(watch(
