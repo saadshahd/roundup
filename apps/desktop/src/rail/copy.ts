@@ -17,10 +17,18 @@ const stayReasons: Partial<Record<ClearRefusal, [string, string]>> = {
   open_todo: ["has an open Todo", "have open Todos"],
   blocker_of_open_todo: ["blocks a Todo", "block a Todo"],
   waiting: ["is waiting", "are waiting"],
-  unlanded: ["has unlanded work", "have unlanded work"],
-  unreported: ["has not reported", "have not reported"],
-  dirty_worktree: ["has unsaved files", "have unsaved files"],
-  worktree_unchecked: ["is not checked", "are not checked"],
+};
+
+const unmerged = "Has changes that are not merged";
+
+const clearNotes: Partial<Record<ClearRefusal, string>> = {
+  unlanded: unmerged,
+  dirty_worktree: unmerged,
+  unreported: "Stopped before it reported",
+  worktree_unchecked: "Its files could not be checked",
+  asking: "Is asking you a question",
+  waiting: "Is waiting for another Agent",
+  open_todo: "Has an open Todo",
 };
 
 const stayOther: [string, string] = ["is kept", "are kept"];
@@ -141,14 +149,21 @@ export const copy = {
   markDone: sharedCopy.markDone,
   clearDone: sharedCopy.clearDone,
   clearTitle: (count: number) => `Clear ${count} done?`,
-  clearGo: "Go",
+  /** @prose */
+  clearNone: "Nothing to clear yet",
+  /** @prose */
+  clearUnread: "Could not read what is done",
+  /** @prose */
+  clearNotes,
+  /** @prose */
+  clearNoteOther: "Is still in use",
+  clearUndo: "⌘Z brings back what you clear, files included.",
   clearStay: "Stay",
   clearConfirm: (count: number) => `Clear ${count}`,
   clearStayReasons: stayReasons,
   clearStayOther: stayOther,
   clearStayLine: (count: number, reason: string) => `${count} ${reason}`,
   clearFailed: (cause: string) => `Clear done failed: ${cause}`,
-  clearPreviewFailed: (cause: string) => `No list: ${cause}`,
   dismissalUnsaved: (agent: string) => `The dismissal for ${agent} did not save; it returns after reload.`,
   dismissedFailure: sharedCopy.dismissedFailure,
   retryStorage: sharedCopy.retryStorage,

@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use agents::ClearFacts;
-use contracts::agent::NodeKind;
+use contracts::agent::{NodeKind, RemoveSelectionParams};
 use contracts::workstream::{
     ClearFinished, ClearFinishedParams, ClearItem, ClearKind, ClearRefusal,
 };
@@ -152,17 +152,32 @@ impl Daemon {
                 waiting,
                 owns_open_todo,
             };
-            let reason = if open_jobs.contains(&node.id) {
-                Some(ClearRefusal::Unreported)
-            } else {
-                self.agents.clear_refusal(node, facts).await?
-            };
-            match reason {
-                Some(reason) => refused.push(named(Some(reason))),
-                None => {
-                    clear_agents.push(node.id.clone());
-                    cleared.push(named(None));
+            let unreported = open_jobs
+                .contains(&node.id)
+                .then_some(ClearRefusal::Unreported);
+            let (reason, stays) = if by_user {
+                match agents::Agents::clear_hold(node, facts) {
+                    Some(hold) => (Some(hold), true),
+                    None if unreported.is_some() || !preview => (unreported, false),
+                    None => {
+                        let note = self.agents.kept_unmerged(node, facts).await?;
+                        let stays = matches!(note, Some(ClearRefusal::WorktreeUnchecked));
+                        (note, stays)
+                    }
                 }
+            } else {
+                let reason = match unreported.or_else(|| agents::Agents::clear_hold(node, facts)) {
+                    Some(reason) => Some(reason),
+                    None => self.agents.unmerged(node, facts).await?,
+                };
+                let stays = reason.is_some();
+                (reason, stays)
+            };
+            if stays {
+                refused.push(named(reason));
+            } else {
+                clear_agents.push(node.id.clone());
+                cleared.push(named(reason));
             }
         }
 
@@ -217,38 +232,49 @@ impl Daemon {
         }
         let mut owners = Vec::new();
         if !clear_agents.is_empty() {
-            let caller = Actor::user();
             let retention = format!("{key}-agents");
-            let selected = clear_agents.clone();
-            let (_, moved) = self
-                .agents
-                .clear_reversible(
-                    Actor::user(),
-                    clear_agents,
-                    &retention.clone(),
-                    move |db, removal| {
-                        todos::Todos::retain_workstream_in(db, &caller, &retention, &[])?;
-                        let moved = todos::Todos::remove_owners_in(
-                            db,
-                            &Actor::daemon(),
-                            &retention,
-                            &selected,
-                        )?;
-                        let first = selected
-                            .first()
-                            .ok_or_else(|| RpcError::internal("clear without an Agent"))?;
-                        crate::removal::removal_touch(
-                            db,
-                            &caller,
-                            first,
-                            Some(&retention),
-                            removal,
-                        )?;
-                        Ok(moved)
+            if by_user {
+                self.remove_selection(
+                    &Actor::user(),
+                    RemoveSelectionParams {
+                        ids: clear_agents,
+                        operation: Some(retention.try_into().map_err(RpcError::internal)?),
                     },
                 )
                 .await?;
-            owners = moved;
+            } else {
+                let caller = Actor::user();
+                let selected = clear_agents.clone();
+                let (_, moved) = self
+                    .agents
+                    .clear_reversible(
+                        Actor::user(),
+                        clear_agents,
+                        &retention.clone(),
+                        move |db, removal| {
+                            todos::Todos::retain_workstream_in(db, &caller, &retention, &[])?;
+                            let moved = todos::Todos::remove_owners_in(
+                                db,
+                                &Actor::daemon(),
+                                &retention,
+                                &selected,
+                            )?;
+                            let first = selected
+                                .first()
+                                .ok_or_else(|| RpcError::internal("clear without an Agent"))?;
+                            crate::removal::removal_touch(
+                                db,
+                                &caller,
+                                first,
+                                Some(&retention),
+                                removal,
+                            )?;
+                            Ok(moved)
+                        },
+                    )
+                    .await?;
+                owners = moved;
+            }
         }
         self.publish_removal(Vec::new(), owners)?;
         let restore = contracts::link::object_link("restore", &key, &self.project_key);
