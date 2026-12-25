@@ -2,6 +2,7 @@ use contracts::agent::{Place, RailNode};
 use contracts::project::{ImportCommitParams, ImportDiscoverParams, ImportPeriod, ImportSelection};
 
 use super::*;
+use crate::core::here;
 use crate::rail::{CiLink, Rail};
 
 const SWITCH: &str = "continueCiOnMac";
@@ -21,12 +22,20 @@ impl Agents {
                 "an Extension may not continue a CI Agent",
             ));
         }
-        let link = self
+        let agent = crate::rail::agent_id(id)?;
+        let (link, on) = self
             .shared
-            .rail()
-            .ci_link(crate::rail::agent_id(id)?)?
+            .on_core(here!(), move |shared| {
+                let rail = shared.rail();
+                let Some(link) = rail.ci_link(agent)? else {
+                    return Ok::<_, RpcError>(None);
+                };
+                let on = switched_on(&rail, &link.dir)?;
+                Ok(Some((link, on)))
+            })
+            .await?
             .ok_or_else(|| RpcError::conflict(format!("{id} is no CI Agent")))?;
-        if !switched_on(&self.shared.rail(), &link.dir)? {
+        if !on {
             return Err(RpcError::forbidden(
                 "Continue here is off in this Project's settings",
             ));
@@ -90,11 +99,13 @@ impl Agents {
             .await?;
         self.launcher
             .place_conversation(&worktree, &session, &records)?;
-        self.shared.rail().save_conversation(
-            crate::rail::agent_id(&agent)?,
-            &session,
-            &worktree.to_string_lossy(),
-        )?;
+        let owner = crate::rail::agent_id(&agent)?;
+        let folder = worktree.to_string_lossy().into_owned();
+        self.shared
+            .on_core(here!(), move |shared| {
+                shared.rail().save_conversation(owner, &session, &folder)
+            })
+            .await?;
         Ok(agent)
     }
 }
