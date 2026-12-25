@@ -90,7 +90,6 @@ cases! {
     rail_tree: "rail.tree",
     agent_signal: "agent.signal",
     agent_worktree_state: "agent.worktreeState",
-    agent_made: "agent.made",
     pad_list: "pad.list",
     pad_delete: "pad.delete",
     message_reconcile_work: "message.reconcileWork",

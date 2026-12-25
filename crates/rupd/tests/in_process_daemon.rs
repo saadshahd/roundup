@@ -37,8 +37,6 @@ mod ic8900d_phone_desk_and_ci_step;
 mod ic8900e_timers;
 mod ih11660d_never_returning_item;
 mod je10771a_ended_unpushed;
-mod lh19_made;
-mod lh4_links;
 mod m2219_mcp_setting;
 mod m8_project;
 mod mc73_ssh_hosts;

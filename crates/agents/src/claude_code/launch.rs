@@ -169,13 +169,6 @@ impl Launcher {
         }
     }
 
-    pub fn links_call(&self) -> super::LinksCall {
-        super::LinksCall {
-            launcher: self.clone(),
-            decider: super::Decider::slotted(self.decide.clone()),
-        }
-    }
-
     pub fn note_call(&self) -> super::NoteCall {
         super::NoteCall {
             launcher: self.clone(),

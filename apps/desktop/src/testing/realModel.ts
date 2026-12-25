@@ -10,7 +10,7 @@ const REPO = resolve(process.cwd(), "../..");
 
 const KEY = "sk-mock-key-000000000000000000000001";
 
-const SHARED = ["stop_judge", "links_call", "placement", "note"];
+const SHARED = ["stop_judge", "placement", "note"];
 
 export const routedClaude = async (dir: string, url: string) => {
   const path = join(dir, "claude-routed");

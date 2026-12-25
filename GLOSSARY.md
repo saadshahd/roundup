@@ -410,14 +410,11 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Link (`link.read`) | same | — |
 | Walk (`walk` link kind, `Walk`, `walkSteps`) | walk | — |
 | Restore link (`restore` link kind, `LinkContent::Restore`, `RestoreItem`, `RestoreHost`, `Daemon::restore_items`, `deliverables::project`) | Restore cleared work | — |
-| Link set (`links::LinkSet`, `LinkEntry`, `LinkKind`, `LinksEvent`, `agent.links`, the `agent.links` event, `LinksModel`, `claude_code::links`) | links (an Agent's header) | — |
-| Links header (`LinksHeader`, `links/catalogue`, the fixed catalogue of icons `@json-render/core`'s spec names: `Editor`, `Terminal` and each `LinkKind`) | links (an Agent's header) | — |
-| Made list (`links::MadeItem`, `MadeKind`, `MAX_MADE`, `agent.made`, the `agent.made` event, `Pad.creator`, `rupd::made`) | links (an Agent's header) | — |
+| Server list (`servers::Server`, `ServerList`, `agent.servers`: the loopback addresses an Agent's own reply named, that a process of the same Agent still listens on, last address per port; `agents::servers`) | server (a link in the strip over an Agent's Terminal) | — |
+| Servers event (`servers::ServersEvent`, the `agent.servers` event: sent only when an Agent's server list changes; the App reads `agent.servers` on it) | server (a link in the strip over an Agent's Terminal) | — |
 | Resources changed (`agent.resourcesChanged` event, `EventData::AgentResourcesChanged`, `ResourcesChangedEvent`, `Daemon::push_resource_changes`, `Daemon::resources_changed`, `Sampler::changed`: the Daemon's push that an Agent's memory, CPU, disk or Mac load moved; carries the Agent's id and its Mac load, never the other numbers) | same | — |
 | Mac overload (`MacLoad`, `mac.load`, `mac.loadChanged`, `Sampler::set_mac`: the Mac has far more work than its cores can run, by the 1- and 5-minute load averages; the Daemon keeps it from tick to tick) | overloaded | — |
 | Mac load (`AgentLoad`, `LoadLevel`, `LoadProgram`, `rupd::load`, `Daemon::start_mac_load`, `Sampler::set_loads`, `agent.loads`, `FseventsdBlame`: how hard an Agent's programs load a busy Mac, and whether its Worktree feeds a hot `fseventsd`; read only while the 1-minute load average is above the core count) | High, Heavy; Loading the Mac | — |
-| Agent dir (`agent.dir`, `AgentDir`) | folder | — |
-| Links header switch (`agent.linksHeader`, `LinksHeaderParams`, `Links::set_header`: the App tells the Daemon whether the Links header is on) | links (an Agent's header) | — |
 | Context menu (`show_context_menu`, `MenuItem`, `MenuEntry`, `Item`, `project_kind`, `context_menu`) | same | — |
 | openTarget | none | — |
 | open_in_editor | none | — |
