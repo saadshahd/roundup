@@ -23,6 +23,13 @@ export const setLater = async (app: Pick<AppSeam, "rpc">, rail: Drawn, ids: read
     call: () => app.rpc("rail.setLater", { ids: [...ids], later, until }),
   })).kind === "applied";
 
+export const setSettled = async (app: Pick<AppSeam, "rpc">, rail: Pick<RailState, "draw" | "refresh" | "commandFailure">, ids: readonly string[], settled: boolean): Promise<boolean> =>
+  (await railCommand(rail, {
+    item: ids[0] ?? "",
+    draw: () => rail.draw(tree => tree.map(node => ids.includes(node.id) ? { ...node, settled } : node)),
+    call: () => app.rpc("rail.setSettled", { ids: [...ids], settled }),
+  })).kind === "applied";
+
 const morningIn = (now: number, days: number): number => {
   const at = new Date(now);
 
@@ -60,10 +67,17 @@ export const underLater = (rail: Pick<RailState, "topology">, node: RailNode): b
 export const snoozable = (rail: Pick<RailState, "topology">, nodes: readonly RailNode[]): boolean => nodes.every(node => canLater(node) && !underLater(rail, node));
 
 export const snooze = async (app: Pick<AppSeam, "rpc">, rail: Drawn, history: RowHistory, nodes: readonly RailNode[], until: number | null) => {
-  const before = nodes.map(node => ({ id: node.id, name: node.name, later: node.later === true, until: node.later_until ?? null }));
+  const before = nodes.map(node => ({ id: node.id, name: node.name, later: node.later === true, until: node.later_until ?? null, settled: node.settled === true }));
   const ids = before.map(node => node.id);
   const go = () => setLater(app, rail, ids, true, until);
-  const back = async () => (await Promise.all(before.map(node => setLater(app, rail, [node.id], node.later, node.until)))).every(Boolean);
+
+  // Snoozing clears `settled`, so undoing has to settle a row from the fold again.
+  const back = async () => {
+    const restored = await Promise.all(before.map(node => setLater(app, rail, [node.id], node.later, node.until)));
+    const settled = before.flatMap(node => node.settled ? [node.id] : []);
+
+    return restored.every(Boolean) && (settled.length === 0 || await setSettled(app, rail, settled, true));
+  };
 
   history.lately({ at: "later", ids });
 

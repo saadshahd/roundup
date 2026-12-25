@@ -127,7 +127,7 @@ describe("qc8 one table proves every wait kind against every event", () => {
 
     const before = calls(app).length;
 
-    fireEvent.click(screen.getByRole("button", { name: copy.markDone }));
+    fireEvent.click(screen.getByRole("button", { name: copy.settle }));
     await settle(false, false);
     expect(calls(app).slice(before).filter(call => /write|input|key/.test(call.method))).toEqual([]);
 

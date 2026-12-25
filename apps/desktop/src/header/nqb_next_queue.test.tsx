@@ -84,10 +84,10 @@ describe("nqb the Next queue bar", () => {
     const daemon = app.of(path("api"));
 
     await waitFor(() => expect(shownName()).toBe(copy.next("a", copy.deep)));
-    fireEvent.click(screen.getByRole("button", { name: copy.markDone }));
+    fireEvent.click(screen.getByRole("button", { name: copy.settle }));
     await waitFor(() => expect(shownName()).toBe(copy.next("b", copy.deep)));
 
-    fireEvent.click(screen.getByRole("button", { name: copy.moveToLater }));
+    fireEvent.click(screen.getByRole("button", { name: copy.snooze }));
     await waitFor(() => expect(shownName()).toBe(copy.next("c", copy.deep)));
     expect(
       daemon.calls.filter((call) => call.method === "rail.setLater").map((call) => call.params),

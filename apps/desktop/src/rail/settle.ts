@@ -6,8 +6,7 @@ import { descendantsOf, isMode, isWorkstream, type RailSource } from "../state/r
 import type { MenuEntry } from "../ui/contextMenu";
 import { markDoneOf } from "./attention";
 import { copy } from "./copy";
-import { setLater, underLater } from "./later";
-import { railCommand } from "./railCommands";
+import { setLater, setSettled, underLater } from "./later";
 import type { RowHistory } from "./rowHistory";
 
 type Settling = Pick<RailState, "draw" | "refresh" | "commandFailure" | "topology" | "collapsed" | "dismissed" | "dismiss">;
@@ -22,13 +21,6 @@ const underSettled = (rail: Pick<RailState, "topology">, node: RailNode): boolea
 
   return node.parent !== null && tree.nodes[tree.index.get(node.parent) ?? -1]?.settled === true;
 };
-
-const setSettled = async (app: Pick<AppSeam, "rpc">, rail: Pick<RailState, "draw" | "refresh" | "commandFailure">, ids: readonly string[], settled: boolean): Promise<boolean> =>
-  (await railCommand(rail, {
-    item: ids[0] ?? "",
-    draw: () => rail.draw(tree => tree.map(node => ids.includes(node.id) ? { ...node, settled } : node)),
-    call: () => app.rpc("rail.setSettled", { ids: [...ids], settled }),
-  })).kind === "applied";
 
 export const foldAt = (rail: Pick<RailState, "topology">, node: RailNode): string => {
   const tree = rail.topology();
