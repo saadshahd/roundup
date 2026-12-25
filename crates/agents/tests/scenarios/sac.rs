@@ -32,7 +32,7 @@ async fn sac1_a_shutdown_names_its_cause_in_the_end_label() {
         let pid_path = dir.path().join("pid");
         let mut f = Fixture::running(&format!("echo $$ > {}; sleep 30", pid_path.display()));
         let (id, pid) = program_of(&f, &pid_path).await;
-        f.agents.note_shutdown(by);
+        f.agents.note_shutdown(by).await;
         kill("-9", &pid);
         let (end, shown) = end_of(&mut f, &id).await;
         assert_eq!((end.ended_by, shown.as_str()), (by, label));
@@ -58,7 +58,7 @@ async fn sac2_a_restart_keeps_a_waiting_agent_resumable() {
     .await
     .unwrap();
 
-    let spare = f.agents.note_shutdown(EndedBy::DaemonRestart);
+    let spare = f.agents.note_shutdown(EndedBy::DaemonRestart).await;
     f.agents.exit_running(&spare).await.unwrap();
 
     assert_eq!(spare.len(), 1);

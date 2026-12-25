@@ -589,7 +589,7 @@ impl Daemon {
     }
 
     pub async fn stop_terminals_by(&self, by: contracts::agent::EndedBy) -> Result<(), RpcError> {
-        let spare = self.agents.note_shutdown(by);
+        let spare = self.agents.note_shutdown(by).await;
         // DCR1: record the Jobs this quit cuts off before any program ends.
         if let Some(messages) = self.sender.get() {
             let marked = self.agents.mark_cut_off(|id| {

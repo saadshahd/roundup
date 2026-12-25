@@ -48,23 +48,27 @@ impl Agents {
             .is_ok_and(|continuing| continuing.contains(id))
     }
 
-    pub fn note_shutdown(
+    pub async fn note_shutdown(
         &self,
         by: contracts::agent::EndedBy,
     ) -> std::collections::HashSet<String> {
-        let mut waiting = std::collections::HashSet::new();
-        for agent in self.shared.runs().values_mut() {
-            let Slot::Running(run) = &mut agent.slot else {
-                continue;
-            };
-            let kind = run.view().status.as_ref().map(|s| s.kind);
-            if matches!(kind, Some(Kind::NeedsYou | Kind::Idle)) {
-                waiting.insert(run.terminal_id().to_owned());
-            } else {
-                run.note_end(by, None);
-            }
-        }
-        waiting
+        self.shared
+            .on_core(here!(), move |shared| {
+                let mut waiting = std::collections::HashSet::new();
+                for agent in shared.runs().values_mut() {
+                    let Slot::Running(run) = &mut agent.slot else {
+                        continue;
+                    };
+                    let kind = run.view().status.as_ref().map(|s| s.kind);
+                    if matches!(kind, Some(Kind::NeedsYou | Kind::Idle)) {
+                        waiting.insert(run.terminal_id().to_owned());
+                    } else {
+                        run.note_end(by, None);
+                    }
+                }
+                waiting
+            })
+            .await
     }
 
     /// Daemon shutdown: end every running Agent's Claude Code through its own exit, concurrently,

@@ -52,7 +52,7 @@ impl Daemon {
                     "removal needs a key of 1–96 bytes",
                 ));
             }
-            if let Some(receipt) = self.agents.rail_deletion(actor, operation)? {
+            if let Some(receipt) = self.agents.rail_deletion(actor, operation).await? {
                 let ids = if receipt.selection.is_empty() {
                     vec![retained(&receipt)?.id.clone()]
                 } else {
@@ -302,7 +302,7 @@ impl Daemon {
                 "an Extension may not restore a Rail removal",
             ));
         }
-        let Some(receipt) = self.agents.rail_deletion(actor, &p.operation)? else {
+        let Some(receipt) = self.agents.rail_deletion(actor, &p.operation).await? else {
             return if restore {
                 Err(RpcError::not_found("Rail removal"))
             } else {
