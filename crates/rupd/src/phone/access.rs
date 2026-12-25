@@ -33,7 +33,7 @@ impl Clock {
         self.begun.elapsed() + *self.skew.lock()
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn advance(&self, by: Duration) {
         *self.skew.lock() += by;
     }
@@ -146,7 +146,7 @@ impl Access {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn clock(&self) -> &Clock {
         &self.clock
     }

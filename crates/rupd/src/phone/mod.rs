@@ -14,6 +14,8 @@ mod serve;
 mod tests;
 pub(crate) mod wire;
 
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) use access::SignIn;
 pub(crate) use access::{Access, Clock, Ranges};
 pub(crate) use authority::Authority;
 pub(crate) use desk::Desk;
