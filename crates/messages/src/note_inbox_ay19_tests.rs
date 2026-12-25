@@ -13,6 +13,7 @@ pub(super) struct Typist {
     pub(super) wait: Mutex<Option<agents::Wait>>,
     pub(super) clears: std::sync::atomic::AtomicUsize,
     pub(super) idle: Mutex<Option<i64>>,
+    pub(super) keys: tokio::sync::Notify,
 }
 
 #[async_trait]
@@ -30,6 +31,9 @@ impl NoteInbox for Typist {
         self.clears
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         lock(&self.wait).take_if(|wait| *wait == agents::Wait::Draft);
+    }
+    async fn typed(&self) {
+        self.keys.notified().await;
     }
     fn draft_idle_ms(&self, _: &str) -> Option<i64> {
         *lock(&self.idle)
@@ -107,6 +111,7 @@ pub(super) async fn idle_agy(channel: Channel) -> (Messages, Arc<BatchRail>, Arc
         wait: Mutex::default(),
         clears: 0.into(),
         idle: Mutex::new(Some(i64::MAX)),
+        keys: tokio::sync::Notify::new(),
     });
     let clock = Arc::clone(&typist);
     let env = Env {

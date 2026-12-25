@@ -18,6 +18,9 @@ pub trait NoteInbox: Send + Sync {
     fn draft_idle_ms(&self, _agent: &str) -> Option<i64> {
         None
     }
+    async fn typed(&self) {
+        std::future::pending::<()>().await;
+    }
     fn session(&self, _agent: &str) -> Option<String> {
         None
     }
@@ -85,6 +88,10 @@ impl NoteInbox for agents::Agents {
     fn draft_idle_ms(&self, agent: &str) -> Option<i64> {
         agents::Agents::draft_idle(self, agent)
             .map(|idle| i64::try_from(idle.as_millis()).unwrap_or(i64::MAX))
+    }
+
+    async fn typed(&self) {
+        agents::Agents::user_typed(self).await;
     }
 
     fn session(&self, agent: &str) -> Option<String> {
