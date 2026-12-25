@@ -7,7 +7,7 @@ import { activationSource } from "../keys/registry";
 import type { ActivationSource } from "../keys/registry";
 import { usePadList } from "../pads/padList";
 import { IconButton } from "../ui/IconButton";
-import { Tip } from "../ui/Tip";
+import { Tip, type TipKind } from "../ui/Tip";
 import { copy } from "./copy";
 import type { ShelfFrame, ShelfTab } from "./frame";
 
@@ -17,8 +17,10 @@ export const ShelfToggle = (props: ShelfToggleProps) => {
   const needs = () => props.frame.open() ? 0 : props.needs ?? 0;
   const name = () => props.frame.open() ? copy.closeShelf : needs() > 0 ? copy.openShelfNeeds(needs()) : copy.openShelf;
 
+  const kind = (): TipKind => needs() > 0 ? { kind: "changing" } : { kind: "fixed", name: name() };
+
   return (
-    <Tip kind="changing" below class="" content={<Show when={!props.frame.open()} fallback={name()}><KeyHint chipAfter keys={leaderKeys(LEADER["leader.shelf"])}>{name()}</KeyHint></Show>}>
+    <Tip {...kind()} below class="" content={<Show when={!props.frame.open()} fallback={name()}><KeyHint chipAfter keys={leaderKeys(LEADER["leader.shelf"])}>{name()}</KeyHint></Show>}>
       {(trigger) => (
         <IconButton bare {...trigger({ onClick: event => props.onToggle(activationSource(event)) })} aria-expanded={props.frame.open() ? "true" : "false"} aria-label={name()} class="shelf-toggle">
           <Icon name="panel-right" />

@@ -63,7 +63,7 @@ const stripSide = (event: MouseEvent, area: HTMLElement, hasBack: boolean, hasNe
 };
 
 const Arrow = (props: { at: "left" | "right"; label: string; keyName: string; shown: boolean; finish?: boolean; onFocus: (at: "left" | "right" | null) => void; onPress: () => void }) => (
-  <Tip kind="changing" text={`${props.label} (${props.keyName})`}>
+  <Tip kind="fixed" name={props.label} text={`${props.label} (${props.keyName})`}>
     {trigger => (
       <button {...trigger({ onFocusIn: () => props.onFocus(props.at), onFocusOut: () => props.onFocus(null) })} type="button" class="walk-arrow" data-side={props.at} data-shown={props.shown || props.finish ? "" : undefined} data-finish={props.finish ? "" : undefined} aria-label={props.label} onClick={props.onPress}>
         <Icon name={props.finish ? "check" : props.at} />
