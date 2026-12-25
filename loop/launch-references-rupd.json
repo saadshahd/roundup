@@ -959,5 +959,10 @@
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
+  },
+  "crates/rupd/tests/unk2_restart_keeps_phone_sessions.rs": {
+    "cleanup": "Launches no Daemon or executable; the TempDir is removed with the test.",
+    "data": "Reads and writes the Phone's session file in the test's TempDir through test_support::PhoneSessions; no fallback data resolver.",
+    "kind": "reference"
   }
 }
