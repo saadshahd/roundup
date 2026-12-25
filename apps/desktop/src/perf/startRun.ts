@@ -62,7 +62,7 @@ const openSurface = async (page: Page, surface: Surface) => {
 
   if (prepare === "changes") {
     await page.evaluate(() => {
-      window.__fake.app.handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: "/p", checkout: "/p", branch: "main", base: "main", files: [{ path: "a.ts", status: "modified", line: 1, counts: { added: 3, removed: 1 }, blob: null }] }] });
+      window.__fake.app.handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: "/p", checkout: "/p", branch: "main", base: "main", base_commit: "1111111", files: [{ path: "a.ts", status: "modified", line: 1, counts: { added: 3, removed: 1 }, blob: null }] }] });
       window.__fake.setStatus("agent-1", "idle", "idle");
     });
   }

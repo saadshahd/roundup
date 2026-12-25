@@ -6,7 +6,16 @@ import type { OwnedGroupKey } from "@contracts/agent/OwnedGroupKey";
 import type { LineSelection } from "./lines";
 import { drawsLines, imageHidden, imageSides, imageSizes } from "./images";
 
-export const compareParams = (id: string, path: string, to: CompareTarget, group: OwnedGroupKey | undefined): CompareFileParams => group ? { id, path, group } : { id, path, to };
+export const compareParams = (id: string, path: string, to: CompareTarget, group: OwnedGroupKey | undefined, from?: string | undefined): CompareFileParams => {
+  if (!group) return { id, path, to };
+  const params: CompareFileParams = { id, path, group };
+
+  if (from) params.from = from;
+
+  return params;
+};
+
+export const revisionOfSide = (side: FileComparison["old"]) => side.kind === "withheld" ? `withheld:${side.why}` : side.revision;
 
 const TOO_LARGE_LINES = 20000;
 
@@ -59,6 +68,10 @@ export const noticeFor = (input: NoticeInput): string | null => {
     return image === "mode" ? copy.modeOnly : image === "large" ? copy.withSizes(copy.tooLarge, imageSizes(value)) : null;
   }
 
+  const withheld = [value.old, value.new].find(side => side.kind === "withheld");
+
+  if (withheld) return copy.withheld[withheld.why];
+
   if (!drawsLines(value)) return copy.binaryDiff;
 
   return input.coarse ? copy.replacementDiff : null;
@@ -69,7 +82,7 @@ export const sameRead = (previous: FileComparison, next: FileComparison) => prev
 
 export const firstLine = (value: FileComparison): LineSelection => ({ side: value.new.kind === "absent" ? "old" : "new", start: 1, end: 1 });
 
-export const revisionOf = (value: FileComparison) => [value.base, value.old.revision, value.new.revision].join(" ");
+export const revisionOf = (value: FileComparison) => [value.base, revisionOfSide(value.old), revisionOfSide(value.new)].join(" ");
 
 export const sameRevisions = (left: FileComparison, right: FileComparison) => left.oldPath === right.oldPath && left.newPath === right.newPath && left.base === right.base
-  && left.old.revision === right.old.revision && left.new.revision === right.new.revision;
+  && revisionOfSide(left.old) === revisionOfSide(right.old) && revisionOfSide(left.new) === revisionOfSide(right.new);

@@ -1,5 +1,6 @@
 import { StatusNote } from "../ink/MountedLine";
 import { copy } from "./copy";
+import { revisionOfSide } from "./fileState";
 import { Tabs } from "../ui/Tabs";
 import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
 import { extrasOf, changed, LabelRow, optionalOf, ReplacementField, sameExtras, sourceOf, suggestionOf, NoteActions, NoteField, noteFormKeys } from "./NoteExtras";
@@ -21,7 +22,7 @@ const initialOf = (restored: NoteFormDraft | undefined, editing: LineNote | unde
   return { side, start, end, text, ...extrasOf(restored, editing) };
 };
 
-const statusOf = (comparison: FileComparison, original: FileComparison, noteCount: number) => (comparison.oldPath !== original.oldPath || comparison.newPath !== original.newPath || comparison.base !== original.base || comparison.old.revision !== original.old.revision || comparison.new.revision !== original.new.revision ? copy.originalContextStatus : null) || (noteCount >= 200 ? copy.notesFull : copy.chooseLines) || null;
+const statusOf = (comparison: FileComparison, original: FileComparison, noteCount: number) => (comparison.oldPath !== original.oldPath || comparison.newPath !== original.newPath || comparison.base !== original.base || revisionOfSide(comparison.old) !== revisionOfSide(original.old) || revisionOfSide(comparison.new) !== revisionOfSide(original.new) ? copy.originalContextStatus : null) || (noteCount >= 200 ? copy.notesFull : copy.chooseLines) || null;
 
 export const NoteForm = (props: { id: string; comparison: FileComparison; notes: Notes; selection: Selection; editing?: LineNote | undefined; recovered?: NoteFormDraft | undefined; close: () => void; focus?: ((active: boolean) => void) | undefined }) => {
   const restored = untrack(() => props.recovered ?? props.notes.form(props.id, props.comparison, props.editing?.id));

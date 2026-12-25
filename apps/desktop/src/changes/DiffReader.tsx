@@ -19,7 +19,7 @@ import { fileReadWhy } from "../app/refusalCopy";
 import { reply } from "./notes";
 import { changeAt, changeStarts, placeOf, revealerOf, sideName } from "./lines";
 import type { ChangeStart, LineSelection, Places } from "./lines";
-import { isLine } from "./notes";
+import { isLine, notable } from "./notes";
 import type { LineNote, Notes } from "./notes";
 import { compareParams, firstLine, hiddenKind, noticeFor, revisionOf, sameRead } from "./fileState";
 import { annotate, drawDiff, gatheredNotes, lineAnnotations, renderedApart } from "./diffDraw";
@@ -101,7 +101,7 @@ const createNoteField = (props: { editing?: LineNote | undefined; onEdited: () =
   const open = (range: LineSelection) => {
     const value = read();
 
-    if (value && value.status !== null && value.old.kind !== "binary" && value.new.kind !== "binary") setForm({ comparison: value, selection: range });
+    if (value && value.status !== null && notable(value)) setForm({ comparison: value, selection: range });
   };
 
   const composer = createMemo((): Composer | undefined => {
@@ -113,7 +113,7 @@ const createNoteField = (props: { editing?: LineNote | undefined; onEdited: () =
   return { form, edit, open, composer, close: () => { setForm(undefined); props.onEdited(); refocus(); } };
 };
 
-type ReadProps = { waiting?: boolean | undefined; id: string; path: string; blob?: string | null | undefined; to?: CompareTarget | undefined; group?: OwnedGroupKey | undefined };
+type ReadProps = { waiting?: boolean | undefined; id: string; path: string; blob?: string | null | undefined; to?: CompareTarget | undefined; group?: OwnedGroupKey | undefined; from?: string | undefined };
 
 const createComparisonRead = (props: ReadProps) => {
   const { app, worktrees } = useConnectedProject();
@@ -168,7 +168,7 @@ const createComparisonRead = (props: ReadProps) => {
 
   const waiting = createMemo(() => props.waiting === true);
 
-  const params = () => compareParams(props.id, props.path, props.to ?? "tree", props.group);
+  const params = () => compareParams(props.id, props.path, props.to ?? "tree", props.group, props.from);
 
   const worktree = createMemo(() => worktrees.read(props.id));
 
@@ -185,7 +185,7 @@ const createComparisonRead = (props: ReadProps) => {
   return { read, failure, blocked, setFailure, loading, slow, updated, retry: () => load(params()), reread: () => { redraw = true; load(params()); } };
 };
 
-export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shared | undefined; updates?: UpdateOffer | undefined; batch?: boolean | undefined; onFocus?: (() => void) | undefined; onDrawn?: (() => void) | undefined; id: string; name: string; path: string; blob?: string | null | undefined; places?: Places | undefined; keys?: ((keys: DiffKeys) => void) | undefined; target?: DiffTarget | undefined; arrived?: (() => void) | undefined; spots?: readonly Spot[] | undefined; openAt?: ((path: string, at: { side: "new"; line: number }) => void) | undefined; to?: CompareTarget | undefined; group?: OwnedGroupKey | undefined; notes: Notes; editing?: LineNote | undefined; onEdited: () => void; recover: () => void }) => {
+export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shared | undefined; updates?: UpdateOffer | undefined; batch?: boolean | undefined; onFocus?: (() => void) | undefined; onDrawn?: (() => void) | undefined; id: string; name: string; path: string; from?: string | undefined; blob?: string | null | undefined; places?: Places | undefined; keys?: ((keys: DiffKeys) => void) | undefined; target?: DiffTarget | undefined; arrived?: (() => void) | undefined; spots?: readonly Spot[] | undefined; openAt?: ((path: string, at: { side: "new"; line: number }) => void) | undefined; to?: CompareTarget | undefined; group?: OwnedGroupKey | undefined; notes: Notes; editing?: LineNote | undefined; onEdited: () => void; recover: () => void }) => {
   const [selection, setSelection] = createSignal<LineSelection>({ side: "new", start: 1, end: 1 });
   const [focused, setFocused] = createSignal(false, { ownedWrite: true });
   const owner = getOwner();
