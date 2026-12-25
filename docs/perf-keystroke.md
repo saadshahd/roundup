@@ -45,8 +45,8 @@ The flooding observation had 100–120% CPU each in the webview, Daemon and host
 App, versus about 30% for Solo's flooding Terminal. The proposed hidden-screen
 explanation remains unproven. The native observations below use
 `ROUNDUP_ALLOW_WINDOW=1 just perf-keystroke --out target/perf-keystroke-before.json`.
-The [retained reports](perf-keystroke-mac-observations.json) include the owner's
-complete comments, console output, source links and JSON, including the failures.
+The raw reports, including the failures, are in git history as
+`perf-keystroke-mac-observations.json`.
 
 The recorder repairs in #3694 and #3717 merged before a further native run at
 `9f73f7c6d3bc0eca4f350fbe12f71c55532d003f`. The command above exited 2: all
@@ -152,9 +152,7 @@ native evidence and the production repair.
 
 The [2026-10-25 full-chain attempt](https://github.com/saadshahd/roundup/issues/3550#issuecomment-6396746360)
 at `7bf79624673a1e9b4823f9a99e3160435873a1db` exited 2: all three quiet-Mac
-runs timed out collecting a complete PERF line. Its complete report and console
-output are retained in [the observations](perf-keystroke-mac-observations.json).
-No hop timings or latency verdict can be derived from it.
+runs timed out collecting a complete PERF line. No hop timings or latency verdict can be derived from it.
 
 Keystroke runs now retain a separate `perf-keystroke-*` diagnostics directory
 beside `--out` for every run, listed in the saved report's `diagnostics` array.
@@ -170,10 +168,7 @@ the measured production repair, shared Agent/shell input proof and idle/flood ac
 
 The [2026-10-25 unlocked-screen attempt](https://github.com/saadshahd/roundup/issues/3550#issuecomment-6399443183)
 at `c28f5bb554b038e065e0ab89b74a23a94efa4cf9` delivered all three reports, but
-exited 2: each Daemon hop had zero samples. The full owner report and all three
-run diagnostic directories' text are retained in
-[the observations](perf-keystroke-mac-observations.json).
-
+exited 2: each Daemon hop had zero samples. 
 | Run | Load / 16 CPUs | End-to-end p50 / p95 | Dropped | Daemon-hop samples |
 | --- | --- | --- | --- | --- |
 | 1 | 2.677 / 16 | 6 / 10 ms | 0 | 0 |
@@ -197,9 +192,7 @@ remain retained; the first valid full-chain observation follows.
 
 After #4047 merged, the [Mac observation at
 `8ec5a124f28f570bb980b73c8061242d0863e19e`](https://github.com/saadshahd/roundup/issues/3550#issuecomment-6399945881)
-exited 0. The [retained observations](perf-keystroke-mac-observations.json)
-include the complete report, console output and all three diagnostic directories'
-text. All earlier observations remain. The command was
+exited 0. The command was
 `ROUNDUP_ALLOW_WINDOW=1 just perf-keystroke --out target/perf-keystroke-before.json`
 under `caffeinate -dis`, after a `--runs 0` prebuild (expected exit 2).
 
