@@ -158,6 +158,7 @@ const SCENES: { query: string; open?: (page: Page) => Promise<void>; areas: stri
         window.__fake.app.handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: "/p", checkout: "/p", branch: "main", base: "main", files: [{ path: "a.ts", status: "modified", line: 1, counts: null, blob: null }] }] });
         window.__fake.setStatus("agent-1", "idle", "idle");
       });
+      await page.hover(".rail-row:has(.changes-icon) >> nth=0");
       await page.click(".changes-icon");
       await page.click('.changes-side .changes-tree [data-row="module"]');
       await page.waitForSelector(".module-scroll");

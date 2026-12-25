@@ -55,7 +55,7 @@ it("rf1b_selection_and_state_changes_refold_the_rail", async () => {
 it("rf1c_a_click_opens_one_row_until_its_state_changes", async () => {
   const { app } = await open();
 
-  fireEvent.click(within(rowOf("busy")).getByRole("button", { name: copy.expand }));
+  fireEvent.click(within(rowOf("busy")).getByRole("button", { name: /^(Expand|Show \d+ Agents?)$/ }));
   await waitFor(() => expect(opens("busy")).toBe(true));
   expect(opens("idle")).toBe(false);
   expect(shown("busy-child")).toBe(true);
@@ -63,7 +63,7 @@ it("rf1c_a_click_opens_one_row_until_its_state_changes", async () => {
   fireEvent.click(within(rowOf("busy")).getByRole("button", { name: copy.collapse }));
   await waitFor(() => expect(opens("busy")).toBe(false));
 
-  fireEvent.click(within(rowOf("idle")).getByRole("button", { name: copy.expand }));
+  fireEvent.click(within(rowOf("idle")).getByRole("button", { name: /^(Expand|Show \d+ Agents?)$/ }));
   await waitFor(() => expect(opens("idle")).toBe(true));
   becomes(app, "idle-child", 2, "needs-you");
   becomes(app, "idle-child", 3, "idle");

@@ -52,8 +52,8 @@ const endableOf = (line: Line) => line.waits.filter(wait => wait.endable);
 const WaitIcon = (props: { icon: IconName; tip: string }) =>
   <Tip kind="changing" text={props.tip} class="wait-tip">{trigger => <span {...trigger()} class="wait-icon" role="img" aria-label={props.tip}><Icon name={props.icon} /></span>}</Tip>;
 
-const WaitStop = (props: { line: Line; onStop: () => void; own?: true }) =>
-  <IconButton aria-label={copy.stopWaiting(props.line.name)} class="wait-stop" data-wait-stop={props.line.key} {...(props.own ? ownKeys : {})} onClick={click => { click.stopPropagation(); props.onStop(); }}><Icon name="unlink" /></IconButton>;
+const WaitStop = (props: { line: Line; onStop: () => void }) =>
+  <IconButton aria-label={copy.stopWaiting(props.line.name)} class="wait-stop" data-wait-stop={props.line.key} onClick={click => { click.stopPropagation(); props.onStop(); }}><Icon name="unlink" /></IconButton>;
 
 export const createRowWaits = (args: { node: () => RailNode; focusRow: () => void; onFailure: (message: string) => void }) => {
   const connected = useConnectedProject();
@@ -77,10 +77,9 @@ export const createRowWaits = (args: { node: () => RailNode; focusRow: () => voi
 
   const lines = createMemo(() => namedLines(all()));
   const work = createMemo(() => ownWork(all()));
+  const tipsBeside = (text: string) => lines().filter(line => !text.includes(line.name)).map(line => line.tip);
   const count = createMemo(() => lines().length);
-  const inline = createMemo(() => count() === 1 && !open());
-  const chip = createMemo(() => count() >= 2 || open());
-  const quiet = createMemo(() => count() === 0 && !open() ? work() : "");
+  const chip = createMemo(() => count() > 0 || open());
   const [kept, setKept] = createSignal<readonly Line[]>([]);
 
   const shown = createMemo(() => [...kept().map(line => ({ line: lines().find(each => each.key === line.key) ?? line, live: lines().some(each => each.key === line.key) })),
@@ -145,27 +144,16 @@ export const createRowWaits = (args: { node: () => RailNode; focusRow: () => voi
     buttons[(at + (press.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length]?.focus();
   };
 
-  const Inline = () => <Show when={inline() ? lines()[0] : undefined}>{line =>
-    <span class="row-wait"><WaitIcon icon={line().icon} tip={[line().tip, ...(work() ? [copy.alsoRuns(work())] : [])].join(copy.comma)} /><span class="row-wait-name">{line().name}</span></span>}</Show>;
-
-  const oneEndable = () => {
-    const line = inline() ? lines()[0] : undefined;
-
-    return line && endableOf(line).length > 0 ? line : undefined;
-  };
-
-  const InlineStop = () => <Show when={oneEndable()}>{line => <WaitStop own line={line()} onStop={() => { void stop(line()); }} />}</Show>;
-
-  const Chip = () => <><Show when={quiet()}>{text => <span class="action-slot" data-slot="work"><WaitIcon icon="hourglass" tip={copy.runs(text())} /></span>}</Show><Show when={chip()}>
+  const Chip = () => <Show when={chip()}>
     <span class="action-slot" data-slot="waits">
       <Popover.Root open={open()} onOpenChange={details => { setOpen(details.open);
 
  if (!details.open) { setHeader(null);
 
- if (count() < 2) args.focusRow(); } }}
+ if (count() === 0) args.focusRow(); } }}
         initialFocusEl={() => stops()[0] ?? content} finalFocusEl={() => trigger}>
         <Popover.Trigger render={attributes => <button {...attributes} {...ownKeys} ref={(element: HTMLElement) => { trigger = element; }} type="button" data-button="quiet" class="waits-chip" aria-label={copy.waitsChip(count())}
-          onClick={(event: MouseEvent) => { event.stopPropagation(); attributes.onClick?.(event); }}><Icon name="hourglass" /><Show when={count()}><span class="waits-count">{count()}</span></Show></button>} />
+          onClick={(event: MouseEvent) => { event.stopPropagation(); attributes.onClick?.(event); }}><Icon name="hourglass" /></button>} />
         <Popover.Content aria-label={copy.waitsPopover(args.node().name)} class="rail-waits" tabindex="-1" ref={(element: HTMLElement) => { content = element; }} onKeyDown={arrows}>
           <ul class="rail-waits-list">
             <For each={shown()} keyed={each => each.line.key}>{each => <li class="rail-wait-line" data-ended={each().live ? undefined : ""}>
@@ -179,7 +167,7 @@ export const createRowWaits = (args: { node: () => RailNode; focusRow: () => voi
         </Popover.Content>
       </Popover.Root>
     </span>
-  </Show></>;
+  </Show>;
 
-  return { inline, Inline, InlineStop, Chip, any: () => oneEndable() !== undefined };
+  return { Chip, work, tipsBeside, open };
 };

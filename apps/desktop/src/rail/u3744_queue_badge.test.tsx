@@ -10,7 +10,7 @@ const tree = () => [workstream("w1", { name: "one" }), workstream("w2", { name: 
 
 const waiting = (...todos: [string, number][]) => ({ entries: todos.map(([id, todo]) => ({ workstream: id, start: { kind: "afterTodo" as const, todo } })) });
 
-const badge = (name: string) => rowOf(name).querySelector(".queue-badge")?.textContent ?? null;
+const badge = (name: string) => rowOf(name).querySelector(".row-state [role=img]")?.getAttribute("aria-label")?.match(/after #\d+/)?.[0] ?? null;
 
 const openMenu = (name: string) => fireEvent.contextMenu(rowOf(name), { clientX: 10, clientY: 10 });
 

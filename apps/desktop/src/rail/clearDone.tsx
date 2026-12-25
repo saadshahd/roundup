@@ -68,7 +68,6 @@ export const createClearDone = (context: Context) => {
   const [open, setOpen] = createSignal<string | null>(null);
   const [preview, setPreview] = createSignal<Preview | null>(null);
   const [slow, setSlow] = createSignal<string | null>(null);
-  const icons = new Map<string, HTMLElement>();
   let reading: { id: string } | null = null;
 
   const known = (): Known => ({ seen: id => !context.connected.unseen.of(id), todos: context.todos() });
@@ -131,13 +130,13 @@ export const createClearDone = (context: Context) => {
       lift();
       await context.rail.refresh();
       context.onFailure(copy.clearFailed(plainFailure(error instanceof Error ? error : new Error(String(error)))), id);
-      icons.get(id)?.focus();
+      context.focusRow(id);
     }
   };
 
   const confirm = (id: string, result: ClearFinished): void => { void run(id, result); };
 
-  return { open, offered, request: begin, close, show, preview, slow, confirm, icons };
+  return { open, offered, request: begin, close, show, preview, slow, confirm, focusRow: context.focusRow };
 };
 
 export type ClearDone = ReturnType<typeof createClearDone>;
@@ -167,7 +166,7 @@ const Card = (props: { id: string; clear: ClearDone; primary: (element: HTMLElem
   const stay = () => read()?.refused.filter(item => item.reason !== "not_finished") ?? [];
   const show = (id: string) => { dismiss?.(); props.clear.show(id); };
 
-  const leave = () => { props.clear.close(); setTimeout(() => props.clear.icons.get(props.id)?.focus(), 0); };
+  const leave = () => { props.clear.close(); setTimeout(() => props.clear.focusRow(props.id), 0); };
 
   return <>
     <h2>{failed() !== null ? copy.clearUnread : go().length > 0 ? copy.clearTitle(go().length) : copy.clearNone}</h2>
@@ -204,8 +203,8 @@ export const ClearDoneIcon = (props: { node: RailNode; clear: ClearDone }) => {
   const slow = () => props.clear.slow() === props.node.id;
 
   return (
-    <Popover.Root open={props.clear.open() === props.node.id} finalFocusEl={() => props.clear.icons.get(props.node.id)} initialFocusEl={() => primary} onOpenChange={({ open }) => { if (open) void props.clear.request(props.node.id); else props.clear.close(); }}>
-    <Popover.Trigger render={attributes => <IconButton {...attributes} {...ownKeys} aria-label={copy.clearDone} aria-busy={slow() ? "true" : undefined} ref={[attributes.ref, (element: HTMLElement) => { props.clear.icons.set(props.node.id, element); }]}><Show when={slow()} fallback={<Icon name="clear" />}><span class="busy-mark rail-clear-reading" /></Show></IconButton>} />
+    <Popover.Root open={props.clear.open() === props.node.id} finalFocusEl={() => null} initialFocusEl={() => primary} onOpenChange={({ open }) => { if (open) void props.clear.request(props.node.id); else props.clear.close(); }}>
+    <Popover.Trigger render={attributes => <IconButton {...attributes} {...ownKeys} tabindex={-1} class="rail-clear-anchor" aria-label={copy.clearDone} aria-busy={slow() ? "true" : undefined}><Show when={slow()} fallback={<Icon name="clear" />}><span class="busy-mark rail-clear-reading" /></Show></IconButton>} />
     <Popover.Content aria-label={copy.clearDone} class="rail-clear-done" onClick={click => click.stopPropagation()} side="bottom" align="start" sideOffset={4}>
       <Card id={props.node.id} clear={props.clear} primary={element => { primary = element; }} />
     </Popover.Content>

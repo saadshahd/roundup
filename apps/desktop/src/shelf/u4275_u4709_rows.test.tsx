@@ -41,7 +41,7 @@ it("u4275a_state_updates_without_row_activation", async () => {
 
     setStatus("tokens", kind, label);
     await waitFor(() => {
-      for (const fold of document.querySelectorAll('.rail-tree button[aria-label="Expand"][aria-expanded="false"]')) fireEvent.click(fold);
+      for (const fold of document.querySelectorAll('.rail-tree .rail-chevron[aria-expanded="false"]')) fireEvent.click(fold);
       expect(document.querySelector('.rail-row[data-id="tokens"] .row-state [role=img]')?.getAttribute("aria-label")).toBe(`${identity}, ${label}`);
     });
   }

@@ -89,7 +89,7 @@ describe("u41 rail by keyboard, the rest", () => {
 
     expect(rows()).toHaveLength(1);
 
-    fireEvent.click(screen.getByRole("button", { name: "Expand" }));
+    fireEvent.click(screen.getByRole("button", { name: /^(Expand|Show \d+ Agents?)$/ }));
     await settled();
 
     expect(rows()).toHaveLength(2);

@@ -60,6 +60,7 @@ const longestBlock = async (engine: Browser, origin: AppServer, query = "dense")
       window.__fake.setStatus("agent-1", "idle", "idle");
     });
 
+    await page.hover(".rail-row:has(.changes-icon) >> nth=0");
     await page.click(".changes-icon");
     await page.waitForSelector(".changes-side .changes-tree [data-row]");
     await page.getByRole("button", { name: "Close changes" }).click();
@@ -80,6 +81,7 @@ const longestBlock = async (engine: Browser, origin: AppServer, query = "dense")
       return gaps;
     });
 
+    await page.hover(".rail-row:has(.changes-icon) >> nth=0");
     await page.click(".changes-icon");
     await page.waitForSelector(".changes-side .changes-tree [data-row]");
     await page.waitForTimeout(1000);
@@ -135,6 +137,7 @@ const motionOf = async (engine: Browser, query: string, direction: "open" | "clo
     await page.evaluate(`(async () => { await (await import("/src/changes/chunks.ts")).loadReader(); })()`);
     await page.evaluate(() => { window.__fake.setStatus("agent-1", "idle", "idle"); });
 
+    await page.hover(".rail-row:has(.changes-icon) >> nth=0");
     await page.click(".changes-icon");
     await page.waitForSelector(".changes-side .changes-tree [data-row]");
     await page.waitForSelector("diffs-container");
@@ -143,6 +146,7 @@ const motionOf = async (engine: Browser, query: string, direction: "open" | "clo
     await page.waitForTimeout(1000);
 
     if (direction === "close") {
+      await page.hover(".rail-row:has(.changes-icon) >> nth=0");
       await page.click(".changes-icon");
       await page.waitForSelector("diffs-container");
       await page.waitForTimeout(1000);

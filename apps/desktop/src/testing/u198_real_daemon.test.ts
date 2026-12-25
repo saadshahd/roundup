@@ -46,7 +46,7 @@ it("u5940a_adapter_text_and_questions_do_not_protect_a_settled_child", async () 
     const [now, setNow] = createSignal(Date.now());
     const connected = await connectProject(app, { name: "Project", path: real.dir }, () => true, now);
     render(() => createComponent(ToastHost, { get children() { return createComponent(ConnectedProjectContext, { value: connected, get children() { return createComponent(Rail, {}); } }); } }));
-    const openHome = () => within(rowOf("Home")).queryByRole("button", { name: "Expand" }) && fireEvent.click(within(rowOf("Home")).getByRole("button", { name: "Expand" }));
+    const openHome = () => within(rowOf("Home")).queryByRole("button", { name: /^(Expand|Show \d+ Agents?)$/ }) && fireEvent.click(within(rowOf("Home")).getByRole("button", { name: /^(Expand|Show \d+ Agents?)$/ }));
 
     await waitFor(() => expect(rowNames()).toContain("Home"));
     openHome();

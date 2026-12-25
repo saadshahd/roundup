@@ -17,8 +17,6 @@ const counts = (a: number, b: number): RailNode[] => [
 
 const mark = (n: number) => `${n} ${n === 1 ? "report" : "reports"} drafted`;
 
-const face = (n: number) => `🐞 ${n}`;
-
 const slot = (name: string) => {
   const found = rowOf(name).querySelector<HTMLElement>('[data-slot="report"]');
 
@@ -30,8 +28,8 @@ const slot = (name: string) => {
 it("af14_the_mark_counts_the_drafts_that_include_the_agent", async () => {
   await mountRail(counts(1, 12));
 
-  expect(within(slot("alpha")).getByRole("button", { name: mark(1) }).textContent).toBe(face(1));
-  expect(within(slot("beta")).getByRole("button", { name: mark(12) }).textContent).toBe(face(12));
+  expect(within(slot("alpha")).getByRole("button", { name: mark(1) }).textContent).toBe("");
+  expect(within(slot("beta")).getByRole("button", { name: mark(12) }).textContent).toBe("");
 });
 
 it("af14_a_new_draft_shifts_nothing_and_raises_nothing", async () => {
@@ -50,7 +48,7 @@ it("af14_a_new_draft_shifts_nothing_and_raises_nothing", async () => {
   expect(slot("alpha").textContent).toBe("");
   tree = counts(1, 0);
   app.emit({ actor: { kind: "user", id: "you", parent: null }, name: "feedback.drafted", data: { agent: "a", drafts: ["d1"] } });
-  await waitFor(() => expect(within(slot("alpha")).getByRole("button", { name: mark(1) }).textContent).toBe(face(1)));
+  await waitFor(() => expect(within(slot("alpha")).getByRole("button", { name: mark(1) }).textContent).toBe(""));
 
   expect(document.querySelector(".feedback-form")).toBeNull();
   expect(raised()).toBe(raisedBefore);

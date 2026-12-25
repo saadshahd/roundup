@@ -6,7 +6,7 @@ import { mountRail, rowNames, rowOf } from "./railFixture";
 
 afterEach(() => { cleanup(); localStorage.clear(); });
 
-const press = (name: string) => fireEvent.click(within(rowOf(name)).getByRole("button", { name: /^(Collapse|Expand)/ }));
+const press = (name: string) => fireEvent.click(within(rowOf(name)).getByRole("button", { name: /^(Collapse|Expand|Show)/ }));
 
 it.each([
   ["Workstream", () => [workstream("fold"), agent("a", "idle", "", { parent: "fold" }), agent("b", "working", "", { parent: "fold" })]],

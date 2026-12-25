@@ -46,10 +46,10 @@ it.skipIf(!selected)("cd12257f_rendered_policy_capture", async () => {
       for (const id of ["tokens", "logins", "docs", "auth"]) await lane.browser("click", `[data-id="${id}"] .name`);
 
       await lane.browser("hover", '[data-id="auth"]');
-      await lane.until("!!document.querySelector('[data-id=auth] button[aria-label=\"Clear done\"]')");
-      await snap("icon-hover");
+      await snap("row-hover");
 
-      await lane.browser("click", '[data-id="auth"] button[aria-label="Clear done"]');
+      await lane.browser("click", '[data-id="auth"] [data-slot="more"] button');
+      await lane.evaluate("window.__fake.app.pickMenu('Clear done')");
       await lane.until("!!document.querySelector('.rail-clear-done') && document.querySelectorAll('.rail-clear-done li').length >= 3");
       await lane.until("document.activeElement?.closest('.rail-clear-done') !== null");
       await snap("card-open");

@@ -51,9 +51,9 @@ const MachineIcon = (props: { node: RailNode }) => {
 
   const place = () => props.node.kind === "agent" ? props.node.place : undefined;
 
-  return <><Show when={place()}>{ci => <span class="row-slot row-machine">
+  return <><Show when={place()}>{ci => <span class="action-slot row-machine" data-door>
     <Tip kind="changing" text={copy.ciMarkTip(ci().repo)}>{trigger => <span {...trigger()} class="machine-icon" role="img" aria-label={copy.ciMark}><Icon name="cloud" /></span>}</Tip>
-  </span>}</Show><Show when={machine()}>{name => <span class="row-slot row-machine">
+  </span>}</Show><Show when={machine()}>{name => <span class="action-slot row-machine" data-door={state(name()) === "offline" ? undefined : ""}>
     <Tip kind="changing" text={text(name())}>{trigger => <span {...trigger()} class="machine-icon" data-offline={state(name()) === "offline" ? "" : undefined} role="img" aria-label={text(name())}><Icon name="server" /></span>}</Tip>
   </span>}</Show></>;
 };
@@ -70,7 +70,7 @@ const PhoneMark = (props: { id: string; agent: boolean }) => {
     void contextMenu(connected.app, [{ id: "disconnect-phone", label: copy.disconnectPhone, run: () => connected.phone.disconnect(phone).then(() => {}) }], box.left, box.bottom);
   };
 
-  return <Show when={look()}>{each => <span class="row-slot row-phone">
+  return <Show when={look()}>{each => <span class="action-slot" data-slot="phone">
     <IconButton aria-label={copy.openOnPhone(each().name)} class="phone-mark" {...ownKeys} onClick={event => open(event, each().phone)}><Icon name="smartphone" /></IconButton>
   </span>}</Show>;
 };
@@ -90,7 +90,7 @@ const ReportMark = (props: { node: RailNode }) => {
     else drawer.open(() => <ReportsPane agent={props.node.id} />, activationSource(event), { kind, project: project.path });
   };
 
-  return <span class="action-slot" data-slot="report"><Show when={count()}>{total => <IconButton aria-label={copy.reportsDrafted(total())} class="report-mark" data-count={total()} {...ownKeys} onClick={toggle}><span aria-hidden="true">{copy.reportMark}</span> {total()}</IconButton>}</Show></span>;
+  return <span class="action-slot" data-slot="report"><Show when={count()}>{total => <IconButton aria-label={copy.reportsDrafted(total())} class="report-mark" data-count={total()} {...ownKeys} onClick={toggle}><Icon name="bug" /></IconButton>}</Show></span>;
 };
 
 const RowAge = (props: { since: number | undefined }) => {
@@ -99,27 +99,33 @@ const RowAge = (props: { since: number | undefined }) => {
   return <span class="row-age">{props.since === undefined ? "" : railAge(props.since, now())}</span>;
 };
 
-const AgeOrLoad = (props: { id: string; since: number | undefined }) => {
+const HeavyMark = (props: { id: string }) => {
   const connected = useConnectedProject();
 
-  return <Show when={connected.loads.of(props.id)} fallback={<RowAge since={props.since} />}>{load => <Tip kind="changing" text={copy.loadTip(load())}>{trigger =>
-    <span {...trigger()} class="row-age row-load" data-level={load().level} role="img" aria-label={copy.loadTip(load())}>{copy.loadLevel[load().level]}</span>}</Tip>}</Show>;
+  const heavy = () => {
+    const load = connected.loads.of(props.id);
+
+    return load?.level === "heavy" ? load : undefined;
+  };
+
+  return <Show when={heavy()}>{load => <span class="action-slot" data-slot="load"><Tip kind="changing" text={copy.loadTip(load())}>{trigger =>
+    <span {...trigger()} class="wait-icon" role="img" aria-label={copy.loadTip(load())}><Icon name="cpu" /></span>}</Tip></span>}</Show>;
 };
 
 const UnreadDot = (props: { unread: boolean }) =>
-  <Show when={props.unread}><span class="unread-dot" data-state="" role="img" aria-label={copy.unreadResult} /></Show>;
+  <Show when={props.unread}><span class="action-slot" data-slot="unread"><span class="unread-dot" data-state="" role="img" aria-label={copy.unreadResult} /></span></Show>;
 
-const FoldedCount = (props: { folded: boolean; topology: RailTopology; id: string; hidden: number | undefined }) => {
-  const lifted = () => props.folded ? descendantsOf(props.topology, props.id).length : 0;
+const LiftedCount = (props: { topology: RailTopology; id: string }) => {
+  const lifted = () => descendantsOf(props.topology, props.id).length;
 
-  return <Show when={lifted() || props.hidden}>{lifted()
-  ? <span class="hidden-agents" data-state="lifted" role="img" aria-label={copy.liftedChildren(lifted())}>{copy.liftedCount(lifted())}</span>
-  : <span class="hidden-agents" data-state="collapsed" role="img" aria-label={copy.hiddenAgents(props.hidden!)}>{props.hidden}</span>}</Show>;
+  return <Show when={lifted()}><span class="hidden-agents" data-state="lifted" role="img" aria-label={copy.liftedChildren(lifted())}>{copy.liftedCount(lifted())}</span></Show>;
 };
 
-const FoldControl = (props: { class: string; collapsed: boolean; onToggle: () => void }) => (
-  <IconButton icon="expand" class={props.class} aria-label={props.collapsed ? copy.expand : copy.collapse} aria-expanded={props.collapsed ? "false" : "true"} {...ownKeys} onClick={event => { event.stopPropagation(); props.onToggle(); }}><Icon name={props.collapsed ? "right" : "down"} /></IconButton>
-);
+const FoldControl = (props: { class: string; collapsed: boolean; hidden?: number | undefined; state?: string; onToggle: () => void }) => {
+  const label = () => props.collapsed ? copy.expandHidden(props.hidden ?? 0) : copy.collapse;
+
+  return <IconButton icon="expand" class={props.class} aria-label={label()} {...(props.state ? { tooltip: copy.foldTip(label(), props.state) } : {})} aria-expanded={props.collapsed ? "false" : "true"} {...ownKeys} onClick={event => { event.stopPropagation(); props.onToggle(); }}><Icon name={props.collapsed ? "right" : "down"} /></IconButton>;
+};
 
 const StateDot = (props: { kind: Kind; text: string; markable: boolean; onMark: (event: MouseEvent) => void; onFocusHandlers: (focus: Pick<TriggerProps, "onFocusIn" | "onFocusOut">) => void }) => (
   <Tip kind="changing" text={props.markable ? copy.markDone : props.text}>{(trigger, focus) => {
@@ -138,7 +144,7 @@ const ContinueButton = (props: { node: RailNode; onFailure: (message: string) =>
     return connected.rail.continueHere(props.node.id).then(failed => { if (failed !== null) props.onFailure(copy.failed(copy.continueHere, failed)); });
   };
 
-  return <Show when={props.node.kind === "agent" && props.node.can_continue_here}><BusyButton kind="quiet" class="rail-continue" busyLabel={copy.continuing} aria-label={copy.continueHereAgent(props.node.name)} onClick={act}>{copy.continueHere}</BusyButton></Show>;
+  return <Show when={props.node.kind === "agent" && props.node.can_continue_here}><span class="action-slot" data-door><BusyButton kind="icon" class="rail-continue" busyLabel={copy.continuing} aria-label={copy.continueHereAgent(props.node.name)} onClick={act}><Icon name="laptop" /></BusyButton></span></Show>;
 };
 
 const createRemovalToast = (id: () => string, onRetry: () => void) => {
@@ -153,11 +159,11 @@ const InboxFullBadge = (props: { id: string }) => {
   const connected = useConnectedProject();
   createEffect(() => props.id, id => { connected.notes.load(id); });
 
-  return <Show when={connected.notes.full(props.id)}><span class="inbox-full-mark row-secondary" data-inbox-full="true">{copy.inboxFull}</span></Show>;
+  return <Show when={connected.notes.full(props.id)}><span class="action-slot" data-slot="inbox"><Tip kind="changing" text={copy.inboxFull}>{trigger => <span {...trigger()} class="rail-message-mark" data-inbox-full="true" role="img" aria-label={copy.inboxFull}><Icon name="messages" /></span>}</Tip></span></Show>;
 };
 
 export const RailRowView = (props: {
-  actions: RowActions; clearAction?: JSX.Element; doorAction?: JSX.Element; onRetryRemoval: () => void;
+  actions: RowActions; clearAction?: JSX.Element; clearing?: boolean; doorAction?: JSX.Element; onRetryRemoval: () => void;
   topology: RailTopology; todos: { done: number; total: number }; marks: boolean; selected: boolean;
   row: NodeRow; rootDivider?: boolean; multiple: boolean; tabbable: boolean; branch: boolean;
   note?: string | undefined;
@@ -204,6 +210,12 @@ export const RailRowView = (props: {
     return idleEnd(status) || (status?.kind === "error" && connected.rail.dismissed(props.row.node) ? copy.dismissedFailure(status.label) : status?.label ?? "");
   };
 
+  const offRow = (): string[] => {
+    const load = connected.loads.of(props.row.node.id);
+
+    return [queuedBadge() ?? "", ...waits.tipsBeside(doorStatus()?.label ?? ""), waits.work() ? copy.runs(waits.work()) : "", load ? copy.loadTip(load) : ""];
+  };
+
   const reasons = (): string[] => {
     const count = workstream() && !connected.rail.launching(props.row.node.id) ? waiting() : undefined;
     const reached = unreachable();
@@ -215,6 +227,7 @@ export const RailRowView = (props: {
       reached ? copy.cantReach(reached.name, reached.unreachable!) : "",
       copy.orderNotDelivered(door()?.undelivered),
       resume?.at ? copy.resumesAt(doorStatus()?.label ?? "", resume.at) : "",
+      ...offRow(),
       failure || ""].filter(Boolean);
   };
 
@@ -260,7 +273,7 @@ export const RailRowView = (props: {
     return queued?.start.kind === "afterTodo" ? copy.afterBadge(queued.start.todo) : null;
   };
 
-  const reveal = createRowReveal(() => props.selected);
+  const reveal = createRowReveal(() => false);
   const waits = createRowWaits({ node: () => props.row.node, focusRow: () => element?.focus(), onFailure: message => props.onFailure(message) });
 
   const rowProps = () => ({
@@ -269,7 +282,7 @@ export const RailRowView = (props: {
     "data-multiple": multiple() ? "true" : undefined,
     "data-mode": isMode(props.row.node) ? "true" : undefined,
     "data-finished": finished() ? "true" : undefined,
-    "data-editing": String(props.editing), "data-wait": waits.any() ? "one" : undefined, "aria-busy": pending(), "data-kind": kind() ?? undefined, "data-lifted": String(props.lifted), "data-marks": !isContainer() && props.marks ? "kept" : "none",
+    "data-editing": String(props.editing), "data-card": waits.open() ? "" : undefined, "data-clearing": props.clearing ? "" : undefined, "aria-busy": pending(), "data-kind": kind() ?? undefined, "data-lifted": String(props.lifted), "data-marks": !isContainer() && props.marks ? "kept" : "none",
     style: { "--tree-depth": props.row.depth, "--indent": `calc(${props.row.depth} * var(--rail-step) + var(--rail-inset))` },
     onDblClick: (event: MouseEvent) => {
       if (!(event.target instanceof Element) || event.target.closest("button, input") || props.lifted) return;
@@ -278,7 +291,7 @@ export const RailRowView = (props: {
     "data-reveal": reveal["data-reveal"], "data-note": props.note ? "" : undefined,
     onPointerEnter: reveal.onPointerEnter,
     onPointerLeave: reveal.onPointerLeave,
-    onFocusIn: (event: FocusEvent) => { reveal.onFocusIn(); glyphFocusOn(event, glyphFocus?.onFocusIn); },
+    onFocusIn: (event: FocusEvent) => { if (event.target instanceof Element && event.target.matches(":focus-visible")) reveal.onFocusIn(); glyphFocusOn(event, glyphFocus?.onFocusIn); },
     onFocusOut: (event: FocusEvent) => { reveal.onFocusOut(event); glyphFocusOn(event, glyphFocus?.onFocusOut); },
     onKeyDown: (event: KeyboardEvent) => {
       if (event.target !== event.currentTarget || event.key !== "F2" || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.repeat) return;
@@ -307,30 +320,25 @@ export const RailRowView = (props: {
   return <TreeItem value={props.row.node.id} aria-label={label()} {...rowProps()} onClick={choose} ref={el => { element = el; props.sortRef(el); }} render={tabStop(tabbable)}>
     <Trunks depth={props.row.depth} trail={props.row.trail} stem={props.row.children} />
     <p class="line">
-      <Show when={folds()}><FoldControl class="rail-chevron row-control" collapsed={!!props.row.collapsed} onToggle={props.onToggle} /></Show>
+      <Show when={folds()}><FoldControl class="rail-chevron row-control" collapsed={!!props.row.collapsed} hidden={props.row.collapsed?.agents.length} state={glyphText()} onToggle={props.onToggle} /></Show>
       <StateDot kind={kind() ?? "idle"} text={glyphText()} markable={markable()} onMark={markDone} onFocusHandlers={focus => { glyphFocus = focus; }} />
       <span class="name-group">{name()}</span>
-      <Show when={door()}>{d => <InboxFullBadge id={d().id} />}</Show>
-      <Show when={queuedBadge()}>{badge => <span class="light queue-badge row-secondary">{badge()}</span>}</Show>
-      <Show when={!isGroup()}><MachineIcon node={props.row.node} /></Show>
-      <PhoneMark id={props.row.node.id} agent={props.row.node.kind === "agent"} />
-      <Show when={unreachable()}>{reached => <UnsentNotes reached={reached()} onOpen={props.onOpen} onFailure={props.onFailure} />}</Show>
-      <Show when={!workstream() && resumeWait() && !resumeWait()?.at && doorStatus()?.kind === "error"}><BusyButton kind="quiet" class="rail-resume" busyLabel={copy.resuming} aria-label={copy.resumeAgent(props.row.node.name)} onClick={resumeAct}>{copy.resume}</BusyButton></Show>
-      <ContinueButton node={props.row.node} onFailure={props.onFailure} />
-      <waits.Inline />
       <span class="row-tail">
-        <Show when={props.folded || props.row.collapsed?.agents.length} fallback={<UnreadDot unread={unread()} />}>
-          <span class="action-slot" data-slot="unread"><UnreadDot unread={unread()} /></span>
-          <span class="action-slot" data-slot="count"><FoldedCount folded={props.folded} topology={props.topology} id={props.row.node.id} hidden={props.row.collapsed?.agents.length} /></span>
-        </Show>
+        <Show when={!isGroup()}><waits.Chip /><MachineIcon node={props.row.node} /></Show>
+        <PhoneMark id={props.row.node.id} agent={props.row.node.kind === "agent"} />
+        <Show when={!workstream() && resumeWait() && !resumeWait()?.at && doorStatus()?.kind === "error"}><span class="action-slot" data-slot="resume"><BusyButton kind="icon" class="rail-resume" busyLabel={copy.resuming} aria-label={copy.resumeAgent(props.row.node.name)} onClick={resumeAct}><Icon name="play" /></BusyButton></span></Show>
+        <ContinueButton node={props.row.node} onFailure={props.onFailure} />
+        <Show when={door()}>{d => <InboxFullBadge id={d().id} />}</Show>
+        <Show when={unreachable()}>{reached => <span class="action-slot" data-slot="unsent"><UnsentNotes reached={reached()} onOpen={props.onOpen} onFailure={props.onFailure} /></span>}</Show>
+        <Show when={props.folded}><span class="action-slot" data-slot="count"><LiftedCount topology={props.topology} id={props.row.node.id} /></span></Show><UnreadDot unread={unread()} />
         <Show when={!isGroup()}>
-          <waits.Chip /><ReportMark node={props.row.node} /><Show when={!isContainer()}><span class="action-slot" data-slot="todos"><PadsControl todos={props.todos} agent={props.row.node.id} /></span></Show><Show when={workstream()}><span class="action-slot" data-slot="needs"><PadNeedMark workstream={props.row.node.id} /></span></Show>
+          <ReportMark node={props.row.node} /><HeavyMark id={props.row.node.id} /><Show when={!isContainer()}><span class="action-slot" data-slot="todos"><PadsControl todos={props.todos} agent={props.row.node.id} /></span></Show><Show when={workstream()}><span class="action-slot" data-slot="needs"><PadNeedMark workstream={props.row.node.id} /></span></Show>
           <span class="action-slot" data-slot="changes"><Show when={!isContainer()}><ChangesIcon id={props.row.node.id} /></Show></span>
           <Show when={props.row.node.kind === "agent" && !isMode(props.row.node)}><span class="action-slot" data-slot="pr"><PrMark node={props.row.node} /></span></Show>
         </Show>
         <Show when={isGroup()}><FoldControl class="rail-group-chevron" collapsed={!!props.row.collapsed} onToggle={props.onToggle} /></Show>
       </span>
-      <span class="row-end" data-wait={waits.any() ? "" : undefined}><Show when={!waits.inline()}><AgeOrLoad id={props.row.node.id} since={doorStatus()?.since} /></Show><RowIcons actions={props.actions} clearAction={props.clearAction} wait={waits.any() ? <waits.InlineStop /> : undefined}>{props.doorAction}</RowIcons><span class="row-note" role="status">{props.note}</span></span>
+      <span class="row-end"><RowAge since={doorStatus()?.since} /><RowIcons actions={props.actions} clearAction={props.clearAction}>{props.doorAction}</RowIcons><span class="row-note" role="status">{props.note}</span></span>
     </p>
     <RenameMark object={props.row.node.id} />
   </TreeItem>;

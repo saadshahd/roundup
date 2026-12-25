@@ -16,7 +16,7 @@ it("u3513a_todo_footer_four_entries_and_help", async () => {
   app.handlers["rail.tree"] = () => [door("w", "idle", "idle", { name: "lead" }), agent("a", "idle", "x", { parent: "w" })];
   app.handlers["todo.list"] = () => [todo(1), todo(2)];
   render(() => <App app={app} reducedMotion={() => true} clock={() => 0} />);
-  fireEvent.click(await waitFor(() => within(rowOf("lead")).getByRole("button", { name: "Expand" })));
+  fireEvent.click(await waitFor(() => within(rowOf("lead")).getByRole("button", { name: /^(Expand|Show \d+ Agents?)$/ })));
   await waitFor(() => rowOf("a"));
   showShelfTab("Todos");
 

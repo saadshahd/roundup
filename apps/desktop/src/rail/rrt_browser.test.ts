@@ -107,24 +107,6 @@ run("rrt4_an_agent_without_a_pr_keeps_the_pr_slot", async () => {
   for (const each of ends) expect(Math.abs(each.end - (ends.find(other => other.level === each.level)?.end ?? NaN)), JSON.stringify(each)).toBeLessThanOrEqual(1);
 }, 60_000);
 
-run("rrt4_the_wait_row_keeps_three_slots", async () => {
-  await open(348);
-
-  const read = await page.call<{ rest: number; wait: number; end: number }>(`() => {
-    const row = [...document.querySelectorAll('.rail-tree .rail-row')].find(r => r.querySelector('.pr-mark'));
-    const rail = document.querySelector('.rail-tree').getBoundingClientRect().right;
-    const mark = () => { const b = row.querySelector('.pr-mark').getBoundingClientRect(); return rail - (b.left + b.right) / 2; };
-    const end = row.querySelector('.row-end');
-    const rest = mark();
-    end.setAttribute('data-wait', '');
-    return { rest, wait: mark(), end: end.getBoundingClientRect().width };
-  }`);
-
-  expect(Math.abs(read.rest - 85)).toBeLessThanOrEqual(1);
-  expect(Math.abs(read.wait - 109)).toBeLessThanOrEqual(1);
-  expect(Math.abs(read.end - 72)).toBeLessThanOrEqual(1);
-}, 60_000);
-
 run("rrt5_clearing_the_dot_moves_nothing", async () => {
   await open(348, "agents-10");
 

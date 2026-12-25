@@ -3,7 +3,6 @@ import type { ClearRefusal } from "@contracts/workstream/ClearRefusal";
 import type { WorktreeCiState } from "@contracts/agent/WorktreeCiState";
 import type { AgentLoad } from "@contracts/project/AgentLoad";
 import type { FseventsdBlame } from "@contracts/project/FseventsdBlame";
-import type { LoadLevel } from "@contracts/project/LoadLevel";
 
 import { sizeText } from "../resources/format";
 import { clockTime, copy as sharedCopy, type CopyValue } from "../sharedCopy";
@@ -102,7 +101,6 @@ export const copy = {
   expandRail: "Expand the Rail",
   openUnreachable: () => sharedCopy.openDraft,
   retryUnreachable: () => sharedCopy.retryDoor,
-  unsent: (count: number | null) => (count === null ? "unsent" : `${count} unsent`),
   unsentName: (count: number | null, agent: string) => `${count === null ? "Unsent" : `${count} unsent`}: ${agent}`,
   unsentYou: "you",
   unsentLoss: (count: number | null, agent: string, senders: string[], updates: number) =>
@@ -214,8 +212,8 @@ export const copy = {
   railStrip: sharedCopy.workstreams,
   markName: (name: string, state: string, needs: number, unread: boolean) => [name, state, ...(needs > 0 ? [sharedCopy.needYou(needs)] : []), ...(unread ? [copy.unreadResult] : [])].join(", "),
   expand: "Expand",
-  hiddenAgents: (n: number) => `${n} hidden ${sharedCopy.agents}`,
-  loadLevel: { high: sharedCopy.high, heavy: "Heavy" } satisfies Record<LoadLevel, string>,
+  expandHidden: (n: number) => n > 0 ? `Show ${n === 1 ? "1 Agent" : `${n} ${sharedCopy.agents}`}` : copy.expand,
+  foldTip: sharedCopy.dotted,
   loadTip: (load: AgentLoad) => [
     `Loading the Mac: ${cores(load.cores)}.`,
     ...(load.top.length > 0 ? [`${load.top.map(p => `${p.name} ${p.cores.toFixed(1)}`).join(", ")}.`] : []),
@@ -264,9 +262,8 @@ export const copy = {
   stopWaiting: (name: string) => `Stop waiting on ${name}`,
   shells: (count: number) => count === 1 ? "1 shell" : `${count} shells`,
   runs: (work: string) => `Runs ${work}`,
-  alsoRuns: (work: string) => `also runs ${work}`,
   waitEnded: sharedCopy.ended,
-  waitsChip: (count: number) => `${count} waits`,
+  waitsChip: (count: number) => count === 1 ? "1 wait" : `${count} waits`,
   waitsPopover: (agent: string) => `Waits of ${agent}`,
   alreadyEnded: (name: string) => `Already ended: ${name}`,
   wakeTip: (name: string, more: number) => more === 0 ? `Wakes after ${name}` : `Wakes after ${name} and ${more} more`,
@@ -292,7 +289,6 @@ export const copy = {
   thisMac: sharedCopy.thisMac,
   machineOffline: "offline",
   machineAway: "away",
-  reportMark: "🐞",
   reportsDrafted: (count: number) => `${count} ${count === 1 ? "report" : "reports"} drafted`,
   openOnPhone: (phone: string) => `Open on ${phone}`,
   disconnectPhone: "Disconnect phone",
@@ -357,7 +353,6 @@ export const copy = {
   listUnread: (list: "todo" | "pad") => `${list === "todo" ? sharedCopy.todos : sharedCopy.pads} could not be read.`,
   goes: (value1: CopyValue) => `Goes: ${value1}`,
   needsYou: sharedCopy.needsYou,
-  padNeedMark: (count: CopyValue) => `▤ ${count}`,
   todoProgress: (done: CopyValue, total: CopyValue) => `${done}/${total} Todos`,
   comma: sharedCopy.comma,
   andMore: sharedCopy.andMore,

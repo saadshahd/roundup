@@ -37,22 +37,21 @@ const icon = () => within(rowOf("w")).queryByRole("button", { name: "Clear done"
 
 const icons = () => within(rowOf("w")).queryAllByRole("button", { name: "Clear done" });
 
+const pickClear = async (app: Parameters<typeof railCallsTo>[0]) => {
+  fireEvent.contextMenu(rowOf("w"));
+  await app.pickMenu("Clear done");
+};
+
 const open = async (app: Parameters<typeof railCallsTo>[0]) => {
-  const trigger = icon();
-
-  if (!trigger) throw new Error("no Clear done icon");
-
   const before = railCallsTo(app, "workstream.clear_finished").length;
-  fireEvent.click(trigger);
+  await pickClear(app);
   await waitFor(() => expect(railCallsTo(app, "workstream.clear_finished")).toHaveLength(before + 1));
   await screen.findByRole("dialog");
 };
 
 it("cd12257a_clear_done_shows_only_for_a_finished_and_seen_agent", async () => {
   const { app } = await mount();
-  fireEvent.mouseOver(rowOf("w"));
-  expect(icons().length).toBeGreaterThan(0);
-  expect(icon()?.closest(".action-slot")?.getAttribute("data-slot")).toBe("restart");
+  expect(icons().length).toBeLessThan(1);
   fireEvent.contextMenu(rowOf("w"));
   expect(app.menuLabels()).toContain("Clear done");
   await app.closeMenu();
@@ -77,7 +76,7 @@ it("cd12257b_the_card_names_who_goes_and_who_stays", async () => {
   expect(railCallsTo(app, "workstream.clear_finished")).toHaveLength(1);
 });
 
-it("cd12257c_enter_clears_once_and_focuses_the_row", async () => {
+it("crr7_cd12257c_enter_clears_once_and_focuses_the_row", async () => {
   const { app, rail } = await mount();
   rail.select("a");
   await open(app);
@@ -101,11 +100,11 @@ it("cd12257c_escape_and_keep_send_no_clear", async () => {
   await open(app);
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape", code: "Escape" });
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  await waitFor(() => expect(document.activeElement).toBe(icon()));
+  await waitFor(() => expect(document.activeElement).toBe(rowOf("w")));
   await open(app);
   fireEvent.click(screen.getByRole("button", { name: "Keep" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  await waitFor(() => expect(document.activeElement).toBe(icon()));
+  await waitFor(() => expect(document.activeElement).toBe(rowOf("w")));
   expect(railCallsTo(app, "workstream.clear_finished")).toEqual(Array(2).fill({ id: "w", agents: ["a", "b", "c", "asker", "owner"], todos: [], preview: true }));
 });
 
@@ -130,7 +129,7 @@ it("cd12257e_the_toast_names_kept_and_failed_clears", async () => {
   const failing = await mount(tree(), params => { if (params.preview) return previewed; throw new Error("Daemon offline"); });
   await open(failing.app);
   fireEvent.click(screen.getByRole("button", { name: "Clear 3" }));
-  await waitFor(() => expect(document.activeElement).toBe(icon()));
+  await waitFor(() => expect(document.activeElement).toBe(rowOf("w")));
   expect(screen.queryByRole("button", { name: /^Undo/ })).toBeNull();
   expect(await screen.findByText(copy.clearFailed("Daemon offline"))).toBeTruthy();
 
@@ -166,13 +165,9 @@ it("cdc1_unmerged_and_unreported_work_goes_with_its_reason", async () => {
 
 it("cdc5_a_slow_read_shows_the_ring_and_one_press_reads_once", async () => {
   const slow = await mount(tree(), () => pending);
-  const trigger = icon();
-
-  if (!trigger) throw new Error("no Clear done icon");
-
-  fireEvent.click(trigger);
+  await pickClear(slow.app);
   await waitFor(() => expect(icon()?.getAttribute("aria-busy")).toBe("true"));
-  fireEvent.click(trigger);
+  await pickClear(slow.app);
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(railCallsTo(slow.app, "workstream.clear_finished")).toHaveLength(1);
   cleanup();

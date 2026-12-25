@@ -17,8 +17,6 @@ const shell = wait("shell:3", "shell", "build.sh", { command: "bash build.sh --r
 
 const blocker = wait("todo:12", "todo_blocker", "#12");
 
-const live2 = 2;
-
 const beta2 = wait("ask:4", "ask", "beta");
 
 const beta3 = wait("wake:5", "wake", "beta");
@@ -65,59 +63,65 @@ const popover = () => screen.getByRole("dialog");
 
 const chip = (row: HTMLElement, count: number) => within(row).getByRole("button", { name: copy.waitsChip(count) });
 
-it("wrw1_one_wait_shows_its_name_icon_and_tooltip_in_place_of_the_age", async () => {
+const openList = async (row: HTMLElement, count = 1) => {
+  fireEvent.click(chip(row, count));
+  await screen.findByRole("dialog");
+};
+
+const stateName = (row: HTMLElement) => row.querySelector(".row-state [role=img]")?.getAttribute("aria-label") ?? "";
+
+it("wrw1_one_wait_keeps_the_age_and_the_row_holds_no_wait_name_or_stop", async () => {
   const { row } = await mount([ask]);
 
-  expect(within(row()).getByText(ask.name)).toBeTruthy();
-  expect(within(row()).getByRole("img", { name: copy.askTip(ask.name) })).toBeTruthy();
-  expect(row().querySelector(".row-age")).toBeNull();
+  expect(within(row()).queryByText(ask.name)).toBeNull();
+  expect(within(row()).queryByRole("button", { name: /^Stop waiting/ })).toBeNull();
+  expect(row().querySelector(".row-age")).not.toBeNull();
   expect(screen.queryByRole("dialog")).toBeNull();
-
-  const tips: [Wait, string][] = [[wake, copy.wakeTip("gamma", 1)], [blocker, "Blocked by #12"]];
-
-  for (const [each, text] of tips) {
-    cleanup();
-    expect(within((await mount([each])).row()).getByRole("img", { name: text })).toBeTruthy();
-  }
 });
 
 it("wrw1_a_row_without_a_wait_renders_as_often_as_before", async () => {
   const { row } = await mount([]);
 
-  expect(row().querySelector(".row-wait, [data-slot=waits]")).toBeNull();
+  expect(row().querySelector("[data-slot=waits]")).toBeNull();
   expect(row().querySelector(".row-age")).not.toBeNull();
 });
 
-it("wrw2_one_ask_shows_its_name_and_one_stop_and_a_press_sends_one_call", async () => {
+it("crr4_wrw2_one_ask_has_one_hourglass_and_one_stop_in_its_list_and_a_press_sends_one_call", async () => {
   const { row, ended } = await mount([ask]);
 
-  expect(within(row()).getAllByRole("button", { name: copy.stopWaiting("beta") })).toHaveLength(1);
-  fireEvent.click(stopOf(row(), "beta"));
+  await openList(row());
+  expect(within(popover()).getAllByRole("button", { name: copy.stopWaiting("beta") })).toHaveLength(1);
+  fireEvent.click(stopOf(popover(), "beta"));
   await waitFor(() => expect(ended()).toHaveLength(1));
   expect(ended()[0]?.params).toEqual({ id: "a", wait: "ask:1" });
 });
 
 it("wrw2_a_shell_a_background_agent_and_a_todo_blocker_show_no_stop", async () => {
-  for (const each of [shell, bots, blocker]) {
+  for (const each of [shell, bots]) {
     cleanup();
-    expect(within((await mount([each])).row()).queryByRole("button", { name: /^Stop waiting/ })).toBeNull();
+    expect(within((await mount([each])).row()).queryByRole("button", { name: /waits?$|^Stop waiting/ })).toBeNull();
   }
 
   cleanup();
-  expect(stopOf((await mount([wake])).row(), "gamma")).toBeTruthy();
+  await openList((await mount([blocker])).row());
+  expect(within(popover()).queryByRole("button", { name: /^Stop waiting/ })).toBeNull();
+  cleanup();
+  await openList((await mount([wake])).row());
+  expect(stopOf(popover(), "gamma")).toBeTruthy();
 });
 
 it("wrw2_the_stop_uses_unlink_not_pause", async () => {
   const { row } = await mount([ask]);
 
-  expect(stopOf(row(), "beta").querySelector("svg.lucide-unlink")).not.toBeNull();
   expect(within(row()).getByRole("button", { name: copy.stop }).querySelector("svg.lucide-pause")).not.toBeNull();
+  await openList(row());
+  expect(stopOf(popover(), "beta").querySelector("svg.lucide-unlink")).not.toBeNull();
 });
 
-it("wrw3_one_wake_and_one_ask_show_a_count_of_two_and_a_popover_with_two_lines", async () => {
+it("wrw3_one_wake_and_one_ask_show_an_hourglass_with_no_number_and_two_lines", async () => {
   const { row } = await mount([wake, ask]);
 
-  expect(chip(row(), 2).textContent).toBe(String(live2));
+  expect(chip(row(), 2).textContent).toBe("");
   expect(screen.queryByRole("dialog")).toBeNull();
   fireEvent.click(chip(row(), 2));
   await screen.findByRole("dialog");
@@ -133,20 +137,12 @@ it("wrw3_the_chip_is_not_the_hidden_agents_count", async () => {
   expect(row().querySelector(".row-age")).not.toBeNull();
 });
 
-it("wrw4_tab_reaches_the_stop_or_the_chip_and_enter_and_space_press_it", async () => {
-  const { row, ended } = await mount([ask]);
+it("wrw4_tab_reaches_the_hourglass", async () => {
+  const { row } = await mount([ask]);
 
-  stopOf(row(), "beta").focus();
-  expect(document.activeElement).toBe(stopOf(row(), "beta"));
-  fireEvent.keyDown(focused(), { key: "Enter" });
-  fireEvent.click(focused());
-  await waitFor(() => expect(ended()).toHaveLength(1));
-  cleanup();
-
-  const several = await mount([wake, ask]);
-
-  chip(several.row(), 2).focus();
-  expect(document.activeElement).toBe(chip(several.row(), 2));
+  chip(row(), 1).focus();
+  expect(document.activeElement).toBe(chip(row(), 1));
+  expect(chip(row(), 1).tabIndex).toBe(0);
 });
 
 it("wrw4_the_popover_opens_on_the_first_stop_and_arrows_move_between_stops", async () => {
@@ -188,8 +184,10 @@ it("wrw4_the_whole_path_by_key_alone", async () => {
 it("wrw5_stopping_the_only_wait_returns_the_age_and_focuses_the_row", async () => {
   const { row } = await mount([ask]);
 
-  fireEvent.click(stopOf(row(), "beta"));
-  await waitFor(() => expect(row().querySelector(".row-wait")).toBeNull());
+  await openList(row());
+  fireEvent.click(stopOf(popover(), "beta"));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(row().querySelector("[data-slot=waits]")).toBeNull();
   expect(row().querySelector(".row-age")).not.toBeNull();
   expect(document.activeElement).toBe(row());
 });
@@ -228,8 +226,9 @@ it("wrw6_the_line_leaves_before_the_call_answers", async () => {
 
  return { wait, already_ended: false }; });
 
-  fireEvent.click(stopOf(row(), "beta"));
-  await waitFor(() => expect(row().querySelector(".row-wait")).toBeNull());
+  await openList(row());
+  fireEvent.click(stopOf(popover(), "beta"));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(ended()).toHaveLength(1);
   release();
 });
@@ -237,13 +236,15 @@ it("wrw6_the_line_leaves_before_the_call_answers", async () => {
 it("wrw6_stop_reaches_the_screen_in_one_frame_with_40_agents", async () => {
   const { row, ended } = await mount([ask], undefined, 40);
   const others = () => within(screen.getByRole("tree", { name: "Rail" })).getAllByText(/^other\d+$/).map(hit => hit.closest("[role=treeitem]"));
+  await openList(row());
+
   const before = others();
   const watcher = new MutationObserver(() => {});
 
   before.forEach(each => each && watcher.observe(each, { subtree: true, childList: true, attributes: true, characterData: true }));
-  fireEvent.click(stopOf(row(), "beta"));
+  fireEvent.click(stopOf(popover(), "beta"));
   await waitFor(() => expect(ended()).toHaveLength(1));
-  await waitFor(() => expect(row().querySelector(".row-wait")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
   const touched = watcher.takeRecords().length;
 
@@ -287,30 +288,21 @@ it("wrw8_a_row_with_waits_keeps_pause_play_restart_age_unsent_and_hidden_count",
   expect(within(row()).getByRole("button", { name: copy.stop })).toBeTruthy();
   expect(row().querySelector('[data-slot="restart"]')).not.toBeNull();
   expect(row().querySelector('[data-slot="run"]')).not.toBeNull();
-  expect(row().querySelector('[data-slot="wait"]')).not.toBeNull();
 });
 
-it("wrl1_own_work_is_one_hourglass_with_no_number_and_no_button", async () => {
+it("wrl1_own_work_shows_no_hourglass_and_the_state_tooltip_says_it", async () => {
   const { row } = await mount([shell, shell4, bots]);
   const work = `${copy.shells(2)}${copy.comma}${bots.name}`;
 
-  expect(within(row()).getByRole("img", { name: copy.runs(work) }).textContent).toBe("");
-  expect(within(row()).queryByRole("button", { name: /waits$|^Stop waiting/ })).toBeNull();
+  expect(stateName(row())).toContain(copy.runs(work));
+  expect(row().querySelector("[data-slot=waits]")).toBeNull();
   expect(row().querySelector(".row-age")).not.toBeNull();
 });
 
-it("wrl2_the_name_number_and_list_hold_only_named_waits", async () => {
-  const one = await mount([ask, shell]);
-
-  expect(within(one.row()).getByText(ask.name)).toBeTruthy();
-  expect(within(one.row()).getByRole("img", { name: `${copy.askTip(ask.name)}${copy.comma}${copy.alsoRuns(copy.shells(1))}` })).toBeTruthy();
-  expect(within(one.row()).queryByRole("button", { name: /waits$/ })).toBeNull();
-  cleanup();
-
+it("wrl2_the_hourglass_name_and_list_hold_only_named_waits", async () => {
   const { row } = await mount([wake, ask, shell]);
 
-  fireEvent.click(chip(row(), 2));
-  await screen.findByRole("dialog");
+  await openList(row(), 2);
   expect(within(popover()).getAllByRole("listitem")).toHaveLength(2);
   expect(within(popover()).getByText(copy.shells(1))).toBeTruthy();
 });
@@ -318,7 +310,8 @@ it("wrl2_the_name_number_and_list_hold_only_named_waits", async () => {
 it("wrl3_waits_with_one_name_are_one_line_and_one_stop_ends_each", async () => {
   const { row, ended } = await mount([ask, beta2, beta3]);
 
-  fireEvent.click(stopOf(row(), "beta"));
+  await openList(row());
+  fireEvent.click(stopOf(popover(), "beta"));
   await waitFor(() => expect(ended().map(call => call.params)).toEqual([ask, beta2, beta3].map(each => ({ id: "a", wait: each.id }))));
 });
 

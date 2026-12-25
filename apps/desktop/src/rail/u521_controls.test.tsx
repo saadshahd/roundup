@@ -38,7 +38,7 @@ it("u521_icon_controls_show_their_names", { timeout: 60_000 }, async () => {
     expect(name).not.toBe("");
     expect(button.getAttribute("title") ?? "").toBe("");
 
-    if ([copy.rowActions, copy.expand, copy.collapse].some(universal => universal === name)) {
+    if (name === copy.rowActions) {
       fireEvent.pointerEnter(button, { pointerType: "mouse" });
       await new Promise(done => setTimeout(done, 300));
       expect(tips().some((tip) => tip.startsWith(name))).toBe(false);
@@ -66,7 +66,7 @@ it("u521_shortcuts_follow_focus", async () => {
   app.handlers["agent.spawn"] = () => agent("fresh", "idle", "starting", { parent: "g" });
   render(() => <App app={app} reducedMotion={() => false} clock={() => 0} createEmulator={fakeEmulators().factory} />);
   await waitFor(() => rowOf("g"));
-  fireEvent.click(within(rowOf("g")).getByRole("button", { name: "Expand" }));
+  fireEvent.click(within(rowOf("g")).getByRole("button", { name: /^(Expand|Show \d+ Agents?)$/ }));
   await waitFor(() => rowOf("a"));
 
   rowOf("a").focus();

@@ -6,6 +6,7 @@ import { useTodoList } from "../../todos/todoList";
 import { ownKeys } from "../rows";
 import { usePadList } from "../../pads/padList";
 import { Tip } from "../../ui/Tip";
+import { Icon } from "../../ink/Icon";
 
 export const createAgentPads = () => {
   const todos = useTodoList();
@@ -85,7 +86,7 @@ export const PadNeedMark = (props: { workstream: string }) => {
         <Tip kind="changing" text={need().why}>
           {trigger => (
             <IconButton {...trigger()} {...ownKeys} class="rail-need-mark" data-pad-need-mark aria-label={`${copy.needsYou}${copy.comma}${need().why}`} onClick={click => { click.stopPropagation(); connected.padCentre.open(need().name); }}>
-              {copy.padNeedMark(need().count)}
+              <Icon name="sticky-note" />
             </IconButton>
           )}
         </Tip>

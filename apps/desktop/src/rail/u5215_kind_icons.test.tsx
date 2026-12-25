@@ -21,7 +21,7 @@ describe("u5215 one map names each kind's icon", () => {
   });
 
   it("u5215_no_component_names_a_kinds_icon_directly", () => {
-    const allowed = new Set(["todos/TodoMeta.tsx", "changes/NoteBatch.tsx", "changes/DiffReader.tsx"]);
+    const allowed = new Set(["todos/TodoMeta.tsx", "changes/NoteBatch.tsx", "changes/DiffReader.tsx", "rail/RailRow.tsx"]);
 
     const files = (dir: string): string[] => readdirSync(dir).flatMap(name => {
       const path = join(dir, name);

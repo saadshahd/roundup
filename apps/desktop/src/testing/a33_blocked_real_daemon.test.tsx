@@ -21,7 +21,7 @@ it("a33_the_row_reads_blocked_with_its_waits_on_line_then_idle_when_the_blocker_
 
   const rail = await screen.findByRole("region", { name: "Rail" });
 
-  fireEvent.click(await within(rail).findByRole("button", { name: "Expand" }));
+  fireEvent.click(await within(rail).findByRole("button", { name: /^(Expand|Show \d+ Agents?)$/ }));
 
   const row = await waitFor(() => {
     const found = rail.querySelector<HTMLElement>(`[data-id="${blocked.id}"]`);
