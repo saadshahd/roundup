@@ -300,7 +300,7 @@ const NeedRow = (props: { pad: PadRow; home: string; open: () => void }) => {
   const why = createCutTitle(() => props.pad.need!.why);
 
   return (
-  <ShelfRow class="pad-inset" role="listitem" data-open={centre.current()?.name === props.pad.name ? "true" : undefined} glyph={<Icon name={PAD_ICON} />}>
+  <ShelfRow class="pad-inset" role="listitem" data-open={centre.current()?.name === props.pad.name ? "true" : undefined} glyphClass={centre.current()?.name === props.pad.name ? "glyph-accent" : undefined} glyph={<Icon name={PAD_ICON} />}>
     <div class="pad-row-head">
       <button type="button" class="pad-name" data-pad-stop data-pad-need={props.pad.name} onClick={() => props.open()}>
         <span {...cut.attrs()} class="shelf-title">{title()}</span>
@@ -443,6 +443,7 @@ const PadRow = (props: Parameters<typeof PadRows>[0] & { pad: PadRow; isSelected
               { id: "delete", label: copy.delete, run: () => { props.selection.replace([pad.incarnation]); props.bulk.ask(false, pad.incarnation); } },
             ], x, y))}
             class="pad-inset" role="listitem" tabindex="-1"
+            glyphClass={connected.padCentre.current()?.name === pad.name ? "glyph-accent" : undefined}
             glyph={<Icon name={PAD_ICON} />}
             connections={<RenameMark object={`pad:${pad.incarnation}`} />}
           >
