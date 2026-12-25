@@ -210,4 +210,15 @@ mod tests {
         assert!((reading.headroom.remaining_pct - 60.0).abs() < 1e-9);
         assert_eq!(reading.headroom.resets_at, 1_798_041_600);
     }
+
+    #[test]
+    fn ar13e_a_failed_read_names_a_fixed_reason_never_the_output() {
+        let secret = r#"{"result":"user@example.com 67% used","account":"user@example.com"}"#;
+        let reason = parse_usage(secret, 0).unwrap_err();
+        assert_eq!(reason, "no weekly line");
+        assert_eq!(
+            parse_usage("user@example.com", 0).unwrap_err(),
+            "unreadable"
+        );
+    }
 }

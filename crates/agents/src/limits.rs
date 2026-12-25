@@ -531,13 +531,122 @@ mod tests {
         );
     }
 
+    static LINES: Mutex<Vec<(log::Level, String)>> = Mutex::new(Vec::new());
+
+    struct Capture;
+
+    impl log::Log for Capture {
+        fn enabled(&self, _: &log::Metadata<'_>) -> bool {
+            true
+        }
+        fn log(&self, record: &log::Record) {
+            LINES
+                .lock()
+                .unwrap()
+                .push((record.level(), record.args().to_string()));
+        }
+        fn flush(&self) {}
+    }
+
+    fn lines_of(engine: &str) -> Vec<(log::Level, String)> {
+        let _ = log::set_logger(&Capture);
+        log::set_max_level(log::LevelFilter::Info);
+        LINES
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, line)| line.contains(engine))
+            .cloned()
+            .collect()
+    }
+
     #[test]
-    fn ar13e_the_same_reason_twice_writes_one_line_and_a_change_writes_another() {
+    fn ar13e_a_failed_read_writes_its_engine_and_reason_at_warn() {
+        let _ = log::set_logger(&Capture);
+        log::set_max_level(log::LevelFilter::Info);
         let limits = Limits::new(Vec::new());
-        assert!(limits.reason_changed("e", "no weekly line"));
-        assert!(!limits.reason_changed("e", "no weekly line"));
-        assert!(limits.reason_changed("e", "unreadable"));
-        limits.settle("e", one("", 1.0), 1);
-        assert!(limits.reason_changed("e", "unreadable"));
+        limits.settle("ar13e-warn", Err("no weekly line".into()), 1);
+        assert_eq!(
+            lines_of("ar13e-warn"),
+            [(
+                log::Level::Warn,
+                "limits: ar13e-warn was not read: no weekly line".to_owned()
+            )]
+        );
+    }
+
+    #[test]
+    fn ar13e_the_same_reason_twice_writes_one_line() {
+        let _ = log::set_logger(&Capture);
+        log::set_max_level(log::LevelFilter::Info);
+        let limits = Limits::new(Vec::new());
+        limits.settle("ar13e-twice", Err("unreadable".into()), 1);
+        limits.settle("ar13e-twice", Err("unreadable".into()), 2);
+        assert_eq!(lines_of("ar13e-twice").len(), 1);
+        limits.settle("ar13e-twice", one("", 1.0), 3);
+        limits.settle("ar13e-twice", Err("unreadable".into()), 4);
+        assert_eq!(lines_of("ar13e-twice").len(), 2);
+    }
+
+    #[test]
+    fn ar13e_a_changed_reason_writes_a_new_line() {
+        let _ = log::set_logger(&Capture);
+        log::set_max_level(log::LevelFilter::Info);
+        let limits = Limits::new(Vec::new());
+        limits.settle("ar13e-change", Err("no weekly line".into()), 1);
+        limits.settle("ar13e-change", Err("unreadable".into()), 2);
+        let lines = lines_of("ar13e-change");
+        assert_eq!(lines.len(), 2);
+        assert!(lines[1].1.ends_with("unreadable"));
+    }
+
+    #[test]
+    fn ar13e_the_line_holds_no_output_text_or_account_detail() {
+        let _ = log::set_logger(&Capture);
+        log::set_max_level(log::LevelFilter::Info);
+        let limits = Limits::new(Vec::new());
+        limits.settle("ar13e-quiet", Err("unreadable".into()), 1);
+        let lines = lines_of("ar13e-quiet");
+        assert_eq!(lines[0].1, "limits: ar13e-quiet was not read: unreadable");
+    }
+
+    #[test]
+    fn ar13c_a_failed_read_is_not_retried_before_the_next_refresh() {
+        let count = Arc::new(AtomicUsize::new(0));
+        let seen = Arc::clone(&count);
+        let failing: Reader = Arc::new(move |_| {
+            seen.fetch_add(1, Ordering::SeqCst);
+            Err("no weekly line".into())
+        });
+        let limits = Limits::new(vec![("e", failing)]);
+        limits.refresh("e");
+        idle(&limits);
+        std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+        assert!(limits.failed("e"));
+        limits.refresh("e");
+        idle(&limits);
+        assert_eq!(count.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn ar13b_two_reads_of_one_engine_never_overlap() {
+        let live = Arc::new(AtomicUsize::new(0));
+        let most = Arc::new(AtomicUsize::new(0));
+        let (l, m) = (Arc::clone(&live), Arc::clone(&most));
+        let slow: Reader = Arc::new(move |_| {
+            m.fetch_max(l.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+            std::thread::sleep(Duration::from_millis(100));
+            l.fetch_sub(1, Ordering::SeqCst);
+            one("", 10.0)
+        });
+        let limits = Limits::new(vec![("e", slow)]);
+        for _ in 0..4 {
+            limits.refresh("e");
+        }
+        idle(&limits);
+        limits.refresh("e");
+        idle(&limits);
+        assert_eq!(most.load(Ordering::SeqCst), 1);
     }
 }
