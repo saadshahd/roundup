@@ -11,6 +11,11 @@ pub(crate) struct Auto {
 }
 
 impl Auto {
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) async fn hold(&self) -> tokio::sync::OwnedMutexGuard<()> {
+        Arc::clone(&self.gate).lock_owned().await
+    }
+
     pub(crate) fn watch(
         &self,
         mut events: rpc::Live,
@@ -70,6 +75,20 @@ impl Daemon {
         let result = self.route_inner(conn, method, params).await;
         if !never_waits {
             self.agents.settle_since(mark);
+        }
+        if row.observes
+            && result.is_ok()
+            && row.notice_after_reply
+            && _guard.is_none()
+            && let Some(me) = self.me.get().and_then(std::sync::Weak::upgrade)
+        {
+            tokio::spawn(async move {
+                let _notice = me.auto.gate.lock().await;
+                if let Err(err) = tell(&me.reader(), Some(&me.todos)).await {
+                    log::warn!("Auto notices for the Door were not retained: {err}");
+                }
+            });
+            return result;
         }
         if row.observes && result.is_ok() {
             let _notice = if _guard.is_none() {

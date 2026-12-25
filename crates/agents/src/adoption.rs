@@ -4,12 +4,17 @@ use contracts::agent::{AdoptParams, Adoptable, RailNode};
 use rpc::RpcError;
 
 use super::*;
+use crate::core::here;
 
 impl Agents {
     async fn adoption_claims(&self) -> Result<(Vec<PathBuf>, Vec<PathBuf>), RpcError> {
         let mut recorded: Vec<PathBuf> = Vec::new();
         let mut taken: Vec<PathBuf> = Vec::new();
-        for node in self.shared.rail().tree()? {
+        let nodes = self
+            .shared
+            .on_core(here!(), |shared| shared.rail().tree())
+            .await?;
+        for node in nodes {
             let Some(worktree) = node.worktree() else {
                 continue;
             };
@@ -81,11 +86,16 @@ impl Agents {
             base: checked.base.clone(),
             adopted: true,
         };
-        let recorded = self.shared.rail().set_worktree(
-            crate::rail::agent_id(&id)?,
-            &record,
-            checked.location.as_ref(),
-        );
+        let agent = crate::rail::agent_id(&id)?;
+        let (stored, location) = (record.clone(), checked.location.clone());
+        let recorded = self
+            .shared
+            .on_core(here!(), move |shared| {
+                shared
+                    .rail()
+                    .set_worktree(agent, &stored, location.as_ref())
+            })
+            .await;
         ctx.emit(EventData::RailChanged);
         let started = match recorded {
             Ok(()) => self
@@ -110,15 +120,19 @@ impl Agents {
             Err(err) => Err(RpcError::from(err)),
         };
         if let Err(err) = started {
-            let mut rail = self.shared.rail();
-            let mut runs = self.shared.runs();
-            runs.forget(&id);
-            self.shared.events.observed.notify_waiters();
-            report_undo(
-                "remove the adopting Agent from the Rail",
-                rail.remove(crate::rail::agent_id(&id)?),
-            );
-            drop((rail, runs));
+            let agent = crate::rail::agent_id(&id)?;
+            let forgotten = id.clone();
+            let removed = self
+                .shared
+                .on_core(here!(), move |shared| {
+                    let mut rail = shared.rail();
+                    let mut runs = shared.runs();
+                    runs.forget(&forgotten);
+                    shared.events.observed.notify_waiters();
+                    rail.remove(agent)
+                })
+                .await;
+            report_undo("remove the adopting Agent from the Rail", removed);
             ctx.emit(EventData::RailChanged);
             return Err(err);
         }

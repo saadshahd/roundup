@@ -96,7 +96,6 @@ impl crate::agent::Runs for RunsGuard<'_> {
     }
 
     fn put(&mut self, id: &str, slot: Slot) {
-        self.shared.rail_view.launching.note(id, &slot);
         let quiet = match &slot {
             Slot::Running(run) if !run.ended() => run.view().quiet_since,
             _ => None,
@@ -158,7 +157,6 @@ pub(super) struct State {
     pub(super) view: arc_swap::ArcSwapOption<published::RailView>,
     pub(super) published: AtomicU64,
     pub(super) publishing: Mutex<()>,
-    pub(super) launching: peer::Launching,
     queued: Mutex<VecDeque<Queued>>,
     pub(super) wakes: wakes::Wakes,
     pub(super) snoozes: Arc<tokio::sync::Notify>,
@@ -183,7 +181,6 @@ impl State {
             view: arc_swap::ArcSwapOption::empty(),
             published: AtomicU64::new(u64::MAX),
             publishing: Mutex::new(()),
-            launching: Default::default(),
             queued: Default::default(),
             wakes: Default::default(),
             snoozes: Default::default(),

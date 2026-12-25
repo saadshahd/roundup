@@ -1,6 +1,6 @@
 # Spike: rupd drives Rex
 
-Ran 2026-10-31 on the user's Mac: Rex server 0.0.1793377904-ge6592f, API revision 8; Rex Beta.app 0.1.0 (1696). The client is Rust (`tokio-tungstenite` over a `UnixStream`): `src/lib.rs` speaks the control and data WebSockets. `src/bin/spike/` runs one proof per question. Raw output of each run is in `raw/`. No real `claude` ran: `fake-agent` echoes keys and runs `flood`, `tick`, `status`, `title`, `size`, `env` and `exit`. Only Unix sockets were used; no TCP listener was opened. The driver played rupd with `CLAUDECODE=1` and `RUPD_SOCKET` in its environment.
+Ran 2026-10-31 on the user's Mac: Rex server 0.0.1793377904-ge6592f, API revision 8; Rex Beta.app 0.1.0 (1696). The client is Rust (`tokio-tungstenite` over a `UnixStream`): `src/lib.rs` speaks the control and data WebSockets. `src/bin/spike/` runs one proof per question. Raw output of each run is in `raw/`. The client source and `raw/` are removed; both are in git history. No real `claude` ran: `fake-agent` echoes keys and runs `flood`, `tick`, `status`, `title`, `size`, `env` and `exit`. Only Unix sockets were used; no TCP listener was opened. The driver played rupd with `CLAUDECODE=1` and `RUPD_SOCKET` in its environment.
 
 Every question except Q1 ran against a Rex server the driver started and stopped itself. Q1 also made one session on the user's server and destroyed it. Each run destroyed every session it made. `rex ls --json` on the user's server was identical before and after (`raw/rex-ls-before.json`, `raw/rex-ls-after.json`): only `icy-canyon`.
 
