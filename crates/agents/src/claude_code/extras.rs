@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use contracts::agent::Extras;
@@ -20,6 +21,23 @@ pub struct Delivery {
 
 pub const COMPUTER_USE: &str = "computer-use";
 pub const COMPUTER_USE_SWITCH: &str = "--computer-use-mcp";
+
+const SHIPPED_SKILLS: [&str; 14] = [
+    "claude-api",
+    "code-review",
+    "dataviz",
+    "fewer-permission-prompts",
+    "init",
+    "keybindings-help",
+    "loop",
+    "plugin-authoring",
+    "run",
+    "schedule",
+    "security-review",
+    "simplify",
+    "update-config",
+    "workflow-authoring",
+];
 
 fn read_json(path: &Path) -> Option<Value> {
     serde_json::from_slice(&std::fs::read(path).ok()?).ok()
@@ -106,6 +124,9 @@ pub fn available(src: &Sources<'_>) -> Extras {
                 .into_iter()
                 .chain(plugin_skills(src))
                 .map(|(name, _)| name)
+                .chain(SHIPPED_SKILLS.map(str::to_owned))
+                .collect::<BTreeSet<_>>()
+                .into_iter()
                 .collect(),
         ),
         plugins: named(plugins(src).into_iter().map(|(key, _)| key).collect()),
@@ -151,7 +172,7 @@ pub fn resolve(src: &Sources<'_>, extras: &Extras) -> Result<Delivery, RpcError>
             if !delivery.plugins.contains(install) {
                 delivery.plugins.push(install.clone());
             }
-        } else {
+        } else if !SHIPPED_SKILLS.contains(&name.as_str()) {
             unknown.push(format!("skill {name}"));
         }
     }

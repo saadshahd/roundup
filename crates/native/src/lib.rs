@@ -18,7 +18,7 @@ pub use application::{set_application_icon, watch, watch_fullscreen};
 #[cfg(all(feature = "app", target_vendor = "apple"))]
 mod capture;
 #[cfg(all(feature = "app", target_vendor = "apple"))]
-pub use capture::{CapturePanel, CapturePanelState, register_capture};
+pub use capture::{CapturePanel, CapturePanelState, invoking_display, register_capture};
 
 #[cfg(test)]
 fn main() {

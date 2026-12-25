@@ -150,6 +150,7 @@ async fn ta11488_a_search_naming_an_agent_says_to_pass_the_terminal_id() {
             body.contains("`terminal_id`") && body.contains("`rail.tree`"),
             "{tool}: {body}"
         );
+        assert_eq!(body.matches("`rail.tree`").count(), 1, "{tool}: {body}");
     }
 }
 

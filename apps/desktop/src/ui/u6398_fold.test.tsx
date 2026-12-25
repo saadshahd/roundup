@@ -105,3 +105,45 @@ it("u6398c_a_keyboard_fold_starts_no_projection_and_reduced_motion_fades_only", 
   for (const [, keyframes] of engine.animate.mock.calls) expect(Object.keys(keyframes)).toEqual(["opacity"]);
   expect(engine.animate).toHaveBeenCalled();
 });
+
+const twoGroups = () => {
+  const [open, setOpen] = createSignal(true);
+
+  return <section>
+    <button type="button" class="rail-chevron" onClick={() => setOpen(!open())}>First</button>
+    <div class="shelf-group-body" data-testid="first" hidden={!open()} data-open={open() ? "" : undefined} data-closed={open() ? undefined : ""}>first row</div>
+    <div data-testid="below"><span>Second</span></div>
+    <div class="shelf-group-body" data-testid="closed" hidden data-closed="">closed row</div>
+    <div class="shelf-group-body" data-testid="open" data-open="">open row</div>
+  </section>;
+};
+
+const fadesOf = (id: string) => engine.animate.mock.calls.filter(([element]) => element === screen.getByTestId(id)).map(([, keyframes]) => keyframes.opacity);
+
+const press = async () => {
+  fireEvent.click(screen.getByRole("button", { name: "First" }), { detail: 1 });
+  await new Promise(resolve => setTimeout(resolve, 80));
+};
+
+it("u6398a_only_the_pressed_group_fades_and_every_block_below_it_slides", async () => {
+  install();
+  render(twoGroups);
+  await press();
+  expect(fadesOf("first")).toEqual([[1, 0]]);
+  expect(screen.getByTestId("closed").hidden).toBe(true);
+  expect(screen.getByTestId("below").getAttribute("data-layout")).toBe("position");
+  await press();
+  expect(fadesOf("first").at(-1)?.at(-1)).toBe(1);
+  expect(fadesOf("closed")).toEqual([]);
+  expect(fadesOf("open")).toEqual([]);
+});
+
+it("u6398c_reduced_motion_fades_only_the_group_that_opens", async () => {
+  install(true);
+  render(twoGroups);
+  await press();
+  expect(engine.animate).not.toHaveBeenCalled();
+  await press();
+  expect(fadesOf("first")).toEqual([[0, 1]]);
+  expect(fadesOf("open")).toEqual([]);
+});

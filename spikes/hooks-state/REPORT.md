@@ -2,6 +2,7 @@
 
 Claude Code 2.1.286, interactive, in a PTY, `--settings settings.json --setting-sources local` (no user settings touched).
 Harness: `settings.json` (command hook on every documented event -> `logger.py` -> `log.jsonl`), `drive.py`/`drive2.py`/`drive3.py` (pty driver, `screen*.jsonl` = timestamped PTY output + marks). Raw logs per run: `log.run{1,2,3}.jsonl`.
+Only `drive.py`, `logger.py`, `settings.json` and the recorded `.jsonl` remain; the other scripts named here are in git history.
 Docs: https://code.claude.com/docs/en/hooks (event list via WebFetch; payload fields below are what was OBSERVED, which differs from the docs summary in places).
 
 ## Observed events -> Kind

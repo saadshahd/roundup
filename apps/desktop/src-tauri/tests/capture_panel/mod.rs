@@ -66,8 +66,7 @@ pub fn u3787f_panel_uses_invoking_display() {
     let app = native::register_capture(tauri::Builder::default())
         .build(context)
         .unwrap();
-    let cursor = app.cursor_position().unwrap();
-    let invoking = app.monitor_from_point(cursor.x, cursor.y).unwrap().unwrap();
+    let invoking = native::invoking_display(app.handle()).unwrap();
     let panel = native::CapturePanel::new(
         app.handle().clone(),
         tauri::WebviewUrl::External("about:blank".parse().unwrap()),
