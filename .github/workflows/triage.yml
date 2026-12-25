@@ -29,7 +29,9 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.event_name == 'schedule' ||
-      contains(fromJSON('["claude[bot]", "github-actions[bot]"]'), github.event.issue.user.login)
+      contains(fromJSON('["claude[bot]", "github-actions[bot]"]'), github.event.issue.user.login) ||
+      (github.event.issue.user.login == 'saadshahd' &&
+      contains(github.event.issue.body, 'The behaviour above no longer happens; a scenario and a test name it.'))
     runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     permissions:
       contents: read
@@ -171,11 +173,14 @@ jobs:
           ISSUE: ${{ needs.task.outputs.issue }}
           RAN: ${{ needs.task.outputs.mode == 'fast' && 'true' || needs.triage-run.outputs.ran || 'false' }}
         run: |
-          { cat "$RUNNER_TEMP/answer/answer.txt" 2>/dev/null || true; } | python3 loop/triage.py post "$ISSUE" "$RAN"
+          # A failed post still lets the next Issue go on; the job then ends with the post's code.
+          posted=0
+          { cat "$RUNNER_TEMP/answer/answer.txt" 2>/dev/null || true; } | python3 loop/triage.py post "$ISSUE" "$RAN" || posted=$?
           code=0
-          nxt=$(python3 loop/triage.py next) || code=$?
+          nxt=$(python3 loop/triage.py next "$ISSUE") || code=$?
           if [ "$code" = 0 ] && [ -n "$nxt" ]; then
             gh workflow run triage.yml --ref main -f "issue=$nxt"
           elif [ "$code" != 0 ] && [ "$code" != 3 ]; then
             exit "$code"
           fi
+          exit "$posted"

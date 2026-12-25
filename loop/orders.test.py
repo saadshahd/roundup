@@ -40,6 +40,9 @@ def issue(number=1, key='U83', **changes):
                      body=f'Scenarios: U83\nSpecification: [scenarios/ui.md](https://github.com/a/b/blob/main/scenarios/ui.md)\nKey: {key}\nPriority: 2\n'), **changes)
 
 
+# As `send_feedback` in `crates/rupd/src/feedback.rs` writes it.
+REPORT = ('## What happened\npad.read failed: not found: pad X\n\n## Done when\nThe behaviour above no longer happens; a scenario and a '
+          'test name it.\n\n## Diagnostics\n- roundup 0.1.0-dev.1 (6f4d16b8134a) · macOS 26.7.3\n- Agents running: 23\n')
 NO_SPEC = issue()['body'].replace('Specification: [scenarios/ui.md](https://github.com/a/b/blob/main/scenarios/ui.md)\n', '')
 
 
@@ -300,6 +303,27 @@ class Orders(unittest.TestCase):
             with self.subTest(thumbs_up_by=who):
                 rows, _ = self.read_with([issue(user=dict(login='claude[bot]'))], reactions={1: [dict(user=dict(login=who))]})
                 self.assertEqual(rows[0]['state'], state)
+
+    def test_l34_an_app_report_waits_for_a_thumbs_up_before_and_after_it_is_specified(self):
+        for body in (REPORT, REPORT.replace('\n', '\r\n'), REPORT + '\n' + issue()['body']):
+            with self.subTest(body=body[-40:]):
+                report = issue(body=body)
+                self.assertEqual([(row['state'], row['reason']) for row in orders.classify([report], {}, [])],
+                                 [('waiting', "an App report; waits for triage's verdict")])
+                for who, state in (('github-actions[bot]', 'ready'), ('saadshahd', 'ready'), ('claude[bot]', 'waiting')):
+                    rows, _ = self.read_with([report], reactions={1: [dict(user=dict(login=who))]})
+                    self.assertEqual(rows[0]['state'], state, who)
+
+    def test_l34_an_issue_the_user_writes_by_hand_is_no_app_report(self):
+        for body in ('The Rail hides a row.', '## What happened\nThe Rail hides a row.\n\n## Done when\nIt shows.\n',
+                     REPORT.replace('- roundup ', 'I saw this twice in ')):
+            with self.subTest(body=body[:40]):
+                self.assertEqual(orders.classify([issue(body=body)], {}, [])[0]['state'], 'ready')
+
+    def test_l34_an_unjudged_app_report_that_blocks_an_issue_that_builds_still_waits(self):
+        rows = orders.classify([issue(1, 'U1'), issue(2, body=REPORT)], {1: [dict(number=2, state='open', state_reason=None)]}, [])
+        self.assertEqual({row['issue']: row['state'] for row in rows}, {1: 'waiting', 2: 'waiting'})
+        self.assertIn("triage's verdict", next(row['reason'] for row in rows if row['issue'] == 2))
 
     def test_l34_no_one_elses_issue_runs_whatever_its_labels(self):
         for author in ('COLLABORATOR', 'MEMBER', 'NONE'):
