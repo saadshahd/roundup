@@ -695,7 +695,9 @@ impl Shared {
         let gone = end.id.clone();
         self.on_core(here!(), move |shared| shared.runs().forget(&gone))
             .await;
-        self.events.links.forget(&end.id);
+        self.events
+            .servers
+            .forget(&end.id, &self.rail_view.data_dir);
         self.events.inbox.forget(&end.id);
         report_undo(
             "close the node's Terminals",

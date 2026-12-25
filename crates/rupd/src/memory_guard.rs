@@ -28,6 +28,8 @@ impl Daemon {
         let live = std::sync::Arc::clone(&self.agents);
         let refused = std::sync::Arc::clone(&self.refused);
         let announce = self.bus.clone();
+        let wanted = std::sync::Arc::clone(&self.agents);
+        let reported = std::sync::Arc::clone(&self.agents);
         let source = Live::new(
             own_sockets(retained)?,
             self.agents.claude_program(),
@@ -50,6 +52,10 @@ impl Daemon {
             self.observers
                 .idle_helper_window
                 .unwrap_or(std::time::Duration::from_secs(600)),
+        )
+        .with_servers(
+            move || wanted.named_ports(),
+            move |ports| reported.report_listening(ports),
         );
         let agent_ended = source.agent_ended();
         agent_ended();

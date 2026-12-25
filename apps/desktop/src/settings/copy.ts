@@ -262,8 +262,6 @@ export const copy = {
   codeEditor: "Code editor",
   codeEditorHint: "Opens the text files you click in Terminals, changes and the Rail.",
   editorAutomatic: sharedCopy.automatic,
-  linksHeader: "Links header",
-  linksHeaderHint: "Show each Agent's links above its Terminal.",
   gpuTerminal: "Experimental GPU terminal",
   gpuTerminalHint: "Use the native GPU renderer for new Terminals. Restart roundup after you change it.",
   settingsShortcuts: "Shortcuts",
@@ -335,7 +333,6 @@ export const copy = {
   worktreesSwitch: "Give each Agent its own Worktree",
   /** @prose */
   worktreesSwitchHint: "Agents work on a copy of the repo and land their changes when done.",
-  aboveTerminal: "Above each Terminal",
   fontDefault: "Default (Fira Code)",
   textHint: "Enter to save",
   /** @prose */

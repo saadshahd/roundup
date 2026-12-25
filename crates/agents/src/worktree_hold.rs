@@ -552,6 +552,7 @@ fn with_github(state: &mut WorktreeState, github: &github_fold::Folded, head: Op
         stale: behind,
         read_at: github.read_at,
     });
+    state.github_refusing = (github.owed && github.pull.is_some()).then_some(true);
     state.pr = github.pull.as_ref().and_then(|pull| {
         std::num::NonZeroU64::new(pull.number).map(|number| WorktreePr {
             number,
@@ -566,22 +567,45 @@ fn with_github(state: &mut WorktreeState, github: &github_fold::Folded, head: Op
     });
 }
 
+enum Woken {
+    Marked,
+    Repoll,
+    Answerable,
+}
+
 async fn worker(shared: Weak<Shared>, wake: Arc<Notify>) {
+    let Some(wait) = shared.upgrade().map(|shared| shared.github.wait()) else {
+        return;
+    };
     let mut due: Option<tokio::time::Instant> = None;
     let mut paused = false;
+    let mut owed: Option<u64> = None;
     loop {
-        let repoll = tokio::select! {
-            () = wake.notified() => false,
-            () = crate::keychain::wait_while_paused(), if paused => false,
-            () = tokio::time::sleep_until(due.unwrap_or_else(tokio::time::Instant::now)), if due.is_some() => true,
+        let woken = tokio::select! {
+            () = wake.notified() => Woken::Marked,
+            () = crate::keychain::wait_while_paused(), if paused => Woken::Marked,
+            () = wait.ready(owed.unwrap_or_default()), if owed.is_some() && !paused => Woken::Answerable,
+            () = tokio::time::sleep_until(due.unwrap_or_else(tokio::time::Instant::now)), if due.is_some() => Woken::Repoll,
         };
-        if repoll {
-            due = None;
-            let Some(shared) = shared.upgrade() else {
-                return;
-            };
-            for id in shared.pending_github() {
-                shared.worktree_holds.ask(&id);
+        match woken {
+            Woken::Marked => {}
+            Woken::Repoll => {
+                due = None;
+                let Some(shared) = shared.upgrade() else {
+                    return;
+                };
+                for id in shared.pending_github() {
+                    shared.worktree_holds.ask(&id);
+                }
+            }
+            Woken::Answerable => {
+                let Some(shared) = shared.upgrade() else {
+                    return;
+                };
+                paused = crate::keychain::paused();
+                if !paused {
+                    shared.ask_in_turn(shared.owed_github());
+                }
             }
         }
         while tokio::time::timeout(QUIET, wake.notified()).await.is_ok() {}
@@ -608,6 +632,7 @@ async fn worker(shared: Weak<Shared>, wake: Arc<Notify>) {
         }
         holds.ask_pushed_folders();
         paused = shared.start_asks();
+        owed = (!shared.owed_github().is_empty()).then(|| shared.now_secs());
         if shared.pending_github().is_empty() {
             due = None;
         } else if due.is_none() {
@@ -635,6 +660,26 @@ impl Shared {
     }
 
     fn pending_github(&self) -> Vec<String> {
+        self.kept_github(github_fold::Folded::pending)
+    }
+
+    fn owed_github(&self) -> Vec<String> {
+        let asking = self
+            .worktree_holds
+            .asking
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let mut owed = self.kept_github(|folded| folded.owed);
+        owed.retain(|id| !asking.contains(id));
+        owed
+    }
+
+    pub(crate) fn now_secs(&self) -> u64 {
+        u64::try_from((self.clock)() / 1000).unwrap_or(0)
+    }
+
+    fn kept_github(&self, wanted: impl Fn(&github_fold::Folded) -> bool) -> Vec<String> {
         let kept: Vec<String> = self
             .worktree_holds
             .kept
@@ -644,7 +689,7 @@ impl Shared {
             .cloned()
             .collect();
         kept.into_iter()
-            .filter(|id| self.github.folded(id).is_some_and(|f| f.pending()))
+            .filter(|id| self.github.folded(id).is_some_and(|f| wanted(&f)))
             .collect()
     }
 
@@ -660,12 +705,12 @@ impl Shared {
         }
         let asks = std::mem::take(&mut *holds.asks.lock().unwrap_or_else(|e| e.into_inner()));
         for id in asks {
-            let started = holds
+            let busy = holds
                 .asking
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
-                .insert(id.clone());
-            if !started {
+                .contains(&id);
+            if busy {
                 holds
                     .asks
                     .lock()
@@ -673,27 +718,35 @@ impl Shared {
                     .insert(id);
                 continue;
             }
-            let Some(record) = self.node(&id).ok().and_then(|node| node.worktree()) else {
-                holds
-                    .asking
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .remove(&id);
-                continue;
-            };
-            let me = self.me.clone();
-            let now = u64::try_from((self.clock)() / 1000).unwrap_or(0);
-            tokio::spawn(async move {
+            self.ask_in_turn(vec![id]);
+        }
+        false
+    }
+
+    fn ask_in_turn(&self, ids: Vec<String>) {
+        self.worktree_holds
+            .asking
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .extend(ids.iter().cloned());
+        let me = self.me.clone();
+        tokio::spawn(async move {
+            for id in ids {
                 let asked = me.clone();
                 let ask_id = id.clone();
                 let result = crate::lane::unlaned()
                     .joined(move || {
-                        if let Some(shared) = asked.upgrade() {
+                        let Some(shared) = asked.upgrade() else {
+                            return;
+                        };
+                        if let Some(record) =
+                            shared.node(&ask_id).ok().and_then(|node| node.worktree())
+                        {
                             shared.github.ask(
                                 &ask_id,
                                 Path::new(&record.path),
                                 &record.branch,
-                                now,
+                                shared.now_secs(),
                             );
                         }
                     })
@@ -710,9 +763,8 @@ impl Shared {
                         .unwrap_or_else(|e| e.into_inner())
                         .remove(&id);
                 }
-            });
-        }
-        false
+            }
+        });
     }
 }
 

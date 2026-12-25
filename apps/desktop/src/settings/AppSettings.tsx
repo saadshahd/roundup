@@ -306,7 +306,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
         choices={[{ value: "", label: copy.editorAutomatic }, ...installed.map(({ id, name }) => ({ value: id, label: name })), ...saved && !installed.some(({ id }) => id === saved) ? [{ value: saved, label: saved }] : []]}
         onValueChange={codeEditor => void save({ codeEditor })} />;
     },
-    linksHeader: () => <Switch description={copy.linksHeaderHint} showDescription checked={appSettings().linksHeader} onCheckedChange={linksHeader => save({ linksHeader })}>{copy.linksHeader}</Switch>, gpuTerminal: () => <GpuTerminalSwitch onSave={gpuTerminal => void save({ gpuTerminal })} />,
+    gpuTerminal: () => <GpuTerminalSwitch onSave={gpuTerminal => void save({ gpuTerminal })} />,
     fontFamily: () => <>
         <Select label={copy.fontFamily} description={setByFile("fontFamily") ? copy.setByFile("look.json") : copy.fontFamilyHint} disabled={setByFile("fontFamily")} value={appSettings().fontFamily}
           choices={[{ value: "", label: copy.fontDefault }, ...[...new Set(["Fira Code", "Menlo", "Monaco", "monospace", appSettings().fontFamily].filter(Boolean))].map(value => ({ value, label: value }))]}
@@ -421,8 +421,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
         {controls.fontWeight()}{controls.fontSize()}{controls.lineHeight()}{controls.letterSpacing()}
         <Deferred load={() => import("./TerminalPreview")} label={copy.terminalPreview}>{module => <module.TerminalPreview type={preview()} />}</Deferred>
         {controls.gpuTerminal()}
-      </SettingsGroup>
-      <SettingsGroup name={copy.aboveTerminal}>{controls.linksHeader()}</SettingsGroup></Tabs.Content>
+      </SettingsGroup></Tabs.Content>
       <Tabs.Content value="Editor"><SettingsGroup hideHeading name={copy.settingsEditor}>{controls.codeEditor()}</SettingsGroup></Tabs.Content>
       <Tabs.Content value="Shortcuts"><SettingsGroup name={copy.settingsShortcuts}><Deferred load={() => import("./ShortcutSetting")} label={copy.settingsShortcuts}>{module => <module.ShortcutSettings capture={props.app.capture} app={props.app} project={props.project} onFailure={setFailure} />}</Deferred></SettingsGroup></Tabs.Content>
       <Tabs.Content value="Appearance"><SettingsGroup name={copy.settingsAppearance}>

@@ -41,16 +41,11 @@ pub(super) struct State {
     pub(super) channel_deadline: Duration,
     pub(super) inbox: Arc<InboxState>,
     pub(super) stop_model: Arc<dyn crate::StopModel>,
-    pub(super) links_model: Arc<dyn crate::LinksModel>,
-    pub(super) links: crate::links::Links,
+    pub(super) servers: crate::servers::Servers,
 }
 
 impl State {
-    pub(super) fn new(
-        channel_deadline: Duration,
-        stop_model: Arc<dyn crate::StopModel>,
-        links_model: Arc<dyn crate::LinksModel>,
-    ) -> Self {
+    pub(super) fn new(channel_deadline: Duration, stop_model: Arc<dyn crate::StopModel>) -> Self {
         Self {
             later: Default::default(),
             observed: Default::default(),
@@ -60,8 +55,7 @@ impl State {
             channel_deadline,
             inbox: Default::default(),
             stop_model,
-            links_model,
-            links: Default::default(),
+            servers: Default::default(),
         }
     }
 }
@@ -93,7 +87,7 @@ impl Shared {
                 })
             });
             self.events.inbox.scan(id, payload);
-            self.read_links(id, payload);
+            self.read_servers(id, payload);
         }
     }
 

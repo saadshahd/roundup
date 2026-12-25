@@ -1,13 +1,13 @@
 import { createSignal, onCleanup } from "solid-js";
 import type { Accessor, Setter } from "solid-js";
-import type { LinkSet } from "@contracts/links/LinkSet";
+import type { Server } from "@contracts/servers/Server";
 import type { AppSeam } from "../app/seam";
 import type { Events } from "../app/events";
 import { logFailure } from "../app/log";
 import { copy } from "./copy";
 
-export const createLinkSets = (app: AppSeam, events: Events, daemonExit: Accessor<unknown>) => {
-  type Cell = [Accessor<LinkSet | undefined>, Setter<LinkSet | undefined>];
+export const createServers = (app: AppSeam, events: Events, daemonExit: Accessor<unknown>) => {
+  type Cell = [Accessor<readonly Server[]>, Setter<readonly Server[]>];
 
   const cells = new Map<string, Cell>();
   const asked = new Set<string>();
@@ -17,7 +17,7 @@ export const createLinkSets = (app: AppSeam, events: Events, daemonExit: Accesso
     const found = cells.get(id);
 
     if (found) return found;
-    const [get, set] = createSignal<LinkSet | undefined>(undefined);
+    const [get, set] = createSignal<readonly Server[]>([]);
     const made: Cell = [get, set];
 
     cells.set(id, made);
@@ -26,19 +26,19 @@ export const createLinkSets = (app: AppSeam, events: Events, daemonExit: Accesso
   };
 
   onCleanup(events.subscribe(event => {
-    if (event.name !== "agent.links") return;
+    if (event.name !== "agent.servers") return;
     heard.add(event.data.id);
-    cell(event.data.id)[1](event.data.set);
+    cell(event.data.id)[1](event.data.list.servers);
   }));
 
   return {
-    read: (id: string): LinkSet | undefined => {
+    read: (id: string): readonly Server[] => {
       const [get] = cell(id);
 
       if (!asked.has(id) && !daemonExit()) {
         asked.add(id);
 
-        void app.rpc("agent.links", { id }).then(set => { if (!heard.has(id)) cell(id)[1](set); }, error => logFailure(copy.agentLinksLog, error));
+        void app.rpc("agent.servers", { id }).then(list => { if (!heard.has(id)) cell(id)[1](list.servers); }, error => logFailure(copy.agentServersLog, error));
       }
 
       return get();
@@ -46,4 +46,4 @@ export const createLinkSets = (app: AppSeam, events: Events, daemonExit: Accesso
   };
 };
 
-export type LinkSets = ReturnType<typeof createLinkSets>;
+export type Servers = ReturnType<typeof createServers>;

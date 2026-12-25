@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createSignal, flush } from "solid-js";
 import { useDisplayNow } from "../state/clock";
 import type { EmulatorFactory } from "../terminal/emulator";
@@ -56,9 +56,6 @@ const mount = async (nodes: RailNode[] = [door("a", "working", "building", { wor
 
   return { app, clock, view };
 };
-
-// The links header's chunk loads on first use; a load that lands late reads links after the call log is cleared.
-beforeAll(() => import("../links/catalogue"));
 
 beforeEach(() => {
   vi.setSystemTime(NOW); visibility("visible");

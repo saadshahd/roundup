@@ -63,6 +63,7 @@ mod launch_files;
 mod limits;
 mod locks;
 pub use locks::{LockUse, Locks};
+pub mod github_wait;
 pub mod keychain;
 #[cfg_attr(any(test, feature = "test-support"), allow(dead_code))]
 mod model_listing;
@@ -92,12 +93,12 @@ mod project_map;
 mod queue;
 mod rail;
 pub use rail::{home_in, is_home_in, maker_in, registered_in};
-mod links;
 mod ps_table;
 pub mod rewind;
 mod scan;
-pub use links::LinksModel;
+mod servers;
 mod stop_judge;
+mod stop_log;
 pub use claude_code::{STALL_MS, STALLED};
 pub use stop_judge::{StopModel, stop_asks};
 pub mod machine_move;
@@ -614,6 +615,11 @@ impl Agents {
         self.launcher
             .place_conversation(cwd, session, records)
             .map(drop)
+    }
+
+    #[must_use]
+    pub fn github_wait(&self) -> (Arc<github_wait::GithubWait>, u64) {
+        (self.shared.github.wait(), self.shared.now_secs())
     }
 
     pub fn observe_program_status(

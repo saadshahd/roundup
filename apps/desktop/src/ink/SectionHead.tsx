@@ -12,7 +12,7 @@ export const SectionHead = (props: {
   disclosure?: { value: string; open: boolean; setOpen(open: boolean): void };
 }) => (
   <Show when={props.disclosure} fallback={<div class="section-head"><Icon name={props.icon} /><span>{props.label}</span></div>}>
-    {(disclosure) => <div class="section-head-row"><TreeItem value={disclosure().value} aria-label={props.label} class="section-head" data-button="quiet" render={tabStop(() => true)} onClick={event => {
+    {(disclosure) => <div class="section-head-row"><TreeItem value={disclosure().value} aria-label={props.label} class="section-head" data-count={props.count !== undefined ? "" : undefined} data-button="quiet" render={tabStop(() => true)} onClick={event => {
       if (!event.defaultPrevented) disclosure().setOpen(!disclosure().open);
     }} onKeyDown={event => {
       if (event.key === "Enter" || event.key === " ") {

@@ -748,7 +748,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
                           topology={below()}
                           todos={todoCount(view().node.id)} marks={keepsMarks()(view().node.id)} selected={isSelected(view().node.id)}
                           actions={actionsOf(view().node)} note={notes().get(view().node.id)}
-                          doorAction={<Show when={isWorkstream(view().node) && rail.exitOf(view().node) !== null && !connected.queue.entryOf(view().node.id)}><IconButton aria-label={startLabel(view().node)} aria-disabled={rail.launching(view().node.id) ? "true" : "false"} onKeyDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); failure.clear(); rail.clearWorkstreamFailure(); void rail.startDoor(view().node.id); }}><Icon name="play" /></IconButton></Show>} clearAction={<Show when={isWorkstream(view().node) && clearDone.offered(view().node.id)}><ClearDoneIcon node={view().node} clear={clearDone} /></Show>}
+                          doorAction={<Show when={isWorkstream(view().node) && rail.exitOf(view().node) !== null && !connected.queue.entryOf(view().node.id)}><IconButton aria-label={startLabel(view().node)} aria-disabled={rail.launching(view().node.id) ? "true" : "false"} onKeyDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); failure.clear(); rail.clearWorkstreamFailure(); void rail.startDoor(view().node.id); }}><Icon name="play" /></IconButton></Show>} clearing={[clearDone.open(), clearDone.slow()].includes(view().node.id)} clearAction={<Show when={isWorkstream(view().node) && clearDone.offered(view().node.id)}><ClearDoneIcon node={view().node} clear={clearDone} /></Show>}
                           rootDivider={view().depth === 0 && branches().has(view().node.id) && view().key !== sectionRows().find(each => each.id === section.id)?.rows[0]?.key}
                           editing={editingName() === view().node.id}
                           multiple={selected().length > 1}
@@ -776,7 +776,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
                     </Show>
                     <Show when={fold()}>
                       {(view) => (
-                        <TreeItem value={view().key} class="rail-fold row-wash row-wash-inert" data-id={view().key} aria-label={copy.foldLabel(view())}
+                        <TreeItem value={view().key} class="rail-fold row-wash row-wash-inert" data-id={view().key} aria-label={copy.foldLabel(view())} data-undo={history.latest()?.at === view().key.slice(5) ? "" : undefined}
                           style={{ "--indent": `calc(${view().depth} * var(--rail-step) + var(--rail-inset))` }}
                           onClick={click => { if (!click.defaultPrevented) setUnfolded(open => toggled(open, view().key.slice(5))); }}
                           render={tabStop(() => false)}>

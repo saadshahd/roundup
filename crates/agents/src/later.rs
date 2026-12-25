@@ -102,14 +102,18 @@ impl Agents {
 
 fn works(tree: &[RailNode], id: &str) -> bool {
     let mut within = HashSet::from([id]);
-    while tree
-        .iter()
-        .filter(|node| node.parent.as_deref().is_some_and(|up| within.contains(up)))
-        .map(|node| node.id.as_str())
-        .collect::<Vec<_>>()
-        .into_iter()
-        .fold(false, |grew, child| within.insert(child) || grew)
-    {}
+    loop {
+        let children: Vec<&str> = tree
+            .iter()
+            .filter(|node| node.parent.as_deref().is_some_and(|up| within.contains(up)))
+            .map(|node| node.id.as_str())
+            .collect();
+        let before = within.len();
+        within.extend(children);
+        if within.len() == before {
+            break;
+        }
+    }
     tree.iter().any(|node| {
         within.contains(node.id.as_str())
             && node

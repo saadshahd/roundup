@@ -157,7 +157,8 @@ impl Shared {
         let before = state.view.load_full();
         let mut returned = false;
         for id in state
-            .take_woke()
+            .wakes
+            .take()
             .iter()
             .filter_map(|id| crate::rail::agent_id(id).ok())
         {

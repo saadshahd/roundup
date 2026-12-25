@@ -134,6 +134,15 @@ pub struct Live {
     marked: HashSet<u32>,
     at_init: HashSet<u32>,
     idle: Idle,
+    servers: Option<Servers>,
+}
+
+type Ports = std::collections::HashMap<String, HashSet<u16>>;
+
+struct Servers {
+    wanted: Box<dyn Fn() -> Ports + Send>,
+    report: Box<dyn Fn(Ports) + Send>,
+    reported: bool,
 }
 
 impl Live {
@@ -157,7 +166,63 @@ impl Live {
             marked: HashSet::new(),
             at_init: HashSet::new(),
             idle: Idle::new(window),
+            servers: None,
         }
+    }
+
+    #[must_use]
+    pub fn with_servers(
+        mut self,
+        wanted: impl Fn() -> Ports + Send + 'static,
+        report: impl Fn(Ports) + Send + 'static,
+    ) -> Self {
+        self.servers = Some(Servers {
+            wanted: Box::new(wanted),
+            report: Box::new(report),
+            reported: false,
+        });
+        self
+    }
+
+    pub(crate) fn read_servers(&mut self, readings: &[Reading]) {
+        let Some(servers) = &mut self.servers else {
+            return;
+        };
+        let wanted = (servers.wanted)();
+        if wanted.is_empty() {
+            if std::mem::take(&mut servers.reported) {
+                (servers.report)(Ports::new());
+            }
+            return;
+        }
+        let pids: HashSet<u32> = readings
+            .iter()
+            .filter(|r| {
+                r.agent
+                    .as_ref()
+                    .is_some_and(|agent| wanted.contains_key(agent))
+            })
+            .map(|r| r.pid)
+            .collect();
+        let Some(bound) = sockets::listening(&pids) else {
+            return;
+        };
+        let now = wanted
+            .into_iter()
+            .map(|(agent, named)| {
+                let open = readings
+                    .iter()
+                    .filter(|r| r.agent.as_deref() == Some(agent.as_str()))
+                    .filter_map(|r| bound.get(&r.pid))
+                    .flatten()
+                    .copied()
+                    .filter(|port| named.contains(port))
+                    .collect();
+                (agent, open)
+            })
+            .collect();
+        servers.reported = true;
+        (servers.report)(now);
     }
 }
 
@@ -427,6 +492,7 @@ impl Source for Live {
         }
         self.marked = readings.iter().map(|r| r.pid).collect();
         self.marks.keep(&live);
+        self.read_servers(&readings);
         let programs = (self.programs)();
         let idle = self.idle_verdict(&found, &readings, &live_agents, &programs);
         Sample {
