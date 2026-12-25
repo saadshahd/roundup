@@ -12,6 +12,7 @@ export type AgentNode = {
 	can_save_as_mode: boolean,
 	can_continue_here: boolean,
 	can_call_it_a_day: boolean,
+	can_switch_permissions: boolean,
 	can_pick_up: boolean,
 	pr_need?: agent$PrNeed.PrNeed,
 	pr_number?: number,

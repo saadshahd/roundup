@@ -47,7 +47,13 @@ it("act1d_rail_shows_a_failed_pick_up", async () => {
 });
 
 it("act1e_no_switch_without_a_conversation", async () => {
-  const { app } = await mountRail([agent("orchid", "idle", "ready", { has_conversation: false })]);
+  const { app } = await mountRail([agent("orchid", "idle", "ready", { has_conversation: false, can_switch_permissions: false })]);
   open("orchid");
   expect((app.shownMenus.at(-1)?.items ?? []).flatMap(item => [item.label, ...item.children?.map(child => child.label) ?? []])).not.toContain(copy.skipPermissions);
+});
+
+it("act1e_switch_offered_when_the_engine_store_holds_the_session", async () => {
+  const { app } = await mountRail([agent("orchid", "working", "busy", { has_conversation: false, can_switch_permissions: true })]);
+  open("orchid");
+  expect((app.shownMenus.at(-1)?.items ?? []).flatMap(item => [item.label, ...item.children?.map(child => child.label) ?? []])).toContain(copy.skipPermissions);
 });

@@ -499,6 +499,11 @@ pub struct AgentNode {
     #[serde(default)]
     pub can_call_it_a_day: bool,
     #[schemars(
+        description = "ACT1e: true exactly when `agent.resume` would find a conversation for this Agent, saved on its row or in the Engine's own store; Skip permissions is switched on only then."
+    )]
+    #[serde(default)]
+    pub can_switch_permissions: bool,
+    #[schemars(
         description = "ACT1a, ACT1c: true exactly when a scoped `agent.pickUp` would start this Agent: exited, with a Pickup note and no reported job."
     )]
     #[serde(default)]

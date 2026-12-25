@@ -29,7 +29,7 @@ describe("u7 exited wording", () => {
       attempt: "1", status_revision: null,
       terminal_id: id === "none" ? null : `t-${id}`,
       worktree: null,
-      can_resume: false, has_conversation: false, feedback_drafts: 0, can_make_workstream: false, can_save_as_mode: false, can_continue_here: false, can_call_it_a_day: false, can_pick_up: false, yolo: false,
+      can_resume: false, has_conversation: false, feedback_drafts: 0, can_make_workstream: false, can_save_as_mode: false, can_continue_here: false, can_call_it_a_day: false, can_pick_up: false, can_switch_permissions: false, yolo: false,
       channel: null,
       stray: [],
       waits: [],

@@ -589,6 +589,8 @@ impl Shared {
         if workstream && slot.is_none() {
             return Ok(node);
         }
+        let switchable = door.has_conversation
+            || Agents::opencode_store_lookup(door, runs, id).is_some();
         door.waits = crate::waits::listed(entry, slot);
         door.channel = channel_in(entry);
         door.inbox = self.events.inbox.fact(id);
@@ -598,6 +600,9 @@ impl Shared {
         {
             door.tool_call = tool_call.as_ref().map(|tracked| tracked.call.clone());
             door.stray = strays.clone();
+        }
+        if let Role::Agent(agent) = &mut node.role {
+            agent.can_switch_permissions = switchable;
         }
         Ok(node)
     }
