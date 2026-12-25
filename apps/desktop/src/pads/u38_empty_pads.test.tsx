@@ -8,6 +8,7 @@ import type { Pad } from "@contracts/pad/Pad";
 import { connectProject, ConnectedProjectContext } from "../state/connectedProject";
 import { createFakeApp } from "../testing/fakeApp";
 import { Pads } from "./Pads";
+import { copy } from "./copy";
 import { usePadList } from "./padList";
 import { deferred, openShelf, padOf, AGENT } from "./padsFixture";
 import { ToastHost } from "../testing/toastHost";
@@ -40,23 +41,23 @@ describe("u38 empty Pads", () => {
     ));
     flush();
 
-    expect(screen.queryByText("No Pads yet")).toBeNull();
+    expect(screen.queryByText(copy.noPadsYet)).toBeNull();
 
     pending.resolve([]);
 
-    expect(await screen.findByText("No Pads yet")).toBeTruthy();
+    expect(await screen.findByText(copy.noPadsYet)).toBeTruthy();
   });
 
   it("u38_no_pads_yet_disappears_once_a_pad_exists", async () => {
     const { app, state } = await openShelf([]);
 
-    await screen.findByText("No Pads yet");
+    await screen.findByText(copy.noPadsYet);
 
     state.pads = [padOf("auth-notes", AGENT)];
     app.emit({ actor: AGENT, name: "pad.changed", data: { name: "auth-notes" } });
 
     await screen.findByText("auth-notes");
-    expect(screen.queryByText("No Pads yet")).toBeNull();
+    expect(screen.queryByText(copy.noPadsYet)).toBeNull();
   });
 
   it("u38_a_stale_first_pad_list_reply_never_sets_no_pads_yet_before_the_newest_one_lands", async () => {
@@ -160,7 +161,7 @@ describe("u38 empty Pads", () => {
     state.pads = [];
     app.emit({ actor: AGENT, name: "pad.changed", data: { name: "auth-notes" } });
 
-    expect(await screen.findByText("No Pads yet")).toBeTruthy();
+    expect(await screen.findByText(copy.noPadsYet)).toBeTruthy();
     expect(screen.queryByText("auth-notes")).toBeNull();
   });
 
@@ -188,19 +189,19 @@ describe("u38 empty Pads", () => {
       </ToastHost>
     ));
 
-    await screen.findByText("Pads could not load.");
+    await screen.findByText(copy.unread);
 
     expect(calls).toBe(READ_ATTEMPTS);
 
     app.emit({ actor: AGENT, name: "pad.changed", data: { name: "auth-notes" } });
     await waitFor(() => expect(calls).toBe(READ_ATTEMPTS + 1));
 
-    expect(screen.getByText("Pads could not load.")).toBeTruthy();
+    expect(screen.getByText(copy.unread)).toBeTruthy();
 
     retry.resolve([]);
 
-    await screen.findByText("No Pads yet");
-    expect(screen.queryByText("Pads could not load.")).toBeNull();
+    await screen.findByText(copy.noPadsYet);
+    expect(screen.queryByText(copy.unread)).toBeNull();
     expect(calls).toBe(READ_ATTEMPTS + 1);
   });
 
@@ -224,8 +225,8 @@ describe("u38 empty Pads", () => {
       </ToastHost>
     ));
 
-    expect(await screen.findByText("Pads could not load.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
-    expect(screen.queryByText("No Pads yet")).toBeNull();
+    expect(await screen.findByText(copy.unread)).toBeTruthy();
+    expect(screen.getByRole("button", { name: copy.retry })).toBeTruthy();
+    expect(screen.queryByText(copy.noPadsYet)).toBeNull();
   });
 });
