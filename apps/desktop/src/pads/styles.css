@@ -705,7 +705,7 @@ li[aria-selected="true"] svg {
 
 .pad-inset:has(.pads-row-meta, .pads-need-meta) :is(.pad-row-head, .pad-name) { min-height: 0; padding-bottom: 0; }
 
-.pad-inset[data-open="true"] .shelf-glyph { color: var(--accent); }
+.pad-inset .shelf-glyph.glyph-accent { color: var(--accent); }
 
 .pads-need-kind {
   color: var(--amber);
