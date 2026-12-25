@@ -27,12 +27,38 @@ impl Agents {
             .into_iter()
             .map(|(id, pid)| (pid, id))
             .collect();
-        let launched_for = |pid| {
-            let environ = crate::guard::inherited_environ(pid);
-            crate::guard::marks::launched_for(&environ, self.dir.as_os_str()).map(str::to_owned)
-        };
+        let launched_for = |pid| marks_of(self.dir.as_path(), pid);
         agent_above(pid, &claudes, launched_for, parent_of)
     }
+}
+
+type MarkKey = (std::path::PathBuf, u32, u64);
+
+static MARKS: std::sync::Mutex<Option<HashMap<MarkKey, Option<String>>>> =
+    std::sync::Mutex::new(None);
+
+fn marks_of(dir: &std::path::Path, pid: u32) -> Option<String> {
+    let id = sysinfo::Pid::from_u32(pid);
+    let mut system = sysinfo::System::new();
+    system.refresh_processes_specifics(
+        sysinfo::ProcessesToUpdate::Some(&[id]),
+        false,
+        sysinfo::ProcessRefreshKind::nothing(),
+    );
+    let key = (dir.to_owned(), pid, system.process(id)?.start_time());
+    let mut seen = MARKS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let seen = seen.get_or_insert_with(HashMap::new);
+    if seen.len() > 4096 {
+        seen.clear();
+    }
+    seen.entry(key)
+        .or_insert_with(|| {
+            let environ = crate::guard::inherited_environ(pid);
+            crate::guard::marks::launched_for(&environ, dir.as_os_str()).map(str::to_owned)
+        })
+        .clone()
 }
 
 pub(crate) fn parent_of(pid: u32) -> Option<u32> {
@@ -70,15 +96,15 @@ pub(crate) fn agent_above(
 ) -> Option<String> {
     #[cfg(feature = "test-support")]
     CLASSIFIED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let mut marked = None;
+    let marked = launched_for(pid);
+    if claudes.is_empty() {
+        return marked;
+    }
     let mut at = Some(pid);
     for _ in 0..MAX_DEPTH {
         let Some(current) = at else { break };
         if let Some(agent) = claudes.get(&current) {
             return Some(agent.clone());
-        }
-        if marked.is_none() {
-            marked = launched_for(current);
         }
         at = parent_of(current);
     }
