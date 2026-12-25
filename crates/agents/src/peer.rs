@@ -96,19 +96,21 @@ pub(crate) fn agent_above(
 ) -> Option<String> {
     #[cfg(feature = "test-support")]
     CLASSIFIED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let mut marked = None;
+    let marked = launched_for(pid);
+    if claudes.is_empty() {
+        return marked;
+    }
+    let mut chain = Vec::new();
     let mut at = Some(pid);
     for _ in 0..MAX_DEPTH {
         let Some(current) = at else { break };
         if let Some(agent) = claudes.get(&current) {
             return Some(agent.clone());
         }
-        if marked.is_none() {
-            marked = launched_for(current);
-        }
+        chain.push(current);
         at = parent_of(current);
     }
-    marked
+    marked.or_else(|| chain.into_iter().skip(1).find_map(launched_for))
 }
 
 #[cfg(test)]
