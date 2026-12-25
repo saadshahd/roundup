@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::here;
 use contracts::agent::SpawnRole;
 use std::collections::HashMap;
 use tokio::time::Instant;
@@ -179,29 +180,33 @@ impl Agents {
             .map(|job| job.id)
             .collect();
         let mut due = Vec::new();
-        let mut idle = Vec::new();
-        {
-            let rail = self.shared.rail();
-            let runs = self.shared.runs();
-            for node in rail.tree()? {
-                if open.contains(&node.id)
-                    || rail.role(crate::rail::agent_id(&node.id)?)? != Some(SpawnRole::Job)
-                {
-                    continue;
+        let idle = self
+            .shared
+            .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                let rail = shared.rail();
+                let runs = shared.runs();
+                let mut idle = Vec::new();
+                for node in rail.tree()? {
+                    if open.contains(&node.id)
+                        || rail.role(crate::rail::agent_id(&node.id)?)? != Some(SpawnRole::Job)
+                    {
+                        continue;
+                    }
+                    let Some(Slot::Running(run)) = runs.slot(&node.id) else {
+                        continue;
+                    };
+                    let Some(status) = run.view().status.as_ref().filter(|s| s.kind == Kind::Idle)
+                    else {
+                        continue;
+                    };
+                    if run.ended() || run.closing() {
+                        continue;
+                    }
+                    idle.push((node.id.clone(), run.terminal_id().to_owned(), status.since));
                 }
-                let Some(Slot::Running(run)) = runs.slot(&node.id) else {
-                    continue;
-                };
-                let Some(status) = run.view().status.as_ref().filter(|s| s.kind == Kind::Idle)
-                else {
-                    continue;
-                };
-                if run.ended() || run.closing() {
-                    continue;
-                }
-                idle.push((node.id.clone(), run.terminal_id().to_owned(), status.since));
-            }
-        }
+                Ok(idle)
+            })
+            .await?;
         watch
             .seen
             .retain(|id, _| idle.iter().any(|(i, ..)| i == id));
