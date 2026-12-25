@@ -17,7 +17,7 @@ const ids = (app: Awaited<ReturnType<typeof openTabs>>["app"]) => (app.shownMenu
 
 const open = (name: string) => fireEvent.contextMenu(tab(name), { clientX: 40, clientY: 10 });
 
-const stopped = (id: string) => agent(id, "done", "x", { terminal_id: null });
+const stopped = (id: string) => agent(id, "done", "x", { terminal_id: null, can_pick_up: true });
 
 const grouped = (app: Awaited<ReturnType<typeof openTabs>>["app"]) => {
   const items = app.shownMenus.at(-1)?.items ?? [];
@@ -68,7 +68,7 @@ describe("wb1 the tabs", () => {
 
 describe("wb4 the Project tab's menu", () => {
   it("wb4_the_menu_orders_items_with_counts_and_omits_what_does_not_apply", async () => {
-    const { app } = await openTabs({ a: [agent("l1", "working", "x"), agent("l2", "working", "y"), stopped("s1")], b: [], c: [] });
+    const { app } = await openTabs({ a: [agent("l1", "working", "x", { can_call_it_a_day: true }), agent("l2", "working", "y", { can_call_it_a_day: true }), stopped("s1")], b: [], c: [] });
 
     open("b");
     expect(ids(app)).toEqual(["folder", "editor", "copy-link", "rename", "alerts", "project-settings", "close", "close-others", "close-left", "close-right"]);
@@ -88,7 +88,7 @@ describe("wb4 the Project tab's menu", () => {
   });
 
   it("wb4_the_menu_reads_in_the_approved_labels_and_separators", async () => {
-    const { app } = await openTabs({ a: [], b: [agent("l", "working", "x"), stopped("s"), stopped("t")], c: [] });
+    const { app } = await openTabs({ a: [], b: [agent("l", "working", "x", { can_call_it_a_day: true }), stopped("s"), stopped("t")], c: [] });
 
     open("b");
     expect(grouped(app)).toEqual([

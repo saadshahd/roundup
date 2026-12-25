@@ -18,6 +18,7 @@ mod a8473j_context_write_locked;
 mod a8535_removed_agent;
 mod a8645g_context_carries_the_pin;
 mod a8646b_drift_note;
+mod act1_acts_agree;
 mod ax11690a_text_field_names;
 mod dcl5_facts;
 mod dcr1_cut_off_jobs;

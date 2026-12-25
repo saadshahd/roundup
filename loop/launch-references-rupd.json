@@ -210,6 +210,11 @@
     "data": "Delegates launches to support/child_run.rs with its caller-owned TempDir.",
     "kind": "reference"
   },
+  "crates/rupd/tests/act1_acts_agree.rs": {
+    "cleanup": "The test's Served daemon stops before its TempDir drops.",
+    "data": "Opens the in-process Daemon on a TempDir; no fallback data resolver.",
+    "kind": "reference"
+  },
   "crates/rupd/tests/pd12537_pad_restore.rs": {
     "cleanup": "The test aborts its in-process Daemon server before its TempDir is deleted.",
     "data": "Opens the in-process Daemon on a TempDir; no fallback data resolver.",
