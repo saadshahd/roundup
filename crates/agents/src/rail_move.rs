@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::here;
 use contracts::agent::{
     MovedConversation, MovedId, MovedNode, MovedPadName, MovedTodoId, RailMove, RailMoved,
 };
@@ -211,16 +212,26 @@ impl Agents {
             match self.make_folder(moved, item, to, made).await {
                 Ok((worktree, carried)) => {
                     folder.clone_from(&worktree.path);
-                    self.shared.rail().set_worktree(
-                        rail::agent_id(to)?,
-                        &contracts::agent::Worktree {
+                    let (wire, record, location) = (
+                        to.to_owned(),
+                        contracts::agent::Worktree {
                             path: worktree.path.to_string_lossy().into_owned(),
                             branch: worktree.branch.clone(),
                             base: worktree.base.clone(),
                             adopted: false,
                         },
-                        worktree.location.as_ref(),
-                    )?;
+                        worktree.location.clone(),
+                    );
+                    self.shared
+                        .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                            shared.rail().set_worktree(
+                                rail::agent_id(&wire)?,
+                                &record,
+                                location.as_ref(),
+                            )?;
+                            Ok(())
+                        })
+                        .await?;
                     if item.saved_work && !carried {
                         notes.push(format!(
                             "{name} starts in a new Worktree without its unsaved work: it does not fit this Project."
@@ -250,10 +261,21 @@ impl Agents {
                     _ => error,
                 })?;
             made.transcripts.push(placed);
-            let mut rail = self.shared.rail();
-            let id = rail::agent_id(to)?;
-            rail.save_conversation(id, &conversation.session, &folder.to_string_lossy())?;
-            rail.save_conversation_yolo(id, conversation.yolo)?;
+            let (wire, session, yolo) = (
+                to.to_owned(),
+                conversation.session.clone(),
+                conversation.yolo,
+            );
+            let folder = folder.to_string_lossy().into_owned();
+            self.shared
+                .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                    let mut rail = shared.rail();
+                    let id = rail::agent_id(&wire)?;
+                    rail.save_conversation(id, &session, &folder)?;
+                    rail.save_conversation_yolo(id, yolo)?;
+                    Ok(())
+                })
+                .await?;
         }
         Ok(())
     }
@@ -265,7 +287,12 @@ impl Agents {
         to: &str,
         made: &mut Made,
     ) -> Result<(worktree::Worktree, bool), RpcError> {
-        if !self.shared.rail().get_worktrees()?.on {
+        if !self
+            .shared
+            .on_core(here!(), |shared| shared.rail().get_worktrees())
+            .await?
+            .on
+        {
             return Err(plain("this Project keeps no Worktrees."));
         }
         let record = item
@@ -324,15 +351,20 @@ impl Agents {
                 }
             })
             .await;
-        let mut rail = self.shared.rail();
-        for id in made.ids.iter().rev() {
-            self.shared.rail_view.keep_status(&id.to, None);
-            if let Ok(id) = rail::agent_id(&id.to)
-                && let Err(error) = rail.remove(id)
-            {
-                log::warn!("agents: could not undo a moved Rail row: {error}");
-            }
-        }
+        let ids = made.ids;
+        self.shared
+            .on_core(here!(), move |shared| {
+                let mut rail = shared.rail();
+                for id in ids.iter().rev() {
+                    shared.rail_view.keep_status(&id.to, None);
+                    if let Ok(id) = rail::agent_id(&id.to)
+                        && let Err(error) = rail.remove(id)
+                    {
+                        log::warn!("agents: could not undo a moved Rail row: {error}");
+                    }
+                }
+            })
+            .await;
     }
 }
 
