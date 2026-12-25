@@ -235,7 +235,7 @@ impl Daemon {
                     "an Extension may not retain a Rail removal",
                 ));
             }
-            if self.agents.rail_deletion(actor, operation)?.is_some()
+            if self.agents.rail_deletion(actor, operation).await?.is_some()
                 && let Some(id) = params.field("id").as_str()
                 && select(&nodes, actor, last_id, id, NodeKind::Agent)
                     .is_err_and(|e| e.code == code::NOT_FOUND)

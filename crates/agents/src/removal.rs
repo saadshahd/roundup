@@ -331,17 +331,27 @@ impl Agents {
     }
 
     /// Read the retained operation after an uncertain reply, without repeating removal.
-    pub fn rail_deletion(
+    pub async fn rail_deletion(
         &self,
         actor: &Actor,
         operation: &str,
     ) -> Result<Option<Removal>, RpcError> {
-        Ok(self.shared.rail().deletion(actor, operation)?)
+        let (actor, operation) = (actor.clone(), operation.to_owned());
+        self.shared
+            .on_core(here!(), move |shared| {
+                Ok(shared.rail().deletion(&actor, &operation)?)
+            })
+            .await
     }
 
     /// Forget a restored operation's receipt so its key can retain the Agents that did finish.
-    pub fn forget_restored_deletion(&self, operation: &str) -> Result<(), RpcError> {
-        Ok(self.shared.rail().forget_restored_deletion(operation)?)
+    pub async fn forget_restored_deletion(&self, operation: &str) -> Result<(), RpcError> {
+        let operation = operation.to_owned();
+        self.shared
+            .on_core(here!(), move |shared| {
+                Ok(shared.rail().forget_restored_deletion(&operation)?)
+            })
+            .await
     }
 
     /// Retain one captured selection in the existing graph transaction; this never starts or stops programs.

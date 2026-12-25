@@ -49,7 +49,7 @@ impl Daemon {
         }
         let failed: Vec<String> = failures.iter().map(|f| f.id.clone()).collect();
         let mut finished = Vec::new();
-        let restored = match self.agents.rail_deletion(actor, operation) {
+        let restored = match self.agents.rail_deletion(actor, operation).await {
             Ok(Some(receipt)) => match retained(&receipt) {
                 Ok(deletion) => {
                     let roots = if receipt.selection.is_empty() {
@@ -113,7 +113,7 @@ impl Daemon {
         operation: &str,
         ids: Vec<String>,
     ) -> Result<(), RpcError> {
-        self.agents.forget_restored_deletion(operation)?;
+        self.agents.forget_restored_deletion(operation).await?;
         let p = contracts::agent::RemoveSelectionParams {
             ids,
             operation: Some(
