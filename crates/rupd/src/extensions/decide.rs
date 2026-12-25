@@ -10,6 +10,7 @@ use contracts::extension::{Capability, LastAnswer};
 use serde_json::{Value, json};
 
 use super::child::Child;
+use super::store::Store;
 use super::{Daemon, Host, Loaded, settings};
 
 pub(crate) struct Decides(pub(crate) Weak<Daemon>);
@@ -29,6 +30,12 @@ fn toggles_of(set: &std::collections::BTreeMap<String, Value>) -> Toggles {
         screen_ask: flag(set, "screenAsk"),
         screen_ask_shadow: flag(set, "screenAskShadow"),
         permission_advice: flag(set, "permissionAdvice"),
+    }
+}
+
+fn write_answer(store: Option<&Store>, dir: &str, answer: &LastAnswer) {
+    if let Some(Err(err)) = store.map(|store| store.keep_answer(dir, answer)) {
+        log::warn!("extension answer not kept: {err}");
     }
 }
 
@@ -104,6 +111,7 @@ impl Host {
         outcome: &Result<Vec<Answer>, String>,
         took: Duration,
     ) {
+        let store = self.store.lock();
         let mut state = self.state.lock();
         let Some(loaded) = state.loaded.get_mut(dir).filter(|loaded| {
             loaded
@@ -136,22 +144,13 @@ impl Host {
                 cause,
             },
         };
-        drop(state);
-        self.save_answer(dir);
+        write_answer(store.as_ref(), dir, &loaded.last_answer);
     }
 
     pub(super) fn save_answer(&self, dir: &str) {
         let store = self.store.lock();
-        let answer = self
-            .state
-            .lock()
-            .loaded
-            .get(dir)
-            .map(|l| l.last_answer.clone());
-        if let (Some(store), Some(answer)) = (store.as_ref(), answer)
-            && let Err(err) = store.keep_answer(dir, &answer)
-        {
-            log::warn!("extension answer not kept: {err}");
+        if let Some(loaded) = self.state.lock().loaded.get(dir) {
+            write_answer(store.as_ref(), dir, &loaded.last_answer);
         }
     }
 
