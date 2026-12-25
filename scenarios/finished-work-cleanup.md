@@ -20,7 +20,7 @@ The implementation uses the inventory from its fetched `origin/main` SHA, record
 
 A reference in frozen loop machinery must be cleared by the owner before its target is deleted; this work does not authorize editing that machinery or excluding it from the final grep (policy).
 
-Keep `scenarios/ui-decisions.md` and its retired headings: frozen `loop/plans/` history still cites it. It is outside the removal inventory (policy).
+Keep `scenarios/ui-decisions.md` and its retired headings. It is outside the removal inventory (policy).
 
 No product behavior, public interface, Message law, test name or test assertion changes. A removed one-shot engineering order does not retire the behavioral scenarios its tests prove. Keep all acceptance outside the named obsolete material, and change mixed documents only to repair those references or remove the obsolete promise explicitly named above (policy).
 

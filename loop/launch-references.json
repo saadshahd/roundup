@@ -194,11 +194,6 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
-  "docs/evidence/crates/agents/r16/owner-read/metadata.py": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
-    "kind": "reference"
-  },
   "crates/agents/src/claude_code/inbox.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
@@ -558,11 +553,6 @@
   "crates/rup/tests/sp8684a_spooled_line.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
-    "kind": "reference"
-  },
-  "spikes/rex-client/src/bin/spike/measure.rs": {
-    "cleanup": "Destroys the Rex sessions and closes streams; the shared Server guard stops its owned Rex child and the spike removes its temporary directory.",
-    "data": "Names rupd when comparing in-process Terminals measurements with Rex; delegates Rex and fake-agent launches to the audited spike harness. Starts no real rupd.",
     "kind": "reference"
   },
   "tools/contracts/test_addition.py": {

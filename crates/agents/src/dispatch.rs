@@ -576,7 +576,7 @@ impl Agents {
         ctx: &Ctx,
         p: contracts::agent::CreateModeParams,
     ) -> Result<contracts::agent::RailNode, RpcError> {
-        self.create_mode(ctx, p)
+        self.create_mode(ctx, p).await
     }
 
     async fn agent_set_mode_prompt(
@@ -584,7 +584,7 @@ impl Agents {
         ctx: &Ctx,
         p: contracts::agent::ModePromptParams,
     ) -> Result<(), RpcError> {
-        self.set_mode_prompt(ctx, p)?;
+        self.set_mode_prompt(ctx, p).await?;
         Ok(())
     }
 

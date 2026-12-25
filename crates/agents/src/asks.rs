@@ -1,3 +1,4 @@
+use crate::core::here;
 use crate::*;
 use contracts::ask::{
     Ask, AskPart as Part, PickParams, PlaceParams, PlacedPart, Placement as Place, SendParams,
@@ -378,15 +379,21 @@ impl Intake {
         let wrote = Arc::new(std::sync::atomic::AtomicBool::new(false));
         loop {
             let observed = self.agents.shared.events.observed.notified();
-            let deadline = match self.agents.shared.runs().slot(workstream) {
-                Some(Slot::Running(run))
-                    if run.attempt() == attempt && !run.ended() && !run.closing() =>
-                {
-                    run.session_started()
-                        .map(|started| started + START_DOOR_ACK_BOUND)
-                }
-                _ => return Err(RpcError::not_accepted("prompt not accepted")),
-            };
+            let (key, expected) = (workstream.to_owned(), attempt.to_owned());
+            let deadline = self
+                .agents
+                .shared
+                .on_core(here!(), move |shared| match shared.runs().slot(&key) {
+                    Some(Slot::Running(run))
+                        if run.attempt() == expected && !run.ended() && !run.closing() =>
+                    {
+                        Ok(run
+                            .session_started()
+                            .map(|started| started + START_DOOR_ACK_BOUND))
+                    }
+                    _ => Err(RpcError::not_accepted("prompt not accepted")),
+                })
+                .await?;
             let Some(deadline) = deadline else {
                 observed.await;
                 continue;
@@ -506,10 +513,11 @@ impl Intake {
                         },
                     },
                     Err(err) => {
+                        let owner = crate::rail::agent_id(&workstream)?;
                         self.agents
                             .shared
-                            .rail()
-                            .remove(crate::rail::agent_id(&workstream)?)?;
+                            .on_core(here!(), move |shared| shared.rail().remove(owner))
+                            .await?;
                         ctx.emit(EventData::RailChanged);
                         part.placement = match part.placement {
                             Place::New { title, project, .. } => Place::New {

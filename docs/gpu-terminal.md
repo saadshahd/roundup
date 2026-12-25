@@ -124,7 +124,7 @@ Every new dependency across the five crates, the surface host and packaging, wit
 
 ## Real-Mac verification runbook
 
-Everything below runs on the user's Mac with their consent: the keystroke run opens a window over the screen (`docs/perf-keystroke.md`'s safety note) and the window probe only reads. No step starts a real vendor turn.
+Everything below runs on the user's Mac with their consent: the keystroke run opens a window over the screen (`docs/perf-keystroke.md`'s safety note). No step starts a real vendor turn.
 
 ```sh
 # 0. One-time: build the pinned libghostty-vt and audit it
@@ -132,8 +132,7 @@ tools/ghostty-vt/build.sh /tmp/ghostty-vt-staging
 tools/ghostty-vt/audit.py --staging /tmp/ghostty-vt-staging
 tools/ghostty-vt/audit.py --daemon-bin target/release/rupd
 
-# 1. Toolkit self-tests and canonical fixtures
-python3 -m unittest discover -v -s tools/gpu-terminal-verify/tests
+# 1. Canonical fixtures
 python3 tools/gpu-terminal-verify/fixtures.py --out-dir /tmp/vt-fixtures
 
 # 2. Turn the flag on and build the release App
@@ -141,30 +140,16 @@ just app-bundle
 # in the running App's webview console (or dev build before launch):
 #   localStorage.setItem("roundup.gpuTerminal", "1")   // then reload
 
-# 3. Compositing and bounds probes (read-only)
-python3 tools/gpu-terminal-verify/macos_window_probe.py list --owner roundup
-python3 tools/gpu-terminal-verify/macos_window_probe.py capture --owner roundup --out /tmp/roundup.png
-python3 tools/gpu-terminal-verify/macos_window_probe.py check-bounds --pane 240,80,960,640 --metal 480,160,1920,1280 --dpr 2 --metal-backing-px
-python3 tools/gpu-terminal-verify/macos_window_probe.py recipe --app roundup --out-dir /tmp/gpu-verify
-
-# 4. Stream a fixture into a Terminal to eyeball GT1/GT2, then diff a capture against the golden
+# 3. Stream a fixture into a Terminal to eyeball GT1/GT2
 python3 tools/gpu-terminal-verify/fixtures.py --stdout ligatures_and_styles
-python3 tools/gpu-terminal-verify/image_diff.py diff /tmp/golden.png /tmp/roundup.png --diff-out /tmp/diff.png
-python3 tools/gpu-terminal-verify/image_diff.py occlusion /tmp/base.png /tmp/menu.png --name Menu --rect 500,40,320,44 --diff-out /tmp/menu-diff.png
 
-# 5. Perf gates (R12 opt-in; ~40 s per run; AC power, Low Power Mode off, quiet machine)
+# 4. Perf gates (R12 opt-in; ~40 s per run; AC power, Low Power Mode off, quiet machine)
 ROUNDUP_ALLOW_WINDOW=1 just perf-keystroke
 ROUNDUP_ALLOW_WINDOW=1 just perf-keystroke --flood
 
-# 6. Judge the reports against the gates (GT10–GT12)
-python3 tools/gpu-terminal-verify/bench_compare.py \
-  --baseline /tmp/xterm-results.json \
-  --native /tmp/native-bench.json \
-  --strict --markdown
-
-# 7. Engine-side gates without a window (CI-runnable headless figures)
+# 5. Engine-side gates without a window (CI-runnable headless figures)
 GHOSTTY_VT_LIB_DIR=/tmp/ghostty-vt-staging/lib cargo test -p gpu-terminal-engine --test e2e_vt_to_gpu
 GHOSTTY_VT_LIB_DIR=/tmp/ghostty-vt-staging/lib cargo test -p ghostty-vt
 ```
 
-Expected gates (`tools/gpu-terminal-verify/bench_compare.py` `GATES`): idle keystroke p95 < 16.0 ms and flood keystroke p95 < 16.0 ms, zero dropped keys each; 120×40 GPU frame p95 < 2.0 ms; 10× filled RSS < 100.0 MiB (xterm baseline 184.0 MiB); 10k-line resize/reflow < 5.0 ms. `--strict` exits 1 on any miss and prints the failing gate rows; run the probes with `-NSAppSleepDisabled YES` behaviour as the recipe records, and treat a covered, napped or loaded run as invalid, never a pass (R21).
+Expected gates (GT10–GT12): idle keystroke p95 < 16.0 ms and flood keystroke p95 < 16.0 ms, zero dropped keys each; 120×40 GPU frame p95 < 2.0 ms; 10× filled RSS < 100.0 MiB (xterm baseline 184.0 MiB); 10k-line resize/reflow < 5.0 ms. Run the probes with `-NSAppSleepDisabled YES` behaviour as the recipe records, and treat a covered, napped or loaded run as invalid, never a pass (R21).

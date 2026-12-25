@@ -180,7 +180,11 @@ impl Agents {
     }
 
     async fn restore_user_shells(&self) {
-        let Ok(nodes) = self.shared.rail().tree() else {
+        let Ok(nodes) = self
+            .shared
+            .on_core(here!(), |shared| shared.rail().tree())
+            .await
+        else {
             return;
         };
         let owners: Vec<String> = nodes.into_iter().map(|node| node.base.id).collect();

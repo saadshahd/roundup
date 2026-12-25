@@ -114,4 +114,6 @@ Principles (policy): P17 rule 4 gates the per-keystroke/per-chunk paths (P17.G4)
 
 **GT49 shift selects under mouse reporting.** Given a program with mouse reporting on, when the user drags with Shift held, then the text is highlighted and the program receives no mouse report, and the release of a drag that began as a selection never reaches it. Tests: `gt49_*` in `crates/gpu-terminal-engine/tests/gt45_selection.rs`.
 
+**GT50 closing a Terminal builds nothing.** Given a Terminal on the native surface, when `gpu_terminal_detach` closes it, then it waits for a frame being drawn, builds no renderer, device or font system, and releases the drawables: an offscreen target is dropped, a surface shrinks to 1×1, and a frame still queued draws nothing. Test: `gt50_closing_a_gpu_terminal_keeps_its_renderer_and_no_drawable` in `apps/desktop/src-tauri/src/gpu_terminal/gt50_close_tests.rs`.
+
 Pending, on Issue #11374: the owner's pick of which chords without Cmd (for example Option+digit) the App reserves, then a further GT clause for `set_reserved_keys`.
