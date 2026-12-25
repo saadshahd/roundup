@@ -210,22 +210,24 @@ export const RailRowView = (props: {
     return idleEnd(status) || (status?.kind === "error" && connected.rail.dismissed(props.row.node) ? copy.dismissedFailure(status.label) : status?.label ?? "");
   };
 
+  const offRow = (): string[] => {
+    const load = connected.loads.of(props.row.node.id);
+
+    return [queuedBadge() ?? "", ...waits.tipsBeside(doorStatus()?.label ?? ""), waits.work() ? copy.runs(waits.work()) : "", load ? copy.loadTip(load) : ""];
+  };
+
   const reasons = (): string[] => {
     const count = workstream() && !connected.rail.launching(props.row.node.id) ? waiting() : undefined;
     const reached = unreachable();
     const resume = !workstream() ? resumeWait() : undefined;
     const failure = workstream() ? connected.rail.doorFailure(props.row.node.id) : undefined;
-    const load = connected.loads.of(props.row.node.id);
 
     return [
       count ? copy.doorStoppedWaiting(count) : "",
       reached ? copy.cantReach(reached.name, reached.unreachable!) : "",
       copy.orderNotDelivered(door()?.undelivered),
       resume?.at ? copy.resumesAt(doorStatus()?.label ?? "", resume.at) : "",
-      queuedBadge() ?? "",
-      ...waits.tipsBeside(doorStatus()?.label ?? ""),
-      waits.work() ? copy.runs(waits.work()) : "",
-      load ? copy.loadTip(load) : "",
+      ...offRow(),
       failure || ""].filter(Boolean);
   };
 
