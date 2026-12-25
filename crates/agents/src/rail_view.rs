@@ -589,8 +589,8 @@ impl Shared {
         if workstream && slot.is_none() {
             return Ok(node);
         }
-        let switchable = door.has_conversation
-            || Agents::opencode_store_lookup(door, runs, id).is_some();
+        let switchable =
+            door.has_conversation || Agents::opencode_store_lookup(door, runs, id).is_some();
         door.waits = crate::waits::listed(entry, slot);
         door.channel = channel_in(entry);
         door.inbox = self.events.inbox.fact(id);

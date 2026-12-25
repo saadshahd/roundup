@@ -25,7 +25,12 @@ impl Agents {
         id: &str,
     ) -> Result<Option<(String, String)>, RpcError> {
         let node = rail.node(crate::rail::agent_id(id)?)?;
-        let Some((session, cwd)) = Self::opencode_store_lookup(node.door().ok_or_else(|| RpcError::conflict("not a Door"))?, runs, id) else {
+        let Some((session, cwd)) = Self::opencode_store_lookup(
+            node.door()
+                .ok_or_else(|| RpcError::conflict("not a Door"))?,
+            runs,
+            id,
+        ) else {
             return Ok(None);
         };
         rail.save_conversation(crate::rail::agent_id(id)?, &session, &cwd)?;
