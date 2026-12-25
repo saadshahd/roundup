@@ -42,6 +42,7 @@ mod m8_project;
 mod mc73_ssh_hosts;
 mod mc86_install;
 mod pa14_made_records;
+mod pd12537_pad_restore;
 mod pu3_no_note;
 mod pv11667a_terminal_write_returns_while_runs_is_held;
 mod rah2_report_keys;
