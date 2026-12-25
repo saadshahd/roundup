@@ -83,12 +83,15 @@ const sources = (dir: string): string[] => readdirSync(dir).flatMap(entry => {
 });
 
 it("u7489b_every_tip_is_sorted_fixed_or_changing", () => {
-  const bare = sources("src").flatMap(file => [...readFileSync(file, "utf8").matchAll(/<Tip\b(?![^>]*\bkind=)/g)].map(() => file));
+  const bare = sources("src").flatMap(file => [...readFileSync(file, "utf8").matchAll(/<Tip\b(?![^>]*(?:\bkind=|\.\.\.kind\(\)))/g)].map(() => file));
   const fixed = sources("src").flatMap(file => [...readFileSync(file, "utf8").matchAll(/<Tip kind="fixed"/g)].map(() => file)).sort();
 
+  const changingIcons = sources("src").flatMap(file => [...readFileSync(file, "utf8").matchAll(/<Tip\b(?![^>]*\bkind="fixed")[^]*?<\/Tip>/g)].flatMap(block => block[0].includes("<IconButton") ? [file] : [])).sort();
+
   expect(bare).toEqual([]);
+  expect(changingIcons).toEqual(["src/rail/OverloadNotice.tsx", "src/rail/PrMark.tsx", "src/rail/pads/AgentPads.tsx", "src/shelf/ShelfToggle.tsx", "src/ui/PlayMark.tsx"]);
   expect(fixed).toEqual([
-    "src/bubbles/Bubbles.tsx", "src/pads/PadRichEditor.tsx", "src/pads/PadRichEditor.tsx", "src/rail/RailToggle.tsx", "src/ui/BusyButton.tsx", "src/ui/IconButton.tsx",
+    "src/bubbles/Bubbles.tsx", "src/pads/PadRichEditor.tsx", "src/pads/PadRichEditor.tsx", "src/pads/Walk.tsx", "src/rail/RailToggle.tsx", "src/ui/BusyButton.tsx", "src/ui/IconButton.tsx",
   ]);
 });
 
