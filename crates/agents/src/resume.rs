@@ -190,7 +190,12 @@ impl Agents {
                 let cause = self.shared.start_end_cause(id, &err);
                 let cause = self.shared.stop_a_repeat(id, cause);
                 self.shared.publish_start_end(id, &reserved.attempt, cause);
-                self.shared.rollback_resume(id, &reserved.attempt, err);
+                let (target, attempt) = (id.to_owned(), reserved.attempt.clone());
+                self.shared
+                    .on_core(here!(), move |shared| {
+                        shared.rollback_resume(&target, &attempt, err);
+                    })
+                    .await;
                 reserved.done_rx.await.unwrap_or_else(|_| Err(lost()))
             }
         };

@@ -5,6 +5,7 @@
     clippy::indexing_slicing
 )]
 
+mod cdc_clear_done;
 mod clear_door;
 #[path = "support/fake_github.rs"]
 mod fake_github;
@@ -51,6 +52,7 @@ mod rp_report_proof;
 mod rr8703a_removed_agent_methods;
 mod rs9995_report_and_socket;
 mod rwe_rail_wait_fresh;
+mod saved_work;
 mod scl11901_stopped_job;
 mod scl11916_comma_list;
 mod scl12256_user_clear;
@@ -62,6 +64,8 @@ mod tf8931e_binary_output;
 mod ts7_compaction_in_turn;
 mod u3787a_pad_restore;
 mod u7191h_restart_hold_model;
+mod unk2_restart_keeps_agent_values;
+mod unk2_restart_keeps_phone_sessions;
 mod workstream_measurement;
 
 #[test]

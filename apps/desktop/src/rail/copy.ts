@@ -6,7 +6,7 @@ import type { FseventsdBlame } from "@contracts/project/FseventsdBlame";
 import type { LoadLevel } from "@contracts/project/LoadLevel";
 
 import { sizeText } from "../resources/format";
-import { clockTime, copy as sharedCopy, staleSuffix, type CopyValue } from "../sharedCopy";
+import { clockTime, copy as sharedCopy, type CopyValue } from "../sharedCopy";
 
 const work = "Work";
 
@@ -17,19 +17,27 @@ const stayReasons: Partial<Record<ClearRefusal, [string, string]>> = {
   open_todo: ["has an open Todo", "have open Todos"],
   blocker_of_open_todo: ["blocks a Todo", "block a Todo"],
   waiting: ["is waiting", "are waiting"],
-  unlanded: ["has unlanded work", "have unlanded work"],
-  unreported: ["has not reported", "have not reported"],
-  dirty_worktree: ["has unsaved files", "have unsaved files"],
-  worktree_unchecked: ["is not checked", "are not checked"],
+};
+
+const unmerged = "Has changes that are not merged";
+
+const clearNotes: Partial<Record<ClearRefusal, string>> = {
+  unlanded: unmerged,
+  dirty_worktree: unmerged,
+  unreported: "Stopped before it reported",
+  worktree_unchecked: "Its files could not be checked",
+  asking: "Is asking you a question",
+  waiting: "Is waiting for another Agent",
+  open_todo: "Has an open Todo",
 };
 
 const stayOther: [string, string] = ["is kept", "are kept"];
 
 const railDraftLabels = new Map([["rail-task", work], ["rail-name", sharedCopy.name]]);
 
-const dash = "—";
+const prNeed = { conflicts: "Has conflicts", behind: "Behind its Base", "check-failed": "Checks failed" } as const;
 
-const noCi = "No CI";
+const unknownChecks = "Checks unknown";
 
 const cores = (n: number) => n === 1 ? "1 core" : `${n.toFixed(1)} cores`;
 
@@ -58,8 +66,6 @@ export const adoptRefusedSaid = (count: number, code: string) => {
   return said === undefined ? "cannot be adopted." : removalPlurals.select(count) === "one" ? said.one : said.many;
 };
 
-const prKind = (draft: boolean) => draft ? "draft" : "open";
-
 const doorCrashed = "It crashed.";
 
 const doorStopReasons = new Map(Object.entries({
@@ -74,7 +80,11 @@ const doorStopReasons = new Map(Object.entries({
 
 export const copy = {
   opening: sharedCopy.opening,
-  prNeed: { conflicts: "PR conflicts", behind: "PR behind", "check-failed": "PR checks failed" } as const,
+  prNeed,
+  prChecks: { passed: "Checks passed", failed: prNeed["check-failed"], running: "Checks running", "no-ci": "No checks", conflicts: prNeed.conflicts, error: unknownChecks, unknown: unknownChecks } satisfies Record<WorktreeCiState, string>,
+  prNamed: (number: number, draft: boolean) => [`PR #${number}`, ...(draft ? ["draft"] : [])].join(" "),
+  prReadAgo: (age: string) => `read ${age} ago`,
+  prRefusing: "GitHub is refusing calls",
   blocked: sharedCopy.blocked,
   retrying: sharedCopy.retrying,
   resuming: sharedCopy.resuming,
@@ -140,14 +150,21 @@ export const copy = {
   markDone: sharedCopy.markDone,
   clearDone: sharedCopy.clearDone,
   clearTitle: (count: number) => `Clear ${count} done?`,
-  clearGo: "Go",
+  /** @prose */
+  clearNone: "Nothing to clear yet",
+  /** @prose */
+  clearUnread: "Could not read what is done",
+  /** @prose */
+  clearNotes,
+  /** @prose */
+  clearNoteOther: "Is still in use",
+  clearUndo: "⌘Z brings back what you clear, files included.",
   clearStay: "Stay",
   clearConfirm: (count: number) => `Clear ${count}`,
   clearStayReasons: stayReasons,
   clearStayOther: stayOther,
   clearStayLine: (count: number, reason: string) => `${count} ${reason}`,
   clearFailed: (cause: string) => `Clear done failed: ${cause}`,
-  clearPreviewFailed: (cause: string) => `No list: ${cause}`,
   dismissalUnsaved: (agent: string) => `The dismissal for ${agent} did not save; it returns after reload.`,
   dismissedFailure: sharedCopy.dismissedFailure,
   retryStorage: sharedCopy.retryStorage,
@@ -245,6 +262,10 @@ export const copy = {
   yoloOff: "YOLO off",
   stop: sharedCopy.stop,
   stopWaiting: (name: string) => `Stop waiting on ${name}`,
+  shells: (count: number) => count === 1 ? "1 shell" : `${count} shells`,
+  runs: (work: string) => `Runs ${work}`,
+  alsoRuns: (work: string) => `also runs ${work}`,
+  waitEnded: sharedCopy.ended,
   waitsChip: (count: number) => `${count} waits`,
   waitsPopover: (agent: string) => `Waits of ${agent}`,
   alreadyEnded: (name: string) => `Already ended: ${name}`,
@@ -265,23 +286,8 @@ export const copy = {
   doorStopReason: (by: string): string | null => doorStopReasons.get(by) ?? null,
   doorStartResumes: sharedCopy.doorStartResumes,
   doorStartFresh: sharedCopy.doorStartFresh,
-  worktreeCiText: (state: WorktreeCiState, stale: boolean, label = false) => {
-    const values = { passed: "Passed", failed: sharedCopy.draftStatus.failed, running: sharedCopy.running, "no-ci": noCi, conflicts: "Conflicts", error: sharedCopy.error, unknown: "Unknown" };
-    const labels = { passed: "CI passed", failed: "CI failed", running: "CI running", "no-ci": noCi, conflicts: "CI conflicts", error: "CI error", unknown: "CI unknown" };
-
-    return `${(label ? labels : values)[state]}${stale ? staleSuffix : ""}`;
-  },
-  worktreeCiGlyph: (state: WorktreeCiState) => ({ passed: "✓" /* taste-skill-ignore: existing worktree CI check is a state glyph, not decoration. */, failed: "✗", running: "…", "no-ci": dash, conflicts: "!", error: "⚠", unknown: sharedCopy.questionMark }[state]),
-  ci: "CI",
-  worktreePrText: sharedCopy.worktreePrText,
-  worktreePrState: (number: number, stale: boolean) => `PR ${sharedCopy.worktreePrText(number, stale)}`,
   worktreePrOpens: "opens in browser",
   openPrLog: "PR open failed",
-  worktreePrChip: (draft: boolean | undefined) => draft === undefined ? "pr" : prKind(draft),
-  worktreePrKind: prKind,
-  worktreeStale: staleSuffix,
-  worktreeAge: (age: string) => ` ${age}`,
-  worktreeReadAgo: sharedCopy.readAgo,
   startMachine: "Machine",
   thisMac: sharedCopy.thisMac,
   machineOffline: "offline",

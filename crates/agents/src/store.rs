@@ -138,6 +138,16 @@ impl Agents {
                 log::warn!("agents: {}: {}; kept", node.id, error.message);
             }
         }
+        let mut runs = HashMap::new();
+        for (id, kept) in rail.kept_facts()? {
+            match crate::agent::Facts::restored(&kept) {
+                Ok(facts) => {
+                    let slot = crate::agent::Slot::Gone;
+                    runs.insert(id, crate::agent::Agent { slot, facts });
+                }
+                Err(err) => log::warn!("agents: {id}: kept facts unreadable: {err}"),
+            }
+        }
         let core = crate::core::Core::start(cfg!(test).then_some(crate::core::SLOW))
             .map_err(|error| OpenError::from(format!("start the core thread: {error}")))?;
         let agents = Self {
@@ -147,7 +157,7 @@ impl Agents {
                 git,
                 project_dir: project.to_owned(),
                 rail: Mutex::new(rail),
-                runs: Mutex::new(HashMap::new()),
+                runs: Mutex::new(runs),
                 door_lifecycle: tokio::sync::RwLock::new(()),
                 bus,
                 ci_stops: Default::default(),
@@ -167,7 +177,6 @@ impl Agents {
                     .unwrap_or_else(|| "/bin/sh".into()),
                 mcp_env: std::env::var_os("ROUNDUP_MCP"),
                 channel_wait: std::env::var_os("ROUNDUP_CHANNEL_WAIT").is_none_or(|v| v != "off"),
-                posted: Default::default(),
                 drafts: Default::default(),
                 rail_view: rail_view::State::new(now_ms().max(0), dir.to_owned(), launcher.clone()),
                 me: me.clone(),
@@ -702,7 +711,6 @@ pub(super) mod tests {
             shell: "/bin/sh".into(),
             mcp_env: None,
             channel_wait: true,
-            posted: Default::default(),
             drafts: Default::default(),
             rail_view: rail_view::State::new(
                 0,
@@ -819,7 +827,6 @@ pub(super) mod tests {
             shell: "/bin/sh".into(),
             mcp_env: None,
             channel_wait: true,
-            posted: Default::default(),
             drafts: Default::default(),
             rail_view: rail_view::State::new(
                 0,
@@ -939,7 +946,6 @@ pub(super) mod tests {
             shell: "/bin/sh".into(),
             mcp_env: None,
             channel_wait: true,
-            posted: Default::default(),
             drafts: Default::default(),
             rail_view: rail_view::State::new(
                 0,

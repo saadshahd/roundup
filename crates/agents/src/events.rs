@@ -260,6 +260,19 @@ impl Shared {
         observation: Observation,
         tool_git: ToolGit,
     ) -> Result<Option<i64>, RpcError> {
+        let observed = self.observe_locked(actor, id, attempt, observation, tool_git);
+        self.keep_facts(id);
+        observed
+    }
+
+    fn observe_locked(
+        &self,
+        actor: Actor,
+        id: &str,
+        attempt: &str,
+        observation: Observation,
+        tool_git: ToolGit,
+    ) -> Result<Option<i64>, RpcError> {
         let name = self.rail().name_or_gone(id)?;
         let first_prompt = fold::first_prompt(&observation);
         let agy_signal =
@@ -493,10 +506,8 @@ impl Shared {
         payload: &serde_json::Value,
         tool_git: ToolGit,
     ) {
-        if let Some((top, head)) = tool_git.start
-            && !agent_facts.starts.iter().any(|(each, _)| *each == top)
-        {
-            agent_facts.starts.push((top, head));
+        if let Some((top, head)) = tool_git.start {
+            agent_facts.start_at(top, head);
         }
         for path in crate::hooks::writes(payload).paths {
             agent_facts.record(path);

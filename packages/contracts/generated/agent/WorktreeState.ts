@@ -10,6 +10,7 @@ export type WorktreeState = {
 	landed?: string[],
 	ci?: agent$WorktreeCi.WorktreeCi,
 	pr?: agent$WorktreePr.WorktreePr,
+	github_refusing?: boolean,
 	integrated?: boolean,
 	evidence?: agent$WorktreeEvidence.WorktreeEvidence,
 };

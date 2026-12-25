@@ -63,6 +63,7 @@ mod launch_files;
 mod limits;
 mod locks;
 pub use locks::{LockUse, Locks};
+pub mod github_wait;
 pub mod keychain;
 #[cfg_attr(any(test, feature = "test-support"), allow(dead_code))]
 mod model_listing;
@@ -258,7 +259,6 @@ struct Shared {
     steer: SteerSettings,
     events: events::State,
     rail_view: rail_view::State,
-    posted: spots::Posted,
     drafts: feedback_draft::Drafts,
     ending: ending::State,
     resume_effect: Option<ResumeEffect>,
@@ -614,6 +614,11 @@ impl Agents {
         self.launcher
             .place_conversation(cwd, session, records)
             .map(drop)
+    }
+
+    #[must_use]
+    pub fn github_wait(&self) -> (Arc<github_wait::GithubWait>, u64) {
+        (self.shared.github.wait(), self.shared.now_secs())
     }
 
     pub fn observe_program_status(

@@ -15,7 +15,7 @@ export const copy = {
   askUse: (tool: string) => `Use ${tool}`,
   emulatorReadyLog: "Emulator start failed",
   starting: sharedCopy.starting,
-  readAgo: sharedCopy.readAgo,
+  readAgo: (age: string) => `Read ${age} ago`,
   runPrinted: run,
   terminalFocusChanged: "Terminal focus changed",
   terminalDestinationUnavailable: "Terminal could not open: its font or layout was not ready.",

@@ -7,7 +7,7 @@ import { copy } from "./copy";
 
 afterEach(cleanup);
 
-const SLOTS = ["report", "todos", "changes", "restart", "run", "more"];
+const SLOTS = ["report", "todos", "changes", "pr", "restart", "run", "more"];
 
 const slotsOf = (row: HTMLElement) => [...row.querySelectorAll<HTMLElement>(".action-slot")].map(slot => slot.dataset.slot);
 

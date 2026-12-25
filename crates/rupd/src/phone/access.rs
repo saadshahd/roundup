@@ -15,6 +15,7 @@ use super::SignedIn;
 pub(crate) const OPEN_FOR: Duration = Duration::from_secs(1800);
 const FAILURES: usize = 5;
 const FAILURE_WINDOW: Duration = Duration::from_secs(60);
+const SEEN_KEPT_EVERY: Duration = Duration::from_secs(10);
 
 pub(crate) struct Clock {
     begun: Instant,
@@ -33,7 +34,12 @@ impl Clock {
         self.begun.elapsed() + *self.skew.lock()
     }
 
-    #[cfg(test)]
+    fn wall(&self) -> Duration {
+        let since = u64::try_from(super::desk::now_ms()).unwrap_or_default();
+        Duration::from_millis(since) + *self.skew.lock()
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn advance(&self, by: Duration) {
         *self.skew.lock() += by;
     }
@@ -91,11 +97,16 @@ struct Saved {
     key: String,
     id: u32,
     label: String,
+    #[serde(default)]
+    open: Option<PhoneOpen>,
+    #[serde(default)]
+    seen: Option<u64>,
 }
 
 struct Session {
     phone: SignedIn,
     ended: watch::Sender<()>,
+    kept_seen: Duration,
 }
 
 #[derive(Default)]
@@ -126,6 +137,14 @@ fn key(token: &str) -> String {
     hex::encode(Sha256::digest(token.as_bytes()))
 }
 
+fn write_whole(file: &Path, saved: &[Saved]) -> std::io::Result<()> {
+    let dir = file.parent().unwrap_or(Path::new("."));
+    let mut temp = tempfile::NamedTempFile::new_in(dir)?;
+    serde_json::to_writer(&mut temp, saved)?;
+    temp.persist(file)?;
+    Ok(())
+}
+
 impl Access {
     pub(crate) fn new(clock: Clock) -> Self {
         Self {
@@ -146,7 +165,7 @@ impl Access {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn clock(&self) -> &Clock {
         &self.clock
     }
@@ -158,7 +177,7 @@ impl Access {
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default();
-        let now = self.clock.now();
+        let now = self.clock.wall();
         let mut state = self.state.lock();
         for saved in saved {
             if state.sessions.values().any(|s| s.phone.id == saved.id) {
@@ -169,15 +188,26 @@ impl Access {
             let phone = SignedIn {
                 id: saved.id,
                 label: saved.label,
-                open: None,
-                last_seen: now,
+                open: saved.open,
+                last_seen: saved.seen.map_or(now, Duration::from_secs),
             };
-            state.sessions.insert(saved.key, Session { phone, ended });
+            let kept_seen = phone.last_seen;
+            state.sessions.insert(
+                saved.key,
+                Session {
+                    phone,
+                    ended,
+                    kept_seen,
+                },
+            );
         }
     }
 
-    fn keep(&self, state: &State) {
+    fn keep(&self, state: &mut State) {
         let Some(file) = self.kept.get() else { return };
+        for session in state.sessions.values_mut() {
+            session.kept_seen = session.phone.last_seen;
+        }
         let saved: Vec<Saved> = state
             .sessions
             .iter()
@@ -185,15 +215,12 @@ impl Access {
                 key: key.clone(),
                 id: session.phone.id,
                 label: session.phone.label.clone(),
+                open: session.phone.open.clone(),
+                seen: Some(session.phone.last_seen.as_secs()),
             })
             .collect();
-        match serde_json::to_vec(&saved) {
-            Ok(bytes) => {
-                if let Err(err) = std::fs::write(file, bytes) {
-                    log::warn!("phone access: sessions not kept: {err}");
-                }
-            }
-            Err(err) => log::warn!("phone access: sessions not kept: {err}"),
+        if let Err(err) = write_whole(file, &saved) {
+            log::warn!("phone access: sessions not kept: {err}");
         }
     }
 
@@ -223,11 +250,17 @@ impl Access {
                     id: state.next,
                     label: label.to_owned(),
                     open: None,
-                    last_seen: now,
+                    last_seen: self.clock.wall(),
                 };
                 let (ended, _) = watch::channel(());
-                state.sessions.insert(key(&token), Session { phone, ended });
-                self.keep(&state);
+                let kept_seen = phone.last_seen;
+                let session = Session {
+                    phone,
+                    ended,
+                    kept_seen,
+                };
+                state.sessions.insert(key(&token), session);
+                self.keep(&mut state);
                 drop(state);
                 self.changed();
                 SignIn::Granted(token)
@@ -240,24 +273,30 @@ impl Access {
     }
 
     pub(crate) fn session(&self, token: &str) -> Option<(u32, watch::Receiver<()>)> {
-        let now = self.clock.now();
+        let now = self.clock.wall();
         let mut state = self.state.lock();
         let session = state.sessions.get_mut(&key(token))?;
         session.phone.last_seen = now;
-        Some((session.phone.id, session.ended.subscribe()))
+        let found = (session.phone.id, session.ended.subscribe());
+        if now.saturating_sub(session.kept_seen) >= SEEN_KEPT_EVERY {
+            self.keep(&mut state);
+        }
+        Some(found)
     }
 
     pub(crate) fn set_open(&self, id: u32, open: Option<PhoneOpen>) {
         let mut state = self.state.lock();
-        if let Some(session) = state.sessions.values_mut().find(|s| s.phone.id == id) {
+        let session = state.sessions.values_mut().find(|s| s.phone.id == id);
+        if let Some(session) = session.filter(|s| s.phone.open != open) {
             session.phone.open = open;
+            self.keep(&mut state);
         }
         drop(state);
         self.changed();
     }
 
     pub(crate) fn phones(&self) -> Vec<SignedIn> {
-        let now = self.clock.now();
+        let now = self.clock.wall();
         let state = self.state.lock();
         let mut phones: Vec<SignedIn> = state
             .sessions
@@ -279,7 +318,7 @@ impl Access {
             .find(|(_, session)| session.phone.id == id)
             .map(|(key, _)| key.clone());
         let ended = key.is_some_and(|key| state.sessions.remove(&key).is_some());
-        self.keep(&state);
+        self.keep(&mut state);
         drop(state);
         if ended {
             self.changed();
@@ -292,7 +331,7 @@ impl Access {
         state.sessions.clear();
         state.codes.clear();
         state.download_until = None;
-        self.keep(&state);
+        self.keep(&mut state);
         drop(state);
         self.changed();
     }

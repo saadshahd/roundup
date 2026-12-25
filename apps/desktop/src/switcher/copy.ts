@@ -21,7 +21,7 @@ export const copy = {
   firstFound: (count: number) => `First ${count}`,
   searchFailed: "Search failed",
   retry: sharedCopy.retry,
-  ended: "Ended",
+  ended: sharedCopy.ended,
   removed: sharedCopy.removed,
   removedAgo: (age: string) => `Removed ${age} ago`,
   askDivider: "───",
