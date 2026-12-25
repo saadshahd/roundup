@@ -326,14 +326,21 @@ impl Shared {
             .into_iter()
             .filter(|path| marker(path).is_file())
             .count();
-        let recorded: HashSet<std::path::PathBuf> = self
-            .rail()
-            .tree()
-            .into_iter()
-            .flatten()
-            .filter_map(|node| node.worktree())
-            .map(|folder| std::path::PathBuf::from(folder.path))
-            .collect();
+        let Some(owner) = self.me.upgrade() else {
+            return;
+        };
+        let recorded: HashSet<std::path::PathBuf> = owner
+            .on_core(crate::core::here!(), |shared| {
+                shared
+                    .rail()
+                    .tree()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|node| node.worktree())
+                    .map(|folder| std::path::PathBuf::from(folder.path))
+                    .collect()
+            })
+            .await;
         let mut n = 0;
         while idle < settings.count {
             n += 1;
