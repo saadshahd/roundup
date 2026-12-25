@@ -181,7 +181,7 @@ impl Agents {
         let shared = &self.shared;
         {
             let NodeId { id } = p;
-            if let Some(ended) = shared.already_ended(&ctx.actor, &id)? {
+            if let Some(ended) = shared.already_ended(&ctx.actor, &id).await? {
                 return Ok(ended);
             }
             let ci = {
@@ -567,7 +567,7 @@ impl Agents {
     ) -> Result<(), RpcError> {
         {
             let choice = p;
-            self.set_auto(ctx, choice)?;
+            self.set_auto(ctx, choice).await?;
             Ok(())
         }
     }
