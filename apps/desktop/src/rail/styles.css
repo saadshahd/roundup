@@ -542,7 +542,7 @@
 .rail-row .row-mark { cursor: pointer; }
 
 .rail-create-menu [data-slot="menu-radio-item"] {
-  grid-template-columns: var(--space-4) 1fr auto;
+  grid-template-columns: var(--space-4) 1fr auto var(--space-4);
 }
 
 .rail-engine-label {
@@ -554,6 +554,10 @@
   font-size: var(--text-caption);
   color: var(--disabled);
 }
+
+.rail-engine-mark { display: flex; grid-column: 1; grid-row: 1; }
+
+.rail-create-menu [data-slot="menu-item-indicator"] { grid-column: 4; grid-row: 1; }
 
 .rail-create-menu [data-slot="menu-separator"] {
   block-size: var(--hairline-width);
