@@ -2,7 +2,7 @@ use std::collections::{HashMap, VecDeque};
 use std::net::{IpAddr, Ipv6Addr};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use sha2::{Digest, Sha256};
@@ -35,8 +35,8 @@ impl Clock {
     }
 
     fn wall(&self) -> Duration {
-        let since = SystemTime::now().duration_since(UNIX_EPOCH);
-        since.unwrap_or_default() + *self.skew.lock()
+        let since = u64::try_from(super::desk::now_ms()).unwrap_or_default();
+        Duration::from_millis(since) + *self.skew.lock()
     }
 
     #[cfg(any(test, feature = "test-support"))]
