@@ -184,7 +184,7 @@ impl Live {
         self
     }
 
-    fn read_servers(&mut self, readings: &[Reading]) {
+    pub(crate) fn read_servers(&mut self, readings: &[Reading]) {
         let Some(servers) = &mut self.servers else {
             return;
         };

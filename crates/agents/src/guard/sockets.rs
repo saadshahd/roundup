@@ -162,26 +162,4 @@ mod tests {
         assert_eq!(holding(State::Listen), both);
         assert_eq!(holding(State::Established), vec![me]);
     }
-
-    #[test]
-    fn lks2_a_listening_port_names_only_the_pids_asked_about() {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let me = std::process::id();
-        let found = listening(&HashSet::from([me])).unwrap();
-        assert!(found[&me].contains(&port));
-        let other = listening(&HashSet::from([u32::MAX - 1])).unwrap();
-        assert!(other.is_empty());
-    }
-
-    #[test]
-    fn lks6_a_stopped_listener_leaves_the_next_read() {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let me = HashSet::from([std::process::id()]);
-        assert!(listening(&me).unwrap()[&me.iter().next().copied().unwrap()].contains(&port));
-        drop(listener);
-        let after = listening(&me).unwrap();
-        assert!(after.values().all(|ports| !ports.contains(&port)));
-    }
 }

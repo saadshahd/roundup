@@ -26,7 +26,7 @@ struct Saved {
 #[derive(Default)]
 pub(crate) struct Servers {
     saved: Mutex<HashMap<String, Saved>>,
-    listening: Mutex<HashMap<String, HashSet<u16>>>,
+    pub(crate) listening: Mutex<HashMap<String, HashSet<u16>>>,
     shown: Mutex<HashMap<String, ServerList>>,
     loaded: OnceLock<()>,
 }
@@ -48,7 +48,7 @@ fn save(dir: &Path, id: &str, saved: &Saved) {
     let _ = crate::launch_files::replace_file(&file, &value);
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -93,7 +93,7 @@ impl Servers {
             .collect()
     }
 
-    fn read_turn(&self, dir: &Path, id: &str, path: PathBuf) -> bool {
+    pub(crate) fn read_turn(&self, dir: &Path, id: &str, path: PathBuf) -> bool {
         self.load_all(dir);
         let mut saved = lock(&self.saved);
         let known = match saved.get(id) {
@@ -123,7 +123,7 @@ impl Servers {
         changed
     }
 
-    fn list(&self, id: &str) -> ServerList {
+    pub(crate) fn list(&self, id: &str) -> ServerList {
         let listening = lock(&self.listening);
         let open = listening.get(id);
         ServerList {
@@ -207,71 +207,5 @@ impl Agents {
                 shared.publish_servers(id);
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn line(text: &str) -> String {
-        format!(
-            "{{\"type\":\"assistant\",\"message\":{{\"content\":[{{\"type\":\"text\",\"text\":\"{text}\"}}]}}}}\n"
-        )
-    }
-
-    #[test]
-    fn lks3_a_restart_keeps_the_named_addresses_and_reads_only_after_the_stored_offset() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir(dir.path().join("agents")).unwrap();
-        let path = dir.path().join("record.jsonl");
-        std::fs::write(&path, line("[Draft](http://localhost:5312/a)")).unwrap();
-        let first = Servers::default();
-        assert!(first.read_turn(dir.path(), "00000001-aaaa", path.clone()));
-
-        let mut grown = std::fs::read(&path).unwrap();
-        grown.extend(line("and http://localhost:3000").bytes());
-        std::fs::write(&path, grown).unwrap();
-        let restarted = Servers::default();
-        assert!(restarted.read_turn(dir.path(), "00000001-aaaa", path.clone()));
-        assert!(!restarted.read_turn(dir.path(), "00000001-aaaa", path));
-        let wanted = restarted.wanted(dir.path());
-        assert_eq!(wanted["00000001-aaaa"], HashSet::from([5312, 3000]));
-    }
-
-    #[test]
-    fn lks6_a_server_shows_only_while_its_named_port_is_listening_and_agents_naming_nothing_are_not_read()
-     {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir(dir.path().join("agents")).unwrap();
-        let path = dir.path().join("record.jsonl");
-        std::fs::write(
-            &path,
-            line("[Draft](http://localhost:5312/a) and http://127.0.0.1:3000"),
-        )
-        .unwrap();
-        let servers = Servers::default();
-        servers.read_turn(dir.path(), "00000001-aaaa", path);
-        assert!(!servers.wanted(dir.path()).contains_key("00000002-bbbb"));
-
-        let urls = |servers: &Servers| -> Vec<(String, Option<String>)> {
-            servers
-                .list("00000001-aaaa")
-                .servers
-                .into_iter()
-                .map(|s| (s.url, s.name))
-                .collect()
-        };
-        assert!(urls(&servers).is_empty());
-        lock(&servers.listening).insert("00000001-aaaa".into(), HashSet::from([5312, 9999]));
-        assert_eq!(
-            urls(&servers),
-            vec![(
-                "http://localhost:5312/a".to_owned(),
-                Some("Draft".to_owned())
-            )]
-        );
-        lock(&servers.listening).insert("00000001-aaaa".into(), HashSet::new());
-        assert!(urls(&servers).is_empty());
     }
 }
