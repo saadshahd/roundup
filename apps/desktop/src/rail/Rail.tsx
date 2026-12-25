@@ -263,7 +263,6 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
   const isEmpty = () => rail.nodes.length === 0 && rail.failure() === null && rail.treeKnown();
 
-  // A menu opens from one snapshot and only Agent rows read the phone, so ask before the first one opens.
   createEffect(connected.phone.hiddenKnown, () => {});
 
   provideFocusTarget("rail.selected", () => untrack(container)?.closest(".rail")?.querySelector<HTMLElement>("[data-selected].rail-row"));
