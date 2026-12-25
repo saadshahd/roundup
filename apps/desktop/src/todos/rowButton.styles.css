@@ -315,9 +315,6 @@ input.todo-tick {
   --name-field-line: var(--space-4);
 }
 
-.row-secondary { opacity: 0; pointer-events: none; }
-:is(.shelf-row, .rail-row):focus-within .row-secondary,
-:is(.shelf-row, .rail-row)[data-selected="true"] .row-secondary { opacity: 1; }
 
 .shelf-row.todo-row {
   --todo-depth: 0;

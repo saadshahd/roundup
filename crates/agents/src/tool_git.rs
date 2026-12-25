@@ -140,9 +140,7 @@ impl Shared {
             ShellRead::Nothing => {}
             ShellRead::Listed(before) => {
                 for (top, head) in &before.starts {
-                    if !agent_facts.starts.iter().any(|(each, _)| each == top) {
-                        agent_facts.starts.push((top.clone(), head.clone()));
-                    }
+                    agent_facts.start_at(top.clone(), head.clone());
                 }
                 agent_facts.before = Some((before, agent::last_write()));
             }
