@@ -225,6 +225,7 @@ export const copy = {
   doorStartFresh: "Start begins a new conversation.",
   worktreePrText: (number: number, stale: boolean) => `#${number}${stale ? staleSuffix : ""}`,
   shelfLabel: word.bench,
+  closeShelf: "Close the Bench",
   askBarLabel: word.ask,
   terminal: word.terminal,
   todos: word.todos,

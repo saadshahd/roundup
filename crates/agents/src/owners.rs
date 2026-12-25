@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::here;
 
 pub struct LostChild {
     pub id: String,
@@ -107,10 +108,16 @@ impl Agents {
             .collect();
         let mut kept = Vec::new();
         for (id, path) in &records {
-            let current = crate::rail::agent_id(id)
-                .and_then(|id| self.shared.rail().node(id))
-                .ok()
-                .and_then(|node| node.attempt());
+            let wire = id.clone();
+            let current = self
+                .shared
+                .on_core(here!(), move |shared| {
+                    crate::rail::agent_id(&wire)
+                        .and_then(|id| shared.rail().node(id))
+                        .ok()
+                        .and_then(|node| node.attempt())
+                })
+                .await;
             let stored = std::fs::read(path)
                 .ok()
                 .and_then(|body| serde_json::from_slice::<Stored>(&body).ok())
@@ -181,7 +188,11 @@ impl Agents {
         if self.forked {
             return Vec::new();
         }
-        let ids: Vec<String> = match self.shared.rail().tree() {
+        let ids: Vec<String> = match self
+            .shared
+            .on_core(here!(), |shared| shared.rail().tree())
+            .await
+        {
             Ok(nodes) => nodes.into_iter().map(|node| node.base.id).collect(),
             Err(_) => return Vec::new(),
         };
@@ -195,13 +206,20 @@ impl Agents {
     }
 
     pub(super) async fn attach_live(&self, id: &str) -> bool {
-        if !holds_no_live_run(self.shared.runs().slot(id)) {
-            return false;
-        }
-        let Ok(machine) = crate::rail::agent_id(id)
-            .and_then(|id| self.shared.rail().node(id))
-            .map(|node| node.machine())
-        else {
+        let wire = id.to_owned();
+        let machine = self
+            .shared
+            .on_core(here!(), move |shared| {
+                if !holds_no_live_run(shared.runs().slot(&wire)) {
+                    return None;
+                }
+                crate::rail::agent_id(&wire)
+                    .and_then(|id| shared.rail().node(id))
+                    .map(|node| node.machine())
+                    .ok()
+            })
+            .await;
+        let Some(machine) = machine else {
             return false;
         };
         let project = self.project_dir().to_string_lossy().into_owned();
@@ -328,15 +346,22 @@ impl Agents {
 
     async fn reattach(&self, id: &str, stored: Stored) -> bool {
         let unrecorded = stored.socket.is_none();
-        let (node, conversation) = {
-            let rail = self.shared.rail();
-            match (
-                crate::rail::agent_id(id).and_then(|id| rail.node(id)),
-                crate::rail::agent_id(id).and_then(|id| rail.conversation(id)),
-            ) {
-                (Ok(node), Ok(conversation)) => (node, conversation),
-                _ => return false,
-            }
+        let wire = id.to_owned();
+        let read = self
+            .shared
+            .on_core(here!(), move |shared| {
+                let rail = shared.rail();
+                match (
+                    crate::rail::agent_id(&wire).and_then(|id| rail.node(id)),
+                    crate::rail::agent_id(&wire).and_then(|id| rail.conversation(id)),
+                ) {
+                    (Ok(node), Ok(conversation)) => Some((node, conversation)),
+                    _ => None,
+                }
+            })
+            .await;
+        let Some((node, conversation)) = read else {
+            return false;
         };
         let adopted = terminal::Adopted {
             cwd: stored.cwd.clone(),
@@ -363,9 +388,14 @@ impl Agents {
         };
         let clock = Arc::clone(&self.shared.clock);
         let mut fold = Fold::new(adapter.starting(move || clock()));
-        fold.observe(Observation::Finished(
-            crate::rail_view::finished_of(&self.shared.rail(), id).unwrap_or_default(),
-        ));
+        let wire = id.to_owned();
+        let finished = self
+            .shared
+            .on_core(here!(), move |shared| {
+                crate::rail_view::finished_of(&shared.rail(), &wire).unwrap_or_default()
+            })
+            .await;
+        fold.observe(Observation::Finished(finished));
         if let Some(kept) = stored.background {
             fold.observe(Observation::Resumed(kept));
         }
@@ -385,27 +415,36 @@ impl Agents {
             cwd,
             stored.input_started,
         );
-        let placed = {
-            let mut rail = self.shared.rail();
-            let mut runs = self.shared.runs();
-            if !holds_no_live_run(runs.slot(id)) {
-                false
-            } else if crate::rail::agent_id(id)
-                .and_then(|id| {
-                    rail.set_attempt(id, &stored.attempt)?;
-                    rail.attach_terminal(id, &spawned.id)
-                })
-                .is_ok()
-            {
-                runs.put(id, Slot::Running(run));
-                if let (Some(channel), Some(agent)) = (stored.channel, runs.agent_mut(id)) {
-                    agent.facts.channel = Some((stored.attempt.to_string(), channel));
+        let (wire, placed_attempt, terminal, channel) = (
+            id.to_owned(),
+            stored.attempt.clone(),
+            spawned.id.clone(),
+            stored.channel,
+        );
+        let placed = self
+            .shared
+            .on_core(here!(), move |shared| {
+                let mut rail = shared.rail();
+                let mut runs = shared.runs();
+                if !holds_no_live_run(runs.slot(&wire)) {
+                    false
+                } else if crate::rail::agent_id(&wire)
+                    .and_then(|id| {
+                        rail.set_attempt(id, &placed_attempt)?;
+                        rail.attach_terminal(id, &terminal)
+                    })
+                    .is_ok()
+                {
+                    runs.put(&wire, Slot::Running(run));
+                    if let (Some(channel), Some(agent)) = (channel, runs.agent_mut(&wire)) {
+                        agent.facts.channel = Some((placed_attempt.to_string(), channel));
+                    }
+                    true
+                } else {
+                    false
                 }
-                true
-            } else {
-                false
-            }
-        };
+            })
+            .await;
         if !placed {
             return false;
         }
@@ -449,37 +488,43 @@ impl Shared {
         let (shared, id, attempt) = (Arc::clone(self), id.to_owned(), attempt.to_owned());
         tokio::spawn(async move {
             tokio::time::sleep(shared.events.channel_deadline).await;
-            shared.set_channel(Actor::daemon(), &id, &attempt, Channel::Missing);
-            let mut runs = shared.runs();
-            let Some(agent) = runs.agent_mut(&id) else {
-                return;
-            };
-            let Slot::Running(run) = &mut agent.slot else {
-                return;
-            };
-            let starting = run.attempt() == attempt
-                && run
-                    .view()
-                    .status
-                    .as_ref()
-                    .is_some_and(|s| s.kind == Kind::Working && s.label == "starting");
-            if !starting {
-                return;
-            }
-            let idle = Status {
-                kind: Kind::Idle,
-                label: "idle".into(),
-                since: (shared.clock)(),
-                finished: run.view().finished.to_string(),
-                waiting: None,
-            };
-            run.observe(Observation::Restored(idle.clone()));
-            if let Err(error) =
-                shared.publish_status(run, &mut agent.facts, &id, &Actor::daemon(), idle)
-            {
-                log::warn!("agents: could not announce {id}'s Status: {error}");
-            }
+            shared
+                .on_core(here!(), move |shared| {
+                    shared.settle_reattached(&id, &attempt)
+                })
+                .await;
         });
+    }
+
+    fn settle_reattached(&self, id: &str, attempt: &str) {
+        self.set_channel(Actor::daemon(), id, attempt, Channel::Missing);
+        let mut runs = self.runs();
+        let Some(agent) = runs.agent_mut(id) else {
+            return;
+        };
+        let Slot::Running(run) = &mut agent.slot else {
+            return;
+        };
+        let starting = run.attempt() == attempt
+            && run
+                .view()
+                .status
+                .as_ref()
+                .is_some_and(|s| s.kind == Kind::Working && s.label == "starting");
+        if !starting {
+            return;
+        }
+        let idle = Status {
+            kind: Kind::Idle,
+            label: "idle".into(),
+            since: (self.clock)(),
+            finished: run.view().finished.to_string(),
+            waiting: None,
+        };
+        run.observe(Observation::Restored(idle.clone()));
+        if let Err(error) = self.publish_status(run, &mut agent.facts, id, &Actor::daemon(), idle) {
+            log::warn!("agents: could not announce {id}'s Status: {error}");
+        }
     }
 
     fn owner_file(&self, id: &str) -> PathBuf {

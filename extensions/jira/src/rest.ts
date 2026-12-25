@@ -8,6 +8,7 @@ export type Ticket = {
 	readonly status: string;
 	readonly category: "new" | "indeterminate" | "done";
 	readonly points: number | null;
+	readonly priority: string | null;
 	readonly assignee: { readonly id: string; readonly name: string } | null;
 	readonly url: string;
 };
@@ -83,6 +84,7 @@ const Issue = z.object({
 		summary: z.string(),
 		status: z.object({ name: z.string(), statusCategory: z.object({ key: z.enum(["new", "indeterminate", "done"]).catch("new") }) }),
 		assignee: z.object({ accountId: z.string(), displayName: z.string() }).nullish(),
+		priority: z.object({ name: z.string() }).nullish().catch(null),
 	}),
 });
 
@@ -114,6 +116,8 @@ const Transitions = z.object({ transitions: z.array(Transition) });
 const SprintPage = z.object({ values: z.array(ActiveSprint) });
 
 const categoryOf = (key: string | undefined): Ticket["category"] => (key === "new" || key === "done" ? key : "indeterminate");
+
+const dayOf = (iso: string): string => new Date(iso).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).replace(",", "");
 
 const hostOf = (site: string): string => site.trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
 
@@ -264,12 +268,13 @@ export const createJira = (access: () => Promise<Access>, send: Send): Jira => {
 			status: fields.status.name,
 			category: fields.status.statusCategory.key,
 			points: pointsFields.map((id) => z.number().safeParse(fields[id]).data).find((value) => value !== undefined) ?? null,
+			priority: fields.priority?.name ?? null,
 			assignee: fields.assignee ? { id: fields.assignee.accountId, name: fields.assignee.displayName } : null,
 			url: `https://${hostOf(access.site)}/browse/${key}`,
 		});
 
 		const tickets = async (path: string): Promise<Reply<readonly Ticket[]>> => {
-			const issues = await everyPage(get, path, IssuePage, { fields: ["summary", "status", "assignee", ...pointsFields].join(",") });
+			const issues = await everyPage(get, path, IssuePage, { fields: ["summary", "status", "assignee", "priority", ...pointsFields].join(",") });
 
 			return issues.ok ? { ok: true, value: issues.value.map(ticketOf) } : issues;
 		};
@@ -285,7 +290,7 @@ export const createJira = (access: () => Promise<Access>, send: Send): Jira => {
 
 			const inside = await tickets(`/rest/software/1.0/sprint/${sprint.id}/issue`);
 
-			return inside.ok ? { ok: true, value: { name: sprint.name, end: new Date(sprint.endDate).toLocaleDateString("sv"), tickets: inside.value } } : inside;
+			return inside.ok ? { ok: true, value: { name: sprint.name, end: dayOf(sprint.endDate), tickets: inside.value } } : inside;
 		};
 
 		const [sprint, backlog] = await Promise.all([activeSprint(), tickets(`/rest/software/1.0/board/${board}/backlog`)]);

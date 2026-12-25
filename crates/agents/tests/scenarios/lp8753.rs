@@ -21,11 +21,12 @@ async fn pid_of(f: &Fixture, id: &str) -> Option<u32> {
     f.terminals.program_pid(&terminal_of(f, id).await?)
 }
 
-async fn past_channel_deadline() {
+async fn past_channel_deadline(f: &Fixture, id: &str) {
     tokio::time::pause();
     tokio::time::advance(agents::CHANNEL_DEADLINE + std::time::Duration::from_secs(1)).await;
     tokio::task::yield_now().await;
     tokio::time::resume();
+    f.core_turn(id).await;
 }
 
 async fn end_while_the_core_is_away(f: &mut Fixture, id: &str) {
@@ -62,7 +63,7 @@ async fn lp8753a_play_on_an_ended_run_attaches_its_live_program() {
         attempt,
         "the Attempt is the program's label"
     );
-    past_channel_deadline().await;
+    past_channel_deadline(&f, &id).await;
     assert_eq!(message(&f, &id, "after play").await, 1);
     assert_eq!(launches(&f), 1);
 }
@@ -140,7 +141,7 @@ async fn lp8753c_a_reattached_live_program_shows_no_saved_end_status() {
     assert_eq!(f.agents.reattach_owners().await, vec![id.clone()]);
 
     assert_ne!(status_of(&f.tree().await, &id).kind, Kind::Error);
-    past_channel_deadline().await;
+    past_channel_deadline(&f, &id).await;
     assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Idle);
     assert_eq!(message(&f, &id, "after the reopen").await, 1);
 }
