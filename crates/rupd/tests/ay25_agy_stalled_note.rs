@@ -83,26 +83,46 @@ impl Run {
     }
 }
 
-#[tokio::test]
-async fn ay25_a_door_gets_a_stalled_note_for_an_agy_child() {
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the fake agy is chosen by the process environment, so the test re-runs itself once with it set"
+)]
+fn isolated(name: &str) -> bool {
     if std::env::var_os("AY25_INNER").is_none() {
         let home = tempfile::tempdir().unwrap();
         let agy = home.path().join("agy");
         std::fs::write(&agy, "#!/bin/sh\nwhile read line; do :; done\n").unwrap();
         std::fs::set_permissions(&agy, std::fs::Permissions::from_mode(0o755)).unwrap();
         let status = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "ay25_agy_stalled_note::ay25_a_door_gets_a_stalled_note_for_an_agy_child",
-            ])
+            .args(["--exact", &format!("ay25_agy_stalled_note::{name}")])
             .env("AY25_INNER", "1")
             .env("ROUNDUP_AGY_BIN", &agy)
             .env("ROUNDUP_AGY_DIR", std::env::temp_dir())
             .status()
             .unwrap();
         assert!(status.success());
+        return true;
+    }
+    false
+}
+
+#[tokio::test]
+async fn ay25_a_door_gets_a_stalled_note_for_an_agy_child() {
+    if isolated("ay25_a_door_gets_a_stalled_note_for_an_agy_child") {
         return;
     }
+    scenario(false).await;
+}
+
+#[tokio::test]
+async fn ay25_slept_time_is_not_quiet_time() {
+    if isolated("ay25_slept_time_is_not_quiet_time") {
+        return;
+    }
+    scenario(true).await;
+}
+
+async fn scenario(slept: bool) {
     let dir = tempfile::tempdir().unwrap();
     let project = dir.path();
     let fake = project.join("fake-claude");
@@ -118,11 +138,17 @@ async fn ay25_a_door_gets_a_stalled_note_for_an_agy_child() {
     );
     let now = Arc::new(AtomicI64::new(1));
     let clock = Arc::clone(&now);
-    let (daemon, watchers) = rupd::test_support::daemon_with_clock(
+    let asleep = Arc::new(AtomicI64::new(0));
+    let slept_ms = Arc::clone(&asleep);
+    let (daemon, watchers) = rupd::test_support::daemon_with_awake_clock(
         project,
         &project.join("data"),
         launcher,
         move || clock.load(Ordering::SeqCst),
+        {
+            let clock = Arc::clone(&now);
+            move || clock.load(Ordering::SeqCst) - slept_ms.load(Ordering::SeqCst)
+        },
     );
     let daemon = Arc::new(daemon);
     let socket = project.join("rupd.sock");
@@ -154,7 +180,16 @@ async fn ay25_a_door_gets_a_stalled_note_for_an_agy_child() {
         json!({"hookEventName":"PreInvocation","lastUserInput":"go","invocationNum":0}),
     )
     .await;
-    now.store(STALL_MS + 2, Ordering::SeqCst);
+    if slept {
+        let night = 17 * 3600 * 1000;
+        now.store(night, Ordering::SeqCst);
+        asleep.store(night, Ordering::SeqCst);
+        run.pass().await;
+        assert!(run.notes("[stalled]").await.is_empty());
+        now.store(night + STALL_MS + 2, Ordering::SeqCst);
+    } else {
+        now.store(STALL_MS + 2, Ordering::SeqCst);
+    }
     run.pass().await;
     run.note_naming("[stalled]", "quiet-one").await;
     server.abort();
