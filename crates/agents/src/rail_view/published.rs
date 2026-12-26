@@ -66,7 +66,8 @@ impl Shared {
                 _ => None,
             })
             .collect();
-        crate::peer::remember_terminals(&programs);
+        let known: Vec<String> = runs.keys().map(ToString::to_string).collect();
+        crate::peer::remember_terminals(&programs, &self.terminals.program_pids(), &known);
         let before_first_turn = tree
             .iter()
             .flatten()
