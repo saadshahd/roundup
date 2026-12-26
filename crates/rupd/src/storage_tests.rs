@@ -403,12 +403,6 @@ async fn n16_all_stores_share_one_project_database() {
         json!({"name":"kept Pad", "text":"persisted payload"}),
     )
     .await;
-    call(
-        &daemon,
-        "route.set",
-        json!({"from":"you","to":ws,"delivery":"drop"}),
-    )
-    .await;
     let ctx = Ctx {
         actor: Actor {
             kind: contracts::ActorKind::Agent,
@@ -507,10 +501,6 @@ async fn n16_all_stores_share_one_project_database() {
         })
         .unwrap(),
         cursor
-    );
-    assert_eq!(
-        call(&daemon, "route.list", Json::Null).await[0]["delivery"],
-        "drop"
     );
 }
 

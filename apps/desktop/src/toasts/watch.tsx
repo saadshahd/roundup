@@ -40,7 +40,7 @@ export const watchProject = (connected: ConnectedProject, pushCandidate: (candid
   const push = (candidate: Candidate) => pushCandidate({ ...candidate, key: owned(candidate.key), item: owned(candidate.item), project: connected.project.path });
   const seen = new Map<string, Kind>(untrack(() => rail.nodes.flatMap((node) => (isDoor(node) && node.status ? [[node.id, node.status.kind] as const] : []))));
 
-  const waitingFor = new Set<string>();
+  const waitingFor = new Map<string, Kind>();
 
   const stopFiltering = createRoot(dispose => {
     createEffect(() => writing?.active() ?? false, (active) => {
@@ -49,11 +49,11 @@ export const watchProject = (connected: ConnectedProject, pushCandidate: (candid
       const waiting = [...waitingFor];
 
       waitingFor.clear();
-      waiting.forEach((id) => {
+      waiting.forEach(([id, after]) => {
         const found = rail.nodes.find((each) => each.id === id);
         const node = found && isDoor(found) ? found : undefined;
 
-        if (node?.status && node.alert_level !== "quiet") raise(id, node.status.kind, node.name);
+        if (node?.status && node.alert_level !== "quiet") raise(id, node.status.kind, node.name, after);
       });
     });
 
@@ -178,7 +178,7 @@ export const watchProject = (connected: ConnectedProject, pushCandidate: (candid
     }
 
     if (writing?.active()) {
-      waitingFor.add(id);
+      waitingFor.set(id, before);
 
       return;
     }

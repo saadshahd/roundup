@@ -17,6 +17,9 @@ pub enum RenderError {
     #[error("surface has no supported texture formats")]
     NoSurfaceFormat,
 
+    #[error("the GPU surface or device was lost")]
+    Lost,
+
     #[error("failed to acquire surface texture: {0}")]
     SurfaceAcquire(String),
 

@@ -27,8 +27,6 @@ pub use stream::InputEnded;
 mod recorder;
 mod scheme;
 mod screen;
-#[cfg(feature = "ghostty-vt")]
-mod screen_ghostty;
 mod spawn;
 pub use spawn::Adopted;
 mod status;

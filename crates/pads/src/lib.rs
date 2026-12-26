@@ -1,9 +1,8 @@
 mod answer;
 mod deletion;
 mod error;
-pub use error::Error;
-mod files;
 pub use deletion::{restore, retain};
+pub use error::Error;
 mod moving;
 mod name;
 mod operations;
@@ -15,7 +14,6 @@ pub use settle::Settled;
 pub mod section;
 mod store;
 
-use std::path::PathBuf;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
@@ -26,13 +24,10 @@ use serde_json::Value;
 
 use operations::{found, get, wrote};
 use store::Store;
-pub use store::{
-    PadDeletion, PadSource, PadSourceState, files_on, set_text_in, source, source_state,
-};
+pub use store::{PadDeletion, PadSource, PadSourceState, set_text_in, source, source_state};
 
 pub struct Pads {
     store: Mutex<Store>,
-    files_dir: PathBuf,
     roster: std::sync::OnceLock<Box<dyn Fn() -> Vec<String> + Send + Sync>>,
     clock: Box<dyn Fn() -> i64 + Send + Sync>,
 }
@@ -90,10 +85,4 @@ impl Module for Pads {
     async fn call(&self, ctx: &Ctx, method: &str, value: Value) -> Result<Value, RpcError> {
         contracts::pads_methods!(rpc::dispatch_methods, Pads, self, ctx, method, value)
     }
-}
-
-#[derive(Default)]
-pub struct RemovalFiles {
-    files: Vec<(PathBuf, tempfile::TempPath)>,
-    committed: bool,
 }

@@ -1,7 +1,8 @@
+import { emit } from "@tauri-apps/api/event";
 import { clearMocks } from "@tauri-apps/api/mocks";
 import { fireEvent, screen, within } from "@solidjs/testing-library";
 import { createRoot } from "solid-js";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { registerKeys } from "../keys/registry";
 import { setupMockIpc } from "../testing/nativeEmulatorHarness";
 import { createNativeGpuEmulators } from "./nativeEmulator";
@@ -130,4 +131,34 @@ it("gt31_commands_issued_before_the_attach_are_dropped_when_it_fails", async () 
   await chords;
   expect(forCmd("gpu_terminal_write")).toHaveLength(0);
   expect(forCmd("gpu_terminal_set_reserved_keys")).toHaveLength(0);
+});
+
+it("gt51_a_lost_terminal_shows_the_error_state_and_retry_attaches_the_same_one", async () => {
+  const { forCmd } = setupMockIpc();
+  const host = mountHost();
+
+  await createRoot(async dispose => {
+    const emulator = createNativeGpuEmulators()("t-51");
+
+    await emulator.ready;
+    emulator.show(host, true);
+    await vi.waitFor(() => expect(forCmd("gpu_terminal_set_rect").length).toBeGreaterThan(0));
+    expect(screen.queryByRole("alert")).toBeNull();
+    const attachedIds = () => forCmd("gpu_terminal_attach").map(call => JSON.stringify(call.args));
+    const terminalId: unknown = JSON.parse(attachedIds()[0] ?? "{}").terminalId;
+
+    await emit("gpu-terminal:lost", { terminalId });
+
+    const [retry] = within(await screen.findByRole("alert")).getAllByRole("button");
+
+    if (!retry) throw new Error("expected the Retry button");
+
+    fireEvent.click(retry);
+    await vi.waitFor(() => expect(forCmd("gpu_terminal_attach")).toHaveLength(2));
+
+    expect(JSON.parse(attachedIds()[1] ?? "{}").terminalId).toBe(terminalId);
+    expect(forCmd("gpu_terminal_detach")).toHaveLength(0);
+    emulator.dispose();
+    dispose();
+  });
 });

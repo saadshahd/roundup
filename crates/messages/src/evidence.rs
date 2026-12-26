@@ -1,5 +1,5 @@
 use crate::Error;
-use contracts::message::{ResultAcceptance, ResultObservation, ResultReport};
+use contracts::message::{ResultObservation, ResultReport};
 use rusqlite::{OptionalExtension, params};
 
 use crate::Messages;
@@ -96,58 +96,32 @@ impl Messages {
             .collect()
     }
 
-    pub fn accept_result(&self, report: &str, acceptance: &ResultAcceptance) -> Result<(), Error> {
-        self.result_fact(report, "acceptance", acceptance)
-    }
-
     pub fn observe_result(
         &self,
         report: &str,
         observation: &ResultObservation,
     ) -> Result<(), Error> {
-        self.result_fact(report, "observation", observation)
-    }
-
-    fn result_fact(
-        &self,
-        report: &str,
-        kind: &str,
-        record: &impl serde::Serialize,
-    ) -> Result<(), Error> {
         self.store()?
             .db
             .execute(
-                "INSERT OR IGNORE INTO message_result_facts(report,kind,record) VALUES(?,?,?)",
+                "INSERT OR IGNORE INTO message_result_facts(report,kind,record) VALUES(?,'observation',?)",
                 params![
                     report,
-                    kind,
-                    serde_json::to_string(record).map_err(Error::internal)?
+                    serde_json::to_string(observation).map_err(Error::internal)?
                 ],
             )
             .map_err(Error::internal)?;
         Ok(())
     }
 
-    pub fn result_acceptances(&self, report: &str) -> Result<Vec<ResultAcceptance>, Error> {
-        self.result_facts(report, "acceptance")
-    }
-
     pub fn result_observations(&self, report: &str) -> Result<Vec<ResultObservation>, Error> {
-        self.result_facts(report, "observation")
-    }
-
-    fn result_facts<T: serde::de::DeserializeOwned>(
-        &self,
-        report: &str,
-        kind: &str,
-    ) -> Result<Vec<T>, Error> {
         self.store()?
             .db
             .prepare(
-                "SELECT record FROM message_result_facts WHERE report=? AND kind=? ORDER BY seq",
+                "SELECT record FROM message_result_facts WHERE report=? AND kind='observation' ORDER BY seq",
             )
             .map_err(Error::internal)?
-            .query_map(params![report, kind], |r| r.get::<_, String>(0))
+            .query_map([report], |r| r.get::<_, String>(0))
             .map_err(Error::internal)?
             .map(|r| serde_json::from_str(&r.map_err(Error::internal)?).map_err(Error::internal))
             .collect()

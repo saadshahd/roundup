@@ -13,6 +13,7 @@ pub const EVENT_ROWS: &str = "gpu-terminal:rows";
 pub const EVENT_SCROLL: &str = "gpu-terminal:scroll";
 pub const EVENT_FOCUS: &str = "gpu-terminal:focus";
 pub const EVENT_APP_CHORD: &str = "gpu-terminal:app-chord";
+pub const EVENT_LOST: &str = "gpu-terminal:lost";
 
 #[derive(Clone, Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -84,6 +85,12 @@ pub(super) struct AppChordEventPayload {
     pub(super) ctrl: bool,
     pub(super) alt: bool,
     pub(super) meta: bool,
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct LostEventPayload {
+    pub(super) terminal_id: String,
 }
 
 pub(super) fn emit_engine_events<R: Runtime>(

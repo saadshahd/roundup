@@ -108,27 +108,6 @@ fn tr8929c_a_line_costs_the_same_in_100_mb_and_1_mb() {
 }
 
 #[test]
-fn tr8929c_a_restart_reads_only_after_the_stored_offset() {
-    let f = fixture();
-    let filler = format!(
-        "{}\n",
-        json!({"type":"user","message":{"content":"x".repeat(1000)}})
-    );
-    f.write(1, &format!("{}{}", filler.repeat(1_000), reply(10, "one")));
-    let before = f.overview(1);
-    let restarted = fixture_over(&f);
-    let line = reply(2000, "two");
-    f.append(1, &line);
-    let after = restarted.overview(1);
-    assert_eq!(
-        restarted.launcher.overview_bytes_parsed(),
-        line.len() as u64
-    );
-    assert_eq!(after["used"], 2000);
-    assert_eq!(before["used"], 10);
-}
-
-#[test]
 fn tr8929d_a_thousand_appended_lines_equal_a_fresh_full_read() {
     let f = fixture();
     for n in 0..10 {
@@ -196,12 +175,6 @@ fn tr8929e_a_copy_carries_the_time_of_its_read() {
         .unwrap()
         .unwrap();
     assert_eq!(told, Some(secs(printed)));
-}
-
-#[test]
-fn dc9841a_overview_cache_is_deleted() {
-    let source = include_str!("../src/claude_code/overview_cache.rs");
-    assert!(!source.contains("cached_overview") && !source.contains("Arc<Mutex<Entry>>"));
 }
 
 #[test]

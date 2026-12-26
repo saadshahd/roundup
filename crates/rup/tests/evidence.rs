@@ -1,43 +1,23 @@
 use crate::{daemon, evidence_support};
-use evidence_support::{Evidence, Source, receipt};
+use evidence_support::Evidence;
 use serde_json::{Value, json};
 
 #[tokio::test]
-async fn u3078b_delivery_report_acceptance_and_verification_are_distinct() {
+async fn u3078b_delivery_report_and_verification_are_distinct() {
     let e = Evidence::start().await;
     let reported = e.progress().await;
     let r = &reported["results"][0];
     assert_eq!(r["report"], e.report);
     assert_eq!(r["report"]["instruction"]["order"]["done"], "Login passes");
     assert_eq!(r["report"]["instruction"]["workstream"], e.home);
-    assert_eq!(r["acceptances"], json!([]));
-    let arrival = r["observations"].clone();
-    assert_eq!(arrival.as_array().unwrap().len(), 1);
-    let accepted = e.accept().await;
-    let progress = e.progress().await;
-    assert_eq!(progress["results"][0]["acceptances"], json!([accepted]));
-    assert_eq!(progress["results"][0]["observations"], arrival);
-    let verified = e
-        .client
-        .request("message.verifyResult", e.result_id())
-        .await
-        .unwrap();
-    assert_eq!(verified["verdict"], "passed");
-    assert_eq!(arrival, json!([verified]));
     assert_eq!(
-        verified["revision"],
-        "622e44dcf9a79b1243b22f75897645840444764efd9793a71e243458313d9ad4"
+        r["observations"],
+        json!([{
+            "verdict": "passed",
+            "revision": "622e44dcf9a79b1243b22f75897645840444764efd9793a71e243458313d9ad4"
+        }])
     );
-    assert_eq!(
-        e.client
-            .request("message.verifyResult", e.result_id())
-            .await
-            .unwrap(),
-        verified
-    );
-    let progress = e.progress().await;
-    assert_eq!(progress["results"][0]["observations"], json!([verified]));
-    assert_eq!(progress["results"].as_array().unwrap().len(), 4);
+    assert_eq!(reported["results"].as_array().unwrap().len(), 4);
 }
 
 #[tokio::test]
@@ -75,7 +55,6 @@ async fn u3078b_public_reports_cannot_forge_authority() {
         rpc::code::FORBIDDEN
     );
     assert_eq!(e.progress().await, before);
-    assert_eq!(before["results"][0]["acceptances"], json!([]));
     assert_eq!(
         before["results"][0]["observations"]
             .as_array()
@@ -88,11 +67,6 @@ async fn u3078b_public_reports_cannot_forge_authority() {
 #[tokio::test]
 async fn u3078a_reopen_retains_exact_progress_without_starting() {
     let mut e = Evidence::start().await;
-    e.accept().await;
-    e.client
-        .request("message.verifyResult", e.result_id())
-        .await
-        .unwrap();
     let moved = e
         .client
         .request("rail.createWorkstream", json!({"name":"Moved"}))
@@ -155,7 +129,6 @@ async fn u3078a_reopen_retains_exact_progress_without_starting() {
 #[tokio::test]
 async fn u3078c_changed_revisions_and_unavailable_evidence_do_not_inherit_completion() {
     let e = Evidence::start().await;
-    let accepted = e.accept().await;
     assert_eq!(e.progress().await["results"][0]["current"], true);
     let original = e.report["instruction"]["order"].clone();
     for (field, value) in [
@@ -174,7 +147,7 @@ async fn u3078c_changed_revisions_and_unavailable_evidence_do_not_inherit_comple
             .unwrap();
         let progress = e.progress().await;
         assert_eq!(progress["results"][0]["current"], false);
-        assert_eq!(progress["results"][0]["acceptances"], json!([accepted]));
+        assert_eq!(progress["results"][0]["report"], e.report);
     }
     e.client
         .request(
@@ -199,28 +172,15 @@ async fn u3078c_changed_revisions_and_unavailable_evidence_do_not_inherit_comple
         progress["results"][0]["availability"]["kind"],
         "unavailable"
     );
-    assert_eq!(progress["results"][0]["acceptances"], json!([accepted]));
-    let unknown = e
-        .client
-        .request("message.verifyResult", e.result_id())
-        .await
-        .unwrap();
-    assert_eq!(unknown["verdict"], "unknown");
-    assert!(!unknown["cause"].as_str().unwrap().is_empty());
-    assert!(!unknown["action"].as_str().unwrap().is_empty());
+    assert_eq!(progress["results"][0]["report"], e.report);
 }
 
 #[tokio::test]
-async fn u3078c_message_replacements_keep_acceptance_historical() {
+async fn u3078c_message_replacements_make_a_result_historical() {
     let mut e = Evidence::start().await;
-    let accepted = e.accept().await;
-    let verified = e
-        .client
-        .request("message.verifyResult", e.result_id())
-        .await
-        .unwrap();
     let before = e.progress().await;
     assert_eq!(before["results"][0]["current"], true);
+    let observed = before["results"][0]["observations"].clone();
 
     let other = e
         .client
@@ -238,19 +198,7 @@ async fn u3078c_message_replacements_keep_acceptance_historical() {
         _ => None,
     })
     .await;
-    let data: Value =
-        serde_json::from_slice(&std::fs::read(e.logs.path().join("report")).unwrap()).unwrap();
     let other_query = json!({"project": e.project.dir.path(), "id": other["id"]});
-    e.client
-        .request(
-            "message.acceptResult",
-            json!({
-                "project": e.project.dir.path(), "id": other["id"],
-                "report": data["report"]["report"], "evidence": "Unrelated V1 accepted"
-            }),
-        )
-        .await
-        .unwrap();
     let unrelated = e
         .client
         .request("message.progress", other_query.clone())
@@ -296,8 +244,7 @@ async fn u3078c_message_replacements_keep_acceptance_historical() {
         let result = &progress["results"][0];
         assert_eq!(result["current"], false);
         assert_eq!(result["report"], e.report);
-        assert_eq!(result["acceptances"], json!([accepted]));
-        assert_eq!(result["observations"], json!([verified]));
+        assert_eq!(result["observations"], observed);
         assert_eq!(
             e.client
                 .request("message.progress", other_query.clone())
@@ -309,28 +256,13 @@ async fn u3078c_message_replacements_keep_acceptance_historical() {
 }
 
 #[tokio::test]
-async fn u3078h_unknown_external_effects_require_authoritative_resolution() {
+async fn u3078h_unknown_external_effects_stay_unknown() {
     let e = Evidence::start().await;
     let calls = std::fs::read(e.logs.path().join("report.effects")).unwrap();
     assert_eq!(calls, b"deployment\npayment\npush\n");
     let prompts = std::fs::read(e.logs.path().join("prompts")).unwrap();
     let messages = e.client.request("message.list", json!({})).await.unwrap();
-    for report in e.effects.as_array().unwrap() {
-        let mut q = e.query();
-        q["report"] = report["report"].clone();
-        let unknown = e
-            .client
-            .request("message.verifyResult", q.clone())
-            .await
-            .unwrap();
-        assert_eq!(unknown["verdict"], "unknown");
-        assert!(unknown["cause"].as_str().unwrap().contains("unsupported"));
-        assert!(!unknown["action"].as_str().unwrap().is_empty());
-        assert_eq!(
-            e.client.request("message.verifyResult", q).await.unwrap(),
-            unknown
-        );
-    }
+    let progress = e.progress().await;
     assert_eq!(
         std::fs::read(e.logs.path().join("report.effects")).unwrap(),
         calls
@@ -343,27 +275,24 @@ async fn u3078h_unknown_external_effects_require_authoritative_resolution() {
         e.client.request("message.list", json!({})).await.unwrap(),
         messages
     );
-    let progress = e.progress().await;
     for r in &progress["results"].as_array().unwrap()[1..] {
         assert_eq!(r["report"]["request"]["state"], "unknown-effect");
-        assert_eq!(r["observations"].as_array().unwrap().len(), 1);
+        let observations = r["observations"].as_array().unwrap();
+        assert_eq!(observations.len(), 1);
+        assert_eq!(observations[0]["verdict"], "unknown");
+        let cause = observations[0]["cause"].as_str().unwrap();
+        assert!(cause.contains("unsupported"), "{cause}");
+        assert!(!observations[0]["action"].as_str().unwrap().is_empty());
     }
 }
 
 #[tokio::test]
-async fn u3078c_target_and_output_replacements_preserve_only_exact_version_acceptance() {
+async fn u3078c_only_the_latest_version_of_a_target_is_current() {
     let e = Evidence::with("replace").await;
-    let accepted = e.accept().await;
-    let mut q = e.result_id();
-    q["report"] = e.progress().await["results"][4]["report"]["report"].clone();
-    q["evidence"] = json!("Unchanged result accepted");
-    let unrelated = e.client.request("message.acceptResult", q).await.unwrap();
     let progress = e.progress().await;
     let results = progress["results"].as_array().unwrap();
     assert_eq!(results[0]["current"], false);
-    assert_eq!(results[0]["acceptances"], json!([accepted]));
     assert_eq!(results[4]["current"], true);
-    assert_eq!(results[4]["acceptances"], json!([unrelated]));
     assert_eq!(results[5]["current"], false);
     assert_eq!(results[6]["current"], true);
     assert_ne!(
@@ -374,18 +303,13 @@ async fn u3078c_target_and_output_replacements_preserve_only_exact_version_accep
         results[6]["report"]["publication"]["target"]["sha256"],
         e.report["publication"]["target"]["sha256"]
     );
-    assert_eq!(results[6]["acceptances"], json!([]));
     assert_eq!(results[6]["observations"].as_array().unwrap().len(), 1);
 }
 
 #[tokio::test]
 async fn u3078b_wrong_version_source_cannot_verify_a_report() {
     let e = Evidence::with("wrong-digest").await;
-    let observed = e
-        .client
-        .request("message.verifyResult", e.result_id())
-        .await
-        .unwrap();
+    let observed = &e.progress().await["results"][0]["observations"][0];
     assert_eq!(observed["verdict"], "unknown");
     assert!(observed["cause"].as_str().unwrap().contains("digest"));
     assert!(!observed["action"].as_str().unwrap().is_empty());
@@ -565,15 +489,7 @@ async fn u3078h_later_claims_cannot_supersede_unresolved_effects() {
             })
             .unwrap();
         assert_eq!(claim["current"], false);
-        let mut q = e.query();
-        q["report"] = claim["report"]["report"].clone();
-        q["evidence"] = json!("Looks complete");
-        e.client
-            .request("message.acceptResult", q.clone())
-            .await
-            .unwrap();
-        q.as_object_mut().unwrap().remove("evidence");
-        let observed = e.client.request("message.verifyResult", q).await.unwrap();
+        let observed = &claim["observations"][0];
         assert_eq!(observed["verdict"], "unknown");
         assert!(
             observed["cause"]
@@ -585,132 +501,9 @@ async fn u3078h_later_claims_cannot_supersede_unresolved_effects() {
 }
 
 #[tokio::test]
-async fn u3078h_exact_external_resolution_survives_reopen() {
-    let mut e = Evidence::with("effect-claim").await;
-    let calls = std::fs::read(e.logs.path().join("report.effects")).unwrap();
-    let prompts = std::fs::read(e.logs.path().join("prompts")).unwrap();
-    let messages = e.client.request("message.list", json!({})).await.unwrap();
-    for (index, report) in e.effects.as_array().unwrap().iter().enumerate() {
-        let outcome = if index == 1 {
-            "not-performed"
-        } else {
-            "completed"
-        };
-        {
-            let evidence = receipt(report, json!({"kind":outcome}));
-            let source = Source::new(evidence.clone(), 200).await;
-            let mut q = e.query();
-            q["report"] = report["report"].clone();
-            q["source"] = json!(source.url);
-            let output = tokio::process::Command::new(env!("CARGO_BIN_EXE_rup"))
-                .args([
-                    "message",
-                    "resolve-result",
-                    q["id"].as_str().unwrap(),
-                    q["report"].as_str().unwrap(),
-                    &source.url,
-                    "--json",
-                ])
-                .env("RUPD_SOCKET", e.project.socket())
-                .env_remove("ROUNDUP_AGENT")
-                .kill_on_drop(true)
-                .output()
-                .await
-                .unwrap();
-            assert!(
-                output.status.success(),
-                "{}",
-                String::from_utf8_lossy(&output.stderr)
-            );
-            let observed: Value = serde_json::from_slice(&output.stdout).unwrap();
-            assert_eq!(observed["verdict"], "resolved");
-            assert_eq!(observed["evidence"], evidence);
-            assert_eq!(observed["source"], source.url);
-            assert_eq!(observed["authorizer"]["kind"], "user");
-            drop(source);
-            q.as_object_mut().unwrap().remove("source");
-            assert_eq!(
-                e.client.request("message.verifyResult", q).await.unwrap(),
-                observed
-            );
-            let progress = e.progress().await;
-            assert_eq!(progress["results"][1 + index * 2]["current"], false);
-            assert_eq!(progress["results"][2 + index * 2]["current"], true);
-            assert_eq!(
-                progress["results"][1 + index * 2]["observations"]
-                    .as_array()
-                    .unwrap()
-                    .last()
-                    .unwrap(),
-                &observed
-            );
-        }
-    }
-    let before = e.progress().await;
-    e.project.restart(&[]);
-    e.client = e.project.client().await;
-    let after = e.progress().await;
-    assert_eq!(after["results"], before["results"]);
-    assert_eq!(
-        e.client.request("message.list", json!({})).await.unwrap(),
-        messages
-    );
-    assert_eq!(
-        std::fs::read(e.logs.path().join("report.effects")).unwrap(),
-        calls
-    );
-    assert_eq!(
-        std::fs::read(e.logs.path().join("prompts")).unwrap(),
-        prompts
-    );
-}
-
-#[tokio::test]
-async fn u3078h_unusable_external_evidence_leaves_the_effect_unknown() {
-    let e = Evidence::with("effect-claim").await;
-    let report = &e.effects[0];
-    let valid = receipt(report, json!({"kind":"completed"}));
-    let mut gaps = vec![(json!({}), 200), (valid.clone(), 503)];
-    for (field, value) in [
-        ("target", json!({"id":"deployment","revision":"v2"})),
-        ("target", json!({"id":"another-payment","revision":"v1"})),
-        ("revision", json!("")),
-        ("observed_at", json!(0)),
-        (
-            "outcome",
-            json!({"kind":"inconclusive","cause":"provider still reconciling"}),
-        ),
-    ] {
-        let mut gap = valid.clone();
-        gap[field] = value;
-        gaps.push((gap, 200));
-    }
-    for (body, status) in gaps {
-        let source = Source::new(body, status).await;
-        let mut q = e.query();
-        q["report"] = report["report"].clone();
-        q["source"] = json!(source.url);
-        let observed = e.client.request("message.resolveResult", q).await.unwrap();
-        assert_eq!(observed["verdict"], "unknown");
-        assert!(!observed["cause"].as_str().unwrap().is_empty());
-        assert!(!observed["action"].as_str().unwrap().is_empty());
-        let progress = e.progress().await;
-        assert_eq!(progress["results"][1]["current"], true);
-        assert_eq!(progress["results"][2]["current"], false);
-        assert!(
-            progress["results"][1]["observations"]
-                .as_array()
-                .unwrap()
-                .contains(&observed)
-        );
-    }
-}
-
-#[tokio::test]
 async fn pd11239a_each_tool_runs_without_project_in_the_callers_project() {
     let e = Evidence::start().await;
     let id = e.report["request"]["id"].clone();
-    let report = e.report["report"].clone();
     let own = e.project.dir.path();
     let pad = e
         .client
@@ -727,11 +520,6 @@ async fn pd11239a_each_tool_runs_without_project_in_the_callers_project() {
     let calls = [
         ("message.progress", json!({"id": id})),
         ("message.reconcileWork", json!({"id": id})),
-        ("message.verifyResult", json!({"id": id, "report": report})),
-        (
-            "message.resolveResult",
-            json!({"id": id, "report": report, "source": "http://127.0.0.1:1/none"}),
-        ),
         (
             "message.resumeWork",
             json!({"id": id, "request": "pd11239a-resume"}),
@@ -764,18 +552,6 @@ async fn pd11239a_each_tool_runs_without_project_in_the_callers_project() {
             );
         }
     }
-    let accepted = e
-        .client
-        .request(
-            "message.acceptResult",
-            json!({"id": id, "report": e.report["report"], "evidence": "checked"}),
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        e.progress().await["results"][0]["acceptances"],
-        json!([accepted])
-    );
 }
 
 #[tokio::test]
@@ -825,32 +601,20 @@ async fn pd11239c_a_worktree_folder_names_its_project() {
         .worktree()
         .unwrap()
         .path;
-    let mut q = e.result_id();
+    let mut q = e.query();
     q["project"] = json!(folder);
-    q["evidence"] = json!("checked through the Worktree folder");
-    let accepted = e.client.request("message.acceptResult", q).await.unwrap();
-    assert_eq!(
-        e.progress().await["results"][0]["acceptances"],
-        json!([accepted])
-    );
-    let stored = e.progress().await["results"].as_array().unwrap().len();
-    let mut foreign = e.result_id();
+    let progress = e.client.request("message.progress", q).await.unwrap();
+    assert_eq!(progress["results"][0]["report"], e.report);
+    let mut foreign = e.query();
     foreign["project"] = json!("/not/a/worktree/of/this/project");
-    foreign["evidence"] = json!("must not be stored");
     let refusal = e
         .client
-        .request("message.acceptResult", foreign)
+        .request("message.progress", foreign)
         .await
         .unwrap_err();
     assert!(
         refusal.message.contains("belongs to another Project"),
         "{}",
         refusal.message
-    );
-    let after = e.progress().await;
-    assert_eq!(after["results"].as_array().unwrap().len(), stored);
-    assert_eq!(
-        after["results"][0]["acceptances"].as_array().unwrap().len(),
-        1
     );
 }

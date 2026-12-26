@@ -155,14 +155,6 @@ pub struct PanelClick {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(
-    description = "EP14: the Extension folder `extension.restart`, `extension.stop` and `extension.start` act on."
-)]
-pub struct SupervisionParams {
-    pub dir: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(description = "EP8: what the App reads to draw one Extension's panel.")]
 pub struct PanelRead {
     pub dir: String,
@@ -806,6 +798,9 @@ pub enum FromExtension {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional)]
         failure: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[specta(optional)]
+        fixable: bool,
     },
 }
 

@@ -110,7 +110,6 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Wait (`Wait`, `WaitKind`, `DoorFacts.waits`, `agent.wait_end`: one thing an Agent waits for — a wake, an ask, a shell, background Agents or a Todo blocker) | wait | — |
 | GitHub tool (`github.prGet`, `github.issueGet`, `github.prSetBody`, `github.prReady`, `github.prAutoMerge`, `github.prCreate`, `github.branchRules`; the Door's tools `github_pr_get`, `github_issue_get`, `github_pr_set_body`, `github_pr_ready`, `github_pr_auto_merge`) | same | — |
 | Quiet Digest (`is_quiet_digest`) | same | — |
-| Rewind (`workstream.rewind`, `RewindTurn`; the provider's own rewind, M5159b) | same | roll back |
 | Block | same | — |
 | Rollup | same | — |
 | Attempt | same | — |
@@ -338,7 +337,6 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | In-flight record (`message_flight`) | same | — |
 | Restart reservation | same | — |
 | Retirement reservation | same | — |
-| Route | same | — |
 | Browser data location (`webview_data_path`) | same | — |
 | Saved work (`storedValue`, `storageSchema`, `initializeStorage`, `storageProblems`, `useBrowserStorage`, `storageCopy`) | same | — |
 | Draft (`draftStorage`) | Unfinished work | — |
@@ -353,7 +351,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Owner selector (`Owner`) | owner | — |
 | Actor | same | — |
 | Start attribution (`StartAttribution`, `start_attribution`, `touch_creation`) | started by | — |
-| Output stream (`Output`, `OutputStream`, `Terminals::subscribe_output`, `terminal.output`, `terminal.outputStop`, `OutputStarted`, `OutputEvent`, `OutputGap`, `terminal.gap`) | same | — |
+| Output stream (`Output`, `OutputStream`, `Terminals::subscribe_output`, `terminal.output`, `OutputStarted`, `OutputEvent`, `OutputGap`, `terminal.gap`) | same | — |
 | Output window (`output_window::Window`, `TERMINAL_BYTES`, `APP_BYTES`, `terminal_output_consumed`, `OutputSubscription.consumed`: the selected output the App sent the webview that xterm has not yet parsed, bounded per Terminal and for all Terminals together) | none | — |
 | Terminal scheme (`terminal.scheme`, `SchemeParams`, `Scheme`) | same | — |
 | Restart core (`terminal.restartCore`, `restart_core`, `registry_unsaved`) | Restart core | — |
@@ -433,7 +431,6 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Ready change (HU27: `ReadyChange`, `TodoEvent::Ready`, `CiKind::Ready`, `Writer::tell_ready`, `Reports::take_told`: a CI step pushed its branch and could not open the pull request, so roundup tells the owning Extension, which opens it through the user's `gh`) | none | — |
 | Todo question (`todo.ask`, `todo.answer`, `AskParams`, `AnswerParams`, `Question`, `Fact`, `todo_question`, `Todos::take_notices`, `Notice`, `TodoEvent::Taken`, `TodoEvent::Answered`: the comment on a Todo's thread that its holder posted to ask the user, with its choices and at most four facts; it is open until the user's answer or an owner change closes it) | Question | — |
 | Extension approval (`extension.approve` behind `Gate::Attested`, `extension.capabilities`, `ExtensionCapabilities`, `ApproveParams`, `Conn::settings_granted`, `extensions::approvals`: the owner's attested grant of `panel`, `agents.place` and `agents.settings` to one Extension folder, name and set of capabilities asked) | none | — |
-| Extension supervision (`extension.restart`, `extension.stop`, `extension.start` behind `Gate::Attested`, `SupervisionParams`, `ExtensionNode.supervision`, `ExtensionState::{Starting, Restarting, Refused}`, `extensions::supervise`: rupd keeping a `service` Extension running, with the owner's Stop held across a Daemon restart) | none | — |
 | Extension setting (`extension.settings`, `extension.setSetting`, `extension.setOn` behind `Gate::Attested`, `SettingDecl`, `SettingKind`, `SettingValue`, `SettingsRead`, `ExtensionSettings`, `LastAnswer`, `DecideVerdict`, `extension.answered`, `SetSettingParams`, `SetOnParams`, `SetOnResult`, `extension_on`, `extension_setting`, `$.settings`, `$.settings.secret`, `settings_secret`, `extensions::settings`: what an Extension's manifest declares in `settings`, its values and its on or off kept per Project by Extension folder; an Extension that declares settings, or ships with roundup, runs only where it is on; `$.settings.secret` alone reads a secret's value, when the feature that needs it runs) | none | — |
 | Extension frame (`FromExtension`, `ToExtension`, `contracts::extension::schemas`: every JSON line between rupd and an Extension) | none | — |
 | User action (`UserAction`, `action.userList`, `action.userChanged`) | action | — |
@@ -546,15 +543,13 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Resolution (`Resolution`, `UnavailableCause`) | same | — |
 | Result report (`ResultReport`, `ReportParams`, `message.report`) | same | — |
 | Result confidence (`ResultConfidence`, `ConfidenceLevel`) | same | — |
-| Result acceptance (`ResultAcceptance`, `AcceptResultParams`, `message.acceptResult`) | same | — |
-| Result check (`ResultCheck` with its Pad pick `pad-pick`, `ResultObservation`, `message.verifyResult`) | same | — |
+| Result check (`ResultCheck` with its Pad pick `pad-pick`, `ResultObservation`) | same | — |
 | Continuation (`ContinuationAction`, `ContinuationChoice`, `Reconciliation`, `ResumeWorkParams`, `message.reconcileWork`, `message.resumeWork`) | same | — |
 | Session command (`SessionCommand`, `SessionCommands`, `agent.commands`, `Observation::Commands`) | same | — |
 | Delivery retry (`message.retryDelivery`) | Retry | — |
 | Unsent Messages (`message.dropUnsent`, `UnsentNotes`) | unsent, Discard, It arrived | — |
 | Send now (`message.sendNow`, `UnsentMessage`) | Send now | — |
 | Resent (`Message.resent`) | Resent | — |
-| Result resolution (`ResultResolution`, `ResultOutcome`, `ResolveResultParams`, `message.resolveResult`) | same | — |
 | Progress (`Progress`, `ProgressParams`, `ResultProgress`, `message.progress`) | same | — |
 | Collapsible | same | — |
 | Canonical Project path (`canonicalProjectPath`, `canonical_project_path`, `ProjectsState.opened`) | same | — |

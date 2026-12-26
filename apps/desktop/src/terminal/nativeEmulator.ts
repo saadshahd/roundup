@@ -1,159 +1,23 @@
-import type { UnlistenFn } from "../app/tauri";
 import { makeEventListener } from "@solid-primitives/event-listener";
 import { createEffect, createRoot, getOwner, onCleanup, runWithOwner, untrack, type Owner } from "solid-js";
-import { createReservedKeysFeed, type ReservedKeysFeed } from "./nativeReservedKeys";
 import { logFailureAs } from "../app/log";
 import { copy as appCopy } from "./copy";
 import { layoutMoving } from "../resize/motion";
 import { appSettings, followAppAppearance, terminalType } from "../settings/preferences";
-import type { EchoProbe, Emulator, EmulatorFactory, ScrollPlace, ScrollRange, Size, ViewRows } from "./emulator";
-import { DEFAULT_FONT_SIZE } from "./fontSize";
+import type { EchoProbe, Emulator, EmulatorFactory, Size } from "./emulator";
 import { terminalTokens } from "./fonts";
-import type { Printed } from "./links";
-import type { PlayLine } from "./playLines";
 import { nativeThemeFor } from "./theme";
-import type { TurnRows } from "./turns";
-import { allocateSurfaceId, callNativeNow, createNativeCaller, releaseSurfaceId, sameFontConfig, themeToPalette, ZERO_RECT, type FontConfig, type NativeCaller, type RectState, type SerializedScreen } from "./nativeProtocol";
+import { allocateSurfaceId, releaseSurfaceId, sameFontConfig, themeToPalette, ZERO_RECT, type FontConfig, type RectState } from "./nativeProtocol";
 import { clearBubbleCutout, renameBubbleCutout, setBubbleCutoutFocused, setBubbleCutoutRect } from "./nativeBubbleCutout";
 import { centerRevealSettled, claimCenterSlot, completeCenterReveal, deferCenterPark, hasLiveCenterBacking, releaseCenterSurface } from "./nativeCenterHandoff";
 import { showAttachFailure } from "./nativeAttachFailure";
 import { subscribeNativeSurfaceEvents } from "./nativeSurfaceEvents";
-import { afterHoleCloses, createNativeDom, currentDpr, DEFAULT_SIZE, FIT_SETTLE_MS, hasMeasuredRect, isBubbleHost, isElementHidden, isSurfaceHostVisible, measureSurfaceRect, observeSurfaceLayout, prepareNativeHost, sameRectState } from "./nativeSurfaceGeometry";
-import { attachNativeSurfaceInput, createNativeFocusQueue, isExternalDomFocus, isExternalEditableFocus, type NativeFocusQueue, type NativeSurfaceInput } from "./nativeSurfaceInput";
+import { afterHoleCloses, currentDpr, DEFAULT_SIZE, FIT_SETTLE_MS, hasMeasuredRect, isBubbleHost, isElementHidden, isSurfaceHostVisible, measureSurfaceRect, observeSurfaceLayout, prepareNativeHost, sameRectState } from "./nativeSurfaceGeometry";
+import { attachNativeSurfaceInput, isExternalDomFocus, isExternalEditableFocus } from "./nativeSurfaceInput";
 import { buildNativeQueryMethods, buildNativeScrollMethods } from "./nativeTerminalQueries";
+import { createNativeState, type NativeState } from "./nativeState";
 
 const RESTORE_REVEAL_TIMEOUT_MS = 150;
-
-type NativeState = {
-  id: string;
-  surfaceId: string;
-  readonly scope: string | undefined;
-  disposed: boolean;
-  attached: boolean;
-  parked: boolean;
-  syncingFocusFromNative: boolean;
-  nativeFocused: boolean;
-  wantFocusOnVisible: boolean;
-  hasFitted: boolean;
-  needsImmediateFit: boolean;
-  nativeVisible: boolean;
-  restoring: boolean;
-  desiredNativeFocus: boolean;
-  writesInFlight: number;
-  frameDuringWrite: boolean;
-  rectInFlight: boolean;
-  rectDirty: boolean;
-  rectDirtyForce: boolean;
-  host: HTMLElement | null;
-  currentSize: Size;
-  crop: Size;
-  engineSize: Size | null;
-  fontSize: number;
-  cellHeight: number;
-  cellWidth: number;
-  atBottom: boolean;
-  lastScrollPlace: ScrollPlace | null;
-  lastScrollRange: ScrollRange;
-  cachedSelection: string;
-  cachedSerialized: SerializedScreen | null;
-  cachedTurns: TurnRows[];
-  cachedPlayLines: PlayLine[];
-  lastPlayKey: string;
-  lastSentRect: RectState | null;
-  lastSentFont: FontConfig | null;
-  lastProposal: { size: Size; rect: RectState } | null;
-  rectFrame: number | null;
-  movingFrame: number | null;
-  fitTimer: ReturnType<typeof setTimeout> | null;
-  restoreTimer: ReturnType<typeof setTimeout> | null;
-  stopObservers: (() => void) | null;
-  surfaceInput: NativeSurfaceInput;
-  readonly focusQueue: NativeFocusQueue;
-  readonly element: HTMLDivElement;
-  readonly surface: HTMLDivElement;
-  readonly sentinel: HTMLDivElement;
-  readonly reservedKeys: ReservedKeysFeed;
-  readonly caller: NativeCaller;
-  readonly probe: EchoProbe | undefined;
-  readonly inputListeners: ((bytes: Uint8Array, userInput?: boolean) => void)[];
-  readonly linkListeners: ((printed: Printed) => void)[];
-  readonly scrollListeners: (() => void)[];
-  readonly frameListeners: (() => void)[];
-  readonly rowsListeners: ((rows: ViewRows) => void)[];
-  readonly resizeListeners: ((size: Size) => void)[];
-  readonly focusListeners: ((focused: boolean) => void)[];
-  readonly unlisteners: UnlistenFn[];
-  readonly hideNow: () => void;
-};
-
-const createNativeState = (initialId: string, probe?: EchoProbe, scope?: string): NativeState => {
-  const fontSize = untrack(() => appSettings().fontSize) || DEFAULT_FONT_SIZE;
-  const { element, surface, sentinel } = createNativeDom(initialId, appCopy.terminal);
-
-  const state: NativeState = {
-    id: initialId,
-    surfaceId: allocateSurfaceId(initialId, scope),
-    scope,
-    disposed: false,
-    attached: false,
-    parked: false,
-    syncingFocusFromNative: false,
-    nativeFocused: false,
-    wantFocusOnVisible: false,
-    hasFitted: false,
-    needsImmediateFit: true,
-    nativeVisible: false,
-    restoring: false,
-    desiredNativeFocus: false,
-    writesInFlight: 0,
-    frameDuringWrite: false,
-    rectInFlight: false,
-    rectDirty: false,
-    rectDirtyForce: false,
-    host: null,
-    currentSize: { ...DEFAULT_SIZE },
-    crop: { cols: 0, rows: 0 },
-    engineSize: null,
-    fontSize,
-    cellHeight: Math.max(1, fontSize * terminalTokens.lineHeight),
-    cellWidth: Math.max(1, fontSize * 0.6),
-    atBottom: true,
-    lastScrollPlace: null,
-    lastScrollRange: { visibleRows: 0, totalRows: 0 },
-    cachedSelection: "",
-    cachedSerialized: null,
-    cachedTurns: [],
-    cachedPlayLines: [],
-    lastPlayKey: "",
-    lastSentRect: null,
-    lastSentFont: null,
-    lastProposal: null,
-    rectFrame: null,
-    movingFrame: null,
-    fitTimer: null,
-    restoreTimer: null,
-    stopObservers: null,
-    surfaceInput: { cancelMove: () => {}, cancelScroll: () => {}, clearWebviewBlur: () => {}, holdForDeadKey: () => false, setHover: () => {}, deliverLink: (printed, emit) => emit(printed), clearInteractive: () => {} },
-    focusQueue: createNativeFocusQueue((terminalId, focused) => callNativeNow("gpu_terminal_focus", { terminalId, focused })),
-    element,
-    surface,
-    sentinel,
-    reservedKeys: createReservedKeysFeed(sentinel, (keys) => { if (!state.disposed && state.attached) state.caller.fire("gpu_terminal_set_reserved_keys", { terminalId: state.surfaceId, keys }); }),
-    caller: createNativeCaller(),
-    probe,
-    inputListeners: [],
-    linkListeners: [],
-    scrollListeners: [],
-    frameListeners: [],
-    rowsListeners: [],
-    resizeListeners: [],
-    focusListeners: [],
-    unlisteners: [],
-    hideNow: () => hideSurfaceNow(state),
-  };
-
-  return state;
-};
 
 const clearFitTimer = (state: NativeState): void => {
   if (state.fitTimer !== null) { clearTimeout(state.fitTimer); state.fitTimer = null; }
@@ -586,6 +450,14 @@ const wireNativeSubscriptions = (state: NativeState): Promise<void> =>
 
       for (const listener of state.scrollListeners) listener();
     },
+    onLost: () => {
+      if (!state.attached) return;
+
+      state.lost = true;
+
+      if (state.host) showFailure(state, state.host);
+      else state.attached = false;
+    },
     onFocus: (focused) => {
       if (state.focusQueue.inFlight() > 0 && focused !== state.desiredNativeFocus) return;
 
@@ -703,6 +575,15 @@ const setRestoringNative = (state: NativeState, restoring: boolean): void => {
   if (state.attached && !state.parked) syncRectNow(state, true);
 };
 
+const showFailure = (state: NativeState, host: HTMLElement): void => {
+  showAttachFailure(host, () => showNative(state, host));
+  state.attached = false;
+  state.engineSize = null;
+  state.nativeVisible = false;
+  state.lastSentRect = null;
+  releaseCenterSurface(state); clearHostFlag(state);
+};
+
 const showNative = (state: NativeState, nextHost: HTMLElement, focus = true, crop: Size = { cols: 0, rows: 0 }): Size => {
   if (state.disposed) return { ...state.currentSize };
   state.crop = crop;
@@ -721,6 +602,7 @@ const showNative = (state: NativeState, nextHost: HTMLElement, focus = true, cro
 
   if (!state.attached) {
     state.attached = true;
+    state.lost = false;
     state.engineSize = { ...DEFAULT_SIZE };
     state.lastProposal = null;
     state.hasFitted = false;
@@ -730,14 +612,7 @@ const showNative = (state: NativeState, nextHost: HTMLElement, focus = true, cro
       .catch((error) => {
         logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_attach"), undefined)(error);
 
-        if (!state.disposed) {
-          showAttachFailure(nextHost, () => showNative(state, nextHost));
-          state.attached = false;
-          state.engineSize = null;
-          state.nativeVisible = false;
-          state.lastSentRect = null;
-          releaseCenterSurface(state); clearHostFlag(state);
-        }
+        if (!state.disposed) showFailure(state, nextHost);
 
         return false;
       });
@@ -873,7 +748,7 @@ const disposeNative = (state: NativeState, stopListeners: () => void): void => {
 
   for (const unlisten of state.unlisteners.splice(0)) unlisten();
 
-  if (state.attached) {
+  if (state.attached || state.lost) {
     state.attached = false;
     const detachedId = state.surfaceId;
 
@@ -889,7 +764,7 @@ const disposeNative = (state: NativeState, stopListeners: () => void): void => {
 };
 
 const createNativeEmulatorInstance = (initialId: string, probe?: EchoProbe, scope?: string): Emulator => {
-  const state = createNativeState(initialId, probe, scope);
+  const state = createNativeState(initialId, hideSurfaceNow, probe, scope);
   let owner: Owner | null = null;
 
   const stopListeners = createRoot(dispose => {
@@ -922,7 +797,7 @@ const createNativeEmulatorInstance = (initialId: string, probe?: EchoProbe, scop
       state.lastProposal = null;
       state.element.dataset.terminal = next;
 
-      if (!state.attached) {
+      if (!state.attached && !state.lost) {
         const previousSurfaceId = state.surfaceId;
 
         releaseSurfaceId(previousSurfaceId);

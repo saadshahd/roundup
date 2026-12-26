@@ -133,39 +133,30 @@ async fn b28_a_panic_in_a_locked_operation_leaves_the_next_calls_working() {
     h.call("message.get", json!({"id": sent["id"]}))
         .await
         .unwrap();
-    h.call(
-        "route.set",
-        json!({"from": "user", "to": "a", "delivery": "auto"}),
-    )
-    .await
-    .unwrap();
+    h.call("message.drop", json!({"id": sent["id"]}))
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
 async fn b28_a_failed_operation_changes_nothing_listed() {
     let dir = tempfile::tempdir().unwrap();
     let h = Faulty::new(dir.path());
-    h.call("message.send", send()).await.unwrap();
+    let waiting = h.call("message.send", send()).await.unwrap();
     let mut events = h.bus.subscribe();
-    let before = (
-        h.call("message.list", json!({})).await.unwrap(),
-        h.call("route.list", json!({})).await.unwrap(),
-    );
+    let before = h.call("message.list", json!({})).await.unwrap();
 
-    for (op, fail) in [("message.send", Fail::Panic), ("route.set", Fail::Err)] {
+    for (op, fail) in [("message.send", Fail::Panic), ("message.drop", Fail::Err)] {
         h.arm(op, fail);
-        let params = if op == "route.set" {
-            json!({"from": "user", "to": "a", "delivery": "drop"})
+        let params = if op == "message.drop" {
+            json!({"id": waiting["id"]})
         } else {
             send()
         };
         assert_eq!(h.call(op, params).await.unwrap_err().code, code::INTERNAL);
     }
 
-    let after = (
-        h.call("message.list", json!({})).await.unwrap(),
-        h.call("route.list", json!({})).await.unwrap(),
-    );
+    let after = h.call("message.list", json!({})).await.unwrap();
     assert_eq!(before, after);
     assert!(events.try_recv().is_err());
 }
