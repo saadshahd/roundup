@@ -9,7 +9,7 @@ pub use approval::{Authority, Rules, Settlement, decision, deny};
 pub(crate) use hook::{cut, launch_ack, owns, read_stop, see, writes};
 pub(crate) use launch::{BIN, Request, discard, launch};
 pub(crate) use limit::{group_of, read_limits};
-pub(crate) use models::{engine, is_family_level, is_tier, models, quota_headroom};
+pub(crate) use models::{engine, is_tier, models, quota_headroom, refusal_exempt};
 pub(crate) use sign_in::{INSTALL_URL, SIGN_IN, signed_in};
 
 use crate::program_fold;
@@ -39,6 +39,8 @@ mod channel_tests;
 mod interrupt_tests;
 #[cfg(test)]
 mod model_ids_tests;
+#[cfg(test)]
+mod quiet_tests;
 #[cfg(test)]
 mod receipt_tests;
 #[cfg(test)]
