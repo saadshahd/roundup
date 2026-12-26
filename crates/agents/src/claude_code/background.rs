@@ -48,6 +48,7 @@ pub struct Process {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(test, derive(Hash))]
 pub struct Background {
     pub agents: BTreeSet<String>,
     pub processes: BTreeMap<u32, i64>,
