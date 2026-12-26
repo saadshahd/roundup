@@ -492,7 +492,7 @@ impl Agents {
             ctx.touch(contracts::Verb::Wrote, &format!("agent:{}", p.id))?;
             ctx.emit(EventData::RailChanged);
         }
-        self.shared.node(&p.id)
+        self.shared.node_on_core(&p.id).await
     }
 
     async fn agent_channel_up(
@@ -768,7 +768,7 @@ impl Agents {
                 .await?;
             Self::touch_rail(ctx, &id)?;
             ctx.emit(EventData::RailChanged);
-            shared.node(&node.id)
+            shared.node_on_core(&node.id).await
         }
     }
 
