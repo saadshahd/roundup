@@ -138,7 +138,7 @@ impl Agents {
     ) -> Result<(), RpcError> {
         self.shared
             .on_core(here!(), move |shared| -> Result<(), RpcError> {
-                let rail = shared.rail();
+                let mut rail = shared.rail();
                 let runs = shared.runs();
                 let mut cut = Vec::new();
                 for node in rail.tree()? {
@@ -161,8 +161,7 @@ impl Agents {
                     }
                 }
                 drop(runs);
-                drop(rail);
-                shared.rail().mark_cut_off(&cut)?;
+                rail.mark_cut_off(&cut)?;
                 Ok(())
             })
             .await
