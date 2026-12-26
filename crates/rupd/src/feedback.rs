@@ -169,7 +169,7 @@ impl Daemon {
                 "Automatic reports are off in Settings; draft nothing",
             ));
         }
-        self.agents.save_feedback_draft(&conn.actor.id, p)
+        self.agents.save_feedback_draft(&conn.actor.id, p).await
     }
 
     pub(crate) async fn record_pending_calls(
@@ -181,7 +181,7 @@ impl Daemon {
         if !self.automatic_reports() {
             return Ok(());
         }
-        self.agents.record_pending_calls(&p.calls)
+        self.agents.record_pending_calls(&p.calls).await
     }
 
     pub(crate) async fn read_feedback_draft(
@@ -190,7 +190,7 @@ impl Daemon {
         p: DraftId,
     ) -> Result<Option<Draft>, RpcError> {
         Self::owner_only(conn, "feedback.draftGet")?;
-        self.agents.feedback_draft(&p.draft)
+        self.agents.feedback_draft(&p.draft).await
     }
 
     pub(crate) async fn list_feedback_drafts(
@@ -199,7 +199,7 @@ impl Daemon {
         p: DraftsOf,
     ) -> Result<Vec<Draft>, RpcError> {
         Self::owner_only(conn, "feedback.drafts")?;
-        self.agents.feedback_drafts(p.agent.as_deref())
+        self.agents.feedback_drafts(p.agent.as_deref()).await
     }
 
     pub(crate) async fn discard_feedback_draft(
@@ -208,7 +208,7 @@ impl Daemon {
         p: DraftId,
     ) -> Result<(), RpcError> {
         Self::owner_only(conn, "feedback.draftDiscard")?;
-        self.agents.discard_feedback_draft(&p.draft)
+        self.agents.discard_feedback_draft(&p.draft).await
     }
 
     pub(crate) async fn drop_feedback_draft(
@@ -217,7 +217,7 @@ impl Daemon {
         p: DraftId,
     ) -> Result<(), RpcError> {
         Self::owner_only(conn, "feedback.draftDrop")?;
-        self.agents.drop_feedback_draft(&p.draft)
+        self.agents.drop_feedback_draft(&p.draft).await
     }
 
     pub(crate) async fn restore_feedback_draft(
@@ -226,7 +226,7 @@ impl Daemon {
         p: DraftId,
     ) -> Result<(), RpcError> {
         Self::owner_only(conn, "feedback.draftRestore")?;
-        self.agents.restore_feedback_draft(&p.draft)
+        self.agents.restore_feedback_draft(&p.draft).await
     }
 
     pub(crate) async fn merge_feedback_drafts(
@@ -235,7 +235,7 @@ impl Daemon {
         p: DraftMerge,
     ) -> Result<Draft, RpcError> {
         Self::owner_only(conn, "feedback.draftMerge")?;
-        self.agents.merge_feedback_drafts(&p.drafts)
+        self.agents.merge_feedback_drafts(&p.drafts).await
     }
 
     pub(crate) async fn send_feedback(

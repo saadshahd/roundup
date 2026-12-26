@@ -22,11 +22,9 @@ const underSettled = (rail: Pick<RailState, "topology">, node: RailNode): boolea
   return node.parent !== null && tree.nodes[tree.index.get(node.parent) ?? -1]?.settled === true;
 };
 
-export const foldAt = (rail: Pick<RailState, "topology">, node: RailNode): string => {
-  const tree = rail.topology();
+const sectionOf = (tree: ReturnType<RailState["topology"]>, id: string) => tree.section[tree.index.get(id) ?? -1];
 
-  return `settled:${node.parent ?? tree.section[tree.index.get(node.id) ?? -1]}`;
-};
+export const foldAt = (rail: Pick<RailState, "topology">, node: RailNode): string => `settled:${node.parent ?? sectionOf(rail.topology(), node.id)}`;
 
 export const settleOf = (app: Pick<AppSeam, "rpc">, rail: Settling, history: RowHistory, nodes: readonly RailNode[]) => {
   const away = () => nodes.filter(node => node.settled !== true && node.later !== true && canPutAway(rail.topology(), node));

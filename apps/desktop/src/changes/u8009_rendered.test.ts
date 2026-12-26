@@ -42,7 +42,7 @@ const REPEATS: Spot[] = [4, 8].map(n => ({ source: { kind: "repeats" }, path: mo
 
 const NOTE = "Every caller of this module moves together";
 
-type Group = { repo: string; checkout: string; branch: string; base: string; files: ChangedFile[] };
+type Group = { repo: string; checkout: string; branch: string; base: string; base_commit: string; files: ChangedFile[] };
 
 const ITEM = (name: string) => '.changes-side [data-row="module"][data-key="m:' + name + '"]';
 
@@ -76,7 +76,7 @@ it("u8009d_the_rows_and_tabs_are_captured_for_the_critic", async () => {
   const click = (name: string) => browser("find", "role", "button", "click", "--name", name, "--exact");
 
   const serve = (files: ChangedFile[]) => {
-    const groups: Group[] = [{ repo: "/p/transform-education", checkout: "/p/transform-education", branch: "main", base: "main", files }];
+    const groups: Group[] = [{ repo: "/p/transform-education", checkout: "/p/transform-education", branch: "main", base: "main", base_commit: "1111111", files }];
 
     return read(`(() => {
       const handlers = window.__fake.app.handlers;

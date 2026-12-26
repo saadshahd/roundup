@@ -8,7 +8,7 @@ import "../keys/styles.css";
 import { copy } from "./copy";
 import { reportsSurface } from "../reports/reportsSurface";
 import { BusyButton } from "../ui/BusyButton";
-import { Show, createEffect, createMemo, lazy } from "solid-js";
+import { Show, createEffect, createMemo, createSignal, lazy } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { IconButton } from "../ui/IconButton";
 import { TreeItem } from "@ui-sdk/solid/tree";
@@ -197,6 +197,8 @@ export const RailRowView = (props: {
   const kind = createMemo((): Kind | null => rowKind(props.topology, props.row.node, node => connected.rail.dismissed(node), props.row.collapsed !== null));
 
   const unreachable = () => [props.row.node, ...(props.row.collapsed ? descendantsOf(props.topology, props.row.node.id) : [])].filter(isDoor).find(node => node.unreachable);
+  const [unsentShown, setUnsentShown] = createSignal(false);
+  const unsentTo = createMemo((last: ReturnType<typeof unreachable>) => unreachable() ?? (unsentShown() ? last : undefined));
 
   const waiting = () => props.row.node.kind === "workstream" ? props.row.node.waiting : undefined;
   const door = () => isDoor(props.row.node) ? props.row.node : undefined;
@@ -338,7 +340,7 @@ export const RailRowView = (props: {
         <Show when={!workstream() && resumeWait() && !resumeWait()?.at && doorStatus()?.kind === "error"}><span class="action-slot" data-slot="resume"><BusyButton kind="icon" class="rail-resume" busyLabel={copy.resuming} aria-label={copy.resumeAgent(props.row.node.name)} onClick={resumeAct}><Icon name="play" /></BusyButton></span></Show>
         <ContinueButton node={props.row.node} onFailure={props.onFailure} />
         <Show when={door()}>{d => <InboxFullBadge id={d().id} />}</Show>
-        <Show when={unreachable()}>{reached => <span class="action-slot" data-slot="unsent"><UnsentNotes reached={reached()} onOpen={props.onOpen} onFailure={props.onFailure} /></span>}</Show>
+        <Show when={unsentTo()}>{reached => <span class="action-slot" data-slot="unsent"><UnsentNotes reached={reached()} onOpen={props.onOpen} onShown={setUnsentShown} /></span>}</Show>
         <Show when={props.folded}><span class="action-slot" data-slot="count"><LiftedCount topology={props.topology} id={props.row.node.id} /></span></Show><UnreadDot unread={unread()} back={connected.unseen.back(props.row.node.id)} />
         <Show when={!isGroup()}>
           <ReportMark node={props.row.node} /><HeavyMark id={props.row.node.id} /><Show when={!isContainer()}><span class="action-slot" data-slot="todos"><PadsControl todos={props.todos} agent={props.row.node.id} /></span></Show><Show when={workstream()}><span class="action-slot" data-slot="needs"><PadNeedMark workstream={props.row.node.id} /></span></Show>

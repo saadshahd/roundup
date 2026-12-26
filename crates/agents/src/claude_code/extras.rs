@@ -83,9 +83,33 @@ fn plugin_skills(src: &Sources<'_>) -> Vec<(String, PathBuf)> {
         .into_iter()
         .flat_map(|(key, install)| {
             let plugin = key.split('@').next().unwrap_or(&key).to_owned();
-            skill_folders(&install.join("skills"))
+            let mut found = skill_folders(&install.join("skills"));
+            found.extend(manifest_skills(&install));
+            found
                 .into_iter()
                 .map(move |(skill, _)| (format!("{plugin}:{skill}"), install.clone()))
+        })
+        .collect()
+}
+
+fn manifest_skills(install: &Path) -> Vec<(String, PathBuf)> {
+    let Some(Value::Array(listed)) = read_json(&install.join(".claude-plugin/plugin.json"))
+        .and_then(|v| v.get("skills").cloned())
+    else {
+        return Vec::new();
+    };
+    let Ok(root) = install.canonicalize() else {
+        return Vec::new();
+    };
+    listed
+        .iter()
+        .filter_map(Value::as_str)
+        .filter_map(|relative| {
+            let folder = install.join(relative).canonicalize().ok()?;
+            if !folder.starts_with(&root) || !folder.join("SKILL.md").is_file() {
+                return None;
+            }
+            Some((folder.file_name()?.to_str()?.to_owned(), folder))
         })
         .collect()
 }

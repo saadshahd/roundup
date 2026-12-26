@@ -202,7 +202,7 @@ it("u8337_a_confirmed_dialog_starts_on_the_picked_engine_once", async () => {
 
 const statusOf = (on: Record<string, boolean>) => ({
   pick: null, wait: null, read_at: null, sessions: [], counting_since: null,
-  engines: Object.entries(on).map(([engine, isOn]) => ({ engine, label: engine, plan: "", installed: true, on: isOn, free: false, limits: [], read_at: null, failed: false })),
+  engines: Object.entries(on).map(([engine, isOn]) => ({ engine, label: engine, plan: "", installed: true, on: isOn, free: false, limits: [], read_at: null, failed: null, reserved: false, models: [], signed_in: null, install_url: "https://example.com/install" })),
 });
 
 it("u11246e_the_create_menu_lists_only_engines_that_are_on", async () => {

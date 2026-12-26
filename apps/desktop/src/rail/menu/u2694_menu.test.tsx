@@ -55,7 +55,7 @@ describe("u2694 the Rail's system menu", () => {
     [copy.skipPermissions, true, "normal"],
     [copy.skipPermissions, false, "yolo"],
   ] as const)("u2694d_%s_resumes_in_the_requested_mode", async (action, yolo, mode) => {
-    const { app } = await mountRail([agent("a", "working", "busy", { yolo })]);
+    const { app } = await mountRail([agent("a", "working", "busy", { yolo, has_conversation: true })]);
     app.handlers["agent.resume"] = () => {
       const resumed = agent("a", "working", "busy", { yolo: !yolo });
       app.handlers["rail.tree"] = () => [resumed];
@@ -110,7 +110,7 @@ describe("u2694 the Rail's system menu", () => {
   });
 
   it("u2694d_a_failed_resume_shows_the_failure_line", async () => {
-    const { app } = await mountRail([agent("a", "working", "busy")]);
+    const { app } = await mountRail([agent("a", "working", "busy", { has_conversation: true })]);
     const failure = new RpcError(-32003, "already running");
 
     app.handlers["agent.resume"] = () => { throw failure; };
@@ -141,7 +141,7 @@ describe("u2694 the Rail's system menu", () => {
   });
 
   it("u2694c_copy_link_writes_the_link", async () => {
-    const { app } = await mountRail([agent("a", "working", "busy")]);
+    const { app } = await mountRail([agent("a", "working", "busy", { has_conversation: true })]);
     const write = vi.fn(async () => {});
     vi.spyOn(app, "clipboardWrite").mockImplementation(write);
     app.handlers["daemon.ping"] = () => ({ pong: true, pid: 1, project: "/p", projectKey: "p-1", contract: { fingerprint: "", methods: [] } });
@@ -406,7 +406,7 @@ it.each([
     expected: [["folder", "3"], ["editor", "3"], ["copy-link", "3"], ["rename", "4"], ["alerts", "4"], ["project-settings", "4"], ["call-it-a-day-all", "4.5"], ["close", "5"]],
     receivers: [],
     mount: async () => {
-      const { app } = await openTabs({ api: [agent("a", "idle", "ready")] });
+      const { app } = await openTabs({ api: [agent("a", "idle", "ready", { can_call_it_a_day: true })] });
 
       return { app, target: tab("api") };
     },

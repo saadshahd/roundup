@@ -112,7 +112,7 @@ impl Agents {
         if request.role == Some(contracts::agent::SpawnRole::Mode) {
             return self.insert_nested_mode(ctx, &request);
         }
-        if let Some(first) = self.repeated_spawn(&request, takes)? {
+        if let Some(first) = self.repeated_spawn(&request, takes).await? {
             return Ok(first);
         }
         let (id, attempt) = self.insert_spawned(&request)?;
@@ -587,7 +587,9 @@ impl Agents {
                 format!("{id} is not an Agent"),
             ));
         }
-        self.shared.guard_reach(&ctx.actor, &id, true)?;
+        self.shared
+            .guard_reach_on_core(&ctx.actor, &id, true)
+            .await?;
         let cwd = cwd
             .or_else(|| node.worktree().map(|worktree| worktree.path))
             .or(saved_cwd)

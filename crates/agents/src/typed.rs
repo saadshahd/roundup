@@ -1,6 +1,7 @@
 use std::sync::atomic::Ordering;
 
 use super::*;
+use crate::core::here;
 
 pub trait RailRead: Send + Sync {
     fn tree(&self) -> Result<Vec<RailNode>, RpcError>;
@@ -68,7 +69,9 @@ impl Agents {
         start: StartDoorParams,
     ) -> Result<RailNode, RpcError> {
         let id = start.id.clone();
-        self.shared.guard_reach(&ctx.actor, &id, false)?;
+        self.shared
+            .guard_reach_on_core(&ctx.actor, &id, false)
+            .await?;
         let door = self.start_door(ctx, start).await?;
         Self::touch_rail(ctx, &id)?;
         Ok(door)
@@ -146,15 +149,19 @@ impl Agents {
         }
         let scope = scope.unwrap_or_default();
         shared.guard_reach(&ctx.actor, &id, false)?;
-        if scope == RemoveScope::All
-            && shared.rail().node(crate::rail::agent_id(&id)?)?.kind() != NodeKind::Workstream
-        {
+        let wire = id.clone();
+        let kind = shared
+            .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                Ok(shared.rail().node(crate::rail::agent_id(&wire)?)?.kind())
+            })
+            .await?;
+        if scope == RemoveScope::All && kind != NodeKind::Workstream {
             return Err(RpcError::new(
                 code::INVALID_PARAMS,
                 "scope all requires a Workstream",
             ));
         }
-        if shared.rail().node(crate::rail::agent_id(&id)?)?.kind() == NodeKind::Workstream {
+        if kind == NodeKind::Workstream {
             let removal = shared
                 .remove_workstream(ctx.actor.clone(), &id, scope)
                 .await?;

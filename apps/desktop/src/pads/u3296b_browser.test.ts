@@ -8,7 +8,7 @@ it("u3296b_title_follows_the_layout", async () => {
   await wait(`document.querySelector('.shelf-tabs [role=tab]') && window.__fake`);
   await browser("eval", `[...document.querySelectorAll('.shelf-tabs [role=tab]')].find(t => t.textContent.startsWith('Pads')).click()`);
 
-  await wait(`!!document.querySelector('.pads-count-line')`);
+  await wait(`!!document.querySelector('.pads-search')`);
   await read(openPadsSearch);
 
   const name = `[...document.querySelectorAll('.shelf .shelf-title')].find(t => t.textContent === 'a-pad-with-a-very-long-name-here')`;

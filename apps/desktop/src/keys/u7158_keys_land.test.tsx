@@ -90,7 +90,7 @@ describe("u7158 keys land where you think you're typing", () => {
       await choose("a", "t-a");
       showShelfTab("Pads");
       await showPadsSearch();
-      fireEvent.dblClick(await listRow("[data-pad]"));
+      fireEvent.click(await listRow("[data-pad] .pad-name"));
       await waitFor(() => expect(document.querySelector('.pad-centre[data-open="true"]')).not.toBeNull());
       await waitFor(() => expect(document.activeElement?.closest(".pad-centre")).not.toBeNull());
       document.querySelector<HTMLElement>(".pad-spine")?.focus();

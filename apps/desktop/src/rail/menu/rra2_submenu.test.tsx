@@ -68,7 +68,7 @@ describe("rra2 the submenus", () => {
   });
 
   it("rra2_yolo_item_restarts_in_the_other_mode", async () => {
-    const { app } = await mountRail([agent("a", "working", "busy", { yolo: false })]);
+    const { app } = await mountRail([agent("a", "working", "busy", { yolo: false, has_conversation: true })]);
     app.handlers["agent.resume"] = () => agent("a", "working", "busy", { yolo: true });
 
     open("a");

@@ -26,11 +26,11 @@ impl Terminals {
         let slot = self.slot(id)?;
         self.refuse_read_only_at(id, slot)?;
         let handle = self.running_at(id, slot)?;
-        if user
-            && let Some(entered) = draft::typed(bytes)
-            && handle.line.key(entered)
-        {
-            self.shared.drafts.notify_one();
+        if user && let Some(entered) = draft::typed(bytes) {
+            if handle.line.key(entered) {
+                self.shared.drafts.notify_one();
+            }
+            self.shared.keys.notify_one();
         }
         let samples = match handle.recorder.get() {
             Some(recorder) => recorder.locked("recorder lock")?.receive(bytes, received)?,

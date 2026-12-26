@@ -7,4 +7,5 @@ export type CompareFileParams = {
 	path: string,
 	to?: agent$CompareTarget.CompareTarget,
 	group?: agent$OwnedGroupKey.OwnedGroupKey,
+	from?: string,
 };

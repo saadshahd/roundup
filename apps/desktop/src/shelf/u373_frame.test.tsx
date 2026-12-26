@@ -106,7 +106,7 @@ describe("u373 and u370 on one mounted App", () => {
   it("u373_folding_and_closing_keep_the_scope_counts", async () => {
     await shared();
     fireEvent.click(tabNamed("Pads"));
-    await waitFor(() => expect(document.querySelector(".pads-tab .pads-count-line")).not.toBeNull());
+    await waitFor(() => expect(document.querySelector(".pads-tab .pads-search")).not.toBeNull());
     await waitFor(() => expect(counts()).toEqual([7, 4]));
     fireEvent.click(tabNamed("Pads"));
     await waitFor(() => expect(shelf().hidden).toBe(true));
@@ -223,7 +223,7 @@ describe("u373 the Shelf has two tabs", () => {
     const todoField = await screen.findByLabelText("New Todo title");
     await waitFor(() => expect(document.activeElement).toBe(todoField));
     fireEvent.click(tabNamed("Pads"));
-    fireEvent.click(await within(shelf()).findByRole("button", { name: "Add Pad" }));
+    fireEvent.click(await within(shelf()).findByRole("button", { name: "+ Pad" }));
     const padField = await screen.findByLabelText("Pad name");
     await waitFor(() => expect(document.activeElement).toBe(padField));
   });

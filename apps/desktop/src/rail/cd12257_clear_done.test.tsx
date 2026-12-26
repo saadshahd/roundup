@@ -122,7 +122,7 @@ it("cd12257e_the_toast_names_kept_and_failed_clears", async () => {
   await open(kept.app);
   fireEvent.click(screen.getByRole("button", { name: "Clear 3" }));
   await screen.findByRole("button", { name: /^Undo/ });
-  expect(screen.getByText(toastCopy.clearedKept(2, copy.clearStayLine(1, "asking you")))).toBeTruthy();
+  expect(screen.getByText(toastCopy.clearedKept(toastCopy.clearedMany(2), copy.clearStayLine(1, "asking you")))).toBeTruthy();
   expect(rowOf("c")).toBeTruthy();
   cleanup();
 

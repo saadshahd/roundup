@@ -58,7 +58,7 @@ it("u8027d_the_tabs_are_captured_for_the_critic", async () => {
   const until = (expression: string) => browser("wait", "--fn", expression);
 
   const serve = () => {
-    const groups = [{ repo: "/p/transform-education", checkout: "/p/transform-education", branch: "main", base: "main", files: FILES }];
+    const groups = [{ repo: "/p/transform-education", checkout: "/p/transform-education", branch: "main", base: "main", base_commit: "1111111", files: FILES }];
 
     return read(`(() => {
       const handlers = window.__fake.app.handlers;

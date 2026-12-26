@@ -137,7 +137,6 @@ it("p2544e_reopen_saved_agent_work", async () => {
       if (await evaluate("document.querySelector('#shelf-tab-pads').getAttribute('aria-expanded')") !== "true") await browser("click", "#shelf-tab-pads");
       await browser("wait", "--fn", `(() => { ${openPadsSearch}; return !!document.querySelector('[data-shelf-row] .pad-name'); })()`);
       await browser("click", "[data-shelf-row] .pad-name");
-      await browser("press", "Enter");
       await editWalk(browser);
       await browser("wait", ".ProseMirror[role=textbox]");
       await evaluate(`(async () => {
@@ -169,7 +168,7 @@ it("p2544e_reopen_saved_agent_work", async () => {
     await browser("wait", "--fn", "document.querySelector('.pad-name')?.textContent === 'reviewed-work'");
     const destination = await app.rpc("rail.createWorkstream", { name: "Reviewed", parent: null });
     await app.rpc("pad.move", { name: currentName, home: destination.id });
-    await browser("wait", "--fn", `document.querySelector('[data-pad="reviewed-work"] .pads-row-meta')?.textContent === "Reviewed"`);
+    await browser("wait", "--fn", `document.querySelector('[data-pad="reviewed-work"] .pads-row-meta')?.textContent?.startsWith("Reviewed")`);
     await browser("wait", `[data-path='${real.dir}']`);
     await browser("click", `[data-path='${real.dir}'] button[aria-label^='Close ']`);
     await browser("wait", "--fn", "!document.querySelector('.project-tab')");

@@ -93,6 +93,29 @@ fn u2875c_final_commit_failure_keeps_both_nodes_unpublished() {
 }
 
 #[test]
+fn u12630_published_source_ignores_other_pending_source() {
+    let (_dir, mut rail) = rail();
+    let (workstream, agent) = rail.reserve_closed("a", "A").unwrap();
+    rail.closed_copy("a", b"opaque ownership").unwrap();
+    rail.save_conversation(crate::rail::agent_id(&agent).unwrap(), "kept", "/project")
+        .unwrap();
+    rail.publish_closed("a").unwrap();
+    rail.reserve_closed("b", "B").unwrap();
+    assert_eq!(
+        rail.closed_source_ready("a").unwrap(),
+        Some((workstream, agent, true))
+    );
+    for source in ["b", "none"] {
+        assert!(
+            rail.closed_source_ready(source)
+                .unwrap_err()
+                .to_string()
+                .contains("pending reconciliation")
+        );
+    }
+}
+
+#[test]
 fn a2703a_rail_resolves_current_names_and_gone_agents() {
     let (_dir, mut rail) = rail();
     let node = rail.insert(NodeKind::Agent, "sad", None, None).unwrap();
