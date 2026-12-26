@@ -1,0 +1,184 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use contracts::Kind;
+use contracts::agent::{RailNode, StatusEvent};
+use contracts::extension::{AgentEvent, ToExtension};
+use contracts::{Actor, EventData};
+
+use super::super::idle_gate::open_work;
+use crate::Daemon;
+use crate::test_support::{ReplyState, reply_daemon_with};
+
+struct World {
+    daemon: Arc<Daemon>,
+    state: Arc<ReplyState>,
+    messages: Arc<messages::Messages>,
+    _dir: tempfile::TempDir,
+}
+
+fn world() -> World {
+    let dir = tempfile::tempdir().unwrap();
+    let clock: messages::Clock = Arc::new(|| 1_000_000);
+    let (daemon, _watchers, state, _) =
+        reply_daemon_with(dir.path(), false, clock, Arc::new(|_| Ok(())));
+    let daemon = Arc::new(daemon);
+    let messages = Arc::clone(daemon.sender.get().unwrap());
+    daemon
+        .extensions
+        .heard_agents
+        .lock()
+        .insert("1".into(), "hum".into());
+    tokio::spawn(super::super::todo_frame::hear_agents_end(
+        daemon.bus.subscribe(),
+        Arc::downgrade(&daemon),
+    ));
+    World {
+        daemon,
+        state,
+        messages,
+        _dir: dir,
+    }
+}
+
+async fn settle() {
+    for _ in 0..16 {
+        tokio::task::yield_now().await;
+    }
+}
+
+impl World {
+    async fn status(&self, id: &str, kind: Kind) {
+        self.state.status(id, kind);
+        settle().await;
+    }
+
+    fn wake(&self) {
+        self.messages
+            .save_wake("1", &["2".to_owned()], false, &[], 0, None)
+            .unwrap();
+    }
+
+    fn idled(&self) -> bool {
+        self.daemon.extensions.idled.lock().contains("1")
+    }
+
+    async fn after(&self, seconds: u64) {
+        tokio::time::advance(Duration::from_secs(seconds)).await;
+        settle().await;
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn hu140_a_wake_taken_just_before_the_turn_ends_holds_idle() {
+    let w = world();
+    w.status("1", Kind::Working).await;
+    w.wake();
+    w.status("1", Kind::Idle).await;
+    w.after(60).await;
+    assert!(!w.idled(), "the wake is read when the frame is about to go");
+}
+
+#[tokio::test(start_paused = true)]
+async fn hu140_a_running_child_holds_idle() {
+    let w = world();
+    w.state.nodes.lock()[1].base.parent = Some("1".into());
+    w.status("1", Kind::Working).await;
+    w.status("1", Kind::Idle).await;
+    w.after(60).await;
+    assert!(!w.idled(), "child 2 still works");
+    w.status("2", Kind::Idle).await;
+    w.after(11).await;
+    assert!(w.idled(), "the child's end alone releases the parent");
+}
+
+#[tokio::test(start_paused = true)]
+async fn hu140_an_open_question_or_todo_blocker_holds_idle() {
+    let ask = vec![("1".to_owned(), Some("2".to_owned()))];
+    assert!(open_work("1", &[], &ask));
+    assert!(!open_work("2", &[], &ask));
+    let w = world();
+    w.state.nodes.lock()[0]
+        .door_mut()
+        .unwrap()
+        .waits
+        .push(agents::waits::todo_blocker(5));
+    w.status("1", Kind::Working).await;
+    w.status("1", Kind::Idle).await;
+    w.after(60).await;
+    assert!(!w.idled(), "a Todo blocker holds");
+}
+
+#[tokio::test(start_paused = true)]
+async fn hu140_idle_follows_ten_quiet_seconds_after_the_last_open_work() {
+    let w = world();
+    w.status("1", Kind::Working).await;
+    w.wake();
+    w.status("1", Kind::Idle).await;
+    w.messages.drop_wakes_of("1").unwrap();
+    w.status("1", Kind::Idle).await;
+    w.after(9).await;
+    assert!(!w.idled(), "ten seconds are not up");
+    w.after(2).await;
+    assert!(w.idled());
+}
+
+#[tokio::test(start_paused = true)]
+async fn hu140_a_new_turn_cancels_the_wait() {
+    let w = world();
+    w.status("1", Kind::Working).await;
+    w.wake();
+    w.status("1", Kind::Idle).await;
+    w.messages.drop_wakes_of("1").unwrap();
+    w.status("1", Kind::Idle).await;
+    w.after(5).await;
+    w.status("1", Kind::Working).await;
+    w.after(30).await;
+    assert!(!w.idled(), "the turn began, so nothing is sent");
+    w.status("1", Kind::Idle).await;
+    assert!(w.idled(), "this end counts afresh and goes at once");
+}
+
+#[tokio::test(start_paused = true)]
+async fn hu140_an_agent_that_was_not_waiting_gets_idle_at_once() {
+    let w = world();
+    w.status("1", Kind::Working).await;
+    w.status("1", Kind::Idle).await;
+    assert!(w.idled());
+}
+
+#[tokio::test(start_paused = true)]
+async fn hu140_ended_is_never_held_back() {
+    let w = world();
+    w.wake();
+    w.state.nodes.lock()[1].base.parent = Some("1".into());
+    let node: &RailNode = &w.state.nodes.lock()[0].clone();
+    let mut status = node.status().cloned().unwrap();
+    status.kind = Kind::Done;
+    w.daemon.bus.emit(
+        Actor::daemon(),
+        EventData::AgentStatus(Box::new(StatusEvent {
+            end: None,
+            ended: true,
+            id: "1".into(),
+            attempt: node.attempt().unwrap(),
+            status_revision: node.status_revision().unwrap().next().unwrap(),
+            status,
+        })),
+    );
+    settle().await;
+    assert!(
+        w.daemon
+            .extensions
+            .unheard
+            .lock()
+            .iter()
+            .any(|(_, frame)| matches!(
+                frame,
+                ToExtension::Agent {
+                    event: AgentEvent::Ended,
+                    ..
+                }
+            ))
+    );
+}

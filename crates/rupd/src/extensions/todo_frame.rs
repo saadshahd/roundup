@@ -1,6 +1,7 @@
 use contracts::Actor;
-use std::sync::Weak;
+use std::sync::{Arc, Weak, atomic::Ordering};
 
+use contracts::agent::RailNode;
 use contracts::extension::{
     AgentEvent, AgentResult, Capability, StallCause, ToExtension, TodoEvent,
 };
@@ -11,6 +12,7 @@ use tokio::sync::broadcast::error::RecvError;
 
 use super::Host;
 use super::child::Child;
+use super::idle_gate::{SETTLE, open_work};
 use super::manifest::Manifest;
 use super::node::node_id;
 use crate::Daemon;
@@ -97,8 +99,12 @@ pub(super) async fn hear_agents_end(mut events: rpc::Live, daemon: Weak<Daemon>)
                 };
                 if !status.ended {
                     let host = &daemon.extensions;
+                    if host.heard_agents.lock().contains_key(&status.id) {
+                        host.note_open_work(&daemon, &status.id, status.status.kind);
+                    }
+                    host.recheck_waited(&daemon, &status.id).await;
                     if status.status.kind == Kind::Idle {
-                        host.tell_idle(&status.id).await;
+                        host.tell_idle(&daemon, &status.id).await;
                         continue;
                     }
                     host.idled.lock().remove(&status.id);
@@ -112,7 +118,7 @@ pub(super) async fn hear_agents_end(mut events: rpc::Live, daemon: Weak<Daemon>)
                     }
                     continue;
                 }
-                daemon.extensions.idled.lock().remove(&status.id);
+                daemon.extensions.forget_idle(&status.id);
                 daemon.extensions.stalled.lock().remove(&status.id);
                 let result = if status.status.kind == Kind::Error {
                     AgentResult::Error
@@ -173,20 +179,113 @@ impl Host {
         self.send_agent_frame(&dir, agent, frame).await;
     }
 
-    async fn tell_idle(&self, agent: &str) {
+    fn open_work_of(&self, daemon: &Daemon, agent: &str) -> bool {
+        let Ok(nodes) = daemon.rail.tree() else {
+            return false;
+        };
+        let waits = daemon
+            .sender
+            .get()
+            .and_then(|messages| messages.open_waits().ok())
+            .unwrap_or_default();
+        open_work(agent, &nodes, &waits)
+    }
+
+    fn forget_idle(&self, agent: &str) {
+        self.idled.lock().remove(agent);
+        self.waited.lock().remove(agent);
+        self.settling.lock().remove(agent);
+    }
+
+    /// HU140: an Agent with open work is marked as waiting; a new turn with none starts afresh.
+    fn note_open_work(&self, daemon: &Daemon, agent: &str, kind: Kind) {
+        if self.open_work_of(daemon, agent) {
+            self.waited.lock().insert(agent.to_owned());
+            self.settling.lock().remove(agent);
+        } else if kind == Kind::Working {
+            self.waited.lock().remove(agent);
+            self.settling.lock().remove(agent);
+        }
+    }
+
+    /// HU140: a child that ends or goes idle changes no Status of its parent, so each event asks
+    /// the other waiting Agents that sit idle whether their open work is over.
+    async fn recheck_waited(&self, daemon: &Arc<Daemon>, event_of: &str) {
+        let waited: Vec<String> = self
+            .waited
+            .lock()
+            .iter()
+            .filter(|id| id.as_str() != event_of)
+            .cloned()
+            .collect();
+        if waited.is_empty() {
+            return;
+        }
+        let Ok(nodes) = daemon.rail.tree() else {
+            return;
+        };
+        for id in waited {
+            let idle = nodes
+                .iter()
+                .find(|node| node.id == id)
+                .and_then(RailNode::status)
+                .is_some_and(|status| status.kind == Kind::Idle);
+            if idle {
+                self.tell_idle(daemon, &id).await;
+            }
+        }
+    }
+
+    async fn tell_idle(&self, daemon: &Arc<Daemon>, agent: &str) {
+        if !self.heard_agents.lock().contains_key(agent) {
+            return;
+        }
+        if matches!(
+            self.stalled.lock().get(agent),
+            Some(StallCause::NeverStarted | StallCause::AskingAtStartup)
+        ) {
+            return;
+        }
+        if self.open_work_of(daemon, agent) {
+            self.waited.lock().insert(agent.to_owned());
+            self.settling.lock().remove(agent);
+            return;
+        }
+        if !self.waited.lock().contains(agent) {
+            self.send_idle(agent).await;
+            return;
+        }
+        if self.settling.lock().contains_key(agent) {
+            return;
+        }
+        let number = self.settles.fetch_add(1, Ordering::SeqCst);
+        self.settling.lock().insert(agent.to_owned(), number);
+        let (daemon, agent) = (Arc::downgrade(daemon), agent.to_owned());
+        tokio::spawn(async move {
+            tokio::time::sleep(SETTLE).await;
+            let Some(daemon) = daemon.upgrade() else {
+                return;
+            };
+            let host = &daemon.extensions;
+            {
+                let mut settling = host.settling.lock();
+                if settling.remove(&agent) != Some(number) {
+                    return;
+                }
+            }
+            if host.open_work_of(&daemon, &agent) {
+                return;
+            }
+            host.waited.lock().remove(&agent);
+            host.send_idle(&agent).await;
+        });
+    }
+
+    async fn send_idle(&self, agent: &str) {
         let Some(dir) = self.heard_agents.lock().get(agent).cloned() else {
             return;
         };
-        {
-            let mut stalled = self.stalled.lock();
-            match stalled.get(agent) {
-                Some(StallCause::NeverStarted | StallCause::AskingAtStartup) => return,
-                Some(_) => {
-                    stalled.remove(agent);
-                }
-                None => {}
-            }
-        }
+        self.stalled.lock().remove(agent);
         if !self.idled.lock().insert(agent.to_owned()) {
             return;
         }
