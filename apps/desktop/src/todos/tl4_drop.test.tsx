@@ -123,5 +123,4 @@ it("tl4_a_refused_assign_keeps_the_row", async () => {
   await waitFor(() => expect(callsTo(app, "todo.assign")).toHaveLength(1));
   expect(await screen.findByRole("alert", { name: refusal.message })).toBeTruthy();
   expect(row.isConnected).toBe(true);
-  expect(row.closest<HTMLElement>("[data-shelf-group]")?.dataset.shelfGroup ?? "unassigned").toBe("unassigned");
 });

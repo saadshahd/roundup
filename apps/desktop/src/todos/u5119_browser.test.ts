@@ -39,8 +39,8 @@ it.each([[1280, 820], [1512, 950]])("u5119_partial_activity_rendered_%sx%s", { r
     await settle();
     await browser("wait", "#shelf-tab-todos");
     await evaluate("(() => { const tab = document.querySelector('#shelf-tab-todos'); if (tab.getAttribute('aria-expanded') !== 'true') tab.click(); return true; })()");
-    await browser("wait", "[data-shelf-group=unassigned]");
-    await evaluate("(() => { const group = document.querySelector('[data-shelf-group=unassigned] .shelf-group-control'); if (group?.getAttribute('aria-expanded') === 'false') group.click(); return true; })()");
+    await browser("wait", ".todos-tab .todo-row, .todos-tab [data-fold]");
+    await evaluate("(() => { for (const fold of document.querySelectorAll('.todos-tab [data-fold][aria-controls=todos-to-come][aria-expanded=false]')) fold.click(); return true; })()");
     await browser("wait", '[data-todo="1"] .todo-row-button');
 
     for (const failed of ["comments", "history"]) {

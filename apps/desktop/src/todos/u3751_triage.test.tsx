@@ -16,6 +16,8 @@ const RAIL = [workstream("w", { name: "work" }), agent("a", "idle", "A", { name:
 
 const mount = () => mountTodos([todo(1, { owner: by("a") }), todo(2), todo(3), todo(4, { done: true })], true, RAIL);
 
+const plus = () => within(shelf()).getAllByLabelText<HTMLButtonElement>(/add todo:/i)[0]!;
+
 const row = (id: number) => document.querySelector<HTMLButtonElement>(`[data-todo="${id}"] .row-head .todo-row-button`)!;
 
 const shelf = () => document.querySelector<HTMLElement>(".shelf")!;
@@ -54,12 +56,6 @@ it("u3751_t_enters_the_mode_and_keeps_focus_and_data", async () => {
 
   press(row(2), "Escape");
   await waitFor(() => expect(shelf().getAttribute("data-triage")).toBe("off"));
-  const head = screen.getByLabelText<HTMLButtonElement>("Triage");
-
-  head.focus();
-  fireEvent.click(head);
-  await waitFor(() => expect(shelf().getAttribute("data-triage")).toBe("on"));
-  expect(document.activeElement).toBe(row(1));
 });
 
 it("u3751_esc_returns_focus_to_the_entry_row_or_the_nearest", async () => {
@@ -92,7 +88,7 @@ it("u3751_t_is_ignored_in_fields_and_with_modifiers", async () => {
   expect(shelf().getAttribute("data-triage")).toBe("off");
 });
 
-it("u3751_j_and_k_follow_the_rendered_order_across_owner_groups", async () => {
+it("u3751_j_and_k_follow_the_rendered_order_across_the_list", async () => {
   const { app } = await enter();
   const order = [...document.querySelectorAll<HTMLElement>(".todos-tab [data-shelf-row][data-todo]")].flatMap(each => each.closest(".todo-done-fold") ? [] : [Number(each.dataset.todo)]);
 
@@ -181,18 +177,17 @@ it("u3755_esc_in_the_comment_field_keeps_the_draft", async () => {
   expect(screen.getByLabelText<HTMLTextAreaElement>("Write a comment").value).toBe("draft");
 });
 
-it.each(["body", "toggle", "control", "heading"])("u3474a_enters_and_leaves_from_each_todos_target: %s", async (target) => {
+it.each(["body", "control"])("u3474a_enters_and_leaves_from_each_todos_target: %s", async (target) => {
   await mount();
-  const toggle = screen.getByLabelText<HTMLButtonElement>("Triage");
-  const start = target === "body" ? document.body : target === "toggle" ? toggle : target === "heading" ? document.querySelector<HTMLElement>(".shelf-group-control")! : within(shelf()).getAllByLabelText<HTMLButtonElement>(/add todo:/i)[0]!;
+  const start = target === "body" ? document.body : plus();
 
   if (target === "body" && document.activeElement instanceof HTMLElement) document.activeElement.blur();
   else start.focus();
   fireEvent.keyDown(document.activeElement!, { key: "t", code: "KeyT" });
-  await waitFor(() => expect(toggle.getAttribute("aria-pressed")).toBe("true"));
+  await waitFor(() => expect(shelf().getAttribute("data-triage")).toBe("on"));
   expect(document.activeElement).toBe(row(1));
   fireEvent.keyDown(document.activeElement!, { key: "Escape", code: "Escape" });
-  expect(toggle.getAttribute("aria-pressed")).toBe("false");
+  expect(shelf().getAttribute("data-triage")).toBe("off");
 });
 
 const nextKey = (key: string, init: KeyboardEventInit = {}) => fireEvent.keyDown(document.activeElement ?? document.body,
@@ -244,7 +239,7 @@ it.each(["x", "Tab", "un-nest", "a", "o", "w", "c", "j", "k"].flatMap(action => 
 
 it.each(["j", "k", "a", "o", "w", "Tab", "un-nest", "x", "c"])("u3474c_recovers_a_missing_or_empty_target: %s", async action => {
   const { app } = await enter();
-  screen.getByLabelText<HTMLButtonElement>("Triage").focus();
+  plus().focus();
   const before = app.calls.length;
   nextKey(action === "un-nest" ? "Tab" : action, { shiftKey: action === "un-nest" });
   expect(document.activeElement).toBe(row(1));
@@ -255,23 +250,21 @@ it.each(["j", "k", "a", "o", "w", "Tab", "un-nest", "x", "c"])("u3474c_recovers_
 
 it("u3474c_recovers_a_missing_or_empty_target_after_arrival", async () => {
   const { app, store } = await mountTodos([]);
-  screen.getByLabelText<HTMLButtonElement>("Triage").focus();
+  plus().focus();
   nextKey("t");
 
   for (const key of ["j", "k", "a", "o", "w", "Tab", "x", "c"]) nextKey(key);
   expect(callsTo(app, "todo.complete")).toEqual([]);
-  expect(document.activeElement).toBe(screen.getByLabelText<HTMLButtonElement>("Triage"));
+  expect(document.activeElement).toBe(plus());
   store.todos = [todo(1)];
   app.emit(todoEvent("todo.created", store.todos[0]!));
   await waitFor(() => expect(row(1)).toBeTruthy());
-  const disclosure = document.querySelector<HTMLElement>('[data-shelf-group="unassigned"] .shelf-group-control')!;
-  fireEvent.click(disclosure);
   await waitFor(() => expect(row(1)?.closest("[hidden]")).toBeNull());
   nextKey("x");
   expect(callsTo(app, "todo.complete")).toEqual([]);
   expect(document.activeElement).toBe(row(1));
   nextKey("x");
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText<HTMLButtonElement>("Triage")));
+  await waitFor(() => expect(document.activeElement).toBe(plus()));
   nextKey("Escape");
   expect(shelf().getAttribute("data-triage")).toBe("off");
 });
@@ -279,15 +272,15 @@ it("u3474c_recovers_a_missing_or_empty_target_after_arrival", async () => {
 
 it("u3474b_the_last_completed_row_returns_to_the_toggle_before_its_exit_finishes", async () => {
   const { store } = await mountTodos([todo(1)], false);
-  const toggle = screen.getByLabelText<HTMLButtonElement>("Triage");
+  const add = plus();
   await waitFor(() => expect(row(1)?.closest("[hidden]")).toBeNull());
-  toggle.focus();
+  add.focus();
   nextKey("t");
   nextKey("x");
-  await waitFor(() => expect(document.activeElement).toBe(toggle));
+  await waitFor(() => expect(document.activeElement).toBe(add));
   expect(store.todos[0]?.done).toBe(true);
   nextKey("Escape");
-  expect(toggle.getAttribute("aria-pressed")).toBe("false");
+  expect(shelf().getAttribute("data-triage")).toBe("off");
 });
 
 it("u3474b_done_keeps_the_regrouped_nested_row_ready", async () => {
@@ -357,7 +350,6 @@ const cancelPicker = async (entry: string, dismissal: string) => {
 it.each(cancelledPickers)("u3487a_dismissing_a_picker_keeps_its_row: $entry $dismissal", async ({ entry, dismissal }) => {
   const { app, store } = await cancelPicker(entry, dismissal);
   expect(shelf().getAttribute("data-triage")).toBe("on");
-  expect(screen.getByLabelText<HTMLButtonElement>("Triage").getAttribute("aria-pressed")).toBe("true");
   expect(store.todos).toEqual([todo(0, { owner: by("a") }), todo(1), todo(2), todo(3), todo(4)]);
   expect(app.calls.filter(call => call.method.startsWith("todo.") && !["todo.list", "todo.listHanded"].includes(call.method))).toEqual([]);
 });

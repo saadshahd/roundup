@@ -117,12 +117,6 @@ const SCENES: { query: string; open?: (page: Page) => Promise<void>; areas: stri
 
         if (tab?.getAttribute("aria-expanded") !== "true") tab?.click();
       }, longText);
-      await page.waitForSelector("[data-shelf-group=unassigned]");
-      await page.evaluate(() => {
-        const group = document.querySelector<HTMLElement>("[data-shelf-group=unassigned] .shelf-group-control");
-
-        if (group?.getAttribute("aria-expanded") === "false") group.click();
-      });
       await page.waitForSelector('[data-todo="1"] .todo-row-button');
       await page.focus('[data-todo="1"] .todo-row-button');
       await page.keyboard.press("Enter");

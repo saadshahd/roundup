@@ -10,9 +10,10 @@ afterEach(() => cleanup());
 
 it.each(["key", "scope"])("u3789b_one_action_focuses_add_%s", async input => {
   const { app } = await open();
-  const disclosure = document.querySelector<HTMLElement>('.todos-tab [data-shelf-group="unassigned"] .shelf-group-control')!;
+  const disclosure = document.querySelector<HTMLElement>('.todos-tab [data-fold][aria-controls=todos-to-come]')!;
+  const opened = disclosure.getAttribute("aria-expanded");
   fireEvent.click(disclosure);
-  await waitFor(() => expect(disclosure.getAttribute("aria-expanded")).toBe("false"));
+  await waitFor(() => expect(disclosure.getAttribute("aria-expanded")).not.toBe(opened));
   const folded = disclosure.getAttribute("aria-expanded");
 
   if (input === "key") { disclosure.focus(); fireEvent.keyDown(disclosure, { key: "n", code: "KeyN" }); }
@@ -25,7 +26,7 @@ it.each(["key", "scope"])("u3789b_one_action_focuses_add_%s", async input => {
   expect(rpcCalls(app, "todo.create")).toEqual([]);
   fireEvent.keyDown(field, { key: "Enter" });
   await waitFor(() => expect(rpcCalls(app, "todo.create")).toHaveLength(1));
-  expect(disclosure.getAttribute("aria-expanded")).toBe(folded);
+  expect(disclosure.getAttribute("aria-expanded")).toBe("true");
   expect(rpcCalls(app, "todo.create")[0]).toMatchObject({ title: "new exact title" });
 });
 
@@ -63,11 +64,11 @@ it.each(["overview", "workstream", "agent", "terminal"].flatMap(scope => ["key",
   }
 
   const panel = document.querySelector<HTMLElement>('.todos-tab')!;
-  const folds = () => [...panel.querySelectorAll('[data-shelf-group]')].map(group => [group.getAttribute('data-shelf-group'), group.querySelector(':scope > .shelf-group-head .shelf-group-control')?.getAttribute('aria-expanded')]);
+  const folds = () => [...panel.querySelectorAll('[data-fold]')].map(fold => [fold.getAttribute('aria-controls'), fold.getAttribute('aria-expanded')]);
   const before = folds();
 
   if (input === "key") {
-    const focus = panel.querySelector<HTMLElement>('.todo-row-button, .shelf-group-control');
+    const focus = panel.querySelector<HTMLElement>('.todo-row-button, [data-fold]');
 
     if (focus) { focus.focus(); fireEvent.keyDown(focus, {key:"n", code:"KeyN"}); }
     else { panel.focus(); fireEvent.keyDown(panel, {key:"n", code:"KeyN"}); }

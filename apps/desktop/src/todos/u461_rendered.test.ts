@@ -183,7 +183,7 @@ describe("u3789a connected browser rows", () => {
           await browser("click", "#shelf-tab-pads");
         }
 
-        await evaluate("document.querySelector('.shelf [data-shelf-group=unassigned] .shelf-group-control[aria-expanded=false]')?.click()");
+        await evaluate("document.querySelectorAll('.shelf [data-fold][aria-controls=todos-to-come][aria-expanded=false]').forEach(fold => fold.click())");
         const row = kind === "todo" ? `.todos-tab [data-todo="${todo.id}"] .todo-row-button` : '.pads-tab [data-pad="row pad"] .pad-name';
         await until(`!!document.querySelector('${row}')`);
         await evaluate("window.__rowCalls.length = 0");

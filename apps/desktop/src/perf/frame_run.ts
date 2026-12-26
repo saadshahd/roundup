@@ -591,15 +591,15 @@ export const expandFixtureTodos = async (fixture: Pick<Fixture, "todos">): Promi
 
 export const domTodos = (app: AppSeam, fixture: Fixture, journal: TodoAction[]): Todos => fixtureTodos(app, fixture, {
   toggleFold: async () => {
-    const fold = document.querySelector<HTMLElement>(".shelf-done-line button");
+    const fold = document.querySelector<HTMLElement>("[data-fold][aria-controls=todos-done]");
 
     if (!fold) return false;
-    const before = document.querySelector(".todo-done-fold") !== null;
+    const before = document.querySelector("#todos-done:not([hidden])") !== null;
 
     fold.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
 
     return Promise.race([
-      appears(() => (document.querySelector(".todo-done-fold") !== null) === !before ? true : null, "the changed done fold"),
+      appears(() => (document.querySelector("#todos-done:not([hidden])") !== null) === !before ? true : null, "the changed done fold"),
       sleep(SETTLE_MS).then(() => false),
     ]);
   },

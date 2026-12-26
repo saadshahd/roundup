@@ -17,9 +17,9 @@ it.each(["pointer", "Return"].flatMap(input => [false, true].map(present => ({ i
   await browser("click", ".pad-spine");
   await wait("!document.querySelector('.pad-centre .ProseMirror')");
   await browser("click", "#shelf-tab-todos");
-  await wait("!!document.querySelector('[data-shelf-group=unassigned] .shelf-group-control')");
+  await wait("!!document.querySelector('.todos-tab .todo-row, .todos-tab [data-fold]')");
 
-  if (await read("document.querySelector('.todos-tab [data-shelf-group=unassigned] .shelf-group-control').getAttribute('aria-expanded') === 'false'")) await browser("click", '.todos-tab [data-shelf-group=unassigned] .shelf-group-control');
+  await read(`(() => { for (const fold of document.querySelectorAll('.todos-tab [data-fold][aria-controls=todos-to-come][aria-expanded=false]')) fold.click(); return true; })()`);
   await wait("!!document.querySelector('.todo-row-button')");
   await browser("focus", ".todo-row-button");
   await browser("press", "Enter");

@@ -55,13 +55,6 @@ it("u6398a_a_pointer_press_on_the_idle_fold_starts_one_projection", async () => 
   expect(engine.animateLayout).toHaveBeenCalledOnce();
 });
 
-it("u6398a_a_pointer_press_on_a_shelf_owner_group_starts_one_projection", async () => {
-  await mountTodos([todo(1), todo(2)]);
-  const control = await waitFor(() => document.querySelector<HTMLElement>(".shelf-group-control")!);
-  fireEvent.click(control, { detail: 1 });
-  expect(engine.animateLayout).toHaveBeenCalledOnce();
-});
-
 it("u6398a_a_pointer_press_on_the_rail_footer_list_starts_one_projection", async () => {
   const { connected } = await mountRail([agent("a", "working", "busy", { alert_level: "quiet" })]);
   connected.held.retain({ agent: "a", name: "Agent", kind: "needs-you", line: "needs you", at: 1 });

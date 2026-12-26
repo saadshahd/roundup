@@ -47,7 +47,7 @@ it("u8696a_clear_done_rows_leave_before_the_daemon_answers", async () => {
  return remove(params); };
 
   fireEvent.click(await screen.findByRole("button", { name: "Clear done" }));
-  await waitFor(() => expect(document.querySelector(".shelf-done-line")).toBeNull());
+  await waitFor(() => expect(document.querySelector("[data-fold][aria-controls=todos-done]")).toBeNull());
   expect(todoCallsTo(app, "todo.delete")).toHaveLength(1);
   answer.resolve(null);
   await questionClosed();
@@ -89,7 +89,7 @@ const refusedClearDone = async () => {
 
 it("u8696b_a_refused_delete_restores_rows_with_one_retry", async () => {
   await refusedClearDone();
-  expect(document.querySelector(".shelf-done-line")).not.toBeNull();
+  expect(document.querySelector("[data-fold][aria-controls=todos-done]")).not.toBeNull();
   screen.getByRole("button", { name: "Retry" });
 });
 
@@ -103,7 +103,7 @@ it("u8696b_retry_deletes_the_restored_rows", async () => {
  return remove(params); };
 
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-  await waitFor(() => expect(document.querySelector(".shelf-done-line")).toBeNull());
+  await waitFor(() => expect(document.querySelector("[data-fold][aria-controls=todos-done]")).toBeNull());
   expect(todoCallsTo(app, "todo.delete")).toHaveLength(2);
   answer.resolve(null);
   await questionClosed();

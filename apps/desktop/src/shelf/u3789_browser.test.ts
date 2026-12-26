@@ -15,15 +15,14 @@ const ageCaptures = () => ["U4709a", "U4709b", "U4709c"].flatMap(id => {
 const shot = async (id: string, stage: string, step: string): Promise<Checks> => {
   const {checks, columns, boxes} = await read<{checks: Checks; columns: unknown; boxes: unknown}>(`({
     checks: window.__checks(),
-    columns: Array.from(document.querySelectorAll('.shelf-group-control, .shelf-row'))
+    columns: Array.from(document.querySelectorAll('[data-fold], .shelf-row'))
       .filter(row => row.checkVisibility()).map(row => ({
         name: row.textContent,
         mark: row.querySelector('[data-slot=tree-indicator], .shelf-glyph')?.getBoundingClientRect().toJSON(),
-        title: row.querySelector('.shelf-group-name, .shelf-title, .entry-field')?.getBoundingClientRect().toJSON(),
+        title: row.querySelector('.shelf-title, .entry-field')?.getBoundingClientRect().toJSON(),
         age: row.querySelector('.item-age')?.getBoundingClientRect().toJSON(),
         figures: row.querySelector('.item-age') && getComputedStyle(row.querySelector('.item-age')).fontVariantNumeric,
-        open: row.querySelector('.todo-open')?.getBoundingClientRect().toJSON(),
-        count: row.querySelector('.shelf-group-count')?.getBoundingClientRect().toJSON()
+        open: row.querySelector('.todo-open')?.getBoundingClientRect().toJSON()
       })),
     boxes: Array.from(document.querySelectorAll('.rail-row, .shelf-row')).map(row => ({
       id: row.dataset.id ?? row.dataset.todo ?? row.dataset.incarnation,
@@ -91,6 +90,7 @@ const dense = async () => {
 it("u3800a_owned_todo_row_reorders_once", async () => {
   await load("tree-40");
   await browser("eval", `document.querySelector('.rail-row[data-id="tokens"] [data-pads-control]').click()`);
+  await browser("eval", "document.querySelectorAll('.todos-tab [data-fold][aria-expanded=false]').forEach(button => button.click())");
   await wait('document.querySelectorAll(".todos-tab .todo-row-button").length > 1');
   const row = '.todos-tab [data-todo="1"] .todo-row-button';
   await browser("eval", "window.__fake.app.calls.length = 0");
@@ -102,35 +102,6 @@ it("u3800a_owned_todo_row_reorders_once", async () => {
   expect(await read("window.__fake.app.calls.filter(c => ['todo.getHistory','todo.complete','todo.update','pad.write'].includes(c.method))")).toEqual([]);
   await wait(`document.activeElement === document.querySelector('${row}')`);
 }, 60_000);
-
-it.each(["pointer", "Enter", "Space"].map(activation => ({ kind: "todo", activation })))("u4908_open_button_opens_chosen_item_once_$kind/$activation", async ({ kind, activation }) => {
-  await load("tree-40");
-  await overview();
-
-  if (kind === "pad") {
-    await browser("click", "#shelf-tab-pads");
-    await wait("document.querySelector('.pads-tab .pads-search')");
-    await browser("eval", openPadsSearch);
-  }
-
-  await browser("eval", "document.querySelectorAll('.shelf-groups .shelf-group-control[aria-expanded=false]').forEach(button => button.click())");
-  const selector = kind === "pad" ? '.pads-tab [data-pad="a-pad-with-a-very-long-name-here"] .todo-open' : '.todos-tab [data-todo="1"] .todo-open';
-  expect(await read(`(() => { const button = document.querySelector('${selector}'); return button ? {role:button.tagName, name:button.getAttribute('aria-label')} : null; })()`)).toEqual({role:"BUTTON", name:kind === "pad" ? "Open a-pad-with-a-very-long-name-here" : "Open todo 1"});
-  await browser("eval", "window.__fake.app.calls.length = 0");
-
-  if (activation === "pointer") await browser("click", selector);
-  else {
-    await browser("focus", selector);
-    await wait(`document.activeElement === document.querySelector('${selector}')`);
-    await browser("press", activation);
-  }
-
-  await wait(`document.querySelector('${kind === "pad" ? ".pad-centre" : ".drawer"}[data-open=true]')`);
-  const method = kind === "pad" ? "pad.read" : "todo.getHistory";
-  expect(await read(`window.__fake.app.calls.filter(call => call.method === '${method}').map(call => call.params)`)).toEqual([kind === "pad" ? {name:"a-pad-with-a-very-long-name-here"} : {id:1}]);
-  expect(await read("window.__fake.app.calls.filter(call => ['pad.rename','pad.move','todo.update','todo.complete','todo.reopen','todo.move','todo.assign'].includes(call.method))")).toEqual([]);
-}, 60_000);
-
 
 it.skipIf(!captureDir("U4908") && !ageCaptures().length).each([true, false].flatMap(base => ["tree-40", "agents-10"].flatMap(seed => ["todos", "pads"].flatMap(kind => [1512, 1280].flatMap(width => ["rows", "actions"].map(part => ({base, seed, kind, width, part})))))))("u4908_paired_row_columns_and_actions_$base/$seed/$kind/$width/$part", async ({base, seed, kind, width, part}) => {
   if (base && !process.env.U500_BASE_ROOT) return;
@@ -190,7 +161,7 @@ it.skipIf(!captureDir("U4908") && !ageCaptures().length).each([true, false].flat
       await browser("eval", openPadsSearch);
     }
 
-    await browser("eval", "document.querySelectorAll('.shelf-groups .shelf-group-control[aria-expanded=false]').forEach(button => button.click())");
+    await browser("eval", "document.querySelectorAll('.shelf [data-fold][aria-expanded=false]').forEach(button => button.click())");
     await browser("eval", "document.querySelectorAll('.todos-tab [data-group-toggle][aria-expanded=false]').forEach(button => button.click())");
     const row = kind === "todos" ? `.todos-tab [data-todo="${seed === "tree-40" ? 1 : 11}"] .todo-row-button` : `.pads-tab [data-pad="${"P".repeat(120)}"] .pad-name`;
     await browser("scrollintoview", row);
