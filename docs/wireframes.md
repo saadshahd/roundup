@@ -389,7 +389,7 @@ Each region is labelled in place with what will live there; there is no tutorial
 8. A Pad's owner may rewrite it; everyone else may only append. Appends count as writes in Provenance.
 9. Rows nest only under Groups and Doors; nesting never silently promotes.
 10. Worktree-per-agent is a per-Project default, off, with no choice at spawn time.
-12. The Shelf follows the Rail selection: Overview groups all Project items by Workstream and maker, with Unassigned last and folded; a Workstream lists its Home’s items, an Agent its own, and a Terminal its owner’s view (U2744a; `PRINCIPLES.md` P6). There is no filter control.
+11. The Shelf follows the Rail selection: Overview groups all Project items by Workstream and maker, with Unassigned last and folded; a Workstream lists its Home’s items, an Agent its own, and a Terminal its owner’s view (U2744a; `PRINCIPLES.md` P6). There is no filter control.
 
 
 ## Accepted product direction: Workstreams, Doors and Sketches
