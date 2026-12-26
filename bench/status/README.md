@@ -15,6 +15,8 @@ usage. What is true comes from the times the model sent and the person typed, ne
 | What differs per agent program | `agents/<program>.py` |
 | What differs per app | `apps/<app>.py` |
 
+A session a program or app cannot play is printed as "not played, because …" (`CANNOT` in its file).
+
 A mark that is wrong for more than one second counts as a mistake. Each wait is right, late or
 missed; each stretch of `needs-you` with nobody waiting is a false alarm.
 

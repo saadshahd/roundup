@@ -19,6 +19,7 @@ MARKS = {
     "blocked": "done",
     "error": "error",
 }
+CANNOT = {"claude": {"trust-folder": "roundup trusts the folder before it starts Claude Code"}}
 
 
 class App:

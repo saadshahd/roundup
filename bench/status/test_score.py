@@ -38,6 +38,11 @@ class Score(unittest.TestCase):
         row = total([run([(0, "working"), (30, "done")]), run([], failure="no dialog")])
         self.assertEqual((row["sessions"], row["did_not_play"], row["missed"]), (1, 1, 1))
 
+    def test_a_session_the_program_cannot_play_is_named_and_not_scored(self):
+        unplayed = {**run([]), "session": "plan", "cannot": "no such tool"}
+        row = total([run([(0, "working"), (30, "done")]), unplayed])
+        self.assertEqual((row["sessions"], row["did_not_play"], row["not_played"]), (1, 0, ["plan"]))
+
 
 if __name__ == "__main__":
     unittest.main()

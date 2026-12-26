@@ -51,9 +51,10 @@ def model_script(session, agent):
     }
 
 
-def why_not(session, agent):
-    """Why this program cannot play the session, or None."""
-    if reason := getattr(agent, "CANNOT", {}).get(session["id"]):
+def why_not(session, agent, app):
+    """Why this program cannot play the session in this app, or None."""
+    here = getattr(app, "CANNOT", {}).get(agent.COMMAND, {})
+    if reason := getattr(agent, "CANNOT", {}).get(session["id"]) or here.get(session["id"]):
         return reason
     steps = session["steps"]
     keys = {s["answer"] for s in steps if "answer" in s} | {f"{s['mode']} mode" for s in steps if "mode" in s}
@@ -118,7 +119,7 @@ def pass_opening(app, agent, until, bound):
         if since and time.time() - since > 1:
             return
         time.sleep(0.1)
-    raise DidNotPlay(f"no prompt on the screen within {bound} s")
+    raise DidNotPlay(f"nothing on the screen matched {until.pattern!r} within {bound} s")
 
 
 def reap(root):
@@ -229,7 +230,8 @@ def last_screen(app):
 
 def play(session, agent_name, program, app_name, app_bin, keep=False):
     agent = importlib.import_module(f"agents.{agent_name}")
-    if reason := why_not(session, agent):
+    module = importlib.import_module(f"apps.{app_name.rstrip('+')}")
+    if reason := why_not(session, agent, module):
         return {
             "session": session["id"], "source": session["source"], "agent": agent_name,
             "app": app_name, "failure": None, "cannot": reason, "screen": "", "end": 0,
@@ -257,7 +259,6 @@ def play(session, agent_name, program, app_name, app_bin, keep=False):
         env |= {"TERM": "xterm-256color", "LANG": "C.UTF-8"}
         opens = "trust" if session.get("folder") == "unknown" else None
         env |= agent.install(root / "home", cwd, url, **({"trusted": False} if opens else {}))
-        module = importlib.import_module(f"apps.{app_name.rstrip('+')}")
         extra = {"integration": True} if app_name.endswith("+") else {}
         app = module.App(app_bin, root, env, **extra)
         app.start(agent, cwd, Path(program).resolve())
