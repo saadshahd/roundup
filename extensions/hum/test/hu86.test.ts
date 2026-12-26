@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { createRuns, type Host, type Library } from "../src/run.ts";
 import { Kind } from "../src/schema.ts";
 import { hostIn } from "./dollar.ts";
+import { report } from "./report.ts";
 
 const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
 
@@ -24,8 +25,9 @@ const project = () => {
 	return { root, worktree: join(dir, "wt") };
 };
 
-const world = () => {
+const world = (real?: Host["commit"], worktree?: string) => {
 	const calls: string[] = [];
+	const asked: string[] = [];
 
 	const host: Host = {
 		todo: async (id) => ({ id, title: "Fix the docs", body: "Kind: docs", refs: [] }),
@@ -33,7 +35,7 @@ const world = () => {
 		comments: async () => [],
 		settings: async () => ({ todosAtOnce: 1, runCap: 99 }),
 		spawn: async () => ({ id: "agent-1" }),
-		ask: async () => undefined,
+		ask: async ({ text }) => void asked.push(text),
 		send: async () => undefined,
 		has: async () => true,
 		complete: async (id) => void calls.push(`complete ${id}`),
@@ -42,9 +44,10 @@ const world = () => {
 		armAutoMerge: async () => {},
 		commit: async (branch) => {
 			calls.push(`commit ${branch}`);
+			await real?.(branch, "#1 Fix the docs");
 		},
 		land: async (agent) => {
-			calls.push(`land ${agent}`);
+			calls.push(worktree === undefined ? `land ${agent}` : `land ${agent} ${git(worktree, "status", "--porcelain") === "" ? "clean" : "dirty"}`);
 
 			return { merged: true };
 		},
@@ -56,11 +59,11 @@ const world = () => {
 		patchId: async () => "p",
 	};
 
-	return { runs: createRuns(host, library), calls };
+	return { runs: createRuns(host, library), calls, asked };
 };
 
 describe("HU86", () => {
-	it("hu86_idle_commits_the_change_and_advances_the_todo", async () => {
+	it("hu86_a_report_commits_the_change_and_advances_the_todo", async () => {
 		const { root, worktree } = project();
 
 		writeFileSync(join(worktree, "a.md"), "docs");
@@ -72,7 +75,7 @@ describe("HU86", () => {
 		expect(git(worktree, "show", "--name-only", "--format=", "HEAD")).toBe("a.md");
 	});
 
-	it("hu86_idle_with_no_change_makes_no_commit", async () => {
+	it("hu86_a_report_with_no_change_makes_no_commit", async () => {
 		const { root, worktree } = project();
 		const before = git(worktree, "rev-parse", "HEAD");
 
@@ -81,20 +84,41 @@ describe("HU86", () => {
 		expect(git(worktree, "rev-parse", "HEAD")).toBe(before);
 	});
 
+	it("hu86_a_committed_step_lands_clean", async () => {
+		const { root, worktree } = project();
+		const { runs, calls } = world(hostIn(root).commit, worktree);
+
+		await runs.owned(1);
+		writeFileSync(join(worktree, "a.md"), "docs");
+		await report(runs, "agent-1");
+
+		expect(calls).toEqual(["commit hum/1", "land agent-1 clean", "complete 1"]);
+	});
+
 	it("hu86_a_docs_todo_goes_from_build_to_landed", async () => {
 		const { runs, calls } = world();
 
 		await runs.owned(1);
-		await runs.idle("agent-1");
+		await report(runs, "agent-1");
 
 		expect(calls).toEqual(["commit hum/1", "land agent-1", "complete 1"]);
 	});
 
-	it("hu86_ended_after_idle_advances_once", async () => {
-		const { runs, calls } = world();
+	it("hu86_an_idle_step_agent_asks_and_commits_nothing", async () => {
+		const { runs, calls, asked } = world();
 
 		await runs.owned(1);
 		await runs.idle("agent-1");
+
+		expect(calls).toEqual([]);
+		expect(asked).toEqual(["The Agent of building stopped without reporting how the step went."]);
+	});
+
+	it("hu86_ended_after_report_advances_once", async () => {
+		const { runs, calls } = world();
+
+		await runs.owned(1);
+		await report(runs, "agent-1");
 		await runs.ended("agent-1", "done");
 		await runs.idle("agent-1");
 

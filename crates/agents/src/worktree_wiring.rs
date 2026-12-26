@@ -82,7 +82,7 @@ impl Agents {
                 .worktree_of(id)?
                 .ok_or_else(|| RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}")));
         };
-        let edits = self.shared.recorded_edits(id)?;
+        let edits = self.shared.recorded_edits(id).await?;
         let git = self.shared.git.clone();
         crate::lane::unlaned()
             .joined(move || git.bounded().group_worktree(&edits, &group, to))

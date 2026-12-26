@@ -258,6 +258,9 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 	handToUser: async (id) => {
 		await $.todos.assign({ id, owner: { kind: "user", id: "you", parent: null } });
 	},
+	takeBack: async (id) => {
+		await $.todos.assign({ id, owner: { kind: "ext", id: SELF, parent: null } });
+	},
 	parts: {
 		create: async (part) => (await $.todos.create({ title: part.title, body: part.body, blockers: [...part.blockers] })).id,
 		own: async (id) => {

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createRuns, type Host, type Library, type StepSpawn } from "../src/run.ts";
 import { Kind } from "../src/schema.ts";
+import { report } from "./report.ts";
 
 const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
 
@@ -57,7 +58,7 @@ describe("HU69", () => {
 		expect(spawns[0]?.prompt).not.toContain("between-note");
 
 		thread.push({ author: "you", body: "between-note" });
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 
 		expect(spawns[1]?.prompt).toContain("- you: between-note");
 	});
