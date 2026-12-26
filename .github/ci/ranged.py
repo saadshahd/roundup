@@ -12,10 +12,10 @@ class F(io.RawIOBase):
     def readable(s): return True
     def seek(s,o,w=0): s.p=o if w==0 else s.p+o if w==1 else size+o; return s.p
     def tell(s): return s.p
-    def read(s,n=-1):
-        n=size-s.p if n<0 else min(n,size-s.p)
-        if n<=0:return b''
-        d,_=get(s.p,s.p+n-1); s.p+=n; return d
+    def readinto(s,b):
+        n=min(len(b),size-s.p)
+        if n<=0:return 0
+        b[:n],_=get(s.p,s.p+n-1); s.p+=n; return n
 t=time.time()
 if mode=='raw':
     with ThreadPoolExecutor(conns) as p: n=sum(p.map(lambda a:len(get(a,min(size,a+step)-1)[0]),range(0,size,step)))

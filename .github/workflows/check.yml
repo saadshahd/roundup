@@ -15,4 +15,7 @@ jobs:
       - uses: actions/checkout@v5
         with: { ref: 689002260f340fe2c21378d4deff4924db274c80 }
       - { uses: actions/checkout@v5, with: { path: exp } }
+      - { uses: ./.github/actions/setup, with: { machete: 'false' } }
+      - { uses: actions/cache@v5, with: { path: ~/.cache/roundup/ghostty-vt, key: "ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ghostty-vt/manifest.json') }}" } }
+      - run: tools/ghostty-vt/ci-stage.sh
       - run: bash exp/.github/ci/trial.sh ${{ matrix.n }}
