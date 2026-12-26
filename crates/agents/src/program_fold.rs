@@ -99,11 +99,14 @@ pub(crate) struct ProgramFold {
     ending: Ending,
     stop_is_idle: bool,
     finished: u64,
+    active_at: i64,
+    open_tools: u32,
     clock: Box<dyn Fn() -> i64 + Send>,
 }
 
 impl ProgramFold {
     fn new(clock: impl Fn() -> i64 + Send + 'static) -> Self {
+        let active_at = clock();
         Self {
             reader: None,
             program_reader: None,
@@ -117,6 +120,8 @@ impl ProgramFold {
             ending: Ending::Running,
             stop_is_idle: false,
             finished: 0,
+            active_at,
+            open_tools: 0,
             clock: Box::new(clock),
         }
     }
@@ -236,6 +241,8 @@ impl ProgramFold {
                 self.settle(entry.kind, entry.label, false)
             }
             Observation::Signal(payload) if self.ending == Ending::Running => {
+                self.active_at = (self.clock)();
+                self.count_tools(&payload);
                 let current = self.status.as_ref().map(|s| s.kind);
                 let (kind, label) = self.reader.and_then(|read| read(current, &payload))?;
                 self.settle(kind, label, true)
@@ -290,6 +297,26 @@ impl ProgramFold {
             }
             _ => None,
         }
+    }
+
+    fn count_tools(&mut self, payload: &Value) {
+        match payload.get("hookEventName").and_then(Value::as_str) {
+            Some("PreToolUse") => self.open_tools += 1,
+            Some("PostToolUse") => self.open_tools = self.open_tools.saturating_sub(1),
+            Some("PreInvocation" | "Stop" | "SessionStart") => self.open_tools = 0,
+            _ => {}
+        }
+    }
+
+    fn quiet_since(&self) -> Option<i64> {
+        (self.reader.is_some()
+            && self.ending == Ending::Running
+            && self.open_tools == 0
+            && self
+                .status
+                .as_ref()
+                .is_some_and(|status| status.kind == Kind::Working))
+        .then_some(self.active_at)
     }
 
     fn fold_program(
@@ -366,7 +393,7 @@ impl ProgramFold {
             },
             next_due: self.deferred.as_ref().map(|entry| entry.at),
             needs_snapshot: false,
-            quiet_since: None,
+            quiet_since: self.quiet_since(),
             unclear: None,
             commands: Arc::default(),
             commands_asked: true,
