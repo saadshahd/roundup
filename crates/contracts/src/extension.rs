@@ -798,6 +798,9 @@ pub enum FromExtension {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional)]
         failure: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[specta(optional)]
+        fixable: bool,
     },
 }
 

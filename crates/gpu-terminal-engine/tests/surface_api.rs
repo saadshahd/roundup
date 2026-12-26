@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use gpu_terminal_engine::{
     Drawing, EditingKey, EngineError, FontConfig, GpuTerminal, GpuTerminalManager, KeyAction,
-    MacKeyEvent, MouseAction, MouseButton, Size, SurfaceRect, TerminalEngineEvent,
+    MacKeyEvent, MouseAction, MouseButton, RenderError, Size, SurfaceRect, TerminalEngineEvent,
     default_theme_palette, keys,
 };
 
@@ -343,5 +343,51 @@ fn u8892i_detaching_a_surface_allocates_no_viewport_size_target() -> TestResult 
         true,
     )?;
     assert_eq!(terminal.session().viewport_px(), (320, 180));
+    Ok(())
+}
+
+#[test]
+fn gt51_a_lost_device_or_surface_draws_the_same_screen_once_rebuilt() -> TestResult {
+    let lose: [fn(&mut Drawing<'_>); 2] = [|d| d.force_device_loss(), |d| d.force_surface_loss()];
+    for lose in lose {
+        let terminal = make_terminal(20, 6)?;
+        let rect = SurfaceRect {
+            x: 0.0,
+            y: 0.0,
+            width: 240.0,
+            height: 140.0,
+        };
+        terminal.drawing().set_rect(rect, 2.0, true)?;
+        terminal.session().write("past\r\n".repeat(12).as_bytes());
+        terminal
+            .session()
+            .write(b"one\r\ntwo \x1b_Ga=T,f=32,s=1,v=1,c=4,r=2;/wAA/w==\x1b\\\r\n$ unsent");
+        let before = terminal.drawing().render_rgba()?;
+        let grid = terminal.session().viewport_px();
+        let kept = format!("{:?}", terminal.session().serialize());
+        assert!(kept.contains("past"));
+
+        lose(&mut terminal.drawing());
+        let lost = terminal.drawing().render_frame();
+        assert!(matches!(lost, Err(EngineError::Render(RenderError::Lost))));
+
+        terminal.drawing().rebuild_headless()?;
+        terminal.drawing().render_frame()?;
+        assert_eq!(terminal.session().viewport_px(), grid);
+        assert!(terminal.drawing().render_rgba()? == before);
+        assert_eq!(format!("{:?}", terminal.session().serialize()), kept);
+    }
+    Ok(())
+}
+
+#[test]
+fn gt51_a_fourth_rebuild_within_the_window_is_refused_until_retried() -> TestResult {
+    let terminal = make_terminal(20, 6)?;
+    let mut session = terminal.session();
+    let granted = [(); 4].map(|()| session.claim_rebuild());
+    assert_eq!(granted, [true, true, true, false]);
+
+    session.forget_rebuilds();
+    assert!(session.claim_rebuild());
     Ok(())
 }

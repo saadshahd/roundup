@@ -89,6 +89,7 @@ async fn hu19_changes_diffs_a_ci_agents_branch_without_a_worktree() {
             },
             None,
         )
+        .await
         .unwrap();
     let id = node.base.id;
     let status_before = git(project, &["status", "--porcelain"]);
