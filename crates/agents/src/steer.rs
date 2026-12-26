@@ -73,18 +73,23 @@ impl Shared {
                 shared.type_first_prompt(&id, &attempt, &prompt).await
             } else {
                 if as_note {
-                    shared.set_first_note(&id, &attempt, |note| {
-                        *note = FirstNote::Sending(Vec::new());
-                    });
+                    shared
+                        .set_first_note(&id, &attempt, |note| {
+                            *note = FirstNote::Sending(Vec::new());
+                        })
+                        .await;
                 }
                 let noted = shared
                     .coordinate_with_retries(&id, &attempt, &prompt, delivery.as_deref())
                     .await;
                 if as_note {
-                    shared.set_first_note(&id, &attempt, |note| match &noted {
-                        Ok(id) => note.sent(*id),
-                        Err(_) => *note = FirstNote::Off,
-                    });
+                    let sent = noted.as_ref().ok().copied();
+                    shared
+                        .set_first_note(&id, &attempt, move |note| match sent {
+                            Some(id) => note.sent(id),
+                            None => *note = FirstNote::Off,
+                        })
+                        .await;
                 }
                 noted.map(drop)
             };
@@ -124,7 +129,7 @@ impl Shared {
             if let Err(err) = &result {
                 log::warn!("agents: the coordination text of {id} failed: {err}");
             }
-            shared.settle_first_prompt(&id, &attempt);
+            shared.settle_first_prompt(&id, &attempt).await;
             let noted = as_note && result.is_ok();
             if let Some(completion) = completion {
                 completion.send_replace(Some(match result {
