@@ -101,7 +101,7 @@ fn refuse_taken(folder: &Path, params: &ForkParams) -> Result<(), RpcError> {
     };
     let dev_first = identity::is_dev_fork_path(folder) && !folder.join("fork.json").exists();
     let taken = identity::forks_in(forks);
-    match identity::refusal(&taken, &params.name, params.colour, None, dev_first) {
+    match identity::refusal(&taken, &params.name, params.colour, dev_first) {
         Some(message) => Err(invalid(message)),
         None => Ok(()),
     }

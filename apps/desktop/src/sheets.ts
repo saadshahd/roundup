@@ -2,7 +2,6 @@ import "@ui-sdk/core/web.css";
 import "./tokens.css";
 import "./styles.css";
 import "./scrollbar.css";
-import "./fork/fork.css";
 import "./importer/import.css";
 import "./pads/editor.css";
 import "./pads/styles.css";

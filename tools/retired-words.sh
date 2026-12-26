@@ -71,8 +71,6 @@ alert_tokens = {
     "crates/rupd/src/config_tests.rs": {"held"},
     "apps/desktop/src/testing/shardDurations.json": {"u5501_held"},
     # AI7152c: the refusal text `name "x" is held by ...`, as `scenarios/app-identity.md` words it.
-    "apps/desktop/src/fork/copy.ts": {"held"},
-    "apps/desktop/src/fork/fs5979_fork_sheet.test.tsx": {"held"},
     "crates/contracts/src/identity.rs": {"held"},
     "crates/rupd/src/fork_tests.rs": {"held"},
     "crates/rupd/src/cb8787_tests.rs": {"HELD", "HELD:", "hm8660b_a_hot_read_answers_while_a_write_is_held"},

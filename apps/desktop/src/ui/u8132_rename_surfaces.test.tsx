@@ -4,8 +4,6 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/te
 import { afterEach, expect, it, vi } from "vitest";
 import { RpcError } from "../app/seam";
 import { ReducedMotionContext } from "../app/reducedMotion";
-import { forkCopy } from "../fork/copy";
-import { ForkSheet } from "../fork/ForkSheet";
 import { mountBubbles } from "../bubbles/bubblesFixture";
 import { openTabs, path } from "../header/stripFixture";
 import { AGENT, openPad, openShelf, padOf, renamePadRow } from "../pads/padsFixture";
@@ -130,26 +128,9 @@ const drawerTitle = async (): Promise<Opened> => {
     refuse: () => { mounted.app.handlers["todo.update"] = () => { throw refusal; }; }, awayCancels: false, emptySends: true, pushed: todoPush(mounted.app) };
 };
 
-const forkRow = async (): Promise<Opened> => {
-  const app = createFakeApp();
-  let named = "old";
-  const forkRename = vi.fn(async (_path: string, name: string) => { named = name; });
-  app.forkRename = forkRename;
-  app.forkList = async () => [{ name: named, colour: "teal", path: `/h/forks/${named}`, collides: null }];
-  render(() => <ForkSheet app={app} open sources={() => [{ path: "/Users/me/repos/docs", name: "docs", nodes: [door("d1", "working", "Door", { name: "Door", order: 0 })] }]} onClose={() => {}} />);
-  const row = within(await screen.findByRole("listitem"));
-  fireEvent.click(row.getByRole("button", { name: forkCopy.rename }));
-
-  const field = row.getByLabelText<HTMLInputElement>(forkCopy.renameField("old"));
-  await waitFor(() => expect(document.activeElement).toBe(field));
-
-  return { field, current: "old", sends: () => forkRename.mock.calls.length,
-    refuse: () => { app.forkRename = async () => { throw new Error("refused"); }; }, awayCancels: true, emptySends: false };
-};
-
 const SURFACES: readonly [string, () => Promise<Opened>][] = [
   ["a Rail row", railRow], ["a Todo row", todoRow], ["a Pad row", padRow], ["the open Pad's title", padTitle],
-  ["a Project tab", projectTab], ["a Terminal tab", terminalTab], ["the open Todo's title", drawerTitle], ["a Fork row", forkRow],
+  ["a Project tab", projectTab], ["a Terminal tab", terminalTab], ["the open Todo's title", drawerTitle],
 ];
 
 const check = () => document.querySelector<HTMLButtonElement>(".rename-shell:not([data-leaving]) .rename-check[data-shown='true']");
