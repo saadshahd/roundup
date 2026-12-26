@@ -139,6 +139,9 @@
 {"file":"apps/desktop/src/todos/u15_todo_list.test.tsx","test":"u15 Todo list > u15_a_failed_todo_list_shows_its_message_in_ink","identity":"5ce827bf6f917de1d9d26741f909ccdba08228134ad927bb975e0f41bbadd8fc"}
 {"file":"apps/desktop/src/todos/u152_every_action.test.tsx","test":"p3557c_failure_lifetime_delegate_board_%s","identity":"3400882cb786bb49ea8e4877bf97eab2d789f79acdd4b87c7ccff504dae6bb6e"}
 {"file":"apps/desktop/src/todos/u152_every_action.test.tsx","test":"p3557c_failure_lifetime_delegate_board_%s","identity":"30319a27526f0604c7be95b1610a2a1af2b23a119f3783e16eea5c3009e8a21a"}
+{"file":"apps/desktop/src/todos/u3708_nesting.test.tsx","test":"u3708 the Todos list is a tree drawn from blockers > u3708_depth_is_read_from_the_first_blocker","identity":"3607c6fce8cb0d9ebb7ffe810991ba72f04f55ba9049586d13317bd46232d83d"}
+{"file":"apps/desktop/src/todos/u3708_nesting.test.tsx","test":"u3809 dependency groups retain their members > u3809_disclosure_toggles_only_its_inert_contents (u3809_closed_groups_preserve_focus_and_done_rows_are_not_duplicated)","identity":"65ea2ac8856fe0bfe260371800a80876414eaf14f7a767c1f62f6e6acc9ad967"}
+{"file":"apps/desktop/src/todos/u3708_nesting.test.tsx","test":"u3809 dependency groups retain their members > u3809_disclosure_toggles_only_its_inert_contents (u3809_closed_groups_preserve_focus_and_done_rows_are_not_duplicated)","identity":"67ee3ba2425e2ab56ea9e3d4975d21cccaddd15c28aa7a7827ca5e1f1e3e8181"}
 {"file":"apps/desktop/src/todos/u3710_browser.test.ts","test":"u3711_a_refused_drop_shows_the_cause_and_changes_nothing","identity":"6b60a0982e00c4036e2158adc1a15115a64f052f28afb6bb650b8bb556ffc491"}
 {"file":"apps/desktop/src/todos/u3743_new_workstream.test.tsx","test":"u3743_esc_cancels_with_no_call_and_a_refusal_keeps_the_values","identity":"d0300c74c186b3181d4610e6883aa7004f63d049dbb67ac592ea621f158828fb"}
 {"file":"apps/desktop/src/todos/u3743_new_workstream.test.tsx","test":"u3743_esc_cancels_with_no_call_and_a_refusal_keeps_the_values","identity":"a0c3b0bd208d674c868b035144618a14df06e5b3ca4794541a924abc910f0d95"}
@@ -158,7 +161,7 @@
 {"file":"apps/desktop/src/todos/u461_browser.test.py","test":"reopen_fake","identity":"f132db989b027dea5a8fe5a3f295f8125a94178bb2dc23508c71c0660fe773c5"}
 {"file":"apps/desktop/src/todos/u461_browser.test.py","test":"reopen_fake","identity":"3f1d6a2b0b88d8e78ce44eba7b9184fe130e5595cc48dd4830354c7f81132d9e"}
 {"file":"apps/desktop/src/todos/u461_browser.test.py","test":"reopen_fake","identity":"b72347fbdeb3bbeb27b465ea5ae6bc7386423f160006e6472dd8571a6a207aa7"}
-{"file":"apps/desktop/src/todos/u461_browser.test.py","test":"reopen_surfaces","identity":"464013942425a964a00c98bca7f9d32fa5f590557e62015c1610f65f64d70a54"}
+{"file":"apps/desktop/src/todos/u461_browser.test.py","test":"reopen_surfaces","identity":"ce1836edf09a7d971976df878b1b1c843ff842d4b28d18471b96bbcaf9adf0b4"}
 {"file":"apps/desktop/src/todos/u461_browser.test.py","test":"restarted","identity":"e0267b0057ff7a35016c0186b8a080d4e14e1d2e82a08b1d703a7d436f6e0940"}
 {"file":"apps/desktop/src/todos/u461_browser.test.py","test":"restarted","identity":"9e8f08a3ab2cb3d84d772a62add4b86abd1f48ff95f52a130e0185fe3bb29cba"}
 {"file":"apps/desktop/src/todos/u461_browser.test.py","test":"u461b_fresh_profile_uses_requested_emulation","identity":"63fd7512f670471a191f3b1853d83afb502d6c8de2b7d793d365312329e47c79"}

@@ -612,15 +612,13 @@ export const Todos = () => {
   const waitsOn = (todo: TodoRow, parent: number | null) => {
     const blocker = todo.blockers.map(id => todos.byId().get(id)).find(other => other && !other.done);
 
-    return blocker && blocker.id !== parent ? blocker.title : null;
-  };
+    return blocker && blocker.id !== parent ? blocker.title : null; };
 
   const lineOf = (todo: TodoRow, parent: number | null) => {
     const own = scope.agent();
     const lead = standings().get(todo.id);
 
-    return { who: lead ? lead.line : own && sameOwner(own, todo.owner) ? null : ownerName(todo), waits: lead || todo.done ? null : waitsOn(todo, parent) };
-  };
+    return { who: lead ? lead.line : own && sameOwner(own, todo.owner) ? null : ownerName(todo), waits: lead || todo.done ? null : waitsOn(todo, parent) }; };
 
   const standingOf = (todo: TodoRow): Standing["kind"] => todo.done ? "done" : standings().get(todo.id)?.kind ?? (todo.blocked ? "blocked" : "idle");
 
@@ -631,8 +629,7 @@ export const Todos = () => {
       selection.click(todo.id, event);
       rowButtonOf(todo.id)?.focus();
 
-      return;
-    }
+      return; }
 
     selection.clear();
     show(todo, event.detail === 0 ? "key" : "pointer");

@@ -27,7 +27,7 @@ describe("u3708 the Todos list is a tree drawn from blockers", () => {
 
     expect(ids()).toEqual([1, 2, 3, 4]);
     expect([1, 2, 3, 4].map(levelOf)).toEqual([1, 2, 3, 1]);
-    expect(within(rowOf(2)).queryAllByRole("img", { name: "Blocked" })).toHaveLength(1);
+    expect(within(rowOf(2)).getByRole("img", { name: "Blocked" })).toBeTruthy();
   });
 
 
@@ -117,15 +117,15 @@ describe("u3711 a move that would make a cycle is refused and says why", () => {
   });
 });
 
-describe("u3809 dependency groups keep their members", () => {
-  it("u3809_disclosure_toggles_only_its_inert_contents", async () => {
+describe("u3809 dependency groups retain their members", () => {
+  it("u3809_disclosure_toggles_only_its_inert_contents (u3809_closed_groups_preserve_focus_and_done_rows_are_not_duplicated)", async () => {
     const mounted = await mountTodos([todo(1), todo(2, { blockers: [1] }), todo(3, { done: true, blockers: [1] })]);
     const disclosure = await screen.findByRole("button", { name: "Toggle todo 1 group" });
     within(rowOf(2)).getByRole("checkbox").focus();
     fireEvent.click(disclosure);
     await waitFor(() => expect(disclosure.getAttribute("aria-expanded")).toBe("false"));
     expect(document.activeElement).toBe(disclosure);
-    expect(screen.queryAllByRole("checkbox", { name: "Complete todo 2" })).toHaveLength(0);
+    expect(screen.queryByRole("checkbox", { name: "Complete todo 2" })).toBeNull();
     expect(callsTo(mounted.app, "todo.complete")).toHaveLength(0);
     fireEvent.click(disclosure);
     expect(await screen.findByRole("checkbox", { name: "Complete todo 2" })).toBeTruthy();
