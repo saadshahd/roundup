@@ -534,6 +534,18 @@ pub(super) fn missing(db: &rusqlite::Connection, name: &str) -> Error {
         Ok(pads) => pads.into_iter().map(|pad| pad.name).collect(),
         Err(e) => return Error::internal(e),
     };
+    let archived = match crate::deletion::archived_in(db) {
+        Ok(rows) => rows
+            .into_iter()
+            .rfind(|a| a.name.to_lowercase() == name.to_lowercase()),
+        Err(e) => return e,
+    };
+    if let Some(a) = archived {
+        return Error::not_found(format!(
+            "pad {name}; Pad {} is archived; restore it with pad.restore {{operation: {}}}",
+            a.name, a.operation
+        ));
+    }
     let nearest = names
         .iter()
         .map(|n| {
