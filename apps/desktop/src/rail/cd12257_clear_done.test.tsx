@@ -51,7 +51,7 @@ const open = async (app: Parameters<typeof railCallsTo>[0]) => {
 
 it("cd12257a_clear_done_shows_only_for_a_finished_and_seen_agent", async () => {
   const { app } = await mount();
-  expect(icons().length).toBeLessThan(1);
+  expect(icon()?.closest(".action-slot")?.getAttribute("data-slot")).toBe("restart");
   fireEvent.contextMenu(rowOf("w"));
   expect(app.menuLabels()).toContain("Clear done");
   await app.closeMenu();
@@ -93,6 +93,31 @@ it("crr7_cd12257c_enter_clears_once_and_focuses_the_row", async () => {
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(rail.selected()).toBe("w");
   expect(document.activeElement).toBe(rowOf("w"));
+});
+
+it("cd12257c_the_icon_opens_the_menus_card_and_gives_focus_to_the_row", async () => {
+  const { app, rail } = await mount([workstream("w", { feedback_drafts: 1 }), ...tree().slice(1)]);
+  rail.select("busy");
+
+  const press = async () => {
+    const trigger = icon();
+
+    if (!trigger) throw new Error("no Clear done icon");
+    trigger.focus();
+    expect(document.activeElement).toBe(trigger);
+    await userEvent.keyboard("{Enter}");
+    expect(within(await screen.findByRole("dialog")).getByRole("heading", { name: copy.clearTitle(3) })).toBeTruthy();
+  };
+
+  await press();
+  expect(railCallsTo(app, "workstream.clear_finished")).toEqual([{ id: "w", agents: ["a", "b", "c", "asker", "owner"], todos: [], preview: true }]);
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(rowOf("w")));
+  await press();
+  fireEvent.click(screen.getByRole("button", { name: copy.keep }));
+  await waitFor(() => expect(document.activeElement).toBe(rowOf("w")));
+  expect(rail.selected()).toBe("busy");
 });
 
 it("cd12257c_escape_and_keep_send_no_clear", async () => {
