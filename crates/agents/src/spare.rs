@@ -121,10 +121,18 @@ fn marker(path: &Path) -> PathBuf {
 }
 
 impl Shared {
-    fn spare_settings(&self) -> Settings {
+    async fn on_owner<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Shared) -> T + Send + 'static,
+    ) -> Option<T> {
+        let owner = self.me.upgrade()?;
+        Some(owner.on_core(crate::core::here!(), work).await)
+    }
+
+    async fn spare_settings(&self) -> Settings {
         match std::fs::read(self.rail_view.data_dir.join("spare.json")) {
             Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_default(),
-            Err(_) if !self.worktrees_on() => Settings {
+            Err(_) if !self.worktrees_on().await => Settings {
                 count: 0,
                 ..Settings::default()
             },
@@ -132,10 +140,15 @@ impl Shared {
         }
     }
 
-    fn worktrees_on(&self) -> bool {
-        self.rail()
-            .get_worktrees()
-            .is_ok_and(|worktrees| worktrees.on)
+    async fn worktrees_on(&self) -> bool {
+        self.on_owner(|shared| {
+            shared
+                .rail()
+                .get_worktrees()
+                .is_ok_and(|worktrees| worktrees.on)
+        })
+        .await
+        .unwrap_or(false)
     }
 
     fn spare_folder(&self) -> PathBuf {
@@ -156,29 +169,34 @@ impl Shared {
         found
     }
 
-    fn owned_spares(&self) -> HashSet<PathBuf> {
-        let rail = self.rail();
-        self.spare_folders()
-            .into_iter()
-            .filter(|path| {
-                rail.worktree_owner_of(&path.to_string_lossy())
-                    .is_ok_and(|owner| owner.is_some())
-            })
-            .collect()
+    async fn owned_spares(&self) -> HashSet<PathBuf> {
+        let folders = self.spare_folders();
+        self.on_owner(move |shared| {
+            let rail = shared.rail();
+            folders
+                .into_iter()
+                .filter(|path| {
+                    rail.worktree_owner_of(&path.to_string_lossy())
+                        .is_ok_and(|owner| owner.is_some())
+                })
+                .collect()
+        })
+        .await
+        .unwrap_or_default()
     }
 
-    fn idle_spares(&self) -> Vec<PathBuf> {
-        let owned = self.owned_spares();
+    async fn idle_spares(&self) -> Vec<PathBuf> {
+        let owned = self.owned_spares().await;
         let mut found = self.spare_folders();
         found.retain(|path| !owned.contains(path));
         found
     }
 
-    pub(crate) fn claim_spare(&self) -> Option<PathBuf> {
-        if self.spare_settings().count == 0 || !self.git.keeps_spares() {
+    pub(crate) async fn claim_spare(&self) -> Option<PathBuf> {
+        if self.spare_settings().await.count == 0 || !self.git.keeps_spares() {
             return None;
         }
-        let idle = self.idle_spares();
+        let idle = self.idle_spares().await;
         let mut busy = self.spares.busy();
         let spare = idle
             .into_iter()
@@ -239,11 +257,11 @@ impl Shared {
         }
         let _one = self.spares.gate.lock().await;
         if self.spare_folder() != crate::worktree::old_spares_path(&self.project_dir) {
-            let owned = self.owned_spares();
+            let owned = self.owned_spares().await;
             self.read_git(move |git, project| git.retire_old_spares(project, &owned))
                 .await;
         }
-        let settings = self.spare_settings();
+        let settings = self.spare_settings().await;
         self.refresh_spares(&settings).await;
         self.fill_spares(&settings).await;
     }
@@ -252,7 +270,7 @@ impl Shared {
         let Some(Ok(head)) = self.read_git(|git, project| git.head(project)).await else {
             return;
         };
-        for spare in self.idle_spares() {
+        for spare in self.idle_spares().await {
             let ready = marker(&spare);
             let Ok(made_at) = std::fs::read_to_string(&ready) else {
                 continue;
@@ -312,7 +330,7 @@ impl Shared {
         if settings.count == 0 {
             return;
         }
-        for spare in self.idle_spares() {
+        for spare in self.idle_spares().await {
             if marker(&spare).is_file() || self.spares.busy().contains(&spare) {
                 continue;
             }
@@ -323,6 +341,7 @@ impl Shared {
         }
         let mut idle = self
             .idle_spares()
+            .await
             .into_iter()
             .filter(|path| marker(path).is_file())
             .count();
