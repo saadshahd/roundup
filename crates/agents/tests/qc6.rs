@@ -77,7 +77,7 @@ fn qc6_the_spinner_leaves_a_stop_that_has_no_wait() {
     ));
     adapter.observe(Observation::Signal(
         json!({"hook_event_name": "Stop", "prompt_id": "p1",
-               "last_assistant_message": "Let me know if anything else breaks."}),
+               "last_assistant_message": "Take a look and let me know."}),
     ));
     let asked = adapter
         .observe(Observation::Judged {

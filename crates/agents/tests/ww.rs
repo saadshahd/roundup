@@ -52,7 +52,7 @@ fn judged_ask(adapter: &mut ClaudeCode) -> Status {
     signal(
         adapter,
         json!({"hook_event_name": "Stop", "prompt_id": "p1",
-               "last_assistant_message": "Let me know if anything else breaks."}),
+               "last_assistant_message": "Take a look and let me know."}),
     );
     adapter
         .observe(Observation::Judged {
