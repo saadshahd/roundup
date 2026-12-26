@@ -1,7 +1,7 @@
 """Plays every session in every app and prints one row per app.
 
 usage: bench.py --program NAME=AGENT:PATH --app NAME=APP:PATH [--sessions DIR] [--only ID]
-       [--times N] [--at-once N] --out DIR
+       [--times N] [--at-once N] [--film] --out DIR
 """
 
 import argparse
@@ -23,8 +23,8 @@ def named(text):
 
 
 def one(job):
-    session, (program_name, agent, program), (app_name, app, app_bin), time = job
-    run = play.play(session, agent, program, app, app_bin)
+    session, (program_name, agent, program), (app_name, app, app_bin), time, film = job
+    run = play.play(session, agent, program, app, app_bin, film=film)
     return run | {"app": app_name, "program": program_name, "time": time}
 
 
@@ -43,11 +43,12 @@ def main():
     parser.add_argument("--only", action="append")
     parser.add_argument("--times", type=int, default=1)
     parser.add_argument("--at-once", type=int, default=4)
+    parser.add_argument("--film", action="store_true", help="keep the screens, for generated sessions only")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     sessions = [json.loads(p.read_text()) for p in sorted(args.sessions.glob("*.json"))]
     sessions = [s for s in sessions if not args.only or s["id"] in args.only]
-    jobs = list(itertools.product(sessions, args.program, args.app, range(args.times)))
+    jobs = list(itertools.product(sessions, args.program, args.app, range(args.times), [args.film]))
     args.out.mkdir(parents=True, exist_ok=True)
     runs = []
     with ProcessPoolExecutor(args.at_once) as pool:

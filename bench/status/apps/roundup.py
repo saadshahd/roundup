@@ -74,12 +74,18 @@ class App:
             {"cwd": str(cwd), "prompt": None, "name": "bench", "engine": agent.ROUNDUP_ENGINE},
         )
         self.id = node["id"]
+        if not self.timeline():
+            self._mark(self.id, node["status"])
         deadline = time.time() + 20
         while not (terminal := self._terminal()):
             if time.time() > deadline:
                 raise RuntimeError("the Agent got no Terminal")
             time.sleep(0.1)
         self.terminal = terminal
+
+    def _mark(self, ident, status):
+        self.marks.append({"t": time.time(), "mark": MARKS[status["kind"]], "own": status["kind"],
+                           "label": status["label"], "id": ident})
 
     def _terminal(self):
         for node in self._call("rail.tree", None):
@@ -88,7 +94,6 @@ class App:
 
     def _read(self):
         for line in self.conn.makefile("rb"):
-            seen = time.time()
             try:
                 frame = json.loads(line)
             except ValueError:
@@ -96,16 +101,7 @@ class App:
             if frame.get("method") == "event":
                 event = frame["params"]
                 if event.get("name") == "agent.status":
-                    status = event["data"]["status"]
-                    self.marks.append(
-                        {
-                            "t": seen,
-                            "mark": MARKS[status["kind"]],
-                            "own": status["kind"],
-                            "label": status["label"],
-                            "id": event["data"]["id"],
-                        }
-                    )
+                    self._mark(event["data"]["id"], event["data"]["status"])
             elif "id" in frame:
                 with self.answered:
                     self.answers[frame["id"]] = frame

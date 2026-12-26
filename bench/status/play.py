@@ -20,6 +20,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPLY_BOUND = 90
 DIALOG_BOUND = 20
+SUBMIT_BOUND = 15
 SETTLE = 2.0
 
 
@@ -47,6 +48,7 @@ def model_script(session, agent):
     return {
         "conversations": conversations,
         "mainTools": agent.MAIN_TOOLS,
+        "toolFinish": getattr(agent, "TOOL_FINISH", None),
         "judge": {"seconds": session.get("judge_seconds", 7.5), "questions": questions},
     }
 
@@ -122,6 +124,22 @@ def pass_opening(app, agent, until, bound):
     raise DidNotPlay(f"nothing on the screen matched {until.pattern!r} within {bound} s")
 
 
+def submit(app, log, text):
+    """Types a prompt and presses Enter, once more if a busy program dropped the first press."""
+    app.write(text.encode())
+    wait_screen(app, re.compile(re.escape(text)), DIALOG_BOUND, "typed prompt")
+    for _ in range(2):
+        time.sleep(0.3)
+        pressed = time.time()
+        app.write(b"\r")
+        while time.time() < pressed + SUBMIT_BOUND:
+            if any(e["t"] > pressed for e in log.read()):
+                log.add(ev="prompt", t=pressed)
+                return
+            time.sleep(0.1)
+    raise DidNotPlay(f"the program sent nothing within {SUBMIT_BOUND} s of Enter")
+
+
 def reap(root):
     """Ends what the program left running, such as OpenCode's shared service: its HOME is this run's."""
     listed = subprocess.run(["ps", "axeww", "-o", "pid=,args="], capture_output=True, text=True).stdout
@@ -139,21 +157,20 @@ def person(session, agent, app, log):
     for at, step in enumerate(steps):
         if "prompt" in step:
             time.sleep(step.get("after", 1.0))
-            app.write(step["prompt"].encode())
-            time.sleep(0.3)
-            app.write(b"\r")
-            log.add(ev="prompt")
+            submit(app, log, step["prompt"])
         elif "stop" in step:
             time.sleep(step["stop"])
             press(app, agent.KEYS["stop"])
             log.add(ev="stop")
         elif "answer" in step:
             kind = step["dialog"]
-            shows = re.compile(step["shows"]) if "shows" in step else agent.DIALOGS[kind]
+            asks_for = "shows" in step and agent.ASKS_FOR.format(re.escape(step["shows"]))
+            shows = re.compile(asks_for) if asks_for else agent.DIALOGS[kind]
             wait_screen(app, shows, DIALOG_BOUND, f"{kind} dialog")
             log.add(ev="dialog", dialog=kind)
             time.sleep(step.get("after", 4.0))
-            press(app, agent.KEYS[step["answer"]])
+            key = f"{step['answer']} {step['from']}" if "from" in step else step["answer"]
+            press(app, agent.KEYS.get(key, agent.KEYS[step["answer"]]))
             log.add(ev="answer", answer=step["answer"])
             if kind == "trust":
                 pass_opening(app, agent, agent.READY, 40)
@@ -175,50 +192,93 @@ def truth(session, events):
     Nothing here reads an app. A wait starts when the last byte of the reply that asks leaves the
     model, so the program's own drawing time counts the same against every app. Only the second of
     two questions in one reply starts when the program draws it, since nothing else tells when.
+    Dialogs of the main agent and its subagents show one at a time, first asked first.
     """
     replies = [s["model"] for s in session["steps"] if "model" in s]
     subagents = {n: [s["model"] for s in steps] for n, steps in session.get("subagents", {}).items()}
-    states, working_until = [], 0.0
+    states, working_until, asking, running = [], 0.0, [], set()
 
     def move(t, state, why):
+        if asking and state != "needs-you":
+            return
         if not states or states[-1]["state"] != state or state == "needs-you":
             states.append({"t": t, "state": state, "why": why})
 
-    for event in sorted(events, key=lambda e: e["t"]):
+    events = sorted(events, key=lambda e: e["t"])
+    main = [e for e in events if e.get("conv") == "main" or e["ev"] == "prompt"]
+    # A program that asks the model again by itself after an error is still working.
+    retried = {e["t"] for e, after in zip(main, main[1:])
+               if e["ev"] == "reply_end" and after["ev"] in ("reply_start", "script_ended")}
+    for event in events:
         t = event["t"]
         if event["ev"] == "prompt":
             move(t, "working", "prompt")
         elif event["ev"] == "dialog" and (not states or states[-1]["state"] != "needs-you"):
             move(t, "needs-you", f"next {event['dialog']}")
         elif event["ev"] == "answer":
-            idle = event["answer"] in ("deny", "trust")
+            asked_by = asking.pop(0) if asking else "main"
+            idle = event["answer"] == "trust" or (event["answer"] in ("deny", "reject") and asked_by == "main")
             move(t, "done" if idle else "working", event["answer"])
+            if asking:
+                move(t, "needs-you", "the next dialog")
         elif event["ev"] == "stop":
             move(t, "done", "stopped")
         elif event["ev"] == "reply_start" and event["conv"] == "main":
             move(t, "working", "reply")
+        elif event["ev"] == "script_ended" and event["conv"] == "main":
+            move(t, "done", "report")
         elif event["ev"] == "reply_end":
             source = replies if event["conv"] == "main" else subagents[event["conv"]]
             reply = source[event["index"]]
             if reply.get("plan"):
+                asking.append(event["conv"])
                 move(t, "needs-you", "plan")
                 continue
             for tool in reply.get("tools", []):
-                if tool.get("background"):
+                if "conversation" in tool:
+                    running.add(tool["conversation"])
+                elif tool.get("background"):
                     working_until = max(working_until, t + tool.get("seconds", 0))
                 if tool.get("dialog"):
+                    if event["conv"] not in asking:
+                        asking.append(event["conv"])
                     move(t, "needs-you", tool["dialog"])
-            if event["conv"] != "main" or reply.get("tools"):
+            if reply.get("tools"):
+                continue
+            if event["conv"] != "main":
+                running.discard(event["conv"])
                 continue
             if reply.get("error"):
-                move(t, "error", "error")
+                if t not in retried:
+                    move(t, "error", "error")
             elif reply.get("asks"):
                 move(t, "needs-you", "closing question")
+            elif running:
+                continue
             elif t < working_until:
                 states.append({"t": working_until, "state": "done", "why": "background ended"})
             else:
                 move(t, "done", "report")
     return states
+
+
+class Camera(threading.Thread):
+    """Keeps each different screen with its time, so a wrong mark can be looked at later."""
+
+    def __init__(self, app):
+        super().__init__(daemon=True)
+        self.app, self.frames, self.off = app, [], threading.Event()
+
+    def run(self):
+        while not self.off.wait(0.5):
+            text = last_screen(self.app)
+            if not self.frames or self.frames[-1]["text"] != text:
+                self.frames.append({"t": time.time(), "text": text})
+
+    def stop(self):
+        self.off.set()
+        self.join(5)
+        return self.frames
 
 
 def last_screen(app):
@@ -228,7 +288,7 @@ def last_screen(app):
         return f"no screen: {err}"
 
 
-def play(session, agent_name, program, app_name, app_bin, keep=False):
+def play(session, agent_name, program, app_name, app_bin, keep=False, film=False):
     agent = importlib.import_module(f"agents.{agent_name}")
     module = importlib.import_module(f"apps.{app_name.rstrip('+')}")
     if reason := why_not(session, agent, module):
@@ -237,7 +297,7 @@ def play(session, agent_name, program, app_name, app_bin, keep=False):
             "app": app_name, "failure": None, "cannot": reason, "screen": "", "end": 0,
             "truth": [], "marks": [], "events": [],
         }
-    root = Path(tempfile.mkdtemp(prefix="sb", dir="/tmp"))
+    root = Path(tempfile.mkdtemp(prefix="sb", dir=os.environ.get("BENCH_TMP", "/tmp"))).resolve()
     cwd = root / "project"
     (root / "home").mkdir()
     cwd.mkdir()
@@ -246,12 +306,13 @@ def play(session, agent_name, program, app_name, app_bin, keep=False):
         ["git", "-C", cwd, "-c", "user.name=bench", "-c", "user.email=bench@localhost",
          "commit", "-q", "--allow-empty", "-m", "start"], check=True)
     log = Log(root / "events.jsonl")
-    (root / "script.json").write_text(json.dumps(model_script(session, agent)))
+    (root / "script.json").write_text(
+        json.dumps(model_script(session, agent)).replace("{cwd}", str(cwd)))
     model = subprocess.Popen(
         ["node", HERE / "model.mjs", root / "script.json", log.path],
         stdout=subprocess.PIPE, text=True,
     )
-    app, failure, screen = None, None, ""
+    app, camera, failure, screen = None, None, None, ""
     try:
         url = json.loads(model.stdout.readline())["url"]
         keep_vars = ("PATH", "LANG", "TERM", "TMPDIR")
@@ -265,6 +326,9 @@ def play(session, agent_name, program, app_name, app_bin, keep=False):
         pass_opening(app, agent, agent.DIALOGS[opens] if opens else agent.READY, 40)
         time.sleep(1.5)
         log.add(ev="ready")
+        if film:
+            camera = Camera(app)
+            camera.start()
         person(session, agent, app, log)
         time.sleep(session.get("tail", SETTLE))
     except (DidNotPlay, RuntimeError, OSError) as err:
@@ -273,6 +337,7 @@ def play(session, agent_name, program, app_name, app_bin, keep=False):
     finally:
         marks = app.timeline() if app else []
         end = time.time()
+        frames = camera.stop() if camera else []
         if app:
             app.stop()
         reap(root)
@@ -286,7 +351,7 @@ def play(session, agent_name, program, app_name, app_bin, keep=False):
     return {
         "session": session["id"], "source": session["source"], "agent": agent_name,
         "app": app_name, "failure": failure, "screen": screen, "end": end,
-        "truth": truth(session, events), "marks": marks, "events": events,
+        "truth": truth(session, events), "marks": marks, "events": events, "frames": frames,
     }
 
 

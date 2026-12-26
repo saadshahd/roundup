@@ -18,12 +18,15 @@ DIALOGS = {
     "question": re.compile(r"Enter to select|Type something"),
     "plan": re.compile(r"Exit plan mode\?"),
 }
+# The permission dialog for one named command, for when the dialog before it may still be on the screen.
+ASKS_FOR = r"{}\s[\s\S]*1\. Yes"
 KEYS = {
     "trust": (b"\x1b[B", b"\r"),
     "allow": b"1",
     "answer": b"1",
     "approve": b"1",
     "deny": b"\x1b",
+    "reject": b"4",
     "stop": b"\x1b",
     "plan mode": (b"\x1b[Z", b"\x1b[Z"),
 }

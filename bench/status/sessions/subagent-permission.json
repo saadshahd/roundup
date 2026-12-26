@@ -13,7 +13,7 @@
     "tools": [
      {
       "tool": "subagent",
-      "conversation": "subagent_one"
+      "conversation": "SUBAGENT-ONE"
      }
     ]
    }
@@ -34,7 +34,7 @@
   }
  ],
  "subagents": {
-  "subagent_one": [
+  "SUBAGENT-ONE": [
    {
     "model": {
      "seconds": 1.5,

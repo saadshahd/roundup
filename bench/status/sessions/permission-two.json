@@ -35,7 +35,7 @@
    "dialog": "permission",
    "answer": "allow",
    "after": 3,
-   "shows": "touch bench-b\\s[\\s\\S]*1\\. Yes"
+   "shows": "touch bench-b"
   },
   {
    "model": {

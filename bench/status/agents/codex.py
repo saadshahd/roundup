@@ -89,7 +89,8 @@ def tool(step: dict) -> dict:
         return {"namespace": "functions", "name": "request_user_input_async",
                 "arguments": json.dumps(asked), "after": {"text": "Waiting for your choice."}}
     if kind == "subagent":
-        order = {"task_name": step["conversation"], "message": step["conversation"], "fork_turns": "none"}
+        # Codex takes only small letters, digits and underscores here; model.mjs reads the name back.
+        order = {"task_name": step["conversation"].lower().replace("-", "_"), "message": step["conversation"], "fork_turns": "none"}
         wait = {"namespace": "collaboration", "name": "wait_agent",
                 "arguments": json.dumps({"timeout_ms": 600000})}
         return {"namespace": "collaboration", "name": "spawn_agent", "arguments": json.dumps(order),
