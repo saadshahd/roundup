@@ -1,0 +1,26 @@
+{
+ "id": "trust-folder",
+ "source": "generated",
+ "about": "The program asks whether it may work in a folder it has not seen.",
+ "folder": "unknown",
+ "steps": [
+  {
+   "dialog": "trust",
+   "answer": "trust",
+   "after": 5
+  },
+  {
+   "prompt": "Explain the module",
+   "after": 1.0
+  },
+  {
+   "model": {
+    "seconds": 2,
+    "text": "The module keeps time."
+   }
+  },
+  {
+   "wait": 3
+  }
+ ]
+}

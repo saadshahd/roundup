@@ -1,0 +1,37 @@
+{
+ "id": "edit-allow",
+ "source": "generated",
+ "about": "An edit asks for permission; the person allows it.",
+ "steps": [
+  {
+   "prompt": "Write the note",
+   "after": 1.0
+  },
+  {
+   "model": {
+    "seconds": 1.5,
+    "text": "I will write it.",
+    "tools": [
+     {
+      "tool": "edit",
+      "dialog": "permission"
+     }
+    ]
+   }
+  },
+  {
+   "dialog": "permission",
+   "answer": "allow",
+   "after": 4
+  },
+  {
+   "model": {
+    "seconds": 1.5,
+    "text": "The note is written."
+   }
+  },
+  {
+   "wait": 3
+  }
+ ]
+}
