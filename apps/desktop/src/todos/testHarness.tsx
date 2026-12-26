@@ -116,10 +116,7 @@ export const mountTodos = async (initial: Todo[], reducedMotion = true, rail: Ra
   </DisplayClockContext>;
   });
 
-  if (initial.length > 0) await waitFor(() => expect(document.querySelector(".shelf-groups [data-slot='tree-item'][data-branch], .shelf-done-line")).not.toBeNull());
-  const disclosure = document.querySelector<HTMLElement>('[data-shelf-group="unassigned"] [data-slot="tree-item"][data-branch]');
-
-  if (disclosure) { fireEvent.click(disclosure); disclosure.blur(); }
+  if (initial.length > 0) await waitFor(() => expect(document.querySelector(".todo-row, [data-fold]")).not.toBeNull());
 
   return { app, store, connected, todos, unmount, setReduced };
 };
