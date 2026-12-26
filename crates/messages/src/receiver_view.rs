@@ -1,6 +1,6 @@
 use crate::step::{Effect, Event, State, step};
 use contracts::ActorKind;
-use contracts::message::{Delivery, Message, MessageStatus};
+use contracts::message::Message;
 
 pub(crate) fn view(pending: &[Message]) -> State {
     State {
@@ -11,15 +11,6 @@ pub(crate) fn view(pending: &[Message]) -> State {
             .map(|m| m.id)
             .collect(),
         ..State::default()
-    }
-}
-
-pub(crate) fn send_status(from_user: bool, route: Delivery) -> MessageStatus {
-    let (after, _) = step(&State::default(), Event::Send { from_user, route });
-    if after.dropped.contains(&1) {
-        MessageStatus::Dropped
-    } else {
-        MessageStatus::Pending
     }
 }
 
@@ -94,7 +85,7 @@ mod tests {
     use super::*;
     use crate::digest::push_body;
     use contracts::agent::DigestEntry;
-    use contracts::message::MessageKind;
+    use contracts::message::{MessageKind, MessageStatus};
     use contracts::{Actor, Kind};
 
     fn entry(kind: Kind, last: &str, todos: u32) -> DigestEntry {

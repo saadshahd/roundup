@@ -155,10 +155,10 @@ impl Agents {
             ));
         }
         let scope = scope.unwrap_or_default();
-        shared.guard_reach(&ctx.actor, &id, false)?;
-        let wire = id.clone();
+        let (wire, actor) = (id.clone(), ctx.actor.clone());
         let kind = shared
             .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                shared.guard_reach(&actor, &wire, false)?;
                 Ok(shared.rail().node(crate::rail::agent_id(&wire)?)?.kind())
             })
             .await?;

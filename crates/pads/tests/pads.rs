@@ -34,10 +34,6 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use tempfile::TempDir;
 
-const BEYOND_NAME_MAX: usize = 300;
-
-const NOT_UTF8: [u8; 2] = [0xff, 0xfe];
-
 fn delete(name: &str) -> Value {
     json!({"name": name, "operation": "k"})
 }
@@ -81,10 +77,6 @@ impl Rig {
             touches: Arc::clone(&self.touches),
         };
         self.pads.call(&ctx, method, params).await
-    }
-
-    fn file_text(&self, name: &str) -> String {
-        std::fs::read_to_string(self.dir.path().join("pads").join(name)).unwrap()
     }
 
     fn store_row(&self, name: &str) {
@@ -325,304 +317,75 @@ async fn p7_pads_keep_home_and_text_after_reopening() {
 
 #[tokio::test]
 async fn p9_any_actor_deletes() {
-    for files in [false, true] {
-        for caller in [user(), agent("a"), agent("b")] {
-            let rig = Rig::new();
-            rig.ok(
-                &agent("a"),
-                "pad.create",
-                json!({"name": "notes", "text": "original"}),
-            )
-            .await;
-            rig.ok(&user(), "pad.setStorage", json!({"files": files}))
-                .await;
-            rig.ok(
-                &agent("a"),
-                "pad.write",
-                json!({"name":"notes","text":"committed before delete"}),
-            )
-            .await;
-            let db = rusqlite::Connection::open(rig.dir.path().join("project.db")).unwrap();
-            let original = source(&db, "notes").unwrap().unwrap();
-            if files {
-                assert!(rig.dir.path().join("pads/notes.md").exists());
-            }
-            let mut events = rig.bus.subscribe();
-            rig.ok(&caller, "pad.delete", delete("notes")).await;
-            let cause = PadDeletion::User;
-            assert_eq!(
-                source_state(&db, original.incarnation).unwrap(),
-                PadSourceState::Deleted(cause)
-            );
-            assert_eq!(
-                rig.fail(&caller, "pad.read", json!({"name": "notes"}))
-                    .await
-                    .code,
-                code::NOT_FOUND
-            );
-            for method in ["pad.write", "pad.append"] {
-                assert_eq!(
-                    rig.fail(
-                        &agent("a"),
-                        method,
-                        json!({"name":"notes","text":"after delete"})
-                    )
-                    .await
-                    .code,
-                    code::NOT_FOUND
-                );
-                assert!(!rig.dir.path().join("pads/notes.md").exists());
-            }
-            let reopened = Pads::open(rig.dir.path(), rig.bus.clone()).unwrap();
-            let ctx = Ctx {
-                actor: caller.clone(),
-                bus: rig.bus.clone(),
-                touches: Arc::clone(&rig.touches),
-            };
-            assert_eq!(
-                reopened.call(&ctx, "pad.list", Value::Null).await.unwrap(),
-                json!([])
-            );
-            let EventData::PadChanged(changed) = events.try_recv().unwrap().data else {
-                panic!("expected pad.changed");
-            };
-            assert_eq!(changed.name, "notes");
-            let history = rig.touches.history("pad:notes").unwrap();
-            assert_eq!(history.len(), 3);
-            assert_eq!(history[2].actor, caller);
-            assert_eq!(history[2].verb, Verb::Wrote);
-            assert_eq!(
-                rig.ok(
-                    &caller,
-                    "pad.create",
-                    json!({"name":"notes","text":"explicit new Pad"})
-                )
-                .await["text"],
-                "explicit new Pad"
-            );
-        }
-    }
-}
-
-#[tokio::test]
-async fn p5_files_mirror_pads_and_edits_import_when_flipped_back() {
-    let rig = Rig::new();
-    let a = agent("a");
-    rig.ok(&a, "pad.create", json!({"name": "notes", "text": "one"}))
-        .await;
-    rig.ok(&a, "pad.create", json!({"name": "plan", "text": "p"}))
-        .await;
-
-    rig.ok(&a, "pad.setStorage", json!({"files": true})).await;
-    assert_eq!(rig.file_text("notes.md"), "one");
-    assert_eq!(rig.file_text("plan.md"), "p");
-
-    rig.ok(&a, "pad.write", json!({"name": "notes", "text": "two"}))
-        .await;
-    assert_eq!(rig.file_text("notes.md"), "two");
-    rig.ok(
-        &agent("b"),
-        "pad.append",
-        json!({"name": "notes", "text": "+b"}),
-    )
-    .await;
-    assert_eq!(rig.file_text("notes.md"), "two+b");
-
-    let reopened = Pads::open(rig.dir.path(), Bus::new()).unwrap();
-    let ctx = Ctx {
-        actor: a.clone(),
-        bus: Bus::new(),
-        touches: Arc::clone(&rig.touches),
-    };
-    reopened
-        .call(&ctx, "pad.append", json!({"name": "notes", "text": "!"}))
-        .await
-        .unwrap();
-    assert_eq!(rig.file_text("notes.md"), "two+b!");
-
-    std::fs::write(rig.dir.path().join("pads/notes.md"), "edited on disk").unwrap();
-    reopened
-        .call(&ctx, "pad.setStorage", json!({"files": false}))
-        .await
-        .unwrap();
-
-    let pad = rig.ok(&a, "pad.read", json!({"name": "notes"})).await;
-    assert_eq!(pad["text"], "edited on disk");
-}
-
-#[tokio::test]
-async fn p5_a_failed_flip_back_applies_nothing_and_can_be_retried() {
-    let rig = Rig::new();
-    let a = agent("a");
-    rig.ok(&a, "pad.create", json!({"name": "notes", "text": "n"}))
-        .await;
-    rig.ok(&a, "pad.create", json!({"name": "plan", "text": "p"}))
-        .await;
-    rig.ok(&a, "pad.setStorage", json!({"files": true})).await;
-    let files = rig.dir.path().join("pads");
-    std::fs::write(files.join("notes.md"), "edited").unwrap();
-    std::fs::write(files.join("plan.md"), NOT_UTF8).unwrap();
-
-    let err = rig
-        .fail(&a, "pad.setStorage", json!({"files": false}))
-        .await;
-
-    assert_eq!(err.code, code::INTERNAL);
-    let notes = rig.ok(&a, "pad.read", json!({"name": "notes"})).await;
-    assert_eq!(notes["text"], "n");
-    std::fs::write(files.join("plan.md"), "fixed").unwrap();
-    rig.ok(&a, "pad.setStorage", json!({"files": false})).await;
-    let notes = rig.ok(&a, "pad.read", json!({"name": "notes"})).await;
-    assert_eq!(notes["text"], "edited");
-}
-
-#[tokio::test]
-async fn p5_a_failed_file_write_changes_nothing_and_emits_nothing() {
-    let rig = Rig::new();
-    let a = agent("a");
-    rig.ok(&a, "pad.create", json!({"name": "notes", "text": "old"}))
-        .await;
-    rig.ok(&a, "pad.setStorage", json!({"files": true})).await;
-    let blocked = rig.dir.path().join("pads");
-    std::fs::remove_file(blocked.join("notes.md")).unwrap();
-    std::fs::create_dir(blocked.join("notes.md")).unwrap();
-    std::fs::create_dir(blocked.join("other.md")).unwrap();
-    let mut events = rig.bus.subscribe();
-    let touched = rig.touches.touched("a").unwrap().len();
-
-    rig.fail(&a, "pad.write", json!({"name": "notes", "text": "new"}))
-        .await;
-    rig.fail(&a, "pad.append", json!({"name": "notes", "text": "+"}))
-        .await;
-    rig.fail(&a, "pad.create", json!({"name": "other"})).await;
-
-    let pad = rig.ok(&a, "pad.read", json!({"name": "notes"})).await;
-    assert_eq!(pad["text"], "old");
-    let missing = rig.fail(&a, "pad.read", json!({"name": "other"})).await;
-    assert_eq!(missing.code, code::NOT_FOUND);
-    assert!(events.try_recv().is_err());
-    assert_eq!(
-        rig.touches.touched("a").unwrap().len(),
-        touched + 1,
-        "only the read"
-    );
-}
-
-#[tokio::test]
-async fn p9_a_failed_file_removal_deletes_nothing() {
-    let rig = Rig::new();
-    let a = agent("a");
-    rig.ok(&a, "pad.create", json!({"name": "notes", "text": "keep"}))
-        .await;
-    rig.ok(&a, "pad.setStorage", json!({"files": true})).await;
-    let file = rig.dir.path().join("pads/notes.md");
-    std::fs::remove_file(&file).unwrap();
-    std::fs::create_dir(&file).unwrap();
-    std::fs::write(file.join("inner"), "x").unwrap();
-    let mut events = rig.bus.subscribe();
-
-    rig.fail(&a, "pad.delete", delete("notes")).await;
-
-    let pad = rig.ok(&a, "pad.read", json!({"name": "notes"})).await;
-    assert_eq!(pad["text"], "keep");
-    assert!(events.try_recv().is_err());
-    let verbs: Vec<_> = rig
-        .touches
-        .history("pad:notes")
-        .unwrap()
-        .iter()
-        .map(|t| t.verb)
-        .collect();
-    assert_eq!(verbs, [Verb::Wrote, Verb::Read]);
-}
-
-#[tokio::test]
-async fn p5_a_write_is_atomic_so_hard_links_keep_the_old_text() {
-    let rig = Rig::new();
-    let a = agent("a");
-    rig.ok(&a, "pad.create", json!({"name": "notes", "text": "old"}))
-        .await;
-    rig.ok(&a, "pad.setStorage", json!({"files": true})).await;
-    let files = rig.dir.path().join("pads");
-    std::fs::hard_link(files.join("notes.md"), files.join("link.md")).unwrap();
-
-    rig.ok(&a, "pad.write", json!({"name": "notes", "text": "new"}))
-        .await;
-
-    assert_eq!(rig.file_text("notes.md"), "new");
-    assert_eq!(rig.file_text("link.md"), "old");
-}
-
-#[tokio::test]
-async fn p5_a_case_clash_in_file_mode_leaves_the_first_pad_and_its_file() {
-    let rig = Rig::new();
-    let a = agent("a");
-    rig.ok(&a, "pad.setStorage", json!({"files": true})).await;
-    rig.ok(&a, "pad.create", json!({"name": "notes", "text": "first"}))
-        .await;
-
-    let clash = rig
-        .fail(&a, "pad.create", json!({"name": "Notes", "text": "second"}))
-        .await;
-
-    assert_eq!(clash.code, code::CONFLICT);
-    let files = rig.dir.path().join("pads");
-    assert_eq!(rig.file_text("notes.md"), "first");
-    assert_eq!(std::fs::read_dir(&files).unwrap().count(), 1);
-}
-
-#[tokio::test]
-async fn p5_a_pair_that_once_collided_shares_one_file_and_survives_the_flip() {
-    let rig = Rig::new();
-    let a = agent("a");
-    rig.ok(&a, "pad.create", json!({"name": "ΑΣ", "text": "one"}))
-        .await;
-    rig.fail(&a, "pad.create", json!({"name": "ασ", "text": "two"}))
-        .await;
-
-    rig.ok(&a, "pad.setStorage", json!({"files": true})).await;
-    let files = rig.dir.path().join("pads");
-    assert_eq!(std::fs::read_dir(&files).unwrap().count(), 1);
-    rig.ok(&a, "pad.setStorage", json!({"files": false})).await;
-
-    let pad = rig.ok(&a, "pad.read", json!({"name": "ασ"})).await;
-    assert_eq!(
-        (pad["name"].as_str(), pad["text"].as_str()),
-        (Some("ΑΣ"), Some("one"))
-    );
-}
-
-#[tokio::test]
-async fn p8_a_stored_pad_with_a_bad_name_fails_the_flip_as_invalid_params() {
-    let rig = Rig::new();
-    let a = agent("a");
-    rig.ok(&a, "pad.setStorage", json!({"files": true})).await;
-    let nul = rig.fail(&a, "pad.create", json!({"name": "a\0b"})).await;
-    assert_eq!(nul.code, code::INVALID_PARAMS);
-    rig.ok(&a, "pad.setStorage", json!({"files": false})).await;
-    rig.store_row("a\0b");
-
-    let err = rig.fail(&a, "pad.setStorage", json!({"files": true})).await;
-
-    assert_eq!(err.code, code::INVALID_PARAMS);
-    assert!(err.message.contains("a\\0b"), "{}", err.message);
-}
-
-#[tokio::test]
-async fn p5_a_name_the_file_system_refuses_is_invalid_params() {
-    let rig = Rig::new();
-    let a = agent("a");
-    rig.ok(&a, "pad.setStorage", json!({"files": true})).await;
-
-    let err = rig
-        .fail(
-            &a,
+    for caller in [user(), agent("a"), agent("b")] {
+        let rig = Rig::new();
+        rig.ok(
+            &agent("a"),
             "pad.create",
-            json!({"name": "x".repeat(BEYOND_NAME_MAX)}),
+            json!({"name": "notes", "text": "original"}),
         )
         .await;
-
-    assert_eq!(err.code, code::INVALID_PARAMS);
+        rig.ok(
+            &agent("a"),
+            "pad.write",
+            json!({"name":"notes","text":"committed before delete"}),
+        )
+        .await;
+        let db = rusqlite::Connection::open(rig.dir.path().join("project.db")).unwrap();
+        let original = source(&db, "notes").unwrap().unwrap();
+        let mut events = rig.bus.subscribe();
+        rig.ok(&caller, "pad.delete", delete("notes")).await;
+        let cause = PadDeletion::User;
+        assert_eq!(
+            source_state(&db, original.incarnation).unwrap(),
+            PadSourceState::Deleted(cause)
+        );
+        assert_eq!(
+            rig.fail(&caller, "pad.read", json!({"name": "notes"}))
+                .await
+                .code,
+            code::NOT_FOUND
+        );
+        for method in ["pad.write", "pad.append"] {
+            assert_eq!(
+                rig.fail(
+                    &agent("a"),
+                    method,
+                    json!({"name":"notes","text":"after delete"})
+                )
+                .await
+                .code,
+                code::NOT_FOUND
+            );
+        }
+        let reopened = Pads::open(rig.dir.path(), rig.bus.clone()).unwrap();
+        let ctx = Ctx {
+            actor: caller.clone(),
+            bus: rig.bus.clone(),
+            touches: Arc::clone(&rig.touches),
+        };
+        assert_eq!(
+            reopened.call(&ctx, "pad.list", Value::Null).await.unwrap(),
+            json!([])
+        );
+        let EventData::PadChanged(changed) = events.try_recv().unwrap().data else {
+            panic!("expected pad.changed");
+        };
+        assert_eq!(changed.name, "notes");
+        let history = rig.touches.history("pad:notes").unwrap();
+        assert_eq!(history.len(), 3);
+        assert_eq!(history[2].actor, caller);
+        assert_eq!(history[2].verb, Verb::Wrote);
+        assert_eq!(
+            rig.ok(
+                &caller,
+                "pad.create",
+                json!({"name":"notes","text":"explicit new Pad"})
+            )
+            .await["text"],
+            "explicit new Pad"
+        );
+    }
 }
 
 #[tokio::test]
@@ -670,83 +433,6 @@ async fn p1_every_method_resolves_other_spellings_to_the_same_pad() {
 }
 
 #[tokio::test]
-async fn p8_a_stored_pad_that_escapes_the_directory_fails_flip_back() {
-    let rig = Rig::new();
-    let a = agent("a");
-    rig.ok(&a, "pad.setStorage", json!({"files": true})).await;
-    std::fs::write(rig.dir.path().join("evil.md"), "outside").unwrap();
-    rig.store_row("../evil");
-
-    let err = rig
-        .fail(&a, "pad.setStorage", json!({"files": false}))
-        .await;
-
-    assert_eq!(err.code, code::INVALID_PARAMS);
-    assert!(err.message.contains("../evil"), "{}", err.message);
-}
-
-#[cfg(target_os = "macos")]
-#[tokio::test]
-async fn p5_a_code_point_apfs_refuses_is_invalid_params() {
-    let rig = Rig::new();
-    let a = agent("a");
-    rig.store_row("a\u{FFFE}");
-    let on_flip = rig.fail(&a, "pad.setStorage", json!({"files": true})).await;
-    assert_eq!(on_flip.code, code::INVALID_PARAMS);
-    rig.ok(&a, "pad.delete", delete("a\u{FFFE}")).await;
-    rig.ok(&a, "pad.setStorage", json!({"files": true})).await;
-
-    let on_create = rig
-        .fail(&a, "pad.create", json!({"name": "b\u{FFFE}"}))
-        .await;
-
-    assert_eq!(on_create.code, code::INVALID_PARAMS);
-}
-
-#[tokio::test]
-async fn p9_delete_succeeds_when_the_file_was_removed_on_disk() {
-    let rig = Rig::new();
-    let a = agent("a");
-    rig.create("notes", "x").await;
-    rig.ok(&a, "pad.setStorage", json!({"files": true})).await;
-    std::fs::remove_file(rig.dir.path().join("pads/notes.md")).unwrap();
-
-    rig.ok(&a, "pad.delete", delete("notes")).await;
-
-    let gone = rig.fail(&a, "pad.read", json!({"name": "notes"})).await;
-    assert_eq!(gone.code, code::NOT_FOUND);
-}
-
-#[tokio::test]
-async fn p5_flip_back_reports_only_the_edited_pad() {
-    let rig = Rig::new();
-    let a = agent("a");
-    rig.create("notes", "n").await;
-    rig.create("plan", "p").await;
-    rig.ok(&a, "pad.setStorage", json!({"files": true})).await;
-    std::fs::write(rig.dir.path().join("pads/plan.md"), "edited").unwrap();
-    let mut events = rig.bus.subscribe();
-
-    rig.ok(&a, "pad.setStorage", json!({"files": false})).await;
-
-    let EventData::PadChanged(changed) = events.try_recv().unwrap().data else {
-        panic!("expected pad.changed");
-    };
-    assert_eq!(changed.name, "plan");
-    assert!(events.try_recv().is_err());
-    let verbs = |item| -> Vec<_> {
-        rig.touches
-            .history(item)
-            .unwrap()
-            .iter()
-            .map(|t| t.verb)
-            .collect()
-    };
-    assert_eq!(verbs("pad:plan"), [Verb::Wrote, Verb::Wrote]);
-    assert_eq!(verbs("pad:notes"), [Verb::Wrote]);
-}
-
-#[tokio::test]
 async fn p6_a_relative_export_path_is_invalid_params() {
     let rig = Rig::new();
     rig.create("notes", "x").await;
@@ -763,87 +449,7 @@ async fn p6_a_relative_export_path_is_invalid_params() {
 }
 
 #[tokio::test]
-async fn p8_flip_validates_every_name_before_any_file_operation() {
-    let rig = Rig::new();
-    let a = agent("a");
-    rig.create("-first", "x").await;
-    rig.store_row("a\0b");
-
-    let err = rig.fail(&a, "pad.setStorage", json!({"files": true})).await;
-
-    assert_eq!(err.code, code::INVALID_PARAMS);
-    assert!(!rig.dir.path().join("pads/-first.md").exists());
-}
-
-#[tokio::test]
-async fn p8_flip_back_validates_before_reading_any_file() {
-    let rig = Rig::new();
-    let a = agent("a");
-    rig.create("-first", "x").await;
-    rig.ok(&a, "pad.setStorage", json!({"files": true})).await;
-    let first = rig.dir.path().join("pads/-first.md");
-    std::fs::remove_file(&first).unwrap();
-    std::fs::create_dir(&first).unwrap();
-    std::fs::create_dir(rig.dir.path().join("evil.md")).unwrap();
-    rig.store_row("../evil");
-
-    let err = rig
-        .fail(&a, "pad.setStorage", json!({"files": false}))
-        .await;
-
-    assert_eq!(err.code, code::INVALID_PARAMS);
-}
-
-fn delete_row_before_update_of(rig: &Rig, name: &str) {
-    rusqlite::Connection::open(rig.dir.path().join("project.db"))
-        .unwrap()
-        .execute_batch(&format!(
-            "CREATE TRIGGER racing_delete BEFORE UPDATE ON pads WHEN OLD.name = '{name}'
-             BEGIN DELETE FROM pads WHERE name = OLD.name; END;"
-        ))
-        .unwrap();
-}
-
-#[tokio::test]
-async fn p5_a_write_that_loses_to_a_delete_leaves_no_file() {
-    let rig = Rig::new();
-    let a = agent("a");
-    rig.create("notes", "x").await;
-    rig.ok(&a, "pad.setStorage", json!({"files": true})).await;
-    std::fs::remove_file(rig.dir.path().join("pads/notes.md")).unwrap();
-    delete_row_before_update_of(&rig, "notes");
-
-    let err = rig
-        .fail(&a, "pad.write", json!({"name": "notes", "text": "y"}))
-        .await;
-
-    assert_eq!(err.code, code::NOT_FOUND);
-    assert!(!rig.dir.path().join("pads/notes.md").exists());
-}
-
-#[tokio::test]
-async fn p5_a_flip_back_that_fails_part_way_imports_nothing() {
-    let rig = Rig::new();
-    let a = agent("a");
-    rig.create("notes", "n").await;
-    rig.create("plan", "p").await;
-    rig.ok(&a, "pad.setStorage", json!({"files": true})).await;
-    std::fs::write(rig.dir.path().join("pads/notes.md"), "edited").unwrap();
-    std::fs::write(rig.dir.path().join("pads/plan.md"), "edited").unwrap();
-    delete_row_before_update_of(&rig, "plan");
-
-    rig.fail(&a, "pad.setStorage", json!({"files": false}))
-        .await;
-
-    let notes = rig.ok(&a, "pad.read", json!({"name": "notes"})).await;
-    assert_eq!(notes["text"], "n");
-    rig.ok(&a, "pad.write", json!({"name": "notes", "text": "z"}))
-        .await;
-    assert_eq!(rig.file_text("notes.md"), "z");
-}
-
-#[tokio::test]
-async fn u148_a_visual_block_survives_files_export_and_reopening_byte_exact() {
+async fn u148_a_visual_block_survives_export_and_reopening_byte_exact() {
     let dir = TempDir::new().unwrap();
     let a = agent("a");
     let touches = Arc::new(Touches::in_memory().unwrap());
@@ -872,18 +478,8 @@ async fn u148_a_visual_block_survives_files_export_and_reopening_byte_exact() {
         json!({"name": "notes", "path": target}),
     )
     .await;
-    call(
-        Pads::open(dir.path(), Bus::new()).unwrap(),
-        "pad.setStorage",
-        json!({"files": true}),
-    )
-    .await;
 
     assert_eq!(std::fs::read_to_string(&target).unwrap(), text);
-    assert_eq!(
-        std::fs::read_to_string(dir.path().join("pads").join("notes.md")).unwrap(),
-        text
-    );
     assert_eq!(
         call(reopened, "pad.read", json!({"name": "notes"})).await["text"],
         text
@@ -891,7 +487,7 @@ async fn u148_a_visual_block_survives_files_export_and_reopening_byte_exact() {
 }
 
 #[tokio::test]
-async fn u149_a_drawing_survives_files_export_and_reopening_byte_exact() {
+async fn u149_a_drawing_survives_export_and_reopening_byte_exact() {
     let dir = TempDir::new().unwrap();
     let a = agent("a");
     let touches = Arc::new(Touches::in_memory().unwrap());
@@ -920,18 +516,8 @@ async fn u149_a_drawing_survives_files_export_and_reopening_byte_exact() {
         json!({"name": "notes", "path": target}),
     )
     .await;
-    call(
-        Pads::open(dir.path(), Bus::new()).unwrap(),
-        "pad.setStorage",
-        json!({"files": true}),
-    )
-    .await;
 
     assert_eq!(std::fs::read_to_string(&target).unwrap(), text);
-    assert_eq!(
-        std::fs::read_to_string(dir.path().join("pads").join("notes.md")).unwrap(),
-        text
-    );
     assert_eq!(
         call(reopened, "pad.read", json!({"name": "notes"})).await["text"],
         text
@@ -940,45 +526,37 @@ async fn u149_a_drawing_survives_files_export_and_reopening_byte_exact() {
 
 #[tokio::test]
 async fn p16_any_actor_renames_any_pad() {
-    for files in [false, true] {
-        for caller in [user(), agent("a"), agent("b")] {
-            let rig = Rig::new();
-            let original = rig
-                .ok(
-                    &agent("a"),
-                    "pad.create",
-                    json!({"name": "notes", "text": "original"}),
-                )
-                .await;
-            rig.ok(
-                &user(),
-                "pad.move",
-                json!({"name": "notes", "home": "home"}),
+    for caller in [user(), agent("a"), agent("b")] {
+        let rig = Rig::new();
+        let original = rig
+            .ok(
+                &agent("a"),
+                "pad.create",
+                json!({"name": "notes", "text": "original"}),
             )
             .await;
-            rig.ok(&user(), "pad.setStorage", json!({"files": files}))
-                .await;
-            let mut events = rig.bus.subscribe();
-            let renamed = rig.ok(&caller, "pad.rename", json!({"name": "notes", "newName": "plan", "expectedIncarnation": original["incarnation"]})).await;
-            assert_eq!(renamed["incarnation"], original["incarnation"]);
-            assert_eq!(renamed["revision"], original["revision"]);
-            assert_eq!(renamed["text"], "original");
-            assert_eq!(renamed["home"], "home");
-            assert!(matches!(
-                events.try_recv().unwrap().data,
-                EventData::PadChanged(_)
-            ));
-            assert!(matches!(
-                events.try_recv().unwrap().data,
-                EventData::PadRenamed { .. }
-            ));
-            let history = rig.touches.history("pad:plan").unwrap();
-            assert_eq!(history.last().unwrap().actor, caller);
-            assert_eq!(history.last().unwrap().verb, Verb::Wrote);
-            if files {
-                assert_eq!(rig.file_text("plan.md"), "original");
-                assert!(!rig.dir.path().join("pads/notes.md").exists());
-            }
-        }
+        rig.ok(
+            &user(),
+            "pad.move",
+            json!({"name": "notes", "home": "home"}),
+        )
+        .await;
+        let mut events = rig.bus.subscribe();
+        let renamed = rig.ok(&caller, "pad.rename", json!({"name": "notes", "newName": "plan", "expectedIncarnation": original["incarnation"]})).await;
+        assert_eq!(renamed["incarnation"], original["incarnation"]);
+        assert_eq!(renamed["revision"], original["revision"]);
+        assert_eq!(renamed["text"], "original");
+        assert_eq!(renamed["home"], "home");
+        assert!(matches!(
+            events.try_recv().unwrap().data,
+            EventData::PadChanged(_)
+        ));
+        assert!(matches!(
+            events.try_recv().unwrap().data,
+            EventData::PadRenamed { .. }
+        ));
+        let history = rig.touches.history("pad:plan").unwrap();
+        assert_eq!(history.last().unwrap().actor, caller);
+        assert_eq!(history.last().unwrap().verb, Verb::Wrote);
     }
 }

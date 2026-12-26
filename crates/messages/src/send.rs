@@ -1,11 +1,9 @@
 use crate::pushes::Payload;
 use crate::wake::Ending;
-use contracts::message::Delivery;
 
 use super::*;
 
 pub(super) const MAX_BODY_BYTES: usize = 8192;
-use receiver_view::send_status;
 
 const OPEN_BOUND: u32 = 32;
 
@@ -174,13 +172,10 @@ impl Messages {
                         }
                     }
                 }
-                let (status, reason) = if p.to == Actor::user().id {
-                    (MessageStatus::Delivered, None)
+                let status = if p.to == Actor::user().id {
+                    MessageStatus::Delivered
                 } else {
-                    let route = store
-                        .get_route(&ctx.actor.id, &p.to)?
-                        .unwrap_or(Delivery::Auto);
-                    (send_status(ctx.actor.kind == ActorKind::User, route), None)
+                    MessageStatus::Pending
                 };
                 let mut folded = Vec::new();
                 let mut body = p.body.clone();
@@ -221,7 +216,7 @@ impl Messages {
                     &body,
                     p.reply_to,
                     status,
-                    reason,
+                    None,
                     (self.inner.clock)(),
                     receiver_status.as_ref().map_or((0, 0), binding),
                     &payload,
@@ -248,12 +243,8 @@ impl Messages {
         for folded in merged {
             ctx.emit(EventData::MessageDropped(folded.into()));
         }
-        match message.status {
-            MessageStatus::Delivered => {
-                ctx.emit(EventData::MessageDelivered(message.clone().into()))
-            }
-            MessageStatus::Dropped => ctx.emit(EventData::MessageDropped(message.clone().into())),
-            MessageStatus::Pending => {}
+        if message.status == MessageStatus::Delivered {
+            ctx.emit(EventData::MessageDelivered(message.clone().into()));
         }
         if message.status == MessageStatus::Pending && receiver_status.is_some() {
             let resume = receiver_status

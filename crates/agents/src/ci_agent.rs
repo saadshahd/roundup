@@ -33,7 +33,7 @@ pub struct CiAgent<'a> {
 }
 
 impl Agents {
-    pub fn ci_agent(
+    pub async fn ci_agent(
         &self,
         ctx: &Ctx,
         ci: &CiAgent<'_>,
@@ -47,17 +47,25 @@ impl Agents {
             dir: Some(ci.dir.to_owned()),
             status: None,
         };
-        let name = ci.agent.rsplit('/').next().unwrap_or(ci.agent);
-        let (node, made) = self.shared.rail().ensure_ci_agent(name, &link)?;
-        if let Some((kind, label)) = status.or_else(|| made.then_some((Kind::Working, "starting")))
-        {
-            self.shared.show_ci_status(&node.id, kind, label);
-        }
+        let name = ci.agent.rsplit('/').next().unwrap_or(ci.agent).to_owned();
+        let status = status.map(|(kind, label)| (kind, label.to_owned()));
+        let (node, made) = self
+            .shared
+            .on_core(here!(), move |shared| {
+                let (node, made) = shared.rail().ensure_ci_agent(&name, &link)?;
+                if let Some((kind, label)) =
+                    status.or_else(|| made.then(|| (Kind::Working, "starting".to_owned())))
+                {
+                    shared.show_ci_status(&node.id, kind, &label);
+                }
+                Ok::<_, RpcError>((shared.node(&node.id)?, made))
+            })
+            .await?;
         if made {
             ctx.touch(contracts::Verb::Wrote, &format!("rail:{}", node.id))?;
             ctx.emit(EventData::RailChanged);
         }
-        Ok((self.shared.node(&node.id)?, made))
+        Ok((node, made))
     }
 }
 
@@ -70,15 +78,19 @@ impl Agents {
             .insert(id.to_owned(), list);
     }
 
-    pub fn attach_ci_terminal(
+    pub async fn attach_ci_terminal(
         &self,
         ctx: &Ctx,
         id: &str,
         terminal_id: &str,
     ) -> Result<(), RpcError> {
+        let agent = crate::rail::agent_id(id)?;
+        let terminal_id = terminal_id.to_owned();
         self.shared
-            .rail()
-            .attach_terminal(crate::rail::agent_id(id)?, terminal_id)?;
+            .on_core(here!(), move |shared| {
+                shared.rail().attach_terminal(agent, &terminal_id)
+            })
+            .await?;
         Self::touch_rail(ctx, id)?;
         ctx.emit(EventData::RailChanged);
         Ok(())
@@ -115,12 +127,16 @@ impl Shared {
 }
 
 impl Agents {
-    pub fn set_ci_dir(&self, id: &str, dir: &str) -> Result<(), RpcError> {
+    pub async fn set_ci_dir(&self, id: &str, dir: &str) -> Result<(), RpcError> {
+        let agent = crate::rail::agent_id(id)?;
+        let dir = dir.to_owned();
         self.shared
-            .rail()
-            .update_ci_link(crate::rail::agent_id(id)?, |link| {
-                link.dir = Some(dir.to_owned());
-            })?;
+            .on_core(here!(), move |shared| {
+                shared
+                    .rail()
+                    .update_ci_link(agent, |link| link.dir = Some(dir))
+            })
+            .await?;
         Ok(())
     }
 
@@ -140,7 +156,9 @@ impl Agents {
     }
 
     pub(crate) async fn stop_ci(&self, ctx: &Ctx, id: &str, link: &CiLink) -> Result<(), RpcError> {
-        self.shared.guard_reach(&ctx.actor, id, false)?;
+        self.shared
+            .guard_reach_on_core(&ctx.actor, id, false)
+            .await?;
         let stops = self
             .shared
             .ci_stops

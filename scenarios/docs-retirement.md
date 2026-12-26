@@ -29,7 +29,7 @@ Join each parent and entry with `/` to obtain the repository-relative path. Keep
 
 - Its Layout includes `crates/messages`, `crates/native` and `crates/perf`. Every crate/path, type, method and field named anywhere in the document exists on the implementation head; each description agrees with its declaration and callers (policy: inspect Layout and resolve every code name against the checkout, Checks 5 and 7).
 - The adapter description agrees with `AgentAdapter` and `Observation`, including `observe`, `has_hook_signal` and the current observation variants. It attributes launching to the actual launch implementation rather than an adapter `spawn` method. No `AgentHandle`, `AdapterKind`, `readBy` or `touchedBy` is presented as an existing type or field (policy: declaration comparison, Check 5).
-- The Data and Message delivery sections describe the current stores, Message fields, Routes and inbox delivery, with no obsolete prompt-submit injection account. Documentation correction changes no delivery behavior, law or contract (policy: compare against Check 7 and existing Message acceptance).
+- The Data and Message delivery sections describe the current stores, Message fields and inbox delivery, with no obsolete prompt-submit injection account. Documentation correction changes no delivery behavior, law or contract (policy: compare against Check 7 and existing Message acceptance).
 - The typos lint passes on the implementation head (policy: `python3 packages/lint/scan.py typos` exits 0, Check 6). No new text-matching test is required for this documentation cleanup.
 
 ## Checks on main
@@ -42,7 +42,7 @@ These numbered sources identify the existing acceptance and observers; they do n
 4. `scenarios/ui-buttons.md`, headings **U474 the App reuses component behaviour**, **U475 CloseDialog uses AlertDialog** and **U473 the component dependency keeps the budgets**: distinguish adoption from remaining validation before changing the ADR's status.
 5. `crates/agents/src/lib.rs`, `AgentAdapter` and `Observation`: compare the documented trait and variants with their declarations and launch callers.
 6. `packages/lint/scan.py`, `inventory`, `compare` and `main`: run the existing `typos` section, which rejects new diagnostics and obsolete baseline entries.
-7. `Cargo.toml`, workspace `members`; `crates/contracts/src/message.rs`, `Message` and `Route`; `scenarios/messages.md`, heading **B2 auto delivery**; and `docs/architecture.md`, headings **Layout**, **Data** and **Message delivery**: resolve the documented module and delivery claims to current declarations and implementation.
+7. `Cargo.toml`, workspace `members`; `crates/contracts/src/message.rs`, `Message`; `scenarios/messages.md`, heading **B2 auto delivery**; and `docs/architecture.md`, headings **Layout**, **Data** and **Message delivery**: resolve the documented module and delivery claims to current declarations and implementation.
 
 ## Observer results
 

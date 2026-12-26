@@ -79,22 +79,6 @@ fn b8_a_stored_word_no_variant_has_is_an_error_not_a_default() {
 }
 
 #[test]
-fn b5_a_stored_route_word_no_variant_has_is_an_error() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = open(dir.path());
-    store
-        .db
-        .execute(
-            "INSERT INTO routes (from_id, to_id, delivery) VALUES ('a', 'b', 'bogus')",
-            [],
-        )
-        .unwrap();
-
-    assert!(store.get_route("a", "b").is_err());
-    assert!(store.list_routes().is_err());
-}
-
-#[test]
 fn b5640a_history_materializes_only_matching_rows() {
     let dir = storage::fixture().unwrap();
     let store = Store::open(dir.path()).unwrap();

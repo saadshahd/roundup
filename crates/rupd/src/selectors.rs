@@ -174,22 +174,15 @@ impl Daemon {
         if spawned_by_agent && let Some(parent) = params.get_mut("parent") {
             *parent = json!(actor.id);
         }
-        let may_name_non_agent = matches!(
-            inputs,
-            Inputs::To | Inputs::RouteSet | Inputs::Maker | Inputs::Provenance
-        );
+        let may_name_non_agent = matches!(inputs, Inputs::To | Inputs::Maker | Inputs::Provenance);
         let fields: Vec<(&str, bool)> = match inputs {
-            Inputs::Owner | Inputs::Wake | Inputs::Rewind | Inputs::Clear => Vec::new(),
+            Inputs::Owner | Inputs::Wake | Inputs::Clear => Vec::new(),
             Inputs::Spawn if spawned_by_agent => Vec::new(),
             Inputs::Reader if !params.field("after").is_null() => Vec::new(),
             _ => inputs
                 .params()
                 .iter()
                 .filter(|&&field| match (inputs, field) {
-                    (Inputs::RouteSet, "from") => !params
-                        .field("from")
-                        .as_str()
-                        .is_some_and(|from| from == Actor::daemon().id || from.starts_with("ext:")),
                     (Inputs::Provenance, _) => {
                         params.field(field).as_str() != Some(Actor::daemon().id.as_str())
                     }
@@ -199,7 +192,7 @@ impl Daemon {
                 .collect(),
         };
         let has_owner = inputs == Inputs::Owner;
-        let has_list = matches!(inputs, Inputs::Wake | Inputs::Rewind | Inputs::Clear);
+        let has_list = matches!(inputs, Inputs::Wake | Inputs::Clear);
         if !has_owner
             && !has_list
             && !fields
@@ -314,13 +307,6 @@ impl Daemon {
                 }
             }
             *agents = resolved;
-        }
-        if inputs == Inputs::Rewind
-            && let Some(Value::Array(turns)) = params.get_mut("turns")
-        {
-            for agent in turns.iter_mut().filter_map(|turn| turn.get_mut("agent")) {
-                string(&nodes, actor, last_id, agent, false)?;
-            }
         }
         Ok(params)
     }

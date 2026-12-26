@@ -2,7 +2,7 @@ use contracts::Kind;
 use serde_json::json;
 
 use super::*;
-use super::{agent, agent_node, attach_inbox, ext};
+use super::{agent, agent_node, attach_inbox};
 
 struct StaleOnce {
     stale: std::sync::atomic::AtomicBool,
@@ -301,77 +301,4 @@ async fn b52_every_completed_idle_and_receipt_preserves_one_delivery() {
         on_status(&h.messages.inner, "b", "1", "62", Kind::Idle).await;
         assert_eq!(h.inbox.written(), [1]);
     }
-}
-
-#[tokio::test]
-async fn b3563d_routes_are_auto_or_drop_and_keep_authority() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut h = Harness::new(
-        dir.path(),
-        vec![
-            agent_node("b", Kind::Working),
-            agent_node("c", Kind::Working),
-        ],
-    );
-    let route = |to: &str, delivery: &str| json!({"from": "a", "to": to, "delivery": delivery});
-
-    for caller in [Actor::user(), agent("m")] {
-        let err = h
-            .call_as(caller, "route.set", route("b", "ask-first"))
-            .await
-            .unwrap_err();
-        assert_eq!(err.code, code::INVALID_PARAMS);
-    }
-    assert_eq!(h.call("route.list", Value::Null).await.unwrap(), json!([]));
-
-    h.call("route.set", route("b", "auto")).await.unwrap();
-    h.call("route.set", route("c", "drop")).await.unwrap();
-    assert_eq!(
-        h.call("route.list", Value::Null).await.unwrap(),
-        json!([
-            {"from": "a", "to": "b", "delivery": "auto"},
-            {"from": "a", "to": "c", "delivery": "drop"},
-        ])
-    );
-    h.events();
-    let status_of = |to: &'static str| {
-        let h = &h;
-        async move {
-            h.call_as(
-                agent("a"),
-                "message.send",
-                json!({"to": to, "kind": "note", "body": to}),
-            )
-            .await
-            .unwrap()["status"]
-                .clone()
-        }
-    };
-    assert_eq!(status_of("b").await, "pending");
-    assert_eq!(status_of("c").await, "dropped");
-    assert_eq!(
-        h.events(),
-        ["message.sent", "message.sent", "message.dropped"]
-    );
-    assert!(h.inbox.written().is_empty());
-
-    let ext = h
-        .call_as(ext("e"), "route.set", route("b", "drop"))
-        .await
-        .unwrap_err();
-    assert_eq!(ext.code, code::FORBIDDEN);
-    let overridden = h
-        .call_as(agent("m"), "route.set", route("b", "drop"))
-        .await
-        .unwrap_err();
-    assert_eq!(overridden.code, code::FORBIDDEN);
-    h.call_as(agent("m"), "route.set", route("d", "drop"))
-        .await
-        .unwrap();
-    h.call("route.set", route("d", "auto")).await.unwrap();
-    let after_user = h
-        .call_as(agent("m"), "route.set", route("d", "drop"))
-        .await
-        .unwrap_err();
-    assert_eq!(after_user.code, code::FORBIDDEN);
 }

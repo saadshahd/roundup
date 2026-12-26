@@ -102,7 +102,6 @@ pub const EVENT_NAMES: &[&str] = &[
     "message.sent",
     "message.delivered",
     "message.dropped",
-    "route.changed",
     "agent.status",
     "agent.channel",
     "agent.stray",
