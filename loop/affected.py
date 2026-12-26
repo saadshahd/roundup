@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """L89: the tests a diff reaches. Usage: loop/affected.py rust|web|boxd|ping|first|spec|mac|chromium|web-count [base]
-| shards <count|all>
+| plan <base> <rust base> | shards <count|all>
 | rust-targets <test id>... | rust-helpers [nextest args] | rust-contracts [nextest args]
 | rust-lane <nextest profile> [base]
 
@@ -14,8 +14,11 @@ counts. The `first` selector (CI7297b) prints the web test files the diff change
 The `spec` selector (SPL2) prints every changed path when all lie in `scenarios/`, and nothing otherwise.
 The `mac` selector (CI9193a) prints `true`, or nothing when no macOS test or ping reaches the diff. The `chromium`
 selector (CI7295h) prints the parts of the `chromium` job whose inputs the diff changes: `browser`, `faults`, `entry`, `lint`.
+The `plan` command prints the outputs of `check`'s `plan` job (`name=value` lines) from one read of the diff, the crates and
+the App's files; the Rust outputs take their own base, empty when an experiment builds every crate.
 The `web-count` selector (CI7295a) prints the shards a web run of the diff needs, from a text scan that starts no node.
-No output: no test reaches the diff. Exit 2: bad usage; a failed git or cargo call exits non-zero.
+No output: no test reaches the diff. Exit 2: bad usage; a failed git call or an unreadable manifest exits non-zero. The crates
+and their features come from the `Cargo.toml` files, so no command here needs a Rust toolchain.
 
 T7188a: `rust-targets` prints the same lines for test ids: `-p <crate> --test <binary>` (`--lib`, `--bin <name>`) for each target
 that holds a `fn` whose name starts with an id, else every crate, with a notice on stderr. A selection of `--test` and
@@ -261,6 +264,13 @@ class Served:
         return served, problems, True
 
 
+@cache
+def served_scan(root):
+    """The one `Served` scan of `root` that the selectors of a run share."""
+    return Served(root)
+
+
+@cache
 def tests_under(root):
     return sorted(p.relative_to(root).as_posix() for p in (root / APP / 'src').rglob('*.test.ts*'))
 
@@ -269,7 +279,7 @@ def served_tests(changed, root=ROOT):
     """CI7438a: the web tests that serve a file of `changed`, as repository paths."""
     if not any(path.startswith(APP + 'src/') for path in changed):
         return []
-    scan = Served(root)
+    scan = served_scan(root)
     return [test for test in tests_under(root) if scan.serve(test)[0] & set(changed)]
 
 
@@ -305,7 +315,7 @@ def chromium(changed, root=ROOT):
                if any(under(path, reads) and not path.startswith(TAURI) for path in changed)}
     app = {path for path in changed if path.startswith((APP, 'packages/contracts/')) and not path.startswith(TAURI)}
     if app and 'browser' not in reached:
-        scan = Served(root)
+        scan = served_scan(root)
         # The App server compiles a page with the App's configuration, styles and contracts, which a text scan cannot follow.
         page = scan.page(HARNESS) | scan.closure(WARM)
         if any(not path.startswith(APP + 'src/') or path.endswith('.css') or path in page for path in app):
@@ -327,7 +337,9 @@ def web_count(changed, root=ROOT):
     selected = web(changed, root)
     if selected == 'all':
         return selected
-    scan, chosen = Served(root), {*selected, *app_scans(changed)}
+    if not (chosen := {*selected, *app_scans(changed)}):
+        return 0
+    scan = served_scan(root)
     seconds = json.loads((root / APP / 'src/testing/shardDurations.json').read_text())
     usual, total = median(seconds.values()), 0
     for test in tests_under(root):
@@ -337,10 +349,76 @@ def web_count(changed, root=ROOT):
     return math.ceil(total / SHARD_BUDGET_S)
 
 
-def metadata():
-    """`cargo metadata` of the workspace: its crates, their targets and their dependencies."""
-    return json.loads(subprocess.run(['cargo', 'metadata', '--format-version', '1', '--no-deps'], cwd=ROOT,
-                                     check=True, stdout=subprocess.PIPE, text=True).stdout)
+def dependencies(manifest, inherited):
+    """Every dependency a crate's manifest names, as Cargo's metadata lists them: normal, build and dev ones, for every
+    platform, optional ones included, under the package's own name when the manifest renames it (`key` is that name)."""
+    found = []
+    for table in (manifest, *(table for _, table in sorted(manifest.get('target', {}).items()))):
+        for kind in ('dependencies', 'dev-dependencies', 'build-dependencies'):
+            for key, own in sorted(table.get(kind, {}).items()):
+                own = own if isinstance(own, dict) else {}
+                shared = inherited.get(key, {}) if own.get('workspace') else {}
+                shared = shared if isinstance(shared, dict) else {}
+                found.append({'name': shared.get('package') or own.get('package') or key, 'key': key,
+                              'dev': kind == 'dev-dependencies', 'path': shared.get('path') or own.get('path'), 'optional': own.get('optional', False),
+                              'features': [*shared.get('features', []), *own.get('features', [])],
+                              'default': shared.get('default-features', own.get('default-features', True))
+                              or own.get('default-features', False)})
+    return found
+
+
+def targets_in(folder, manifest):
+    """The library, binaries and integration tests Cargo finds for the crate in `folder`: those its manifest names, then
+    each file of the standard folders whose name and path none of them takes."""
+    package, found = manifest['package'], []
+    if (lib := manifest.get('lib')) is not None or package.get('autolib', True) and (folder / 'src/lib.rs').is_file():
+        lib = lib or {}
+        kind = lib.get('crate-type') or (['proc-macro'] if lib.get('proc-macro') else ['lib'])
+        found.append({'kind': kind, 'name': lib.get('name', package['name'].replace('-', '_')),
+                      'src_path': str(folder / lib.get('path', 'src/lib.rs')), 'test': lib.get('test', True)})
+    for kind, standard in (('bin', 'src/bin'), ('test', 'tests')):
+        files = [path for path in sorted((folder / standard).glob('*')) if not path.name.startswith('.')]
+        inferred = {path.stem: path for path in files if path.suffix == '.rs' and path.is_file()}
+        inferred |= {path.name: path / 'main.rs' for path in files if (path / 'main.rs').is_file()}
+        if kind == 'bin' and (folder / 'src/main.rs').is_file():
+            inferred[package['name']] = folder / 'src/main.rs'
+        named = {target['name']: {**target, 'path': folder / target['path'] if 'path' in target else inferred[target['name']]}
+                 for target in manifest.get(kind, [])}
+        if package.get(f'auto{kind}s', True):
+            taken = {target['path'] for target in named.values()}
+            named |= {name: {'path': path} for name, path in inferred.items() if name not in named and path not in taken}
+        found += [{'kind': [kind], 'name': name, 'src_path': str(target['path']), 'test': target.get('test', True),
+                   'required-features': target.get('required-features', [])} for name, target in named.items()]
+    return found
+
+
+@cache
+def metadata(root=ROOT):
+    """The workspace as `cargo metadata` describes it, read from the manifests: its crates, their targets, features and
+    dependencies. A path dependency inside the workspace that `exclude` does not name is a member, as in Cargo."""
+    top = tomllib.loads((root / 'Cargo.toml').read_text())['workspace']
+    excluded = tuple(f'{path}/' for path in top.get('exclude', []))
+    inherited = {key: {**dep, 'path': root / dep['path']} if 'path' in dep else dep
+                 for key, dep in top.get('dependencies', {}).items()}
+    todo = [path.parent for member in top['members'] for path in sorted(root.glob(f'{member}/Cargo.toml'))]
+    packages = {}
+    while todo:
+        folder = todo.pop(0)
+        if folder in packages:
+            continue
+        manifest = tomllib.loads((folder / 'Cargo.toml').read_text())
+        listed = dependencies(manifest, inherited)
+        features = {**manifest.get('features', {})}
+        explicit = {value for values in features.values() for value in values if value.startswith('dep:')}
+        for dep in listed:
+            if dep['optional'] and f'dep:{dep["key"]}' not in explicit:
+                features.setdefault(dep['key'], [f'dep:{dep["key"]}'])
+        packages[folder] = {'name': manifest['package']['name'], 'manifest_path': str(folder / 'Cargo.toml'),
+                            'dependencies': listed, 'features': features, 'targets': targets_in(folder, manifest)}
+        near = [Path(os.path.normpath(folder / dep['path'])) for dep in listed if dep['path']]
+        todo[:0] = [path for path in near if path.is_relative_to(root)
+                    and not f'{path.relative_to(root).as_posix()}/'.startswith(excluded)]
+    return {'workspace_root': str(root), 'packages': list(packages.values())}
 
 
 def workspace(meta):
@@ -576,12 +654,35 @@ def lane_targets(expression, targets):
     return chosen
 
 
-def resolved_features():
-    """Each workspace crate's features a `cargo nextest run --workspace` enables, from `cargo metadata`'s resolve."""
-    meta = json.loads(subprocess.run(['cargo', 'metadata', '--format-version', '1'], cwd=ROOT, check=True,
-                                     stdout=subprocess.PIPE, text=True).stdout)
-    names = {package['id']: package['name'] for package in meta['packages'] if package['id'] in meta['workspace_members']}
-    return {names[node['id']]: set(node['features']) for node in meta['resolve']['nodes'] if node['id'] in names}
+def resolved_features(meta):
+    """Each workspace crate's features a `cargo nextest run --workspace` enables: every crate's defaults, what its features
+    turn on, and what a dependency in use asks of another workspace crate, on any platform. A crate is built both as a
+    `member`, with its defaults and its dev-dependencies, and as a dependency, with neither; `name?/feature` brings an unused optional
+    dependency in, as it does in Cargo's own resolve."""
+    crates, on = {package['name']: package for package in meta['packages']}, set()
+
+    def reached(crate, member):
+        features = crates[crate]['features']
+        values = [value for feature in features if (crate, member, feature) in on for value in features[feature]]
+        asked = [value.partition('/') for value in values]
+        if member:
+            yield crate, member, 'default'
+        for key, slash, _ in asked:
+            if not key.endswith('?'):
+                yield crate, member, key
+            if slash:
+                yield crate, member, f'dep:{key.removesuffix("?")}'
+        for dep in crates[crate]['dependencies']:
+            used = not dep['optional'] or (crate, member, f'dep:{dep["key"]}') in on
+            if dep['name'] in crates and used and (member or not dep['dev']):
+                wanted = [feature for key, slash, feature in asked if slash and key.removesuffix('?') == dep['key']]
+                for feature in (*dep['features'], *wanted, *(['default'] if dep['default'] else [])):
+                    yield dep['name'], False, feature
+
+    while more := {fact for crate in crates for member in (True, False) for fact in reached(crate, member)} - on:
+        on |= more
+    return {crate: {feature for feature in package['features'] if {(crate, True, feature), (crate, False, feature)} & on}
+            for crate, package in crates.items()}
 
 
 def mac(changed, meta, root, features):
@@ -619,6 +720,7 @@ def lane_args(profile, changed, meta, root, features):
     return ' '.join(command())
 
 
+@cache
 def changed_since(base):
     """The paths changed from where HEAD forked from `base` to the working tree, untracked files included."""
     git = lambda *args: subprocess.run(['git', *args], cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True).stdout
@@ -626,9 +728,50 @@ def changed_since(base):
     return git('diff', '--name-only', '--no-renames', fork).split() + git('ls-files', '--others', '--exclude-standard').split()
 
 
+SELECTORS = {'rust': lambda changed: rust(changed, metadata(), ROOT), 'web': web, 'boxd': boxd,
+             'ping': lambda changed: ping(changed, workspace(metadata())), 'first': first, 'spec': spec, 'chromium': chromium,
+             'mac': lambda changed: ['true'] * mac(changed, metadata(), ROOT, resolved_features(metadata())), 'web-count': web_count}
+
+
+def answer(lane, base):
+    """What the selector `lane` prints for the diff since `base`."""
+    if not base:
+        return {'first': '', 'spec': '', 'mac': 'true', 'chromium': '\n'.join(CHROMIUM_PARTS)}.get(lane, 'all')
+    changed = changed_since(base)
+    selected = SELECTORS[lane](changed)
+    if selected != 'all' and lane == 'web':
+        selected = sorted(set(selected) | set(app_scans(changed)))
+        selected = [str(ROOT / path) for path in selected if (ROOT / path).exists()]
+    return '\n'.join(selected) if isinstance(selected, list) else str(selected or '')
+
+
+CONTRACT_TOOLS = ('tools/contracts/',)
+CAPTURES = (APP + 'src/testing/captures.ts',)
+INSTALL_READS = re.compile(r'loop/install|install\.sh$|\.github/workflows/check\.yml$')
+
+
+def plan(base, rust_base):
+    """The `plan` job's outputs, name -> value, for a run that tests the diff since `base`, and the Rust
+    lanes the one since `rust_base`. The contract tools reach every Rust test, and the captures every web test."""
+    changed, rust_changed = (changed_since(since) if since else [] for since in (base, rust_base))
+    captures = 'all' if any(path in CAPTURES for path in changed) else ''
+    count = captures or answer('web-count', base) or 1
+    parts = answer('chromium', base).splitlines()
+    flag = lambda value: 'true' if value else ''
+    return {'rust': flag(any(under(path, CONTRACT_TOOLS) for path in rust_changed) or answer('rust', rust_base)),
+            'mac': answer('mac', rust_base), 'ping': flag(answer('ping', rust_base)), 'web': flag(captures or answer('web', base)),
+            'web_shards': json.dumps(shards(count if count == 'all' else int(count))),
+            'chromium': json.dumps(parts, separators=(',', ':')) if parts else '',
+            'first': ''.join(f'{path} ' for path in answer('first', base).splitlines()) if base else ' ',
+            'install': flag(not base or any(INSTALL_READS.match(path) for path in changed))}
+
+
 def main(argv):
     if len(argv) == 3 and argv[1] == 'shards':
         print(json.dumps(shards(argv[2] if argv[2] == 'all' else int(argv[2]))))
+        return 0
+    if len(argv) == 4 and argv[1] == 'plan':
+        print('\n'.join(f'{name}={value}' for name, value in plan(argv[2], argv[3]).items()))
         return 0
     if argv[1:2] == ['rust-helpers']:
         print(' '.join(build_args(helpers(argv[2:], metadata(), ROOT))) or 'skip')
@@ -640,26 +783,15 @@ def main(argv):
         return rust_targets(argv[2:])
     if argv[1:2] == ['rust-lane'] and len(argv) in (3, 4):
         base = argv[3] if len(argv) == 4 else ''
-        if args := lane_args(argv[2], changed_since(base) if base else None, metadata(), ROOT, resolved_features()):
+        meta = metadata()
+        if args := lane_args(argv[2], changed_since(base) if base else None, meta, ROOT, resolved_features(meta)):
             print(args)
         return 0
-    selectors = {'rust': lambda changed: rust(changed, metadata(), ROOT), 'web': web, 'boxd': boxd,
-                 'ping': lambda changed: ping(changed, workspace(metadata())), 'first': first, 'spec': spec, 'chromium': chromium,
-                 'mac': lambda changed: ['true'] * mac(changed, metadata(), ROOT, resolved_features()), 'web-count': web_count}
-    if len(argv) not in (2, 3) or argv[1] not in selectors:
+    if len(argv) not in (2, 3) or argv[1] not in SELECTORS:
         print(__doc__, file=sys.stderr)
         return 2
-    lane, base = argv[1], argv[2] if len(argv) == 3 else ''
-    if not base:
-        print({'first': '', 'spec': '', 'mac': 'true', 'chromium': '\n'.join(CHROMIUM_PARTS)}.get(lane, 'all'))
-        return 0
-    changed = changed_since(base)
-    selected = selectors[lane](changed)
-    if selected != 'all' and lane == 'web':
-        selected = sorted(set(selected) | set(app_scans(changed)))
-        selected = [str(ROOT / path) for path in selected if (ROOT / path).exists()]
-    if selected:
-        print('\n'.join(selected) if isinstance(selected, list) else selected)
+    if selected := answer(argv[1], argv[2] if len(argv) == 3 else ''):
+        print(selected)
     return 0
 
 

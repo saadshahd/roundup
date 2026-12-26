@@ -86,6 +86,82 @@ class Fixture(unittest.TestCase):
         self.meta = cargo_metadata(self.root)
 
 
+class Manifests(unittest.TestCase):
+    """L89: the crate graph and the features come from the manifests, with no Rust toolchain."""
+
+    def read(self, files):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name).resolve()
+        for path, text in files.items():
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_text(text)
+        return affected.metadata(root)
+
+    def crate(self, name, body="", **files):
+        return {f"crates/{name}/Cargo.toml": f'[package]\nname = "{name}"\n{body}', f"crates/{name}/src/lib.rs": ""}
+
+    def test_l89_the_graph_holds_every_kind_of_dependency(self):
+        base = '{ path = "../base" }'
+        users = {
+            "normal": f"[dependencies]\nbase = {base}",
+            "dev": f"[dev-dependencies]\nbase = {base}",
+            "build": f"[build-dependencies]\nbase = {base}",
+            "platform": f"[target.'cfg(windows)'.dependencies]\nbase = {base}",
+            "platform_dev": f"[target.'cfg(windows)'.dev-dependencies]\nbase = {base}",
+            "renamed": '[dependencies]\nother = { package = "base", path = "../base" }',
+            "optional": '[dependencies]\nbase = { path = "../base", optional = true }',
+            "shared": "[dependencies]\nbase.workspace = true",
+            "shared_renamed": "[dependencies]\nalias.workspace = true",
+            "nested": f"[dependencies.base]\npath = '../base'",
+        }
+        files = {"Cargo.toml": '[workspace]\nmembers = ["crates/*"]\nexclude = ["vendor/out"]\n[workspace.dependencies]\n'
+                               'base = { path = "crates/base" }\nalias = { package = "base", path = "crates/base" }\nserde = "1"\n'
+                               'pool = { path = "pool" }\n',
+                 "crates/README.md": "", "vendor/out/Cargo.toml": '[package]\nname = "out"\n',
+                 "spare/Cargo.toml": '[package]\nname = "spare"\n', "pool/Cargo.toml": '[package]\nname = "pool"\n',
+                 **self.crate("base"),
+                 **self.crate("free", "[dependencies]\nserde.workspace = true\nout = { path = '../../vendor/out' }\n"
+                                      "spare = { path = '../../spare' }\npool.workspace = true")}
+        for name, body in users.items():
+            files |= self.crate(name, body)
+        graph = affected.workspace(self.read(files))
+        self.assertEqual({name for name, (_, deps) in graph.items() if deps == {"base"}}, set(users))
+        self.assertEqual(graph["free"], ("crates/free", {"spare", "pool"}))
+        self.assertEqual((graph["spare"], graph["pool"]), (("spare", set()), ("pool", set())))
+        self.assertNotIn("out", graph)
+
+    def test_l89_the_targets_are_those_cargo_finds(self):
+        body = ('[[bin]]\nname = "tool"\npath = "tests/support/tool.rs"\nrequired-features = ["x"]\ntest = false\n'
+                '[[test]]\nname = "renamed"\npath = "tests/one.rs"\n[[test]]\nname = "two"\n')
+        blank = ("src/main.rs", "src/bin/extra.rs", "src/bin/multi/main.rs", "tests/one.rs", "tests/two.rs", "tests/three.rs",
+                 "tests/folder/main.rs", "tests/shared/mod.rs", "tests/support/tool.rs", "tests/.hidden.rs")
+        meta = self.read({"Cargo.toml": '[workspace]\nmembers = ["crates/*"]\n', **self.crate("a-b", body),
+                          **{f"crates/a-b/{path}": "" for path in blank},
+                          **self.crate("manual", "autotests = false\n"), "crates/manual/tests/off.rs": ""})
+        found, manual = ({(target["kind"][0], target["name"]): target for target in package["targets"]} for package in meta["packages"])
+        self.assertEqual(set(found), {("lib", "a_b"), ("bin", "a-b"), ("bin", "extra"), ("bin", "multi"), ("bin", "tool"),
+                                      ("test", "renamed"), ("test", "two"), ("test", "three"), ("test", "folder")})
+        self.assertEqual((found["bin", "tool"]["required-features"], found["bin", "tool"]["test"]), (["x"], False))
+        self.assertEqual(set(manual), {("lib", "manual")})
+
+    def test_l89_a_feature_is_on_when_a_default_a_feature_or_a_dependency_in_use_asks_for_it(self):
+        meta = self.read({"Cargo.toml": '[workspace]\nmembers = ["crates/*"]\n', **self.crate(
+            "base", "[features]\ndefault = ['std']\nstd = []\nasked = ['chained']\nchained = []\nforwarded = []\nweak = []\nidle = []\n"),
+            **self.crate("quiet", "[features]\ndefault = ['loud']\nloud = []\n"),
+            **self.crate("user", "[features]\ndefault = ['base/forwarded', 'lazy?/loud']\nextra = ['dep:lazy', 'base/idle']\n"
+                                 "[dependencies]\nlazy = { package = 'quiet', path = '../quiet', optional = true }\n"
+                                 "[target.'cfg(windows)'.dev-dependencies]\nbase = { path = '../base', features = ['asked'] }\n"),
+            **self.crate("opt", "[features]\ndefault = ['quiet', 'base?/weak']\n[dependencies]\n"
+                                "quiet = { path = '../quiet', optional = true, default-features = false }\n"
+                                "base = { path = '../base', optional = true }\n"),
+            **self.crate("self", "[features]\ndefault = []\ntested = ['loop/untaken']\nuntaken = []\n"
+                                 "[dev-dependencies]\nloop = { package = 'self', path = '.', features = ['tested'] }\n")})
+        self.assertEqual(affected.resolved_features(meta), {
+            "base": {"default", "std", "asked", "chained", "forwarded", "weak"}, "quiet": {"default", "loud"}, "user": {"default"},
+            "opt": {"default", "quiet"}, "self": {"default", "tested"}})
+
+
 class RustTargets(Fixture):
     def ids(self, *ids):
         """The exit code, selection lines and stderr of `rust-targets <ids>`."""
@@ -397,6 +473,42 @@ APP_FILES = {
     "apps/desktop/src/pad/eval.test.ts": 'import { openPage } from "../testing/chromePage";\nopenPage(`import("/src/pad/Drawer.tsx")`);\n',
     "apps/desktop/src/pad/app.test.ts": 'import { startAppServer } from "../testing/appServer";\n',
 }
+
+
+class Plan(unittest.TestCase):
+    """L89: the outputs of `check`'s `plan` job."""
+
+    def plan(self, *changed, base="HEAD^1", rust_base="HEAD^1", **answers):
+        answer = lambda lane, since: answers.get(lane.replace("-", "_"), "") if since else "all"
+        with patch.object(affected, "answer", answer), patch.object(affected, "changed_since", return_value=list(changed)):
+            return affected.plan(base, rust_base)
+
+    def test_l89_a_diff_that_reaches_nothing_selects_no_lane_and_one_shard(self):
+        self.assertEqual(self.plan("docs/n.md"), {"rust": "", "mac": "", "ping": "", "web": "", "web_shards": "[1]",
+                                                  "chromium": "", "first": "", "install": ""})
+
+    def test_l89_each_selection_reaches_its_output(self):
+        found = self.plan(rust="-p a\n-p b", mac="true", ping="all", web="/x.ts", web_count="3", chromium="entry\nlint",
+                          first="a.test.ts\nb.test.ts")
+        self.assertEqual(found, {"rust": "true", "mac": "true", "ping": "true", "web": "true", "web_shards": "[1, 2, 3]",
+                                 "chromium": '["entry","lint"]', "first": "a.test.ts b.test.ts ", "install": ""})
+
+    def test_l89_the_files_no_selector_reads_start_their_lanes(self):
+        self.assertEqual(self.plan("tools/contracts/check.py")["rust"], "true")
+        captures = self.plan("apps/desktop/src/testing/captures.ts", web_count="2")
+        self.assertEqual((captures["web"], captures["web_shards"]), ("true", str(affected.shards("all"))))
+        for path in ("loop/install.test.sh", "loop/install-line.test.sh", "install.sh", ".github/workflows/check.yml"):
+            self.assertEqual(self.plan(path)["install"], "true", path)
+        self.assertEqual(self.plan("tools/install.sh")["install"], "")
+
+    def test_l89_an_experiment_builds_every_crate_and_keeps_the_web_selection(self):
+        found = self.plan("docs/n.md", rust_base="")
+        self.assertEqual((found["rust"], found["ping"], found["web"]), ("true", "true", ""))
+
+    def test_l89_no_base_selects_every_lane_and_the_install_line(self):
+        found = self.plan(base="", rust_base="", chromium="lint")
+        self.assertEqual((found["rust"], found["web"], found["install"]), ("true", "true", "true"))
+        self.assertEqual(found["web_shards"], str(affected.shards("all")))
 
 
 class Served(unittest.TestCase):
