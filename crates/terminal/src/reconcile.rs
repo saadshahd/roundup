@@ -23,6 +23,13 @@ pub struct Owned {
     pub finished: bool,
 }
 
+fn program_argv0(terminal: &Value) -> Option<&str> {
+    let argv = terminal.get("argv")?.as_array()?;
+    let at = |index: usize| argv.get(index).and_then(Value::as_str);
+    let scrubbed = at(0) == Some("/bin/sh") && at(1) == Some("-c") && at(3) == Some("sh");
+    at(if scrubbed { 5 } else { 0 })
+}
+
 pub fn parse_owned(project: &str, data: &str, reply: &Value) -> Vec<Owned> {
     let Some(list) = reply.get("terminals").and_then(Value::as_array) else {
         return Vec::new();
@@ -41,7 +48,7 @@ pub fn parse_owned(project: &str, data: &str, reply: &Value) -> Vec<Owned> {
                     .and_then(Value::as_str)
                     .unwrap_or_default()
                     .to_owned(),
-                program: crate::spawn::basename(t.pointer("/argv/0").and_then(Value::as_str)),
+                program: crate::spawn::basename(program_argv0(t)),
                 finished: t.get("state").and_then(Value::as_str) == Some("finished"),
             })
         })
@@ -321,6 +328,17 @@ mod tests {
         );
         assert_eq!(owned[0].program, "zsh");
         assert!(parse("p", &reply).iter().all(|l| l.agent == "a"));
+    }
+
+    #[test]
+    fn u12649f_a_restored_terminal_keeps_its_program_name() {
+        let reply = json!({"terminals":[
+            {"address":"s1","state":"live","argv":["/bin/sh","-c","exec \"$@\"","sh","PATH","/bin/zsh"],"labels":owner_labels("p","d","w")},
+            {"address":"s2","state":"live","argv":["/bin/sh"],"labels":owner_labels("p","d","w")},
+        ]});
+        let owned = parse_owned("p", "d", &reply);
+        assert_eq!(owned[0].program, "zsh");
+        assert_eq!(owned[1].program, "sh");
     }
 
     #[test]

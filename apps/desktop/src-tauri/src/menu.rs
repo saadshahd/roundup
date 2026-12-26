@@ -38,18 +38,8 @@ pub(crate) fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>>
         1,
     )?;
     application.insert(
-        &MenuItem::with_id(
-            app,
-            "fork-sheet",
-            "Fork for development…",
-            false,
-            None::<&str>,
-        )?,
-        2,
-    )?;
-    application.insert(
         &MenuItem::with_id(app, "send-feedback", "Send feedback…", false, None::<&str>)?,
-        3,
+        2,
     )?;
     let edit_position = menu
         .items()?
@@ -86,7 +76,6 @@ pub(crate) fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>>
 enum MenuCommand<'a> {
     Update,
     AppSettings,
-    ForkSheet,
     SendFeedback,
     Project(&'a str),
     Choice,
@@ -97,7 +86,6 @@ impl<'a> MenuCommand<'a> {
         match id {
             crate::updater::ITEM => Self::Update,
             "app-settings" => Self::AppSettings,
-            "fork-sheet" => Self::ForkSheet,
             "send-feedback" => Self::SendFeedback,
             "import-work" => Self::Project(id),
             _ if id.starts_with("view:") || id.starts_with("action:") => Self::Project(id),
@@ -110,11 +98,6 @@ pub(crate) fn app_chosen<R: Runtime>(app: &AppHandle<R>, event: &MenuEvent) {
     match MenuCommand::parse(event.id().0.as_str()) {
         MenuCommand::Update => open_settings(app, Some("updates")),
         MenuCommand::AppSettings => open_settings(app, None),
-        MenuCommand::ForkSheet => {
-            if let Err(error) = app.emit("open-fork-sheet", ()) {
-                crate::diagnostics::failure("open the Fork sheet", &error);
-            }
-        }
         MenuCommand::SendFeedback => {
             if let Err(error) = app.emit("open-feedback", ()) {
                 crate::diagnostics::failure("open Send feedback", &error);
@@ -186,12 +169,9 @@ pub fn select_project_menu<R: Runtime>(
     project.set_enabled(true).map_err(internal)?;
     if let Some(MenuItemKind::Submenu(application)) =
         menu.items().map_err(internal)?.into_iter().next()
+        && let Some(MenuItemKind::MenuItem(item)) = application.get("send-feedback")
     {
-        for id in ["fork-sheet", "send-feedback"] {
-            if let Some(MenuItemKind::MenuItem(item)) = application.get(id) {
-                item.set_enabled(path.is_some()).map_err(internal)?;
-            }
-        }
+        item.set_enabled(path.is_some()).map_err(internal)?;
     }
     let mut items = items.unwrap_or_default();
     if path.is_none() {

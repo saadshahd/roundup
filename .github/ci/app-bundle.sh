@@ -12,4 +12,4 @@ git rev-parse HEAD > target/app-bundle-evidence/commit.txt
   pnpm --version
   xcodebuild -version
 } > target/app-bundle-evidence/identity.txt 2>&1
-APP_BUNDLE_BUILT=1 just app-bundle 2>&1 | tee target/app-bundle-evidence/build.log
+APP_BUNDLE_BUILT=1 just app-bundle "$@" 2>&1 | tee target/app-bundle-evidence/build.log
