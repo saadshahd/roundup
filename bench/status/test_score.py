@@ -2,6 +2,7 @@
 
 import unittest
 
+from play import truth
 from score import score, total
 
 
@@ -37,6 +38,13 @@ class Score(unittest.TestCase):
     def test_a_run_that_left_the_script_is_counted_apart(self):
         row = total([run([(0, "working"), (30, "done")]), run([], failure="no dialog")])
         self.assertEqual((row["sessions"], row["did_not_play"], row["missed"]), (1, 1, 1))
+
+    def test_an_error_the_program_retries_by_itself_is_still_work(self):
+        session = {"steps": [{"prompt": "go"}, {"model": {"error": {"status": 400}}}]}
+        ends = [{"t": 0, "ev": "prompt"}, {"t": 1, "ev": "reply_end", "conv": "main", "index": 0}]
+        again = [{"t": 4, "ev": "script_ended", "conv": "main", "index": 1}]
+        self.assertEqual([s["state"] for s in truth(session, ends)], ["working", "error"])
+        self.assertEqual([s["state"] for s in truth(session, ends + again)], ["working", "done"])
 
 
 if __name__ == "__main__":

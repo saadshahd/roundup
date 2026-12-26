@@ -101,9 +101,13 @@ mock.on(
 
     if (reply.error) return { error: { message: reply.error.message }, status: reply.error.status };
 
-    return reply.tools?.length
-      ? { content: reply.text || undefined, toolCalls: reply.tools }
-      : { content: reply.text };
+    if (!reply.tools?.length) return { content: reply.text };
+
+    return {
+      content: reply.text || undefined,
+      toolCalls: reply.tools,
+      ...(script.toolFinish && { finishReason: script.toolFinish }),
+    };
   },
   { chunkSize: 200 },
 );

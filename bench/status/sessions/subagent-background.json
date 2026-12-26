@@ -27,6 +27,7 @@
   },
   {
    "dialog": "permission",
+   "from": "subagent",
    "answer": "allow",
    "after": 4
   },

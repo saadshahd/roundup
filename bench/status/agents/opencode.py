@@ -21,6 +21,8 @@ DIALOGS = {
     "permission": re.compile(r"Permission required"),
     "question": re.compile(r"enter submit|↑↓ select"),
 }
+# The permission dialog for one named command, for when the dialog before it may still be on the screen.
+ASKS_FOR = r"Permission required[\s\S]*{}\s"
 RIGHT = b"\x1b[C"
 KEYS = {
     "allow": b"\r",
@@ -31,7 +33,7 @@ KEYS = {
 }
 
 
-def install(home: Path, cwd: Path, url: str) -> dict:
+def install(home: Path, cwd: Path, url: str, trusted=True) -> dict:
     config = home / ".config/opencode"
     config.mkdir(parents=True, exist_ok=True)
     model = {"name": "Bench", "tool_call": True, "limit": {"context": 200000, "output": 8000}}

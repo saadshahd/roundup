@@ -16,7 +16,7 @@ CANNOT = {name: CANNOT_1X[name] for name in ("plan-approve", "trust-folder")} | 
 }
 
 
-def install(home: Path, cwd: Path, url: str) -> dict:
+def install(home: Path, cwd: Path, url: str, trusted=True) -> dict:
     env = install_1x(home, cwd, url)
     # Outside roundup the program shares one service on a fixed port; runs side by side need their own.
     with socket.socket() as free:
