@@ -112,7 +112,7 @@ impl Agents {
         if request.role == Some(contracts::agent::SpawnRole::Mode) {
             return self.insert_nested_mode(ctx, &request);
         }
-        if let Some(first) = self.repeated_spawn(&request, takes)? {
+        if let Some(first) = self.repeated_spawn(&request, takes).await? {
             return Ok(first);
         }
         let (id, attempt) = self.insert_spawned(&request)?;
