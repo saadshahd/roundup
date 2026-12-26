@@ -784,11 +784,15 @@ impl ClaudeCode {
                 None
             }
             Observation::QuietPrompt => {
-                let working = self
+                let ends = self
                     .status
                     .as_ref()
-                    .is_some_and(|status| status.kind == Kind::Working);
-                if self.interrupted && working && self.ending == Ending::Running {
+                    .is_some_and(|status| match status.kind {
+                        Kind::Working => true,
+                        Kind::NeedsYou => self.asking.is_some(),
+                        _ => false,
+                    });
+                if self.interrupted && ends && self.ending == Ending::Running {
                     self.interrupted = false;
                     self.settle(Kind::Idle, "idle".into())
                 } else {

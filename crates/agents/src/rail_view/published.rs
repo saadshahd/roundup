@@ -56,7 +56,7 @@ impl Shared {
             (Some(&view.undelivered), view.undelivered_epoch)
         });
         let undelivered_epoch = epoch + u64::from(kept != Some(&undelivered));
-        let programs = runs
+        let programs: Vec<(String, u32)> = runs
             .iter()
             .filter_map(|(id, agent)| match &agent.slot {
                 Slot::Running(run) => self
@@ -66,6 +66,7 @@ impl Shared {
                 _ => None,
             })
             .collect();
+        crate::peer::remember_terminals(&programs);
         let before_first_turn = tree
             .iter()
             .flatten()

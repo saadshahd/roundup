@@ -312,6 +312,23 @@ jobs:
       - run: cargo build --locked --release -p rupd
       - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'cache' } }
 
+  mac-detached-caller:
+    needs: plan
+    if: ${{ github.event_name != 'pull_request' || needs.plan.outputs.rust == 'true' }}
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+      - id: setup
+        uses: ./.github/actions/setup
+        with:
+          machete: 'false'
+          node: 'false'
+          vendored-cache: debug
+      - run: cargo build -p rup -p rupd
+      - run: cargo build -p terminal --features test-support --bin herdr-core-test
+      - run: python3 loop/app-data.py cargo nextest run -p agents -p rupd --no-tests pass -E 'test(/dc12501|dc12548a|dc12684/)'
+
   mac-clippy:
     needs: plan
     if: ${{ github.event_name != 'pull_request' && needs.plan.outputs.rust == 'true' }}
@@ -773,7 +790,7 @@ jobs:
       - run: python3 loop/cache-sweep.py
 
   lanes:
-    needs: [plan, first, rust, contracts, observers, cache, cache-sweep, mac-clippy, mac, bundle-build, daemon, web, chromium]
+    needs: [plan, first, rust, contracts, observers, cache, cache-sweep, mac-clippy, mac-detached-caller, mac, bundle-build, daemon, web, chromium]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     steps:

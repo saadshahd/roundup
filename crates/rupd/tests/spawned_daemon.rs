@@ -25,6 +25,7 @@ mod b50_note_inbox;
 mod b54_terminal_read_scope;
 mod b56b_wake_deadline;
 mod d1_attached;
+mod dc12684c_caller_sites;
 mod dcl2_workstream_state;
 mod hu2_extension_call_at_start;
 mod hw11669_hang_watchdog;
