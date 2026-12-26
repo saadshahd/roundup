@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::super::background::{Background, POLL_MS, Process};
 use super::super::*;
-use super::world::{Act, Limits, SPIN, STAR, Sent, World};
+use super::world::{Act, Limits, SPIN, Sent, World};
 
 const START: i64 = 1_000_000_000;
 const SETTLE_SECONDS: i64 = 4;
@@ -39,7 +39,6 @@ struct Frozen {
     compacting: bool,
     background: Background,
     open_tools: BTreeSet<String>,
-    asking: Option<String>,
     waits: Waits,
     awaiting_prompt: bool,
     pre_question: bool,
@@ -70,7 +69,6 @@ fn freeze(adapter: &ClaudeCode, now: i64) -> Frozen {
         compacting,
         background,
         open_tools,
-        asking,
         waits,
         awaiting_prompt,
         pre_question,
@@ -110,7 +108,6 @@ fn freeze(adapter: &ClaudeCode, now: i64) -> Frozen {
         compacting: *compacting,
         background: (**background).clone(),
         open_tools: open_tools.clone(),
-        asking: asking.clone(),
         waits: waits.clone(),
         awaiting_prompt: *awaiting_prompt,
         pre_question: *pre_question,
@@ -161,7 +158,6 @@ impl Live {
         adapter.compacting = frozen.compacting;
         *adapter.background = frozen.background;
         adapter.open_tools = frozen.open_tools;
-        adapter.asking = frozen.asking;
         adapter.waits = frozen.waits;
         adapter.awaiting_prompt = frozen.awaiting_prompt;
         adapter.pre_question = frozen.pre_question;
@@ -181,6 +177,16 @@ impl Live {
         let observation = match sent {
             Sent::Hook(payload) => Observation::Signal(payload),
             Sent::Title(title) => Observation::Title(title.into()),
+            Sent::Report(kind) => Observation::Program {
+                status: Status {
+                    kind,
+                    label: String::new(),
+                    since: START,
+                    finished: "0".into(),
+                    waiting: None,
+                },
+                blocked: None,
+            },
             Sent::Delivered => Observation::Delivered,
             Sent::Interrupted => Observation::Interrupted,
             Sent::Exit(code) => Observation::Exit { code },
@@ -216,7 +222,7 @@ impl Live {
         });
     }
 
-    fn settle(&mut self, title: &str, shells: bool) {
+    fn settle(&mut self, spins: bool, shells: bool) {
         let start = self.now.load(Ordering::Relaxed);
         for second in 1..=SETTLE_SECONDS {
             let until = start + second * 1000;
@@ -231,8 +237,8 @@ impl Live {
             if second * 1000 % POLL_MS == 0 {
                 self.read_processes(shells);
             }
-            if title == SPIN {
-                self.adapter.observe(Observation::Title(title.into()));
+            if spins {
+                self.adapter.observe(Observation::Title(SPIN.into()));
             }
         }
     }
@@ -303,7 +309,7 @@ pub fn explore(limits: Limits, deepest: usize, faults: bool, known: &BTreeSet<Cl
     live.see(Sent::Hook(
         serde_json::json!({"hook_event_name": "SessionStart", "source": "startup"}),
     ));
-    live.see(Sent::Title(STAR));
+    live.see(World::new(limits).sign());
     let first = Node {
         frozen: live.freeze(),
         world: World::new(limits),
@@ -438,7 +444,7 @@ fn step(node: &Node, act: Act, limits: Limits, plan: Option<(usize, Fault)>) -> 
         }
     }
     if act == Act::Settles {
-        live.settle(next.world.title(), next.world.shells());
+        live.settle(next.world.spins(), next.world.shells());
     }
     if let Some(late) = late {
         live.see(Sent::Hook(serde_json::from_str::<Value>(&late).unwrap()));

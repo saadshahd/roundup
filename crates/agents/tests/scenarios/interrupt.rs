@@ -17,6 +17,10 @@ const SPINS: &str = "stty raw -echo; printf '\\033]0;\\342\\227\\220 Claude Code
     dd bs=1 count=1 > \"$(dirname \"$0\")/typed\" 2>/dev/null; \
     printf '\\033]0;\\342\\234\\263 Claude Code\\007'; \
     exec cat >> \"$(dirname \"$0\")/typed\"";
+const REFUSED: &str = "stty raw -echo; echo 1 > \"$(dirname \"$0\")/ready\"; \
+    dd bs=1 count=1 > \"$(dirname \"$0\")/typed\" 2>/dev/null; \
+    printf '\\033]0;\\342\\234\\263 Claude Code\\007\\033]0;\\342\\227\\220 Claude Code\\007'; \
+    exec sleep 30";
 const IGNORES: &str = "stty raw -echo; echo 1 > \"$(dirname \"$0\")/ready\"; \
     cat > \"$(dirname \"$0\")/typed\"";
 const LATE: &str = "stty raw -echo; echo 1 > \"$(dirname \"$0\")/ready\"; \
@@ -188,12 +192,37 @@ async fn h4702a_a_question_kind_change_acknowledges_without_a_title_change() {
         let call = interrupt(&f, &id);
         until_file(&typed(&f)).await;
         assert_eq!(read(&typed(&f)), b"\x1b");
-        signal(&f, &id, event).await;
+        let attempt = f.attempt(&id).await;
+        let ended = json!({"hook_event_name": event, "tool_name": "AskUserQuestion"});
+        f.call(
+            "agent.signal",
+            json!({"id": id, "attempt": attempt, "payload": ended}),
+        )
+        .await
+        .unwrap();
 
         assert_eq!(call.await.unwrap().unwrap(), Value::Null);
         assert_eq!(status_of(&f.tree().await, &id).kind, kind);
         assert_eq!(read(&typed(&f)), b"\x1b");
     }
+}
+
+#[tokio::test]
+async fn u8030h_the_spinner_after_a_refusal_acknowledges_the_interrupt() {
+    let (f, id) = working(REFUSED, Duration::from_secs(30)).await;
+    let attempt = f.attempt(&id).await;
+    let ask = json!({"hook_event_name": "PermissionRequest", "tool_name": "Bash",
+        "agent_id": "h1", "tool_input": {"command": "make"}});
+    f.call(
+        "agent.signal",
+        json!({"id": id, "attempt": attempt, "payload": ask}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(status_of(&f.tree().await, &id).kind, Kind::NeedsYou);
+
+    interrupt(&f, &id).await.unwrap().unwrap();
+    assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Working);
 }
 
 #[tokio::test]

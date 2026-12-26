@@ -7,6 +7,14 @@ use serde_json::{Value, json};
 
 pub const SPIN: &str = "◐ task";
 pub const STAR: &str = "✳ task";
+
+/// What Claude Code shows beside its screen: a title, or a report where the Terminal takes one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Drawn {
+    Rests,
+    Works,
+    Asks,
+}
 const QUESTION: &str = "The notes are ready. Should I ship them?";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -76,6 +84,7 @@ pub enum Act {
 pub enum Sent {
     Hook(Value),
     Title(&'static str),
+    Report(Kind),
     Processes { shells: bool },
     Delivered,
     Interrupted,
@@ -84,12 +93,18 @@ pub enum Sent {
     Reopened,
 }
 
+/// A subagent's dialog refused with another behind it leaves no sign until the last one is
+/// answered. Without this limit the refusals pile up and the orders never end.
+const REFUSED_BEFORE_ANOTHER: usize = 2;
+
 #[derive(Clone, Copy)]
 pub struct Limits {
     pub helpers: usize,
     pub shell: bool,
     pub reopens: bool,
     pub interrupt_hook: bool,
+    /// Claude Code reports over OSC 7501 and draws no title.
+    pub reports: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -102,8 +117,10 @@ pub struct World {
     shell: bool,
     owed: bool,
     closing: bool,
-    spinning: bool,
+    drawn: Drawn,
+    reports: bool,
     denied: bool,
+    refused_before_another: usize,
     /// The turn was cut short; the scenarios do not say how background work then shows.
     cut_short: bool,
     /// What roundup itself did while a dialog was open that is open still.
@@ -122,8 +139,10 @@ impl World {
             shell: false,
             owed: false,
             closing: false,
-            spinning: false,
+            drawn: Drawn::Rests,
+            reports: limits.reports,
             denied: false,
+            refused_before_another: 0,
             cut_short: false,
             upset: None,
             reopened: !limits.reopens,
@@ -131,7 +150,7 @@ impl World {
     }
 
     pub fn awaits_person(&self) -> bool {
-        self.dialog_open() || self.alive && self.closing && !self.works()
+        self.dialog_open() || self.alive && self.closing
     }
 
     pub fn dialog_open(&self) -> bool {
@@ -158,8 +177,18 @@ impl World {
         self.alive && !self.cut_short && self.works() != (shown == Some(Kind::Working))
     }
 
-    pub fn title(&self) -> &'static str {
-        if self.spinning { SPIN } else { STAR }
+    pub fn sign(&self) -> Sent {
+        match (self.reports, self.drawn) {
+            (false, Drawn::Works) => Sent::Title(SPIN),
+            (false, _) => Sent::Title(STAR),
+            (true, Drawn::Works) => Sent::Report(Kind::Working),
+            (true, Drawn::Asks) => Sent::Report(Kind::NeedsYou),
+            (true, Drawn::Rests) => Sent::Report(Kind::Idle),
+        }
+    }
+
+    pub fn spins(&self) -> bool {
+        !self.reports && self.drawn == Drawn::Works
     }
 
     pub fn shells(&self) -> bool {
@@ -225,7 +254,8 @@ impl World {
         if clear && self.main != Doing::Nothing {
             acts.push(Act::Escapes);
         }
-        if self.main != Doing::Nothing || !clear {
+        let refusable = self.refused_before_another < REFUSED_BEFORE_ANOTHER;
+        if refusable && (self.main != Doing::Nothing || !clear) {
             acts.push(Act::RoundupStops);
         }
         for (at, helper) in self.helpers.iter().enumerate() {
@@ -247,7 +277,9 @@ impl World {
                 Dialog::Question => Act::Answers,
                 _ => Act::Allows(*who, *dialog),
             });
-            acts.push(Act::Denies(*who));
+            if refusable {
+                acts.push(Act::Denies(*who));
+            }
         }
         acts
     }
@@ -262,6 +294,9 @@ impl World {
 
     pub fn act(&mut self, act: Act, limits: Limits) -> Vec<Sent> {
         let sent = self.plays(act, limits);
+        if !self.dialog_open() {
+            self.refused_before_another = 0;
+        }
         let own = matches!(act, Act::RoundupStops | Act::DaemonReopens).then_some(act);
         self.upset = own.or(self.upset).filter(|_| self.dialog_open());
         sent
@@ -376,9 +411,10 @@ impl World {
             }
             Act::Clears => {
                 self.closing = false;
-                sent.push(Sent::Title(SPIN));
+                let titled = !self.reports;
+                sent.extend(titled.then_some(Sent::Title(SPIN)));
                 sent.push(session_hook("SessionEnd", "reason", "clear"));
-                sent.push(Sent::Title(STAR));
+                sent.extend(titled.then_some(Sent::Title(STAR)));
                 sent.push(session_hook("SessionStart", "source", "clear"));
             }
             Act::Quits => {
@@ -397,7 +433,7 @@ impl World {
             Act::DaemonReopens => {
                 self.reopened = true;
                 sent.push(Sent::Reopened);
-                sent.push(Sent::Title(self.title()));
+                sent.push(self.sign());
             }
         }
         sent
@@ -450,6 +486,7 @@ impl World {
             }
         } else {
             *self.doing(who) = Doing::Thinking;
+            self.refused_before_another += 1;
             self.retitle(sent);
         }
     }
@@ -485,11 +522,18 @@ impl World {
     }
 
     fn retitle(&mut self, sent: &mut Vec<Sent>) {
-        let busy = self.main != Doing::Nothing || self.helpers.iter().any(|h| *h != Doing::Nothing);
-        let spinning = busy && self.dialogs.is_empty();
-        if spinning != self.spinning {
-            self.spinning = spinning;
-            sent.push(Sent::Title(self.title()));
+        let busy = self.main != Doing::Nothing
+            || self.helpers.iter().any(|h| *h != Doing::Nothing)
+            || self.reports && self.shell;
+        let drawn = match (self.dialogs.is_empty(), busy) {
+            (false, _) => Drawn::Asks,
+            (true, true) => Drawn::Works,
+            (true, false) => Drawn::Rests,
+        };
+        let was = std::mem::replace(&mut self.drawn, drawn);
+        let spun = |drawn| drawn == Drawn::Works;
+        if was != drawn && (self.reports || spun(was) != spun(drawn)) {
+            sent.push(self.sign());
         }
     }
 

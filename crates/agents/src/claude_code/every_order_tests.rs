@@ -1,5 +1,5 @@
 //! Drives the real adapter through every order of events that `world` allows, and compares
-//! the Status it shows with who is really waited on (U8030a, U8030d, A7180d, DCL3).
+//! the Status it shows with who is really waited on (U8030a, U8030d, U8030h, U8030i, A7180d, DCL3).
 //! Each `Open` row is a known wrong Status with its shortest order. A fix makes its row
 //! fail here: take the row out. An order that goes wrong in a new way fails too.
 
@@ -19,59 +19,12 @@ const NOW: Limits = Limits {
     shell: false,
     reopens: false,
     interrupt_hook: true,
+    reports: false,
 };
 
 type Open = (Wrong, &'static str, &'static str);
 
-const ONE_AGENT: &[Open] = &[(
-    Wrong::HiddenQuestion,
-    "Stops { asking: true, star: BeforeRead }",
-    "Prompt > ShellStarts > Stops { asking: false, star: BeforeStop } > ShellEnds > Notified > Stops { asking: true, star: BeforeRead } > Settles [Idle]",
-)];
-const SUBAGENTS: &[Open] = &[
-    (
-        Wrong::HiddenDialog,
-        "RoundupStops with a dialog open",
-        "Prompt > HelperStarts { hook_first: true } > Asks(Main, Question) > ToolStarts(Helper(0)) > Asks(Helper(0), Behind) > RoundupStops > Settles [Idle]",
-    ),
-    (
-        Wrong::Over,
-        "RoundupStops",
-        "Prompt > HelperStarts { hook_first: true } > ToolStarts(Helper(0)) > Asks(Helper(0), StarFirst) > RoundupStops > Settles [NeedsYou]",
-    ),
-];
-const REOPENED: &[Open] = &[
-    (
-        Wrong::HiddenDialog,
-        "DaemonReopens with a dialog open",
-        "Prompt > HelperStarts { hook_first: true } > Asks(Main, Question) > DaemonReopens > ToolStarts(Helper(0)) > Settles [Working]",
-    ),
-    (
-        Wrong::Over,
-        "Allows(Main, RequestFirst)",
-        "Prompt > ToolStarts(Main) > Asks(Main, RequestFirst) > DaemonReopens > Allows(Main, RequestFirst) > Settles [NeedsYou]",
-    ),
-    (
-        Wrong::Over,
-        "Allows(Helper, RequestFirst)",
-        "Prompt > HelperStarts { hook_first: true } > ToolStarts(Helper(0)) > Asks(Helper(0), RequestFirst) > DaemonReopens > Allows(Helper(0), RequestFirst) > Settles [NeedsYou]",
-    ),
-    (
-        Wrong::Over,
-        "Allows(Helper, StarFirst)",
-        "Prompt > HelperStarts { hook_first: true } > ToolStarts(Helper(0)) > Asks(Helper(0), StarFirst) > DaemonReopens > Allows(Helper(0), StarFirst) > Settles [NeedsYou]",
-    ),
-    (
-        Wrong::Over,
-        "Allows(Main, StarFirst)",
-        "Prompt > ToolStarts(Main) > Asks(Main, StarFirst) > DaemonReopens > Allows(Main, StarFirst) > Settles [NeedsYou]",
-    ),
-    (
-        Wrong::Over,
-        "Denies(Helper)",
-        "Prompt > HelperStarts { hook_first: true } > ToolStarts(Helper(0)) > Asks(Helper(0), StarFirst) > DaemonReopens > Denies(Helper(0)) > Settles [NeedsYou]",
-    ),
-];
+/// A Claude Code with neither the `Interrupt` hook nor the report gives no sign of these.
 const NO_INTERRUPT_HOOK: &[Open] = &[
     (
         Wrong::Over,
@@ -80,22 +33,10 @@ const NO_INTERRUPT_HOOK: &[Open] = &[
     ),
     (
         Wrong::Over,
-        "Allows(Helper, Behind)",
-        "Prompt > HelperStarts { hook_first: true } > Asks(Main, Question) > ToolStarts(Helper(0)) > Asks(Helper(0), Behind) > RoundupStops > Allows(Helper(0), Behind) > Settles [NeedsYou]",
-    ),
-    (
-        Wrong::Over,
-        "Denies(Helper)",
-        "Prompt > HelperStarts { hook_first: true } > Asks(Main, Question) > ToolStarts(Helper(0)) > Asks(Helper(0), Behind) > RoundupStops > Denies(Helper(0)) > Settles [NeedsYou]",
+        "RoundupStops",
+        "Prompt > Asks(Main, Question) > RoundupStops > Settles [NeedsYou]",
     ),
 ];
-
-/// Only orders longer than the quick tests go.
-const LONGER: &[Open] = &[(
-    Wrong::Over,
-    "Allows(Main, Behind)",
-    "Prompt > HelperStarts { hook_first: true } > ToolStarts(Main) > ToolStarts(Helper(0)) > Asks(Helper(0), StarFirst) > Asks(Main, Behind) > RoundupStops > Allows(Main, Behind) > Settles [NeedsYou]",
-)];
 
 /// One hook is lost, comes one act late, or comes twice. No order goes wrong when it comes
 /// twice in a row.
@@ -127,18 +68,23 @@ const FAULTS: &[Open] = &[
     ),
     (
         Wrong::HiddenQuestion,
-        "AgainLate SubagentStart",
-        "Prompt > HelperStarts { hook_first: true } (AgainLate SubagentStart) > HelperEnds { at: 0, rests: false } > Notified > Stops { asking: true, star: BeforeStop } > Settles [Working]",
+        "AgainLate PreToolUse",
+        "Prompt > HelperStarts { hook_first: true } (AgainLate PreToolUse) > Stops { asking: true, star: BeforeStop } > Settles [Working]",
+    ),
+    (
+        Wrong::HiddenQuestion,
+        "Late PreToolUse",
+        "Prompt > HelperStarts { hook_first: true } (Late PreToolUse) > Stops { asking: true, star: BeforeStop } > Settles [Working]",
+    ),
+    (
+        Wrong::HiddenQuestion,
+        "Lost UserPromptSubmit",
+        "Prompt > Stops { asking: true, star: BeforeStop } > Prompt (Lost UserPromptSubmit) > HelperStarts { hook_first: true } > Stops { asking: true, star: BeforeStop } > Settles [Working]",
     ),
     (
         Wrong::HiddenQuestion,
         "AgainLate UserPromptSubmit",
         "Prompt (AgainLate UserPromptSubmit) > Stops { asking: true, star: BeforeStop } > Settles [Working]",
-    ),
-    (
-        Wrong::HiddenQuestion,
-        "Late SubagentStart",
-        "Prompt > HelperStarts { hook_first: true } (Late SubagentStart) > HelperEnds { at: 0, rests: false } > Notified > Stops { asking: true, star: BeforeStop } > Settles [Working]",
     ),
     (
         Wrong::HiddenQuestion,
@@ -151,14 +97,9 @@ const FAULTS: &[Open] = &[
         "Prompt > Stops { asking: true, star: BeforeStop } (Lost Stop) > Settles [Idle]",
     ),
     (
-        Wrong::HiddenQuestion,
-        "Lost SubagentStop",
-        "Prompt > HelperStarts { hook_first: true } > HelperEnds { at: 0, rests: false } (Lost SubagentStop) > Notified > Stops { asking: true, star: BeforeStop } > Settles [Working]",
-    ),
-    (
         Wrong::Over,
         "AgainLate PermissionRequest",
-        "Prompt > Asks(Main, Question) (AgainLate PermissionRequest) > Answers > Settles [NeedsYou]",
+        "Prompt > Asks(Main, Question) (AgainLate PermissionRequest) > RoundupStops > Settles [NeedsYou]",
     ),
     (
         Wrong::Over,
@@ -168,7 +109,7 @@ const FAULTS: &[Open] = &[
     (
         Wrong::Over,
         "Late PermissionRequest",
-        "Prompt > Asks(Main, Question) (Late PermissionRequest) > Answers > Settles [NeedsYou]",
+        "Prompt > Asks(Main, Question) (Late PermissionRequest) > RoundupStops > Settles [NeedsYou]",
     ),
     (
         Wrong::Over,
@@ -178,12 +119,7 @@ const FAULTS: &[Open] = &[
     (
         Wrong::Over,
         "Lost Interrupt",
-        "Prompt > Asks(Main, Question) > Denies(Main) (Lost Interrupt) > Settles [NeedsYou]",
-    ),
-    (
-        Wrong::Over,
-        "Lost SubagentStart",
-        "Prompt > HelperStarts { hook_first: true } (Lost SubagentStart) > Stops { asking: true, star: BeforeStop } > Settles [NeedsYou]",
+        "Prompt > Asks(Main, Question) > RoundupStops (Lost Interrupt) > Settles [NeedsYou]",
     ),
     (
         Wrong::Over,
@@ -252,13 +188,13 @@ fn a7180d_every_order_of_one_agent_and_its_background_command() {
     let limits = Limits { shell: true, ..NOW };
     let seen = explore(limits, usize::MAX, false, &BTreeSet::new());
     assert!(seen.closed);
-    holds_but_for(ONE_AGENT, seen);
+    holds_but_for(&[], seen);
 }
 
 #[test]
 fn u8030d_every_order_of_an_agent_and_two_subagents() {
     let limits = Limits { helpers: 2, ..NOW };
-    holds_but_for(SUBAGENTS, explore(limits, 8, false, &classes(&[ONE_AGENT])));
+    holds_but_for(&[], explore(limits, 8, false, &BTreeSet::new()));
 }
 
 #[test]
@@ -268,8 +204,7 @@ fn u8030a_every_order_across_a_daemon_restart() {
         reopens: true,
         ..NOW
     };
-    let known = classes(&[ONE_AGENT, SUBAGENTS]);
-    holds_but_for(REOPENED, explore(limits, 8, false, &known));
+    holds_but_for(&[], explore(limits, 8, false, &BTreeSet::new()));
 }
 
 #[test]
@@ -279,21 +214,44 @@ fn u8030a_every_order_of_a_program_without_the_interrupt_hook() {
         interrupt_hook: false,
         ..NOW
     };
-    let known = classes(&[ONE_AGENT, SUBAGENTS]);
-    holds_but_for(NO_INTERRUPT_HOOK, explore(limits, 8, false, &known));
+    holds_but_for(
+        NO_INTERRUPT_HOOK,
+        explore(limits, 8, false, &BTreeSet::new()),
+    );
+}
+
+#[test]
+fn u8030e_every_order_in_a_terminal_that_takes_reports() {
+    for limits in [
+        Limits { helpers: 2, ..NOW },
+        Limits {
+            helpers: 1,
+            reopens: true,
+            ..NOW
+        },
+        Limits {
+            helpers: 1,
+            interrupt_hook: false,
+            ..NOW
+        },
+    ] {
+        let limits = Limits {
+            reports: true,
+            ..limits
+        };
+        holds_but_for(&[], explore(limits, 8, false, &BTreeSet::new()));
+    }
 }
 
 #[test]
 fn u8030a_every_order_with_one_hook_lost_late_or_twice() {
     let limits = Limits { helpers: 1, ..NOW };
-    let known = classes(&[ONE_AGENT, SUBAGENTS]);
-    holds_but_for(FAULTS, explore(limits, 6, true, &known));
+    holds_but_for(FAULTS, explore(limits, 6, true, &BTreeSet::new()));
 }
 
 #[test]
 #[ignore = "takes six minutes: run it by hand after a change to the adapter"]
 fn u8030a_every_order_of_any_length() {
-    let known = classes(&[ONE_AGENT, SUBAGENTS, REOPENED, NO_INTERRUPT_HOOK]);
     let mut wrong = BTreeMap::new();
     for limits in [
         Limits { helpers: 1, ..NOW },
@@ -312,13 +270,22 @@ fn u8030a_every_order_of_any_length() {
             shell: true,
             ..NOW
         },
+        Limits {
+            helpers: 1,
+            reports: true,
+            ..NOW
+        },
     ] {
-        let seen = explore(limits, usize::MAX, false, &known);
+        let known: &[&[Open]] = match limits.interrupt_hook {
+            true => &[],
+            false => &[NO_INTERRUPT_HOOK],
+        };
+        let seen = explore(limits, usize::MAX, false, &classes(known));
         assert!(seen.closed);
         println!("{} states, depth {}", seen.states, seen.depth);
         for (class, order) in seen.wrong {
             wrong.entry(class).or_insert(order);
         }
     }
-    same(LONGER, wrong);
+    same(&[], wrong);
 }

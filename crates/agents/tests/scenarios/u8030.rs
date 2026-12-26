@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use agents::claude_code::background::Process;
 use agents::claude_code::{ClaudeCode, SPINNER_HOLD, STAR_HOLD};
 use agents::{AgentAdapter, Observation};
-use contracts::Kind;
+use contracts::{Kind, Status};
 use serde_json::{Value, json};
 
 fn adapter() -> (ClaudeCode, Arc<AtomicI64>) {
@@ -144,14 +144,8 @@ fn u8030a_the_answer_the_interrupt_and_the_stop_end_it() {
         let status = adapter.observe(Observation::Signal(answer)).changed;
         assert_eq!(status.map(|s| s.kind), Some(Kind::Working), "{wait} answer");
 
-        let (mut adapter, _, _) = open(&opening);
-        adapter.observe(Observation::Interrupted);
-        let status = adapter
-            .observe(Observation::Signal(hook("PreToolUse", "Read")))
-            .changed;
-        assert_eq!(status.map(|s| s.kind), Some(Kind::Working), "{wait} Esc");
-
         for (event, kind) in [
+            ("Interrupt", Kind::Idle),
             ("Stop", Kind::Idle),
             ("StopFailure", Kind::Error),
             ("SessionStart", Kind::Idle),
@@ -315,4 +309,52 @@ fn u8030g_a_subagent_that_ends_takes_its_dialog_with_it() {
     assert_eq!(other.changed, None);
     let own = adapter.observe(Observation::Signal(from_helper("SubagentStop", "", "h1")));
     assert_eq!(own.changed.map(|s| s.kind), Some(Kind::Working));
+}
+
+fn main_and_helper_ask() -> ClaudeCode {
+    let (mut adapter, _, _) = open(&hook("PermissionRequest", "Bash"));
+    adapter.observe(Observation::Signal(from_helper(
+        "PermissionRequest",
+        "Bash",
+        "h1",
+    )));
+    adapter
+}
+
+#[test]
+fn u8030h_roundups_escape_ends_no_wait_by_itself() {
+    let mut adapter = main_and_helper_ask();
+    for observation in [
+        Observation::Interrupted,
+        Observation::Signal(hook("Interrupt", "")),
+        Observation::QuietPrompt,
+        Observation::Signal(from_helper("PreToolUse", "Read", "h2")),
+    ] {
+        assert_eq!(adapter.observe(observation).changed, None);
+    }
+    let status = adapter.observe(Observation::Signal(from_helper(
+        "PostToolUse",
+        "Bash",
+        "h1",
+    )));
+    assert_eq!(status.changed.map(|s| s.kind), Some(Kind::Working));
+}
+
+#[test]
+fn u8030h_an_idle_report_ends_a_refused_dialog_without_the_interrupt_hook() {
+    let report = |kind| Observation::Program {
+        status: Status {
+            kind,
+            label: String::new(),
+            since: 0,
+            finished: "0".into(),
+            waiting: None,
+        },
+        blocked: None,
+    };
+    let (mut adapter, _, _) = open(&hook("PermissionRequest", "Bash"));
+    assert_eq!(adapter.observe(report(Kind::Idle)).changed, None);
+    adapter.observe(report(Kind::NeedsYou));
+    let refused = adapter.observe(report(Kind::Idle)).changed.unwrap();
+    assert_eq!((refused.kind, refused.finished.as_str()), (Kind::Idle, "0"));
 }
