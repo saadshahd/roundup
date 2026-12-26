@@ -1,50 +1,39 @@
-use std::path::Path;
+use super::st_start_settings::{Marks, detached_call};
+use serde_json::json;
 
-fn sources(dir: &Path, found: &mut Vec<(String, String)>) {
-    for entry in std::fs::read_dir(dir).unwrap().flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            sources(&path, found);
-        } else if path.extension().is_some_and(|ext| ext == "rs")
-            && !path.to_string_lossy().ends_with("tests.rs")
-        {
-            found.push((
-                path.to_string_lossy().into_owned(),
-                std::fs::read_to_string(&path).unwrap(),
-            ));
-        }
-    }
-}
+const FORBIDDEN: i64 = rpc::code::FORBIDDEN;
 
-#[test]
-fn dc12684c_every_call_that_depends_on_the_caller_asks_agent_of_peer() {
-    let mut files = Vec::new();
-    sources(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
-        &mut files,
+#[tokio::test]
+async fn dc12684c_every_call_that_depends_on_the_caller_asks_agent_of_peer() {
+    let (spawn, agents) = detached_call(
+        Marks::Own,
+        "agent.spawn",
+        |dir| json!({"cwd": dir, "settings": {"env": {"A": "1"}}}),
+    )
+    .await;
+    assert_eq!(spawn["error"]["code"], FORBIDDEN, "{spawn}");
+    assert!(
+        spawn["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("settings")
     );
-    files.sort();
-    let asks: Vec<&str> = files
-        .iter()
-        .filter(|(_, text)| text.contains("agent_of_peer"))
-        .map(|(path, _)| path.rsplit("src/").next().unwrap())
-        .collect();
-    assert_eq!(asks, ["evidence.rs", "route/gates.rs"]);
+    assert_eq!(agents, 1, "only the user's Agent");
 
-    let deciding: Vec<&str> = files
-        .iter()
-        .filter(|(_, text)| text.contains("terminal_writer"))
-        .map(|(path, _)| path.rsplit("src/").next().unwrap())
-        .collect();
+    let (find, _) = detached_call(Marks::Own, "search.find", |_| json!({"query": "x"})).await;
+    assert_eq!(find["error"]["code"], FORBIDDEN, "{find}");
+
+    let (write, _) = detached_call(
+        Marks::Own,
+        "terminal.write",
+        |_| json!({"id": "999999", "data": ""}),
+    )
+    .await;
     assert_eq!(
-        deciding,
-        ["connection.rs", "route/gates.rs", "route/mod.rs"]
+        write["error"]["message"], "not found: terminal 999999",
+        "refused as an Agent's call: {write}"
     );
 
-    let by_other_way: Vec<&str> = files
-        .iter()
-        .filter(|(_, text)| text.contains("inherited_environ") || text.contains("inherited_socket"))
-        .map(|(path, _)| path.as_str())
-        .collect();
-    assert!(by_other_way.is_empty(), "{by_other_way:?}");
+    let (user, _) = detached_call(Marks::Removed, "search.find", |_| json!({"query": "x"})).await;
+    assert!(user.get("error").is_none(), "{user}");
 }
