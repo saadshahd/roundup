@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createRuns, type Host, type Library, type StepSpawn } from "../src/run.ts";
 import { Kind } from "../src/schema.ts";
+import { report } from "./report.ts";
 
 const fix = Kind.parse(JSON.parse(readFileSync(new URL("../defaults/kinds/fix.json", import.meta.url), "utf8")));
 
@@ -44,7 +45,7 @@ describe("HU63b", () => {
 
 		await runs.owned(1);
 		await runs.owned(2);
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 
 		expect(spawns.map((s) => s.todo)).toEqual([1, 2]);
 
@@ -58,9 +59,9 @@ describe("HU63b", () => {
 
 		await runs.owned(1);
 		await runs.owned(2);
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 		await runs.answered(1, { choice: "Continue" });
-		await runs.ended("agent-2", "done");
+		await report(runs, "agent-2");
 
 		expect(spawns.map((s) => s.todo)).toEqual([1, 2, 1]);
 	});

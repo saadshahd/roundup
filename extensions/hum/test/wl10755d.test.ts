@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { createRuns, type Host, type Library } from "../src/run.ts";
 import { Kind } from "../src/schema.ts";
 import { hostIn } from "./dollar.ts";
+import { report } from "./report.ts";
 
 const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
 
@@ -65,7 +66,7 @@ describe("WL10755d", () => {
 
 		await runs.owned(1);
 		writeFileSync(join(worktree, "a.md"), "docs");
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 
 		expect(git(worktree, "status", "--porcelain")).toBe("");
 		expect(git(worktree, "log", "-1", "--format=%s")).toBe("#1 Fix the docs");
@@ -79,7 +80,7 @@ describe("WL10755d", () => {
 		const before = git(worktree, "rev-parse", "HEAD");
 
 		await runs.owned(1);
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 
 		expect(git(worktree, "rev-parse", "HEAD")).toBe(before);
 	});

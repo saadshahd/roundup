@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createRuns, type Host, type Library, type StepSpawn } from "../src/run.ts";
 import type { Saved } from "../src/saved.ts";
 import { Kind } from "../src/schema.ts";
+import { report } from "./report.ts";
 
 const library: Library = { kinds: { fix: Kind.parse(JSON.parse(readFileSync(new URL("../defaults/kinds/fix.json", import.meta.url), "utf8"))) }, roles: {} };
 
@@ -65,7 +66,7 @@ describe("HU78", () => {
 		expect(spawns).toHaveLength(1);
 		expect(kept.get(7)?.run).toMatchObject({ agent: "agent-1", log: ["run"] });
 
-		await again.ended("agent-1", "done");
+		await report(again, "agent-1");
 
 		expect(spawns).toHaveLength(2);
 	});
@@ -86,7 +87,7 @@ describe("HU78", () => {
 		const again = restart();
 
 		await again.restore();
-		await again.ended("agent-1", "done");
+		await report(again, "agent-1");
 
 		expect(spawns.map((s) => s.todo)).toEqual([7, 7]);
 		expect(kept.get(7)?.run?.state).toBe("confirming");

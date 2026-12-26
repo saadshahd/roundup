@@ -4,6 +4,7 @@ import type { Panel } from "../../../packages/contracts/generated/extension/Pane
 import { createRuns, type Host } from "../src/run.ts";
 import { Kind } from "../src/schema.ts";
 import { rowsOf } from "./panel.ts";
+import { report } from "./report.ts";
 
 const docs = JSON.parse(readFileSync(new URL("../defaults/kinds/docs.json", import.meta.url), "utf8"));
 
@@ -69,7 +70,7 @@ describe("HU88", () => {
 			{ title: "#2 Todo 2", chip: "next" },
 		]);
 
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 
 		expect(rowsOf(panels.at(-1)).find((row) => row.title === "#1 Todo 1")?.chip).toBe("");
 	});
@@ -86,7 +87,7 @@ describe("HU88", () => {
 		const { panels, runs } = setup({ todosAtOnce: 2, blockers: { 5: [4] } });
 
 		await runs.owned(1);
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 		await runs.owned(2);
 		await runs.owned(3);
 		await runs.owned(4);
@@ -113,7 +114,7 @@ describe("HU89", () => {
 		const { panels, runs } = setup({ next: "limbo" });
 
 		await runs.owned(1);
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 
 		expect(rowsOf(panels.at(-1))).toEqual([{ title: "#1 Todo 1", chip: "building ended, no step started" }]);
 	});
@@ -122,9 +123,9 @@ describe("HU89", () => {
 		const { panels, runs } = setup({ next: "fixing" });
 
 		await runs.owned(1);
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 
-		for (let at = 2; at <= 4; at += 1) await runs.ended(`agent-${at}`, "done");
+		for (let at = 2; at <= 4; at += 1) await report(runs, `agent-${at}`);
 
 		expect(rowsOf(panels.at(-1))[0]?.chip).toBe("check failed after 3 tries");
 	});
@@ -133,7 +134,7 @@ describe("HU89", () => {
 		const { panels, runs } = setup({ next: "merging", refused: "check_failed_x: The base moved. Rebase it first." });
 
 		await runs.owned(1);
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 
 		expect(rowsOf(panels.at(-1))[0]?.chip).toBe("landing refused: The base moved");
 	});
@@ -142,7 +143,7 @@ describe("HU89", () => {
 		const { panels, runs } = setup({ next: "merging", refused: "some_code: one two three four five six seven eight nine ten eleven twelve thirteen fourteen." });
 
 		await runs.owned(1);
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 
 		const reason = (rowsOf(panels.at(-1))[0]?.chip ?? "");
 
@@ -154,7 +155,7 @@ describe("HU89", () => {
 		const { panels, runs } = setup({ next: "limbo" });
 
 		await runs.owned(1);
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 		await runs.answered(1, {});
 		await runs.dropped(1);
 		await runs.owned(1);
@@ -176,7 +177,7 @@ describe("HU90", () => {
 		const { panels, runs } = setup({ next: "merging", refused: "some_code: The base moved." });
 
 		await runs.owned(1);
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 
 		const panel = panels.at(-1);
 		const kinds = new Set(Object.values(panel?.elements ?? {}).map((element) => element.kind));

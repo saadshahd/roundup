@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createRuns, type Host, type StepSpawn } from "../src/run.ts";
 import { Kind } from "../src/schema.ts";
+import { report } from "./report.ts";
 
 const feature = Kind.parse(JSON.parse(readFileSync(new URL("../defaults/kinds/feature.json", import.meta.url), "utf8")));
 
@@ -127,7 +128,7 @@ describe("HU68", () => {
 
 		expect(spawns.map((s) => s.todo)).toEqual([1, 10]);
 
-		await runs.ended("agent-2", "done");
+		await report(runs, "agent-2");
 
 		expect(spawns.map((s) => s.todo)).toEqual([1, 10, 11]);
 
