@@ -44,12 +44,25 @@ ROOT = Path(__file__).resolve().parent.parent
 EVERYTHING = ('Cargo.toml', 'Cargo.lock', 'rust-toolchain', 'rust-toolchain.toml', '.cargo/', '.config/nextest.toml',
               'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', 'tsconfig.json', 'justfile',
               '.github/actions/setup/', '.github/workflows/check.yml', 'loop/affected.py', 'loop/keep-going.sh')
-# Crate tests that read a file outside their crate and its dependencies: a change under the path reaches the crate.
-CRATE_READS = {'packages/contracts/': 'contracts', 'spikes/': 'agents', 'apps/desktop/src/app/seam.ts': 'rup',
-               'apps/desktop/vite.config.ts': 'desktop', 'apps/desktop/src-tauri/src/lib.rs': 'rup',
-               'apps/desktop/src-tauri/build_stamp.rs': 'rup',
-               'crates/rpc/src/error.rs': 'contracts', 'crates/rup/src/mcp.rs': 'agents',
-               'crates/rup/tests/common/': 'desktop', 'crates/rup/tests/e2e/': 'rupd', 'crates/rupd/src/': 'agents'}
+# Crate tests and build scripts that read a file outside their crate and its dependencies: a change under the path reaches
+# the crates. `RustReads` in `loop/affected.test.py` holds a path a Rust file outside `crates/` names to this table.
+CRATE_READS = {
+    'packages/contracts/': ('contracts',), 'packages/sidecar/': ('agents', 'rupd', 'perf'),
+    'tools/contracts/fixtures/': ('contracts',), 'tools/gpu-terminal-verify/fixtures.py': ('gpu-terminal-engine',),
+    'tools/sidecar/bundle.sh': ('rupd', 'rup', 'perf'), 'extensions/': ('agents', 'rupd'), 'spikes/': ('agents',),
+    'proofs/messages/model.bend': ('messages',), 'docs/timers.md': ('rupd',), 'scenarios/machine-channel.md': ('rup',),
+    'apps/desktop/src/app/seam.ts': ('rup',), 'apps/desktop/src/boards/library/': ('boards',),
+    'apps/desktop/src/keys/reservedKeys.json': ('gpu-terminal-host', 'native'),
+    'apps/desktop/src/rail/placement.json': ('agents',), 'apps/desktop/src/state/': ('rupd', 'perf'),
+    'apps/desktop/src/terminal/nativeProtocol.ts': ('desktop',), 'apps/desktop/src/testing/realModel.ts': ('rup',),
+    'apps/desktop/src/tokens.css': ('rupd',), 'apps/desktop/vite.config.ts': ('desktop',),
+    'apps/desktop/src-tauri/build_stamp.rs': ('rup',), 'apps/desktop/src-tauri/src/commands.rs': ('rup',),
+    'apps/desktop/src-tauri/src/idle.rs': ('rup',), 'apps/desktop/src-tauri/src/window.rs': ('rup',),
+    'apps/desktop/src-tauri/src/lib.rs': ('rup',), 'apps/desktop/src-tauri/tauri.conf.json': ('rupd',),
+    'crates/rpc/src/error.rs': ('contracts',), 'crates/rup/src/mcp.rs': ('agents',),
+    'crates/rup/tests/common/': ('desktop',), 'crates/rup/tests/e2e/': ('rupd',), 'crates/rupd/src/': ('agents',)}
+# Test binaries (`spawned_daemon` holds `sweep_rupd_harness`) that read the text of every crate's `tests/` folder, the App's included: a lane adds each to a diff of one.
+TESTS_READERS = {('rpc', ('--test', 'tp11049b')), ('rupd', ('--test', 'spawned_daemon'))}
 # CI7438a: browser tests serve App files through Vite, outside vitest's module graph, so `vitest related` cannot select
 # them. `Served` finds, per test that reaches Chrome or the App server, the files it serves: a `.html` page named in the
 # test or in a helper of its import closure that imports a browser module, with the page's `<script src>` entries; an
@@ -139,15 +152,16 @@ def under(path, prefixes):
 def crates(changed, workspace):
     """The crates whose tests the changed paths reach, given each crate's folder and the workspace crates it depends on
     (`workspace`, name -> (folder, names)): each crate holding or reading one, and each crate depending on those,
-    dev-dependencies included; 'all' when one can move any test or lies in a folder of `crates/` no crate holds."""
+    dev-dependencies included; 'all' when one can move any test, or lies in `vendor/` or in a folder of `crates/` no crate holds."""
     if any(under(path, EVERYTHING) for path in changed):
         return 'all'
     reached = set()
     for path in changed:
         holders = {name for name, (folder, _) in workspace.items() if path.startswith(folder + '/')}
-        if not holders and path.startswith('crates/') and path.count('/') > 1:
+        # `vendor/` holds the patched dependencies the whole workspace compiles.
+        if not holders and (path.startswith('vendor/') or path.startswith('crates/') and path.count('/') > 1):
             return 'all'
-        reached |= holders | {name for prefix, name in CRATE_READS.items() if under(path, [prefix])}
+        reached |= holders | {name for prefix, names in CRATE_READS.items() if under(path, [prefix]) for name in names}
     while dependants := {name for name, (_, deps) in workspace.items() if deps & reached} - reached:
         reached |= dependants
     return sorted(reached)
@@ -707,8 +721,9 @@ def lane_args(profile, changed, meta, root, features):
     reached = 'all' if changed is None else rust(changed, meta, root)
     if reached != 'all':
         lines = [line.split() for line in reached]
-        chosen &= {(crate, flags) for crate, flags, _ in targets
-                   for line in lines if line[1] == crate and (len(line) == 2 or tuple(line[2:]) == flags)}
+        readers = TESTS_READERS if any(path.endswith('.rs') and '/tests/' in path for path in changed) else set()
+        chosen &= readers | {(crate, flags) for crate, flags, _ in targets
+                             for line in lines if line[1] == crate and (len(line) == 2 or tuple(line[2:]) == flags)}
     if not chosen:
         return None
 

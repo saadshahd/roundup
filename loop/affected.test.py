@@ -3,7 +3,10 @@
 import contextlib
 import importlib.util
 import io
+import os
 from pathlib import Path
+import re
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -272,11 +275,46 @@ class RustSelection(Fixture):
         )
 
     def test_t7188b_a_test_file_another_crates_tests_read_keeps_that_crate_too(self):
-        with patch.dict(affected.CRATE_READS, {"crates/alpha/tests/solo.rs": "plain"}):
+        with patch.dict(affected.CRATE_READS, {"crates/alpha/tests/solo.rs": ("plain",)}):
             self.assertEqual(
                 self.rust("crates/alpha/tests/solo.rs"),
                 ["-p alpha", "-p gamma", "-p plain"],
             )
+
+
+class RustReads(unittest.TestCase):
+    """L89: a file outside `crates/` that a Rust source names selects the crate of that source, on the repository itself."""
+
+    # Repository paths a source names and does not read: `approval.rs` lists the commands an Agent may run.
+    NAMED_ONLY = {("agents", "packages/lint/scan.py")}
+
+    def test_l89_a_file_a_rust_source_reads_outside_its_crate_selects_the_crate(self):
+        members = affected.workspace(affected.metadata())
+        files = set(subprocess.run(["git", "ls-files"], cwd=affected.ROOT, check=True, stdout=subprocess.PIPE, text=True).stdout.splitlines())
+        folders = {str(parent) for file in files for parent in Path(file).parents}
+        top = {folder for folder in folders if "/" not in folder and not folder.startswith((".", "crates"))}
+        missed = set()
+        for crate, (folder, _) in members.items():
+            for file in (file for file in files if file.startswith(folder + "/") and file.endswith(".rs")):
+                for literal in set(re.findall(r'"([\w./-]*/[\w./-]*)"', (affected.ROOT / file).read_text())):
+                    for base in ("", "crates", folder, str(Path(file).parent)):
+                        path = os.path.normpath(os.path.join(base, literal.lstrip("/")))
+                        if path.split("/")[0] not in top or path not in files | folders or folder.startswith(path) or path.startswith(folder + "/"):
+                            continue
+                        changed = path if path in files else path + "/any"
+                        if (crate, path) not in self.NAMED_ONLY and crate not in affected.crates([changed], members):
+                            missed.add((crate, file, path))
+        # `sweep_rupd_harness` reads the text of the App's tests alone: `TESTS_READERS` selects it.
+        self.assertEqual(missed, {("rupd", "crates/rupd/tests/sweep_rupd_harness.rs", path) for path in
+                                  ("apps/desktop/src-tauri/tests", "apps/desktop/src-tauri/tests/support/isolated_rupd.rs")})
+
+    def test_l89_a_patched_dependency_selects_every_crate(self):
+        self.assertEqual(affected.crates(["vendor/vt100-0.16.2/src/lib.rs"], affected.workspace(affected.metadata())), "all")
+
+    def test_l89_a_lane_adds_the_tests_that_read_every_crates_tests(self):
+        meta = affected.metadata()
+        args = affected.lane_args("ci3", ["apps/desktop/src-tauri/tests/naming.rs"], meta, affected.ROOT, affected.resolved_features(meta))
+        self.assertIn("--test spawned_daemon", args)
 
 
 class RustHelpers(Fixture):
