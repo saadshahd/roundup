@@ -110,3 +110,127 @@ async fn pa28_a_name_sharing_no_word_keeps_list_order() {
         "{text}"
     );
 }
+
+async fn remove(rig: &Rig, name: &str, operation: &str) {
+    rig.ok(
+        &Actor::user(),
+        "pad.delete",
+        json!({"name": name, "operation": operation}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn pa36_a_missing_pad_that_is_archived_names_its_restore_operation() {
+    let rig = Rig::new();
+    rig.create("notes", "x").await;
+    rig.create("Slow Test Audit", "y").await;
+    remove(&rig, "Slow Test Audit", "op-first").await;
+    for (method, params) in [
+        ("pad.read", json!({"name": "slow test audit"})),
+        ("pad.write", json!({"name": "Slow Test Audit", "text": "z"})),
+        ("pad.keep", json!({"name": "Slow Test Audit"})),
+    ] {
+        let text = message(&rig, method, params).await;
+        assert!(
+            text.ends_with(
+                "; Pad Slow Test Audit is archived; restore it with pad.restore {operation: op-first}"
+            ),
+            "{method}: {text}"
+        );
+        assert!(
+            !text.contains("Pads:") && !text.contains("nearest is"),
+            "{text}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn pa36_a_live_pad_wins_over_an_archived_one_and_a_stranger_keeps_pa28() {
+    let rig = Rig::new();
+    rig.create("notes", "x").await;
+    rig.create("plan", "y").await;
+    remove(&rig, "plan", "op-plan").await;
+    rig.create("plan", "again").await;
+    let read = rig
+        .ok(&Actor::user(), "pad.read", json!({"name": "plan"}))
+        .await;
+    assert_eq!(read["text"], "again");
+    let stranger = message(&rig, "pad.read", json!({"name": "zebra-crossing"})).await;
+    assert_eq!(stranger, "not found: pad zebra-crossing; Pads: notes, plan");
+}
+
+#[tokio::test]
+async fn pa36_a_restored_pad_reads_and_a_second_deletion_names_the_new_operation() {
+    let rig = Rig::new();
+    rig.create("Slow Test Audit", "y").await;
+    remove(&rig, "Slow Test Audit", "op-one").await;
+    let listed = rig.ok(&Actor::user(), "pad.archived", json!(null)).await;
+    let project = listed[0]["project"].clone();
+    rig.ok(
+        &Actor::user(),
+        "pad.restore",
+        json!({"project": project, "operation": "op-one"}),
+    )
+    .await;
+    let read = rig
+        .ok(
+            &Actor::user(),
+            "pad.read",
+            json!({"name": "Slow Test Audit"}),
+        )
+        .await;
+    assert_eq!(read["text"], "y");
+    remove(&rig, "Slow Test Audit", "op-two").await;
+    let text = message(&rig, "pad.read", json!({"name": "Slow Test Audit"})).await;
+    assert!(text.ends_with("pad.restore {operation: op-two}"), "{text}");
+}
+
+#[tokio::test]
+async fn pa37_a_name_near_an_archived_pad_names_its_restore_operation() {
+    let rig = Rig::new();
+    rig.create("notes", "x").await;
+    rig.create("Slow Test Audit", "y").await;
+    remove(&rig, "Slow Test Audit", "op-first").await;
+    rig.create("Slow Test Audit", "again").await;
+    remove(&rig, "Slow Test Audit", "op-second").await;
+    for (method, params) in [
+        ("pad.read", json!({"name": "Slow Test Audt"})),
+        ("pad.keep", json!({"name": "slow test audt"})),
+    ] {
+        let text = message(&rig, method, params).await;
+        assert!(
+            text.starts_with("not found: pad ") && text.contains("; Pads: notes"),
+            "{method}: {text}"
+        );
+        assert!(
+            text.ends_with(
+                "; nearest archived is Slow Test Audit; restore it with pad.restore {operation: op-second}"
+            ),
+            "{method}: {text}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn pa37_a_near_live_pad_and_a_near_archived_pad_are_both_named() {
+    let rig = Rig::new();
+    rig.create("Slow Test Audit", "y").await;
+    remove(&rig, "Slow Test Audit", "op-1").await;
+    rig.create("Slow Test Audi", "x").await;
+    let text = message(&rig, "pad.read", json!({"name": "Slow Test Audt"})).await;
+    assert_eq!(
+        text,
+        "not found: pad Slow Test Audt; nearest is Slow Test Audi; nearest archived is Slow Test Audit; restore it with pad.restore {operation: op-1}"
+    );
+}
+
+#[tokio::test]
+async fn pa37_a_name_near_no_archived_pad_keeps_pa28() {
+    let rig = Rig::new();
+    rig.create("notes", "x").await;
+    rig.create("Slow Test Audit", "y").await;
+    remove(&rig, "Slow Test Audit", "op-1").await;
+    let text = message(&rig, "pad.read", json!({"name": "zebra-crossing"})).await;
+    assert_eq!(text, "not found: pad zebra-crossing; Pads: notes");
+}

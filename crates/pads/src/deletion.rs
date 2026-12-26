@@ -383,40 +383,7 @@ impl Pads {
 
     pub(super) async fn archived(&self, _: &Ctx, _: ()) -> Result<Vec<ArchivedPad>, Error> {
         let store = self.store()?;
-        let project = project(&store.db)?;
-        let mut stmt = store
-            .db
-            .prepare(
-                "SELECT operation, record FROM pad_deletions d WHERE restored=0
-                 AND rowid=(SELECT MAX(rowid) FROM pad_deletions WHERE incarnation=d.incarnation)",
-            )
-            .map_err(Error::internal)?;
-        let rows = stmt
-            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
-            .map_err(Error::internal)?
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(Error::internal)?;
-        let mut out = Vec::new();
-        for (key, record) in rows {
-            let deletion: Deletion = serde_json::from_str(&record).map_err(Error::internal)?;
-            let names: serde_json::Value =
-                serde_json::from_str(&record).map_err(Error::internal)?;
-            let pad = deletion.pad;
-            let home_name = pad
-                .home
-                .as_deref()
-                .and_then(|home| names.pointer("/targetNames")?.get(home)?.as_str())
-                .map(str::to_owned);
-            out.push(ArchivedPad {
-                project: project.clone(),
-                operation: key.strip_prefix("client:").unwrap_or(&key).to_owned(),
-                incarnation: pad.incarnation,
-                name: pad.name,
-                updated_at: pad.updated_at,
-                home: pad.home,
-                home_name,
-            });
-        }
+        let mut out = archived_in(&store.db)?;
         out.sort_by_key(|a| std::cmp::Reverse(a.updated_at));
         Ok(out)
     }
@@ -719,4 +686,41 @@ impl Pads {
         db.execute("UPDATE pads SET home=NULL WHERE name IN (SELECT id FROM rail_removal_items WHERE operation=? AND kind='pad-home')",[operation]).map_err(Error::internal)?;
         Ok((files, events))
     }
+}
+
+pub(crate) fn archived_in(db: &rusqlite::Connection) -> Result<Vec<ArchivedPad>, Error> {
+    let project = project(db)?;
+    let mut stmt = db
+        .prepare(
+            "SELECT operation, record FROM pad_deletions d WHERE restored=0
+             AND rowid=(SELECT MAX(rowid) FROM pad_deletions WHERE incarnation=d.incarnation)
+             ORDER BY rowid",
+        )
+        .map_err(Error::internal)?;
+    let rows = stmt
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+        .map_err(Error::internal)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(Error::internal)?;
+    let mut out = Vec::new();
+    for (key, record) in rows {
+        let deletion: Deletion = serde_json::from_str(&record).map_err(Error::internal)?;
+        let names: serde_json::Value = serde_json::from_str(&record).map_err(Error::internal)?;
+        let pad = deletion.pad;
+        let home_name = pad
+            .home
+            .as_deref()
+            .and_then(|home| names.pointer("/targetNames")?.get(home)?.as_str())
+            .map(str::to_owned);
+        out.push(ArchivedPad {
+            project: project.clone(),
+            operation: key.strip_prefix("client:").unwrap_or(&key).to_owned(),
+            incarnation: pad.incarnation,
+            name: pad.name,
+            updated_at: pad.updated_at,
+            home: pad.home,
+            home_name,
+        });
+    }
+    Ok(out)
 }
