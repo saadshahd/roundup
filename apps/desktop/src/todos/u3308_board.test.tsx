@@ -4,7 +4,7 @@ import { RpcError } from "../app/seam";
 import { notice } from "../testing/notices";
 import { HELP_ROWS, hintsFor } from "../keys/chords";
 import { agent, event, workstream } from "../testing/nodes";
-import { mountTodos, todo, todoEvent, todoCallsTo } from "./testHarness";
+import { mountTodos, todo, todoCallsTo } from "./testHarness";
 
 afterEach(cleanup);
 
@@ -65,7 +65,7 @@ it("u3310_the_switch_calls_set_auto_once_and_follows_the_event", async () => {
 
 it("u3310_the_switch_is_absent_without_a_workstream", async () => {
   await mountTodos([todo(1)]);
-  expect(screen.queryByRole("switch", { name: "Auto assign" })).toBeNull();
+  expect(screen.queryAllByRole("switch")).toHaveLength(0);
 });
 
 it("u3310_a_refused_call_keeps_the_state_and_shows_its_cause", async () => {
@@ -92,7 +92,7 @@ it("u3309_a_refused_digit_assignment_shows_its_cause_and_keeps_the_owner", async
   row.focus();
   fireEvent.keyDown(row, { key: "1", code: "Digit1" });
   await waitFor(() => expect(notice("alert").textContent).toContain(refusal.message));
-  expect(row.closest<HTMLElement>("[data-shelf-group]")?.dataset.shelfGroup).toBe("unassigned");
+  expect(m.store.todos[0]!.owner ?? "unassigned").toBe("unassigned");
 });
 
 it("u3309_the_digits_are_registered_shelf_bindings_listed_in_help", async () => {

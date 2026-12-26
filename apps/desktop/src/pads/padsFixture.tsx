@@ -195,12 +195,6 @@ export const openWalk = async (name: string, direct?: Direct) => {
   } else {
     const row = await findPadRow(name);
 
-    for (const group of row.closest(".pads-tab")!.querySelectorAll<HTMLElement>("[data-shelf-group]")) {
-      const control = group.querySelector<HTMLElement>(".shelf-group-control");
-
-      if (group.contains(row) && control?.getAttribute("aria-expanded") === "false") fireEvent.click(control);
-    }
-
     const button = await within(row.parentElement!).findByRole("button", { name });
     button.focus({ preventScroll: true });
     fireEvent.keyDown(button, { key: "Enter", code: "Enter" });

@@ -233,7 +233,7 @@ it("u3714_a_filed_capture_opens_the_shelf_and_stays_visible_once_acknowledged", 
   press(input);
   await waitFor(() => expect(filed).toBe(1));
   await waitFor(() => expect(store.todos.map(item => item.title)).toContain("kept in view"));
-  await waitFor(() => expect(document.querySelector("[data-shelf-group=unassigned] .shelf-group-control[aria-expanded=true]")).not.toBeNull());
+  await waitFor(() => expect(document.querySelector('[data-todo]')).not.toBeNull());
 });
 
 it("u3787f_global_capture_uses_the_existing_owner_once_per_press", async () => {
@@ -404,7 +404,7 @@ it("t4905_a_filed_capture_opens_with_its_returned_id", async () => {
   expect(field()!.value).toBe("newer draft");
   fireEvent.keyDown(input, { key: "Escape", code: "Escape" });
   flush();
-  fireEvent.click(screen.getByRole("button", { name: "Open filed capture" }));
+  fireEvent.click(screen.getByRole("button", { name: /#9 filed capture/ }));
   await waitFor(() => expect(callsTo(app, "todo.getHistory").length).toBeGreaterThan(0));
   await waitFor(() => expect(callsTo(app, "todo.comments").length).toBeGreaterThan(0));
   await waitFor(() => expect(callsTo(app, "todo.refs").length).toBeGreaterThan(0));

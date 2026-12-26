@@ -31,7 +31,7 @@ it("u3729_a_todo_made_under_an_agent_is_owned_by_it_and_listed_in_its_group", as
 
   expect(callsTo(app, "todo.create").map(call => call.params)).toEqual([{ title: "mine", body: null, blockers: null, owner: by("a") }]);
   expect(callsTo(app, "todo.move")[0]!.params).toEqual({ id: 1, home: "w" });
-  await waitFor(() => expect(document.querySelector('[data-shelf-group="a"] [data-todo="1"]')).toBeTruthy());
+  await waitFor(() => expect(document.querySelector('[data-todo="1"]')).toBeTruthy());
 });
 
 it("u3729_a_workstream_or_root_selection_keeps_todays_owner", async () => {
@@ -67,8 +67,8 @@ it("u3730_an_agent_view_lists_todos_it_owns_and_made", async () => {
 
   connected.rail.select("a");
   await waitFor(() => expect([...document.querySelectorAll("[data-todo]")].map(row => row.getAttribute("data-todo"))).toEqual(["1", "2"]));
-  expect(document.querySelector('[data-shelf-group="a"] [data-todo="1"]')).toBeTruthy();
-  expect(document.querySelector('[data-shelf-group="b"] [data-todo="2"]')).toBeTruthy();
+  expect(document.querySelector('[data-todo="1"]')).toBeTruthy();
+  expect(document.querySelector('[data-todo="2"]')).toBeTruthy();
 });
 
 it("u3730_a_reassigned_todo_leaves_the_view_unless_the_agent_made_it", async () => {

@@ -573,7 +573,7 @@ export const pointerReorder = (id: number): Promise<boolean> => new Promise(reso
 });
 
 export const expandFixtureTodos = async (fixture: Pick<Fixture, "todos">): Promise<void> => {
-  for (const control of document.querySelectorAll<HTMLElement>('.shelf-groups [aria-expanded="false"] .shelf-group-control')) control.click();
+  for (const control of document.querySelectorAll<HTMLElement>('.shelf [aria-controls][aria-expanded="false"]')) control.click();
 
   for (const id of new Set(fixture.todos.flatMap(row => row.blockers))) {
     const control = await appears(() => document.querySelector<HTMLElement>(`.shelf [data-group-toggle="${id}"]`), `the fixture Todo ${id} disclosure`);
@@ -632,12 +632,12 @@ const prepare = async (app: AppSeam, workload: string, journal: LayerAction[], t
     if (fixture && document.querySelector<HTMLElement>("[data-layout-root]")?.dataset.shelf !== "open") {
       document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "k", code: "KeyK", metaKey: true, bubbles: true, cancelable: true }));
       document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "b", code: "KeyB", bubbles: true, cancelable: true }));
-      await appears(() => document.querySelector(".shelf-groups"), "the scoped Shelf after the work-items command");
+      await appears(() => document.querySelector(".shelf .todo-row"), "the scoped Shelf after the work-items command");
     }
 
     if (fixture) await expandFixtureTodos(fixture);
 
-    if (workload === "drag") clickAt('.shelf-groups [aria-expanded="false"] .shelf-group-control');
+    if (workload === "drag") clickAt('.shelf [data-todo] .row-head button');
 
     await appears(() => document.querySelector(SHELF_ROW), "the Shelf's first Todo row");
 
