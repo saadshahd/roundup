@@ -79,6 +79,9 @@ class App:
     def write(self, data: bytes):
         self._cli("pane", "send-text", self.pane, data.decode())
 
+    def resize(self, cols: int, rows: int):
+        raise RuntimeError("a headless herdr server has no window to resize")
+
     def screen(self) -> str:
         return self._cli("pane", "read", self.pane, "--source", "visible")
 

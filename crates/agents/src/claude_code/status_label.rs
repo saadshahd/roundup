@@ -152,16 +152,20 @@ pub(super) fn answered(payload: &Value) -> bool {
 struct Wait(Value);
 
 impl Wait {
+    fn field(&self, name: &str) -> &Value {
+        self.0.get(name).unwrap_or(&Value::Null)
+    }
+
     fn agent(&self) -> Option<&str> {
-        self.0["agent_id"].as_str()
+        self.field("agent_id").as_str()
     }
 
     fn is_elicitation(&self) -> bool {
-        self.0["hook_event_name"] == "Elicitation"
+        self.field("hook_event_name") == "Elicitation"
     }
 
     fn asks_for(&self, done: &Value) -> bool {
-        let same = |field: &str| self.0[field].as_str() == done[field].as_str();
+        let same = |field: &str| self.field(field).as_str() == done[field].as_str();
         done["tool_name"].is_null() || same("tool_name") && same("agent_id")
     }
 }
@@ -178,6 +182,7 @@ pub(super) enum HookReach {
 pub(super) struct Waits {
     open: Vec<Wait>,
     star_since_tool: bool,
+    blocked: bool,
 }
 
 impl Waits {
@@ -203,6 +208,15 @@ impl Waits {
 
     pub(super) fn answered_by_spinner(&mut self) -> bool {
         let answered = std::mem::take(&mut self.star_since_tool) && self.is_open();
+        if answered {
+            self.close();
+        }
+        answered
+    }
+
+    pub(super) fn answered_by_report(&mut self, reported: Kind) -> bool {
+        let was_blocked = std::mem::replace(&mut self.blocked, reported == Kind::NeedsYou);
+        let answered = was_blocked && reported == Kind::Working && self.is_open();
         if answered {
             self.close();
         }
@@ -251,7 +265,7 @@ impl Waits {
                 if tool.starts_with("mcp__") {
                     self.open.retain(|wait| !wait.is_elicitation());
                 }
-                let same_input = |wait: &Wait| wait.0["tool_input"] == payload["tool_input"];
+                let same_input = |wait: &Wait| *wait.field("tool_input") == payload["tool_input"];
                 let mut open = self.open.iter();
                 let exact = open.position(|wait| wait.asks_for(payload) && same_input(wait));
                 let any = || self.open.iter().position(|wait| wait.asks_for(payload));

@@ -161,19 +161,27 @@ def person(session, agent, app, log):
             time.sleep(step["stop"])
             press(app, agent.KEYS["stop"])
             log.add(ev="stop")
-        elif "answer" in step:
+        elif "dialog" in step:
             kind = step["dialog"]
             asks_for = "shows" in step and agent.ASKS_FOR.format(re.escape(step["shows"]))
             shows = re.compile(asks_for) if asks_for else agent.DIALOGS[kind]
             wait_screen(app, shows, DIALOG_BOUND, f"{kind} dialog")
             log.add(ev="dialog", dialog=kind)
-            time.sleep(step.get("after", 4.0))
-            key = f"{step['answer']} {step['from']}" if "from" in step else step["answer"]
-            press(app, agent.KEYS.get(key, agent.KEYS[step["answer"]]))
-            log.add(ev="answer", answer=step["answer"])
+            if "answer" in step:
+                time.sleep(step.get("after", 4.0))
+                key = f"{step['answer']} {step['from']}" if "from" in step else step["answer"]
+                press(app, agent.KEYS.get(key, agent.KEYS[step["answer"]]))
+                log.add(ev="answer", answer=step["answer"])
             if kind == "trust":
                 pass_opening(app, agent, agent.READY, 40)
                 time.sleep(1.5)
+        elif "press" in step:
+            time.sleep(step.get("after", 1.0))
+            app.write(step["press"].encode())
+            if "answer" in step:
+                log.add(ev="answer", answer=step["answer"])
+        elif "resize" in step:
+            app.resize(*step["resize"])
         elif "mode" in step:
             time.sleep(step.get("after", 1.0))
             press(app, agent.KEYS[f"{step['mode']} mode"])
