@@ -211,6 +211,15 @@ it("u3010b_exit_preserves_draft_and_submit_identity", { retry: 0 }, async () => 
   expect(await drawerState()).toMatchObject({ submits: 0 });
 });
 
+it("u5_a_closed_drawer_unmounts_its_content_when_the_slide_out_ends", { retry: 0 }, async () => {
+  await mountDrawer();
+  await browser("click", "#drawer-trigger");
+  await waitForDrawer();
+  await browser("click", "#drawer-observer .close");
+  await waitForDrawer();
+  expect(await drawerState()).toMatchObject({ open: false, retained: false, sliding: false });
+});
+
 it("u3010b_preference_change_preserves_destination_and_focus", { retry: 0 }, async () => {
   await mountDrawer();
   await evaluate("(() => { window.__drawerObserver.hold = true; return true; })()");
