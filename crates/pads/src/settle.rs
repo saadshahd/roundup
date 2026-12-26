@@ -54,7 +54,6 @@ impl Pads {
         orders: &[String],
     ) -> Result<Settled, Error> {
         let store = self.store()?;
-        let mut files = RemovalFiles::default();
         let settled = store.atomically(|tx| {
             let home: Vec<Pad> = store
                 .list()
@@ -78,7 +77,6 @@ impl Pads {
             let record = self.clear_each(
                 tx,
                 &store,
-                &mut files,
                 home.iter().filter(|pad| !spared(pad)),
                 PadDeletion::Settled,
                 &format!("settled-{workstream}-{at}"),
@@ -103,7 +101,6 @@ impl Pads {
                 kept,
             })
         })?;
-        files.commit();
         for name in &settled.cleared {
             wrote(ctx, &name.name)?;
         }
@@ -139,7 +136,6 @@ impl Pads {
         &self,
         tx: &rusqlite::Transaction,
         store: &Store,
-        files: &mut RemovalFiles,
         pads: impl Iterator<Item = &'a Pad>,
         cause: PadDeletion,
         prefix: &str,
@@ -166,9 +162,6 @@ impl Pads {
                 .record_deletion(&pad.name, cause)
                 .map_err(Error::internal)?;
             found(store.delete(&pad.name), &pad.name)?;
-            if store.files().map_err(Error::internal)? {
-                files.stage(&self.files_dir, &pad.name)?;
-            }
             record.push(ClearedPad {
                 name: pad.name.clone(),
                 operation,
@@ -181,13 +174,11 @@ impl Pads {
     pub fn expire(&self, ctx: &Ctx) -> Result<Vec<String>, Error> {
         let at = self.now();
         let store = self.store()?;
-        let mut files = RemovalFiles::default();
         let cleared = store.atomically(|tx| {
             let due = store.expired(at - EXPIRES_AFTER).map_err(Error::internal)?;
             let record = self.clear_each(
                 tx,
                 &store,
-                &mut files,
                 due.iter(),
                 PadDeletion::Expired,
                 &format!("expired-{at}"),
@@ -202,7 +193,6 @@ impl Pads {
             }
             Ok(record.into_iter().map(|pad| pad.name).collect::<Vec<_>>())
         })?;
-        files.commit();
         for name in &cleared {
             wrote(ctx, name)?;
         }

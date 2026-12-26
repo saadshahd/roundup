@@ -244,8 +244,9 @@ fn who(name: &str) -> Actor {
 
 struct NoRail;
 
+#[async_trait::async_trait]
 impl CiRail for NoRail {
-    fn show(&self, _ctx: &Ctx, _shown: &Shown) -> Result<(), rpc::RpcError> {
+    async fn show(&self, _ctx: &Ctx, _shown: &Shown) -> Result<(), rpc::RpcError> {
         Ok(())
     }
 }
@@ -584,9 +585,10 @@ impl Rig {
         self.up();
         let ctx = self.ctx(Actor::daemon());
         let todo = self.todo;
+        let ctx = &ctx;
         let (reports, channel) = (&self.reports, &mut self.channel);
         channel
-            .poll(&mut |r: &CiReport| apply(reports, &NoRail, &ctx, todo, r))
+            .poll(&mut |r: CiReport| async move { apply(reports, &NoRail, ctx, todo, &r).await })
             .await
             .unwrap();
         self.fresh = false;

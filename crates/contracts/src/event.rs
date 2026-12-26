@@ -94,8 +94,6 @@ pub enum EventData {
     MessageDelivered(Box<message::Message>),
     #[serde(rename = "message.dropped")]
     MessageDropped(Box<message::Message>),
-    #[serde(rename = "route.changed")]
-    RouteChanged(message::Route),
     #[serde(rename = "agent.status")]
     AgentStatus(Box<agent::StatusEvent>),
     #[serde(rename = "agent.channel")]

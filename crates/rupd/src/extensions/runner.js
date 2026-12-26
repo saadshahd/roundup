@@ -96,7 +96,7 @@ async function decide(message) {
 
     send({ t: "decided", id: message.id, answers: Array.isArray(answers) ? answers : [] });
   } catch (error) {
-    send({ t: "decided", id: message.id, answers: [], failure: cause(error) });
+    send({ t: "decided", id: message.id, answers: [], failure: cause(error), fixable: error?.fixable === true });
   }
 }
 

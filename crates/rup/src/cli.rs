@@ -768,7 +768,7 @@ async fn call(spec: &Spec, leaf: &ArgMatches, matches: &ArgMatches) -> ExitCode 
                 .filter(|id| !id.is_empty())
         });
     let actor = match (spec.offered.method, agent) {
-        ("message.resolveResult" | "message.resumeWork", _) => Actor::user(),
+        ("message.resumeWork", _) => Actor::user(),
         (_, Some(id)) => Actor {
             kind: ActorKind::Agent,
             id,

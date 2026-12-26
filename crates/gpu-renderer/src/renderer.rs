@@ -1,3 +1,6 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use crate::atlas::{GlyphAtlas, GlyphInstance};
 use crate::box_drawing::RectInstance;
 use crate::error::RenderError;
@@ -18,6 +21,8 @@ struct SurfaceState {
 pub struct GpuTerminalRenderer {
     device: wgpu::Device,
     queue: wgpu::Queue,
+    device_lost: Arc<AtomicBool>,
+    surface_lost: bool,
     surface: Option<SurfaceState>,
     offscreen: Option<OffscreenTarget>,
     offscreen_pipelines: Option<GpuPipelines>,
@@ -70,6 +75,7 @@ impl GpuTerminalRenderer {
         .map_err(|e| RenderError::AdapterUnavailable(e.to_string()))?;
 
         let (device, queue) = request_device(&adapter)?;
+        let device_lost = watch_loss(&device);
         let shaper = RowShaper::new(font)?;
         let format = wgpu::TextureFormat::Rgba8Unorm;
         let (pipelines, atlas_bgl, kitty_bgl) = GpuPipelines::new(&device, format);
@@ -80,6 +86,8 @@ impl GpuTerminalRenderer {
         Ok(Self {
             device,
             queue,
+            device_lost,
+            surface_lost: false,
             surface: None,
             offscreen: Some(offscreen),
             offscreen_pipelines: None,
@@ -125,6 +133,7 @@ impl GpuTerminalRenderer {
         .map_err(|e| RenderError::AdapterUnavailable(e.to_string()))?;
 
         let (device, queue) = request_device(&adapter)?;
+        let device_lost = watch_loss(&device);
         let caps = surface.get_capabilities(&adapter);
         let format = pick_surface_format(&caps.formats)?;
         let alpha_mode = pick_alpha_mode(&caps.alpha_modes);
@@ -158,6 +167,8 @@ impl GpuTerminalRenderer {
         Ok(Self {
             device,
             queue,
+            device_lost,
+            surface_lost: false,
             surface: Some(SurfaceState {
                 surface,
                 config,
@@ -188,6 +199,24 @@ impl GpuTerminalRenderer {
             staging_cursor_rects: Vec::with_capacity(2),
             last_stats: FrameStats::default(),
         })
+    }
+
+    #[cfg(debug_assertions)]
+    pub fn force_device_loss(&mut self) {
+        self.device.destroy();
+        let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+    }
+
+    #[cfg(debug_assertions)]
+    pub fn force_surface_loss(&mut self) {
+        self.surface_lost = true;
+    }
+
+    fn check_lost(&self) -> Result<(), RenderError> {
+        if self.surface_lost || self.device_lost.load(Ordering::Acquire) {
+            return Err(RenderError::Lost);
+        }
+        Ok(())
     }
 
     pub fn resize(&mut self, width_px: u32, height_px: u32, dpr: f32) -> Result<(), RenderError> {
@@ -330,6 +359,7 @@ impl GpuTerminalRenderer {
         if self.surface.is_none() {
             return Err(RenderError::NoSurface);
         }
+        self.check_lost()?;
 
         let (surface_tex, suboptimal) = {
             let Some(surface_state) = &mut self.surface else {
@@ -366,18 +396,14 @@ impl GpuTerminalRenderer {
                             self.record_skipped_present();
                             return Ok(());
                         }
-                        other => {
-                            return Err(RenderError::SurfaceAcquire(format!("{other:?}")));
-                        }
+                        other => return Err(acquire_error(&other)),
                     }
                 }
                 wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
                     self.record_skipped_present();
                     return Ok(());
                 }
-                other => {
-                    return Err(RenderError::SurfaceAcquire(format!("{other:?}")));
-                }
+                other => return Err(acquire_error(&other)),
             }
         };
 
@@ -521,6 +547,7 @@ impl GpuTerminalRenderer {
     }
 
     fn prepare_frame(&mut self, snapshot: &FrameSnapshot) -> Result<(), RenderError> {
+        self.check_lost()?;
         let metrics = self.shaper.metrics();
         let row_count = usize::from(snapshot.rows).min(snapshot.rows_data.len());
         let theme_changed = self.cached_theme.as_ref() != Some(&snapshot.theme);
@@ -790,6 +817,22 @@ fn contrast_block_cursor_glyphs(
             g[10] = contrast[2];
             g[11] = contrast[3];
         }
+    }
+}
+
+fn watch_loss(device: &wgpu::Device) -> Arc<AtomicBool> {
+    let lost = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&lost);
+    device.set_device_lost_callback(move |_, _| flag.store(true, Ordering::Release));
+    lost
+}
+
+fn acquire_error(status: &wgpu::CurrentSurfaceTexture) -> RenderError {
+    match status {
+        wgpu::CurrentSurfaceTexture::Lost | wgpu::CurrentSurfaceTexture::Validation => {
+            RenderError::Lost
+        }
+        other => RenderError::SurfaceAcquire(format!("{other:?}")),
     }
 }
 

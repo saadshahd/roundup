@@ -181,12 +181,7 @@ fn mc45_a_file_naming_an_attention_key_is_refused_whole() {
             "{cause}"
         );
     }
-    for name in [
-        "rail.setAlertLevel",
-        "message.send",
-        "route.set",
-        "held.release",
-    ] {
+    for name in ["rail.setAlertLevel", "message.send", "route.set"] {
         let file = format!(r#"{{"todo.add":"meta+KeyT","{name}":"meta+KeyY"}}"#);
         let cause = parse_keys(&file).unwrap_err();
         assert!(cause.starts_with(name), "{cause}");

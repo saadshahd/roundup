@@ -595,6 +595,22 @@ pub fn attach_webview_surface_with_wgpu<R: tauri::Runtime>(
         .map_err(|error| SurfaceError::Tauri(error.to_string()))?
 }
 
+pub fn recreate_webview_wgpu_surface<R: tauri::Runtime>(
+    webview: &tauri::WebviewWindow<R>,
+    terminal_id: String,
+) -> Result<(SurfaceMetrics, wgpu::Instance, wgpu::Surface<'static>), SurfaceError> {
+    run_on_main_sync(webview, move |_mtm| {
+        SURFACES.with(|surfaces| {
+            let map = surfaces.borrow();
+            let host = map
+                .get(&terminal_id)
+                .ok_or_else(|| SurfaceError::NotFound(terminal_id.clone()))?;
+            let (instance, surface) = host.create_wgpu_surface()?;
+            Ok((host.metrics(), instance, surface))
+        })
+    })
+}
+
 pub fn set_webview_surface_rect<R: tauri::Runtime>(
     webview: &tauri::WebviewWindow<R>,
     terminal_id: String,

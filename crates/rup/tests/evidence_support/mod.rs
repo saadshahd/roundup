@@ -85,11 +85,6 @@ impl Evidence {
     pub fn query(&self) -> Value {
         json!({"project":self.project.dir.path(),"id":self.report["request"]["id"]})
     }
-    pub fn result_id(&self) -> Value {
-        let mut q = self.query();
-        q["report"] = self.report["report"].clone();
-        q
-    }
     pub async fn progress(&self) -> Value {
         daemon::poll_until("arrival observations", async || {
             let progress = self
@@ -106,50 +101,6 @@ impl Evidence {
         })
         .await
     }
-    pub async fn accept(&self) -> Value {
-        let mut q = self.result_id();
-        q["evidence"] = json!("User checked V1; keep repair pending");
-        self.client
-            .request("message.acceptResult", q)
-            .await
-            .unwrap()
-    }
-}
-
-pub struct Source {
-    pub url: String,
-    pub listener: tokio::task::JoinHandle<()>,
-}
-impl Drop for Source {
-    fn drop(&mut self) {
-        self.listener.abort();
-    }
-}
-impl Source {
-    pub async fn new(body: Value, status: u16) -> Self {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let url = format!("http://{}/receipt", listener.local_addr().unwrap());
-        let listener = tokio::spawn(async move {
-            loop {
-                let (mut stream, _) = listener.accept().await.unwrap();
-                let mut request = vec![0; 4096];
-                let size = stream.read(&mut request).await.unwrap();
-                assert!(String::from_utf8_lossy(&request[..size]).starts_with("GET /receipt "));
-                let body = body.to_string();
-                stream.write_all(format!("HTTP/1.1 {status} Receipt\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).as_bytes()).await.unwrap();
-            }
-        });
-        Self { url, listener }
-    }
-}
-
-pub fn receipt(report: &Value, outcome: Value) -> Value {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs();
-    json!({"target":report["request"]["target"],"revision":"receipt-37","observed_at":now,"outcome":outcome})
 }
 
 impl Evidence {

@@ -1,5 +1,5 @@
 use crate::attested::Attested;
-use serde_json::{Value, json};
+use serde_json::json;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -87,18 +87,5 @@ async fn jr32_a_bundled_extension_whose_first_start_failed_starts_again() {
     let fx = Fx::turned_on(&["refuse"]).await;
     fx.reads(1, "not ready").await;
     std::fs::remove_file(fx.dir.join("refuse")).unwrap();
-    fx.reads(2, "Running").await;
-}
-
-#[tokio::test]
-async fn jr32_restart_starts_a_bundled_extension_again() {
-    let fx = Fx::turned_on(&[]).await;
-    fx.reads(1, "Running").await;
-    let app = fx.daemon.app().await;
-    let answer: Value = app
-        .request("extension.restart", json!({ "dir": "shipped" }))
-        .await
-        .unwrap();
-    assert!(answer.is_object() || answer.is_null(), "{answer}");
     fx.reads(2, "Running").await;
 }

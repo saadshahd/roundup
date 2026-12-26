@@ -30,7 +30,7 @@ Cost observer (TC1): `dv2_publish_failures` retains the real Project Daemon publ
 
 **Pad source** (`PadSource`, `source`): One creation of a Pad, identified by a Project-scoped never-reused **incarnation**, together with its current text and Revision. Its identity survives edits and Home changes; another creation with the same name is another source.
 
-**Pad incarnation** (`incarnation`, `expectedIncarnation`, `expected_incarnation`): The Pad source creation identity exposed as an opaque string in every public Pad result. It survives edits/Home changes and restart. Retain it with the original Project and content Revision. `pad.write` checks a supplied incarnation and `expectedRevision` in its write transaction: replacement is `CONFLICT`, absence is `NOT_FOUND`, and refusal changes no text, mirror, Touch or Event. Omitting the incarnation keeps current-content-by-name semantics. Incarnations can be equal in different Projects.
+**Pad incarnation** (`incarnation`, `expectedIncarnation`, `expected_incarnation`): The Pad source creation identity exposed as an opaque string in every public Pad result. It survives edits/Home changes and restart. Retain it with the original Project and content Revision. `pad.write` checks a supplied incarnation and `expectedRevision` in its write transaction: replacement is `CONFLICT`, absence is `NOT_FOUND`, and refusal changes no text, Touch or Event. Omitting the incarnation keeps current-content-by-name semantics. Incarnations can be equal in different Projects.
 
 **Published target** (`PublishedTarget`, `ExternalAvailability`): The retained target identity of a Deliverable: local bytes with length and SHA-256, a Pad source incarnation and Revision, or an exact external URL whose availability is not checked.
 

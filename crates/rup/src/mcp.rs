@@ -29,7 +29,7 @@ pub(crate) mod todo_page;
 use agent_tools::{
     agent_check_report, agent_context, agent_digest, agent_extras, agent_extras_add,
     agent_set_order, agent_set_visibility, agent_spawn, agent_wait_end, agent_wake, message_report,
-    todo_list, workstream_clear_finished, workstream_rewind,
+    todo_list, workstream_clear_finished,
 };
 
 const TOOLS_TTL_MS: u64 = 3_600_000;
@@ -409,14 +409,6 @@ pub(crate) fn success_text(method: &str, params: &Value, result: Value) -> Strin
     match method {
         "deliverable.remove" => format!("removed publication {id}"),
         "pad.export" => format!("exported Pad {} to {}", field("name"), field("path")),
-        "pad.setStorage" => format!(
-            "{} Pad files",
-            if params["files"] == true {
-                "enabled"
-            } else {
-                "disabled"
-            }
-        ),
         "agent.discard" => format!("discarded Worktree of Agent {id}"),
         "rail.move" => format!(
             "moved {id} to {}",

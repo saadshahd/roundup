@@ -136,7 +136,6 @@ fn moves_a_derived_value(data: &EventData) -> bool {
             | EventData::MessageSent(_)
             | EventData::MessageDelivered(_)
             | EventData::MessageDropped(_)
-            | EventData::RouteChanged(_)
     )
 }
 

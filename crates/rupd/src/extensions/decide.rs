@@ -176,10 +176,6 @@ impl Host {
     }
 }
 
-fn user_can_fix(cause: &str) -> bool {
-    cause.contains("Add key:") || cause.contains("decided ") || cause.contains(": use a ")
-}
-
 fn questions(point: Point) -> Option<Vec<Question>> {
     match point {
         Point::StopJudge => Some(vec![Question::YesNo {
@@ -269,6 +265,8 @@ impl Provider for Decides {
         let asked = tokio::spawn(async move {
             let started = std::time::Instant::now();
             let outcome = child.decide(point.name(), state, questions, bound).await;
+            let fixable = outcome.as_ref().err().is_some_and(|failed| failed.fixable);
+            let outcome = outcome.map_err(|failed| failed.cause);
             daemon
                 .extensions
                 .keep_answer(&dir, &child, point, &outcome, started.elapsed());
@@ -276,7 +274,7 @@ impl Provider for Decides {
                 .bus
                 .emit(Actor::daemon(), EventData::ExtensionAnswered);
             if let Err(cause) = &outcome {
-                if user_can_fix(cause) {
+                if fixable {
                     daemon.extensions.problem_of(&daemon, &dir, cause.clone());
                 } else if toggles.on(point) {
                     let word = if cause.contains("no answer in") {
