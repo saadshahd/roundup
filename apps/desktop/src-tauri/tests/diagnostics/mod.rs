@@ -540,9 +540,13 @@ fn s5810e_no_test_path_reaches_a_native_dialog_or_window_ungated() {
     );
     reaches(
         ["makeKey", "AndOrderFront"].concat(),
-        &["crates/native/src/menu.rs"],
+        &[
+            "crates/native/src/menu.rs",
+            "crates/native/src/gpu_surface/host/release_tests.rs",
+        ],
     );
     for gated in [
+        "crates/native/src/gpu_surface/host/release_tests.rs".into(),
         format!("{tests}/s2297a.rs"),
         "crates/native/src/webkit_rate.rs".into(),
     ] {

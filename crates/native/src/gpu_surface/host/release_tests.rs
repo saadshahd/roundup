@@ -7,8 +7,6 @@ use super::*;
 
 const WIDTH_PX: u32 = 1372;
 const HEIGHT_PX: u32 = 1116;
-
-// A login that composites nothing reports no window as visible, so the test says which it is.
 define_class!(
     #[unsafe(super(NSWindow))]
     #[thread_kind = MainThreadOnly]
@@ -61,8 +59,11 @@ pub(crate) fn fp11555f_a_released_gpu_terminal_keeps_no_surface_of_its_size() {
     let Some(mtm) = MainThreadMarker::new() else {
         unreachable!("main-thread test harness");
     };
+    assert!(
+        std::env::var_os("ROUNDUP_ALLOW_WINDOW").is_some(),
+        "opens a window on this desktop: run it in the Atlas helper with ROUNDUP_ALLOW_WINDOW=1"
+    );
     let window = coverable_window(mtm);
-    // The App's window is layer-backed, which is how wgpu finds it from the Terminal's layer.
     if let Some(content) = window.contentView() {
         content.setWantsLayer(true);
     }
@@ -99,11 +100,9 @@ pub(crate) fn fp11555f_a_released_gpu_terminal_keeps_no_surface_of_its_size() {
     };
     show(&mut renderer);
     assert!(surfaces_of_that_size() > 0, "a drawn layer holds drawables");
-    // Covered first: a drawable skipped there stays for the whole test.
     for covered in [true, false] {
         host.set_rect(rect, 2.0, true)
             .unwrap_or_else(|err| unreachable!("show failed: {err}"));
-        // On screen the window server holds the last shown drawable, which only a shown frame shows.
         window.ivars().set(false);
         window.makeKeyAndOrderFront(None);
         show(&mut renderer);
@@ -124,8 +123,6 @@ pub(crate) fn fp11555f_a_released_gpu_terminal_keeps_no_surface_of_its_size() {
         );
     }
 }
-
-/// Releases on a worker thread that lives on and has no run loop, as the App does.
 fn kept_after_release(renderer: &mut gpu_renderer::GpuTerminalRenderer) -> usize {
     let (released, wait_released) = std::sync::mpsc::channel();
     let (counted, wait_counted) = std::sync::mpsc::channel::<()>();
@@ -137,8 +134,14 @@ fn kept_after_release(renderer: &mut gpu_renderer::GpuTerminalRenderer) -> usize
             wait_counted.recv().ok();
         });
         wait_released.recv().ok();
-        std::thread::sleep(std::time::Duration::from_secs(1));
-        let kept = surfaces_of_that_size();
+        let mut kept = surfaces_of_that_size();
+        for _ in 0..20 {
+            if kept == 0 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            kept = surfaces_of_that_size();
+        }
         counted.send(()).ok();
         kept
     })

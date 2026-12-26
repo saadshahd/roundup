@@ -232,7 +232,6 @@ impl GpuTerminalRenderer {
             surface_state
                 .surface
                 .configure(&self.device, &surface_state.config);
-            // A CAMetalLayer keeps the drawables of its old size until it presents new ones.
             for _ in 0..=surface_state.config.desired_maximum_frame_latency {
                 match surface_state.surface.get_current_texture() {
                     wgpu::CurrentSurfaceTexture::Success(tex)

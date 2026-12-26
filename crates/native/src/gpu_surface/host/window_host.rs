@@ -49,8 +49,6 @@ fn find_topmost_visual_effect(content: &NSView) -> Option<Retained<NSView>> {
 fn has_non_empty_rect(rect: SurfaceRect) -> bool {
     rect.width.is_finite() && rect.height.is_finite() && rect.width > 0.0 && rect.height > 0.0
 }
-
-/// Puts `view` where the Terminal is composited: under the webview, else over the vibrancy.
 fn insert_view(content: &NSView, webview: Option<&NSView>, view: &NSView) {
     if let Some(wk) = webview {
         content.addSubview_positioned_relativeTo(view, NSWindowOrderingMode::Below, Some(wk));
@@ -63,7 +61,6 @@ fn insert_view(content: &NSView, webview: Option<&NSView>, view: &NSView) {
 
 pub struct GpuSurfaceHost {
     view: Retained<GpuSurfaceView>,
-    /// A hidden view leaves the view tree, so the window's content view is kept here.
     content: Retained<NSView>,
     last_rect: Cell<SurfaceRect>,
     _mtm: MainThreadMarker,
@@ -175,8 +172,6 @@ impl GpuSurfaceHost {
             }
         }
     }
-
-    /// A `CAMetalLayer` gives up its last shown drawable only while it is off screen.
     fn leave_view_tree(&self) {
         self.view.restore_webview_focus();
         self.view.removeFromSuperview();
