@@ -6,6 +6,7 @@ usage: play.py <session.json> --agent claude_code --program PATH --app roundup|h
 
 import argparse
 import importlib
+import itertools
 import json
 import os
 import re
@@ -31,10 +32,13 @@ class DidNotPlay(Exception):
 def model_script(session, agent):
     """The session's replies in the words of this program's tools."""
 
+    numbers = itertools.count(1)
+
     def reply(step, waits=False):
         kept = {k: step[k] for k in ("text", "seconds", "error", "streams") if k in step}
         made = agent.plan(step["text"]) if step.get("plan") else {}
-        tools = [agent.tool(t | {"waits": waits}) for t in step.get("tools", [])] + made.pop("tools", [])
+        tools = [agent.tool(t | {"waits": waits, "number": next(numbers)}) for t in step.get("tools", [])]
+        tools += made.pop("tools", [])
         return kept | made | {"tools": [t | {"id": f"call_{id(t)}"} for t in tools]}
 
     # With a dialog next, the main agent sends nothing more until its subagent has ended.
@@ -128,7 +132,10 @@ def pass_opening(app, agent, until, bound):
 
 def submit(app, log, text):
     """Types a prompt and presses Enter, once more if a busy program dropped the first press."""
-    app.write(text.encode())
+    # OpenCode 1.x reads a "!" that comes with the first letters as its shell mode.
+    for part in re.split(r"(?=!)", text):
+        app.write(part.encode())
+        time.sleep(0.3)
     # A program wraps a long prompt where it likes and may draw its frame inside it, so only the
     # letters of its end count.
     end = "".join(text.split())[-40:]

@@ -12,8 +12,9 @@ from agents.opencode import CANNOT as CANNOT_1X
 from agents.opencode import install as install_1x
 from agents.opencode import tool as tool_1x
 
-CANNOT = {name: CANNOT_1X[name] for name in ("plan-approve", "trust-folder")} | {
+CANNOT = {name: CANNOT_1X[name] for name in ("plan-approve", "trust-folder", "permission-keys")} | {
     "subagent-permission": "OpenCode 2.x runs every subagent in the background; subagent-background plays it",
+    "permission-side-by-side": "OpenCode 2.x reads a file outside the project without asking",
 }
 
 # Refusing a subagent's command opens a form that asks what to do instead.

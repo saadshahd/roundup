@@ -12,6 +12,7 @@ MAIN_TOOLS = 3
 FOREGROUND = "OpenCode 1.x runs every subagent in the foreground"
 CANNOT = {
     "plan-approve": "OpenCode's plan agent ends its turn with the plan; no dialog approves it",
+    "permission-keys": "an arrow or letter in OpenCode's permission dialog moves off the button that allows",
     "trust-folder": "OpenCode never asks whether a folder is trusted",
     "background-command": "OpenCode 1.x runs every command in the foreground",
     "background-then-question": "OpenCode 1.x runs every command in the foreground",
@@ -74,14 +75,18 @@ def install(home: Path, cwd: Path, url: str, trusted=True) -> dict:
 
 
 def tool(step: dict) -> dict:
-    kind = step["tool"]
+    # OpenCode stops to ask whether to go on after three calls that are the same.
+    kind, number = step["tool"], step.get("number", 1)
     if kind == "shell":
         asks = step.get("dialog") == "permission"
         command = f"sleep {step.get('seconds', 0)}"
         command = f"{command} && touch bench-{step.get('name', 'file')}" if asks else command
-        return {"name": "bash", "arguments": json.dumps({"command": command, "description": "Run a step"})}
+        return {"name": "bash", "arguments": json.dumps({"command": command, "description": f"Run step {number}"})}
     if kind == "edit":
-        return {"name": "write", "arguments": json.dumps({"filePath": "notes.md", "content": "one line\n"})}
+        return {"name": "write", "arguments": json.dumps({"filePath": "notes.md", "content": f"line {number}\n"})}
+    if kind == "read":
+        # A file outside the project asks.
+        return {"name": "read", "arguments": json.dumps({"filePath": step["path"]})}
     if kind == "question":
         question = {
             "question": step["question"],
