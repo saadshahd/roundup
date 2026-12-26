@@ -30,6 +30,7 @@ class Score(unittest.TestCase):
     def test_a_wait_dropped_before_its_answer_is_counted(self):
         marks = (0, "working"), (10, "needs-you"), (13, "working"), (30, "done")
         self.assertEqual(self.kinds(*marks), ["dropped"])
+        self.assertEqual(total([run(marks)])["missed"], 1)
 
     def test_a_mark_that_stays_after_the_answer_is_one_false_alarm(self):
         self.assertEqual(self.kinds((0, "working"), (10, "needs-you")), ["false alarm"])
@@ -42,6 +43,13 @@ class Score(unittest.TestCase):
     def test_a_run_that_left_the_script_is_counted_apart(self):
         row = total([run([(0, "working"), (30, "done")]), run([], failure="no dialog")])
         self.assertEqual((row["sessions"], row["did_not_play"], row["missed"]), (1, 1, 1))
+
+    def test_an_error_the_program_retries_by_itself_is_still_work(self):
+        session = {"steps": [{"prompt": "go"}, {"model": {"error": {"status": 400}}}]}
+        ends = [{"t": 0, "ev": "prompt"}, {"t": 1, "ev": "reply_end", "conv": "main", "index": 0}]
+        again = [{"t": 4, "ev": "script_ended", "conv": "main", "index": 1}]
+        self.assertEqual([s["state"] for s in truth(session, ends)], ["working", "error"])
+        self.assertEqual([s["state"] for s in truth(session, ends + again)], ["working", "done"])
 
 
 class Truth(unittest.TestCase):

@@ -1,0 +1,66 @@
+{
+ "id": "subagent-background",
+ "source": "generated",
+ "about": "A subagent works on after the turn ends, asks for permission, and the main agent reports.",
+ "steps": [
+  {
+   "prompt": "Have a subagent create the file",
+   "after": 1.0
+  },
+  {
+   "model": {
+    "seconds": 1,
+    "tools": [
+     {
+      "tool": "subagent",
+      "conversation": "SUBAGENT-ONE",
+      "background": true
+     }
+    ]
+   }
+  },
+  {
+   "model": {
+    "seconds": 1,
+    "text": "The subagent is on it. I will report when it ends."
+   }
+  },
+  {
+   "dialog": "permission",
+   "from": "subagent",
+   "answer": "allow",
+   "after": 4
+  },
+  {
+   "model": {
+    "seconds": 1.5,
+    "text": "The subagent created the file."
+   }
+  },
+  {
+   "wait": 3
+  }
+ ],
+ "subagents": {
+  "SUBAGENT-ONE": [
+   {
+    "model": {
+     "seconds": 5,
+     "tools": [
+      {
+       "tool": "shell",
+       "seconds": 3,
+       "dialog": "permission"
+      }
+     ]
+    }
+   },
+   {
+    "model": {
+     "seconds": 1,
+     "text": "Created."
+    }
+   }
+  ]
+ }
+}
