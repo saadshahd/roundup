@@ -1,7 +1,7 @@
 use std::process::ExitCode;
 
 use contracts::action::{ActionArg, ActionPair, ActionRow, ArgType};
-use serde_json::Value;
+use serde_json::json;
 
 use super::actions::{caller, gone, misfit, request, run_named, type_name};
 use super::{BAD_USAGE, DONE, FAILED, Failure, Input, Usage, connect};
@@ -51,7 +51,7 @@ fn describe(extension: &str, command: &Command) -> String {
 
 async fn rows() -> Result<(rpc::Client, Vec<ActionRow>), Failure> {
     let client = connect(&caller(None)).await?;
-    let rows = request(&client, "action.list", Value::Null)
+    let rows = request(&client, "action.list", json!({"extensionsOnly": true}))
         .await
         .map_err(Failure::Rpc)?;
     let rows = serde_json::from_value(rows)

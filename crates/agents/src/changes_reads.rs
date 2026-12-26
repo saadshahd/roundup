@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::here;
 use crate::worktree::WorktreeError;
 use contracts::agent::{CompareTarget, OwnedGroupKey};
 
@@ -32,7 +33,7 @@ impl Agents {
                 groups: vec![group],
             });
         }
-        let (edits, starts) = self.shared.recorded_writes(id)?;
+        let (edits, starts) = self.shared.recorded_writes(id).await?;
         let git = self.shared.git.clone();
         let project = self.shared.project_dir.clone();
         let groups = crate::lane::git()
@@ -54,8 +55,8 @@ impl Agents {
         self.shared.dir_of(id).await
     }
 
-    pub(super) fn recorded_edits(&self, id: &str) -> Result<Vec<String>, RpcError> {
-        self.shared.recorded_edits(id)
+    pub(super) async fn recorded_edits(&self, id: &str) -> Result<Vec<String>, RpcError> {
+        self.shared.recorded_edits(id).await
     }
 
     pub(super) async fn compare_file(
@@ -92,7 +93,7 @@ impl Agents {
         }
         let read = match group {
             Some(group) => {
-                let edits = self.shared.recorded_edits(id)?;
+                let edits = self.shared.recorded_edits(id).await?;
                 let git = self.shared.git.clone();
                 crate::lane::git()
                     .joined(move || {
@@ -118,11 +119,11 @@ impl Agents {
 }
 
 impl Shared {
-    pub(crate) async fn dir_of(&self, id: &str) -> Result<String, RpcError> {
-        if let Some(worktree) = self.node(id)?.worktree() {
+    pub(crate) async fn dir_of(self: &Arc<Self>, id: &str) -> Result<String, RpcError> {
+        if let Some(worktree) = self.node_on_core(id).await?.worktree() {
             return Ok(worktree.path);
         }
-        let edits = self.recorded_edits(id)?;
+        let edits = self.recorded_edits(id).await?;
         let git = self.git.bounded();
         let newest = crate::lane::unlaned()
             .joined(move || git.newest_checkout(&edits))
@@ -134,20 +135,27 @@ impl Shared {
             .into_owned())
     }
 
-    pub(crate) fn recorded_writes(
-        &self,
+    pub(crate) async fn recorded_writes(
+        self: &Arc<Self>,
         id: &str,
     ) -> Result<(Vec<String>, crate::worktree::Starts), RpcError> {
-        self.node(id)?;
-        Ok(self
-            .runs()
-            .agent(id)
-            .map(|agent| (agent.facts.edits(), agent.facts.starts.clone()))
-            .unwrap_or_default())
+        let id = id.to_owned();
+        self.on_core(here!(), move |shared| {
+            shared.node(&id)?;
+            Ok(shared
+                .runs()
+                .agent(&id)
+                .map(|agent| (agent.facts.edits(), agent.facts.starts.clone()))
+                .unwrap_or_default())
+        })
+        .await
     }
 
-    pub(crate) fn recorded_edits(&self, id: &str) -> Result<Vec<String>, RpcError> {
-        Ok(self.recorded_writes(id)?.0)
+    pub(crate) async fn recorded_edits(
+        self: &Arc<Self>,
+        id: &str,
+    ) -> Result<Vec<String>, RpcError> {
+        Ok(self.recorded_writes(id).await?.0)
     }
 }
 

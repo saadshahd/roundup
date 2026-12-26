@@ -501,7 +501,23 @@ impl Daemon {
         Ok(self.config.state())
     }
 
-    pub(super) async fn action_list(&self, conn: &mut Conn) -> Result<ListedRows, RpcError> {
+    pub(super) async fn action_list(
+        &self,
+        conn: &mut Conn,
+        p: Option<contracts::action::ListParams>,
+    ) -> Result<ListedRows, RpcError> {
+        if p.and_then(|p| p.extensions_only) == Some(true) {
+            self.ctx(conn.actor.clone())
+                .touch(Verb::Read, "action:list")?;
+            let rows = self
+                .extensions
+                .rows()
+                .into_iter()
+                .filter(|row| row.summary.is_some())
+                .map(|row| json!(row))
+                .collect();
+            return Ok(ListedRows(Value::Array(rows)));
+        }
         let mut rows = self.app_list().await?;
         self.ctx(conn.actor.clone())
             .touch(Verb::Read, "action:list")?;

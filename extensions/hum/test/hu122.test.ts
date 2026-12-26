@@ -7,6 +7,7 @@ import { createRuns, type Host } from "../src/run.ts";
 import { Kind } from "../src/schema.ts";
 import docs from "../defaults/kinds/docs.json" with { type: "json" };
 import { hostIn } from "./dollar.ts";
+import { report } from "./report.ts";
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
@@ -75,7 +76,7 @@ describe("HU122", () => {
 		});
 
 		await flaky.runs.owned(1);
-		await flaky.runs.ended("agent-1", "done");
+		await report(flaky.runs, "agent-1");
 
 		expect(tries).toBe(3);
 		expect(flaky.calls).toContain("check");
@@ -88,7 +89,7 @@ describe("HU122", () => {
 		});
 
 		await broken.runs.owned(1);
-		await broken.runs.ended("agent-1", "done");
+		await report(broken.runs, "agent-1");
 
 		expect(broken.calls).not.toContain("check");
 		expect(broken.asked).toEqual([]);

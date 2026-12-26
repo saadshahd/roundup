@@ -408,12 +408,12 @@ impl Daemon {
                     && let Some(id) = params.get("id").and_then(|v| v.as_str())
                     && self.terminals.owner(id).is_none()
                 {
-                    return Err(self.agents.not_a_terminal(&conn.actor, id));
+                    return Err(self.agents.not_a_terminal(&conn.actor, id).await);
                 }
                 if policy::closes_terminal(method)
                     && let Some(id) = params.get("id").and_then(|v| v.as_str())
                 {
-                    self.agents.guard_terminal_close(id)?;
+                    self.agents.guard_terminal_close(id).await?;
                 }
                 self.guard_terminal_read(&conn.actor, row.gate == Gate::ChildRead, &params)
                     .await?;
@@ -422,7 +422,7 @@ impl Daemon {
                 self.guard_terminal(&conn.actor, false, &params, true)
                     .await?;
             }
-            Gate::Open => self.guard_terminal_open(&conn.actor, &params)?,
+            Gate::Open => self.guard_terminal_open(&conn.actor, &params).await?,
             Gate::TerminalResize => {
                 self.guard_terminal(&conn.actor, false, &params, true)
                     .await?;

@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { createRuns, type Host, type Library } from "../src/run.ts";
 import { Kind } from "../src/schema.ts";
 import { hostIn } from "./dollar.ts";
+import { report } from "./report.ts";
 
 const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
 
@@ -65,10 +66,11 @@ const world = (commit: Host["commit"], asked: string[] = []) => {
 };
 
 describe("HU115", () => {
-	it("hu115_an_ended_builder_is_committed_before_the_check", async () => {
+	it("hu115_an_ended_builder_is_committed_before_the_question", async () => {
 		const { root, worktree } = project();
 		const real = hostIn(root).commit;
-		const { runs, calls } = world(real);
+		const asked: string[] = [];
+		const { runs, calls } = world(real, asked);
 
 		await runs.owned(1);
 		writeFileSync(join(worktree, "a.md"), "docs");
@@ -76,15 +78,15 @@ describe("HU115", () => {
 
 		expect(git(worktree, "status", "--porcelain")).toBe("");
 		expect(git(worktree, "log", "-1", "--format=%s")).toBe("#1 Fix the docs");
-		expect(calls.indexOf("commit hum/1")).toBe(0);
-		expect(calls.indexOf("commit hum/1")).toBeLessThan(calls.findIndex((call) => call === "check" || call.startsWith("land")));
+		expect(calls).toEqual(["commit hum/1"]);
+		expect(asked).toHaveLength(1);
 	});
 
-	it("hu115_ended_after_idle_commits_once", async () => {
+	it("hu115_ended_after_report_commits_once", async () => {
 		const { runs, calls } = world(undefined);
 
 		await runs.owned(1);
-		await runs.idle("agent-1");
+		await report(runs, "agent-1");
 		await runs.ended("agent-1", "done");
 
 		expect(calls.filter((call) => call.startsWith("commit"))).toEqual(["commit hum/1"]);
@@ -98,7 +100,7 @@ describe("HU115", () => {
 		}, asked);
 
 		await runs.owned(1);
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 
 		expect(calls.some((call) => call === "check" || call.startsWith("land") || call.startsWith("complete"))).toBe(false);
 		expect(asked).toEqual([]);

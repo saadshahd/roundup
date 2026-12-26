@@ -47,9 +47,8 @@ pub(super) fn parse(output: &str) -> Option<Vec<(String, String)>> {
 
 fn family(tier: &str) -> Option<(&'static str, bool)> {
     match tier {
-        "sonnet" => Some(("gemini-4-hydrogen", false)),
-        "opus" => Some(("gemini-4-neon", true)),
-        "haiku" => Some(("gemini-3.8-flash", false)),
+        "sonnet" | "haiku" => Some(("hydrogen", false)),
+        "opus" => Some(("neon", true)),
         _ => None,
     }
 }
@@ -58,49 +57,77 @@ pub(crate) fn is_tier(model: &str) -> bool {
     family(model).is_some()
 }
 
-pub(crate) fn is_family_level(model: &str) -> bool {
-    ["gemini-4-hydrogen", "gemini-4-neon", "gemini-3.8-flash"]
-        .iter()
-        .any(|family| {
-            let has_xhigh = *family == "gemini-4-neon";
-            model
-                .strip_prefix(family)
-                .and_then(|rest| rest.strip_prefix('-'))
-                .is_some_and(|level| {
-                    matches!(level, "low" | "medium" | "high") || (has_xhigh && level == "xhigh")
-                })
-        })
+fn is_family_level(model: &str) -> bool {
+    ["gemini-4-hydrogen", "gemini-4-neon"].iter().any(|family| {
+        let has_xhigh = *family == "gemini-4-neon";
+        model
+            .strip_prefix(family)
+            .and_then(|rest| rest.strip_prefix('-'))
+            .is_some_and(|level| {
+                matches!(level, "low" | "medium" | "high") || (has_xhigh && level == "xhigh")
+            })
+    })
+}
+
+fn good_read() -> Option<Vec<(String, String)>> {
+    #[cfg(test)]
+    return TEST_READ.with(|read| read.borrow().clone());
+    #[cfg(all(feature = "test-support", not(test)))]
+    return std::env::var("ROUNDUP_AGY_LISTED").ok().map(|listed| {
+        listed
+            .split(',')
+            .map(|id| (id.to_owned(), id.to_owned()))
+            .collect()
+    });
+    #[cfg(not(any(test, feature = "test-support")))]
+    LISTING.discovered(|| super::launch::BIN.chosen(), parse)
 }
 
 fn is_listed(id: &str) -> bool {
-    #[cfg(test)]
-    return TEST_READ.with(|read| {
-        read.borrow()
-            .as_ref()
-            .is_some_and(|read| read.iter().any(|(own, _)| own == id))
-    });
-    #[cfg(all(feature = "test-support", not(test)))]
-    return std::env::var("ROUNDUP_AGY_LISTED")
-        .is_ok_and(|listed| listed.split(',').any(|own| own == id));
-    #[cfg(not(any(test, feature = "test-support")))]
-    LISTING
-        .discovered(|| super::launch::BIN.chosen(), parse)
-        .is_some_and(|read| read.iter().any(|(own, _)| own == id))
+    good_read().is_some_and(|read| read.iter().any(|(own, _)| own == id))
 }
 
-pub(super) fn launch_model(model: &str, effort: Option<&str>, chosen: bool) -> Option<String> {
-    let Some((family, has_xhigh)) = family(model) else {
-        return (chosen || is_listed(model)).then(|| model.to_owned());
-    };
-    let level = match effort {
+fn version(id: &str, word: &str) -> Vec<u64> {
+    let head = id.split(word).next().unwrap_or_default();
+    head.split(|c: char| !c.is_ascii_digit() && c != '.')
+        .flat_map(|part| part.split('.'))
+        .filter_map(|part| part.parse().ok())
+        .collect()
+}
+
+fn level_for(tier: &str, effort: Option<&str>, has_xhigh: bool) -> &'static str {
+    match effort {
         Some("low") => "low",
         Some("high") => "high",
         Some("xhigh") if has_xhigh => "xhigh",
         Some("xhigh") => "high",
+        _ if tier == "haiku" && effort.is_none() => "low",
         _ => "medium",
-    };
-    let id = format!("{family}-{level}");
-    is_listed(&id).then_some(id)
+    }
+}
+
+fn pick(tier: &str, effort: Option<&str>, read: &[(String, String)]) -> Option<String> {
+    let (word, has_xhigh) = family(tier)?;
+    let suffix = format!("-{}", level_for(tier, effort, has_xhigh));
+    read.iter()
+        .map(|(id, _)| id)
+        .filter(|id| id.contains(word) && id.ends_with(&suffix))
+        .max_by_key(|id| version(id, word))
+        .cloned()
+}
+
+pub(crate) fn refusal_exempt(model: &str, effort: Option<&str>) -> bool {
+    match good_read() {
+        None => is_tier(model) || is_family_level(model),
+        Some(read) => is_tier(model) && pick(model, effort, &read).is_some(),
+    }
+}
+
+pub(super) fn launch_model(model: &str, effort: Option<&str>, chosen: bool) -> Option<String> {
+    if !is_tier(model) {
+        return (chosen || is_listed(model)).then(|| model.to_owned());
+    }
+    pick(model, effort, &good_read()?)
 }
 
 pub(crate) fn quota_headroom() -> crate::auto_route::Reading {
