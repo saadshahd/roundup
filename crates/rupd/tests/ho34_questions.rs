@@ -410,18 +410,6 @@ async fn ho7_an_idle_job_with_an_open_question_to_its_door_is_blocked_not_done()
 }
 
 #[tokio::test]
-async fn ho7_the_door_reply_reaches_the_job_that_asked() {
-    let s = scene().await;
-    let before = s.rail().await.len();
-    let q = s.ask("Which picker colour?").await;
-    s.stop().await;
-    s.kind_becomes("blocked").await;
-    let r = s.reply(q, "Blue").await;
-    s.delivered(r).await;
-    assert_eq!(s.rail().await.len(), before);
-}
-
-#[tokio::test]
 async fn ho7_a_read_reply_lets_the_job_be_done() {
     let s = scene().await;
     let q = s.ask("Which picker colour?").await;

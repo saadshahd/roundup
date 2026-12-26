@@ -38,6 +38,10 @@ const LATE_PROMPT: &str = "stty raw -echo; echo 1 > \"$(dirname \"$0\")/ready\";
     while [ ! -f \"$(dirname \"$0\")/go\" ]; do sleep 0.05; done; \
     printf '\\342\\235\\257 '; \
     exec cat >> \"$(dirname \"$0\")/typed\"";
+const RULED: &str = "stty raw -echo; printf '\\342\\224\\200\\342\\224\\200\\342\\224\\200\\r\\n\\342\\235\\257 \\r\\n\\342\\224\\200\\342\\224\\200\\342\\224\\200\\r\\n'; \
+    echo 1 > \"$(dirname \"$0\")/ready\"; \
+    dd bs=1 count=1 > \"$(dirname \"$0\")/typed\" 2>/dev/null; \
+    exec cat >> \"$(dirname \"$0\")/typed\"";
 const BOUND: Duration = Duration::from_millis(400);
 
 fn typed(f: &Fixture) -> PathBuf {
@@ -539,5 +543,63 @@ async fn h11892_an_elicitation_result_leaves_a_running_tool_call_running() {
     assert_eq!(
         call_of(&tree, &id).unwrap().state,
         contracts::agent::ToolCallState::Running
+    );
+}
+
+#[tokio::test]
+async fn h12701_an_empty_prompt_between_rules_after_an_interrupt_ends_the_turn() {
+    let (f, id) = working(RULED, BOUND).await;
+    let before = status_of(&f.tree().await, &id).finished.clone();
+    let reply = interrupt(&f, &id).await.unwrap().unwrap();
+    assert_eq!(reply, Value::Null);
+    let tree = f.tree().await;
+    let status = status_of(&tree, &id);
+    assert_eq!(status.kind, Kind::Idle);
+    assert_eq!(
+        status.finished.parse::<u64>().unwrap(),
+        before.parse::<u64>().unwrap() + 1
+    );
+    f.agents.deliver_for_test(&id).unwrap();
+    assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Working);
+    assert_eq!(read(&typed(&f)), b"\x1b");
+}
+
+#[tokio::test]
+async fn h12701_an_interrupt_after_a_judged_stop_still_ends_on_a_quiet_prompt() {
+    let (f, id) = working(RULED, BOUND).await;
+    let attempt = f.attempt(&id).await;
+    let payload = json!({
+        "hook_event_name": "Stop",
+        "last_assistant_message": "I changed the view. Which option should I take next?",
+    });
+    f.call(
+        "agent.signal",
+        json!({"id": id, "attempt": attempt, "payload": payload}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(status_of(&f.tree().await, &id).kind, Kind::NeedsYou);
+    let reply = interrupt(&f, &id).await.unwrap().unwrap();
+    assert_eq!(reply, Value::Null);
+    assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Idle);
+    assert_eq!(read(&typed(&f)), b"\x1b");
+}
+
+#[tokio::test]
+async fn h12701_an_unacknowledged_interrupt_logs_why_the_screen_did_not_end_it() {
+    log_to_stderr();
+    let (f, id) = working(BUSY, BOUND).await;
+    let err = interrupt(&f, &id).await.unwrap().unwrap_err();
+    assert_eq!(err.code, code::NOT_ACKED);
+    assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Working);
+    let line = logged()
+        .into_iter()
+        .find(|line| line.contains(&format!("{id}: the title did not change")))
+        .expect("the unacknowledged interrupt was not logged");
+    assert!(
+        line.contains("kind: Working")
+            && line.contains("interrupt mark: yes")
+            && line.contains("quiet prompt: no"),
+        "{line}"
     );
 }

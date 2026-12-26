@@ -751,6 +751,10 @@ impl Run {
         self.fold.observe(Observation::Interrupted);
     }
 
+    pub(crate) fn interrupt_marked(&self) -> bool {
+        self.interrupt.is_some()
+    }
+
     pub(crate) fn interrupt_waiting(&self) -> bool {
         self.interrupt
             .as_ref()

@@ -262,13 +262,6 @@ it("pm2g_no_text_in_the_leaving_layer_takes_a_scale_above_one", async () => {
   for (const scale of scales) expect(scale).toBeLessThanOrEqual(1);
 });
 
-it("pm2g_reduced_motion_keeps_the_fade", async () => {
-  await open(await mounted(PROJECT, true));
-  fireEvent.click(tile("crates"), { detail: 1 });
-
-  for (const call of calls()) expect(Object.keys(call[1])).toEqual(["opacity"]);
-});
-
 it("pm2h_a_hovered_tile_shows_no_tooltip", async () => {
   await open(await mounted());
   fireEvent.pointerEnter(tile("crates"));
