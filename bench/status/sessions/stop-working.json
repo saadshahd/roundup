@@ -1,0 +1,31 @@
+{
+ "id": "stop-working",
+ "source": "generated",
+ "about": "The person presses Escape while a command runs.",
+ "steps": [
+  {
+   "prompt": "Run the slow check",
+   "after": 1.0
+  },
+  {
+   "model": {
+    "seconds": 1,
+    "tools": [
+     {
+      "tool": "shell",
+      "seconds": 20
+     }
+    ]
+   }
+  },
+  {
+   "wait": 3
+  },
+  {
+   "stop": 0.1
+  },
+  {
+   "wait": 6
+  }
+ ]
+}
