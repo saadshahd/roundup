@@ -26,7 +26,7 @@ head=$(git commit-tree -m head -p "$base" "$(with_check_files "$1")")
 git checkout --quiet --detach "$head"
 git diff --shortstat HEAD^1 HEAD
 [ -z "${PR:-}" ] || {
-  end=$(uuidgen)
+  end=$(cat /proc/sys/kernel/random/uuid)
   echo "HEAD_SHA=$(git rev-parse "$1^2")"
   echo "BASE_SHA=$(git rev-parse "$1^1")"
   echo "PR_BODY<<$end"
