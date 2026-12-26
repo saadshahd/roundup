@@ -565,7 +565,7 @@
     {"path": "loop/orders.test.py", "ceiling": 6, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "loop/push.py", "ceiling": 1, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "loop/push.test.py", "ceiling": 2, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
-    {"path": "loop/qa-sweep.sh", "ceiling": 8, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
+    {"path": "loop/qa-sweep.sh", "ceiling": 6, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "loop/review-checkout.sh", "ceiling": 1, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "loop/rules.sh", "ceiling": 19, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "loop/rules.test.sh", "ceiling": 16, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},

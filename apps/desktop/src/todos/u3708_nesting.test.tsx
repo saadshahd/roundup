@@ -27,7 +27,7 @@ describe("u3708 the Todos list is a tree drawn from blockers", () => {
 
     expect(ids()).toEqual([1, 2, 3, 4]);
     expect([1, 2, 3, 4].map(levelOf)).toEqual([1, 2, 3, 1]);
-    expect(within(rowOf(2)).getByRole("img", { name: "Blocked" })).toBeTruthy();
+    expect(within(rowOf(2)).queryAllByRole("img", { name: "Blocked" })).toHaveLength(1);
   });
 
 
@@ -104,7 +104,7 @@ describe("u3711 a move that would make a cycle is refused and says why", () => {
     expect(notice("alert")).toBeTruthy();
     store.todos = store.todos.map((item) => item.id === 1 ? { ...item, title: "renamed" } : item);
     app.emit(todoEvent("todo.updated", store.todos[0]!));
-    await waitFor(() => expect(buttonOf(1).textContent).toBe("renamed"));
+    await waitFor(() => { if (buttonOf(1).textContent !== "renamed") throw new Error("Row has not been renamed"); });
     expect(notice("alert").textContent).toBe(refusal.message);
   });
 
@@ -125,7 +125,7 @@ describe("u3809 dependency groups keep their members", () => {
     fireEvent.click(disclosure);
     await waitFor(() => expect(disclosure.getAttribute("aria-expanded")).toBe("false"));
     expect(document.activeElement).toBe(disclosure);
-    expect(screen.queryByRole("checkbox", { name: "Complete todo 2" })).toBeNull();
+    expect(screen.queryAllByRole("checkbox", { name: "Complete todo 2" })).toHaveLength(0);
     expect(callsTo(mounted.app, "todo.complete")).toHaveLength(0);
     fireEvent.click(disclosure);
     expect(await screen.findByRole("checkbox", { name: "Complete todo 2" })).toBeTruthy();
