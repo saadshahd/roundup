@@ -81,7 +81,6 @@ it.each(["tree-40", "agents-10", "tabs-8", "empty-project", "resources"])("u2539
         await browser("press", "b");
         await until("!!document.querySelector('[data-todo=\"5\"] .todo-row-button')");
         await browser("click", '[data-todo="5"] .todo-row-button');
-        await browser("press", "Enter");
         await until("!!document.querySelector('.drawer[data-open=true]')");
         await capture(lane, "tree-40-todo-drawer");
         await browser("press", "Escape");

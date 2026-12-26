@@ -62,7 +62,7 @@ it.each([[1280, 820], [1512, 950]])("u5119_partial_activity_rendered_%sx%s", { r
           };
           return true;
         })()`);
-        await browser("click", '[data-todo="1"] [aria-label="Open todo 1"]');
+        await browser("click", '[data-todo="1"] .todo-row-button');
         await browser("wait", ".todo-comment-field");
         await browser("wait", ".app-toast [role=alert]");
         await settle();

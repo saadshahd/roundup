@@ -18,6 +18,7 @@ import { COMPARISON } from "../changes/noteHarness";
 import "../changes/ChangesView";
 import { chunkImports, loadChunksOnIdle, whenIdle } from "./idleChunks";
 import { todo } from "../todos/testHarness";
+import { copy as todoCopy } from "../todos/copy";
 
 afterEach(cleanup);
 
@@ -36,7 +37,7 @@ const afterFirstPaint = async () => {
 
 const openEverything = async () => {
   const seen: string[] = [];
-  const watch = new MutationObserver(records => { for (const record of records) for (const node of record.addedNodes) if (/loading/i.test((node.textContent ?? "").replace(copy.surfaceLoading(copy.pads), ""))) seen.push(node.textContent ?? ""); });
+  const watch = new MutationObserver(records => { for (const record of records) for (const node of record.addedNodes) if (/loading/i.test((node.textContent ?? "").replace(copy.surfaceLoading(copy.pads), "").replace(todoCopy.loadingTodos, ""))) seen.push(node.textContent ?? ""); });
 
   watch.observe(document.body, { childList: true, subtree: true });
 

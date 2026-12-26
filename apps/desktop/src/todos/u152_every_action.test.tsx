@@ -368,7 +368,7 @@ for (const owner of ["open_row", "open_row_move", "editable_text_title", "editab
 it.each(["dismiss", "save", "switch", "delete"] as const)("p3557c_failure_lifetime_delegate_board_%s", async action => {
   const m = await mountTodos([todo(1, { home: "a" }), todo(2, { home: "b" })], true, [workstream("a"), workstream("b")]);
   m.connected.rail.select("a");
-  const control = await screen.findByRole("switch", { name: "Auto" });
+  const control = await screen.findByRole("switch", { name: "Auto assign" });
   m.app.handlers["workstream.setAuto"] = () => Promise.reject(new RpcError(-32003, "Cannot automate; retry"));
   fireEvent.click(control);
   await screen.findByRole("alert", { name: "Cannot automate; retry" });
