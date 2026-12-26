@@ -18,10 +18,17 @@ impl Agents {
                     && run
                         .view()
                         .quiet_since
-                        .is_some_and(|at| (self.shared.clock)() - at >= limit_ms)
+                        .is_some_and(|at| self.quiet_ms(at) >= limit_ms)
             }
             _ => false,
         }
+    }
+
+    fn quiet_ms(&self, at: i64) -> i64 {
+        self.shared
+            .rail_view
+            .sleeps
+            .awake_ms((self.shared.clock)(), at)
     }
 
     pub fn status_of(&self, id: &str) -> Option<Status> {
@@ -97,7 +104,7 @@ impl Agents {
                         && run
                             .view()
                             .quiet_since
-                            .is_some_and(|at| (self.shared.clock)() - at >= limit_ms) =>
+                            .is_some_and(|at| self.quiet_ms(at) >= limit_ms) =>
                 {
                     Some(id.to_string())
                 }

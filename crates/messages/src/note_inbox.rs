@@ -13,6 +13,9 @@ pub trait NoteInbox: Send + Sync {
     fn admits(&self, _agent: &str, _from: &Actor) -> bool {
         true
     }
+    fn fact_is_stale(&self, _door: &str, _body: &str) -> bool {
+        false
+    }
     fn submitted(&self, _agent: &str, _from: &Actor) {}
     fn clear_draft(&self, _agent: &str) {}
     fn draft_idle_ms(&self, _agent: &str) -> Option<i64> {
@@ -68,6 +71,10 @@ impl NoteInbox for agents::Agents {
 
     async fn check(&self, agent: &str) -> Inbox {
         self.inbox_check(agent)
+    }
+
+    fn fact_is_stale(&self, door: &str, body: &str) -> bool {
+        agents::Agents::fact_is_stale(self, door, body)
     }
 
     fn admits(&self, agent: &str, from: &Actor) -> bool {

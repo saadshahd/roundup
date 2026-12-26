@@ -703,7 +703,7 @@ impl Agents {
         ctx: &Ctx,
         p: contracts::agent::CreateWorkstreamParams,
     ) -> Result<contracts::agent::RailNode, RpcError> {
-        self.create_workstream(ctx, p)
+        self.create_workstream(ctx, p).await
     }
 
     async fn rail_group(

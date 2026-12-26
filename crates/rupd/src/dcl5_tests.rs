@@ -9,6 +9,7 @@ use crate::tests::ask;
 pub(crate) struct Run {
     pub(crate) daemon: Daemon,
     pub(crate) now: Arc<AtomicI64>,
+    asleep: Arc<AtomicI64>,
     pub(crate) dir: tempfile::TempDir,
     pub(crate) door: String,
 }
@@ -49,11 +50,16 @@ impl Run {
         );
         let now = Arc::new(AtomicI64::new(1));
         let clock = Arc::clone(&now);
+        let asleep = Arc::new(AtomicI64::new(0));
+        let (awake_now, awake_asleep) = (Arc::clone(&now), Arc::clone(&asleep));
         let data = project.join("data");
         let (daemon, watchers) =
             Daemon::open_stores(project, &data, crate::Observers::from_env(), |own| {
                 own.with_launcher_for_test(launcher)
                     .with_clock(move || clock.load(Ordering::SeqCst))
+                    .with_awake_clock(move || {
+                        awake_now.load(Ordering::SeqCst) - awake_asleep.load(Ordering::SeqCst)
+                    })
             })
             .unwrap();
         daemon.watch(watchers);
@@ -65,6 +71,7 @@ impl Run {
         let run = Self {
             daemon,
             now,
+            asleep,
             dir,
             door,
         };
@@ -246,5 +253,26 @@ async fn dcl5_completed_compaction_is_reported_once() {
     assert_eq!(facts.len(), 1, "{facts:?}");
     assert!(facts[0].contains("compacting"), "{}", facts[0]);
     assert!(!facts[0].contains("token") && !facts[0].contains("cost"));
+    run.daemon.stop_terminals().await.unwrap();
+}
+
+#[tokio::test]
+async fn dsg6_a_sleep_does_not_stall_a_working_agent() {
+    let run = Run::start().await;
+    let child = run.spawn("sleeper").await;
+    run.signal(&child, "UserPromptSubmit").await;
+    let night = 17 * 3600 * 1000;
+    run.now.fetch_add(night, Ordering::SeqCst);
+    run.asleep.fetch_add(night, Ordering::SeqCst);
+    run.pass().await;
+    assert!(run.facts("[stalled]").await.is_empty());
+    run.now.fetch_add(STALL_MS - 1, Ordering::SeqCst);
+    run.pass().await;
+    assert!(run.facts("[stalled]").await.is_empty());
+    run.now.fetch_add(2, Ordering::SeqCst);
+    run.pass().await;
+    let stalled = run.facts("[stalled]").await;
+    assert_eq!(stalled.len(), 1, "{stalled:?}");
+    assert!(stalled[0].contains("sleeper"));
     run.daemon.stop_terminals().await.unwrap();
 }

@@ -167,6 +167,24 @@ impl Facts {
         self.stalled.retain(|id| stalled.contains(id));
     }
 
+    pub(crate) fn prune_ended(&mut self, state: &DigestState) {
+        let ended: HashSet<String> = state
+            .nodes_in_order()
+            .into_iter()
+            .filter(|child| {
+                child
+                    .status
+                    .as_ref()
+                    .is_some_and(|s| matches!(s.kind, Kind::Done | Kind::Error))
+            })
+            .filter_map(|child| {
+                self.door_of(state, child)
+                    .map(|door| Self::ended_key(door, child))
+            })
+            .collect();
+        self.ended.retain(|key| ended.contains(key));
+    }
+
     pub(crate) fn prune_compactions(&mut self, counts: &HashMap<String, u64>) {
         self.compacted
             .retain(|id, seen| counts.get(id).is_some_and(|count| count >= seen));
@@ -174,6 +192,7 @@ impl Facts {
 
     pub async fn publish_all(&mut self, reader: &Reader, state: &DigestState) {
         self.prune_stalled(state.stalled());
+        self.prune_ended(state);
         self.prune_compactions(state.compactions());
         let nodes = state.nodes_in_order();
         let ids: Vec<&str> = nodes.iter().map(|node| node.id.as_str()).collect();
@@ -197,6 +216,9 @@ impl Facts {
                 continue;
             };
             if self.ended_pending(state, child).is_none() {
+                continue;
+            }
+            if reader.agents().is_some_and(|agents| agents.is_working(id)) {
                 continue;
             }
             if reader

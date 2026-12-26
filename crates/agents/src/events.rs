@@ -235,7 +235,7 @@ impl Shared {
     }
 
     pub(super) async fn observe_in_lane(
-        &self,
+        self: &Arc<Self>,
         actor: Actor,
         id: &str,
         attempt: &str,
@@ -247,7 +247,11 @@ impl Shared {
                     Observation::Signal(payload) => self.read_tool_git_in_lane(id, payload).await,
                     _ => ToolGit::default(),
                 };
-                self.observe_read(actor, id, attempt, observation, tool_git)
+                let (id, attempt) = (id.to_owned(), attempt.to_owned());
+                self.on_core(here!(), move |shared| {
+                    shared.observe_read(actor, &id, &attempt, observation, tool_git)
+                })
+                .await
             })
             .await
     }
