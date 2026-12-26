@@ -105,7 +105,7 @@ export const openLane = async (width: number, scheme: "light" | "dark", name: st
         if (tab.getAttribute('aria-expanded') !== 'true') tab.click();
         return true;
       })()`);
-      await until("(() => { document.querySelector('.shelf [data-shelf-group=\"unassigned\"] .shelf-group-control[aria-expanded=\"false\"]')?.click(); return document.querySelectorAll('.shelf .todo-row').length >= " + titles.length + "; })()");
+      await until("(() => { document.querySelector('.shelf [data-fold][aria-expanded=\"false\"]')?.click(); return document.querySelectorAll('.shelf .todo-row').length >= " + titles.length + "; })()");
       await resetCalls();
     },
     order: () => evaluate<number[]>("[...document.querySelectorAll('.shelf .todo-row[data-id]')].map(row => Number(row.dataset.id))"),

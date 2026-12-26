@@ -22,12 +22,20 @@ export const showEverythingInApp = async (_name = /backend/, tab: "Todos" | "Pad
   const panel = await waitFor(() => {
     const panel = document.querySelector(`.shelf .${tab.toLowerCase()}-tab`);
 
-    if (!panel?.querySelector("[data-shelf-group], .shelf-done-line, .empty-state, .pads-search")) throw new Error("Shelf list has not loaded");
+    if (!panel?.querySelector("[data-shelf-group], [data-fold], .todo-row, .empty-state, .pads-search")) throw new Error("Shelf list has not loaded");
 
     return panel;
   });
 
   if (tab === "Pads") await showPadsSearch();
+
+  for (const fold of panel.querySelectorAll<HTMLElement>("[data-fold]")) {
+    if (fold.getAttribute("aria-expanded") !== "false") continue;
+    fireEvent.click(fold);
+    await waitFor(() => {
+      if (fold.getAttribute("aria-expanded") !== "true") throw new Error("Shelf fold has not opened");
+    });
+  }
 
   for (const control of panel.querySelectorAll<HTMLElement>('[data-shelf-group] .shelf-group-control')) {
     if (control.closest('[role="treeitem"]')?.getAttribute("aria-expanded") !== "false") continue;
