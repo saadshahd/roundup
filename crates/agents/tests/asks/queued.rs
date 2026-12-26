@@ -12,7 +12,8 @@ async fn a41_a_queued_part_never_waits_for_ever() {
     f.changed(&mut events, &ask["id"], "queued").await;
     tokio::time::pause();
     tokio::time::advance(Duration::from_secs(301)).await;
-    f.changed(&mut events, &ask["id"], "failed").await;
+    f.changed_within(&mut events, &ask["id"], "failed", None)
+        .await;
     let reason = f.h.list().await[0]["parts"][0]["reason"].to_string();
     assert!(reason.contains("did not take this in 5 minutes"));
     assert!(f.bytes.try_recv().is_err());
