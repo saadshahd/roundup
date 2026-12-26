@@ -81,8 +81,9 @@ impl Shared {
                     return Ok(());
                 }
                 let name = self.name_of(id).await?;
+                let why = self.interrupt_refusal(id, &terminal_id).await;
                 log::warn!(
-                    "agents: {id}: the title did not change after the interrupt; {}",
+                    "agents: {id}: the title did not change after the interrupt; {why}; {}",
                     self.screen_tail(&terminal_id)
                 );
                 self.watch_late_prompt(id, &terminal_id).await;
