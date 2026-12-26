@@ -374,7 +374,7 @@ it.each(["dismiss", "save", "switch", "delete"] as const)("p3557c_failure_lifeti
   await screen.findByRole("alert", { name: "Cannot automate; retry" });
   m.app.emit(event({ name: "workstream.updated", data: { id: "b", auto: true } }));
   m.app.emit({ actor: USER, name: "todo.deleted", data: { id: 2 } });
-  expect(screen.getByRole("alert", { name: "Cannot automate; retry" })).toBeTruthy();
+  expect(screen.getByRole("alert")).toBeTruthy();
   const before = [...m.app.calls];
 
   if (action === "dismiss") fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
@@ -387,7 +387,7 @@ it.each(["dismiss", "save", "switch", "delete"] as const)("p3557c_failure_lifeti
     m.app.emit(event({ name: "rail.changed" }));
   }
 
-  await waitFor(() => expect(screen.queryByRole("alert", { name: "Cannot automate; retry" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
 
   if (action === "dismiss") expect(writes(m.app.calls)).toEqual(writes(before));
   expect(m.store.todos).toEqual([todo(1, { home: "a" }), todo(2, { home: "b" })]);

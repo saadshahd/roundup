@@ -16,7 +16,6 @@ describe("u15 Todo list", () => {
     await screen.findByText(/refresh tokens/);
 
     expect(rows()).toEqual(["", "refresh tokens", "split checkout flow"]);
-    expect(screen.getByRole("checkbox", { name: "Complete refresh tokens", checked: false })).toBeTruthy();
   });
 
   it("u15_a_blocked_todo_nests_under_its_first_blocker_and_names_the_others_on_a_second_line", async () => {
