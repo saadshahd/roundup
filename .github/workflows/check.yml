@@ -278,6 +278,9 @@ jobs:
             node --test .github/actions/setup/cache.test.mjs
             node --test .github/actions/setup/lane-budget.test.mjs
           fi
+      - name: Cargo state regression
+        if: ${{ !cancelled() }}
+        run: '[ -n "$BASE" ] && git diff --quiet "$BASE" -- .github/ci/ || python3 -B .github/ci/rust_state.test.py'
       - name: E14 observer regression
         if: ${{ !cancelled() }}
         run: |
