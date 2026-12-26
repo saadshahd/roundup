@@ -129,9 +129,10 @@ def pass_opening(app, agent, until, bound):
 def submit(app, log, text):
     """Types a prompt and presses Enter, once more if a busy program dropped the first press."""
     app.write(text.encode())
-    # A program wraps a long prompt where it likes, so only the letters of its end count.
+    # A program wraps a long prompt where it likes and may draw its frame inside it, so only the
+    # letters of its end count.
     end = "".join(text.split())[-40:]
-    wait_screen(app, re.compile(r"\s*".join(map(re.escape, end))), DIALOG_BOUND, "typed prompt")
+    wait_screen(app, re.compile(r"[\s┃│]*".join(map(re.escape, end))), DIALOG_BOUND, "typed prompt")
     for _ in range(2):
         time.sleep(0.3)
         pressed = time.time()
@@ -174,8 +175,9 @@ def person(session, agent, app, log):
             log.add(ev="dialog", dialog=kind)
             if "answer" in step:
                 time.sleep(step.get("after", 4.0))
-                key = f"{step['answer']} {step['from']}" if "from" in step else step["answer"]
-                press(app, agent.KEYS.get(key, agent.KEYS[step["answer"]]))
+                banner = getattr(agent, "SUBAGENT_BANNER", None)
+                by = " subagent" if banner and banner.search(app.screen()) else ""
+                press(app, agent.KEYS[step["answer"] + by])
                 log.add(ev="answer", answer=step["answer"])
             if kind == "trust":
                 pass_opening(app, agent, agent.READY, 40)

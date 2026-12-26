@@ -17,6 +17,8 @@ DIALOGS = {
     "question": re.compile(r"^\s*\? \S", re.M),
     "plan": re.compile(r"Implement this plan\?"),
 }
+# The permission dialog for one named command, for when the dialog before it may still be on the screen.
+ASKS_FOR = r"Would you like to run[\s\S]*{}\s"
 # Dialogs about an app's own hooks, which the person passes before the session starts.
 OPENING = [
     (re.compile(r"› 1\. Review hooks"), b"2"),

@@ -5,7 +5,7 @@ import socket
 from pathlib import Path
 
 from agents.opencode import (  # noqa: F401
-    COMMAND, DIALOGS, HERDR_KIND, KEYS, MAIN_TOOLS, READY, ROUNDUP_BIN, ROUNDUP_ENGINE,
+    ASKS_FOR, COMMAND, DIALOGS, HERDR_KIND, KEYS, MAIN_TOOLS, READY, ROUNDUP_BIN, ROUNDUP_ENGINE,
 )
 from agents.opencode import CANNOT as CANNOT_1X
 from agents.opencode import install as install_1x
