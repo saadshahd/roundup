@@ -246,7 +246,7 @@ contracts:
     cargo run --quiet -p contracts --features export --bin contracts -- packages/contracts/generated
 
 contracts-test:
-    python3 -m unittest discover -v -s tools/contracts
+    printf '%s\0' tools/contracts/test_*.py | xargs -0 -P0 -I{} python3 {} -v
 
 contracts-fresh:
     python3 tools/contracts/fresh.py

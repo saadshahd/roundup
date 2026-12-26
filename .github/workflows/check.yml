@@ -218,28 +218,32 @@ jobs:
     if: ${{ !github.event.pull_request.draft && needs.plan.outputs.rust == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    permissions: { contents: read, checks: write }
+    permissions: { contents: read, actions: read, checks: write }
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 2
       - { uses: ./.github/actions/beside, with: { merge: '${{ inputs.merge }}', token: '${{ github.token }}' } }
-      - uses: ./.github/actions/setup
+      - id: setup
+        uses: ./.github/actions/setup
         with:
+          rust-state: rust-state-contracts
           machete: 'false'
           nextest: 'false'
           experiment-cache: ${{ env.CI3781_CACHE }}
           node-cache: 'true'
           save-node: 'true'
       - name: C4 addition and freshness observers
-        env:
-          CARGO_INCREMENTAL: 1
         run: |
-          # The two observers run one after the other, so they share the one target directory.
-          mkdir -p target/c4-addition
-          if [ -d target/debug ]; then mv target/debug target/c4-addition/debug; fi
-          ln -s c4-addition target/c4-fresh
+          # Without a restored state, the longer observer starts on what rust-cache restored.
+          if [ -d target/debug ]; then mkdir -p target/c4-addition; mv target/debug target/c4-addition/debug; fi
           just contracts-test
+      - name: Pack this build for the next runs
+        id: pack
+        if: ${{ github.event_name != 'pull_request' && inputs.merge == '' }}
+        continue-on-error: true
+        run: python3 .github/ci/rust_state.py pack "$RUNNER_TEMP/packed" c4-addition/debug c4-fresh/debug
+      - { if: "steps.pack.outcome == 'success'", continue-on-error: true, uses: actions/upload-artifact@v6, with: { name: 'rust-state-contracts-${{ steps.pack.outputs.key }}', path: '${{ runner.temp }}/packed/', compression-level: 0, retention-days: 7, overwrite: true } }
       - { if: failure() && inputs.merge == '', continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'contracts' } }
 
   observers:
@@ -247,17 +251,22 @@ jobs:
     if: ${{ !github.event.pull_request.draft && needs.plan.outputs.rust == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    permissions: { contents: read, checks: write }
+    permissions: { contents: read, actions: read, checks: write }
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 2
       - { uses: ./.github/actions/beside, with: { merge: '${{ inputs.merge }}', token: '${{ github.token }}' } }
-      - uses: ./.github/actions/setup
+      - id: setup
+        uses: ./.github/actions/setup
         with:
+          rust-state: rust-state-observers
           machete: 'false'
           experiment-cache: ${{ env.CI3781_CACHE }}
       - name: C9b native release size
+        env:
+          # As a release is built: incremental and `lto = "fat"` exclude each other.
+          CARGO_INCREMENTAL: 0
         run: cargo build --locked --release -p rupd && bash .github/ci/release-size.sh target/release/rupd
       - name: C9 native evidence
         if: always()
@@ -288,6 +297,12 @@ jobs:
             python3 -m pip install -r tools/e14/requirements.txt
             python3 tools/e14/observe.test.py
           fi
+      - name: Pack this build for the next runs
+        id: pack
+        if: ${{ github.event_name != 'pull_request' && inputs.merge == '' }}
+        continue-on-error: true
+        run: python3 .github/ci/rust_state.py pack "$RUNNER_TEMP/packed" release
+      - { if: "steps.pack.outcome == 'success'", continue-on-error: true, uses: actions/upload-artifact@v6, with: { name: 'rust-state-observers-${{ steps.pack.outputs.key }}', path: '${{ runner.temp }}/packed/', compression-level: 0, retention-days: 7, overwrite: true } }
       - { if: failure() && inputs.merge == '', continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'observers' } }
 
   cache:
