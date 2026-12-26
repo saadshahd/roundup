@@ -13,7 +13,7 @@ impl Agents {
                 "bad_source: a source holds 1 to 40 characters",
             ));
         }
-        let edits = self.recorded_edits(&p.id)?;
+        let edits = self.recorded_edits(&p.id).await?;
         let record = self.shared.worktree_on_core(&p.id).await?;
         let (git, _) = self.shared.git.bounded().at(
             record.as_ref().and_then(|r| r.location.as_ref()),
