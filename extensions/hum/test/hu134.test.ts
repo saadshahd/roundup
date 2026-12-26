@@ -9,6 +9,7 @@ import { createRuns, type Host } from "../src/run.ts";
 import type { Saved } from "../src/saved.ts";
 import { Kind } from "../src/schema.ts";
 import { buttonsOf, landedIn, rowsOf } from "./panel.ts";
+import { report } from "./report.ts";
 
 const docs = Kind.parse(JSON.parse(readFileSync(new URL("../defaults/kinds/docs.json", import.meta.url), "utf8")));
 
@@ -100,7 +101,7 @@ const hum = (project: string, saved?: Saved) => {
 			git(project, "worktree", "add", "-q", "-b", "hum/1", tree);
 			commit(tree, file, text);
 			await runs.owned(1);
-			await runs.ended("agent-1", "done");
+			await report(runs, "agent-1");
 		},
 	};
 };

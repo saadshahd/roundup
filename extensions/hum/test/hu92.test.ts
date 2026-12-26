@@ -5,6 +5,7 @@ import { createRuns, type Host } from "../src/run.ts";
 import type { Saved } from "../src/saved.ts";
 import { Kind } from "../src/schema.ts";
 import { landedIn, rowsOf } from "./panel.ts";
+import { report } from "./report.ts";
 
 const docs = JSON.parse(readFileSync(new URL("../defaults/kinds/docs.json", import.meta.url), "utf8"));
 
@@ -59,7 +60,7 @@ describe("HU92", () => {
 
 		for (let id = 1; id <= 8; id++) await first.owned(id);
 
-		for (let n = 1; n <= 5; n++) await first.ended(`agent-${n}`, "done");
+		for (let n = 1; n <= 5; n++) await report(first, `agent-${n}`);
 
 		await boot().restore();
 
@@ -75,7 +76,7 @@ describe("HU92", () => {
 
 		for (let id = 1; id <= 8; id++) await first.owned(id);
 
-		for (let n = 1; n <= 5; n++) await first.ended(`agent-${n}`, "done");
+		for (let n = 1; n <= 5; n++) await report(first, `agent-${n}`);
 
 		await boot().restore();
 		await boot().restore();
@@ -88,7 +89,7 @@ describe("HU92", () => {
 		const first = boot();
 
 		await first.owned(1);
-		await first.ended("agent-1", "done");
+		await report(first, "agent-1");
 		done.add(2);
 
 		await boot().restore();

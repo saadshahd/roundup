@@ -3,6 +3,7 @@ import { createRuns, type Host } from "../src/run.ts";
 import { Kind } from "../src/schema.ts";
 import { fakeDollar, hostIn } from "./dollar.ts";
 import docs from "../defaults/kinds/docs.json" with { type: "json" };
+import { report } from "./report.ts";
 
 const kind = structuredClone(docs);
 
@@ -38,7 +39,7 @@ describe("HU123", () => {
 		const runs = createRuns(host, { kinds: { docs: Kind.parse(kind) }, roles: {} });
 
 		await runs.owned(1);
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 
 		expect(calls).toEqual(["spawn", "stop agent-1", "spawn"]);
 	});

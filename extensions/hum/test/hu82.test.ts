@@ -46,7 +46,7 @@ describe("HU82", () => {
 
 	it("hu82_the_prompt_says_hum_commits_the_change", () => {
 		for (const role of ["build", "fix"]) {
-			expect(read(`defaults/roles/${role}.md`)).toContain("hum commits the change. Ask the user nothing about committing: end your turn once the change is in the working tree.");
+			expect(read(`defaults/roles/${role}.md`)).toContain("hum commits the change. Ask the user nothing about committing: report the step with `rup hum step-ended` once the change is in the working tree.");
 		}
 	});
 });
