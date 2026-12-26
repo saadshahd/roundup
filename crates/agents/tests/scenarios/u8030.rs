@@ -189,3 +189,130 @@ fn u8030d_a_subagents_prompt_outlives_the_main_threads_same_tool() {
         .changed;
     assert_eq!(status.map(|s| s.kind), Some(Kind::Working));
 }
+
+fn from_helper(event: &str, tool: &str, id: &str) -> Value {
+    let mut payload = hook(event, tool);
+    payload["agent_id"] = json!(id);
+    payload
+}
+
+fn kind_after(adapter: &mut ClaudeCode, observations: Vec<Observation>) -> Kind {
+    let mut kind = None;
+    for observation in observations {
+        kind = adapter
+            .observe(observation)
+            .changed
+            .map(|s| s.kind)
+            .or(kind);
+    }
+    kind.unwrap()
+}
+
+#[test]
+fn u8030e_the_spinner_after_the_dialogs_star_ends_the_wait_in_either_order() {
+    let star = || Observation::Title("✳ work".into());
+    let spinner = || Observation::Title("◑ work".into());
+    let helper = (
+        "a helper's prompt",
+        from_helper("PermissionRequest", "Bash", "h1"),
+    );
+    let openings = waits()
+        .into_iter()
+        .map(|(wait, opening, _)| (wait, opening))
+        .chain([helper]);
+    for (wait, opening) in openings {
+        for star_first in [true, false] {
+            let (mut adapter, _) = adapter();
+            let ask = Observation::Signal(opening.clone());
+            let dialog = if star_first {
+                vec![star(), ask]
+            } else {
+                vec![ask, star()]
+            };
+            let mut before = vec![
+                Observation::Signal(hook("UserPromptSubmit", "")),
+                spinner(),
+                Observation::Signal(hook("PreToolUse", "Bash")),
+            ];
+            before.extend(dialog);
+            let case = format!("{wait}, star first: {star_first}");
+            assert_eq!(kind_after(&mut adapter, before), Kind::NeedsYou, "{case}");
+            let answered = adapter.observe(spinner()).changed.expect(&case);
+            assert_eq!(answered.kind, Kind::Working, "{case}");
+            assert_eq!(answered.finished, "0", "{case}");
+        }
+    }
+}
+
+#[test]
+fn u8030e_a_star_from_before_the_tool_call_proves_no_dialog() {
+    let (mut adapter, _) = adapter();
+    let kind = kind_after(
+        &mut adapter,
+        vec![
+            Observation::Signal(hook("UserPromptSubmit", "")),
+            Observation::Title("✳ work".into()),
+            Observation::Signal(from_helper("PreToolUse", "Bash", "h1")),
+            Observation::Signal(from_helper("PermissionRequest", "Bash", "h1")),
+            Observation::Title("◐ work".into()),
+        ],
+    );
+    assert_eq!(kind, Kind::NeedsYou);
+}
+
+#[test]
+fn u8030f_one_answer_leaves_the_other_dialog_open() {
+    let read = |event: &str, path: &str| {
+        json!({"hook_event_name": event, "tool_name": "Read",
+            "tool_input": {"file_path": path, "command": path}})
+    };
+    for (first, then) in [("a", "b"), ("b", "a")] {
+        let (mut adapter, _, asking) = open(&read("PermissionRequest", "a"));
+        adapter.observe(Observation::Signal(read("PermissionRequest", "b")));
+        adapter.observe(Observation::Signal(read("PostToolUse", first)));
+        let shown = adapter.observe(Observation::Declared(contracts::Weight::Deep));
+        let shown = shown.changed.unwrap();
+        assert_eq!(shown.kind, Kind::NeedsYou, "{first} answered");
+        assert_eq!(shown.label, format!("Read: {then}"));
+        assert_eq!(shown.since, asking.since);
+        let last = adapter.observe(Observation::Signal(read("PostToolUse", then)));
+        assert_eq!(last.changed.map(|s| s.kind), Some(Kind::Working));
+    }
+}
+
+#[test]
+fn u8030g_the_main_threads_turn_leaves_a_subagents_dialog_open() {
+    let turn = |event: &str, id: &str| {
+        Observation::Signal(
+            json!({"hook_event_name": event, "prompt_id": id, "prompt": "go",
+            "last_assistant_message": "Noted."}),
+        )
+    };
+    let (mut adapter, now, _) = open(&from_helper("PermissionRequest", "Bash", "h1"));
+    adapter.observe(Observation::Title("✳ work".into()));
+    now.fetch_add(500, Ordering::SeqCst);
+    for observation in [
+        turn("UserPromptSubmit", "p2"),
+        turn("Stop", "p2"),
+        turn("UserPromptSubmit", "p3"),
+        turn("StopFailure", "p3"),
+        turn("UserPromptSubmit", "p4"),
+    ] {
+        let folded = adapter.observe(observation);
+        assert_eq!(folded.changed, None);
+    }
+    let ended = kind_after(
+        &mut adapter,
+        vec![Observation::Title("◐ work".into()), turn("Stop", "p4")],
+    );
+    assert_eq!(ended, Kind::Idle, "the turn that ran on still ends");
+}
+
+#[test]
+fn u8030g_a_subagent_that_ends_takes_its_dialog_with_it() {
+    let (mut adapter, _, _) = open(&from_helper("PermissionRequest", "Bash", "h1"));
+    let other = adapter.observe(Observation::Signal(from_helper("SubagentStop", "", "h2")));
+    assert_eq!(other.changed, None);
+    let own = adapter.observe(Observation::Signal(from_helper("SubagentStop", "", "h1")));
+    assert_eq!(own.changed.map(|s| s.kind), Some(Kind::Working));
+}

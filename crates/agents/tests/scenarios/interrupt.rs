@@ -531,7 +531,7 @@ async fn h11892_the_late_prompt_read_needs_an_interrupt_mark_and_leaves_a_questi
 async fn h11892_an_elicitation_result_leaves_a_running_tool_call_running() {
     let (f, id) = working(QUIET, BOUND).await;
     signal(&f, &id, "PreToolUse").await;
-    signal(&f, &id, "PermissionRequest").await;
+    signal(&f, &id, "Elicitation").await;
     assert_eq!(status_of(&f.tree().await, &id).kind, Kind::NeedsYou);
     signal(&f, &id, "ElicitationResult").await;
     let tree = f.tree().await;

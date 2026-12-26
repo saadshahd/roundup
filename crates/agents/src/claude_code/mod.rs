@@ -70,7 +70,7 @@ pub use start_context::{
     LEAD_IN, hook_context, permission_allow, read_start_context, session_start_context, steer_bytes,
 };
 pub use status_label::transient_cause;
-use status_label::{Wait, hook_status};
+use status_label::{HookReach, Waits, hook_status};
 pub use vendor_list::{Listed, Listing, Live};
 
 pub fn programs() -> &'static [&'static str] {
@@ -138,7 +138,7 @@ pub struct ClaudeCode {
     unclear: Option<Arc<UnclearStop>>,
     commands: Arc<Vec<contracts::agent::SessionCommand>>,
     commands_asked: bool,
-    waiting: Option<Wait>,
+    waits: Waits,
     awaiting_prompt: bool,
     pre_question: bool,
     lapsed_start: bool,
@@ -177,7 +177,7 @@ impl ClaudeCode {
             unclear: None,
             commands: Arc::default(),
             commands_asked: false,
-            waiting: None,
+            waits: Waits::default(),
             awaiting_prompt: false,
             pre_question: false,
             lapsed_start: false,
@@ -280,17 +280,9 @@ impl ClaudeCode {
             return None;
         }
         self.star_showing = first == '✳';
-        if first == '✳'
-            && let Some(wait) = &mut self.waiting
-        {
-            wait.star();
-        }
-        let answered = matches!(first, '◐' | '◑')
-            && self.waiting.as_ref().is_some_and(Wait::answered_by_spinner);
-        if answered {
-            self.waiting = None;
-        }
+        let answered = matches!(first, '◐' | '◑') && self.waits.answered_by_spinner();
         if first == '✳' {
+            self.waits.star();
             self.spinner_at = None;
             esc = std::mem::take(&mut self.interrupted)
                 || self
@@ -334,7 +326,7 @@ impl ClaudeCode {
 
     fn tick(&mut self) -> Option<Status> {
         let running = !self.open_tools.is_empty() && self.star_parked_since.is_none();
-        if self.waiting.is_some() || running {
+        if self.waits.is_open() || running {
             return None;
         }
         if self
@@ -398,17 +390,55 @@ impl ClaudeCode {
             self.awaiting_prompt = false;
         }
         self.background.hook(payload);
-        if let Some(wait) = &self.waiting
-            && !wait.ends_with(payload)
-        {
-            return None;
+        self.track_tool(payload);
+        let open = self.waits.count();
+        let reach = self.waits.hook(payload);
+        let one_ended = self.waits.count() < open;
+        let from_helper = !payload["agent_id"].is_null();
+        match (reach, event) {
+            (HookReach::HeldByAWait, _) if one_ended => self.show_the_open_wait(),
+            (HookReach::HeldByAWait, _) => None,
+            (HookReach::TurnBehindAWait, _) => {
+                let asking = self.status.clone();
+                self.turn_signal(payload, completion_changed);
+                self.status = asking;
+                one_ended.then(|| self.show_the_open_wait()).flatten()
+            }
+            (HookReach::EndsTheLastWait, Some("SubagentStop")) => {
+                let resumed = self.settle(Kind::Working, "working".into());
+                self.release_hold().or(resumed)
+            }
+            (HookReach::Passes, Some("SubagentStop")) => self.release_hold(),
+            (HookReach::Passes, Some("Interrupt")) if from_helper => None,
+            _ => self.turn_signal(payload, completion_changed),
         }
-        if event == Some("Interrupt") && !payload["agent_id"].is_null() && self.waiting.is_none() {
-            return None;
+    }
+
+    fn show_the_open_wait(&mut self) -> Option<Status> {
+        let opening = self.waits.last_opening()?;
+        let (kind, label) = hook_status(opening)?;
+        let event = opening["hook_event_name"].as_str();
+        self.source.raised(event, opening, &label);
+        self.settle(kind, label)
+    }
+
+    fn track_tool(&mut self, payload: &Value) {
+        let Some(id) = payload["tool_use_id"].as_str() else {
+            return;
+        };
+        match payload["hook_event_name"].as_str() {
+            Some("PreToolUse") => {
+                self.open_tools.insert(id.to_owned());
+            }
+            Some("PostToolUse" | "PostToolUseFailure") => {
+                self.open_tools.remove(id);
+            }
+            _ => {}
         }
-        if event == Some("SubagentStop") {
-            return self.release_hold();
-        }
+    }
+
+    fn turn_signal(&mut self, payload: &Value, completion_changed: &mut bool) -> Option<Status> {
+        let event = payload["hook_event_name"].as_str();
         if event == Some("UserPromptSubmit") {
             self.background.stopped = false;
             self.turn_started = (self.clock)();
@@ -479,28 +509,23 @@ impl ClaudeCode {
         }
         let (mut kind, mut label) = hook_status(payload)?;
         self.source.raised(event, payload, &label);
-        self.waiting = Wait::opened_by(payload);
         match event {
             Some("Stop") => self.background.stopped = true,
             Some("PreToolUse") => self.background.stopped = false,
             _ => {}
         }
-        let tool = payload["tool_use_id"].as_str();
-        match (event, tool) {
-            (Some("PreToolUse"), Some(id)) => {
-                self.open_tools.insert(id.to_owned());
-            }
-            (Some("PostToolUse" | "PostToolUseFailure"), Some(id)) => {
-                self.open_tools.remove(id);
-            }
-            (
-                Some(
-                    "UserPromptSubmit" | "Stop" | "StopFailure" | "SessionStart" | "SessionEnd"
-                    | "Interrupt",
-                ),
-                _,
-            ) => self.open_tools.clear(),
-            _ => {}
+        if matches!(
+            event,
+            Some(
+                "UserPromptSubmit"
+                    | "Stop"
+                    | "StopFailure"
+                    | "SessionStart"
+                    | "SessionEnd"
+                    | "Interrupt"
+            )
+        ) {
+            self.open_tools.clear();
         }
         if self.background.stopped && kind == Kind::Idle && self.background.holds() {
             (kind, label) = (Kind::Working, self.background.label());
@@ -583,7 +608,7 @@ impl ClaudeCode {
             return None;
         }
         self.background.observe(root, snapshot);
-        if self.waiting.is_some() {
+        if self.waits.is_open() {
             return None;
         }
         if self.background.stopped && self.background.holds() {
@@ -694,12 +719,12 @@ impl ClaudeCode {
         let mut completion_changed = false;
         let status = match observation {
             Observation::Exit { code } => {
-                self.waiting = None;
+                self.waits.close();
                 self.exit(code)
             }
             Observation::Stopped if self.ending != Ending::Running => None,
             Observation::Stopped => {
-                self.waiting = None;
+                self.waits.close();
                 self.ending = Ending::Stopped;
                 self.star_parked_since = None;
                 self.spinner_at = None;
@@ -759,7 +784,7 @@ impl ClaudeCode {
                 let ended = self.clear_stall();
                 self.retitle(&title).or(ended)
             }
-            Observation::Program { .. } if self.waiting.is_some() => None,
+            Observation::Program { .. } if self.waits.is_open() => None,
             Observation::Program { status, .. } => self.settle(status.kind, status.label),
             Observation::Delivered => self.delivered(),
             Observation::Silent
@@ -775,7 +800,7 @@ impl ClaudeCode {
             Observation::Silent => None,
             Observation::Screen(lines) => self.read_start_screen(&lines),
             Observation::Interrupted => {
-                self.waiting = None;
+                self.waits.close();
                 self.delivered = false;
                 self.compacting = false;
                 self.interrupted = true;

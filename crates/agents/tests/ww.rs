@@ -174,6 +174,10 @@ fn ww6_the_record_follows_its_status_revision() {
     )
     .unwrap();
     assert_eq!(record(&second).ask.as_deref(), Some("Edit: x"));
+    signal(
+        &mut agent,
+        json!({"hook_event_name": "PostToolUse", "tool_name": "Bash"}),
+    );
     let working = signal(
         &mut agent,
         json!({"hook_event_name": "PostToolUse", "tool_name": "Edit"}),

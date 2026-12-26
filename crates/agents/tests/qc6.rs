@@ -114,11 +114,3 @@ fn qc6_a_helpers_interrupt_ends_only_an_open_wait_of_that_helper() {
     let after = run.adapter.observe(Observation::Signal(interrupt)).changed;
     assert!(after.is_none(), "{after:?}");
 }
-
-#[test]
-fn qc6_the_spinner_after_the_star_leaves_a_helpers_wait() {
-    let mut run = Run::waiting(helper());
-    run.title("✳ roundup");
-    run.title("◐ roundup");
-    assert_eq!(run.kind, Kind::NeedsYou);
-}

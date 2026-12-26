@@ -301,22 +301,18 @@ fn a2_a_star_never_ends_needs_you_error_or_done_and_a_spinner_never_ends_needs_y
 }
 
 #[test]
-fn a2_a_denied_dialog_reads_needs_you_until_the_next_prompt() {
+fn a2_a_denied_dialogs_lone_spinner_reads_idle_after_the_hold() {
     let steps = replay(RUN3);
     let deny = mark(RUN3.1, "deny-select4");
-    let next_prompt = first_after(&steps, deny, "UserPromptSubmit");
-    let parked: Vec<_> = steps
+    let next_prompt = mark(RUN3.1, "submit:cancelperm");
+    assert_eq!(
+        changes(&steps, deny, next_prompt),
+        [Kind::Working, Kind::Idle]
+    );
+    let idle = steps
         .iter()
-        .filter(|s| s.ts >= deny && s.ts < next_prompt)
-        .collect();
-    assert!(
-        parked.iter().any(|s| s.event.starts_with("title ◐")),
-        "the deny's spinner is in the window"
-    );
-    assert!(
-        parked.iter().all(|s| s.kind == Some(Kind::NeedsYou)),
-        "reads working while Claude waits"
-    );
+        .find(|s| s.ts > deny && s.kind == Some(Kind::Idle));
+    assert!(idle.unwrap().ts < mark(RUN3.1, "idle-after-deny"));
 }
 
 #[test]
@@ -429,7 +425,7 @@ fn a2_esc_on_an_open_dialog_leaves_needs_you_for_the_rest_of_the_run() {
 }
 
 #[test]
-fn a2_a_yes_answer_reads_needs_you_until_its_post_tool_use() {
+fn a2_a_yes_answer_reads_working_at_the_spinner_before_its_post_tool_use() {
     let steps = replay(RUN7);
     let dialogs: Vec<_> = steps
         .iter()
@@ -437,14 +433,17 @@ fn a2_a_yes_answer_reads_needs_you_until_its_post_tool_use() {
         .collect();
     assert_eq!(dialogs.len(), 3);
     for dialog in dialogs {
-        let answered = first_after(&steps, dialog.ts, "PostToolUse");
-        let between = steps
+        let done = first_after(&steps, dialog.ts, "PostToolUse");
+        let between: Vec<_> = steps
             .iter()
-            .filter(|s| s.ts >= dialog.ts && s.ts < answered);
-        assert!(between.clone().all(|s| s.kind == Some(Kind::NeedsYou)));
-        assert!(
-            between.count() > 1,
-            "the spinner after Yes is in the window"
-        );
+            .filter(|s| s.ts > dialog.ts && s.ts < done)
+            .collect();
+        let spinner = between
+            .iter()
+            .position(|s| s.event.starts_with("title ◐") || s.event.starts_with("title ◑"))
+            .unwrap();
+        let (open, answered) = between.split_at(spinner);
+        assert!(open.iter().all(|s| s.kind == Some(Kind::NeedsYou)));
+        assert!(answered.iter().all(|s| s.kind == Some(Kind::Working)));
     }
 }
