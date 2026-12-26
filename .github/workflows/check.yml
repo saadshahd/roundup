@@ -327,7 +327,7 @@ jobs:
           vendored-cache: debug
       - run: cargo build -p rup -p rupd
       - run: cargo build -p terminal --features test-support --bin herdr-core-test
-      - run: cargo nextest run -p agents -p rupd --no-tests pass -E 'test(/dc12501|dc12548a|dc12684/)'
+      - run: python3 loop/app-data.py cargo nextest run -p agents -p rupd --no-tests pass -E 'test(/dc12501|dc12548a|dc12684/)'
 
   mac-clippy:
     needs: plan
