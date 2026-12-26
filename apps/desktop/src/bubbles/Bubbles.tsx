@@ -35,10 +35,16 @@ import {
   arrived, clamped, clearances, defaultPlace, extentOf, placesStorage, reconciledPlaces, REVEAL_BUBBLE, shownFor, shownName,
 } from "./places";
 import type { Place, Extent } from "./places";
+import { renumbered } from "../state/renumber";
+import { followRenumber } from "./followRenumber";
 import { askOnce } from "../settings/warnings";
 import "./styles.css";
 
 const ESCAPE = "Escape".split(" ");
+
+const KEY_SEPARATOR = "\u0001";
+
+const idOfKey = (key: string): string => key.split(KEY_SEPARATOR)[0]!;
 
 const schema = v.strictObject({ name: v.string(), base: v.string() });
 
@@ -398,6 +404,8 @@ export const Bubbles = (props: {
 
   let lastFocused: string | null = null;
 
+  followRenumber({ rail, shown, model, focusItem, setFromRoot, setOpenedHere, setEditing, lastFocused: moves => { lastFocused = lastFocused === null ? null : renumbered(moves, lastFocused); } });
+
   const lastTarget = (): string | null => {
     const ids = shown().filter((terminal) => !closing().has(terminal.id)).map((terminal) => terminal.id);
 
@@ -685,18 +693,14 @@ export const Bubbles = (props: {
   makeEventListener(document, "focusin", onBubbleFocus);
   makeEventListener(document, "focusin", onFocusLeave);
 
-  const shownIds = createMemo(() => shown().map((terminal) => terminal.id), { equals: (a, b) => a.length === b.length && a.every((id, at) => id === b[at]) });
+  const tabKeys = createMemo(() => shown().map(terminal => `${terminal.id}${KEY_SEPARATOR}${terminal.incarnation}`), { equals: (a, b) => a.length === b.length && a.every((key, at) => key === b[at]) });
 
-  const bubbleKeys = createMemo(() => {
-    const { preparing, keyOf } = model.reservations();
-
-    return [...preparing, ...shownIds().map(id => keyOf.get(id) ?? id)];
-  });
+  const bubbleKeys = createMemo(() => [...model.reservations().preparing, ...tabKeys().map(key => model.reservations().keyOf.get(idOfKey(key)) ?? key)]);
 
   createEffect(() => ({
     host: stack() ?? layer()?.parentElement ?? undefined,
     rooted: rail.selected() === null && shown().length > 0,
-    open: bubbleKeys().some(key => !placeOf(reserved()[key] ?? key).min),
+    open: bubbleKeys().some(key => !placeOf(reserved()[key] ?? idOfKey(key)).min),
   }),
   target => target.host ? syncStackAttributes(target.host, target.rooted, target.open) : undefined);
 
@@ -707,7 +711,7 @@ export const Bubbles = (props: {
 
   return <div class="bubbles" ref={setLayer}>
       <For each={bubbleKeys()}>{key => {
-        const id = () => reserved()[key] ?? key;
+        const id = () => reserved()[key] ?? idOfKey(key);
 
         return <Bubble id={id()} preparing={reserved()[key] === null} hostRef={(host, settled) => model.arrive(key, { host, settled })} screens={props.screens} name={shown().find(terminal => terminal.id === id()) ? nameFor(shown().find(terminal => terminal.id === id())!) : ""} place={placeOf(id())} placed={places()[id()] !== undefined} origin={origin()} extent={extent} setPlace={setPlace} readOnly={readOnly} close={terminal => reserved()[key] === null ? Promise.resolve(abortOpening(new DOMException(copy.terminalPreparationCancelled))) : close(terminal)} menu={event => bubbleMenus.get(id())?.(event)} toggleMinimised={terminal => { if (reserved()[key] === null) abortOpening(); else toggleMinimised(terminal); }} />;
       }}</For>
@@ -716,7 +720,7 @@ export const Bubbles = (props: {
           <div class="terminal-tabs" role="group" aria-label={copy.terminals} onFocusIn={(event) => {
             if (event.target instanceof HTMLElement) event.target.scrollIntoView({ block: "nearest", inline: "nearest" });
           }}>
-            <div class="terminal-tab-list"><For each={shownIds()}>{id => <Tab id={id} ctx={tabContext} />}</For></div>
+            <div class="terminal-tab-list"><For each={tabKeys()}>{key => <Tab id={idOfKey(key)} ctx={tabContext} />}</For></div>
             <div class="terminal-tabs-actions">
               <Tip kind="fixed" name={copy.newTerminal} text={copy.newTerminal}>{trigger => <FlatAdd {...trigger({ ref: element => { newTerminal = element; }, onClick: () => void open() })} data-button="add" class="terminal-new" aria-label={copy.newTerminal}><Icon name="plus" /></FlatAdd>}</Tip>
             </div>

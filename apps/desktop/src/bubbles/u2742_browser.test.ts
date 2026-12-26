@@ -207,7 +207,8 @@ it("u2742c_project_switches_do_not_reuse_a_previous_projects_target", async () =
   await wait(`!!document.querySelector('.pane-screen textarea')`);
   await read(`(() => {
     const app = window.__fake.app;
-    app.handlers['terminal.list'] = () => [{id:'103',incarnation:'fixture-p2-103',cwd:'/p',program:'zsh',title:'first project',running:true,exit_code:null,owner:'p2-agent'}];
+    const seeded = app.handlers['terminal.list'];
+    app.handlers['terminal.list'] = (...args) => [...seeded(...args), {id:'103',incarnation:'fixture-p2-103',cwd:'/p',program:'zsh',title:'first project',running:true,exit_code:null,owner:'p2-agent'}];
     app.handlers['terminal.snapshot'] = () => ({cols:80,rows:24,after:0,data:''});
     app.emit({actor:{kind:'user',id:'you',parent:null},name:'terminal.changed'});
   })()`);
@@ -223,7 +224,8 @@ it("u2742c_project_switches_do_not_reuse_a_previous_projects_target", async () =
   await key();
   expect(await read(`({pane:!!document.activeElement?.closest('.pane-screen'), bubble:!!document.querySelector('.bubble:not([hidden])'), old:window.__fake.app.calls.slice(window.__oldCalls), other:window.__other.calls.slice(window.__otherCalls)})`)).toEqual({ pane: true, bubble: false, old: [], other: [] });
   await read(`(() => {
-    window.__other.handlers['terminal.list'] = () => [{id:'103',incarnation:'fixture-p3-103',cwd:'/other',program:'zsh',title:'second project',running:true,exit_code:null,owner:'p3-agent'}];
+    const seeded = window.__other.handlers['terminal.list'];
+    window.__other.handlers['terminal.list'] = (...args) => [...seeded(...args), {id:'103',incarnation:'fixture-p3-103',cwd:'/other',program:'zsh',title:'second project',running:true,exit_code:null,owner:'p3-agent'}];
     window.__other.handlers['terminal.snapshot'] = () => ({cols:80,rows:24,after:0,data:''});
     window.__other.handlers['terminal.write'] = () => null;
     window.__other.emit({actor:{kind:'user',id:'you',parent:null},name:'terminal.changed'});
