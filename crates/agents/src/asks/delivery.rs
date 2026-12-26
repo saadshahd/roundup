@@ -36,13 +36,19 @@ impl Intake {
                 return Ok(());
             };
             let (closing, working) = {
-                let runs = self.agents.shared.runs();
-                let slot = runs.slot(workstream);
-                (
-                    slot.is_some_and(Slot::closing),
-                    matches!(slot, Some(Slot::Running(run))
-                        if !run.ended() && !run.view().ended && run.refuses_a_steer()),
-                )
+                let key = workstream.to_owned();
+                self.agents
+                    .shared
+                    .on_core(here!(), move |shared| {
+                        let runs = shared.runs();
+                        let slot = runs.slot(&key);
+                        (
+                            slot.is_some_and(Slot::closing),
+                            matches!(slot, Some(Slot::Running(run))
+                                if !run.ended() && !run.view().ended && run.refuses_a_steer()),
+                        )
+                    })
+                    .await
             };
             if closing {
                 observed.await;
@@ -168,11 +174,12 @@ impl Intake {
             .await
             .is_err()
         {
+            let key = workstream.to_owned();
             let name = self
                 .agents
                 .shared
-                .rail()
-                .name_or_gone(workstream)
+                .on_core(here!(), move |shared| shared.rail().name_or_gone(&key))
+                .await
                 .map_err(|err| RpcError::internal(err.to_string()))?;
             self.fail(
                 id,

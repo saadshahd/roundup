@@ -368,14 +368,22 @@ impl DoorHarness {
         );
     }
     async fn changed(&self, events: &mut rpc::Live, id: &Value, state: &str) -> Value {
+        self.changed_within(events, id, state, Some(Duration::from_secs(5)))
+            .await
+    }
+    async fn changed_within(
+        &self,
+        events: &mut rpc::Live,
+        id: &Value,
+        state: &str,
+        within: Option<Duration>,
+    ) -> Value {
         loop {
-            let wire = serde_json::to_value(
-                tokio::time::timeout(Duration::from_secs(5), events.recv())
-                    .await
-                    .unwrap()
-                    .unwrap(),
-            )
-            .unwrap();
+            let received = match within {
+                Some(within) => tokio::time::timeout(within, events.recv()).await.unwrap(),
+                None => events.recv().await,
+            };
+            let wire = serde_json::to_value(received.unwrap()).unwrap();
             if wire["data"]["ask"]["id"] == *id && wire["data"]["ask"]["parts"][0]["state"] == state
             {
                 return wire["data"]["ask"].clone();
