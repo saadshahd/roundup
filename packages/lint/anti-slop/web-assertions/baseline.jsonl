@@ -108,7 +108,7 @@
 {"file":"apps/desktop/src/rail/persist/u100_persist.test.tsx","test":"u100_storage_failure_clears_on_the_next_click_and_can_be_reported_again","identity":"f1452ca24993f2e0230ff7837960bdd395a80cf865159128b5a44f9d7b6d24df"}
 {"file":"apps/desktop/src/rail/u32_spawn_shortcuts.test.tsx","test":"u32 spawn shortcuts and pinned actions > u32_a_failed_chord_spawn_shows_the_error_line","identity":"dd90a3d8b434b645f68f34261e3b68eb4fa8ab801b1ba52e998c1c337c630b0f"}
 {"file":"apps/desktop/src/rail/u3566_unseen.test.tsx","test":"u3566 a finish waits to be read > u3566a_only_unviewed_finishes_wait","identity":"920eedabe4eea2ff737532aac00289b697523397e9c39caae2be03a39675f7ab"}
-{"file":"apps/desktop/src/rail/u377_no_models.test.tsx","test":"u377 u378 the Rail offers no Model > u377_no_app_screen_offers_a_model","identity":"8f8d29ce43b0f9b02e8f0cfbb126869b75af7440c64300457b0795d02d0acc76"}
+{"file":"apps/desktop/src/rail/u377_no_models.test.tsx","test":"u377 u378 the Rail offers no Model > u377_no_app_screen_offers_a_model","identity":"3ed3bf2ac5c11911cfeba3aa6b3e058b45fcab67415dcd4586675dcb192ca824"}
 {"file":"apps/desktop/src/rail/u403_chevron_row.test.tsx","test":"u403 a Workstream row leads with its chevron > u403_the_chevron_folds_and_selects_nothing","identity":"ad2345fb462d7bc918ba8b41f0f586c7b8d469e3adf92c74c8852cf47e55aae2"}
 {"file":"apps/desktop/src/rail/u521_controls.test.tsx","test":"u521_copy_preserves_content","identity":"c82d06875ae5dce9aedb5cffc81c772fa51639918e47697c5efb938c6902b67f"}
 {"file":"apps/desktop/src/settings/u3806_preferences.test.tsx","test":"u3802_a_failed_list_shows_the_message_and_keeps_the_choice","identity":"85ab15b551b2ab7e4896718f825f66be740e55b3d3f87b890f25b79ddaa5b8d2"}
