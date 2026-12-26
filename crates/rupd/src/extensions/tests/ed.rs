@@ -220,6 +220,29 @@ async fn xm30_a_timed_out_answer_raises_no_problem_and_logs_one_line() {
     assert_eq!(log.lines().count(), 2, "{log}");
 }
 
+fn dec_shadow(root: &Path) {
+    dec(root);
+    let dir = extensions(root).join("dec");
+    let mut manifest: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("rup-extension.json")).unwrap())
+            .unwrap();
+    manifest["settings"].as_array_mut().unwrap().push(
+        json!({"name": "stopJudgeShadow", "label": "shadow", "type": "bool", "default": false}),
+    );
+    std::fs::write(dir.join("rup-extension.json"), manifest.to_string()).unwrap();
+}
+
+#[tokio::test]
+async fn xm32_the_daemon_writes_no_line_for_a_shadow_point() {
+    let fx = with(dec_shadow).await;
+    turned_on(&fx, "dec").await;
+    save(&fx, "stopJudgeShadow", json!(true));
+    live(&fx).await;
+    let answer = ask(&fx, Point::StopJudge, "hang").await;
+    assert!(answer.unwrap_err().contains("no answer in"));
+    assert!(!fx.root.path().join("data/decide.log").exists());
+}
+
 #[tokio::test]
 async fn xm30_a_missing_key_still_raises_its_problem() {
     let mut fx = with(dec).await;

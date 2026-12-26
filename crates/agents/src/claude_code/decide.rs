@@ -588,6 +588,71 @@ mod tests {
         assert_eq!(parts.len(), 1);
     }
 
+    struct Hang(PathBuf);
+
+    #[async_trait::async_trait]
+    impl Provider for Hang {
+        async fn answer(
+            &self,
+            _: Point,
+            _: &str,
+            _: &str,
+            _: &[u8],
+            _: Duration,
+        ) -> Result<serde_json::Value, String> {
+            std::future::pending().await
+        }
+
+        fn log(&self) -> Option<PathBuf> {
+            Some(self.0.clone())
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn xm32_a_timed_out_placement_in_shadow_mode_leaves_one_line() {
+        use crate::placement::{Placement, Request};
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("decide.log");
+        let shadow = Toggles {
+            placement_shadow: true,
+            ..Toggles::default()
+        };
+        let decider =
+            Decider::default().with_provider(Arc::new(Hang(log.clone())), shadow, log.clone());
+        let placement = launcher(dir.path()).placement().with_decider(decider);
+        let request = Request::new("x".into(), vec![], vec![]);
+        let _ = placement.call("id", &request).await;
+        let text = std::fs::read_to_string(&log).unwrap();
+        assert_eq!(text.lines().count(), 1, "{text}");
+        assert!(
+            text.contains("placement") && text.contains("provider=error: no answer in"),
+            "{text}"
+        );
+    }
+
+    #[tokio::test]
+    async fn xm32_a_timed_out_screen_ask_in_shadow_mode_leaves_one_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("decide.log");
+        let shadow = Toggles {
+            screen_ask_shadow: true,
+            ..Toggles::default()
+        };
+        let slot = DecideSlot::default();
+        slot.publish(shadow);
+        slot.bind(Arc::new(Hang(log.clone())));
+        let asked = slot
+            .screen_ask("working", b"screen", Duration::from_millis(50))
+            .await;
+        assert_eq!(asked, Ok(false));
+        let text = std::fs::read_to_string(&log).unwrap();
+        assert_eq!(text.lines().count(), 1, "{text}");
+        assert!(
+            text.contains("screenAsk") && text.contains("provider=error: no answer in"),
+            "{text}"
+        );
+    }
+
     struct Scripted(Result<serde_json::Value, String>, AtomicUsize);
 
     #[async_trait::async_trait]
