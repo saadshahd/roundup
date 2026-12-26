@@ -236,7 +236,6 @@ export const copy = {
   updateName: (program: string, version: string) => `${program} ${version}`,
   newMode: word.newMode,
   triage: "Triage",
-  auto: "Auto",
   askBarShortcut: "Focus Ask bar",
   switcherPlaceholder: word.name,
   noMatch: "No match",

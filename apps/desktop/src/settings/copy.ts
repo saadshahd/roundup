@@ -347,7 +347,7 @@ export const copy = {
   settingsDefault: sharedCopy.defaultChoice,
   permissionEdits: "Accept edits",
   permissionPlan: "Plan",
-  permissionAuto: sharedCopy.auto,
+  permissionAuto: "Auto",
   engine: sharedCopy.engine,
   modelDefault: "Use the default",
   fontFamily: "Font family",

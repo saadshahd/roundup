@@ -225,18 +225,9 @@ input.todo-tick {
 
 .todo-list .todo-dependency[data-level="1"]:not(:first-child) { margin-top: 0; }
 
-.row-controls {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  opacity: 0;
-  pointer-events: none;
-  position: relative;
-  z-index: 1;
-}
-.row-controls,
+
 .row-icons { opacity: 0; pointer-events: none; }
-[data-reveal="shown"] :is(.row-controls, .row-icons) { opacity: 1; pointer-events: auto; }
+[data-reveal="shown"] .row-icons { opacity: 1; pointer-events: auto; }
 .row-name-editor { flex: 1; min-width: 0; position: relative; z-index: 1; }
 
 .row-name-editor .mounted-line {
