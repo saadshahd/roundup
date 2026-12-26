@@ -134,14 +134,8 @@ fn kept_after_release(renderer: &mut gpu_renderer::GpuTerminalRenderer) -> usize
             wait_counted.recv().ok();
         });
         wait_released.recv().ok();
-        let mut kept = surfaces_of_that_size();
-        for _ in 0..20 {
-            if kept == 0 {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(250));
-            kept = surfaces_of_that_size();
-        }
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        let kept = surfaces_of_that_size();
         counted.send(()).ok();
         kept
     })
