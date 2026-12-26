@@ -173,6 +173,13 @@ def person(session, agent, app, log):
             banner = getattr(agent, "SUBAGENT_BANNER", None)
             by = " subagent" if banner and banner.search(app.screen()) else ""
             press(app, agent.KEYS[step["answer"] + by])
+            form = getattr(agent, "REFUSAL_FORM", None)
+            if form and step["answer"] == "deny":
+                time.sleep(0.5)
+                if form.search(app.screen()):
+                    app.write(b"Leave it out")
+                    time.sleep(0.5)
+                    press(app, b"\r")
             log.add(ev="answer", answer=step["answer"])
             if kind == "trust":
                 pass_opening(app, agent, agent.READY, 40)
