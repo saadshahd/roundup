@@ -164,7 +164,11 @@ async fn u9569e_an_output_without_a_project_is_this_projects() {
     let daemon = fixture(dir.path());
     let mut conn = conn();
     let pad = daemon
-        .route(&mut conn, "pad.create", json!({"name":"plan","text":"steps"}))
+        .route(
+            &mut conn,
+            "pad.create",
+            json!({"name":"plan","text":"steps"}),
+        )
         .await
         .unwrap();
     let record = daemon
@@ -187,7 +191,11 @@ async fn u9569e_an_output_without_a_project_is_this_projects() {
             assert_eq!(result.unwrap().unwrap().id, record["id"]);
         } else {
             let error = result.unwrap_err();
-            assert!(error.message.contains("another Project"), "{}", error.message);
+            assert!(
+                error.message.contains("another Project"),
+                "{}",
+                error.message
+            );
         }
     }
 }
