@@ -103,12 +103,12 @@ async fn r16_rail_reply_preserves_every_field_and_row_order_on_the_socket() {
     let (_dir, mut daemon) = daemon();
     let nodes = json!([
         {"id":"door", "name":"日本語\n\"Door\" 🦀", "parent":null, "order":0,
-         "visibility":"shown", "alert_level":"default", "later":false, "kind":"workstream",
+         "visibility":"shown", "alert_level":"default", "later":false, "later_until":null, "returned_at":null, "settled":false, "kind":"workstream",
          "status":null, "attempt":null, "status_revision":null, "terminal_id":null, "worktree":null,
          "can_resume":false, "has_conversation":false, "feedback_drafts":0, "yolo":false, "channel":null, "work":null, "stray":[],
          "model":null, "effort":null, "engine":null, "waits":[], "workstream_state":"needs-you", "auto":false},
         {"id":"child", "name":"Child", "parent":"door", "order":0,
-         "visibility":"shown", "alert_level":"default", "later":false, "kind":"agent",
+         "visibility":"shown", "alert_level":"default", "later":false, "later_until":null, "returned_at":null, "settled":false, "kind":"agent",
          "status":{"kind":"needs-you", "label":"Waiting for approval", "since":123456789, "finished":"0"},
          "attempt":"9223372036854775807", "status_revision":"3",
          "terminal_id":"terminal-1", "worktree":{"path":"/tmp/p", "branch":"b", "base":"main", "adopted":false},
@@ -116,7 +116,7 @@ async fn r16_rail_reply_preserves_every_field_and_row_order_on_the_socket() {
          "stray":[{"pid":123,"command":"claude \t--resume"}], "model":"model", "effort":"high", "engine":null, "waits":[],
          "can_make_workstream":false, "can_save_as_mode":false, "can_continue_here":false},
         {"id":"sibling", "name":"Exited", "parent":"door", "order":1,
-         "visibility":"shown", "alert_level":"default", "later":false, "kind":"agent",
+         "visibility":"shown", "alert_level":"default", "later":false, "later_until":null, "returned_at":null, "settled":false, "kind":"agent",
          "status":null, "attempt":"2", "status_revision":null,
          "terminal_id":null, "worktree":null, "can_resume":true, "has_conversation":false, "feedback_drafts":0, "yolo":false, "channel":null,
          "work":null, "stray":[], "model":null, "effort":null, "engine":null, "waits":[],

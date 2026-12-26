@@ -95,7 +95,12 @@ impl Agents {
             match ended {
                 Ok(true) => shared.announce(Actor::daemon(), EventData::RailChanged),
                 Ok(false) => {}
-                Err(error) => log::warn!("agents: could not end a snooze: {error}"),
+                Err(error) => {
+                    log::warn!("agents: could not end a snooze: {error}");
+                    drop(shared);
+                    tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+                    continue;
+                }
             }
             let next = next.unwrap_or_else(|error| {
                 log::warn!("agents: could not read the next snooze: {error}");
