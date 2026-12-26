@@ -76,10 +76,10 @@ const queues = Object.fromEntries(
 );
 
 const conversationOf = (request) => {
-  const path = codexTurn().agent_name ?? "";
+  const task = (codexTurn().agent_name ?? "").split("/").at(-1);
 
   const child = Object.keys(queues).find(
-    (name) => name !== "main" && (path.endsWith(`/${name}`) || openingText(request).includes(name)),
+    (name) => name !== "main" && (task === name.toLowerCase().replaceAll("-", "_") || openingText(request).includes(name)),
   );
 
   return child ?? "main";

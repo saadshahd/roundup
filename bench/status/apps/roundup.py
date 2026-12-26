@@ -19,6 +19,7 @@ MARKS = {
     "blocked": "done",
     "error": "error",
 }
+CANNOT = {"claude": {"trust-folder": "roundup trusts the folder before it starts Claude Code"}}
 
 
 class App:
@@ -122,6 +123,9 @@ class App:
     def write(self, data: bytes):
         encoded = base64.b64encode(data).decode()
         self._call("terminal.write", {"id": self.terminal, "data": encoded})
+
+    def resize(self, cols: int, rows: int):
+        self._call("terminal.resize", {"id": self.terminal, "cols": cols, "rows": rows})
 
     def screen(self) -> str:
         return "\n".join(self._call("terminal.screen", {"id": self.terminal})["lines"])

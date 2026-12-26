@@ -165,8 +165,8 @@ pub(crate) fn screen_asks(lines: &[String]) -> Option<String> {
         })
         .collect::<Vec<_>>()
         .join("\n");
-    match crate::stop_judge::rules(&text) {
-        crate::stop_judge::Verdict::Asks(question) => Some(crate::stop_judge::label(&question)),
+    match crate::closing::plain_rules(&text) {
+        Some(crate::closing::Verdict::Asks(question)) => Some(crate::stop_judge::label(&question)),
         _ => None,
     }
 }

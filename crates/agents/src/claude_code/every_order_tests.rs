@@ -23,58 +23,16 @@ const NOW: Limits = Limits {
 
 type Open = (Wrong, &'static str, &'static str);
 
-const ONE_AGENT: &[Open] = &[
-    (
-        Wrong::HiddenQuestion,
-        "Stops { asking: true, star: BeforeRead }",
-        "Prompt > ShellStarts > Stops { asking: false, star: BeforeStop } > ShellEnds > Notified > Stops { asking: true, star: BeforeRead } > Settles [Idle]",
-    ),
-    (
-        Wrong::Over,
-        "Allows(Main, StarFirst)",
-        "Prompt > ToolStarts(Main) > Asks(Main, StarFirst) > Allows(Main, StarFirst) > Settles [NeedsYou]",
-    ),
-];
+const ONE_AGENT: &[Open] = &[(
+    Wrong::HiddenQuestion,
+    "Stops { asking: true, star: BeforeRead }",
+    "Prompt > ShellStarts > Stops { asking: false, star: BeforeStop } > ShellEnds > Notified > Stops { asking: true, star: BeforeRead } > Settles [Idle]",
+)];
 const SUBAGENTS: &[Open] = &[
-    (
-        Wrong::HiddenDialog,
-        "ApiFails",
-        "Prompt > HelperStarts { hook_first: true } > ToolStarts(Helper(0)) > Asks(Helper(0), StarFirst) > ApiFails > Settles [Error]",
-    ),
-    (
-        Wrong::HiddenDialog,
-        "Notified",
-        "Prompt > HelpersStart > ToolStarts(Helper(0)) > Asks(Helper(0), StarFirst) > HelperEnds { at: 1, rests: false } > Notified > Settles [Working]",
-    ),
     (
         Wrong::HiddenDialog,
         "RoundupStops with a dialog open",
         "Prompt > HelperStarts { hook_first: true } > Asks(Main, Question) > ToolStarts(Helper(0)) > Asks(Helper(0), Behind) > RoundupStops > Settles [Idle]",
-    ),
-    (
-        Wrong::HiddenDialog,
-        "Stops",
-        "Prompt > HelperStarts { hook_first: true } > ToolStarts(Helper(0)) > Asks(Helper(0), StarFirst) > Stops { asking: false, star: BeforeStop } > Settles [Working]",
-    ),
-    (
-        Wrong::Over,
-        "Allows(Helper, Behind)",
-        "Prompt > HelperStarts { hook_first: true } > Asks(Main, Question) > ToolStarts(Helper(0)) > Asks(Helper(0), Behind) > Answers > Allows(Helper(0), Behind) > Settles [NeedsYou]",
-    ),
-    (
-        Wrong::Over,
-        "Allows(Helper, RequestFirst)",
-        "Prompt > HelperStarts { hook_first: true } > ToolStarts(Helper(0)) > Asks(Helper(0), RequestFirst) > Allows(Helper(0), RequestFirst) > Settles [NeedsYou]",
-    ),
-    (
-        Wrong::Over,
-        "Allows(Helper, StarFirst)",
-        "Prompt > HelperStarts { hook_first: true } > ToolStarts(Helper(0)) > Asks(Helper(0), StarFirst) > Allows(Helper(0), StarFirst) > Settles [NeedsYou]",
-    ),
-    (
-        Wrong::Over,
-        "Denies(Helper)",
-        "Prompt > HelperStarts { hook_first: true } > ToolStarts(Helper(0)) > Asks(Helper(0), StarFirst) > Denies(Helper(0)) > Settles [NeedsYou]",
     ),
     (
         Wrong::Over,
@@ -93,12 +51,44 @@ const REOPENED: &[Open] = &[
         "Allows(Main, RequestFirst)",
         "Prompt > ToolStarts(Main) > Asks(Main, RequestFirst) > DaemonReopens > Allows(Main, RequestFirst) > Settles [NeedsYou]",
     ),
+    (
+        Wrong::Over,
+        "Allows(Helper, RequestFirst)",
+        "Prompt > HelperStarts { hook_first: true } > ToolStarts(Helper(0)) > Asks(Helper(0), RequestFirst) > DaemonReopens > Allows(Helper(0), RequestFirst) > Settles [NeedsYou]",
+    ),
+    (
+        Wrong::Over,
+        "Allows(Helper, StarFirst)",
+        "Prompt > HelperStarts { hook_first: true } > ToolStarts(Helper(0)) > Asks(Helper(0), StarFirst) > DaemonReopens > Allows(Helper(0), StarFirst) > Settles [NeedsYou]",
+    ),
+    (
+        Wrong::Over,
+        "Allows(Main, StarFirst)",
+        "Prompt > ToolStarts(Main) > Asks(Main, StarFirst) > DaemonReopens > Allows(Main, StarFirst) > Settles [NeedsYou]",
+    ),
+    (
+        Wrong::Over,
+        "Denies(Helper)",
+        "Prompt > HelperStarts { hook_first: true } > ToolStarts(Helper(0)) > Asks(Helper(0), StarFirst) > DaemonReopens > Denies(Helper(0)) > Settles [NeedsYou]",
+    ),
 ];
-const NO_INTERRUPT_HOOK: &[Open] = &[(
-    Wrong::Over,
-    "Denies(Main)",
-    "Prompt > Asks(Main, Question) > Denies(Main) > Settles [NeedsYou]",
-)];
+const NO_INTERRUPT_HOOK: &[Open] = &[
+    (
+        Wrong::Over,
+        "Denies(Main)",
+        "Prompt > Asks(Main, Question) > Denies(Main) > Settles [NeedsYou]",
+    ),
+    (
+        Wrong::Over,
+        "Allows(Helper, Behind)",
+        "Prompt > HelperStarts { hook_first: true } > Asks(Main, Question) > ToolStarts(Helper(0)) > Asks(Helper(0), Behind) > RoundupStops > Allows(Helper(0), Behind) > Settles [NeedsYou]",
+    ),
+    (
+        Wrong::Over,
+        "Denies(Helper)",
+        "Prompt > HelperStarts { hook_first: true } > Asks(Main, Question) > ToolStarts(Helper(0)) > Asks(Helper(0), Behind) > RoundupStops > Denies(Helper(0)) > Settles [NeedsYou]",
+    ),
+];
 
 /// Only orders longer than the quick tests go.
 const LONGER: &[Open] = &[(
@@ -117,11 +107,6 @@ const FAULTS: &[Open] = &[
     ),
     (
         Wrong::HiddenDialog,
-        "AgainLate Stop",
-        "Prompt > HelperStarts { hook_first: true } > ToolStarts(Helper(0)) > Stops { asking: false, star: BeforeStop } (AgainLate Stop) > Asks(Helper(0), StarFirst) > Settles [Working]",
-    ),
-    (
-        Wrong::HiddenDialog,
         "AgainLate UserPromptSubmit",
         "Prompt (AgainLate UserPromptSubmit) > Asks(Main, Question) > Settles [Working]",
     ),
@@ -129,16 +114,6 @@ const FAULTS: &[Open] = &[
         Wrong::HiddenDialog,
         "Late PostToolUse",
         "Prompt > Asks(Main, Question) > Answers (Late PostToolUse) > Asks(Main, Question) > Settles [Working]",
-    ),
-    (
-        Wrong::HiddenDialog,
-        "Late Stop",
-        "Prompt > HelperStarts { hook_first: true } > ToolStarts(Helper(0)) > Stops { asking: false, star: BeforeStop } (Late Stop) > Asks(Helper(0), StarFirst) > Settles [Working]",
-    ),
-    (
-        Wrong::HiddenDialog,
-        "Late StopFailure",
-        "Prompt > HelperStarts { hook_first: true } > ToolStarts(Helper(0)) > ApiFails (Late StopFailure) > Asks(Helper(0), StarFirst) > Settles [Error]",
     ),
     (
         Wrong::HiddenDialog,
@@ -204,11 +179,6 @@ const FAULTS: &[Open] = &[
         Wrong::Over,
         "Lost Interrupt",
         "Prompt > Asks(Main, Question) > Denies(Main) (Lost Interrupt) > Settles [NeedsYou]",
-    ),
-    (
-        Wrong::Over,
-        "Lost PostToolUse",
-        "Prompt > Asks(Main, Question) > Answers (Lost PostToolUse) > Settles [NeedsYou]",
     ),
     (
         Wrong::Over,

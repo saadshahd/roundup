@@ -1,6 +1,7 @@
 use contracts::{Kind, Status};
 
 use crate::common::{Fixture, status_of};
+use crate::orders::signal;
 
 fn reported(kind: Kind, label: &str) -> Status {
     Status {
@@ -36,6 +37,41 @@ async fn ps9_a_report_in_a_hooked_agents_terminal_never_changes_its_kind() {
     }
 
     assert_eq!(status_of(&f.tree().await, &node.id), &before);
+}
+
+#[tokio::test]
+async fn u8030e_the_programs_working_report_after_its_blocked_one_ends_the_wait() {
+    let f = Fixture::running("sleep 30");
+    let node = f.spawn(None, None).await.unwrap();
+    let terminal = terminal_of(&f, &node.id).await;
+    let ask = || async {
+        for event in ["UserPromptSubmit", "PreToolUse", "PermissionRequest"] {
+            signal(&f, &node.id, event).await;
+        }
+    };
+    let report = |kind, blocked| {
+        f.agents
+            .observe_program_status(&terminal, reported(kind, "report"), blocked);
+    };
+    let blocked = || report(Kind::NeedsYou, Some(terminal::BlockedKind::Permission));
+    let shown = || async { status_of(&f.tree().await, &node.id).kind };
+
+    ask().await;
+    report(Kind::Working, None);
+    assert_eq!(shown().await, Kind::NeedsYou, "no dialog was reported yet");
+    blocked();
+    blocked();
+    assert_eq!(shown().await, Kind::NeedsYou, "the next dialog");
+    report(Kind::Working, None);
+    assert_eq!(shown().await, Kind::Working, "answered");
+
+    signal(&f, &node.id, "PreToolUse").await;
+    blocked();
+    assert_eq!(shown().await, Kind::Working, "a report opens no wait");
+    signal(&f, &node.id, "PermissionRequest").await;
+    assert_eq!(shown().await, Kind::NeedsYou);
+    report(Kind::Working, None);
+    assert_eq!(shown().await, Kind::Working, "reported before the hook");
 }
 
 #[tokio::test]

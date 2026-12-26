@@ -40,7 +40,7 @@ struct Frozen {
     background: Background,
     open_tools: BTreeSet<String>,
     asking: Option<String>,
-    waiting: Option<Wait>,
+    waits: Waits,
     awaiting_prompt: bool,
     pre_question: bool,
     lapsed_start: bool,
@@ -71,7 +71,7 @@ fn freeze(adapter: &ClaudeCode, now: i64) -> Frozen {
         background,
         open_tools,
         asking,
-        waiting,
+        waits,
         awaiting_prompt,
         pre_question,
         lapsed_start,
@@ -111,7 +111,7 @@ fn freeze(adapter: &ClaudeCode, now: i64) -> Frozen {
         background: (**background).clone(),
         open_tools: open_tools.clone(),
         asking: asking.clone(),
-        waiting: waiting.clone(),
+        waits: waits.clone(),
         awaiting_prompt: *awaiting_prompt,
         pre_question: *pre_question,
         lapsed_start: *lapsed_start,
@@ -162,7 +162,7 @@ impl Live {
         *adapter.background = frozen.background;
         adapter.open_tools = frozen.open_tools;
         adapter.asking = frozen.asking;
-        adapter.waiting = frozen.waiting;
+        adapter.waits = frozen.waits;
         adapter.awaiting_prompt = frozen.awaiting_prompt;
         adapter.pre_question = frozen.pre_question;
         adapter.lapsed_start = frozen.lapsed_start;

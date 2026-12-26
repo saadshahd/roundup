@@ -676,7 +676,7 @@ mod tests {
                 .stop_judge()
                 .with_decider(with(&fake, toggles, dir.path()));
             assert_eq!(
-                stop.question("Let me know if anything else breaks.")
+                stop.question("Take a look and let me know.")
                     .await
                     .unwrap()
                     .as_deref(),

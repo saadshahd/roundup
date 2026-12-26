@@ -44,6 +44,11 @@ class Score(unittest.TestCase):
         row = total([run([(0, "working"), (30, "done")]), run([], failure="no dialog")])
         self.assertEqual((row["sessions"], row["did_not_play"], row["missed"]), (1, 1, 1))
 
+    def test_a_session_the_program_cannot_play_is_named_and_not_scored(self):
+        unplayed = {**run([]), "session": "plan", "cannot": "no such tool"}
+        row = total([run([(0, "working"), (30, "done")]), unplayed])
+        self.assertEqual((row["sessions"], row["did_not_play"], row["not_played"]), (1, 0, ["plan"]))
+
     def test_an_error_the_program_retries_by_itself_is_still_work(self):
         session = {"steps": [{"prompt": "go"}, {"model": {"error": {"status": 400}}}]}
         ends = [{"t": 0, "ev": "prompt"}, {"t": 1, "ev": "reply_end", "conv": "main", "index": 0}]
@@ -72,6 +77,14 @@ class Truth(unittest.TestCase):
             self.states(("prompt", {}), reply("main", 0), reply("SUBAGENT-ONE", 0), reply("main", 1),
                         ("answer", {"answer": "deny"}), reply("SUBAGENT-ONE", 1), reply("main", 2)),
             [(0, "working"), (2, "needs-you"), (4, "working"), (6, "done")])
+
+    def test_a_subagent_that_ends_last_ends_the_work_when_no_report_follows(self):
+        def reply(conv, index):
+            return "reply_end", {"conv": conv, "index": index}
+
+        self.assertEqual(
+            self.states(("prompt", {}), reply("main", 0), reply("main", 1), reply("SUBAGENT-ONE", 1)),
+            [(0, "working"), (3, "done")])
 
 
 if __name__ == "__main__":

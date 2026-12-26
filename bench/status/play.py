@@ -6,6 +6,7 @@ usage: play.py <session.json> --agent claude_code --program PATH --app roundup|h
 
 import argparse
 import importlib
+import itertools
 import json
 import os
 import re
@@ -31,13 +32,18 @@ class DidNotPlay(Exception):
 def model_script(session, agent):
     """The session's replies in the words of this program's tools."""
 
-    def reply(step):
+    numbers = itertools.count(1)
+
+    def reply(step, waits=False):
         kept = {k: step[k] for k in ("text", "seconds", "error", "streams") if k in step}
         made = agent.plan(step["text"]) if step.get("plan") else {}
-        tools = [agent.tool(t) for t in step.get("tools", [])] + made.pop("tools", [])
+        tools = [agent.tool(t | {"waits": waits, "number": next(numbers)}) for t in step.get("tools", [])]
+        tools += made.pop("tools", [])
         return kept | made | {"tools": [t | {"id": f"call_{id(t)}"} for t in tools]}
 
-    conversations = {"main": [reply(s["model"]) for s in session["steps"] if "model" in s]}
+    # With a dialog next, the main agent sends nothing more until its subagent has ended.
+    following = zip(session["steps"], session["steps"][1:] + [{}])
+    conversations = {"main": [reply(s["model"], "dialog" in after) for s, after in following if "model" in s]}
     for name, steps in session.get("subagents", {}).items():
         conversations[name] = [reply(s["model"]) for s in steps]
     questions = [
@@ -53,9 +59,10 @@ def model_script(session, agent):
     }
 
 
-def why_not(session, agent):
-    """Why this program cannot play the session, or None."""
-    if reason := getattr(agent, "CANNOT", {}).get(session["id"]):
+def why_not(session, agent, app):
+    """Why this program cannot play the session in this app, or None."""
+    here = getattr(app, "CANNOT", {}).get(agent.COMMAND, {})
+    if reason := getattr(agent, "CANNOT", {}).get(session["id"]) or here.get(session["id"]):
         return reason
     steps = session["steps"]
     keys = {s["answer"] for s in steps if "answer" in s} | {f"{s['mode']} mode" for s in steps if "mode" in s}
@@ -120,7 +127,7 @@ def pass_opening(app, agent, until, bound):
         if since and time.time() - since > 1:
             return
         time.sleep(0.1)
-    raise DidNotPlay(f"no prompt on the screen within {bound} s")
+    raise DidNotPlay(f"nothing on the screen matched {until.pattern!r} within {bound} s")
 
 
 def submit(app, log, text):
@@ -129,9 +136,10 @@ def submit(app, log, text):
     for part in re.split(r"(?=!)", text):
         app.write(part.encode())
         time.sleep(0.3)
-    # A program may draw gaps, line breaks or its frame inside the typed text.
-    typed = re.compile(r"[\s┃│]*".join(re.escape(c) for c in "".join(text.split())))
-    wait_screen(app, typed, DIALOG_BOUND, "typed prompt")
+    # A program wraps a long prompt where it likes and may draw its frame inside it, so only the
+    # letters of its end count.
+    end = "".join(text.split())[-40:]
+    wait_screen(app, re.compile(r"[\s┃│]*".join(map(re.escape, end))), DIALOG_BOUND, "typed prompt")
     for _ in range(2):
         time.sleep(0.3)
         pressed = time.time()
@@ -166,27 +174,35 @@ def person(session, agent, app, log):
             time.sleep(step["stop"])
             press(app, agent.KEYS["stop"])
             log.add(ev="stop")
-        elif "answer" in step:
+        elif "dialog" in step:
             kind = step["dialog"]
             asks_for = "shows" in step and agent.ASKS_FOR.format(re.escape(step["shows"]))
             shows = re.compile(asks_for) if asks_for else agent.DIALOGS[kind]
             wait_screen(app, shows, DIALOG_BOUND, f"{kind} dialog")
             log.add(ev="dialog", dialog=kind)
-            time.sleep(step.get("after", 4.0))
-            banner = getattr(agent, "SUBAGENT_BANNER", None)
-            by = " subagent" if banner and banner.search(app.screen()) else ""
-            press(app, agent.KEYS[step["answer"] + by])
-            form = getattr(agent, "REFUSAL_FORM", None)
-            if form and step["answer"] == "deny":
-                time.sleep(0.5)
-                if form.search(app.screen()):
-                    app.write(b"Leave it out")
+            if "answer" in step:
+                time.sleep(step.get("after", 4.0))
+                banner = getattr(agent, "SUBAGENT_BANNER", None)
+                by = " subagent" if banner and banner.search(app.screen()) else ""
+                press(app, agent.KEYS[step["answer"] + by])
+                form = getattr(agent, "REFUSAL_FORM", None)
+                if form and step["answer"] == "deny":
                     time.sleep(0.5)
-                    press(app, b"\r")
-            log.add(ev="answer", answer=step["answer"])
+                    if form.search(app.screen()):
+                        app.write(b"Leave it out")
+                        time.sleep(0.5)
+                        press(app, b"\r")
+                log.add(ev="answer", answer=step["answer"])
             if kind == "trust":
                 pass_opening(app, agent, agent.READY, 40)
                 time.sleep(1.5)
+        elif "press" in step:
+            time.sleep(step.get("after", 1.0))
+            app.write(step["press"].encode())
+            if "answer" in step:
+                log.add(ev="answer", answer=step["answer"])
+        elif "resize" in step:
+            app.resize(*step["resize"])
         elif "mode" in step:
             time.sleep(step.get("after", 1.0))
             press(app, agent.KEYS[f"{step['mode']} mode"])
@@ -259,6 +275,10 @@ def truth(session, events):
                 continue
             if event["conv"] != "main":
                 running.discard(event["conv"])
+                last = main[-1]
+                silent = last["ev"] == "reply_end" and last["t"] < t and not replies[last["index"]].get("tools")
+                if silent and not running:
+                    move(t, "done", "the last subagent ended")
                 continue
             if reply.get("error"):
                 if t not in retried:
@@ -302,7 +322,8 @@ def last_screen(app):
 
 def play(session, agent_name, program, app_name, app_bin, keep=False, film=False):
     agent = importlib.import_module(f"agents.{agent_name}")
-    if reason := why_not(session, agent):
+    module = importlib.import_module(f"apps.{app_name.rstrip('+')}")
+    if reason := why_not(session, agent, module):
         return {
             "session": session["id"], "source": session["source"], "agent": agent_name,
             "app": app_name, "failure": None, "cannot": reason, "screen": "", "end": 0,
@@ -331,7 +352,6 @@ def play(session, agent_name, program, app_name, app_bin, keep=False, film=False
         env |= {"TERM": "xterm-256color", "LANG": "C.UTF-8"}
         opens = "trust" if session.get("folder") == "unknown" else None
         env |= agent.install(root / "home", cwd, url, **({"trusted": False} if opens else {}))
-        module = importlib.import_module(f"apps.{app_name.rstrip('+')}")
         extra = {"integration": True} if app_name.endswith("+") else {}
         app = module.App(app_bin, root, env, **extra)
         app.start(agent, cwd, Path(program).resolve())
