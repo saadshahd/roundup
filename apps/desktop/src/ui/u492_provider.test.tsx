@@ -14,12 +14,12 @@ it("u492_hover_resumes_from_time_left_and_focus_holds_nothing", async () => {
   fireEvent.pointerEnter(screen.getByRole("region"));
   card.focus();
   await vi.advanceTimersByTimeAsync(60_000);
-  expect(screen.queryAllByRole("button")).toHaveLength(1);
+  expect(screen.queryAllByRole("listitem")).toHaveLength(1);
   fireEvent.pointerLeave(screen.getByRole("region"));
   await vi.advanceTimersByTimeAsync(2900);
-  expect(screen.queryAllByRole("button")).toHaveLength(1);
+  expect(screen.queryAllByRole("listitem")).toHaveLength(1);
   await vi.advanceTimersByTimeAsync(100 + 200);
-  expect(screen.queryAllByRole("button")).toHaveLength(0);
+  expect(screen.queryAllByRole("listitem")).toHaveLength(0);
   expect(vi.getTimerCount()).toBe(0);
 });
 
@@ -31,10 +31,10 @@ it.each([["key", 0], ["pointer", 1]] as const)("u492_configurable_provider_lifec
   toast.show({ id: "a", name: "Old", content: "First" });
   toast.show({ id: "a", name: "Updated", content: "Changed" });
   await vi.advanceTimersToNextFrame();
-  expect(screen.getAllByRole("button")).toHaveLength(1);
+  expect(screen.getAllByRole("listitem")).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Updated Changed" }), { detail });
   await vi.advanceTimersByTimeAsync(200);
   expect(activate).toHaveBeenCalledExactlyOnceWith("a", source);
-  expect(screen.queryByText("Updated")).toBeNull();
+  expect(screen.queryByRole("listitem")).toBeNull();
 });
 

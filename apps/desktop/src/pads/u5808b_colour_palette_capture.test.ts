@@ -37,7 +37,7 @@ it("u5808b_colour_palette_capture", { retry: 0, timeout: 180000 }, async () => {
   await browser("set", "media", "dark");
   await browser("wait", "--fn", "innerWidth === 1512 && innerHeight === 950 && matchMedia('(prefers-color-scheme: dark)').matches");
   await evaluate(`(async () => { await window.__fake.app.rpc('pad.create', ${JSON.stringify({ name: title, text: source })}); document.querySelector('#shelf-tab-pads').click(); return true; })()`);
-  await browser("wait", ".pads-count-line");
+  await browser("wait", ".pads-search");
   await evaluate(openPadsSearch);
   await browser("wait", ".pad-name");
   await evaluate(`(() => { [...document.querySelectorAll('.pad-name')].find(row => row.textContent === ${JSON.stringify(title)}).focus(); return true; })()`);

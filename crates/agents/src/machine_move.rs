@@ -187,6 +187,8 @@ pub(crate) fn drop_left(
     Ok(())
 }
 
+use crate::core::here;
+
 impl crate::Agents {
     pub(crate) async fn agent_move(
         &self,
@@ -199,17 +201,22 @@ impl crate::Agents {
         }
         let agent = crate::rail::agent_id(id)?;
         let (from, worktree, (session, saved_cwd)) = {
-            let rail = self.shared.rail();
-            let node = rail.node(agent)?;
-            let saved = rail.conversation(agent)?;
-            if let Some(refused) = refusal(&node, saved.is_some(), to.as_deref()) {
-                return Err(refused);
-            }
-            let worktree = rail.worktree_of(&node)?;
-            match (worktree, saved) {
-                (Some(worktree), Some(saved)) => (node.machine(), worktree, saved),
-                _ => return Err(RpcError::internal("the Agent changed while it moved")),
-            }
+            let target = to.clone();
+            self.shared
+                .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                    let rail = shared.rail();
+                    let node = rail.node(agent)?;
+                    let saved = rail.conversation(agent)?;
+                    if let Some(refused) = refusal(&node, saved.is_some(), target.as_deref()) {
+                        return Err(refused);
+                    }
+                    let worktree = rail.worktree_of(&node)?;
+                    match (worktree, saved) {
+                        (Some(worktree), Some(saved)) => Ok((node.machine(), worktree, saved)),
+                        _ => Err(RpcError::internal("the Agent changed while it moved")),
+                    }
+                })
+                .await?
         };
         if let Some(machine) = &to {
             self.shared.terminals.require_reachable(machine).await?;
@@ -244,12 +251,18 @@ impl crate::Agents {
             })
             .await
             .map_err(RpcError::internal)??;
-        self.shared.rail().move_to(
-            agent,
-            carried.to.as_deref(),
-            &carried.worktree,
-            &carried.cwd.to_string_lossy(),
-        )?;
+        let (target, placed, at) = (
+            carried.to.clone(),
+            carried.worktree.clone(),
+            carried.cwd.to_string_lossy().into_owned(),
+        );
+        self.shared
+            .on_core(here!(), move |shared| {
+                shared
+                    .rail()
+                    .move_to(agent, target.as_deref(), &placed, &at)
+            })
+            .await?;
         ctx.emit(contracts::EventData::RailChanged);
         let resumed = self.resume(ctx, id, None, None).await;
         let (git, launcher, project) = (
@@ -260,9 +273,12 @@ impl crate::Agents {
         let node = match resumed {
             Ok(node) => node,
             Err(err) => {
+                let (back, spot, cwd) = (from.clone(), worktree.clone(), saved_cwd.clone());
                 self.shared
-                    .rail()
-                    .move_to(agent, from.as_deref(), &worktree, &saved_cwd)?;
+                    .on_core(here!(), move |shared| {
+                        shared.rail().move_to(agent, back.as_deref(), &spot, &cwd)
+                    })
+                    .await?;
                 ctx.emit(contracts::EventData::RailChanged);
                 crate::lane::unlaned()
                     .joined(move || carried.undo(&git, &project))

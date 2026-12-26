@@ -70,7 +70,7 @@ impl Day {
         if self.jobs.current_reported(id) {
             return Ok(());
         }
-        let Some((engine, model)) = self.agents.note_quota_exhausted(id, until)? else {
+        let Some((engine, model)) = self.agents.note_quota_exhausted(id, until).await? else {
             return Ok(());
         };
         let _continuing = self.agents.continuing(id);

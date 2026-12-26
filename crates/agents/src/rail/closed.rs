@@ -57,6 +57,17 @@ impl Rail {
             .optional()?)
     }
 
+    pub(crate) fn closed_source_ready(
+        &self,
+        source: &str,
+    ) -> Result<Option<(String, String, bool)>, StoreError> {
+        let found = self.closed_source(source)?;
+        if !matches!(found, Some((_, _, true))) {
+            self.closed_recovery_ready(None)?;
+        }
+        Ok(found)
+    }
+
     pub(crate) fn represents_source(&self, source: &str) -> Result<bool, StoreError> {
         Ok(self.db.query_row(
             "SELECT EXISTS(SELECT 1 FROM closed_sources WHERE source=?1)

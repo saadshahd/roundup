@@ -1,7 +1,9 @@
 use super::*;
 use crate::Error;
 use contracts::agent::OperationKey;
-use contracts::pad::{DeleteParams, Deletion, DeletionId, GetDeletionParams, RedoDeleteParams};
+use contracts::pad::{
+    ArchivedPad, DeleteParams, Deletion, DeletionId, GetDeletionParams, RedoDeleteParams,
+};
 use rusqlite::{Connection, OptionalExtension, Transaction};
 use std::path::Path;
 use storage::ledger::{self, Ledger, Refusal, Retained};
@@ -28,6 +30,15 @@ fn operation(
     id: &str,
     actor: &Actor,
 ) -> Result<Option<(Deletion, String)>, Error> {
+    fetch(db, id, actor, false)
+}
+
+fn fetch(
+    db: &Connection,
+    id: &str,
+    actor: &Actor,
+    sees_all: bool,
+) -> Result<Option<(Deletion, String)>, Error> {
     let row: Option<(String, String, String, bool)> = db
         .query_row(
             "SELECT actor, request, record, restored FROM pad_deletions WHERE operation=?1",
@@ -41,7 +52,10 @@ fn operation(
     };
     let owner: Actor = serde_json::from_str(&owner).map_err(Error::internal)?;
     let mut deletion: Deletion = serde_json::from_str(&record).map_err(Error::internal)?;
-    if owner != *actor && !door_of_settle_clear(&owner, actor, id, &deletion) {
+    if owner != *actor
+        && !(sees_all && *actor == Actor::user())
+        && !door_of_settle_clear(&owner, actor, id, &deletion)
+    {
         return Err(Error::forbidden("deletion belongs to another Actor"));
     }
     deletion.restored = restored;
@@ -57,6 +71,18 @@ fn door_of_settle_clear(owner: &Actor, actor: &Actor, key: &str, deletion: &Dele
 
 pub fn retain(db: &Transaction, actor: &Actor, p: &DeleteParams) -> Result<Deletion, Error> {
     retain_as(db, actor, p, p.operation.as_str())
+}
+
+fn stored_key(db: &Connection, operation: &str) -> Result<String, Error> {
+    let client = client_key(operation);
+    let found: bool = db
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM pad_deletions WHERE operation=?1)",
+            [&client],
+            |r| r.get(0),
+        )
+        .map_err(Error::internal)?;
+    Ok(if found { client } else { operation.to_owned() })
 }
 
 pub(crate) fn client_key(operation: &str) -> String {
@@ -109,19 +135,30 @@ pub(crate) fn retain_as(
     Ok(receipt)
 }
 
+fn home_is_gone(db: &Connection, home: Option<&str>) -> Result<Option<String>, Error> {
+    let Some(identity) = home else {
+        return Ok(None);
+    };
+    let exists: bool = db
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM nodes WHERE CAST(id AS TEXT)=? AND kind='workstream')",
+            [identity],
+            |r| r.get(0),
+        )
+        .map_err(Error::internal)?;
+    Ok((!exists).then(|| identity.to_owned()))
+}
+
 fn validate_targets(db: &Connection, home: Option<&str>, names: &str) -> Result<(), Error> {
     let names: serde_json::Value = serde_json::from_str(names).map_err(Error::internal)?;
-    for (identity, is_home) in home.map(|id| (id, true)).into_iter() {
-        let exists: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM nodes WHERE CAST(id AS TEXT)=? AND (?=0 OR kind='workstream'))",rusqlite::params![identity,is_home],|r|r.get(0)).map_err(Error::internal)?;
-        if !exists {
-            return Err(Error::undo_parent(
-                identity,
-                names
-                    .get(identity)
-                    .and_then(serde_json::Value::as_str)
-                    .unwrap_or("Original Home"),
-            ));
-        }
+    if let Some(identity) = home_is_gone(db, home)? {
+        return Err(Error::undo_parent(
+            &identity,
+            names
+                .get(&identity)
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("Original Home"),
+        ));
     }
     Ok(())
 }
@@ -131,13 +168,26 @@ pub fn restore(
     actor: &Actor,
     id: &DeletionId,
 ) -> Result<(Deletion, bool), Error> {
-    let mut receipt = read(db, actor, id)?;
+    restore_with(db, actor, id, true)
+}
+
+fn restore_with(
+    db: &Transaction,
+    actor: &Actor,
+    id: &DeletionId,
+    keeps_home: bool,
+) -> Result<(Deletion, bool), Error> {
+    let mut receipt = read_as(db, actor, id, true)?;
     if receipt.restored {
         return Ok((receipt, false));
     }
+    if keeps_home {
+        let names: String = db.query_row("SELECT COALESCE(json_extract(record,'$.targetNames'),'{}') FROM pad_deletions WHERE operation=?",[&id.operation],|r|r.get(0)).map_err(Error::internal)?;
+        validate_targets(db, receipt.pad.home.as_deref(), &names)?;
+    } else if home_is_gone(db, receipt.pad.home.as_deref())?.is_some() {
+        receipt.pad.home = None;
+    }
     let pad = &receipt.pad;
-    let names: String = db.query_row("SELECT COALESCE(json_extract(record,'$.targetNames'),'{}') FROM pad_deletions WHERE operation=?",[&id.operation],|r|r.get(0)).map_err(Error::internal)?;
-    validate_targets(db, pad.home.as_deref(), &names)?;
     let incarnation = pad.incarnation.parse::<i64>().map_err(Error::internal)?;
     let state = source_state(db, incarnation).map_err(Error::internal)?;
     if source(db, &pad.name).map_err(Error::internal)?.is_some() {
@@ -331,6 +381,46 @@ impl Pads {
         Ok(receipt)
     }
 
+    pub(super) async fn archived(&self, _: &Ctx, _: ()) -> Result<Vec<ArchivedPad>, Error> {
+        let store = self.store()?;
+        let project = project(&store.db)?;
+        let mut stmt = store
+            .db
+            .prepare(
+                "SELECT operation, record FROM pad_deletions d WHERE restored=0
+                 AND rowid=(SELECT MAX(rowid) FROM pad_deletions WHERE incarnation=d.incarnation)",
+            )
+            .map_err(Error::internal)?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+            .map_err(Error::internal)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(Error::internal)?;
+        let mut out = Vec::new();
+        for (key, record) in rows {
+            let deletion: Deletion = serde_json::from_str(&record).map_err(Error::internal)?;
+            let names: serde_json::Value =
+                serde_json::from_str(&record).map_err(Error::internal)?;
+            let pad = deletion.pad;
+            let home_name = pad
+                .home
+                .as_deref()
+                .and_then(|home| names.pointer("/targetNames")?.get(home)?.as_str())
+                .map(str::to_owned);
+            out.push(ArchivedPad {
+                project: project.clone(),
+                operation: key.strip_prefix("client:").unwrap_or(&key).to_owned(),
+                incarnation: pad.incarnation,
+                name: pad.name,
+                updated_at: pad.updated_at,
+                home: pad.home,
+                home_name,
+            });
+        }
+        out.sort_by_key(|a| std::cmp::Reverse(a.updated_at));
+        Ok(out)
+    }
+
     pub(super) async fn get_deletion(
         &self,
         ctx: &Ctx,
@@ -348,10 +438,10 @@ impl Pads {
         let mut mirror = None;
         let (receipt, changed) = store.atomically(|tx| {
             let id = DeletionId {
-                operation: client_key(&id.operation),
+                operation: stored_key(tx, &id.operation)?,
                 ..id.clone()
             };
-            let (receipt, changed) = restore(tx, &ctx.actor, &id)?;
+            let (receipt, changed) = restore_with(tx, &ctx.actor, &id, false)?;
             if changed && store.files().map_err(Error::internal)? {
                 mirror = Some(super::files::restore(
                     &self.files_dir,
@@ -372,10 +462,19 @@ impl Pads {
 }
 
 fn read(db: &Connection, actor: &Actor, id: &DeletionId) -> Result<Deletion, Error> {
+    read_as(db, actor, id, false)
+}
+
+fn read_as(
+    db: &Connection,
+    actor: &Actor,
+    id: &DeletionId,
+    sees_all: bool,
+) -> Result<Deletion, Error> {
     if project(db)? != id.project {
         return Err(Error::forbidden("deletion belongs to another Project"));
     }
-    operation(db, &id.operation, actor)?
+    fetch(db, &id.operation, actor, sees_all)?
         .map(|(receipt, _)| receipt)
         .ok_or_else(|| Error::not_found("Pad deletion operation"))
 }
@@ -443,6 +542,13 @@ impl Pads {
                     operation: participant,
                 },
             )?;
+            if !changed && receipt.pad.home.is_some() {
+                db.execute(
+                    "UPDATE pads SET home=?1 WHERE home IS NULL AND key=(SELECT pad_key FROM pad_sources WHERE incarnation=?2)",
+                    rusqlite::params![receipt.pad.home, receipt.pad.incarnation.parse::<i64>().map_err(Error::internal)?],
+                )
+                .map_err(Error::internal)?;
+            }
             let enabled: bool = db
                 .query_row(
                     "SELECT COALESCE((SELECT value='true' FROM pad_settings WHERE key='files'),0)",

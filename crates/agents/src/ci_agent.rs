@@ -7,6 +7,7 @@ use rpc::{Ctx, RpcError};
 
 use crate::Agents;
 use crate::Shared;
+use crate::core::here;
 use crate::rail::CiLink;
 
 #[async_trait]
@@ -147,7 +148,12 @@ impl Agents {
             .get()
             .ok_or_else(|| RpcError::internal("no Daemon stops a CI Agent"))?;
         stops.stop(ctx, link).await?;
-        self.shared.show_ci_status(id, Kind::Done, "stopped");
+        let key = id.to_owned();
+        self.shared
+            .on_core(here!(), move |shared| {
+                shared.show_ci_status(&key, Kind::Done, "stopped");
+            })
+            .await;
         Self::touch_rail(ctx, id)
     }
 }

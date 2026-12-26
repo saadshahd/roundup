@@ -144,6 +144,7 @@ export const SEAM_COMMANDS = [
   "terminal_output_consumed",
   "terminal_output_stop",
   "open_target",
+  "path_home",
   "open_in_editor",
   "list_editors",
   "save_pasted_image",
@@ -269,6 +270,7 @@ export type App = {
   zoomWindow(): Promise<void>;
   feedbackFacts?(): Promise<FeedbackFacts>;
   openTarget(target: OpenTarget, editor?: string): Promise<void>;
+  pathHome(homes: string[]): Promise<string | null>;
   openInEditor(path: string, line?: number, editor?: string): Promise<void>;
   listEditors(): Promise<EditorChoice[]>;
   updates(): Promise<UpdateFacts>;

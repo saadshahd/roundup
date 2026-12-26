@@ -279,7 +279,6 @@ async fn u2540a_refuses_paths_outside_the_worktree() {
         "../secret",
         "a/../../secret",
         "escape/secret",
-        "link",
         ".git",
         ".roundup/secret",
         "./link",
@@ -289,8 +288,21 @@ async fn u2540a_refuses_paths_outside_the_worktree() {
             .call("agent.compareFile", json!({"id": id, "path": name}))
             .await
             .unwrap_err();
-        assert_eq!(err.code, code::INVALID_PARAMS, "{name}: {err:?}");
+        let want = if name == "escape/secret" {
+            code::NOT_FOUND
+        } else {
+            code::INVALID_PARAMS
+        };
+        assert_eq!(err.code, want, "{name}: {err:?}");
     }
+    let link = f
+        .call("agent.compareFile", json!({"id": id, "path": "link"}))
+        .await
+        .unwrap();
+    assert_eq!(
+        link["new"]["text"],
+        outside.path().join("secret").to_str().unwrap()
+    );
     assert_eq!(
         std::fs::read(outside.path().join("secret")).unwrap(),
         b"outside"
@@ -388,12 +400,16 @@ async fn u2540a_oversized_content_fails_explicitly() {
     std::fs::remove_file(path.join("old-large")).unwrap();
     std::fs::write(path.join("new-large"), &bytes).unwrap();
     for name in ["old-large", "new-large"] {
+        let result = f
+            .call("agent.compareFile", json!({"id": id, "path": name}))
+            .await
+            .unwrap();
+        let sides = [&result["old"], &result["new"]];
         assert!(
-            f.call("agent.compareFile", json!({"id": id, "path": name}))
-                .await
-                .unwrap_err()
-                .message
-                .contains("4 MiB")
+            sides
+                .iter()
+                .any(|side| side["kind"] == "unshown" && side["why"] == "oversize"),
+            "{name}: {result}"
         );
     }
 }
@@ -517,11 +533,12 @@ async fn u7694a_a_side_over_the_limit_returns_its_size_without_bytes() {
     assert_eq!(result["old"]["size"], big.len());
     assert!(result["old"].get("data").is_none());
     assert!(result["new"]["data"].is_string());
-    let err = f
+    let huge = f
         .call("agent.compareFile", json!({"id": id, "path": "huge.png"}))
         .await
-        .unwrap_err();
-    assert!(err.message.contains("16 MiB"), "{}", err.message);
+        .unwrap();
+    assert_eq!(huge["new"]["kind"], "unshown");
+    assert_eq!(huge["new"]["why"], "oversize");
 }
 
 #[tokio::test]

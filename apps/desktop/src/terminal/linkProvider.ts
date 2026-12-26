@@ -107,14 +107,17 @@ const boxedRange = (cells: Cell[], y: number): IBufferRange | null => {
   return { start: { x: head.x, y }, end: { x: tail.x + tail.width - 1, y } };
 };
 
+export type PrintedLink = ILink & { printed: Printed };
+
 export const createLinkProvider = (
   terminal: Pick<Terminal, "buffer" | "cols">,
   open: (printed: Printed) => void,
+  shown: (printed: Printed) => boolean = () => true,
 ): ILinkProvider => ({
   provideLinks: (y, callback) => {
     const boxed = boxedLine(terminal, y);
     const line = boxed ?? logicalLine(terminal, y);
-    const links: ILink[] = [];
+    const links: PrintedLink[] = [];
 
     for (const { start, end, printed } of line ? findTargets(line.text, true) : []) {
       const from = line?.cells[start];
@@ -122,11 +125,14 @@ export const createLinkProvider = (
 
       if (!line || !from || !to || y < from.y || y > to.y) continue;
 
+      if (!shown(printed)) continue;
+
       const range = boxed ? boxedRange(line.cells.slice(start, end), y) : wrappedRange(from, to);
 
       if (!range) continue;
 
       links.push({
+        printed,
         range,
         text: line.text.slice(start, end),
         decorations: { pointerCursor: true, underline: true },

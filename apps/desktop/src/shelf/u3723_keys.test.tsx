@@ -134,9 +134,9 @@ it.each(["naming", "drawer"])("u3723_keys_are_inert_in_the_%s_field", async plac
   let field: HTMLElement;
 
   if (place === "naming") {
-    fireEvent.click(screen.getByRole("button", { name: "Add Pad", hidden: true }));
-    flush();
-    field = screen.getByLabelText("Pad name");
+    fireEvent.contextMenu(document.querySelector<HTMLElement>('.rail-row[data-id="backend"]')!);
+    await app.pickMenu("Pad");
+    field = await screen.findByLabelText("Pad name");
   } else {
     rows[0]!.focus();
     fireEvent.keyDown(rows[0]!, { key: "Enter", code: "Enter" });

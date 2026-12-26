@@ -242,7 +242,7 @@ for (const owner of ["todos", "pads"] as const) {
       fireEvent.keyDown(row("first"), { key: "d", code: "KeyD" });
       const deletion = () => within(screen.getByRole("region", { name: "Updates" }));
       const readbackActions = () => within(deletion().getAllByRole("alert", { hidden: true }).find(alert => alert.textContent?.includes(readbackError.message))!.closest<HTMLElement>(".message-body")!).getAllByRole("button", { hidden: true });
-      await waitFor(() => expect(readbackActions()).toHaveLength(3), { timeout: 5000 });
+      await waitFor(() => expect(readbackActions()).toHaveLength(2), { timeout: 5000 });
 
       if (listTodos) app.handlers["todo.list"] = listTodos;
 
@@ -267,7 +267,7 @@ for (const owner of ["todos", "pads"] as const) {
     }
 
     if (action === "dismissed") {
-      const card = document.querySelector<HTMLElement>(`.app-toast [role=alert][aria-label="${message(2)}"]`)!.closest<HTMLElement>(".message-body")!;
+      const card = document.querySelector<HTMLElement>(`.app-toast [role=alert][aria-label="${message(2)}"]`)!.closest<HTMLElement>(".app-toast")!;
       fireEvent.click(card.querySelector("[data-dismiss-failure]")!);
     } else if (action === "removed-event") {
       if ("store" in fixture) {

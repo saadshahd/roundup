@@ -30,16 +30,22 @@ it("u6455a_backspace_keeps_deleting_the_next_row", async () => {
   expect(screen.getAllByRole("button", { pressed: true })).toHaveLength(1);
 });
 
+const row = (name: string) => screen.getAllByRole("button", { name }).find(button => button.classList.contains("pad-name"))!;
+
+const padRow = async (name: string) => { await screen.findAllByRole("button", { name });
+
+ return row(name); };
+
 it("u6455a_backspace_keeps_deleting_the_next_row_in_pads", async () => {
   const { app } = await openShelf([padOf("a", AGENT), padOf("b", AGENT), padOf("c", AGENT)]);
-  fireEvent.click(await screen.findByRole("button", { name: "a" }));
+  fireEvent.click(await padRow("a"), { metaKey: true });
   flush();
-  fireEvent.keyDown(screen.getByRole("button", { name: "a" }), { key: "Backspace" });
-  await waitFor(() => expect(screen.getByRole("button", { name: "b" }).getAttribute("aria-pressed")).toBe("true"));
-  fireEvent.keyDown(screen.getByRole("button", { name: "b" }), { key: "Backspace" });
-  await waitFor(() => expect(screen.getByRole("button", { name: "c" }).getAttribute("aria-pressed")).toBe("true"));
+  fireEvent.keyDown(row("a"), { key: "Backspace" });
+  await waitFor(() => expect(row("b").getAttribute("aria-pressed")).toBe("true"));
+  fireEvent.keyDown(row("b"), { key: "Backspace" });
+  await waitFor(() => expect(row("c").getAttribute("aria-pressed")).toBe("true"));
   expect(app.calls.filter((call) => call.method === "pad.delete").map((call) => call.params)).toEqual(["a", "b"].map((name) => expect.objectContaining({ name })));
-  expect(document.activeElement).toBe(screen.getByRole("button", { name: "c" }));
+  expect(document.activeElement).toBe(row("c"));
 });
 
 it("u6455a_last_row_deleted_leaves_nothing_selected", async () => {

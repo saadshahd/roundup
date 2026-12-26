@@ -17,6 +17,7 @@ export const copy = {
   nativeRemovalAlertUnavailable: "The removal alert is unavailable. Retry.",
   copied: sharedCopy.copied,
   report: sharedCopy.report,
+  dismissFailure: sharedCopy.dismissFailure,
   surfaceLoadFailed: sharedCopy.surfaceLoadFailed,
   surfaceLoading: sharedCopy.surfaceLoading,
   name: sharedCopy.name,

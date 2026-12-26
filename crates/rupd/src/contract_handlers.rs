@@ -558,7 +558,7 @@ impl Daemon {
         p: contracts::workstream::QueuedWorkstream,
     ) -> Result<(), RpcError> {
         user_queue(conn)?;
-        self.queuer().dequeue(p)
+        self.queuer().dequeue(p).await
     }
 
     pub(super) async fn workstream_start_now(

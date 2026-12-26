@@ -125,26 +125,30 @@ impl Agents {
             // AP3, AP6: an Agent's Steer is typed as the user's is; a finished target resumes
             // first, and a target waiting on the user takes no byte.
             // ISE8870a: a user's Steer resumes a Job that ended for idleness, as an Agent's does.
-            let idle_ended = || {
-                matches!(
-                    self.shared.runs().slot(&id),
-                    Some(Slot::Running(run)) if run.ended_by() == Some(contracts::agent::EndedBy::Idle)
-                )
+            let (idle_ended, ended, unslotted) = {
+                let id = id.clone();
+                self.shared
+                    .on_core(here!(), move |shared| {
+                        let runs = shared.runs();
+                        let run = match runs.slot(&id) {
+                            Some(Slot::Running(run)) => Some(run),
+                            _ => None,
+                        };
+                        (
+                            run.is_some_and(|run| {
+                                run.ended_by() == Some(contracts::agent::EndedBy::Idle)
+                            }),
+                            run.is_some_and(|run| run.ended()),
+                            runs.slot(&id).is_none(),
+                        )
+                    })
+                    .await
             };
-            let ended = || {
-                matches!(
-                    self.shared.runs().slot(&id),
-                    Some(Slot::Running(run)) if run.ended()
-                )
-            };
-            if ctx.actor.kind == ActorKind::Agent || idle_ended() {
+            if ctx.actor.kind == ActorKind::Agent || idle_ended {
                 if ctx.actor.kind == ActorKind::Agent {
                     self.shared.guard_not_waiting(&id)?;
                 }
-                if idle_ended()
-                    || (ctx.actor.kind == ActorKind::Agent && ended())
-                    || self.shared.runs().slot(&id).is_none()
-                {
+                if idle_ended || (ctx.actor.kind == ActorKind::Agent && ended) || unslotted {
                     let tells_own_stop = ctx.actor.kind != ActorKind::User;
                     self.resume_telling(ctx, &id, None, None, tells_own_stop)
                         .await?;
@@ -181,7 +185,7 @@ impl Agents {
         let shared = &self.shared;
         {
             let NodeId { id } = p;
-            if let Some(ended) = shared.already_ended(&ctx.actor, &id)? {
+            if let Some(ended) = shared.already_ended(&ctx.actor, &id).await? {
                 return Ok(ended);
             }
             let ci = {
@@ -241,7 +245,9 @@ impl Agents {
                 "group_target: the file list is read through agent.ownedChanges",
             ));
         }
-        self.shared.guard_reach(&ctx.actor, &id, true)?;
+        self.shared
+            .guard_reach_on_core(&ctx.actor, &id, true)
+            .await?;
         self.changed_files(&id, to).await
     }
 
@@ -260,6 +266,7 @@ impl Agents {
         p: contracts::agent::NodeId,
     ) -> Result<contracts::agent::PrintedCommands, RpcError> {
         self.printed_commands_read(&p.id)
+            .await
             .map(|(commands, read_at)| contracts::agent::PrintedCommands { commands, read_at })
     }
 
@@ -285,7 +292,9 @@ impl Agents {
         ctx: &Ctx,
         p: contracts::agent::PostSpotsParams,
     ) -> Result<(), RpcError> {
-        self.shared.guard_reach(&ctx.actor, &p.id, true)?;
+        self.shared
+            .guard_reach_on_core(&ctx.actor, &p.id, true)
+            .await?;
         if ctx.actor.kind == contracts::ActorKind::Agent && ctx.actor.id != p.id {
             return Err(RpcError::forbidden("an Agent posts only its own spots"));
         }
@@ -307,7 +316,9 @@ impl Agents {
         p: contracts::agent::NodeId,
     ) -> Result<contracts::agent::OwnedChanges, RpcError> {
         let NodeId { id } = p;
-        self.shared.guard_reach(&ctx.actor, &id, true)?;
+        self.shared
+            .guard_reach_on_core(&ctx.actor, &id, true)
+            .await?;
         self.owned_changes(&id).await
     }
 
@@ -323,9 +334,10 @@ impl Agents {
                 path,
                 to,
                 group,
+                from,
             } = p;
             shared.guard_reach(&ctx.actor, &id, true)?;
-            self.compare_file(&id, &path, to, group).await
+            self.compare_file(&id, &path, to, group, from).await
         }
     }
 
@@ -459,32 +471,37 @@ impl Agents {
         p: contracts::agent::SetVisibilityParams,
     ) -> Result<contracts::agent::RailNode, RpcError> {
         let p: contracts::agent::SetVisibilityParams = p;
-        let rail = self.shared.rail();
-        let node = rail.node(crate::rail::agent_id(&p.id)?)?;
-        if node.kind() != NodeKind::Agent
-            || (ctx.actor.kind == ActorKind::Agent
-                && (node.parent.as_deref() != Some(&ctx.actor.id)
-                    || rail.node(crate::rail::agent_id(&ctx.actor.id)?)?.kind()
-                        != NodeKind::Workstream))
-        {
-            return Err(RpcError::forbidden(
-                "only a Door may choose visibility for its direct Agent children",
-            ));
-        }
-        let presented = self.shared.present(
-            node,
-            &self.shared.runs(),
-            &rail,
-            &rail.feedback_counts()?,
-            crate::rail_view::finished_of(&rail, &p.id)?,
-        )?;
-        if p.visibility == contracts::agent::RailVisibility::Internal
-            && let Some(reason) = super::rail_view::visibility_reason(&presented)
-        {
-            return Err(RpcError::new(code::INVALID_PARAMS, reason));
-        }
-        let changed = rail.set_visibility(crate::rail::agent_id(&p.id)?, p.visibility)?;
-        drop(rail);
+        let (actor, id, visibility) = (ctx.actor.clone(), p.id.clone(), p.visibility);
+        let changed = self
+            .shared
+            .on_core(here!(), move |shared| -> Result<bool, RpcError> {
+                let rail = shared.rail();
+                let node = rail.node(crate::rail::agent_id(&id)?)?;
+                if node.kind() != NodeKind::Agent
+                    || (actor.kind == ActorKind::Agent
+                        && (node.parent.as_deref() != Some(&actor.id)
+                            || rail.node(crate::rail::agent_id(&actor.id)?)?.kind()
+                                != NodeKind::Workstream))
+                {
+                    return Err(RpcError::forbidden(
+                        "only a Door may choose visibility for its direct Agent children",
+                    ));
+                }
+                let presented = shared.present(
+                    node,
+                    &shared.runs(),
+                    &rail,
+                    &rail.feedback_counts()?,
+                    crate::rail_view::finished_of(&rail, &id)?,
+                )?;
+                if visibility == contracts::agent::RailVisibility::Internal
+                    && let Some(reason) = super::rail_view::visibility_reason(&presented)
+                {
+                    return Err(RpcError::new(code::INVALID_PARAMS, reason));
+                }
+                Ok(rail.set_visibility(crate::rail::agent_id(&id)?, visibility)?)
+            })
+            .await?;
         if changed {
             ctx.touch(contracts::Verb::Wrote, &format!("agent:{}", p.id))?;
             ctx.emit(EventData::RailChanged);
@@ -566,7 +583,7 @@ impl Agents {
     ) -> Result<(), RpcError> {
         {
             let choice = p;
-            self.set_auto(ctx, choice)?;
+            self.set_auto(ctx, choice).await?;
             Ok(())
         }
     }
@@ -616,7 +633,7 @@ impl Agents {
         p: contracts::agent::NodeId,
     ) -> Result<contracts::servers::ServerList, RpcError> {
         let shared = &self.shared;
-        shared.guard_reach(&ctx.actor, &p.id, true)?;
+        shared.guard_reach_on_core(&ctx.actor, &p.id, true).await?;
         Ok(shared.events.servers.get(&p.id))
     }
 
@@ -626,7 +643,7 @@ impl Agents {
         p: contracts::agent::NodeId,
     ) -> Result<contracts::agent::SessionCommands, RpcError> {
         let shared = &self.shared;
-        shared.guard_reach(&ctx.actor, &p.id, true)?;
+        shared.guard_reach_on_core(&ctx.actor, &p.id, true).await?;
         let read = || match shared.runs().slot(&p.id) {
             Some(Slot::Running(run)) => {
                 let view = run.view();
@@ -731,29 +748,32 @@ impl Agents {
             if let Some(too_long) = name::too_long(&name) {
                 return Err(RpcError::new(code::INVALID_PARAMS, too_long));
             }
-            let node = {
-                let mut rail = shared.rail();
-                let user = ctx.actor.kind == ActorKind::User;
-                let before = rail.node(crate::rail::agent_id(&id)?)?.base.name;
-                let node = rail.rename(crate::rail::agent_id(&id)?, &name)?;
-                if user {
-                    rail.set_user_named(crate::rail::agent_id(&id)?)?;
-                }
-                // Publish before releasing Rail: both producers follow its commit order.
-                if node.name != before {
-                    shared.bus.emit(
-                        ctx.actor.clone(),
-                        EventData::RailRenamed {
-                            id: node.id.clone(),
-                            name: node.name.clone(),
-                        },
-                    );
-                }
-                if let Some(slot) = shared.runs().slot_mut(&id) {
-                    slot.settle_name();
-                }
-                node
-            };
+            let (actor, key) = (ctx.actor.clone(), id.clone());
+            let node = shared
+                .on_core(here!(), move |shared| -> Result<RailNode, RpcError> {
+                    let mut rail = shared.rail();
+                    let user = actor.kind == ActorKind::User;
+                    let before = rail.node(crate::rail::agent_id(&key)?)?.base.name;
+                    let node = rail.rename(crate::rail::agent_id(&key)?, &name)?;
+                    if user {
+                        rail.set_user_named(crate::rail::agent_id(&key)?)?;
+                    }
+                    // Publish before releasing Rail: both producers follow its commit order.
+                    if node.name != before {
+                        shared.bus.emit(
+                            actor,
+                            EventData::RailRenamed {
+                                id: node.id.clone(),
+                                name: node.name.clone(),
+                            },
+                        );
+                    }
+                    if let Some(slot) = shared.runs().slot_mut(&key) {
+                        slot.settle_name();
+                    }
+                    Ok(node)
+                })
+                .await?;
             Self::touch_rail(ctx, &id)?;
             ctx.emit(EventData::RailChanged);
             shared.node(&node.id)
@@ -786,10 +806,18 @@ impl Agents {
     ) -> Result<contracts::project::ProjectSettings, RpcError> {
         let shared = &self.shared;
         {
-            let worktrees = shared.rail().get_worktrees()?;
-            let models = self.project_models()?;
-            let mcp = shared.rail().get_mcp()?;
-            let machine = shared.rail().get_machine()?;
+            let (worktrees, models, mcp, machine) = shared
+                .on_core(here!(), |shared| -> Result<_, RpcError> {
+                    let roles: Vec<&str> = Role::ALL.iter().map(|role| role.id()).collect();
+                    let rail = shared.rail();
+                    Ok((
+                        rail.get_worktrees()?,
+                        rail.get_models(&roles)?,
+                        rail.get_mcp()?,
+                        rail.get_machine()?,
+                    ))
+                })
+                .await?;
             Ok(ProjectSettings {
                 machine,
                 worktrees,

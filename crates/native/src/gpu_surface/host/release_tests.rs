@@ -1,10 +1,46 @@
 use std::process::Command;
 
-use super::tests::test_window;
+use objc2::{MainThreadOnly, define_class};
+use objc2_app_kit::{NSBackingStoreType, NSWindowOcclusionState, NSWindowStyleMask};
+
 use super::*;
 
 const WIDTH_PX: u32 = 1372;
 const HEIGHT_PX: u32 = 1116;
+define_class!(
+    #[unsafe(super(NSWindow))]
+    #[thread_kind = MainThreadOnly]
+    #[ivars = Cell<bool>]
+    struct CoverableWindow;
+
+    impl CoverableWindow {
+        #[unsafe(method(occlusionState))]
+        fn occlusion(&self) -> NSWindowOcclusionState {
+            if self.ivars().get() {
+                NSWindowOcclusionState::empty()
+            } else {
+                NSWindowOcclusionState::Visible
+            }
+        }
+    }
+);
+
+fn coverable_window(mtm: MainThreadMarker) -> Retained<CoverableWindow> {
+    let this = CoverableWindow::alloc(mtm).set_ivars(Cell::new(false));
+    // SAFETY: the designated NSWindow initializer, on the main thread.
+    let window: Retained<CoverableWindow> = unsafe {
+        msg_send![
+            super(this),
+            initWithContentRect: NSRect::new(NSPoint::new(100.0, 200.0), NSSize::new(900.0, 640.0)),
+            styleMask: NSWindowStyleMask::Titled,
+            backing: NSBackingStoreType::Buffered,
+            defer: false
+        ]
+    };
+    // SAFETY: the test owns the window and releases it at scope exit.
+    unsafe { window.setReleasedWhenClosed(false) };
+    window
+}
 
 fn surfaces_of_that_size() -> usize {
     let pid = std::process::id().to_string();
@@ -23,7 +59,14 @@ pub(crate) fn fp11555f_a_released_gpu_terminal_keeps_no_surface_of_its_size() {
     let Some(mtm) = MainThreadMarker::new() else {
         unreachable!("main-thread test harness");
     };
-    let window = test_window(mtm, 900.0, 640.0);
+    assert!(
+        std::env::var_os("ROUNDUP_ALLOW_WINDOW").is_some(),
+        "opens a window on this desktop: run it in the Atlas helper with ROUNDUP_ALLOW_WINDOW=1"
+    );
+    let window = coverable_window(mtm);
+    if let Some(content) = window.contentView() {
+        content.setWantsLayer(true);
+    }
     let rect = SurfaceRect {
         x: 0.0,
         y: 0.0,
@@ -47,21 +90,40 @@ pub(crate) fn fp11555f_a_released_gpu_terminal_keeps_no_surface_of_its_size() {
     )
     .unwrap_or_else(|err| unreachable!("renderer failed: {err}"));
     let frame = super::opacity_tests::opaque_layer_frame(gpu_renderer::Rgba::new(20, 24, 28, 255));
-    let mut draw = || {
+    let draw = |renderer: &mut gpu_renderer::GpuTerminalRenderer| {
+        GpuSurfaceHost::with_layer_transaction(|| renderer.render_to_surface(&frame))
+    };
+    let show = |renderer: &mut gpu_renderer::GpuTerminalRenderer| {
         for _ in 0..4 {
-            GpuSurfaceHost::with_layer_transaction(|| renderer.render_to_surface(&frame))
-                .unwrap_or_else(|err| unreachable!("render failed: {err}"));
+            draw(renderer).unwrap_or_else(|err| unreachable!("render failed: {err}"));
         }
     };
-    draw();
+    show(&mut renderer);
     assert!(surfaces_of_that_size() > 0, "a drawn layer holds drawables");
-    // On screen the window server holds the last shown drawable, which only a shown frame shows.
-    window.makeKeyAndOrderFront(None);
-    draw();
-
-    host.set_rect(rect, 2.0, false)
-        .unwrap_or_else(|err| unreachable!("hide failed: {err}"));
-    // The App releases on a worker thread that lives on and has no run loop.
+    for covered in [true, false] {
+        host.set_rect(rect, 2.0, true)
+            .unwrap_or_else(|err| unreachable!("show failed: {err}"));
+        window.ivars().set(false);
+        window.makeKeyAndOrderFront(None);
+        show(&mut renderer);
+        if covered {
+            window.ivars().set(true);
+            draw(&mut renderer).unwrap_or_else(|err| unreachable!("render failed: {err}"));
+            assert!(
+                renderer.last_present_skipped(),
+                "a covered window draws nothing"
+            );
+        }
+        host.set_rect(rect, 2.0, false)
+            .unwrap_or_else(|err| unreachable!("hide failed: {err}"));
+        assert_eq!(
+            kept_after_release(&mut renderer),
+            0,
+            "a released layer keeps drawables, covered: {covered}"
+        );
+    }
+}
+fn kept_after_release(renderer: &mut gpu_renderer::GpuTerminalRenderer) -> usize {
     let (released, wait_released) = std::sync::mpsc::channel();
     let (counted, wait_counted) = std::sync::mpsc::channel::<()>();
     std::thread::scope(|scope| {
@@ -72,9 +134,15 @@ pub(crate) fn fp11555f_a_released_gpu_terminal_keeps_no_surface_of_its_size() {
             wait_counted.recv().ok();
         });
         wait_released.recv().ok();
-        std::thread::sleep(std::time::Duration::from_secs(1));
-        let kept = surfaces_of_that_size();
+        let mut kept = surfaces_of_that_size();
+        for _ in 0..20 {
+            if kept == 0 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            kept = surfaces_of_that_size();
+        }
         counted.send(()).ok();
-        assert_eq!(kept, 0, "a released layer keeps drawables");
-    });
+        kept
+    })
 }

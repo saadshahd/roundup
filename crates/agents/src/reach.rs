@@ -2,8 +2,11 @@ use contracts::{Actor, Kind};
 use rpc::RpcError;
 use serde_json::Value;
 
+use std::sync::Arc;
+
 use crate::Shared;
 use crate::agent::Runs;
+use crate::core::here;
 
 pub(crate) fn reach_of(
     nodes: &[contracts::agent::RailNode],
@@ -31,6 +34,19 @@ pub(crate) fn reach_of(
 }
 
 impl Shared {
+    pub(crate) async fn guard_reach_on_core(
+        self: &Arc<Self>,
+        actor: &Actor,
+        id: &str,
+        itself: bool,
+    ) -> Result<(), RpcError> {
+        let (actor, id) = (actor.clone(), id.to_owned());
+        self.on_core(here!(), move |shared| {
+            shared.guard_reach(&actor, &id, itself)
+        })
+        .await
+    }
+
     pub(crate) fn reach(&self, m: &str) -> Result<std::collections::HashSet<String>, RpcError> {
         let (nodes, created) = {
             let rail = self.rail();

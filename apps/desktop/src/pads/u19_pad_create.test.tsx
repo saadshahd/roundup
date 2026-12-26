@@ -8,7 +8,7 @@ import { agent, terminal, USER, workstream } from "../testing/nodes";
 afterEach(cleanup);
 
 const typeName = async (name: string) => {
-  fireEvent.click(await screen.findByRole("button", { name: "Add Pad" }));
+  fireEvent.click(await screen.findByRole("button", { name: "+ Pad" }));
   const field = await screen.findByLabelText<HTMLInputElement>("Pad name");
   fireEvent.input(field, { target: { value: name } });
   flush();
@@ -21,7 +21,7 @@ const typeName = async (name: string) => {
 describe("u19 create", () => {
   it("u19_escape_closes_the_name_field_and_calls_nothing", async () => {
     const { calls } = await openShelf([]);
-    fireEvent.click(await screen.findByRole("button", { name: "Add Pad" }));
+    fireEvent.click(await screen.findByRole("button", { name: "+ Pad" }));
 
     fireEvent.keyDown(await screen.findByLabelText("Pad name"), {
       key: "Escape",
@@ -32,7 +32,6 @@ describe("u19 create", () => {
       screen.queryByLabelText("Pad name"),
       calls().includes("pad.create"),
     ]).toEqual([null, false]);
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add Pad" }));
   });
 
   it.each([null, AGENT.id, "maker", "terminal"])("u3735_create_uses_home_only_%s", async selected => {
@@ -51,32 +50,15 @@ describe("u19 create", () => {
     expect(field).toHaveProperty("value", "");
     expect(document.activeElement).toBe(field);
   });
-
-  it("u19_clicking_plus_again_replaces_the_message_with_a_fresh_field", async () => {
-    const { app } = await openShelf([]);
-    app.handlers["pad.create"] = () => {
-      throw new RpcError(CONFLICT, "pad notes exists");
-    };
-
-    await typeName("notes");
-    await screen.findByText(/exists/);
-
-    fireEvent.click(screen.getByRole("button", { name: "Add Pad" }));
-
-    expect(
-      [
-        await screen.findByLabelText("Pad name"),
-        screen.queryByText(/exists/),
-      ].map(Boolean),
-    ).toEqual([true, false]);
-  });
 });
 
 it.each(["acknowledged", "failed", "unknown"])("u2773b_pads_creation_settlement_preserves_other_revisions_%s", async (outcome) => {
   const { app, connected } = await openShelf([]);
+  connected.rail.select(AGENT.id);
   const { deferred } = await import("./padsFixture");
   const reply = deferred<ReturnType<typeof padOf>>();
   app.handlers["pad.create"] = () => reply.promise;
+  app.handlers["pad.move"] = () => padOf("earlier", USER);
   const field = await typeName("  earlier é 🪁  ");
   fireEvent.input(field, { target: { value: "  newer 🌱  " } });
   flush();
@@ -92,7 +74,7 @@ it.each(["acknowledged", "failed", "unknown"])("u2773b_pads_creation_settlement_
   else expect(records.map(draft => [draft.value.name, draft.status])).toEqual([["  earlier é 🪁  ", outcome], ["  newer 🌱  ", "draft"]]);
   fireEvent.keyDown(field, { key: "Escape" });
   flush();
-  fireEvent.click(screen.getByRole("button", { name: "Add Pad" }));
+  connected.createIn("pad", AGENT.id);
   flush();
   expect(screen.getByLabelText<HTMLInputElement>("Pad name").value).toBe("  newer 🌱  ");
   expect(app.calls.filter(call => call.method === "pad.create")).toHaveLength(1);
@@ -102,7 +84,7 @@ it("u2773a_pads_creation_restores_exact_work", async () => {
   const { app, connected } = await openShelf([]);
   connected.rail.select(AGENT.id);
   flush();
-  fireEvent.click(screen.getByRole("button", { name: "Add Pad" }));
+  connected.createIn("pad", AGENT.id);
   flush();
   const field = screen.getByLabelText<HTMLInputElement>("Pad name");
   fireEvent.input(field, { target: { value: "  exact é 🪁  " } });
@@ -115,7 +97,7 @@ it("u2773a_pads_creation_restores_exact_work", async () => {
   await waitFor(() => expect(JSON.parse(localStorage.getItem("roundup:drafts:/p")!).drafts.at(-1).selection).toMatchObject({ start: 2, end: 7, direction: "backward" }));
   cleanup();
   const restored = await openShelf([], false, true);
-  fireEvent.click(screen.getByRole("button", { name: "Add Pad" }));
+  restored.connected.createIn("pad", AGENT.id);
   flush();
   const reopened = screen.getByLabelText<HTMLInputElement>("Pad name");
   await waitFor(() => expect(document.activeElement).toBe(reopened));

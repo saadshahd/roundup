@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::io::{Read as _, Write as _};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -11,6 +12,7 @@ pub(crate) const SLOW_BOUND: Duration = Duration::from_secs(30);
 
 pub(crate) type Groups = Vec<(String, Reading)>;
 pub(crate) type Reader = Arc<dyn Fn(i64) -> Result<Groups, String> + Send + Sync>;
+pub(crate) type Checker = Arc<dyn Fn() -> Option<bool> + Send + Sync>;
 
 pub(crate) fn unix_now() -> i64 {
     time::OffsetDateTime::now_utc().unix_timestamp()
@@ -90,11 +92,13 @@ pub(crate) fn never(_: &str) -> bool {
 
 pub(crate) struct Limits {
     readers: Vec<(&'static str, Reader)>,
+    checkers: Vec<(&'static str, Checker)>,
+    signs: Mutex<HashMap<String, (Option<bool>, i64)>>,
     cache: Mutex<HashMap<(String, String), Reading>>,
     flights: Mutex<HashSet<&'static str>>,
-    failed: Mutex<HashSet<String>>,
     reasons: Mutex<HashMap<String, String>>,
     kept_in: Mutex<Option<std::path::PathBuf>>,
+    clock: AtomicI64,
     landed: Condvar,
 }
 
@@ -119,29 +123,71 @@ pub(crate) fn global() -> &'static Arc<Limits> {
                 Arc::new(move |now| crate::agy::read_limits(now, bound)),
             ),
         ];
-        Limits::new(readers)
+        let checkers: Vec<(&'static str, Checker)> = vec![
+            (
+                crate::claude_code::engines()
+                    .first()
+                    .map_or("claude-code", |own| own.0),
+                Arc::new(move || crate::claude_code::signed_in(bound)),
+            ),
+            (
+                crate::codex::engine().0,
+                Arc::new(move || crate::codex::signed_in(bound)),
+            ),
+            (
+                crate::agy::engine().0,
+                Arc::new(move || crate::agy::signed_in(bound)),
+            ),
+        ];
+        Limits::with_checks(readers, checkers)
     })
 }
 
 impl Limits {
+    #[cfg(test)]
     pub(crate) fn new(readers: Vec<(&'static str, Reader)>) -> Arc<Self> {
+        Self::with_checks(readers, Vec::new())
+    }
+
+    pub(crate) fn with_checks(
+        readers: Vec<(&'static str, Reader)>,
+        checkers: Vec<(&'static str, Checker)>,
+    ) -> Arc<Self> {
         Arc::new(Self {
             readers,
+            checkers,
+            signs: Mutex::default(),
             cache: Mutex::default(),
             flights: Mutex::default(),
-            failed: Mutex::default(),
             reasons: Mutex::default(),
             kept_in: Mutex::default(),
+            clock: AtomicI64::new(i64::MIN),
             landed: Condvar::new(),
         })
     }
 
+    #[cfg(test)]
+    pub(crate) fn set_now(&self, now: i64) {
+        self.clock.store(now, Ordering::Relaxed);
+    }
+
+    fn now(&self) -> i64 {
+        match self.clock.load(Ordering::Relaxed) {
+            i64::MIN => unix_now(),
+            fixed => fixed,
+        }
+    }
+
     pub(crate) fn reading(&self, engine: &str, group: &str, none: Reading) -> Reading {
+        let now = self.now();
         let cache = self
             .cache
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        match cache.get(&(engine.to_owned(), group.to_owned())) {
+        match cache
+            .get(&(engine.to_owned(), group.to_owned()))
+            .filter(|kept| kept.headroom.resets_at > now)
+        {
             Some(kept) => Reading {
                 headroom: crate::auto_route::QuotaHeadroom {
                     cost_weight: none.headroom.cost_weight,
@@ -153,6 +199,41 @@ impl Limits {
         }
     }
 
+    fn note_sign(&self, engine: &str, signed: Option<bool>, now: i64) {
+        self.signs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(engine.to_owned(), (signed, now));
+    }
+
+    pub(crate) fn signed_in(&self, engine: &str) -> Option<bool> {
+        self.signs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(engine)
+            .and_then(|(signed, _)| *signed)
+    }
+
+    pub(crate) fn check_due(&self, engine: &str, stale_secs: i64) -> bool {
+        let now = self.now();
+        let signs = self
+            .signs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match signs.get(engine) {
+            None => true,
+            Some((Some(false), at)) => now - at > stale_secs,
+            Some(_) => false,
+        }
+    }
+
+    pub(crate) fn check_again(&self, engine: &str) {
+        self.signs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(engine);
+    }
+
     pub(crate) fn reads(&self, engine: &str) -> bool {
         self.readers.iter().any(|(id, _)| *id == engine)
     }
@@ -160,10 +241,9 @@ impl Limits {
     pub(crate) fn settle(&self, engine: &str, read: Result<Groups, String>, now: i64) {
         match read {
             Ok(groups) => {
-                self.failed
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .remove(engine);
+                if self.checks(engine) {
+                    self.note_sign(engine, Some(true), now);
+                }
                 self.reasons
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -182,12 +262,12 @@ impl Limits {
                 if self.reason_changed(engine, &reason) {
                     log::warn!("limits: {engine} was not read: {reason}");
                 }
-                self.failed
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .insert(engine.to_owned());
             }
         }
+    }
+
+    fn checks(&self, engine: &str) -> bool {
+        self.checkers.iter().any(|(id, _)| *id == engine)
     }
 
     fn reason_changed(&self, engine: &str, reason: &str) -> bool {
@@ -275,24 +355,48 @@ impl Limits {
     }
 
     pub(crate) fn groups(&self, engine: &str) -> Vec<(String, Reading)> {
+        let now = self.now();
         let cache = self
             .cache
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut kept: Vec<(String, Reading)> = cache
             .iter()
-            .filter(|((own, _), _)| own == engine)
+            .filter(|((own, _), reading)| own == engine && reading.headroom.resets_at > now)
             .map(|((_, group), reading)| (group.clone(), *reading))
             .collect();
         kept.sort_by(|a, b| a.0.cmp(&b.0));
         kept
     }
 
-    pub(crate) fn failed(&self, engine: &str) -> bool {
-        self.failed
+    pub(crate) fn failed(&self, engine: &str) -> Option<String> {
+        self.reasons
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .contains(engine)
+            .get(engine)
+            .cloned()
+    }
+
+    pub(crate) fn kept_names(&self, engine: &str) -> Vec<(String, i64)> {
+        let Some(db) = self
+            .kept_in
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+        else {
+            return Vec::new();
+        };
+        let Ok(conn) = rusqlite::Connection::open(db) else {
+            return Vec::new();
+        };
+        let Ok(mut stmt) = conn
+            .prepare("SELECT grp, window_secs FROM engine_readings WHERE engine = ? ORDER BY grp")
+        else {
+            return Vec::new();
+        };
+        stmt.query_map([engine], |row| Ok((row.get(0)?, row.get(1)?)))
+            .map(|rows| rows.flatten().collect())
+            .unwrap_or_default()
     }
 
     pub(crate) fn wait_idle(&self, bound: Duration) {
@@ -309,6 +413,11 @@ impl Limits {
         let Some((id, reader)) = self.readers.iter().find(|(id, _)| *id == engine) else {
             return;
         };
+        let checker = self
+            .checkers
+            .iter()
+            .find(|(own, _)| own == id)
+            .map(|(_, checker)| Arc::clone(checker));
         let started = self
             .flights
             .lock()
@@ -320,7 +429,18 @@ impl Limits {
         let (me, id, reader) = (Arc::clone(self), *id, Arc::clone(reader));
         crate::lane::thread("limits-refresh", move || {
             let now = unix_now();
-            me.settle(id, reader(now), now);
+            let signed = checker.as_ref().and_then(|check| check());
+            if checker.is_some() {
+                me.note_sign(id, signed, now);
+            }
+            if signed == Some(false) {
+                me.reasons
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .remove(id);
+            } else {
+                me.settle(id, reader(now), now);
+            }
             me.flights
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -353,6 +473,12 @@ mod tests {
         )
     }
 
+    fn fresh(readers: Vec<(&'static str, Reader)>) -> Arc<Limits> {
+        let limits = Limits::new(readers);
+        limits.set_now(0);
+        limits
+    }
+
     fn one(group: &str, used: f64) -> Result<Groups, String> {
         Ok(vec![(group.to_owned(), reading(used))])
     }
@@ -379,7 +505,7 @@ mod tests {
                 one("", 10.0)
             }
         });
-        let limits = Limits::new(vec![("e", slow)]);
+        let limits = fresh(vec![("e", slow)]);
         limits.refresh("e");
         let seen = limits.reading("e", "", Reading::unknown(1.0));
         assert_eq!(finished.load(std::sync::atomic::Ordering::SeqCst), 0);
@@ -392,7 +518,7 @@ mod tests {
 
     #[test]
     fn ar8_a_failed_read_keeps_the_last_good_reading_with_its_time() {
-        let limits = Limits::new(vec![("e", Arc::new(|_| Err("down".into())) as Reader)]);
+        let limits = fresh(vec![("e", Arc::new(|_| Err("down".into())) as Reader)]);
         limits.settle("e", one("", 40.0), 111);
         limits.settle("e", Err("hung".into()), 222);
         let kept = limits.reading("e", "", Reading::unknown(1.0));
@@ -402,7 +528,7 @@ mod tests {
 
     #[test]
     fn ar8_a_missing_command_reads_as_no_reading_and_starts_still_work() {
-        let limits = Limits::new(vec![(
+        let limits = fresh(vec![(
             "e",
             Arc::new(|_| {
                 run(
@@ -429,7 +555,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(200));
             one("", 10.0)
         });
-        let limits = Limits::new(vec![("e", slow)]);
+        let limits = fresh(vec![("e", slow)]);
         limits.refresh_all();
         limits.refresh_all();
         idle(&limits);
@@ -472,10 +598,10 @@ mod tests {
     fn ar13d_a_restart_with_a_failing_read_keeps_the_last_good_reading_and_its_time() {
         let dir = tempfile::tempdir().unwrap();
         let path = kept(dir.path());
-        let first = Limits::new(Vec::new());
+        let first = fresh(Vec::new());
         first.keep_in(&path, 0);
         first.settle("e", one("", 40.0), 111);
-        let second = Limits::new(Vec::new());
+        let second = fresh(Vec::new());
         second.keep_in(&path, 0);
         second.settle("e", Err("no answer within 30s".into()), 222);
         let seen = second.reading("e", "", Reading::unknown(1.0));
@@ -484,13 +610,36 @@ mod tests {
     }
 
     #[test]
+    fn ar13f_a_cached_reading_past_its_reset_is_not_current_while_reads_keep_failing() {
+        let limits = fresh(Vec::new());
+        limits.settle("e", one("", 40.0), 111);
+        limits.set_now(1001);
+        limits.settle("e", Err("down".into()), 1001);
+        assert_eq!(limits.reading("e", "", Reading::unknown(1.0)).read_at, None);
+        assert!(limits.groups("e").is_empty());
+    }
+
+    #[test]
+    fn ar13f_a_cached_reading_before_its_reset_is_still_current() {
+        let limits = fresh(Vec::new());
+        limits.settle("e", one("", 40.0), 111);
+        limits.set_now(999);
+        limits.settle("e", Err("down".into()), 999);
+        assert_eq!(
+            limits.reading("e", "", Reading::unknown(1.0)).read_at,
+            Some(111)
+        );
+        assert_eq!(limits.groups("e").len(), 1);
+    }
+
+    #[test]
     fn ar13d_a_saved_reading_whose_window_has_reset_is_not_current() {
         let dir = tempfile::tempdir().unwrap();
         let path = kept(dir.path());
-        let first = Limits::new(Vec::new());
+        let first = fresh(Vec::new());
         first.keep_in(&path, 0);
         first.settle("e", one("", 40.0), 111);
-        let second = Limits::new(Vec::new());
+        let second = fresh(Vec::new());
         second.keep_in(&path, 1001);
         assert_eq!(second.reading("e", "", Reading::unknown(1.0)).read_at, None);
     }
@@ -499,11 +648,11 @@ mod tests {
     fn ar13d_a_failed_read_does_not_overwrite_a_good_reading() {
         let dir = tempfile::tempdir().unwrap();
         let path = kept(dir.path());
-        let first = Limits::new(Vec::new());
+        let first = fresh(Vec::new());
         first.keep_in(&path, 0);
         first.settle("e", one("", 40.0), 111);
         first.settle("e", Err("no weekly line".into()), 222);
-        let second = Limits::new(Vec::new());
+        let second = fresh(Vec::new());
         second.keep_in(&path, 0);
         assert_eq!(
             second.reading("e", "", Reading::unknown(1.0)).read_at,
@@ -515,11 +664,11 @@ mod tests {
     fn ar13d_each_engine_keeps_its_own_reading() {
         let dir = tempfile::tempdir().unwrap();
         let path = kept(dir.path());
-        let first = Limits::new(Vec::new());
+        let first = fresh(Vec::new());
         first.keep_in(&path, 0);
         first.settle("a", one("", 10.0), 1);
         first.settle("b", one("", 70.0), 2);
-        let second = Limits::new(Vec::new());
+        let second = fresh(Vec::new());
         second.keep_in(&path, 0);
         assert_eq!(
             second.reading("a", "", Reading::unknown(1.0)).read_at,
@@ -564,7 +713,7 @@ mod tests {
     fn ar13e_a_failed_read_writes_its_engine_and_reason_at_warn() {
         let _ = log::set_logger(&Capture);
         log::set_max_level(log::LevelFilter::Info);
-        let limits = Limits::new(Vec::new());
+        let limits = fresh(Vec::new());
         limits.settle("ar13e-warn", Err("no weekly line".into()), 1);
         assert_eq!(
             lines_of("ar13e-warn"),
@@ -579,7 +728,7 @@ mod tests {
     fn ar13e_the_same_reason_twice_writes_one_line() {
         let _ = log::set_logger(&Capture);
         log::set_max_level(log::LevelFilter::Info);
-        let limits = Limits::new(Vec::new());
+        let limits = fresh(Vec::new());
         limits.settle("ar13e-twice", Err("unreadable".into()), 1);
         limits.settle("ar13e-twice", Err("unreadable".into()), 2);
         assert_eq!(lines_of("ar13e-twice").len(), 1);
@@ -592,7 +741,7 @@ mod tests {
     fn ar13e_a_changed_reason_writes_a_new_line() {
         let _ = log::set_logger(&Capture);
         log::set_max_level(log::LevelFilter::Info);
-        let limits = Limits::new(Vec::new());
+        let limits = fresh(Vec::new());
         limits.settle("ar13e-change", Err("no weekly line".into()), 1);
         limits.settle("ar13e-change", Err("unreadable".into()), 2);
         let lines = lines_of("ar13e-change");
@@ -604,7 +753,7 @@ mod tests {
     fn ar13e_the_line_holds_no_output_text_or_account_detail() {
         let _ = log::set_logger(&Capture);
         log::set_max_level(log::LevelFilter::Info);
-        let limits = Limits::new(Vec::new());
+        let limits = fresh(Vec::new());
         limits.settle("ar13e-quiet", Err("unreadable".into()), 1);
         let lines = lines_of("ar13e-quiet");
         assert_eq!(lines[0].1, "limits: ar13e-quiet was not read: unreadable");
@@ -618,12 +767,12 @@ mod tests {
             seen.fetch_add(1, Ordering::SeqCst);
             Err("no weekly line".into())
         });
-        let limits = Limits::new(vec![("e", failing)]);
+        let limits = fresh(vec![("e", failing)]);
         limits.refresh("e");
         idle(&limits);
         std::thread::sleep(Duration::from_millis(200));
         assert_eq!(count.load(Ordering::SeqCst), 1);
-        assert!(limits.failed("e"));
+        assert!(limits.failed("e").is_some());
         limits.refresh("e");
         idle(&limits);
         assert_eq!(count.load(Ordering::SeqCst), 2);
@@ -640,7 +789,7 @@ mod tests {
             l.fetch_sub(1, Ordering::SeqCst);
             one("", 10.0)
         });
-        let limits = Limits::new(vec![("e", slow)]);
+        let limits = fresh(vec![("e", slow)]);
         for _ in 0..4 {
             limits.refresh("e");
         }
@@ -648,5 +797,30 @@ mod tests {
         limits.refresh("e");
         idle(&limits);
         assert_eq!(most.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn egp3_the_next_good_read_clears_the_cause() {
+        let limits = Limits::new(Vec::new());
+        limits.settle("e", Err("non-zero exit".to_owned()), 10);
+        assert_eq!(limits.failed("e").as_deref(), Some("non-zero exit"));
+        limits.settle("e", one("", 10.0), 20);
+        assert_eq!(limits.failed("e"), None);
+    }
+
+    #[test]
+    fn egp5_the_saved_reading_names_the_limits_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = kept(dir.path());
+        let first = fresh(Vec::new());
+        first.keep_in(&path, 0);
+        first.settle("e", one("Gemini Models", 40.0), 111);
+        let later = Limits::new(Vec::new());
+        later.keep_in(&path, 1_000_000);
+        assert!(later.groups("e").is_empty());
+        assert_eq!(
+            later.kept_names("e"),
+            vec![("Gemini Models".to_owned(), 500)]
+        );
     }
 }

@@ -9,6 +9,7 @@ use tokio::sync::watch;
 
 use crate::Shared;
 use crate::claude_code::decide::{Decider, Mode, Point, log_beside};
+use crate::core::here;
 
 const BOUND: Duration = Duration::from_secs(20);
 
@@ -257,7 +258,7 @@ impl Shared {
         };
         let on =
             Decider::slotted(self.decide.clone()).mode(Point::PermissionAdvice) == Some(Mode::On);
-        if !on || self.is_door(id) {
+        if !on || self.is_door_on_core(id).await {
             return false;
         }
         let input = hash(&payload["tool_input"]);
@@ -285,13 +286,23 @@ impl Shared {
             .is_ok_and(|node| node.kind() == contracts::agent::NodeKind::Workstream)
     }
 
+    async fn is_door_on_core(&self, id: &str) -> bool {
+        let Some(shared) = self.me.upgrade() else {
+            return self.is_door(id);
+        };
+        let id = id.to_owned();
+        shared
+            .on_core(here!(), move |shared| shared.is_door(&id))
+            .await
+    }
+
     fn ask_advisor(&self, id: &str, said: watch::Sender<Option<String>>, state: String) {
         let Some(shared) = self.me.upgrade() else {
             return;
         };
         let id = id.to_owned();
         tokio::spawn(async move {
-            if shared.is_door(&id) {
+            if shared.is_door_on_core(&id).await {
                 return;
             }
             let question = Question::YesNo {

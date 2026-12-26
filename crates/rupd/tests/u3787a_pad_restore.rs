@@ -5,6 +5,8 @@ use tokio::net::UnixListener;
 #[path = "u3787a_pad_restore/who.rs"]
 mod who;
 use who::Who;
+#[path = "u3787a_pad_restore/pa30.rs"]
+mod pa30;
 
 struct World {
     _dir: tempfile::TempDir,
@@ -474,36 +476,6 @@ async fn u3787a_coordinator_retains_authoritative_content_inside_its_transaction
             .code,
         rpc::code::NOT_FOUND
     );
-}
-
-#[tokio::test]
-async fn u3787a_missing_original_home_refuses_without_consuming_the_operation() {
-    let w = world().await;
-    let home = call(&w, "rail.createWorkstream", json!({"name":"Home"})).await;
-    call(&w, "pad.create", json!({"name":"notes"})).await;
-    call(&w, "pad.move", json!({"name":"notes","home":home["id"]})).await;
-    let receipt = call(
-        &w,
-        "pad.delete",
-        json!({"name":"notes","operation":"missing-home"}),
-    )
-    .await;
-    call(&w, "rail.remove", json!({"id":home["id"]})).await;
-    let error = w
-        .client
-        .request("pad.restore", deletion_id(&receipt))
-        .await
-        .unwrap_err();
-    assert_eq!(error.code, rpc::code::CONFLICT);
-    assert_eq!(
-        serde_json::to_value(error.data).unwrap(),
-        json!({"kind":"undo-parent","id":home["id"],"name":"Home"})
-    );
-    assert_eq!(
-        call(&w, "pad.getDeletion", json!({"operation":"missing-home"})).await["restored"],
-        false
-    );
-    assert_eq!(call(&w, "pad.list", Value::Null).await, json!([]));
 }
 
 #[tokio::test]

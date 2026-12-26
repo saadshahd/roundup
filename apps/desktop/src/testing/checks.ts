@@ -290,7 +290,7 @@ const d2 = (page: Page): Measure =>
 
       const mapGap = el.matches(".change-map") && (property === "row-gap" || property === "column-gap") && value === (px(page.token("space-1") ?? "") ?? NaN) / 2;
 
-      const barSpace = el.closest('.strip-scroll, .queue[role="group"]') !== null && [2, 6].includes(value ?? 0);
+      const barSpace = el.closest('.strip-scroll, .queue[role="group"], .app-toast-clip') !== null && [2, 6].includes(value ?? 0);
 
       const thumbMargin = el.matches('[data-slot="slider-thumb"]') && /^margin-(left|right)$/.test(property);
 

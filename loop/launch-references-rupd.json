@@ -210,6 +210,16 @@
     "data": "Delegates launches to support/child_run.rs with its caller-owned TempDir.",
     "kind": "reference"
   },
+  "crates/rupd/tests/act1_acts_agree.rs": {
+    "cleanup": "The test's Served daemon stops before its TempDir drops.",
+    "data": "Opens the in-process Daemon on a TempDir; no fallback data resolver.",
+    "kind": "reference"
+  },
+  "crates/rupd/tests/pd12537_pad_restore.rs": {
+    "cleanup": "The test aborts its in-process Daemon server before its TempDir is deleted.",
+    "data": "Opens the in-process Daemon on a TempDir; no fallback data resolver.",
+    "kind": "reference"
+  },
   "crates/rupd/tests/u11246_engines.rs": {
     "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir.",
     "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
@@ -973,6 +983,11 @@
   "crates/rupd/tests/unk2_restart_keeps_phone_sessions.rs": {
     "cleanup": "Launches no Daemon or executable; the TempDir is removed with the test.",
     "data": "Reads and writes the Phone's session file in the test's TempDir through test_support::PhoneSessions; no fallback data resolver.",
+    "kind": "reference"
+  },
+  "crates/rupd/tests/af15_removed_terminal.rs": {
+    "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir.",
+    "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
     "kind": "reference"
   }
 }

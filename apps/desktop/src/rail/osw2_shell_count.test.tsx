@@ -9,7 +9,7 @@ it("osw2_the_rail_shows_the_count_after_a_shell_call", async () => {
   let files = 0;
 
   const { app } = await mountRail([agent("a", "idle", "ready")], [], () => null, () => false, { pane: true }, [], { name: "p", path: "/p" }, fake => {
-    fake.handlers["agent.ownedChanges"] = () => ({ groups: files === 0 ? [] : [{ repo: "/p", checkout: "/p", branch: "main", base: "main", files: Array.from({ length: files }, (_, at) => ({ path: `f${at}.ts`, status: "modified" as const, line: 1, counts: null, blob: null })) }] });
+    fake.handlers["agent.ownedChanges"] = () => ({ groups: files === 0 ? [] : [{ repo: "/p", checkout: "/p", branch: "main", base: "main", base_commit: "1111111", files: Array.from({ length: files }, (_, at) => ({ path: `f${at}.ts`, status: "modified" as const, line: 1, counts: null, blob: null })) }] });
   });
 
   const reads = () => app.calls.filter(call => call.method === "agent.ownedChanges").length;

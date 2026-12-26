@@ -92,7 +92,7 @@ it("u7704c_changes_reads_send_the_open_group_and_branch_asks_none", async () => 
   const file = { path: "own.ts", status: "modified" as const, line: 1, counts: { added: 1, removed: 0 }, blob: null };
 
   const { app } = await mountRail([agent("a", "idle", "ready"), agent("b", "idle", "ready", worktree)], [], () => null, () => false, { pane: true }, [], { name: "p", path: "/p" }, app => {
-    app.handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: "/p", checkout: "/p", branch: "main", base: "main", files: [file] }, { repo: "/q", checkout: "/q", branch: "own/x", base: "main", files: [{ ...file, path: "other.ts" }] }] });
+    app.handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: "/p", checkout: "/p", branch: "main", base: "main", base_commit: "1111111", files: [file] }, { repo: "/q", checkout: "/q", branch: "own/x", base: "main", base_commit: "1111111", files: [{ ...file, path: "other.ts" }] }] });
     app.handlers["agent.compareFile"] = ({ path }) => ({ ...COMPARISON, oldPath: path, newPath: path });
   });
 
@@ -100,14 +100,14 @@ it("u7704c_changes_reads_send_the_open_group_and_branch_asks_none", async () => 
 
   fireEvent.click(await within(rowOf("a")).findByRole("button", { name: "2 changed files" }));
   take(await treeRow("own.ts"));
-  await waitFor(() => expect(asked().at(-1)).toEqual({ id: "a", group: { repo: "/p", branch: "main" } }));
+  await waitFor(() => expect(asked().at(-1)).toEqual({ id: "a", group: { repo: "/p", checkout: "/p", branch: "main", base_commit: "1111111" } }));
 
   const [, second] = within(await screen.findByRole("list", { name: "Repositories and branches" })).getAllByRole("button");
 
   if (!second) throw new Error("The group list has no second group");
 
   fireEvent.click(second);
-  await waitFor(() => expect(asked().at(-1)).toEqual({ id: "a", group: { repo: "/q", branch: "own/x" } }));
+  await waitFor(() => expect(asked().at(-1)).toEqual({ id: "a", group: { repo: "/q", checkout: "/q", branch: "own/x", base_commit: "1111111" } }));
 });
 
 it("u7704d_a_turn_end_reads_again_and_keeps_the_marks_meanwhile", async () => {

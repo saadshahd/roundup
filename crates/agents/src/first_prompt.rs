@@ -134,16 +134,16 @@ impl Shared {
                     }
                 };
                 let _ = tokio::time::timeout_at(Instant::now() + left(), clock_passed).await;
-                if !shared.asking_before_start(&id, &attempt) {
+                if !shared.asking_before_start(&id, &attempt).await {
                     break;
                 }
-                while shared.asking_before_start(&id, &attempt) {
+                while shared.asking_before_start(&id, &attempt).await {
                     let _ =
                         tokio::time::timeout(BOUND_READ, shared.events.observed.notified()).await;
                 }
                 started = (shared.clock)();
             }
-            if shared.stopped_by_door(&id, &attempt) {
+            if shared.stopped_by_door(&id, &attempt).await {
                 return;
             }
             let cause = format!(
@@ -171,14 +171,19 @@ impl Shared {
         });
     }
 
-    fn stopped_by_door(&self, id: &str, attempt: &str) -> bool {
-        matches!(self.runs().slot(id), Some(Slot::Running(run))
-            if run.attempt() == attempt
-                && run.view().status.as_ref().is_some_and(|s| s.kind == Kind::Done && s.label == "stopped"))
+    async fn stopped_by_door(self: &Arc<Self>, id: &str, attempt: &str) -> bool {
+        let (id, attempt) = (id.to_owned(), attempt.to_owned());
+        self.on_core(here!(), move |shared| {
+            matches!(shared.runs().slot(&id), Some(Slot::Running(run))
+                if run.attempt() == attempt
+                    && run.view().status.as_ref().is_some_and(|s| s.kind == Kind::Done && s.label == "stopped"))
+        })
+        .await
     }
 
-    fn asking_before_start(&self, id: &str, attempt: &str) -> bool {
-        match self.runs().slot(id) {
+    async fn asking_before_start(self: &Arc<Self>, id: &str, attempt: &str) -> bool {
+        let (id, attempt) = (id.to_owned(), attempt.to_owned());
+        self.on_core(here!(), move |shared| match shared.runs().slot(&id) {
             Some(Slot::Running(run)) => {
                 run.attempt() == attempt
                     && !run.ended()
@@ -190,7 +195,8 @@ impl Shared {
                         .is_some_and(|s| s.kind == Kind::NeedsYou)
             }
             _ => false,
-        }
+        })
+        .await
     }
 
     fn lapse_unstarted(&self, id: &str, attempt: &str) {

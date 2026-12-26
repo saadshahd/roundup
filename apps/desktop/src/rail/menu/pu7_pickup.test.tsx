@@ -8,7 +8,7 @@ afterEach(cleanup);
 
 const open = (name: string) => fireEvent.contextMenu(rowOf(name), { clientX: 120, clientY: 80 });
 
-const exited = (id: string, over = {}) => agent(id, "done", "stopped", { can_resume: true, has_conversation: true, ...over });
+const exited = (id: string, over = {}) => agent(id, "done", "stopped", { can_resume: true, has_conversation: true, can_pick_up: true, ...over });
 
 it("pu7_pick_up_shows_for_an_exited_agent_below_resume", async () => {
   const { app } = await mountRail([exited("a")], [exitedTerminal("a", 0)]);
@@ -29,7 +29,7 @@ it("pu7_a_live_agent_has_no_pick_up", async () => {
 });
 
 it("pu7_a_workstream_offers_call_it_a_day_and_pick_up_by_what_is_under_it", async () => {
-  const { app } = await mountRail([door("w", "idle", "ready"), agent("l", "idle", "ready", { parent: "w" })]);
+  const { app } = await mountRail([door("w", "idle", "ready"), agent("l", "idle", "ready", { parent: "w", can_call_it_a_day: true })]);
 
   open("w");
   expect(app.menuLabels()).toContain(copy.callItADayFor(1));
@@ -44,7 +44,7 @@ it("pu7_a_workstream_offers_call_it_a_day_and_pick_up_by_what_is_under_it", asyn
 });
 
 it("pu7_choosing_an_item_sends_one_call", async () => {
-  const { app } = await mountRail([door("w", "idle", "ready"), agent("l", "idle", "ready", { parent: "w" }), exited("x", { parent: "w" })], [exitedTerminal("x", 0)]);
+  const { app } = await mountRail([door("w", "idle", "ready"), agent("l", "idle", "ready", { parent: "w", can_call_it_a_day: true }), exited("x", { parent: "w" })], [exitedTerminal("x", 0)]);
   app.handlers["agent.callItADay"] = () => ({ asked: ["l"], kept: [] });
   app.handlers["agent.pickUp"] = () => ({ started: [], failed: [] });
 

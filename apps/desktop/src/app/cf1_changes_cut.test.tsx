@@ -30,7 +30,7 @@ const started = async (shelfOpen = true, folded = false) => {
   app.handlers["rail.tree"] = () => [agent("a", "working", "x", { name: "scout", worktree: WORKTREE }), agent("b", "done", "x", { name: "mason" })];
   app.handlers["agent.worktreeState"] = () => ({ ahead: 0, behind: 0, dirty: true });
   app.handlers["agent.changedFiles"] = () => ({ files: [{ path: "src/a.ts", status: "modified", line: 1, counts: null, blob: null }] });
-  app.handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: WORKTREE.path, checkout: WORKTREE.path, branch: WORKTREE.branch, base: "main", files: [{ path: "src/a.ts", status: "modified", line: 1, counts: null, blob: null }] }] });
+  app.handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: WORKTREE.path, checkout: WORKTREE.path, branch: WORKTREE.branch, base: "main", base_commit: "1111111", files: [{ path: "src/a.ts", status: "modified", line: 1, counts: null, blob: null }] }] });
 
   render(() => <App app={app} reducedMotion={() => false} createEmulator={emulators.factory} clock={() => 0} initialShelfOpen={shelfOpen} />);
   await screen.findByText("mason");

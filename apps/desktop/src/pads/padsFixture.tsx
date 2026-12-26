@@ -75,7 +75,7 @@ export const deferred = <T,>(): Deferred<T> => {
 
 const reloaded = new WeakMap<FakeApp, () => Promise<void>>();
 
-export const openShelf = async (pads: Pad[], onRail = false, keepDrafts = false, project = "/p", reading: { now?: number; read?: Record<string, string> | null; search?: boolean; wrap?: (app: ReturnType<typeof createFakeApp>) => void } = {}) => {
+export const openShelf = async (pads: Pad[], onRail = false, keepDrafts = false, project = "/p", reading: { now?: number; read?: Record<string, string> | null; search?: boolean; bare?: boolean; wrap?: (app: ReturnType<typeof createFakeApp>) => void } = {}) => {
   if (!keepDrafts) localStorage.removeItem(`roundup:drafts:${project}`);
 
   if (reading.read !== null) padReadStorage(project).write(reading.read ?? {});
@@ -100,7 +100,7 @@ export const openShelf = async (pads: Pad[], onRail = false, keepDrafts = false,
       effort: null,
       engine: null,
       work: null,
-      ...onRail ? { kind: "agent" as const, can_make_workstream: false, can_save_as_mode: false, can_continue_here: false } : { kind: "workstream" as const, auto: false },
+      ...onRail ? { kind: "agent" as const, can_make_workstream: false, can_save_as_mode: false, can_continue_here: false, can_call_it_a_day: false, can_pick_up: false, can_switch_permissions: false } : { kind: "workstream" as const, auto: false },
     },
   ]);
   Object.assign(app.handlers, padHandlers(state, () => {}));
@@ -132,10 +132,11 @@ export const openShelf = async (pads: Pad[], onRail = false, keepDrafts = false,
     return <DisplayClockContext value={now.subscribe}><ToastHost><ConnectedProjectContext value={connected}><Content /></ConnectedProjectContext></ToastHost></DisplayClockContext>;
   });
 
-  await waitFor(() => expect(document.querySelector(".pads-count-line")).not.toBeNull());
+  if (reading.bare === true) return { app, state, connected, calls: () => app.calls.map((call) => call.method) };
+
+  await waitFor(() => expect(document.querySelector(".pads-search, [data-pad-need], .empty-state")).not.toBeNull());
 
   if (reading.search !== false) {
-    fireEvent.click(document.querySelector<HTMLElement>(".pads-count-line")!);
     await waitFor(() => expect(document.querySelectorAll("[data-shelf-row]")).toHaveLength(pads.filter(pad => !pad.need).length));
   } else {
     await waitFor(() => expect(app.calls.some(call => call.method === "pad.list")).toBe(true));
@@ -172,13 +173,7 @@ const trackEditors = () => {
 export const findPadRow = async (name: string) => {
   const find = () => [...document.querySelectorAll<HTMLButtonElement>(".pad-name")].find(row => row.textContent === name);
 
-  const listed = () => waitFor(() => {
-    const line = document.querySelector<HTMLElement>('.pads-count-line[aria-expanded="false"]');
-
-    if (!find() && line) fireEvent.click(line);
-
-    expect(find()).toBeDefined();
-  });
+  const listed = () => waitFor(() => expect(find()).toBeDefined());
 
   await listed();
   await new Promise(resolve => setTimeout(resolve));
@@ -265,3 +260,9 @@ export const waitForReload = async (app: FakeApp, atLeast = 1) => {
 };
 
 export const writeAdopted = () => Promise.resolve();
+
+export const renamePadRow = async (name: string) => {
+  const button = (await screen.findByText(name, { selector: ".shelf-title" })).closest<HTMLElement>(".pad-name")!;
+  button.focus();
+  fireEvent.keyDown(button, { key: "F2" });
+};

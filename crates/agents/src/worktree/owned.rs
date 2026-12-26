@@ -1,11 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
-use contracts::agent::{CompareTarget, FileComparison, OwnedGroup, OwnedGroupKey};
-use rpc::RpcError;
+use contracts::agent::{
+    ChangedStatus, CompareTarget, FileComparison, FileContent, OwnedGroup, OwnedGroupKey,
+};
+use rpc::{RpcError, code};
 
+use super::comparison::{file_content, read_worktree_file};
 use super::landed::{checkout_of, main_checkout};
-use super::{Git, Worktree, failed, invalid};
+use super::{Git, Worktree, WorktreeError, failed, invalid, is_late};
 
 type Sites = BTreeMap<(PathBuf, PathBuf), BTreeSet<PathBuf>>;
 
@@ -22,20 +25,30 @@ impl Git {
         edits: &[String],
         starts: &[(PathBuf, String)],
     ) -> Vec<OwnedGroup> {
+        self.read_owned_groups(project, edits, starts)
+            .unwrap_or_default()
+    }
+
+    pub fn read_owned_groups(
+        &self,
+        project: &Path,
+        edits: &[String],
+        starts: &[(PathBuf, String)],
+    ) -> Result<Vec<OwnedGroup>, RpcError> {
         let project = std::fs::canonicalize(project).unwrap_or_else(|_| project.to_path_buf());
         let mut groups: Vec<OwnedGroup> = Vec::new();
         for ((repo, top), written) in self.sites(edits) {
             if !repo.starts_with(&project) {
                 continue;
             }
-            if let Some(group) = self.owned_group(&repo, &top, &written, starts) {
+            if let Some(group) = self.owned_group(&repo, &top, &written, starts)? {
                 let at = groups.partition_point(|each| {
                     (&each.repo, &each.branch) <= (&group.repo, &group.branch)
                 });
                 groups.insert(at, group);
             }
         }
-        groups
+        Ok(groups)
     }
 
     pub fn start_of(&self, edit: &str) -> Option<(PathBuf, String)> {
@@ -54,11 +67,26 @@ impl Git {
         group: &OwnedGroupKey,
         path: &str,
         to: CompareTarget,
-        starts: &[(PathBuf, String)],
+        from: Option<&str>,
     ) -> Result<FileComparison, RpcError> {
-        let ((_, top), written) = self.group_site(edits, group, to)?;
-        let (base, _) = self.group_base(&top, &group.branch, &written, starts)?;
-        self.compare_file_from(&top, path, to, Some(&base))
+        let top = self.group_checkout(edits, group, to)?;
+        let old_path = from.unwrap_or(path);
+        let old = self.tree_side(&top, &group.base_commit, old_path)?;
+        let new = read_worktree_file(&top, path)?;
+        let new = self.as_gitlink(&top, path, &old, new);
+        let (old, new) = (file_content(old)?, file_content(new)?);
+        if old == new_absent() && new == new_absent() {
+            return Err(RpcError::new(code::NOT_FOUND, "file_missing"));
+        }
+        let status = group_status(&old, &new, from.is_some());
+        Ok(FileComparison {
+            base: group.base_commit.clone(),
+            old_path: old_path.to_owned(),
+            new_path: path.to_owned(),
+            status,
+            old,
+            new,
+        })
     }
 
     pub fn group_worktree(
@@ -66,46 +94,67 @@ impl Git {
         edits: &[String],
         group: &OwnedGroupKey,
         to: CompareTarget,
-        starts: &[(PathBuf, String)],
     ) -> Result<Worktree, RpcError> {
-        let ((_, path), written) = self.group_site(edits, group, to)?;
-        let (base, _) = self.group_base(&path, &group.branch, &written, starts)?;
+        let path = self.group_checkout(edits, group, to)?;
+        self.commit_of(&path, &group.base_commit)?;
         Ok(Worktree {
             path,
             branch: group.branch.clone(),
-            base,
+            base: group.base_commit.clone(),
             adopted: true,
             location: None,
             agent: None,
         })
     }
 
-    fn group_site(
+    fn commit_of(&self, top: &Path, commit: &str) -> Result<(), RpcError> {
+        self.run(
+            top,
+            &[
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                &format!("{commit}^{{commit}}"),
+            ],
+        )
+        .map(drop)
+        .map_err(|err| {
+            if is_late(&err) {
+                self.slow(err)
+            } else {
+                invalid("unsafe_path", "the Base is not a commit in the checkout")
+            }
+        })
+    }
+
+    fn group_checkout(
         &self,
         edits: &[String],
         group: &OwnedGroupKey,
         to: CompareTarget,
-    ) -> Result<((PathBuf, PathBuf), BTreeSet<PathBuf>), RpcError> {
+    ) -> Result<PathBuf, RpcError> {
         if to == CompareTarget::Branch {
             return Err(invalid(
                 "group_target",
                 "a group is read as Changes, not Branch",
             ));
         }
+        let checkout = PathBuf::from(&group.checkout);
+        if !checkout.is_dir() {
+            return if edits
+                .iter()
+                .any(|edit| Path::new(edit).starts_with(&checkout))
+            {
+                Err(WorktreeError::Missing(group.checkout.clone()).into())
+            } else {
+                Err(refused_site())
+            };
+        }
         self.sites(edits)
-            .into_iter()
-            .find(|((repo, top), _)| {
-                repo == Path::new(&group.repo)
-                    && self
-                        .branch_of(top)
-                        .is_some_and(|branch| branch == group.branch)
-            })
-            .ok_or_else(|| {
-                invalid(
-                    "unsafe_path",
-                    "not a repository and branch the Agent wrote in",
-                )
-            })
+            .into_keys()
+            .find(|(repo, top)| repo == Path::new(&group.repo) && *top == checkout)
+            .map(|(_, top)| top)
+            .ok_or_else(refused_site)
     }
 
     fn group_base(
@@ -162,8 +211,8 @@ impl Git {
         self.commit_at(top, &format!("refs/heads/{branch}@{{{first}}}"))
     }
 
-    fn branch_of(&self, top: &Path) -> Option<String> {
-        self.run(top, &["rev-parse", "--abbrev-ref", "HEAD"]).ok()
+    fn branch_of(&self, top: &Path) -> Result<String, String> {
+        self.run(top, &["rev-parse", "--abbrev-ref", "HEAD"])
     }
 
     pub(super) fn commit_at(&self, top: &Path, rev: &str) -> Option<String> {
@@ -247,22 +296,68 @@ impl Git {
         top: &Path,
         written: &BTreeSet<PathBuf>,
         starts: &[(PathBuf, String)],
-    ) -> Option<OwnedGroup> {
-        let branch = self.branch_of(top)?;
-        let (base, name) = self.group_base(top, &branch, written, starts).ok()?;
-        let mut files = self.files_against(top, &base, None).ok()?;
+    ) -> Result<Option<OwnedGroup>, RpcError> {
+        if !top.is_dir() {
+            return Ok(None);
+        }
+        let skip = |err: String| {
+            if is_late(&err) {
+                Err(self.slow(err))
+            } else {
+                Ok(None)
+            }
+        };
+        let branch = match self.branch_of(top) {
+            Ok(branch) => branch,
+            Err(err) => return skip(err),
+        };
+        let (base, name) = match self.group_base(top, &branch, written, starts) {
+            Ok(found) => found,
+            Err(err) if is_late(&err.message) => return Err(err),
+            Err(_) => return Ok(None),
+        };
+        let mut files = match self.files_against(top, &base, None) {
+            Ok(files) => files,
+            Err(err) if is_late(&err.message) => return Err(self.slow(err.message)),
+            Err(_) => return Ok(None),
+        };
         files.retain(|file| !file.landed && written.contains(Path::new(&file.path)));
         if files.is_empty() {
-            return None;
+            return Ok(None);
         }
-        Some(OwnedGroup {
+        Ok(Some(OwnedGroup {
             repo: repo.display().to_string(),
             checkout: top.display().to_string(),
             branch,
             base: name.to_owned(),
+            base_commit: base,
             files,
-        })
+        }))
     }
+}
+
+fn refused_site() -> RpcError {
+    invalid("unsafe_path", "not a checkout the Agent wrote in")
+}
+
+fn new_absent() -> FileContent {
+    FileContent::Absent {
+        revision: "absent".into(),
+    }
+}
+
+fn group_status(old: &FileContent, new: &FileContent, renamed: bool) -> Option<ChangedStatus> {
+    let unshown = |side: &FileContent| matches!(side, FileContent::Unshown { .. });
+    if renamed {
+        return Some(ChangedStatus::Renamed);
+    }
+    if *new == new_absent() {
+        return Some(ChangedStatus::Deleted);
+    }
+    if *old == new_absent() {
+        return Some(ChangedStatus::Added);
+    }
+    (unshown(old) || unshown(new) || old != new).then_some(ChangedStatus::Modified)
 }
 
 #[cfg(test)]

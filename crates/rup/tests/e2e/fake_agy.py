@@ -38,7 +38,7 @@ import sys
 import time
 import uuid
 
-if sys.argv[1:2] in (["models"], ["usage"]):
+if sys.argv[1:2] in (["models"], ["usage"]) or sys.argv[1:3] == ["login", "--status"]:
     sys.exit(0)
 
 argv = sys.argv[1:]

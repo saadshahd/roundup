@@ -6,7 +6,7 @@ import { debounce } from "@solid-primitives/scheduled";
 import { createRoot, createEffect, getOwner, onCleanup, runWithOwner, type Owner } from "solid-js";
 import { terminalType, followAppAppearance } from "../settings/preferences";
 import { DEFAULT_FONT_SIZE } from "./fontSize";
-import { attachLinkGestures } from "./linkGestures";
+import { attachLinkGestures, type LinkProbe } from "./linkGestures";
 import { terminalTokens, loadDefaultFaces, loadEffectiveFont, remeasureOnceIfFallback, remeasure } from "./fonts";
 import { attachNativeMenu } from "./nativeMenu";
 import { paintSelection } from "./selectionPaint";
@@ -46,6 +46,8 @@ export type TerminalPreparation = {
   dispose(): void;
 };
 
+type PrintedLinks = { open: (printed: Printed) => void; probe: LinkProbe | null };
+
 export type Emulator = {
   readonly ready?: Promise<void> | undefined;
   bind?: (id: string) => void;
@@ -59,7 +61,7 @@ export type Emulator = {
   outputArrived?: ((bytes: Uint8Array) => void) | undefined;
   inputEncoding?: ((bytes: readonly number[]) => void) | undefined;
   inputEncoded?: ((bytes: readonly number[]) => void) | undefined;
-  onLink(listener: (printed: Printed) => void): void;
+  onLink(listener: (printed: Printed) => void, probe?: LinkProbe): void;
   serialize?(): Size & { data: string };
   selection(): string;
   turns(): TurnRows[];
@@ -583,7 +585,7 @@ export const createXtermEmulators = (
       return false;
     });
 
-    let linkListener: (printed: Printed) => void = () => {};
+    const links: PrintedLinks = { open: () => {}, probe: null };
 
     const clearOldSelection = (event: MouseEvent) => {
       if (event.button !== 0 || event.ctrlKey) return;
@@ -593,7 +595,7 @@ export const createXtermEmulators = (
     };
 
     within(() => makeEventListener(window, "pointerdown", clearOldSelection, true));
-    within(() => { onCleanup(attachLinkGestures(terminal, element, printed => linkListener(printed))); onCleanup(paintSelection(terminal)); });
+    within(() => { onCleanup(attachLinkGestures(terminal, element, printed => links.open(printed), () => links.probe)); onCleanup(paintSelection(terminal)); });
 
     const shellTurns = attachTurns(terminal, (first, last) => terminal.selectLines(first, last));
 
@@ -850,7 +852,7 @@ export const createXtermEmulators = (
       inputEncoding: probe ? (bytes) => probe.encoding(id, bytes) : undefined,
       inputEncoded: probe ? (bytes) => probe.encoded(id, bytes) : undefined,
       onInput: (listener) => attachInput(terminal, disposers, wheel, listener, refit, probe, () => id),
-      onLink: (listener) => { linkListener = listener; },
+      onLink: (listener, probe) => { links.open = listener; links.probe = probe ?? null; },
       serialize: () => ({ cols: terminal.cols, rows: terminal.rows, data: serializer.serialize({ scrollback: SCROLLBACK_LINES }) }),
       selection: () => terminal.getSelection(),
       turns: shellTurns.turns, playLines: (printed) => playLines(terminal, printed), onFrame: (listener) => { terminal.onRender(() => listener()); },

@@ -1,69 +1,47 @@
-import { Show } from "solid-js";
-import type { Kind } from "@contracts/Kind";
+import { Show, createSignal } from "solid-js";
 import type { Message } from "@contracts/message/Message";
-import { KindGlyph } from "../ink/KindGlyph";
+import type { App } from "../app/seam";
+import { Icon } from "../ink/Icon";
 import { railAge } from "../shelf/Age";
 import { useDisplayNow } from "../state/clock";
-import { BusyButton } from "../ui/BusyButton";
+import { CopyButton } from "../ui/CopyButton";
 import { copy } from "./copy";
 
-const kindOf = (message: Message): Kind =>
-  message.status === "delivered"
-    ? "done"
-    : message.waiting === "typed; waiting for the receiver to start its turn"
-      ? "working"
-      : message.waiting === "waiting on your draft in the receiver's Terminal"
-        ? "needs-you"
-        : message.waiting === "typed once, never confirmed"
-          ? "error"
-          : "blocked";
-
 export const UnsentMessage = (props: {
+  app: Pick<App, "writeClipboardText">;
   message: Message;
   from: string;
-  onSendNow: () => Promise<void>;
+  copyable: boolean;
+  onCopyFailure: (error: Error) => void;
 }) => {
   const now = useDisplayNow(() => true);
-  const delivered = () => props.message.status === "delivered";
-
-  const onDraft = () =>
-    props.message.status === "pending" &&
-    props.message.waiting ===
-      "waiting on your draft in the receiver's Terminal";
+  const [whole, setWhole] = createSignal(false);
 
   return (
-    <li
-      class={["rail-unsent-message", { "rail-unsent-delivered": delivered() }]}
-    >
-      <KindGlyph kind={kindOf(props.message)} decorative />
-      <div class="rail-unsent-text">
-        <div class="rail-unsent-head">
-          <span class="rail-unsent-from">{props.from}</span>
-          <Show when={props.message.resent && !delivered()}>
-            <span class="rail-unsent-resent">{copy.unsentResent}</span>
-          </Show>
-          <span class="rail-unsent-at">{railAge(props.message.at, now())}</span>
-        </div>
-        <p class="rail-unsent-body">{props.message.body}</p>
-        <div class="rail-unsent-foot">
-          <span class="rail-unsent-cause">
-            {delivered() ? copy.unsentDelivered : (props.message.waiting ?? "")}
-          </span>
-          <Show when={onDraft()}>
-            <BusyButton
-              kind="quiet"
-              busyLabel={copy.unsentSending}
-              onClick={(event: MouseEvent) => {
-                event.stopPropagation();
-
-                return props.onSendNow();
-              }}
-            >
-              {copy.unsentSendNow}
-            </BusyButton>
-          </Show>
-        </div>
+    <li class="rail-unsent-message">
+      <div class="rail-unsent-head">
+        <span class="rail-unsent-from">{props.from}</span>
+        <Show when={props.copyable}>
+          <CopyButton
+            data-button="icon"
+            aria-label={copy.unsentCopy(props.from)}
+            app={props.app}
+            text={props.message.body}
+            onFailure={props.onCopyFailure}
+          >
+            <Icon name="copy" />
+          </CopyButton>
+        </Show>
+        <span class="rail-unsent-at">{railAge(props.message.at, now())}</span>
       </div>
+      <button
+        type="button"
+        class="rail-unsent-body"
+        aria-expanded={whole() ? "true" : "false"}
+        onClick={() => setWhole((shown) => !shown)}
+      >
+        {props.message.body}
+      </button>
     </li>
   );
 };
