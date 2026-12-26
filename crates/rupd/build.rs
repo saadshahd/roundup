@@ -2,10 +2,6 @@
     clippy::disallowed_methods,
     reason = "a build script reads cargo's variables, not the Daemon's"
 )]
-#[cfg(feature = "ghostty-vt")]
-#[path = "../ghostty-vt-sys/build/libdir.rs"]
-mod libdir;
-
 use std::{env, error::Error, fs, io::Write, path::PathBuf};
 
 use flate2::{Compression, write::GzEncoder};
@@ -22,8 +18,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         described.push(b'\n');
     }
     pack("methods.gz", &described)?;
-    #[cfg(feature = "ghostty-vt")]
-    libdir::emit(false, true);
     Ok(())
 }
 

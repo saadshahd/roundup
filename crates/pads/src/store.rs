@@ -70,8 +70,6 @@ pub fn source_state(db: &Connection, incarnation: i64) -> rusqlite::Result<PadSo
     .map(|state| state.unwrap_or(PadSourceState::Unknown))
 }
 
-const FILES_SETTING: &str = "files";
-
 pub fn set_text_in(
     db: &Connection,
     name: &str,
@@ -179,17 +177,6 @@ pub fn reconcile_picks(db: &Connection, name: &str) -> rusqlite::Result<()> {
         }
     }
     set_columns(db, name, &kept, stashed.as_ref(), need.as_ref()).map(|_| ())
-}
-
-pub fn files_on(db: &Connection) -> rusqlite::Result<bool> {
-    let value: Option<String> = db
-        .query_row(
-            "SELECT value FROM pad_settings WHERE key = ?1",
-            [FILES_SETTING],
-            |row| row.get(0),
-        )
-        .optional()?;
-    Ok(value.as_deref() == Some("true"))
 }
 
 pub struct Store {
@@ -451,19 +438,6 @@ impl Store {
             .db
             .execute("DELETE FROM pads WHERE key = ?1", [key(name)])?;
         Ok(changed == 1)
-    }
-
-    pub fn files(&self) -> rusqlite::Result<bool> {
-        files_on(&self.db)
-    }
-
-    pub fn set_files(&self, files: bool) -> rusqlite::Result<()> {
-        self.db.execute(
-            "INSERT INTO pad_settings (key, value) VALUES (?1, ?2)
-             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            params![FILES_SETTING, files.to_string()],
-        )?;
-        Ok(())
     }
 }
 

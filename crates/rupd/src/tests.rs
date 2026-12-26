@@ -392,7 +392,11 @@ async fn d1_stopping_programs_that_ended_by_themselves_is_not_a_failure() {
 #[tokio::test]
 async fn the_messages_module_is_reachable_through_the_daemon() {
     let (_dir, daemon) = daemon();
-    let reply = ask(&daemon, r#"{"jsonrpc":"2.0","id":1,"method":"route.list"}"#).await;
+    let reply = ask(
+        &daemon,
+        r#"{"jsonrpc":"2.0","id":1,"method":"message.list","params":{}}"#,
+    )
+    .await;
     assert_eq!(reply["result"], json!([]));
 }
 

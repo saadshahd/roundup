@@ -124,12 +124,6 @@ impl Port {
         }
         (handle, frames)
     }
-
-    pub(crate) fn release(&self, id: &str) {
-        if let Some(task) = self.selected.tasks.lock().remove(id) {
-            task.abort();
-        }
-    }
 }
 
 enum Stream {
@@ -368,7 +362,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn r5638f_selection_cancellation_releases_only_its_stream() {
+    async fn r5638f_a_new_selection_replaces_only_its_stream() {
         let (port, mut pending) = Port::new();
         let (old, rx) = mpsc::channel(1);
         port.select_with("one", Stream::Memory(rx), false);
@@ -377,8 +371,7 @@ mod tests {
         old.closed().await;
         let (other, rx) = mpsc::channel(1);
         port.select_with("two", Stream::Memory(rx), false);
-        port.release("one");
-        new.closed().await;
+        assert!(!new.is_closed());
         assert!(!other.is_closed());
         other.send(Output::Gap { from: 3, to: 9 }).await.unwrap();
         assert_eq!(

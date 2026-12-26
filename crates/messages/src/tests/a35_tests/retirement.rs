@@ -50,12 +50,8 @@ async fn a35_retirement_preserves_records_after_removal_and_old_events() {
     let written = h.inbox.written();
     h.send(Actor::user(), "door", "pending").await;
     h.send(agent("a"), "door", "second").await;
-    h.call(
-        "route.set",
-        json!({"from":"a","to":"door","delivery":"drop"}),
-    )
-    .await;
-    h.send(agent("a"), "door", "final").await;
+    let dropped = h.send(Actor::user(), "door", "final").await;
+    h.call("message.drop", json!({"id": dropped.id})).await;
     let before = h.messages.thread("door").unwrap();
     h.messages.reserve_retirement("door", "c").await.unwrap();
     h.status("1", "2", Kind::Done).await;
@@ -142,12 +138,8 @@ fn a35_retirement_reopen_before_after_removal_and_completion_never_delivers() {
         first.block_on(async {
             h.send(Actor::user(), "door", "pending").await;
             h.send(agent("a"), "door", "second").await;
-            h.call(
-                "route.set",
-                json!({"from":"b","to":"door","delivery":"drop"}),
-            )
-            .await;
-            h.send(agent("b"), "door", "final").await;
+            let dropped = h.send(Actor::user(), "door", "final").await;
+            h.call("message.drop", json!({"id": dropped.id})).await;
             h.messages.reserve_retirement("door", "c").await.unwrap();
             if stage > 0 {
                 h.rail.0.lock().unwrap().retain(|n| n.id != "door");

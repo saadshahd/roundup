@@ -340,7 +340,7 @@ fn apply_to(
             text,
         } => {
             let now = pads::source(w.db(), name)?.map(|source| source.pad.revision);
-            if now.is_some() && now == *revision && !pads::files_on(w.db())? {
+            if now.is_some() && now == *revision {
                 pads::set_text_in(w.db(), name, text, provenance::now_ms().max(0), poster)?;
                 pads.push(name.clone());
             } else if let Some(text) = thread_text(&report.kind) {
