@@ -223,7 +223,6 @@
         "apps/desktop/src/drawer/unfinishedWork.ts",
         "apps/desktop/src/feedback/Feedback.tsx",
         "apps/desktop/src/feedback/fb_feedback.test.tsx",
-        "apps/desktop/src/fork/fs5979_fork_sheet.test.tsx",
         "apps/desktop/src/header/ProjectTab.tsx",
         "apps/desktop/src/header/Strip.tsx",
         "apps/desktop/src/header/u181_switch.test.tsx",
