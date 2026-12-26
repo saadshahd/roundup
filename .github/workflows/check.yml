@@ -1,8 +1,11 @@
 name: check
-run-name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'Draft check' || 'Check' }}
+run-name: ${{ inputs.merge && format('Beside PR {0}', inputs.pr) || github.event_name == 'pull_request' && github.event.pull_request.draft && 'Draft check' || 'Check' }}
 
 on:
   workflow_dispatch:
+    inputs:
+      pr: { description: 'PR whose change to check beside its own check; empty checks this branch' }
+      merge: { description: 'The merge commit its own check tested' }
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
@@ -11,13 +14,13 @@ on:
     - cron: '17 3 * * *'
 
 concurrency:
-  group: check-${{ github.event_name == 'push' && 'push-main' || github.event_name == 'schedule' && 'nightly' || (github.event_name == 'pull_request' && github.event.pull_request.draft && format('draft-{0}', github.ref) || github.ref) }}
+  group: check-${{ inputs.merge && format('beside-{0}', inputs.pr) || github.event_name == 'push' && 'push-main' || github.event_name == 'schedule' && 'nightly' || ((github.event_name == 'pull_request' || inputs.merge != '') && github.event.pull_request.draft && format('draft-{0}', github.ref) || github.ref) }}
   cancel-in-progress: ${{ github.event_name != 'push' }}
 
 env:
   CI3781_CACHE: >-
-    ${{ github.event_name == 'pull_request' && startsWith(github.event.pull_request.title, 'CI3781 experiment: ') && format('pr{0}-{1}', github.event.pull_request.number, github.event.pull_request.title) || '' }}
-  BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+    ${{ (github.event_name == 'pull_request' || inputs.merge != '') && startsWith(github.event.pull_request.title, 'CI3781 experiment: ') && format('pr{0}-{1}', github.event.pull_request.number, github.event.pull_request.title) || '' }}
+  BASE: ${{ (github.event_name == 'pull_request' || inputs.merge != '') && 'HEAD^1' || '' }}
   DAEMON_BINARIES: |
     target/debug/rupd
     target/debug/rup
@@ -32,17 +35,19 @@ defaults:
 
 jobs:
   plan:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    if: (github.event_name != 'pull_request' && inputs.merge == '') || !github.event.pull_request.draft
     runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-plan"]' || '["ubuntu-24.04"]') }}
     outputs:
       rust: ${{ steps.plan.outputs.rust }}
+      mac: ${{ steps.plan.outputs.mac }}
+      chromium: ${{ steps.plan.outputs.chromium }}
       ping: ${{ steps.plan.outputs.ping }}
       web: ${{ steps.plan.outputs.web }}
       spec: ${{ steps.spec.outputs.spec }}
       empty: ${{ steps.spec.outputs.empty }}
       first: ${{ steps.plan.outputs.first }}
       install: ${{ steps.plan.outputs.install }}
-      web_shards: ${{ steps.shards.outputs.web_shards }}
+      web_shards: ${{ steps.plan.outputs.web_shards }}
       base: ${{ steps.base.outputs.base }}
       depth: ${{ steps.base.outputs.depth }}
       reason: ${{ steps.base.outputs.reason }}
@@ -54,6 +59,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 2
+      - { uses: ./.github/actions/beside, with: { pr: '${{ inputs.pr }}', merge: '${{ inputs.merge }}', token: '${{ github.token }}' } }
       - { if: runner.environment == 'self-hosted', uses: dtolnay/rust-toolchain@stable }
       - id: base
         if: github.event_name == 'push'
@@ -61,10 +67,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/ci/base.sh
       - name: SZ5455h the PR builds on main's history
-        if: github.event_name == 'pull_request'
+        if: (github.event_name == 'pull_request' || inputs.merge != '')
         env:
           GH_TOKEN: ${{ github.token }}
-          RANGE: ${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}
+          RANGE: ${{ github.event.pull_request.base.sha || env.BASE_SHA }}...${{ github.event.pull_request.head.sha || env.HEAD_SHA }}
         run: |
           ahead=$(gh api "repos/$GITHUB_REPOSITORY/compare/$RANGE?per_page=1" --jq .ahead_by)
           if [ "$ahead" -gt 1000 ]; then
@@ -77,9 +83,9 @@ jobs:
         run: '[ -n "$BASE" ] && git diff --quiet "$BASE" -- tools/release/ || { python3 tools/release/check.test.py && python3 tools/release/promote.test.py; }'
       - name: L82 merge of main with no model
         run: '[ -n "$BASE" ] && git diff --quiet "$BASE" -- loop/merge_main.py loop/merge_main.test.py || python3 loop/app-data.py python3 loop/merge_main.test.py'
-      - if: github.event_name == 'pull_request'
+      - if: (github.event_name == 'pull_request' || inputs.merge != '')
         env:
-          PR_BODY: '${{ github.event.pull_request.body }}'
+          PR_BODY: '${{ github.event.pull_request.body || env.PR_BODY }}'
           GH_TOKEN: '${{ github.token }}'
         run: |
           [ -n "$BASE" ] && git diff --quiet "$BASE" -- loop/spec_only.py loop/spec_only.test.py || python3 loop/app-data.py python3 loop/spec_only.test.py
@@ -89,10 +95,10 @@ jobs:
         run: '[ -n "$BASE" ] && git diff --quiet "$BASE" -- .github/ci/ || python3 -B .github/ci/verdict.test.py'
       - name: CI12056b a clean merge of main keeps a green result
         id: kept
-        if: github.event_name == 'pull_request' && env.CI3781_CACHE == ''
+        if: (github.event_name == 'pull_request' || inputs.merge != '') && env.CI3781_CACHE == ''
         env:
           GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || env.HEAD_SHA }}
         run: python3 -B .github/ci/kept_green.py
       - id: plan
         if: steps.kept.outputs.green == ''
@@ -100,31 +106,11 @@ jobs:
           RUSTUP_TOOLCHAIN: stable
         run: bash .github/ci/plan.sh
       - id: spec
-        if: github.event_name == 'pull_request' && steps.kept.outputs.green == ''
+        if: (github.event_name == 'pull_request' || inputs.merge != '') && steps.kept.outputs.green == ''
         run: |
           files=$(python3 loop/affected.py spec "$BASE")
           echo "spec=${files:+true}" >>"$GITHUB_OUTPUT"
           if [ -n "$BASE" ] && git diff --quiet "$BASE" HEAD; then echo empty=true >>"$GITHUB_OUTPUT"; fi
-      - if: steps.plan.outputs.count && runner.environment != 'self-hosted'
-        uses: ./.github/actions/setup
-        with: { rust: 'false' }
-      - { if: steps.plan.outputs.count && runner.environment == 'self-hosted', uses: pnpm/action-setup@v5 }
-      - { if: steps.plan.outputs.count && runner.environment == 'self-hosted', run: pnpm install --frozen-lockfile --filter desktop... }
-      - id: shards
-        if: steps.kept.outputs.green == ''
-        env:
-          COUNT: ${{ steps.plan.outputs.count }}
-          BUDGET: '520'
-        run: |
-          count=all
-          if [ -n "$COUNT" ]; then
-            # Size the same related selection test-web-since runs, including affected.py's source-reading tests.
-            # Run 40977204278 counted only --changed and timed out both undersized web shards after 15 minutes.
-            sources=$(python3 loop/affected.py web "$BASE")
-            max=$(python3 loop/affected.py shards all | jq length)
-            count=$(SOURCES="$sources" MAX="$max" python3 loop/app-data.py pnpm --filter desktop exec node scripts/ciShards.mjs | tail -n 1)
-          fi
-          echo "web_shards=$(python3 loop/affected.py shards "$count")" >>"$GITHUB_OUTPUT"
       - id: daemon-key
         if: steps.kept.outputs.green == ''
         env:
@@ -140,7 +126,7 @@ jobs:
           path: ${{ env.DAEMON_BINARIES }}
           key: ${{ steps.daemon-key.outputs.key }}
           lookup-only: true
-      - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'plan' } }
+      - { if: failure() && inputs.merge == '', continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'plan' } }
 
   rust:
     needs: plan
@@ -149,10 +135,10 @@ jobs:
     env:
       CARGO_TARGET_DIR: target
       BASE: >-
-        ${{ github.event_name == 'pull_request' && !startsWith(github.event.pull_request.title, 'CI3781 experiment: ') && 'HEAD^1' || needs.plan.outputs.base }}
+        ${{ (github.event_name == 'pull_request' || inputs.merge != '') && !startsWith(github.event.pull_request.title, 'CI3781 experiment: ') && 'HEAD^1' || needs.plan.outputs.base }}
     name: rust ${{ matrix.partition }}
     strategy:
-      fail-fast: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'build/') }}
+      fail-fast: ${{ (github.event_name == 'pull_request' || inputs.merge != '') && !startsWith(github.head_ref, 'build/') }}
       matrix:
         partition: [1, 2, 3, 4, 5]
     runs-on: ${{ fromJSON((vars.BOXD_CHECK == '1' || contains(fromJSON(vars.BOXD_CHECK || '[]'), github.event.pull_request.number)) && format('["self-hosted","boxd","roundup-check-rust-{0}-{1}-{2}"]', github.run_id, github.run_attempt, matrix.partition) || '"ubuntu-24.04"') }}
@@ -163,6 +149,7 @@ jobs:
           clean: ${{ runner.environment != 'self-hosted' }}
           fetch-depth: ${{ env.CI3781_CACHE != '' && '0' || needs.plan.outputs.depth || '2' }}
           ref: ${{ env.CI3781_CACHE != '' && github.event.pull_request.head.sha || '' }}
+      - { uses: ./.github/actions/beside, with: { merge: '${{ inputs.merge }}', token: '${{ github.token }}' } }
       - name: Name the login shell
         if: runner.environment == 'self-hosted'
         run: |
@@ -195,7 +182,7 @@ jobs:
           observation=()
           if [ -n "$CI3781_CACHE" ]; then observation+=(--build-observation); fi
           python3 tools/e14/observe.py run "${observation[@]}" --lane rust${{ matrix.partition }} --base "$BASE" --memory-log "$RUNNER_TEMP/e14-memory.jsonl" --output "$RUNNER_TEMP/e14/rust${{ matrix.partition }}" --cache-state "setup action; restore outcomes in the run's setup log" \
-            || GH_TOKEN='${{ github.token }}' python3 -B .github/ci/red_tests.py verdict rust${{ matrix.partition }} "$RUNNER_TEMP/e14/rust${{ matrix.partition }}" $?
+            || GH_TOKEN='${{ github.token }}' GITHUB_EVENT_NAME='${{ inputs.merge && 'pull_request' || github.event_name }}' python3 -B .github/ci/red_tests.py verdict rust${{ matrix.partition }} "$RUNNER_TEMP/e14/rust${{ matrix.partition }}" $?
       - { name: TP11049d leftover processes, if: '${{ !cancelled() }}', run: python3 loop/leftovers.py }
       - name: CI7295b lane time budget
         if: github.event_name == 'push' && runner.environment != 'self-hosted'
@@ -215,8 +202,8 @@ jobs:
             ${{ runner.temp }}/e14-memory.*
           if-no-files-found: error
           retention-days: 30
-      - { name: CI12056a red tests of this lane, if: "failure() && github.event_name != 'pull_request'", uses: actions/upload-artifact@v6, with: { name: 'red-rust${{ matrix.partition }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/red/', if-no-files-found: ignore } }
-      - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'rust ${{ matrix.partition }}' } }
+      - { name: CI12056a red tests of this lane, if: "failure() && (github.event_name != 'pull_request' && inputs.merge == '')", uses: actions/upload-artifact@v6, with: { name: 'red-rust${{ matrix.partition }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/red/', if-no-files-found: ignore } }
+      - { if: failure() && inputs.merge == '', continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'rust ${{ matrix.partition }}' } }
 
   contracts:
     needs: plan
@@ -228,6 +215,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 2
+      - { uses: ./.github/actions/beside, with: { merge: '${{ inputs.merge }}', token: '${{ github.token }}' } }
       - uses: ./.github/actions/setup
         with:
           machete: 'false'
@@ -244,7 +232,7 @@ jobs:
           if [ -d target/debug ]; then mv target/debug target/c4-addition/debug; fi
           ln -s c4-addition target/c4-fresh
           just contracts-test
-      - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'contracts' } }
+      - { if: failure() && inputs.merge == '', continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'contracts' } }
 
   observers:
     needs: plan
@@ -256,6 +244,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 2
+      - { uses: ./.github/actions/beside, with: { merge: '${{ inputs.merge }}', token: '${{ github.token }}' } }
       - uses: ./.github/actions/setup
         with:
           machete: 'false'
@@ -288,13 +277,13 @@ jobs:
             python3 -m pip install -r tools/e14/requirements.txt
             python3 tools/e14/observe.test.py
           fi
-      - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'observers' } }
+      - { if: failure() && inputs.merge == '', continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'observers' } }
 
   cache:
     needs: plan
     if: >-
       ((github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'pull_request' && startsWith(github.event.pull_request.title, 'CI3781 experiment: '))
+      ((github.event_name == 'pull_request' || inputs.merge != '') && startsWith(github.event.pull_request.title, 'CI3781 experiment: '))
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     permissions: { contents: read, checks: write }
@@ -310,15 +299,16 @@ jobs:
       - run: just contracts
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo build --locked --release -p rupd
-      - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'cache' } }
+      - { if: failure() && inputs.merge == '', continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'cache' } }
 
   mac-detached-caller:
     needs: plan
-    if: ${{ github.event_name != 'pull_request' || needs.plan.outputs.rust == 'true' }}
+    if: ${{ (github.event_name != 'pull_request' && inputs.merge == '') || needs.plan.outputs.rust == 'true' }}
     runs-on: macos-latest
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
+      - { uses: ./.github/actions/beside, with: { merge: '${{ inputs.merge }}', token: '${{ github.token }}' } }
       - id: setup
         uses: ./.github/actions/setup
         with:
@@ -331,7 +321,7 @@ jobs:
 
   mac-clippy:
     needs: plan
-    if: ${{ github.event_name != 'pull_request' && needs.plan.outputs.rust == 'true' }}
+    if: ${{ (github.event_name != 'pull_request' && inputs.merge == '') && needs.plan.outputs.rust == 'true' }}
     permissions: { contents: read, actions: read, checks: write, issues: read }
     runs-on: macos-latest
     timeout-minutes: 35
@@ -365,14 +355,34 @@ jobs:
           path: ${{ runner.temp }}/z4280a-build.log
           if-no-files-found: error
           retention-days: 30
-      - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'mac-clippy' } }
+      - { if: failure() && inputs.merge == '', continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'mac-clippy' } }
+
+  apple:
+    # `just clippy` for macOS on Linux: the same lint of the same cfgs, linking nothing.
+    needs: plan
+    if: ${{ !github.event.pull_request.draft && needs.plan.outputs.rust == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions: { contents: read, checks: write }
+    env: { CARGO_INCREMENTAL: 0, CARGO_PROFILE_DEV_DEBUG: 0, SDKROOT: / }
+    steps:
+      - uses: actions/checkout@v5
+      - { uses: ./.github/actions/beside, with: { merge: '${{ inputs.merge }}', token: '${{ github.token }}' } }
+      - uses: dtolnay/rust-toolchain@master
+        with: { toolchain: 1.99.0, components: clippy, targets: aarch64-apple-darwin }
+      - name: clippy for macOS
+        run: |
+          export CC_aarch64_apple_darwin="$PWD/.github/ci/apple-cc.sh"
+          cargo clippy --locked --target aarch64-apple-darwin --all-targets -- -D warnings
+      - { if: failure() && inputs.merge == '', continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'apple' } }
 
   mac:
+    # Today's job without `just clippy`, which `apple` runs, for the diffs that reach a macOS test, the ping or libghostty-vt.
     needs: plan
-    if: ${{ !github.event.pull_request.draft && (needs.plan.outputs.rust == 'true' || needs.plan.outputs.ping == 'true') }}
+    if: ${{ !github.event.pull_request.draft && needs.plan.outputs.mac != '' }}
     permissions: { contents: read, actions: read, checks: write, issues: read }
     env:
-      BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || needs.plan.outputs.base }}
+      BASE: ${{ (github.event_name == 'pull_request' || inputs.merge != '') && 'HEAD^1' || needs.plan.outputs.base }}
     runs-on: macos-latest
     timeout-minutes: 35
     steps:
@@ -383,30 +393,27 @@ jobs:
           sparse-checkout: |
             /*
             !/crates/perf/evidence/
+      - { uses: ./.github/actions/beside, with: { merge: '${{ inputs.merge }}', token: '${{ github.token }}' } }
       - { id: setup, uses: ./.github/actions/setup, with: { machete: 'false', save-cache: 'true', vendored-cache: debug, save-vendored: 'true', node: 'false' } }
-      - { if: "needs.plan.outputs.rust == 'true'", uses: actions/cache@v5, with: { path: ~/.cache/roundup/ghostty-vt, key: "ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ghostty-vt/manifest.json') }}" } }
-      - { name: Stage libghostty-vt, if: "needs.plan.outputs.rust == 'true'", run: tools/ghostty-vt/ci-stage.sh }
+      - { uses: actions/cache@v5, with: { path: ~/.cache/roundup/ghostty-vt, key: "ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ghostty-vt/manifest.json') }}" } }
+      - { name: Stage libghostty-vt, run: tools/ghostty-vt/ci-stage.sh }
       - name: test-rust
-        if: needs.plan.outputs.rust == 'true'
         run: |
           python3 loop/app-data.py just test-rust-lane mac "$BASE" --tool-config-file "ci:$PWD/.github/ci/nextest-report.toml" \
-            || GH_TOKEN='${{ github.token }}' python3 -B .github/ci/red_tests.py verdict mac target/nextest/mac $?
+            || GH_TOKEN='${{ github.token }}' GITHUB_EVENT_NAME='${{ inputs.merge && 'pull_request' || github.event_name }}' python3 -B .github/ci/red_tests.py verdict mac target/nextest/mac $?
       - { name: TP11049d leftover processes, if: '${{ !cancelled() }}', run: python3 loop/leftovers.py }
       - name: CI7295b lane time budget
-        if: github.event_name == 'push' && runner.environment != 'self-hosted' && needs.plan.outputs.rust == 'true'
+        if: github.event_name == 'push' && runner.environment != 'self-hosted'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/actions/setup/lane-budget.py "mac" test-rust
       - name: R24 measurement feature
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' && needs.plan.outputs.rust == 'true' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: |
           python3 loop/app-data.py just test-rust-lane mac "$BASE" --tool-config-file "ci:$PWD/.github/ci/nextest-report.toml" --features desktop/idle-perf -E 'test(/^idle::tests::r24_/)' \
-            || GH_TOKEN='${{ github.token }}' python3 -B .github/ci/red_tests.py verdict mac target/nextest/mac $?
-      - name: Run just clippy
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' && needs.plan.outputs.rust == 'true' }}
-        run: just clippy
+            || GH_TOKEN='${{ github.token }}' GITHUB_EVENT_NAME='${{ inputs.merge && 'pull_request' || github.event_name }}' python3 -B .github/ci/red_tests.py verdict mac target/nextest/mac $?
       - name: Build rupd and rup
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' && (needs.plan.outputs.ping == 'true' || (github.event_name == 'push' && needs.plan.outputs.rust == 'true')) }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && (needs.plan.outputs.ping == 'true' || github.event_name == 'push') }}
         run: cargo build --locked --workspace --bin rupd --bin rup
       - name: hello-world round trip (rup ping through rupd)
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && needs.plan.outputs.ping == 'true' }}
@@ -417,12 +424,12 @@ jobs:
           python3 loop/app-data.py python3 loop/app-data.test.py
           python3 loop/app-data.py python3 loop/launch-sites.test.py
       - name: CI7297e mac job time
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && runner.environment != 'self-hosted' }}
+        if: ${{ !cancelled() && (github.event_name == 'pull_request' || inputs.merge != '') && runner.environment != 'self-hosted' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 .github/actions/setup/lane-budget.py --job mac 600 test-rust "R24 measurement feature" "Run just clippy"
-      - { name: CI12056a red tests of this lane, if: "failure() && github.event_name != 'pull_request'", uses: actions/upload-artifact@v6, with: { name: 'red-mac-${{ github.run_attempt }}', path: '${{ runner.temp }}/red/', if-no-files-found: ignore } }
-      - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'mac' } }
+        run: python3 .github/actions/setup/lane-budget.py --job mac 600 test-rust "R24 measurement feature"
+      - { name: CI12056a red tests of this lane, if: "failure() && (github.event_name != 'pull_request' && inputs.merge == '')", uses: actions/upload-artifact@v6, with: { name: 'red-mac-${{ github.run_attempt }}', path: '${{ runner.temp }}/red/', if-no-files-found: ignore } }
+      - { if: failure() && inputs.merge == '', continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'mac' } }
 
   bundle-build:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -484,7 +491,7 @@ jobs:
 
   daemon:
     needs: plan
-    if: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.plan.outputs.daemon_hit != 'true' && needs.plan.outputs.kept == '' && needs.plan.outputs.empty != 'true' && (needs.plan.outputs.spec != 'true' || needs.plan.outputs.web == 'true') }}
+    if: ${{ !github.event.pull_request.draft && needs.plan.outputs.daemon_hit != 'true' && needs.plan.outputs.kept == '' && ((github.event_name != 'pull_request' && inputs.merge == '') || needs.plan.outputs.web == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -498,19 +505,24 @@ jobs:
           sparse-checkout: |
             /*
             !/crates/perf/evidence/
+      - { uses: ./.github/actions/beside, with: { merge: '${{ inputs.merge }}', token: '${{ github.token }}' } }
       - uses: ./.github/actions/setup
         with:
           rust: 'build'
           node: 'false'
-      - uses: actions/cache/save@v5
+      - if: inputs.merge == ''
+        uses: actions/cache/save@v5
         with:
           path: ${{ env.DAEMON_BINARIES }}
           key: ${{ needs.plan.outputs.daemon_key }}
-      - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'daemon' } }
+      - if: inputs.merge != ''
+        uses: actions/upload-artifact@v6
+        with: { name: daemon, path: '${{ env.DAEMON_BINARIES }}', retention-days: 1 }
+      - { if: failure() && inputs.merge == '', continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'daemon' } }
 
   first:
     needs: plan
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.plan.outputs.first != ''
+    if: (github.event_name == 'pull_request' || inputs.merge != '') && !github.event.pull_request.draft && needs.plan.outputs.first != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions: { contents: read, actions: read, checks: write }
@@ -518,6 +530,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 2
+      - { uses: ./.github/actions/beside, with: { merge: '${{ inputs.merge }}', token: '${{ github.token }}' } }
       - uses: ./.github/actions/setup
         with:
           rust: 'false'
@@ -528,8 +541,8 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/first" && cp tools/e14/reporter.mjs.in "$RUNNER_TEMP/first/reporter.mjs"
           python3 loop/app-data.py pnpm --filter desktop exec vitest run --project app --project webkit-guards --passWithNoTests --reporter=default --reporter="$RUNNER_TEMP/first/reporter.mjs" ${FILES//apps\/desktop\//} \
-            || GH_TOKEN='${{ github.token }}' python3 -B .github/ci/red_tests.py verdict first "$RUNNER_TEMP/first" $?
-      - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'first' } }
+            || GH_TOKEN='${{ github.token }}' GITHUB_EVENT_NAME='${{ inputs.merge && 'pull_request' || github.event_name }}' python3 -B .github/ci/red_tests.py verdict first "$RUNNER_TEMP/first" $?
+      - { if: failure() && inputs.merge == '', continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'first' } }
 
   web:
     needs: plan
@@ -537,10 +550,10 @@ jobs:
     permissions: { contents: read, actions: read, checks: write, issues: read }
     env:
       CARGO_TARGET_DIR: target
-      BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || needs.plan.outputs.base }}
+      BASE: ${{ (github.event_name == 'pull_request' || inputs.merge != '') && 'HEAD^1' || needs.plan.outputs.base }}
     name: web ${{ matrix.partition }}
     strategy:
-      fail-fast: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'build/') }}
+      fail-fast: ${{ (github.event_name == 'pull_request' || inputs.merge != '') && !startsWith(github.head_ref, 'build/') }}
       matrix:
         partition: ${{ fromJSON(needs.plan.outputs.web_shards || '[1]') }}
     runs-on: ${{ fromJSON((vars.BOXD_CHECK == '1' || contains(fromJSON(vars.BOXD_CHECK || '[]'), github.event.pull_request.number)) && format('["self-hosted","boxd","roundup-check-web-{0}-{1}-{2}"]', github.run_id, github.run_attempt, matrix.partition) || '"ubuntu-24.04"') }}
@@ -550,6 +563,7 @@ jobs:
         with:
           clean: ${{ runner.environment != 'self-hosted' }}
           fetch-depth: ${{ needs.plan.outputs.depth || '2' }}
+      - { uses: ./.github/actions/beside, with: { merge: '${{ inputs.merge }}', token: '${{ github.token }}' } }
       - name: Name the login shell
         if: runner.environment == 'self-hosted'
         run: |
@@ -618,7 +632,12 @@ jobs:
         timeout-minutes: 45
         env: { GH_TOKEN: '${{ github.token }}' }
         run: until r=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq '[.jobs[] | select(.name == "daemon") | .conclusion // "pending"] | first // "pending"'); [ "$r" != pending ]; do sleep 10; done; [ "$r" = success ] || { echo "::error::daemon $r"; exit 1; }
-      - { name: Daemon binaries, if: "runner.environment != 'self-hosted'", uses: actions/cache/restore@v5, with: { path: '${{ env.DAEMON_BINARIES }}', key: '${{ needs.plan.outputs.daemon_key }}', fail-on-cache-miss: true } }
+      - { name: Daemon binaries, if: "runner.environment != 'self-hosted' && (inputs.merge == '' || needs.plan.outputs.daemon_hit == 'true')", uses: actions/cache/restore@v5, with: { path: '${{ env.DAEMON_BINARIES }}', key: '${{ needs.plan.outputs.daemon_key }}', fail-on-cache-miss: true } }
+      - if: inputs.merge != '' && needs.plan.outputs.daemon_hit != 'true'
+        uses: actions/download-artifact@v6
+        with: { name: daemon, path: target/debug }
+      - if: inputs.merge != ''
+        run: chmod +x target/debug/rupd target/debug/rup target/debug/herdr-core-test
       - if: runner.environment != 'self-hosted'
         run: echo 0 >"$RUNNER_TEMP/daemon.status"
       - name: CI5330a disk before tests
@@ -627,7 +646,7 @@ jobs:
         timeout-minutes: 15
         run: |
           python3 tools/e14/observe.py run --lane web${{ matrix.partition }} ${{ runner.environment != 'self-hosted' && format('--fault-log {0}/chromium-faults-{1}.jsonl', runner.temp, matrix.partition) || '' }} --shards ${{ strategy.job-total }} --base "$BASE" --memory-log "$RUNNER_TEMP/e14-memory.jsonl" --output "$RUNNER_TEMP/e14/web${{ matrix.partition }}" --cache-state "setup action; restore outcomes in the run's setup log" \
-            || GH_TOKEN='${{ github.token }}' python3 -B .github/ci/red_tests.py verdict web${{ matrix.partition }} "$RUNNER_TEMP/e14/web${{ matrix.partition }}" $?
+            || GH_TOKEN='${{ github.token }}' GITHUB_EVENT_NAME='${{ inputs.merge && 'pull_request' || github.event_name }}' python3 -B .github/ci/red_tests.py verdict web${{ matrix.partition }} "$RUNNER_TEMP/e14/web${{ matrix.partition }}" $?
       - name: CI7295b lane time budget
         if: github.event_name == 'push' && runner.environment != 'self-hosted'
         env:
@@ -653,29 +672,42 @@ jobs:
           name: chromium-faults-${{ matrix.partition }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/chromium-faults-${{ matrix.partition }}.jsonl
           retention-days: 7
-      - { name: CI12056a red tests of this lane, if: "failure() && github.event_name != 'pull_request'", uses: actions/upload-artifact@v6, with: { name: 'red-web${{ matrix.partition }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/red/', if-no-files-found: ignore } }
-      - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'web ${{ matrix.partition }}' } }
+      - { name: CI12056a red tests of this lane, if: "failure() && (github.event_name != 'pull_request' && inputs.merge == '')", uses: actions/upload-artifact@v6, with: { name: 'red-web${{ matrix.partition }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/red/', if-no-files-found: ignore } }
+      - { if: failure() && inputs.merge == '', continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'web ${{ matrix.partition }}' } }
 
   chromium:
+    name: chromium ${{ matrix.part }}
     needs: plan
-    if: ${{ !github.event.pull_request.draft && needs.plan.outputs.web == 'true' }}
+    if: ${{ !github.event.pull_request.draft && needs.plan.outputs.chromium != '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.chromium || '["none"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions: { contents: read, checks: write }
     steps:
       - uses: actions/checkout@v5
+      - { uses: ./.github/actions/beside, with: { merge: '${{ inputs.merge }}', token: '${{ github.token }}' } }
       - uses: ./.github/actions/setup
         with:
           rust: 'false'
-          browser: 'true'
-          tracer: 'true'
-      - name: CI5330a disk before tests
-        run: bash .github/actions/setup/disk.sh report before
+          browser: ${{ matrix.part == 'browser' }}
+          tracer: ${{ matrix.part == 'browser' || matrix.part == 'faults' }}
       - name: U26 concurrent cold Chromium
+        if: matrix.part == 'browser'
         run: python3 loop/app-data.py python3 tools/chromium-faults/observe.py --log "$RUNNER_TEMP/chromium-cold-faults.jsonl" -- node --experimental-strip-types tools/chromium-faults/cold.mts "$RUNNER_TEMP/chromium-cold.jsonl"
+      - name: U26 held cold startup regression
+        if: matrix.part == 'browser'
+        run: python3 loop/app-data.py python3 tools/chromium-faults/cold.test.py
+      - name: U26 held file-backed fault
+        if: matrix.part == 'faults'
+        run: python3 loop/app-data.py python3 tools/chromium-faults/test.py
       - name: Support tests
+        if: matrix.part == 'entry'
         run: pnpm --filter desktop test:support
       - name: R3800 production entry budget and C9c desktop size
+        if: matrix.part == 'entry'
         run: |
           pnpm --filter desktop build
           pnpm --filter desktop check:startup
@@ -684,7 +716,7 @@ jobs:
           git rev-parse HEAD > target/release-evidence/commit.txt
           python3 tools/release/check.py dist apps/desktop/dist | tee target/release-evidence/dist.json
       - name: C9 desktop evidence
-        if: always()
+        if: always() && matrix.part == 'entry'
         uses: actions/upload-artifact@v6
         with:
           name: release-web-${{ github.run_attempt }}
@@ -694,17 +726,10 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: T3797a real-tool lint observers
+        if: matrix.part == 'lint'
         run: pnpm --filter lint-boundaries test:boundaries
-      - name: U26 held cold startup regression
-        run: python3 loop/app-data.py python3 tools/chromium-faults/cold.test.py
-      - name: U26 held file-backed fault
-        if: ${{ !cancelled() }}
-        run: python3 loop/app-data.py python3 tools/chromium-faults/test.py
-      - name: CI5330a disk after tests
-        if: always()
-        run: bash .github/actions/setup/disk.sh report after
       - name: Chromium cold fault evidence
-        if: always()
+        if: always() && matrix.part == 'browser'
         uses: actions/upload-artifact@v6
         with:
           name: chromium-cold-faults-${{ github.run_attempt }}
@@ -712,23 +737,27 @@ jobs:
             ${{ runner.temp }}/chromium-cold-faults.jsonl
             ${{ runner.temp }}/chromium-cold.jsonl
           retention-days: 7
-      - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'chromium' } }
+      - { if: failure() && inputs.merge == '', continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'chromium ${{ matrix.part }}' } }
 
   install-line:
     needs: plan
-    if: ${{ !github.event.pull_request.draft && (github.event_name != 'pull_request' || needs.plan.outputs.install == 'true') }}
+    if: ${{ !github.event.pull_request.draft && ((github.event_name != 'pull_request' && inputs.merge == '') || needs.plan.outputs.install == 'true') }}
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
+      - { uses: ./.github/actions/beside, with: { merge: '${{ inputs.merge }}', token: '${{ github.token }}' } }
       - run: python3 loop/app-data.py loop/install-line.test.sh
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
   check:
-    name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'check (draft)' || 'check' }}
-    needs: [plan, lanes]
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    # A PR waits for one machine here, not two: `check` reads every lane itself and `lanes` runs on main's events only.
+    # `always()`, not `!cancelled()`: GitHub counts a skipped required check as passed, so a cancelled run must not skip `check`.
+    # `cache`, `cache-sweep` and `bundle-build` stay behind `lanes`, which is a need here for that reason.
+    name: ${{ (github.event_name == 'pull_request' || inputs.merge != '') && github.event.pull_request.draft && 'check (draft)' || 'check' }}
+    needs: [plan, first, rust, contracts, observers, apple, mac-detached-caller, mac, daemon, web, chromium, lanes]
+    if: ${{ always() && ((github.event_name != 'pull_request' && inputs.merge == '') || !github.event.pull_request.draft) }}
     runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     timeout-minutes: 10
     permissions: { actions: read, checks: write, contents: read }
@@ -738,18 +767,17 @@ jobs:
       - uses: actions/checkout@v5
         with:
           sparse-checkout: .github
-      - { name: CI12056a red tests of main, id: red, if: "github.event_name != 'pull_request' && github.event_name != 'workflow_dispatch'", continue-on-error: true, uses: ./.github/actions/main-red-tests }
+      - { name: CI12056a red tests of main, id: red, if: "(github.event_name != 'pull_request' && inputs.merge == '') && github.event_name != 'workflow_dispatch'", continue-on-error: true, uses: ./.github/actions/main-red-tests }
       - env:
           GH_TOKEN: ${{ github.token }}
-          PLAN: ${{ needs.plan.result }}
-          LANES: ${{ needs.lanes.result }}
+          NEEDS: ${{ toJSON(needs) }}
+          EVENT: ${{ inputs.merge && 'pull_request' || github.event_name }}
           REASON: ${{ needs.plan.outputs.reason }}
           SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          [ "$PLAN" = success ] || { echo "::error::plan ended $PLAN"; exit 1; }
           [ -z "$REASON" ] || echo "This run tested everything: $REASON." >>"$GITHUB_STEP_SUMMARY"
           [ "${{ github.event_name }}" != push ] || bash .github/ci/run-summary.sh | tee -a "$GITHUB_STEP_SUMMARY" || true
-          [ "$LANES" = success ] || { echo "::error::lanes ended $LANES"; exit 1; }
+          python3 -B .github/ci/lanes.py
           bash .github/ci/early-red.sh end
 
   newly-red:
@@ -771,7 +799,7 @@ jobs:
         with: { suite: '${{ matrix.suite }}', since: '${{ matrix.since }}', depth: '${{ matrix.depth }}', tests: '${{ toJSON(matrix.tests) }}' }
 
   cache-sweep:
-    needs: [plan, first, rust, contracts, observers, cache, mac-clippy, mac, bundle-build, daemon, web, chromium]
+    needs: [plan, first, rust, contracts, observers, cache, mac-clippy, mac-detached-caller, mac, bundle-build, daemon, web, chromium]
     if: ${{ !cancelled() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule') }}
     runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     timeout-minutes: 5
@@ -790,15 +818,17 @@ jobs:
       - run: python3 loop/cache-sweep.py
 
   lanes:
-    needs: [plan, first, rust, contracts, observers, cache, cache-sweep, mac-clippy, mac-detached-caller, mac, bundle-build, daemon, web, chromium]
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    needs: [plan, first, rust, contracts, observers, apple, cache, cache-sweep, mac-clippy, mac-detached-caller, mac, bundle-build, daemon, web, chromium]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' && inputs.merge == '') }}
     runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .github/ci
       - env:
           NEEDS: ${{ toJSON(needs) }}
-          EVENT: ${{ github.event_name }}
-        run: |
-          jq -e --arg event "$EVENT" 'map_values(.result) | ., (.plan == "success" and all(to_entries[]; .value == "success" or (.value == "skipped" and (.key == "first" or .key == "daemon" or ($event | IN("pull_request", "push", "schedule")) or ($event == "workflow_dispatch" and (.key == "bundle-build" or .key == "cache" or .key == "cache-sweep"))))))' <<<"$NEEDS"
+          EVENT: ${{ inputs.merge && 'pull_request' || github.event_name }}
+        run: python3 -B .github/ci/lanes.py
 
   bundle:
     needs: [lanes, check, bundle-build]

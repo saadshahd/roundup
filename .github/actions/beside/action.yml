@@ -4,6 +4,9 @@ inputs:
   merge:
     description: The merge commit today's check tested; empty leaves the checkout alone.
     required: true
+  pr:
+    description: The pull request's number; when given, its head, base and body are exported for the later steps.
+    default: ''
   token:
     description: Reads this branch's list of changed files.
     required: true
@@ -15,4 +18,5 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.token }}
         MERGE: ${{ inputs.merge }}
+        PR: ${{ inputs.pr }}
       run: bash .github/ci/beside.sh "$MERGE"

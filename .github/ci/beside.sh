@@ -7,7 +7,7 @@ export GIT_COMMITTER_NAME=check GIT_COMMITTER_EMAIL=check@localhost GIT_COMMITTE
 ours=$GITHUB_SHA
 gh api "repos/$GITHUB_REPOSITORY/compare/main...$ours" --jq '.files[] | .filename, (.previous_filename // empty)' >"$RUNNER_TEMP/check-files"
 git fetch --quiet --no-tags --depth=2 origin "$1"
-[ "$(git rev-list --parents -n 1 "$1" | wc -w)" = 3 ] || { echo "::error::$1 is not a merge commit"; exit 1; }
+[ "$(git rev-list --parents -n 1 "$1" | wc -w)" -eq 3 ] || { echo "::error::$1 is not a merge commit"; exit 1; }
 
 with_check_files() {
   export GIT_INDEX_FILE="$RUNNER_TEMP/index-$1"
@@ -25,3 +25,11 @@ base=$(git commit-tree -m base "$(with_check_files "$1^1")")
 head=$(git commit-tree -m head -p "$base" "$(with_check_files "$1")")
 git checkout --quiet --detach "$head"
 git diff --shortstat HEAD^1 HEAD
+[ -z "${PR:-}" ] || {
+  end=$(uuidgen)
+  echo "HEAD_SHA=$(git rev-parse "$1^2")"
+  echo "BASE_SHA=$(git rev-parse "$1^1")"
+  echo "PR_BODY<<$end"
+  gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.body // ""'
+  echo "$end"
+} >>"$GITHUB_ENV"
