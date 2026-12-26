@@ -14,6 +14,7 @@ MAIN_TOOLS = 3
 TOOL_FINISH = "STOP"
 CANNOT = {
     "plan-approve": "agy's command line has no button that approves a plan; the person replies in words",
+    "subagent-refused": "agy ends a subagent whose command the person refuses, so it never works on",
     "subagent-permission": "agy runs every subagent in the background, as subagent-background plays",
 }
 
@@ -25,6 +26,8 @@ DIALOGS = {
 }
 # The permission dialog for one named command, for when the dialog before it may still be on the screen.
 ASKS_FOR = r"Requesting permission for[\s\S]*{}\s"
+# A waiting subagent shows only a line, with its own keys, unless the main agent's dialog is open.
+SUBAGENT_BANNER = re.compile(r"^(?![\s\S]*Requesting permission for)[\s\S]*needs approval for")
 KEYS = {
     "trust": b"\r",
     "allow": b"\r",
