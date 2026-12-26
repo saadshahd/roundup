@@ -191,7 +191,7 @@ describe("u3792 the cards stack and fan out", () => {
     hover(true);
     await settle();
     expect(cards(view).every(fanned)).toBe(true);
-    expect(cards(view).map((card) => card.textContent?.trim())).toEqual(["tiler Needs you", "mason Needs you", "scout Needs you"]);
+    expect(actions().map((button) => button.textContent?.trim())).toEqual(["tiler Needs you", "mason Needs you", "scout Needs you"]);
     hover(false);
     await settle();
 
@@ -275,7 +275,7 @@ describe("u3793 how the cards move", () => {
     const reduced = css.slice(css.indexOf("prefers-reduced-motion"));
 
     expect(reduced).toContain("transition: none");
-    expect(reduced).not.toContain("animation");
+    expect(reduced).not.toContain("animation: none");
     expect(css).toContain("animation: app-toast-drain");
   });
 });

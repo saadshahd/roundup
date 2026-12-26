@@ -198,7 +198,7 @@ pub(crate) fn gpu_terminal_detach<R: Runtime>(
     terminal_id: String,
 ) -> Result<(), RpcError> {
     if let Some(handle) = state.manager().get(&terminal_id) {
-        let _ = handle.drawing().detach_surface();
+        let _ = handle.drawing().release_drawables();
     }
     let _ = state.manager().remove(&terminal_id);
     state.renders().drop_slot(&terminal_id);

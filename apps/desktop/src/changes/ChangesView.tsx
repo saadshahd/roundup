@@ -187,7 +187,7 @@ const createOwnedGroup = (id: () => string) => {
 
   const groupKey = createMemo(() => { const open = group();
 
-    return open && { repo: open.repo, branch: open.branch }; }, { equals: (a, b) => a?.repo === b?.repo && a?.branch === b?.branch });
+    return open && { repo: open.repo, branch: open.branch, checkout: open.checkout, base_commit: open.base_commit }; }, { equals: (a, b) => a?.repo === b?.repo && a?.checkout === b?.checkout && a?.base_commit === b?.base_commit });
 
   return { groups, active, setActive, group, groupKey };
 };

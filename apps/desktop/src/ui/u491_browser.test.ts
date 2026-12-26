@@ -80,7 +80,10 @@ it("u492_tab_leaves_toast_for_next_document_control", async () => {
   await wait(`document.querySelector('.app-toast-action')`);
   await browser("focus", ".app-toast-action");
   await browser("press", "Tab");
+  expect(await read<boolean>(`document.activeElement?.matches('.app-toast [data-button=icon]')`)).toBe(true);
+  await browser("press", "Tab");
   expect(await read<boolean>(`document.activeElement?.matches('.shelf-edge')`)).toBe(true);
+  await browser("press", "Shift+Tab");
   await browser("press", "Shift+Tab");
   expect(await read<boolean>(`document.activeElement?.matches('.app-toast-action')`)).toBe(true);
 }, 90_000);

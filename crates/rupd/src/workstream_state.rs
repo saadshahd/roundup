@@ -157,7 +157,7 @@ fn inputs(
     Some(Inputs {
         revisions: reader.revisions()?,
         stalled: agents.stalled(crate::facts::STALL_MS),
-        failures: messages.get()?.delivery_failures(),
+        failures: messages.get()?.shown_failures(),
         knocks: knocks.lock().clone(),
     })
 }

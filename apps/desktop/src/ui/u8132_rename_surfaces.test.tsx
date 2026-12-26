@@ -8,7 +8,7 @@ import { forkCopy } from "../fork/copy";
 import { ForkSheet } from "../fork/ForkSheet";
 import { mountBubbles } from "../bubbles/bubblesFixture";
 import { openTabs, path } from "../header/stripFixture";
-import { AGENT, openPad, openShelf, padOf } from "../pads/padsFixture";
+import { AGENT, openPad, openShelf, padOf, renamePadRow } from "../pads/padsFixture";
 import { mountRail, railCallsTo, settled } from "../rail/railFixture";
 import { createFakeApp } from "../testing/fakeApp";
 import { agent, door, event } from "../testing/nodes";
@@ -69,7 +69,7 @@ const todoRow = async (): Promise<Opened> => {
 
 const padRow = async (): Promise<Opened> => {
   const shelf = await openShelf([padOf("notes", AGENT, "a")]);
-  fireEvent.dblClick(await screen.findByText("notes", { selector: ".shelf-title" }));
+  await renamePadRow("notes");
 
   return { field: await screen.findByRole<HTMLInputElement>("textbox", { name: "Name" }), current: "notes", sends: () => shelf.app.calls.filter(call => call.method === "pad.rename").length,
     refuse: () => { shelf.app.handlers["pad.rename"] = () => { throw refusal; }; }, awayCancels: true, emptySends: false, pushed: padPush(shelf.app) };
@@ -285,7 +285,7 @@ it("u8132d_a_renamed_pad_starts_one_layout_projection", async () => {
   watch.observe(document.body, { attributes: true, attributeFilter: ["data-layout"], subtree: true });
 
   const rename = async (from: string, to: string) => {
-    fireEvent.dblClick(await screen.findByText(from, { selector: ".shelf-title" }));
+    await renamePadRow(from);
     const field = await screen.findByRole<HTMLInputElement>("textbox", { name: "Name" });
     await waitFor(() => expect(document.activeElement).toBe(field));
     type(field, to);

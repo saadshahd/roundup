@@ -327,3 +327,26 @@ async fn ta11456b_an_agent_id_never_resolves_to_a_terminal() {
     assert!(message.contains(&format!("terminal {agent}")), "{message}");
     assert!(!message.contains(&format!("WORD{agent}")), "{message}");
 }
+
+#[tokio::test]
+async fn ta12530_the_daemon_says_to_pass_the_terminal_id_when_id_is_missing() {
+    let w = World::start().await;
+    let agent = "1134";
+    let before = w.terminal_ids().await;
+    for method in TOOLS {
+        let error = w
+            .user
+            .request(method, json!({"agent": agent, "pattern": "WORD"}))
+            .await
+            .expect_err(method)
+            .to_string();
+        assert!(error.contains("-32602"), "{method}: {error}");
+        assert!(error.contains("missing field `id`"), "{method}: {error}");
+        assert!(
+            error.contains("`terminal_id`") && error.contains("`rail.tree`"),
+            "{method}: {error}"
+        );
+        assert_eq!(error.matches("`rail.tree`").count(), 1, "{method}: {error}");
+    }
+    assert_eq!(w.terminal_ids().await, before);
+}

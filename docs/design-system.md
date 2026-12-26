@@ -38,6 +38,7 @@ Starting values. The thresholds in the checks are fixed; a value that fails a th
 | `--ground` | `var(--gray-1)` | `var(--terminal-background)` | the pane and the Drawer |
 | `--sunken` | `var(--gray-2)` | `var(--terminal-background)` | the Rail and the Shelf |
 | `--hover` | `rgba(0,0,0,.04)` | `rgba(255,255,255,.06)` | a row or button under the pointer |
+| `--row-walk-wash` | `color-mix(in srgb, var(--text) 10%, transparent)` | same | a Pad or Todo row walked to by keys, renamed or pressed (PA34) |
 | `--selected` | `rgba(178,51,0,.07)` | `rgba(252,106,62,.08)` | the selected row |
 | `--selected-hover` | `rgba(178,51,0,.10)` | `rgba(252,106,62,.10)` | the selected row under the pointer |
 | `--scrim` | `rgba(0,0,0,.40)` | same | darkens the centre beneath an overlay Shelf |

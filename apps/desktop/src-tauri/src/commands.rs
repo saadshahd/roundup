@@ -54,6 +54,7 @@ pub(crate) fn invoke_handler<R: Runtime>()
         terminal_output_consumed,
         terminal_output_stop,
         open_target,
+        path_home,
         open_in_editor,
         list_editors,
         alert::state_alert,
@@ -422,6 +423,13 @@ async fn open_target(target: open::Target, editor: Option<String>) -> Result<(),
     })
     .await
     .map_err(|error| RpcError::new(rpc::code::INTERNAL, error.to_string()))?
+}
+
+#[tauri::command]
+async fn path_home(homes: Vec<String>) -> Result<Option<String>, RpcError> {
+    tauri::async_runtime::spawn_blocking(move || open::first_home(&homes))
+        .await
+        .map_err(|error| RpcError::new(rpc::code::INTERNAL, error.to_string()))
 }
 
 /// U6372a: the code editors of the Settings choice that are installed.

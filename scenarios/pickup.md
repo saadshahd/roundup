@@ -2,6 +2,8 @@
 
 Module: `crates/rupd` (the note's ask, call it a day, pick up), `crates/agents` (the fresh start, the prompt), `crates/contracts`, `crates/rup`, and `apps/desktop/src/rail/` (the menu items). Terms: Agent, Role, Work order, Pad, Workstream, Rail, Door, Resume, Hand off, Model, Effort (`GLOSSARY.md`). Specification for #8427 (owner's decisions of 2026-12-01), move 5 of #8426. Ids: PU1 to PU9. Principles served: P9.
 
+Amended by ACT1 (`scenarios/ui-actions-that-act.md`): PU7's and PU10's counts of `Call it a day for N Agents` and `Pick up N stopped Agents` are the Agents the call would ask or start, and an item with zero is hidden.
+
 The problem: `agent.resume` (A22, `scenarios/agents.md`) reloads the whole saved conversation, so after a gap past the one-hour prompt cache a resumed Agent writes all of it into the cache again. A fresh Agent starts from the fixed prefix and a short note. `agent.resume` stays as it is, in the Agent's row menu, for a resume while the cache is warm. roundup does not compute or show cost (#3574): no scenario here reads, stores or shows a price or a token count to the user.
 
 Contract change (rule 4): two new RPC methods, `agent.pickUp {id}` and `agent.callItADay {scope}`, each with a CLI command and an MCP tool, and a `pickUp` result type. The implementing PR adds to `GLOSSARY.md` **Pickup note** (the Pad of PU1), **Pick up** (`agent.pickUp`, label "Pick up") and **Call it a day** (`agent.callItADay`, label "Call it a day"); the word "Checkpoint" is not used (#5159 cut Checkpoints; in roundup it means file rewind). Laws M1 to M10 are not touched. The moves build in order: PU1, PU2, PU3 and PU6, PU4, PU5, PU7, PU9.

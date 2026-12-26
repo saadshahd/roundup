@@ -1,6 +1,6 @@
 # Critique — judging the render
 
-`inspect.mjs` passing means nothing banned or broken was measured. It says nothing about whether the
+A passing lint means nothing banned was found. It says nothing about whether the
 page is good. This file is how you find out. Use it on the screenshots, never on the code: you wrote
 the code, so you will read your intentions into it. The pictures only show what is there.
 
@@ -27,7 +27,7 @@ sheets. Make each pass on its own; do not blend them.
    medium and nothing leads.
 3. **Cover the logo.** Could this first screen belong to a competitor, or to a different industry?
    If swapping the name and the noun in the headline would produce an equally valid page, the page has
-   no idea. Go back to the direction sheet; the idea is written there. Then scroll: does the idea reach
+   no idea. Go back to the idea. Then scroll: does the idea reach
    the pricing, the FAQ and the footer, or does the page turn into stock blocks after the first screen?
 4. **Edges.** Follow the left edge of every text block down the page. Count the distinct x positions.
    A composed page has two or three, reused on purpose. Six means things were placed one at a time.
@@ -112,7 +112,7 @@ rare. If your first score for your own work is 9, score it again as the juror wh
 
 These override the arithmetic.
 
-- Any `FAIL` still reported by `inspect.mjs`: overall cannot exceed **6.0**.
+- Any `FAIL` still reported by `lint.mjs`: overall cannot exceed **6.0**.
 - A headline of three or more lines at any viewport, an eyebrow label, monospace labels, 01/02/03
   numbering, a decorative gradient, a shadow on a resting element, or a decorative hairline visible in
   a screenshot: overall cannot exceed **6.5**, whatever else is true.

@@ -61,7 +61,7 @@ const failureCard = (toast: ReturnType<typeof createToast>, entry: Entry, messag
 
   toast.remove(id);
 
-  return { id, show: () => toast.show({ id, name: "", content: "", body: () => <MessageBody message={message} dismiss={() => toast.dismiss(id)} />, duration: FAILURE_MS, extra: true }) };
+  return { id, show: () => toast.show({ id, name: "", content: "", body: () => <MessageBody message={message} />, duration: FAILURE_MS, extra: true, failure: true }) };
 };
 
 const showMessage = (toast: ReturnType<typeof createToast>, messages: Map<string, () => void>, texts: Map<string, string>, { id, body, closed, started, timed, text }: MessageCard) => {
@@ -79,7 +79,7 @@ const showMessage = (toast: ReturnType<typeof createToast>, messages: Map<string
   if (text !== undefined) texts.set(text, id);
 
   messages.set(id, closed);
-  toast.show({ id, name: "", content: "", body, extra: true, duration: timed ? undefined : FAILURE_MS });
+  toast.show({ id, name: "", content: "", body, extra: true, failure: !timed, duration: timed ? undefined : FAILURE_MS });
 
   return () => {
     if (text !== undefined && texts.get(text) === id) texts.delete(text);

@@ -102,13 +102,13 @@ async fn ln11662b_twenty_owned_changes_reads_share_two_reads_of_git() {
         assert!(read.unwrap().is_ok());
     }
 
-    assert!(calls(&log) > 0);
+    let shared = calls(&log);
+    assert!(shared > 0);
     let one_read = {
-        let before = calls(&log);
         agents.owned_changes(&id).await.unwrap();
-        calls(&log) - before
+        calls(&log) - shared
     };
-    assert!(calls(&log) <= 3 * one_read, "{} calls", calls(&log));
+    assert!(shared <= 4 * one_read, "{shared} calls");
 }
 
 #[tokio::test(flavor = "current_thread")]

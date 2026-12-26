@@ -25,18 +25,6 @@
     "kind": "serves",
     "sha256": "a7e80863b328366994cad6dada0ed59ad66035a24a6c942a22a2eca9719ad4da"
   },
-  "docs/evidence/crates/agents/r16/owner-read/isolate.py": {
-    "cleanup": "Terminates and waits for each copied rupd before its TemporaryDirectory closes; historical evidence, never a CI test.",
-    "data": "R16 owner-read collector: passes its own TemporaryDirectory to a copied rupd with RUPD_SOCKET and XDG_DATA_HOME inside it; launch isolation belongs to perf.",
-    "issue": 1557,
-    "kind": "indirect"
-  },
-  "docs/evidence/crates/agents/r16/owner-read/reproduce.sh": {
-    "cleanup": "Terminates and waits for each copied rupd before its TemporaryDirectory closes; historical evidence, never a CI test.",
-    "data": "Builds rupd and runs isolate.py on the copy; launch isolation belongs to perf.",
-    "issue": 1557,
-    "kind": "indirect"
-  },
   "crates/agents/tests/launch.rs": {
     "cleanup": "No real Daemon to reap.",
     "data": "/e/rupd executable paths are launch arguments only, not built binary launches.",
@@ -339,21 +327,6 @@
     "data": "Daemon::open receives an explicit temporary .roundup path; no fallback data resolver.",
     "kind": "in-process",
     "sha256": "0f662e999a1d5b5a332a06c336ea7f86e1c220fa3bb26e70437650affb06069f"
-  },
-  "spikes/rex-client/src/bin/spike-holder.rs": {
-    "cleanup": "Exits deliberately without WebSocket close frames; its parent waits for exit and owns the Rex server and temporary state directory.",
-    "data": "Simulates a crashing rupd with a Rex client; saves resume state only at the path supplied by the spike in its temporary directory. Starts no real rupd.",
-    "kind": "fake"
-  },
-  "spikes/rex-client/src/bin/spike/exit.rs": {
-    "cleanup": "Waits for spike-holder to exit; closes streams and sessions, and Server drop stops and waits for the owned Rex child before removing its directory.",
-    "data": "Runs spike-holder as a rupd stand-in against a private Rex socket; resume state lives under the spike temporary directory. Starts no real rupd.",
-    "kind": "fake"
-  },
-  "spikes/rex-client/src/bin/spike/harness.rs": {
-    "cleanup": "Server drop signals and waits for its owned Rex child and removes /tmp/rxs.*; the spike owns the temporary Project, data and fake-agent configuration.",
-    "data": "Implements the rupd stand-in using a Rex child with a private socket, state directory and empty config, plus Launcher argv for fake-agent. Starts no real rupd.",
-    "kind": "fake"
   },
   "crates/rupd/tests/dcr1_cut_off_jobs.rs": {
     "cleanup": "In-process test runtime owns the Daemon and its socket; the TempDir closes after both.",

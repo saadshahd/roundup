@@ -16,10 +16,10 @@ const HOUR = 3600;
 
 const now = () => Math.floor(Date.now() / 1000);
 
-const row = (engine: string, label: string, patch: Partial<EngineRow> = {}): EngineRow => ({ engine, label, plan: "Max", installed: true, on: true, free: false, limits: [{ label: "This week", remaining_pct: 91, resets_at: now() + 40 * HOUR, out: false }], read_at: now() - 60, failed: false, ...patch });
+const row = (engine: string, label: string, patch: Partial<EngineRow> = {}): EngineRow => ({ engine, label, plan: "Max", installed: true, on: true, free: false, limits: [{ label: "This week", remaining_pct: 91, resets_at: now() + 40 * HOUR, out: false, known: true, runs_out_at: null }], read_at: now() - 60, failed: null, reserved: false, models: [], signed_in: null, install_url: "https://example.com/install", ...patch });
 
 const status = (patch: Partial<EnginesStatus> = {}): EnginesStatus => ({
-  pick: { engine: "claude-code", label: "Claude Code", why: "91% of its month left, used slower than the month passes." },
+  pick: { engine: "claude-code", label: "Claude Code", why: { kind: "first", remaining_pct: 91 }, next: null },
   wait: null, engines: [row("claude-code", "Claude Code")], read_at: now() - 60, sessions: [{ engine: "claude-code", count: 12 }], counting_since: null, ...patch,
 });
 
@@ -63,12 +63,12 @@ it("u11246a_the_page_reads_engines_status_when_it_opens", async () => {
 it("u11246b_the_top_line_names_the_pick_and_its_why", async () => {
   const { page } = await mount(() => status());
   await page.findByText("New Agents start on Claude Code.");
-  page.getByText("91% of its month left, used slower than the month passes.");
+  page.getByText("It is first in your order, with 91% left.");
 });
 
 it("u11246b_every_other_engine_out_names_opencode", async () => {
-  const { page } = await mount(() => status({ pick: { engine: "opencode", label: "OpenCode free models", why: "Every plan engine is out." } }));
-  await page.findByText("New Agents start on OpenCode free models.");
+  const { page } = await mount(() => status({ pick: { engine: "opencode", label: "OpenCode", why: { kind: "free" }, next: null } }));
+  await page.findByText("New Agents start on OpenCode.");
 });
 
 it("u11246b_nothing_startable_says_when_the_first_engine_returns", async () => {
@@ -78,7 +78,7 @@ it("u11246b_nothing_startable_says_when_the_first_engine_returns", async () => {
 });
 
 it("u11246c_a_row_shows_a_bar_per_limit_with_left_and_reset", async () => {
-  const limits = [{ label: "This week", remaining_pct: 91, resets_at: now() + HOUR, out: false }, { label: "This month", remaining_pct: 40, resets_at: now() + 2 * HOUR, out: false }];
+  const limits = [{ label: "This week", remaining_pct: 91, resets_at: now() + HOUR, out: false, known: true, runs_out_at: null }, { label: "This month", remaining_pct: 40, resets_at: now() + 2 * HOUR, out: false, known: true, runs_out_at: null }];
   const { page } = await mount(() => status({ engines: [row("claude-code", "Claude Code", { limits })] }));
   const claude = within(await page.findByRole("group", { name: "Claude Code" }));
   expect(claude.getAllByRole("progressbar").map(bar => bar.getAttribute("aria-label"))).toEqual(["This week", "This month"]);
@@ -87,8 +87,21 @@ it("u11246c_a_row_shows_a_bar_per_limit_with_left_and_reset", async () => {
   expect(claude.getAllByText(/^resets /)).toHaveLength(2);
 });
 
+it("egp9_signed_out_is_worded_by_the_page", async () => {
+  const { page } = await mount(() => status({ pick: { engine: "claude-code", label: "Claude Code", why: { kind: "signedOut" }, next: null } }));
+  await page.findByText("First in your order, but not signed in.");
+});
+
+it("egp5_a_limit_not_yet_known_is_not_drawn", async () => {
+  const limits = [{ label: "This week", remaining_pct: 0, resets_at: 0, out: false, known: false, runs_out_at: null }];
+  const { page } = await mount(() => status({ engines: [row("claude-code", "Claude Code", { limits, read_at: null })] }));
+  const claude = within(await page.findByRole("group", { name: "Claude Code" }));
+  expect(claude.queryByRole("progressbar")).toBeNull();
+  claude.getByText(copy.enginesReading);
+});
+
 it("u11246c_an_out_limit_shows_the_tag_and_its_return", async () => {
-  const limits = [{ label: "This week", remaining_pct: 0, resets_at: now() + HOUR, out: true }];
+  const limits = [{ label: "This week", remaining_pct: 0, resets_at: now() + HOUR, out: true, known: true, runs_out_at: null }];
   const { page } = await mount(() => status({ engines: [row("claude-code", "Claude Code", { limits })] }));
   const claude = within(await page.findByRole("group", { name: "Claude Code" }));
   claude.getByText("out");
@@ -97,7 +110,7 @@ it("u11246c_an_out_limit_shows_the_tag_and_its_return", async () => {
 });
 
 it("u11246c_antigravity_shows_one_bar_per_group", async () => {
-  const limits = ["Gemini, this week", "Claude and GPT, this week"].map(label => ({ label, remaining_pct: 70, resets_at: now() + HOUR, out: false }));
+  const limits = ["Gemini, this week", "Claude and GPT, this week"].map(label => ({ label, remaining_pct: 70, resets_at: now() + HOUR, out: false, known: true, runs_out_at: null }));
   const { page } = await mount(() => status({ engines: [row("antigravity", "Antigravity", { limits })] }));
   const group = within(await page.findByRole("group", { name: "Antigravity" }));
   expect(group.getAllByRole("progressbar").map(bar => bar.getAttribute("aria-label"))).toEqual(["Gemini, this week", "Claude and GPT, this week"]);
@@ -119,7 +132,7 @@ it("u11246d_a_reading_row_shows_reading_in_place_of_bars", async () => {
 });
 
 it("u11246d_a_failed_read_keeps_the_last_percent_and_time", async () => {
-  const { page } = await mount(() => status({ engines: [row("claude-code", "Claude Code", { failed: true, read_at: now() - 600 }), row("codex", "Codex")] }));
+  const { page } = await mount(() => status({ engines: [row("claude-code", "Claude Code", { failed: "no answer in time", read_at: now() - 600 }), row("codex", "Codex")] }));
   const failed = within(await page.findByRole("group", { name: "Claude Code" }));
   failed.getByText(/^Couldn't read just now\. At \d\d:\d\d, 91% was left\.$/);
   within(page.getByRole("group", { name: "Codex" })).getByText("91% left");
@@ -254,4 +267,39 @@ it("u11246h_a_keyboard_move_calls_engines_set_order_once", async () => {
   const { app, page } = await mount(ordered);
   fireEvent.keyDown(await page.findByRole("button", { name: "Move Codex" }), { key: "ArrowUp", altKey: true });
   await waitFor(() => expect(callsTo(app, "engines.setOrder").map(call => call.params)).toEqual([{ order: ["codex", "claude-code", "opencode"] }]));
+});
+
+const ei2Rows = [
+  row("claude-code", "Claude Code", { on: false }),
+  row("codex", "Codex", { limits: [{ label: "This week", remaining_pct: 0, resets_at: now() + HOUR, out: true, known: true, runs_out_at: null }] }),
+  row("agy", "Antigravity", { limits: [], read_at: null }),
+  row("opencode", "OpenCode", { installed: false }),
+  row("mystery", "Mystery"),
+];
+
+it("ei2_each_engine_row_shows_its_own_icon_in_every_state", async () => {
+  const { page } = await mount(() => status({ engines: ei2Rows }));
+
+  const mark = async (name: string) => {
+    const icon = (await page.findByRole("group", { name })).querySelector(".settings-engine-name")?.firstElementChild;
+
+    return `${icon?.getAttribute("src")}${icon?.getAttribute("style")}${icon?.getAttribute("class")}`;
+  };
+
+  expect(await mark("Claude Code")).toContain("claude-color");
+  expect(await mark("Codex")).toContain("openai");
+  expect(await mark("Antigravity")).toContain("antigravity-color");
+  expect(await mark("OpenCode")).toContain("opencode");
+  expect(await mark("Mystery")).toContain("lucide-terminal");
+});
+
+it("ei2_the_icon_adds_no_accessible_name", async () => {
+  const { page } = await mount(() => status({ engines: ei2Rows }));
+
+  for (const { label } of ei2Rows) {
+    const group = await page.findByRole("group", { name: label });
+
+    expect(group.querySelector(".settings-engine-name")?.textContent).toBe(label);
+    expect(within(group).queryAllByRole("img")).toHaveLength(0);
+  }
 });

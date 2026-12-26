@@ -183,6 +183,7 @@ export const createTauriApp = (): App => {
     openTarget: async (target, editor) => {
       await command("open_target", { target, editor: editor || undefined });
     },
+    pathHome: homes => parsedCommand(v.nullable(v.string()), "path_home", { homes }),
     listEditors: () => parsedCommand(v.array(v.object({ id: v.string(), name: v.string() })), "list_editors", {}),
     updates: () => parsedCommand(updateFactsSchema, "updates", {}),
     updateCore: () => parsedCommand(updateFactsSchema, "update_core", {}),
