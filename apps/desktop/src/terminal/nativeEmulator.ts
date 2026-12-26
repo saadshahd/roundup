@@ -450,6 +450,14 @@ const wireNativeSubscriptions = (state: NativeState): Promise<void> =>
 
       for (const listener of state.scrollListeners) listener();
     },
+    onLost: () => {
+      if (!state.attached) return;
+
+      state.lost = true;
+
+      if (state.host) showFailure(state, state.host);
+      else state.attached = false;
+    },
     onFocus: (focused) => {
       if (state.focusQueue.inFlight() > 0 && focused !== state.desiredNativeFocus) return;
 
@@ -567,6 +575,15 @@ const setRestoringNative = (state: NativeState, restoring: boolean): void => {
   if (state.attached && !state.parked) syncRectNow(state, true);
 };
 
+const showFailure = (state: NativeState, host: HTMLElement): void => {
+  showAttachFailure(host, () => showNative(state, host));
+  state.attached = false;
+  state.engineSize = null;
+  state.nativeVisible = false;
+  state.lastSentRect = null;
+  releaseCenterSurface(state); clearHostFlag(state);
+};
+
 const showNative = (state: NativeState, nextHost: HTMLElement, focus = true, crop: Size = { cols: 0, rows: 0 }): Size => {
   if (state.disposed) return { ...state.currentSize };
   state.crop = crop;
@@ -585,6 +602,7 @@ const showNative = (state: NativeState, nextHost: HTMLElement, focus = true, cro
 
   if (!state.attached) {
     state.attached = true;
+    state.lost = false;
     state.engineSize = { ...DEFAULT_SIZE };
     state.lastProposal = null;
     state.hasFitted = false;
@@ -594,14 +612,7 @@ const showNative = (state: NativeState, nextHost: HTMLElement, focus = true, cro
       .catch((error) => {
         logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_attach"), undefined)(error);
 
-        if (!state.disposed) {
-          showAttachFailure(nextHost, () => showNative(state, nextHost));
-          state.attached = false;
-          state.engineSize = null;
-          state.nativeVisible = false;
-          state.lastSentRect = null;
-          releaseCenterSurface(state); clearHostFlag(state);
-        }
+        if (!state.disposed) showFailure(state, nextHost);
 
         return false;
       });
@@ -737,7 +748,7 @@ const disposeNative = (state: NativeState, stopListeners: () => void): void => {
 
   for (const unlisten of state.unlisteners.splice(0)) unlisten();
 
-  if (state.attached) {
+  if (state.attached || state.lost) {
     state.attached = false;
     const detachedId = state.surfaceId;
 
@@ -786,7 +797,7 @@ const createNativeEmulatorInstance = (initialId: string, probe?: EchoProbe, scop
       state.lastProposal = null;
       state.element.dataset.terminal = next;
 
-      if (!state.attached) {
+      if (!state.attached && !state.lost) {
         const previousSurfaceId = state.surfaceId;
 
         releaseSurfaceId(previousSurfaceId);

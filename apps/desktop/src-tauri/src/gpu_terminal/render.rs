@@ -3,17 +3,25 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use native::gpu_surface::{CursorRect, set_webview_surface_cursor};
-use tauri::{Runtime, WebviewWindow};
+use native::gpu_surface::{
+    CursorRect, SurfaceRect as NativeRect, recreate_webview_wgpu_surface,
+    set_webview_surface_cursor, set_webview_surface_rect,
+};
+use tauri::{Emitter, Runtime, WebviewWindow};
 use tokio::time::{Instant, MissedTickBehavior, interval_at};
 
-use crate::Unpoisoned;
+use crate::{Unpoisoned, diagnostics};
 
-use gpu_terminal_engine::{GpuTerminalManager, Surroundings};
+use gpu_terminal_engine::{
+    EngineError, FrameStats, GpuTerminal, GpuTerminalManager, RenderError, Surroundings,
+    TerminalEngineEvent,
+};
 
-use super::events::emit_engine_events;
+use super::events::{EVENT_LOST, LostEventPayload, emit_engine_events};
 use super::input::emit_and_draw;
-use super::state::{SessionSnapshot, capture_snapshot_for_events, engine_failure, is_wry_runtime};
+use super::state::{
+    SessionSnapshot, capture_snapshot_for_events, engine_failure, is_wry_runtime, to_engine_rect,
+};
 
 const DRAG_SCROLL_ROW: Duration = Duration::from_millis(15);
 
@@ -118,13 +126,16 @@ fn render_one_frame<R: Runtime>(
         return;
     }
     handle.session().set_surroundings(renders.surroundings());
-    #[cfg(target_os = "macos")]
-    let rendered = {
-        let mut drawing = handle.drawing();
-        native::gpu_surface::GpuSurfaceHost::with_layer_transaction(|| drawing.render_frame())
+    let rendered = loop {
+        let rendered = draw(&handle);
+        if !matches!(rendered, Err(EngineError::Render(RenderError::Lost))) {
+            break rendered;
+        }
+        if !(handle.session().claim_rebuild() && rebuild(window, &handle, terminal_id)) {
+            give_up(window, renders, terminal_id);
+            return;
+        }
     };
-    #[cfg(not(target_os = "macos"))]
-    let rendered = handle.drawing().render_frame();
     let rendered = rendered.map(|(_stats, events)| {
         let snapshot: SessionSnapshot = capture_snapshot_for_events(&handle.session(), &events);
         (events, snapshot)
@@ -143,6 +154,59 @@ fn render_one_frame<R: Runtime>(
         Err(error) => {
             engine_failure("render gpu-terminal frame", &error);
         }
+    }
+}
+
+fn draw(handle: &GpuTerminal) -> Result<(FrameStats, Vec<TerminalEngineEvent>), EngineError> {
+    let mut drawing = handle.drawing();
+    #[cfg(target_os = "macos")]
+    return native::gpu_surface::GpuSurfaceHost::with_layer_transaction(|| drawing.render_frame());
+    #[cfg(not(target_os = "macos"))]
+    drawing.render_frame()
+}
+
+fn rebuild<R: Runtime>(window: &WebviewWindow<R>, handle: &GpuTerminal, terminal_id: &str) -> bool {
+    let rebuilt = if is_wry_runtime::<R>() {
+        match recreate_webview_wgpu_surface(window, terminal_id.to_owned()) {
+            Ok((metrics, instance, surface)) => handle.drawing().attach_raw_surface(
+                instance,
+                surface,
+                to_engine_rect(metrics.frame),
+                metrics.scale,
+            ),
+            Err(error) => {
+                diagnostics::report("recreate gpu-terminal surface", &error.to_string());
+                return false;
+            }
+        }
+    } else {
+        handle.drawing().rebuild_headless()
+    };
+    rebuilt
+        .inspect_err(|error| engine_failure("rebuild gpu-terminal renderer", error))
+        .is_ok()
+}
+
+fn give_up<R: Runtime>(window: &WebviewWindow<R>, renders: &RenderCoalescer, terminal_id: &str) {
+    renders.set_visible(terminal_id, false);
+    if is_wry_runtime::<R>() {
+        let none = NativeRect {
+            x: 0.0,
+            y: 0.0,
+            width: 0.0,
+            height: 0.0,
+        };
+        if let Err(error) =
+            set_webview_surface_rect(window, terminal_id.to_owned(), none, 1.0, false)
+        {
+            diagnostics::report("hide lost gpu-terminal surface", &error.to_string());
+        }
+    }
+    let lost = LostEventPayload {
+        terminal_id: terminal_id.to_owned(),
+    };
+    if let Err(error) = window.emit(EVENT_LOST, lost) {
+        diagnostics::failure("emit gpu-terminal lost", &error);
     }
 }
 

@@ -19,6 +19,7 @@ export type NativeState = {
   readonly scope: string | undefined;
   disposed: boolean;
   attached: boolean;
+  lost: boolean;
   parked: boolean;
   syncingFocusFromNative: boolean;
   nativeFocused: boolean;
@@ -85,6 +86,7 @@ export const createNativeState = (initialId: string, hideSurface: (state: Native
     scope,
     disposed: false,
     attached: false,
+    lost: false,
     parked: false,
     syncingFocusFromNative: false,
     nativeFocused: false,

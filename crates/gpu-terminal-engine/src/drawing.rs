@@ -121,6 +121,16 @@ impl Drawing<'_> {
         Ok(())
     }
 
+    pub fn rebuild_headless(&mut self) -> Result<(), EngineError> {
+        let mut session = lock(self.session);
+        let mut renderer = session.headless_renderer()?;
+        let (width_px, height_px) = session.viewport_px();
+        renderer.resize(width_px, height_px, renderer.cell_metrics().dpr)?;
+        *self.renderer = renderer;
+        session.adopt_renderer(&self.renderer, None);
+        Ok(())
+    }
+
     pub fn release_drawables(&mut self) -> Result<(), EngineError> {
         let none = SurfaceRect {
             x: 0.0,
@@ -130,6 +140,16 @@ impl Drawing<'_> {
         };
         lock(self.session).set_rect(&mut self.renderer, none, 0.0, false)?;
         Ok(())
+    }
+
+    #[cfg(debug_assertions)]
+    pub fn force_device_loss(&mut self) {
+        self.renderer.force_device_loss();
+    }
+
+    #[cfg(debug_assertions)]
+    pub fn force_surface_loss(&mut self) {
+        self.renderer.force_surface_loss();
     }
 
     #[must_use]
