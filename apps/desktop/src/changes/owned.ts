@@ -10,7 +10,7 @@ export type Reach = { to: "tree" | "branch" } | { group: OwnedGroupKey };
 
 export const reachKey = (reach: Reach | null): string | null => !reach ? null : "group" in reach ? `${reach.group.repo}\0${reach.group.checkout}\0${reach.group.base_commit}` : reach.to;
 
-export type OwnedRead = { failure: null; groups: OwnedGroup[] } | { failure: string };
+export type OwnedRead = { failure: null; groups: OwnedGroup[] } | { failure: string; groups: OwnedGroup[] };
 
 export const WRITING = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 
@@ -54,7 +54,7 @@ export const createOwnedChanges = (app: AppSeam, events: Events, daemonExit: Acc
     const failure = await failureOf(async () => { groups = (await app.rpc("agent.ownedChanges", { id })).groups; });
 
     if (generation.get(id) !== request) return undefined;
-    const next: OwnedRead = failure === null ? { failure, groups } : { failure };
+    const next: OwnedRead = failure === null ? { failure, groups } : { failure, groups: groupsOf(untrack(() => cell(id)[0]())) };
 
     cell(id)[1](next);
 
@@ -85,4 +85,6 @@ export const createOwnedChanges = (app: AppSeam, events: Events, daemonExit: Acc
   };
 };
 
-export const ownedCount = (read: OwnedRead | undefined): number => read?.failure === null ? read.groups.reduce((sum, group) => sum + group.files.length, 0) : 0;
+export const groupsOf = (read: OwnedRead | undefined): OwnedGroup[] => read?.groups ?? [];
+
+export const ownedCount = (read: OwnedRead | undefined): number => groupsOf(read).reduce((sum, group) => sum + group.files.length, 0);

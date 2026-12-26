@@ -83,8 +83,8 @@ it("u7675a_a_failed_comparison_names_its_cause_and_retries", async () => {
   await screen.findByText(words => words.includes(copy.compareFailed(copy.remoteMain, copy.changes)) && words.includes(cause));
   failing = false;
   fireEvent.click(screen.getByRole("button", { name: copy.retry }));
+  await gone(() => screen.queryByText(words => words.includes(copy.compareFailed(copy.remoteMain, copy.changes))));
   await treeRow("a.ts");
-  absent(() => screen.queryByText(words => words.includes(copy.compareFailed(copy.remoteMain, copy.changes))));
 });
 
 it("u7675a_a_missing_folder_says_so_and_retry_checks_again", async () => {
@@ -102,8 +102,8 @@ it("u7675a_a_missing_folder_says_so_and_retry_checks_again", async () => {
   await screen.findByLabelText(copy.stillMissing);
   failing = false;
   fireEvent.click(screen.getByRole("button", { name: copy.retry }));
+  await gone(() => screen.queryByText(copy.folderGone("a")));
   await treeRow("a.ts");
-  absent(() => screen.queryByText(copy.folderGone("a")));
 });
 
 const opening = (listing: ReturnType<typeof pausedListing>) => async () => {

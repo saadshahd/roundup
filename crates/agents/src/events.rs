@@ -235,7 +235,7 @@ impl Shared {
     }
 
     pub(super) async fn observe_in_lane(
-        &self,
+        self: &Arc<Self>,
         actor: Actor,
         id: &str,
         attempt: &str,
@@ -247,7 +247,11 @@ impl Shared {
                     Observation::Signal(payload) => self.read_tool_git_in_lane(id, payload).await,
                     _ => ToolGit::default(),
                 };
-                self.observe_read(actor, id, attempt, observation, tool_git)
+                let (id, attempt) = (id.to_owned(), attempt.to_owned());
+                self.on_core(here!(), move |shared| {
+                    shared.observe_read(actor, &id, &attempt, observation, tool_git)
+                })
+                .await
             })
             .await
     }
@@ -513,20 +517,23 @@ impl Shared {
             agent_facts.record(path);
         }
         Self::own_shell_call(agent_facts, tool_git.shell);
-        if claude_code::toolcall::fold(&mut agent_facts.tool_call, payload, cwd, (self.clock)())
-            && let Some(tracked) = &agent_facts.tool_call
-        {
-            if claude_code::toolcall::changes_checkout(&tracked.call.tool) {
+        if let Some(call) = claude_code::toolcall::fold_call(
+            &mut agent_facts.tool_call,
+            payload,
+            cwd,
+            (self.clock)(),
+        ) {
+            if claude_code::toolcall::changes_checkout(&call.tool) {
                 self.git.note_tool_call(id);
             }
-            if claude_code::toolcall::ran_gh(&tracked.call) {
+            if claude_code::toolcall::ran_gh(&call) {
                 self.worktree_holds.ask(id);
             }
             self.announce(
                 actor.clone(),
                 EventData::AgentToolCall(Box::new(contracts::agent::ToolCallEvent {
                     id: id.to_owned(),
-                    call: tracked.call.clone(),
+                    call,
                 })),
             );
         }
