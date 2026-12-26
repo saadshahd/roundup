@@ -34,7 +34,7 @@ An Agent does through its server everything the user does in the App, one tool p
 | `agent.brief`, `agent.channelUp`, `agent.signal`, `agent.skills` | the Claude Code hooks' own calls (A11); the Brief (E1) is in the Agent's argv and the skills list is the App's own palette |
 | `pad.move`, `pad.ask` | the user's pad gestures (a drag in the Pads region, a question put to the user by the App); an Agent writes and reads Pads through `pad_*` |
 | `project.setMcp` | whether Agents are offered these tools at all (M2219): an Agent that turned it off or on would change what the next Agent can do |
-| `models.list`, `project.setModels`, `agent.setModel` | the user's choice of Model and Effort, and what it spends (P8, `scenarios/models.md`): an Agent that set them could raise its own cost |
+| `models.list`, `project.setModels` | the user's choice of Model and Effort, and what it spends (P8, `scenarios/models.md`): an Agent that set them could raise its own cost |
 | `project.resources` | the App's Resource strip (D8, U408): an Agent reading how hungry its peers are would gain nothing it can act on, and each call samples the operating system |
 | `open_target` | the user's Cmd+click on a Terminal's link (U365): an Agent that could open a URL or a path launches an app on the user's Mac |
 | `agent.changedFiles`, `agent.compareFile` | the App's Worktree panel and file comparison (U2539b, U2540a): an Agent reads its own diff with git, and a peer's Worktree is not its to list or read |

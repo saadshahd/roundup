@@ -73,7 +73,6 @@ pub fn agent_inputs(method: &str) -> Inputs {
         | "agent.runPrinted"
         | "agent.saveAsMode"
         | "agent.setModePrompt"
-        | "agent.setModel"
         | "agent.setOrder"
         | "agent.servers"
         | "agent.setVisibility"

@@ -131,21 +131,6 @@ impl Daemon {
         Ok(contracts::terminal::OutputStarted { offset, handle })
     }
 
-    pub(crate) async fn terminal_output_stop(
-        &self,
-        conn: &mut Conn,
-        p: contracts::terminal::TerminalId,
-    ) -> Result<(), RpcError> {
-        let port = conn
-            .output
-            .as_ref()
-            .ok_or_else(|| RpcError::internal("this call cannot receive Terminal output"))?;
-        self.guard_terminal_read(&conn.actor, false, &serde_json::json!(p))
-            .await?;
-        port.release(&p.id);
-        Ok(())
-    }
-
     pub(crate) fn guard_terminal_open(
         &self,
         actor: &Actor,

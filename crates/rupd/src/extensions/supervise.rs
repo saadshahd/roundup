@@ -1,18 +1,16 @@
 use std::collections::BTreeSet;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use backon::{BackoffBuilder, ExponentialBackoff, ExponentialBuilder};
 use contracts::agent::ExtensionState;
-use contracts::extension::{Capability, StopReason};
-use contracts::{Actor, EventData};
+use contracts::extension::Capability;
 use rpc::RpcError;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
 use super::child::Exit;
-use super::{Host, Loaded, record};
+use super::{Host, Loaded};
 use crate::Daemon;
 
 const FIRST_WAIT: Duration = Duration::from_secs(1);
@@ -40,7 +38,6 @@ pub(super) enum Phase {
     Running,
     Waiting { until: Instant, exit: Exit },
     Refused { cause: String },
-    UserStopped,
 }
 
 pub(super) struct Supervision {
@@ -110,45 +107,6 @@ impl Phase {
                 format!("Restarting in {} s, {exit}", seconds(until)),
             ),
             Self::Refused { cause } => (ExtensionState::Refused, format!("Refused: {cause}")),
-            Self::UserStopped => (ExtensionState::Stopped, "Stopped by you".into()),
-        }
-    }
-}
-
-pub(super) struct Holds {
-    path: Option<PathBuf>,
-    kept: parking_lot::Mutex<BTreeSet<String>>,
-}
-
-impl Holds {
-    pub(super) fn load(path: Option<PathBuf>) -> Self {
-        Self {
-            path,
-            kept: parking_lot::Mutex::default(),
-        }
-    }
-
-    pub(super) fn holds(&self, folder: &str) -> bool {
-        match &self.path {
-            Some(path) => record::read::<BTreeSet<String>>(path).contains(folder),
-            None => self.kept.lock().contains(folder),
-        }
-    }
-
-    fn set(&self, folder: &str, stopped_set: bool) -> std::io::Result<()> {
-        let change = |stopped: &mut BTreeSet<String>| {
-            if stopped_set {
-                stopped.insert(folder.to_owned())
-            } else {
-                stopped.remove(folder)
-            }
-        };
-        match &self.path {
-            Some(path) => record::update(path, change),
-            None => {
-                change(&mut self.kept.lock());
-                Ok(())
-            }
         }
     }
 }
@@ -177,16 +135,6 @@ impl Host {
         }
     }
 
-    pub(super) fn hold(&self, folder: &str) {
-        let mut state = self.state.lock();
-        let supervision = state
-            .supervised
-            .entry(folder.to_owned())
-            .or_insert_with(Supervision::new);
-        supervision.cancel_timer();
-        supervision.phase = Phase::UserStopped;
-    }
-
     pub(super) fn after_exit(&self, daemon: &Arc<Daemon>, folder: &str, exit: Exit) {
         self.wait_for_timer(daemon, folder, |wait| Phase::Waiting {
             until: Instant::now() + wait,
@@ -208,9 +156,6 @@ impl Host {
         let Some(supervision) = state.supervised.get_mut(folder) else {
             return;
         };
-        if matches!(supervision.phase, Phase::UserStopped) {
-            return;
-        }
         let wait = supervision.exit_wait();
         supervision.phase = phase(wait);
         supervision.cancel_timer();
@@ -259,23 +204,6 @@ impl Host {
             .ok_or_else(|| RpcError::internal("the Daemon is closing"))
     }
 
-    fn service_folder(&self, folder: &str) -> Result<(), RpcError> {
-        match self.state.lock().loaded.get(folder) {
-            None => Err(RpcError::not_found(format!("Extension {folder}"))),
-            Some(loaded) if !Self::is_service(loaded) => Err(RpcError::conflict(format!(
-                "{} is not a service Extension; it is not supervised",
-                loaded.name
-            ))),
-            Some(_) => Ok(()),
-        }
-    }
-
-    fn set_hold(&self, folder: &str, stopped_set: bool) -> Result<(), RpcError> {
-        self.holds
-            .set(folder, stopped_set)
-            .map_err(RpcError::internal)
-    }
-
     pub(super) fn take_live(&self, daemon: &Daemon, folder: &str) -> Option<Arc<super::Child>> {
         let child = {
             let mut state = self.state.lock();
@@ -289,37 +217,5 @@ impl Host {
             self.publish(daemon);
         }
         child
-    }
-
-    pub(crate) async fn stop_stopped(&self, folder: &str) -> Result<(), RpcError> {
-        self.service_folder(folder)?;
-        let daemon = self.daemon()?;
-        self.set_hold(folder, true)?;
-        self.hold(folder);
-        daemon.bus.emit(Actor::daemon(), EventData::RailChanged);
-        if let Some(child) = self.take_live(&daemon, folder) {
-            child.end(StopReason::User).await;
-        }
-        Ok(())
-    }
-
-    pub(crate) async fn start_stopped(&self, folder: &str) -> Result<(), RpcError> {
-        self.service_folder(folder)?;
-        if !self.holds.holds(folder) {
-            return Ok(());
-        }
-        self.restart(folder).await
-    }
-
-    pub(crate) async fn restart(&self, folder: &str) -> Result<(), RpcError> {
-        self.service_folder(folder)?;
-        let daemon = self.daemon()?;
-        self.set_hold(folder, false)?;
-        if let Some(supervision) = self.state.lock().supervised.get_mut(folder) {
-            supervision.backoff = waits();
-        }
-        let _one = self.scanning.lock().await;
-        self.reload(&daemon, folder).await;
-        Ok(())
     }
 }

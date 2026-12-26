@@ -136,7 +136,6 @@ pub fn types() -> specta::Types {
         .register::<crate::agent::WaitKind>()
         .register::<crate::agent::WaitEnded>()
         .register::<crate::agent::Context>()
-        .register::<crate::agent::SetModelParams>()
         .register::<crate::agent::RunParams>()
         .register::<crate::agent::NodeId>()
         .register::<crate::agent::ResumeMode>()

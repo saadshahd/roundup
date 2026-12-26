@@ -184,55 +184,6 @@ impl Agents {
         Ok(self.shared.rail().get_models(&roles)?)
     }
 
-    pub(super) async fn set_model(
-        &self,
-        ctx: &Ctx,
-        SetModelParams {
-            id,
-            model,
-            effort,
-            confirmed,
-        }: SetModelParams,
-    ) -> Result<RailNode, RpcError> {
-        if ctx.actor.kind != ActorKind::User {
-            return Err(RpcError::forbidden(
-                "only the user changes an Agent's model: it spends the user's usage",
-            ));
-        }
-        if !confirmed {
-            return Err(RpcError::new(
-                code::INVALID_PARAMS,
-                "confirmed must be true: the Agent re-reads its conversation on the new model",
-            ));
-        }
-        let id = id.as_str();
-        let parked = self.shared.node(id)?;
-        let role = match parked.kind() {
-            NodeKind::Workstream => Role::Door,
-            NodeKind::Agent => Role::Agent,
-            NodeKind::Group => return Err(RpcError::conflict("a Group has no model")),
-            NodeKind::Extension => return Err(RpcError::conflict("an Extension has no model")),
-        };
-        models::check_listed(
-            parked.engine().as_deref(),
-            model.as_deref(),
-            effort.as_deref(),
-        )?;
-        let pair = models::resolve(
-            &ProjectModels { roles: Vec::new() },
-            role,
-            parked.engine(),
-            model,
-            effort,
-        );
-        if (&parked.model(), &parked.effort()) == (&pair.model, &pair.effort) {
-            return Ok(parked);
-        }
-        self.restart_on(ctx, &parked, pair).await?;
-        ctx.emit(EventData::RailChanged);
-        self.shared.node(id)
-    }
-
     async fn restart_on(
         &self,
         ctx: &Ctx,

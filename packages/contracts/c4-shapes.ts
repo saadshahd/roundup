@@ -66,7 +66,6 @@ type After = {
   "agent/ResumeMode": import("./generated/agent/ResumeMode").ResumeMode;
   "agent/ResumeParams": import("./generated/agent/ResumeParams").ResumeParams;
   "agent/RunParams": import("./generated/agent/RunParams").RunParams;
-  "agent/SetModelParams": import("./generated/agent/SetModelParams").SetModelParams;
   "agent/SetOrderParams": import("./generated/agent/SetOrderParams").SetOrderParams;
   "agent/SignalOutcome": import("./generated/agent/SignalOutcome").SignalOutcome;
   "agent/SignalParams": import("./generated/agent/SignalParams").SignalParams;
