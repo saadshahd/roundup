@@ -57,7 +57,7 @@ export const InboxRow = (props: { rolled?: boolean; row: AgentRow; open: boolean
         if (each) rail.dismiss(each); }} />
       <Collapsible.Content>
         <div class="inbox-body">
-          <p class="inbox-step"><Show when={node()}><span class="light">{copy.inboxLastStep}</span> </Show><TargetText objectLinks text={step() ?? ""} base={project.path} /></p>
+          <p class="inbox-step"><Show when={node()}><span class="light">{copy.inboxLastStep}</span> </Show><TargetText objectLinks text={step() ?? ""} base={node()?.worktree?.path ?? project.path} /></p>
         </div>
       </Collapsible.Content>
     </Collapsible.Root>
