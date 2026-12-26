@@ -369,6 +369,18 @@ class RustLane(Fixture):
             self.assertEqual(affected.main(["affected.py", "rust-lane", "lane", "HEAD^1"]), 0)
         self.assertEqual(out.getvalue(), "")
 
+    def test_ci9193a_mac_runs_for_its_tests_the_ping_and_the_terminal_library_and_for_nothing_else(self):
+        config = self.root / ".config/nextest.toml"
+        config.parent.mkdir()
+        config.write_text("[profile.mac]\ndefault-filter = 'binary_id(=gamma::leaf)'\n")
+        mac = lambda *changed: affected.mac(changed, self.meta, self.root, {})
+        self.assertTrue(mac("crates/alpha/src/util.rs"))
+        self.assertTrue(mac("tools/ghostty-vt/manifest.json"))
+        self.assertTrue(mac(".cargo/config.toml"))
+        self.assertFalse(mac("crates/plain/src/lib.rs"))
+        with patch.object(affected, "PING_CRATES", {"plain"}):
+            self.assertTrue(mac("crates/plain/src/lib.rs"))
+
 
 APP_FILES = {
     "apps/desktop/src/testing/browserTests.ts": 'const BROWSER_MODULES = ["src/testing/chromePage.ts", "src/testing/appServer.ts"];\n',
@@ -406,6 +418,29 @@ class Served(unittest.TestCase):
         self.assertEqual(self.served("pad/Pad.tsx"), ["apps/desktop/src/pad/page.test.ts"])
         self.assertEqual(self.served("pad/Drawer.tsx"), ["apps/desktop/src/pad/app.test.ts", "apps/desktop/src/pad/eval.test.ts"])
         self.assertEqual(self.served("pad/page.html"), ["apps/desktop/src/pad/page.test.ts"])
+
+    def test_ci7295h_a_chromium_part_runs_only_when_its_inputs_change(self):
+        self.write({"apps/desktop/harness.html": '<script src="/src/testing/harness.tsx"></script>',
+                    "apps/desktop/src/testing/harness.tsx": 'import "../pad/Pad";\n',
+                    "apps/desktop/src/testing/warmChrome.ts": 'import { openPage } from "./chromePage";\n'})
+        parts = lambda *changed: affected.chromium(changed, self.root)
+        self.assertEqual(parts("apps/desktop/src/pad/Pad.tsx"), ["browser", "entry"])
+        self.assertEqual(parts("apps/desktop/src/testing/chromePage.ts"), ["browser", "entry"])
+        self.assertEqual(parts("apps/desktop/src/pad/page.test.ts"), ["entry"])
+        self.assertEqual(parts("apps/desktop/src/pad/pad.css"), ["browser", "entry"])
+        self.assertEqual(parts("packages/contracts/generated/a.ts"), ["browser", "entry", "lint"])
+        self.assertEqual(parts("tools/chromium-faults/observe.py"), ["browser", "faults", "lint"])
+        self.assertEqual(parts("crates/rupd/src/lib.rs", "apps/desktop/src-tauri/src/lib.rs"), [])
+        self.assertEqual(parts("pnpm-lock.yaml"), ["browser", "faults", "entry", "lint"])
+
+    def test_ci7295a_the_shard_count_adds_the_measured_seconds_of_every_test_the_diff_reaches(self):
+        self.write({"apps/desktop/src/pad/plain.test.tsx": 'import "./Pad";\n',
+                    "apps/desktop/src/testing/shardDurations.json":
+                        '{"src/pad/page.test.ts": 398, "src/pad/plain.test.tsx": 1038, "src/other.test.ts": 9000}'})
+        count = lambda path: affected.web_count([path], self.root)
+        self.assertEqual(count("apps/desktop/src/pad/plain.test.tsx"), 1)
+        self.assertEqual(count("apps/desktop/src/pad/Pad.tsx"), 2)
+        self.assertEqual(count("apps/desktop/vite.config.ts"), "all")
 
     def test_ci7438b_a_page_that_is_no_file_fails_the_guard_naming_its_test(self):
         self.write({"apps/desktop/src/pad/gone.test.ts": 'import { openPage } from "../testing/chromePage";\nopenPage("/src/pad/gone.html");\n'})

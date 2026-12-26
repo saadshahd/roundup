@@ -323,5 +323,46 @@ class NewlyRed(Repository):
         self.assertEqual(len(shas), 2)
 
 
+class Lanes(unittest.TestCase):
+    """CI8179d: `check` passes on planned skips alone."""
+
+    def problems(self, event='pull_request', outputs=None, **results):
+        needs = {'plan': {'result': 'success', 'outputs': outputs or {}}}
+        for lane, result in results.items():
+            needs.setdefault(lane.replace('_', '-'), {})['result'] = result
+        run = subprocess.run([sys.executable, '-B', str(HERE / 'lanes.py')], capture_output=True, text=True,
+                             env={**os.environ, 'NEEDS': json.dumps(needs), 'EVENT': event})
+        self.assertEqual(run.returncode, int(bool(run.stdout)), run.stderr)
+        return run.stdout.replace('::error::', '').splitlines()
+
+    def test_ci8179d_a_plan_that_did_not_succeed_fails_whatever_the_lanes_say(self):
+        for result in ('failure', 'cancelled', 'skipped'):
+            self.assertEqual(self.problems(plan=result, rust='skipped', web='skipped'), [f'plan ended {result}'])
+
+    def test_ci8179d_a_skip_passes_only_where_the_plan_selected_nothing(self):
+        lanes = dict(rust='rust', contracts='rust', observers='rust', apple='rust', mac='mac', web='web', chromium='chromium',
+                     first='first')
+        self.assertEqual(self.problems(**dict.fromkeys(lanes, 'skipped')), [])
+        for lane, output in lanes.items():
+            self.assertEqual(self.problems(outputs={output: 'x'}, **{lane: 'skipped'}),
+                             [f'{lane} ended skipped, though plan selected it'])
+            for result in ('failure', 'cancelled'):
+                self.assertEqual(self.problems(**{lane: result}), [f'{lane} ended {result}'])
+
+    def test_ci8179d_daemon_may_skip_without_web_or_with_its_build_cached(self):
+        self.assertEqual(self.problems(outputs={'rust': 'true'}, daemon='skipped'), [])
+        self.assertEqual(self.problems(outputs={'web': 'true', 'daemon_hit': 'true'}, daemon='skipped'), [])
+        self.assertEqual(len(self.problems(outputs={'web': 'true'}, daemon='skipped')), 1)
+
+    def test_ci8179d_an_unknown_lane_and_the_main_lint_of_a_push_may_not_skip(self):
+        self.assertEqual(len(self.problems(novel='skipped')), 1)
+        self.assertEqual(self.problems(outputs={'rust': 'true'}, mac_clippy='skipped'), [])
+        self.assertEqual(len(self.problems('push', {'rust': 'true'}, mac_clippy='skipped')), 1)
+        self.assertEqual(self.problems(lanes='skipped'), [])
+        self.assertEqual(len(self.problems('workflow_dispatch', web='skipped')), 1)
+        self.assertEqual(len(self.problems('push', lanes='skipped')), 1)
+        self.assertEqual(self.problems('push', cache='skipped', bundle_build='skipped', cache_sweep='skipped'), [])
+
+
 if __name__ == '__main__':
     unittest.main()

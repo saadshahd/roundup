@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""L89: the tests a diff reaches. Usage: loop/affected.py rust|web|boxd|ping|first|spec [base] | shards <count|all>
+"""L89: the tests a diff reaches. Usage: loop/affected.py rust|web|boxd|ping|first|spec|mac|chromium|web-count [base]
+| shards <count|all>
 | rust-targets <test id>... | rust-helpers [nextest args] | rust-contracts [nextest args]
 | rust-lane <nextest profile> [base]
 
@@ -11,6 +12,9 @@ the `ping` selector (CI7295h) only when the diff reaches `mac-clippy`'s ping rou
 runs from where HEAD forked from <base> to the working tree, untracked files included, so a Builder's uncommitted change
 counts. The `first` selector (CI7297b) prints the web test files the diff changes, existing ones only, and nothing else.
 The `spec` selector (SPL2) prints every changed path when all lie in `scenarios/`, and nothing otherwise.
+The `mac` selector (CI9193a) prints `true`, or nothing when no macOS test or ping reaches the diff. The `chromium`
+selector (CI7295h) prints the parts of the `chromium` job whose inputs the diff changes: `browser`, `faults`, `entry`, `lint`.
+The `web-count` selector (CI7295a) prints the shards a web run of the diff needs, from a text scan that starts no node.
 No output: no test reaches the diff. Exit 2: bad usage; a failed git or cargo call exits non-zero.
 
 T7188a: `rust-targets` prints the same lines for test ids: `-p <crate> --test <binary>` (`--lib`, `--bin <name>`) for each target
@@ -23,9 +27,11 @@ L89: `rust-lane` prints the `cargo nextest run` arguments that build only the te
 diff reaches, with the helper binaries they start; no output: nothing to run."""
 from functools import cache
 import json
+import math
 import os
 from pathlib import Path
 import re
+from statistics import median
 import subprocess
 import sys
 import tomllib
@@ -85,7 +91,15 @@ PING_CRATES = {'rupd', 'rup', 'desktop'}
 PING_READS = ('loop/ci-ping.sh', 'loop/app-data.py', 'loop/app-data.test.py', 'loop/launch-sites.test.py',
               'loop/launch-sites.json', 'loop/launch-references.json',
               'loop/launch-references-rupd.json', '.github/workflows/pre.yml')
+# CI9193a: the macOS build of libghostty-vt, which no Linux job runs (runs 49801156883 and 49825617875).
+MAC_READS = ('tools/ghostty-vt/',)
 
+# CI7295h: what each part of the `chromium` job reads. `browser` (both cold Chromium steps) also reads the closure of the
+# page they open. `lint`'s own tests walk `tools/`, `packages/` and the extensions; `entry` builds the App and measures it.
+FAULTS = 'tools/chromium-faults/'
+CHROMIUM_PARTS = {'browser': (FAULTS,), 'faults': (FAULTS,), 'entry': (APP, 'packages/contracts/', 'tools/release/', 'GLOSSARY.md'),
+                  'lint': ('packages/', 'tools/', 'extensions/')}
+WARM = APP + 'src/testing/warmChrome.ts'
 
 # T7188: what a test target's source reads from a helper binary built beside the test binaries (`rupd`, `rup`, the `terminal`
 # test core): one Cargo builds for it (`CARGO_BIN_EXE_`), a sibling of a binary (`with_file_name("rup")`) or a path to one.
@@ -136,7 +150,7 @@ def crates(changed, workspace):
     return sorted(reached)
 
 
-def web(changed):
+def web(changed, root=ROOT):
     """The paths to pass `vitest related` for the web tests the changed paths reach: each changed App source file, each
     test reading a changed folder, and the real-`rupd` fixture when a crate changed; 'all' when one can move any test:
     an App file outside `src/`, a toolchain file, a contract or a document tests read."""
@@ -146,7 +160,7 @@ def web(changed):
     return sorted(set(app) |
                   {test for prefix, tests in WEB_READS.items() if any(under(path, [prefix]) for path in changed)
                    for test in tests} |
-                  set(served_tests(changed)) |
+                  set(served_tests(changed, root)) |
                   ({DAEMON} if any(path.startswith(('crates/', TAURI)) for path in changed) else set()))
 
 
@@ -281,6 +295,46 @@ def ping(changed, workspace):
     read can change."""
     reached = crates(changed, workspace)
     return 'all' if reached == 'all' or PING_CRATES & set(reached) or any(under(path, PING_READS) for path in changed) else []
+
+
+def chromium(changed, root=ROOT):
+    """CI7295h: the parts of the `chromium` job (`CHROMIUM_PARTS`) the changed paths reach."""
+    if any(under(path, EVERYTHING) for path in changed):
+        return list(CHROMIUM_PARTS)
+    reached = {part for part, reads in CHROMIUM_PARTS.items()
+               if any(under(path, reads) and not path.startswith(TAURI) for path in changed)}
+    app = {path for path in changed if path.startswith((APP, 'packages/contracts/')) and not path.startswith(TAURI)}
+    if app and 'browser' not in reached:
+        scan = Served(root)
+        # The App server compiles a page with the App's configuration, styles and contracts, which a text scan cannot follow.
+        page = scan.page(HARNESS) | scan.closure(WARM)
+        if any(not path.startswith(APP + 'src/') or path.endswith('.css') or path in page for path in app):
+            reached.add('browser')
+    return [part for part in CHROMIUM_PARTS if part in reached]
+
+
+# CI7295a: the time model of apps/desktop/src/testing/shardSequencer.ts, which places the files; the count only sizes the
+# matrix, and vitest selects each shard's tests.
+SHARD_BUDGET_S = 520
+FILE_SETUP_S = 2
+PARALLEL_FILES = 2
+SERIAL_WEIGHT = 1.3
+
+
+def web_count(changed, root=ROOT):
+    """CI7295a: the shards for the web tests a diff reaches: every test whose import closure or served files hold a changed
+    file, by measured seconds, a test that reaches Chrome counted as running alone; 'all' when `web()` is."""
+    selected = web(changed, root)
+    if selected == 'all':
+        return selected
+    scan, chosen = Served(root), {*selected, *app_scans(changed)}
+    seconds = json.loads((root / APP / 'src/testing/shardDurations.json').read_text())
+    usual, total = median(seconds.values()), 0
+    for test in tests_under(root):
+        reach = scan.closure(test)
+        if reach & chosen:
+            total += (seconds.get(test.removeprefix(APP), usual) + FILE_SETUP_S) * (SERIAL_WEIGHT if reach & scan.modules else 1 / PARALLEL_FILES)
+    return math.ceil(total / SHARD_BUDGET_S)
 
 
 def metadata():
@@ -530,6 +584,12 @@ def resolved_features():
     return {names[node['id']]: set(node['features']) for node in meta['resolve']['nodes'] if node['id'] in names}
 
 
+def mac(changed, meta, root, features):
+    """CI9193a: whether a macOS test, its ping or its libghostty-vt build reaches the diff."""
+    return (any(under(path, MAC_READS) for path in changed) or bool(ping(changed, workspace(meta)))
+            or lane_args('mac', changed, meta, root, features) is not None)
+
+
 def lane_args(profile, changed, meta, root, features):
     """L89: the `cargo nextest run` arguments for a CI lane: `--workspace` and the `--lib`, `--bin` and `--test` targets
     of the profile's binaries that the changed paths reach (`rust()`; every one when `changed` is None), plus one integration
@@ -584,13 +644,14 @@ def main(argv):
             print(args)
         return 0
     selectors = {'rust': lambda changed: rust(changed, metadata(), ROOT), 'web': web, 'boxd': boxd,
-                 'ping': lambda changed: ping(changed, workspace(metadata())), 'first': first, 'spec': spec}
+                 'ping': lambda changed: ping(changed, workspace(metadata())), 'first': first, 'spec': spec, 'chromium': chromium,
+                 'mac': lambda changed: ['true'] * mac(changed, metadata(), ROOT, resolved_features()), 'web-count': web_count}
     if len(argv) not in (2, 3) or argv[1] not in selectors:
         print(__doc__, file=sys.stderr)
         return 2
     lane, base = argv[1], argv[2] if len(argv) == 3 else ''
     if not base:
-        print('' if lane in ('first', 'spec') else 'all')
+        print({'first': '', 'spec': '', 'mac': 'true', 'chromium': '\n'.join(CHROMIUM_PARTS)}.get(lane, 'all'))
         return 0
     changed = changed_since(base)
     selected = selectors[lane](changed)
@@ -598,7 +659,7 @@ def main(argv):
         selected = sorted(set(selected) | set(app_scans(changed)))
         selected = [str(ROOT / path) for path in selected if (ROOT / path).exists()]
     if selected:
-        print(selected if selected == 'all' else '\n'.join(selected))
+        print('\n'.join(selected) if isinstance(selected, list) else selected)
     return 0
 
 
