@@ -107,6 +107,9 @@ async fn shim_with(
         .await
         .unwrap()
         .unwrap();
+    client
+        .set_response_cache_config(rmcp::service::ClientCacheConfig::disabled())
+        .await;
     (client, child)
 }
 
