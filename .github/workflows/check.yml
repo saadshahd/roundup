@@ -60,50 +60,58 @@ jobs:
         with:
           fetch-depth: 2
       - { uses: ./.github/actions/beside, with: { pr: '${{ inputs.pr }}', merge: '${{ inputs.merge }}', token: '${{ github.token }}' } }
-      - { if: runner.environment == 'self-hosted', uses: dtolnay/rust-toolchain@stable }
       - id: base
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/ci/base.sh
-      - name: SZ5455h the PR builds on main's history
-        if: (github.event_name == 'pull_request' || inputs.merge != '')
+      - name: Guards, side by side
+        id: kept
         env:
           GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST: ${{ (github.event_name == 'pull_request' || inputs.merge != '') && 'true' || '' }}
+          PR_BODY: '${{ github.event.pull_request.body || env.PR_BODY }}'
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || env.HEAD_SHA }}
           RANGE: ${{ github.event.pull_request.base.sha || env.BASE_SHA }}...${{ github.event.pull_request.head.sha || env.HEAD_SHA }}
         run: |
-          ahead=$(gh api "repos/$GITHUB_REPOSITORY/compare/$RANGE?per_page=1" --jq .ahead_by)
-          if [ "$ahead" -gt 1000 ]; then
-            echo "::error::The branch is $ahead commits ahead of main: it holds the history from before the 2026-11-03 rewrite. Merge origin/main into it, then replace the branch with one commit: git commit-tree 'HEAD^{tree}' -p \"\$(git merge-base HEAD origin/main)\" -m '<subject>'"
-            exit 1
-          fi
-      - name: B4522 migration filename boundaries
-        run: bash .github/ci/migrations.sh
-      - name: C9 artifact checker boundaries
-        run: '[ -n "$BASE" ] && git diff --quiet "$BASE" -- tools/release/ || { python3 tools/release/check.test.py && python3 tools/release/promote.test.py; }'
-      - name: L82 merge of main with no model
-        run: '[ -n "$BASE" ] && git diff --quiet "$BASE" -- loop/merge_main.py loop/merge_main.test.py || python3 loop/app-data.py python3 loop/merge_main.test.py'
-      - if: (github.event_name == 'pull_request' || inputs.merge != '')
-        env:
-          PR_BODY: '${{ github.event.pull_request.body || env.PR_BODY }}'
-          GH_TOKEN: '${{ github.token }}'
-        run: |
-          [ -n "$BASE" ] && git diff --quiet "$BASE" -- loop/spec_only.py loop/spec_only.test.py || python3 loop/app-data.py python3 loop/spec_only.test.py
-          python3 loop/app-data.py python3 loop/spec_only.py "$BASE"
-      - run: python3 loop/app-data.py python3 loop/launch-sites.test.py LaunchSites.test_n7_launch_sites_use_owned_data
-      - name: CI12056 verdict scripts
-        run: '[ -n "$BASE" ] && git diff --quiet "$BASE" -- .github/ci/ || python3 -B .github/ci/verdict.test.py'
-      - name: CI12056b a clean merge of main keeps a green result
-        id: kept
-        if: (github.event_name == 'pull_request' || inputs.merge != '') && env.CI3781_CACHE == ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || env.HEAD_SHA }}
-        run: python3 -B .github/ci/kept_green.py
+          # Each guard is a background subshell under `set -e`; the step ends with every guard's log and fails if one failed.
+          names=() pids=()
+          guard() { names+=("$1"); "$2" >"$RUNNER_TEMP/guard-${#pids[@]}" 2>&1 & pids+=($!); }
+          unchanged() { [ -n "$BASE" ] && git diff --quiet "$BASE" -- "$@"; }
+          history() {
+            ahead=$(gh api "repos/$GITHUB_REPOSITORY/compare/$RANGE?per_page=1" --jq .ahead_by)
+            if [ "$ahead" -gt 1000 ]; then
+              echo "::error::The branch is $ahead commits ahead of main: it holds the history from before the 2026-11-03 rewrite. Merge origin/main into it, then replace the branch with one commit: git commit-tree 'HEAD^{tree}' -p \"\$(git merge-base HEAD origin/main)\" -m '<subject>'"
+              exit 1
+            fi
+          }
+          migrations() { bash .github/ci/migrations.sh; }
+          artifacts() { unchanged tools/release/ || { python3 tools/release/check.test.py && python3 tools/release/promote.test.py; }; }
+          merge_main() { unchanged loop/merge_main.py loop/merge_main.test.py || python3 loop/app-data.py python3 loop/merge_main.test.py; }
+          spec_only() {
+            unchanged loop/spec_only.py loop/spec_only.test.py || python3 loop/app-data.py python3 loop/spec_only.test.py
+            python3 loop/app-data.py python3 loop/spec_only.py "$BASE"
+          }
+          launch_sites() { python3 loop/app-data.py python3 loop/launch-sites.test.py LaunchSites.test_n7_launch_sites_use_owned_data; }
+          verdicts() { unchanged .github/ci/ || python3 -B .github/ci/verdict.test.py; }
+          kept() { python3 -B .github/ci/kept_green.py; }
+          [ -z "$PULL_REQUEST" ] || guard "SZ5455h the PR builds on main's history" history
+          guard 'B4522 migration filename boundaries' migrations
+          guard 'C9 artifact checker boundaries' artifacts
+          guard 'L82 merge of main with no model' merge_main
+          [ -z "$PULL_REQUEST" ] || guard 'L125 a spec PR closes no build Issue' spec_only
+          guard 'N7 launch sites use owned data' launch_sites
+          guard 'CI12056 verdict scripts' verdicts
+          [ -z "$PULL_REQUEST" ] || [ -n "$CI3781_CACHE" ] || guard 'CI12056b a clean merge of main keeps a green result' kept
+          failed=
+          for index in "${!pids[@]}"; do
+            code=0; wait "${pids[$index]}" || code=$?
+            echo "::group::${names[$index]}: exit $code"; cat "$RUNNER_TEMP/guard-$index"; echo '::endgroup::'
+            [ "$code" = 0 ] || { failed=true; echo "::error::${names[$index]} failed with exit $code"; }
+          done
+          [ -z "$failed" ]
       - id: plan
         if: steps.kept.outputs.green == ''
-        env:
-          RUSTUP_TOOLCHAIN: stable
         run: bash .github/ci/plan.sh
       - id: spec
         if: (github.event_name == 'pull_request' || inputs.merge != '') && steps.kept.outputs.green == ''
