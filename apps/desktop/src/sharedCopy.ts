@@ -30,6 +30,8 @@ export const labels = new Map([
  ]);
 
 export const copy = {
+  off: "Off",
+  next: "Next",
   quick: "Quick",
   deep: "Deep",
   alertAgentGone: "Agent is gone",
@@ -91,6 +93,7 @@ export const copy = {
   },
   dismissFailure: dismiss,
   moveToLater: "Move to Later",
+  showMore: "Show more",
   report: "Report…",
   reports: "Reports",
   dismissedFailure: (label: string) => `Dismissed: ${label}`,
@@ -112,7 +115,6 @@ export const copy = {
   openEvidence: (value1: CopyValue) => `Open ${value1}`,
   recoverNotes: "Recover notes",
   todoUndo: "Undo",
-  undoing: "Undoing…",
   redo: "Redo",
   todoDeleteRetry: "Check deletion",
   chooseFolder: "Choose Project…",

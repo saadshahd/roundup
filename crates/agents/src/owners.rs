@@ -180,9 +180,6 @@ impl Agents {
     }
 
     async fn restore_user_shells(&self) {
-        if self.forked {
-            return;
-        }
         let Ok(nodes) = self
             .shared
             .on_core(here!(), |shared| shared.rail().tree())
@@ -194,7 +191,7 @@ impl Agents {
         let project = self.project_dir().to_string_lossy().into_owned();
         self.shared
             .terminals
-            .restore_user_shells(&project, &owners)
+            .restore_user_shells(&project, &self.dir.to_string_lossy(), &owners)
             .await;
     }
 
@@ -328,6 +325,26 @@ impl Agents {
             _ => return,
         };
         self.shared.terminals.clear_draft(&terminal);
+    }
+
+    pub async fn user_typed(&self) {
+        self.shared.terminals.user_typed().await;
+    }
+
+    pub fn draft_idle(&self, id: &str) -> Option<std::time::Duration> {
+        let terminal = match self.shared.runs().slot(id) {
+            Some(Slot::Running(run)) => run.terminal_id().to_owned(),
+            _ => return None,
+        };
+        if self.shared.terminals.draft(&terminal)? == terminal::Draft::Clear {
+            return None;
+        }
+        Some(
+            self.shared
+                .terminals
+                .last_user_input(&terminal)
+                .map_or(std::time::Duration::MAX, |at| at.elapsed()),
+        )
     }
 
     async fn drafts(&self) -> Vec<(String, String, terminal::Draft)> {

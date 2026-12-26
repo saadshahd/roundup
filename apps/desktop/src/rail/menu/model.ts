@@ -8,6 +8,7 @@ import type { RailNode } from "@contracts/agent/RailNode";
 import { failureOf } from "../../app/failureOf";
 import { applying } from "../../app/pending";
 import type { AppSeam } from "../../app/seam";
+import { refuseFailedPickUps } from "../dayResult";
 import { isRunning, type ExitState, type RailState } from "../../state/rail";
 import type { QueueView } from "../../state/queue";
 import type { createPhoneView } from "../../state/phone";
@@ -109,10 +110,12 @@ const dayEntries = (deps: CallDeps, node: RailNode): Candidate[] => {
   const agents = scoped ? descendantsOf(deps.rail.nodes, node.id).filter(each => each.kind === "agent") : node.kind === "agent" ? [node] : [];
   const live = agents.filter(each => isRunning(each, deps.rail.exitOf(each))).length;
   const exited = agents.length - live;
+  const asks = agents.filter(each => each.can_call_it_a_day).length;
+  const starts = agents.filter(each => each.can_pick_up).length;
 
   return [
-    { when: scoped && live > 0, id: "call-it-a-day", label: copy.callItADayFor(live), run: reported(deps, node, async () => { await deps.app.rpc("agent.callItADay", { scope: node.id }); deps.tell(node.id, copy.askTip(live)); }) },
-    { when: exited > 0, id: "pick-up", label: scoped ? copy.pickUpStopped(exited) : copy.pickUpFromNote, run: reported(deps, node, async () => { await deps.app.rpc("agent.pickUp", { id: scoped ? null : node.id, scope: scoped ? node.id : null }); }) },
+    { when: scoped && asks > 0, id: "call-it-a-day", label: copy.callItADayFor(asks), run: reported(deps, node, async () => { const day = await deps.app.rpc("agent.callItADay", { scope: node.id }); deps.tell(node.id, copy.askTip(day.asked.length)); }) },
+    { when: scoped ? starts > 0 : exited > 0, id: "pick-up", label: scoped ? copy.pickUpStopped(starts) : copy.pickUpFromNote, run: reported(deps, node, async () => { refuseFailedPickUps(await deps.app.rpc("agent.pickUp", { id: scoped ? null : node.id, scope: scoped ? node.id : null }), deps.rail.nodes); }) },
   ];
 };
 
@@ -352,7 +355,7 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
     return [
       renameEntry(node), ...dayEntries({ app, rail, onFailure, acknowledge, tell }, node),
       { when: (hasConversation(node) && (running || node.kind !== "workstream")) || isMode(node), id: "restart", label: running ? copy.restart : copy.resume, shortcut: isMode(node) ? "R" : undefined, run: () => { if (isMode(node)) restartRow(node.id); else requestRestart(node, exit); } },
-      { when: isYolo(node) ? !isMode(node) && running : running || (isDoor(node) && node.can_resume), id: "yolo", label: copy.skipPermissions, checked: isYolo(node), run: () => toggleYolo(restart, tell, node) },
+      { when: isYolo(node) ? !isMode(node) && running : running ? (node.kind === "agent" ? node.can_switch_permissions : hasConversation(node)) : isDoor(node) && node.can_resume, id: "yolo", label: copy.skipPermissions, checked: isYolo(node), run: () => toggleYolo(restart, tell, node) },
       { when: canHandOff(node, exit), id: "hand-off", label: copy.handOff, run: () => handOff({ app, rail }, node) },
       { when: running, id: "stop", label: copy.stop, run: () => requestStop(node, exit) },
     ];

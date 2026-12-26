@@ -41,7 +41,14 @@
   --row-wash: var(--hover);
 }
 
-.shelf-row.row-wash:not([data-dnd-dragging])::after,
-.shelf-group-control.row-wash:not([data-dnd-dragging])::after {
-  inset: 0;
+.row-wash:is(.shelf-row, .shelf-group-control, .pads-line):not([data-dnd-dragging])::after {
+  inset: var(--hairline-width) calc(-1 * var(--space-1));
+}
+
+.row-wash:is(.shelf-row, .pads-line):not(.row-wash-inert):is(:hover, :focus, [data-selected="true"], [data-open="true"], [data-pad-first]) {
+  --row-wash: var(--hover);
+}
+
+.row-wash:is(.shelf-row, .pads-line):not(.row-wash-inert):is(:focus-visible, :has(:focus-visible), [data-editing="true"], :active) {
+  --row-wash: var(--row-walk-wash);
 }

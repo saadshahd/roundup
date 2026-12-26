@@ -140,6 +140,7 @@ export const copy = {
   ],
   noDifference: "No remaining difference",
   diffNotLoaded: "Diff not loaded",
+  unshown: { nested: "Nested repository · its files are not in this list.", permission: "This file cannot be read: permission denied.", oversize: "This file is over 4 MiB, so it is not shown." },
   binaryDiff: "Binary file · choose a text file for notes.",
   replacementDiff: "This large comparison shows a complete replacement.",
   selectedLines: (side: string, range: string, single: boolean) => `${side === "old" ? copy.oldSide : copy.newSide} ${single ? sharedCopy.lineOne : sharedCopy.lineMany} ${range}`,

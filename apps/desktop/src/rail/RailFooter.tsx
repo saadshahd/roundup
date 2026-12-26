@@ -19,6 +19,7 @@ import { Menu } from "../ui/Menu";
 import Check from "@lucide/solid/icons/check";
 import { appSettings } from "../settings/preferences";
 import { armStartEngine } from "../settings/startEngine";
+import { AUTOMATIC, EngineMark } from "../ink/EngineMark";
 
 export const RailFooter = (props: {
   modesMount: (element: HTMLElement) => void;
@@ -154,8 +155,8 @@ export const RailFooter = (props: {
                 <Menu.Separator />
                 <Menu.RadioGroup name="engine" aria-label={copy.engine} value={engine()} onValueChange={setEngine}>
                   <Menu.GroupLabel>{copy.engine}</Menu.GroupLabel>
-                  <For each={[{ id: "", label: copy.engineDefault }, ...offers()]}>{offer => <Menu.RadioItem value={offer.id}>
-                    <Menu.ItemIndicator><Check class="icon" aria-hidden="true" /></Menu.ItemIndicator><span class="rail-engine-label">{offer.label}</span><Show when={missing().has(offer.id)}><span class="rail-engine-state">{copy.engineUnavailable}</span></Show>
+                  <For each={[{ id: AUTOMATIC, label: copy.engineDefault }, ...offers()]}>{offer => <Menu.RadioItem value={offer.id}>
+                    <Menu.ItemIndicator><Check class="icon" aria-hidden="true" /></Menu.ItemIndicator><span class="rail-engine-mark"><EngineMark engine={offer.id} /></span><span class="rail-engine-label">{offer.label}</span><Show when={missing().has(offer.id)}><span class="rail-engine-state">{copy.engineUnavailable}</span></Show>
                   </Menu.RadioItem>}</For>
                 </Menu.RadioGroup>
               </Show>

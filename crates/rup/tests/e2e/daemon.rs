@@ -164,8 +164,8 @@ fn launch(
             .env("ROUNDUP_AGY_DIR", std::env::temp_dir())
             .env_remove("CODEX_HOME")
             .env("ROUNDUP_CHANNEL_WAIT", "off")
-            .envs(fake.iter().copied())
-            .env("ROUNDUP_DATA_DIR", data.path());
+            .env("ROUNDUP_DATA_DIR", data.path())
+            .envs(fake.iter().copied());
         if let Some(core_tmp) = &core_tmp {
             command.env("TMPDIR", core_tmp);
         }

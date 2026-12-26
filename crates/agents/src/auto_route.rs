@@ -16,7 +16,7 @@ impl WorkClass {
         }
     }
 
-    fn reserve_floor(self) -> f64 {
+    pub(crate) fn reserve_floor(self) -> f64 {
         match self {
             Self::Door => 0.0,
             Self::Fix => 0.05,

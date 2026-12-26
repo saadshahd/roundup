@@ -90,7 +90,7 @@ it.each(["dark", "light"])("u7312c_reading_blocks_rendered_%s", { retry: 0, time
   await browser("wait", "--fn", "document.querySelector('.drawer')?.dataset.mounted === 'false'");
 
   await evaluate("(() => { const tab = document.querySelector('#shelf-tab-pads'); if (tab.getAttribute('aria-expanded') !== 'true') tab.click(); return true; })()");
-  await browser("wait", ".pads-tab .pads-count-line");
+  await browser("wait", ".pads-tab .pads-search");
   await evaluate(openPadsSearch);
   await browser("wait", '.pads-tab [data-pad="Reading blocks"] .pad-name');
   await evaluate("(() => { document.querySelector('.pads-tab [data-pad=\"Reading blocks\"] .pad-name').focus(); return true; })()");

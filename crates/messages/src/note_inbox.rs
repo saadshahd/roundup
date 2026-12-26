@@ -13,8 +13,17 @@ pub trait NoteInbox: Send + Sync {
     fn admits(&self, _agent: &str, _from: &Actor) -> bool {
         true
     }
+    fn fact_is_stale(&self, _door: &str, _body: &str) -> bool {
+        false
+    }
     fn submitted(&self, _agent: &str, _from: &Actor) {}
     fn clear_draft(&self, _agent: &str) {}
+    fn draft_idle_ms(&self, _agent: &str) -> Option<i64> {
+        None
+    }
+    async fn typed(&self) {
+        std::future::pending::<()>().await;
+    }
     fn session(&self, _agent: &str) -> Option<String> {
         None
     }
@@ -64,6 +73,10 @@ impl NoteInbox for agents::Agents {
         self.inbox_check(agent)
     }
 
+    fn fact_is_stale(&self, door: &str, body: &str) -> bool {
+        agents::Agents::fact_is_stale(self, door, body)
+    }
+
     fn admits(&self, agent: &str, from: &Actor) -> bool {
         !self.holds_behind_first_note(agent)
             && (from.kind == contracts::ActorKind::User || self.input_started(agent))
@@ -77,6 +90,15 @@ impl NoteInbox for agents::Agents {
 
     fn clear_draft(&self, agent: &str) {
         agents::Agents::clear_draft(self, agent);
+    }
+
+    fn draft_idle_ms(&self, agent: &str) -> Option<i64> {
+        agents::Agents::draft_idle(self, agent)
+            .map(|idle| i64::try_from(idle.as_millis()).unwrap_or(i64::MAX))
+    }
+
+    async fn typed(&self) {
+        agents::Agents::user_typed(self).await;
     }
 
     fn session(&self, agent: &str) -> Option<String> {
@@ -432,6 +454,7 @@ pub(crate) async fn deliver_typed(
         Ok(()) => {
             landed(inner, inbox.as_ref(), agent, &notes, &typed_ids);
             failure::clear(inner, agent, failure::DRAFT_OPEN);
+            failure::clear(inner, agent, failure::WRITE_FAILED);
             failure::forget_settled(inner)?;
         }
         Err(PromptError::Busy { .. }) => unsent(&typed_ids, failure::RECEIVER_BUSY)?,
@@ -448,14 +471,14 @@ pub(crate) async fn deliver_typed(
             for id in &typed_ids {
                 lock(&inner.store).clear_flight(*id)?;
             }
-            failure::record(inner, agent, failure::WRITE_FAILED);
+            failure::write_failed(inner, agent);
         }
         Err(PromptError::Rail(err)) => {
             for id in &typed_ids {
                 lock(&inner.store).clear_flight(*id)?;
             }
             failure::hold_for(inner, &typed_ids, format!("write failed: {}", err.message));
-            failure::record(inner, agent, failure::WRITE_FAILED);
+            failure::write_failed(inner, agent);
         }
     }
     Ok(())
@@ -745,6 +768,10 @@ mod cw3_tests {
         );
         let got = lock(&messages.inner.store).get(second.id).unwrap().unwrap();
         assert_eq!(got.status, MessageStatus::Pending);
+        assert_eq!(messages.failure_to_show("agy-1"), None);
+        for _ in 0..2 {
+            messages.retry_delivery("agy-1").await;
+        }
         assert!(messages.failure_to_show("agy-1").is_some());
 
         typist
@@ -839,6 +866,10 @@ mod handover_tests;
 mod tg15_tests;
 
 #[cfg(test)]
+#[path = "note_inbox_dcl1e_tests.rs"]
+mod dcl1e_tests;
+
+#[cfg(test)]
 mod tg10_tests {
     use super::ay19_tests::{idle_agy, note};
     use super::*;
@@ -930,6 +961,9 @@ mod dcl1c_tests {
         assert_eq!(messages.failure_to_show("agy-1"), None);
 
         messages.send(&ctx, note("from you")).await.unwrap();
+        for _ in 0..3 {
+            messages.retry_delivery("agy-1").await;
+        }
         assert_eq!(
             messages.failure_to_show("agy-1"),
             messages.delivery_failure("agy-1")

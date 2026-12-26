@@ -84,7 +84,7 @@ export const shelfKeys = (props: { frame: ShelfFrame; shelf: () => HTMLElement |
       returnTo = null;
     }
 
-    if (opening) queueFocus(() => selectedTab()?.focus({ preventScroll: true }));
+    if (opening) queueFocus(() => (focusTarget("shelf.search") ?? selectedTab())?.focus({ preventScroll: true }));
   };
 
   const modalOpen = () => layerOpen(true);

@@ -53,6 +53,7 @@ use crate::{AgentAdapter, Folded, Observation, View};
 pub(crate) use crate::brief::Role;
 pub(crate) use discovery::ImportCandidate;
 mod limit;
+mod sign_in;
 pub use launch::{
     ExtensionSkills, Folders, INTENT_MISSING, Launcher, Request, STATE_EVENTS, settings_marker,
 };
@@ -62,6 +63,7 @@ pub use models::{
     LaunchFacts, Lean, Permission, efforts, engines, is_full_id, models, quota_exhausted,
 };
 pub use profiles::{PROFILES, Profile, SCOUT_TOOLS, SCOUT_TOOLS_NO_MCP, profile};
+pub(crate) use sign_in::{INSTALL_URL, SIGN_IN, signed_in};
 pub use skills::{BANNED, skill_body, skills};
 pub(crate) use start_context::{CONTEXT_START, verbatim_bytes};
 pub use start_context::{

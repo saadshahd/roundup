@@ -66,10 +66,10 @@ it("u2744a_shelf_scope_agent_lists_only_its_own", async () => {
 
 const tab = async (name: "Todos" | "Pads") => {
   fireEvent.click(within(document.querySelector<HTMLElement>(".shelf-tabs")!).getByText(name, { exact: true }).closest<HTMLElement>('[role="tab"]')!);
-  await waitFor(() => expect(document.querySelector(name === "Todos" ? "[data-shelf-scope] [aria-label^=\"Add Todo: \"]" : "[data-shelf-scope] [aria-label=\"Add Pad\"]")).not.toBeNull());
+  await waitFor(() => expect(document.querySelector(name === "Todos" ? "[data-shelf-scope] [aria-label^=\"Add Todo: \"]" : ".pads-tab .pads-search")).not.toBeNull());
 
   if (name === "Pads") {
-    await waitFor(() => expect(document.querySelector(".pads-tab .pads-count-line")).not.toBeNull());
+    await waitFor(() => expect(document.querySelector(".pads-tab .pads-search")).not.toBeNull());
     showPadsSearch();
   }
 };
@@ -95,14 +95,12 @@ it("u2744a_pads_remain_project_wide_across_rail_selections", async () => {
     connected.rail.select(selected);
     await waitFor(() => expect(names().toSorted()).toEqual(expected));
     expect(Number(count("Pads"))).toBe(12);
-    expect(document.querySelector(".shelf-scope-name")?.textContent).toBe(connected.project.name);
   }
 
   for (const terminal of ["work shell", "root shell"]) {
     await chooseTerminal(terminal);
     await waitFor(() => expect(names().toSorted()).toEqual(expected));
     expect(Number(count("Pads"))).toBe(12);
-    expect(document.querySelector(".shelf-scope-name")?.textContent).toBe(connected.project.name);
   }
 });
 
@@ -233,7 +231,9 @@ it.each([[null, null, null], ["w", "w", null], ["a", "w", null], ["r", null, nul
   await waitFor(() => expect(app.calls.filter(call => call.method === "todo.move").map(call => call.params)).toEqual(home ? [{ id: 13, home }] : []));
   expect((await app.rpc("todo.list", null)).find(todo => todo.id === 13)?.creator).toEqual(USER);
   await tab("Pads");
-  fireEvent.click(within(document.querySelector<HTMLElement>("[data-shelf-scope]")!).getByRole("button", { name: /Add Pad/ }));
+
+  if (!home) return;
+  connected.createIn("pad", home);
   const name = await within(document.querySelector<HTMLElement>(".pads-tab")!).findByRole("textbox", { name: /Pad name/ });
   fireEvent.input(name, { target: { value: "new-pad" } });
   flush();

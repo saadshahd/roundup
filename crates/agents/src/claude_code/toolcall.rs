@@ -9,7 +9,10 @@ const MARK_ROOM: usize = 48;
 pub struct Tracked {
     id: String,
     pub call: ToolCall,
+    earlier: Vec<Tracked>,
 }
+
+const EARLIER_MAX: usize = 16;
 
 pub fn changes_checkout(tool: &str) -> bool {
     matches!(
@@ -31,13 +34,21 @@ pub fn ran_gh(call: &ToolCall) -> bool {
         })
 }
 
+#[cfg(test)]
 pub fn fold(current: &mut Option<Tracked>, payload: &Value, root: &str, now_ms: i64) -> bool {
+    fold_call(current, payload, root, now_ms).is_some()
+}
+
+pub fn fold_call(
+    current: &mut Option<Tracked>,
+    payload: &Value,
+    root: &str,
+    now_ms: i64,
+) -> Option<ToolCall> {
     let id = payload["tool_use_id"].as_str().unwrap_or_default();
     match payload["hook_event_name"].as_str() {
         Some("PreToolUse") => {
-            let Some(tool) = payload["tool_name"].as_str() else {
-                return false;
-            };
+            let tool = payload["tool_name"].as_str()?;
             let input = &payload["tool_input"];
             let call = ToolCall {
                 tool: cleaned(tool, 64, false),
@@ -56,20 +67,38 @@ pub fn fold(current: &mut Option<Tracked>, payload: &Value, root: &str, now_ms: 
                     && tracked.call.tool == call.tool
                     && tracked.call.arguments == call.arguments
             });
-            if !repeated {
-                *current = Some(Tracked {
-                    id: id.to_owned(),
-                    call,
-                });
+            if repeated {
+                return None;
             }
-            !repeated
+            let mut earlier = current.take().map_or_else(Vec::new, |old| {
+                let mut kept = old.earlier;
+                if old.call.state == ToolCallState::Running {
+                    kept.push(Tracked {
+                        earlier: Vec::new(),
+                        ..old
+                    });
+                }
+                kept
+            });
+            if earlier.len() > EARLIER_MAX {
+                earlier.remove(0);
+            }
+            *current = Some(Tracked {
+                id: id.to_owned(),
+                call: call.clone(),
+                earlier,
+            });
+            Some(call)
         }
         Some(event @ ("PostToolUse" | "PostToolUseFailure")) => {
-            let Some(tracked) = current else {
-                return false;
+            let tracked = current.as_mut()?;
+            let target = if tracked.id == id {
+                tracked
+            } else {
+                tracked.earlier.iter_mut().find(|each| each.id == id)?
             };
-            if tracked.id != id || tracked.call.state != ToolCallState::Running {
-                return false;
+            if target.call.state != ToolCallState::Running {
+                return None;
             }
             let failed = event == "PostToolUseFailure";
             let result = if failed && payload["error"].is_string() {
@@ -77,7 +106,7 @@ pub fn fold(current: &mut Option<Tracked>, payload: &Value, root: &str, now_ms: 
             } else {
                 &payload["tool_response"]
             };
-            let call = &mut tracked.call;
+            let call = &mut target.call;
             call.state = if failed {
                 ToolCallState::Failed
             } else {
@@ -89,9 +118,15 @@ pub fn fold(current: &mut Option<Tracked>, payload: &Value, root: &str, now_ms: 
                     .as_u64()
                     .unwrap_or_else(|| u64::try_from((now_ms - call.started).max(0)).unwrap_or(0)),
             );
-            true
+            let ended = call.clone();
+            if let Some(newest) = current.as_mut()
+                && newest.id != id
+            {
+                newest.earlier.retain(|each| each.id != id);
+            }
+            Some(ended)
         }
-        _ => false,
+        _ => None,
     }
 }
 
@@ -102,6 +137,9 @@ pub fn interrupt(current: &mut Option<Tracked>, now_ms: i64) {
     {
         tracked.call.state = ToolCallState::Failed;
         tracked.call.duration_ms = u64::try_from((now_ms - tracked.call.started).max(0)).ok();
+    }
+    if let Some(tracked) = current {
+        tracked.earlier.clear();
     }
 }
 
@@ -361,6 +399,37 @@ pub(crate) mod tests {
 
     fn pre(id: &str, tool: &str, input: Value) -> Value {
         json!({"hook_event_name": "PreToolUse", "tool_use_id": id, "tool_name": tool, "tool_input": input})
+    }
+
+    #[test]
+    fn cho1f_an_end_of_a_call_that_is_not_the_newest_is_sent() {
+        let mut current = None;
+        let post = |id: &str| json!({"hook_event_name": "PostToolUse", "tool_use_id": id, "tool_name": "Bash", "tool_response": "ok", "duration_ms": 5});
+
+        assert!(fold(
+            &mut current,
+            &pre("a", "Bash", json!({"command": "git switch x"})),
+            "/p",
+            10
+        ));
+        assert!(fold(
+            &mut current,
+            &pre("b", "Read", json!({"file_path": "/p/a"})),
+            "/p",
+            20
+        ));
+
+        let ended = fold_call(&mut current, &post("a"), "/p", 30).expect("the end is named");
+
+        assert_eq!(
+            (ended.tool.as_str(), ended.state, ended.started),
+            ("Bash", ToolCallState::Done, 10)
+        );
+        assert_eq!(
+            current.as_ref().map(|tracked| tracked.call.tool.as_str()),
+            Some("Read")
+        );
+        assert!(fold_call(&mut current, &post("a"), "/p", 40).is_none());
     }
 
     #[test]

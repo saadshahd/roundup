@@ -31,8 +31,8 @@ const agentRows = {
 };
 
 const workstreamRows = {
-  running: [door("a", "idle", "ready", { has_conversation: true }), agent("r1", "idle", "ready", { parent: "a" }), agent("r2", "working", "busy", { parent: "a", order: 1 }), agent("s1", "done", "stopped", { parent: "a", order: 2, has_conversation: true })],
-  stopped: [door("a", "done", "stopped", { has_conversation: true, can_resume: true }), agent("s1", "done", "stopped", { parent: "a", has_conversation: true })],
+  running: [door("a", "idle", "ready", { has_conversation: true }), agent("r1", "idle", "ready", { parent: "a", can_call_it_a_day: true }), agent("r2", "working", "busy", { parent: "a", order: 1, can_call_it_a_day: true }), agent("s1", "done", "stopped", { parent: "a", order: 2, has_conversation: true, can_pick_up: true })],
+  stopped: [door("a", "done", "stopped", { has_conversation: true, can_resume: true }), agent("s1", "done", "stopped", { parent: "a", has_conversation: true, can_pick_up: true })],
   never: [workstream("a")],
 };
 

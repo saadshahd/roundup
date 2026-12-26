@@ -9,9 +9,9 @@ import { COMPARISON, take, treeRow } from "./noteHarness";
 
 afterEach(cleanup);
 
-const GROUP = { repo: "/p", branch: "main" };
+const GROUP = { repo: "/p", branch: "main", checkout: "/p", base_commit: "1111111" };
 
-const OWNED: OwnedChanges = { groups: [{ ...GROUP, checkout: "/p", base: "main", files: [{ path: "own.ts", status: "modified", line: 1, counts: { added: 1, removed: 0 }, blob: null }] }] };
+const OWNED: OwnedChanges = { groups: [{ ...GROUP, base: "main", files: [{ path: "own.ts", status: "modified", line: 1, counts: { added: 1, removed: 0 }, blob: null }] }] };
 
 const READS = ["agent.callPaths", "agent.repeatScan"];
 

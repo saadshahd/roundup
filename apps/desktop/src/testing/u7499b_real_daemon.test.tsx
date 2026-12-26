@@ -30,7 +30,7 @@ it("pa5_an_agent_need_set_through_the_daemon_lists_the_pad_in_for_you", async ()
 
   const needing = () => [...document.querySelectorAll<HTMLElement>("[data-pad-need]")].map(row => row.getAttribute("data-pad-need"));
 
-  await waitFor(() => expect(document.querySelector(".pads-count-line")).not.toBeNull(), { timeout: 20_000 });
+  await waitFor(() => expect(document.querySelector(".pads-search")).not.toBeNull(), { timeout: 20_000 });
   expect(needing()).toEqual([]);
 
   await app.rpc("pad.need", { name: "plan", kind: "read", why: "Review the plan" });

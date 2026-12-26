@@ -22,7 +22,7 @@ export const showEverythingInApp = async (_name = /backend/, tab: "Todos" | "Pad
   const panel = await waitFor(() => {
     const panel = document.querySelector(`.shelf .${tab.toLowerCase()}-tab`);
 
-    if (!panel?.querySelector("[data-shelf-group], .shelf-done-line, .empty-state, .pads-count-line")) throw new Error("Shelf list has not loaded");
+    if (!panel?.querySelector("[data-shelf-group], .shelf-done-line, .empty-state, .pads-search")) throw new Error("Shelf list has not loaded");
 
     return panel;
   });

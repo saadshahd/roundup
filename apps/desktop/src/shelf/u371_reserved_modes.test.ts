@@ -104,12 +104,11 @@ it("u371_drawer_and_dialog_keep_escape_priority", async () => {
   await selectDoor();
   await evaluate(`(() => { document.querySelector('#shelf-tab-pads').click(); return true; })()`);
   await settle();
-  await evaluate(`(() => { document.querySelector('.shelf [aria-label="Add Pad"]').click(); return true; })()`);
-  await browser("wait", '.shelf input');
+  await browser("wait", '.shelf .pads-search input');
+  await evaluate(`(() => { document.querySelector('.shelf .pads-search input').focus(); return true; })()`);
   await browser("press", "Escape");
   await settle();
   expect(await evaluate("document.querySelector('.shelf').hidden")).toBe(false);
-  expect(await evaluate("Boolean(document.querySelector('.shelf input'))")).toBe(false);
   await evaluate(`(() => { document.activeElement.blur(); document.querySelector('.rail [role=tree]').dispatchEvent(new KeyboardEvent('keydown', {key:'?',bubbles:true})); return true; })()`);
   await settle();
   expect(await evaluate("Boolean(document.querySelector('[role=dialog]'))")).toBe(true);

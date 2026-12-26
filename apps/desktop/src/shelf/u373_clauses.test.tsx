@@ -96,7 +96,7 @@ describe("u370 the chord and esc", () => {
   it("u370_leader_b_toggles_with_a_drawer_open", async () => {
     await shared();
     fireEvent.click(tabNamed("Pads"));
-    await within(shelf()).findByRole("button", { name: "Add Pad" });
+    await within(shelf()).findByRole("searchbox", { name: "Search Pads by name or Workstream" });
 
     const drawer = probe("dialog", { "aria-label": "drawer" });
 
@@ -138,9 +138,8 @@ describe("u370 the chord and esc", () => {
   it("u370_esc_does_not_close_from_a_text_field_inside", async () => {
     await shared();
     fireEvent.click(tabNamed("Pads"));
-    fireEvent.click(await within(shelf()).findByRole("button", { name: "Add Pad" }));
 
-    const field = await within(shelf()).findByLabelText("Pad name");
+    const field = await within(shelf()).findByLabelText("Search Pads by name or Workstream");
 
     fireEvent.keyDown(field, { key: "Escape" });
     expect(shelf().hidden).toBe(false);

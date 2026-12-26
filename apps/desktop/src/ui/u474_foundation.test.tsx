@@ -42,7 +42,7 @@ const rawIconOwners = new Map([
   ["rail/RailRow.tsx:{copy.collapse}", "#1607 collapse Workstream"],
   ["rail/RailRow.tsx:{props.doorFailure ? copy.retryDoor : copy.startDoor}", "#1607 start/retry Door (label hidden in compact rows)"],
   ["rail/rowWaits.tsx:{copy.waitsChip(count())}", "#12404 approved row: the wait chip is its icon"],
-  ["rail/UnsentNotes.tsx:{copy.unsentName(count(), name())}", "#12404 approved row: unsent notes are their icon"],
+  ["rail/UnsentNotes.tsx:{label()}", "#12404 approved row: unsent notes are their icon"],
   ["rail/RowIcons.tsx:{props.label}", "#1607 clear/stop/open folder/open editor via RowIcon"],
   ["pads/Walk.tsx:{props.label}", "#8081 walk edge arrow (strip reveals it on hover)"],
   ["pads/PadDrawer.tsx:{copy.makeYours}", "#1988 cancelled: make yours"],
@@ -50,7 +50,7 @@ const rawIconOwners = new Map([
   ["pads/PadDrawer.tsx:{copy.exportMd}", "#1988 cancelled: export"],
   ["pads/PadDrawer.tsx:{copy.delete}", "#1988 cancelled: delete"],
   ["pads/Pads.tsx:{copy.makePadYours(pad.name)}", "#1988 cancelled: make yours"],
-  ["settings/EnginesSettings.tsx:{copy.enginesMove(row.label)}", "engine order drag handle (Sortable handleRef)"],
+  ["settings/EnginesSettings.tsx:{copy.enginesMove(rowOf(engine).label)}", "engine order drag handle (Sortable handleRef)"],
 ]);
 
 it("u477_app_has_no_raw_icon_only_buttons", () => {

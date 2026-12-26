@@ -180,7 +180,7 @@ const provisionalRow = (tree: readonly RailNode[], kind: "agent" | "workstream",
     work: null,
   };
 
-  return kind === "agent" ? { ...door, kind, can_make_workstream: false, can_save_as_mode: false, can_continue_here: false } : { ...door, kind, auto: true };
+  return kind === "agent" ? { ...door, kind, can_make_workstream: false, can_save_as_mode: false, can_continue_here: false, can_call_it_a_day: false, can_pick_up: false, can_switch_permissions: false } : { ...door, kind, auto: true };
 };
 
 type Landing = { kind: RailNode["kind"]; parent: string | null };

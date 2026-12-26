@@ -113,6 +113,7 @@ import type { Resolution as deliverable_Resolution } from "./deliverable/Resolut
 import type { DescribeParams as describe_DescribeParams } from "./describe/DescribeParams";
 import type { MethodDescription as describe_MethodDescription } from "./describe/MethodDescription";
 import type { MethodList as describe_MethodList } from "./describe/MethodList";
+import type { EngineSignIn as engines_EngineSignIn } from "./engines/EngineSignIn";
 import type { EnginesStatus as engines_EnginesStatus } from "./engines/EnginesStatus";
 import type { SetEngineOn as engines_SetEngineOn } from "./engines/SetEngineOn";
 import type { SetEngineOrder as engines_SetEngineOrder } from "./engines/SetEngineOrder";
@@ -186,6 +187,7 @@ import type { StopHandoverParams as message_StopHandoverParams } from "./message
 import type { Urgent as message_Urgent } from "./message/Urgent";
 import type { AppendParams as pad_AppendParams } from "./pad/AppendParams";
 import type { AppendSectionParams as pad_AppendSectionParams } from "./pad/AppendSectionParams";
+import type { ArchivedPad as pad_ArchivedPad } from "./pad/ArchivedPad";
 import type { CreateParams as pad_CreateParams } from "./pad/CreateParams";
 import type { DeleteParams as pad_DeleteParams } from "./pad/DeleteParams";
 import type { Deletion as pad_Deletion } from "./pad/Deletion";
@@ -379,6 +381,7 @@ export type RpcMethods = {
   "engines.status": { params: null; result: engines_EnginesStatus };
   "engines.setOn": { params: engines_SetEngineOn; result: null };
   "engines.setOrder": { params: engines_SetEngineOrder; result: null };
+  "engines.signIn": { params: engines_EngineSignIn; result: terminal_Opened };
   "engines.read": { params: null; result: engines_EnginesStatus };
   "models.list": { params: null; result: project_ModelList };
   "project.rename": { params: project_RenameParams; result: null };
@@ -430,6 +433,7 @@ export type RpcMethods = {
   "pad.pick": { params: pad_PadPickParams; result: pad_PadPicked };
   "pad.keep": { params: pad_KeepParams; result: pad_Pad };
   "pad.cleared": { params: null; result: pad_SettleClear[] };
+  "pad.archived": { params: null; result: pad_ArchivedPad[] };
   "pad.move": { params: pad_MoveParams; result: pad_Pad };
   "pad.delete": { params: pad_DeleteParams; result: pad_Deletion };
   "pad.redoDelete": { params: pad_RedoDeleteParams; result: pad_Deletion };

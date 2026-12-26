@@ -5,7 +5,7 @@ Work order: [#10846](https://github.com/saadshahd/roundup/issues/10846). Module:
 ## Checks on main
 
 1. wgpu dependency declarations: `crates/gpu-renderer/Cargo.toml`, `dependencies`; `crates/gpu-terminal-engine/Cargo.toml`, `dependencies`; `crates/native/Cargo.toml`, `dependencies` (`wgpu`, `metal` alone).
-2. macOS packaging lanes: `.github/workflows/check.yml`, `jobs.bundle-build` and `jobs.mac-package`; `scenarios/ci-mac.md`, CI5458d.
+2. macOS packaging lanes: `.github/workflows/check.yml`, `jobs.bundle-build`; `scenarios/ci-mac.md`, CI5458d.
 
 ## Acceptance
 

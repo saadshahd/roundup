@@ -24,7 +24,7 @@ const COMPARISON: FileComparison = { base: "base", oldPath: "", newPath: "", sta
 
 const OWNER = [file(".claude/rules/git.md", { status: "untracked", counts: { added: 5, removed: 0 } }), file(".oxfmtrc.json", { counts: { added: 5, removed: 1 } }), file("vite.config.ts", { counts: { added: 25, removed: 7 } })];
 
-type Group = { repo: string; checkout: string; branch: string; base: string; files: ChangedFile[] };
+type Group = { repo: string; checkout: string; branch: string; base: string; base_commit: string; files: ChangedFile[] };
 
 const READY = "!!document.querySelector('diffs-container')?.shadowRoot?.querySelector('[data-line]')";
 
@@ -79,7 +79,7 @@ it("u7854f_the_changes_layout_is_captured_for_the_critic", async () => {
     shots.push({ name, checks });
   };
 
-  const one = (files: ChangedFile[]): Group[] => [{ repo: "/p/transform-education", checkout: "/p/transform-education", branch: "main", base: "main", files }];
+  const one = (files: ChangedFile[]): Group[] => [{ repo: "/p/transform-education", checkout: "/p/transform-education", branch: "main", base: "main", base_commit: "1111111", files }];
 
   const opened = async (groups: Group[], failing = false) => {
     await read("(() => { document.querySelector('.changes-view [data-button=\"quiet\"]:last-of-type')?.click(); return true; })()");
@@ -102,7 +102,7 @@ it("u7854f_the_changes_layout_is_captured_for_the_critic", async () => {
   const states: { name: string; run: () => Promise<void> }[] = [
     { name: "owner-folded", run: async () => { await opened(one(OWNER)); await shot("owner-folded", READY); } },
     { name: "owner-unfolded", run: async () => { await opened(one(OWNER)); await until(READY); await unfold(); await shot("owner-unfolded", "!!document.querySelector('.changes-side [data-row=\"file\"]')"); } },
-    { name: "two-groups", run: async () => { await opened([...one(OWNER), { repo: "/p/te", checkout: "/p/te", branch: "feature/a-long-branch-name", base: "main", files: [file("a.ts")] }]); await shot("two-groups", READY); } },
+    { name: "two-groups", run: async () => { await opened([...one(OWNER), { repo: "/p/te", checkout: "/p/te", branch: "feature/a-long-branch-name", base: "main", base_commit: "1111111", files: [file("a.ts")] }]); await shot("two-groups", READY); } },
     { name: "failure", run: async () => { await opened(one(OWNER), true); await shot("failure", said("Retry")); } },
   ];
 

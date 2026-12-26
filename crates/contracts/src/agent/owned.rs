@@ -47,4 +47,10 @@ pub struct CompareFileParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = OwnedGroupKey)]
     pub group: Option<OwnedGroupKey>,
+    #[schemars(
+        description = "CHO1h: the path the file had in the Base (`ChangedFile.from`), so a group read needs no diff."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = String)]
+    pub from: Option<String>,
 }

@@ -94,7 +94,12 @@ impl Daemon {
                 let clock = observers::file_clock(path);
                 agents.with_clock(move || clock())
             }
-            None => agents,
+            None => {
+                let origin = std::time::Instant::now();
+                agents.with_default_awake_clock(move || {
+                    i64::try_from(origin.elapsed().as_millis()).unwrap_or(i64::MAX)
+                })
+            }
         };
         let agents = Arc::new(agents);
         agents.hold_rail_changes();
@@ -222,6 +227,7 @@ impl Daemon {
             queue: self.bus.subscribe(),
             rail: self.bus.subscribe(),
             pr_watch: self.bus.subscribe(),
+            acts: self.bus.subscribe(),
             #[cfg(test)]
             extra: Vec::new(),
         })
@@ -318,6 +324,7 @@ pub struct Watchers {
     asks: rpc::Live,
     rail: rpc::Live,
     pr_watch: rpc::Live,
+    acts: rpc::Live,
     #[cfg(test)]
     extra: Vec<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>>,
 }
@@ -365,6 +372,7 @@ impl Watchers {
                 .auto
                 .watch(self.auto, daemon.reader(), Arc::clone(&daemon.todos)),
         );
+        set.spawn(crate::acts::keep(self.acts, crate::acts::Acts::new(daemon)));
         set.spawn(daemon.queuer().watch(self.queue));
         set.spawn(resume_turn::resume_turns(
             daemon.reader(),

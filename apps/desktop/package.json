@@ -22,6 +22,7 @@
     "@excalidraw/mermaid-to-excalidraw": "2.2.2",
     "@floating-ui/dom": "1.8.0",
     "@lezer/highlight": "1.2.5",
+    "@lobehub/icons-static-svg": "1.107.0",
     "@lucide/solid": "1.73.0",
     "@milkdown/crepe": "^7.22.2",
     "@milkdown/kit": "^7.22.2",

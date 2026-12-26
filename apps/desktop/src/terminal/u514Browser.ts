@@ -31,7 +31,7 @@ export const app = async (base = false, mac = false, items = true, renderer = "d
 export const openPadSteps = (name: string) => [
   ["click", "#shelf-tab-pads"],
   ["wait", "--fn", "document.querySelector('#shelf-tab-pads')?.getAttribute('aria-selected') === 'true'"],
-  ["wait", "--fn", "!!document.querySelector('.pads-tab .pads-count-line')"],
+  ["wait", "--fn", "!!document.querySelector('.pads-tab .pads-search')"],
   ["eval", openPadsSearch],
   ["wait", "--fn", `document.querySelector('[data-pad=${name}] .pad-name')?.textContent === '${name}'`],
   ["eval", `document.querySelector('[data-pad=${name}] .pad-name').focus()`],

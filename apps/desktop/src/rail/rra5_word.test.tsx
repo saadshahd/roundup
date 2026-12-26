@@ -24,7 +24,7 @@ const advance = (ms: number) => { vi.advanceTimersByTime(ms); flush(); };
 
 const open = (name: string) => fireEvent.contextMenu(rowOf(name), { clientX: 1, clientY: 1 });
 
-const mountPair = (hidden: string[] = []) => mountRail([agent("a", "working", "go", { name: "alpha", order: 0 }), agent("b", "working", "go", { name: "beta", order: 1 })], [], undefined, undefined, undefined, undefined, undefined, app => {
+const mountPair = (hidden: string[] = []) => mountRail([agent("a", "working", "go", { name: "alpha", order: 0, has_conversation: true }), agent("b", "working", "go", { name: "beta", order: 1, has_conversation: true })], [], undefined, undefined, undefined, undefined, undefined, app => {
   app.handlers["phone.hidden"] = () => hidden;
 });
 
@@ -86,8 +86,8 @@ it("rra5_each_action_shows_its_word_after_success Skip permissions turned off", 
 it("rra5_each_action_shows_its_word_after_success Call it a day for 2 Agents", async () => {
   const { app } = await mountRail([
     node("w", { kind: "workstream", name: "ship" }),
-    agent("a", "working", "go", { name: "alpha", parent: "w", order: 0 }),
-    agent("b", "working", "go", { name: "beta", parent: "w", order: 1 }),
+    agent("a", "working", "go", { name: "alpha", parent: "w", order: 0, can_call_it_a_day: true }),
+    agent("b", "working", "go", { name: "beta", parent: "w", order: 1, can_call_it_a_day: true }),
   ]);
 
   clock();

@@ -11,8 +11,8 @@ afterEach(cleanup);
 const NOT_FOUND = -32001;
 
 const OWNED: OwnedChanges = { groups: [
-  { repo: "/p", checkout: "/p", branch: "main", base: "main", files: [{ path: "own.ts", status: "modified", line: 1, counts: { added: 1, removed: 0 }, blob: null }] },
-  { repo: "/q", checkout: "/q", branch: "own/x", base: "main", files: [{ path: "other.ts", status: "added", line: 1, counts: { added: 2, removed: 0 }, blob: null }] },
+  { repo: "/p", checkout: "/p", branch: "main", base: "main", base_commit: "1111111", files: [{ path: "own.ts", status: "modified", line: 1, counts: { added: 1, removed: 0 }, blob: null }] },
+  { repo: "/q", checkout: "/q", branch: "own/x", base: "main", base_commit: "1111111", files: [{ path: "other.ts", status: "added", line: 1, counts: { added: 2, removed: 0 }, blob: null }] },
 ] };
 
 const reads = (app: { calls: { method: string; params: unknown }[] }) => app.calls.filter(call => call.method === "agent.compareFile").map(call => call.params);
@@ -31,7 +31,7 @@ it("u7853a_changes_reads_send_the_open_group", async () => {
 
   fireEvent.click(await within(rowOf("a")).findByRole("button", { name: "2 changed files" }));
   take(await treeRow("own.ts"));
-  await waitFor(() => expect(reads(app).at(-1)).toEqual({ id: "a", path: "own.ts", group: { repo: "/p", branch: "main" } }));
+  await waitFor(() => expect(reads(app).at(-1)).toEqual({ id: "a", path: "own.ts", group: { repo: "/p", branch: "main", checkout: "/p", base_commit: "1111111" } }));
 
   const groups = await screen.findByRole("list", { name: "Repositories and branches" });
 
@@ -41,10 +41,10 @@ it("u7853a_changes_reads_send_the_open_group", async () => {
 
   fireEvent.click(second);
   take(await treeRow("other.ts"));
-  await waitFor(() => expect(reads(app).at(-1)).toEqual({ id: "a", path: "other.ts", group: { repo: "/q", branch: "own/x" } }));
+  await waitFor(() => expect(reads(app).at(-1)).toEqual({ id: "a", path: "other.ts", group: { repo: "/q", branch: "own/x", checkout: "/q", base_commit: "1111111" } }));
 
   fireEvent.click(rowOf("b"));
   fireEvent.click(await within(rowOf("b")).findByRole("button", { name: "2 changed files" }));
   take(await treeRow("own.ts"));
-  await waitFor(() => expect(reads(app).at(-1)).toEqual({ id: "b", path: "own.ts", group: { repo: "/p", branch: "main" } }));
+  await waitFor(() => expect(reads(app).at(-1)).toEqual({ id: "b", path: "own.ts", group: { repo: "/p", branch: "main", checkout: "/p", base_commit: "1111111" } }));
 });

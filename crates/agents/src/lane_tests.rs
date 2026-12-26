@@ -46,9 +46,16 @@ async fn ln11662a_a_running_key_is_joined_not_rerun() {
         runs.fetch_add(1, Ordering::SeqCst) + 1
     };
 
-    let (first, second) = tokio::join!(join.run("agent", work()), join.run("agent", work()));
+    let (first, second, third) = tokio::join!(
+        join.run("agent", work()),
+        join.run("agent", work()),
+        join.run("agent", work())
+    );
 
-    assert_eq!((first, second, runs.load(Ordering::SeqCst)), (1, 1, 1));
+    assert_eq!(
+        (first, second, third, runs.load(Ordering::SeqCst)),
+        (1, 2, 2, 2)
+    );
 }
 
 #[tokio::test]
@@ -106,18 +113,19 @@ async fn jn12130a_a_caller_after_completion_runs_its_own_work() {
         let _ = gate.acquire().await;
         runs.fetch_add(1, Ordering::SeqCst) + 1
     });
-    let joiner = join.run("agent", async { unreachable!("a running key is joined") });
-    tokio::pin!(leader, joiner);
+    let during = join.run("agent", async { runs.fetch_add(1, Ordering::SeqCst) + 1 });
+    tokio::pin!(leader, during);
     assert!(poll_once(leader.as_mut()).await.is_none());
-    assert!(poll_once(joiner.as_mut()).await.is_none());
+    assert!(poll_once(during.as_mut()).await.is_none());
     gate.add_permits(1);
     assert_eq!(leader.await, 1);
+    assert_eq!(during.await, 2);
 
     let after = join
         .run("agent", async { runs.fetch_add(1, Ordering::SeqCst) + 1 })
         .await;
 
-    assert_eq!((after, runs.load(Ordering::SeqCst)), (2, 2));
+    assert_eq!((after, runs.load(Ordering::SeqCst)), (3, 3));
 }
 
 async fn poll_once<F: Future>(mut fut: std::pin::Pin<&mut F>) -> Option<F::Output> {
@@ -129,7 +137,7 @@ async fn poll_once<F: Future>(mut fut: std::pin::Pin<&mut F>) -> Option<F::Outpu
 }
 
 #[tokio::test]
-async fn jn12130a_callers_during_the_run_share_one_result() {
+async fn jn12130a_callers_during_the_run_share_one_more_read() {
     let join = Join::<usize>::default();
     let runs = AtomicUsize::new(0);
     let work = || async {
@@ -137,9 +145,16 @@ async fn jn12130a_callers_during_the_run_share_one_result() {
         runs.fetch_add(1, Ordering::SeqCst) + 1
     };
 
-    let (first, second) = tokio::join!(join.run("agent", work()), join.run("agent", work()));
+    let (first, second, third) = tokio::join!(
+        join.run("agent", work()),
+        join.run("agent", work()),
+        join.run("agent", work())
+    );
 
-    assert_eq!((first, second, runs.load(Ordering::SeqCst)), (1, 1, 1));
+    assert_eq!(
+        (first, second, third, runs.load(Ordering::SeqCst)),
+        (1, 2, 2, 2)
+    );
 }
 
 #[tokio::test]
@@ -161,4 +176,29 @@ async fn jn12130a_owned_changes_after_a_write_sees_the_write() {
     let (earlier, later) = tokio::join!(earlier, later);
 
     assert_eq!((earlier, later), (0, 1));
+}
+
+#[tokio::test]
+async fn cho1h_lane_wait_is_not_counted_against_the_bound() {
+    let lane = Arc::new(Lane::new(1));
+    let running = {
+        let lane = Arc::clone(&lane);
+        tokio::spawn(async move {
+            lane.blocking(|| std::thread::sleep(Duration::from_millis(300)))
+                .await;
+        })
+    };
+    tokio::task::yield_now().await;
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let git = crate::worktree::Git::from_env().with_bound(Duration::from_millis(150));
+    let started = std::time::Instant::now();
+    let waited = lane
+        .blocking(move || {
+            let late = git.bounded();
+            late.owned_groups(std::path::Path::new("/"), &[]).len()
+        })
+        .await;
+    running.await.unwrap();
+    assert!(started.elapsed() > Duration::from_millis(150));
+    assert_eq!(waited, 0);
 }

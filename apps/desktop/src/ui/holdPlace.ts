@@ -11,7 +11,7 @@ const firstVisible = (scroller: Element): { row: Element; offset: number } | nul
   let row: Element = scroller;
 
   for (;;) {
-    const next = [...row.children].find(child => child.getBoundingClientRect().height > 0 && child.getBoundingClientRect().bottom > top);
+    const next = [...row.children].find(child => child.getBoundingClientRect().height > 0 && child.getBoundingClientRect().bottom > top && getComputedStyle(child).position !== "sticky");
 
     if (!next) break;
     row = next;

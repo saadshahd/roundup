@@ -86,7 +86,7 @@ it.each(["todo", "pad"].flatMap(kind => ["delete", "move"].map(action => ({kind,
 
   if (kind === "pad") {
     fireEvent.click(document.querySelector('#shelf-tab-pads')!);
-    await waitFor(() => expect(document.querySelector(".pads-tab .pads-count-line")).not.toBeNull());
+    await waitFor(() => expect(document.querySelector(".pads-tab .pads-search")).not.toBeNull());
     showPadsSearch();
   }
 

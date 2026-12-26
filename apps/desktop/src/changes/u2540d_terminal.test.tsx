@@ -15,7 +15,7 @@ const mount = async () => {
   const { app, connected } = mounted;
   app.handlers["agent.worktreeState"] = () => STATE;
   app.handlers["agent.changedFiles"] = () => ({ files: [{ path: "src/a.ts", line: 1, status: "modified", counts: null, blob: null }] });
-  app.handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: WORKTREE.path, checkout: WORKTREE.path, branch: WORKTREE.branch, base: WORKTREE.base, files: [{ path: "src/a.ts", line: 1, status: "modified", counts: null, blob: null }] }] });
+  app.handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: WORKTREE.path, checkout: WORKTREE.path, branch: WORKTREE.branch, base: WORKTREE.base, base_commit: "1111111", files: [{ path: "src/a.ts", line: 1, status: "modified", counts: null, blob: null }] }] });
   app.handlers["agent.compareFile"] = () => COMPARISON;
   connected.rail.select("a");
   void connected.owned.refresh("a");

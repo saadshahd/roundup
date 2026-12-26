@@ -64,8 +64,17 @@ impl Daemon {
             return;
         };
         let named = fields.get("project").and_then(Value::as_str).unwrap_or("");
-        if named.is_empty() || (!self.names_project(named) && self.names_worktree(named)) {
-            fields.insert("project".into(), json!(self.project_key));
+        let own = named.is_empty() || (!self.names_project(named) && self.names_worktree(named));
+        let pad = method.starts_with("pad.");
+        if own || (pad && self.names_project(named)) {
+            let id = match pad {
+                true => self
+                    .publications
+                    .project()
+                    .unwrap_or_else(|_| self.project_key.clone()),
+                false => self.project_key.clone(),
+            };
+            fields.insert("project".into(), json!(id));
         }
     }
 

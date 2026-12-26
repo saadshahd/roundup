@@ -54,6 +54,11 @@ if sys.argv[1:2] == ["--version"]:
     sys.exit(0)
 
 
+if sys.argv[1:3] == ["auth", "status"]:
+    print(json.dumps({"loggedIn": True}))
+    sys.exit(0)
+
+
 if sys.argv[1:3] == ["plugin", "test"]:
     print("Q11 runtime hook closure: 1 pass")
     sys.exit(0)

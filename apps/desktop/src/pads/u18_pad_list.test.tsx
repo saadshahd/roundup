@@ -26,7 +26,7 @@ describe("u18 list and ownership", () => {
 
     expect(
       calls().filter(
-        (method) => method !== "daemon.ping" && method !== "terminal.scheme" && method !== "rail.tree" && method !== "terminal.list" && method !== "workstream.queue" && method !== "deliverable.list" && method !== "pad.cleared" && method !== "mac.load",
+        (method) => method !== "daemon.ping" && method !== "terminal.scheme" && method !== "rail.tree" && method !== "terminal.list" && method !== "workstream.queue" && method !== "deliverable.list" && method !== "pad.cleared" && method !== "pad.archived" && method !== "mac.load",
       ),
     ).toEqual(["pad.list", "pad.get", "pad.list"]);
     await waitFor(() => expect(calls()).not.toContain("pad.read"));
@@ -76,7 +76,7 @@ it("pa6_a_pad_row_names_its_current_workstream", async () => {
   let tree = [workstream("w1", { name: original }), workstream("w2", { name: destination, order: 1 }), agent("maker", "working", "editing", { parent: "w1" })];
   app.handlers["rail.tree"] = () => tree;
   await connected.rail.refresh();
-  const home = () => document.querySelector('[data-pad="notes"] .pads-row-meta')?.textContent;
+  const home = () => document.querySelector('[data-pad="notes"] .pads-row-meta')?.textContent?.split(" · ")[0];
   await waitFor(() => expect(home()).toBe(original));
 
   tree = [workstream("w1", { name: renamed }), tree[1]!];

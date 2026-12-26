@@ -712,6 +712,18 @@ async fn pd11239a_each_tool_runs_without_project_in_the_callers_project() {
     let id = e.report["request"]["id"].clone();
     let report = e.report["report"].clone();
     let own = e.project.dir.path();
+    let pad = e
+        .client
+        .request("pad.create", json!({"name": "pd11239a", "text": "kept\n"}))
+        .await
+        .unwrap();
+    e.client
+        .request(
+            "pad.delete",
+            json!({"name": "pd11239a", "operation": "pd11239a-delete", "expectedIncarnation": pad["incarnation"]}),
+        )
+        .await
+        .unwrap();
     let calls = [
         ("message.progress", json!({"id": id})),
         ("message.reconcileWork", json!({"id": id})),
@@ -728,7 +740,7 @@ async fn pd11239a_each_tool_runs_without_project_in_the_callers_project() {
         ("deliverable.move", json!({"id": "absent", "home": null})),
         ("deliverable.remove", json!({"id": "absent"})),
         ("deliverable.resolve", json!({"id": "absent"})),
-        ("pad.restore", json!({"id": "absent"})),
+        ("pad.restore", json!({"operation": "pd11239a-delete"})),
         (
             "pad.redoDelete",
             json!({"restoredOperation": "a", "operation": "b", "expectedIncarnation": "c", "expectedRevision": 0, "expectedHome": null}),

@@ -288,8 +288,10 @@ impl Agents {
     /// the system's. Call it before the first call is made.
     #[must_use]
     pub fn with_clock(self, clock: impl Fn() -> i64 + Send + Sync + 'static) -> Self {
+        let clock: Clock = Arc::new(clock);
+        self.shared.rail_view.sleeps.set_awake(Arc::clone(&clock));
         self.configure(|shared| {
-            shared.clock = Arc::new(clock);
+            shared.clock = clock;
         })
     }
 

@@ -26,7 +26,7 @@ import { appSettings, saveAppSettings, terminalRanges, terminalType } from "./pr
 import { clearLegacyGpuTerminalFlag } from "../terminal/lazyEmulator";
 import { AlertSettings } from "./AlertSettings";
 import { chooseIconNames } from "../ui/Tip";
-import { ResetWarnings } from "./ResetWarnings";
+import { AskAgain } from "./AskAgain";
 import { focusTarget } from "../keys/focus";
 import { lazyOnIdle } from "../app/idleChunks";
 import { settingsEntries } from "./entries";
@@ -297,7 +297,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
             items={[...defaults, ...((offered()?.list?.engines.find(item => item.id === appSettings().engine) ?? offered()?.list?.engines[0])?.models ?? []).map(item => ({ value: item.id, label: item.label }))]}
             onSelect={model => save({ model, modelLabel: (offered()?.list?.engines.find(item => item.id === appSettings().engine) ?? offered()?.list?.engines[0])?.models.find(item => item.id === model)?.label ?? "" })} /><Field.HelperText>{copy.modelHint}</Field.HelperText></Field.Root></Show>
     ),
-    engines: () => <NeedsProject project={props.project()}>{project => <EnginesSettings app={props.app} project={project()} />}</NeedsProject>, naming: () => <Deferred load={() => import("./NamingSettings")} label={copy.automaticRenaming}>{module => <module.NamingSettings app={props.app} />}</Deferred>,
+    engines: () => <NeedsProject project={props.project()}>{project => <EnginesSettings app={props.app} project={project()} onLeave={close} />}</NeedsProject>, naming: () => <Deferred load={() => import("./NamingSettings")} label={copy.automaticRenaming}>{module => <module.NamingSettings app={props.app} />}</Deferred>,
     reports: () => <Deferred load={() => import("./ReportingSettings")} label={copy.automaticReports}>{module => <module.ReportingSettings app={props.app} />}</Deferred>,
     codeEditor: () => {
       const saved = appSettings().codeEditor, installed = editors() ?? [];
@@ -339,7 +339,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
     lineHeight: lineHeightControl,
     letterSpacing: letterSpacingControl,
     lookForUpdates: () => <LookForUpdates updates={updates} onChange={lookForUpdates => save({ lookForUpdates })} />,
-    updateRoundup: () => <UpdateRow program="roundup" updates={updates} />, updateCore: () => <UpdateRow program="core" updates={updates} />,
+    updateRoundup: () => <UpdateRow program="roundup" updates={updates} />, updateCore: () => <UpdateRow program="core" updates={updates} />, askAgain: () => <AskAgain onFailure={setFailure} />,
     focusMarkers: () => (
         <Switch description={copy.focusMarkersHint} checked={appSettings().focusMarkers} onCheckedChange={focusMarkers => save({ focusMarkers })}>{copy.focusMarkers}</Switch>
     ),
@@ -414,7 +414,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
         {controls.engine()}{controls.model()}
         {controls.naming()}{controls.reports()}
       </SettingsGroup></Tabs.Content>
-      <Tabs.Content value="Engines"><SettingsGroup hideHeading name={copy.settingsEngines}>{controls.engines()}</SettingsGroup></Tabs.Content>
+      <Tabs.Content value="Engines">{controls.engines()}</Tabs.Content>
       <Tabs.Content value={copy.settingsProjectPage}><ProjectContent connection={viewedConnection()} /></Tabs.Content>
       <Tabs.Content value="Terminal"><SettingsGroup hideHeading name={copy.settingsTerminal}>
         {controls.fontFamily()}
@@ -443,7 +443,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
       <Tabs.Content value="Alerts"><SettingsGroup name={copy.settingsAlerts}>
         <AlertSettings save={save} />
       </SettingsGroup>
-      <SettingsGroup name={copy.resetWarningsLabel}><ResetWarnings onFailure={setFailure} /></SettingsGroup></Tabs.Content>
+      <Show when={appSettings().suppressed.length}><SettingsGroup name={copy.askAgainHeading}>{controls.askAgain()}</SettingsGroup></Show></Tabs.Content>
       </Show>
       </div></Tabs.Root>
     </SettingsShell>

@@ -70,6 +70,7 @@
   --sunken: var(--gray-2);
   --rail-ground: var(--sunken);
   --hover: rgba(0, 0, 0, 0.04);
+  --row-walk-wash: color-mix(in srgb, var(--text) 10%, transparent);
   --selected: rgba(178, 51, 0, 0.07);
   --selected-hover: rgba(178, 51, 0, 0.10);
   --blur-bubble-backdrop: 12px;
@@ -204,6 +205,7 @@
   --weight-terminal: 400;
   --inset-box: color-mix(in srgb, var(--text) 5%, var(--ground));
   --row-open-wash: color-mix(in srgb, var(--accent) 16%, var(--sunken));
+  --row-walk-wash: color-mix(in srgb, var(--text) 10%, transparent);
   --tag-wash: color-mix(in srgb, var(--grey) 18%, transparent);
   --tag-wash-quick: color-mix(in srgb, var(--accent) 16%, transparent);
   --text-caption: calc(11px * var(--interface-scale));
@@ -553,6 +555,9 @@ button, diffs-container {
   box-shadow: var(--elevation)
 }
 .panel-peek {
+  box-shadow: var(--elevation)
+}
+.app-toasts[data-open] .app-toast-clip {
   box-shadow: var(--elevation)
 }
 .panel-columns[data-staged] .panel-card[data-selected] {

@@ -12,7 +12,10 @@ const padRow = async () => (await screen.findByText("notes")).closest<HTMLElemen
 it("u7641a_a_double_click_beside_a_pad_name_opens_the_pad", async () => {
   const { app } = await openShelf([padOf("notes", AGENT, "a")]);
 
-  fireEvent.dblClick(await padRow());
+  const row = await padRow();
+  const name = row.querySelector<HTMLElement>(".pad-name")!;
+  fireEvent.click(name);
+  fireEvent.dblClick(name);
 
   expect((await padShown()).matches("[data-walk]")).toBe(true);
   expect(app.calls.filter(call => call.method === "pad.rename")).toEqual([]);

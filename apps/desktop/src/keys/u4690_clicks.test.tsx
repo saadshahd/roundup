@@ -170,7 +170,7 @@ it.each(["P", "C", "B", "T", "I"].flatMap(keys => (["key", "pointer"] as const).
     row.focus();
 
     if (keys === "C") {
-      daemon.handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: "/p", checkout: "/p", branch: "main", base: "main", files: [{ path: "a.ts", status: "modified", line: 1, counts: null, blob: null }] }] });
+      daemon.handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: "/p", checkout: "/p", branch: "main", base: "main", base_commit: "1111111", files: [{ path: "a.ts", status: "modified", line: 1, counts: null, blob: null }] }] });
       await connected().owned.refresh("a1");
     }
 
