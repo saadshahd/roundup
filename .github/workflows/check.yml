@@ -168,8 +168,9 @@ jobs:
         run: |
           python3 -m pip install -r tools/e14/requirements.txt
           setsid python3 tools/e14/observe.py memory --output "$RUNNER_TEMP/e14-memory.jsonl" >"$RUNNER_TEMP/e14-memory.log" 2>&1 </dev/null &
-      - uses: ./.github/actions/setup
-        with: { machete: 'false', experiment-cache: '${{ env.CI3781_CACHE }}' }
+      - id: setup
+        uses: ./.github/actions/setup
+        with: { machete: 'false', experiment-cache: '${{ env.CI3781_CACHE }}', rust-state: "${{ env.CI3781_CACHE == '' && runner.environment != 'self-hosted' && format('rust-state-rust{0}', matrix.partition) || '' }}" }
       - { uses: actions/cache@v5, with: { path: ~/.cache/roundup/ghostty-vt, key: "ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ghostty-vt/manifest.json') }}" } }
       - { name: Stage libghostty-vt, run: tools/ghostty-vt/ci-stage.sh }
       - name: Start E12 network observer dependencies
@@ -192,6 +193,12 @@ jobs:
           python3 tools/e14/observe.py run "${observation[@]}" --lane rust${{ matrix.partition }} --base "$BASE" --memory-log "$RUNNER_TEMP/e14-memory.jsonl" --output "$RUNNER_TEMP/e14/rust${{ matrix.partition }}" --cache-state "setup action; restore outcomes in the run's setup log" \
             || GH_TOKEN='${{ github.token }}' GITHUB_EVENT_NAME='${{ inputs.merge && 'pull_request' || github.event_name }}' python3 -B .github/ci/red_tests.py verdict rust${{ matrix.partition }} "$RUNNER_TEMP/e14/rust${{ matrix.partition }}" $?
       - { name: TP11049d leftover processes, if: '${{ !cancelled() }}', run: python3 loop/leftovers.py }
+      - name: Pack this build for the next runs
+        id: pack
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && runner.environment != 'self-hosted' && github.event_name != 'pull_request' && inputs.merge == '' }}
+        continue-on-error: true
+        run: python3 .github/ci/rust_state.py pack "$RUNNER_TEMP/packed"
+      - { if: "!cancelled() && steps.pack.outcome == 'success'", continue-on-error: true, uses: actions/upload-artifact@v6, with: { name: 'rust-state-rust${{ matrix.partition }}-${{ steps.pack.outputs.key }}', path: '${{ runner.temp }}/packed/', compression-level: 0, retention-days: 2, overwrite: true } }
       - name: CI7295b lane time budget
         if: github.event_name == 'push' && runner.environment != 'self-hosted'
         env:
@@ -524,13 +531,13 @@ jobs:
 
   daemon:
     needs: plan
-    if: ${{ !github.event.pull_request.draft && needs.plan.outputs.daemon_hit != 'true' && needs.plan.outputs.kept == '' && ((github.event_name != 'pull_request' && inputs.merge == '') || needs.plan.outputs.web == 'true') }}
+    if: ${{ !github.event.pull_request.draft && (needs.plan.outputs.daemon_hit != 'true' || (github.event_name == 'workflow_dispatch' && inputs.merge == '')) && needs.plan.outputs.kept == '' && ((github.event_name != 'pull_request' && inputs.merge == '') || needs.plan.outputs.web == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       CARGO_TARGET_DIR: target
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
-    permissions: { contents: read, checks: write }
+    permissions: { contents: read, actions: read, checks: write }
     steps:
       - uses: actions/checkout@v5
         with:
@@ -542,7 +549,14 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           rust: 'build'
+          rust-state: rust-state-daemon
           node: 'false'
+      - name: Pack this build for the next runs
+        id: pack
+        if: ${{ github.event_name != 'pull_request' && inputs.merge == '' }}
+        continue-on-error: true
+        run: python3 .github/ci/rust_state.py pack "$RUNNER_TEMP/packed"
+      - { if: "steps.pack.outcome == 'success'", continue-on-error: true, uses: actions/upload-artifact@v6, with: { name: 'rust-state-daemon-${{ steps.pack.outputs.key }}', path: '${{ runner.temp }}/packed/', compression-level: 0, retention-days: 7, overwrite: true } }
       - if: inputs.merge == ''
         uses: actions/cache/save@v5
         with:
