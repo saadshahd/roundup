@@ -3,6 +3,8 @@ use contracts::agent::Role;
 use super::*;
 use crate::core::here;
 
+const SNOOZE_RETRY_MS: i64 = 60_000;
+
 impl Agents {
     pub(super) async fn rail_set_later(
         &self,
@@ -92,22 +94,23 @@ impl Agents {
                     (rail.end_snoozes((shared.clock)()), rail.next_snooze_end())
                 })
                 .await;
-            match ended {
-                Ok(true) => shared.announce(Actor::daemon(), EventData::RailChanged),
-                Ok(false) => {}
+            let now = (shared.clock)();
+            let next = match ended {
+                Ok(ended) => {
+                    if ended {
+                        shared.announce(Actor::daemon(), EventData::RailChanged);
+                    }
+                    next.unwrap_or_else(|error| {
+                        log::warn!("agents: could not read the next snooze: {error}");
+                        None
+                    })
+                }
                 Err(error) => {
                     log::warn!("agents: could not end a snooze: {error}");
-                    drop(shared);
-                    tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-                    continue;
+                    Some(now.saturating_add(SNOOZE_RETRY_MS))
                 }
-            }
-            let next = next.unwrap_or_else(|error| {
-                log::warn!("agents: could not read the next snooze: {error}");
-                None
-            });
+            };
             let changed = Arc::clone(&shared.rail_view.snoozes);
-            let now = (shared.clock)();
             drop(shared);
             match next {
                 Some(at) => tokio::select! {
