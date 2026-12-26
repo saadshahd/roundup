@@ -322,7 +322,11 @@ async fn ed3_a_restarted_extension_is_asked_while_its_switch_is_on() {
     running(&fx).await;
     live(&fx).await;
     switch(&fx, "permissionAdvice", true);
-    fx.daemon.extensions.restart("dec").await.unwrap();
+    fx.daemon
+        .extensions
+        .rescan(std::sync::Arc::clone(&fx.daemon), "dec")
+        .await
+        .unwrap();
     live(&fx).await;
     permission_prompt(std::sync::Arc::clone(&fx.daemon)).await;
     let mut tick = tokio::time::interval(Duration::from_millis(50));

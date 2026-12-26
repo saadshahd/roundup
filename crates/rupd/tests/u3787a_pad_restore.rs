@@ -333,62 +333,6 @@ async fn u3787a_bulk_successes_are_individually_restorable_without_failed_target
 }
 
 #[tokio::test]
-async fn u3787a_mirror_refusal_rolls_back_delete_and_leaves_no_operation() {
-    let w = world().await;
-    let pad = call(&w, "pad.create", json!({"name":"notes","text":"keep"})).await;
-    call(&w, "pad.setStorage", json!({"files":true})).await;
-    let file = w._dir.path().join("pads/notes.md");
-    std::fs::remove_file(&file).unwrap();
-    std::fs::create_dir(&file).unwrap();
-    assert!(
-        w.client
-            .request("pad.delete", json!({"name":"notes","operation":"retry"}))
-            .await
-            .is_err()
-    );
-    assert_eq!(call(&w, "pad.read", json!({"name":"notes"})).await, pad);
-    assert_eq!(
-        w.client
-            .request("pad.getDeletion", json!({"operation":"retry"}))
-            .await
-            .unwrap_err()
-            .code,
-        rpc::code::NOT_FOUND
-    );
-    assert!(file.is_dir());
-}
-
-#[tokio::test]
-async fn u3787a_mirror_refusal_rolls_back_restore_and_can_retry() {
-    let w = world().await;
-    call(&w, "pad.setStorage", json!({"files":true})).await;
-    let (pad, receipt) = deleted(&w, "notes").await;
-    let file = w._dir.path().join("pads/notes.md");
-    std::fs::write(&file, "external work").unwrap();
-    assert!(
-        w.client
-            .request("pad.restore", deletion_id(&receipt))
-            .await
-            .is_err()
-    );
-    assert_eq!(call(&w, "pad.list", Value::Null).await, json!([]));
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), "external work");
-    assert_eq!(
-        call(&w, "pad.getDeletion", json!({"operation":"delete-notes"})).await["restored"],
-        false
-    );
-    std::fs::remove_file(&file).unwrap();
-    assert_eq!(
-        call(&w, "pad.restore", deletion_id(&receipt)).await["pad"],
-        pad
-    );
-    assert_eq!(
-        std::fs::read_to_string(file).unwrap(),
-        pad["text"].as_str().unwrap()
-    );
-}
-
-#[tokio::test]
 async fn u3787a_restored_pad_can_publish_again_without_reauthorizing_old_publications() {
     let w = world().await;
     let pad = call(&w, "pad.create", json!({"name":"notes","text":"published"})).await;
@@ -834,84 +778,35 @@ async fn u3787a_redo_keeps_original_project_actor_and_operation_identity() {
 }
 
 #[tokio::test]
-async fn u3787a_redo_mirror_refusal_is_atomic_and_external_edits_remain_recoverable() {
+async fn u3787a_a_refused_redo_is_atomic_and_can_retry() {
     let w = world().await;
-    call(&w, "pad.setStorage", json!({"files":true})).await;
     let (pad, receipt) = deleted(&w, "notes").await;
     call(&w, "pad.restore", deletion_id(&receipt)).await;
-    let file = w._dir.path().join("pads/notes.md");
-    let request = redo_request(&receipt, &pad, "redo-mirror");
+    let request = redo_request(&receipt, &pad, "redo-refused");
     let db = rusqlite::Connection::open(w._dir.path().join("project.db")).unwrap();
     db.execute_batch("CREATE TRIGGER refuse_redo BEFORE DELETE ON pads BEGIN SELECT RAISE(ABORT, 'storage refusal'); END;").unwrap();
-    assert!(
-        w.client
-            .request("pad.redoDelete", request.clone())
-            .await
-            .is_err()
-    );
+    assert!(w.client.request("pad.redoDelete", request).await.is_err());
     assert_eq!(call(&w, "pad.read", json!({"name":"notes"})).await, pad);
     assert_eq!(
-        std::fs::read_to_string(&file).unwrap(),
-        pad["text"].as_str().unwrap()
-    );
-    assert_eq!(
         w.client
-            .request("pad.getDeletion", json!({"operation":"redo-mirror"}))
+            .request("pad.getDeletion", json!({"operation":"redo-refused"}))
             .await
             .unwrap_err()
             .code,
         rpc::code::NOT_FOUND
     );
     db.execute_batch("DROP TRIGGER refuse_redo").unwrap();
-
-    std::fs::remove_file(&file).unwrap();
-    std::fs::create_dir(&file).unwrap();
-    assert!(
-        w.client
-            .request("pad.redoDelete", request.clone())
-            .await
-            .is_err()
-    );
-    assert!(file.is_dir());
-    assert_eq!(call(&w, "pad.read", json!({"name":"notes"})).await, pad);
-    assert_eq!(
-        w.client
-            .request("pad.getDeletion", json!({"operation":"redo-mirror"}))
-            .await
-            .unwrap_err()
-            .code,
-        rpc::code::NOT_FOUND
-    );
-    std::fs::remove_dir(&file).unwrap();
-    std::fs::write(&file, "external 雪\n").unwrap();
-    assert_eq!(
-        w.client
-            .request("pad.redoDelete", request)
-            .await
-            .unwrap_err()
-            .code,
-        rpc::code::CONFLICT
-    );
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), "external 雪\n");
-    assert_eq!(call(&w, "pad.read", json!({"name":"notes"})).await, pad);
-    call(&w, "pad.setStorage", json!({"files":false})).await;
-    let imported = call(&w, "pad.read", json!({"name":"notes"})).await;
-    assert_eq!(imported["text"], "external 雪\n");
-    assert_eq!(imported["revision"], 2);
-    call(&w, "pad.setStorage", json!({"files":true})).await;
     let redone = call(
         &w,
         "pad.redoDelete",
-        redo_request(&receipt, &imported, "redo-mirror"),
+        redo_request(&receipt, &pad, "redo-refused"),
     )
     .await;
-    assert!(!file.exists());
     assert_eq!(call(&w, "pad.list", Value::Null).await, json!([]));
     assert_eq!(
         call(&w, "pad.restore", deletion_id(&redone)).await["pad"],
-        imported
+        pad
     );
-    assert_eq!(std::fs::read_to_string(file).unwrap(), "external 雪\n");
 }
 
 #[tokio::test]

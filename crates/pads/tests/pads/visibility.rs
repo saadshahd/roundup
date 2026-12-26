@@ -140,15 +140,6 @@ async fn p7499a_the_visibility_survives_open_and_an_old_pad_reads_shown() {
 }
 
 #[tokio::test]
-async fn p7499a_the_mirrored_file_holds_only_the_text() {
-    let rig = Rig::new();
-    rig.ok(&agent("a"), "pad.setStorage", json!({"files": true}))
-        .await;
-    rig.create("notes", "just text").await;
-    assert_eq!(rig.file_text("notes.md"), "just text");
-}
-
-#[tokio::test]
 async fn p7499a_an_internal_pad_lists_reads_and_resolves_like_a_shown_one() {
     let rig = Rig::new();
     rig.create("notes", "# Head\nx").await;

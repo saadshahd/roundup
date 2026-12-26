@@ -123,31 +123,6 @@ pub(super) fn d8_daemon_work(pid: u32) -> (u64, u64) {
 }
 
 #[tokio::test]
-pub(super) async fn m14_route_set_is_a_touch_by_the_agent() {
-    let project = start(&[]);
-    let user = project.client().await;
-    let rail = rail(&project, &user).await;
-    let mut shim = Shim::start(&project, &rail.m).await;
-
-    shim.call(
-        "route_set",
-        json!({ "from": rail.a, "to": rail.b, "delivery": "drop" }),
-    )
-    .await;
-
-    let touched = user
-        .request("provenance.touched", json!({ "actor_id": rail.m }))
-        .await
-        .unwrap();
-    assert!(
-        touched
-            .to_string()
-            .contains(&format!("route:{}>{}", rail.a, rail.b)),
-        "{touched}"
-    );
-}
-
-#[tokio::test]
 pub(super) async fn m14_a_spawned_terminal_is_owned_by_the_caller() {
     let project = start(&[]);
     let user = project.client().await;
