@@ -148,6 +148,7 @@ pub(super) fn answered(payload: &Value) -> bool {
             .is_some_and(|answers| !answers.is_empty())
 }
 
+#[cfg_attr(test, derive(Clone, Debug, PartialEq, Eq, Hash))]
 struct Wait(Value);
 
 impl Wait {
@@ -173,6 +174,7 @@ pub(super) enum HookReach {
 }
 
 #[derive(Default)]
+#[cfg_attr(test, derive(Clone, Debug, PartialEq, Eq, Hash))]
 pub(super) struct Waits {
     open: Vec<Wait>,
     star_since_tool: bool,

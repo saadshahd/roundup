@@ -115,12 +115,15 @@ def truth(session, events):
     Nothing here reads an app. A wait starts when the last byte of the reply that asks leaves the
     model, so the program's own drawing time counts the same against every app. Only the second of
     two questions in one reply starts when the program draws it, since nothing else tells when.
+    Dialogs of the main agent and its subagents show one at a time, first asked first.
     """
     replies = [s["model"] for s in session["steps"] if "model" in s]
     subagents = {n: [s["model"] for s in steps] for n, steps in session.get("subagents", {}).items()}
-    states, working_until = [], 0.0
+    states, working_until, asking, running = [], 0.0, [], set()
 
     def move(t, state, why):
+        if asking and state != "needs-you":
+            return
         if not states or states[-1]["state"] != state or state == "needs-you":
             states.append({"t": t, "state": state, "why": why})
 
@@ -131,7 +134,11 @@ def truth(session, events):
         elif event["ev"] == "dialog" and states[-1]["state"] != "needs-you":
             move(t, "needs-you", f"next {event['dialog']}")
         elif event["ev"] == "answer":
-            move(t, "done" if event["answer"] == "deny" else "working", event["answer"])
+            asked_by = asking.pop(0) if asking else "main"
+            ends = event["answer"] == "deny" and asked_by == "main"
+            move(t, "done" if ends else "working", event["answer"])
+            if asking:
+                move(t, "needs-you", "the next dialog")
         elif event["ev"] == "stop":
             move(t, "done", "stopped")
         elif event["ev"] == "reply_start" and event["conv"] == "main":
@@ -142,19 +149,47 @@ def truth(session, events):
             for tool in reply.get("tools", []):
                 if tool.get("background"):
                     working_until = max(working_until, t + tool.get("seconds", 0))
+                if "conversation" in tool:
+                    running.add(tool["conversation"])
                 if tool.get("dialog"):
+                    if event["conv"] not in asking:
+                        asking.append(event["conv"])
                     move(t, "needs-you", tool["dialog"])
-            if event["conv"] != "main" or reply.get("tools"):
+            if reply.get("tools"):
+                continue
+            if event["conv"] != "main":
+                running.discard(event["conv"])
                 continue
             if reply.get("error"):
                 move(t, "error", "error")
             elif reply.get("asks"):
                 move(t, "needs-you", "closing question")
+            elif running:
+                continue
             elif t < working_until:
                 states.append({"t": working_until, "state": "done", "why": "background ended"})
             else:
                 move(t, "done", "report")
     return states
+
+
+class Camera(threading.Thread):
+    """Keeps each different screen with its time, so a wrong mark can be looked at later."""
+
+    def __init__(self, app):
+        super().__init__(daemon=True)
+        self.app, self.frames, self.off = app, [], threading.Event()
+
+    def run(self):
+        while not self.off.wait(0.5):
+            text = last_screen(self.app)
+            if not self.frames or self.frames[-1]["text"] != text:
+                self.frames.append({"t": time.time(), "text": text})
+
+    def stop(self):
+        self.off.set()
+        self.join(5)
+        return self.frames
 
 
 def last_screen(app):
@@ -164,7 +199,7 @@ def last_screen(app):
         return f"no screen: {err}"
 
 
-def play(session, agent_name, program, app_name, app_bin, keep=False):
+def play(session, agent_name, program, app_name, app_bin, keep=False, film=False):
     agent = importlib.import_module(f"agents.{agent_name}")
     root = Path(tempfile.mkdtemp(prefix="sb", dir="/tmp"))
     cwd = root / "project"
@@ -180,7 +215,7 @@ def play(session, agent_name, program, app_name, app_bin, keep=False):
         ["node", HERE / "model.mjs", root / "script.json", log.path],
         stdout=subprocess.PIPE, text=True,
     )
-    app, failure, screen = None, None, ""
+    app, camera, failure, screen = None, None, None, ""
     try:
         url = json.loads(model.stdout.readline())["url"]
         keep_vars = ("PATH", "LANG", "TERM", "TMPDIR")
@@ -194,6 +229,9 @@ def play(session, agent_name, program, app_name, app_bin, keep=False):
         wait_screen(app, agent.READY, 40, "prompt")
         time.sleep(1.5)
         log.add(ev="ready")
+        if film:
+            camera = Camera(app)
+            camera.start()
         person(session, agent, app, log)
         time.sleep(session.get("tail", SETTLE))
     except (DidNotPlay, RuntimeError, OSError) as err:
@@ -202,6 +240,7 @@ def play(session, agent_name, program, app_name, app_bin, keep=False):
     finally:
         marks = app.timeline() if app else []
         end = time.time()
+        frames = camera.stop() if camera else []
         if app:
             app.stop()
         model.kill()
@@ -214,7 +253,7 @@ def play(session, agent_name, program, app_name, app_bin, keep=False):
     return {
         "session": session["id"], "source": session["source"], "agent": agent_name,
         "app": app_name, "failure": failure, "screen": screen, "end": end,
-        "truth": truth(session, events), "marks": marks, "events": events,
+        "truth": truth(session, events), "marks": marks, "events": events, "frames": frames,
     }
 
 
