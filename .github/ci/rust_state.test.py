@@ -1,4 +1,5 @@
 """A restored Cargo state gives the program a clean build gives, and one with another key is not unpacked."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -30,6 +31,8 @@ class RustState(unittest.TestCase):
         for path, text in FILES.items():
             Path(self.repo, path).parent.mkdir(parents=True, exist_ok=True)
             Path(self.repo, path).write_text(text)
+        self.home = str(self.root / 'cargo')
+        Path(self.home, 'registry').mkdir(parents=True)
         self.run_in('cargo', 'generate-lockfile')
         self.run_in('git', 'init', '-q')
         self.commit()
@@ -37,7 +40,7 @@ class RustState(unittest.TestCase):
         self.run_in('python3', str(SCRIPT), 'pack', self.state)
 
     def run_in(self, *args, **env):
-        return subprocess.run(args, cwd=self.repo, env={**ENV, **env}, check=True, stdout=subprocess.PIPE, text=True).stdout
+        return subprocess.run(args, cwd=self.repo, env={**ENV, 'CARGO_HOME': self.home, **env}, check=True, stdout=subprocess.PIPE, text=True).stdout
 
     def commit(self):
         self.run_in('git', 'add', '-A')
@@ -63,6 +66,39 @@ class RustState(unittest.TestCase):
                 self.assertIn('files differ', self.run_in('python3', str(SCRIPT), 'restore', self.state))
                 self.assertEqual(self.program(), expected)
                 subprocess.run(['rm', '-rf', str(self.root / 'old')], check=True)
+
+    def test_a_macro_crate_macos_builds_is_kept(self):
+        """Without it Cargo builds the macro and every crate that uses it again."""
+        built = Path(self.repo, 'target/debug/deps')
+        built.mkdir(exist_ok=True)
+        for name in ('libmacros.dylib', 'toy.rcgu.o'):
+            Path(built, name).touch(0o755)
+        self.run_in('python3', str(SCRIPT), 'pack', str(self.root / 'mac'))
+        packed = self.run_in('tar', '-tf', str(self.root / 'mac/state.tar.zst'), '-I', 'zstd').split()
+        self.assertIn('target/debug/deps/libmacros.dylib', packed)
+        self.assertNotIn('target/debug/deps/toy.rcgu.o', packed)
+
+    def test_only_an_artifact_of_main_or_this_branch_is_fetched(self):
+        """`gh` is a double: it lists the artifacts and copies the packed state on a download."""
+        key = subprocess.run(['python3', '-c', 'import rust_state; print(rust_state.key())'], cwd=self.repo, check=True, text=True,
+                             stdout=subprocess.PIPE, env={**ENV, 'PYTHONPATH': str(SCRIPT.parent)}).stdout.strip()
+        gh = Path(self.root, 'bin/gh')
+        gh.parent.mkdir()
+        gh.write_text(f'''#!/bin/bash
+if [ "$1" = api ]; then [[ $2 == *"name=mac-{key}&"* ]] && cat "{self.root}/artifacts.json"; else echo "$3" >"{self.root}/run"; cp -r "{self.state}" "${{@: -1}}"; fi
+''')
+        gh.chmod(0o755)
+        for branch, repository, expired, fetched in [
+            ('main', 1, False, True), ('mine', 1, False, True), ('other', 1, False, False), ('main', 2, False, False), ('main', 1, True, False),
+        ]:
+            with self.subTest(branch=branch, repository=repository, expired=expired):
+                Path(self.root, 'artifacts.json').write_text(json.dumps({'artifacts': [{
+                    'expired': expired, 'created_at': '2026-01-01',
+                    'workflow_run': {'id': 7, 'head_branch': branch, 'head_repository_id': repository, 'repository_id': 1}}]}))
+                folder = tempfile.mkdtemp(dir=self.root) + '/state'
+                told = self.run_in('python3', str(SCRIPT), 'fetch', 'mac', folder, PATH=f'{gh.parent}:{os.environ["PATH"]}',
+                                   GITHUB_REPOSITORY='o/r', GITHUB_REF_NAME='mine')
+                self.assertEqual(Path(folder, 'restored').exists(), fetched, told)
 
     def test_a_state_with_another_key_is_not_unpacked(self):
         self.run_in('rm', '-rf', 'target')

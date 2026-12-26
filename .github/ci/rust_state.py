@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """A `main` build's Cargo state, reused by a later checkout only where every input is the same bytes.
 
-Usage: rust_state.py pack <folder> | rust_state.py restore <folder>
+Usage: rust_state.py pack <folder> [<build folder under $CARGO_TARGET_DIR>...] | rust_state.py restore <folder>
+| rust_state.py fetch <artifact name> <folder>
 
-Cargo calls a unit fresh when no input is newer than its output, and a checkout makes every file new. `pack` stores
-`$CARGO_TARGET_DIR/debug` without the linked executables, the blob of every file of the commit it was built from, and the
-key of what git does not hold. `restore` unpacks it and dates each file whose blob and mode are the same before every
-build, and every other file now, so Cargo rebuilds what reads a changed file. A state with another key, or one newer than
-this machine's clock, is not unpacked: the build is then cold, never stale."""
+Cargo calls a unit fresh when no input is newer than its output, and a checkout makes every file new. `pack` stores the
+build folders (`debug` when none is named) without the linked executables, the crates Cargo unpacked, the blob of every
+file of the commit they were built from, and the key of what git does not hold, which it also writes to `$GITHUB_OUTPUT`
+as `key`. `restore` unpacks it, dates each file whose blob and mode are the same before every build, and every other file
+now, so Cargo rebuilds what reads a changed file, and leaves a file `restored` in the folder. A state with another key, or
+one newer than this machine's clock, is not unpacked: the build is then cold, never stale. `fetch` restores the newest
+artifact `<artifact name>-<key>` that `main`, or a dispatched run of this branch, uploaded."""
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -18,17 +22,29 @@ import sys
 import tempfile
 import time
 
+from workflow import gh, repository
+
 OLD = 946684800  # 2000-01-01, before any build
-KEYED = ('CARGO_', 'RUSTFLAGS', 'RUSTC', 'GHOSTTY_VT_', 'LIBSQLITE3_', 'CC', 'CFLAGS', 'CXX', 'PKG_CONFIG')
-UNKEYED = ('CARGO_HOME', 'CARGO_TERM_COLOR', 'CARGO_REGISTRIES_CRATES_IO_PROTOCOL')
+KEYED = ('CARGO_', 'RUSTFLAGS', 'RUSTC', 'LIBSQLITE3_', 'CC', 'CFLAGS', 'CXX', 'PKG_CONFIG')
+# Cargo compares its profile, incremental or not, and the variables a build script names, `GHOSTTY_VT_*` among them, itself.
+UNKEYED = ('CARGO_HOME', 'CARGO_INCREMENTAL', 'CARGO_TERM_COLOR', 'CARGO_REGISTRIES_CRATES_IO_PROTOCOL')
 
 
 def run(*args):
     return subprocess.run(args, check=True, stdout=subprocess.PIPE, text=True).stdout
 
 
-def debug():
-    return Path(os.environ.get('CARGO_TARGET_DIR', 'target')) / 'debug'
+def target():
+    return Path(os.environ.get('CARGO_TARGET_DIR', 'target'))
+
+
+def cargo_home():
+    return Path(os.environ.get('CARGO_HOME', Path.home() / '.cargo'))
+
+
+def tar(*args):
+    # macOS's own `tar` reads `-I` as another option; its runners have GNU tar as `gtar`.
+    subprocess.run([shutil.which('gtar') or 'tar', *args], check=True)
 
 
 def key():
@@ -48,21 +64,27 @@ def tree():
 
 
 def executables(folder):
-    """The linked programs: the tests a lane selects link again, and no other unit reads one."""
+    """The linked programs, and the objects macOS keeps beside them for their line tables: the tests a lane selects link
+    again, and no other unit reads one. A `.so` or `.dylib` is a macro crate the compiler loads."""
     return [path for path in [*folder.glob('*'), *(folder / 'deps').glob('*')]
-            if path.is_file() and os.access(path, os.X_OK) and path.suffix != '.so']
+            if path.is_file() and (path.suffix == '.o' or os.access(path, os.X_OK) and path.suffix not in ('.so', '.dylib'))]
 
 
-def pack(folder):
+def pack(folder, *names):
     if dirty := run('git', 'status', '--porcelain', '--untracked-files=no'):
         raise SystemExit(f'rust-state: the build read files no commit holds:\n{dirty}')
     Path(folder).mkdir(parents=True)
-    Path(folder, 'state.json').write_text(json.dumps({'key': key(), 'built': time.time(), 'tree': tree()}))
+    built = [str(target() / name) for name in names or ['debug']]
+    Path(folder, 'state.json').write_text(json.dumps({'key': key(), 'built': time.time(), 'tree': tree(), 'folders': built}))
     with tempfile.NamedTemporaryFile('w') as skipped:
-        skipped.write('\n'.join(str(path) for path in executables(debug())))
+        skipped.write('\n'.join(str(path) for name in built for path in executables(Path(name))))
         skipped.flush()
-        subprocess.run(['tar', '-cf', f'{folder}/state.tar.zst', '-I', 'zstd -T0 -3', '--exclude-from', skipped.name, str(debug())],
-                       check=True)
+        crates = [name for name in ('registry', 'git') if (cargo_home() / name).exists()]
+        tar('-cf', f'{folder}/state.tar.zst', '-I', 'zstd -T0 -3', '--exclude-from', skipped.name, *built)
+        tar('-cf', f'{folder}/crates.tar.zst', '-I', 'zstd -T0 -3', '-C', str(cargo_home()), *crates)
+    if 'GITHUB_OUTPUT' in os.environ:
+        with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+            output.write(f'key={key()}\n')
 
 
 def differing(before, after):
@@ -89,11 +111,36 @@ def restore(folder):
     if state['key'] != key() or state['built'] >= time.time() or links:
         print('rust-state: another toolchain, image, clock or link: this build starts cold')
         return
-    shutil.rmtree(debug(), ignore_errors=True)
-    subprocess.run(['tar', '-xf', f'{folder}/state.tar.zst', '-I', 'zstd -T0'], check=True)
+    for name in state['folders']:
+        shutil.rmtree(name, ignore_errors=True)
+    cargo_home().mkdir(exist_ok=True)
+    with ThreadPoolExecutor() as pool:
+        list(pool.map(lambda args: tar('-xf', *args, '-I', 'zstd -T0'),
+                      [[f'{folder}/state.tar.zst'], [f'{folder}/crates.tar.zst', '-C', str(cargo_home())]]))
     date(after, changed)
+    Path(folder, 'restored').touch()
     print(f'rust-state: {len(changed)} files differ from the commit it was built from')
 
 
+def fetch(name, folder):
+    """A pull request's run can upload any artifact, so only one of this repository's `main` or of this very branch counts."""
+    name = f'{name}-{key()}'
+    try:
+        found = json.loads(gh('api', f'{repository()}/actions/artifacts?name={name}&per_page=100'))['artifacts']
+        trusted = [artifact for artifact in found if not artifact['expired']
+                   and artifact['workflow_run']['head_repository_id'] == artifact['workflow_run']['repository_id']
+                   and artifact['workflow_run']['head_branch'] in ('main', os.environ['GITHUB_REF_NAME'])]
+        newest = max(trusted, key=lambda artifact: artifact['created_at'], default=None)
+        if newest:
+            gh('run', 'download', str(newest['workflow_run']['id']), '-R', os.environ['GITHUB_REPOSITORY'], '-n', name, '-D', folder)
+    except subprocess.CalledProcessError as error:
+        newest = None
+        print(error)
+    if newest:
+        restore(folder)
+    else:
+        print(f'rust-state: no artifact {name}: this build starts cold')
+
+
 if __name__ == '__main__':
-    {'pack': pack, 'restore': restore}[sys.argv[1]](sys.argv[2])
+    {'pack': pack, 'restore': restore, 'fetch': fetch}[sys.argv[1]](*sys.argv[2:])

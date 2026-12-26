@@ -31,7 +31,10 @@ Status: Accepted
 - Support tests run once there too, not about 10 s in every shard.
 - On a PR, Clippy for macOS runs inside `mac`, so one macOS runner and cache serve both; a push keeps `mac-clippy` beside it, which reuses the cache `mac` saves.
 - The cold desktop build (330 s) observes `main` pushes only; on a PR, `just clippy` in `mac` catches the deprecation warning it looks for.
-- R24's opt-in producer builds in `mac` so the saved cache holds it, without a second macOS job.
+- R24's opt-in producer builds in `mac` so its state holds it, without a second macOS job.
+- A PR takes one Mac: five run at once for the whole repository, and live runs waited 5 to 14 min for a second one.
+- `mac` compiles on the state its newest `main` run uploaded as an artifact, not a cache, whose space the repository shares; the nightly starts cold, so no state is older than what a day of pushes changed.
+- The `rupd` and `rup` that ship hold no test-only feature, so `mac` builds them in their own folder beside the tests.
 - Sparse checkouts skip 2.3 GB of perf evidence that no command there reads.
 - `mac` installs no Node packages (44 s install, 50 s cache save); packaging installs them in `bundle-build`.
 - Main-only release builds run beside the full tests to keep each macOS job short; that job's 75 min allows C9b and S1 in a row.
@@ -70,7 +73,7 @@ Status: Accepted
 - A failing test stops no other, and a flaky one is retried once and listed in the job summary.
 - A test that bounds real elapsed time runs alone and first, and is never retried: a slow run is what it exists to catch.
 - AppKit observers share one group because full screen on one changes the others' work area.
-- The `mac` profile holds the tests that take a macOS path and B6's cleanup tests, whose exit confirmation differs by host PTY; Linux runs the whole suite.
+- The `mac` profile holds the tests that take a macOS path and B6's cleanup tests, whose exit confirmation differs by host PTY, with DC12684c's caller tests, since a Mac hides Apple's programs' environments; Linux runs the whole suite.
 - CPU-heavy daemon tests sit in separate lanes; a test no lane names runs in `ci1`, or `ci5` for B21's.
 - Real-Claude tests are capped because each uses up to 370 MB, and B21 reserves the group so its 8 s bound holds.
 

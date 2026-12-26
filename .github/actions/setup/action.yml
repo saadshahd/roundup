@@ -22,6 +22,9 @@ inputs:
   experiment-cache:
     description: Opt-in isolated CI3781 Rust cache namespace; honored only on hosted Linux pull requests. A new namespace prepares an empty cache, and subsequent runs restore its saved entry.
     default: ''
+  rust-state:
+    description: The artifact that holds a `main` build of this job (`.github/ci/rust_state.py`); it replaces the Rust and vendored caches unless none is usable, and the nightly run starts cold. The job needs `actions` read.
+    default: ''
   node:
     description: Install Node, pnpm and the workspace's packages; `false` for a job whose commands run none (the `mac` lane).
     default: 'true'
@@ -43,6 +46,10 @@ inputs:
   builder:
     description: Install Claude Code, which runs a Builder (L23), screens its ask and runs its real-`claude` observers, and Codex, the Builder's fallback.
     default: 'false'
+outputs:
+  restored:
+    description: '`true` when `rust-state` was restored.'
+    value: ${{ steps.rust-state.outputs.restored }}
 runs:
   using: composite
   steps:
@@ -99,6 +106,14 @@ runs:
       with:
         toolchain: 1.99.0
         components: clippy, rustfmt
+    - if: inputs.rust-state != '' && github.event_name != 'schedule'
+      name: Start Rust state
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        NAME: ${{ inputs.rust-state }}
+      run: |
+        nohup bash -c 'python3 .github/ci/rust_state.py fetch "$NAME" "$RUNNER_TEMP/rust-state"; echo $? >"$RUNNER_TEMP/rust-state.status"' >"$RUNNER_TEMP/rust-state.log" 2>&1 </dev/null &
     - if: runner.environment != 'self-hosted' && inputs.rust == 'true' && runner.os == 'Linux'
       name: Wait for runner disk
       shell: bash
@@ -114,6 +129,21 @@ runs:
         digest=$(printf '%s' "$NAMESPACE" | sha256sum)
         echo "namespace=${digest%% *}" >>"$GITHUB_OUTPUT"
     - if: runner.environment != 'self-hosted' && inputs.rust == 'true' && runner.os == 'macOS'
+      name: GNU coreutils and jq
+      shell: bash
+      run: |
+        brew install coreutils jq
+        echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
+    - if: inputs.rust-state != '' && github.event_name != 'schedule'
+      id: rust-state
+      name: Wait for Rust state
+      shell: bash
+      run: |
+        until [ -s "$RUNNER_TEMP/rust-state.status" ]; do sleep 1; done
+        cat "$RUNNER_TEMP/rust-state.log"
+        [ "$(cat "$RUNNER_TEMP/rust-state.status")" = 0 ]
+        [ ! -e "$RUNNER_TEMP/rust-state/restored" ] || echo restored=true >>"$GITHUB_OUTPUT"
+    - if: runner.environment != 'self-hosted' && inputs.rust == 'true' && runner.os == 'macOS' && steps.rust-state.outputs.restored != 'true'
       name: Rust cache key holds the build plan
       shell: bash
       env:
@@ -121,15 +151,19 @@ runs:
       run: |
         mkdir -p .cargo
         echo "# rust-cache build plan $PLAN" >>.cargo/config.toml
-    - if: runner.environment != 'self-hosted' && inputs.rust == 'true'
+    - if: runner.environment != 'self-hosted' && inputs.rust == 'true' && steps.rust-state.outputs.restored != 'true'
       uses: Swatinem/rust-cache@v2
       with:
         shared-key: ${{ runner.os == 'Linux' && github.event_name == 'pull_request' && inputs.experiment-cache != '' && format('ci3781-{0}', steps.experiment.outputs.namespace) || format('{0}-{1}', inputs.cache-key, runner.os) }}
         save-if: ${{ inputs.save-cache == 'true' && (((github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main') || (runner.os == 'Linux' && github.event_name == 'pull_request' && inputs.experiment-cache != '')) }}
-    - if: runner.environment != 'self-hosted' && inputs.rust == 'true' && runner.os == 'macOS'
+    - if: runner.environment != 'self-hosted' && inputs.rust == 'true' && runner.os == 'macOS' && steps.rust-state.outputs.restored != 'true'
       name: Remove the build plan key
       shell: bash
       run: rm -r .cargo
+    - if: inputs.rust-state != ''
+      name: Rust state holds incremental builds, which rust-cache turns off
+      shell: bash
+      run: echo CARGO_INCREMENTAL=1 >>"$GITHUB_ENV"
     - if: runner.environment != 'self-hosted' && inputs.rust == 'build'
       name: Start daemon build
       shell: bash
@@ -170,12 +204,6 @@ runs:
         node-version: 22
         cache: pnpm
     - if: runner.environment != 'self-hosted' && inputs.rust == 'true' && runner.os == 'macOS'
-      name: GNU coreutils and jq
-      shell: bash
-      run: |
-        brew install coreutils jq
-        echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
-    - if: runner.environment != 'self-hosted' && inputs.rust == 'true' && runner.os == 'macOS'
       name: Workspace crates keep line tables
       shell: bash
       run: |
@@ -183,7 +211,7 @@ runs:
         for crate in $(cargo metadata --no-deps --format-version 1 | jq -r '.packages[].name'); do
           printf '[profile.%s.package.%s]\ndebug = "line-tables-only"\n' dev "$crate" test "$crate"
         done >>"$CARGO_HOME/config.toml"
-    - if: runner.environment != 'self-hosted' && inputs.rust == 'true' && runner.os == 'macOS' && inputs.vendored-cache != ''
+    - if: runner.environment != 'self-hosted' && inputs.rust == 'true' && runner.os == 'macOS' && inputs.vendored-cache != '' && steps.rust-state.outputs.restored != 'true'
       id: vendored
       name: Vendored crates' cache key
       shell: bash

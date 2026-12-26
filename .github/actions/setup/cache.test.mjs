@@ -36,6 +36,7 @@ function render(input, context) {
 
 async function cacheInputs(title, number = 4018, sha = 'first-head', options = {}) {
   const context = {
+    inputs: {},
     github: { event_name: 'pull_request', ref: 'refs/pull/4018/merge', sha,
       event: { pull_request: { title, number } } },
     runner: { os: 'Linux', environment: 'github-hosted' },

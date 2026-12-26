@@ -309,24 +309,6 @@ jobs:
       - run: cargo build --locked --release -p rupd
       - { if: failure() && inputs.merge == '', continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'cache' } }
 
-  mac-detached-caller:
-    needs: plan
-    if: ${{ (github.event_name != 'pull_request' && inputs.merge == '') || needs.plan.outputs.rust == 'true' }}
-    runs-on: macos-latest
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@v5
-      - { uses: ./.github/actions/beside, with: { merge: '${{ inputs.merge }}', token: '${{ github.token }}' } }
-      - id: setup
-        uses: ./.github/actions/setup
-        with:
-          machete: 'false'
-          node: 'false'
-          vendored-cache: debug
-      - run: cargo build -p rup -p rupd
-      - run: cargo build -p terminal --features test-support --bin herdr-core-test
-      - run: python3 loop/app-data.py cargo nextest run -p agents -p rupd --no-tests pass -E 'test(/dc12501|dc12548a|dc12684/)'
-
   mac-clippy:
     needs: plan
     if: ${{ (github.event_name != 'pull_request' && inputs.merge == '') && needs.plan.outputs.rust == 'true' }}
@@ -387,7 +369,9 @@ jobs:
       - { if: failure() && inputs.merge == '', continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'apple' } }
 
   mac:
-    # Today's job without `just clippy`, which `apple` runs, for the diffs that reach a macOS test, the ping or libghostty-vt.
+    # The one Mac of a pull request, for the diffs that reach a macOS test, the ping or libghostty-vt; `apple` lints macOS.
+    # It builds on the state a `main` run of this job uploaded, and compiles what the diff changed. The artifact is free
+    # storage; the repository's cache space is not.
     needs: plan
     if: ${{ !github.event.pull_request.draft && needs.plan.outputs.mac != '' }}
     permissions: { contents: read, actions: read, checks: write, issues: read }
@@ -404,11 +388,21 @@ jobs:
             /*
             !/crates/perf/evidence/
       - { uses: ./.github/actions/beside, with: { merge: '${{ inputs.merge }}', token: '${{ github.token }}' } }
-      - { id: setup, uses: ./.github/actions/setup, with: { machete: 'false', save-cache: 'true', vendored-cache: debug, save-vendored: 'true', node: 'false' } }
+      - { id: setup, uses: ./.github/actions/setup, with: { machete: 'false', save-cache: 'true', vendored-cache: debug, save-vendored: 'true', rust-state: rust-state-mac, node: 'false' } }
       - { uses: actions/cache@v5, with: { path: ~/.cache/roundup/ghostty-vt, key: "ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ghostty-vt/manifest.json') }}" } }
       - { name: Stage libghostty-vt, run: tools/ghostty-vt/ci-stage.sh }
       - name: test-rust
+        env:
+          SHIPPED: ${{ (needs.plan.outputs.ping == 'true' || github.event_name == 'push') && 'true' || '' }}
         run: |
+          # A `main` run that starts cold builds every target, so the state it uploads holds them all.
+          [ "$GITHUB_EVENT_NAME" != push ] || [ -n '${{ steps.setup.outputs.restored }}' ] || { BASE=''; echo BASE= >>"$GITHUB_ENV"; }
+          # The shipped `rupd` and `rup` have no test-only feature, so they build beside the tests in a folder of their own.
+          # No test starts before every build ends: some wait for a set time.
+          [ -z "$SHIPPED" ] || cargo build --locked --workspace --bin rupd --bin rup --target-dir target/shipped &
+          python3 loop/app-data.py just test-rust-lane mac "$BASE" --no-run || true
+          python3 loop/app-data.py just test-rust-lane mac "$BASE" --no-run --features desktop/idle-perf || true
+          wait
           python3 loop/app-data.py just test-rust-lane mac "$BASE" --tool-config-file "ci:$PWD/.github/ci/nextest-report.toml" \
             || GH_TOKEN='${{ github.token }}' GITHUB_EVENT_NAME='${{ inputs.merge && 'pull_request' || github.event_name }}' python3 -B .github/ci/red_tests.py verdict mac target/nextest/mac $?
       - { name: TP11049d leftover processes, if: '${{ !cancelled() }}', run: python3 loop/leftovers.py }
@@ -424,7 +418,9 @@ jobs:
             || GH_TOKEN='${{ github.token }}' GITHUB_EVENT_NAME='${{ inputs.merge && 'pull_request' || github.event_name }}' python3 -B .github/ci/red_tests.py verdict mac target/nextest/mac $?
       - name: Build rupd and rup
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && (needs.plan.outputs.ping == 'true' || github.event_name == 'push') }}
-        run: cargo build --locked --workspace --bin rupd --bin rup
+        run: |
+          cargo build --locked --workspace --bin rupd --bin rup --target-dir target/shipped
+          ln -f target/shipped/debug/rupd target/shipped/debug/rup target/debug/
       - name: hello-world round trip (rup ping through rupd)
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && needs.plan.outputs.ping == 'true' }}
         run: python3 loop/app-data.py bash loop/ci-ping.sh
@@ -438,6 +434,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/actions/setup/lane-budget.py --job mac 600 test-rust "R24 measurement feature"
+      - name: Pack this build for the next runs
+        id: pack
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && github.event_name != 'pull_request' && inputs.merge == '' }}
+        continue-on-error: true
+        run: |
+          python3 .github/ci/rust_state.py pack "$RUNNER_TEMP/packed" debug shipped/debug
+          # rust-cache saves `target/` after a cold run; its entry stays the size it is today.
+          rm -r target/shipped
+      - { if: "!cancelled() && steps.pack.outcome == 'success'", continue-on-error: true, uses: actions/upload-artifact@v6, with: { name: 'rust-state-mac-${{ steps.pack.outputs.key }}', path: '${{ runner.temp }}/packed/', compression-level: 0, retention-days: 7, overwrite: true } }
       - { name: CI12056a red tests of this lane, if: "failure() && (github.event_name != 'pull_request' && inputs.merge == '')", uses: actions/upload-artifact@v6, with: { name: 'red-mac-${{ github.run_attempt }}', path: '${{ runner.temp }}/red/', if-no-files-found: ignore } }
       - { if: failure() && inputs.merge == '', continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'mac' } }
 
@@ -766,7 +771,7 @@ jobs:
     # `always()`, not `!cancelled()`: GitHub counts a skipped required check as passed, so a cancelled run must not skip `check`.
     # `cache`, `cache-sweep` and `bundle-build` stay behind `lanes`, which is a need here for that reason.
     name: ${{ (github.event_name == 'pull_request' || inputs.merge != '') && github.event.pull_request.draft && 'check (draft)' || 'check' }}
-    needs: [plan, first, rust, contracts, observers, apple, mac-detached-caller, mac, daemon, web, chromium, install-line, lanes]
+    needs: [plan, first, rust, contracts, observers, apple, mac, daemon, web, chromium, install-line, lanes]
     if: ${{ always() && ((github.event_name != 'pull_request' && inputs.merge == '') || !github.event.pull_request.draft) }}
     runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     timeout-minutes: 10
@@ -809,7 +814,7 @@ jobs:
         with: { suite: '${{ matrix.suite }}', since: '${{ matrix.since }}', depth: '${{ matrix.depth }}', tests: '${{ toJSON(matrix.tests) }}' }
 
   cache-sweep:
-    needs: [plan, first, rust, contracts, observers, cache, mac-clippy, mac-detached-caller, mac, bundle-build, daemon, web, chromium]
+    needs: [plan, first, rust, contracts, observers, cache, mac-clippy, mac, bundle-build, daemon, web, chromium]
     if: ${{ !cancelled() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule') }}
     runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     timeout-minutes: 5
@@ -828,7 +833,7 @@ jobs:
       - run: python3 loop/cache-sweep.py
 
   lanes:
-    needs: [plan, first, rust, contracts, observers, apple, cache, cache-sweep, mac-clippy, mac-detached-caller, mac, bundle-build, daemon, web, chromium]
+    needs: [plan, first, rust, contracts, observers, apple, cache, cache-sweep, mac-clippy, mac, bundle-build, daemon, web, chromium]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' && inputs.merge == '') }}
     runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     steps:
