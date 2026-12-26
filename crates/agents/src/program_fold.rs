@@ -47,7 +47,7 @@ fn stop_record(label: &str) -> WaitingRecord {
     WaitingRecord {
         weight: Weight::Deep,
         stop: true,
-        ask: crate::stop_judge::readable(crate::stop_judge::question(label)),
+        ask: crate::closing::readable(crate::stop_judge::question(label)),
         keys: None,
         was_doing: None,
     }
@@ -74,7 +74,7 @@ fn program_record(
     Some(WaitingRecord {
         weight: Weight::Quick,
         stop: false,
-        ask: line.and_then(crate::stop_judge::readable),
+        ask: line.and_then(crate::closing::readable),
         keys: Some(vec!["y".to_owned(), "n".to_owned()]),
         was_doing: None,
     })

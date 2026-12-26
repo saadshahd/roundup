@@ -7,6 +7,7 @@ use contracts::{Actor, Kind};
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 
+use crate::closing::tests::UNSURE;
 use crate::tests::*;
 use crate::{Observation, Shared, StopModel, stop_asks};
 
@@ -146,7 +147,7 @@ async fn a7180a_a_stop_that_reports_stays_idle_and_calls_no_model() {
 async fn a7180b_an_unclear_stop_shows_idle_then_the_models_question() {
     let gate = Arc::new(Notify::new());
     let fixture = fixture(Ok(Some("Which format do you want?")), Some(&gate));
-    fixture.turn("Here is what you asked for.");
+    fixture.turn(UNSURE);
     assert_eq!(fixture.status()["kind"], "idle");
     fixture.settle(1).await;
     assert_eq!(
@@ -164,7 +165,7 @@ async fn a7180b_an_unclear_stop_shows_idle_then_the_models_question() {
 async fn a7180b_a_model_that_fails_or_finds_no_ask_leaves_the_agent_idle() {
     for answer in [Err("no network"), Ok(None)] {
         let fixture = fixture(answer, None);
-        fixture.turn("Here is what you asked for.");
+        fixture.turn(UNSURE);
         fixture.settle(1).await;
         assert_eq!(fixture.status()["kind"], "idle");
     }
@@ -174,7 +175,7 @@ async fn a7180b_a_model_that_fails_or_finds_no_ask_leaves_the_agent_idle() {
 async fn a7180b_a_late_answer_leaves_the_agent_idle() {
     let gate = Arc::new(Notify::new());
     let fixture = fixture(Ok(Some("Which format do you want?")), Some(&gate));
-    fixture.turn("Here is what you asked for.");
+    fixture.turn(UNSURE);
     fixture.settle(1).await;
     tokio::time::advance(Duration::from_secs(21)).await;
     fixture.settle(2).await;
@@ -189,7 +190,7 @@ async fn a7180b_a_late_answer_leaves_the_agent_idle() {
 async fn a7180b_an_answer_after_3_s_and_within_the_limit_shows_needs_you() {
     let gate = Arc::new(Notify::new());
     let fixture = fixture(Ok(Some("Which format do you want?")), Some(&gate));
-    fixture.turn("Here is what you asked for.");
+    fixture.turn(UNSURE);
     fixture.settle(1).await;
     tokio::time::advance(Duration::from_secs(8)).await;
     fixture.settle(1).await;
@@ -202,7 +203,7 @@ async fn a7180b_an_answer_after_3_s_and_within_the_limit_shows_needs_you() {
 #[tokio::test]
 async fn a7180b_a_failure_is_written_to_the_stop_check_log() {
     let fixture = fixture(Err("no network"), None);
-    fixture.turn("Here is what you asked for.");
+    fixture.turn(UNSURE);
     fixture.settle(1).await;
     let log = fixture.shared.rail_view.data_dir.join("stop-check.log");
     let text = loop {
@@ -215,14 +216,14 @@ async fn a7180b_a_failure_is_written_to_the_stop_check_log() {
         text.contains(&fixture.id) && text.contains("no network"),
         "{text}"
     );
-    assert!(!text.contains("Here is what"), "{text}");
+    assert!(!text.contains("Take a look"), "{text}");
 }
 
 #[tokio::test]
 async fn a7180b_an_answer_for_a_turn_the_agent_left_is_dropped() {
     let gate = Arc::new(Notify::new());
     let fixture = fixture(Ok(Some("Which format do you want?")), Some(&gate));
-    fixture.turn("Here is what you asked for.");
+    fixture.turn(UNSURE);
     fixture.settle(1).await;
     fixture.signal(json!({"hook_event_name":"UserPromptSubmit"}));
     let answered = fixture.shared.events.observed.notified();

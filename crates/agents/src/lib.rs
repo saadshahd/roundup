@@ -42,6 +42,7 @@ mod auto;
 mod auto_route;
 mod ci_agent;
 pub mod claude_code;
+mod closing;
 mod continue_ci;
 pub mod lane;
 pub mod waits;
