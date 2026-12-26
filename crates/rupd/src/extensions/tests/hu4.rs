@@ -337,16 +337,6 @@ async fn hu4b_only_the_starting_extension_hears_its_agents_end() {
     assert!(without.frames(1).await.is_empty());
 }
 
-#[test]
-fn hu4b_the_generated_schema_equals_the_newest_snapshot() {
-    let (_, to) = contracts::extension::schemas();
-    let newest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../packages/contracts/extension/history/0016/toExtension.schema.json");
-    let snapshot: Value = serde_json::from_str(&std::fs::read_to_string(newest).unwrap()).unwrap();
-    assert_eq!(to, snapshot);
-    assert!(to.to_string().contains("\"agent\""));
-}
-
 #[tokio::test]
 async fn hu68_the_unblocked_frame_reaches_the_owning_extension() {
     let fx = with(|root| hum(root, &["service", "todos.own"])).await;

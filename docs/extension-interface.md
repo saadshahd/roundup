@@ -24,7 +24,7 @@ An Extension folder may hold `skills/<name>/SKILL.md` (HU72). Each Agent roundup
 - Registration: `on("action", { name, label, args? }, hook)`.
 - Hot reload on save: the host starts a new child and publishes its actions only after registration succeeds. A bad save keeps the last good registration. State lives in `$.store`, persisted per Extension.
 - A throwing runtime Hook is skipped (fail open), raising one `extension.problem`. `.catch` can answer in its place.
-- An Extension ignores unknown events, fields and frames (EP4). The interface only grows: no field, call or event is removed or renamed, and there is no v2 (EP3).
+- An Extension ignores unknown events, fields and frames (EP4). Only the current interface exists: there is no v2, and no older version is promised to load (EP3).
 
 ```ts
 export function register(on) {
@@ -37,7 +37,7 @@ export function register(on) {
 
 ## Where Extensions run
 
-Each Extension is a child process of `rupd` running its `module` with the owner's `node`, trusting the system's certificates and using the Daemon's `HTTPS_PROXY` and `NO_PROXY` (JR25), started by the Extension host (`crates/rupd`, `src/extensions/`) after the Daemon serves its socket. Extensions are folders in `~/.roundup/extensions/`; a Project folder never loads code. `rupd` enforces `permissions` (`agents`, `todos`, `pads`, `bus`, `ui`, `store`, `clock`) on the child's calls. `agents` also covers `$.rail.tree` and a `note` to an Agent by `$.messages.send` (JR30). The interface only grows: `packages/contracts/generated/extension/` holds every frame, and an Extension or host ignores an event, frame or field it does not know. A load failure ends the new child only and raises one `extension.problem` (a Toast). Acceptance: `scenarios/user-actions.md`.
+Each Extension is a child process of `rupd` running its `module` with the owner's `node`, trusting the system's certificates and using the Daemon's `HTTPS_PROXY` and `NO_PROXY` (JR25), started by the Extension host (`crates/rupd`, `src/extensions/`) after the Daemon serves its socket. Extensions are folders in `~/.roundup/extensions/`; a Project folder never loads code. `rupd` enforces `permissions` (`agents`, `todos`, `pads`, `bus`, `ui`, `store`, `clock`) on the child's calls. `agents` also covers `$.rail.tree` and a `note` to an Agent by `$.messages.send` (JR30). `packages/contracts/generated/extension/` holds every frame, and an Extension or host ignores an event, frame or field it does not know. A load failure ends the new child only and raises one `extension.problem` (a Toast). Acceptance: `scenarios/user-actions.md`.
 
 ## User actions
 
@@ -59,7 +59,7 @@ Each Extension is a child process of `rupd` running its `module` with the owner'
 
 ## Panels
 
-An Extension granted `panel` draws a panel at the centre of its own Mode on the Rail, in roundup's own components; no webview, iframe or HTML. The contract is `crates/contracts/src/extension.rs`; its schema only grows (EP3).
+An Extension granted `panel` draws a panel at the centre of its own Mode on the Rail, in roundup's own components; no webview, iframe or HTML. The contract is `crates/contracts/src/extension.rs`.
 
 - **Frames.** The Extension sends `show {ask, panel}` and `health {note}` (at most 80 characters, shown on its node). roundup sends `hello {offers, granted, components}` first, then `shown {ask, render}` or `shown {ask, refused: {code, cause}}`, `click {id, render, element, action, args, inputs, by: "user", via: "app"}`, `stop {reason}` and, to an Extension granted `asks`, `ask {id, text, item?, by: "user", via: "app"}`. A frame that needs a capability goes only to an Extension granted it.
 - **Components.** `stack`, `heading`, `text`, `row`, `chip`, `button` and `input`, then the further kinds the catalogue offers in `hello.components`. Text is plain and labels are capped. A button's action is `{name, args}`, or `{ask: {item}}`, which opens the Ask bar and sends no click.
