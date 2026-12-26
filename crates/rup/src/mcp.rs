@@ -674,9 +674,6 @@ impl Shim {
     }
 }
 
-/// M4: every `tools/list` reply carries cache hints, which Claude Code requires.
-/// rmcp strips them for peers older than 2026-07-28 and has no option to keep
-/// them, so they are added after its `ServerHandler` service has answered.
 struct CacheHinted(Shim);
 
 impl Service<RoleServer> for CacheHinted {
