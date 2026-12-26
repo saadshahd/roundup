@@ -94,7 +94,12 @@ impl Daemon {
                 let clock = observers::file_clock(path);
                 agents.with_clock(move || clock())
             }
-            None => agents,
+            None => {
+                let origin = std::time::Instant::now();
+                agents.with_default_awake_clock(move || {
+                    i64::try_from(origin.elapsed().as_millis()).unwrap_or(i64::MAX)
+                })
+            }
         };
         let agents = Arc::new(agents);
         agents.hold_rail_changes();

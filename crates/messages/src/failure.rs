@@ -570,3 +570,29 @@ impl Messages {
         asks_user.then_some(cause)
     }
 }
+
+pub(crate) fn drop_stale_fact(
+    inner: &Inner,
+    store: &store::Store,
+    agent: &str,
+    note: &Message,
+) -> bool {
+    if note.from != Actor::daemon()
+        || !inner
+            .inbox
+            .get()
+            .is_some_and(|inbox| inbox.fact_is_stale(agent, &note.body))
+        || !matches!(
+            store.drop_pending(note.id, contracts::message::Reason::Removed),
+            Ok(true)
+        )
+    {
+        return false;
+    }
+    if let Ok(Some(dropped)) = store.get(note.id) {
+        inner
+            .bus
+            .emit(Actor::daemon(), EventData::MessageDropped(dropped.into()));
+    }
+    true
+}
