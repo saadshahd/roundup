@@ -113,15 +113,18 @@ impl Queuer {
             }
         }
         let order = seeded_order(&todo.title, &todo.body);
-        let node = self.agents.create_workstream(
-            &ctx,
-            CreateWorkstreamParams {
-                start_attribution: None,
-                name,
-                parent: None,
-                order: Some(order),
-            },
-        )?;
+        let node = self
+            .agents
+            .create_workstream(
+                &ctx,
+                CreateWorkstreamParams {
+                    start_attribution: None,
+                    name,
+                    parent: None,
+                    order: Some(order),
+                },
+            )
+            .await?;
         let owned = async {
             self.todos.set_home(&ctx, id, Some(node.id.clone())).await?;
             let door = Actor {
