@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-use agents::claude_code::{Point, Provider, Toggles};
+use agents::claude_code::{Point, Provider, Toggles, log_beside};
 use contracts::Actor;
 use contracts::EventData;
 use contracts::decide::{Answer, Question};
@@ -176,6 +176,10 @@ impl Host {
     }
 }
 
+fn user_can_fix(cause: &str) -> bool {
+    cause.contains("Add key:") || cause.contains("decided ") || cause.contains(": use a ")
+}
+
 fn questions(point: Point) -> Option<Vec<Question>> {
     match point {
         Point::StopJudge => Some(vec![Question::YesNo {
@@ -256,7 +260,7 @@ impl Provider for Decides {
         bound: Duration,
     ) -> Result<Vec<Answer>, String> {
         let daemon = self.0.upgrade().ok_or("roundup is closing")?;
-        let (dir, _, child, _) = daemon
+        let (dir, _, child, toggles) = daemon
             .extensions
             .deciders()
             .into_iter()
@@ -272,7 +276,21 @@ impl Provider for Decides {
                 .bus
                 .emit(Actor::daemon(), EventData::ExtensionAnswered);
             if let Err(cause) = &outcome {
-                daemon.extensions.problem_of(&daemon, &dir, cause.clone());
+                if user_can_fix(cause) {
+                    daemon.extensions.problem_of(&daemon, &dir, cause.clone());
+                } else if toggles.on(point) {
+                    let word = if cause.contains("no answer in") {
+                        "late"
+                    } else {
+                        "error"
+                    };
+                    log_beside(
+                        &daemon.data_dir.join("decide.log"),
+                        point,
+                        "-",
+                        &format!("{word} {cause}"),
+                    );
+                }
             }
             outcome
         });
