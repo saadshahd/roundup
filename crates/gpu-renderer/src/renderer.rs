@@ -232,6 +232,13 @@ impl GpuTerminalRenderer {
             surface_state
                 .surface
                 .configure(&self.device, &surface_state.config);
+            for _ in 0..=surface_state.config.desired_maximum_frame_latency {
+                match surface_state.surface.get_current_texture() {
+                    wgpu::CurrentSurfaceTexture::Success(tex)
+                    | wgpu::CurrentSurfaceTexture::Suboptimal(tex) => self.queue.present(tex),
+                    _ => break,
+                }
+            }
         }
     }
 

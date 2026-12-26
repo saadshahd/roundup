@@ -330,10 +330,7 @@ mod tests {
         });
         assert_eq!(free.len(), 201);
         assert!(free.iter().all(|(len, free)| *len == 8192 && *free));
-        #[cfg(not(feature = "ghostty-vt"))]
         assert_eq!(allocated, 0, "a chunk allocated {allocated} times");
-        #[cfg(feature = "ghostty-vt")]
-        let _ = allocated;
     }
 
     #[test]

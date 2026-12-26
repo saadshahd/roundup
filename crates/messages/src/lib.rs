@@ -20,7 +20,6 @@ mod removal;
 pub mod restart;
 mod resync;
 mod retirement;
-mod routes;
 mod runtime;
 #[doc(hidden)]
 mod send;
@@ -39,8 +38,7 @@ use std::task::{Context, Poll};
 use async_trait::async_trait;
 use contracts::agent::RailNode;
 use contracts::message::{
-    ListParams, Message, MessageId, MessageKind, MessageStatus, Reason, Route, SendParams,
-    SetRouteParams,
+    ListParams, Message, MessageId, MessageKind, MessageStatus, Reason, SendParams,
 };
 use contracts::{Actor, ActorKind, EventData, Kind, Verb};
 #[cfg(test)]

@@ -135,14 +135,6 @@ impl Fx {
         }
         panic!("the node never read {line:?}: {:?}", self.node().await);
     }
-
-    async fn supervise(&self, method: &str) -> Result<Value, rpc::RpcError> {
-        self.daemon()
-            .app()
-            .await
-            .request(method, json!({ "dir": "svc" }))
-            .await
-    }
 }
 
 #[tokio::test]
@@ -170,11 +162,8 @@ async fn ep14_the_node_health_reads_each_state_and_raises_no_alert() {
     assert_eq!(node["state"], "restarting");
     std::fs::remove_file(fx.file("exit-code")).unwrap();
     fx.reads("Running").await;
-    fx.supervise("extension.stop").await.unwrap();
-    fx.reads("Stopped by you").await;
-    assert_eq!(fx.node().await.unwrap()["state"], "stopped");
     std::fs::write(fx.file("refuse"), "").unwrap();
-    fx.supervise("extension.start").await.unwrap();
+    fx.kill();
     fx.reads("Refused: index.mjs: register failed: no port")
         .await;
     assert_eq!(fx.node().await.unwrap()["state"], "refused");
@@ -202,64 +191,24 @@ async fn ep14_an_extension_without_service_is_not_restarted() {
             .await
             .is_none_or(|node| node["supervision"].is_null())
     );
-    let refused = fx.supervise("extension.stop").await.unwrap_err();
-    assert_eq!(refused.code, rpc::code::CONFLICT);
 }
 
 #[tokio::test]
-async fn ep14_restart_stop_and_start_are_forbidden_unattested() {
-    let fx = Fx::start(&["service"], &[]).await;
-    fx.until("its first start", |fx| fx.starts() == 1).await;
-    fx.reads("Running").await;
-    for method in ["extension.restart", "extension.stop", "extension.start"] {
-        let refused = fx
-            .daemon()
-            .user()
-            .await
-            .request(method, json!({ "dir": "svc" }))
-            .await
-            .unwrap_err();
-        assert_eq!(refused.code, rpc::code::FORBIDDEN, "{method}");
-    }
-    assert_eq!(fx.node().await.unwrap()["supervision"], "Running");
-}
-
-#[tokio::test]
-async fn ep15_stop_sends_stop_and_kills_a_child_that_ignores_it_after_5_s() {
+async fn ep15_turning_off_sends_stop_and_kills_a_child_that_ignores_it_after_5_s() {
     let fx = Fx::start(&["service"], &[("ignore-stop", "")]).await;
     fx.until("its first start", |fx| fx.starts() == 1).await;
     fx.reads("Running").await;
     let pid = fx.pid();
     let stopped = Instant::now();
-    fx.supervise("extension.stop").await.unwrap();
+    fx.daemon().set_on("svc", false).await;
+    fx.until("its end", |_| !Fx::alive(&pid)).await;
     let waited = stopped.elapsed().as_secs_f64();
     assert!((5.0..8.0).contains(&waited), "waited {waited} s");
-    assert!(!Fx::alive(&pid));
     let heard = std::fs::read_to_string(fx.file("stdin")).unwrap();
     assert!(
-        heard.contains(r#""t":"stop""#) && heard.contains(r#""reason":"user""#),
+        heard.contains(r#""t":"stop""#) && heard.contains(r#""reason":"reload""#),
         "{heard}"
     );
-}
-
-#[tokio::test]
-async fn ep15_after_stop_nothing_restarts_it_also_across_a_rupd_restart_until_start() {
-    let mut fx = Fx::start(&["service"], &[]).await;
-    fx.until("its first start", |fx| fx.starts() == 1).await;
-    fx.reads("Running").await;
-    fx.supervise("extension.stop").await.unwrap();
-    tokio::time::sleep(Duration::from_millis(2500)).await;
-    assert_eq!(fx.starts(), 1);
-    fx.restart_daemon();
-    fx.reads("Stopped by you").await;
-    tokio::time::sleep(Duration::from_millis(1500)).await;
-    assert_eq!(fx.starts(), 1);
-    fx.supervise("extension.start").await.unwrap();
-    fx.until("its start", |fx| fx.starts() == 2).await;
-    fx.reads("Running").await;
-    fx.restart_daemon();
-    fx.until("its start with the Project", |fx| fx.starts() == 3)
-        .await;
 }
 
 #[tokio::test]

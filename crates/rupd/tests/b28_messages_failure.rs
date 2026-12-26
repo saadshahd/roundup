@@ -1,4 +1,5 @@
 use crate::rupd_harness;
+use serde_json::json;
 use std::path::Path;
 
 #[tokio::test]
@@ -10,16 +11,25 @@ async fn b28_through_rupd_the_stderr_line_and_the_callers_error() {
         true,
         |command| {
             command
-                .env("RUPD_MESSAGES_FAULT", "route.list")
+                .env("RUPD_MESSAGES_FAULT", "message.dropUnsent")
                 .env("ROUNDUP_DATA_DIR", dir.path().join("data"));
         },
     );
     let client = rpc::Client::connect(&daemon.socket).await.unwrap();
 
-    let err = client.request("route.list", ()).await.unwrap_err();
-    assert!(err.to_string().contains("injected failure in route.list"));
+    let err = client
+        .request("message.dropUnsent", json!({"id": "1"}))
+        .await
+        .unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("injected failure in message.dropUnsent")
+    );
     assert!(err.to_string().contains(&rpc::code::INTERNAL.to_string()));
-    client.request("route.list", ()).await.unwrap();
+    client
+        .request("message.dropUnsent", json!({"id": "1"}))
+        .await
+        .unwrap();
 
     daemon.child.kill().unwrap();
     daemon.child.wait().unwrap();
@@ -28,8 +38,9 @@ async fn b28_through_rupd_the_stderr_line_and_the_callers_error() {
     assert_eq!(lines.len(), 1, "{log}");
     assert!(
         lines[0].contains(" WARN ")
-            && lines[0]
-                .ends_with("rupd: messages: route.list failed: injected failure in route.list"),
+            && lines[0].ends_with(
+                "rupd: messages: message.dropUnsent failed: injected failure in message.dropUnsent"
+            ),
         "{log}"
     );
 }

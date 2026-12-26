@@ -27,7 +27,7 @@ const CALLS: usize = 25;
 const TIMEOUT: Duration = Duration::from_secs(10);
 const WARM_TIMEOUT: Duration = Duration::from_secs(60);
 
-const SAMPLED: [&str; 17] = [
+const SAMPLED: [&str; 16] = [
     "agent.extras",
     "agent.loads",
     "ask.list",
@@ -39,7 +39,6 @@ const SAMPLED: [&str; 17] = [
     "pad.list",
     "project.get",
     "rail.tree",
-    "route.list",
     "terminal.list",
     "todo.list",
     "todo.listHanded",

@@ -107,7 +107,6 @@ mod u9569_tests;
 mod kill;
 mod quota_route;
 mod resume_turn;
-mod rewind;
 mod search;
 mod todo_pr;
 mod todo_refs;

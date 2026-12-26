@@ -1,9 +1,4 @@
 import { execFile } from "node:child_process";
-import type { PathRule } from "./schema.ts";
-
-const ALL_KINDS = "*";
-
-export const proofFor = (rule: PathRule, kind: string): string | undefined => rule.proofs?.[kind] ?? rule.proofs?.[ALL_KINDS];
 
 export type CheckRan = { readonly ok: boolean; readonly out: string };
 

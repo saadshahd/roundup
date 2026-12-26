@@ -137,6 +137,25 @@ describe("u8668c held alerts come at once when writing ends", () => {
     expect(toasts()).toHaveLength(2);
   });
 
+  it("u8668c_a_turn_end_while_writing_raises_done_when_writing_ends", async () => {
+    const { app, writing } = await mountToasts(tree(), { front: false });
+
+    await turnOn("done", { alert: true, sound: true, badge: false });
+    app.emit(status("a", "working"));
+    app.emit(status("b", "working"));
+    await settle();
+    write(writing, A);
+    app.emit(status("a", "idle"));
+    await settle();
+    expect(app.stateAlerts).toEqual([]);
+
+    write(writing, ENTER);
+    await settle();
+
+    expect(app.stateAlerts).toHaveLength(1);
+    expect(app.stateAlerts[0]).toMatchObject({ agent: "a" });
+  });
+
   it("u8668c_a_quiet_current_state_raises_nothing", async () => {
     const { app, toasts, writing } = await mountToasts(tree(), { front: true });
 

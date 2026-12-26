@@ -86,7 +86,6 @@ fn hex(text: &str) -> Result<[u8; 3], Error> {
     }
 }
 
-#[cfg(not(feature = "ghostty-vt"))]
 pub(crate) fn from_osc(params: &[&[u8]]) -> Option<Request> {
     match params {
         [b"10", b"?"] => Some(Request::Ask(Query::Foreground)),
@@ -95,7 +94,6 @@ pub(crate) fn from_osc(params: &[&[u8]]) -> Option<Request> {
     }
 }
 
-#[cfg(not(feature = "ghostty-vt"))]
 pub(crate) fn from_csi(
     first: Option<u8>,
     second: Option<u8>,

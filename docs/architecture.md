@@ -21,7 +21,7 @@ The Rust workspace's `crates/*` members are:
 | `crates/provenance` | `Touches`, the append-only SQLite Touch log |
 | `crates/terminal` | `Terminals`, PTYs through portable-pty, screen state and Output streams |
 | `crates/agents` | Rail, Worktrees, Agent lifecycle and `AgentAdapter`; Claude Code integration in `src/claude_code/` |
-| `crates/messages` | `Messages`, Routes, inbox delivery, Digests and result history |
+| `crates/messages` | `Messages`, inbox delivery, Digests and result history |
 | `crates/todos` | `Todos`, SQLite persistence and blocker graph |
 | `crates/pads` | `Pads`, SQLite contents and index, optional Markdown files |
 | `crates/rupd` | `Daemon`, socket server, Event log and module wiring |
@@ -63,16 +63,16 @@ Launching is separate from classification. In `crates/agents/src/spawn.rs`, `Age
 
 ## Data
 
-- The Daemon opens one Project database, `project.db`, in WAL mode. `crates/storage/src/lib.rs` owns its migration sequence; `crates/rupd/src/open.rs` wires the stores to it. Rail/Agent metadata, Todos, Pads, Messages, Routes, Touches and the Event log share this database. Old per-store databases are not imported (`scenarios/project-store.md`).
+- The Daemon opens one Project database, `project.db`, in WAL mode. `crates/storage/src/lib.rs` owns its migration sequence; `crates/rupd/src/open.rs` wires the stores to it. Rail/Agent metadata, Todos, Pads, Messages, Touches and the Event log share this database. Old per-store databases are not imported (`scenarios/project-store.md`).
 - `crates/rupd/src/data.rs` resolves each Project's data folder beneath the supplied application data directory's `projects/` directory. Project state stays outside the user's source tree; Worktrees are the explicit exception (`scenarios/worktrees.md`).
-- Pads store text in SQLite by default. File-backed storage writes `<name>.md` beneath the data folder's `pads/` directory; `crates/pads/src/operations.rs` and `crates/pads/src/files.rs` own storage changes and file access.
+- Pads store their text in SQLite; `pad.export` writes one as a file. See `crates/pads/src/operations.rs`.
 - `crates/provenance` records append-only Touches; `crates/rupd/src/event_log.rs` persists replayable Events.
 
 ## Message delivery
 
-`crates/contracts/src/message.rs` defines `Message` with `id`, `from`, `to`, `kind`, `body`, `reply_to` (serialized as `replyTo`), `status`, `reason` and `at`. `from` is an authenticated `Actor`, never a send parameter. `MessageKind` is Note or Question; `MessageStatus` is Pending, Delivered or Dropped. A `Route` holds `from`, `to` and `delivery`; `Delivery` is Auto or Drop. Routes are persisted by `crates/messages/src/routes.rs`; an Agent cannot override a Route set by the user.
+`crates/contracts/src/message.rs` defines `Message` with `id`, `from`, `to`, `kind`, `body`, `reply_to` (serialized as `replyTo`), `status`, `reason` and `at`. `from` is an authenticated `Actor`, never a send parameter. `MessageKind` is Note or Question; `MessageStatus` is Pending, Delivered or Dropped.
 
-`crates/messages` stores Messages before delivery. At an eligible receiving Attempt (normally `idle`, plus the live-error case in B37), pending Messages with auto delivery enter its Claude inbox in id order. `crates/messages/src/inbox.rs` checks inbox readiness and writes entries with in-flight records; transcript receipts confirm delivery. A failed readiness check leaves Messages pending. No Message calls `Agents::prompt` or writes Terminal input. Messages to the user are marked delivered immediately and emit an event, without an inbox entry or Terminal write. See B2, B10, B30 and B3563c in `scenarios/messages.md` and the delivery account in `docs/messages.md`.
+`crates/messages` stores Messages before delivery. At an eligible receiving Attempt (normally `idle`, plus the live-error case in B37), pending Messages enter its Claude inbox in id order. `crates/messages/src/inbox.rs` checks inbox readiness and writes entries with in-flight records; transcript receipts confirm delivery. A failed readiness check leaves Messages pending. No Message calls `Agents::prompt` or writes Terminal input. Messages to the user are marked delivered immediately and emit an event, without an inbox entry or Terminal write. See B2, B10, B30 and B3563c in `scenarios/messages.md` and the delivery account in `docs/messages.md`.
 
 ## Boundaries
 
