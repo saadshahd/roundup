@@ -29,17 +29,17 @@ const forgetRenumbered = ({ watches, handles, failures, discard }: Forgettable) 
   for (const id of carried) watches.markUnseen(id, true);
 };
 
-type Held = { incarnation: string | undefined };
+type Owned = { incarnation: string | undefined };
 
-type Guarded<Holding extends Held> = Forgettable & {
+type Guarded<Holding extends Owned> = Forgettable & {
   rail: { terminals(): readonly { id: string; incarnation: string }[]; terminalsSettling(): boolean; onRenumber(listener: (moves: Renumbering) => void): () => void };
   holders: { get(id: string): Holding | undefined };
 };
 
-export const createIncarnationGuard = <Holding extends Held>({ rail, holders, discard, ...forgettable }: Guarded<Holding>) => {
+export const createIncarnationGuard = <Holding extends Owned>({ rail, holders, discard, ...forgettable }: Guarded<Holding>) => {
   const of = (id: string): string | undefined => rail.terminals().find(terminal => terminal.id === id)?.incarnation;
 
-  const stale = (id: string, holder: Held): boolean => {
+  const stale = (id: string, holder: Owned): boolean => {
     if (holder.incarnation !== undefined) return of(id) !== holder.incarnation;
 
     holder.incarnation = of(id);
@@ -51,12 +51,12 @@ export const createIncarnationGuard = <Holding extends Held>({ rail, holders, di
     of,
     stop: rail.onRenumber(forgetRenumbered({ ...forgettable, discard })),
     live: (id: string, prepared?: Emulator): Holding | undefined => {
-      const held = holders.get(id);
+      const owned = holders.get(id);
 
-      if (held && !prepared && rail.terminals().length > 0 && stale(id, held)) discard(id, true);
+      if (owned && !prepared && rail.terminals().length > 0 && stale(id, owned)) discard(id, true);
 
       return holders.get(id);
     },
-    sendable: (id: string, holder: Held): boolean => holders.get(id) === holder && !rail.terminalsSettling() && !stale(id, holder),
+    sendable: (id: string, holder: Owned): boolean => holders.get(id) === holder && !rail.terminalsSettling() && !stale(id, holder),
   };
 };
