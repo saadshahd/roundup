@@ -310,6 +310,8 @@ export const copy = {
   enginesPaceShort: (at: number, reset: number, now: number) => `Out about ${whenOf(at, now)}, resets ${whenOf(reset, now)}`,
   enginesStartedHere: "Started here",
   enginesModels: "Models",
+  enginesFix: { install: "install", signIn: "signIn" } as const,
+  enginesModelList: (models: readonly string[]) => models.join(", "),
   enginesAccount: "Account",
   /** @prose */
   enginesAccountLine: (signedIn: boolean | null, plan: string, free: boolean) => free ? `${plan}, no sign-in needed` : signedIn === null ? plan : signedIn ? `Signed in, ${plan}` : copy.enginesSignedOut,

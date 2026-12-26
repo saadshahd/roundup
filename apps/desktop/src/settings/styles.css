@@ -522,7 +522,7 @@
 .settings-phone-page [data-button] { font-family: var(--font-ui); }
 
 .engines-page {
-  --engine-warn: color-mix(in srgb, var(--amber), var(--text) 25%);
+  --engine-warn: var(--amber);
   container: engines / inline-size;
   display: grid;
   gap: var(--space-6);
@@ -687,7 +687,8 @@ button .engine-place-number { visibility: var(--engine-number, visible); }
 
 .engine-limit .app-progress { grid-template-columns: minmax(0, 1fr); }
 .engine-limit .app-progress-track { border-radius: var(--radius-pill); }
-.engine-limit .app-progress-fill { background-color: var(--engine-bar, var(--grey)); }
+.engine-limit { --engine-bar: var(--grey); }
+.engine-limit .app-progress-fill { background-color: var(--engine-bar); }
 .engine-limit[data-low] { --engine-bar: var(--amber); }
 .engine-limit[data-stale] { --engine-bar: var(--disabled); }
 .engine-limit-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

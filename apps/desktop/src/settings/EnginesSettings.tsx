@@ -84,7 +84,7 @@ const Facts = (props: { row: EngineRow; status: Shown; counted: boolean }) => {
   return <dl class="engine-facts">
     <Show when={readable()}><div><dt>{copy.enginesPace}</dt><dd>{pace()}</dd></div></Show>
     <Show when={!props.counted}><div><dt>{copy.enginesStartedHere}</dt><dd>{countOf(props.status, props.row.engine) === null ? copy.enginesNotKnown : copy.enginesStarted(countOf(props.status, props.row.engine), props.status.counting_since, props.status.at)}</dd></div></Show>
-    <Show when={props.row.models.length > 0}><div><dt>{copy.enginesModels}</dt><dd>{props.row.models.join(", ")}</dd></div></Show>
+    <Show when={props.row.models.length > 0}><div><dt>{copy.enginesModels}</dt><dd>{copy.enginesModelList(props.row.models)}</dd></div></Show>
     <div><dt>{copy.enginesAccount}</dt><dd>{copy.enginesAccountLine(props.row.signed_in, props.row.plan, props.row.free)}</dd></div>
   </dl>;
 };
@@ -122,7 +122,7 @@ export const EnginesSettings = (props: { app: App; project: string; onLeave: () 
   const fix = async (row: EngineRow, kind: Fix) => {
     const { app, onLeave } = untrack(() => ({ app: props.app, onLeave: props.onLeave }));
 
-    const message = await failureOf(async () => {
+    const attempt = failureOf(async () => {
       if (kind === "install") return app.openTarget({ kind: "url", url: row.install_url });
 
       const { terminal_id: id } = await calls().rpc("engines.signIn", { engine: row.engine });
@@ -130,7 +130,7 @@ export const EnginesSettings = (props: { app: App; project: string; onLeave: () 
       onLeave();
     });
 
-    setFailure(message);
+    setFailure(await attempt);
   };
 
   createMessageToast({ started: true, get message() { return failure(); }, dismiss: () => setFailure(null) });
@@ -142,7 +142,7 @@ export const EnginesSettings = (props: { app: App; project: string; onLeave: () 
     const rowOf = (engine: string) => {
       const row = current().engines.find(own => own.engine === engine);
 
-      if (!row) throw new Error(`no engine ${engine}`);
+      if (!row) throw new Error(`no row for ${engine}`);
 
       return row;
     };
@@ -179,7 +179,7 @@ export const EnginesSettings = (props: { app: App; project: string; onLeave: () 
       const note = createMemo(() => noteOf(row(), current()));
       const opened = () => open().includes(engine);
       const limits = () => row().installed ? row().limits : [];
-      const repair = (): Fix | null => !row().installed ? "install" : row().on && row().signed_in === false ? "signIn" : null;
+      const repair = (): Fix | null => !row().installed ? copy.enginesFix.install : row().on && row().signed_in === false ? copy.enginesFix.signIn : null;
       const toggle = () => setOpen(engines => engines.includes(engine) ? engines.filter(own => own !== engine) : [...engines, engine]);
 
       return <>
