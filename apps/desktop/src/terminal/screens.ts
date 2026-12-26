@@ -1,7 +1,7 @@
 import { copy as appCopy } from "./copy";
 import { makeEventListener } from "@solid-primitives/event-listener";
 import { createRelease, HIDDEN_RELEASE_MS } from "./release";
-import { createEffect, createRoot, createSignal, getOwner, onCleanup, runWithOwner, useContext, type Accessor, type Owner } from "solid-js";
+import { createEffect, createRoot, createSignal, getOwner, runWithOwner, useContext, type Accessor, type Owner } from "solid-js";
 import { WritingContext } from "../state/writing";
 import type { ConnectedProject } from "../state/connectedProject";
 import { createClipboard } from "./clipboard";
@@ -14,6 +14,7 @@ import type { LinkProbe } from "./linkGestures";
 import { createTyping } from "./typing";
 import { createRailFlags, createRailHandles } from "./railFlags";
 import { IndexMap, PRESENT, VIEWED } from "./handles";
+import { createIncarnationGuard } from "./renumbered";
 import { createPump, createStream } from "./stream";
 import type { Stream } from "./stream";
 import type { Emulator, EmulatorFactory, ScrollPlace, Size, TerminalPreparation, ViewRows } from "./emulator";
@@ -261,25 +262,10 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
 
   const isFocused = (id: string): boolean => !disposed && isHolderFocused(holders.get(id), id);
 
-  const staleHolder = (id: string, holder: Holder): boolean => {
-    const current = rail.terminals().find(terminal => terminal.id === id)?.incarnation;
-
-    if (holder.incarnation === undefined) {
-      holder.incarnation = current;
-
-      return false;
-    }
-
-    return current !== holder.incarnation;
-  };
+  const guard = createIncarnationGuard({ rail, holders, discard, watches, handles, failures });
 
   const holderFor = (id: string, prepared?: Emulator): Holder => {
-    let known = holders.get(id);
-
-    if (known && !prepared && rail.terminals().length > 0 && staleHolder(id, known)) {
-      discard(id, true);
-      known = undefined;
-    }
+    const known = guard.live(id, prepared);
 
     if (known) return known;
 
@@ -290,17 +276,15 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
 
     if (fontSize !== null) emulator.setFontSize(fontSize);
 
-    const sendable = (): boolean => holders.get(id) === holder && !rail.terminalsSettling() && !staleHolder(id, holder);
-
-    const type = createTyping(emulator, (data) => refusedForNoId("terminal.write", id) || !sendable() ? Promise.resolve(false) : attempt(id, app.rpc("terminal.write", { id, data }), true));
+    const type = createTyping(emulator, (data) => refusedForNoId("terminal.write", id) || !guard.sendable(id, holder) ? Promise.resolve(false) : attempt(id, app.rpc("terminal.write", { id, data }), true));
 
     const holder: Holder = {
-      host: null, emulator, ready: !emulator.ready, focused: false, incarnation: rail.terminals().find(terminal => terminal.id === id)?.incarnation, stopClipboard: null, stopWatching: null, atBottom, rows, returnToBottom: () => {}, stream: null, complete: false, shownAt: 0, releaseTimer: null, shownSize: null, resizeSize: null,
+      host: null, emulator, ready: !emulator.ready, focused: false, incarnation: guard.of(id), stopClipboard: null, stopWatching: null, atBottom, rows, returnToBottom: () => {}, stream: null, complete: false, shownAt: 0, releaseTimer: null, shownSize: null, resizeSize: null,
       scrollPlace: () => view.scroll, syncScroll: () => {}, restoringScroll: false, restoreToken: 0,
     };
 
     bindHolderEvents(holder, id, view, setRows, open, createLinkProbe(connected, id), (bytes, userInput = true) => {
-      if ((userInput && !holders.get(id)?.focused) || exited(id) || daemonExit() !== null || readOnlyIn(rail.nodes, id) || !sendable()) return;
+      if ((userInput && !holders.get(id)?.focused) || exited(id) || daemonExit() !== null || readOnlyIn(rail.nodes, id) || !guard.sendable(id, holder)) return;
 
       if (userInput) { holder.returnToBottom(); writing?.typed(bytes); }
 
@@ -385,28 +369,6 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
     }
   };
 
-  const unsubscribe = rail.onRenumber(moves => {
-    const carried: string[] = [];
-
-    for (const [id, now] of moves) {
-      if (watches.unseen(id)) {
-        watches.markUnseen(id, false);
-
-        if (now !== null) carried.push(now);
-      }
-
-      void watches.stop(id);
-      watches.setBubbled(id, false);
-      handles.set(id, VIEWED, false);
-      failures.dismiss(id);
-      discard(id, true);
-    }
-
-    for (const id of carried) watches.markUnseen(id, true);
-  });
-
-  if (emulatorOwner) onCleanup(unsubscribe);
-
   return {
     prepare: createPrepare({ createEmulator, copy: clipboard.program, adopt: (id, emulator) => void holderFor(id, emulator) }),
     emulatorFor,
@@ -442,9 +404,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
     dismiss: failures.dismiss,
     dispose: () => {
       disposed = true;
-      unsubscribe();
-
-      watches.stopAll();
+      watches.stopAll(); guard.stop();
 
       for (const [id, holder] of holders) {
         void release(id, holder);

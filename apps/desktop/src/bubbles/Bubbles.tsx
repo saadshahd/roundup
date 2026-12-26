@@ -36,6 +36,7 @@ import {
 } from "./places";
 import type { Place, Extent } from "./places";
 import { renumbered } from "../state/renumber";
+import { followRenumber } from "./followRenumber";
 import { askOnce } from "../settings/warnings";
 import "./styles.css";
 
@@ -403,39 +404,7 @@ export const Bubbles = (props: {
 
   let lastFocused: string | null = null;
 
-  const [leaving, setLeaving] = createSignal<{ focus: ReturnType<typeof captureFocus>; id: string | null; tab: boolean } | null>(null);
-
-  const unsubscribeRenumber = rail.onRenumber(moves => {
-    const active = document.activeElement;
-    const focusedHere = focusedId(active);
-    const order = untrack(shown).map(terminal => terminal.id);
-
-    if (focusedHere !== null && active?.isConnected) {
-      const now = renumbered(moves, focusedHere);
-      const after = order.slice(order.indexOf(focusedHere) + 1).map(id => renumbered(moves, id)).find(id => id !== null);
-      const before = order.slice(0, order.indexOf(focusedHere)).map(id => renumbered(moves, id)).findLast(id => id !== null);
-
-      setLeaving({ focus: captureFocus(true), id: now ?? after ?? before ?? null, tab: now === null });
-    }
-
-    model.renumber(moves);
-    setFromRoot(prior => prior.flatMap(root => {
-      const id = renumbered(moves, root.id);
-
-      return id === null ? [] : [{ ...root, id }];
-    }));
-    setOpenedHere(prior => prior.flatMap(id => renumbered(moves, id) ?? []));
-
-    if (lastFocused !== null) lastFocused = renumbered(moves, lastFocused);
-    setWanted(prior => {
-      const id = prior === null ? null : renumbered(moves, prior.id);
-
-      return prior === null || id === null ? null : { ...prior, id };
-    });
-    setEditing(prior => prior !== null && moves.has(prior.id) ? null : prior);
-  });
-
-  onCleanup(unsubscribeRenumber);
+  followRenumber({ rail, shown, model, focusItem, setFromRoot, setOpenedHere, setEditing, lastFocused: moves => { lastFocused = lastFocused === null ? null : renumbered(moves, lastFocused); } });
 
   const lastTarget = (): string | null => {
     const ids = shown().filter((terminal) => !closing().has(terminal.id)).map((terminal) => terminal.id);
@@ -621,28 +590,6 @@ export const Bubbles = (props: {
     },
   );
 
-  createEffect(
-    createMemo(() => {
-      const target = leaving();
-
-      return target !== null && (target.id === null || shown().some(terminal => terminal.id === target.id)) ? target : null;
-    }),
-    target => {
-      if (target === null) return;
-
-      queueMicrotask(() => {
-        if (leaving() !== target) return;
-
-        setLeaving(null);
-        target.focus(() => untrack(() => {
-          if (target.id === null) focusTarget("terminal.new")?.focus();
-          else if (target.tab) focusTarget(`bubble.${target.id}.tab`)?.focus();
-          else focusItem(target.id);
-        }));
-      });
-    },
-  );
-
   const outsideEditor = (focus: EventTarget | null): boolean => !(focus instanceof Element && focus.closest(".terminal-tab-editor"));
 
   registerKeys({ kind: "app" }, [
@@ -746,15 +693,9 @@ export const Bubbles = (props: {
   makeEventListener(document, "focusin", onBubbleFocus);
   makeEventListener(document, "focusin", onFocusLeave);
 
-  const shownIds = createMemo(() => shown().map((terminal) => terminal.id), { equals: (a, b) => a.length === b.length && a.every((id, at) => id === b[at]) });
-
   const tabKeys = createMemo(() => shown().map(terminal => `${terminal.id}${KEY_SEPARATOR}${terminal.incarnation}`), { equals: (a, b) => a.length === b.length && a.every((key, at) => key === b[at]) });
 
-  const bubbleKeys = createMemo(() => {
-    const { preparing, keyOf } = model.reservations();
-
-    return [...preparing, ...shown().map(terminal => keyOf.get(terminal.id) ?? `${terminal.id}${KEY_SEPARATOR}${terminal.incarnation}`)];
-  });
+  const bubbleKeys = createMemo(() => [...model.reservations().preparing, ...tabKeys().map(key => model.reservations().keyOf.get(idOfKey(key)) ?? key)]);
 
   createEffect(() => ({
     host: stack() ?? layer()?.parentElement ?? undefined,
