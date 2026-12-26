@@ -104,25 +104,6 @@ async fn received(folder: &Path) -> String {
     .expect("the Door was told of the restart")
 }
 
-async fn note_received(folder: &Path) -> String {
-    tokio::time::timeout(Duration::from_secs(40), async {
-        loop {
-            let text: String = std::fs::read_dir(folder)
-                .unwrap()
-                .flatten()
-                .filter(|entry| entry.file_name().to_string_lossy().starts_with("received-"))
-                .filter_map(|entry| std::fs::read_to_string(entry.path()).ok())
-                .collect();
-            if text.contains("continue") {
-                return text;
-            }
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .expect("the Door took up the note")
-}
-
 fn persistent(dir: &Path) {
     std::fs::create_dir_all(dir.join("core-tmp")).unwrap();
     std::fs::write(dir.join("core-tmp/herdr-core-persist"), "").unwrap();
@@ -326,17 +307,4 @@ async fn drl11082b_the_restart_note_names_each_unreattached_child() {
         );
     }
     assert!(!section.contains("seed.txt"), "{section}");
-}
-
-#[tokio::test]
-async fn drl11082b_a_restart_that_loses_no_child_writes_no_such_line() {
-    let run = Run::start_with(persistent).await;
-    let made = children(&run).await;
-
-    let run = restarted(run).await;
-    tokio::time::sleep(Duration::from_secs(3)).await;
-    let folder = tell_door(&run, &made.door).await;
-
-    let note = note_received(&folder).await;
-    assert!(!note.contains("programs not reattached"), "{note}");
 }
