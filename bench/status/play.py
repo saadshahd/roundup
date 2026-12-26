@@ -126,8 +126,8 @@ def pass_opening(app, agent, until, bound):
 def submit(app, log, text):
     """Types a prompt and presses Enter, once more if a busy program dropped the first press."""
     app.write(text.encode())
-    # A program may draw gaps or line breaks inside the typed text.
-    typed = re.compile(r"\s*".join(re.escape(c) for c in "".join(text.split())))
+    # A program may draw gaps, line breaks or its frame inside the typed text.
+    typed = re.compile(r"[\s┃│]*".join(re.escape(c) for c in "".join(text.split())))
     wait_screen(app, typed, DIALOG_BOUND, "typed prompt")
     for _ in range(2):
         time.sleep(0.3)
