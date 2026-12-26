@@ -127,7 +127,9 @@ def pass_opening(app, agent, until, bound):
 def submit(app, log, text):
     """Types a prompt and presses Enter, once more if a busy program dropped the first press."""
     app.write(text.encode())
-    wait_screen(app, re.compile(re.escape(text)), DIALOG_BOUND, "typed prompt")
+    # A program wraps a long prompt where it likes, so only the letters of its end count.
+    end = "".join(text.split())[-40:]
+    wait_screen(app, re.compile(r"\s*".join(map(re.escape, end))), DIALOG_BOUND, "typed prompt")
     for _ in range(2):
         time.sleep(0.3)
         pressed = time.time()
