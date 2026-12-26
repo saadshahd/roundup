@@ -28,6 +28,13 @@ def one(job):
     return run | {"app": app_name, "program": program_name, "time": time}
 
 
+def verdict(run):
+    if run.get("cannot"):
+        return f"not played, because {run['cannot']}"
+    wrong = [f"{m['kind']} at {m['at']:.1f} s for {m['for']:.1f} s" for m in run["score"]["mistakes"]]
+    return run["failure"] or "; ".join(wrong) or "right"
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--program", type=named, action="append", required=True)
@@ -49,9 +56,7 @@ def main():
             runs.append(run)
             name = "-".join((run["session"], run["program"], run["app"], str(run["time"])))
             (args.out / f"{name.replace(' ', '_')}.json").write_text(json.dumps(run))
-            wrong = [f"{m['kind']} at {m['at']:.1f} s for {m['for']:.1f} s" for m in run["score"]["mistakes"]]
-            print(f"{run['session']:22} {run['program']:16} {run['app']:14}",
-                  run["failure"] or "; ".join(wrong) or "right", flush=True)
+            print(f"{run['session']:22} {run['program']:16} {run['app']:14}", verdict(run), flush=True)
     print()
     for program, app in itertools.product(args.program, args.app):
         mine = [r for r in runs if (r["program"], r["app"]) == (program[0], app[0])]

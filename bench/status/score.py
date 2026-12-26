@@ -63,13 +63,15 @@ def score(run):
 
 def total(runs):
     """The table row for many runs. Runs that left the script are counted apart, never dropped."""
-    played = [r for r in runs if not r["failure"]]
+    played = [r for r in runs if not r["failure"] and not r.get("cannot")]
+    cannot = [r["session"] for r in runs if r.get("cannot")]
     scored = [score(r) for r in played]
     waits = [w for s in scored for w in s["waits"]]
     delays = [w["delay"] for w in waits if w["delay"] is not None]
     kinds = [m["kind"] for s in scored for m in s["mistakes"]]
     return {
-        "sessions": len(played), "did_not_play": len(runs) - len(played), "waits": len(waits),
+        "sessions": len(played), "did_not_play": len(runs) - len(played) - len(cannot),
+        "not_played": cannot, "waits": len(waits),
         "missed": kinds.count("missed"), "late": kinds.count("late"),
         "false_alarms": kinds.count("false alarm"),
         "other": len(kinds) - sum(kinds.count(k) for k in ("missed", "late", "false alarm")),
