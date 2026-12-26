@@ -124,10 +124,11 @@ impl Channel {
         !self.unfinished.is_empty()
     }
 
-    pub async fn run(
-        &mut self,
-        apply: &mut impl FnMut(&CiReport) -> Result<(), RpcError>,
-    ) -> Result<(), RpcError> {
+    pub async fn run<F, Fut>(&mut self, apply: &mut F) -> Result<(), RpcError>
+    where
+        F: FnMut(CiReport) -> Fut,
+        Fut: Future<Output = Result<(), RpcError>>,
+    {
         let mut failed = self.poll(apply).await.err();
         let mut ticks =
             tokio::time::interval_at(tokio::time::Instant::now() + self.every, self.every);
@@ -155,10 +156,11 @@ impl Channel {
         keys.into_iter().map(|k| format!("{k}/")).collect()
     }
 
-    pub async fn poll(
-        &mut self,
-        apply: &mut impl FnMut(&CiReport) -> Result<(), RpcError>,
-    ) -> Result<(), RpcError> {
+    pub async fn poll<F, Fut>(&mut self, apply: &mut F) -> Result<(), RpcError>
+    where
+        F: FnMut(CiReport) -> Fut,
+        Fut: Future<Output = Result<(), RpcError>>,
+    {
         let mut listed: Vec<Listed> = Vec::new();
         let mut fresh: Vec<(String, String)> = Vec::new();
         for target in self.targets() {
@@ -211,12 +213,16 @@ impl Channel {
         Ok(())
     }
 
-    async fn apply_ref(
+    async fn apply_ref<F, Fut>(
         &mut self,
         local: &str,
         remote: &str,
-        apply: &mut impl FnMut(&CiReport) -> Result<(), RpcError>,
-    ) -> Result<(), RpcError> {
+        apply: &mut F,
+    ) -> Result<(), RpcError>
+    where
+        F: FnMut(CiReport) -> Fut,
+        Fut: Future<Output = Result<(), RpcError>>,
+    {
         let text = git(&self.dir, &["show", &format!("{local}:{FILE}")], None).await?;
         let mut reports: Vec<CiReport> = text
             .lines()
@@ -228,7 +234,7 @@ impl Channel {
             if seq(&report) <= done {
                 continue;
             }
-            apply(&report)?;
+            apply(report.clone()).await?;
             self.applied_seq.insert(remote.to_owned(), seq(&report));
             self.seen_holds.insert(report.hold.clone());
             if last(&report.kind) {
@@ -255,11 +261,12 @@ pub struct Shown {
     pub commands: Option<Vec<contracts::agent::SessionCommand>>,
 }
 
+#[async_trait::async_trait]
 pub trait CiRail: Sync {
-    fn show(&self, ctx: &Ctx, shown: &Shown) -> Result<(), RpcError>;
+    async fn show(&self, ctx: &Ctx, shown: &Shown) -> Result<(), RpcError>;
 }
 
-pub fn apply(
+pub async fn apply(
     reports: &Reports,
     rail: &dyn CiRail,
     ctx: &Ctx,
@@ -294,7 +301,7 @@ pub fn apply(
             .transpose()
     })?;
     if let Some(shown) = shown {
-        rail.show(ctx, &shown)?;
+        rail.show(ctx, &shown).await?;
     }
     for name in pads {
         ctx.touch(contracts::Verb::Wrote, &format!("pad:{name}"))?;
@@ -431,10 +438,13 @@ pub async fn read_before_lapse(
         .iter()
         .map(|lease| (lease.hold.to_string(), lease.todo))
         .collect();
+    let todos = &todos;
     channel
-        .poll(&mut |report: &CiReport| match todos.get(&report.hold) {
-            Some(todo) => apply(reports, rail, ctx, *todo, report),
-            None => Ok(()),
+        .poll(&mut |report: CiReport| async move {
+            match todos.get(&report.hold) {
+                Some(todo) => apply(reports, rail, ctx, *todo, &report).await,
+                None => Ok(()),
+            }
         })
         .await
 }

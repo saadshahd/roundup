@@ -34,9 +34,9 @@ async fn hu12a_one_listing_call_per_repo_with_etags() {
     );
     fake.push_reports("k2", "b", &[report("h2", "k2", "b", 1, status("x"))]);
     let seen = std::cell::RefCell::new(Vec::new());
-    let mut apply = |r: &CiReport| {
-        seen.borrow_mut().push(r.clone());
-        Ok(())
+    let mut apply = |r: CiReport| {
+        seen.borrow_mut().push(r);
+        std::future::ready(Ok(()))
     };
     let mut channel = channel(&fake);
     channel.watch("h1");
@@ -66,9 +66,9 @@ async fn hu12a_one_listing_call_per_repo_with_etags() {
     );
     let mut later = Vec::new();
     channel
-        .poll(&mut |r: &CiReport| {
+        .poll(&mut |r: CiReport| {
             later.push(r.report.clone());
-            Ok(())
+            std::future::ready(Ok(()))
         })
         .await
         .unwrap();
@@ -84,7 +84,10 @@ async fn hu12a_reports_are_fetched_by_git() {
     let fake = FakeGithub::new();
     fake.push_reports("k1", "a", &[report("h1", "k1", "a", 1, status("one"))]);
     let mut channel = channel(&fake);
-    channel.poll(&mut |_: &CiReport| Ok(())).await.unwrap();
+    channel
+        .poll(&mut |_: CiReport| std::future::ready(Ok(())))
+        .await
+        .unwrap();
     let fetched = git(
         &fake.project(),
         &["show", "refs/roundup/read/k1/a:reports.jsonl"],
@@ -102,9 +105,9 @@ async fn hu12a_a_cut_off_run_counts_as_unfinished() {
     let mut count = 0;
     let ended = tokio::time::timeout(
         TICK * 8,
-        channel.run(&mut |_: &CiReport| {
+        channel.run(&mut |_: CiReport| {
             count += 1;
-            Ok(())
+            std::future::ready(Ok(()))
         }),
     )
     .await;
@@ -132,9 +135,9 @@ async fn hu12a_reading_stops_after_the_last_report_is_applied() {
         );
     };
     let mut kinds = Vec::new();
-    let mut apply = |r: &CiReport| {
-        kinds.push(r.kind.clone());
-        Ok(())
+    let mut apply = |r: CiReport| {
+        kinds.push(r.kind);
+        std::future::ready(Ok(()))
     };
     let read = tokio::time::timeout(TICK * 40, channel.run(&mut apply));
     let (done, ()) = tokio::join!(read, later);
@@ -160,7 +163,7 @@ async fn hu12a_a_hold_ended_with_no_run_left_stops_reading() {
     assert!(channel.unfinished());
     channel.ended("h1");
     assert!(!channel.unfinished());
-    let mut apply = |_: &CiReport| Ok(());
+    let mut apply = |_: CiReport| std::future::ready(Ok(()));
     let read = tokio::time::timeout(TICK * 40, channel.run(&mut apply));
     read.await.expect("reading ended by itself").unwrap();
     assert_eq!(fake.listings().len(), 1);
@@ -229,7 +232,7 @@ async fn oc8711d_a_poll_requests_only_unfinished_runs() {
     fake.push_reports("live", "a", &[report("h1", "live", "a", 1, status("one"))]);
     let mut channel = channel(&fake);
     channel.watch("h1");
-    let mut apply = |_: &CiReport| Ok(());
+    let mut apply = |_: CiReport| std::future::ready(Ok(()));
     channel.poll(&mut apply).await.unwrap();
     channel.poll(&mut apply).await.unwrap();
     let listings = fake.listings();
@@ -259,9 +262,9 @@ async fn oc8711j_a_hold_watched_again_is_polled_under_its_new_run_key() {
     let mut channel = channel(&fake);
     channel.watch("h1");
     let seen = std::cell::RefCell::new(Vec::new());
-    let mut apply = |r: &CiReport| {
+    let mut apply = |r: CiReport| {
         seen.borrow_mut().push(r.report.clone());
-        Ok(())
+        std::future::ready(Ok(()))
     };
     channel.poll(&mut apply).await.unwrap();
     assert!(!channel.unfinished());
