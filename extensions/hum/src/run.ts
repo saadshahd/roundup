@@ -603,7 +603,7 @@ export const createRuns = (host: Host, library: Library) => {
 	const running = async (agent: string) => ((await inferred(agent)) ? undefined : [...runs].find(([, run]) => run.agent === agent));
 
 	const unreportedStop = async (id: number, run: Run, quiet?: ReturnType<typeof silence>): Promise<void> => {
-		run.unreported = quiet !== undefined && !quiet.late ? [] : finishing(run);
+		run.unreported = quiet !== undefined && (!quiet.late || talksAt(run.kind, run.state)) ? [] : finishing(run);
 		parked.set(id, run);
 		await ask(id, run, `The Agent of ${run.state} ${quiet === undefined ? "stopped without reporting how the step went." : `is silent: ${quiet.why}. Run again, or stop?`}`, quiet === undefined ? [...run.unreported, "Run again", "Stop"] : ["Run again", "Stop", ...run.unreported]);
 

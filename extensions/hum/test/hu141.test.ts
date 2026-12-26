@@ -13,17 +13,18 @@ const kinds = Object.fromEntries(["docs", "feature", "fix"].map((name) => [name,
 
 const CLEAR = "Kind: feature\n\n## Outcome\nA hum row says why it waits.\n\n## Done when\nThe row's chip names the cause.";
 
-const world = (body = "Kind: docs", ended?: string, kept = new Map<number, Saved | undefined>()) => {
+const world = (body = "Kind: docs", ended?: string, kept = new Map<number, Saved | undefined>(), defaultKind = "Infer") => {
+	const text = { body };
 	const spawns: StepSpawn[] = [];
 	const asked: { text: string; choices: readonly string[] }[] = [];
 	const calls: string[] = [];
 	const panels: Panel[] = [];
 
 	const host: Host = {
-		todo: async (id) => ({ id, title: "Fix the docs", body, refs: [] }),
+		todo: async (id) => ({ id, title: "Fix the docs", body: text.body, refs: [] }),
 		pad: async () => "",
 		comments: async () => [],
-		settings: async () => ({ todosAtOnce: 1, runCap: 99, defaultKind: "Infer" }),
+		settings: async () => ({ todosAtOnce: 1, runCap: 99, defaultKind }),
 		spawn: async (params) => (spawns.push(params), { id: `agent-${spawns.length}` }),
 		ask: async ({ text, choices }) => void asked.push({ text, choices }),
 		send: async () => undefined,
@@ -49,7 +50,7 @@ const world = (body = "Kind: docs", ended?: string, kept = new Map<number, Saved
 		save: async (id, record) => void kept.set(id, record),
 	};
 
-	return { spawns, asked, calls, panels, kept, runs: createRuns(host, { kinds, roles: { build: "BUILD", repro: "REPRO", plan: "PLAN", ideate: "IDEATE", "shape": "SHAPE" } }) };
+	return { spawns, asked, calls, panels, kept, text, runs: createRuns(host, { kinds, roles: { build: "BUILD", repro: "REPRO", plan: "PLAN", ideate: "IDEATE", "shape": "SHAPE" } }) };
 };
 
 const silent = async (cause: Parameters<ReturnType<typeof world>["runs"]["stalled"]>[1], body = "Kind: docs", waitingOn: readonly string[] = []) => {
@@ -146,6 +147,53 @@ describe("HU141", () => {
 
 		expect(asked).toHaveLength(1);
 		expect(asked[0]?.choices.slice(0, 2)).toEqual(["Run again", "Stop"]);
+	});
+
+	it("hu141_a_talk_step_offers_no_finished_choice", async () => {
+		expect((await silent("quiet", "Kind: feature")).asked[0]?.choices).toEqual(["Run again", "Stop"]);
+		expect((await silent("waiting", "Kind: feature")).asked[0]?.choices).toEqual(["Run again", "Stop"]);
+	});
+
+	it("hu141_a_later_idle_alone_opens_no_second_question", async () => {
+		const { runs, asked, calls } = await silent("quiet");
+
+		await runs.idle("agent-1");
+
+		expect(asked).toHaveLength(1);
+		expect(calls).toEqual([]);
+	});
+
+	it("hu141_a_terminal_answer_leaves_the_question", async () => {
+		const { runs, asked, calls, spawns } = await silent("asking-at-startup");
+
+		await runs.idle("agent-1");
+		await runs.ended("agent-1", "done");
+
+		expect(asked).toHaveLength(1);
+		expect(spawns).toHaveLength(1);
+		expect(calls).toEqual([]);
+		expect(await report(runs, "agent-1")).toEqual({ done: true });
+	});
+
+	it("hu141_a_silent_kind_picking_agent_is_read_as_ended", async () => {
+		const made = world("", undefined, undefined, "Infer");
+
+		await made.runs.owned(1);
+		made.text.body = "Kind: docs";
+		await made.runs.stalled("agent-1", "quiet");
+
+		expect(made.asked).toEqual([]);
+		expect(made.spawns).toHaveLength(2);
+		await made.runs.stalled("agent-1", "quiet");
+		expect(made.asked).toEqual([]);
+
+		const none = world("");
+
+		await none.runs.owned(1);
+		await none.runs.stalled("agent-1", "never-started");
+
+		expect(none.asked.map(({ text }) => text)).toEqual(["Which kind of work is this?"]);
+		expect(none.spawns).toHaveLength(1);
 	});
 
 	it("hu141_an_agent_hum_does_not_hold_is_not_asked_about", async () => {
