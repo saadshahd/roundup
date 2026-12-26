@@ -1,8 +1,8 @@
-import { cleanup, waitFor } from "@solidjs/testing-library";
+import { cleanup, fireEvent, waitFor } from "@solidjs/testing-library";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { flush } from "solid-js";
-import { event, info } from "../testing/nodes";
-import { bubbleCalls, mountBubbles } from "./bubblesFixture";
+import { event, info, workstream } from "../testing/nodes";
+import { bubbleCalls, mountBubbles, TREE } from "./bubblesFixture";
 import { placesStorage } from "./places";
 
 const A = info("1", { owner: "a", title: "cargo test", incarnation: "A" });
@@ -91,6 +91,14 @@ const left = (id: string) => parseFloat(document.querySelector<HTMLElement>(`.bu
 
 const tab = (id: string) => document.querySelector<HTMLElement>(`.terminal-tab[data-bubble="${id}"]`);
 
+const needTab = (id: string): HTMLElement => {
+  const found = tab(id);
+
+  if (found === null) throw new Error(`no tab ${id}`);
+
+  return found;
+};
+
 const D = info("3", { owner: "a", title: "other run", incarnation: "D" });
 
 const KEPT = [{ ...B, id: "1" }, { ...D, id: "2" }];
@@ -101,10 +109,32 @@ it("u12649c_no_kept_terminal_id_names_another_terminal_after_a_restart", async (
     "2": { x: 32, y: 32, w: 610, h: 300, min: true },
     "3": { x: 48, y: 48, w: 620, h: 300, min: false },
   });
-  const mounted = await mountBubbles("a", [A, B, D]);
+  const door = (id: string) => [...TREE.slice(0, 3), workstream("other", { order: 1, terminal_id: id })];
+  const mounted = await mountBubbles("a", [A, B, D], door("7"));
+  const field = () => document.querySelector<HTMLInputElement>(".terminal-tab-editor input");
+
+  const input = (): HTMLInputElement => {
+    const found = field();
+
+    if (found === null) throw new Error("no editor");
+
+    return found;
+  };
 
   await waitFor(() => expect(shown()).toEqual({ 1: "cargo test", 2: "zsh", 3: "other run" }));
   await waitFor(() => expect(mounted.app.calls.some(call => call.method === "terminal.snapshot")).toBe(true));
+  expect(mounted.connected.rail.nodes.find(node => node.id === "other")).toMatchObject({ terminal_id: "7" });
+  fireEvent.dblClick(needTab("3"));
+  flush();
+  await waitFor(() => expect(field()).not.toBeNull());
+  fireEvent.input(input(), { target: { value: "kept words" } });
+  flush();
+  fireEvent.keyDown(input(), { key: "Escape" });
+  flush();
+  await waitFor(() => expect(field()).toBeNull());
+  const draft = { destination: { surface: "bubbles", object: "D", recipient: "3" }, value: { name: "kept words", base: "other run" } };
+
+  expect(mounted.connected.drafts.list()).toEqual([expect.objectContaining(draft)]);
   tab("2")?.focus();
   flush();
   await waitFor(() => expect(mounted.app.outputSubscriptions.some(subscription => subscription.id === "2" && !subscription.released)).toBe(true));
@@ -115,6 +145,7 @@ it("u12649c_no_kept_terminal_id_names_another_terminal_after_a_restart", async (
   await waitFor(() => expect(document.activeElement?.closest("[data-bubble]")?.getAttribute("data-bubble")).toBe("3"));
   const trees = bubbleCalls(mounted.app, "rail.tree").length;
 
+  mounted.app.handlers["rail.tree"] = () => door("8");
   await restart(mounted, KEPT);
   await waitFor(() => expect(shown()).toEqual({ 1: "zsh", 2: "other run" }));
 
@@ -126,14 +157,37 @@ it("u12649c_no_kept_terminal_id_names_another_terminal_after_a_restart", async (
   await waitFor(() => expect(tab("1")?.querySelector("[data-state]") ?? null).not.toBeNull());
   expect(tab("2")?.querySelector("[data-state]") ?? null).toBeNull();
   await waitFor(() => expect(bubbleCalls(mounted.app, "rail.tree").length).toBeGreaterThan(trees));
+  await waitFor(() => expect(mounted.connected.rail.nodes.find(node => node.id === "other")).toMatchObject({ terminal_id: "8" }));
   expect(mounted.connected.rail.selected()).toBe("a");
   expect(mounted.connected.rail.terminalExit("1")).toBeNull();
   expect(mounted.connected.rail.terminalExit("2")).toBeNull();
+  expect(mounted.connected.drafts.list()).toEqual([expect.objectContaining(draft)]);
+  expect(mounted.connected.drafts.list().some(after => after.destination.recipient === "2")).toBe(false);
+  fireEvent.dblClick(needTab("2"));
+  flush();
+  await waitFor(() => expect(field()).not.toBeNull());
+  expect(input().value).toBe("other run");
+  fireEvent.keyDown(input(), { key: "Escape" });
+  flush();
+  await waitFor(() => expect(field()).toBeNull());
+  tab("2")?.focus();
+  flush();
+  await waitFor(() => expect(document.activeElement?.closest("[data-bubble]")?.getAttribute("data-bubble")).toBe("2"));
+  tab("1")?.focus();
+  flush();
+  tab("2")?.focus();
+  flush();
   const rest = left("1");
+  const after = left("2");
 
   pull(500);
   expect(left("1")).toBe(rest);
-  expect(left("2")).not.toBe(left("1"));
+  expect(left("2")).not.toBe(after);
+  await waitFor(() => expect(mounted.emulators.made.get("2")).toBeDefined());
+  mounted.emulators.made.get("2")?.focus();
+  flush();
+  mounted.emulators.made.get("2")?.type(new TextEncoder().encode("q"));
+  await waitFor(() => expect(writes(mounted).map(call => call.params)).toEqual([expect.objectContaining({ id: "2" })]));
 });
 
 it("u12649d_focus_follows_the_incarnation_or_leaves_with_it", async () => {
