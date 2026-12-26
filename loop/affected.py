@@ -61,8 +61,10 @@ CRATE_READS = {
     'apps/desktop/src-tauri/src/lib.rs': ('rup',), 'apps/desktop/src-tauri/tauri.conf.json': ('rupd',),
     'crates/rpc/src/error.rs': ('contracts',), 'crates/rup/src/mcp.rs': ('agents',),
     'crates/rup/tests/common/': ('desktop',), 'crates/rup/tests/e2e/': ('rupd',), 'crates/rupd/src/': ('agents',)}
-# Test binaries (`spawned_daemon` holds `sweep_rupd_harness`) that read the text of every crate's `tests/` folder, the App's included: a lane adds each to a diff of one.
-TESTS_READERS = {('rpc', ('--test', 'tp11049b')), ('rupd', ('--test', 'spawned_daemon'))}
+# Test binaries that read the text of every crate's `tests/` folder, the App's included, each with the file whose tests do:
+# a lane that can run one of those tests adds the binary to a diff of one.
+TESTS_READERS = {('rpc', ('--test', 'tp11049b')): 'crates/rpc/tests/tp11049b.rs',
+                 ('rupd', ('--test', 'spawned_daemon')): 'crates/rupd/tests/sweep_rupd_harness.rs'}
 # CI7438a: browser tests serve App files through Vite, outside vitest's module graph, so `vitest related` cannot select
 # them. `Served` finds, per test that reaches Chrome or the App server, the files it serves: a `.html` page named in the
 # test or in a helper of its import closure that imports a browser module, with the page's `<script src>` entries; an
@@ -314,10 +316,12 @@ def boxd(changed):
     return 'all' if any(under(path, BOXD_READS) for path in changed) else []
 
 
-def ping(changed, workspace):
+def ping(changed, meta, root):
     """Select the ping round trip and its guard observers when a crate they start, or one it depends on, or a file they
-    read can change."""
-    reached = crates(changed, workspace)
+    read can change. A diff only integration tests read changes no binary they start."""
+    if (files := test_files(changed, meta, root)) and all(flags[0] == '--test' for _, flags in files):
+        return []
+    reached = crates(changed, workspace(meta))
     return 'all' if reached == 'all' or PING_CRATES & set(reached) or any(under(path, PING_READS) for path in changed) else []
 
 
@@ -668,6 +672,17 @@ def lane_targets(expression, targets):
     return chosen
 
 
+def can_run(expression, target, file, root):
+    """Whether the lane filter `expression` can run a test of `file`, which `target` holds: no only when every alternative
+    that selects the target is its `binary_id` and one `test(/regex/)` that matches no `fn` of the file, as `<fn>` or `<file>::<fn>`."""
+    names = [name for found in re.findall(r'\bfn\s+(\w+)', source(root / file)) for name in (found, f'{Path(file).stem}::{found}')]
+    for alternative in alternatives(expression):
+        narrowed = re.fullmatch(r'binary_id\(=[^)]+\) & test\(/([^/]+)/\)', alternative)
+        if lane_targets(alternative, [target]) and not (narrowed and names and not any(re.search(narrowed[1], name) for name in names)):
+            return True
+    return False
+
+
 def resolved_features(meta):
     """Each workspace crate's features a `cargo nextest run --workspace` enables: every crate's defaults, what its features
     turn on, and what a dependency in use asks of another workspace crate, on any platform. A crate is built both as a
@@ -701,7 +716,7 @@ def resolved_features(meta):
 
 def mac(changed, meta, root, features):
     """CI9193a: whether a macOS test, its ping or its libghostty-vt build reaches the diff."""
-    return (any(under(path, MAC_READS) for path in changed) or bool(ping(changed, workspace(meta)))
+    return (any(under(path, MAC_READS) for path in changed) or bool(ping(changed, meta, root))
             or lane_args('mac', changed, meta, root, features) is not None)
 
 
@@ -717,11 +732,13 @@ def lane_args(profile, changed, meta, root, features):
               if target.get('test', True) and set(target.get('required-features', [])) <= features.get(package['name'], set())}
     targets = [(crate, flags, files) for crate, flags, files in test_targets(meta, root)
                if flags == ('--lib',) or (crate, flags[0] == '--bin', flags[-1]) in tested]
-    chosen = lane_targets(config['profile'][profile]['default-filter'], [(crate, flags) for crate, flags, _ in targets])
+    expression = config['profile'][profile]['default-filter']
+    chosen = lane_targets(expression, [(crate, flags) for crate, flags, _ in targets])
     reached = 'all' if changed is None else rust(changed, meta, root)
     if reached != 'all':
         lines = [line.split() for line in reached]
-        readers = TESTS_READERS if any(path.endswith('.rs') and '/tests/' in path for path in changed) else set()
+        readers = {target for target, file in TESTS_READERS.items() if target in chosen and can_run(expression, target, file, root)
+                   } if any(path.endswith('.rs') and '/tests/' in path for path in changed) else set()
         chosen &= readers | {(crate, flags) for crate, flags, _ in targets
                              for line in lines if line[1] == crate and (len(line) == 2 or tuple(line[2:]) == flags)}
     if not chosen:
@@ -744,7 +761,7 @@ def changed_since(base):
 
 
 SELECTORS = {'rust': lambda changed: rust(changed, metadata(), ROOT), 'web': web, 'boxd': boxd,
-             'ping': lambda changed: ping(changed, workspace(metadata())), 'first': first, 'spec': spec, 'chromium': chromium,
+             'ping': lambda changed: ping(changed, metadata(), ROOT), 'first': first, 'spec': spec, 'chromium': chromium,
              'mac': lambda changed: ['true'] * mac(changed, metadata(), ROOT, resolved_features(metadata())), 'web-count': web_count}
 
 

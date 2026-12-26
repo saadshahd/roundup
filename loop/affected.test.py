@@ -378,14 +378,16 @@ class RustContracts(unittest.TestCase):
                 self.assertEqual(affected.contracts(args), fresh)
 
 
-class Ping(unittest.TestCase):
+class Ping(Fixture):
     def test_ci7295h_the_ping_runs_when_the_diff_reaches_a_crate_it_starts_or_a_file_it_reads(self):
-        workspace = {"rupd": ("crates/rupd", {"storage"}), "storage": ("crates/storage", set()),
-                     "todos": ("crates/todos", set())}
-        for path, selected in (("crates/storage/src/lib.rs", "all"), ("loop/ci-ping.sh", "all"),
-                               ("crates/todos/src/lib.rs", []), ("apps/desktop/src/App.tsx", [])):
-            with self.subTest(path=path):
-                self.assertEqual(affected.ping([path], workspace), selected)
+        (self.root / "crates/alpha/src/util.rs").write_text('#[path = "../tests/shared/deep.rs"]\nmod deep;\n')
+        for paths, selected in (("crates/alpha/src/lib.rs", "all"), ("loop/ci-ping.sh", "all"),
+                                ("crates/plain/src/lib.rs", []), ("apps/desktop/src/App.tsx", []),
+                                ("crates/alpha/tests/solo.rs", []), ("crates/alpha/tests/solo.rs crates/alpha/src/lib.rs", "all"),
+                                ("crates/alpha/tests/orphan/stray.rs", "all"), ("crates/alpha/tests/data.json", "all"),
+                                ("crates/alpha/tests/shared/deep.rs", "all")):
+            with self.subTest(paths=paths), patch.object(affected, "PING_CRATES", {"gamma"}):
+                self.assertEqual(affected.ping(paths.split(), self.meta, self.root), selected)
 
 
 class First(Fixture):
@@ -482,6 +484,17 @@ class RustLane(Fixture):
         ), contextlib.redirect_stdout(out):
             self.assertEqual(affected.main(["affected.py", "rust-lane", "lane", "HEAD^1"]), 0)
         self.assertEqual(out.getvalue(), "")
+
+    def test_ci9193a_a_lane_adds_a_binary_that_reads_other_tests_only_when_it_can_run_a_test_that_does(self):
+        reader = {("alpha", ("--test", "one")): "crates/alpha/tests/one.rs"}
+        for named, added in (("binary_id(=alpha::one)", True), ("package(alpha)", True), ("not binary_id(=beta::calm)", True),
+                             ("binary_id(=alpha::one) & test(/^one_/)", True), ("binary_id(=alpha::one) & test(/^one::one_/)", True),
+                             ("binary_id(=alpha::one) & test(=other)", True), ("binary_id(=alpha::one) & !test(/other/)", True),
+                             ("binary_id(=alpha::one) & test(/other/)", False),
+                             ("(binary_id(=alpha::one) & test(/other/)) | binary_id(=beta::calm)", False),
+                             ("(binary_id(=alpha::one) & test(/other/)) | binary(one)", True)):
+            with self.subTest(named=named), patch.object(affected, "TESTS_READERS", reader):
+                self.assertEqual("--test one" in (self.lane(named, ["crates/plain/tests/quiet.rs"]) or ""), added)
 
     def test_ci9193a_mac_runs_for_its_tests_the_ping_and_the_terminal_library_and_for_nothing_else(self):
         config = self.root / ".config/nextest.toml"
