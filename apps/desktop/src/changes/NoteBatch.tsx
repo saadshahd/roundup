@@ -8,6 +8,7 @@ import { clipboardFailure } from "../app/clipboard";
 import { CopyButton } from "../ui/CopyButton";
 import { createCutTitle } from "../ui/cutTitle";
 import { copy } from "./copy";
+import { compareParams, revisionOfSide } from "./fileState";
 import { BusyButton } from "../ui/BusyButton";
 import { createWritableMemo } from "@solid-primitives/memo";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
@@ -41,7 +42,7 @@ const target = (row: Note | Form, older?: (comparison: FileComparison) => string
   ? <><p class="note-path">{row.item.title}</p><p>{copy.itemMeta(row.item.kind, filesOf(row.item).length)}</p></>
   : <><p class="note-path">{row.comparison.newPath}{older?.(row.comparison)}</p><p>{spanOf(row)}</p></>;
 
-const olderComparison = (current: FileComparison | undefined, original: FileComparison) => current && current.newPath === original.newPath && (current.oldPath !== original.oldPath || current.base !== original.base || current.old.revision !== original.old.revision || current.new.revision !== original.new.revision);
+const olderComparison = (current: FileComparison | undefined, original: FileComparison) => current && current.newPath === original.newPath && (current.oldPath !== original.oldPath || current.base !== original.base || revisionOfSide(current.old) !== revisionOfSide(original.old) || revisionOfSide(current.new) !== revisionOfSide(original.new));
 
 const SLICE = 5;
 
@@ -165,7 +166,8 @@ export const NoteRecovery = (props: { compact?: boolean | undefined; notes: Note
 
       for (const path of paths) void groups.then(async read => {
         const found = read?.failure === null ? read.groups.find(group => group.files.some(file => file.path === path)) : undefined;
-        const result = found ? await reply(() => app.rpc("agent.compareFile", { id, path, group: { repo: found.repo, branch: found.branch } })) : undefined;
+        const from = found?.files.find(file => file.path === path)?.from;
+        const result = found ? await reply(() => app.rpc("agent.compareFile", compareParams(id, path, "tree", { repo: found.repo, branch: found.branch, checkout: found.checkout, base_commit: found.base_commit }, from))) : undefined;
 
         if (active) setComparisons(previous => new Map(previous).set(`${id}:${path}`, result?.kind === "ok" ? result.value : "unreadable"));
       });

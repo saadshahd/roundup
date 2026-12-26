@@ -29,8 +29,8 @@ it("u4463_each_head_is_one_row_of_title_and_controls", async () => {
   expect(within(head).getAllByRole("switch")).toHaveLength(1);
   expect(within(head).getAllByRole("button").map(button => button.getAttribute("aria-label"))).toEqual(["Add Todo: backend", "Triage"]);
   fireEvent.click(within(screen.getByRole("tablist", { name: "Bench" })).getByRole("tab", { name: /^Pads/ }));
-  await waitFor(() => expect(within(head).getByRole("button", { name: copy.addPad })).toBeTruthy());
-  expect(within(head).queryByRole("switch")).toBeNull();
+  await waitFor(() => expect(within(head).queryByRole("switch")).toBeNull());
+  expect(within(head).queryByRole("button", { name: copy.addPad })).toBeNull();
 });
 
 it("u4463_the_hint_describes_the_switch_and_is_not_a_line", async () => {

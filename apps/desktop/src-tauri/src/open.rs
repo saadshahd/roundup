@@ -38,6 +38,10 @@ pub fn check(target: Target) -> Result<Launch, RpcError> {
     }
 }
 
+pub fn first_home(homes: &[String]) -> Option<String> {
+    homes.iter().find(|home| parse_path(home).is_ok()).cloned()
+}
+
 fn expand_home(path: &str, home: Option<std::ffi::OsString>) -> PathBuf {
     match (path.strip_prefix("~/"), path, home) {
         (Some(rest), _, Some(home)) => PathBuf::from(home).join(rest),
@@ -335,6 +339,20 @@ mod tests {
         assert_eq!(expand_home("~", home()), PathBuf::from("/Users/me"));
         assert_eq!(expand_home("~x/a", home()), PathBuf::from("~x/a"));
         assert_eq!(expand_home("/abs/a", home()), PathBuf::from("/abs/a"));
+    }
+
+    #[test]
+    fn pth1a_the_first_home_that_exists_answers() {
+        let here = std::env::current_dir().unwrap().display().to_string();
+        let homes = vec![
+            "/no/such/home/a.ts".to_string(),
+            here.clone(),
+            "/".to_string(),
+        ];
+
+        assert_eq!(first_home(&homes), Some(here));
+        assert_eq!(first_home(&homes[..1]), None);
+        assert_eq!(first_home(&["relative/a.ts".to_string()]), None);
     }
 
     fn url(text: &str) -> Target {

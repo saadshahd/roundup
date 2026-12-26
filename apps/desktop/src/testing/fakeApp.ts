@@ -114,6 +114,7 @@ export type FakeApp = AppSeam & {
   closed: string[];
   dropFiles(drop: FileDrop): void;
   openedTargets: OpenTarget[];
+  pathHomeCalls: string[][];
   attemptedTargets: OpenTarget[];
   openFailure: RpcError | null;
   editorOpened: string[];
@@ -251,6 +252,7 @@ export const createFakeApp = (): FakeApp => {
     windowOperations: [],
     windowTitleHandler: null,
     openedTargets: [],
+    pathHomeCalls: [],
     attemptedTargets: [],
     openFailure: null,
     editorOpened: [],
@@ -438,6 +440,7 @@ export const createFakeApp = (): FakeApp => {
         zoomWindow: app.zoomWindow,
         windowOperations: app.windowOperations,
         openTarget: app.openTarget,
+        pathHome: app.pathHome,
         openInEditor: app.openInEditor,
         listEditors: app.listEditors,
         savePastedImage: app.savePastedImage,
@@ -609,6 +612,11 @@ export const createFakeApp = (): FakeApp => {
 
       app.openedTargets.push(target);
       app.openedEditors.push(editor);
+    },
+    pathHome: async homes => {
+      app.pathHomeCalls.push(homes);
+
+      return app.openFailure?.code === -32001 ? null : homes[0] ?? null;
     },
     openInEditor: async (path, line, editor) => {
       if (app.editorFailure) throw app.editorFailure;

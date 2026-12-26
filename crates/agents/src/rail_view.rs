@@ -149,6 +149,7 @@ struct Queued {
 pub(super) struct State {
     pub(super) locks: Arc<crate::Locks>,
     pub(super) statuses: Mutex<HashMap<String, Status>>,
+    pub(super) acts: Mutex<HashMap<String, (bool, bool)>>,
     /// OC8734a: how many times `runs` was taken to write or a Status was shown, which no store of
     /// `agents.db` sees.
     pub(super) moved: AtomicU64,
@@ -174,6 +175,7 @@ impl State {
         Self {
             locks: Default::default(),
             statuses: Default::default(),
+            acts: Default::default(),
             moved: AtomicU64::new(0),
             compactions_rev: AtomicU64::new(0),
             view: arc_swap::ArcSwapOption::empty(),
@@ -587,6 +589,9 @@ impl Shared {
         if workstream && slot.is_none() {
             return Ok(node);
         }
+        let switchable = door.has_conversation
+            || (matches!(slot, Some(Slot::Running(_)))
+                && Agents::opencode_store_lookup(door, runs, id).is_some());
         door.waits = crate::waits::listed(entry, slot);
         door.channel = channel_in(entry);
         door.inbox = self.events.inbox.fact(id);
@@ -596,6 +601,9 @@ impl Shared {
         {
             door.tool_call = tool_call.as_ref().map(|tracked| tracked.call.clone());
             door.stray = strays.clone();
+        }
+        if let Role::Agent(agent) = &mut node.role {
+            agent.can_switch_permissions = switchable;
         }
         Ok(node)
     }
@@ -620,7 +628,9 @@ impl Shared {
     }
 
     pub(super) fn tree(&self) -> Result<Vec<RailNode>, RpcError> {
-        self.view().tree.clone()
+        let mut nodes = self.view().tree.clone()?;
+        self.stamp_acts(&mut nodes);
+        Ok(nodes)
     }
 
     pub(super) fn settled_tree(&self) -> Result<Vec<RailNode>, RpcError> {
@@ -634,6 +644,7 @@ impl Shared {
                 door.status = Some(status.clone());
             }
         }
+        self.stamp_acts(&mut nodes);
         Ok(nodes)
     }
 }
@@ -758,6 +769,10 @@ impl Agents {
         self.shared.set_waits(waits);
     }
 
+    pub fn set_acts(&self, acts: HashMap<String, (bool, bool)>) -> Vec<String> {
+        self.shared.set_acts(acts)
+    }
+
     pub fn set_ask_hold(&self, wire: &str, hold: Option<crate::ask_holder::Hold>) {
         self.shared.set_ask_hold(wire, hold);
     }
@@ -795,6 +810,13 @@ impl Agents {
             .rail()
             .pin(id)?
             .ok_or_else(|| invalid(format!("{} has no pin", node.name)))?;
+        if verdicts.is_empty() {
+            return Err(invalid(format!(
+                "`verdicts` is missing or empty; {}'s pin holds {} facts; send one verdict per fact, such as [{{\"fact\":1,\"kind\":\"held\"}}]",
+                node.name,
+                pin.facts.len()
+            )));
+        }
         if let Some(message) = crate::pin_range::refusal(&node.name, pin.facts.len(), &verdicts) {
             return Err(invalid(message));
         }

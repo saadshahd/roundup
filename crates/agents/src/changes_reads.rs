@@ -7,10 +7,15 @@ impl Agents {
         &self,
         id: &str,
     ) -> Result<contracts::agent::OwnedChanges, RpcError> {
-        self.shared
+        let read = self
+            .shared
             .owned_reads
             .run(id, self.read_owned_changes(id))
-            .await
+            .await;
+        if let Err(err) = &read {
+            log::warn!("agents: agent.ownedChanges {id}: {}", err.message);
+        }
+        read
     }
 
     async fn read_owned_changes(
@@ -28,11 +33,11 @@ impl Agents {
             });
         }
         let (edits, starts) = self.shared.recorded_writes(id)?;
-        let git = self.shared.git.bounded();
+        let git = self.shared.git.clone();
         let project = self.shared.project_dir.clone();
         let groups = crate::lane::git()
-            .blocking(move || git.owned_groups_since(&project, &edits, &starts))
-            .await;
+            .blocking(move || git.bounded().read_owned_groups(&project, &edits, &starts))
+            .await?;
         Ok(contracts::agent::OwnedChanges { groups })
     }
 
@@ -59,6 +64,22 @@ impl Agents {
         path: &str,
         to: CompareTarget,
         group: Option<OwnedGroupKey>,
+        from: Option<String>,
+    ) -> Result<contracts::agent::FileComparison, RpcError> {
+        let read = self.read_compare_file(id, path, to, group, from).await;
+        if let Err(err) = &read {
+            log::warn!("agents: agent.compareFile {id} {path}: {}", err.message);
+        }
+        read
+    }
+
+    async fn read_compare_file(
+        &self,
+        id: &str,
+        path: &str,
+        to: CompareTarget,
+        group: Option<OwnedGroupKey>,
+        from: Option<String>,
     ) -> Result<contracts::agent::FileComparison, RpcError> {
         let path = path.to_owned();
         if let Some(branch) = self.ci_branch(id)? {
@@ -69,19 +90,23 @@ impl Agents {
                 .await
                 .map_err(|err| RpcError::from(WorktreeError::Failed(err.to_string())))?;
         }
-        let git = self.shared.git.bounded();
         let read = match group {
             Some(group) => {
-                let (edits, starts) = self.shared.recorded_writes(id)?;
-                crate::lane::unlaned()
-                    .joined(move || git.compare_group_file(&edits, &group, &path, to, &starts))
+                let edits = self.shared.recorded_edits(id)?;
+                let git = self.shared.git.clone();
+                crate::lane::git()
+                    .joined(move || {
+                        git.bounded()
+                            .compare_group_file(&edits, &group, &path, to, from.as_deref())
+                    })
                     .await
             }
             None => {
-                let worktree = self
-                    .shared
-                    .worktree_of(id)?
-                    .ok_or_else(|| RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}")))?;
+                let git = self.shared.git.bounded();
+                let worktree =
+                    self.shared.worktree_on_core(id).await?.ok_or_else(|| {
+                        RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}"))
+                    })?;
                 let (git, _) = git.at(worktree.location.as_ref(), self.project_dir());
                 crate::lane::unlaned()
                     .joined(move || git.compare_file(&worktree.path, &path, to))

@@ -2,4 +2,6 @@
 export type OwnedGroupKey = {
 	repo: string,
 	branch: string,
+	checkout: string,
+	base_commit: string,
 };

@@ -310,7 +310,7 @@ fn commit(
         lock(&inner.snapshotted).insert((agent.to_owned(), at.0));
     }
     if written.is_err() {
-        failure::record(inner, agent, failure::WRITE_FAILED);
+        failure::write_failed(inner, agent);
         lock(&inner.store)
             .db
             .execute(
@@ -369,7 +369,7 @@ fn commit(
 
 impl Messages {
     pub fn set_inbox(&self, inbox: Arc<dyn NoteInbox>) {
-        let _ = self.inner.inbox.set(inbox);
+        failure::watch_keys(&self.inner, inbox);
     }
 
     pub fn confirm_inbox(&self, agent: &str, ids: &[u32]) {

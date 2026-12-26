@@ -698,31 +698,14 @@ li[aria-selected="true"] svg {
   mask-image: linear-gradient(to bottom, var(--transparent), var(--ground) var(--space-6), var(--ground) calc(100% - var(--space-6)), var(--transparent));
 }
 
-.pads-tab :is(.pads-section-title, .pads-nothing, .pads-cleared) {
-  margin: 0;
-  padding-block: 0;
-  padding-inline: calc(var(--row-text-inset) - var(--space-4)) var(--space-3);
-}
-
-.pads-section-title {
-  display: flex;
-  align-items: center;
-  min-height: var(--space-5);
-  color: var(--grey);
-  font-size: var(--text-caption);
-  font-weight: 400;
-}
-
-.pads-nothing {
-  display: flex;
-  align-items: center;
-  min-height: var(--space-6);
-  color: var(--grey);
-}
-
 .shelf-row.pad-inset:has(.pads-row-meta, .pads-need-meta) {
   grid-template-rows: auto;
+  padding-bottom: var(--space-2);
 }
+
+.pad-inset:has(.pads-row-meta, .pads-need-meta) :is(.pad-row-head, .pad-name) { min-height: 0; padding-bottom: 0; }
+
+.pad-inset .shelf-glyph.glyph-accent { color: var(--accent); }
 
 .pads-need-kind {
   color: var(--amber);
@@ -738,27 +721,63 @@ li[aria-selected="true"] svg {
   font-size: var(--text-caption);
 }
 
-.pads-count-line {
+.shelf-panel .pads-line {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  width: 100%;
   box-sizing: border-box;
+  width: 100%;
   min-height: var(--space-6);
-  padding-inline: calc(var(--row-text-inset) - var(--space-4) * 2 - var(--space-2)) var(--space-3);
+  margin: 0;
+  padding-block: 0;
+  padding-inline: var(--space-1);
   color: var(--grey);
   text-align: start;
+  scroll-margin-block: var(--pads-search-height);
 }
 
-.pads-count-line:hover {
-  color: var(--text);
-}
+button.pads-line:is(:hover, :focus-visible) { color: var(--text); outline: none; }
+.pads-line button[data-busy-button] { min-width: 0; padding-inline: 0; justify-items: end; }
+.pads-line .icon { flex: none; }
+.pads-line-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pads-line-text:first-child { padding-inline-start: calc(var(--space-4) + var(--space-2)); }
+
+.pads-tab { --pads-search-height: calc(var(--space-6) + var(--space-2)); }
+.pads-tab .shelf-row.pad-inset { padding-inline-end: var(--space-1); scroll-margin-block: var(--pads-search-height); }
 
 .pads-search {
-  width: 100%;
+  position: sticky;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   box-sizing: border-box;
-  padding: var(--space-2) var(--space-3);
+  height: var(--pads-search-height);
+  margin-inline: calc(var(--space-4) * -1);
+  padding-inline: calc(var(--space-4) + var(--space-1));
+  border-bottom: var(--hairline-width) solid var(--hairline);
+  background: var(--sunken);
+  color: var(--grey);
 }
+
+.pads-search:focus-within { border-bottom-color: var(--grey); }
+.pads-search .icon { flex: none; }
+.pads-search .field-inline { flex: 1; field-sizing: fixed; min-width: 0; height: 100%; margin: 0; padding: 0; border: 0; background: var(--transparent); color: var(--text); font: inherit; }
+.pads-search .field-inline:focus-visible { outline: none; }
+
+.pads-results { padding-block-start: var(--space-1); isolation: isolate; }
+.pads-results[data-searching] { min-height: calc(100cqh - var(--pads-search-height)); }
+.shelf-scroll:has(.pads-tab) { container-type: size; }
+.shelf-scroll:has(.pads-tab)::before { display: none; }
+
+.pads-tab .shelf-row.pad-archived { padding-inline-end: calc(var(--space-6) + var(--space-1)); }
+.pad-archived:not([data-fate="restored"], [data-fate="putting-back"]) .shelf-title { color: var(--grey); }
+.pad-row-action { position: absolute; inset-block-start: 0; inset-inline-end: 0; z-index: 1; display: flex; align-items: center; height: calc(var(--space-5) + var(--space-2)); }
+.pad-row-action button { width: var(--space-5); min-width: 0; padding: 0; justify-content: center; }
+.pads-refused { color: var(--red); }
 
 .pad-changes {
   flex: 1;
@@ -858,22 +877,4 @@ li[aria-selected="true"] svg {
 
 .pad-note-popover .note-field { display: grid; gap: var(--space-1); }
 .pad-note-popover textarea { resize: none; }
-
-.pads-cleared {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: var(--space-6);
-  color: var(--grey);
-}
-
-.pads-cleared-text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: var(--space-2);
-}
-
-.pads-cleared button { flex: none; }
 

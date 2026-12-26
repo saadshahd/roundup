@@ -3,11 +3,15 @@ import { createRoot } from "solid-js";
 import type { ILink, Terminal } from "@xterm/xterm";
 import { trackHyperlinks } from "./hyperlinks";
 import type { Core } from "./hyperlinks";
-import { createLinkProvider } from "./linkProvider";
+import { createLinkProvider, type PrintedLink } from "./linkProvider";
 import type { Printed } from "./links";
 import { rowAt } from "./rows";
 
 export const LINK_CLICK_MS = 500;
+
+export const LINK_REST_MS = 100;
+
+export type LinkProbe = { kept(printed: Printed): boolean | undefined; ask(printed: Printed): Promise<boolean> };
 
 const lineEnd = (terminal: Terminal, y: number) => {
   const line = rowAt(terminal.buffer.active, y - 1);
@@ -27,19 +31,55 @@ const lineEnd = (terminal: Terminal, y: number) => {
   return end;
 };
 
-export const attachLinkGestures = (plain: Terminal, host: HTMLElement, open: (printed: Printed) => void) => {
+const underline = (terminal: Terminal, host: HTMLElement, link: ILink): HTMLElement[] => {
+  const screen = host.querySelector(".xterm-screen");
+  const marks: HTMLElement[] = [];
+
+  if (!screen) return marks;
+  const buffer = terminal.buffer.active;
+
+  for (let y = link.range.start.y; y <= link.range.end.y; y++) {
+    const row = y - 1 - buffer.viewportY;
+
+    if (row < 0 || row >= terminal.rows) continue;
+    const x = y === link.range.start.y ? link.range.start.x - 1 : 0;
+    const end = y === link.range.end.y ? link.range.end.x : lineEnd(terminal, y);
+    const mark = host.ownerDocument.createElement("div");
+    mark.className = "target-underline";
+    mark.setAttribute("aria-hidden", "true");
+    mark.style.left = `${100 * x / terminal.cols}%`;
+    mark.style.top = `${100 * row / terminal.rows}%`;
+    mark.style.width = `${100 * (end - x) / terminal.cols}%`;
+    mark.style.height = `${100 / terminal.rows}%`;
+    screen.append(mark);
+    marks.push(mark);
+  }
+
+  return marks;
+};
+
+export const attachLinkGestures = (plain: Terminal, host: HTMLElement, open: (printed: Printed) => void, probe: () => LinkProbe | null = () => null) => {
   // SAFETY: pinned xterm 6.1 keeps per-cell OSC 8 state on `_core`; it registers its own OSC 8 link provider while constructing, which this module replaces.
   const terminal = plain as Terminal & { _core: Core };
 
   terminal._core._linkProviderService.linkProviders.length = 0;
 
-  const provider = createLinkProvider(terminal, open);
+  const known = (printed: Printed) => {
+    const current = probe();
+
+    return printed.kind !== "path" || !current || current.kept(printed) === true;
+  };
+
+  const shows = createLinkProvider(terminal, open, known);
+  const presses = createLinkProvider(terminal, open, printed => printed.kind !== "path" || probe()?.kept(printed) !== false);
   let pointer: { clientX: number; clientY: number } | null = null;
   let pressed: { x: number; y: number; cell: number; row: number; link: ILink; reporting: boolean; dragged: boolean } | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pending: (() => void) | null = null;
   let marks: HTMLElement[] = [];
   let shown = "";
+  let rest: ReturnType<typeof setTimeout> | undefined;
+  let restRow = 0;
 
   const cellAt = (event: { clientX: number; clientY: number }) => {
     const screen = host.querySelector(".xterm-screen");
@@ -56,7 +96,7 @@ export const attachLinkGestures = (plain: Terminal, host: HTMLElement, open: (pr
 
   const hyperlinks = trackHyperlinks(terminal, open);
 
-  const linkAt = (cell: { x: number; row: number } | null): ILink | undefined => {
+  const linkAt = (cell: { x: number; row: number } | null, provider = presses): ILink | undefined => {
     if (!cell) return undefined;
     const hyperlink = hyperlinks.at(cell);
 
@@ -76,7 +116,7 @@ export const attachLinkGestures = (plain: Terminal, host: HTMLElement, open: (pr
   const refresh = () => {
     if (!pointer && shown === "") return;
 
-    const link = linkAt(pointer && cellAt(pointer));
+    const link = linkAt(pointer && cellAt(pointer), shows);
     const { start, end } = link?.range ?? { start: { x: 0, y: 0 }, end: { x: 0, y: 0 } };
     const key = link ? [start.x, start.y, end.x, end.y, link.text, terminal.buffer.active.type, terminal.buffer.active.viewportY, terminal.cols, terminal.rows].join("|") : "";
 
@@ -87,28 +127,17 @@ export const attachLinkGestures = (plain: Terminal, host: HTMLElement, open: (pr
     marks = [];
     (terminal.element ?? host).style.cursor = link ? "pointer" : "";
 
-    if (!link) return;
-    const screen = host.querySelector(".xterm-screen");
+    if (link) marks = underline(terminal, host, link);
+  };
 
-    if (!screen) return;
-    const buffer = terminal.buffer.active;
+  const check = () => {
+    const link: (ILink & Partial<PrintedLink>) | undefined = linkAt(pointer && cellAt(pointer));
+    const printed = link?.printed;
+    const current = probe();
 
-    for (let y = link.range.start.y; y <= link.range.end.y; y++) {
-      const row = y - 1 - buffer.viewportY;
+    if (!printed || printed.kind !== "path" || !current || current.kept(printed) !== undefined) return;
 
-      if (row < 0 || row >= terminal.rows) continue;
-      const x = y === link.range.start.y ? link.range.start.x - 1 : 0;
-      const end = y === link.range.end.y ? link.range.end.x : lineEnd(terminal, y);
-      const mark = host.ownerDocument.createElement("div");
-      mark.className = "target-underline";
-      mark.setAttribute("aria-hidden", "true");
-      mark.style.left = `${100 * x / terminal.cols}%`;
-      mark.style.top = `${100 * row / terminal.rows}%`;
-      mark.style.width = `${100 * (end - x) / terminal.cols}%`;
-      mark.style.height = `${100 / terminal.rows}%`;
-      screen.append(mark);
-      marks.push(mark);
-    }
+    void current.ask(printed).then(refresh, refresh);
   };
 
   const cancel = () => { clearTimeout(timer); timer = undefined; pending = null; };
@@ -163,7 +192,9 @@ export const attachLinkGestures = (plain: Terminal, host: HTMLElement, open: (pr
       }
     }
 
+    restRow = terminal.buffer.active.viewportY;
     refresh();
+    check();
   };
 
   const up = (event: MouseEvent) => {
@@ -185,9 +216,9 @@ export const attachLinkGestures = (plain: Terminal, host: HTMLElement, open: (pr
     timer = setTimeout(finish, LINK_CLICK_MS);
   };
 
-  const leave = () => { pointer = null; refresh(); };
+  const leave = () => { pointer = null; clearTimeout(rest); rest = undefined; refresh(); };
 
-  const lose = () => { pointer = null; pressed = null; cancel(); refresh(); };
+  const lose = () => { pointer = null; pressed = null; cancel(); clearTimeout(rest); rest = undefined; refresh(); };
 
   const stopListeners = createRoot(dispose => {
     makeEventListener(host, "mousedown", down, true);
@@ -204,10 +235,20 @@ export const attachLinkGestures = (plain: Terminal, host: HTMLElement, open: (pr
     return dispose;
   });
 
-  const rendered = terminal.onRender(refresh);
+  const rendered = terminal.onRender(() => {
+    if ((!pointer && shown === "") || rest !== undefined) return;
+
+    rest = setTimeout(() => {
+      rest = undefined;
+      refresh();
+
+      if (terminal.buffer.active.viewportY === restRow) check();
+    }, LINK_REST_MS);
+  });
 
   return () => {
     cancel();
+    clearTimeout(rest);
     rendered.dispose();
 
     for (const mark of marks) mark.remove();

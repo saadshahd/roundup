@@ -126,7 +126,7 @@ export const absolutePath = (path: string, base: string): string => {
   return `/${parts.join("/")}`;
 };
 
-const homesOf = (path: string, bases: readonly string[]): string[] => {
+export const homesOf = (path: string, bases: readonly string[]): string[] => {
   const relative = !path.startsWith("/") && !path.startsWith("~");
 
   return [...new Set([...bases.map((base) => absolutePath(path, base)), ...(relative ? [`~/${path}`] : [])])];
@@ -140,7 +140,7 @@ const openFailure = (thrown: Error, printed: Printed): string => {
   return copy.openFailed(printed.kind === "url" ? printed.url : printed.path);
 };
 
-const resolveBareDomainUrl = async (path: string, line: number | null): Promise<string | null> => {
+export const resolveBareDomainUrl = async (path: string, line: number | null): Promise<string | null> => {
   if (line !== null) return null;
 
   if (parseHost === null) await suffixesLoaded;

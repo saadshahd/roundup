@@ -18,7 +18,7 @@ it.each(["todo-shelf", "pad-shelf"] as const)("u3789a_click_selects_without_open
   const start = app.calls.length;
   const frame = row.closest(".shelf-row, .pad-row-head, .rail-row")!;
   fireEvent.click(frame);
-  fireEvent.click(row);
+  fireEvent.click(row, kind === "pad-shelf" ? { metaKey: true } : {});
   await waitFor(() => expect(document.activeElement).toBe(row));
   expect(document.querySelector('.drawer[data-open="true"], .bubble:not([hidden])')).toBeNull();
   expect(app.calls.slice(start).filter(call => ["pad.read", "todo.getHistory", "todo.readHistory", "agent.spawn", "agent.resume", "todo.move", "pad.move", "todo.assign", "pad.setOwner"].includes(call.method))).toEqual([]);
@@ -57,9 +57,10 @@ it.each(cases)("u3789a_return_activates_once_%s", async kind => {
 it.each(["todo-shelf", "pad-shelf", "workstream", "agent"] as const)("u3789a_rename_never_opens_%s", async kind => {
   const { app, row } = await target(kind, kind === "agent" ? ["backend", "auth", "tokens"] : ["payments"]);
   const start = app.calls.length;
-  fireEvent.click(row);
+  const select = kind === "pad-shelf" ? { metaKey: true } : {};
+  fireEvent.click(row, select);
   await settled();
-  fireEvent.click(row);
+  fireEvent.click(row, select);
   await settled();
 
   if (kind === "todo-shelf" || kind === "pad-shelf") {

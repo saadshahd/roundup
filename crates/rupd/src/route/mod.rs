@@ -139,6 +139,10 @@ impl Daemon {
         .then(|| agents::call_input(&params));
         let pad_read = policy::read_pad_name(method, &params);
         let agent_refs = policy::agent_refs(method, &params);
+        let read_terminal = TERMINAL_ID_METHODS
+            .contains(&method)
+            .then(|| params.get("id").and_then(Value::as_str).map(str::to_owned))
+            .flatten();
         let counted = row.is_some();
         let work = Box::pin(self.answer(conn, row, actor, method, params));
         let outcome = if counted {
@@ -147,14 +151,25 @@ impl Daemon {
             work.await
         };
         let outcome = outcome.map_err(|err| explain_missing_terminal_id(method, err));
+        let removed_agent = match &outcome {
+            Err(err) if err.code == code::NOT_FOUND => {
+                let mut removed = false;
+                for text in &agent_refs {
+                    removed = removed || self.agents.names_removed_agent(text).await;
+                }
+                removed
+            }
+            _ => false,
+        };
         if let (Err(err), Some(input)) = (&outcome, input)
             && conn.actor.kind == ActorKind::Agent
             && self.automatic_reports()
             && !refused_while_stopping(method, err)
+            && !removed_agent
             && !(err.code == code::NOT_FOUND
-                && agent_refs
-                    .iter()
-                    .any(|text| self.agents.names_removed_agent(text)))
+                && read_terminal
+                    .as_deref()
+                    .is_some_and(|id| self.terminals.was_removed(id)))
             && !(err.code == code::NOT_FOUND
                 && pad_read
                     .as_deref()
@@ -162,7 +177,8 @@ impl Daemon {
         {
             let recorded = self
                 .agents
-                .record_failed_call(&conn.actor.id, method, err, &input);
+                .record_failed_call(&conn.actor.id, method, err, &input)
+                .await;
             if matches!(recorded, Ok(false)) {
                 let agents = Arc::clone(&self.agents);
                 let (agent, tool, failure) =

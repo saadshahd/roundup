@@ -32,6 +32,8 @@ it("dcl1a_retry_requests_one_reconciliation_and_selects_nothing", async () => {
   fireEvent.click((await unsentActions("helper"))[0]!);
   await waitFor(() => expect(railCallsTo(app, "message.retryDelivery")).toEqual([{ id: "a" }]));
   expect(rail.selected()).toBe(before);
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
   fireEvent.click((await unsentActions("reader"))[0]!);
   expect(rail.selected()).toBe("c");
@@ -135,37 +137,43 @@ const unsentActions = async (row: string) => {
   });
 };
 
-it("dcl1b_mark_done_on_a_note_typed_once_offers_no_retry_and_drops_the_unsent", async () => {
-  const { app } = await mountRail([
+it("dcl1b_a_note_typed_once_offers_no_retry_and_it_arrived_drops_it", async () => {
+  const { app, rail } = await mountRail([
     door("w", "idle", "ready", { name: "payments", workstream_state: "idle" }),
     agent("a", "idle", "ready", { parent: "w", name: "ghost", unreachable: "typed once, never confirmed" }),
   ], [], undefined, undefined, {}, [], undefined, fake => {
-    fake.handlers["message.list"] = () => [pending(1, { kind: "user", id: "you", parent: null }), pending(2, { kind: "ext", id: "hook", parent: null })];
+    fake.handlers["message.list"] = () => [{ ...pending(1, { kind: "user", id: "you", parent: null }), waiting: "typed once, never confirmed" }];
     fake.handlers["message.dropUnsent"] = () => [];
   });
 
-  const actions = await unsentActions("ghost");
-
-  expect(actions).toHaveLength(1);
-  fireEvent.click(actions[0]!);
+  await unsentActions("ghost");
+  fireEvent.click(await screen.findByRole("button", { name: copy.unsentArrived(1) }));
   await waitFor(() => expect(railCallsTo(app, "message.dropUnsent")).toEqual([{ id: "a" }]));
-  expect(railCallsTo(app, "message.list")).toContainEqual({ to: "a", status: "pending" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(rail.selected()).not.toBe("a");
   expect(railCallsTo(app, "message.retryDelivery")).toHaveLength(0);
 });
 
-it("dcl1b_retry_hides_after_two_retries_leave_the_same_cause", async () => {
-  const { app } = await mountRail([
+it("dcl1b_after_two_tries_the_card_offers_the_terminal", async () => {
+  const { app, rail } = await mountRail([
     door("w", "idle", "ready", { name: "payments", workstream_state: "idle" }),
     agent("a", "idle", "ready", { parent: "w", name: "helper", unreachable: "inbox write failed" }),
   ], [], undefined, undefined, {}, [], undefined, fake => {
-    fake.handlers["message.list"] = () => [];
+    fake.handlers["message.list"] = () => [pending(1, { kind: "user", id: "you", parent: null })];
     fake.handlers["message.retryDelivery"] = () => null;
   });
 
-  for (const n of [1, 2]) {
-    fireEvent.click((await unsentActions("helper"))[0]!);
-    await waitFor(() => expect(railCallsTo(app, "message.retryDelivery")).toHaveLength(n));
+  await unsentActions("helper");
+
+  for (const tries of [1, 2]) {
+    expect(screen.queryByRole("button", { name: copy.unsentOpenTerminal })).toBeNull();
+    const retry = await screen.findByRole("button", { name: copy.unsentTryNow });
+
+    await waitFor(() => expect(retry.getAttribute("aria-busy")).toBeNull());
+    fireEvent.click(retry);
+    await waitFor(() => expect(railCallsTo(app, "message.retryDelivery")).toHaveLength(tries));
   }
 
-  await waitFor(async () => expect(await unsentActions("helper")).toHaveLength(1));
+  fireEvent.click(await screen.findByRole("button", { name: copy.unsentOpenTerminal }));
+  expect(rail.selected()).toBe("a");
 });

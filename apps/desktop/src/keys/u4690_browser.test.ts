@@ -185,7 +185,7 @@ it.each(["agent", "bubble", "pad-filled"])("u4690a_pointer_keeps_source_focus_an
 
   if (place.startsWith("pad-")) {
     await read(`(() => { const tab = document.querySelector('#shelf-tab-pads'); if (tab.getAttribute('aria-expanded') !== 'true') tab.click(); })()`);
-    await wait(`!!document.querySelector('.pads-count-line')`);
+    await wait(`!!document.querySelector('.pads-search')`);
     await read(openPadsSearch);
     await wait(`!!document.querySelector('.shelf .pad-name')`);
     await browser("click", ".shelf .pad-name");

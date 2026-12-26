@@ -61,6 +61,12 @@ it.each(inventory)("u3787c_each_list_navigates_visible_rows $tab", async entry =
   const last = eligible.at(-1)!;
   first.focus();
   fireEvent.keyDown(first, { key: "ArrowUp" });
+
+  if (entry.tab === "Pads") {
+    expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Search Pads by name or Workstream" }));
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+  }
+
   expect(document.activeElement).toBe(first);
   fireEvent.keyDown(first, { key: "End" });
   expect(document.activeElement).toBe(last);
