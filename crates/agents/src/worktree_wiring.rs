@@ -15,7 +15,7 @@ impl Agents {
         id: &str,
         fresh: bool,
     ) -> Result<WorktreeState, RpcError> {
-        let record = self.shared.node(id)?.worktree();
+        let record = self.shared.node_on_core(id).await?.worktree();
         let Some(record) = record else {
             return Err(RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}")));
         };
