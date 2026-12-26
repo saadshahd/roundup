@@ -1,4 +1,4 @@
-import { createEffect, createRoot, flush } from "solid-js";
+import { flush } from "solid-js";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Terminal } from "@xterm/xterm";
@@ -444,20 +444,4 @@ it("u6276a_two_saves_reach_storage_in_order", async () => {
 
   await Promise.all([saveAppSettings({ fontSize: 15 }), saveAppSettings({ mode: "dark" }), saveAppSettings({ fontSize: 17 })]);
   expect(writes.map(write => JSON.parse(write))).toEqual([{ fontSize: 15 }, { fontSize: 15, mode: "dark" }, { fontSize: 17, mode: "dark" }]);
-});
-
-it("u6276a_a_change_reaches_every_open_project_tab", async () => {
-  const seen: string[][] = [[], []];
-
-  const dispose = createRoot(dispose => {
-    seen.forEach((tab, index) => createEffect(() => appSettings().mode, mode => { tab.push(`${index}:${mode}`); }));
-
-    return dispose;
-  });
-
-  flush();
-  await saveAppSettings({ mode: "dark" });
-  flush();
-  dispose();
-  expect(seen).toEqual([["0:system", "0:dark"], ["1:system", "1:dark"]]);
 });

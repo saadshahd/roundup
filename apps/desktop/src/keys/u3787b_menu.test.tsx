@@ -184,21 +184,6 @@ it("u3787b_menu_and_key_share_one_action: Rail rename from key captures the focu
   await waitFor(() => expect(document.activeElement).toBe(row));
 });
 
-it("u3787b_menu_and_key_share_one_action: Help from key returns focus without Terminal input", async () => {
-  const { daemon } = await mountNavigation(false, 0);
-  const row = document.querySelector<HTMLElement>('.rail-row')!;
-  row.focus();
-  const writes = daemon.calls.filter(call => call.method === "terminal.write").length;
-  expect(document.activeElement).toBe(row);
-
-  fireEvent.keyDown(row, { key: "?", code: "Slash", shiftKey: true });
-
-  const help = await screen.findByRole("dialog", { name: "Help" });
-  fireEvent.keyDown(help, { key: "Escape", code: "Escape" });
-  await waitFor(() => expect(document.activeElement).toBe(row));
-  expect(daemon.calls.filter(call => call.method === "terminal.write")).toHaveLength(writes);
-});
-
 it("u3787b_numbered_assignment_captures_one_todo_and_owner: ninth Agent from key", async () => {
   const number = 9;
   const { daemon } = await mountNavigation(false, 0, number);

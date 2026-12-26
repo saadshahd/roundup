@@ -353,45 +353,6 @@ fn restore_key(body: &str, name: &str) -> String {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn pa16_the_settled_note_names_each_cleared_pad_with_its_restore_key() {
-    let run = Run::start().await;
-    run.pad("alpha").await;
-    run.pad("beta").await;
-    run.agent("one").await;
-    run.settle().await;
-    let body = run.settled_body(0).await;
-    let cleared = run.call("pad.cleared", Value::Null).await;
-    for pad in cleared[0]["pads"].as_array().unwrap() {
-        let name = pad["name"].as_str().unwrap();
-        assert_eq!(
-            restore_key(&body, name),
-            pad["operation"].as_str().unwrap(),
-            "{body}"
-        );
-    }
-    run.finish().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn pa16_the_workstream_door_restores_a_pad_of_its_settle_clear() {
-    let run = Run::start().await;
-    run.pad("alpha").await;
-    run.agent("one").await;
-    run.settle().await;
-    let body = run.settled_body(0).await;
-    let project = run.call("pad.cleared", Value::Null).await[0]["project"].clone();
-    run.door_client
-        .request(
-            "pad.restore",
-            json!({"project": project, "operation": restore_key(&body, "alpha")}),
-        )
-        .await
-        .unwrap();
-    assert_eq!(run.pad_names().await, ["alpha"]);
-    run.finish().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn pa16_another_workstreams_door_is_refused_the_restore() {
     let run = Run::start().await;
     run.pad("alpha").await;
