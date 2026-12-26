@@ -75,6 +75,20 @@ pub struct ActionPair {
     pub value: String,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "HU137: `action.list`. `extensionsOnly` lists only the Extension commands and never asks the App."
+)]
+pub struct ListParams {
+    #[serde(
+        default,
+        rename = "extensionsOnly",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[specta(optional, type = bool)]
+    pub extensions_only: Option<bool>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(description = "`action.run`: run the action `name` once with `args`.")]
 pub struct RunParams {

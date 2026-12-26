@@ -297,9 +297,7 @@ pub fn check_listed(
     ] {
         if let Some(id) = id
             && !listed.iter().any(|choice| choice.id == *id)
-            && !(what == "model"
-                && offer.id == agy::engine().0
-                && (agy::is_tier(id) || agy::is_family_level(id)))
+            && !(what == "model" && offer.id == agy::engine().0 && agy::refusal_exempt(id, effort))
             && !(what == "model"
                 && claude_code::engines()
                     .iter()
@@ -633,7 +631,6 @@ mod tests {
             "gemini-4-neon-high",
             "gemini-4-neon-xhigh",
             "gemini-4-hydrogen-low",
-            "gemini-3.8-flash-medium",
         ] {
             assert!(check_listed(Some("agy"), Some(id), None).is_ok(), "{id}");
         }
