@@ -308,8 +308,8 @@ input.todo-tick {
 .todo-glyph { position: relative; display: inline-flex; }
 .todo-glyph .todo-tick-box { position: absolute; inset: 0; opacity: 0; }
 .todo-glyph .todo-tick { width: 100%; height: 100%; }
-.todo-glyph .todo-tick::before { inset: 0; border-radius: 50%; }
-.todo-glyph .todo-tick:not(:checked)::after { inset: var(--stroke-width); border-radius: 50%; }
+.todo-glyph .todo-tick::before { inset: 0; border-radius: var(--radius-round); }
+.todo-glyph .todo-tick:not(:checked)::after { inset: var(--stroke-width); border-radius: var(--radius-round); }
 .todo-glyph .todo-tick-mark { top: 0; }
 .todo-glyph:is(:hover, :focus-within) .todo-tick-box,
 .todo-row[data-motion="play"] .todo-tick-box { opacity: 1; }
@@ -318,4 +318,4 @@ input.todo-tick {
 
 .todo-row [data-group-toggle] { position: relative; z-index: 1; flex: none; justify-content: flex-end; min-width: var(--space-5); padding: 0; }
 .todo-row:has(.todo-tick:checked) .shelf-title { color: var(--grey); }
-.entry-row .todo-tick::before, .entry-row .todo-tick:not(:checked)::after { border-radius: 50%; }
+.entry-row .todo-tick::before, .entry-row .todo-tick:not(:checked)::after { border-radius: var(--radius-round); }
