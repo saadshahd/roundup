@@ -23,6 +23,30 @@ impl Shared {
         format!("screen: {}", tail.get(..end).unwrap_or_default())
     }
 
+    pub(super) async fn interrupt_refusal(self: &Arc<Self>, id: &str, terminal_id: &str) -> String {
+        let (id, terminal_id) = (id.to_owned(), terminal_id.to_owned());
+        self.on_core(here!(), move |shared| {
+            let (kind, held) = match shared.runs().slot(&id) {
+                Some(Slot::Running(run)) => (
+                    run.view().status.as_ref().map(|status| status.kind),
+                    run.interrupt_marked(),
+                ),
+                _ => (None, false),
+            };
+            let quiet = shared
+                .terminals
+                .read_screen(&terminal_id, None)
+                .is_ok_and(|screen| claude_code::starting::quiet_prompt(&screen.lines));
+            let kind = kind.map_or_else(|| "none".to_owned(), |kind| format!("{kind:?}"));
+            format!(
+                "kind: {kind}, interrupt mark: {}, quiet prompt: {}",
+                if held { "held" } else { "gone" },
+                if quiet { "yes" } else { "no" }
+            )
+        })
+        .await
+    }
+
     pub(super) fn quiet_prompt_ends_turn(&self, id: &str, terminal_id: &str) -> bool {
         let attempt = match self.runs().slot(id) {
             Some(Slot::Running(run)) => run.attempt().to_owned(),
