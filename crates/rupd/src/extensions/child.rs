@@ -61,7 +61,7 @@ struct Deciding {
 
 pub(super) struct Child {
     pub id: u64,
-    stdin: tokio::sync::Mutex<ChildStdin>,
+    stdin: tokio::sync::Mutex<Option<ChildStdin>>,
     pending: Mutex<HashMap<u64, oneshot::Sender<Ran>>>,
     deciding: Mutex<HashMap<String, Deciding>>,
     next: AtomicU64,
@@ -148,7 +148,7 @@ impl Child {
             .ok_or_else(|| std::io::Error::other("stdout was not piped"))?;
         let child = std::sync::Arc::new(Self {
             id: IDS.fetch_add(1, Ordering::Relaxed),
-            stdin: tokio::sync::Mutex::new(stdin),
+            stdin: tokio::sync::Mutex::new(Some(stdin)),
             pending: Mutex::default(),
             deciding: Mutex::default(),
             next: AtomicU64::new(1),
@@ -391,7 +391,10 @@ impl Child {
     pub(super) async fn send(&self, message: &ToExtension) -> std::io::Result<()> {
         let mut line = serde_json::to_vec(message)?;
         line.push(b'\n');
-        self.stdin.lock().await.write_all(&line).await
+        match self.stdin.lock().await.as_mut() {
+            Some(stdin) => stdin.write_all(&line).await,
+            None => Err(std::io::ErrorKind::BrokenPipe.into()),
+        }
     }
 
     pub(super) async fn run(
@@ -459,7 +462,8 @@ impl Child {
 
     pub(super) async fn end(&self, reason: StopReason) {
         let _ = self.send(&ToExtension::Stop { reason }).await;
-        let _ = self.stdin.lock().await.shutdown().await;
+        // Only a drop closes the pipe: `ChildStdin::shutdown` does nothing.
+        drop(self.stdin.lock().await.take());
         let mut gone = self.gone.subscribe();
         if tokio::time::timeout(GRACE, gone.wait_for(Option::is_some))
             .await
