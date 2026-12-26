@@ -834,7 +834,8 @@ const d14 = (page: Page): Measure => {
 
     if (drawn) return { ok: false, value: { border: style.borderTopWidth }, selector: selectorOf(row) };
 
-    if (style.boxShadow && style.boxShadow !== "none") return { ok: false, value: { boxShadow: style.boxShadow }, selector: selectorOf(row) };
+    // jsdom spells the initial value of its box-shadow longhands out.
+    if (!["", "none", "currentcolor none"].includes(style.boxShadow)) return { ok: false, value: { boxShadow: style.boxShadow }, selector: selectorOf(row) };
   }
 
   const between: number[] = [];
