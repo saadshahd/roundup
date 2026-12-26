@@ -1,6 +1,5 @@
 import { applied } from "../app/pending";
 import { Age } from "../shelf/Age";
-import { OpenButton } from "../ink/OpenButton";
 import { createCopyFeedback } from "../ui/CopyButton";
 import { NameField } from "../ui/NameField";
 import { RenameMark } from "../ui/RenameShell";
@@ -21,10 +20,22 @@ import { TickBox } from "./TickBox";
 import { RowButton } from "./RowButton";
 import { doesClearTodoFailure } from "../app/failureOf";
 import { kindOf } from "./todoView";
+import type { Kind } from "@contracts/Kind";
+import { Tip } from "../ui/Tip";
 import { SharedFailure, useSharing, WriterLine, written } from "../share/sharing";
 import { createRowReveal } from "../ui/rowReveal";
 
 const KIND_LABEL = { idle: copy.idle, blocked: copy.blocked, done: copy.done } as const;
+
+export const TodoLine = (props: { who: string | null; waits?: string | null; todo: TodoRow }) => (
+  <p class="todo-line">
+    <Show when={props.who}>{who => <span class="todo-line-who">{who()}</span>}</Show>
+    <Show when={props.todo.pr}>{pr => <span>{copy.prLabel(pr())}</span>}</Show>
+    <Age updatedAt={props.todo.updated_at} />
+    <Show when={props.waits}>{title => <span class="todo-line-waits">{copy.afterTodo(title())}</span>}</Show>
+    <WriterLine actor={props.todo.creator} />
+  </p>
+);
 
 export type SortedRow = {
   frame: (el: HTMLElement | null) => void;
@@ -61,7 +72,7 @@ export const OpenRow = (props: {
   selectionActive?: boolean;
   onPick?: (todo: TodoRow, event: MouseEvent) => void;
   onSelectionKey?: (todo: TodoRow, event: KeyboardEvent) => void;
-  selected?: boolean;
+  open?: boolean;
   todo: TodoRow;
   known: ReadonlyMap<number, TodoRow>;
   onOpen: (todo: TodoRow, source: ActivationSource) => void;
@@ -75,12 +86,11 @@ export const OpenRow = (props: {
   treeItem?: JSX.HTMLAttributes<HTMLElement>;
   motion?: boolean;
   current?: boolean;
+  kind: Kind;
+  line: { who: string | null; waits: string | null };
   disclosure?: JSX.Element;
-  groupProgress?: JSX.Element;
-  groupComplete?: boolean | undefined;
-  aggregateMotion?: boolean;
   onMotionEnd?: () => void;
-  nest?: { in: (() => Promise<string | null>) | null; out: (() => Promise<string | null>) | null };
+  nest?: { in: (() => Promise<string | null>) | null; out: (() => Promise<string | null>) | null } | undefined;
 }) => {
   const connected = useConnectedProject();
   const todos = useTodoList(), sharing = useSharing();
@@ -138,7 +148,6 @@ export const OpenRow = (props: {
 
   const head = (
     <div class="row-head">
-        {props.disclosure}
         <Show when={!editing()} fallback={<NameField object={`todo:${props.todo.id}`} name={props.todo.title}
           version={() => connected.app.rpc("todo.getHistory", { id: props.todo.id }).then(history => String(history.changes.at(-1)?.seq ?? 0))}
           commit={(text, _base, version) => titleWrite(untrack(() => props.todo.id), text, version, update => applied(() => written(sharing, `todo:${update.id}`, text, "todo.update", params => connected.app.rpc("todo.update", params), update)))}
@@ -169,20 +178,16 @@ export const OpenRow = (props: {
             sorted?.button(row);
           }}
         >
-          <span {...titleCut.attrs()} class="shelf-title" onDblClick={event => { event.stopPropagation(); setEditing(true); }}>{copied.copied() ? copy.copied : props.todo.title}<span class="todo-strike" aria-hidden="true" data-title={props.todo.title} onAnimationEnd={() => props.onMotionEnd?.()} /></span>
+          <span {...titleCut.attrs()} class="shelf-title">{copied.copied() ? copy.copied : props.todo.title}<span class="todo-strike" aria-hidden="true" data-title={props.todo.title} onAnimationEnd={() => props.onMotionEnd?.()} /></span>
         </RowButton>
         </Show>
-        <span class="row-controls">
-          <Show when={props.groupComplete === undefined}><TickBox motion={props.motion === true} todo={props.todo} onToggle={toggle} /></Show>
-        </span>
-        <Age updatedAt={props.todo.updated_at} /><WriterLine actor={props.todo.creator} />
-        <OpenButton name={props.todo.title} onOpen={() => props.onOpen(props.todo, "pointer")} />
+        {props.disclosure}
       </div>
   );
 
   return (
-    <ShelfRow {...createRowReveal(() => !!(props.pressed || picked() || props.selected))}
-      glyph={<span><KindGlyph kind={failure() !== null ? "error" : props.todo.blocked ? "blocked" : props.todo.done ? "done" : "idle"} /></span>}
+    <ShelfRow {...createRowReveal(() => !!(props.pressed || picked() || props.open))}
+      glyph={<Tip kind="changing" text={props.todo.done ? copy.reopen : copy.complete}>{trigger => <span {...trigger()} class="todo-glyph"><KindGlyph kind={failure() !== null ? "error" : props.kind} /><TickBox motion={props.motion === true} todo={props.todo} onToggle={toggle} /></span>}</Tip>}
       data-id={props.nested ? undefined : props.todo.id}
       data-todo={props.todo.id}
       aria-busy={todos.pendingOf(props.todo.id) ? "true" : undefined}
@@ -193,19 +198,12 @@ export const OpenRow = (props: {
         if (props.onPick) props.onPick(props.todo, event);
         else { setPicked(true); rowButton?.focus(); }
       }}
-      onDblClick={event => {
-        if (!editing() && !props.lifted && event.target instanceof Element && !event.target.closest("button, input, [role=checkbox]")) props.onOpen(props.todo, "pointer");
-      }}
       data-lifted={props.lifted ? "true" : undefined}
-      onAnimationEnd={event => {
-        if (props.groupComplete !== undefined && event.target instanceof Element && event.target.matches(".todo-tick-mark path")) props.onMotionEnd?.();
-      }}
-      data-aggregate-motion={props.aggregateMotion ? "play" : undefined}
-      data-group-complete={props.groupComplete === undefined ? undefined : String(props.groupComplete)}
       data-motion={props.motion ? "play" : undefined}
       data-shelf-row={props.nested ? undefined : ""}
       data-editing={String(editing())}
-      data-selected={props.pressed || picked() || props.selected ? "true" : undefined}
+      data-open={props.open ? "true" : undefined}
+      data-selected={props.pressed || picked() || props.open ? "true" : undefined}
       role={props.treeItem?.role}
       aria-level={props.treeItem?.["aria-level"]}
       aria-expanded={props.treeItem?.["aria-expanded"]}
@@ -222,7 +220,7 @@ export const OpenRow = (props: {
     >
       <Show when={props.nested}>{head}</Show>
       <SharedFailure key={`todo:${props.todo.id}`} />{props.connections}
-      <div class="todo-group-status">{props.groupProgress}</div>
+      <TodoLine who={props.line.who} waits={props.line.waits} todo={props.todo} />
     </ShelfRow>
   );
 };

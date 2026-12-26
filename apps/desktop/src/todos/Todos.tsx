@@ -1,14 +1,11 @@
-import type { RailNode } from "@contracts/agent/RailNode";
 import { KeyChip } from "../keys/KeyChip";
-import { shortcutLabel } from "../keys/chords";
 import { createTodoCreation } from "./creation";
 import { todoDropTargets } from "./todoDropTargets";
 import { rowTypeahead } from "../ui/RowCollection";
 import type { createCopyFeedback } from "../ui/CopyButton";
 import { captureFocus, queueFocus } from "../keys/focus";
-import { createDelegateBoard, TodoAuto } from "./DelegateBoard";
+import { TodoAuto } from "./TodoAuto";
 import { createOwnerAssignment, createOwnerKeys, createOwnerPicker, createOwnersToOffer } from "./ownerAssignment";
-import ListChecks from "@lucide/solid/icons/list-checks";
 import { IconButton } from "../ui/IconButton";
 import { contextMenu, linkEntries, openOnRelease } from "../ui/contextMenu";
 import { registerKeys, type ActivationSource } from "../keys/registry";
@@ -16,9 +13,8 @@ import { copy } from "./copy";
 import { shelfRowKeys } from "../shelf/keys";
 import { createBulkDelete, ShelfActions } from "../shelf/BulkDelete";
 import { createSelection } from "../shelf/selection";
-import { Progress } from "../ui/Progress";
 import { createDependencyGroups } from "./dependencyGroups";
-import { createCountMotion, createFinishMotion } from "./finishMotion";
+import { createFinishMotion } from "./finishMotion";
 import { Icon } from "../ink/Icon";
 import { EmptyState } from "../ink/EmptyState";
 import { useTodoDraftFailure, todoDraftSchema } from "./EditableText";
@@ -34,14 +30,16 @@ import { ShelfRow } from "../ink/ShelfRow";
 import { KindGlyph } from "../ink/KindGlyph";
 import { useConnectedProject } from "../state/connectedProject";
 import { changeFailureOf } from "../app/failureOf";
-import { OpenRow } from "./OpenRow";
+import { OpenRow, TodoLine } from "./OpenRow";
 import { RowButton } from "./RowButton";
 import { createSortedList } from "./sortedList";
 import { Sortable } from "../ui/sortable";
 import { Trunks, trailWith } from "../ui/TreeView";
-import { shelfScope, sameOwner, ownerGroups, ownersOnRail } from "../shelf/scope";
+import { shelfScope, sameOwner, ownersOnRail } from "../shelf/scope";
 import { ScopeAction } from "../shelf/ScopeAction";
-import { OwnerGroups } from "../shelf/OwnerGroups";
+import { FoldLine } from "../shelf/FoldLine";
+import { BusyButton } from "../ui/BusyButton";
+import { standingsOf, type Standing } from "./standing";
 import { NewWorkstream } from "./NewWorkstream";
 import { OwnerCommand, OwnerPicker } from "./OwnerPicker";
 import { CHORDS, CHORD_ROWS, type ChordName, chordsOf } from "../keys/chords";
@@ -54,7 +52,7 @@ import { reorderChange } from "./state";
 import { useTodoList } from "./todoList";
 import { TodoDrawer } from "./TodoDrawer";
 import { shownTodos } from "./shownTodos";
-import { doneTodos, nowTodos, offeredAsBlockers, planDrop, rowTopology, treeRows, type NestedRow } from "./todoView";
+import { doneTodos, offeredAsBlockers, planDrop, rowTopology, treeRows, type NestedRow } from "./todoView";
 
 const QUIET_KEYS: readonly ChordName[] = ["todo.triage-move", "todo.triage-assign", "todo.triage-done"];
 
@@ -81,14 +79,13 @@ export const Todos = () => {
   const [typing, setTyping] = createSignal(false);
   const [createFailure, setCreateFailure] = createSignal<string | null>(null);
   useTodoDraftFailure(() => "new", typing);
-  const shelfFailure = dismissable(() => todos.failure() || (!typing() ? createFailure() : null));
+  const shelfFailure = dismissable(() => (todos.isLoaded() ? todos.failure() : null) || (!typing() ? createFailure() : null));
   createMessageToast({ started: true, get message() { return shelfFailure.message(); }, dismiss: shelfFailure.dismiss, recover: { run: () => todos.reload() } });
   const [unfolded, setUnfolded] = createSignal(false);
   const scope = shelfScope(connected);
   const selectedWorkstream = scope.home;
 
   const active = () => (!shelf || shelf.open()) && (tabs === null || tabs().value === "todos");
-  const board = createDelegateBoard();
 
   const open = shownTodos(connected, todos);
 
@@ -105,15 +102,8 @@ export const Todos = () => {
 
   const inScope = createMemo(() => todos.all().filter(includes));
 
-  const now = createMemo(() => nowTodos(inScope(), todos.handed() ?? [], new Set(connected.rail.nodes.filter(node => node.kind === "agent").map(node => node.id))));
-
-  const owners = createMemo(() => ownersOnRail(connected));
-  const groupOf = (todo: TodoRow) => owners().find(owner => sameOwner(owner.actor, todo.owner))?.id ?? "unassigned";
-
-  const dependencyRows = createMemo(() => ownerGroups(connected, inScope(), todo => todo.owner).flatMap(group => treeRows(group.items)));
-  const memberIds = createMemo(() => new Set(dependencyRows().flatMap(row => row.parent === null ? [] : [row.todo.id, row.parent])));
-  const foldedDone = createMemo(() => done().filter(todo => !memberIds().has(todo.id)));
-  const [closedGroups, setClosedGroups] = createSignal<readonly string[]>(["unassigned"]);
+  const standings = createMemo(() => standingsOf({ open: open(), nodes: connected.rail.nodes, handed: todos.handed() ?? [], scope: connected.rail.selected() }));
+  const [chosenOpen, chooseOpen] = createSignal<{ key: string; open: boolean } | null>(null);
 
   const finishing = createFinishMotion({
     loaded: () => todos.isLoaded() && active(),
@@ -122,24 +112,64 @@ export const Todos = () => {
     reduced: connected.reducedMotion,
     open: () => open().map(todo => todo.id),
     shown: (id, wasDone) => {
-      if (wasDone && !memberIds().has(id)) return dependency.visible(id) && unfolded();
+      if (wasDone) return unfolded();
       const todo = inScope().find(todo => todo.id === id);
 
       return todo !== undefined && !hidden(todo);
     },
   });
 
+  const listed = createMemo(() => {
+    const kept = new Set(finishing.order());
+
+    return inScope().filter(todo => kept.has(todo.id));
+  });
+
+  const placed = createMemo<{ now: TodoRow[]; next: TodoRow[] }>(previous => {
+    const byId = new Map(listed().map(todo => [todo.id, todo]));
+    const now = [...standings().keys()].flatMap(id => byId.get(id) ?? []);
+
+    previous?.now.forEach((todo, at) => {
+      const finished = byId.get(todo.id);
+
+      if (finished?.done) now.splice(at, 0, finished);
+    });
+
+    const leading = new Set(now.map(todo => todo.id));
+
+    return { now, next: listed().filter(todo => !leading.has(todo.id)) };
+  });
+
+  const groupOf = (todo: TodoRow) => placed().now.some(other => other.id === todo.id) ? "now" : "next";
+  const nowRows = createMemo(() => placed().now.map((todo): NestedRow => ({ todo, level: 1, parent: null })));
+  const nextRows = createMemo(() => treeRows(placed().next));
+  const dependencyRows = createMemo(() => [...nowRows(), ...nextRows()]);
+
+  const startsOpen = createMemo<{ key: string; open: boolean } | undefined>(previous => {
+    const key = connected.rail.selected() ?? "overview";
+
+    return previous?.key === key || !todos.isLoaded() ? previous : { key, open: placed().now.length === 0 };
+  });
+
+  const nextOpen = () => {
+    const chosen = chosenOpen();
+
+    return chosen?.key === (connected.rail.selected() ?? "overview") ? chosen.open : startsOpen()?.open ?? false;
+  };
+
+  const setNextOpen = (open: boolean) => chooseOpen({ key: connected.rail.selected() ?? "overview", open });
+
   const dependency = createDependencyGroups({
     project: connected, key: () => connected.rail.selected() ?? "overview",
     loaded: () => todos.isLoaded() && active(),
     rows: dependencyRows,
     reduced: connected.reducedMotion,
-    playing: () => !connected.reducedMotion() && (finishing.bar() || inScope().some(todo => finishing.row(todo.id))),
+    playing: () => !connected.reducedMotion() && inScope().some(todo => finishing.row(todo.id)),
     group: id => groupOf(todos.byId().get(id)!),
     shown: id => {
       const todo = todos.byId().get(id);
 
-      return !!todo && !closedGroups().includes(groupOf(todo));
+      return !!todo && (groupOf(todo) === "now" || nextOpen());
     },
     focusAfterClose: closing => {
       const kept = rowIdContaining(document.activeElement);
@@ -166,20 +196,11 @@ export const Todos = () => {
     },
   });
 
-  const { hidden, openOrder } = createListModel({ rows: dependencyRows, visible: id => dependency.visible(id), closedGroups, groupOf });
+  const { hidden, openOrder } = createListModel({ rows: dependencyRows, visible: id => dependency.visible(id), closedGroups: () => nextOpen() ? [] : ["next"], groupOf });
 
   const finishingRow = (todo: TodoRow) => todo.done && finishing.row(todo.id);
 
-  const listed = createMemo(() => {
-    const order = finishing.order();
-    const kept = new Set([...order, ...memberIds()]);
-
-    return inScope().filter(todo => kept.has(todo.id));
-  });
-
-  const selection = createSelection(() => [...listed().filter(todo => !hidden(todo)), ...(unfolded() ? foldedDone() : [])].map(todo => todo.id), () => connected.rail.selected() ?? "overview", id => rowButtonOf(id));
-
-  const progressCount = createCountMotion(() => `${done().length}/${inScope().length}`, finishing.bar);
+  const selection = createSelection(() => [...listed().filter(todo => !hidden(todo)), ...(unfolded() ? done() : [])].map(todo => todo.id), () => connected.rail.selected() ?? "overview", id => rowButtonOf(id));
 
   const target = (todo: TodoRow) => ({ id: todo.id, label: todo.title });
 
@@ -195,7 +216,7 @@ export const Todos = () => {
     noun: copy.todos,
     replace: selection.replace, clear: selection.clear, cancelSelection: selection.cancel,
     blocked: () => connected.drafts.undo.pending() || connected.drafts.undo.uncertain(),
-    remove: ids => connected.drafts.undo.removeTodos(ids, shelf ? "shelf" : "todos", Object.fromEntries([...listed(), ...foldedDone(), ...done()].map(todo => [todo.id, todo.title]))),
+    remove: ids => connected.drafts.undo.removeTodos(ids, shelf ? "shelf" : "todos", Object.fromEntries([...listed(), ...done()].map(todo => [todo.id, todo.title]))),
     reload: async () => {
       await todos.reload();
 
@@ -236,7 +257,7 @@ export const Todos = () => {
 
   const pickFails = new Map<number, { show: (message: string | null) => void; message: () => string | null; rename: () => void }>();
 
-  const targets = todoDropTargets(connected, todos, () => section);
+  const targets = todoDropTargets(connected, todos);
 
   const sorted = createSortedList({
     ids: () => open().map((todo) => todo.id),
@@ -292,7 +313,7 @@ export const Todos = () => {
     };
   };
 
-  const dropOf = async (rows: NestedRow[], flat: TodoRow[], id: number, parent: number | null, index: number) => {
+  const dropOf = async (rows: readonly NestedRow[], flat: readonly TodoRow[], id: number, parent: number | null, index: number) => {
     const plan = planDrop(rows, flat, todos.all(), id, parent, index);
 
     if (plan.blockers !== undefined) {
@@ -346,11 +367,26 @@ export const Todos = () => {
     queueFocus(() => rowButtonOf(id)?.focus());
   };
 
-  const { revealed, arrivals, setRevealed, setRegrouped, assign } = createOwnerAssignment({
+  const { setRegrouped, assign } = createOwnerAssignment({
     connected, todos, advance: () => advanceOf("owner"), fail: (id, message) => pickFails.get(id)?.show(message),
   });
 
-  const requestedGroups = createMemo(() => [...arrivals(), ...requestedOpen().map(groupOf)]);
+  createEffect(() => requestedOpen()[0], first => {
+    if (!first) return;
+
+    if (untrack(() => groupOf(first)) === "next") setNextOpen(true);
+    const focus = captureFocus();
+
+    requestAnimationFrame(() => focus(() => {
+      const row = rowButtonOf(first.id);
+
+      row?.focus({ preventScroll: true });
+      row?.scrollIntoView({ block: "nearest" });
+      connected.finishPadsRequest();
+    }));
+  });
+
+  createEffect(() => filed() + todos.revealed(), () => { setNextOpen(true); }, { defer: true });
 
   createOwnerPicker({ todos,
     when: event => (!triage.on() || triageTarget(event)?.done === false) && (triage.on() || !rowTypeahead(event)),
@@ -397,7 +433,7 @@ export const Todos = () => {
   const [shown, setShown] = createSignal<{ id: number; content: () => JSX.Element } | null>(null);
   const selectedId = () => (shown() !== null && connected.drawer.content() === shown()?.content ? shown()?.id : undefined);
 
-  const show = (todo: TodoRow, source: ActivationSource, order = dependencyRows().filter(row => listed().some(todo => todo.id === row.todo.id) && !hidden(row.todo) || unfolded() && foldedDone().some(todo => todo.id === row.todo.id)).map(row => row.todo.id)) => {
+  const show = (todo: TodoRow, source: ActivationSource, order = dependencyRows().filter(row => listed().some(todo => todo.id === row.todo.id) && !hidden(row.todo) || unfolded() && done().some(todo => todo.id === row.todo.id)).map(row => row.todo.id)) => {
     chooseComment(todo.id);
 
     const content = () => <TodoDrawer id={todo.id} todos={todos} order={order} region={shelf ? "shelf" : "todos"} onNavigate={id => { if (todos.byId().has(id)) show(todos.byId().get(id)!, "key", order); }} onComment={focus => focus(() => {
@@ -425,7 +461,7 @@ export const Todos = () => {
     const focus = captureFocus();
     const reopening = todo.done;
     const advance = !reopening ? captureAdvance(todo.id) : undefined;
-    const target = survivorOf(untrack(() => reopening ? foldedDone().map(each => each.id) : openOrder()), todo.id) ?? null;
+    const target = survivorOf(untrack(() => reopening ? done().map(each => each.id) : openOrder()), todo.id) ?? null;
 
     const message = await changeFailureOf(() => reopening
       ? connected.app.rpc("todo.reopen", { id: todo.id })
@@ -438,7 +474,6 @@ export const Todos = () => {
   };
 
   let section: HTMLElement | undefined;
-  const triageButton = () => section?.closest(".shelf")?.querySelector<HTMLButtonElement>("[data-triage-toggle]") ?? section?.querySelector<HTMLButtonElement>("[data-triage-toggle]");
 
   const captureAdvance = (id: number) => {
     if (!triage.on()) return undefined;
@@ -457,7 +492,7 @@ export const Todos = () => {
         const open = new Set(untrack(openOrder));
         const next = afterElseBefore(order.map(String), String(id), each => open.has(Number(each)));
 
-        if (next === undefined || !focusRow(Number(next))) triageButton()?.focus();
+        if (next === undefined || !focusRow(Number(next))) plusButton?.focus();
       }));
     };
   };
@@ -486,7 +521,7 @@ export const Todos = () => {
   const focusFirst = () => {
     const first = openOrder()[0];
 
-    if (first === undefined || !focusRow(first)) triageButton()?.focus();
+    if (first === undefined || !focusRow(first)) plusButton?.focus();
   };
 
   const enterTriage = () => {
@@ -497,7 +532,7 @@ export const Todos = () => {
     entry = { id: start, order: [...order] };
     triage.set(true);
 
-    if (start === undefined || !focusRow(start)) triageButton()?.focus();
+    if (start === undefined || !focusRow(start)) plusButton?.focus();
   };
 
   const leaveTriage = () => {
@@ -511,7 +546,7 @@ export const Todos = () => {
     const open = new Set(openOrder());
     const near = kept.id === undefined ? undefined : nearest(kept.order.map(String), String(kept.id), each => open.has(Number(each)));
 
-    if (near === undefined || !focusRow(Number(near))) triageButton()?.focus();
+    if (near === undefined || !focusRow(Number(near))) plusButton?.focus();
   };
 
   createEffect(() => triage.on(), enabled => { section?.closest(".shelf")?.setAttribute("data-triage", enabled ? "on" : "off"); });
@@ -597,7 +632,7 @@ export const Todos = () => {
 
     if (todo === undefined) return;
 
-    const order = treeRows(ownerGroups(connected, listed(), item => item.owner).find(group => group.items.some(item => item.id === todo.id))?.items ?? []).map(row => row.todo.id);
+    const order = nextRows().map(row => row.todo.id);
 
     openOnRelease(event, (x, y) => void contextMenu(connected.app, [
       { id: "open", label: copy.openDraft, run: () => show(todo, "pointer") },
@@ -608,7 +643,7 @@ export const Todos = () => {
  if (anchor) setChoosing({ kind: "owner", id: todo.id, anchor, focus: captureFocus(true) }); } },
       ...(!todo.done ? [
         { id: "move-up", label: copy.moveUp, enabled: order.indexOf(todo.id) > 0, run: () => sorted.step(todo.id, -1, order) },
-        { id: "move-down", label: copy.moveDown, enabled: order.indexOf(todo.id) < order.length - 1, run: () => sorted.step(todo.id, 1, order) },
+        { id: "move-down", label: copy.moveDown, enabled: order.includes(todo.id) && order.indexOf(todo.id) < order.length - 1, run: () => sorted.step(todo.id, 1, order) },
       ] : []),
       { id: "move", label: copy.move, children: homesToOffer(connected.rail.nodes, todo.home).map(home => ({ id: `home:${home.home ?? "root"}`, label: home.name, run: () => moveHome(todo.id, home.home) })) },
       ...(!todo.done ? [{ id: "complete", label: copy.complete, run: () => void toggle(todo) }] : []),
@@ -617,39 +652,42 @@ export const Todos = () => {
     ], x, y));
   };
 
+  const ownerName = (todo: TodoRow) => todo.owner === null ? copy.noAgentYet : ownersOnRail(connected).find(owner => sameOwner(owner.actor, todo.owner))?.name ?? copy.missingAgent;
+
+  const waitsOn = (todo: TodoRow, parent: number | null) => {
+    const blocker = todo.blockers.map(id => todos.byId().get(id)).find(other => other && !other.done);
+
+    return blocker && blocker.id !== parent ? blocker.title : null;
+  };
+
+  const lineOf = (todo: TodoRow, parent: number | null) => {
+    const own = scope.agent();
+    const lead = standings().get(todo.id);
+
+    return { who: lead ? lead.line : own && sameOwner(own, todo.owner) ? null : ownerName(todo), waits: lead || todo.done ? null : waitsOn(todo, parent) };
+  };
+
+  const standingOf = (todo: TodoRow): Standing["kind"] => todo.done ? "done" : standings().get(todo.id)?.kind ?? (todo.blocked ? "blocked" : "idle");
+
+  const openOrPick = (todo: TodoRow, event: MouseEvent) => {
+    if (bulk.pending()) return;
+
+    if (event.shiftKey || event.metaKey) {
+      selection.click(todo.id, event);
+      rowButtonOf(todo.id)?.focus();
+
+      return;
+    }
+
+    selection.clear();
+    show(todo, event.detail === 0 ? "key" : "pointer");
+  };
+
   const groupAttributes = (id: number, level: number): JSX.HTMLAttributes<HTMLElement> => ({ ...rowAttributes(level), "aria-expanded": dependency.expanded(id) ? "true" : "false", "aria-controls": `todo-group-${id}`, "aria-owns": `todo-group-${id}` });
 
-  return (
-    <section data-history-region={shelf ? "shelf" : "todos"} aria-label={copy.todos} tabindex={inScope().length === 0 ? 0 : undefined} class="todos-tab" onContextMenu={todoMenu} ref={section}>
-      <OwnerCommand active={active} selected={() => selection.focused() ?? (selection.selected().length === 1 ? selection.selected()[0] : undefined)} todos={todos} connected={connected} assign={assign} />
-      <ScopeAction tab="todos">
-        <Show when={inScope().length > 0}>
-          <div class="todo-progress" data-todo-progress>
-            <Progress label={copy.todosDoneBar} max={inScope().length} value={done().length} motion={finishing.bar()} onMotionEnd={finishing.barEnded}>
-              <span ref={progressCount} class="todo-progress-count" data-state="" data-todo-count>{done().length}/{inScope().length}</span>
-            </Progress>
-          </div>
-        </Show>
-        <button
-          data-button="add"
-          type="button"
-          aria-label={copy.addTodoTo(scope.label())}
-          class="shelf-add"
-          ref={(button) => (plusButton = button)}
-          onClick={() => openField()}
-        >
-          <Icon name="plus" />
-          <span>{copy.todo}</span>
-        </button>
-        <IconButton class="shelf-triage" data-triage-toggle aria-label={copy.triage} aria-pressed={`${triage.on()}`} action="todo.triage-enter" onClick={() => triage.on() ? leaveTriage() : enterTriage()}><ListChecks class="icon" aria-hidden="true" width={16} height={16} stroke-width={1.75} /></IconButton>
-        <TodoAuto home={selectedWorkstream} />
-      </ScopeAction>
-      <Show when={isEmpty() && !typing() && !todos.failure() && !createFailure()}>
-        <EmptyState art="running" {...{ title: copy.noTodosYet }} line={copy.emptyTodosLine} action={<button type="button" data-button="primary" onClick={() => openField()}>{copy.addTodoWord}</button>} />
-      </Show>
-      <Show when={listed().length + pending().length > 0}>
-        <OwnerGroups mark={group => <Show when={board.digit(group)}>{digit => <span class="todo-owner-digit"><KeyChip keys={shortcutLabel(`Digit${digit()}`)} /></span>}</Show>} detail={group => <Show when={group.id === "unassigned" && connected.rail.nodes.find((node): node is Extract<RailNode, { kind: "workstream" }> => node.kind === "workstream" && node.id === selectedWorkstream())?.auto}><p class="todo-auto-handling">{copy.todoAutoHandling}</p></Show>} count={group => group.items.filter(todo => !finishingRow(todo)).length} onClosedChange={setClosedGroups} groups={() => ownerGroups(connected, [...listed(), ...pending()], todo => todo.owner)} dragging={dragging} bare={() => connected.rail.nodes.find(node => node.id === connected.rail.selected())?.kind === "agent" ? connected.rail.selected() : null} reveal={revealed} focus={() => requestedOpen()[0] ? groupOf(requestedOpen()[0]!) : null} focusItem={() => rowButtonOf(requestedOpen()[0]?.id ?? -1)} onFocused={connected.finishPadsRequest} arrivals={requestedGroups} unfold={() => filed() + todos.revealed()}>{group => {
-        const tree = createMemo(() => treeRows(group().items.filter(todo => !pending().includes(todo))));
+  const toCome = () => placed().next.filter(todo => !finishingRow(todo)).length + pending().length;
+
+  const rowsOf = (tree: () => readonly NestedRow[], items: (() => readonly TodoRow[]) | null) => {
         const topology = createMemo(() => rowTopology(tree()));
         const branches = () => topology().rows.flatMap((row, at) => topology().firstChild[at] === null ? [] : [row.todo.id]);
         const placeOf = (id: number) => tree()[topology().index.get(id) ?? -1] ?? { level: 1, parent: null };
@@ -661,7 +699,6 @@ export const Todos = () => {
             const at = () => topology().index.get(todo.id)!;
             const members = () => dependency.groups().get(todo.id);
             const total = () => members()?.total ?? 0;
-            const completed = () => members()?.done ?? 0;
             const row = { get level() { return placeOf(todo.id).level; }, get parent() { return placeOf(todo.id).parent; }, get trail() { return this.level > 1 ? trailWith(trail(), this.level - 2, sibling() < children().length - 1) : 0; } };
 
             return <Sortable.Item id={String(todo.id)} index={at()}>{parts => {
@@ -682,27 +719,26 @@ export const Todos = () => {
 
                   for (const id of branches()) if (id !== todo.id) dependency.setExpanded(id, dependency.expanded(id));
                 }}><Icon name={dependency.expanded(todo.id) ? "down" : "right"} /></IconButton></Show>}
-              aggregateMotion={dependency.strike(todo.id)}
-              groupComplete={total() ? dependency.complete(todo.id) : undefined}
-              groupProgress={<Show when={total() > 0}><Progress label={copy.todosDoneIn(todo.title)} max={total()} value={completed()} motion={dependency.bar(todo.id)} onMotionEnd={() => dependency.barEnded(todo.id)}><span class="todo-progress-count" data-state="">{completed()}/{total()}</span></Progress></Show>}
-              current={now().has(todo.id)}
+              current={standings().get(todo.id)?.kind === "working"}
+              kind={standingOf(todo)}
+              line={lineOf(todo, row.parent)}
               motion={finishing.row(todo.id)}
               onMotionEnd={() => finishing.rowEnded(todo.id)}
               treeItem={itemProps()}
               todo={todo}
-              selected={selection.isSelected(todo.id) || selectedId() === todo.id}
+              open={selectedId() === todo.id}
               pressed={selection.isSelected(todo.id)}
               selectionActive={selection.selected().length > 0}
-              onPick={(item, event) => !bulk.pending() && selection.click(item.id, event)}
+              onPick={openOrPick}
               onSelectionKey={selectionKey}
               known={todos.byId()}
               onOpen={show}
               onToggle={toggle}
               onAssign={(item, anchor) => choose("owner", item.id, anchor)}
               failWith={(show, message, rename) => pickFails.set(untrack(() => todo.id), { show, message, rename })}
-              sorted={sorted.row(todo.id, parts, () => tree().map(({ todo }) => todo.id))}
+              sorted={sorted.row(todo.id, parts, () => items === null ? [] : tree().map(({ todo }) => todo.id))}
               place={row} connections={<Trunks depth={row.level - 1} trail={row.trail} stem={total() > 0 && dependency.expanded(todo.id)} />}
-              nest={nestOf(todo, row.parent, tree().slice(0, at()).findLast(row => !row.todo.done)?.todo ?? null, at() === 0)}
+              nest={items === null ? undefined : nestOf(todo, row.parent, tree().slice(0, at()).findLast(row => !row.todo.done)?.todo ?? null, at() === 0)}
               registerRow={(id, row) => {
                 if (row) {
                   registered = row;
@@ -730,9 +766,7 @@ export const Todos = () => {
         }}</For>;
         };
 
-        return <>
-        <For each={group().items.filter(todo => pending().includes(todo))}>{todo => <ShelfRow class="todo-row todo-inset" data-todo={todo.id} data-pending="true" glyph={<span><KindGlyph kind="idle" /></span>} head={<div class="row-head"><span class="shelf-title">{todo.title}</span></div>} />}</For>
-        <Sortable.Root class="todo-list shelf-list" ids={tree().map((row) => String(row.todo.id))} external={sorted.external} onDrag={setDragging} tree={{
+        return <Sortable.Root class="todo-list shelf-list" ids={tree().map((row) => String(row.todo.id))} external={sorted.external} onDrag={setDragging} tree={{
           rows: tree().map((row) => ({ id: String(row.todo.id), parent: row.parent === null ? null : String(row.parent) })),
           get indent() { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--tree-step")) || 24; },
           inset: (element) => {
@@ -740,24 +774,50 @@ export const Todos = () => {
 
             return Number.parseFloat(styles.paddingInlineStart) - Number.parseFloat(styles.getPropertyValue("--space-2"));
           },
-          nests: () => true,
-          onMove: (move) => dropOf(tree(), group().items.filter(todo => !pending().includes(todo)), Number(move.id), move.parent === null ? null : Number(move.parent), move.index),
+          nests: () => items !== null,
+          onMove: (move) => items === null ? Promise.resolve(null) : dropOf(tree(), items(), Number(move.id), move.parent === null ? null : Number(move.parent), move.index),
           accepts: (move) => {
+            if (items === null) return false;
             const id = Number(move.id), parent = move.parent === null ? null : Number(move.parent);
-            const items = group().items.filter(todo => !pending().includes(todo));
-            const plan = planDrop(tree(), items, todos.all(), id, parent, move.index);
+            const plan = planDrop(tree(), items(), todos.all(), id, parent, move.index);
             const blockers = plan.blockers;
 
             if (blockers === undefined) return plan.before !== undefined;
 
-            return treeRows(items.map(todo => todo.id === id ? { ...todo, blockers } : todo)).find(row => row.todo.id === id)?.parent === parent;
+            return treeRows(items().map(todo => todo.id === id ? { ...todo, blockers } : todo)).find(row => row.todo.id === id)?.parent === parent;
           },
         }}>
         <div role="tree" aria-label={copy.todos}>
         {renderChildren(null)}
         </div>
-        </Sortable.Root>
-        </>; }}</OwnerGroups>
+        </Sortable.Root>;
+  };
+
+  return (
+    <section data-history-region={shelf ? "shelf" : "todos"} aria-label={copy.todos} tabindex={inScope().length === 0 ? 0 : undefined} class="todos-tab" onContextMenu={todoMenu} ref={section}>
+      <OwnerCommand active={active} selected={() => selection.focused() ?? (selection.selected().length === 1 ? selection.selected()[0] : undefined)} todos={todos} connected={connected} assign={assign} />
+      <ScopeAction tab="todos">
+        <TodoAuto home={selectedWorkstream} />
+        <Show when={selectedWorkstream() === null}><span class="shelf-scope-name">{scope.label()}</span></Show>
+        <IconButton class="shelf-add" aria-label={copy.addTodoTo(scope.label())} tooltip={copy.addTodo} ref={button => (plusButton = button)} onClick={() => openField()}><Icon name="plus" /></IconButton>
+      </ScopeAction>
+      <Show when={!todos.isLoaded()}>
+        <Show when={todos.failure()} fallback={<p class="shelf-line" role="status"><span class="shelf-line-text">{copy.loadingTodos}</span></p>}>
+          <p class="shelf-line shelf-line-failed" role="status"><Icon name="warning" /><span class="shelf-line-text">{copy.todosUnread}</span><BusyButton kind="quiet" busyLabel={copy.retrying} onClick={() => todos.reload()}>{copy.retry}</BusyButton></p>
+        </Show>
+      </Show>
+      <Show when={isEmpty() && !typing() && !todos.failure() && !createFailure()}>
+        <EmptyState art="running" {...{ title: copy.noTodosYet }} line={copy.emptyTodosLine} action={<button type="button" data-button="primary" onClick={() => openField()}>{copy.addTodoWord}</button>} />
+      </Show>
+      {rowsOf(nowRows, null)}
+      <Show when={toCome() > 0}>
+        <div class="shelf-section">
+          <FoldLine open={nextOpen()} controls="todos-to-come" onToggle={() => setNextOpen(!nextOpen())}>{copy.toCome(toCome())}</FoldLine>
+          <div id="todos-to-come" class="shelf-group-body" hidden={!nextOpen()} data-open={nextOpen() ? "" : undefined} data-closed={nextOpen() ? undefined : ""}>
+            <For each={pending()}>{todo => <ShelfRow class="todo-row todo-inset" data-todo={todo.id} data-pending="true" glyph={<span><KindGlyph kind="idle" /></span>} head={<div class="row-head"><span class="shelf-title">{todo.title}</span></div>}><TodoLine who={ownerName(todo)} todo={todo} /></ShelfRow>}</For>
+            {rowsOf(nextRows, () => placed().next)}
+          </div>
+        </div>
       </Show>
       <HomePicker replacement={() => rowOf(moving())} target={moving} offers={homeOffers} choose={(id, home) => void moveHome(id, home)} close={stopMoving} />
       <OwnerPicker replacement={() => rowOf(picking())} label={id => copy.ownersFor(id ?? "")} target={picking} offers={offers} choose={(id, owner) => void assign(id, owner)} close={stopPicking} newWorkstream={id => setChoosing(now => now?.kind === "owner" ? { kind: "name", id, focus: captureFocus(true) } : now)} />
@@ -769,31 +829,32 @@ export const Todos = () => {
         setChoosing(null);
 
         if (made) {
-          setRevealed("unassigned");
           setRegrouped({ id, owner: { kind: "agent", id: made.id, parent: null }, focus });
         } else queueFocus(() => rowButtonOf(id)?.focus());
       }} />
       <Show when={typing() ? creationHome() ?? connected.project.path : null} keyed>{_home => field()}</Show>
-      <Show when={foldedDone().length > 0}>
-        <div class="shelf-list">
-        <Show when={unfolded()}>
-          <div class="todo-done-fold todo-group-content" data-state="open">
-            <div class="todo-done-content">
-            <For each={foldedDone().filter((todo) => !finishingRow(todo))}>
+      <Show when={done().some(todo => !finishingRow(todo))}>
+        <div class="shelf-section">
+          <FoldLine open={unfolded()} controls="todos-done" onToggle={() => setUnfolded(!unfolded())} action={<IconButton class="shelf-line-action" aria-label={copy.clearDone} onClick={() => bulk.ask(true)}><Icon name="trash" /></IconButton>}>{copy.doneCount(done().filter(todo => !finishingRow(todo)).length)}</FoldLine>
+          <div id="todos-done" class="shelf-group-body shelf-list" hidden={!unfolded()} data-open={unfolded() ? "" : undefined} data-closed={unfolded() ? undefined : ""}>
+            <Show when={unfolded()}>
+            <For each={done().filter(todo => !finishingRow(todo))}>
               {(todo) => (
                 <OpenRow
                   copyWith={registerCopy(todo.id)}
                   todo={todo}
+                  kind="done"
+                  line={lineOf(todo, null)}
                   motion={finishing.row(todo.id)}
                   onMotionEnd={() => finishing.rowEnded(todo.id)}
                   known={todos.byId()}
                   onOpen={show}
                   onToggle={toggle}
                   failWith={(show, message, rename) => pickFails.set(untrack(() => todo.id), { show, message, rename })}
-                  selected={shown()?.id === todo.id}
+                  open={selectedId() === todo.id}
                   pressed={selection.isSelected(todo.id)}
                   selectionActive={selection.selected().length > 0}
-                  onPick={(picked, event) => !bulk.pending() && selection.click(picked.id, event)}
+                  onPick={openOrPick}
                   onSelectionKey={selectionKey}
                   registerRow={(id, row) => {
                     selection.register(id, row);
@@ -803,18 +864,8 @@ export const Todos = () => {
                 />
               )}
             </For>
-            </div>
+            </Show>
           </div>
-        </Show>
-          <ShelfRow glyph={<KindGlyph kind="done" decorative />} class="todo-inset row-wash-inert">
-            <div class="shelf-done-line">
-              <span class="todo-done-toggle" data-fold>
-                <RowButton hang={false} onClick={() => setUnfolded(!unfolded())}><span class="shelf-title">{foldedDone().filter(todo => !finishingRow(todo)).length}{copy.doneCount}</span></RowButton>
-              </span>
-              <button data-button="quiet" type="button" onClick={() => bulk.ask(true)}>{copy.clearDone}</button>
-            </div>
-          </ShelfRow>
-
         </div>
       </Show>
       <Show when={triage.on()}>

@@ -10,13 +10,11 @@ export const createFinishMotion = (input: {
 }) => {
   const [rows, setRows] = createSignal<ReadonlyMap<number, number>>(new Map());
   const [order, setOrder] = createSignal<readonly number[]>(untrack(() => [...input.open()]));
-  const [bar, setBar] = createSignal(false);
   let before: { key: string; done: ReadonlySet<number> } | null = null;
 
   const settle = () => {
     setRows(new Map());
     setOrder([...input.open()]);
-    setBar(false);
   };
 
   const rowEnded = (id: number) => {
@@ -53,29 +51,7 @@ export const createFinishMotion = (input: {
 
     setRows(playing);
     setOrder(listed);
-
-    if (shown.length > 0) setBar(bar() || done.size !== was.done.size);
   }));
 
-  return { order, row: (id: number) => rows().has(id), bar, settle, rowEnded, barEnded: () => setBar(false) };
-};
-
-export const createCountMotion = (value: Accessor<string>, playing: Accessor<boolean>) => {
-  let count: HTMLElement | undefined;
-
-  createEffect(createMemo(value), () => {
-    if (!untrack(playing) || !count) return;
-
-    const style = getComputedStyle(count);
-    const pose = { opacity: style.opacity, transform: style.transform };
-
-    for (const animation of count.getAnimations?.() ?? []) {
-      if (animation.playState !== "running" || !(animation.effect instanceof KeyframeEffect)) continue;
-
-      animation.effect.setKeyframes([{ ...pose, easing: animation.effect.getKeyframes()[0]!.easing }, { opacity: "1", transform: "none" }]);
-      animation.currentTime = 0;
-    }
-  }, { defer: true });
-
-  return (element: HTMLElement) => { count = element; };
+  return { order, row: (id: number) => rows().has(id), settle, rowEnded };
 };

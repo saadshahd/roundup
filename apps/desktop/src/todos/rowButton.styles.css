@@ -4,7 +4,6 @@
   min-height: var(--space-5);
   cursor: pointer;
 }
-.todo-move { min-width: var(--space-5); min-height: var(--space-5); }
 
 .shelf .todo-row-button {
   min-height: var(--space-5);
@@ -95,8 +94,7 @@ input.todo-tick {
   -webkit-box-decoration-break: clone;
 }
 
-.todo-row[data-group-complete="true"] .todo-strike,
-.todo-row:not([data-group-complete]):has(.todo-tick:checked) .todo-strike { clip-path: inset(0); }
+.todo-row:has(.todo-tick:checked) .todo-strike { clip-path: inset(0); }
 
 @keyframes todo-tick-draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 @keyframes todo-tick-erase { from { clip-path: inset(0); } to { clip-path: inset(0 100% 0 0); } }
@@ -127,13 +125,13 @@ input.todo-tick {
 }
 
 @media (prefers-reduced-motion: no-preference) {
- .todo-row[data-motion="play"]:not([data-group-complete]):has(.todo-tick:checked) .todo-strike {
+ .todo-row[data-motion="play"]:has(.todo-tick:checked) .todo-strike {
     animation: todo-strike-grow var(--duration-strike) var(--ease-todo) var(--delay-strike) both;
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
- .todo-row[data-motion="play"]:not([data-group-complete]):not(:has(.todo-tick:checked)) .todo-strike {
+ .todo-row[data-motion="play"]:not(:has(.todo-tick:checked)) .todo-strike {
     animation: todo-strike-clear var(--duration-strike) var(--ease-todo) both;
   }
 }
@@ -219,60 +217,13 @@ input.todo-tick {
   transition-duration: var(--duration-instant);
 }
 
-.todo-done-toggle {
-  display: contents;
-}
-
-.todo-progress {
-  padding-inline: var(--space-2);
-  padding-block: var(--space-1);
-  font-size: var(--text-caption);
-  color: var(--grey);
-}
-
-.todo-progress-count {
-  flex: none;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-  text-align: end;
-}
-
-@keyframes todo-count-roll { from { opacity: 0; transform: translateY(var(--space-1)); } to { opacity: 1; transform: none; } }
-
-@media (prefers-reduced-motion: no-preference) {
- .app-progress[data-motion="play"] .todo-progress-count {
-    animation: todo-count-roll var(--duration-count) var(--ease-todo) both;
-  }
-}
-
 .todo-list .todo-dependency { cursor: auto; margin-block: 0; }
 .todo-dependency .todo-group-body { padding-inline-start: 0; }
 .todo-dependency .todo-group-body { display: grid; grid-template-rows: 1fr; }
 .todo-dependency .todo-group-body[inert] { grid-template-rows: 0fr; }
 .todo-group-content { min-height: 0; overflow: hidden; }
 
-.todo-row [data-group-toggle] {
-  position: absolute;
-  z-index: 1;
-  width: var(--space-4);
-  min-width: var(--space-4);
-  transform: translateX(calc(var(--space-4) - var(--row-text-inset)));
-}
-.todo-row .app-progress { margin-block: var(--space-1); font-size: var(--text-caption); color: var(--grey); }
-.todo-row .app-progress-track { height: calc(var(--space-1) / 2); }
-
 .todo-list .todo-dependency[data-level="1"]:not(:first-child) { margin-top: 0; }
-
-@media (prefers-reduced-motion: no-preference) {
- .todo-row[data-aggregate-motion="play"][data-group-complete="true"] .todo-strike {
-    animation: todo-strike-grow var(--duration-strike) var(--ease-todo) var(--delay-strike) both;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
- .todo-row[data-aggregate-motion="play"][data-group-complete="false"] .todo-strike {
-    animation: todo-strike-clear var(--duration-strike) var(--ease-todo) both;
-  }
-}
 
 .row-controls {
   display: inline-flex;
@@ -286,9 +237,6 @@ input.todo-tick {
 .row-controls,
 .row-icons { opacity: 0; pointer-events: none; }
 [data-reveal="shown"] :is(.row-controls, .row-icons) { opacity: 1; pointer-events: auto; }
-.todo-row [data-group-toggle] { opacity: 0; pointer-events: none; }
-.todo-row:focus-within [data-group-toggle],
-.todo-row[data-selected="true"] [data-group-toggle] { opacity: 1; pointer-events: auto; }
 .row-name-editor { flex: 1; min-width: 0; position: relative; z-index: 1; }
 
 .row-name-editor .mounted-line {
@@ -318,32 +266,16 @@ input.todo-tick {
 
 .shelf-row.todo-row {
   --todo-depth: 0;
-  padding-inline-end: 0;
 }
 .todo-row .row-head {
   grid-column: -2 / -1;
   position: relative;
 }
 .todo-row .shelf-text:empty { display: none; }
-.todo-row [data-group-toggle] { position: absolute; right: 100%; }
 .todo-group-content { position: relative; }
 
-.todo-row .todo-group-status {
-  position: absolute;
-  width: var(--hairline-width);
-  height: var(--hairline-width);
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-.shelf-row.todo-row .shelf-text { min-block-size: 0; }
-.shelf-row.todo-row .shelf-text {
-  column-gap: 0;
-  display: grid;
-  grid-template-columns: 0 minmax(0, 1fr);
-}
-
 .shelf-row.todo-row {
-  color: var(--grey);
+  color: var(--text);
 }
 .shelf-row.todo-row:is(:focus-within, [data-pressed="true"]):not([data-selected="true"]) {
   color: var(--text);
@@ -356,3 +288,34 @@ input.todo-tick {
   outline: none;
 }
 .todo-row .todo-row-button[data-pressed="true"] { color: inherit; }
+
+.todo-row .todo-line {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-caption);
+  line-height: calc(var(--space-3) + var(--hairline-width));
+  color: var(--grey);
+  white-space: nowrap;
+}
+.todo-line > * { flex: none; }
+.todo-line > :is(.todo-line-who, .todo-line-waits) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.todo-line:has(> .todo-line-waits) > .todo-line-who { flex-shrink: 0; max-width: 50%; }
+.todo-line > * + *::before { content: "·"; margin-inline: var(--space-1); }
+.todo-line .item-age { margin: 0; font-size: inherit; line-height: inherit; align-self: auto; }
+
+.todo-glyph { position: relative; display: inline-flex; }
+.todo-glyph .todo-tick-box { position: absolute; inset: 0; opacity: 0; }
+.todo-glyph .todo-tick { width: 100%; height: 100%; }
+.todo-glyph .todo-tick::before { inset: 0; border-radius: 50%; }
+.todo-glyph .todo-tick:not(:checked)::after { inset: var(--stroke-width); border-radius: 50%; }
+.todo-glyph .todo-tick-mark { top: 0; }
+.todo-glyph:is(:hover, :focus-within) .todo-tick-box,
+.todo-row[data-motion="play"] .todo-tick-box { opacity: 1; }
+.todo-glyph:is(:hover, :focus-within) > .glyph,
+.todo-row[data-motion="play"] .todo-glyph > .glyph { opacity: 0; }
+
+.todo-row [data-group-toggle] { position: relative; z-index: 1; flex: none; justify-content: flex-end; min-width: var(--space-5); padding: 0; }
+.todo-row:has(.todo-tick:checked) .shelf-title { color: var(--grey); }
+.entry-row .todo-tick::before, .entry-row .todo-tick:not(:checked)::after { border-radius: 50%; }
