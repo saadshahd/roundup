@@ -3,6 +3,7 @@ use std::path::Path;
 
 use super::*;
 use crate::agent;
+use crate::core::here;
 use crate::hooks::Shell;
 
 #[derive(Default)]
@@ -67,29 +68,37 @@ impl ToolGitPlan {
 
 impl Shared {
     pub(super) fn read_tool_git(&self, id: &str, payload: &serde_json::Value) -> ToolGit {
-        self.plan_tool_git(id, payload)
+        let writes = crate::hooks::writes(payload);
+        if writes.shell.is_some() {
+            self.watch_project();
+        }
+        self.plan_tool_git(id, writes)
             .map(ToolGitPlan::read)
             .unwrap_or_default()
     }
 
     pub(super) async fn read_tool_git_in_lane(
-        &self,
+        self: &Arc<Self>,
         id: &str,
         payload: &serde_json::Value,
     ) -> ToolGit {
-        match self.plan_tool_git(id, payload) {
+        let writes = crate::hooks::writes(payload);
+        if writes.shell.is_some() {
+            self.watch_project();
+        }
+        let key = id.to_owned();
+        let plan = self
+            .on_core(here!(), move |shared| shared.plan_tool_git(&key, writes))
+            .await;
+        match plan {
             Some(plan) => crate::lane::git().blocking(move || plan.read()).await,
             None => ToolGit::default(),
         }
     }
 
-    fn plan_tool_git(&self, id: &str, payload: &serde_json::Value) -> Option<ToolGitPlan> {
-        let writes = crate::hooks::writes(payload);
+    fn plan_tool_git(&self, id: &str, writes: crate::hooks::Writes) -> Option<ToolGitPlan> {
         if writes.paths.is_empty() && writes.shell.is_none() {
             return None;
-        }
-        if writes.shell.is_some() {
-            self.watch_project();
         }
         let (cwd, edits, starts, before, others) = {
             let mut runs = self.runs();
