@@ -22,4 +22,3 @@ Module: `apps/desktop/src-tauri` (`channel.rs`, `config.rs`, `daemon.rs`, `updat
 
 1. Stable is running with an Agent mid-turn. In the main checkout, `git pull`, `pnpm add` a new package, then `rm -rf node_modules target`. The Agent keeps printing and a new Agent starts (Mac observer).
 2. `just app` and Stable run at once; neither forwards its launch to the other, and `just app` never opens Stable's data (CH7077a; Mac observer).
-3. `scenarios/fork-app.md` and `scenarios/ui-fork-sheet.md` U6266a: a Fork's App unsets the live App's variables.

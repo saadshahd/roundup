@@ -13,7 +13,7 @@ export type Watches = {
   subscribe(id: string, listener: (message: OutputMessage) => void, wanted: () => boolean): Promise<OutputSubscription | null>;
   stop(id: string): Promise<void>;
   watching(id: string): boolean;
-  markUnseen(id: string, on: boolean): void;
+  markUnseen(id: string, on: boolean, carried?: boolean): void;
   unseen(id: string): boolean;
   setBubbled(id: string, on: boolean): void;
   bubbled(id: string): boolean;
@@ -35,10 +35,10 @@ export const createWatches = ({ connected, exited, streaming, shownTo, disposed 
   const [bubbled, setBubbled] = createSignal<ReadonlySet<string>>(new Set(), { ownedWrite: true });
   const [unseenIds, setUnseen] = createStore<Record<string, true | undefined>>({});
 
-  const markUnseen = (id: string, on: boolean): void => {
+  const markUnseen = (id: string, on: boolean, carried = false): void => {
     const owner = rail.terminals().find((terminal) => terminal.id === id)?.owner;
 
-    if (on && rail.nodes.some((node) => ((isDoor(node) && node.terminal_id === id) || node.id === owner) && isWorkstreamChild(rail.nodes, node))) return;
+    if (on && !carried && rail.nodes.some((node) => ((isDoor(node) && node.terminal_id === id) || node.id === owner) && isWorkstreamChild(rail.nodes, node))) return;
 
     if (!!untrack(() => unseenIds[id]) !== on) setUnseen(draft => { if (on) draft[id] = true; else delete draft[id]; });
   };

@@ -44,7 +44,7 @@ export const probeRemovalQuestion = (question: RemovalQuestion): Promise<Removal
   };
 });
 
-export const hostCommandSeam: Pick<AppSeam, "selectProjectMenu" | "onProjectPage" | "forkBranch" | "forkColour" | "forkMake" | "forkList" | "forkRename" | "forkRecolour" | "onForkSheet" | "onFeedback" | "onDockReopen" | "onAppSettings"> = {
+export const hostCommandSeam: Pick<AppSeam, "selectProjectMenu" | "onProjectPage" | "forkColour" | "onFeedback" | "onDockReopen" | "onAppSettings"> = {
   selectProjectMenu: async (path, items) => { projectMenu.path = path; projectMenu.items = items ?? []; },
   onProjectPage: (listener) => {
     const receive = (event: Event) => { if (event instanceof CustomEvent) listener(event.detail); };
@@ -53,17 +53,7 @@ export const hostCommandSeam: Pick<AppSeam, "selectProjectMenu" | "onProjectPage
 
     return () => window.removeEventListener("open-project-page", receive);
   },
-  forkBranch: async () => "fork",
   forkColour: async () => null,
-  forkMake: async () => {},
-  forkList: async () => [],
-  forkRename: async () => {},
-  forkRecolour: async () => {},
-  onForkSheet: (listener) => {
-    window.addEventListener("open-fork-sheet", listener);
-
-    return () => window.removeEventListener("open-fork-sheet", listener);
-  },
   onFeedback: (listener) => {
     window.addEventListener("open-feedback", listener);
 

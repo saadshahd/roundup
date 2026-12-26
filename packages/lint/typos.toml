@@ -1,5 +1,5 @@
 [files]
-extend-exclude = ["packages/lint/debt.json", "docs/perf-*.json", "patches/*.patch", "vendor/rmcp-3.9.0", "vendor/pprof-0.15.0", "crates/rupd/page/vendor/*"]
+extend-exclude = ["packages/lint/debt.json", "docs/perf-*.json", "patches/*.patch", "vendor/pprof-0.15.0", "crates/rupd/page/vendor/*"]
 
 [default.extend-words]
 edn = "edn"
