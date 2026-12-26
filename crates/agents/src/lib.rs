@@ -214,7 +214,6 @@ pub struct View {
     pub(crate) next_due: Option<i64>,
     pub(crate) needs_snapshot: bool,
     pub(crate) quiet_since: Option<i64>,
-    /// HU140: when the Agent last gave a hook signal; kept even while it waits.
     pub(crate) last_signal: Option<i64>,
     pub(crate) unclear: Option<Arc<stop_judge::UnclearStop>>,
     pub(crate) commands: Arc<Vec<contracts::agent::SessionCommand>>,

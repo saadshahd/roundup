@@ -24,7 +24,6 @@ impl Agents {
         }
     }
 
-    /// HU140: awake milliseconds since the running Agent `id` last gave a hook signal.
     #[must_use]
     pub fn silent_ms(&self, id: &str) -> Option<i64> {
         let agent_id = AgentId::parse(id)?;

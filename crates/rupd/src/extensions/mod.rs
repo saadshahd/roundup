@@ -80,13 +80,9 @@ pub(crate) struct Host {
     todo_agents: Mutex<Vec<(u32, String, String)>>,
     heard_agents: Mutex<HashMap<String, String>>,
     idled: Mutex<std::collections::HashSet<String>>,
-    /// HU140: Agents seen with open work since their last turn began; their `idle` waits for
-    /// ten quiet seconds.
     waited: Mutex<std::collections::HashSet<String>>,
-    /// HU140: the pending ten-second wait of each Agent, by the number of the wait.
     settling: Mutex<std::collections::HashMap<String, u64>>,
     settles: std::sync::atomic::AtomicU64,
-    /// HU140: Agents whose `waiting` wait runs.
     waiting: Mutex<std::collections::HashSet<String>>,
     stalled: Mutex<std::collections::HashMap<String, contracts::extension::StallCause>>,
     unheard: Mutex<Vec<(String, contracts::extension::ToExtension)>>,

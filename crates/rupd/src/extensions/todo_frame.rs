@@ -201,7 +201,6 @@ impl Host {
         self.settling.lock().remove(agent);
     }
 
-    /// HU140: an Agent with open work is marked as waiting; a new turn with none starts afresh.
     fn note_open_work(&self, daemon: &Arc<Daemon>, agent: &str, kind: Kind) {
         let stalled = self.stalled.lock().get(agent) == Some(&StallCause::Waiting);
         if stalled
@@ -221,8 +220,6 @@ impl Host {
         }
     }
 
-    /// HU140: a child that ends or goes idle changes no Status of its parent, so each event asks
-    /// the other waiting Agents that sit idle whether their open work is over.
     async fn recheck_waited(&self, daemon: &Arc<Daemon>, event_of: &str) {
         let waited: Vec<String> = self
             .waited
@@ -249,8 +246,6 @@ impl Host {
         }
     }
 
-    /// HU140: the Agents `agent` waits on: its running children, its wakes' Agents and the Agents
-    /// it asked.
     fn waits_on_ids(&self, daemon: &Daemon, agent: &str) -> Vec<String> {
         let mut ids: Vec<String> = Vec::new();
         if let Some(messages) = daemon.sender.get() {
@@ -278,7 +273,6 @@ impl Host {
         ids
     }
 
-    /// HU140: what the Agent waits on, as its node names each wait.
     fn waiting_names(&self, daemon: &Daemon, agent: &str) -> Vec<String> {
         let mut names: Vec<String> = daemon
             .rail
@@ -306,8 +300,6 @@ impl Host {
         names
     }
 
-    /// HU140: the awake milliseconds since the last hook signal from `agent` or any Agent it
-    /// waits on; none when `agent` no longer runs.
     fn waiting_gap(&self, daemon: &Daemon, agent: &str) -> Option<i64> {
         daemon.agents.silent_ms(agent)?;
         let mut ids = self.waits_on_ids(daemon, agent);
@@ -317,9 +309,6 @@ impl Host {
             .min()
     }
 
-    /// HU140: ten awake minutes with no hook signal from the waiting Agent or from any Agent it
-    /// waits on tell `waiting`; one wait runs per Agent, and it sleeps to the moment the
-    /// quiet would reach the limit.
     fn arm_waiting(&self, daemon: &Arc<Daemon>, agent: &str) {
         if !self.waiting.lock().insert(agent.to_owned()) {
             return;
@@ -344,7 +333,7 @@ impl Host {
                     break;
                 }
                 let rest = u64::try_from(agents::STALL_MS - gap).unwrap_or(1).max(1);
-                tokio::time::sleep(std::time::Duration::from_millis(rest)).await;
+                rest_for(rest).await;
             }
             if let Some(daemon) = daemon.upgrade() {
                 daemon.extensions.waiting.lock().remove(&agent);
@@ -437,4 +426,8 @@ impl Host {
             None => {}
         }
     }
+}
+
+async fn rest_for(ms: u64) {
+    tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
 }

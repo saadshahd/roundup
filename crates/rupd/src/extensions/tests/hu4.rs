@@ -551,6 +551,28 @@ async fn hu140_quiet_sends_the_cause() {
 }
 
 #[tokio::test]
+async fn hu140_asking_at_startup_sends_the_cause() {
+    use contracts::extension::StallCause;
+    let fx = with(|root| hum(root, &["service", "todos.own"])).await;
+    fx.hum_owns_todos().await;
+    fx.daemon
+        .extensions
+        .heard_agents
+        .lock()
+        .insert("a".into(), "hum".into());
+    fx.daemon
+        .extensions
+        .tell_stalled("a", StallCause::AskingAtStartup)
+        .await;
+    assert_eq!(
+        fx.frames(1).await,
+        [
+            json!({"t": "agent", "event": "stalled", "agent": "a", "result": "done", "cause": "asking-at-startup"})
+        ]
+    );
+}
+
+#[tokio::test]
 async fn hu140_a_stall_frame_goes_only_to_an_extension_that_owns_todos() {
     let without = with(|root| hum(root, &[])).await;
     without

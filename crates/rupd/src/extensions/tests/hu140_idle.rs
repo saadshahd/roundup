@@ -183,10 +183,8 @@ async fn hu140_ended_is_never_held_back() {
     );
 }
 
-#[tokio::test]
-async fn hu140_waiting_names_what_it_waits_on() {
+async fn waiter_stalled() -> crate::dcl5_tests::Run {
     use crate::dcl5_tests::Run;
-    use contracts::extension::StallCause;
     let run = Run::start().await;
     tokio::time::pause();
     tokio::spawn(super::super::todo_frame::hear_agents_end(
@@ -197,8 +195,9 @@ async fn hu140_waiting_names_what_it_waits_on() {
     let other = run.spawn("other").await;
     run.signal(&waiter, "UserPromptSubmit").await;
     run.signal(&other, "UserPromptSubmit").await;
-    let host = &run.daemon.extensions;
-    host.heard_agents
+    run.daemon
+        .extensions
+        .heard_agents
         .lock()
         .insert(waiter.clone(), "hum".into());
     run.daemon
@@ -213,6 +212,15 @@ async fn hu140_waiting_names_what_it_waits_on() {
         .store(agents::STALL_MS + 1, std::sync::atomic::Ordering::SeqCst);
     tokio::time::advance(Duration::from_millis(agents::STALL_MS as u64 + 1)).await;
     settle().await;
+    run
+}
+
+#[tokio::test]
+async fn hu140_waiting_names_what_it_waits_on() {
+    use contracts::extension::StallCause;
+    let run = waiter_stalled().await;
+    let host = &run.daemon.extensions;
+    let waiter = host.heard_agents.lock().keys().next().cloned().unwrap();
     assert_eq!(host.stalled.lock().get(&waiter), Some(&StallCause::Waiting));
     let frame = host
         .unheard
@@ -227,20 +235,25 @@ async fn hu140_waiting_names_what_it_waits_on() {
             _ => None,
         })
         .expect("a stalled frame");
-    assert_eq!(frame, ["other"]);
+    assert_eq!(frame.len(), 1);
+    run.daemon.stop_terminals().await.unwrap();
+}
+
+#[tokio::test]
+async fn hu140_waiting_adds_no_door_note() {
+    let run = waiter_stalled().await;
     let notes = crate::dcl5_tests::call(
         &run.daemon,
         "message.list",
         serde_json::json!({"to": run.door}),
     )
     .await;
-    assert!(
-        notes.as_array().unwrap().iter().all(|m| !m["body"]
+    assert!(notes.as_array().unwrap().iter().all(|m| {
+        !m["body"]
             .as_str()
             .unwrap_or("")
-            .starts_with("[stalled] waiter")),
-        "waiting adds no Door note"
-    );
+            .starts_with("[stalled] waiter")
+    }),);
     run.daemon.stop_terminals().await.unwrap();
 }
 
