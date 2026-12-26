@@ -1,0 +1,93 @@
+{
+  "agent_started": {
+    "session_id": "00000001-0000-7000-8000-000000000001",
+    "turn_id": "00000002-0000-7000-8000-000000000002",
+    "transcript_path": "/private/tmp/roundup-codex/home/.codex/sessions/2026/12/26/rollout-2026-12-26T20-37-53-00000003-0000-7000-8000-000000000003.jsonl",
+    "cwd": "/private/tmp/roundup-codex/project",
+    "hook_event_name": "SubagentStart",
+    "permission_mode": "default",
+    "agent_id": "00000003-0000-7000-8000-000000000003",
+    "agent_type": "default"
+  },
+  "agent_tool": {
+    "session_id": "00000001-0000-7000-8000-000000000001",
+    "turn_id": "00000002-0000-7000-8000-000000000002",
+    "agent_id": "00000003-0000-7000-8000-000000000003",
+    "agent_type": "default",
+    "transcript_path": "/private/tmp/roundup-codex/home/.codex/sessions/2026/12/26/rollout-2026-12-26T20-37-53-00000003-0000-7000-8000-000000000003.jsonl",
+    "cwd": "/private/tmp/roundup-codex/project",
+    "hook_event_name": "PreToolUse",
+    "permission_mode": "default",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "sleep 20"
+    },
+    "tool_use_id": "exec-9152389e-2135-4447-ac39-d9df7ce9f439"
+  },
+  "agent_stopped": {
+    "session_id": "00000001-0000-7000-8000-000000000001",
+    "turn_id": "00000002-0000-7000-8000-000000000002",
+    "transcript_path": "/private/tmp/roundup-codex/home/.codex/sessions/2026/12/26/rollout-2026-12-26T20-37-49-00000001-0000-7000-8000-000000000001.jsonl",
+    "agent_transcript_path": "/private/tmp/roundup-codex/home/.codex/sessions/2026/12/26/rollout-2026-12-26T20-37-53-00000003-0000-7000-8000-000000000003.jsonl",
+    "cwd": "/private/tmp/roundup-codex/project",
+    "hook_event_name": "SubagentStop",
+    "permission_mode": "default",
+    "stop_hook_active": false,
+    "agent_id": "00000003-0000-7000-8000-000000000003",
+    "agent_type": "default",
+    "last_assistant_message": "Created."
+  },
+  "plan_stop": {
+    "session_id": "00000004-0000-7000-8000-000000000004",
+    "turn_id": "00000005-0000-7000-8000-000000000005",
+    "transcript_path": "/private/tmp/roundup-codex/home/.codex/sessions/2026/12/26/rollout-2026-12-26T20-46-38-00000004-0000-7000-8000-000000000004.jsonl",
+    "cwd": "/private/tmp/roundup-codex/project",
+    "hook_event_name": "Stop",
+    "permission_mode": "default",
+    "stop_hook_active": false,
+    "last_assistant_message": null
+  },
+  "question_called": {
+    "session_id": "00000006-0000-7000-8000-000000000006",
+    "turn_id": "00000007-0000-7000-8000-000000000007",
+    "transcript_path": "/private/tmp/roundup-codex/home/.codex/sessions/2026/12/26/rollout-2026-12-26T20-34-49-00000006-0000-7000-8000-000000000006.jsonl",
+    "cwd": "/private/tmp/roundup-codex/project",
+    "hook_event_name": "PreToolUse",
+    "permission_mode": "default",
+    "tool_name": "request_user_input_async",
+    "tool_input": {
+      "questions": [
+        {
+          "title": "Which name should I use?",
+          "options": [
+            "timer",
+            "clock"
+          ]
+        }
+      ]
+    },
+    "tool_use_id": "call_140641976508608"
+  },
+  "question_accepted": {
+    "session_id": "00000006-0000-7000-8000-000000000006",
+    "turn_id": "00000007-0000-7000-8000-000000000007",
+    "transcript_path": "/private/tmp/roundup-codex/home/.codex/sessions/2026/12/26/rollout-2026-12-26T20-34-49-00000006-0000-7000-8000-000000000006.jsonl",
+    "cwd": "/private/tmp/roundup-codex/project",
+    "hook_event_name": "PostToolUse",
+    "permission_mode": "default",
+    "tool_name": "request_user_input_async",
+    "tool_input": {
+      "questions": [
+        {
+          "title": "Which name should I use?",
+          "options": [
+            "timer",
+            "clock"
+          ]
+        }
+      ]
+    },
+    "tool_response": "{\"accepted\":true}",
+    "tool_use_id": "call_140641976508608"
+  }
+}

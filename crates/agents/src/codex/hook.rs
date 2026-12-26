@@ -1,6 +1,7 @@
 use serde_json::{Value, json};
 
 use crate::hooks::{LAUNCH_MARK, Writes, heads, resumed, text};
+use crate::program_turn::{OpenAgent, TurnMove};
 use crate::{Seen, Source, StopRead, StopTurn};
 
 const SHORT: usize = 64;
@@ -9,6 +10,9 @@ const PATH: usize = 1024;
 const PATCH: usize = 64 * 1024;
 const APPLY_PATCH: &str = "apply_patch";
 const SHELL: &str = "Bash";
+const QUESTION: &str = "request_user_input_async";
+const ROLLOUT: &str = "agent_rollout";
+const MESSAGE: &str = "last_assistant_message";
 const PATCH_HEADS: [&str; 4] = [
     "*** Add File: ",
     "*** Update File: ",
@@ -48,6 +52,7 @@ pub(crate) fn cut(payload: &Value) -> Value {
             ("session_id", SHORT),
             ("prompt", PROMPT),
             ("tool_name", SHORT),
+            ("agent_id", SHORT),
         ],
     );
     if let Some(cwd) = text(payload, "cwd")
@@ -66,7 +71,66 @@ pub(crate) fn cut(payload: &Value) -> Value {
         let heads: String = heads.join("\n").chars().take(PATCH).collect();
         kept.insert("tool_input".to_owned(), json!({ "command": heads }));
     }
+    if let Some(message) = text(payload, MESSAGE) {
+        let tail = crate::closing::model_input(message);
+        kept.insert(MESSAGE.to_owned(), Value::from(tail));
+    }
+    if text(payload, "agent_id").is_some()
+        && let Some(path) = text(payload, "transcript_path").filter(|path| path.len() <= PATH)
+    {
+        kept.insert(ROLLOUT.to_owned(), Value::from(path));
+    }
+    if let Some(question) = accepted_question(payload) {
+        let question: String = question.chars().take(PROMPT).collect();
+        kept.insert(
+            "tool_input".to_owned(),
+            json!({ "questions": [{ "title": question }] }),
+        );
+    }
     Value::Object(kept)
+}
+
+fn accepted_question(payload: &Value) -> Option<&str> {
+    let asked = text(payload, "tool_name") == Some(QUESTION)
+        && text(payload, "hook_event_name") == Some("PostToolUse");
+    let questions = payload.get("tool_input")?.get("questions")?.as_array()?;
+    text(questions.first()?, "title").filter(|_| asked)
+}
+
+pub(crate) fn moved(payload: &Value) -> Option<TurnMove> {
+    let event = text(payload, "hook_event_name")?;
+    if let Some(agent) = text(payload, "agent_id") {
+        return match event {
+            "SubagentStart" | "PreToolUse" => Some(TurnMove::AgentOpened(OpenAgent {
+                id: agent.to_owned(),
+                turn: text(payload, "turn_id")?.to_owned(),
+                log: text(payload, ROLLOUT)?.into(),
+            })),
+            "SubagentStop" => Some(TurnMove::AgentClosed(agent.to_owned())),
+            _ => None,
+        };
+    }
+    match event {
+        "UserPromptSubmit" => Some(TurnMove::Prompted),
+        "PreToolUse" => Some(TurnMove::Continued),
+        "PostToolUse" => accepted_question(payload).map(|ask| TurnMove::Asked(ask.to_owned())),
+        "Stop" => Some(TurnMove::Ended(
+            text(payload, MESSAGE).unwrap_or_default().to_owned(),
+        )),
+        _ => None,
+    }
+}
+
+pub(crate) fn agent_event(payload: &Value) -> bool {
+    owns(payload) && text(payload, "agent_id").is_some()
+}
+
+pub(crate) fn agent_over(agent: &OpenAgent) -> Value {
+    json!({
+        "hook_event_name": "SubagentStop",
+        "turn_id": agent.turn,
+        "agent_id": agent.id,
+    })
 }
 
 pub(crate) fn read_stop(payload: &Value) -> StopRead {
