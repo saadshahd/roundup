@@ -3,6 +3,13 @@ use super::*;
 const KILL_WAIT: Duration = Duration::from_secs(10);
 
 impl Terminals {
+    pub fn program_pids(&self) -> Vec<u32> {
+        self.shared
+            .table()
+            .map(|table| table.values().filter_map(|entry| entry.pid).collect())
+            .unwrap_or_default()
+    }
+
     pub async fn wait_program_ended(&self, id: &str) {
         let ended = parse_terminal_number(id).ok().and_then(|number| {
             let table = self.shared.table().ok()?;
