@@ -432,14 +432,13 @@
 .rail-row .row-icons { position: absolute; inset-block: 0; inset-inline-end: 0; display: inline-flex; flex: none; align-items: center; }
 .row-icons .action-slot { content-visibility: hidden; }
 .rail-row[data-reveal="shown"]:has(.row-icons) .row-age { visibility: hidden; }
-.rail:focus-within .action-slot, .rail-row[data-reveal="shown"] .action-slot { content-visibility: visible; }
+.rail:focus-within .action-slot, .rail-row:is([data-reveal="shown"], [data-clearing]) .action-slot { content-visibility: visible; }
 .rail-row .row-note { position: absolute; inset-block: 0; inset-inline-end: 0; display: inline-flex; align-items: center; color: var(--text); font-size: var(--text-caption); white-space: nowrap; }
 .rail-row[data-note] :is(.row-icons, .row-age) { visibility: hidden; }
 .rail:has(.empty-state) .rail-scroll { flex: none; }
 
 .rail-row :is(.action-slot:is([data-slot="waits"], [data-slot="todos"], [data-slot="changes"]), [data-door]) { opacity: 0; pointer-events: none; }
 .rail-row:is([data-reveal="shown"], [data-card]) :is(.action-slot:is([data-slot="waits"], [data-slot="todos"], [data-slot="changes"]), [data-door]) { opacity: 1; pointer-events: auto; }
-.rail-clear-anchor:not([aria-expanded="true"], [aria-busy="true"]) { visibility: hidden; }
 .rail-row[data-clearing] .row-icons { opacity: 1; pointer-events: auto; }
 .rail-row[data-clearing] .row-age { visibility: hidden; }
 .rail-row .rail-resume { color: var(--red); }

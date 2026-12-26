@@ -96,6 +96,42 @@ for (const width of [440, 348, 288]) {
   }, 120_000);
 }
 
+run("rrt4_clear_done_shows_on_hover_beside_stop_and_moves_nothing", async () => {
+  await open(288);
+
+  const row = `.rail-row[data-id="auth"]`;
+  const centre = (selector: string) => page.call<{ x: number; y: number }>(`(selector) => { const b = document.querySelector(selector).getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; }`, selector);
+
+  const read = () => page.call<{ shown: boolean; centre: number; name: number }>(`(row) => {
+    const icon = document.querySelector(row + ' .row-icons [aria-label="Clear done"]');
+    const b = icon.getBoundingClientRect();
+    return {
+      shown: icon.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+      centre: document.querySelector('.rail-tree').getBoundingClientRect().right - (b.left + b.right) / 2,
+      name: document.querySelector(row + ' .name-group').getBoundingClientRect().right,
+    };
+  }`, row);
+
+  await page.call<void>(`() => window.__fake.app.emit({ actor: { kind: "ext", id: "x", parent: null }, name: "agent.status", data: { id: "tokens", attempt: "1", status_revision: "99", status: { kind: "idle", label: "ready", since: Date.now(), finished: "1" } } })`);
+
+  const agent = await centre('.rail-row[data-id="tokens"] .name');
+  await page.click(agent.x, agent.y);
+  await page.until(`() => Boolean(document.querySelector('${row} .row-icons [aria-label="Clear done"]'))`);
+  await page.hover(1, 1);
+
+  const rest = await read();
+  expect(rest.shown).toBe(false);
+
+  const name = await centre(`${row} .name`);
+  await page.hover(name.x, name.y);
+  await page.until(`() => document.querySelector('${row}').dataset.reveal === 'shown'`);
+
+  const hovered = await read();
+  expect(hovered.shown).toBe(true);
+  expect(Math.abs(hovered.centre - 73)).toBeLessThanOrEqual(1);
+  expect(Math.abs(hovered.name - rest.name)).toBeLessThanOrEqual(1);
+}, 60_000);
+
 run("rrt4_an_agent_without_a_pr_keeps_the_pr_slot", async () => {
   await open(348);
 
