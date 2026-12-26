@@ -17,7 +17,9 @@ export function register(on) {
     const yes = { kind: "yesNo", id: "asks", yes: 0.9, confidence: 0.95 };
     if (frame.state === "throw") throw new Error("boom");
     if (frame.state === "hang") return new Promise(() => {});
-    if (frame.state === "nokey") throw new Error("Add key: set TYPESAFE_API_KEY");
+    if (frame.state === "nokey") throw Object.assign(new Error("Add key: set TYPESAFE_API_KEY"), { fixable: true });
+    if (frame.state === "words") throw Object.assign(new Error("anything at all"), { fixable: true });
+    if (frame.state === "vendor") throw new Error("Add key: decided d1 : use a model");
     if (frame.state === "mistyped") return [{ kind: "score", id: "asks", score: 1, confidence: 1 }];
     if (frame.state === "weight") return [{ ...yes, weight: 9 }];
     return [yes];
@@ -220,6 +222,29 @@ async fn xm30_a_timed_out_answer_raises_no_problem_and_logs_one_line() {
     assert_eq!(log.lines().count(), 2, "{log}");
 }
 
+fn dec_shadow(root: &Path) {
+    dec(root);
+    let dir = extensions(root).join("dec");
+    let mut manifest: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("rup-extension.json")).unwrap())
+            .unwrap();
+    manifest["settings"].as_array_mut().unwrap().push(
+        json!({"name": "stopJudgeShadow", "label": "shadow", "type": "bool", "default": false}),
+    );
+    std::fs::write(dir.join("rup-extension.json"), manifest.to_string()).unwrap();
+}
+
+#[tokio::test]
+async fn xm32_the_daemon_writes_no_line_for_a_shadow_point() {
+    let fx = with(dec_shadow).await;
+    turned_on(&fx, "dec").await;
+    save(&fx, "stopJudgeShadow", json!(true));
+    live(&fx).await;
+    let answer = ask(&fx, Point::StopJudge, "hang").await;
+    assert!(answer.unwrap_err().contains("no answer in"));
+    assert!(!fx.root.path().join("data/decide.log").exists());
+}
+
 #[tokio::test]
 async fn xm30_a_missing_key_still_raises_its_problem() {
     let mut fx = with(dec).await;
@@ -229,6 +254,38 @@ async fn xm30_a_missing_key_still_raises_its_problem() {
     ask(&fx, Point::StopJudge, "nokey").await.unwrap_err();
     assert_eq!(fx.problems().len(), 1);
     assert!(!fx.root.path().join("data/decide.log").exists());
+}
+
+#[tokio::test]
+async fn xm31_a_fixable_error_raises_its_problem_whatever_its_words() {
+    let mut fx = with(dec).await;
+    running(&fx).await;
+    live(&fx).await;
+    fx.problems();
+    ask(&fx, Point::StopJudge, "words").await.unwrap_err();
+    assert_eq!(fx.problems().len(), 1);
+}
+
+#[tokio::test]
+async fn xm31_an_unfixable_error_holding_decided_or_add_key_raises_no_problem() {
+    let mut fx = with(dec).await;
+    running(&fx).await;
+    live(&fx).await;
+    fx.problems();
+    ask(&fx, Point::StopJudge, "vendor").await.unwrap_err();
+    assert!(fx.problems().is_empty());
+    let log = std::fs::read_to_string(fx.root.path().join("data/decide.log")).unwrap();
+    assert!(log.contains("Add key:"), "{log}");
+}
+
+#[tokio::test]
+async fn xm31_a_rejected_answer_frame_still_raises_one_problem() {
+    let mut fx = with(dec).await;
+    running(&fx).await;
+    live(&fx).await;
+    fx.problems();
+    ask(&fx, Point::StopJudge, "mistyped").await.unwrap_err();
+    assert_eq!(fx.problems().len(), 1);
 }
 
 #[tokio::test]

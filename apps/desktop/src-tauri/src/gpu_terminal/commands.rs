@@ -52,6 +52,7 @@ pub(crate) fn gpu_terminal_attach<R: Runtime>(
     let safe_dpr = sanitize_dpr(dpr);
     let initial_visible = has_non_empty_rect(rect);
     let handle = state.ensure_session(&terminal_id, safe_dpr)?;
+    handle.session().forget_rebuilds();
     if is_wry_runtime::<R>() {
         let sink = state.lanes().open(window.clone(), terminal_id.clone());
         let (metrics, instance, surface) = attach_webview_surface_with_wgpu(

@@ -40,7 +40,7 @@ impl CiStops for Stops {
     }
 }
 
-fn ci_agent(f: &Fixture) -> (String, tempfile::TempDir) {
+async fn ci_agent(f: &Fixture) -> (String, tempfile::TempDir) {
     let project = f.dir.path();
     git(project, &["add", "-A"]);
     git(project, &["commit", "-q", "-m", "seed"]);
@@ -107,6 +107,7 @@ fn ci_agent(f: &Fixture) -> (String, tempfile::TempDir) {
             },
             None,
         )
+        .await
         .unwrap();
     (node.base.id, origin)
 }
@@ -118,7 +119,7 @@ async fn node(f: &Fixture, id: &str) -> RailNode {
 #[tokio::test]
 async fn hu33_the_button_cancels_fetches_and_resumes_in_a_worktree() {
     let f = Fixture::in_git_project("sleep 30", Git::from_env());
-    let (id, _origin) = ci_agent(&f);
+    let (id, _origin) = ci_agent(&f).await;
     let stops = Arc::new(Stops::default());
     f.agents.ci_stop_slot().bind(stops.clone());
     assert!(!node(&f, &id).await.can_continue_here());

@@ -1,7 +1,7 @@
 import picomatch from "picomatch";
-import { EVENT_MEANINGS } from "./events.ts";
+import { EVENT_MEANINGS, REPRO_DONE } from "./events.ts";
 import type { Host, TodoText } from "./host.ts";
-import { alwaysStep, interactionOf } from "./machine.ts";
+import { alwaysStep, eventsOf, interactionOf } from "./machine.ts";
 import type { Held } from "./chart.ts";
 import type { Change } from "./decide/risk.ts";
 import type { HumConfig, Kind } from "./schema.ts";
@@ -10,6 +10,26 @@ import type { Run } from "./saved.ts";
 type Config = HumConfig;
 
 export const PROOF_MARK = "hum-proof: ";
+
+export const FINISHED = "It finished";
+
+export const reportsOf = (run: Run): string[] => {
+	const node = run.kind.machine.states[run.state];
+
+	if (node?.invoke === undefined) return [];
+
+	if (node.invoke.onDone !== undefined) return run.talks || node.invoke.src === "repro" ? ["done"] : [];
+
+	return eventsOf(run.kind, run.state);
+};
+
+export const finishing = (run: Run): string[] => {
+	const invoke = run.kind.machine.states[run.state]?.invoke;
+
+	if (invoke?.onDone === undefined) return eventsOf(run.kind, run.state);
+
+	return invoke.src === "repro" ? [] : [FINISHED];
+};
 
 export const reads = (run: Run) => ({ touched: () => [], talks: run.talks, clear: run.clear, review: run.review });
 
@@ -52,16 +72,16 @@ export const fixesSinceAnswer = (run: Pick<Held, "log" | "fixRuns">): number => 
 	return (run.fixRuns ?? []).filter((at) => at >= since).length;
 };
 
-export const promptOf = async (host: Host, library: { readonly roles: Readonly<Record<string, string>>; readonly skills?: Readonly<Record<string, readonly string[]>> | undefined }, todo: TodoText, role: string, events: readonly string[], onEvents: boolean): Promise<string> => {
+export const promptOf = async (host: Host, library: { readonly roles: Readonly<Record<string, string>>; readonly skills?: Readonly<Record<string, readonly string[]>> | undefined }, todo: TodoText, role: string, events: readonly string[]): Promise<string> => {
 	const pads = await Promise.all(todo.refs.map(async (ref) => `## ${ref}\n${await host.pad(ref)}`));
 	const thread = (await host.comments(todo.id)).filter((comment) => !comment.body.startsWith(PROOF_MARK));
 	const skills = library.skills?.[role] ?? [];
-	const reports = events.map((event) => `- \`rup hum step-ended --event ${event} --agent "$ROUNDUP_AGENT_ID"\`: ${EVENT_MEANINGS.get(event) ?? event}`);
+	const reports = events.map((event) => `- \`rup hum step-ended --event ${event} --agent "$ROUNDUP_AGENT_ID"\`: ${event === "done" && role === "repro" ? REPRO_DONE : (EVENT_MEANINGS.get(event) ?? event)}`);
 
 	return [
 		library.roles[role] ?? `Step: ${role}`,
 		...(skills.length === 0 ? [] : [`## Skills\nReach for ${skills.map((skill) => `\`${skill}\``).join(", ")}.`]),
-		...(onEvents ? [`## Report how the step went\nWhen the step ends, run exactly one of these. Add \`--check "<command>"\` to name the command that checks the change.\n${reports.join("\n")}`] : []),
+		...(events.length > 0 ? [`## Report how the step went\nWhen the step ends, run exactly one of these. Add \`--check "<command>"\` to name the command that checks the change.\n${reports.join("\n")}`] : []),
 		`# ${todo.title}\n${todo.body}`,
 		...pads,
 		...(thread.length === 0 ? [] : [`## Comments\n${thread.map((comment) => `- ${comment.author}: ${comment.body}`).join("\n")}`]),

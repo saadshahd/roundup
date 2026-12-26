@@ -190,7 +190,7 @@ impl Daemon {
                     Err(err)
                         if err.code == code::FORBIDDEN && conn.actor.kind == ActorKind::Agent =>
                     {
-                        self.agents.guard_reach(&conn.actor, &id, true)?;
+                        self.agents.guard_reach(&conn.actor, &id, true).await?;
                         None
                     }
                     Err(err) => return Err(err),

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createRuns, type Host, type Library, type StepSpawn } from "../src/run.ts";
 import { Kind } from "../src/schema.ts";
+import { report } from "./report.ts";
 
 const read = (file: string) => JSON.parse(readFileSync(new URL(`../${file}`, import.meta.url), "utf8"));
 
@@ -64,7 +65,7 @@ describe("HU63", () => {
 
 		expect(spawns.map((s) => s.todo)).toEqual([1]);
 
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 
 		expect(completed).toEqual([1]);
 		expect(spawns.map((s) => s.todo)).toEqual([1, 2]);
@@ -101,7 +102,7 @@ describe("HU63", () => {
 		await runs.owned(1);
 		await runs.ended("agent-1", "error");
 		await runs.answered(1, { choice: "Stop" });
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 
 		expect(handed).toEqual([1]);
 		expect(spawns).toHaveLength(1);
@@ -137,7 +138,7 @@ describe("HU63", () => {
 		const { runs, spawns, asks } = setup("Kind: two", 1);
 
 		await runs.owned(1);
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 
 		expect(asks.at(-1)?.choices).toEqual(["Continue", "Stop"]);
 		expect(spawns).toHaveLength(1);
@@ -146,7 +147,7 @@ describe("HU63", () => {
 
 		expect(spawns).toHaveLength(2);
 
-		await runs.ended("agent-2", "done");
+		await report(runs, "agent-2");
 
 		expect(asks.at(-1)?.choices).toEqual(["Continue", "Stop"]);
 	});
@@ -155,7 +156,7 @@ describe("HU63", () => {
 		const { runs, spawns, handed } = setup("Kind: two", 1);
 
 		await runs.owned(1);
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 		await runs.answered(1, { choice: "Stop" });
 
 		expect(handed).toEqual([1]);

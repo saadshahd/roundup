@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { type CheckRan, runCheck } from "../src/checks.ts";
 import { createRuns, type Host, type Library, type StepSpawn } from "../src/run.ts";
 import { Kind } from "../src/schema.ts";
+import { report } from "./report.ts";
 
 const feature = Kind.parse(JSON.parse(readFileSync(new URL("../defaults/kinds/feature.json", import.meta.url), "utf8")));
 
@@ -105,11 +106,11 @@ describe("HU64", () => {
 
 		await runs.owned(1);
 
-		for (const n of [1, 2]) await runs.ended(`agent-${n}`, "done");
+		for (const n of [1, 2]) await report(runs, `agent-${n}`);
 
 		expect(spawns).toHaveLength(3);
 
-		await runs.ended("agent-3", "done");
+		await report(runs, "agent-3");
 
 		expect(spawns).toHaveLength(3);
 		expect(asks.at(-1)).toMatchObject({ text: expect.stringContaining("3 fix runs"), choices: ["Run again", "Stop"] });

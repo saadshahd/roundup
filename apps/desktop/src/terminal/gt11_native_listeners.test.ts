@@ -14,6 +14,7 @@ const surface = (id: string) => ({
   onRows: vi.fn(),
   onScroll: vi.fn(),
   onFocus: vi.fn(),
+  onLost: vi.fn(),
 }) satisfies NativeSurfaceEventHandlers;
 
 const release = (handlers: NativeSurfaceEventHandlers) => {

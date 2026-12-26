@@ -340,6 +340,13 @@ mod unsupported {
         Err(SurfaceError::UnsupportedPlatform)
     }
 
+    pub fn recreate_webview_wgpu_surface<R: tauri::Runtime>(
+        _webview: &tauri::WebviewWindow<R>,
+        _terminal_id: String,
+    ) -> Result<(SurfaceMetrics, wgpu::Instance, wgpu::Surface<'static>), SurfaceError> {
+        Err(SurfaceError::UnsupportedPlatform)
+    }
+
     pub fn set_webview_surface_rect<R: tauri::Runtime>(
         _webview: &tauri::WebviewWindow<R>,
         _terminal_id: String,
@@ -406,15 +413,17 @@ pub fn copy_to_clipboard(_text: &str) {}
 #[cfg(target_os = "macos")]
 pub use window_host::{
     GpuSurfaceHost, attach_webview_surface_with_wgpu, detach_webview_surface,
-    resync_webview_window_surfaces, set_webview_surface_background, set_webview_surface_cursor,
-    set_webview_surface_focus, set_webview_surface_rect, set_webview_surface_reserved_keys,
+    recreate_webview_wgpu_surface, resync_webview_window_surfaces, set_webview_surface_background,
+    set_webview_surface_cursor, set_webview_surface_focus, set_webview_surface_rect,
+    set_webview_surface_reserved_keys,
 };
 
 #[cfg(not(target_os = "macos"))]
 pub use unsupported::{
     GpuSurfaceHost, attach_webview_surface_with_wgpu, detach_webview_surface,
-    resync_webview_window_surfaces, set_webview_surface_background, set_webview_surface_cursor,
-    set_webview_surface_focus, set_webview_surface_rect, set_webview_surface_reserved_keys,
+    recreate_webview_wgpu_surface, resync_webview_window_surfaces, set_webview_surface_background,
+    set_webview_surface_cursor, set_webview_surface_focus, set_webview_surface_rect,
+    set_webview_surface_reserved_keys,
 };
 
 #[cfg(all(test, target_os = "macos"))]

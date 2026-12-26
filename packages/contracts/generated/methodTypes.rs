@@ -237,7 +237,7 @@
     Method { name: "project.todoUpdate", params: "project_TodoUpdateParams", result: "todo_Todo" },
     Method { name: "project.todoAssign", params: "project_TodoAssignParams", result: "todo_Todo" },
     Method { name: "action.serve", params: "null", result: "null" },
-    Method { name: "action.list", params: "null", result: "action_ActionRow[]" },
+    Method { name: "action.list", params: "action_ListParams | null", result: "action_ActionRow[]" },
     Method { name: "action.userList", params: "null", result: "action_ActionRow[]" },
     Method { name: "config.read", params: "null", result: "config_ConfigState" },
     Method { name: "action.run", params: "action_RunParams", result: "action_RunResult" },

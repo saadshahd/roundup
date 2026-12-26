@@ -4,6 +4,7 @@ import type { Panel } from "../../../packages/contracts/generated/extension/Pane
 import { createRuns, type Host } from "../src/run.ts";
 import { Kind } from "../src/schema.ts";
 import { rowsOf } from "./panel.ts";
+import { report } from "./report.ts";
 
 const docs = JSON.parse(readFileSync(new URL("../defaults/kinds/docs.json", import.meta.url), "utf8"));
 
@@ -62,7 +63,7 @@ describe("HU125", () => {
 
 		expect(spawned).toEqual([1]);
 
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 
 		expect(spawned).toEqual([1, 3]);
 	});
@@ -74,7 +75,7 @@ describe("HU125", () => {
 		for (const id of [1, 2, 3]) await runs.owned(id);
 
 		order.splice(0, 3, 1, 3, 2);
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 
 		expect(spawned).toEqual([1, 3]);
 	});

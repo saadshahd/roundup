@@ -124,11 +124,13 @@ impl Run {
         }
     }
 
-    pub(super) fn apply(&self, report: &CiReport) {
+    pub(super) async fn apply(&self, report: &CiReport) {
         let daemon = &self.fx.daemon;
         let reports = Reports::open(&daemon.data_dir).unwrap();
         let ctx = daemon.ctx(Actor::daemon());
-        apply(&reports, &OnRail(daemon), &ctx, self.todo, report).unwrap();
+        apply(&reports, &OnRail(daemon), &ctx, self.todo, report)
+            .await
+            .unwrap();
     }
 
     pub(super) fn status(&self, seq: u32, kind: contracts::Kind, label: &str) -> CiReport {
@@ -171,8 +173,10 @@ impl Run {
 #[tokio::test]
 async fn hu14_the_first_report_adds_a_rail_node_with_a_github_ci_place() {
     let mut run = started().await;
-    run.apply(&run.status(1, contracts::Kind::Working, "building"));
-    run.apply(&run.status(2, contracts::Kind::Working, "testing"));
+    run.apply(&run.status(1, contracts::Kind::Working, "building"))
+        .await;
+    run.apply(&run.status(2, contracts::Kind::Working, "testing"))
+        .await;
     let (nodes, mode) = run.ci_nodes().await;
     assert_eq!(nodes.len(), 1, "{nodes:?}");
     assert_eq!(nodes[0]["parent"], mode["id"]);
@@ -192,7 +196,8 @@ async fn hu14_the_kind_folds_from_reported_status_kinds() {
         (contracts::Kind::Done, "done"),
     ];
     for (n, (kind, word)) in steps.into_iter().enumerate() {
-        run.apply(&run.status(u32::try_from(n).unwrap() + 1, kind, word));
+        run.apply(&run.status(u32::try_from(n).unwrap() + 1, kind, word))
+            .await;
         let (nodes, _) = run.ci_nodes().await;
         assert_eq!(nodes[0]["status"]["kind"], word);
         assert_eq!(nodes[0]["status"]["label"], word);
@@ -202,7 +207,8 @@ async fn hu14_the_kind_folds_from_reported_status_kinds() {
 #[tokio::test]
 async fn hu14_stop_cancels_the_run_and_makes_the_user_owner() {
     let mut run = started().await;
-    run.apply(&run.status(1, contracts::Kind::Working, "building"));
+    run.apply(&run.status(1, contracts::Kind::Working, "building"))
+        .await;
     let (nodes, _) = run.ci_nodes().await;
     let id = nodes[0]["id"].clone();
     let stopped = run.user.call("agent.stop", json!({ "id": id })).await;
@@ -227,10 +233,10 @@ async fn hu17_a_ci_agents_chunks_reach_its_terminal_once_each() {
     };
     let reports = [chunk(1, b"one "), chunk(2, b"two "), chunk(3, b"three")];
     for report in &reports {
-        run.apply(report);
+        run.apply(report).await;
     }
     for report in &reports {
-        run.apply(report);
+        run.apply(report).await;
     }
     let (nodes, _) = run.ci_nodes().await;
     let id = nodes[0]["terminal_id"].as_str().unwrap().to_owned();
@@ -268,7 +274,8 @@ fn command(name: &str) -> contracts::agent::SessionCommand {
 #[tokio::test]
 async fn hu35_the_ci_node_keeps_the_list() {
     let mut run = started().await;
-    run.apply(&run.status(1, contracts::Kind::Working, "building"));
+    run.apply(&run.status(1, contracts::Kind::Working, "building"))
+        .await;
     let (nodes, _) = run.ci_nodes().await;
     let id = nodes[0]["id"].clone();
     let names = |read: Value| -> Vec<String> {
@@ -289,11 +296,11 @@ async fn hu35_the_ci_node_keeps_the_list() {
             },
         )
     };
-    run.apply(&list(&run, 2, &["deploy", "ship"]));
+    run.apply(&list(&run, 2, &["deploy", "ship"])).await;
     let read = run.user.call("agent.commands", json!({ "id": id })).await;
     assert_eq!(read["result"]["commands"][0]["argumentHint"], "<x>");
     assert_eq!(names(read), ["deploy", "ship"]);
-    run.apply(&list(&run, 3, &["review"]));
+    run.apply(&list(&run, 3, &["review"])).await;
     let read = run.user.call("agent.commands", json!({ "id": id })).await;
     assert_eq!(names(read), ["review"]);
 }
@@ -321,7 +328,8 @@ impl Run {
 #[tokio::test]
 async fn hu41_a_ci_node_keeps_its_mode_and_kind_across_a_restart() {
     let run = started().await;
-    run.apply(&run.status(1, contracts::Kind::Working, "building"));
+    run.apply(&run.status(1, contracts::Kind::Working, "building"))
+        .await;
     let mut run = run.restart().await;
     let (nodes, mode) = run.ci_nodes().await;
     assert_eq!(nodes.len(), 1, "{nodes:?}");
@@ -334,9 +342,11 @@ async fn hu41_a_ci_node_keeps_its_mode_and_kind_across_a_restart() {
 #[tokio::test]
 async fn hu41_a_report_after_a_restart_folds_from_the_kept_kind() {
     let run = started().await;
-    run.apply(&run.status(1, contracts::Kind::Working, "building"));
+    run.apply(&run.status(1, contracts::Kind::Working, "building"))
+        .await;
     let mut run = run.restart().await;
-    run.apply(&run.status(2, contracts::Kind::NeedsYou, "needs-you"));
+    run.apply(&run.status(2, contracts::Kind::NeedsYou, "needs-you"))
+        .await;
     let (nodes, mode) = run.ci_nodes().await;
     assert_eq!(nodes.len(), 1, "{nodes:?}");
     assert_eq!(nodes[0]["parent"], mode["id"]);
@@ -346,7 +356,8 @@ async fn hu41_a_report_after_a_restart_folds_from_the_kept_kind() {
 #[tokio::test]
 async fn hu41_an_ended_hold_stays_off_the_rail_after_a_restart() {
     let mut run = started().await;
-    run.apply(&run.status(1, contracts::Kind::Working, "building"));
+    run.apply(&run.status(1, contracts::Kind::Working, "building"))
+        .await;
     let (nodes, _) = run.ci_nodes().await;
     let removed = run
         .user

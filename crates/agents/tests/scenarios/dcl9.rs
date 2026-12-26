@@ -282,3 +282,57 @@ async fn sok1_a_spawn_missing_role_and_order_kind_names_both_in_one_refusal() {
         assert!(err.message.contains(named), "{named}: {}", err.message);
     }
 }
+
+#[tokio::test]
+async fn sok2_a_work_order_with_done_when_is_refused_naming_done() {
+    let f = Fixture::new();
+    let door = f.spawn(None, None).await.unwrap().base.id;
+    let err = spawn_as_agent(
+        &f,
+        &door,
+        json!({"role": "job", "order": {"kind": "work", "ask": "x", "doneWhen": "y", "limits": []}}),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(err.code, code::INVALID_PARAMS);
+    for named in ["doneWhen", "`done`", "limits"] {
+        assert!(err.message.contains(named), "{named}: {}", err.message);
+    }
+    assert_eq!(f.tree().await.len(), 1, "a refused spawn leaves no node");
+}
+
+#[tokio::test]
+async fn sok2_a_kindless_order_with_an_unknown_key_is_refused_once_naming_both() {
+    let f = Fixture::new();
+    let door = f.spawn(None, None).await.unwrap().base.id;
+    let err = spawn_as_agent(
+        &f,
+        &door,
+        json!({"role": "job", "order": {"ask": "x", "doneWhen": "y", "limits": []}}),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(err.code, code::INVALID_PARAMS);
+    for named in ["order.kind", "clarification", "doneWhen", "`done`"] {
+        assert!(err.message.contains(named), "{named}: {}", err.message);
+    }
+    assert_eq!(f.tree().await.len(), 1);
+}
+
+#[tokio::test]
+async fn sok2_a_clarification_order_with_an_unknown_key_is_refused() {
+    let f = Fixture::new();
+    let door = f.spawn(None, None).await.unwrap().base.id;
+    let err = spawn_as_agent(
+        &f,
+        &door,
+        json!({"role": "job", "order": {"kind": "clarification", "question": "q", "ask": "x"}}),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(err.code, code::INVALID_PARAMS);
+    for named in ["`ask`", "`question`"] {
+        assert!(err.message.contains(named), "{named}: {}", err.message);
+    }
+    assert_eq!(f.tree().await.len(), 1);
+}

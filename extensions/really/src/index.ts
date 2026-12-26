@@ -69,6 +69,9 @@ export const endpoint = (
   };
 };
 
+const fixable = (message: string): Error =>
+  Object.assign(new Error(message), { fixable: true });
+
 export const open = (
   settings: Settings,
   secrets: Secrets = {},
@@ -79,14 +82,14 @@ export const open = (
   const vendorKey = vendorKeys.get(id.split("/")[0] ?? "");
 
   if (vendorKey === undefined)
-    throw new Error(
+    throw fixable(
       `model ${id}: use a ${[...vendorKeys.keys()].join("/, ")}/ model`,
     );
 
   const reach = endpoint(settings, secrets, env);
 
   if (!reach.apiKey && !env[vendorKey] && reach.baseURL === undefined)
-    throw new Error(`Add key: save one in Settings > really, or set ${vendorKey} to the key of ${id}`);
+    throw fixable(`Add key: save one in Settings > really, or set ${vendorKey} to the key of ${id}`);
 
   const live = make(id, reach);
   const dir = recordingsFolder(env);
