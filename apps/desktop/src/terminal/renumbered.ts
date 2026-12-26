@@ -3,7 +3,7 @@ import type { Emulator } from "./emulator";
 import { VIEWED } from "./handles";
 
 type Forgettable = {
-  watches: { unseen(id: string): boolean; markUnseen(id: string, on: boolean): void; stop(id: string): Promise<void> | void; setBubbled(id: string, on: boolean): void };
+  watches: { unseen(id: string): boolean; markUnseen(id: string, on: boolean, carried?: boolean): void; stop(id: string): Promise<void> | void; setBubbled(id: string, on: boolean): void };
   handles: { set(id: string, handle: typeof VIEWED, on: boolean): void };
   failures: { dismiss(id: string): void };
   discard(id: string, forget: boolean): void;
@@ -26,7 +26,7 @@ const forgetRenumbered = ({ watches, handles, failures, discard }: Forgettable) 
     discard(id, true);
   }
 
-  for (const id of carried) watches.markUnseen(id, true);
+  for (const id of carried) watches.markUnseen(id, true, true);
 };
 
 type Owned = { incarnation: string | undefined };
