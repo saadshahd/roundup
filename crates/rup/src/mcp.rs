@@ -372,19 +372,6 @@ const TERMINAL_ID_METHODS: [&str; 4] = [
 
 const TERMINAL_ID_HELP: &str = "A Terminal id: the `terminal_id` of the Agent's node in `rail.tree`, not an Agent id, name or reference.";
 
-fn explain_missing_terminal_id(method: &str, mut error: RpcError) -> RpcError {
-    if TERMINAL_ID_METHODS.contains(&method)
-        && error.code == rpc::code::INVALID_PARAMS
-        && error.message.contains("missing field `id`")
-    {
-        error.message = format!(
-            "{}; `id` is the `terminal_id` of the Agent's node in `rail.tree`, not an Agent name or id; pass that",
-            error.message
-        );
-    }
-    error
-}
-
 fn field<'a>(value: &'a Value, key: &str) -> &'a Value {
     value.get(key).unwrap_or(&Value::Null)
 }
@@ -668,7 +655,7 @@ impl Shim {
         };
         let result = match result {
             Ok(result) => display::display_data(&client, offer.method, result).await,
-            Err(error) => Err(explain_missing_terminal_id(offer.method, error)),
+            Err(error) => Err(error),
         };
         Ok(result.map(|result| success_text(offer.method, &display, result)))
     }

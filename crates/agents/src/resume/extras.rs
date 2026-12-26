@@ -7,7 +7,9 @@ impl Agents {
         ctx: &Ctx,
         ExtrasAddParams { id, extras }: ExtrasAddParams,
     ) -> Result<RailNode, RpcError> {
-        self.shared.guard_reach(&ctx.actor, &id, false)?;
+        self.shared
+            .guard_reach_on_core(&ctx.actor, &id, false)
+            .await?;
         {
             let target = id.clone();
             self.shared

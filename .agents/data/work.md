@@ -1,6 +1,6 @@
 # Work orders
 
-Open GitHub Issues the user filed, and those a loop App filed that the user approved with a thumbs-up, are the only work orders; the repository is public, so no one else's Issue runs, whatever its labels (L34). Scenario files hold acceptance specifications, never scheduling tables. Search existing Issues and PRs before creating work; update the existing Issue when it already owns the gap.
+Open GitHub Issues the user wrote, and those a loop App filed or the roundup App reported that the user or triage approved with a thumbs-up, are the only work orders; the repository is public, so no one else's Issue runs, whatever its labels (L34). Scenario files hold acceptance specifications, never scheduling tables. Search existing Issues and PRs before creating work; update the existing Issue when it already owns the gap.
 
 An Issue contains an outcome, scope, regression requirements, and these single-line fields:
 
@@ -19,6 +19,8 @@ Mode is `implement` or `specify`; a specification Issue may propose new scenario
 An Issue with no `Key:` line is a request, such as a bug report: the queue builds it as `Mode: specify` with Key `issue-<number>` and Priority 50. That build run adds the request's scenarios, then edits the Issue to add the fields above (L34).
 
 Key is an immutable branch identity: letters, digits and single hyphens; its Builder branch is `build/<key>`. Priority is 0 (first) through 100 (last). Native GitHub blocked-by dependencies hold Issue numbers; a dependency closed as completed or as not planned frees work, and a not-planned one is never added. Malformed orders and duplicate Keys need engineering repair, not user escalation. A dependency cycle must be corrected before execution.
+
+An App report is an error report the roundup App files through the user's account. Triage judges it first (`.agents/triage.md`): it approves what needs building and closes a duplicate, a fault already fixed and a correct refusal with a reply. Reopening a closed report builds it (L34).
 
 An open work order is queued as soon as it exists; add its native dependencies when you file it. Routine engineering decisions use the accepted product/design documents. New specifications must merge before their implementation Issue is eligible: make it blocked by the specification Issue and close that Issue from its specification PR.
 

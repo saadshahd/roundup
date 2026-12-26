@@ -34,14 +34,6 @@ const found = (messages: readonly Message[], id: number) => {
   return message;
 };
 
-const at = <T,>(items: readonly T[], index: number) => {
-  const item = items[index];
-
-  if (item === undefined) throw new Error(`no item ${index}`);
-
-  return item;
-};
-
 const ON_YOUR_DRAFT = "waiting on your draft in the receiver's Terminal";
 
 const busy = "the receiver is busy; written when it is idle";
@@ -92,7 +84,7 @@ const openPopover = async () => {
   return waitFor(() => screen.getByRole("dialog"));
 };
 
-it("tg15_send_now_types_only_the_message_on_the_draft_and_keeps_its_row_delivered", async () => {
+it("tg15_send_now_sends_the_held_message_and_the_card_says_what_follows", async () => {
   let stored = [
     message(1, { waiting: ON_YOUR_DRAFT }),
     message(2, { waiting: busy }),
@@ -101,61 +93,54 @@ it("tg15_send_now_types_only_the_message_on_the_draft_and_keeps_its_row_delivere
   const { app } = await mountWaiting(
     () => stored,
     (id) => {
-      stored = stored.map((m) =>
-        m.id === id ? { ...m, status: "delivered", waiting: null } : m,
-      );
+      const sent = found(stored, id);
+      stored = stored.filter((m) => m.id !== id);
 
-      return found(stored, id);
+      return sent;
     },
   );
 
   const dialog = await openPopover();
 
-  const rows = await waitFor(() => {
-    const found = within(dialog).getAllByRole("listitem");
-
-    expect(found).toHaveLength(2);
-
-    return found;
-  });
-
-  const send = within(dialog).getAllByRole("button", {
+  const send = await within(dialog).findByRole("button", {
     name: copy.unsentSendNow,
   });
 
-  expect(send).toHaveLength(1);
-  expect(
-    within(at(rows, 1)).queryByRole("button", { name: copy.unsentSendNow }),
-  ).toBeNull();
-  expect(
-    within(dialog).queryByRole("button", {
-      name: new RegExp(copy.retryUnreachable()),
-    }),
-  ).toBeNull();
-
-  fireEvent.click(at(send, 0));
+  await within(dialog).findByText(copy.unsentTitle.text(2));
+  fireEvent.click(send);
 
   await waitFor(() =>
     expect(railCallsTo(app, "message.sendNow")).toEqual([{ id: 1 }]),
   );
-  await waitFor(() =>
-    expect(
-      within(dialog).queryByRole("button", { name: copy.unsentSendNow }),
-    ).toBeNull(),
-  );
-  await waitFor(() =>
-    expect(railCallsTo(app, "message.get")).toEqual([{ id: 1 }]),
-  );
-  await new Promise((settle) => setTimeout(settle, 0));
-  expect(within(dialog).getAllByRole("listitem")).toHaveLength(2);
-  expect(railCallsTo(app, "message.sendNow")).toHaveLength(1);
+  await within(dialog).findByText(copy.unsentTitle.text(1));
 });
 
-it("tg16_only_a_retyped_message_carries_the_resent_chip_in_its_head", async () => {
+it("tg15_a_refused_send_says_why_and_keeps_the_messages", async () => {
+  const stored = [message(1, { waiting: ON_YOUR_DRAFT })];
+
+  await mountWaiting(
+    () => stored,
+    () => {
+      throw new Error("the store is busy");
+    },
+  );
+
+  const dialog = await openPopover();
+
+  await within(dialog).findByText(copy.unsentTitle.text(1));
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: copy.unsentSendNow }),
+  );
+
+  await within(dialog).findByRole("alert");
+  await within(dialog).findByText(copy.unsentTitle.text(1));
+});
+
+it("dcl1d_roundup_updates_are_only_counted", async () => {
   const stored = [
     message(1, {
-      waiting: "typed; waiting for the receiver to start its turn",
-      resent: true,
+      waiting: ON_YOUR_DRAFT,
+      from: { kind: "ext", id: "rupd", parent: null },
     }),
     message(2, { waiting: busy }),
   ];
@@ -167,16 +152,10 @@ it("tg16_only_a_retyped_message_carries_the_resent_chip_in_its_head", async () =
 
   const dialog = await openPopover();
 
-  const rows = await waitFor(() => {
-    const found = within(dialog).getAllByRole("listitem");
-
-    expect(found).toHaveLength(2);
-
-    return found;
-  });
-
-  expect(at(rows, 0).querySelector(".rail-unsent-head")?.textContent).toContain(
-    copy.unsentResent,
+  fireEvent.click(
+    await within(dialog).findByRole("button", {
+      name: copy.unsentFrom([copy.unsentYou], 1, 1),
+    }),
   );
-  expect(at(rows, 1).textContent).not.toContain(copy.unsentResent);
+  expect(await within(dialog).findAllByRole("listitem")).toHaveLength(1);
 });

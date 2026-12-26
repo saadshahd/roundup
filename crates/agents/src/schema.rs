@@ -65,6 +65,9 @@ fn migrations() -> Vec<M<'static>> {
         M::up(include_str!(
             "../../storage/migrations/project/0117-values-kept-across-restart.sql"
         )),
+        M::up(include_str!(
+            "../../storage/migrations/project/0118-engine-readings.sql"
+        )),
     ]
 }
 

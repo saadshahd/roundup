@@ -11,6 +11,17 @@ pub struct Adopted {
 }
 
 impl Terminals {
+    pub fn was_removed(&self, id: &str) -> bool {
+        let Ok(number) = parse_terminal_number(id) else {
+            return false;
+        };
+        let present = self
+            .shared
+            .table()
+            .is_ok_and(|table| table.get(&number).is_some());
+        !present && number < self.next.load(Ordering::SeqCst)
+    }
+
     pub(super) fn evict_for_cap(&self, owner: &str) -> Result<bool, Error> {
         let mut table = self.shared.table()?;
         let parked: Vec<(u64, bool)> = table
@@ -206,14 +217,14 @@ impl Terminals {
         )
     }
 
-    pub async fn restore_user_shells(&self, project: &str, owners: &[String]) -> usize {
+    pub async fn restore_user_shells(&self, project: &str, data: &str, owners: &[String]) -> usize {
         if self.core.conn.lock().await.is_none() && !self.earlier_session_may_exist() {
             return 0;
         }
         let Ok(conn) = self.core().await else {
             return 0;
         };
-        let Ok(owned) = crate::reconcile::list_owned(&conn, project).await else {
+        let Ok(owned) = crate::reconcile::list_owned(&conn, project, data).await else {
             return 0;
         };
         let mut restored = 0;

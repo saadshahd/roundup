@@ -498,6 +498,7 @@ mod model_wiring;
 mod offshoot;
 mod owners;
 mod pin_range;
+mod rail_acts;
 mod rail_move;
 mod rail_view;
 mod registration;

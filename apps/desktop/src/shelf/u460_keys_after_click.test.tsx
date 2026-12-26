@@ -30,7 +30,7 @@ it("u460_backspace_after_a_click_deletes_the_todo_when_focus_is_on_the_page", as
 it("u460_backspace_after_a_click_deletes_the_pad_when_focus_is_on_the_page", async () => {
   const { app } = await openShelf([padOf("a", AGENT), padOf("b", AGENT)]);
   const row = await screen.findByRole("button", { name: "a" });
-  fireEvent.click(row);
+  fireEvent.click(row, { metaKey: true });
   flush();
   leaveFocus(row);
   fireEvent.keyDown(document.body, { key: "Backspace" });

@@ -128,6 +128,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Launch facts (`LaunchFacts`, `Permission`; `Request` to the Launcher; `Launch`, `Origin`, `Attach` to a start) | none | — |
 | Conversation overview (`ConversationOverview`, `RailNode.overview`) | same | — |
 | Conversion offer (`RailNode.can_make_workstream`, `RailNode.can_save_as_mode`) | same | — |
+| Act offers (`RailNode.can_call_it_a_day`, `RailNode.can_pick_up`, `RailNode.can_switch_permissions` (`agent.resume` would find a conversation): the Daemon's answer to whether Call it a day would ask this Agent, or Pick up would start it) | same | — |
 | Import (`project.importDiscover`, `project.importCommit`, `ImportPeriod`, `ImportCandidate`, `ImportSelection`, `ImportResult`) | same | — |
 | Vendor listing sidecar (`import.list`, `ImportList`, `ImportListed`, `ImportLive`) | same | — |
 | Conversation card (`ConversationCard`, `ConversationOverview.card`) | same | — |
@@ -215,6 +216,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Pad visibility (`Pad.visibility`, `pad.setVisibility`, `pad_setVisibility`, `SetVisibilityParams` in `contracts::pad`; the value is a `RailVisibility`) | shown, internal | — |
 | Pad need (`PadNeed`, `PadNeedKind`, `Pad.need`, `PadRow.need`, `pad.need`, `pad_need`, `NeedParams`; what an Agent wants of the user on a Pad: `pick` or `read`, with a `why`) | none ("Ask" is the Ask bar's) | `For you` is its user label |
 | Pad pick (`PadPick`, `Pad.picks`, `pad.pick`, `PadPickParams`, `PadPicked`, `PadPickDelivery`; the user's recorded choice of one option of a pick block, kept per Pad and block, PK14) | picked | — |
+| Archived Pad (`ArchivedPad`, `pad.archived`, `archived`; a deleted Pad the Daemon still retains: deleted, cleared or expired, not restored) | archived | — |
 | Pad kept (`Pad.kept`, `PadRow.kept`, `pad.keep`, `pad_keep`, `KeepParams`; a Pad no automatic clear removes) | none | `Keep` / `Kept` |
 | Pad spine (`pad-spine`, `padCentre.shut`, `shutDown`, `createPull` in `ui/pull.ts`; the narrow named edge of the Pad that shuts, opens and drags it, PA8b) | handle, grip | — |
 | Pad source (`PadSource`, `source`) | same | — |
@@ -417,6 +419,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Mac load (`AgentLoad`, `LoadLevel`, `LoadProgram`, `rupd::load`, `Daemon::start_mac_load`, `Sampler::set_loads`, `agent.loads`, `FseventsdBlame`: how hard an Agent's programs load a busy Mac, and whether its Worktree feeds a hot `fseventsd`; read only while the 1-minute load average is above the core count) | High, Heavy; Loading the Mac | — |
 | Context menu (`show_context_menu`, `MenuItem`, `MenuEntry`, `Item`, `project_kind`, `context_menu`) | same | — |
 | openTarget | none | — |
+| pathHome (`path_home`, `first_home`: which home of a printed path holds a file) | none | — |
 | open_in_editor | none | — |
 | Code editor (`codeEditor`, `list_editors`, `EditorChoice`) | Code editor | — |
 | Extension | same | — |
@@ -550,8 +553,8 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Continuation (`ContinuationAction`, `ContinuationChoice`, `Reconciliation`, `ResumeWorkParams`, `message.reconcileWork`, `message.resumeWork`) | same | — |
 | Session command (`SessionCommand`, `SessionCommands`, `agent.commands`, `Observation::Commands`) | same | — |
 | Delivery retry (`message.retryDelivery`) | Retry | — |
-| Unsent Messages (`message.dropUnsent`, `UnsentNotes`) | unsent, Mark done | — |
-| Send now (`message.sendNow`, `UnsentMessage`) | Send now — I cleared it | — |
+| Unsent Messages (`message.dropUnsent`, `UnsentNotes`) | unsent, Discard, It arrived | — |
+| Send now (`message.sendNow`, `UnsentMessage`) | Send now | — |
 | Resent (`Message.resent`) | Resent | — |
 | Result resolution (`ResultResolution`, `ResultOutcome`, `ResolveResultParams`, `message.resolveResult`) | same | — |
 | Progress (`Progress`, `ProgressParams`, `ResultProgress`, `message.progress`) | same | — |
@@ -633,3 +636,5 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 **Attested connection.** A connection to the Daemon that sent `app.attest` with the secret the Daemon wrote at its start, which only the App that started it holds (`scenarios/extension-panels.md`, EP1). A method behind `Gate::Attested` is `FORBIDDEN` on any other connection.
 
 **Lane.** One of four fixed bounds on blocking work in `agents::lane`: git reads (4 permits), folds (3), deletes (1 worker, low priority) and the ping's wait for the Rail (1). A job with a key already running joins it; a lane keyed by Agent id runs that Agent's jobs in order (`scenarios/blocking-lanes.md`, LN11662).
+
+**Unshown.** A side of a Changed file's comparison that the Daemon holds back and answers with its reason (`nested`, `permission` or `oversize`) in place of refusing the file (`scenarios/ui-changes-opens.md`, CHO1b). The App tells the reason in plain words.

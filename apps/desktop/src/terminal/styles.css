@@ -221,10 +221,15 @@
   cursor: pointer;
 }
 
-.target-link:hover,
-.target-link:focus-visible {
+.target-link:not([data-unchecked], [data-missing]):hover,
+.target-link:not([data-unchecked], [data-missing]):focus-visible {
   color: var(--accent);
   text-decoration: underline;
+}
+
+.target-link[data-unchecked],
+.target-link[data-missing] {
+  cursor: inherit;
 }
 
 .target-underline {

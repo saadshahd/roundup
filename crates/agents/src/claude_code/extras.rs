@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use contracts::agent::Extras;
@@ -20,6 +21,23 @@ pub struct Delivery {
 
 pub const COMPUTER_USE: &str = "computer-use";
 pub const COMPUTER_USE_SWITCH: &str = "--computer-use-mcp";
+
+const SHIPPED_SKILLS: [&str; 14] = [
+    "claude-api",
+    "code-review",
+    "dataviz",
+    "fewer-permission-prompts",
+    "init",
+    "keybindings-help",
+    "loop",
+    "plugin-authoring",
+    "run",
+    "schedule",
+    "security-review",
+    "simplify",
+    "update-config",
+    "workflow-authoring",
+];
 
 fn read_json(path: &Path) -> Option<Value> {
     serde_json::from_slice(&std::fs::read(path).ok()?).ok()
@@ -65,9 +83,33 @@ fn plugin_skills(src: &Sources<'_>) -> Vec<(String, PathBuf)> {
         .into_iter()
         .flat_map(|(key, install)| {
             let plugin = key.split('@').next().unwrap_or(&key).to_owned();
-            skill_folders(&install.join("skills"))
+            let mut found = skill_folders(&install.join("skills"));
+            found.extend(manifest_skills(&install));
+            found
                 .into_iter()
                 .map(move |(skill, _)| (format!("{plugin}:{skill}"), install.clone()))
+        })
+        .collect()
+}
+
+fn manifest_skills(install: &Path) -> Vec<(String, PathBuf)> {
+    let Some(Value::Array(listed)) = read_json(&install.join(".claude-plugin/plugin.json"))
+        .and_then(|v| v.get("skills").cloned())
+    else {
+        return Vec::new();
+    };
+    let Ok(root) = install.canonicalize() else {
+        return Vec::new();
+    };
+    listed
+        .iter()
+        .filter_map(Value::as_str)
+        .filter_map(|relative| {
+            let folder = install.join(relative).canonicalize().ok()?;
+            if !folder.starts_with(&root) || !folder.join("SKILL.md").is_file() {
+                return None;
+            }
+            Some((folder.file_name()?.to_str()?.to_owned(), folder))
         })
         .collect()
 }
@@ -106,6 +148,9 @@ pub fn available(src: &Sources<'_>) -> Extras {
                 .into_iter()
                 .chain(plugin_skills(src))
                 .map(|(name, _)| name)
+                .chain(SHIPPED_SKILLS.map(str::to_owned))
+                .collect::<BTreeSet<_>>()
+                .into_iter()
                 .collect(),
         ),
         plugins: named(plugins(src).into_iter().map(|(key, _)| key).collect()),
@@ -151,7 +196,7 @@ pub fn resolve(src: &Sources<'_>, extras: &Extras) -> Result<Delivery, RpcError>
             if !delivery.plugins.contains(install) {
                 delivery.plugins.push(install.clone());
             }
-        } else {
+        } else if !SHIPPED_SKILLS.contains(&name.as_str()) {
             unknown.push(format!("skill {name}"));
         }
     }

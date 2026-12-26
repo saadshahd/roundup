@@ -9,8 +9,8 @@ afterEach(() => cleanup());
 
 stubDialogLayout();
 
-const strand = (row: HTMLElement) => {
-  fireEvent.click(row);
+const strand = (row: HTMLElement, init: MouseEventInit = {}) => {
+  fireEvent.click(row, init);
   flush();
   row.blur();
   expect(document.activeElement).toBe(document.body);
@@ -20,7 +20,7 @@ const press = (key: string, init: KeyboardEventInit = {}) => fireEvent.keyDown(d
 
 it("u6829a_row_keys_work_when_a_click_leaves_focus_on_body (pad e opens the save chooser)", async () => {
   const { app } = await openShelf([padOf("a", AGENT), padOf("b", AGENT)]);
-  strand(await screen.findByRole("button", { name: "a" }));
+  strand(await screen.findByRole("button", { name: "a" }), { metaKey: true });
   press("e", { metaKey: true });
   press("e", { repeat: true });
   expect(app.chooser.suggestedNames).toEqual([]);
@@ -30,10 +30,10 @@ it("u6829a_row_keys_work_when_a_click_leaves_focus_on_body (pad e opens the save
 
 it("u6829a_row_keys_work_when_a_click_leaves_focus_on_body (pad d asks once, ArrowDown moves)", async () => {
   const { app } = await openShelf([padOf("a", AGENT), padOf("b", AGENT)]);
-  strand(await screen.findByRole("button", { name: "a" }));
+  strand(await screen.findByRole("button", { name: "a" }), { metaKey: true });
   press("ArrowDown");
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "b" }));
-  strand(screen.getByRole("button", { name: "a" }));
+  strand(screen.getByRole("button", { name: "a" }), { shiftKey: true });
   press("d");
   await waitFor(() => expect(app.calls.filter(call => call.method === "pad.delete")).toHaveLength(1));
 });

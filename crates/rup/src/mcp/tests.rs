@@ -328,6 +328,26 @@ async fn a8646a_the_tool_reaches_agent_check_report() {
 }
 
 #[tokio::test]
+async fn a12554a_the_tool_call_without_verdicts_reaches_the_refusal() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("fake.sock");
+    let mut requests = fake_daemon(
+        &socket,
+        &["daemon.identify", "agent.channelUp", "agent.checkReport"],
+    );
+    let shim = spawn_shim(&socket).await;
+    shim.call("agent_check_report", json!({"agent": "1"})).await;
+
+    while let Some(request) = requests.recv().await {
+        if request["method"] == "agent.checkReport" {
+            assert_eq!(request["params"]["agent"], "1");
+            return;
+        }
+    }
+    panic!("agent.checkReport was never sent");
+}
+
+#[tokio::test]
 async fn x11_agent_run_over_mcp_runs_under_the_caller() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("fake.sock");

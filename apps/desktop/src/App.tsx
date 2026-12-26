@@ -135,8 +135,8 @@ const stripTabOf = (tab: OpenTab, rail: ConnectedProject["rail"] | undefined, en
     causes: causesOf(tab.exit ? tab.notRunning ? "notRunning" : "exited" : null, entries, nameOf),
     busy,
     ...attentionCounts(holdersOf(nodes, entries, rail?.dismissed)),
-    live: nodes.filter(node => node.kind === "agent" && rail?.exitOf(node) === null).length,
-    exited: nodes.filter(node => node.kind === "agent" && rail?.exitOf(node) !== null).length,
+    live: nodes.filter(node => node.kind === "agent" && node.can_call_it_a_day).length,
+    exited: nodes.filter(node => node.kind === "agent" && node.can_pick_up).length,
     running: nodes.flatMap((node) => (isDoor(node) && node.status && RUNNING.has(node.status.kind) ? [node.name] : [])),
   };
 };
@@ -424,7 +424,7 @@ export const App = (props: {
 
   onCleanup(shelfFocus.stop);
 
-  createDockBadge({ app: untrack(() => props.app), rails: () => connectedEntries(connections()).map(([path, connection]) => ({ alerts: projectAlerts.level(path), nodes: holdersOf(connection.rail.nodes, inProject(next.entries(), path), connection.rail.dismissed) })), onFailure: hide });
+  createDockBadge({ app: untrack(() => props.app), paths: () => connectedEntries(connections()).map(([path]) => path), rail: railOf, alerts: path => projectAlerts.level(path), onFailure: hide });
 
   const panes = createProjectPanes({
     toasts, active: projects.active, connectionOf, createEmulator: (path) => props.createEmulator ?? lazyXtermEmulators(path), observeTerminal: (path, id) => props.observeTerminal?.(path, id),

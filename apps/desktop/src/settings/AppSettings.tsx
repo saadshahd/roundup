@@ -26,7 +26,7 @@ import { appSettings, saveAppSettings, terminalRanges, terminalType } from "./pr
 import { clearLegacyGpuTerminalFlag } from "../terminal/lazyEmulator";
 import { AlertSettings } from "./AlertSettings";
 import { chooseIconNames } from "../ui/Tip";
-import { ResetWarnings } from "./ResetWarnings";
+import { AskAgain } from "./AskAgain";
 import { focusTarget } from "../keys/focus";
 import { lazyOnIdle } from "../app/idleChunks";
 import { settingsEntries } from "./entries";
@@ -339,7 +339,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
     lineHeight: lineHeightControl,
     letterSpacing: letterSpacingControl,
     lookForUpdates: () => <LookForUpdates updates={updates} onChange={lookForUpdates => save({ lookForUpdates })} />,
-    updateRoundup: () => <UpdateRow program="roundup" updates={updates} />, updateCore: () => <UpdateRow program="core" updates={updates} />,
+    updateRoundup: () => <UpdateRow program="roundup" updates={updates} />, updateCore: () => <UpdateRow program="core" updates={updates} />, askAgain: () => <AskAgain onFailure={setFailure} />,
     focusMarkers: () => (
         <Switch description={copy.focusMarkersHint} checked={appSettings().focusMarkers} onCheckedChange={focusMarkers => save({ focusMarkers })}>{copy.focusMarkers}</Switch>
     ),
@@ -443,7 +443,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
       <Tabs.Content value="Alerts"><SettingsGroup name={copy.settingsAlerts}>
         <AlertSettings save={save} />
       </SettingsGroup>
-      <SettingsGroup name={copy.resetWarningsLabel}><ResetWarnings onFailure={setFailure} /></SettingsGroup></Tabs.Content>
+      <Show when={appSettings().suppressed.length}><SettingsGroup name={copy.askAgainHeading}>{controls.askAgain()}</SettingsGroup></Show></Tabs.Content>
       </Show>
       </div></Tabs.Root>
     </SettingsShell>

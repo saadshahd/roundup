@@ -271,7 +271,7 @@ describe("u103 a reloaded pane shows the screen", () => {
     expect(log()).toEqual([]);
     app.emitOutput("t-a", "live");
     expect(log()).toEqual(["live"]);
-    expect(notices("alert")[0]!.querySelector('svg.lucide-x[aria-hidden="true"]')).not.toBeNull();
+    expect(document.querySelector("[data-dismiss-failure]")).not.toBeNull();
   });
 
   it("u103_a_late_resize_success_cannot_clear_a_failed_snapshot_line", async () => {
@@ -290,7 +290,7 @@ describe("u103 a reloaded pane shows the screen", () => {
 
     expect(notices("alert")[0]!).toBe(snapshotFailure);
     expect(log()).toEqual([]);
-    expect(notices("alert")[0]!.querySelector('svg.lucide-x[aria-hidden="true"]')).not.toBeNull();
+    expect(document.querySelector("[data-dismiss-failure]")).not.toBeNull();
   });
 
   it("u103_a_resize_failure_the_user_did_not_start_leaves_the_snapshot_failure_shown", async () => {
@@ -313,7 +313,7 @@ describe("u103 a reloaded pane shows the screen", () => {
     resizes[1]?.(null);
     await vi.waitFor(() => expect(notices("alert")[0]!).toBe(snapshotFailure));
     expect(notices("alert")).toHaveLength(1);
-    expect(notices("alert")[0]!.querySelector('svg.lucide-x[aria-hidden="true"]')).not.toBeNull();
+    expect(document.querySelector("[data-dismiss-failure]")).not.toBeNull();
   });
 
   it("u103_output_buffered_during_a_failed_initial_snapshot_continues_as_live_output", async () => {
@@ -350,7 +350,7 @@ describe("u103 a reloaded pane shows the screen", () => {
     connected.rail.select("b");
     await vi.waitFor(() => expect(notices("alert")).not.toHaveLength(0));
     expect(notices("alert")).toHaveLength(1);
-    expect(notices("alert")[0]!.querySelector('svg.lucide-x[aria-hidden="true"]')).not.toBeNull();
+    expect(document.querySelector("[data-dismiss-failure]")).not.toBeNull();
   });
 
   it("u103_nothing_is_typed_for_a_done_agent_and_its_screen_is_still_restored", async () => {

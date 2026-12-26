@@ -737,3 +737,128 @@ async fn d6a_an_attached_shutdown_leaves_no_user_opened_shell() {
     project.close().await;
     ended(pid).await;
 }
+
+struct Shells {
+    pids: [u32; 2],
+}
+
+async fn open_two_shells(c: &rpc::Client) -> Shells {
+    let workstream = c
+        .request("rail.createWorkstream", json!({"name":"Ship"}))
+        .await
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (_, in_workstream) = open_shell(c, Some(&workstream)).await;
+    let (_, in_project) = open_shell(c, None).await;
+    Shells {
+        pids: [in_workstream, in_project],
+    }
+}
+
+async fn listed_pids(c: &rpc::Client) -> Vec<u32> {
+    let mut pids: Vec<u32> = terminals(c)
+        .await
+        .iter()
+        .filter_map(|t| t.program_pid)
+        .collect();
+    pids.sort();
+    pids
+}
+
+impl Shells {
+    async fn are_listed(&self, c: &rpc::Client) {
+        let mut want = self.pids.to_vec();
+        want.sort();
+        assert_eq!(listed_pids(c).await, want, "each shell is back once");
+    }
+
+    async fn are_left_alone(&self, c: &rpc::Client) {
+        assert_eq!(listed_pids(c).await, Vec::<u32>::new(), "neither is listed");
+        assert!(self.pids.into_iter().all(alive), "both still run");
+    }
+
+    async fn end(self, project: &mut daemon::Project) {
+        project.close().await;
+        for pid in self.pids {
+            ended(pid).await;
+        }
+    }
+}
+
+fn fork_of(project: &daemon::Project) -> String {
+    let fork = project.data.path().join("fork");
+    std::fs::create_dir_all(&fork).unwrap();
+    std::fs::write(fork.join("fork.json"), r#"{"name":"Dev"}"#).unwrap();
+    fork.to_str().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn fop5978g_a_forks_own_user_opened_terminals_come_back_and_take_input() {
+    let fake = [(daemon::CORE_PERSIST, "")];
+    let mut project = daemon::start_in(tempfile::tempdir().unwrap(), forked(), &fake);
+    let c = project.client().await;
+    let shells = open_two_shells(&c).await;
+    drop(c);
+    project.restart(&fake);
+    let c = project.client().await;
+    shells.are_listed(&c).await;
+    for terminal in terminals(&c).await {
+        use base64::Engine;
+        let marker = project.dir.path().join(format!("typed-{}", terminal.id));
+        let line = format!("echo typed > '{}'\r", marker.display());
+        let data = base64::engine::general_purpose::STANDARD.encode(line);
+        c.request("terminal.write", json!({"id": terminal.id, "data": data}))
+            .await
+            .unwrap();
+        daemon::poll_until("the shell to run the input", async || {
+            std::fs::read_to_string(&marker)
+                .is_ok_and(|text| text == "typed\n")
+                .then_some(())
+        })
+        .await;
+    }
+    drop(c);
+    shells.end(&mut project).await;
+}
+
+#[tokio::test]
+async fn fop5978g_a_fork_leaves_the_live_apps_user_opened_shells_alone() {
+    let live = [(daemon::CORE_PERSIST, "")];
+    let mut project = daemon::start(&live);
+    let c = project.client().await;
+    let shells = open_two_shells(&c).await;
+    drop(c);
+    let fork = fork_of(&project);
+    project.restart(&[live[0], ("ROUNDUP_DATA_DIR", &fork)]);
+    let c = project.client().await;
+    shells.are_left_alone(&c).await;
+    drop(c);
+    project.restart(&live);
+    let c = project.client().await;
+    shells.are_listed(&c).await;
+    drop(c);
+    shells.end(&mut project).await;
+}
+
+#[tokio::test]
+async fn fop5978g_the_live_app_leaves_a_forks_user_opened_shells_alone() {
+    let live = [(daemon::CORE_PERSIST, "")];
+    let mut project = daemon::start(&live);
+    let fork = fork_of(&project);
+    let forked = [live[0], ("ROUNDUP_DATA_DIR", fork.as_str())];
+    project.restart(&forked);
+    let c = project.client().await;
+    let shells = open_two_shells(&c).await;
+    drop(c);
+    project.restart(&live);
+    let c = project.client().await;
+    shells.are_left_alone(&c).await;
+    drop(c);
+    project.restart(&forked);
+    let c = project.client().await;
+    shells.are_listed(&c).await;
+    drop(c);
+    shells.end(&mut project).await;
+}

@@ -91,7 +91,7 @@ it("u3787a_quiet_deletion_keeps_the_lists_and_drawers_reachable", async () => {
         [...document.querySelectorAll('.shelf-tab')].find(tab => tab.textContent.includes('Pads')).click();
         return true;
       })()`);
-      await lane.until("!!document.querySelector('.pads-tab .pads-count-line')");
+      await lane.until("!!document.querySelector('.pads-tab .pads-search')");
       await lane.evaluate(openPadsSearch);
       await lane.until("[...document.querySelectorAll('.pads-tab .pad-name')].some(row => row.textContent.includes('Chosen Pad') && row.getClientRects().length > 0)");
       await lane.evaluate(`(() => {

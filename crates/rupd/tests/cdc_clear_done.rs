@@ -176,3 +176,65 @@ async fn cdc3_a_held_agent_stays_and_the_doors_call_still_refuses_unmerged_work(
     assert_eq!(reasons(&door), pairs(&[("loose", "unlanded")]));
     run.finish().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cdc9_clearing_twelve_agents_that_ignore_their_exit_keys_replies_within_the_bound() {
+    let run = Run::start().await;
+    let mut ids = Vec::new();
+    let mut folders = Vec::new();
+    for n in 0..12 {
+        let id = run.agent(&format!("worker{n}")).await;
+        let folder = folder(&run, &id).await;
+        unsaved_work(&folder);
+        folders.push(folder);
+        ids.push(id);
+    }
+    let names: Vec<&str> = ids.iter().map(String::as_str).collect();
+
+    let started = std::time::Instant::now();
+    let result = user_call(&run, false, &names).await;
+    let took = started.elapsed();
+
+    assert!(took < std::time::Duration::from_secs(5), "{took:?}");
+    assert_eq!(goes(&result).len(), 12, "{result}");
+    let rail = run.rail_ids().await;
+    assert!(ids.iter().all(|id| !rail.contains(id)));
+    let project = run.removal_project().await;
+    let operation = result["operation"].as_str().unwrap();
+    run.call(
+        "rail.restore",
+        json!({"project": project, "operation": format!("{operation}-agents")}),
+    )
+    .await;
+    let rail = run.rail_ids().await;
+    assert!(ids.iter().all(|id| rail.contains(id)));
+    run.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cdc9_one_slow_save_does_not_hold_the_other_clears() {
+    let run = Run::start().await;
+    let heavy = run.agent("heavy").await;
+    let heavy_folder = folder(&run, &heavy).await;
+    unsaved_work(&heavy_folder);
+    std::fs::write(heavy_folder.join("big.bin"), vec![7u8; 200 << 20]).unwrap();
+    let light = run.agent("light").await;
+    unsaved_work(&folder(&run, &light).await);
+    let held = rupd::test_support::hold_auto_gate(&run.daemon).await;
+
+    let started = std::time::Instant::now();
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        user_call(&run, false, &[&heavy, &light]),
+    )
+    .await
+    .expect("the clear replied while another call held the Auto gate");
+    let took = started.elapsed();
+    drop(held);
+
+    assert!(took < std::time::Duration::from_secs(5), "{took:?}");
+    assert_eq!(goes(&result).len(), 2, "{result}");
+    let rail = run.rail_ids().await;
+    assert!(!rail.contains(&heavy) && !rail.contains(&light));
+    run.finish().await;
+}

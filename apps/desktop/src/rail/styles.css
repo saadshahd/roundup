@@ -516,28 +516,33 @@
   padding-inline: 0;
 }
 
-.rail-unsent { width: calc(var(--space-6) * 8); display: grid; gap: var(--space-2); }
+.rail-unsent { width: calc(var(--space-6) * 10); display: grid; gap: var(--space-2); }
 .rail-row .rail-unsent, .rail-unsent :where(*) { white-space: normal; }
-.rail-unsent p { margin: 0; }
-.rail-unsent-why { color: var(--grey); font-size: var(--text-caption); }
-.rail-unsent-actions { display: flex; gap: var(--space-2); justify-content: flex-end; }
-.rail-unsent-messages { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
-.rail-unsent-message { display: grid; grid-template-columns: var(--space-4) minmax(0, 1fr); column-gap: var(--space-2); align-items: start; }
-.rail-unsent-head { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
-.rail-unsent-from { font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rail-unsent-resent { flex: none; font-size: var(--text-caption); color: var(--amber); border: var(--hairline-width) solid currentColor; border-radius: var(--radius-chip); padding-inline: var(--space-1); }
-.rail-unsent-at { flex: none; margin-inline-start: auto; color: var(--grey); font-size: var(--text-caption); }
-.rail-unsent .rail-unsent-body { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.rail-unsent-delivered .rail-unsent-body { color: var(--grey); }
-.rail-unsent-foot { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-width: 0; min-height: var(--line); }
-.rail-unsent-cause { width: 100%; min-width: 0; color: var(--grey); font-size: var(--text-caption); overflow-wrap: anywhere; }
-.rail-unsent-foot [data-button] { flex: none; align-self: flex-end; }
+.rail-unsent :is(h2, p) { margin: 0; font-size: inherit; overflow-wrap: anywhere; }
+.rail-unsent h2 { font-weight: 600; }
+.rail-unsent p { color: var(--grey); }
+.rail-unsent-line { display: grid; }
+.rail-unsent-line p { grid-area: 1 / 1; }
+.rail-unsent p[data-covered] { visibility: hidden; }
+.rail-unsent p[role="alert"] { color: var(--red); }
+.rail-unsent-actions { display: flex; gap: var(--space-2); }
+.rail-unsent-waiting { min-width: 0; padding-top: var(--space-2); border-top: var(--hairline-width) solid var(--hairline); }
+.rail-unsent-waiting[data-slot] button[data-button][type="button"] { --button-surface: var(--transparent); --button-inline: 0; --button-font: var(--font-ui); color: var(--grey); }
+.rail-unsent-waiting[data-slot] button[data-button][type="button"]:enabled:is(:hover, :focus-visible) { color: var(--text); }
+.rail-unsent-waiting[data-slot] .rail-unsent-discard[data-button] { justify-items: start; }
+.rail-unsent-messages { list-style: none; margin: var(--space-2) 0; padding: 0; display: grid; gap: var(--space-3); max-height: 30vh; overflow-y: auto; overscroll-behavior: contain; }
+.rail-unsent-message { min-width: 0; }
+.rail-unsent-head { display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--space-5); }
+.rail-unsent-from { flex: 1; font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail-unsent-at { flex: none; color: var(--grey); font-size: var(--text-caption); font-variant-numeric: tabular-nums; }
+.rail-unsent-body { width: 100%; min-height: 0; color: var(--grey); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+.rail-unsent-body[aria-expanded="false"] { -webkit-line-clamp: 2; }
 
 
 .rail-row .row-mark { cursor: pointer; }
 
 .rail-create-menu [data-slot="menu-radio-item"] {
-  grid-template-columns: var(--space-4) 1fr auto;
+  grid-template-columns: var(--space-4) 1fr auto var(--space-4);
 }
 
 .rail-engine-label {
@@ -549,6 +554,10 @@
   font-size: var(--text-caption);
   color: var(--disabled);
 }
+
+.rail-engine-mark { display: flex; grid-column: 1; grid-row: 1; }
+
+.rail-create-menu [data-slot="menu-item-indicator"] { grid-column: 4; grid-row: 1; }
 
 .rail-create-menu [data-slot="menu-separator"] {
   block-size: var(--hairline-width);

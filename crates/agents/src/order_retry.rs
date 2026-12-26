@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::here;
 use crate::steer_error::SteerError;
 
 impl Shared {
@@ -23,7 +24,13 @@ impl Shared {
             if !matches!(error, PromptError::Rail(_)) {
                 return result;
             }
-            match self.rail().note_instruction_try(delivery) {
+            let delivery = delivery.to_owned();
+            let tried = self
+                .on_core(here!(), move |shared| {
+                    shared.rail().note_instruction_try(&delivery)
+                })
+                .await;
+            match tried {
                 Ok(tries) if tries < crate::ORDER_RETRIES => {}
                 _ => return result,
             }

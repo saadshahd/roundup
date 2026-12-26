@@ -56,7 +56,7 @@ const launches: TimedAction[] = [
   },
   {
     name: "resume with a mode",
-    mount: () => mountRail([agent("live", "working", "busy")]),
+    mount: () => mountRail([agent("live", "working", "busy", { can_switch_permissions: true })]),
     method: "agent.resume",
     fire: async ({ app }) => {
       fireEvent.contextMenu(rowOf("live"));

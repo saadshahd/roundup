@@ -188,6 +188,15 @@ impl Git {
         }
     }
 
+    pub(super) fn slow(&self, detail: impl std::fmt::Display) -> RpcError {
+        let detail = detail.to_string();
+        if is_late(&detail) {
+            failed(format!("{LATE_TEXT} {} s bound", self.bound.as_secs_f32()))
+        } else {
+            failed(detail)
+        }
+    }
+
     pub(crate) fn bounded(&self) -> Self {
         Self {
             deadline: Some(Instant::now() + self.bound),
@@ -845,6 +854,13 @@ pub(crate) fn canonical_path(path: &Path) -> PathBuf {
 
 fn invalid(name: &str, detail: impl std::fmt::Display) -> RpcError {
     RpcError::new(code::INVALID_PARAMS, format!("{name}: {detail}"))
+}
+
+const LATE: &str = "Git deadline exceeded";
+const LATE_TEXT: &str = "git ran past its";
+
+fn is_late(detail: &str) -> bool {
+    detail.contains(LATE) || detail.contains(LATE_TEXT)
 }
 
 fn failed(detail: impl std::fmt::Display) -> RpcError {
