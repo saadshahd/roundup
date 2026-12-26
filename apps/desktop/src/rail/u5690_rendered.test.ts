@@ -82,7 +82,7 @@ it("u5690_rendered_selection_actions_on_dense_tree", async () => {
       return;
     }
 
-    expect(await read("document.querySelectorAll('[role=menuitem]').length")).toBe(2);
+    expect(await read("[...document.querySelectorAll('[role=menuitem]')].map(item => item.textContent)")).toEqual([expect.stringContaining("Settle all"), expect.stringContaining("Group"), expect.stringContaining("Remove all")]);
     await browser("find", "role", "menuitem", "click", "--name", "Group", "--exact");
     await wait("document.activeElement?.matches('input[aria-label=Name]')");
     await capture("group-name");

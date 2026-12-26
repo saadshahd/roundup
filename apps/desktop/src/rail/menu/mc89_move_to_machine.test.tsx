@@ -18,9 +18,10 @@ const offered = async (node: RailNode) => {
   await new Promise(resolve => setTimeout(resolve, 20));
   fireEvent.contextMenu(rowOf("x"), { clientX: 120, clientY: 80 });
 
-  const children = app.shownMenus.at(-1)?.items.find(item => item.label === copy.moveToMenu)?.children ?? [];
+  const entry = app.shownMenus.at(-1)?.items.find(item => item.label.startsWith(copy.continueOn));
+  const named = entry?.children?.map(item => item.label) ?? (entry ? [entry.label.replace(`${copy.continueOn} `, "")] : []);
 
-  return { app, labels: children.map(item => item.label).filter(label => ["This Mac", "box", "dead", "lab"].includes(label)) };
+  return { app, labels: named };
 };
 
 it("mc89_menu_lists_other_reachable_machines", async () => {

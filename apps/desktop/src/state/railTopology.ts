@@ -57,22 +57,28 @@ export const railTopology = (source: readonly RailNode[]) => {
 
 export type RailTopology = ReturnType<typeof railTopology>;
 
-export const inheritLater = (nodes: readonly RailNode[]): readonly RailNode[] => {
-  if (!nodes.some(node => node.later === true)) return nodes;
+export const inheritAside = (nodes: readonly RailNode[]): readonly RailNode[] => {
+  if (!nodes.some(node => node.later === true || node.settled === true)) return nodes;
   const byId = new Map(nodes.map(node => [node.id, node]));
 
-  const deferred = (node: RailNode): boolean => {
+  const under = (node: RailNode, mark: "later" | "settled"): boolean => {
     let at: RailNode | undefined = node;
 
     while (at !== undefined) {
-      if (at.later === true && at.kind !== "extension") return true;
+      if (at[mark] === true && at.kind !== "extension") return true;
       at = at.parent === null ? undefined : byId.get(at.parent);
     }
 
     return false;
   };
 
-  return nodes.map(node => node.later !== true && node.parent !== null && deferred(node) ? { ...node, later: true } : node);
+  return nodes.map(node => {
+    if (node.parent === null) return node;
+    const later = node.later !== true && under(node, "later");
+    const settled = node.settled !== true && under(node, "settled");
+
+    return later || settled ? { ...node, ...later && { later }, ...settled && { settled } } : node;
+  });
 };
 
 export const isWorkstream = (node: RailNode): boolean => node.kind === "workstream";

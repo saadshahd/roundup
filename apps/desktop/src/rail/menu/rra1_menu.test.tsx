@@ -20,7 +20,7 @@ const extension: RailNode = { id: "ext:/hum", name: "hum", parent: null, order: 
 
 const group = node("g", { kind: "group" });
 
-const REST = [["Open in ›", "Share ›"], ["Rename", "Move to ›", "Save as Mode…", "Settings ›"], ["Remove"]];
+const REST = [["Open in ›", "Copy link"], ["Rename", "Save as Mode…", "Settings ›"], ["Remove"]];
 
 const agentRows = {
   working: [agent("a", "working", "busy", { has_conversation: true, can_save_as_mode: true })],
@@ -46,21 +46,27 @@ const queued = async () => {
   return mounted;
 };
 
-const WS_REST = [["Add ›", "Open in ›", "Share ›"], ["Rename", "Move to ›", "Settings ›"], ["Remove"]];
+const WS_REST = [["Add ›", "Open in ›", "Copy link", "Share ›"], ["Rename", "Settings ›"], ["Remove"]];
+
+const UNSTARTED_REST = [["Add ›", "Open in ›", "Share ›"], ["Settings ›"], ["Remove"]];
+
+const PUT_AWAY = ["Settle", "Snooze ›"];
+
+const MODE_REST = [["Open in ›", "Copy link"], ["Rename", "Settings ›"], ["Remove"]];
 
 const cases: { name: string; mount: () => ReturnType<typeof mountRail>; expected: string[][]; row?: string }[] = [
-  { name: "workstream running", mount: () => mountRail(workstreamRows.running, stopped("s1")), expected: [["Stop", "Restart", "Pick up 1 stopped Agent", "Call it a day for 2 Agents"], ...WS_REST] },
-  { name: "workstream stopped", mount: () => mountRail(workstreamRows.stopped, stopped("a", "s1")), expected: [["Resume", "Pick up 1 stopped Agent"], ...WS_REST] },
-  { name: "workstream queued", mount: queued, expected: [["Start now", "Remove from queue"], ["Add ›", "Open in ›", "Share ›"], ["Move to ›", "Settings ›"], ["Remove"]] },
-  { name: "workstream never started", mount: () => mountRail(workstreamRows.never), expected: [["Start"], ["Add ›", "Open in ›", "Share ›"], ["Move to ›", "Settings ›"], ["Remove"]] },
-  { name: "agent working", mount: () => mountRail(agentRows.working), expected: [["Stop", "Restart"], ...REST] },
-  { name: "agent idle", mount: () => mountRail(agentRows.idle), expected: [["Stop", "Restart", "Hand off"], ...REST] },
-  { name: "agent needs you", mount: () => mountRail(agentRows.needsYou), expected: [["Mark done", "Stop", "Restart", "Hand off"], ...REST] },
-  { name: "agent failed", mount: () => mountRail(agentRows.failed), expected: [["Mark done", "Stop", "Restart"], ...REST] },
-  { name: "agent stopped", mount: () => mountRail(agentRows.stopped, stopped("a")), expected: [["Resume", "Pick up from its note"], ...REST] },
-  { name: "mode running", mount: () => mountRail([mode("a", "p", { status: stoppedAt, has_conversation: true })]), expected: [["Stop", "Restart", "Hand off"], ["Open in ›", "Share ›"], ["Rename", "Move to ›", "Settings ›"], ["Remove"]] },
-  { name: "mode stopped", mount: () => mountRail([mode("a", "p", { status: stoppedAt, has_conversation: true })], stopped("a")), expected: [["Resume", "Pick up from its note"], ["Open in ›", "Share ›"], ["Rename", "Move to ›", "Settings ›"], ["Remove"]] },
-  { name: "group", mount: () => mountRail([group]), row: "g", expected: [["Open in ›"], ["Rename", "Move to ›", "Settings ›"]] },
+  { name: "workstream running", mount: () => mountRail(workstreamRows.running, stopped("s1")), expected: [["Snooze ›", "Stop", "Restart", "Pick up 1 stopped Agent", "Call it a day for 2 Agents"], ...WS_REST] },
+  { name: "workstream stopped", mount: () => mountRail(workstreamRows.stopped, stopped("a", "s1")), expected: [[...PUT_AWAY, "Resume", "Pick up 1 stopped Agent"], ...WS_REST] },
+  { name: "workstream queued", mount: queued, expected: [["Snooze ›", "Start now", "Remove from queue"], ...UNSTARTED_REST] },
+  { name: "workstream never started", mount: () => mountRail(workstreamRows.never), expected: [["Snooze ›", "Start"], ...UNSTARTED_REST] },
+  { name: "agent working", mount: () => mountRail(agentRows.working), expected: [["Snooze ›", "Stop", "Restart"], ...REST] },
+  { name: "agent idle", mount: () => mountRail(agentRows.idle), expected: [[...PUT_AWAY, "Stop", "Restart", "Hand off"], ...REST] },
+  { name: "agent needs you", mount: () => mountRail(agentRows.needsYou), expected: [[...PUT_AWAY, "Stop", "Restart", "Hand off"], ...REST] },
+  { name: "agent failed", mount: () => mountRail(agentRows.failed), expected: [[...PUT_AWAY, "Stop", "Restart"], ...REST] },
+  { name: "agent stopped", mount: () => mountRail(agentRows.stopped, stopped("a")), expected: [[...PUT_AWAY, "Resume", "Pick up from its note"], ...REST] },
+  { name: "mode running", mount: () => mountRail([mode("a", "p", { status: stoppedAt, has_conversation: true })]), expected: [["Snooze ›", "Stop", "Restart", "Hand off"], ...MODE_REST] },
+  { name: "mode stopped", mount: () => mountRail([mode("a", "p", { status: stoppedAt, has_conversation: true })], stopped("a")), expected: [["Snooze ›", "Resume", "Pick up from its note"], ...MODE_REST] },
+  { name: "group", mount: () => mountRail([group]), row: "g", expected: [["Snooze ›"], ["Open in ›"], ["Rename", "Settings ›"]] },
   { name: "extension", mount: () => mountRail([extension]), row: "Hum", expected: [["Open in ›"], ["Rename"]] },
 ];
 
@@ -86,8 +92,8 @@ describe("rra1 the Rail row menu", () => {
     open("g");
 
     const bands = bandsOf(app.shownMenus.at(-1)?.items ?? []);
-    expect(bands.map(band => band.group)).toEqual(["3", "4"]);
-    expect(groupsOf(app)).toEqual([3, 4, 4, 4]);
+    expect(bands.map(band => band.group)).toEqual(["1", "3", "4"]);
+    expect(groupsOf(app)).toEqual([1, 3, 4, 4]);
   });
 
   it("rra1_groups_list_orders_every_surface", async () => {
@@ -96,7 +102,7 @@ describe("rra1 the Rail row menu", () => {
     open("a");
     const rail = app.shownMenus.at(-1)?.items.map(item => [item.id, item.group]);
 
-    expect(rail).toEqual([["stop", "1"], ["restart", "1"], ["pick-up", "1"], ["call-it-a-day", "1"], ["add", "3"], ["open-in", "3"], ["share-menu", "3"], ["rename", "4"], ["move-to", "4"], ["settings", "4"], ["remove", "5"]]);
+    expect(rail).toEqual([["snooze", "1"], ["stop", "1"], ["restart", "1"], ["pick-up", "1"], ["call-it-a-day", "1"], ["add", "3"], ["open-in", "3"], ["copy-menu", "3"], ["share-menu", "3"], ["rename", "4"], ["settings", "4"], ["remove", "5"]]);
 
     const pad = await openShelf([padOf("notes", USER)]);
     fireEvent.contextMenu((await screen.findByText("notes")).closest("[data-shelf-row]") ?? document.body, { clientX: 120, clientY: 80 });

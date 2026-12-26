@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
 import { agent, workstream } from "../testing/nodes";
-import { mountRail, rowOf } from "./railFixture";
+import { mountRail, railCallsTo, rowOf } from "./railFixture";
 
 afterEach(cleanup);
 
@@ -39,4 +39,12 @@ it("u6829b_rail_keys_work_when_a_click_leaves_focus_on_body (collapse-expand)", 
   strand("g");
   fireEvent.keyDown(document.body, { key: "ArrowLeft", code: "ArrowLeft" });
   expect(rail.collapsed().has("g")).toBe(true);
+});
+
+it("u6829b_rail_keys_work_when_a_click_leaves_focus_on_body (settle)", async () => {
+  const { app } = await mountRail([agent("a", "idle", "x"), agent("b", "idle", "x")]);
+  app.handlers["rail.setSettled"] = () => null;
+  strand("a");
+  fireEvent.keyDown(document.body, { key: "s", code: "KeyS" });
+  expect(railCallsTo(app, "rail.setSettled")).toEqual([{ ids: ["a"], settled: true }]);
 });

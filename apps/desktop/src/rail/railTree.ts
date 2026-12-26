@@ -164,7 +164,7 @@ export const createRailTree = (connected: ConnectedProject, unfolded: Accessor<R
 
     if (previous?.basis === current) return { ...previous, shown: live };
 
-    const allUnfolded = new Set([...current.topology.index.keys()].flatMap(id => [id, `internal:${id}`]));
+    const allUnfolded = new Set([...current.topology.index.keys()].flatMap(id => [id, `internal:${id}`, `settled:${id}`]).concat(sections.map(section => `settled:${section.id}`)));
 
     if (current.closedFold !== null) allUnfolded.delete(current.closedFold);
 

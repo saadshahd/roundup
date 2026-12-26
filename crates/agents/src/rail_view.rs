@@ -159,6 +159,8 @@ pub(super) struct State {
     pub(super) published: AtomicU64,
     pub(super) publishing: Mutex<()>,
     queued: Mutex<VecDeque<Queued>>,
+    pub(super) wakes: wakes::Wakes,
+    pub(super) snoozes: Arc<tokio::sync::Notify>,
     /// RC8901h: earliest `quiet_since` across active working runs, or `i64::MAX` when none.
     pub(super) earliest_quiet: AtomicI64,
     pub(super) quiet: Mutex<QuietIndex>,
@@ -182,6 +184,8 @@ impl State {
             published: AtomicU64::new(u64::MAX),
             publishing: Mutex::new(()),
             queued: Default::default(),
+            wakes: Default::default(),
+            snoozes: Default::default(),
             earliest_quiet: AtomicI64::new(i64::MAX),
             quiet: Default::default(),
             opened,
@@ -195,6 +199,14 @@ impl State {
     }
 
     fn queue(&self, actor: Actor, event: EventData) {
+        if let EventData::AgentStatus(status) = &event {
+            self.wakes.note(status, || {
+                let view = self.view.load();
+                let tree = view.as_ref()?.tree.as_ref().ok()?;
+                let node = tree.iter().find(|node| node.id == status.id)?;
+                Some(node.status()?.kind)
+            });
+        }
         let mut queued = self.queued.lock().unwrap_or_else(PoisonError::into_inner);
         let moved = self.touch();
         queued.push_back(Queued {
@@ -981,6 +993,7 @@ mod tests;
 
 mod order_checks;
 mod published;
+mod wakes;
 pub(crate) use order_checks::{
     cut_title, valid_explicit_order, valid_order, visibility_protection, visibility_reason,
 };

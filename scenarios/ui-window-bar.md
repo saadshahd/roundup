@@ -75,24 +75,24 @@ Acceptance for #12286. The owner tried a live draft beside the App of 2026-12-24
 
 Tests (`wb1_`): the sizes and fills by computed style on the states above, the width equal across open, hover, focus and mark, shrink and the kept last letters, DOM order and accessible name, the fade's length for 5 px and for a whole tab hidden, the edge marks' icon, dot and count, the scroll stop, and rename without the name moving.
 
-**WB2 the queue is one group and holds its item while the user is in it.** Given the queue, centred in the bar as WB8 says, then it is one `role="group"` named `Queue`, 28 px high, 6 px corners, fill `--gray-4`, in the UI font, at one width whatever it says (40ch + 24 px, up to 48ch). Left to right: Kind glyph, name, what it asks, `Quick` or `Deep`, `‹`, `1 of 4`, `›`, the clock (`Move to Later`), the check (`Mark done`).
+**WB2 the queue is one group and holds its item while the user is in it.** Given the queue, centred in the bar as WB8 says, then it is one `role="group"` named `Queue`, 28 px high, 6 px corners, fill `--gray-4`, in the UI font, at one width whatever it says (40ch + 24 px, up to 48ch). Left to right: Kind glyph, name, what it asks, `Quick` or `Deep`, `‹`, `1 of 4`, `›`, the clock (`Snooze`), the check (`Settle`).
 
 - **Words.** The name is weight 500, `--text`, cut with `…` only after the ask is gone; what it asks is the text the waiting list shows for that item, `--grey`, and shrinks first; the Weight is `--text-small`, `--grey`.
 - **Place.** `1 of 4`, and a click on it still opens the list. One item shows no arrows and no count. The count includes waiting Terminals; the arrows walk only Agents, use icons `left` and `right`, dim at 0.5 and are inert at the first and last.
-- **Actions.** `Move to Later`, then `Mark done` at the far end; with nothing to mark done the check is dim and inert. Only Terminals waiting shows just the count that opens the list, as wide as its text, and one Terminal also its glyph. Nothing waiting shows nothing.
+- **Actions.** `Snooze`, which opens a menu (RPA5), then `Settle` at the far end; with nothing to mark done the check is dim and inert. Only Terminals waiting shows just the count that opens the list, as wide as its text, and one Terminal also its glyph. Nothing waiting shows nothing.
 - **Held.** While the pointer or focus is in the group, a new ask never replaces the one shown; only the count changes. Selecting another waiting Agent, in the Rail or by the arrows, still shows that one. When both leave, the group shows what its usual order gives.
-- **Owner of entry.** #12272 owns when an item enters and leaves the queue, whichever merges first; an item it clears without `Mark done` leaves with no green check and no `All clear`.
+- **Owner of entry.** #12272 owns when an item enters and leaves the queue, whichever merges first; an item it clears without `Settle` leaves with no green check and no `All clear`.
 - **Replaces.** The parts, order, arrows and count of NQB1, NQB2 and NJ1; what each control does stays.
 
 Tests (`wb2_`): role and name, the order of the controls, the counts with Terminals, one item and Terminals only, the dim and inert ends, the held item with a new ask and with a selection, and an item cleared elsewhere leaving without the check.
 
-**WB3 `Mark done` shows the check, ignores a second press, and ends in `All clear`.** Given the queue of WB2, then:
+**WB3 `Settle` shows the check, ignores a second press, and ends in `All clear`.** Given the queue of WB2, then:
 
 - **Check.** When the item leaves the queue its glyph turns to a green (`--green`) `check` and the old words stay for 70% of 420 ms, then the words of the item the usual order shows next come in. When nothing left the queue no check shows, and a later leave by itself shows none either.
-- **Second press.** A second `Mark done` during the check does nothing; `Move to Later` during it acts on the next item.
+- **Second press.** A second `Settle` during the check does nothing; `Snooze` during it acts on the next item.
 - **Last.** Marking the last item done shows a green `check` and `All clear` for 1500 ms, then nothing, or the count when Terminals still wait. A new ask ends it at once.
 
-Tests (`wb3_`): the check on the leaving item, the second press leaving one call, `Move to Later` during the check acting on the next item, no check when nothing left, `All clear` for 1500 ms on a fake clock then nothing, the count with Terminals, and a new ask ending it.
+Tests (`wb3_`): the check on the leaving item, the second press leaving one call, `Snooze` during the check acting on the next item, no check when nothing left, `All clear` for 1500 ms on a fake clock then nothing, the count with Terminals, and a new ask ending it.
 
 Amended by ACT1 (`scenarios/ui-actions-that-act.md`): WB4's `Pick up N stopped Agents` and `Call it a day for N Agents` count only the Agents the call starts or asks, and hide at zero.
 
@@ -114,7 +114,7 @@ Tests (`wb4_`): the item ids and labels in order for live, stopped and no Agents
 
 Tests (`wb5_`): the copied text and the check's start and end, a failed copy, the link selecting a running, an exited and a Settings-covered Project, the offer for a closed Project, the refusal for an unknown key, and no `link.read` call.
 
-**WB6 the motion table, its interruptions and reduced motion.** All curves are `--easing-out`; only `transform` and `opacity` move. Opening a tab and walking the queue by key are instant (M1). Closing a tab, adding one and `Mark done` move the same by key and by pointer; these three are the named exceptions to M1.
+**WB6 the motion table, its interruptions and reduced motion.** All curves are `--easing-out`; only `transform` and `opacity` move. Opening a tab and walking the queue by key are instant (M1). Closing a tab, adding one and `Settle` move the same by key and by pointer; these three are the named exceptions to M1.
 
 | When | What moves | Time |
 |---|---|---|
@@ -122,7 +122,7 @@ Tests (`wb5_`): the copied text and the check's start and end, a failed copy, th
 | A tab closes | the tabs after it and the plus slide into the gap | `--duration-layout` |
 | A tab is added | it fades in | `--duration-key` |
 | The queue shows another item after a pointer | new words come 8 px from the side walked to (from the right with no arrow) and fade in, the old go 8 px the other way and fade out | in `--duration-key`, out `--duration-press` |
-| `Mark done` | the check of WB3, then the next item's words come in from the right | `--duration-tick`, then `--duration-key` |
+| `Settle` | the check of WB3, then the next item's words come in from the right | `--duration-tick`, then `--duration-key` |
 | The last one marked done | `All clear`, fading over the last 12% | `--duration-copy` |
 
 - **Interrupted.** A second click takes over at once; the fill and the closing tabs start from where they are drawn, never from their old rest place.

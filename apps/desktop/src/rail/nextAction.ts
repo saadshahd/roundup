@@ -4,8 +4,11 @@ import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
 import { revealTerminal } from "../bubbles/places";
 import { modalOpen } from "../keys/registry";
 import type { ConnectedProject } from "../state/connectedProject";
-import { markDoneOf, nextInQueue, queueEntries, type QueueItem } from "./attention";
-import { canLater, setLater } from "./later";
+import { nextInQueue, queueEntries, type QueueItem } from "./attention";
+import { canLater, snooze, snoozeEntry } from "./later";
+import { settleOf } from "./settle";
+import { contextMenu } from "../ui/contextMenu";
+import type { RowHistory } from "./rowHistory";
 
 type Tabs = {
   tabs: () => readonly { project: { path: string; name: string } }[];
@@ -14,7 +17,7 @@ type Tabs = {
 };
 
 export const createNextAction = (props: {
-  app: Pick<App, "onDockReopen">;
+  app: Pick<App, "onDockReopen" | "showContextMenu">;
   projects: Tabs;
   connectionOf: (path: string) => ConnectedProject | undefined;
   leaveSettings: () => void;
@@ -77,16 +80,18 @@ export const createNextAction = (props: {
     if (item) pick(item);
   };
 
+  const historyOf = ({ drafts }: ConnectedProject): RowHistory => ({ lately: () => {}, record: (name, back, again) => drafts.undo.recordRow({ name, back, again }, "rail") });
+
   const done = (item: QueueItem) => {
-    const rail = props.connectionOf(item.path)?.rail;
-
-    return rail ? markDoneOf(rail, item.node) : undefined;
-  };
-
-  const later = (item: QueueItem) => {
     const connection = props.connectionOf(item.path);
 
-    if (connection && canLater(item.node)) void setLater(connection.app, connection.rail, [item.node.id], true);
+    return connection ? settleOf(connection.app, connection.rail, historyOf(connection), [item.node]) : undefined;
+  };
+
+  const later = (item: QueueItem, x: number, y: number) => {
+    const connection = props.connectionOf(item.path);
+
+    if (connection && canLater(item.node)) void contextMenu(props.app, snoozeEntry(connection.rail, [item.node], Date.now(), until => void snooze(connection.app, connection.rail, historyOf(connection), [item.node], until)).flatMap(entry => entry.children ?? []), x, y);
   };
 
   onCleanup(untrack(() => props.app.onDockReopen(() => untrack(goNext))));

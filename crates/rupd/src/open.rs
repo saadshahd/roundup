@@ -287,6 +287,11 @@ impl Daemon {
         tokio::spawn(async move { agents.keep_spares().await });
     }
 
+    pub fn end_snoozes(&self) {
+        let agents = Arc::clone(&self.agents);
+        tokio::spawn(async move { agents.end_snoozes().await });
+    }
+
     pub fn save_drafts(&self) {
         let agents = Arc::clone(&self.agents);
         tokio::spawn(async move { agents.save_drafts().await });

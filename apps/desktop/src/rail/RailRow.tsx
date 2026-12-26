@@ -36,6 +36,7 @@ import { ChangesIcon } from "../changes/ChangesIcon";
 import { activationSource } from "../keys/registry";
 import { createRowReveal } from "../ui/rowReveal";
 import { UnsentNotes } from "./UnsentNotes";
+import { returnTime } from "./later";
 import { PrMark } from "./PrMark";
 import { createRowWaits } from "./rowWaits";
 
@@ -93,10 +94,14 @@ const ReportMark = (props: { node: RailNode }) => {
   return <span class="action-slot" data-slot="report"><Show when={count()}>{total => <IconButton aria-label={copy.reportsDrafted(total())} class="report-mark" data-count={total()} {...ownKeys} onClick={toggle}><Icon name="bug" /></IconButton>}</Show></span>;
 };
 
-const RowAge = (props: { since: number | undefined }) => {
+const RowAge = (props: { since: number | undefined; until?: number | null | undefined }) => {
   const now = useDisplayNow(() => false);
 
-  return <span class="row-age">{props.since === undefined ? "" : railAge(props.since, now())}</span>;
+  return <Show when={props.until} fallback={<Age since={props.since} now={now()} />}>{until => <span class="row-age" data-until="" aria-label={copy.returnsAt(returnTime(until(), now()))}>{returnTime(until(), now())}</span>}</Show>;
+};
+
+const Age = (props: { since: number | undefined; now: number }) => {
+  return <span class="row-age">{props.since === undefined ? "" : railAge(props.since, props.now)}</span>;
 };
 
 const HeavyMark = (props: { id: string }) => {
@@ -112,8 +117,12 @@ const HeavyMark = (props: { id: string }) => {
     <span {...trigger()} class="wait-icon" role="img" aria-label={copy.loadTip(load())}><Icon name="cpu" /></span>}</Tip></span>}</Show>;
 };
 
-const UnreadDot = (props: { unread: boolean }) =>
-  <Show when={props.unread}><span class="action-slot" data-slot="unread"><span class="unread-dot" data-state="" role="img" aria-label={copy.unreadResult} /></span></Show>;
+const UnreadDot = (props: { unread: boolean; back: boolean }) =>
+  <Show when={props.unread}><span class="action-slot" data-slot="unread">
+    <Show when={props.back} fallback={<span class="unread-dot" data-state="" role="img" aria-label={copy.unreadResult} />}>
+      <Tip kind="changing" text={copy.backFromLater}>{trigger => <span {...trigger()} class="unread-dot" data-state="" role="img" aria-label={copy.backFromLater} />}</Tip>
+    </Show>
+  </span></Show>;
 
 const LiftedCount = (props: { topology: RailTopology; id: string }) => {
   const lifted = () => descendantsOf(props.topology, props.id).length;
@@ -128,7 +137,7 @@ const FoldControl = (props: { class: string; collapsed: boolean; hidden?: number
 };
 
 const StateDot = (props: { kind: Kind; text: string; markable: boolean; onMark: (event: MouseEvent) => void; onFocusHandlers: (focus: Pick<TriggerProps, "onFocusIn" | "onFocusOut">) => void }) => (
-  <Tip kind="changing" text={props.markable ? copy.markDone : props.text}>{(trigger, focus) => {
+  <Tip kind="changing" text={props.markable ? copy.settle : props.text}>{(trigger, focus) => {
     props.onFocusHandlers(focus);
 
     return <span {...trigger(props.markable ? { onClick: props.onMark } : undefined)} class={["row-state", { "row-mark": props.markable }]}><KindGlyph kind={props.kind} label={props.text} /></span>;
@@ -170,7 +179,7 @@ export const RailRowView = (props: {
   editing: boolean; onEditing: (editing: boolean) => void; onToggle: () => void; onOpen: (id?: string) => void;
   onRename: (name: string) => Promise<void>; onFailure: (message: string) => void;
   lifted: boolean; folded: boolean; sortRef: (element: HTMLElement | undefined) => void;
-  onOpenMenu: (x: number, y: number) => void;
+  onOpenMenu: (x: number, y: number) => void; onSettle: () => void;
 }) => {
   const connected = useConnectedProject(); createRemovalToast(() => props.row.node.id, () => props.onRetryRemoval());
   let element: HTMLDivElement | undefined;
@@ -307,7 +316,7 @@ export const RailRowView = (props: {
   </Show>;
 
   const markable = () => !folds() && !isGroup() && doorStatus()?.kind === "needs-you" && !connected.rail.dismissed(props.row.node);
-  const markDone = (event: MouseEvent) => { event.stopPropagation(); connected.rail.dismiss(props.row.node); };
+  const markDone = (event: MouseEvent) => { event.stopPropagation(); props.onSettle(); };
 
   const choose = (event: MouseEvent) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || props.lifted) return;
@@ -332,7 +341,7 @@ export const RailRowView = (props: {
         <ContinueButton node={props.row.node} onFailure={props.onFailure} />
         <Show when={door()}>{d => <InboxFullBadge id={d().id} />}</Show>
         <Show when={unsentTo()}>{reached => <span class="action-slot" data-slot="unsent"><UnsentNotes reached={reached()} onOpen={props.onOpen} onShown={setUnsentShown} /></span>}</Show>
-        <Show when={props.folded}><span class="action-slot" data-slot="count"><LiftedCount topology={props.topology} id={props.row.node.id} /></span></Show><UnreadDot unread={unread()} />
+        <Show when={props.folded}><span class="action-slot" data-slot="count"><LiftedCount topology={props.topology} id={props.row.node.id} /></span></Show><UnreadDot unread={unread()} back={connected.unseen.back(props.row.node.id)} />
         <Show when={!isGroup()}>
           <ReportMark node={props.row.node} /><HeavyMark id={props.row.node.id} /><Show when={!isContainer()}><span class="action-slot" data-slot="todos"><PadsControl todos={props.todos} agent={props.row.node.id} /></span></Show><Show when={workstream()}><span class="action-slot" data-slot="needs"><PadNeedMark workstream={props.row.node.id} /></span></Show>
           <span class="action-slot" data-slot="changes"><Show when={!isContainer()}><ChangesIcon id={props.row.node.id} /></Show></span>
@@ -340,7 +349,7 @@ export const RailRowView = (props: {
         </Show>
         <Show when={isGroup()}><FoldControl class="rail-group-chevron" collapsed={!!props.row.collapsed} onToggle={props.onToggle} /></Show>
       </span>
-      <span class="row-end"><RowAge since={doorStatus()?.since} /><RowIcons actions={props.actions} clearAction={props.clearAction}>{props.doorAction}</RowIcons><span class="row-note" role="status">{props.note}</span></span>
+      <span class="row-end"><RowAge since={doorStatus()?.since} until={props.row.node.later ? props.row.node.later_until : null} /><RowIcons actions={props.actions} clearAction={props.clearAction}>{props.doorAction}</RowIcons><span class="row-note" role="status">{props.note}</span></span>
     </p>
     <RenameMark object={props.row.node.id} />
   </TreeItem>;

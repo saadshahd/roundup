@@ -618,3 +618,8 @@
 .rail-waits-work { margin: 0; padding-block: var(--space-1); color: var(--grey); font-size: var(--text-caption); }
 .rail-wait-line[data-ended] { color: var(--grey); }
 .rail-wait-ended { flex: none; margin-inline-start: auto; padding-inline-end: var(--space-1); font-size: var(--text-caption); }
+
+.rail-undo { flex: none; position: absolute; inset-inline-end: var(--rail-edge, var(--space-4)); inset-block-start: 50%; translate: 0 -50%; min-block-size: 0; color: var(--text); font-size: var(--text-caption); }
+.section-head-row { position: relative; }
+.rail-fold[data-undo] [data-slot="tree-indicator"] { display: none; }
+.rail-row .row-age[data-until] { inline-size: max-content; }

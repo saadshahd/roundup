@@ -474,6 +474,7 @@ mod door;
 mod later;
 mod project_settings;
 mod typed;
+mod wall_clock;
 pub use removal::{Deferred, EndFailure};
 pub use typed::RailRead;
 mod adoption;

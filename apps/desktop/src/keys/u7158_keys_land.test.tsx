@@ -7,6 +7,7 @@ import { showPadsSearch, showShelfTab } from "../testing/shelfTabs";
 import { padHandlers, todoHandlers } from "../testing/stores";
 import { endLeader, leaderArmed } from "./registry";
 import { leaderKey } from "./leaderFixture";
+import { answerPutAway } from "../testing/putAway";
 
 afterEach(() => { endLeader(); document.querySelectorAll("[data-fixture]").forEach(each => each.remove()); });
 
@@ -218,12 +219,15 @@ describe("u7158 a stray key goes to the centre", () => {
   });
 
   it("u7915f_a_marked_done_agent_no_longer_swallows_a_stray_key", async () => {
-    await mount();
+    const { app } = await mount();
+    answerPutAway(app);
     const dot = row("b").querySelector(".row-mark");
 
     if (dot === null) throw new Error("no dot on beta");
 
     fireEvent.click(dot);
+    fireEvent.click(await listRow('[data-id^="fold:settled:"]'));
+    await listRow('.rail-row[data-id="b"]');
     await choose("b", "t-b");
     row("a").focus();
 

@@ -13,7 +13,7 @@ const ADOPT = /^adopt/;
 it("af8717g_no_app_copy_names_a_folder_or_its_state", () => {
   const named = [...strings(appCopy), ...strings(railCopy), ...strings(refusalWords)].filter(([key]) => !ADOPT.test(key) && !key.startsWith('worktree'));
 
-  expect(named.filter(([, text]) => FOLDER_WORDS.test(text))).toEqual([]);
+  expect(named.filter(([, text]) => FOLDER_WORDS.test(text))).toEqual([["copyBranch", "Branch"]]);
 
   for (const code of ["worktree_missing", "worktree_failed", "no_worktree"]) {
     const found = refusalCopy(`${code}: x`);

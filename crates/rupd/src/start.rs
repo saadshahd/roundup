@@ -193,6 +193,7 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
         crate::drain::serve_old_path(&daemon, &root, old).await;
     }
     daemon.keep_spares();
+    daemon.end_snoozes();
     daemon.save_drafts();
     daemon.delete_leftover_worktrees();
     tokio::spawn(crate::drain::run(root, path.clone()));

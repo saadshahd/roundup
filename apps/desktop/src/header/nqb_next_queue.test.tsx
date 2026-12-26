@@ -8,9 +8,11 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextSlot } from "./NextSlot";
 import { copy } from "./copy";
+import { copy as railCopy } from "../rail/copy";
 import { queueOrder } from "../rail/attention";
 import { agent, MINUTE, NOW } from "../testing/nodes";
 import { openTabs, path } from "./stripFixture";
+import { answerPutAway } from "../testing/putAway";
 
 afterEach(cleanup);
 
@@ -82,16 +84,22 @@ describe("nqb the Next queue bar", () => {
     });
 
     const daemon = app.of(path("api"));
+    answerPutAway(daemon);
 
     await waitFor(() => expect(shownName()).toBe(copy.next("a", copy.deep)));
-    fireEvent.click(screen.getByRole("button", { name: copy.markDone }));
+    fireEvent.click(screen.getByRole("button", { name: copy.settle }));
     await waitFor(() => expect(shownName()).toBe(copy.next("b", copy.deep)));
 
-    fireEvent.click(screen.getByRole("button", { name: copy.moveToLater }));
+    fireEvent.click(screen.getByRole("button", { name: copy.snooze }));
+    expect(app.menuLabels().filter((label) => label !== railCopy.snoozeMonday)).toEqual([railCopy.snoozeHour, railCopy.snoozeTomorrow, railCopy.snoozeOpen]);
+    await app.pickMenu(railCopy.snoozeOpen);
     await waitFor(() => expect(shownName()).toBe(copy.next("c", copy.deep)));
     expect(
       daemon.calls.filter((call) => call.method === "rail.setLater").map((call) => call.params),
-    ).toEqual([{ ids: ["b"], later: true }]);
+    ).toEqual([{ ids: ["b"], later: true, until: null }]);
+    expect(
+      daemon.calls.filter((call) => call.method === "rail.setSettled").map((call) => call.params),
+    ).toEqual([{ ids: ["a"], settled: true }]);
     expect(
       daemon.calls.filter((call) => call.method === "terminal.write"),
     ).toEqual([]);
