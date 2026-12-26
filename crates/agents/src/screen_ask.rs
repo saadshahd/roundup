@@ -1,9 +1,11 @@
 use contracts::{Actor, Kind};
 use rpc::code;
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::Instant;
 
 use crate::agent::Runs;
+use crate::core::here;
 use crate::{Observation, Shared, Slot, StatusSource};
 
 pub(crate) const QUIET: Duration = Duration::from_millis(2000);
@@ -61,8 +63,9 @@ fn label_of(lines: &[String]) -> Option<String> {
 }
 
 impl Shared {
-    fn screen_ask_target(&self, id: &str) -> Option<(String, Kind)> {
-        match self.runs().slot(id) {
+    async fn screen_ask_target(self: &Arc<Self>, id: &str) -> Option<(String, Kind)> {
+        let key = id.to_owned();
+        self.on_core(here!(), move |shared| match shared.runs().slot(&key) {
             Some(Slot::Running(run))
                 if !run.ended()
                     && matches!(
@@ -74,11 +77,17 @@ impl Shared {
                 Some((run.terminal_id().to_owned(), kind))
             }
             _ => None,
-        }
+        })
+        .await
     }
 
-    pub(crate) fn screen_ask_step(&self, id: &str, attempt: &str, stretch: &mut Stretch) {
-        let Some((terminal, kind)) = self.screen_ask_target(id) else {
+    pub(crate) async fn screen_ask_step(
+        self: &Arc<Self>,
+        id: &str,
+        attempt: &str,
+        stretch: &mut Stretch,
+    ) {
+        let Some((terminal, kind)) = self.screen_ask_target(id).await else {
             return;
         };
         let Ok(screen) = self.terminals.read_screen(&terminal, None) else {
@@ -114,7 +123,7 @@ impl Shared {
         let (id, attempt) = (id.to_owned(), attempt.to_owned());
         tokio::spawn(async move {
             tokio::time::sleep(SETTLE).await;
-            let Some((terminal, Kind::Idle)) = shared.screen_ask_target(&id) else {
+            let Some((terminal, Kind::Idle)) = shared.screen_ask_target(&id).await else {
                 return;
             };
             let Ok(screen) = shared.terminals.read_screen(&terminal, None) else {
@@ -160,7 +169,7 @@ impl Shared {
                 }
                 Ok(false) => {}
                 Ok(true) => {
-                    let Some((terminal, now)) = shared.screen_ask_target(&id) else {
+                    let Some((terminal, now)) = shared.screen_ask_target(&id).await else {
                         return;
                     };
                     let current = shared.terminals.read_screen(&terminal, None);

@@ -836,7 +836,7 @@ pub(super) async fn watch(
         let reading = shared.start_screen(&id).is_some();
         let observation = tokio::select! {
             _ = quiet_read.tick(), if shared.decide.screen_ask_wanted() => {
-                shared.screen_ask_step(&id, &attempt, &mut stretch);
+                shared.screen_ask_step(&id, &attempt, &mut stretch).await;
                 continue;
             }
             _ = screen_read.tick(), if reading => match shared.start_screen(&id) {
