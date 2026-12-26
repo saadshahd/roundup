@@ -141,6 +141,9 @@
             "null"
           ]
         },
+        "fixable": {
+          "type": "boolean"
+        },
         "t": {
           "type": "string",
           "const": "decided"

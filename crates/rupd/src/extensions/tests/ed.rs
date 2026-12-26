@@ -17,7 +17,9 @@ export function register(on) {
     const yes = { kind: "yesNo", id: "asks", yes: 0.9, confidence: 0.95 };
     if (frame.state === "throw") throw new Error("boom");
     if (frame.state === "hang") return new Promise(() => {});
-    if (frame.state === "nokey") throw new Error("Add key: set TYPESAFE_API_KEY");
+    if (frame.state === "nokey") throw Object.assign(new Error("Add key: set TYPESAFE_API_KEY"), { fixable: true });
+    if (frame.state === "words") throw Object.assign(new Error("anything at all"), { fixable: true });
+    if (frame.state === "vendor") throw new Error("Add key: decided d1 : use a model");
     if (frame.state === "mistyped") return [{ kind: "score", id: "asks", score: 1, confidence: 1 }];
     if (frame.state === "weight") return [{ ...yes, weight: 9 }];
     return [yes];
@@ -229,6 +231,38 @@ async fn xm30_a_missing_key_still_raises_its_problem() {
     ask(&fx, Point::StopJudge, "nokey").await.unwrap_err();
     assert_eq!(fx.problems().len(), 1);
     assert!(!fx.root.path().join("data/decide.log").exists());
+}
+
+#[tokio::test]
+async fn xm31_a_fixable_error_raises_its_problem_whatever_its_words() {
+    let mut fx = with(dec).await;
+    running(&fx).await;
+    live(&fx).await;
+    fx.problems();
+    ask(&fx, Point::StopJudge, "words").await.unwrap_err();
+    assert_eq!(fx.problems().len(), 1);
+}
+
+#[tokio::test]
+async fn xm31_an_unfixable_error_holding_decided_or_add_key_raises_no_problem() {
+    let mut fx = with(dec).await;
+    running(&fx).await;
+    live(&fx).await;
+    fx.problems();
+    ask(&fx, Point::StopJudge, "vendor").await.unwrap_err();
+    assert!(fx.problems().is_empty());
+    let log = std::fs::read_to_string(fx.root.path().join("data/decide.log")).unwrap();
+    assert!(log.contains("Add key:"), "{log}");
+}
+
+#[tokio::test]
+async fn xm31_a_rejected_answer_frame_still_raises_one_problem() {
+    let mut fx = with(dec).await;
+    running(&fx).await;
+    live(&fx).await;
+    fx.problems();
+    ask(&fx, Point::StopJudge, "mistyped").await.unwrap_err();
+    assert_eq!(fx.problems().len(), 1);
 }
 
 #[tokio::test]

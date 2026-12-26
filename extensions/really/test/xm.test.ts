@@ -106,3 +106,33 @@ describe("XM19 the gateway settings reach the SDK", () => {
     expect(endpoint({}, {}, {})).toEqual({});
   });
 });
+
+describe("XM31 whether an answer error can be fixed is typed", () => {
+  const caught = (run: () => void): Error | undefined => {
+    try {
+      run();
+    } catch (error) {
+      return error instanceof Error ? error : undefined;
+    }
+
+    return undefined;
+  };
+
+  it("xm31_a_missing_key_or_refused_model_answers_fixable", () => {
+    const missing = caught(() => open(settings, {}, { HOME }, make));
+    const refused = caught(() => open({ model: "cloudflare/clef" }, {}, { HOME }, make));
+
+    expect(missing).toMatchObject({ fixable: true });
+    expect(refused).toMatchObject({ fixable: true });
+  });
+
+  it("xm31_a_provider_error_answers_unfixable", () => {
+    const failing = caught(() =>
+      open(settings, {}, { TYPESAFE_API_KEY: "k", HOME }, () => {
+        throw new Error("provider down");
+      }),
+    );
+
+    expect(failing).not.toMatchObject({ fixable: true });
+  });
+});
