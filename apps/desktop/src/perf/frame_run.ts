@@ -573,13 +573,13 @@ export const pointerReorder = (id: number): Promise<boolean> => new Promise(reso
 });
 
 export const expandFixtureTodos = async (fixture: Pick<Fixture, "todos">): Promise<void> => {
-  for (const control of document.querySelectorAll<HTMLElement>('.shelf [aria-controls][aria-expanded="false"]')) control.click();
+  for (let pass = 0; pass < 4; pass += 1) {
+    const closed = document.querySelectorAll<HTMLElement>('.shelf button[aria-controls][aria-expanded="false"]');
 
-  for (const id of new Set(fixture.todos.flatMap(row => row.blockers))) {
-    const control = await appears(() => document.querySelector<HTMLElement>(`.shelf [data-group-toggle="${id}"]`), `the fixture Todo ${id} disclosure`);
+    if (closed.length === 0) break;
 
-    if (control.getAttribute("aria-expanded") === "false") control.click();
-    await appears(() => control.isConnected && control.getAttribute("aria-expanded") === "true" ? true : null, `the expanded fixture Todo ${id}`);
+    for (const control of closed) control.click();
+    await sleep(0);
   }
 
   await appears(() => fixture.todos.every(({ id }) => {
