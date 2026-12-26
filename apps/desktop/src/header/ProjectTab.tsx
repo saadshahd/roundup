@@ -297,7 +297,7 @@ export const ProjectTab = (props: {
               props.onMark();
             }
           }}>
-          <span class="tab-name" onDblClick={() => edit()}><span class="tab-head">{parts()[0]}</span><span class="tab-tail">{parts()[1]}</span></span>
+          <span class="tab-name" role="group" aria-label={props.tab.name} onDblClick={() => edit()}><span class="tab-head">{parts()[0]}</span><span class="tab-tail">{parts()[1]}</span></span>
           <span class="tab-mark-slot"><Show when={!copied()} fallback={<span class="tab-copied" role="status" aria-label={copy.copied}><Icon name="check" /></span>}><Show when={mark()}>{(shown) => <Tip kind="changing" lazy content={<><For each={props.tab.causes}>{(cause) => <div>{cause.text}</div>}</For></>}>{trigger => <span {...trigger()} class="tab-mark ink" data-tone={MARKS[shown()].tone} data-kind={shown()} role="img" aria-label={MARKS[shown()].label} />}</Tip>}</Show></Show></span>
         </Tabs.Trigger>
         <div class="tab-actions">
