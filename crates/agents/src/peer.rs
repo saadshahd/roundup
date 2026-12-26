@@ -38,14 +38,7 @@ static MARKS: std::sync::Mutex<Option<HashMap<MarkKey, Option<String>>>> =
     std::sync::Mutex::new(None);
 
 fn marks_of(dir: &std::path::Path, pid: u32) -> Option<String> {
-    let id = sysinfo::Pid::from_u32(pid);
-    let mut system = sysinfo::System::new();
-    system.refresh_processes_specifics(
-        sysinfo::ProcessesToUpdate::Some(&[id]),
-        false,
-        sysinfo::ProcessRefreshKind::nothing(),
-    );
-    let key = (dir.to_owned(), pid, system.process(id)?.start_time());
+    let key = (dir.to_owned(), pid, origin(pid)?.started);
     let mut seen = MARKS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -64,28 +57,34 @@ fn marks_of(dir: &std::path::Path, pid: u32) -> Option<String> {
 pub(crate) fn parent_of(pid: u32) -> Option<u32> {
     #[cfg(feature = "test-support")]
     LOOKUPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let parent = native_parent(pid)?;
+    let parent = origin(pid)?.parent;
     (parent > 0 && parent != pid).then_some(parent)
 }
 
+struct Origin {
+    parent: u32,
+    started: u64,
+}
+
 #[cfg(target_vendor = "apple")]
-fn native_parent(pid: u32) -> Option<u32> {
+fn origin(pid: u32) -> Option<Origin> {
     let info =
         libproc::proc_pid::pidinfo::<libproc::bsd_info::BSDInfo>(i32::try_from(pid).ok()?, 0)
             .ok()?;
-    Some(info.pbi_ppid)
+    Some(Origin {
+        parent: info.pbi_ppid,
+        started: info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec,
+    })
 }
 
 #[cfg(not(target_vendor = "apple"))]
-fn native_parent(pid: u32) -> Option<u32> {
-    std::fs::read_to_string(format!("/proc/{pid}/stat"))
-        .ok()?
-        .rsplit_once(')')?
-        .1
-        .split_whitespace()
-        .nth(1)?
-        .parse()
-        .ok()
+fn origin(pid: u32) -> Option<Origin> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let mut fields = stat.rsplit_once(')')?.1.split_whitespace();
+    Some(Origin {
+        parent: fields.nth(1)?.parse().ok()?,
+        started: fields.nth(17)?.parse().ok()?,
+    })
 }
 
 pub(crate) fn agent_above(
