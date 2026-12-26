@@ -9,7 +9,8 @@ import { createFailures } from "./failures";
 import { createPrepare } from "./prepare";
 import { indentOf } from "./engineIndent";
 import { createWatches } from "./watch";
-import { createOpener } from "./open";
+import { createLinkProbe, createOpener } from "./open";
+import type { LinkProbe } from "./linkGestures";
 import { createTyping } from "./typing";
 import { createRailFlags, createRailHandles } from "./railFlags";
 import { IndexMap, PRESENT, VIEWED } from "./handles";
@@ -182,12 +183,13 @@ const bindHolderEvents = (
   view: View,
   setRows: (next: ViewRows) => void,
   open: (id: string, printed: Parameters<Parameters<Emulator["onLink"]>[0]>[0]) => Promise<void>,
+  probe: LinkProbe,
   onInput: (bytes: Uint8Array, userInput?: boolean) => void,
 ): void => {
   const { emulator } = holder;
 
   bindScroll(holder, view);
-  emulator.onLink((printed) => void open(id, printed));
+  emulator.onLink((printed) => void open(id, printed), probe);
   emulator.onRows?.(next => setRows(next));
   emulator.onFocusChange?.((focused) => { if (holder.host) holder.focused = focused; });
   emulator.onInput(onInput);
@@ -278,7 +280,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
       scrollPlace: () => view.scroll, syncScroll: () => {}, restoringScroll: false, restoreToken: 0,
     };
 
-    bindHolderEvents(holder, id, view, setRows, open, (bytes, userInput = true) => {
+    bindHolderEvents(holder, id, view, setRows, open, createLinkProbe(connected, id), (bytes, userInput = true) => {
       if ((userInput && !holders.get(id)?.focused) || exited(id) || daemonExit() !== null || readOnlyIn(rail.nodes, id)) return;
 
       if (userInput) { holder.returnToBottom(); writing?.typed(bytes); }

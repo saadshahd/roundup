@@ -39,6 +39,9 @@ def unknown_flag(argv):
 if sys.argv[1:2] == ["app-server"]:
     sys.exit(1)
 
+if sys.argv[1:3] == ["login", "status"]:
+    sys.exit(0)
+
 flag = unknown_flag(sys.argv[1:])
 if flag is not None:
     sys.stderr.write(f"error: unexpected argument '{flag}' found\n")

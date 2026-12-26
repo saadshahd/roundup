@@ -9,7 +9,7 @@ Decisions (owner, #11043): really and hum are bundled and arrive off; other Exte
 ## Checks on main
 
 1. `scenarios/hum.md`, headings `HU9`, `HU10`, `HU29` and `HU85`: the switch approves, per-Project settings, the bundled folder, and an added capability waiting for Allow.
-2. `scenarios/extension-panels.md`, headings `EP3`, `EP5` and `EP23`: contracts only grow, approval, and store keys.
+2. `scenarios/extension-panels.md`, headings `EP3`, `EP5` and `EP23`: one contract version, approval, and store keys.
 3. `scenarios/extension-really.md`, heading `ED12`: the variable fallback XM7 keeps.
 
 **XM1 the All extensions tab lists what is bundled and installed.** Given a bundled Extension and an installed one, when Settings > Extensions > All extensions opens, then each row shows its name, source and version, and a bundled one that was never turned on shows off (`xm1_the_all_extensions_tab_lists_each_bundled_and_installed_extension`). Given a fresh app, then really and hum are listed and off (`xm1_a_fresh_app_lists_really_and_hum_off`). `extension.list` serves the rows.

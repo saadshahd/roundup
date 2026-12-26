@@ -60,7 +60,7 @@ it("u8031d_the_scroll_through_a_long_module_is_captured_for_the_critic", async (
     await read(`(() => {
       const handlers = window.__fake.app.handlers;
 
-      handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: "/p/r", checkout: "/p/r", branch: "main", base: "main", files: ${JSON.stringify(FILES)} }] });
+      handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: "/p/r", checkout: "/p/r", branch: "main", base: "main", base_commit: "1111111", files: ${JSON.stringify(FILES)} }] });
       handlers["agent.changedFiles"] = () => ({ files: ${JSON.stringify(FILES)} });
       handlers["agent.compareFile"] = ({ path }) => ({ ...${JSON.stringify(COMPARISON)}, oldPath: path, newPath: path });
       window.__fake.setStatus("agent-1", "idle", "ready");

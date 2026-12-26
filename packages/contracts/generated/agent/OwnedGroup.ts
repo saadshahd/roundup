@@ -6,5 +6,6 @@ export type OwnedGroup = {
 	checkout: string,
 	branch: string,
 	base: string,
+	base_commit: string,
 	files: agent$ChangedFile.ChangedFile[],
 };

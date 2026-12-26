@@ -314,7 +314,7 @@ for (const owner of ["open_row", "open_row_move", "editable_text_title", "editab
         fireEvent.contextMenu(rowOf(1));
         await m.app.pickMenu("Dismiss");
       } else {
-        const dismiss = within(failure.closest<HTMLElement>(".message-body")!).getByRole("button", { name: "Dismiss" });
+        const dismiss = within(failure.closest<HTMLElement>(".app-toast-clip")!).getByRole("button", { name: "Dismiss" });
         const editor = within(drawer()).queryByRole("textbox", { name: fieldName });
 
         if (editor && fieldName === "Title") fireEvent.focusIn(dismiss);
@@ -442,7 +442,7 @@ it("p3557c_failure_lifetime_todo_drawer_removed_notice_dismiss", async () => {
   const notice = await screen.findByRole("status", { name: "#1 was deleted" });
   const retained = m.connected.drafts.list();
   const calls = writes(m.app.calls);
-  fireEvent.click(within(notice.closest<HTMLElement>(".message-body")!).getByRole("button", { name: "Dismiss" }));
+  fireEvent.click(within(notice.closest<HTMLElement>(".app-toast-clip")!).getByRole("button", { name: "Dismiss" }));
   expect(m.connected.drafts.list()).toEqual(retained);
   expect(retained.map(draft => [draft.destination.object, draft.destination.recipient, draft.value.text])).toEqual([["1", "body", exactDraft]]);
   expect(writes(m.app.calls)).toEqual(calls);

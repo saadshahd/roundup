@@ -58,7 +58,7 @@ fn g2g_the_spawn_run_starts_ten_agents_per_mode() {
     std::fs::write(
         &claude,
         format!(
-            "#!/bin/sh\nif [ \"$1\" = --version ]; then echo '2.1.300 (Claude Code)'; exit 0; fi\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\nif [ \"$1\" = -p ] && [ \"$2\" = /usage ]; then echo '{{\"type\":\"result\",\"is_error\":false,\"result\":\"Current week (all models): 10% used\"}}'; exit 0; fi\necho started >> '{}'\necho hello\nsleep 30\n",
+            "#!/bin/sh\nif [ \"$1\" = --version ]; then echo '2.1.300 (Claude Code)'; exit 0; fi\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\nif [ \"$1\" = auth ] && [ \"$2\" = status ]; then echo '{{\"loggedIn\":true}}'; exit 0; fi\nif [ \"$1\" = -p ] && [ \"$2\" = /usage ]; then echo '{{\"type\":\"result\",\"is_error\":false,\"result\":\"Current week (all models): 10% used\"}}'; exit 0; fi\necho started >> '{}'\necho hello\nsleep 30\n",
             starts.display()
         ),
     )

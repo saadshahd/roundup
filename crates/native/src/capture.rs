@@ -1,7 +1,10 @@
 use std::sync::mpsc;
 
 use crate::Error;
-use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, LogicalPosition, Manager, Monitor, PhysicalPosition, Runtime, WebviewUrl,
+    WebviewWindowBuilder,
+};
 use tauri_nspanel::{ManagerExt, WebviewWindowExt};
 use tauri_plugin_positioner::{Position, WindowExt};
 
@@ -81,11 +84,9 @@ impl<R: Runtime> CapturePanel<R> {
                 let window = app
                     .get_webview_window(LABEL)
                     .ok_or(Error::CaptureNoWebview)?;
-                let cursor = app.cursor_position()?;
-                let monitor = app
-                    .monitor_from_point(cursor.x, cursor.y)?
-                    .ok_or(Error::NoDisplay)?;
-                window.set_position(*monitor.position())?;
+                let monitor = invoking_display(app)?;
+                window
+                    .set_position(monitor.position().to_logical::<f64>(monitor.scale_factor()))?;
                 window.move_window(Position::Center)?;
                 let area = monitor.work_area();
                 let size = window.outer_size()?;
@@ -149,6 +150,17 @@ impl<R: Runtime> CapturePanel<R> {
         })?;
         receive.recv()?
     }
+}
+
+pub fn invoking_display<R: Runtime>(app: &AppHandle<R>) -> Result<Monitor, Error> {
+    let primary = app.primary_monitor()?.ok_or(Error::NoDisplay)?;
+    let point = pointer_in_points(app.cursor_position()?, primary.scale_factor());
+    app.monitor_from_point(point.x, point.y)?
+        .ok_or(Error::NoDisplay)
+}
+
+fn pointer_in_points(pointer: PhysicalPosition<f64>, primary_scale: f64) -> LogicalPosition<f64> {
+    pointer.to_logical(primary_scale)
 }
 
 pub fn register_capture<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
@@ -277,4 +289,24 @@ fn replace_binding<R: Runtime>(app: &AppHandle<R>, chord: Option<&str>) -> Resul
     }
     *previous = next;
     Ok(())
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use tauri::{LogicalPosition, PhysicalPosition};
+
+    pub fn u3787f_invoking_display_reads_the_pointer_in_points() {
+        for (pointer, scale, point) in [
+            ((400.0, 400.0), 2.0, (200.0, 200.0)),
+            ((1820.0, 316.0), 2.0, (910.0, 158.0)),
+            ((3424.0, 1080.0), 2.0, (1712.0, 540.0)),
+            ((-600.0, 300.0), 2.0, (-300.0, 150.0)),
+            ((910.0, 158.0), 1.0, (910.0, 158.0)),
+        ] {
+            assert_eq!(
+                super::pointer_in_points(PhysicalPosition::new(pointer.0, pointer.1), scale),
+                LogicalPosition::new(point.0, point.1),
+            );
+        }
+    }
 }

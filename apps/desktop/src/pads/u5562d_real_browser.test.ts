@@ -41,7 +41,7 @@ realBrowserTest("u5562d_colour_round_trip", { timeout: 240000, retry: 0 }, async
     await browser("open", `${real.base}/harness.html?daemon=1&view=workstreams&items=1&tabs=1`);
     await browser("wait", "#shelf-tab-pads");
     await evaluate(`(() => { const tab = document.querySelector("#shelf-tab-pads"); if (tab.getAttribute("aria-expanded") !== "true") tab.click(); return true; })()`);
-    await browser("wait", ".pads-count-line");
+    await browser("wait", ".pads-search");
 
     const open = async () => {
       await browser("wait", "--fn", `(() => { ${openPadsSearch}; return !!document.querySelector('.pads-tab [data-pad="Colour round trip"] .pad-name'); })()`);

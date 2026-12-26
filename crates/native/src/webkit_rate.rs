@@ -173,6 +173,10 @@ pub(crate) mod tests {
     pub(crate) fn run() {
         let tests: &[(&str, fn())] = &[
             (
+                "u3787f_invoking_display_reads_the_pointer_in_points",
+                crate::capture::tests::u3787f_invoking_display_reads_the_pointer_in_points,
+            ),
+            (
                 "u5959a_looks_past_the_last_item_are_ignored",
                 crate::rows::tests::u5959a_looks_past_the_last_item_are_ignored,
             ),

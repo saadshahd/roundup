@@ -547,12 +547,33 @@ pub(super) fn missing(db: &rusqlite::Connection, name: &str) -> Error {
     let hint = match (nearest, names.is_empty()) {
         (Some((_, near)), _) => format!("; nearest is {near}"),
         (None, true) => "; no Pads exist".to_owned(),
-        (None, false) => format!(
-            "; Pads: {}",
-            names.iter().take(5).cloned().collect::<Vec<_>>().join(", ")
-        ),
+        (None, false) => {
+            let wanted = words(name);
+            let mut ranked: Vec<(usize, &String)> = names
+                .iter()
+                .map(|n| (words(n).intersection(&wanted).count(), n))
+                .collect();
+            ranked.sort_by_key(|(shared, _)| std::cmp::Reverse(*shared));
+            let listed = ranked
+                .iter()
+                .take(5)
+                .map(|(_, n)| n.as_str())
+                .collect::<Vec<_>>()
+                .join(", ");
+            match names.len().saturating_sub(5) {
+                0 => format!("; Pads: {listed}"),
+                more => format!("; Pads: {listed}, and {more} more; pad.list shows all"),
+            }
+        }
     };
     Error::not_found(format!("pad {name}{hint}"))
+}
+
+fn words(text: &str) -> std::collections::HashSet<String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_lowercase)
+        .collect()
 }
 
 pub(super) fn found(updated: rusqlite::Result<bool>, name: &str) -> Result<(), Error> {

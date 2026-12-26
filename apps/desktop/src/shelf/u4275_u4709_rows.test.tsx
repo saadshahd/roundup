@@ -116,6 +116,8 @@ const ageFixture = async ({app}: ReturnType<typeof seedApp>) => {
 
 const itemRow = (kind: "todos" | "pads") => document.querySelector<HTMLElement>(kind === "todos" ? '.todos-tab [data-todo="1"]' : '.pads-tab [data-pad="a-pad-with-a-very-long-name-here"]')!;
 
+const ageOf = (row: Element | null | undefined) => row?.querySelector(".item-age")?.textContent ?? row?.querySelector(".pads-row-meta")?.textContent?.split(" · ").at(-1);
+
 it.each(["todos", "pads"] as const)("u4709a_rows_use_updated_at_%s", async kind => {
   const now = new Date(2026, 9, 30, 12).getTime();
   await open("tree-40", [], false, kind === "todos" ? copy.todos : copy.pads, () => now, async (controls) => {
@@ -132,7 +134,7 @@ it.each(["todos", "pads"] as const)("u4709a_rows_use_updated_at_%s", async kind 
   });
 
   if (kind === "pads") await findPadRow("a-pad-with-a-very-long-name-here");
-  expect(itemRow(kind).querySelector(".item-age")?.textContent).toBe(kind === "todos" ? "5m" : "2026-09-12");
+  expect(ageOf(itemRow(kind))).toBe(kind === "todos" ? "5m" : "2026-09-12");
 });
 
 it.each([{kind:"todos", expectedAge:"1m"}, {kind:"pads", expectedAge:"1m"}] as const)("u4709b_live_tick_updates_resting_rows_$kind", async ({kind, expectedAge}) => {
@@ -144,7 +146,7 @@ it.each([{kind:"todos", expectedAge:"1m"}, {kind:"pads", expectedAge:"1m"}] as c
   try {
     now = 60000;
     await vi.advanceTimersByTimeAsync(NOW_TICK_MS);
-    expect(itemRow(kind).querySelector(".item-age")?.textContent).toBe(expectedAge);
+    expect(ageOf(itemRow(kind))).toBe(expectedAge);
     expect(app.calls.slice(before)).toEqual([]);
   } finally { view.unmount(); vi.useRealTimers(); }
 });
@@ -154,7 +156,7 @@ it.each([{kind:"todos", expectedAge:"5m"}, {kind:"pads", expectedAge:"5m"}] as c
   const {app, emit} = await open("tree-40", [], false, kind === "todos" ? copy.todos : copy.pads, () => now, ageFixture);
   const existing = document.querySelector<HTMLElement>(kind === "todos" ? '.todos-tab [data-todo="2"]' : '.pads-tab [data-pad="pad-0"]')!;
   const nameButton = existing.querySelector<HTMLElement>(kind === "todos" ? ".todo-row-button" : ".pad-name")!;
-  fireEvent.click(nameButton);
+  fireEvent.click(nameButton, { metaKey: kind === "pads" });
   await settled();
   const selected = existing.getAttribute("data-selected");
   const folds = () => [...document.querySelectorAll('[data-shelf-group]')].map(row => [row.getAttribute('data-shelf-group'), row.querySelector(':scope > .shelf-group-head .shelf-group-control')?.getAttribute('aria-expanded')]);
@@ -179,8 +181,8 @@ it.each([{kind:"todos", expectedAge:"5m"}, {kind:"pads", expectedAge:"5m"}] as c
 
   const renamed = await screen.findByText("Accepted rename");
   const created = await screen.findByText("Accepted new item");
-  expect(renamed.closest('.shelf-row')?.querySelector('.item-age')?.textContent).toBe(expectedAge);
-  expect(created.closest('.shelf-row')?.querySelector('.item-age')?.textContent).toBe(expectedAge);
+  expect(ageOf(renamed.closest('.shelf-row'))).toBe(expectedAge);
+  expect(ageOf(created.closest('.shelf-row'))).toBe(expectedAge);
   expect(existing.getAttribute("data-selected")).toBe(selected);
   expect(document.activeElement).toBe(nameButton);
   expect(folds()).toEqual(beforeFolds);

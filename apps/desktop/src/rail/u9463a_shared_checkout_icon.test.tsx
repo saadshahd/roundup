@@ -7,7 +7,7 @@ import { mountRail, rowOf } from "./railFixture";
 afterEach(cleanup);
 
 const SHARED: OwnedChanges = { groups: [
-  { repo: "/p", checkout: "/p", branch: "feature", base: "since the Agent started", files: [
+  { repo: "/p", checkout: "/p", branch: "feature", base: "since the Agent started", base_commit: "1111111", files: [
     { path: "edited.ts", status: "modified", line: 1, counts: null, blob: null },
     { path: "committed.ts", status: "added", line: 1, counts: null, blob: null },
   ] },

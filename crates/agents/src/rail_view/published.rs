@@ -157,7 +157,6 @@ impl Shared {
         let before = state.view.load_full();
         let view = self.build_view(&rail, &runs, before.as_deref());
         state.view.store(Some(Arc::new(view)));
-        state.launching.drop_published(&runs);
         drop((runs, rail));
         state.published.store(moved, Ordering::SeqCst);
         state.send_queued(&self.bus, moved);

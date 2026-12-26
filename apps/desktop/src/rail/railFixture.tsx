@@ -17,7 +17,6 @@ import { Pane } from "../terminal/Pane";
 import { fakeEmulators } from "../terminal/paneHarness";
 import type { EmulatorFactory } from "../terminal/emulator";
 import { createDockBadge } from "./DockBadge";
-import { attentionHolders } from "./attention";
 import { ProjectSettingsView } from "./ProjectSettings";
 import { Rail } from "./Rail";
 import type { AskRouting } from "../state/asks";
@@ -61,7 +60,7 @@ export const mountRail = async (
   render(() => {
     connected.worktrees.watch(() => true);
     connected.machines.watch(() => true);
-    createDockBadge({ app, rails: () => [{ alerts: "all", nodes: attentionHolders(connected.rail.nodes, connected.rail.terminals(), connected.rail.dismissed) }], onFailure: () => {} });
+    createDockBadge({ app, paths: () => [project.path], rail: () => connected.rail, alerts: () => "all", onFailure: () => {} });
 
     return (
       <ToastHost undo={neighbors.undoToasts ? connected.drafts.undo : undefined}><ConnectedProjectContext value={connected}>

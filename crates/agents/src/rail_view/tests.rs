@@ -543,6 +543,6 @@ fn st4_a_process_launched_for_a_starting_agent_is_that_agents() {
     let gone = agents.agent_of_peer(launched.id());
     drop(launched.stdin.take());
     assert!(launched.wait().unwrap().success());
-    assert_eq!(starting, Some(id));
-    assert_eq!(gone, None);
+    assert_eq!(starting.as_deref(), Some(id.as_str()));
+    assert_eq!(gone, starting);
 }

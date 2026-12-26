@@ -202,7 +202,7 @@ it("u8337_a_confirmed_dialog_starts_on_the_picked_engine_once", async () => {
 
 const statusOf = (on: Record<string, boolean>) => ({
   pick: null, wait: null, read_at: null, sessions: [], counting_since: null,
-  engines: Object.entries(on).map(([engine, isOn]) => ({ engine, label: engine, plan: "", installed: true, on: isOn, free: false, limits: [], read_at: null, failed: false })),
+  engines: Object.entries(on).map(([engine, isOn]) => ({ engine, label: engine, plan: "", installed: true, on: isOn, free: false, limits: [], read_at: null, failed: null, reserved: false, models: [], signed_in: null, install_url: "https://example.com/install" })),
 });
 
 it("u11246e_the_create_menu_lists_only_engines_that_are_on", async () => {
@@ -218,4 +218,45 @@ it("u11246e_a_create_menu_pick_of_an_engine_that_is_on_still_starts_on_it", asyn
   fireEvent.click(await within(menu).findByRole("menuitemradio", { name: "OpenCode" }));
   fireEvent.click(within(menu).getByRole("menuitem", { name: /^Agent/ }));
   await waitFor(() => expect(railCallsTo(m.app, "agent.spawn")).toEqual([{ ...spawn, engine: "second" }]));
+});
+
+const markOf = (item: HTMLElement) => {
+  const mark = item.querySelector(".rail-engine-mark")?.firstElementChild;
+
+  return mark?.tagName === "svg" ? mark.getAttribute("class") ?? "" : `${mark?.getAttribute("src")}${mark?.getAttribute("style")}`;
+};
+
+const fourEngines = [
+  { id: "claude-code", label: "Claude Code", models: [], efforts: [] },
+  { id: "codex", label: "Codex", models: [], efforts: [] },
+  { id: "agy", label: "Antigravity", models: [], efforts: [] },
+  { id: "opencode", label: "OpenCode", models: [], efforts: [] },
+];
+
+it("ei1_each_engine_row_shows_its_own_icon", async () => {
+  await mount(fourEngines);
+  const menu = await openMenu();
+  const mark = async (name: string) => markOf(await within(menu).findByRole("menuitemradio", { name }));
+  expect(await mark("Claude Code")).toContain("claude-color");
+  expect(await mark("Codex")).toContain("openai");
+  expect(await mark("Antigravity")).toContain("antigravity-color");
+  expect(await mark("OpenCode")).toContain("opencode");
+});
+
+it("ei1_use_the_default_and_an_unknown_engine_show_theirs", async () => {
+  await mount([...engines.slice(0, 1), { id: "mystery", label: "Mystery", models: [], efforts: [] }]);
+  const menu = await openMenu();
+  expect(markOf(await within(menu).findByRole("menuitemradio", { name: "Automatic" }))).toContain("lucide-route");
+  expect(markOf(await within(menu).findByRole("menuitemradio", { name: "Mystery" }))).toContain("lucide-terminal");
+});
+
+it("ei1_the_icon_adds_no_accessible_name", async () => {
+  await mount(fourEngines);
+  const menu = await openMenu();
+  const items = await within(menu).findAllByRole("menuitemradio");
+  expect(items.map(item => item.textContent)).toEqual(["Automatic", "Claude Code", "Codex", "Antigravity", "OpenCode"]);
+
+  for (const item of items) expect(within(item).queryAllByRole("img")).toHaveLength(0);
+
+  expect(menu.querySelector(".rail-engine-mark img")?.getAttribute("draggable")).toBe("false");
 });

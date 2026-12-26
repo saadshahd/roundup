@@ -120,7 +120,7 @@ run("u7590d_the_changes_icon_and_ring_hold_one_x_whatever_the_count", async () =
     const ids = [...document.querySelectorAll('.rail-tree .rail-row')].filter(r => r.querySelector('.action-slot[data-slot="todos"]')).map(r => r.getAttribute('data-id'));
     const counts = [1, 12, 123, 300];
     const owned = Object.fromEntries(ids.map((id, n) => [id, counts[n % counts.length]]));
-    f.app.handlers['agent.ownedChanges'] = ({ id }) => ({ groups: [{ repo: '/r', checkout: '/r', branch: 'b', base: 'main', files: Array.from({ length: owned[id] }, (_, k) => ({ path: 'f' + k + '.ts', status: 'modified', line: null, counts: null, blob: null })) }] });
+    f.app.handlers['agent.ownedChanges'] = ({ id }) => ({ groups: [{ repo: '/r', checkout: '/r', branch: 'b', base: 'main', base_commit: "1111111", files: Array.from({ length: owned[id] }, (_, k) => ({ path: 'f' + k + '.ts', status: 'modified', line: null, counts: null, blob: null })) }] });
     for (const id of ids.filter((_, n) => n % 2 === 0)) {
       f.actAs({ kind: 'agent', id, parent: null });
       await f.app.rpc('todo.create', { title: 'Ring ' + id, body: '', blockers: null });

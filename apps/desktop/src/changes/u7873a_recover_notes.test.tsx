@@ -39,7 +39,7 @@ it("u7873a_recover_notes_marks_an_older_note_without_a_worktree", async () => {
   const { app, dialog } = await recover("src/a.ts", () => NEWER);
 
   await waitFor(() => expect(dialog.getByText(copy.originalContext.trim(), { exact: false })).toBeTruthy());
-  expect(app.calls.filter(call => call.method === "agent.compareFile").map(call => call.params)).toEqual([{ id: "plain", path: "src/a.ts", group: { repo: "/p/.roundup/a", branch: "roundup/a" } }]);
+  expect(app.calls.filter(call => call.method === "agent.compareFile").map(call => call.params)).toEqual([{ id: "plain", path: "src/a.ts", group: { repo: "/p/.roundup/a", checkout: "/p/.roundup/a", branch: "roundup/a", base_commit: "1111111" } }]);
 });
 
 it("u7873a_a_note_the_panel_cannot_compare_says_so", async () => {
