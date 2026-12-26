@@ -34,7 +34,6 @@ function gateRow(scenario, event, results, expected, row) {
   });
 }
 
-// `daemon` skips on any event when its binaries are already cached.
 const dispatchSkips = ['first', 'daemon', 'bundle-build', 'cache', 'cache-sweep'];
 
 gateRow('ci5915a_dispatch_accepts_only_the_packaging_skip', 'workflow_dispatch',
@@ -148,7 +147,6 @@ function fixture(box) {
   return { repo, commit };
 }
 
-// The `check` job's verdict step on a push whose lanes passed, from the checkout that holds its scripts.
 function verdict(box, reason) {
   const step = workflow.jobs.check.steps.find(step => step.env?.REASON !== undefined);
 
