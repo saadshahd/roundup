@@ -130,3 +130,37 @@ async fn rpa6_a_snooze_ends_at_its_time_and_one_already_past_ends_at_the_next_st
     assert!(base(&f, &id).await.later);
     ends(&f).await;
 }
+
+#[tokio::test]
+async fn rpa6_a_snooze_whose_save_fails_waits_before_the_next_try() {
+    let f = Fixture::running("sleep 30");
+    let id = f.spawn(None, None).await.unwrap().base.id;
+    let until = now_ms() + 200;
+    f.call(
+        "rail.setLater",
+        json!({"ids": [&id], "later": true, "until": until}),
+    )
+    .await
+    .unwrap();
+    let db = rusqlite::Connection::open(f.dir.path().join("agents.db")).unwrap();
+    db.execute_batch(
+        "CREATE TABLE tries (at INTEGER);
+         CREATE TRIGGER refuse_end BEFORE UPDATE OF returned_at ON nodes
+         BEGIN INSERT INTO tries VALUES (1); SELECT RAISE(FAIL, 'save refused'); END;",
+    )
+    .unwrap();
+    while now_ms() <= until {
+        tokio::task::yield_now().await;
+    }
+    tokio::time::timeout(Duration::from_secs(1), f.agents.end_snoozes())
+        .await
+        .unwrap_err();
+    let tries: i64 = db
+        .query_row("SELECT COUNT(*) FROM tries", [], |row| row.get(0))
+        .unwrap();
+    assert!(
+        (1..=2).contains(&tries),
+        "one try, and one more for the wake `rail.setLater` left: {tries}"
+    );
+    assert!(base(&f, &id).await.later);
+}
