@@ -35,9 +35,11 @@ it("pth1c_a_refused_open_says_why", async () => {
 
 it("pth1a_a_missing_path_is_not_a_link", async () => {
   await press(new RpcError(-32001, "not found"));
-  fireEvent.pointerEnter(screen.getByText("src/plan.ts", { exact: false }));
+  const path = screen.getByText("src/plan.ts", { exact: false });
+  path.focus();
   await new Promise(resolve => setTimeout(resolve, 50));
   expect(screen.queryAllByRole("link")).toHaveLength(0);
+  expect(document.activeElement).toBe(path);
 });
 
 it("pth1a_a_second_hover_asks_nothing", async () => {

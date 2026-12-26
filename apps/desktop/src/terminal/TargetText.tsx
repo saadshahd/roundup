@@ -66,14 +66,19 @@ export const TargetText = (props: { text: string; base: string; objectLinks?: bo
   const printedUrl = (printed: Printed) => printed.kind === "url" ? printed.url : undefined;
   const hrefOf = (printed: Printed) => printed.kind === "url" ? printed.url : printed.path;
 
-  return <><For each={pieces()}>{piece => <Show when={piece.printed} fallback={piece.text}>{printed => <Show when={printed().kind === "path" && missing().has(keyOf(piece))} fallback={
+  const isMissing = (printed: Printed, piece: { text: string }) => printed.kind === "path" && missing().has(keyOf(piece));
+
+  return <><For each={pieces()}>{piece => <Show when={piece.printed} fallback={piece.text}>{printed =>
     <a data-native-link={props.objectLinks && /^roundup:/i.test(printedUrl(printed()) ?? "") ? project.path : undefined} class="target-link"
-      data-unchecked={printed().kind === "path" && !there().has(keyOf(piece)) ? "" : undefined}
-      href={hrefOf(printed())}
+      data-unchecked={printed().kind === "path" && !there().has(keyOf(piece)) && !isMissing(printed(), piece) ? "" : undefined}
+      data-missing={isMissing(printed(), piece) ? "" : undefined}
+      href={isMissing(printed(), piece) ? undefined : hrefOf(printed())}
+      tabindex={isMissing(printed(), piece) ? 0 : undefined}
+      aria-disabled={isMissing(printed(), piece) ? "true" : undefined}
       onPointerEnter={() => look(printed(), keyOf(piece))} onFocus={() => look(printed(), keyOf(piece))}
-      onClick={event => { event.preventDefault(); event.stopPropagation(); void open(printed()); }}
+      onClick={event => { event.preventDefault(); event.stopPropagation();
+
+ if (!isMissing(printed(), piece)) void open(printed()); }}
       onKeyDown={event => event.stopPropagation()}>{piece.text}</a>
-  }>
-    <span class="target-missing" tabindex={0} onPointerEnter={() => look(printed(), keyOf(piece))} onFocus={() => look(printed(), keyOf(piece))}>{piece.text}</span>
-  </Show>}</Show>}</For></>;
+  }</Show>}</For></>;
 };
