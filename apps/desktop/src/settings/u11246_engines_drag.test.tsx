@@ -9,7 +9,7 @@ import { ToastHost } from "../testing/toastHost";
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); });
 
-const row = (engine: string, label: string, patch: Partial<EngineRow> = {}): EngineRow => ({ engine, label, plan: "Max", installed: true, on: true, free: false, limits: [], read_at: Math.floor(Date.now() / 1000) - 60, failed: false, ...patch });
+const row = (engine: string, label: string, patch: Partial<EngineRow> = {}): EngineRow => ({ engine, label, plan: "Max", installed: true, on: true, free: false, limits: [], read_at: Math.floor(Date.now() / 1000) - 60, failed: null, reserved: false, models: [], signed_in: true, install_url: "", ...patch });
 
 const ordered = (): EnginesStatus => ({
   pick: null, wait: null, read_at: Math.floor(Date.now() / 1000) - 60, sessions: [], counting_since: null,
