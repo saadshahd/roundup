@@ -140,7 +140,9 @@ impl Agents {
     }
 
     pub(crate) async fn stop_ci(&self, ctx: &Ctx, id: &str, link: &CiLink) -> Result<(), RpcError> {
-        self.shared.guard_reach(&ctx.actor, id, false)?;
+        self.shared
+            .guard_reach_on_core(&ctx.actor, id, false)
+            .await?;
         let stops = self
             .shared
             .ci_stops

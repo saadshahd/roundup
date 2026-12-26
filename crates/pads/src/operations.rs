@@ -534,6 +534,19 @@ pub(super) fn missing(db: &rusqlite::Connection, name: &str) -> Error {
         Ok(pads) => pads.into_iter().map(|pad| pad.name).collect(),
         Err(e) => return Error::internal(e),
     };
+    let rows = match crate::deletion::archived_in(db) {
+        Ok(rows) => rows,
+        Err(e) => return e,
+    };
+    let archived = rows
+        .iter()
+        .rfind(|a| a.name.to_lowercase() == name.to_lowercase());
+    if let Some(a) = archived {
+        return Error::not_found(format!(
+            "pad {name}; Pad {} is archived; restore it with pad.restore {{operation: {}}}",
+            a.name, a.operation
+        ));
+    }
     let nearest = names
         .iter()
         .map(|n| {
@@ -566,7 +579,24 @@ pub(super) fn missing(db: &rusqlite::Connection, name: &str) -> Error {
             }
         }
     };
-    Error::not_found(format!("pad {name}{hint}"))
+    let near_archived = rows
+        .iter()
+        .rev()
+        .map(|a| {
+            (
+                strsim::levenshtein(&a.name.to_lowercase(), &name.to_lowercase()),
+                a,
+            )
+        })
+        .filter(|(distance, _)| *distance <= 3 && *distance < name.chars().count())
+        .min_by_key(|(distance, _)| *distance);
+    let restore = near_archived.map_or_else(String::new, |(_, a)| {
+        format!(
+            "; nearest archived is {}; restore it with pad.restore {{operation: {}}}",
+            a.name, a.operation
+        )
+    });
+    Error::not_found(format!("pad {name}{hint}{restore}"))
 }
 
 fn words(text: &str) -> std::collections::HashSet<String> {

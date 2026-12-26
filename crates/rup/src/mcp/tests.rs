@@ -51,6 +51,11 @@ fn transport(socket: &Path) -> tokio::io::DuplexStream {
     transport_as(socket, "a1", false)
 }
 
+fn serve_in_background(shim: Shim, server: tokio::io::DuplexStream) {
+    let served = CacheHinted(shim).serve(server);
+    tokio::spawn(async move { served.await.unwrap().waiting().await });
+}
+
 fn transport_as(socket: &Path, id: &str, door: bool) -> tokio::io::DuplexStream {
     let (client, server) = tokio::io::duplex(65536);
     let shim = Shim {
@@ -63,7 +68,7 @@ fn transport_as(socket: &Path, id: &str, door: bool) -> tokio::io::DuplexStream 
         tools: if door { door_tools() } else { tools(false) },
         channel: None,
     };
-    tokio::spawn(async move { shim.serve(server).await.unwrap().waiting().await });
+    serve_in_background(shim, server);
     client
 }
 
@@ -574,7 +579,7 @@ async fn reply_fixture(
         tools: if door { door_tools() } else { tools(false) },
         channel: None,
     };
-    tokio::spawn(async move { shim.serve(server).await.unwrap().waiting().await });
+    serve_in_background(shim, server);
     let shim = TestShim {
         client: ().serve(client).await.unwrap(),
     };

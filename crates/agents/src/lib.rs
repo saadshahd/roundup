@@ -97,6 +97,7 @@ mod ps_table;
 pub mod rewind;
 mod scan;
 mod servers;
+mod sleep;
 mod stop_judge;
 mod stop_log;
 pub use claude_code::{STALL_MS, STALLED};
@@ -266,8 +267,6 @@ struct Shared {
     worktree_holds: worktree_hold::Holds,
     signals: lane::Ordered,
     owned_reads: lane::Join<Result<contracts::agent::OwnedChanges, RpcError>>,
-    pings: lane::Join<()>,
-    ping_lane: lane::Lane,
 }
 
 #[async_trait]
@@ -481,6 +480,7 @@ mod changes_reads;
 mod ending;
 mod events;
 mod extension_state;
+mod fact_stale;
 mod feedback_draft;
 pub use feedback_draft::call_input;
 mod handoff;

@@ -261,6 +261,22 @@ pub fn daemon_with_clock(
     .unwrap()
 }
 
+pub fn daemon_with_awake_clock(
+    project: &Path,
+    data: &Path,
+    launcher: agents::claude_code::Launcher,
+    clock: impl Fn() -> i64 + Send + Sync + 'static,
+    awake: impl Fn() -> i64 + Send + Sync + 'static,
+) -> (Daemon, Watchers) {
+    assert!(data.is_absolute(), "test data directory must be absolute");
+    Daemon::open_stores(project, data, Observers::default(), |own| {
+        own.with_launcher_for_test(launcher)
+            .with_clock(clock)
+            .with_awake_clock(awake)
+    })
+    .unwrap()
+}
+
 pub fn daemon_with_gh(
     project: &Path,
     data: &Path,

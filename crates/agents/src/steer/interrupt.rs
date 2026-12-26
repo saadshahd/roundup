@@ -85,8 +85,8 @@ impl Shared {
                     "agents: {id}: the title did not change after the interrupt; {}",
                     self.screen_tail(&terminal_id)
                 );
-                self.watch_late_prompt(id, &terminal_id);
-                RpcError::new(code::NOT_ACKED, self.unacked_interrupt(id, &name))
+                self.watch_late_prompt(id, &terminal_id).await;
+                RpcError::new(code::NOT_ACKED, self.unacked_interrupt(id, &name).await)
             }
         };
         let target = id.to_owned();

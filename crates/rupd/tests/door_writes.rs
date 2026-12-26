@@ -8,7 +8,7 @@ use door_terminals::{order_child, recorded_bytes};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use rpc::Client;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::time::Duration;
 
 use idle::idle;
@@ -56,6 +56,26 @@ async fn door_write_completes_after_earlier_input_and_its_physical_effect() {
     run.finish().await;
 }
 
+async fn fill_input_queue(client: &Client, terminal: &Value) -> usize {
+    let mut accepted = 0;
+    for size in [16_384, 1024, 64, 1] {
+        let chunk = STANDARD.encode(vec![b'x'; size]);
+        loop {
+            match client
+                .request("terminal.write", json!({"id":terminal,"data":chunk}))
+                .await
+            {
+                Ok(_) => accepted += size,
+                Err(error) => {
+                    assert_eq!(error.code, rpc::code::CONFLICT);
+                    break;
+                }
+            }
+        }
+    }
+    accepted
+}
+
 #[tokio::test]
 async fn door_write_refuses_a_full_queue_before_any_bytes() {
     let (run, caller) = door_terminal().await;
@@ -75,23 +95,7 @@ async fn door_write_refuses_a_full_queue_before_any_bytes() {
     })
     .await
     .unwrap();
-    let mut accepted = 0;
-    for size in [16_384, 1] {
-        let chunk = STANDARD.encode(vec![b'x'; size]);
-        loop {
-            match run
-                .user
-                .request("terminal.write", json!({"id":run.terminal,"data":chunk}))
-                .await
-            {
-                Ok(_) => accepted += size,
-                Err(error) => {
-                    assert_eq!(error.code, rpc::code::CONFLICT);
-                    break;
-                }
-            }
-        }
-    }
+    let accepted = fill_input_queue(&run.user, &run.terminal).await;
     let error = caller
         .request(
             "terminal.write",
@@ -266,21 +270,7 @@ async fn door_a_full_terminal_refuses_interrupt_before_bytes() {
     .unwrap();
     run.user.request("agent.signal", json!({"id":run.child,"attempt":run.attempt,"payload":{"hook_event_name":"UserPromptSubmit","prompt":"working"}})).await.unwrap();
     let observer = Client::connect(&run.daemon.socket).await.unwrap();
-    for size in [16_384, 1] {
-        let chunk = STANDARD.encode(vec![b'x'; size]);
-        loop {
-            match observer
-                .request("terminal.write", json!({"id":run.terminal,"data":chunk}))
-                .await
-            {
-                Ok(_) => {}
-                Err(error) => {
-                    assert_eq!(error.code, rpc::code::CONFLICT);
-                    break;
-                }
-            }
-        }
-    }
+    fill_input_queue(&observer, &run.terminal).await;
     let error = caller
         .request("agent.interrupt", json!({"id":run.child}))
         .await

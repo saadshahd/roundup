@@ -11,7 +11,7 @@ use tauri::{AppHandle, Emitter, Runtime, State};
 #[cfg(feature = "idle-perf")]
 use crate::idle;
 use crate::{
-    AppState, Listed, Project, alert, core_update, facts, feedback, fork, fork_app, launch, menu,
+    AppState, Listed, Project, alert, core_update, facts, feedback, fork_app, launch, menu,
     menu_bar, open, paste, updater, updates::Updates,
 };
 
@@ -38,12 +38,7 @@ pub(crate) fn invoke_handler<R: Runtime>()
         earlier_versions,
         install_earlier_version,
         update_core,
-        fork_branch,
         fork_colour,
-        fork_make,
-        fork_list,
-        fork_rename,
-        fork_recolour,
         rename_project,
         rpc,
         link_read,
@@ -221,112 +216,10 @@ async fn update_core<R: Runtime>(
     Ok(crate::updates::read(&app).await)
 }
 
-/// FS5979: the branch the live App's source checkout is on.
-#[tauri::command]
-async fn fork_branch() -> Result<String, RpcError> {
-    agents::lane::unlaned()
-        .joined(|| fork::branch(&fork::checkout()))
-        .await
-        .map_err(RpcError::internal)
-}
-
 /// U6044a: the colour of the Fork whose data folder the App runs on, read once at launch.
 #[tauri::command]
 fn fork_colour(identity: State<'_, fork_app::Identity>) -> Option<contracts::data::ForkColour> {
     identity.colour()
-}
-
-/// AI7152d, AI7152e: the Forks under `$ROUNDUP_HOME/forks` with the App each collides with.
-#[tauri::command]
-async fn fork_list() -> Result<Vec<contracts::identity::ForkListed>, RpcError> {
-    let home = fork::home(|name| std::env::var_os(name))
-        .ok_or_else(|| RpcError::internal("no home folder for the Fork"))?;
-    agents::lane::unlaned()
-        .joined(move || contracts::identity::listed(&home.join("forks")))
-        .await
-        .map_err(RpcError::internal)
-}
-
-/// AI7152e: rewrite one Fork's `fork.json` and remake its `.app`; its data is untouched.
-async fn edit_fork(
-    path: String,
-    name: Option<String>,
-    colour: Option<contracts::data::ForkColour>,
-) -> Result<(), RpcError> {
-    let home = fork::home(|name| std::env::var_os(name))
-        .ok_or_else(|| RpcError::internal("no home folder for the Fork"))?;
-    agents::lane::unlaned()
-        .joined(move || {
-            let forks = home.join("forks");
-            let folder = std::path::PathBuf::from(path);
-            let before = contracts::identity::edit(&forks, &folder, name.as_deref(), colour)
-                .map_err(|message| RpcError::new(rpc::code::INVALID_PARAMS, message))?;
-            if let Some(old) = fork_app::file_name(&before) {
-                let _ = std::fs::remove_dir_all(folder.join(format!("{old}.app")));
-            }
-            // FA5980b: a failed remake leaves the rewritten `fork.json` and no bundle.
-            if let Err(error) = std::env::current_exe()
-                .map_err(|error| error.to_string())
-                .and_then(|binary| fork_app::make(&folder, &binary))
-            {
-                log::warn!("remake the Fork's .app: {error}");
-            }
-            Ok(())
-        })
-        .await
-        .map_err(RpcError::internal)?
-}
-
-/// AI7152e: the row's `Rename`.
-#[tauri::command]
-async fn fork_rename(path: String, name: String) -> Result<(), RpcError> {
-    edit_fork(path, Some(name), None).await
-}
-
-/// AI7152e: the row's `Recolour`.
-#[tauri::command]
-async fn fork_recolour(path: String, colour: contracts::data::ForkColour) -> Result<(), RpcError> {
-    edit_fork(path, None, Some(colour)).await
-}
-
-/// FS5979: makes the Fork with `data.fork` through an open Project's Daemon, then starts the branch's App on it.
-#[tauri::command]
-async fn fork_make(
-    state: State<'_, AppState>,
-    name: String,
-    colour: contracts::data::ForkColour,
-    projects: Vec<fork::Pick>,
-) -> Result<(), RpcError> {
-    fork::require_checkout(&fork::checkout())?;
-    let home = fork::home(|name| std::env::var_os(name))
-        .ok_or_else(|| RpcError::internal("no home folder for the Fork"))?;
-    let live = state
-        .projects()?
-        .into_iter()
-        .find(|listed| listed.running)
-        .ok_or_else(|| RpcError::internal("open a Project to fork"))?;
-    let first = projects
-        .first()
-        .map(|pick| pick.key.clone())
-        .ok_or_else(|| RpcError::new(rpc::code::INVALID_PARAMS, "tick at least one Project"))?;
-    let folder = fork::fork_path(&home, &name);
-    let params = fork::params(name, colour, &projects, &folder)?;
-    let reply = state
-        .rpc(&live.path, "data.fork", serde_json::json!(params))
-        .await?;
-    serde_json::from_value::<contracts::data::ForkResult>(reply).map_err(RpcError::internal)?;
-    // FA5980b: a failed make leaves no bundle and does not stop the Fork from opening plain.
-    if let Err(error) = std::env::current_exe()
-        .map_err(|error| error.to_string())
-        .and_then(|binary| fork_app::make(&folder, &binary))
-    {
-        log::warn!("make the Fork's .app: {error}");
-    }
-    let checkout = fork::checkout();
-    agents::lane::unlaned()
-        .joined(move || fork::open(&checkout, &folder, &first))
-        .await
-        .map_err(RpcError::internal)?
 }
 
 #[tauri::command(async)]

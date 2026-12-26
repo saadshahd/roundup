@@ -38,14 +38,11 @@ impl Agents {
     }
 
     pub async fn unlocked(&self) {
-        let shared = Arc::clone(&self.shared);
-        let take = move || {
-            drop(shared.rail());
-            drop(shared.runs());
-        };
         self.shared
-            .pings
-            .run("", self.shared.ping_lane.blocking(take))
+            .on_core(here!(), |shared| {
+                drop(shared.rail());
+                drop(shared.runs());
+            })
             .await;
     }
 
@@ -77,12 +74,11 @@ impl Agents {
         Ok(door)
     }
 
-    pub fn create_workstream(
+    pub async fn create_workstream(
         &self,
         ctx: &Ctx,
         request: CreateWorkstreamParams,
     ) -> Result<RailNode, RpcError> {
-        let shared = &self.shared;
         let CreateWorkstreamParams {
             start_attribution,
             name,
@@ -96,27 +92,38 @@ impl Agents {
         }
         let order = order.map(valid_explicit_order).transpose()?;
         let typed = ctx.actor.kind == ActorKind::User && !name::is_workstream_placeholder(&name);
-        let node = shared.rail().insert_ordered(
-            NodeKind::Workstream,
-            &name,
-            parent.as_deref(),
-            None,
-            order.as_ref(),
-            start_attribution.as_ref(),
-        )?;
-        if typed {
-            shared
-                .rail()
-                .set_user_named(crate::rail::agent_id(&node.id)?)?;
-        }
-        if ctx.actor.kind == ActorKind::Agent {
-            shared
-                .rail()
-                .set_creator(crate::rail::agent_id(&node.id)?, &ctx.actor.id)?;
-        }
+        let creator = (ctx.actor.kind == ActorKind::Agent).then(|| ctx.actor.id.clone());
+        let attribution = start_attribution.clone();
+        let node = self
+            .shared
+            .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                let node = shared.rail().insert_ordered(
+                    NodeKind::Workstream,
+                    &name,
+                    parent.as_deref(),
+                    None,
+                    order.as_ref(),
+                    attribution.as_ref(),
+                )?;
+                if typed {
+                    shared
+                        .rail()
+                        .set_user_named(crate::rail::agent_id(&node.id)?)?;
+                }
+                if let Some(creator) = creator {
+                    shared
+                        .rail()
+                        .set_creator(crate::rail::agent_id(&node.id)?, &creator)?;
+                }
+                Ok(node)
+            })
+            .await?;
         Self::touch_creation(ctx, &node.id, start_attribution.as_ref())?;
         ctx.emit(EventData::RailChanged);
-        shared.node(&node.id)
+        let id = node.id.clone();
+        self.shared
+            .on_core(here!(), move |shared| shared.node(&id))
+            .await
     }
 
     pub async fn remove_node(
@@ -148,10 +155,10 @@ impl Agents {
             ));
         }
         let scope = scope.unwrap_or_default();
-        shared.guard_reach(&ctx.actor, &id, false)?;
-        let wire = id.clone();
+        let (wire, actor) = (id.clone(), ctx.actor.clone());
         let kind = shared
             .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                shared.guard_reach(&actor, &wire, false)?;
                 Ok(shared.rail().node(crate::rail::agent_id(&wire)?)?.kind())
             })
             .await?;

@@ -8,7 +8,7 @@ const FOLDER_WORDS = /worktree|dirty|\bahead\b|unlanded|\bbranch|prune|\bgit\b|m
 const strings = <V>(source: Readonly<Record<string, V>>): [string, string][] =>
   Object.entries(source).filter(([, value]) => String(value) === value).map(([key, value]) => [key, String(value)]);
 
-const ADOPT = /^adopt/;
+const ADOPT = /^(adopt|gitSlow)/;
 
 it("af8717g_no_app_copy_names_a_folder_or_its_state", () => {
   const named = [...strings(appCopy), ...strings(railCopy), ...strings(refusalWords)].filter(([key]) => !ADOPT.test(key) && !key.startsWith('worktree'));

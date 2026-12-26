@@ -70,4 +70,8 @@ export const refusalWords = {
   unreachable: "The remote did not answer. Retry when it does.",
   fileMissing: "This file is no longer here.",
   fileUnsafe: "This file cannot be shown.",
+  fileTooLarge: "Too large to show here.",
+  fileNoPermission: "roundup has no permission to read this file.",
+  fileNested: "This folder is a repository of its own.",
+  gitSlow: "git took too long to answer.",
 } as const;
