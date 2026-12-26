@@ -47,7 +47,8 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use crate::stop_judge::{self, UnclearStop, Verdict};
+use crate::closing::{self, Verdict};
+use crate::stop_judge::{self, UnclearStop};
 use crate::{AgentAdapter, Folded, Observation, View};
 
 pub(crate) use crate::brief::Role;
@@ -452,7 +453,7 @@ impl ClaudeCode {
             reading = payload["last_assistant_message"]
                 .as_str()
                 .filter(|text| !text.is_empty())
-                .map(|text| (text, stop_judge::rules(text)));
+                .map(|text| (text, closing::rules(text)));
             self.asking = match &reading {
                 Some((_, Verdict::Asks(question))) => Some(stop_judge::label(question)),
                 _ => None,
@@ -522,7 +523,7 @@ impl ClaudeCode {
                 self.unclear = Some(Arc::new(UnclearStop {
                     turn: turn.clone(),
                     started: self.turn_started,
-                    text: stop_judge::model_input(text).to_owned(),
+                    text: closing::model_input(text).to_owned(),
                     event: event.unwrap_or("Stop").to_owned(),
                     background_work: self.background.holds(),
                 }));
@@ -644,7 +645,7 @@ impl ClaudeCode {
     fn judged(&mut self, turn: &str, started: i64, question: &str) -> Option<Status> {
         self.unclear
             .take_if(|stop| stop.turn == turn && stop.started == started)?;
-        let label = stop_judge::label(&stop_judge::readable(question)?);
+        let label = stop_judge::label(&closing::readable(question)?);
         self.asking = Some(label.clone());
         let idle = self.status.as_ref().is_some_and(|s| s.kind == Kind::Idle);
         if idle {

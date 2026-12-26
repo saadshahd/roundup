@@ -59,7 +59,7 @@ fn label_of(lines: &[String]) -> Option<String> {
             question = Some(line);
         }
     }
-    crate::stop_judge::readable(question.or(last)?)
+    crate::closing::readable(question.or(last)?)
 }
 
 impl Shared {
