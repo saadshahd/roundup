@@ -19,21 +19,28 @@ impl Shared {
     }
 
     pub(in crate::events) async fn poll_processes(
-        &self,
+        self: &Arc<Self>,
         id: &str,
         attempt: &str,
         tick_at: Option<i64>,
         max_age: Duration,
     ) -> Result<Option<i64>, RpcError> {
-        let root = {
-            let runs = self.runs();
-            let Some(Slot::Running(run)) = runs.slot(id) else {
-                return Ok(tick_at);
-            };
-            if run.ended() || !run.view().needs_snapshot {
-                return Ok(tick_at.or(run.view().next_due));
-            }
-            self.terminals.program_pid(run.terminal_id())
+        let key = id.to_owned();
+        let looked = self
+            .on_core(here!(), move |shared| {
+                let runs = shared.runs();
+                let Some(Slot::Running(run)) = runs.slot(&key) else {
+                    return Err(tick_at);
+                };
+                if run.ended() || !run.view().needs_snapshot {
+                    return Err(tick_at.or(run.view().next_due));
+                }
+                Ok(shared.terminals.program_pid(run.terminal_id()))
+            })
+            .await;
+        let root = match looked {
+            Ok(root) => root,
+            Err(tick_at) => return Ok(tick_at),
         };
         let Some(root) = root else {
             return self.observe(
