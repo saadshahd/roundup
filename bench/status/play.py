@@ -31,13 +31,15 @@ class DidNotPlay(Exception):
 def model_script(session, agent):
     """The session's replies in the words of this program's tools."""
 
-    def reply(step):
+    def reply(step, waits=False):
         kept = {k: step[k] for k in ("text", "seconds", "error", "streams") if k in step}
         made = agent.plan(step["text"]) if step.get("plan") else {}
-        tools = [agent.tool(t) for t in step.get("tools", [])] + made.pop("tools", [])
+        tools = [agent.tool(t | {"waits": waits}) for t in step.get("tools", [])] + made.pop("tools", [])
         return kept | made | {"tools": [t | {"id": f"call_{id(t)}"} for t in tools]}
 
-    conversations = {"main": [reply(s["model"]) for s in session["steps"] if "model" in s]}
+    # With a dialog next, the main agent sends nothing more until its subagent has ended.
+    following = zip(session["steps"], session["steps"][1:] + [{}])
+    conversations = {"main": [reply(s["model"], "dialog" in after) for s, after in following if "model" in s]}
     for name, steps in session.get("subagents", {}).items():
         conversations[name] = [reply(s["model"]) for s in steps]
     questions = [
@@ -249,6 +251,10 @@ def truth(session, events):
                 continue
             if event["conv"] != "main":
                 running.discard(event["conv"])
+                last = main[-1]
+                silent = last["ev"] == "reply_end" and last["t"] < t and not replies[last["index"]].get("tools")
+                if silent and not running:
+                    move(t, "done", "the last subagent ended")
                 continue
             if reply.get("error"):
                 if t not in retried:

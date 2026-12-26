@@ -22,17 +22,23 @@ OPENING = [
     (re.compile(r"› 1\. Review hooks"), b"2"),
     (re.compile(r"› 2\. Trust all and continue"), b"\r"),
 ]
+ASKS_FOR = r"\$ [^\n]*{}\s"
 KEYS = {
     "trust": b"\r",
     "allow": b"y",
     "answer": (b"timer", b"\r"),
     "approve": b"\r",
     "deny": b"\x1b",
+    "reject": b"3",
     "stop": b"\x1b",
     "plan mode": (b"/plan", b"\r"),
 }
 CANNOT = {
     "background-command": "Codex starts no turn when a background command ends, so no report follows",
+    "background-then-question": "Codex starts no turn when a background command ends, so no question follows",
+    **dict.fromkeys(
+        ("subagent-asks-agent-ends", "subagent-background", "subagent-refused", "subagents-both-ask"),
+        "Codex starts no turn when a subagent ends after the main agent's turn, so no report follows"),
 }
 
 
@@ -93,8 +99,8 @@ def tool(step: dict) -> dict:
         order = {"task_name": step["conversation"].lower().replace("-", "_"), "message": step["conversation"], "fork_turns": "none"}
         wait = {"namespace": "collaboration", "name": "wait_agent",
                 "arguments": json.dumps({"timeout_ms": 600000})}
-        return {"namespace": "collaboration", "name": "spawn_agent", "arguments": json.dumps(order),
-                "after": {"tools": [wait]}}
+        spawn = {"namespace": "collaboration", "name": "spawn_agent", "arguments": json.dumps(order)}
+        return spawn | ({"after": {"tools": [wait]}} if step.get("waits") else {})
     raise ValueError(f"Codex has no tool for {kind!r}")
 
 

@@ -78,6 +78,14 @@ class Truth(unittest.TestCase):
                         ("answer", {"answer": "deny"}), reply("SUBAGENT-ONE", 1), reply("main", 2)),
             [(0, "working"), (2, "needs-you"), (4, "working"), (6, "done")])
 
+    def test_a_subagent_that_ends_last_ends_the_work_when_no_report_follows(self):
+        def reply(conv, index):
+            return "reply_end", {"conv": conv, "index": index}
+
+        self.assertEqual(
+            self.states(("prompt", {}), reply("main", 0), reply("main", 1), reply("SUBAGENT-ONE", 1)),
+            [(0, "working"), (3, "done")])
+
 
 if __name__ == "__main__":
     unittest.main()
