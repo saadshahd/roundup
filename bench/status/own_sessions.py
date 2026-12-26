@@ -249,8 +249,12 @@ def score(folder, apps, programs):
     if lacks:
         print(f"\nTo play them it still needs {'; '.join(lacks)}. Then run this again.")
         return
-    plays = sum(agents[p[1]] for p in programs) * len(apps)
-    print(f"\nIt will play {sum(agents.values())} sealed sessions in {', '.join(a[0] for a in apps)} "
+    with_program = [a for _, agent, _ in programs for a in {agent, agent.rstrip("0123456789")}]
+    plays = sum(agents[a] for a in with_program) * len(apps)
+    alone = {a: n for a, n in agents.items() if a not in with_program}
+    if alone:
+        print(f"\nNo program was found for {', '.join(alone)}: {sum(alone.values())} sealed sessions will not be played.")
+    print(f"\nIt will play {sum(agents.values()) - sum(alone.values())} sealed sessions in {', '.join(a[0] for a in apps)} "
           f"with {', '.join(p[0] for p in programs)}: about {plays // AT_ONCE + 1} minutes.")
     print("Leave the computer awake and idle. Only counts are kept.")
     if not agrees("Play them now?"):

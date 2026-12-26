@@ -169,7 +169,7 @@ class Kit(unittest.TestCase):
         self.run_it("y\n\ny\n2\n" + "a\n" * 8 + "3\nn\n")
         self.assertFalse((self.home / "calls").exists())
         self.assertIn(("asks", "Which test should I fix?"), self.labels())
-        self.assertRegex(self.said, "To play them it still needs|It will play 9 sealed sessions")
+        self.assertRegex(self.said, "To play them it still needs|It will play [79] sealed sessions")
 
 
 class Keys(unittest.TestCase):
