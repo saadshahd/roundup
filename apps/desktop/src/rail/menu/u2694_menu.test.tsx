@@ -279,9 +279,6 @@ it("u3515d_exhausted_targets_preserve_picker_policy_and_native_omission", async 
       const { app, connected } = await openShelf([padOf("mine", USER)]);
       app.handlers["rail.tree"] = () => [];
       await connected.rail.refresh();
-      const me = document.querySelector<HTMLElement>('[data-shelf-group="unassigned"] .shelf-group-control');
-
-      if (me?.getAttribute("aria-expanded") === "false") fireEvent.click(me);
       screen.getByRole("button", { name: "mine" }).focus();
       const button = screen.getByRole("button", { name: "mine" });
       fireEvent.contextMenu(button);
@@ -401,9 +398,6 @@ it.each([
       const { app, connected } = await openShelf([padOf("notes", { kind: "agent", id: "a", parent: null })]);
       app.handlers["rail.tree"] = () => [agent("a", "idle", "ready"), agent("b", "idle", "ready", { order: 1 })];
       await connected.rail.refresh();
-      const disclosure = document.querySelector<HTMLElement>('[data-shelf-group="a"] .shelf-group-control');
-
-      if (disclosure?.getAttribute("aria-expanded") === "false") fireEvent.click(disclosure);
 
       return { app, target: (await screen.findByText("notes")).closest("[data-shelf-row]")! };
     },

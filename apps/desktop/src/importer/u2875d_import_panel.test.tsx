@@ -455,7 +455,6 @@ it.skipIf(!captureDir("U3299a")).each(["names", "retention"] as const)("u5014a_u
       await lane.until("!!document.querySelector('.pads-tab [role=alert]')");
       await capture("U3299c", side!, "retained-pad-name");
       await lane.browser("press", "Escape");
-      await lane.evaluate(`(() => { for (const group of document.querySelectorAll('.shelf [data-shelf-group] .shelf-group-control[aria-expanded="false"]')) group.click(); return true; })()`);
       await lane.until("!!document.querySelector('.pad-name')");
       await lane.browser("find", "role", "button", "click", "--name", "retained-notes");
       await lane.until("document.activeElement?.matches('.pad-name')");
