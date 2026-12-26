@@ -410,18 +410,12 @@ it.each(["todos", "pads", "shelf-todos", "shelf-pads", "clear-done", "drawer-tod
     connected!.drawer.open(() => isPad ? <Pads /> : <Todos />, "key");
 
     if (isPad) await openPadsSearch(".drawer");
-    else await waitFor(() => {
-      const controls = document.querySelectorAll<HTMLElement>('.drawer [data-shelf-group] .shelf-group-control');
-      expect(controls.length).toBeGreaterThan(0);
-
-      for (const control of controls) if (control.closest('[role="treeitem"]')?.getAttribute("aria-expanded") === "false") fireEvent.click(control);
-    });
   }
 
   if (kind !== "todos" && kind !== "pads") await showEverythingInApp(undefined, isPad ? "Pads" : "Todos");
 
   const owner = kind === "todos" || kind === "pads" ? within(screen.getByLabelText("Drawer", { selector: "aside" })) : screen;
-  const row = kind === "clear-done" ? await screen.findByText("Clear done", { selector: "button" }) : isPad ? (await owner.findByText(name, { selector: ".pad-name .shelf-title" })).closest<HTMLElement>(".pad-name")! : await owner.findByLabelText(new RegExp(`^(?:Idle|Blocked|Done) #${todo!.id} `));
+  const row = kind === "clear-done" ? await screen.findByRole("button", { name: "Clear done" }) : isPad ? (await owner.findByText(name, { selector: ".pad-name .shelf-title" })).closest<HTMLElement>(".pad-name")! : await owner.findByLabelText(new RegExp(`^(?:Idle|Blocked|Done) #${todo!.id} `));
   row.focus();
 
   if (kind.startsWith("drawer-")) {
@@ -432,7 +426,7 @@ it.each(["todos", "pads", "shelf-todos", "shelf-pads", "clear-done", "drawer-tod
     button.focus(); fireEvent.click(button);
 
     if (!isPad) fireEvent.click(await screen.findByText("Delete Todo", { selector: '[role="menuitem"]' }));
-  } else if (kind === "clear-done") fireEvent.click(await screen.findByText("Clear done", { selector: "button" }));
+  } else if (kind === "clear-done") fireEvent.click(await screen.findByRole("button", { name: "Clear done" }));
   else if (kind === "todos" || kind === "pads") {
     const menus = menuProbe.count;
     fireEvent.contextMenu(row);

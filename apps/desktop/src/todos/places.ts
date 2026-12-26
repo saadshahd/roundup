@@ -27,7 +27,7 @@ export const createPlaces = (input: { listed: () => readonly TodoRow[]; standing
   const startsOpen = createMemo<{ key: string; open: boolean } | undefined>(previous => {
     const key = input.key();
 
-    return previous?.key === key || !input.loaded() ? previous : { key, open: placed().now.length === 0 };
+    return previous?.key === key || !input.loaded() || input.listed().length === 0 ? previous : { key, open: placed().now.length === 0 };
   });
 
   const dependencyRows = createMemo(() => [...nowRows(), ...nextRows()]);

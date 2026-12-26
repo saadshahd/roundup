@@ -369,7 +369,7 @@ for (const entry of ["selection", "single", "clear-done"] as const) {
     daemon.handlers["todo.list"] = () => [todo(5, { done: entry === "clear-done" }), todo(7, { done: entry === "clear-done" })];
     await showEverythingInApp();
 
-    if (entry === "clear-done") fireEvent.click(await screen.findByText("Clear done", { selector: "button" }));
+    if (entry === "clear-done") fireEvent.click(await screen.findByRole("button", { name: "Clear done" }));
     else {
       const first = await screen.findByLabelText(/^(?:Idle|Blocked|Done) #5 /);
 
@@ -535,7 +535,7 @@ for (const entry of ["selection", "clear-done"] as const) {
     daemon.handlers["todo.delete"] = p => ({ operation: p.operation, deleted: [5], missing: [7], state: "deleted" });
     await showEverythingInApp();
 
-    if (entry === "clear-done") fireEvent.click(await screen.findByText("Clear done", { selector: "button" }));
+    if (entry === "clear-done") fireEvent.click(await screen.findByRole("button", { name: "Clear done" }));
     else {
       fireEvent.click(await screen.findByLabelText(/^(?:Idle|Blocked|Done) #5 /), { metaKey: true });
       fireEvent.click(screen.getByLabelText(/^(?:Idle|Blocked|Done) #7 /), { metaKey: true });
