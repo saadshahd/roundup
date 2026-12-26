@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { agent, door, event, info, terminal, workstream } from "../testing/nodes";
 import { chooseAction, rowOf } from "../rail/railFixture";
 import { changed, openTabs, path, tab, treeOf } from "./stripFixture";
+import { answerPutAway } from "../testing/putAway";
 
 afterEach(cleanup);
 
@@ -100,7 +101,8 @@ describe("u180 reachable and kept (#7970)", () => {
   it("u180_answering_each_source_clears_the_mark", async () => {
     const { app } = await openTabs({ api: [], web: [agent("bad", "error", "x"), agent("ask", "needs-you", "x")] });
 
-    await chooseAction(app, "bad", "Mark done");
+    answerPutAway(app.of(path("web")));
+    await chooseAction(app, "bad", "Settle");
     await waitFor(() => expect(markOf("web")?.getAttribute("aria-label")).toBe("Needs you"));
 
     treeOf(app, "web", [agent("ask", "working", "x")]);

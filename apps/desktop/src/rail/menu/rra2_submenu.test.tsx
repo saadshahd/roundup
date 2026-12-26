@@ -14,11 +14,10 @@ const tree = () => [door("a", "idle", "ready", { has_conversation: true }), agen
 const settings = [["Alerts: All", "Alerts: Default ✓", "Alerts: Quiet"], ["Phone access ✓", "Skip permissions (YOLO)"]];
 
 describe("rra2 the submenus", () => {
-  it.each([
+  it.each<[string, string[][]]>([
     ["Add", [["Todo", "Pad", "Terminal"]]],
     ["Open in", [["Finder", "Editor"]]],
-    ["Share", [["Copy link", "With someone…"], ["Send to r"]]],
-    ["Move to", [["Later"]]],
+    ["Share", [["With someone…"], ["Send to r"]]],
     ["Settings", settings],
   ])("rra2_each_submenu_holds_the_table_items: %s", async (label, expected) => {
     const { app } = await mountRail(tree());
@@ -26,6 +25,14 @@ describe("rra2 the submenus", () => {
     open("a");
 
     expect(childBands(app, label)).toEqual(expected);
+  });
+
+  it("rra2_each_submenu_holds_the_table_items: Move to", async () => {
+    const { app } = await mountRail([...tree(), agent("f", "idle", "ready", { order: 2 })]);
+
+    open("f");
+
+    expect(childBands(app, "Move to")).toEqual([["A Workstream…"]]);
   });
 
   it("rra2_each_item_dispatches_its_action_of_today: Finder and Editor", async () => {

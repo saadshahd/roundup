@@ -83,7 +83,7 @@ describe("wb2 the queue", () => {
     const { picked, setCurrent } = slot(entries);
 
     expect(count(3).textContent).toBe(copy.place(1, 3));
-    expect(within(group()).getAllByRole("button").map(button => button.getAttribute("aria-label"))).toEqual([named("a"), copy.previousAsk, inboxCopy.askQueueCount(3), copy.nextAsk, copy.moveToLater, copy.markDone]);
+    expect(within(group()).getAllByRole("button").map(button => button.getAttribute("aria-label"))).toEqual([named("a"), copy.previousAsk, inboxCopy.askQueueCount(3), copy.nextAsk, copy.snooze, copy.settle]);
     expect(within(group()).getByRole("button", { name: copy.previousAsk }).getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(within(group()).getByRole("button", { name: copy.previousAsk }));
     expect(picked).not.toHaveBeenCalled();
@@ -102,7 +102,7 @@ describe("wb2 the queue", () => {
   it("wb2_one_ask_has_no_arrows_or_count_and_terminals_alone_show_only_the_count", () => {
     const { set } = slot(waiting(["a"]));
 
-    expect(within(group()).getAllByRole("button").map(button => button.getAttribute("aria-label"))).toEqual([named("a"), copy.moveToLater, copy.markDone]);
+    expect(within(group()).getAllByRole("button").map(button => button.getAttribute("aria-label"))).toEqual([named("a"), copy.snooze, copy.settle]);
 
     set(waiting([], ["t", "u"]));
     expect(within(group()).getAllByRole("button").map(button => button.getAttribute("aria-label"))).toEqual([inboxCopy.askQueueCount(2)]);
@@ -155,14 +155,14 @@ describe("wb3 Mark done", () => {
 
     const { marked, later } = slot(waiting(["a", "b", "c"]));
 
-    await press(copy.markDone);
+    await press(copy.settle);
     expect(tick()).not.toBeNull();
     expect(group().querySelector(".next-leaving[data-pinned]")).not.toBeNull();
 
-    await press(copy.markDone);
+    await press(copy.settle);
     expect(marked.mock.calls).toEqual([["a"]]);
 
-    await press(copy.moveToLater);
+    await press(copy.snooze);
     expect(later.mock.calls[0]?.[0].node.id).toBe("b");
 
     vi.advanceTimersByTime(420);
@@ -175,7 +175,7 @@ describe("wb3 Mark done", () => {
   it("wb3_a_press_that_clears_nothing_shows_no_check_then_or_later", async () => {
     const { set } = slot(waiting(["a", "b"]), "nothing");
 
-    await press(copy.markDone);
+    await press(copy.settle);
     expect(tick()).toBeNull();
 
     set(waiting(["b"]));
@@ -186,7 +186,7 @@ describe("wb3 Mark done", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     slot(waiting(["a"]));
 
-    await press(copy.markDone);
+    await press(copy.settle);
     vi.advanceTimersByTime(1499);
     flush();
     expect(allClear()).not.toBeNull();
@@ -196,7 +196,7 @@ describe("wb3 Mark done", () => {
 
     cleanup();
     slot(waiting(["a"], ["t"]));
-    await press(copy.markDone);
+    await press(copy.settle);
     expect(allClear()).not.toBeNull();
     vi.advanceTimersByTime(1500);
     flush();
@@ -209,7 +209,7 @@ describe("wb3 Mark done", () => {
 
     const { set } = slot(waiting(["a"]));
 
-    await press(copy.markDone);
+    await press(copy.settle);
     set(waiting(["b"]));
     expect(allClear()).toBeNull();
     expect(shown()).toBe(named("b"));
@@ -220,7 +220,7 @@ describe("wb3 Mark done", () => {
     document.documentElement.style.setProperty("--duration-tick", "420ms");
 
     await waitFor(() => expect(shown()).toBe(named("a")));
-    fireEvent.click(within(group()).getByRole("button", { name: copy.markDone }));
+    fireEvent.click(within(group()).getByRole("button", { name: copy.settle }));
     await waitFor(() => expect(shown()).toBe(named("b")));
     expect(tick()).not.toBeNull();
   });

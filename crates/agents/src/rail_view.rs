@@ -159,6 +159,8 @@ pub(super) struct State {
     pub(super) published: AtomicU64,
     pub(super) publishing: Mutex<()>,
     queued: Mutex<VecDeque<Queued>>,
+    pub(super) wakes: wakes::Wakes,
+    pub(super) snoozes: Arc<tokio::sync::Notify>,
     /// RC8901h: earliest `quiet_since` across active working runs, or `i64::MAX` when none.
     pub(super) earliest_quiet: AtomicI64,
     pub(super) quiet: Mutex<QuietIndex>,
@@ -183,6 +185,8 @@ impl State {
             published: AtomicU64::new(u64::MAX),
             publishing: Mutex::new(()),
             queued: Default::default(),
+            wakes: Default::default(),
+            snoozes: Default::default(),
             earliest_quiet: AtomicI64::new(i64::MAX),
             quiet: Default::default(),
             sleeps: Default::default(),
@@ -197,6 +201,7 @@ impl State {
     }
 
     fn queue(&self, actor: Actor, event: EventData) {
+        self.note_wake(&event);
         let mut queued = self.queued.lock().unwrap_or_else(PoisonError::into_inner);
         let moved = self.touch();
         queued.push_back(Queued {
@@ -581,7 +586,7 @@ impl Shared {
             let transcript = entry.and_then(|agent| agent.facts.transcript.as_ref());
             door.overview = transcript
                 .filter(|transcript| transcript.conversation == conversation)
-                .and_then(|transcript| transcript.read.overview().cloned());
+                .and_then(|transcript| transcript.read.overview().cloned().map(Box::new));
             if transcript.is_none_or(|transcript| transcript.wants_task(&conversation)) {
                 self.keep_transcript(id, &conversation, Path::new(&cwd));
             }
@@ -983,6 +988,7 @@ mod tests;
 
 mod order_checks;
 mod published;
+mod wakes;
 pub(crate) use order_checks::{
     cut_title, valid_explicit_order, valid_order, visibility_protection, visibility_reason,
 };

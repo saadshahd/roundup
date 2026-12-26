@@ -2,4 +2,5 @@
 export type SetLaterParams = {
 	ids: string[],
 	later: boolean,
+	until?: number | null,
 };

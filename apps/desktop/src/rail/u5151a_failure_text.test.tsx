@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen } from "@solidjs/testing-library";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chooseAction, mountRail, rowOf, settled } from "./railFixture";
-import { agent, NOW, workstream } from "../testing/nodes";
+import { mode, NOW, workstream } from "../testing/nodes";
 
 afterEach(cleanup);
 
@@ -9,7 +9,7 @@ const LABEL = "Claude's servers failed; send the Agent a message to retry.";
 
 describe("U5151a", () => {
   it("u5151a_stop_failure_reaches_the_rail", async () => {
-    const boom = agent("boom", "error", "x", { status: { kind: "error", label: LABEL, since: NOW, finished: "0" } });
+    const boom = mode("boom", "p", { status: { kind: "error", label: LABEL, since: NOW, finished: "0" } });
 
     await mountRail([boom]);
 
@@ -19,10 +19,10 @@ describe("U5151a", () => {
 
 describe("U5151c", () => {
   it("u5151c_dismissal_clears_only_the_chosen_failure", async () => {
-    const failed = (id: string) => agent(id, "error", "x", { status: { kind: "error", label: LABEL, since: NOW, finished: "0" } });
+    const failed = (id: string) => mode(id, "p", { status: { kind: "error", label: LABEL, since: NOW, finished: "0" } });
     const { app, rail } = await mountRail([failed("one"), failed("two")]);
 
-    await chooseAction(app, "one", "Mark done");
+    await chooseAction(app, "one", "Settle");
     fireEvent.click(rowOf("one"));
     await settled();
 
@@ -36,10 +36,10 @@ describe("U5151c", () => {
   });
 
   it("u5151c_dismissal_clears_a_collapsed_workstream_summary", async () => {
-    const failed = agent("nested", "error", "x", { parent: "g", status: { kind: "error", label: LABEL, since: NOW, finished: "0" } });
+    const failed = mode("nested", "p", { parent: "g", status: { kind: "error", label: LABEL, since: NOW, finished: "0" } });
     const { app } = await mountRail([workstream("g"), failed]);
 
-    await chooseAction(app, "nested", "Mark done");
+    await chooseAction(app, "nested", "Settle");
     fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
 
     expect(rowOf("g").getAttribute("data-kind")).not.toBe("error");
@@ -49,14 +49,14 @@ describe("U5151c", () => {
 describe("U5151e", () => {
   beforeEach(() => { localStorage.clear(); });
 
-  const failed = (id: string) => agent(id, "error", "x", { status: { kind: "error", label: LABEL, since: NOW, finished: "0" } });
+  const failed = (id: string) => mode(id, "p", { status: { kind: "error", label: LABEL, since: NOW, finished: "0" } });
   const turns = (app: { calls: { method: string }[] }) => app.calls.map((call) => call.method).filter((method) => /^(agent|terminal)\.(send|write|stop|restart)|^message\.(?!list$)/.test(method));
 
   it("u5151e_unsaved_dismissal_is_explained", async () => {
     const writes = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("full"); });
     const { app } = await mountRail([failed("one")]);
 
-    await chooseAction(app, "one", "Mark done");
+    await chooseAction(app, "one", "Settle");
     await settled();
 
     expect(rowOf("one").getAttribute("data-kind")).toBe("idle");
@@ -69,7 +69,7 @@ describe("U5151e", () => {
     const writes = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("full"); });
     const { app } = await mountRail([failed("one")]);
 
-    await chooseAction(app, "one", "Mark done");
+    await chooseAction(app, "one", "Settle");
     await settled();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await settled();
@@ -89,12 +89,12 @@ describe("U5151e", () => {
     const writes = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key: string, value: string) { if (refuse) throw new Error("full"); real.call(this, key, value); });
     const { app } = await mountRail([failed("one"), failed("two")]);
 
-    await chooseAction(app, "one", "Mark done");
+    await chooseAction(app, "one", "Settle");
     await settled();
     expect(screen.getByText(/dismissal for one did not save/)).toBeTruthy();
 
     refuse = false;
-    await chooseAction(app, "two", "Mark done");
+    await chooseAction(app, "two", "Settle");
     await settled();
 
     expect(screen.queryByText(/did not save/)).toBeNull();
@@ -109,9 +109,9 @@ describe("U5151e", () => {
     const writes = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("full"); });
     const { app } = await mountRail([failed("one"), failed("two")]);
 
-    await chooseAction(app, "one", "Mark done");
+    await chooseAction(app, "one", "Settle");
     await settled();
-    await chooseAction(app, "two", "Mark done");
+    await chooseAction(app, "two", "Settle");
     await settled();
     expect(screen.getByText(/dismissal for one did not save/)).toBeTruthy();
 

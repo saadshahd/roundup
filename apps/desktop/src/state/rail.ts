@@ -20,7 +20,7 @@ import type { Renumbering } from "./renumber";
 import { attemptAfter, doorAttempt, doorTerminalId, isDoor, type DoorNode } from "./doorNode";
 import { applyDerived } from "./railDerived";
 import { defaultWorkstreamName } from "./defaultName";
-import { ancestorsOf, inheritLater, foldedRows, liveFlips, quietWorkstreams, savedFlips, railTopology, railOrder, rowAfterRemoval, toggledFlips, type Flips, type RailTopology } from "./railTopology";
+import { ancestorsOf, inheritAside, foldedRows, liveFlips, quietWorkstreams, savedFlips, railTopology, railOrder, rowAfterRemoval, toggledFlips, type Flips, type RailTopology } from "./railTopology";
 import type { RailSection, RailStorage, ResumptionStorage } from "./railStorage";
 import { handleEvent, type EventHandlers, type Events } from "../app/events";
 import { plainFailure } from "../app/refusalCopy";
@@ -320,7 +320,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
   const redoneRows: RailNode[][] = [];
   const [exitsDrawn, setExitsDrawn] = createSignal<ReadonlyMap<string, { exit: ExitState | null }>>(new Map());
 
-  const view = createMemo(() => inheritLater(shownOver(model.tree, pending())));
+  const view = createMemo(() => inheritAside(shownOver(model.tree, pending())));
 
   const topology = createMemo(() => railTopology(view()));
 
@@ -703,7 +703,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
     dismissed: (item) => {
       const key = failureKey(item);
 
-      return key !== null && dismissedKeys().has(key);
+      return "settled" in item && item.settled === true || key !== null && dismissedKeys().has(key);
     },
     dismiss: (item) => {
       const key = failureKey(item);

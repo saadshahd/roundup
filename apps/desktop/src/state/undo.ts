@@ -73,9 +73,11 @@ type PadAsk = { name: string; incarnation: string; operation: string };
 
 type PadRedo = { receipt: PadDeletion; operation: string; request: RedoDeleteParams | null };
 
-type Stacked = ({ kind: "todos"; receipt: Deletion } | { kind: "pads"; receipts: PadDeletion[] } | { kind: "rail"; receipt: RailDeletion; name: string; cleared?: number }) & { id: string; regions: string[] };
+type RowChange = { name: string; back: () => Promise<boolean>; again: () => Promise<boolean> };
 
-type Redo = ({ kind: "todos"; receipt: Deletion; operation: string } | { kind: "rail"; receipt: RailDeletion; name: string; cleared?: number; operation: string } | { kind: "pads"; source: Extract<Stacked, { kind: "pads" }>; members: PadRedo[] }) & { regions: string[] };
+type Stacked = ({ kind: "row" } & RowChange | { kind: "todos"; receipt: Deletion } | { kind: "pads"; receipts: PadDeletion[] } | { kind: "rail"; receipt: RailDeletion; name: string; cleared?: number }) & { id: string; regions: string[] };
+
+type Redo = ({ kind: "row"; operation: string } & RowChange | { kind: "todos"; receipt: Deletion; operation: string } | { kind: "rail"; receipt: RailDeletion; name: string; cleared?: number; operation: string } | { kind: "pads"; source: Extract<Stacked, { kind: "pads" }>; members: PadRedo[] }) & { regions: string[] };
 
 type Asked =
   | { kind: "todos"; ids: number[]; region: string }
@@ -107,6 +109,8 @@ const readPad = (app: AppSeam, operation: string) => app.rpc("pad.getDeletion", 
 });
 
 const actionName = (action: Stacked | Redo) => {
+  if (action.kind === "row") return action.name;
+
   if (action.kind === "rail") return action.cleared ? copy.clearDoneAction(action.cleared) : `${copy.remove} ${action.name}`;
 
   const count = action.kind === "todos" ? action.receipt.deleted.length : "receipts" in action ? action.receipts.length : action.members.length;
@@ -130,7 +134,7 @@ const unconfirmed = (now: Work) => {
 const staysUnconfirmed = (now: Work) => {
   if (now.kind !== "unconfirmed") return "";
   const asked = now.asked;
-  const redoWhere = { rail: copy.placeRail, todos: copy.placeTodos, pads: copy.placePads };
+  const redoWhere = { row: copy.placeRail, rail: copy.placeRail, todos: copy.placeTodos, pads: copy.placePads };
 
   switch (asked.kind) {
     case "redo": return copy.deleteStaysUnconfirmed(actionName(asked.action), redoWhere[asked.action.kind], copy.againVerb(copy.redo));
@@ -288,6 +292,32 @@ const createHistoryFeed = () => {
   };
 };
 
+const rowSteps = (setRedoes: (change: (all: Redo[]) => Redo[]) => void, drop: (id: string) => void, push: (action: Stacked) => void, moved: (region: string) => void) => ({
+  recordRow: (change: RowChange, region = "") => {
+    push({ id: crypto.randomUUID(), kind: "row", ...change, regions: [...new Set([region, ""])] });
+    moved(region);
+  },
+  undoRow: async ({ id, name, back, again, regions }: Extract<Stacked, { kind: "row" }>) => {
+    if (!await back()) return;
+    setRedoes(all => [...all, { kind: "row", name, back, again, operation: crypto.randomUUID(), regions: [...regions] }]);
+    drop(id);
+  },
+  redoRow: async (action: Extract<Redo, { kind: "row" }>) => {
+    const { name, back, again, regions } = action;
+
+    if (await again()) push({ id: crypto.randomUUID(), kind: "row", name, back, again, regions: [...regions] });
+    else setRedoes(all => [...all, { ...action }]);
+  },
+});
+
+type Single = Exclude<Redo, { kind: "pads" }>;
+
+const redoSingle = (action: Single, redo: { [K in Single["kind"]]: (action: Extract<Single, { kind: K }>) => Promise<void> }) => {
+  if (action.kind === "todos") return redo.todos(action);
+
+  return action.kind === "rail" ? redo.rail(action) : redo.row(action);
+};
+
 export function createTodoUndo() {
   const [history, setHistory] = createStore<{ stack: Stacked[] }>({ stack: [] });
   const stack = () => history.stack;
@@ -331,7 +361,7 @@ export function createTodoUndo() {
   };
 
   const clearRedoes = (region: string) => setRedoes(all => all.map(action => ({ ...action, regions: action.regions.filter(owner => owner !== region) })).filter(action => action.regions.length > 0));
-
+  const { undoRow, redoRow, recordRow } = rowSteps(setRedoes, drop, push, region => { announce({ kind: "moved" }); clearRedoes(region); });
   const unconfirmedName = () => unconfirmed(work());
 
   const block = () => {
@@ -567,7 +597,8 @@ export function createTodoUndo() {
     announce({ kind: "moved" });
 
     try {
-      if (operation.kind === "rail") await undoRail(app, operation);
+      if (operation.kind === "row") await undoRow(operation);
+      else if (operation.kind === "rail") await undoRail(app, operation);
       else if (operation.kind === "pads") await undoPads(app, operation);
       else await undoTodos(app, operation);
     } catch (error) {
@@ -622,8 +653,7 @@ export function createTodoUndo() {
     announce({ kind: "moved" });
 
     try {
-      if (action.kind === "todos") await redoTodos(app, action);
-      else if (action.kind === "rail") await redoRail(app, action);
+      if (action.kind !== "pads") await redoSingle(action, { todos: todo => redoTodos(app, todo), rail: removal => redoRail(app, removal), row: redoRow });
       else {
         const causes = await redoPads(app, action);
 
@@ -657,8 +687,7 @@ export function createTodoUndo() {
       connection = app;
       forwarding ??= { ...app, rpc: (method, params) => connection!.rpc(method, params) };
     },
-    remove, removePads, removeRailSelection, recordCleared: (receipt: RailDeletion, names: string[], kept: string, region = "") => { push({ id: crypto.randomUUID(), kind: "rail", receipt, name: names[0] ?? "", cleared: names.length, regions: [region] }); announce({ kind: "deleted", noun: "agents", names, kept }); clearRedoes(region); },
-    watch,
+    remove, removePads, removeRailSelection, watch, recordRow, recordCleared: (receipt: RailDeletion, names: string[], kept: string, region = "") => { push({ id: crypto.randomUUID(), kind: "rail", receipt, name: names[0] ?? "", cleared: names.length, regions: [region] }); announce({ kind: "deleted", noun: "agents", names, kept }); clearRedoes(region); },
     removeRail: (id: string, name: string, region = "") => removeRailSelection([id], name, region),
     removeTodos: async (ids: readonly number[], region = "", titles: Readonly<Record<number, string>> = {}) => {
       const deleted = await removeReceipt([...ids], region, titles);
