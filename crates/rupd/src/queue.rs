@@ -143,7 +143,7 @@ impl Queuer {
         }
         match start {
             StartChoice::Now => return self.start_door(actor, &node.id).await,
-            StartChoice::AfterTodo { todo } => self.agents.queue_push(&node.id, todo)?,
+            StartChoice::AfterTodo { todo } => self.agents.queue_push(&node.id, todo).await?,
         }
         self.changed();
         Ok(node)
@@ -151,15 +151,15 @@ impl Queuer {
 
     pub async fn state(&self) -> Result<QueueState, RpcError> {
         Ok(QueueState {
-            entries: self.agents.queue_entries()?,
+            entries: self.agents.queue_entries().await?,
         })
     }
 
-    pub(crate) fn dequeue(
+    pub(crate) async fn dequeue(
         &self,
         QueuedWorkstream { workstream }: QueuedWorkstream,
     ) -> Result<(), RpcError> {
-        if !self.agents.queue_remove(&workstream)? {
+        if !self.agents.queue_remove(&workstream).await? {
             return Err(RpcError::not_found(format!(
                 "queued workstream {workstream}"
             )));
@@ -175,7 +175,8 @@ impl Queuer {
     ) -> Result<RailNode, RpcError> {
         if !self
             .agents
-            .queue_entries()?
+            .queue_entries()
+            .await?
             .iter()
             .any(|entry| entry.workstream == workstream)
         {
@@ -184,7 +185,7 @@ impl Queuer {
             )));
         }
         let node = self.start_door(actor, &workstream).await?;
-        self.agents.queue_remove(&workstream)?;
+        self.agents.queue_remove(&workstream).await?;
         self.changed();
         Ok(node)
     }
@@ -196,7 +197,7 @@ impl Queuer {
     ) -> Result<(), RpcError> {
         let _pass = self.memory.pass.lock().await;
         let mut changed = false;
-        for entry in self.agents.queue_entries()? {
+        for entry in self.agents.queue_entries().await? {
             if let StartChoice::AfterTodo { todo } = entry.start
                 && todos.get(&todo) == Some(&false)
             {
@@ -204,11 +205,12 @@ impl Queuer {
             }
             match start(entry.workstream.clone()).await {
                 Ok(()) => {
-                    self.agents.queue_remove(&entry.workstream)?;
+                    self.agents.queue_remove(&entry.workstream).await?;
                 }
                 Err(err) => {
                     self.agents
-                        .queue_fail(&entry.workstream, Some((err.code, &err.message)))?;
+                        .queue_fail(&entry.workstream, Some((err.code, &err.message)))
+                        .await?;
                 }
             }
             changed = true;
@@ -241,8 +243,8 @@ impl Queuer {
             match events.recv().await {
                 Ok(event) => {
                     let pass = match &event.data {
-                        EventData::TodoUpdated(todo) if todo.done => self.waited_for(todo.id),
-                        EventData::TodoDeleted(todo) => self.waited_for(todo.id),
+                        EventData::TodoUpdated(todo) if todo.done => self.waited_for(todo.id).await,
+                        EventData::TodoDeleted(todo) => self.waited_for(todo.id).await,
                         _ => false,
                     };
                     if pass {
@@ -255,8 +257,8 @@ impl Queuer {
         }
     }
 
-    fn waited_for(&self, todo: u32) -> bool {
-        self.agents.queue_entries().is_ok_and(|entries| {
+    async fn waited_for(&self, todo: u32) -> bool {
+        self.agents.queue_entries().await.is_ok_and(|entries| {
             entries
                 .iter()
                 .any(|e| e.start == StartChoice::AfterTodo { todo })
