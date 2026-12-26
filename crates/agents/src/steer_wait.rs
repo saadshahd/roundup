@@ -26,7 +26,7 @@ impl Shared {
     pub(super) async fn interrupt_refusal(self: &Arc<Self>, id: &str, terminal_id: &str) -> String {
         let (id, terminal_id) = (id.to_owned(), terminal_id.to_owned());
         self.on_core(here!(), move |shared| {
-            let (kind, held) = match shared.runs().slot(&id) {
+            let (kind, marked) = match shared.runs().slot(&id) {
                 Some(Slot::Running(run)) => (
                     run.view().status.as_ref().map(|status| status.kind),
                     run.interrupt_marked(),
@@ -40,7 +40,7 @@ impl Shared {
             let kind = kind.map_or_else(|| "none".to_owned(), |kind| format!("{kind:?}"));
             format!(
                 "kind: {kind}, interrupt mark: {}, quiet prompt: {}",
-                if held { "held" } else { "gone" },
+                if marked { "yes" } else { "no" },
                 if quiet { "yes" } else { "no" }
             )
         })

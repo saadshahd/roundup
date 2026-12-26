@@ -598,7 +598,7 @@ async fn h12701_an_unacknowledged_interrupt_logs_why_the_screen_did_not_end_it()
         .expect("the unacknowledged interrupt was not logged");
     assert!(
         line.contains("kind: Working")
-            && line.contains("interrupt mark: held")
+            && line.contains("interrupt mark: yes")
             && line.contains("quiet prompt: no"),
         "{line}"
     );
