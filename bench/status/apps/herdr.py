@@ -39,7 +39,8 @@ class App:
         self.env["PATH"] = f"{shims}:{self.env['PATH']}"
         (self.root / "home/.bashrc").write_text(f'export PATH="{shims}:$PATH" PS1="$ "\n')
         if self.integration:
-            self._cli("integration", "install", agent.HERDR_KIND)
+            self._cli("integration", "install",
+                      getattr(agent, "HERDR_INTEGRATION", agent.HERDR_KIND))
         log = open(self.root / "herdr.log", "wb")
         self.server = subprocess.Popen(
             [self.binary, "server"], cwd=cwd, env=self.env, stdout=log, stderr=log
