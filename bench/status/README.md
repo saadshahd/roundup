@@ -16,7 +16,8 @@ usage. What is true comes from the times the model sent and the person typed, ne
 | What differs per app | `apps/<app>.py` |
 
 A mark that is wrong for more than one second counts as a mistake. Each wait is right, late or
-missed; each stretch of `needs-you` with nobody waiting is a false alarm.
+missed, and dropped when `needs-you` goes away before the answer; each stretch of `needs-you` with
+nobody waiting is a false alarm.
 
 The sessions here are generated: they find mistakes and never enter a published score. The score
 comes from real sessions that stay outside this repo.

@@ -115,12 +115,15 @@ def truth(session, events):
     Nothing here reads an app. A wait starts when the last byte of the reply that asks leaves the
     model, so the program's own drawing time counts the same against every app. Only the second of
     two questions in one reply starts when the program draws it, since nothing else tells when.
+    Dialogs of the main agent and its subagents show one at a time, first asked first.
     """
     replies = [s["model"] for s in session["steps"] if "model" in s]
     subagents = {n: [s["model"] for s in steps] for n, steps in session.get("subagents", {}).items()}
-    states, working_until = [], 0.0
+    states, working_until, asking, running = [], 0.0, [], set()
 
     def move(t, state, why):
+        if asking and state != "needs-you":
+            return
         if not states or states[-1]["state"] != state or state == "needs-you":
             states.append({"t": t, "state": state, "why": why})
 
@@ -131,7 +134,11 @@ def truth(session, events):
         elif event["ev"] == "dialog" and states[-1]["state"] != "needs-you":
             move(t, "needs-you", f"next {event['dialog']}")
         elif event["ev"] == "answer":
-            move(t, "done" if event["answer"] == "deny" else "working", event["answer"])
+            asked_by = asking.pop(0) if asking else "main"
+            ends = event["answer"] == "deny" and asked_by == "main"
+            move(t, "done" if ends else "working", event["answer"])
+            if asking:
+                move(t, "needs-you", "the next dialog")
         elif event["ev"] == "stop":
             move(t, "done", "stopped")
         elif event["ev"] == "reply_start" and event["conv"] == "main":
@@ -142,14 +149,23 @@ def truth(session, events):
             for tool in reply.get("tools", []):
                 if tool.get("background"):
                     working_until = max(working_until, t + tool.get("seconds", 0))
+                if "conversation" in tool:
+                    running.add(tool["conversation"])
                 if tool.get("dialog"):
+                    if event["conv"] not in asking:
+                        asking.append(event["conv"])
                     move(t, "needs-you", tool["dialog"])
-            if event["conv"] != "main" or reply.get("tools"):
+            if reply.get("tools"):
+                continue
+            if event["conv"] != "main":
+                running.discard(event["conv"])
                 continue
             if reply.get("error"):
                 move(t, "error", "error")
             elif reply.get("asks"):
                 move(t, "needs-you", "closing question")
+            elif running:
+                continue
             elif t < working_until:
                 states.append({"t": working_until, "state": "done", "why": "background ended"})
             else:

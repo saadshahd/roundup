@@ -36,7 +36,7 @@ def score(run):
     truth = spans(run["truth"], run["end"], "state")
     shown = spans(run["marks"], run["end"], "mark")
     zero = truth[0][0] if truth else 0
-    waits = []
+    waits, dropped = [], []
     for start, end, state, point in truth:
         if state != "needs-you":
             continue
@@ -45,6 +45,11 @@ def score(run):
         verdict = "missed" if delay is None else "late" if delay > BOUND else "right"
         waits.append({"at": start - zero, "for": end - start, "why": point["why"],
                       "delay": delay, "verdict": verdict})
+        if seen:
+            gone = merged((max(s, start), min(e, end)) for s, e, mark, _ in shown
+                          if mark != "needs-you" and s >= min(seen) and s < end)
+            dropped += [{"kind": "dropped", "at": s - zero, "for": e - s, "why": point["why"]}
+                        for s, e in gone if e - s > BOUND]
 
     def wrong(kind, want_truth, want_mark):
         found = overlaps(truth, shown, want_truth, want_mark)
@@ -54,7 +59,7 @@ def score(run):
         {"kind": w["verdict"], "at": w["at"], "for": w["for"] if w["delay"] is None else w["delay"],
          "why": w["why"]}
         for w in waits if w["verdict"] != "right"
-    ]
+    ] + dropped
     mistakes += wrong("false alarm", lambda s: s != "needs-you", lambda m: m == "needs-you")
     mistakes += wrong("says done while working", lambda s: s == "working", lambda m: m not in ("working", "needs-you"))
     mistakes += wrong("says working after it stopped", lambda s: s in ("done", "error"), lambda m: m == "working")

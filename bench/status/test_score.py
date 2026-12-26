@@ -1,7 +1,8 @@
-"""python3 -m unittest: each kind of wrong mark is counted, and a right run scores zero."""
+"""python3 -m unittest: each kind of wrong mark is counted, and a right run scores zero. The truth follows each open dialog."""
 
 import unittest
 
+from play import truth
 from score import score, total
 
 
@@ -26,6 +27,10 @@ class Score(unittest.TestCase):
     def test_a_wait_shown_after_a_second_is_late(self):
         self.assertEqual(self.kinds((0, "working"), (11.1, "needs-you"), (20, "working"), (30, "done")), ["late"])
 
+    def test_a_wait_dropped_before_its_answer_is_counted(self):
+        marks = (0, "working"), (10, "needs-you"), (13, "working"), (30, "done")
+        self.assertEqual(self.kinds(*marks), ["dropped"])
+
     def test_a_mark_that_stays_after_the_answer_is_one_false_alarm(self):
         self.assertEqual(self.kinds((0, "working"), (10, "needs-you")), ["false alarm"])
 
@@ -37,6 +42,28 @@ class Score(unittest.TestCase):
     def test_a_run_that_left_the_script_is_counted_apart(self):
         row = total([run([(0, "working"), (30, "done")]), run([], failure="no dialog")])
         self.assertEqual((row["sessions"], row["did_not_play"], row["missed"]), (1, 1, 1))
+
+
+class Truth(unittest.TestCase):
+    ASKS = [{"model": {"tools": [{"tool": "shell", "dialog": "permission"}]}}, {"model": {"text": "Done."}}]
+
+    def states(self, *events):
+        call = {"tool": "subagent", "conversation": "SUBAGENT-ONE"}
+        session = {
+            "steps": [{"model": {"tools": [call]}}, {"model": {"text": "It works."}}, {"model": {"text": "Done."}}],
+            "subagents": {"SUBAGENT-ONE": self.ASKS},
+        }
+        events = [{"t": t, "ev": ev, **more} for t, (ev, more) in enumerate(events)]
+        return [(s["t"], s["state"]) for s in truth(session, events)]
+
+    def test_a_subagents_dialog_outlasts_the_main_agents_turn_and_its_refusal_ends_no_turn(self):
+        def reply(conv, index):
+            return "reply_end", {"conv": conv, "index": index}
+
+        self.assertEqual(
+            self.states(("prompt", {}), reply("main", 0), reply("SUBAGENT-ONE", 0), reply("main", 1),
+                        ("answer", {"answer": "deny"}), reply("SUBAGENT-ONE", 1), reply("main", 2)),
+            [(0, "working"), (2, "needs-you"), (4, "working"), (6, "done")])
 
 
 if __name__ == "__main__":
