@@ -203,6 +203,9 @@ async fn send_next(
     if let Some(entry) = next
         && let Ok(line) = entry.line()
     {
+        if line.is_empty() {
+            return remove(root, &entry.id);
+        }
         write
             .write_all(format!("{}\n", line.trim_end()).as_bytes())
             .await?;

@@ -5012,6 +5012,7 @@ dependencies = [
  "insta",
  "libproc",
  "log",
+ "nix",
  "proptest",
  "provenance",
  "rustix",

@@ -45,6 +45,7 @@ impl LiveMark {
 fn open(path: &PathBuf) -> rusqlite::Result<rusqlite::Connection> {
     let db = rusqlite::Connection::open(path)?;
     db.busy_timeout(std::time::Duration::from_secs(5))?;
+    db.pragma_update(None, "synchronous", "NORMAL")?;
     Ok(db)
 }
 
@@ -54,5 +55,21 @@ pub(crate) struct Marks(parking_lot::Mutex<HashMap<String, Arc<tokio::sync::Mute
 impl Marks {
     pub(crate) fn of(&self, agent: &str) -> Arc<tokio::sync::Mutex<LiveMark>> {
         Arc::clone(self.0.lock().entry(agent.to_owned()).or_default())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a8473q_a_mark_commit_holds_no_write_lock_over_an_fsync() {
+        let dir = tempfile::tempdir().unwrap();
+        let _project = storage::connect(dir.path()).unwrap();
+        let db = super::open(&dir.path().join("project.db")).unwrap();
+        let read = |pragma| {
+            db.pragma_query_value(None, pragma, |row| row.get::<_, rusqlite::types::Value>(0))
+                .unwrap()
+        };
+        assert_eq!(read("journal_mode"), "wal".to_owned().into());
+        assert_eq!(read("synchronous"), 1.into());
     }
 }

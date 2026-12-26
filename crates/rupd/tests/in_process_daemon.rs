@@ -5,6 +5,7 @@
     clippy::indexing_slicing
 )]
 
+mod a8473p_doorbell;
 mod cdc_clear_done;
 mod clear_door;
 #[path = "support/fake_github.rs"]
