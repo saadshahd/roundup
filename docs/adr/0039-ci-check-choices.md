@@ -39,6 +39,7 @@ Status: Accepted
 - Sparse checkouts skip 2.3 GB of perf evidence that no command there reads.
 - `mac` installs no Node packages (44 s install, 50 s cache save); packaging installs them in `bundle-build`.
 - Main-only release builds run beside the full tests to keep each macOS job short; that job's 75 min allows C9b and S1 in a row.
+- They run one after the other: a main run then holds at most four Macs, and releases some 12 min later.
 
 ### `check.yml`: results
 

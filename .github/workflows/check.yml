@@ -479,6 +479,8 @@ jobs:
     timeout-minutes: 75
     strategy:
       fail-fast: false
+      # One Mac at a time: five serve the whole repository, and a pull request waits for the fifth.
+      max-parallel: 1
       matrix:
         channel: [dev, stable]
     permissions: { contents: read, checks: write }
