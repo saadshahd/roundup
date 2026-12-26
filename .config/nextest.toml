@@ -15,6 +15,21 @@ threads-required = 'num-test-threads'
 priority = 100
 retries = 0
 
+[[profile.default.overrides]]
+filter = '''
+(package(agents) & test(/(?:^|::)(ae11666b_agent_tree_answers_while_advice_is_asked|ae11666c_agent_tree_answers_while_removal_git_runs|ae11804c_slow_toggles_do_not_stall_other_agents_effects|ae11804d_agent_tree_answers_while_removal_succeeds_slowly|dl11566e_a_stop_under_poll_load_replies_within_its_bound|g2d_a_spawn_with_a_free_spare_starts_claude_within_300_ms|g2d_the_spare_refills_after_the_exec_without_a_lock|g2h_shutdown_does_not_wait_for_a_hung_spare_git|lr8672f_state_answers_within_500ms_while_a_removal_holds|op5_no_listener_is_absent_and_a_silent_plugin_is_unacked_in_time|osw4_a_signal_reading_git_never_holds_up_the_lookup_every_terminal_write_makes|pva5_a_late_verdict_leaves_the_prompt_within_the_wait|sp9076a_steer_to_many_terminals_stalls_no_timer|u7693a_no_call_prompts_or_blocks_another_git_read)$/))
+| (package(desktop) & test(/(?:^|::)(gn1_main_thread_input_dispatch_returns_while_another_thread_holds_the_session_lock|s1b_setup_returns_before_a_silent_daemon_is_ready|s6_a_binary_that_never_answers_is_bounded)$/))
+| (package(gpu-terminal-engine) & test(/(?:^|::)gt11_gt19_sustained_scroll_reuses_rows_clears_hover_and_skips_clamped_noops$/))
+| (package(herdr) & test(/(?:^|::)mc48_a_call_after_the_pipe_closed_is_closed_not_timed_out$/))
+| (package(pads) & test(/(?:^|::)p18_write_and_read_cost_does_not_grow_with_history$/))
+| (package(perf) & test(/(?:^|::)(ep17_panel_click_p95_stays_under_50_ms|r12298_a_misspelt_word_stays_under_16_ms_p95|r12298_a_word_that_matches_takes_no_nearest_word_scan|r15_a_thousand_writes_never_leave_more_than_one_unread_and_time_only_the_write)$/))
+| (package(rpc) & test(/(?:^|::)fc8936a_the_snapshot_carries_a_row_per_thread_kind_covering_the_process$/))
+| (package(rup) & test(/(?:^|::)(ch6_no_daemon_or_a_silent_one_prints_empty_in_time|mc22_a_live_call_with_no_bridge_returns_away_at_once|mc22_each_fail_loud_tool_returns_away_at_once)$/))
+| (package(rupd) & test(/(?:^|::)(a8473d_one_agents_write_does_not_block_the_other_agents_signal|af8717d_the_folder_and_its_build_output_go_after_the_reply|cb8787a_a_method_counts_each_stretch_on_the_thread_that_ran_it|cb8787a_a_spinning_pass_shows_its_cpu_and_a_sleeping_pass_shows_none|ed4_an_unasked_duplicate_or_mistyped_answer_is_ignored_once|ep14_a_killed_service_restarts_after_1_s_then_2_s|ia8643c_hot_methods_stay_under_50_ms_with_ten_working_agents|ia8643d_removal_answers_before_the_stop_and_the_delete|ia8643e_a_selection_stops_its_agents_together|ic8900c_an_item_is_applied_within_100_ms_and_once|pv11667a_a_terminal_write_returns_while_runs_is_held|rc8901h_an_event_costs_the_same_at_100x_the_store|u6404b_a_receiver_with_a_background_shell_gets_its_note_after_its_stop)$/))
+'''
+threads-required = 'num-test-threads'
+priority = 100
+
 [profile.mac]
 default-filter = '''
 (binary_id(=pads::pads) & test(=p5_a_code_point_apfs_refuses_is_invalid_params))
