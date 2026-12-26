@@ -436,7 +436,7 @@ async fn epc8068b_a_missing_required_field_is_refused_with_a_cause() {
 }
 
 #[tokio::test]
-async fn epc8068c_the_first_set_still_validates_and_the_snapshot_only_grows() {
+async fn epc8068c_the_first_set_still_validates() {
     let fx = Fx::start().await;
     let first = json!({
         "root": "page",
