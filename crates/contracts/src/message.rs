@@ -145,28 +145,6 @@ pub struct ListParams {
     pub status: Option<MessageStatus>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[serde(rename_all = "kebab-case")]
-pub enum Delivery {
-    Auto,
-    Drop,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(description = "A sender-to-receiver delivery rule. Both `from` and `to` are Actor ids.")]
-pub struct Route {
-    pub from: String,
-    pub to: String,
-    pub delivery: Delivery,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
-pub struct SetRouteParams {
-    pub from: String,
-    pub to: String,
-    pub delivery: Delivery,
-}
-
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(
@@ -394,62 +372,6 @@ pub struct ReportParams {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct ResultId {
-    #[serde(default)]
-    pub project: String,
-    pub id: String,
-    pub report: String,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct AcceptResultParams {
-    #[serde(default)]
-    pub project: String,
-    pub id: String,
-    pub report: String,
-    pub evidence: crate::Text<8192>,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
-#[serde(deny_unknown_fields)]
-#[schemars(
-    description = "Authorizes reading this authoritative, read-only receipt endpoint.\nHTTPS is required except for literal loopback HTTP sources; credentials and redirects are refused."
-)]
-pub struct ResolveResultParams {
-    #[serde(default)]
-    pub project: String,
-    pub id: String,
-    pub report: String,
-    pub source: crate::Text<4096, { crate::text::BLANK }>,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
-#[serde(deny_unknown_fields)]
-#[schemars(
-    description = "Response of a user-selected authoritative receipt endpoint. The Daemon reads these bytes;\nan Agent's report, publication or supplied RPC verdict cannot stand in for them."
-)]
-pub struct ResultResolution {
-    pub target: ResultTarget,
-    pub revision: crate::Text<1024>,
-    #[schemars(
-        description = "Source observation time, Unix seconds; accepted only within the preceding 60 seconds."
-    )]
-    #[specta(type = specta_typescript::Number)]
-    pub observed_at: i64,
-    pub outcome: ResultOutcome,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
-#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
-pub enum ResultOutcome {
-    Completed,
-    NotPerformed,
-    Inconclusive { cause: String },
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(
     description = "Immutable claim, retaining attribution and exact instruction/output identity.\norder_revision precedes this exact instruction; it is never the Order at report time."
 )]
@@ -465,12 +387,6 @@ pub struct ResultReport {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
-pub struct ResultAcceptance {
-    pub actor: Actor,
-    pub evidence: String,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(tag = "verdict", rename_all = "kebab-case")]
 #[schemars(
     description = "A Daemon observation of the report's declared source, never caller-supplied authority."
@@ -483,14 +399,6 @@ pub enum ResultObservation {
         cause: String,
         action: String,
     },
-    #[schemars(
-        description = "Fresh exact-version external evidence from a source explicitly authorized by the user."
-    )]
-    Resolved {
-        source: String,
-        authorizer: Actor,
-        evidence: ResultResolution,
-    },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
@@ -500,7 +408,6 @@ pub enum ResultObservation {
 pub struct ResultProgress {
     pub report: ResultReport,
     pub current: bool,
-    pub acceptances: Vec<ResultAcceptance>,
     pub observations: Vec<ResultObservation>,
     pub availability: crate::deliverable::Resolution,
 }

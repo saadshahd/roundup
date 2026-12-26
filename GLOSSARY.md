@@ -337,7 +337,6 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | In-flight record (`message_flight`) | same | — |
 | Restart reservation | same | — |
 | Retirement reservation | same | — |
-| Route | same | — |
 | Browser data location (`webview_data_path`) | same | — |
 | Saved work (`storedValue`, `storageSchema`, `initializeStorage`, `storageProblems`, `useBrowserStorage`, `storageCopy`) | same | — |
 | Draft (`draftStorage`) | Unfinished work | — |
@@ -543,15 +542,13 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Resolution (`Resolution`, `UnavailableCause`) | same | — |
 | Result report (`ResultReport`, `ReportParams`, `message.report`) | same | — |
 | Result confidence (`ResultConfidence`, `ConfidenceLevel`) | same | — |
-| Result acceptance (`ResultAcceptance`, `AcceptResultParams`, `message.acceptResult`) | same | — |
-| Result check (`ResultCheck` with its Pad pick `pad-pick`, `ResultObservation`, `message.verifyResult`) | same | — |
+| Result check (`ResultCheck` with its Pad pick `pad-pick`, `ResultObservation`) | same | — |
 | Continuation (`ContinuationAction`, `ContinuationChoice`, `Reconciliation`, `ResumeWorkParams`, `message.reconcileWork`, `message.resumeWork`) | same | — |
 | Session command (`SessionCommand`, `SessionCommands`, `agent.commands`, `Observation::Commands`) | same | — |
 | Delivery retry (`message.retryDelivery`) | Retry | — |
 | Unsent Messages (`message.dropUnsent`, `UnsentNotes`) | unsent, Discard, It arrived | — |
 | Send now (`message.sendNow`, `UnsentMessage`) | Send now | — |
 | Resent (`Message.resent`) | Resent | — |
-| Result resolution (`ResultResolution`, `ResultOutcome`, `ResolveResultParams`, `message.resolveResult`) | same | — |
 | Progress (`Progress`, `ProgressParams`, `ResultProgress`, `message.progress`) | same | — |
 | Collapsible | same | — |
 | Canonical Project path (`canonicalProjectPath`, `canonical_project_path`, `ProjectsState.opened`) | same | — |

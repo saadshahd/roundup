@@ -1,5 +1,3 @@
-use contracts::message::Delivery;
-
 use crate::step::{Effect, Event, State, TRANSITIONS, step};
 
 struct Rng(u64);
@@ -25,7 +23,6 @@ fn schedule(rng: &mut Rng) -> Vec<Event> {
                 sends += 1;
                 Event::Send {
                     from_user: rng.below(2) == 0,
-                    route: [Delivery::Auto, Delivery::Drop][rng.below(2) as usize],
                 }
             }
             1 => Event::Idle,
@@ -134,13 +131,7 @@ fn inv_m7_once_the_receiver_is_gone_nothing_waits_and_a_send_changes_nothing() {
         let s = last(&replay(&events));
         if s.gone {
             assert!(s.queue.is_empty(), "{events:?}");
-            let (after, effects) = step(
-                &s,
-                Event::Send {
-                    from_user: false,
-                    route: Delivery::Auto,
-                },
-            );
+            let (after, effects) = step(&s, Event::Send { from_user: false });
             assert_eq!((after, effects), (s, vec![]), "{events:?}");
         }
     }
@@ -231,8 +222,8 @@ fn inv_the_transition_names_in_step_and_in_model_bend_are_the_same_set() {
 }
 
 #[test]
-fn inv_delivery_examples_preserve_batching_routes_and_exit() {
-    let send = |from_user, route| Event::Send { from_user, route };
+fn inv_delivery_examples_preserve_batching_and_exit() {
+    let send = |from_user| Event::Send { from_user };
     let run = |events: Vec<Event>| {
         events
             .into_iter()
@@ -245,8 +236,8 @@ fn inv_delivery_examples_preserve_batching_routes_and_exit() {
 
     let (s, typed) = run(vec![
         Event::Busy,
-        send(false, Delivery::Auto),
-        send(false, Delivery::Auto),
+        send(false),
+        send(false),
         Event::Idle,
     ]);
     assert_eq!(
@@ -260,21 +251,21 @@ fn inv_delivery_examples_preserve_batching_routes_and_exit() {
         "B30: one idle types every pending Message, in order"
     );
 
-    let (s, typed) = run(vec![Event::Idle, send(false, Delivery::Auto)]);
+    let (s, typed) = run(vec![Event::Idle, send(false)]);
     assert_eq!(
         (s.typed, s.idle, typed),
         (vec![1], false, vec![Effect::Type(1)])
     );
 
     let (s, _) = run(vec![
-        send(false, Delivery::Auto),
-        send(false, Delivery::Drop),
+        send(false),
+        send(false),
         Event::UserDrop(1),
     ]);
-    assert_eq!((s.queue, s.dropped), (vec![], vec![2, 1]));
+    assert_eq!((s.queue, s.dropped), (vec![2], vec![1]));
 
     let (s, typed) = run(vec![
-        send(false, Delivery::Auto),
+        send(false),
         Event::ReceiverExit,
         Event::Idle,
     ]);
@@ -288,7 +279,6 @@ fn inv_the_daemons_transitions_run_through_step() {
     };
     let lib = src("lib.rs") + &src("receiver_view.rs") + &src("removal.rs");
     for event in [
-        "Event::Send",
         "Event::Idle",
         "Event::ReceiverExit",
         "Event::UserDrop",
@@ -335,7 +325,7 @@ fn a35_reserved_projection_preserves_records_and_never_types() {
 
 #[test]
 fn a35_retirement_projection_preserves_records_and_never_types() {
-    let send = |from_user, route| Event::Send { from_user, route };
+    let send = |from_user| Event::Send { from_user };
     for events in schedules() {
         let initial = events
             .iter()
@@ -345,8 +335,8 @@ fn a35_retirement_projection_preserves_records_and_never_types() {
             Event::Idle,
             Event::Restart { alive: false },
             Event::Restart { alive: true },
-            send(true, Delivery::Auto),
-            send(false, Delivery::Drop),
+            send(true),
+            send(false),
         ] {
             let (after, effects) = step(&initial, crate::step::retirement_event(true, event));
             assert_eq!(after.queue, initial.queue);

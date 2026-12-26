@@ -80,7 +80,7 @@ roundup   payments-api                                                          
   + Workstream                  │ > █                                   │
 ```
 
-Detail, a pad, history and the inbox open by widening leftward over the terminal. The terminal is never resized, so Claude's screen does not reflow; the rail stays visible. Clicking the sender tag `[from checkout 14:02]` flips that Route between auto and drop.
+Detail, a pad, history and the inbox open by widening leftward over the terminal. The terminal is never resized, so Claude's screen does not reflow; the rail stays visible.
 
 ### Screen 2 — One agent needs you and one has errored, among 12 agents
 ```
@@ -386,10 +386,9 @@ Each region is labelled in place with what will live there; there is no tutorial
 5. Each Agent gets a unique fixed initial at spawn (first letter of its name not yet taken in the Project). `Y` is reserved for the user; hovering a letter shows the full name.
 6. The Inbox excludes auto-delivered agent↔agent traffic. It holds Messages to the user, unblocked Todos and changed Pads. Pending Messages show in the Rail's inbox state, never as a hold.
 7. `agent.status` and `agent.classify` may return labels and Chips only, never `kind`. The built-in classifier owns it.
-8. A user's Route click wins over any `bus.route` Hook; `set by` shows who decided.
-9. A Pad's owner may rewrite it; everyone else may only append. Appends count as writes in Provenance.
-10. Rows nest only under Groups and Doors; nesting never silently promotes.
-11. Worktree-per-agent is a per-Project default, off, with no choice at spawn time.
+8. A Pad's owner may rewrite it; everyone else may only append. Appends count as writes in Provenance.
+9. Rows nest only under Groups and Doors; nesting never silently promotes.
+10. Worktree-per-agent is a per-Project default, off, with no choice at spawn time.
 12. The Shelf follows the Rail selection: Overview groups all Project items by Workstream and maker, with Unassigned last and folded; a Workstream lists its Home’s items, an Agent its own, and a Terminal its owner’s view (U2744a; `PRINCIPLES.md` P6). There is no filter control.
 
 

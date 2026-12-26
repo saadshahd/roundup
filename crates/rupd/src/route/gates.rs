@@ -149,13 +149,6 @@ impl Daemon {
         }
     }
 
-    pub(crate) fn guard_route_set(&self, actor: &Actor, params: &Value) -> Result<(), RpcError> {
-        if actor.kind != ActorKind::Agent {
-            return Ok(());
-        }
-        self.agents.guard_route(actor, params)
-    }
-
     pub(crate) async fn home_in_workstream(
         &self,
         pad: bool,

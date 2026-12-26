@@ -891,7 +891,6 @@ impl Store {
 }
 
 mod receivers;
-mod routes;
 
 #[cfg(test)]
 thread_local! { static MATERIALIZED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }

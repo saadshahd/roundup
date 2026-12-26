@@ -407,7 +407,6 @@ impl Daemon {
                     .await?;
             }
             Gate::Open => self.guard_terminal_open(&conn.actor, &params)?,
-            Gate::RouteSet => self.guard_route_set(&conn.actor, &params)?,
             Gate::TerminalResize => {
                 self.guard_terminal(&conn.actor, false, &params, true)
                     .await?;

@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use agents::ClearFacts;
-use contracts::agent::{NodeKind, RemoveSelectionParams};
+use contracts::agent::{NodeKind, RailNode, RemoveSelectionParams};
 use contracts::workstream::{
     ClearFinished, ClearFinishedParams, ClearItem, ClearKind, ClearRefusal,
 };

@@ -12,9 +12,16 @@ fn unknown(cause: impl Into<String>) -> ResultObservation {
     ResultObservation::Unknown {
         cause: cause.into(),
         action:
-            "Inspect the exact published result and authoritative source; for an uncertain effect, have the user select a read-only receipt source and retry resolution"
+            "Inspect the exact published result and its authoritative source; never repeat an uncertain effect to find out"
                 .into(),
     }
+}
+
+fn uncertain(reports: &[ResultReport], report: &ResultReport) -> bool {
+    reports.iter().any(|r| {
+        r.request.state == ResultState::UnknownEffect
+            && r.request.target.id == report.request.target.id
+    })
 }
 
 impl Daemon {
@@ -42,14 +49,11 @@ impl Daemon {
     }
 
     pub(crate) fn default_project(&self, method: &str, params: &mut Value) {
-        const OWN_PROJECT: [&str; 13] = [
+        const OWN_PROJECT: [&str; 10] = [
             "message.report",
             "message.progress",
             "message.reconcileWork",
-            "message.acceptResult",
-            "message.resolveResult",
             "message.resumeWork",
-            "message.verifyResult",
             "deliverable.get",
             "deliverable.move",
             "deliverable.remove",
@@ -190,60 +194,13 @@ impl Daemon {
             return;
         };
         let conn = conn.clone();
-        let id = ResultId {
-            project: report.request.project.clone(),
-            id: report.request.id.clone(),
-            report: report.report.clone(),
-        };
+        let report = report.clone();
         tokio::spawn(async move {
             let Ok(messages) = me.holder() else { return };
-            if let Err(error) = me.result_verify(&conn, messages, id).await {
+            if let Err(error) = me.result_verify(&conn, messages, &report).await {
                 log::warn!("report check failed: {}", error.message);
             }
         });
-    }
-
-    pub(crate) async fn message_accept_result(
-        &self,
-        conn: &mut Conn,
-        p: AcceptResultParams,
-    ) -> Result<ResultAcceptance, RpcError> {
-        self.result_accept(conn, self.holder()?, p).await
-    }
-
-    pub(crate) async fn message_resolve_result(
-        &self,
-        conn: &mut Conn,
-        p: ResolveResultParams,
-    ) -> Result<ResultObservation, RpcError> {
-        let now = time::OffsetDateTime::now_utc().unix_timestamp();
-        self.result_resolve(conn, self.holder()?, p, now).await
-    }
-
-    pub(crate) async fn message_verify_result(
-        &self,
-        conn: &mut Conn,
-        p: ResultId,
-    ) -> Result<ResultObservation, RpcError> {
-        self.result_verify(conn, self.holder()?, p).await
-    }
-
-    fn unresolved_reports<'a>(
-        messages: &Messages,
-        reports: &'a [ResultReport],
-    ) -> Result<Vec<&'a ResultReport>, RpcError> {
-        let mut unresolved = Vec::new();
-        for report in reports {
-            if report.request.state == ResultState::UnknownEffect
-                && !messages
-                    .result_observations(&report.report)?
-                    .iter()
-                    .any(|o| matches!(o, ResultObservation::Resolved { .. }))
-            {
-                unresolved.push(report);
-            }
-        }
-        Ok(unresolved)
     }
 
     pub(super) async fn result_progress(
@@ -254,7 +211,6 @@ impl Daemon {
     ) -> Result<Progress, RpcError> {
         let instructions = self.result_instructions(conn, p).await?;
         let reports = messages.result_reports(&p.id)?;
-        let unresolved = Self::unresolved_reports(messages, &reports)?;
         let continued = messages.continuation_messages(&p.id)?;
         let substantive = instructions
             .revisions
@@ -266,12 +222,8 @@ impl Daemon {
         let present = self.rail().await?.iter().any(|n| n.id == p.id);
         let mut results = Vec::new();
         for (index, report) in reports.iter().enumerate() {
-            let pending = unresolved.iter().any(|r| r.report == report.report);
-            let blocked = unresolved
-                .iter()
-                .any(|r| r.request.target.id == report.request.target.id);
-            let current = pending
-                || (!blocked
+            let current = report.request.state == ResultState::UnknownEffect
+                || (!uncertain(&reports, report)
                     && present
                     && instructions.current == report.order_revision
                     && instructions
@@ -286,7 +238,6 @@ impl Daemon {
             results.push(ResultProgress {
                 report: report.clone(),
                 current,
-                acceptances: messages.result_acceptances(&report.report)?,
                 observations: messages.result_observations(&report.report)?,
                 availability: self.result_availability(conn, report).await?,
             });
@@ -384,113 +335,23 @@ impl Daemon {
         Ok((report, true))
     }
 
-    async fn named_report(
-        &self,
-        conn: &Conn,
-        messages: &Messages,
-        progress: &ProgressParams,
-        report: &str,
-    ) -> Result<(Vec<ResultReport>, ResultReport), RpcError> {
-        self.result_instructions(conn, progress).await?;
-        let reports = messages.result_reports(&progress.id)?;
-        let named = reports
-            .iter()
-            .find(|r| r.report == report)
-            .cloned()
-            .ok_or_else(|| RpcError::not_found("result report is absent"))?;
-        Ok((reports, named))
-    }
-
-    async fn result_accept(
-        &self,
-        conn: &Conn,
-        messages: &Messages,
-        p: AcceptResultParams,
-    ) -> Result<ResultAcceptance, RpcError> {
-        let progress = ProgressParams {
-            project: p.project,
-            id: p.id,
-        };
-        let (_, report) = self
-            .named_report(conn, messages, &progress, &p.report)
-            .await?;
-        if conn.actor.kind == ActorKind::Ext {
-            return Err(RpcError::forbidden("an Extension may not accept a result"));
-        }
-        let acceptance = ResultAcceptance {
-            actor: conn.actor.clone(),
-            evidence: p.evidence.into(),
-        };
-        messages.accept_result(&report.report, &acceptance)?;
-        Ok(acceptance)
-    }
-
-    async fn result_resolve(
-        &self,
-        conn: &Conn,
-        messages: &Messages,
-        p: ResolveResultParams,
-        now: i64,
-    ) -> Result<ResultObservation, RpcError> {
-        if conn.actor.kind == ActorKind::Ext {
-            return Err(RpcError::forbidden(
-                "an Extension may not authorize an external resolution source",
-            ));
-        }
-        let progress = ProgressParams {
-            project: p.project,
-            id: p.id,
-        };
-        let (_, named) = self
-            .named_report(conn, messages, &progress, &p.report)
-            .await?;
-        let report = &named;
-        if report.request.state != ResultState::UnknownEffect {
-            return Err(RpcError::conflict(
-                "external resolution requires an unknown-effect report",
-            ));
-        }
-        let observation = read_resolution(&p.source, report, &conn.actor, now).await;
-        messages.observe_result(&report.report, &observation)?;
-        Ok(observation)
-    }
-
     async fn result_verify(
         &self,
         conn: &Conn,
         messages: &Messages,
-        p: ResultId,
-    ) -> Result<ResultObservation, RpcError> {
-        let progress = ProgressParams {
-            project: p.project,
-            id: p.id,
-        };
-        let (reports, named) = self
-            .named_report(conn, messages, &progress, &p.report)
-            .await?;
-        let report = &named;
-        let unresolved = Self::unresolved_reports(messages, &reports)?;
-        if let Some(resolved) = messages
-            .result_observations(&report.report)?
-            .into_iter()
-            .rev()
-            .find(|o| matches!(o, ResultObservation::Resolved { .. }))
-        {
-            return Ok(resolved);
-        }
+        report: &ResultReport,
+    ) -> Result<(), RpcError> {
         let availability = self.result_availability(conn, report).await?;
         let observation = self.observe_result(conn, report, &availability).await;
         let observation = if matches!(observation, ResultObservation::Passed { .. })
-            && unresolved
-                .iter()
-                .any(|r| r.request.target.id == report.request.target.id)
+            && uncertain(&messages.result_reports(&report.request.id)?, report)
         {
-            unknown("an unresolved external effect requires authoritative exact-version resolution")
+            unknown("an earlier report left this target's external effect uncertain")
         } else {
             observation
         };
         messages.observe_result(&report.report, &observation)?;
-        Ok(observation)
+        Ok(())
     }
 
     async fn observe_result(
@@ -586,126 +447,6 @@ impl Daemon {
     }
 }
 
-async fn read_resolution(
-    source: &str,
-    report: &ResultReport,
-    authorizer: &contracts::Actor,
-    now: i64,
-) -> ResultObservation {
-    let Ok(url) = url::Url::parse(source) else {
-        return unknown("the authoritative source URL is invalid");
-    };
-    let loopback = match url.host() {
-        Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
-        Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
-        _ => false,
-    };
-    if !url.username().is_empty()
-        || url.password().is_some()
-        || url.fragment().is_some()
-        || !(url.scheme() == "https" || (url.scheme() == "http" && loopback))
-    {
-        return unknown(
-            "use an HTTPS receipt source without embedded credentials or fragments (literal loopback HTTP is supported)",
-        );
-    }
-    let bytes = match fetch_receipt(url.as_str()).await {
-        Ok(bytes) => bytes,
-        Err(cause) => return unknown(cause),
-    };
-    let Ok(evidence) = serde_json::from_slice::<ResultResolution>(&bytes) else {
-        return unknown("the authoritative source did not return a supported receipt");
-    };
-    if evidence.target != report.request.target {
-        return unknown("the authoritative receipt names another target or version");
-    }
-    if evidence.observed_at < now.saturating_sub(60) || evidence.observed_at > now.saturating_add(5)
-    {
-        return unknown(
-            "the authoritative receipt is stale or its observation time is in the future",
-        );
-    }
-    if let ResultOutcome::Inconclusive { cause } = &evidence.outcome {
-        return unknown(format!("the authoritative source is inconclusive: {cause}"));
-    }
-    ResultObservation::Resolved {
-        source: source.into(),
-        authorizer: authorizer.clone(),
-        evidence,
-    }
-}
-
-async fn fetch_receipt(url: &str) -> Result<Vec<u8>, String> {
-    use tokio::io::AsyncReadExt;
-    const LIMIT: usize = 65536;
-    let mut child = rpc::busy::async_command("curl")
-        .args([
-            "-q",
-            "--silent",
-            "--max-time",
-            "5",
-            "--noproxy",
-            "*",
-            "--proto",
-            "=http,https",
-            "--header",
-            "Cache-Control: no-cache",
-            "--write-out",
-            "%{stderr}%{http_code}",
-            "--url",
-            url,
-        ])
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|_| "the authoritative source reader could not start".to_string())?;
-    let (Some(mut out), Some(mut err)) = (child.stdout.take(), child.stderr.take()) else {
-        return Err("the authoritative source reader could not start".to_string());
-    };
-    let mut body = Vec::new();
-    let read = (&mut out)
-        .take(LIMIT as u64 + 1)
-        .read_to_end(&mut body)
-        .await;
-    let oversized = body.len() > LIMIT;
-    if oversized {
-        let _ = tokio::io::copy(&mut out, &mut tokio::io::sink()).await;
-    }
-    let mut tail = Vec::new();
-    let _ = err.read_to_end(&mut tail).await;
-    let status = child.wait().await;
-    let code = String::from_utf8_lossy(&tail);
-    let code = code
-        .trim()
-        .rsplit(|c: char| !c.is_ascii_digit())
-        .next()
-        .unwrap_or("");
-    let code: u16 = code.parse().unwrap_or(0);
-    if code != 0 && !(200..300).contains(&code) {
-        return Err(format!("the authoritative source returned HTTP {code}"));
-    }
-    if oversized && code != 0 {
-        return Err("the authoritative receipt exceeds 64 KiB".into());
-    }
-    let cut_short = status
-        .as_ref()
-        .is_ok_and(|s| matches!(s.code(), Some(18 | 56)));
-    if code != 0 && cut_short {
-        return Err("the authoritative receipt could not be read completely".into());
-    }
-    if !status.is_ok_and(|s| s.success()) || code == 0 {
-        return Err(
-            "the authoritative source was unavailable or did not answer within five seconds".into(),
-        );
-    }
-    if read.is_err() {
-        return Err("the authoritative receipt could not be read completely".into());
-    }
-    Ok(body)
-}
-
 fn order_of<'a>(instructions: &'a Instructions, revision: &str) -> Option<&'a str> {
     let at = instructions
         .revisions
@@ -751,74 +492,4 @@ pub(crate) fn report_delivery(
         (_, None) => "report does not name a submitted instruction; no instruction of this Work order is submitted yet".to_owned(),
     };
     Err(RpcError::conflict(&said))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::fetch_receipt;
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-
-    async fn serve(reply: Vec<u8>, hold: bool) -> String {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let url = format!("http://{}/", listener.local_addr().unwrap());
-        tokio::spawn(async move {
-            let (mut sock, _) = listener.accept().await.unwrap();
-            let mut buf = [0u8; 1024];
-            let _ = sock.read(&mut buf).await;
-            let _ = sock.write_all(&reply).await;
-            if hold {
-                tokio::time::sleep(std::time::Duration::from_secs(30)).await;
-            }
-        });
-        url
-    }
-
-    fn reply(status: &str, declared: usize, body: &[u8]) -> Vec<u8> {
-        let mut r =
-            format!("HTTP/1.1 {status}\r\nContent-Length: {declared}\r\nConnection: close\r\n\r\n")
-                .into_bytes();
-        r.extend_from_slice(body);
-        r
-    }
-
-    #[tokio::test]
-    async fn u3078l_a_non_success_status_wins_over_an_oversized_body() {
-        let body = vec![b'x'; 70_000];
-        let url = serve(reply("503 Service Unavailable", body.len(), &body), false).await;
-        assert_eq!(
-            fetch_receipt(&url).await.unwrap_err(),
-            "the authoritative source returned HTTP 503"
-        );
-    }
-
-    #[tokio::test]
-    async fn u3078l_a_truncated_body_is_not_reported_as_unavailable() {
-        let url = serve(reply("200 OK", 1000, b"{\"a\":"), false).await;
-        assert_eq!(
-            fetch_receipt(&url).await.unwrap_err(),
-            "the authoritative receipt could not be read completely"
-        );
-    }
-
-    #[tokio::test]
-    async fn u3078l_other_failures_keep_their_causes() {
-        let body = vec![b'x'; 70_000];
-        let url = serve(reply("200 OK", body.len(), &body), false).await;
-        assert_eq!(
-            fetch_receipt(&url).await.unwrap_err(),
-            "the authoritative receipt exceeds 64 KiB"
-        );
-        let url = serve(reply("200 OK", 10, b"ab"), true).await;
-        assert_eq!(
-            fetch_receipt(&url).await.unwrap_err(),
-            "the authoritative source was unavailable or did not answer within five seconds"
-        );
-        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let url = format!("http://{}/", l.local_addr().unwrap());
-        drop(l);
-        assert_eq!(
-            fetch_receipt(&url).await.unwrap_err(),
-            "the authoritative source was unavailable or did not answer within five seconds"
-        );
-    }
 }

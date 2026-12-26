@@ -15,7 +15,7 @@ A scenario is the spec for a unit of work: given / when / then, in `GLOSSARY.md`
 - motion.md rows other than the Drawer slide and drag;
 - Terminals named from their first command;
 - the `● 1 below` line (U30 covers jumping, not the pinned line), provenance letters, the Todo `on` field and the Pad storage switch;
-- Inbox, Messages, Routes, Extensions and history;
+- Inbox, Messages, Extensions and history;
 - packaging (a signed `.app`).
 
 Product roadmap: [Workstreams, Doors and Sketches](../docs/wireframes.md#accepted-product-direction-workstreams-doors-and-sketches); it needs scoped scenarios before dispatch.

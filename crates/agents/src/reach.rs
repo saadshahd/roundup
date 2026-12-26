@@ -1,6 +1,5 @@
 use contracts::{Actor, Kind};
 use rpc::RpcError;
-use serde_json::Value;
 
 use crate::Shared;
 use crate::agent::Runs;
@@ -72,17 +71,6 @@ impl Shared {
         if own.as_deref() == Some(terminal) {
             return Err(RpcError::forbidden(format!(
                 "{} may not use its own Terminal",
-                self.rail().name_or_gone(&actor.id)?
-            )));
-        }
-        Ok(())
-    }
-
-    pub(crate) fn guard_route(&self, actor: &Actor, params: &Value) -> Result<(), RpcError> {
-        let to = params["to"].as_str();
-        if to == Some(actor.id.as_str()) && params["from"].as_str() != to {
-            return Err(RpcError::forbidden(format!(
-                "{} may not set a Route to itself",
                 self.rail().name_or_gone(&actor.id)?
             )));
         }

@@ -18,7 +18,7 @@ fn u4593_only_tools_that_take_an_agent_or_owner_say_how_to_name_one() {
         ("todo.create", true, true),
         ("todo.list", true, true),
         ("project.todoAssign", true, true),
-        ("message.acceptResult", true, false),
+        ("message.progress", true, false),
         ("todo.get", false, false),
         ("message.get", false, false),
         ("agent.context", false, false),

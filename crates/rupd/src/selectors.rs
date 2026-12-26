@@ -176,7 +176,7 @@ impl Daemon {
         }
         let may_name_non_agent = matches!(
             inputs,
-            Inputs::To | Inputs::RouteSet | Inputs::Maker | Inputs::Provenance
+            Inputs::To | Inputs::Maker | Inputs::Provenance
         );
         let fields: Vec<(&str, bool)> = match inputs {
             Inputs::Owner | Inputs::Wake | Inputs::Clear => Vec::new(),
@@ -186,10 +186,6 @@ impl Daemon {
                 .params()
                 .iter()
                 .filter(|&&field| match (inputs, field) {
-                    (Inputs::RouteSet, "from") => !params
-                        .field("from")
-                        .as_str()
-                        .is_some_and(|from| from == Actor::daemon().id || from.starts_with("ext:")),
                     (Inputs::Provenance, _) => {
                         params.field(field).as_str() != Some(Actor::daemon().id.as_str())
                     }

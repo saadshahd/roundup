@@ -207,35 +207,48 @@ async fn b1_reply_to_round_trips_on_a_successful_send() {
 #[tokio::test]
 async fn b1_dropped_messages_do_not_count_toward_the_bound_of_32() {
     let dir = tempfile::tempdir().unwrap();
-    let h = Harness::new(dir.path(), vec![agent_node("b", Kind::Idle)]);
-    h.call(
-        "route.set",
-        json!({"from": "a", "to": "b", "delivery": "drop"}),
-    )
-    .await
-    .unwrap();
+    let h = Harness::new(dir.path(), vec![agent_node("b", Kind::Working)]);
+    let note = json!({"to": "b", "kind": "note", "body": "hi"});
     for _ in 0..32 {
-        let dropped = h
-            .call_as(
-                agent("a"),
-                "message.send",
-                json!({"to": "b", "kind": "note", "body": "hi"}),
-            )
+        let sent = h.call("message.send", note.clone()).await.unwrap();
+        h.call("message.drop", json!({"id": sent["id"]}))
             .await
             .unwrap();
-        assert_eq!(dropped["status"], "dropped");
     }
 
-    let still_accepted = h
-        .call_as(
-            agent("a"),
-            "message.send",
-            json!({"to": "b", "kind": "note", "body": "hi"}),
-        )
-        .await
-        .unwrap();
+    let still_accepted = h.call("message.send", note).await.unwrap();
 
-    assert_eq!(still_accepted["status"], "dropped");
+    assert_eq!(still_accepted["status"], "pending");
+}
+
+#[tokio::test]
+async fn b8_messages_and_statuses_survive_reopening_and_the_id_sequence_continues() {
+    let dir = tempfile::tempdir().unwrap();
+    let rail = vec![agent_node("b", Kind::Working)];
+    let note = |body: &str| json!({"to": "b", "kind": "note", "body": body});
+    {
+        let h = Harness::new(dir.path(), rail.clone());
+        h.call_as(agent("a"), "message.send", note("still waiting"))
+            .await
+            .unwrap();
+        h.call("message.send", note("taken back")).await.unwrap();
+        h.call("message.drop", json!({"id": 2})).await.unwrap();
+    }
+
+    let h = Harness::new(dir.path(), rail);
+    let pending = h.call("message.get", json!({"id": 1})).await.unwrap();
+    assert_eq!(
+        (&pending["status"], &pending["reason"]),
+        (&json!("pending"), &Value::Null)
+    );
+    let dropped = h.call("message.get", json!({"id": 2})).await.unwrap();
+    assert_eq!(
+        (&dropped["status"], &dropped["reason"]),
+        (&json!("dropped"), &json!("removed"))
+    );
+
+    let next = h.call("message.send", note("again")).await.unwrap();
+    assert_eq!(next["id"], 3);
 }
 
 #[tokio::test]

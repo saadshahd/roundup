@@ -1,15 +1,11 @@
 use crate::{daemon, evidence_support};
-use evidence_support::{Evidence, Source, receipt, successor};
+use evidence_support::{Evidence, successor};
 use serde_json::{Value, json};
 
 #[tokio::test]
 async fn u3078d_explicit_resume_continues_only_eligible_unfinished_work() {
     let mut e = Evidence::start().await;
-    e.accept().await;
-    e.client
-        .request("message.verifyResult", e.result_id())
-        .await
-        .unwrap();
+    e.progress().await;
     let plan = e.reconcile().await;
     assert_eq!(plan["actions"].as_array().unwrap().len(), 1);
     assert_eq!(
@@ -33,7 +29,7 @@ async fn u3078d_explicit_resume_continues_only_eligible_unfinished_work() {
         .to_string();
     assert_eq!(body.matches("Repair login").count(), 1, "{body}");
     assert!(
-        body.contains("do not redo") && body.contains("accepted by the user"),
+        body.contains("do not redo") && body.contains("its declared check passed"),
         "{body}"
     );
     assert!(body.contains("never issue these again"), "{body}");
@@ -52,7 +48,7 @@ async fn u3078d_explicit_resume_continues_only_eligible_unfinished_work() {
 #[tokio::test]
 async fn u3078d_an_older_version_never_verifies_the_replacement() {
     let e = Evidence::with("replace").await;
-    e.accept().await;
+    e.progress().await;
     let plan = e.reconcile().await;
     let older: Vec<&Value> = plan["context"]
         .as_array()
@@ -81,18 +77,7 @@ async fn u3078d_an_older_version_never_verifies_the_replacement() {
 #[tokio::test]
 async fn u3078d_document_work_uses_the_same_recovery_path() {
     let e = Evidence::with("document").await;
-    let reports = e.progress().await["results"].clone();
-    for index in [1, 2] {
-        let mut q = e.query();
-        q["report"] = reports[index]["report"]["report"].clone();
-        q["evidence"] = json!("Reviewed");
-        e.client
-            .request("message.acceptResult", q.clone())
-            .await
-            .unwrap();
-        q.as_object_mut().unwrap().remove("evidence");
-        e.client.request("message.verifyResult", q).await.unwrap();
-    }
+    e.progress().await;
     let plan = e.reconcile().await;
     let actions = plan["actions"].as_array().unwrap();
     assert_eq!(actions.len(), 1);
@@ -227,7 +212,7 @@ async fn u3078g_removed_targets_are_never_substituted() {
 }
 
 #[tokio::test]
-async fn u3078h_unknown_external_effects_require_authoritative_resolution_to_continue() {
+async fn u3078h_an_unknown_external_effect_never_continues() {
     let e = Evidence::with("complete").await;
     let (effects, prompts, before) = (
         e.log("report.effects"),
@@ -236,40 +221,15 @@ async fn u3078h_unknown_external_effects_require_authoritative_resolution_to_con
     );
     assert!(e.resume("unknown").await.unwrap()["decision"].is_null());
     assert_eq!(e.messages().await, before);
-    let outcomes = [
-        json!({"kind":"completed"}),
-        json!({"kind":"not-performed"}),
-        json!({"kind":"inconclusive","cause":"still reconciling"}),
-    ];
-    for (report, outcome) in e.effects.as_array().unwrap().iter().zip(outcomes) {
-        let source = Source::new(receipt(report, outcome), 200).await;
-        let mut q = e.query();
-        q["report"] = report["report"].clone();
-        q["source"] = json!(source.url);
-        e.client.request("message.resolveResult", q).await.unwrap();
-    }
     let plan = e.reconcile().await;
-    let actions = plan["actions"].as_array().unwrap();
-    assert_eq!(actions.len(), 1);
-    assert_eq!(actions[0]["target"]["id"], "payment");
-    assert_eq!(plan["blocked"].as_array().unwrap().len(), 1);
-    assert_eq!(plan["blocked"][0]["target"]["id"], "push");
-    let decision = e.resume("payment").await.unwrap();
-    let body = successor(&e.messages().await, &decision)["body"]
-        .as_str()
+    assert_eq!(plan["actions"], json!([]));
+    let blocked: Vec<&Value> = plan["blocked"]
+        .as_array()
         .unwrap()
-        .to_string();
-    assert!(body.contains("read it again before you issue it"), "{body}");
-    assert!(
-        body.contains("push@v1") && body.contains("never issue these again"),
-        "{body}"
-    );
-    assert_eq!(body.matches("payment@v1 (output").count(), 1, "{body}");
-    assert!(!body.contains("deployment@v1 (output"), "{body}");
-    assert_eq!(
-        e.resume("again").await.unwrap()["decision"],
-        decision["decision"]
-    );
+        .iter()
+        .map(|b| &b["target"]["id"])
+        .collect();
+    assert_eq!(blocked, ["deployment", "payment", "push"]);
     assert_eq!(e.log("report.effects"), effects);
     assert!(e.log("prompts").starts_with(&prompts));
 }

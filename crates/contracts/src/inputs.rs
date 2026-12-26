@@ -10,7 +10,6 @@ pub enum Inputs {
     Remove,
     Hand,
     To,
-    RouteSet,
     Maker,
     Reader,
     Agent,
@@ -29,7 +28,6 @@ impl Inputs {
             Inputs::Move => &["id", "parent"],
             Inputs::Hand | Inputs::Agent => &["agent"],
             Inputs::To => &["to"],
-            Inputs::RouteSet => &["from", "to"],
             Inputs::Maker => &["maker"],
             Inputs::Reader => &["reader"],
             Inputs::Owner => &["owner"],
@@ -81,13 +79,10 @@ pub fn agent_inputs(method: &str) -> Inputs {
         | "agent.stop"
         | "agent.wait_end"
         | "agent.worktreeState"
-        | "message.acceptResult"
         | "message.progress"
         | "message.reconcileWork"
         | "message.report"
-        | "message.resolveResult"
         | "message.resumeWork"
-        | "message.verifyResult"
         | "rail.rename" => Inputs::Id,
         "agent.checkReport" | "project.importCommit" | "project.importDiscover" => Inputs::Agent,
         "agent.spawn" => Inputs::Spawn,
@@ -98,7 +93,6 @@ pub fn agent_inputs(method: &str) -> Inputs {
         "rail.move" => Inputs::Move,
         "rail.remove" => Inputs::Remove,
         "rail.startDoor" => Inputs::StartDoor,
-        "route.set" => Inputs::RouteSet,
         "terminal.read" => Inputs::Reader,
         "todo.assign" | "todo.create" | "todo.list" => Inputs::Owner,
         "todo.hand" => Inputs::Hand,

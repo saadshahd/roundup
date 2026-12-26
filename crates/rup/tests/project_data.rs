@@ -134,13 +134,11 @@ async fn n1_n2_a_git_project_with_worktrees_off_is_left_as_it_was() {
     assert_eq!(listing(project.dir.path()), before);
     assert_eq!(git(project.dir.path(), &["status", "--porcelain"]), "");
     let data = project.data_dir();
-    for path in ["project.db"] {
-        assert!(
-            data.join(path).is_file(),
-            "{path} is not in {}",
-            data.display()
-        );
-    }
+    assert!(
+        data.join("project.db").is_file(),
+        "project.db is not in {}",
+        data.display()
+    );
     assert!(std::fs::read_dir(data.join("agents")).unwrap().count() > 0);
 }
 
