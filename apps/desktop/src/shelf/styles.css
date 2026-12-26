@@ -245,5 +245,5 @@ button.shelf-line:is(:hover, :focus-visible) { color: var(--text); outline: none
 }
 .shelf-fold:is(:hover, :focus-within) .shelf-line-action { opacity: 1; }
 
-.shelf-bar .todo-auto { margin-inline: var(--space-1) auto; }
+.shelf-bar .todo-auto { margin-inline-start: var(--space-1); }
 .shelf-bar .shelf-scope-name { flex: 1; min-width: 0; margin-inline-start: var(--space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

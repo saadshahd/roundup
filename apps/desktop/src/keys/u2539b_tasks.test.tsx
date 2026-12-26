@@ -125,7 +125,7 @@ it.each(["ask", "agent", "terminal", "todo", "items", "inbox", "assign", "projec
     leader("KeyB");
     const todos = within(await screen.findByRole("region", { name: "Todos" }));
     const row = await todos.findByRole("button", { name: /^(?:Idle|Blocked|Done) #\d+ Selected work/ });
-    fireEvent.click(row);
+    fireEvent.click(row, { metaKey: true, detail: 1 });
     flush();
     document.querySelector<HTMLElement>(".rail-row")!.focus();
     runLeader("KeyA");
