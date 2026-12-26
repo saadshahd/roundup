@@ -222,6 +222,57 @@ async fn na13_help_lists_actions_and_do_with_examples() {
     }
 }
 
+struct Listing {
+    _dir: tempfile::TempDir,
+    socket: std::path::PathBuf,
+    lists: mpsc::UnboundedReceiver<Value>,
+    runs: mpsc::UnboundedReceiver<Value>,
+}
+
+async fn listing(rows: Value) -> Listing {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("rupd.sock");
+    let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+    let (listed, lists) = mpsc::unbounded_channel();
+    let (ran, runs) = mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (rows, listed, ran) = (rows.clone(), listed.clone(), ran.clone());
+            tokio::spawn(async move {
+                let (read, mut write) = stream.into_split();
+                let mut lines = BufReader::new(read).lines();
+                while let Some(line) = lines.next_line().await.unwrap() {
+                    let request: Value = serde_json::from_str(&line).unwrap();
+                    let result = match request["method"].as_str() {
+                        Some("action.list") => {
+                            let _ = listed.send(request["params"].clone());
+                            rows.clone()
+                        }
+                        Some("action.run") => {
+                            let _ = ran.send(request["params"].clone());
+                            json!({"status":"done"})
+                        }
+                        _ => Value::Null,
+                    };
+                    let reply = json!({"jsonrpc":"2.0","id":request["id"],"result":result});
+                    write
+                        .write_all(format!("{reply}\n").as_bytes())
+                        .await
+                        .unwrap();
+                }
+            });
+        }
+    });
+    Listing {
+        _dir: dir,
+        socket,
+        lists,
+        runs,
+    }
+}
+
 fn hum_rows() -> Value {
     json!([
         {"name":"agent.new","label":"New agent","keys":"⌘N","args":[],"available":true},
@@ -233,8 +284,7 @@ fn hum_rows() -> Value {
 
 #[tokio::test]
 async fn hu61_an_extension_command_runs_its_action_as_the_caller() {
-    let project = start_daemon().await;
-    let (_app, mut runs) = fake_app(&project.socket, hum_rows(), json!({"status":"done"})).await;
+    let mut project = listing(hum_rows()).await;
     let output = on(&project.socket)
         .acting_as(None)
         .rup(&["hum", "report", "--step", "build a thing", "--outcome=done"])
@@ -246,15 +296,14 @@ async fn hu61_an_extension_command_runs_its_action_as_the_caller() {
         err(&output)
     );
     assert_eq!(
-        recv("the App to run an action", &mut runs).await,
+        recv("the Daemon to run an action", &mut project.runs).await,
         json!({"name":"hum.report","args":[{"key":"step","value":"build a thing"},{"key":"outcome","value":"done"}]})
     );
 }
 
 #[tokio::test]
 async fn hu61_rup_help_lists_extension_commands() {
-    let project = start_daemon().await;
-    let _app = fake_app(&project.socket, hum_rows(), json!({"status":"done"})).await;
+    let project = listing(hum_rows()).await;
     let run = on(&project.socket).acting_as(None);
     let listed = out(&run.rup(&["help"]).await);
     assert!(
@@ -272,8 +321,7 @@ async fn hu61_rup_help_lists_extension_commands() {
 
 #[tokio::test]
 async fn hu61_a_command_of_an_extension_that_is_off_fails_naming_it() {
-    let project = start_daemon().await;
-    let _app = fake_app(&project.socket, action_rows(), json!({"status":"done"})).await;
+    let project = listing(action_rows()).await;
     let output = on(&project.socket)
         .acting_as(None)
         .rup(&["hum", "setup"])
@@ -288,8 +336,7 @@ async fn hu61_a_command_of_an_extension_that_is_off_fails_naming_it() {
 
 #[tokio::test]
 async fn hu61_a_bad_argument_exits_2_with_usage() {
-    let project = start_daemon().await;
-    let (_app, mut runs) = fake_app(&project.socket, hum_rows(), json!({"status":"done"})).await;
+    let mut project = listing(hum_rows()).await;
     let run = on(&project.socket).acting_as(None);
     for args in [
         &["hum", "report"][..],
@@ -305,5 +352,24 @@ async fn hu61_a_bad_argument_exits_2_with_usage() {
             err(&output)
         );
     }
-    assert!(runs.try_recv().is_err());
+    assert!(project.runs.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn hu137_rup_passes_extensions_only() {
+    let mut project = listing(hum_rows()).await;
+    let run = on(&project.socket).acting_as(None);
+    for args in [
+        &["hum", "report", "--step", "s"][..],
+        &["help"],
+        &["help", "hum"],
+    ] {
+        let output = run.rup(args).await;
+        assert_eq!(code(&output), 0, "{args:?}: {}", err(&output));
+        assert_eq!(
+            recv("the extensions-only list", &mut project.lists).await,
+            json!({"extensionsOnly": true}),
+            "{args:?}"
+        );
+    }
 }

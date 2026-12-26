@@ -1,7 +1,7 @@
 // Generated from crates/contracts/src/methods.rs. Do not edit.
 export const CONTRACT = {
   methods: {
-    "action.list": "8c08376ef3282445",
+    "action.list": "75acf6a9f653f776",
     "action.run": "da0dc992e6d8031d",
     "action.serve": "b1884dbf434a796c",
     "action.userList": "55efecfe3769d20c",
