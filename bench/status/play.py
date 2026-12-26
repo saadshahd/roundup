@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
 import threading
@@ -118,6 +119,17 @@ def pass_opening(app, agent, until, bound):
             return
         time.sleep(0.1)
     raise DidNotPlay(f"no prompt on the screen within {bound} s")
+
+
+def reap(root):
+    """Ends what the program left running, such as OpenCode's shared service: its HOME is this run's."""
+    listed = subprocess.run(["ps", "axeww", "-o", "pid=,args="], capture_output=True, text=True).stdout
+    for line in listed.splitlines():
+        if f" HOME={root}/home " in f"{line} ":
+            try:
+                os.kill(int(line.split()[0]), signal.SIGKILL)
+            except ProcessLookupError:
+                pass
 
 
 def person(session, agent, app, log):
@@ -262,6 +274,7 @@ def play(session, agent_name, program, app_name, app_bin, keep=False):
         end = time.time()
         if app:
             app.stop()
+        reap(root)
         model.kill()
         model.wait()
         events = log.read()
