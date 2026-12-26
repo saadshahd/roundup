@@ -419,6 +419,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Mac load (`AgentLoad`, `LoadLevel`, `LoadProgram`, `rupd::load`, `Daemon::start_mac_load`, `Sampler::set_loads`, `agent.loads`, `FseventsdBlame`: how hard an Agent's programs load a busy Mac, and whether its Worktree feeds a hot `fseventsd`; read only while the 1-minute load average is above the core count) | High, Heavy; Loading the Mac | — |
 | Context menu (`show_context_menu`, `MenuItem`, `MenuEntry`, `Item`, `project_kind`, `context_menu`) | same | — |
 | openTarget | none | — |
+| pathHome (`path_home`, `first_home`: which home of a printed path holds a file) | none | — |
 | open_in_editor | none | — |
 | Code editor (`codeEditor`, `list_editors`, `EditorChoice`) | Code editor | — |
 | Extension | same | — |

@@ -218,6 +218,7 @@ export const createServedApp = (base: string, choice?: () => "choose" | "cancel"
     openInEditor: async () => {
       throw new RpcError(-32001, "no code editor found; choose one in Settings");
     },
+    pathHome: async homes => homes[0] ?? null,
     listEditors: async () => [],
     updates: async () => ({ roundup: null, core: null }),
     checkUpdates: async () => {},
