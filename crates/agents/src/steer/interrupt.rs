@@ -86,7 +86,7 @@ impl Shared {
                     self.screen_tail(&terminal_id)
                 );
                 self.watch_late_prompt(id, &terminal_id).await;
-                RpcError::new(code::NOT_ACKED, self.unacked_interrupt(id, &name))
+                RpcError::new(code::NOT_ACKED, self.unacked_interrupt(id, &name).await)
             }
         };
         let target = id.to_owned();
