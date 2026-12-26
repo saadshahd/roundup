@@ -16,6 +16,7 @@ mod launch_lean;
 mod models;
 mod note;
 mod one_shot;
+mod open_waits;
 pub(crate) mod overview_cache;
 mod placement;
 mod printed;
@@ -62,6 +63,7 @@ pub(crate) use models::quota_headroom;
 pub use models::{
     LaunchFacts, Lean, Permission, efforts, engines, is_full_id, models, quota_exhausted,
 };
+use open_waits::{HookReach, Waits};
 pub use profiles::{PROFILES, Profile, SCOUT_TOOLS, SCOUT_TOOLS_NO_MCP, profile};
 pub(crate) use sign_in::{INSTALL_URL, SIGN_IN, signed_in};
 pub use skills::{BANNED, skill_body, skills};
@@ -70,7 +72,7 @@ pub use start_context::{
     LEAD_IN, hook_context, permission_allow, read_start_context, session_start_context, steer_bytes,
 };
 pub use status_label::transient_cause;
-use status_label::{HookReach, Waits, hook_status};
+use status_label::hook_status;
 pub use vendor_list::{Listed, Listing, Live};
 
 pub fn programs() -> &'static [&'static str] {
