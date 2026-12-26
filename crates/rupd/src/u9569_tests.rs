@@ -159,6 +159,40 @@ async fn u9569d_a_published_pad_revision_is_reportable() {
 }
 
 #[tokio::test]
+async fn u9569e_an_output_without_a_project_is_this_projects() {
+    let dir = tempfile::tempdir().unwrap();
+    let daemon = fixture(dir.path());
+    let mut conn = conn();
+    let pad = daemon
+        .route(&mut conn, "pad.create", json!({"name":"plan","text":"steps"}))
+        .await
+        .unwrap();
+    let record = daemon
+        .route(
+            &mut conn,
+            "deliverable.publish",
+            json!({"key":"plan","title":"Plan","target":{"kind":"pad","name":"plan","incarnation":pad["incarnation"],"revision":1}}),
+        )
+        .await
+        .unwrap();
+    for project in ["", "unset"] {
+        let mut params = report_of(&daemon.project_key, record["id"].as_str().unwrap());
+        params.output.as_mut().unwrap().project = if project.is_empty() {
+            String::new()
+        } else {
+            "another-project".into()
+        };
+        let result = daemon.reported_output(&conn, &mut params).await;
+        if project.is_empty() {
+            assert_eq!(result.unwrap().unwrap().id, record["id"]);
+        } else {
+            let error = result.unwrap_err();
+            assert!(error.message.contains("another Project"), "{}", error.message);
+        }
+    }
+}
+
+#[tokio::test]
 async fn scl9784b_a_report_without_an_output_is_the_attempts_report() {
     let dir = tempfile::tempdir().unwrap();
     let daemon = fixture(dir.path());
