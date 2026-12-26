@@ -15,7 +15,7 @@ impl Agents {
         id: &str,
         fresh: bool,
     ) -> Result<WorktreeState, RpcError> {
-        let record = self.shared.node(id)?.worktree();
+        let record = self.shared.node_on_core(id).await?.worktree();
         let Some(record) = record else {
             return Err(RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}")));
         };
@@ -82,7 +82,7 @@ impl Agents {
                 .worktree_of(id)?
                 .ok_or_else(|| RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}")));
         };
-        let edits = self.shared.recorded_edits(id)?;
+        let edits = self.shared.recorded_edits(id).await?;
         let git = self.shared.git.clone();
         crate::lane::unlaned()
             .joined(move || git.bounded().group_worktree(&edits, &group, to))

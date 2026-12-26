@@ -59,7 +59,7 @@ impl Intake {
                     .await?;
                 continue;
             }
-            let node = self.agents.shared.node(workstream);
+            let node = self.agents.shared.node_on_core(workstream).await;
             let result: Result<(), String> = match node {
                 Err(_) => Err("the Workstream was removed".to_owned()),
                 Ok(node) => {
@@ -97,11 +97,12 @@ impl Intake {
                                 }
                             }
                             Err(err) => {
-                                let reason = if self.agents.shared.node(workstream).is_err() {
-                                    "the Workstream was removed".to_owned()
-                                } else {
-                                    err.message
-                                };
+                                let reason =
+                                    if self.agents.shared.node_on_core(workstream).await.is_err() {
+                                        "the Workstream was removed".to_owned()
+                                    } else {
+                                        err.message
+                                    };
                                 self.fail(&id, ord, part, reason)?;
                                 continue;
                             }

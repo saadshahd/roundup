@@ -310,7 +310,7 @@ impl Shared {
         id: &str,
         fresh: bool,
     ) -> Result<(WorktreeState, Option<Arc<Mutex<Fold>>>), RpcError> {
-        let Some(record) = self.node(id)?.worktree() else {
+        let Some(record) = self.node_on_core(id).await?.worktree() else {
             return Err(RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}")));
         };
         let location = self.worktree_location_of(id).await?;
@@ -383,7 +383,7 @@ impl Shared {
         id: &str,
         read: Read,
     ) -> Result<WorktreeState, RpcError> {
-        let record = self.node(id)?.worktree();
+        let record = self.node_on_core(id).await?.worktree();
         let Some(record) = record else {
             return Err(RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}")));
         };
@@ -409,7 +409,7 @@ impl Shared {
                     .map_err(joined)??
             }
         };
-        if self.node(id)?.worktree() != Some(record.clone()) {
+        if self.node_on_core(id).await?.worktree() != Some(record.clone()) {
             return Err(RpcError::new(code::NOT_FOUND, "Worktree identity changed"));
         }
         if let Some(github) = self.github.folded(id) {
@@ -794,7 +794,12 @@ impl Shared {
 
 impl Shared {
     pub(super) async fn recompute(self: &Arc<Self>, id: &str, changes: Changes) {
-        let Some(record) = self.node(id).ok().and_then(|node| node.worktree()) else {
+        let Some(record) = self
+            .node_on_core(id)
+            .await
+            .ok()
+            .and_then(|node| node.worktree())
+        else {
             self.worktree_holds
                 .kept
                 .lock()
