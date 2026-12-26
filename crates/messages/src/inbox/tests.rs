@@ -52,12 +52,16 @@ type Written = (u32, MessageKind, String, String);
 pub(crate) struct BatchInbox {
     pub batches: Mutex<Vec<Vec<Written>>>,
     pub fail: AtomicBool,
+    pub stale: AtomicBool,
 }
 
 #[async_trait]
 impl NoteInbox for BatchInbox {
     async fn check(&self, _: &str) -> Inbox {
         Inbox::Ok
+    }
+    fn fact_is_stale(&self, _: &str, _: &str) -> bool {
+        self.stale.load(Ordering::SeqCst)
     }
     fn write(&self, _: &str, notes: &[Entry]) -> Result<(), Inbox> {
         if self.fail.load(Ordering::SeqCst) {
@@ -598,4 +602,46 @@ async fn dtc6_stalled_return_and_ended_notes_are_written_at_once() {
         .unwrap();
         assert_eq!(lock(&inbox.batches).len(), n + 1, "{body}");
     }
+}
+
+async fn dsg7_deliver(tag: &str, stale: bool) -> (usize, MessageStatus) {
+    let dir = tempfile::tempdir().unwrap();
+    let (messages, _, inbox) = setup(dir.path());
+    inbox.stale.store(stale, Ordering::SeqCst);
+    let note = pending(&messages, &Actor::daemon(), &format!("{tag} c is gone"));
+    let id = note.id;
+    send(
+        &messages.inner,
+        "m",
+        (1, 2),
+        Pick::Next,
+        vec![note],
+        Inbox::Ok,
+    )
+    .await
+    .unwrap();
+    let status = lock(&messages.inner.store).get(id).unwrap().unwrap().status;
+    let written = lock(&inbox.batches).len();
+    (written, status)
+}
+
+#[tokio::test(start_paused = true)]
+async fn dsg7_a_queued_ended_note_for_a_working_agent_is_dropped_at_delivery() {
+    let (written, status) = dsg7_deliver("[ended]", true).await;
+    assert_eq!(written, 0);
+    assert_eq!(status, MessageStatus::Dropped);
+}
+
+#[tokio::test(start_paused = true)]
+async fn dsg7_a_queued_stalled_note_for_a_working_agent_is_dropped_at_delivery() {
+    let (written, status) = dsg7_deliver("[stalled]", true).await;
+    assert_eq!(written, 0);
+    assert_eq!(status, MessageStatus::Dropped);
+}
+
+#[tokio::test(start_paused = true)]
+async fn dsg7_a_note_for_an_agent_still_ended_is_delivered_once() {
+    let (written, status) = dsg7_deliver("[ended]", false).await;
+    assert_eq!(written, 1);
+    assert_ne!(status, MessageStatus::Dropped);
 }

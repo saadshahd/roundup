@@ -293,6 +293,12 @@ impl Agents {
         })
     }
 
+    #[must_use]
+    pub fn with_awake_clock(self, awake: impl Fn() -> i64 + Send + Sync + 'static) -> Self {
+        self.shared.rail_view.sleeps.set_awake(Arc::new(awake));
+        self
+    }
+
     /// H11: wait `bound` instead of `STEER_BOUND` for a Steer's `UserPromptSubmit`. Call it
     /// before the first call is made.
     #[must_use]

@@ -134,6 +134,9 @@ async fn load<'a>(
                     continue;
                 }
             }
+            if failure::drop_stale_fact(inner, &store, agent, &m) {
+                continue;
+            }
             let waiting = failure::waiting_reason(failure::admitted(inner, agent, &m), state);
             failure::hold(inner, &[m.id], waiting);
             if waiting.is_none() {
