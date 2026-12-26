@@ -72,11 +72,11 @@ impl Agents {
         let key = source.to_owned();
         let seen = self
             .shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                let rail = shared.rail();
-                let found = rail.closed_source(&key)?;
-                rail.closed_recovery_ready(None)?;
-                Ok(found)
+            .on_core(here!(), move |shared| {
+                shared
+                    .rail()
+                    .closed_source_ready(&key)
+                    .map_err(RpcError::from)
             })
             .await?;
         if let Some((workstream, agent, published)) = seen {
