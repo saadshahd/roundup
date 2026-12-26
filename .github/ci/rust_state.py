@@ -26,8 +26,9 @@ from workflow import gh, repository
 
 OLD = 946684800  # 2000-01-01, before any build
 KEYED = ('CARGO_', 'RUSTFLAGS', 'RUSTC', 'LIBSQLITE3_', 'CC', 'CFLAGS', 'CXX', 'PKG_CONFIG')
-# Cargo compares its profile, incremental or not, and the variables a build script names, `GHOSTTY_VT_*` among them, itself.
-UNKEYED = ('CARGO_HOME', 'CARGO_INCREMENTAL', 'CARGO_TERM_COLOR', 'CARGO_REGISTRIES_CRATES_IO_PROTOCOL')
+# Cargo compares its profile, incremental or not, and the variables a build script names, `GHOSTTY_VT_*` and
+# `PKG_CONFIG_PATH` among them, itself; `setup-python` sets `PKG_CONFIG_PATH` between a job's `fetch` and its `pack`.
+UNKEYED = ('PKG_CONFIG_PATH', 'CARGO_HOME', 'CARGO_INCREMENTAL', 'CARGO_TERM_COLOR', 'CARGO_REGISTRIES_CRATES_IO_PROTOCOL')
 
 
 def run(*args):

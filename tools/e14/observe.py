@@ -19,7 +19,9 @@ RUST_SUITES = json.loads(Path(__file__).with_name("rust-suites.json").read_text(
 MEMORY_LIMIT_SECONDS = 40 * 60
 WEB_BUDGET_SECONDS = 720
 
-LANES = [f"rust{i}" for i in range(1, 6)] + [f"web{i}" for i in range(1, 17)]
+RUST_PROFILES = 5
+RUST_SLICES = 2
+LANES = [f"rust{i}" for i in range(1, RUST_PROFILES * RUST_SLICES + 1)] + [f"web{i}" for i in range(1, 17)]
 
 
 def overlap(rows):
@@ -239,9 +241,11 @@ def observe_lane(args):
     env["E14_RUST_EVENTS"] = str(output / "rust-events")
     env["E14_LIFECYCLE"] = str(output / "web.json")
     if args.lane.startswith("rust"):
-        profile = "ci" + args.lane[4:]
+        # `rust6` runs the second half of what `rust1` runs the first half of.
+        slice, profile = divmod(int(args.lane[4:]) - 1, RUST_PROFILES)
+        profile = f"ci{profile + 1}"
         config = nextest_config(root, output, profile)
-        command = ["python3", "loop/app-data.py", "just", "test-rust-lane", profile, args.base, "--test-threads", "4", "--config-file", str(config)]
+        command = ["python3", "loop/app-data.py", "just", "test-rust-lane", profile, args.base, "--partition", f"slice:{slice + 1}/{RUST_SLICES}", "--test-threads", "4", "--config-file", str(config)]
     else:
         reporter = output / "reporter.mjs"
         reporter.write_text(Path(__file__).with_name("reporter.mjs.in").read_text())

@@ -148,7 +148,9 @@ jobs:
     strategy:
       fail-fast: ${{ (github.event_name == 'pull_request' || inputs.merge != '') && !startsWith(github.head_ref, 'build/') }}
       matrix:
-        partition: [1, 2, 3, 4, 5]
+        # Two lanes share one nextest profile and the state its last `main` build left (`tools/e14/observe.py`).
+        partition: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        include: [{ partition: 1, profile: 1 }, { partition: 2, profile: 2 }, { partition: 3, profile: 3 }, { partition: 4, profile: 4 }, { partition: 5, profile: 5 }, { partition: 6, profile: 1 }, { partition: 7, profile: 2 }, { partition: 8, profile: 3 }, { partition: 9, profile: 4 }, { partition: 10, profile: 5 }]
     runs-on: ${{ fromJSON((vars.BOXD_CHECK == '1' || contains(fromJSON(vars.BOXD_CHECK || '[]'), github.event.pull_request.number)) && format('["self-hosted","boxd","roundup-check-rust-{0}-{1}-{2}"]', github.run_id, github.run_attempt, matrix.partition) || '"ubuntu-24.04"') }}
     timeout-minutes: 35
     steps:
@@ -170,7 +172,7 @@ jobs:
           setsid python3 tools/e14/observe.py memory --output "$RUNNER_TEMP/e14-memory.jsonl" >"$RUNNER_TEMP/e14-memory.log" 2>&1 </dev/null &
       - id: setup
         uses: ./.github/actions/setup
-        with: { machete: 'false', experiment-cache: '${{ env.CI3781_CACHE }}', rust-state: "${{ env.CI3781_CACHE == '' && runner.environment != 'self-hosted' && format('rust-state-rust{0}', matrix.partition) || '' }}" }
+        with: { machete: 'false', experiment-cache: '${{ env.CI3781_CACHE }}', rust-state: "${{ env.CI3781_CACHE == '' && runner.environment != 'self-hosted' && format('rust-state-rust{0}', matrix.profile) || '' }}" }
       - { uses: actions/cache@v5, with: { path: ~/.cache/roundup/ghostty-vt, key: "ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ghostty-vt/manifest.json') }}" } }
       - { name: Stage libghostty-vt, run: tools/ghostty-vt/ci-stage.sh }
       - name: Start E12 network observer dependencies
@@ -195,10 +197,10 @@ jobs:
       - { name: TP11049d leftover processes, if: '${{ !cancelled() }}', run: python3 loop/leftovers.py }
       - name: Pack this build for the next runs
         id: pack
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' && runner.environment != 'self-hosted' && github.event_name != 'pull_request' && inputs.merge == '' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.partition == matrix.profile && runner.environment != 'self-hosted' && github.event_name != 'pull_request' && inputs.merge == '' }}
         continue-on-error: true
         run: python3 .github/ci/rust_state.py pack "$RUNNER_TEMP/packed"
-      - { if: "!cancelled() && steps.pack.outcome == 'success'", continue-on-error: true, uses: actions/upload-artifact@v6, with: { name: 'rust-state-rust${{ matrix.partition }}-${{ steps.pack.outputs.key }}', path: '${{ runner.temp }}/packed/', compression-level: 0, retention-days: 2, overwrite: true } }
+      - { if: "!cancelled() && steps.pack.outcome == 'success'", continue-on-error: true, uses: actions/upload-artifact@v6, with: { name: 'rust-state-rust${{ matrix.profile }}-${{ steps.pack.outputs.key }}', path: '${{ runner.temp }}/packed/', compression-level: 0, retention-days: 2, overwrite: true } }
       - name: CI7295b lane time budget
         if: github.event_name == 'push' && runner.environment != 'self-hosted'
         env:
