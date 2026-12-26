@@ -9,11 +9,17 @@ ROUNDUP_BIN = "OPENCODE"
 HERDR_KIND = "opencode"
 COMMAND = "opencode"
 MAIN_TOOLS = 3
+FOREGROUND = "OpenCode 1.x runs every subagent in the foreground"
 CANNOT = {
     "plan-approve": "OpenCode's plan agent ends its turn with the plan; no dialog approves it",
     "trust-folder": "OpenCode never asks whether a folder is trusted",
     "background-command": "OpenCode 1.x runs every command in the foreground",
-    "subagent-background": "OpenCode 1.x runs every subagent in the foreground",
+    "background-then-question": "OpenCode 1.x runs every command in the foreground",
+    "subagent-background": FOREGROUND,
+    "agent-and-subagent-ask": FOREGROUND,
+    "subagent-asks-agent-ends": FOREGROUND,
+    "subagent-refused": FOREGROUND,
+    "subagents-both-ask": FOREGROUND,
 }
 
 READY = re.compile(r"Ask anything")
