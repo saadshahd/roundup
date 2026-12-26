@@ -1,5 +1,6 @@
 // Generated from crates/contracts/src/methods.rs. Do not edit.
 import type { ActionRow as action_ActionRow } from "./action/ActionRow";
+import type { ListParams as action_ListParams } from "./action/ListParams";
 import type { RunParams as action_RunParams } from "./action/RunParams";
 import type { RunResult as action_RunResult } from "./action/RunResult";
 import type { AdoptParams as agent_AdoptParams } from "./agent/AdoptParams";
@@ -546,7 +547,7 @@ export type RpcMethods = {
   "project.todoUpdate": { params: project_TodoUpdateParams; result: todo_Todo };
   "project.todoAssign": { params: project_TodoAssignParams; result: todo_Todo };
   "action.serve": { params: null; result: null };
-  "action.list": { params: null; result: action_ActionRow[] };
+  "action.list": { params: action_ListParams | null; result: action_ActionRow[] };
   "action.userList": { params: null; result: action_ActionRow[] };
   "config.read": { params: null; result: config_ConfigState };
   "action.run": { params: action_RunParams; result: action_RunResult };
