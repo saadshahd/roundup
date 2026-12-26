@@ -34,8 +34,9 @@ struct World {
 
 struct NoRail;
 
+#[async_trait::async_trait]
 impl CiRail for NoRail {
-    fn show(&self, _ctx: &Ctx, _shown: &Shown) -> Result<(), rpc::RpcError> {
+    async fn show(&self, _ctx: &Ctx, _shown: &Shown) -> Result<(), rpc::RpcError> {
         Ok(())
     }
 }
@@ -142,7 +143,7 @@ impl World {
         (source.pad.text, source.pad.revision)
     }
 
-    fn apply(&self, todo: u32, report: &str) -> Result<(), rpc::RpcError> {
+    async fn apply(&self, todo: u32, report: &str) -> Result<(), rpc::RpcError> {
         let report: CiReport = serde_json::from_str(report).unwrap();
         apply(
             &self.reports,
@@ -151,6 +152,7 @@ impl World {
             todo,
             &report,
         )
+        .await
     }
 
     fn change(&self, todo: u32) -> u64 {
@@ -167,8 +169,9 @@ impl World {
 
     async fn poll(&self, fake: &FakeGithub, todo: u32) {
         let ctx = self.ctx(Actor::daemon());
+        let ctx = &ctx;
         Channel::with_gh(fake.project(), fake.gh().into(), TICK)
-            .poll(&mut |r: &CiReport| apply(&self.reports, &NoRail, &ctx, todo, r))
+            .poll(&mut |r: CiReport| async move { apply(&self.reports, &NoRail, ctx, todo, &r).await })
             .await
             .unwrap();
     }
@@ -205,7 +208,7 @@ async fn hu12b_a_report_and_its_mark_commit_together() {
     let db = storage::connect(w.data.path()).unwrap();
     db.execute_batch("CREATE TRIGGER full BEFORE INSERT ON report_marks BEGIN SELECT RAISE(ABORT, 'disk full'); END")
         .unwrap();
-    assert!(w.apply(id, &write).is_err());
+    assert!(w.apply(id, &write).await.is_err());
     assert_eq!(w.todo(id).await["title"], "t", "no effect without its Mark");
     let marked = |db: &rusqlite::Connection| {
         db.query_row("SELECT COUNT(*) FROM report_marks", [], |row| {
@@ -216,7 +219,7 @@ async fn hu12b_a_report_and_its_mark_commit_together() {
     assert_eq!(marked(&db), 0);
 
     db.execute_batch("DROP TRIGGER full").unwrap();
-    w.apply(id, &write).unwrap();
+    w.apply(id, &write).await.unwrap();
     assert_eq!(w.todo(id).await["title"], "from ci");
     assert_eq!(marked(&db), 1);
 }
@@ -276,7 +279,7 @@ async fn hu12b_a_report_of_an_ended_hold_posts_on_the_thread() {
     );
     let capped = line(&hold, 4, json!({"type": "capped"}));
     for each in [&write, &pad, &ask, &capped] {
-        w.apply(id, each).unwrap();
+        w.apply(id, each).await.unwrap();
     }
     assert_eq!(w.thread(id).await.len(), 3, "the three with text post");
     assert_eq!(w.todo(id).await, before, "no owner or Todo change");
@@ -308,6 +311,7 @@ async fn hu12b_a_stale_write_goes_on_the_thread() {
         .unwrap();
 
     w.apply(id, &line(&hold, 1, todo_write(id, seen, "ci")))
+        .await
         .unwrap();
     w.apply(
         id,
@@ -317,6 +321,7 @@ async fn hu12b_a_stale_write_goes_on_the_thread() {
             json!({"type": "pad_write", "name": "p", "revision": revision, "text": "ci"}),
         ),
     )
+    .await
     .unwrap();
     assert_eq!(w.thread(id).await.len(), 2);
     assert_eq!(w.todo(id).await["title"], "user edit");
@@ -325,6 +330,7 @@ async fn hu12b_a_stale_write_goes_on_the_thread() {
     let fresh = w.change(id);
     let (_, now) = w.pad_now("p");
     w.apply(id, &line(&hold, 3, todo_write(id, fresh, "ci")))
+        .await
         .unwrap();
     w.apply(
         id,
@@ -334,6 +340,7 @@ async fn hu12b_a_stale_write_goes_on_the_thread() {
             json!({"type": "pad_write", "name": "p", "revision": now, "text": "ci"}),
         ),
     )
+    .await
     .unwrap();
     assert_eq!(w.todo(id).await["title"], "ci");
     assert_eq!(w.pad_now("p").0, "ci");
@@ -347,7 +354,9 @@ async fn hu12b_a_report_renews_the_lease() {
     let ctx = w.ctx(Actor::daemon());
     w.todos.advance(&ctx, 9 * MIN, &Away).unwrap();
     assert_eq!(w.todos.lease(id).unwrap().unwrap().idle_ms, 9 * MIN);
-    w.apply(id, &line(&hold, 1, status("working"))).unwrap();
+    w.apply(id, &line(&hold, 1, status("working")))
+        .await
+        .unwrap();
     assert_eq!(w.todos.lease(id).unwrap().unwrap().idle_ms, 0);
 }
 
@@ -377,7 +386,7 @@ async fn hu12b_a_question_report_opens_the_question() {
     let w = World::new();
     let (id, hold) = w.held().await;
     let ask = json!({"type": "question", "text": "Which one?", "choices": ["A", "B"]});
-    w.apply(id, &line(&hold, 1, ask)).unwrap();
+    w.apply(id, &line(&hold, 1, ask)).await.unwrap();
     assert_eq!(
         w.todo(id).await["owner"],
         serde_json::to_value(Actor::user()).unwrap()
@@ -393,6 +402,7 @@ async fn hu12b_a_capped_report_makes_the_user_owner() {
     let w = World::new();
     let (id, hold) = w.held().await;
     w.apply(id, &line(&hold, 1, json!({"type": "capped"})))
+        .await
         .unwrap();
     assert_eq!(
         w.todo(id).await["owner"],
@@ -406,6 +416,7 @@ async fn hu12b_a_landed_report_marks_the_todo_done() {
     let w = World::new();
     let (id, hold) = w.held().await;
     w.apply(id, &line(&hold, 1, json!({"type": "landed"})))
+        .await
         .unwrap();
     assert_eq!(w.todo(id).await["done"], true);
 }
@@ -422,6 +433,7 @@ async fn hu27_a_ready_report_tells_the_owner_once_it_applied() {
             json!({"type": "ready", "branch": "hum/7", "base": "main", "title": "T", "body": "B"}),
         ),
     )
+    .await
     .unwrap();
     let told = w.reports.take_told();
     assert_eq!(told.len(), 1);
@@ -439,6 +451,7 @@ async fn hu27_a_ready_report_tells_the_owner_once_it_applied() {
             json!({"type": "ready", "branch": "hum/7", "base": "main", "title": "T", "body": "B"}),
         ),
     )
+    .await
     .unwrap();
     assert!(w.reports.take_told().is_empty());
 }
