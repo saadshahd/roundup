@@ -10,6 +10,25 @@ beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
 });
 
+const HIDING = ["display", "visibility", "content-visibility", "all"];
+
+type RuleList = Pick<CSSGroupingRule, "cssRules" | "deleteRule">;
+
+const isRuleList = (rule: CSSRule): rule is CSSRule & RuleList => "cssRules" in rule;
+
+const dropRulesThatCannotHide = (list: RuleList) => {
+  for (let index = list.cssRules.length - 1; index >= 0; index--) {
+    const rule = list.cssRules[index]!;
+
+    if (isRuleList(rule)) dropRulesThatCannotHide(rule);
+
+    const nested = isRuleList(rule) && rule.cssRules.length > 0;
+    const hides = rule instanceof CSSStyleRule && HIDING.some((property) => rule.style.getPropertyValue(property) !== "");
+
+    if (!nested && !hides) list.deleteRule(index);
+  }
+};
+
 afterEach(() => {
   vi.restoreAllMocks();
   cleanup();
@@ -50,6 +69,8 @@ describe("y1 axe-core runs on the harness page", () => {
     await screen.findByRole("region", { name: "Rail" });
 
     if (seed !== "first-run") await waitFor(() => expect(document.querySelector("[role=treeitem]")).not.toBeNull());
+
+    [...document.styleSheets].forEach(dropRulesThatCannotHide);
 
     return (await runAxe()).violations.filter((found) => found.rule !== "color-contrast");
   };
