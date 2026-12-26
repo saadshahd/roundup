@@ -316,3 +316,33 @@ await two(
     assert_eq!(sent[1], permission("asked", "per_1"));
     assert_eq!(sent.len(), 3);
 }
+
+fn shell(event: &str) -> Value {
+    json!({"type": format!("shell.{event}"), "id": "sh_1", "command": "sleep 8"})
+}
+
+#[test]
+fn oa18_a_background_command_keeps_the_agent_working() {
+    let (mut opencode, _) = starting(|| 1);
+    report(&mut opencode, Kind::Working);
+    hook(&mut opencode, shell("running"));
+    let waiting = report(&mut opencode, Kind::Idle);
+    assert_eq!(shown(&waiting), (Kind::Working, "waiting on `sleep 8`"));
+    assert_eq!(waiting.view.waits[0].command.as_deref(), Some("sleep 8"));
+    let ended = hook(&mut opencode, shell("ended"));
+    assert_eq!(shown(&ended).0, Kind::Idle);
+    assert_eq!(ended.view.waits, []);
+}
+
+#[test]
+fn oa18_the_plugin_signals_only_background_commands() {
+    let Some(sent) = signalled(
+        r#"const job = (kind, id, status) => ["experimental.job.updated", { info: { kind, id, status, command: "sleep 8" } }];
+await two([job("shell", "sh_1", "running"), job("subagent", "ses_x", "running"), job("shell", "sh_1", "completed")]);"#,
+    ) else {
+        return;
+    };
+    let mut ended = shell("ended");
+    ended.as_object_mut().unwrap().remove("command");
+    assert_eq!(sent, [shell("running"), ended]);
+}

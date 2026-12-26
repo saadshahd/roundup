@@ -1,10 +1,10 @@
 use serde_json::{Value, json};
 
 use crate::hooks::{LAUNCH_MARK, Writes, heads, resumed, text};
-use crate::program_turn::{Shown, TurnMove};
+use crate::program_turn::{OpenShell, Shown, TurnMove};
 use crate::{Seen, Source};
 
-const EVENTS: [&str; 16] = [
+const EVENTS: [&str; 18] = [
     FAILED_1X,
     PROMPT,
     "session.created",
@@ -19,6 +19,8 @@ const EVENTS: [&str; 16] = [
     "session.execution.started",
     "session.execution.succeeded",
     FAILED_2X,
+    "shell.running",
+    "shell.ended",
     BEFORE,
     AFTER,
 ];
@@ -36,6 +38,7 @@ const PATH: usize = 1024;
 const FILES: usize = 256;
 const PROMPT_HEAD: usize = 1024;
 const FAILURE: usize = 200;
+const COMMAND: usize = 1024;
 
 pub(crate) fn owns(payload: &Value) -> bool {
     payload.get("hook_event_name").is_none()
@@ -134,6 +137,11 @@ pub(super) fn moved(payload: &Value) -> Option<TurnMove> {
         "permission.replied" | "question.replied" | "question.rejected" => {
             Some(TurnMove::AskClosed(id()?))
         }
+        "shell.running" => Some(TurnMove::ShellOpened(OpenShell {
+            id: id()?,
+            command: text(payload, "command")?.to_owned(),
+        })),
+        "shell.ended" => Some(TurnMove::ShellClosed(id()?)),
         _ => None,
     }
 }
@@ -184,6 +192,7 @@ pub(crate) fn cut(payload: &Value) -> Value {
             ("tool", SHORT),
             ("status", SHORT),
             ("id", SHORT),
+            ("command", COMMAND),
         ],
     );
     if let Some(said) = text(payload, "text") {

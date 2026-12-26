@@ -411,12 +411,7 @@ impl ProgramFold {
             commands: Arc::default(),
             commands_asked: true,
             reads_screen: self.turn.as_ref().is_some_and(Turn::reads_screen),
-            waits: self
-                .turn
-                .as_ref()
-                .and_then(Turn::waits)
-                .into_iter()
-                .collect(),
+            waits: self.turn.as_ref().map(Turn::waits).unwrap_or_default(),
             open_agents: self
                 .turn
                 .as_ref()

@@ -63,6 +63,12 @@ export const turns = (signal) => {
     },
   };
 
+  const job = ({ kind, id, status, command }) => {
+    if (kind !== "shell") return;
+
+    signal(status === "running" ? { type: "shell.running", id, command } : { type: "shell.ended", id });
+  };
+
   const mainTwoX = {
     "session.text.ended": (data) => text(data.sessionID, data.text),
     "session.step.ended": ({ finish }) => step(finish),
@@ -89,6 +95,8 @@ export const turns = (signal) => {
     },
     twoX: ({ type, data }) => {
       if (type === "session.created") born(data.sessionID, data.parentID);
+
+      if (type === "experimental.job.updated") job(data.info);
 
       if (mine(data?.sessionID)) mainTwoX[type]?.(data);
     },

@@ -21,6 +21,12 @@ pub(crate) struct OpenAgent {
 }
 
 #[derive(Debug, PartialEq, Eq)]
+pub(crate) struct OpenShell {
+    pub(crate) id: String,
+    pub(crate) command: String,
+}
+
+#[derive(Debug, PartialEq, Eq)]
 pub(crate) enum TurnMove {
     Prompted,
     Continued,
@@ -33,6 +39,8 @@ pub(crate) enum TurnMove {
     AskClosed(String),
     AgentOpened(OpenAgent),
     AgentClosed(String),
+    ShellOpened(OpenShell),
+    ShellClosed(String),
 }
 
 #[derive(Clone, Copy)]
@@ -41,11 +49,13 @@ pub(crate) struct Dialog {
     pub(crate) shown: fn(&[String]) -> bool,
 }
 
+type Broken = fn(&[String]) -> Option<&'static str>;
+
 #[derive(Clone, Copy)]
 pub(crate) struct TurnReader {
     pub(crate) read: fn(&Value) -> Option<TurnMove>,
     pub(crate) dialog: Option<Dialog>,
-    pub(crate) broken: Option<fn(&[String]) -> Option<&'static str>>,
+    pub(crate) broken: Option<Broken>,
     pub(crate) stop_is_idle: bool,
 }
 
@@ -116,6 +126,7 @@ pub(crate) struct Turn {
     dialog: bool,
     look_until: Option<i64>,
     agents: BTreeMap<String, OpenAgent>,
+    shells: Vec<(OpenShell, i64)>,
 }
 
 impl Turn {
@@ -131,6 +142,7 @@ impl Turn {
             dialog: false,
             look_until: None,
             agents: BTreeMap::new(),
+            shells: Vec::new(),
         }
     }
 
@@ -159,14 +171,22 @@ impl Turn {
                 label,
             };
         }
-        match self.waits() {
-            Some(wait) => Shown::plain(Kind::Working, format!("{WAITING_ON}{}", wait.name)),
+        match self.waits().first() {
+            Some(wait) => {
+                let command = wait.command.as_ref().map(|command| format!("`{command}`"));
+                let name = command.unwrap_or_else(|| wait.name.clone());
+                Shown::plain(Kind::Working, format!("{WAITING_ON}{name}"))
+            }
             None => self.report.clone(),
         }
     }
 
-    pub(crate) fn waits(&self) -> Option<Wait> {
-        crate::waits::background_agents(self.agents.len())
+    pub(crate) fn waits(&self) -> Vec<Wait> {
+        let shells = self.shells.iter().enumerate();
+        shells
+            .map(|(index, (shell, since))| crate::waits::shell(index, &shell.command, *since))
+            .chain(crate::waits::background_agents(self.agents.len()))
+            .collect()
     }
 
     pub(crate) fn open_agents(&self) -> Vec<OpenAgent> {
@@ -240,6 +260,8 @@ impl Turn {
             Some(TurnMove::AgentClosed(id)) => {
                 self.agents.remove(&id);
             }
+            Some(TurnMove::ShellOpened(shell)) => self.shells.push((shell, now)),
+            Some(TurnMove::ShellClosed(id)) => self.shells.retain(|(shell, _)| shell.id != id),
         }
     }
 
@@ -276,6 +298,7 @@ impl Turn {
 
     pub(crate) fn close(&mut self) {
         self.agents.clear();
+        self.shells.clear();
         self.leave_dialog();
     }
 
