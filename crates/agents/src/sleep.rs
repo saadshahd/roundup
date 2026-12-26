@@ -1,6 +1,8 @@
 use std::sync::Mutex;
 
-use crate::Clock;
+use std::sync::Arc;
+
+use crate::{Agents, Clock};
 
 const GAP_MS: i64 = 30_000;
 const KEPT: usize = 64;
@@ -23,6 +25,14 @@ impl Sleeps {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .awake = Some(awake);
+    }
+
+    pub(crate) fn set_awake_if_unset(&self, awake: Clock) {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .awake
+            .get_or_insert(awake);
     }
 
     pub(crate) fn awake_ms(&self, wall: i64, at: i64) -> i64 {
@@ -51,9 +61,25 @@ impl Sleeps {
     }
 }
 
+impl Agents {
+    #[must_use]
+    pub fn with_default_awake_clock(self, awake: impl Fn() -> i64 + Send + Sync + 'static) -> Self {
+        self.shared
+            .rail_view
+            .sleeps
+            .set_awake_if_unset(Arc::new(awake));
+        self
+    }
+
+    #[must_use]
+    pub fn with_awake_clock(self, awake: impl Fn() -> i64 + Send + Sync + 'static) -> Self {
+        self.shared.rail_view.sleeps.set_awake(Arc::new(awake));
+        self
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
     use std::sync::atomic::{AtomicI64, Ordering};
 
     use super::*;

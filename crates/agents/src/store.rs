@@ -288,15 +288,11 @@ impl Agents {
     /// the system's. Call it before the first call is made.
     #[must_use]
     pub fn with_clock(self, clock: impl Fn() -> i64 + Send + Sync + 'static) -> Self {
+        let clock: Clock = Arc::new(clock);
+        self.shared.rail_view.sleeps.set_awake(Arc::clone(&clock));
         self.configure(|shared| {
-            shared.clock = Arc::new(clock);
+            shared.clock = clock;
         })
-    }
-
-    #[must_use]
-    pub fn with_awake_clock(self, awake: impl Fn() -> i64 + Send + Sync + 'static) -> Self {
-        self.shared.rail_view.sleeps.set_awake(Arc::new(awake));
-        self
     }
 
     /// H11: wait `bound` instead of `STEER_BOUND` for a Steer's `UserPromptSubmit`. Call it

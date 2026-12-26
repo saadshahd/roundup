@@ -96,7 +96,7 @@ impl Daemon {
             }
             None => {
                 let origin = std::time::Instant::now();
-                agents.with_awake_clock(move || {
+                agents.with_default_awake_clock(move || {
                     i64::try_from(origin.elapsed().as_millis()).unwrap_or(i64::MAX)
                 })
             }
