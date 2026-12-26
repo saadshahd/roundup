@@ -199,14 +199,7 @@ impl State {
     }
 
     fn queue(&self, actor: Actor, event: EventData) {
-        if let EventData::AgentStatus(status) = &event {
-            self.wakes.note(status, || {
-                let view = self.view.load();
-                let tree = view.as_ref()?.tree.as_ref().ok()?;
-                let node = tree.iter().find(|node| node.id == status.id)?;
-                Some(node.status()?.kind)
-            });
-        }
+        self.note_wake(&event);
         let mut queued = self.queued.lock().unwrap_or_else(PoisonError::into_inner);
         let moved = self.touch();
         queued.push_back(Queued {

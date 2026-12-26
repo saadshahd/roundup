@@ -1,8 +1,10 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
-use contracts::Kind;
 use contracts::agent::StatusEvent;
+use contracts::{EventData, Kind};
+
+use super::State;
 
 #[derive(Default)]
 pub(crate) struct Wakes {
@@ -32,5 +34,19 @@ impl Wakes {
 
     pub(super) fn take(&self) -> Vec<String> {
         std::mem::take(&mut *self.woke.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
+impl State {
+    pub(super) fn note_wake(&self, event: &EventData) {
+        let EventData::AgentStatus(status) = event else {
+            return;
+        };
+        self.wakes.note(status, || {
+            let view = self.view.load();
+            let tree = view.as_ref()?.tree.as_ref().ok()?;
+            let node = tree.iter().find(|node| node.id == status.id)?;
+            Some(node.status()?.kind)
+        });
     }
 }
