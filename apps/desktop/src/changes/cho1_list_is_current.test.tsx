@@ -43,14 +43,24 @@ it("cho1d_retry_on_a_refused_file_reads_the_list_again", async () => {
 
   await settled();
 
-  const before = listReads(app);
-
   state.branch = "hand/two";
   fireEvent.click(icon);
   take(await treeRow("own.ts"));
   await screen.findByText(/This file cannot be shown/);
+
+  const mark = app.calls.length;
+
   fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
-  await waitFor(() => expect(listReads(app)).toBeGreaterThan(before), { timeout: 2000 });
+  await waitFor(() => expect(app.calls.slice(mark).some(call => call.method === "agent.compareFile")).toBe(true), { timeout: 2000 });
+
+  const after = app.calls.slice(mark).filter(call => call.method === "agent.ownedChanges" || call.method === "agent.compareFile");
+  const read = after.findIndex(call => call.method === "agent.ownedChanges");
+  const file = after.findIndex(call => call.method === "agent.compareFile");
+
+  expect(read).toBeGreaterThanOrEqual(0);
+  expect(read).toBeLessThan(file);
+  expect(after[file]?.params).toMatchObject({ path: "own.ts", group: { branch: "hand/two" } });
+  await waitFor(() => expect(screen.queryByText(/This file cannot be shown/)).toBeNull(), { timeout: 2000 });
 });
 
 it("cho1e_opening_reads_the_list_again", async () => {
