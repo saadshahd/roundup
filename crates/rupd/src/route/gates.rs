@@ -105,6 +105,7 @@ impl Daemon {
             Some(owner) => self
                 .agents
                 .guard_terminal_read(actor, id, owner.as_deref(), child_read)
+                .await
                 .map(|()| owner),
             None if id.parse::<u64>().is_ok_and(|n| n.to_string() == id) => {
                 Err(RpcError::not_found(format!("terminal {id}")))
@@ -131,7 +132,7 @@ impl Daemon {
         Ok(contracts::terminal::OutputStarted { offset, handle })
     }
 
-    pub(crate) fn guard_terminal_open(
+    pub(crate) async fn guard_terminal_open(
         &self,
         actor: &Actor,
         params: &Value,
@@ -141,6 +142,7 @@ impl Daemon {
             Some(workstream) if actor.kind == ActorKind::Agent => {
                 self.agents
                     .guard_terminal_read(actor, workstream, Some(workstream), false)
+                    .await
             }
             None if !matches!(actor.kind, ActorKind::User | ActorKind::Agent) => Err(
                 RpcError::forbidden("only the user or an Agent may open a Project-owned Terminal"),
