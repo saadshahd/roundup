@@ -644,18 +644,21 @@ impl Agents {
     ) -> Result<contracts::agent::SessionCommands, RpcError> {
         let shared = &self.shared;
         shared.guard_reach_on_core(&ctx.actor, &p.id, true).await?;
-        let read = || match shared.runs().slot(&p.id) {
-            Some(Slot::Running(run)) => {
-                let view = run.view();
-                Some((
-                    run.attempt().to_owned(),
-                    view.commands.to_vec(),
-                    view.commands_asked,
-                ))
-            }
-            _ => None,
+        let read = || {
+            let id = p.id.clone();
+            shared.on_core(here!(), move |shared| match shared.runs().slot(&id) {
+                Some(Slot::Running(run)) => {
+                    let view = run.view();
+                    Some((
+                        run.attempt().to_owned(),
+                        view.commands.to_vec(),
+                        view.commands_asked,
+                    ))
+                }
+                _ => None,
+            })
         };
-        let Some((attempt, mut commands, asked)) = read() else {
+        let Some((attempt, mut commands, asked)) = read().await else {
             let kept = shared
                 .ci_commands
                 .lock()
@@ -667,11 +670,14 @@ impl Agents {
             });
         };
         if commands.is_empty() && !asked {
-            let saved = shared.rail().conversation(crate::rail::agent_id(&p.id)?);
+            let id = crate::rail::agent_id(&p.id)?;
+            let saved = shared
+                .on_core(here!(), move |shared| shared.rail().conversation(id))
+                .await;
             if let Ok(Some((_, cwd))) = saved {
                 self.ask_commands(&p.id, &attempt, std::path::Path::new(&cwd))
                     .await;
-                commands = read().map(|(_, list, _)| list).unwrap_or_default();
+                commands = read().await.map(|(_, list, _)| list).unwrap_or_default();
             }
         }
         Ok(contracts::agent::SessionCommands { commands })
