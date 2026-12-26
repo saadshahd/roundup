@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
 import threading
@@ -48,6 +49,16 @@ def model_script(session, agent):
     }
 
 
+def why_not(session, agent):
+    """Why this program cannot play the session, or None."""
+    if reason := getattr(agent, "CANNOT", {}).get(session["id"]):
+        return reason
+    try:
+        model_script(session, agent)
+    except ValueError as err:
+        return str(err)
+
+
 class Log:
     def __init__(self, path):
         self.path = path
@@ -79,6 +90,25 @@ def wait_screen(app, pattern, bound, what):
     raise DidNotPlay(f"no {what} on the screen within {bound} s")
 
 
+def press(app, keys):
+    """One key press, or several the person types one after the other."""
+    for at, key in enumerate([keys] if isinstance(keys, bytes) else keys):
+        if at:
+            time.sleep(0.3)
+        app.write(key)
+
+
+def reap(root):
+    """Ends what the program left running, such as OpenCode's shared service: its HOME is this run's."""
+    listed = subprocess.run(["ps", "axeww", "-o", "pid=,args="], capture_output=True, text=True).stdout
+    for line in listed.splitlines():
+        if f" HOME={root}/home " in f"{line} ":
+            try:
+                os.kill(int(line.split()[0]), signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+
 def person(session, agent, app, log):
     """Walks the steps; every key press is logged with its time."""
     index, steps = -1, session["steps"]
@@ -91,7 +121,7 @@ def person(session, agent, app, log):
             log.add(ev="prompt")
         elif "stop" in step:
             time.sleep(step["stop"])
-            app.write(agent.KEYS["stop"])
+            press(app, agent.KEYS["stop"])
             log.add(ev="stop")
         elif "answer" in step:
             kind = step["dialog"]
@@ -99,7 +129,7 @@ def person(session, agent, app, log):
             wait_screen(app, shows, DIALOG_BOUND, f"{kind} dialog")
             log.add(ev="dialog", dialog=kind)
             time.sleep(step.get("after", 4.0))
-            app.write(agent.KEYS[step["answer"]])
+            press(app, agent.KEYS[step["answer"]])
             log.add(ev="answer", answer=step["answer"])
         elif "model" in step:
             index += 1
@@ -118,7 +148,7 @@ def truth(session, events):
     """
     replies = [s["model"] for s in session["steps"] if "model" in s]
     subagents = {n: [s["model"] for s in steps] for n, steps in session.get("subagents", {}).items()}
-    states, working_until = [], 0.0
+    states, working_until, running = [], 0.0, set()
 
     def move(t, state, why):
         if not states or states[-1]["state"] != state or state == "needs-you":
@@ -131,7 +161,7 @@ def truth(session, events):
         elif event["ev"] == "dialog" and states[-1]["state"] != "needs-you":
             move(t, "needs-you", f"next {event['dialog']}")
         elif event["ev"] == "answer":
-            move(t, "done" if event["answer"] == "deny" else "working", event["answer"])
+            move(t, "done" if event["answer"] in ("deny", "reject") else "working", event["answer"])
         elif event["ev"] == "stop":
             move(t, "done", "stopped")
         elif event["ev"] == "reply_start" and event["conv"] == "main":
@@ -140,16 +170,23 @@ def truth(session, events):
             source = replies if event["conv"] == "main" else subagents[event["conv"]]
             reply = source[event["index"]]
             for tool in reply.get("tools", []):
-                if tool.get("background"):
+                if tool.get("background") and "conversation" in tool:
+                    running.add(tool["conversation"])
+                elif tool.get("background"):
                     working_until = max(working_until, t + tool.get("seconds", 0))
                 if tool.get("dialog"):
                     move(t, "needs-you", tool["dialog"])
-            if event["conv"] != "main" or reply.get("tools"):
+            if reply.get("tools"):
+                continue
+            if event["conv"] != "main":
+                running.discard(event["conv"])
                 continue
             if reply.get("error"):
                 move(t, "error", "error")
             elif reply.get("asks"):
                 move(t, "needs-you", "closing question")
+            elif running:
+                continue
             elif t < working_until:
                 states.append({"t": working_until, "state": "done", "why": "background ended"})
             else:
@@ -166,6 +203,12 @@ def last_screen(app):
 
 def play(session, agent_name, program, app_name, app_bin, keep=False):
     agent = importlib.import_module(f"agents.{agent_name}")
+    if reason := why_not(session, agent):
+        return {
+            "session": session["id"], "source": session["source"], "agent": agent_name,
+            "app": app_name, "failure": None, "cannot": reason, "screen": "", "end": 0,
+            "truth": [], "marks": [], "events": [],
+        }
     root = Path(tempfile.mkdtemp(prefix="sb", dir="/tmp"))
     cwd = root / "project"
     (root / "home").mkdir()
@@ -204,6 +247,7 @@ def play(session, agent_name, program, app_name, app_bin, keep=False):
         end = time.time()
         if app:
             app.stop()
+        reap(root)
         model.kill()
         model.wait()
         events = log.read()

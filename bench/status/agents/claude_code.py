@@ -17,7 +17,7 @@ DIALOGS = {
     "question": re.compile(r"Enter to select|Type something"),
     "plan": re.compile(r"Would you like to proceed|ready to (code|execute)"),
 }
-KEYS = {"allow": b"1", "answer": b"1", "deny": b"\x1b", "stop": b"\x1b"}
+KEYS = {"allow": b"1", "answer": b"1", "deny": b"\x1b", "reject": b"3", "stop": b"\x1b"}
 
 
 def install(home: Path, cwd: Path, url: str) -> dict:
