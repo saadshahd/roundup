@@ -59,7 +59,7 @@ impl Agents {
             return Err(error);
         }
         ctx.emit(EventData::RailChanged);
-        self.shared.node(id)
+        self.shared.node_on_core(id).await
     }
 
     pub(super) async fn save_as_mode(
@@ -107,7 +107,7 @@ impl Agents {
             .await?;
         Launcher::save_lean(&self.dir, &mode.id, &lean)?;
         ctx.emit(EventData::RailChanged);
-        self.shared.node(&mode.id)
+        self.shared.node_on_core(&mode.id).await
     }
 
     pub(super) async fn create_mode(
@@ -158,7 +158,7 @@ impl Agents {
             .await?;
         Self::touch_creation(ctx, &mode.id, start_attribution.as_ref())?;
         ctx.emit(EventData::RailChanged);
-        self.shared.node(&mode.id)
+        self.shared.node_on_core(&mode.id).await
     }
 
     pub(super) async fn set_mode_prompt(

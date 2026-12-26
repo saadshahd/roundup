@@ -137,6 +137,6 @@ impl Agents {
             return Err(err);
         }
         ctx.emit(EventData::RailChanged);
-        self.shared.node(&id)
+        self.shared.node_on_core(&id).await
     }
 }

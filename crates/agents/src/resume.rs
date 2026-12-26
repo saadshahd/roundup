@@ -135,7 +135,7 @@ impl Agents {
             })
             .await;
         if live {
-            return self.shared.node(id);
+            return self.shared.node_on_core(id).await;
         }
         self.resume_conversation(
             ctx,
@@ -167,7 +167,7 @@ impl Agents {
             if publication == RailPublication::Immediate {
                 ctx.emit(EventData::RailChanged);
             }
-            return self.shared.node(id);
+            return self.shared.node_on_core(id).await;
         }
         if resumption.tells_own_stop && self.ended_by_roundup(id).await {
             resumption.prompt = Some(match resumption.prompt.take() {
