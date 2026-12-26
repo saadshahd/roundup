@@ -1,8 +1,9 @@
 import type { Kind } from "@contracts/Kind";
 import type { EngineWhy } from "@contracts/engines/EngineWhy";
-import { clockTime, copy as sharedCopy, wordsOf } from "../sharedCopy";
+import { clockTime, copy as sharedCopy, word, wordsOf } from "../sharedCopy";
 import type { Capability } from "@contracts/extension/Capability";
 import type { DecideVerdict } from "@contracts/extension_settings/DecideVerdict";
+import type { EnginePick } from "@contracts/engines/EnginePick";
 import type { LastAnswer } from "@contracts/extension_settings/LastAnswer";
 import type { QuestionKey } from "./preferences";
 
@@ -10,12 +11,23 @@ const VERDICTS: Record<DecideVerdict, string> = { asks: "the Agent asks you some
 
 const dayAndTime = (at: number) => new Date(at * 1000).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", numberingSystem: "latn" });
 
-const enginesWhyLine = {
-  unread: "Its limit has not been read yet.",
-  free: "Every plan is out, and free models have no limit.",
-  signedOut: "First in your order, but not signed in.",
-  failed: "Its limit could not be read just now.",
-} as const;
+const dayMonth = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+
+const clockOf = (at: number) => clockTime.format(new Date(at * 1000));
+
+const whenOf = (at: number, now: number) => {
+  if (new Date(at * 1000).toDateString() === new Date(now * 1000).toDateString()) return `today ${clockOf(at)}`;
+
+  return at - now > 6 * 86_400 ? dayMonth(at * 1000) : dayAndTime(at);
+};
+
+const untilOf = (at: number, now: number) => {
+  const hours = Math.max(1, Math.ceil((at - now) / 3600));
+
+  return hours > 48 ? `in ${Math.ceil(hours / 24)} days` : `in ${hours} ${hours === 1 ? "hour" : "hours"}`;
+};
+
+const startedOf = (count: number, since: number | null, now: number) => `${count} ${count === 1 ? word.agent : sharedCopy.agents} ${since === null || now * 1000 - since >= 7 * 86_400_000 ? "in 7 days" : `since ${dayMonth(since)}`}`;
 
 export const copy = {
   adding: "Adding…",
@@ -226,45 +238,83 @@ export const copy = {
   settingsAgents: sharedCopy.agents,
   settingsEngines: "Engines",
   enginesDescription: "Which engines start new Agents, and how much each has left.",
-  enginesStart: (label: string) => `New Agents start on ${label}.`,
-  enginesWhy: (why: EngineWhy) => why.kind === "first" ? `It is first in your order, with ${copy.enginesLeft(why.remaining_pct)}.`
-    : why.kind === "skipped" ? (why.reserved ? `${why.label} is at its reserve.` : `${why.label} has none left.`)
-    : enginesWhyLine[why.kind],
-  enginesNone: "No engine can take new work.",
-  enginesWait: (label: string, back: number, now: number) => { const hours = Math.max(1, Math.ceil((back * 1000 - now) / 3_600_000));
+  /** @prose */
+  enginesStart: (label: string) => `Your next Agent starts on ${label}`,
+  /** @prose */
+  enginesNone: "No engine can start an Agent",
+  /** @prose */
+  enginesWhy: (pick: EnginePick, now: number) => {
+    const { why, label } = pick;
 
- return `New Agents wait. ${label} comes back in ${hours} ${hours === 1 ? "hour" : "hours"} (${dayAndTime(back)}).`; },
+    switch (why.kind) {
+      case "first": return `First in your order, with ${why.remaining_pct}% left.`;
+      case "unread": return "First in your order. Its limit is not read yet.";
+      case "failed": return "First in your order. roundup can't tell how much it has left right now.";
+      case "signedOut": return "First in your order, but not signed in.";
+      case "skipped": return `${why.label} ${why.reserved ? "has under 5%" : "is out"} until ${whenOf(why.until, now)}, so ${label} is next in your order.`;
+      case "free": return "Every plan is out. Its free models have no limit.";
+    }
+  },
+  /** @prose */
+  enginesWait: (label: string, back: number, now: number) => `New Agents wait for ${label}, back ${whenOf(back, now)}, ${untilOf(back, now)}.`,
+  /** @prose */
+  enginesAllOff: "Every engine is off. Turn one on below.",
+  /** @prose */
+  enginesNoneInstalled: "No engine is installed. Install one below.",
+  /** @prose */
+  enginesTakesOver: (label: string) => `${label} takes over when it runs out.`,
+  enginesOrder: "Your order",
+  /** @prose */
+  enginesOrderHint: "The first one that can take work starts your next Agent. Drag to change it.",
+  enginesRead: (at: number | null) => at === null ? copy.enginesNotRead : `Read ${clockOf(at)}`,
+  enginesReadAgain: "Read limits again",
+  enginesReadingNow: "Reading limits…",
+  enginesNextTag: sharedCopy.next,
+  /** @prose */
+  enginesStarted: (count: number | null, since: number | null, now: number) => count === null ? "Agent count not known" : startedOf(count, since, now),
   enginesLeft: (pct: number) => `${Math.round(pct)}% left`,
-  enginesResets: (at: number) => `resets ${dayAndTime(at)}`,
-  enginesOut: "out",
-  enginesBack: (at: number) => `back ${dayAndTime(at)}`,
-  enginesFree: "Free models · no limit",
+  enginesOut: "Out",
+  enginesResets: (at: number, now: number) => `resets ${whenOf(at, now)}`,
+  enginesBack: (at: number, now: number) => `back ${whenOf(at, now)}`,
+  enginesReadAt: (at: number) => `at ${clockOf(at)}`,
+  enginesNotRead: "Not read yet",
   enginesReading: sharedCopy.reading,
+  enginesNotKnown: "Not known",
+  /** @prose */
+  enginesSkipped: "Skipped while it is out",
+  /** @prose */
+  enginesReserved: "Skipped: the last 5% is kept for other work",
+  /** @prose */
+  enginesGroupOut: (label: string) => `${label.split(",")[0]} is out, the rest can start`,
+  /** @prose */
+  enginesRunsOut: (at: number, now: number) => `Runs out about ${whenOf(at, now)}`,
+  enginesOff: sharedCopy.off,
   enginesNotInstalled: "Not installed",
-  enginesFailed: (at: number | null, pct: number | null) => at === null || pct === null ? "Couldn't read just now." : `Couldn't read just now. At ${clockTime.format(new Date(at * 1000))}, ${Math.round(pct)}% was left.`,
-  enginesSwitch: (label: string) => `${label} on`,
+  enginesSignedOut: "Not signed in",
+  enginesFailed: (cause: string) => `Couldn't read: ${cause}`,
   /** @prose */
-  enginesRead: (at: number | null) => at === null ? "Not read yet" : `Read ${clockTime.format(new Date(at * 1000))} from each engine`,
-  enginesReadAgain: "Read again",
-  enginesReadingNow: "Reading engines…",
-  enginesPicks: "How roundup picks",
-  enginesRuleMost: "Your order",
-  /** @prose */
-  enginesRuleMostLine: "The first engine in your order with limit left starts new Agents.",
+  enginesFree: "No limit. Used when nothing else can start.",
   enginesMove: sharedCopy.moveItem,
   enginesMoved: (label: string, place: number, of: number) => `${label} moved to ${place} of ${of}.`,
-  enginesRuleOut: "Out means skip",
+  enginesSwitch: (label: string) => `${label} on`,
+  enginesMore: (label: string) => `More about ${label}`,
+  enginesLess: (label: string) => `Less about ${label}`,
   /** @prose */
-  enginesRuleOutLine: "An engine that is out is skipped until it comes back.",
-  enginesRuleFree: "OpenCode last",
+  enginesSignIn: (label: string) => `Sign in to ${label} in a Terminal`,
   /** @prose */
-  enginesRuleFreeLine: "OpenCode starts Agents only when no other engine that is on can.",
-  enginesRuleOff: "Off means never",
+  enginesInstall: (label: string) => `How to install ${label}`,
+  enginesPace: "Pace",
   /** @prose */
-  enginesRuleOffLine: "An engine turned off here never starts an Agent.",
-  enginesLastWeek: "Last 7 days",
-  enginesAgents: (count: number | null) => count === null ? "Not known" : `${count} ${count === 1 ? "agent" : "agents"}`,
-  enginesLastWeekSince: (since: number | null, now: number) => since === null || now - since >= 7 * 86_400_000 ? copy.enginesLastWeek : `Last 7 days · since ${new Date(since).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`,
+  enginesPaceLasts: "Lasts until it resets",
+  /** @prose */
+  enginesPaceShort: (at: number, reset: number, now: number) => `Out about ${whenOf(at, now)}, resets ${whenOf(reset, now)}`,
+  enginesStartedHere: "Started here",
+  enginesModels: "Models",
+  enginesFix: { install: "install", signIn: "signIn" } as const,
+  enginesModelList: (models: readonly string[]) => models.join(", "),
+  enginesAccount: "Account",
+  /** @prose */
+  enginesAccountLine: (signedIn: boolean | null, plan: string, free: boolean) => free ? `${plan}, no sign-in needed` : signedIn === null ? plan : signedIn ? `Signed in, ${plan}` : copy.enginesSignedOut,
   settingsProject: sharedCopy.worktrees,
   settingsProjectPage: "Project",
   categoryAgents: sharedCopy.agents,

@@ -1,51 +1,104 @@
-import { createSignal, untrack, For, onSettled, Show } from "solid-js";
-import type { EnginesStatus } from "@contracts/engines/EnginesStatus";
+import { createMemo, createSignal, untrack, For, onSettled, Show } from "solid-js";
+import type { EngineLimit } from "@contracts/engines/EngineLimit";
 import type { EngineRow } from "@contracts/engines/EngineRow";
+import type { EnginesStatus } from "@contracts/engines/EnginesStatus";
 import type { JSX } from "@solidjs/web";
 import type { App } from "../app/seam";
 import { failureOf } from "../app/failureOf";
-import { createMessageToast } from "../ink/messageToast";
+import { EngineMark } from "../ink/EngineMark";
 import { Icon } from "../ink/Icon";
+import { createMessageToast } from "../ink/messageToast";
 import { BusyButton } from "../ui/BusyButton";
-import { Disclosure } from "../ui/Disclosure";
+import { IconButton } from "../ui/IconButton";
 import { Progress } from "../ui/Progress";
 import { Switch } from "../ui/Switch";
 import { Sortable } from "../ui/sortable";
-import { EngineMark } from "../ink/EngineMark";
 import { copy } from "./copy";
-import { SettingsGroup } from "./SettingsShell";
 
-const known = (row: EngineRow) => row.limits.filter(limit => limit.known);
+const LOW = 10;
 
-const failedLine = (row: EngineRow) => copy.enginesFailed(row.read_at, known(row).length ? Math.min(...known(row).map(limit => limit.remaining_pct)) : null);
+type Shown = EnginesStatus & { at: number };
 
-const Limits = (props: { row: EngineRow }) => (
-  <For each={known(props.row)}>{limit => <div class="settings-engine-limit" role="group" aria-label={limit.label}>
-    <span class="settings-engine-limit-name">{limit.label}</span>
-    <Show when={!limit.out} fallback={<><span class="settings-engine-out">{copy.enginesOut}</span><span class="settings-engine-when">{copy.enginesBack(limit.resets_at)}</span></>}>
-      <Progress label={limit.label} value={limit.remaining_pct} max={100}><span class="settings-engine-left">{copy.enginesLeft(limit.remaining_pct)}</span></Progress>
-      <span class="settings-engine-when">{copy.enginesResets(limit.resets_at)}</span>
-    </Show>
-  </div>}</For>
-);
+type Fix = "signIn" | "install";
 
-const Body = (props: { row: EngineRow }) => (
-  <Show when={props.row.installed} fallback={<p class="settings-engine-note">{copy.enginesNotInstalled}</p>}>
-    <Show when={props.row.failed !== null}><p class="settings-engine-note">{failedLine(props.row)}</p></Show>
-    <Show when={props.row.free} fallback={<Show when={known(props.row).length > 0 || props.row.failed !== null} fallback={<p class="settings-engine-note">{copy.enginesReading}</p>}><Show when={props.row.failed === null}><Limits row={props.row} /></Show></Show>}>
-      <p class="settings-engine-note">{copy.enginesFree}</p>
-    </Show>
-  </Show>
-);
+type Note = { text: string; tone?: "amber" | "red"; counts?: true };
 
-export const EnginesSettings = (props: { app: App; project: string }) => {
+const countOf = (status: Shown, engine: string) => status.sessions.find(item => item.engine === engine)?.count ?? null;
+
+const noteOf = (row: EngineRow, status: Shown): Note => {
+  const outs = row.limits.filter(limit => limit.known && limit.out);
+  const early = row.limits.find(limit => limit.runs_out_at !== null)?.runs_out_at;
+
+  if (!row.installed) return { text: copy.enginesNotInstalled };
+
+  if (!row.on) return { text: copy.enginesOff };
+
+  if (row.signed_in === false) return { text: copy.enginesSignedOut, tone: "amber" };
+
+  if (row.failed !== null) return { text: copy.enginesFailed(row.failed), tone: "amber" };
+
+  if (row.free) return { text: copy.enginesFree };
+
+  if (outs.length > 0 && outs.length === row.limits.length) return { text: copy.enginesSkipped, tone: "red" };
+
+  if (outs[0]) return { text: copy.enginesGroupOut(outs[0].label), tone: "amber" };
+
+  if (row.reserved) return { text: copy.enginesReserved, tone: "amber" };
+
+  if (early) return { text: copy.enginesRunsOut(early, status.at), tone: "amber" };
+
+  return { text: copy.enginesStarted(countOf(status, row.engine), status.counting_since, status.at), counts: true };
+};
+
+const LimitLine = (props: { limit: EngineLimit; row: EngineRow; at: number; reading: boolean }) => {
+  const stale = () => props.row.failed !== null && props.limit.known;
+  const left = () => !props.limit.known ? "" : props.limit.out ? copy.enginesOut : copy.enginesLeft(props.limit.remaining_pct);
+
+  const when = () => {
+    if (!props.limit.known) return props.reading ? copy.enginesReading : props.row.failed !== null || props.row.signed_in === false ? copy.enginesNotKnown : copy.enginesNotRead;
+
+    if (stale() && props.row.read_at !== null) return copy.enginesReadAt(props.row.read_at);
+
+    return props.limit.out ? copy.enginesBack(props.limit.resets_at, props.at) : copy.enginesResets(props.limit.resets_at, props.at);
+  };
+
+  const flag = (on: boolean) => on ? "" : undefined;
+
+  return <div class="engine-limit" role="group" aria-label={props.limit.label} data-stale={flag(stale())} data-out={flag(props.limit.known && props.limit.out)} data-low={flag(props.row.on && props.limit.known && !props.limit.out && props.limit.remaining_pct <= LOW)}>
+    <span class="engine-limit-name">{props.limit.label}</span>
+    <Progress label={props.limit.label} value={props.limit.remaining_pct} max={100} />
+    <span class="engine-limit-left">{left()}</span>
+    <span class="engine-limit-when">{when()}</span>
+  </div>;
+};
+
+const Facts = (props: { row: EngineRow; status: Shown; counted: boolean }) => {
+  const readable = () => props.row.on && props.row.failed === null && props.row.limits.some(limit => limit.known && !limit.out);
+
+  const pace = () => {
+    const early = props.row.limits.find(limit => limit.runs_out_at !== null);
+
+    return early?.runs_out_at ? copy.enginesPaceShort(early.runs_out_at, early.resets_at, props.status.at) : copy.enginesPaceLasts;
+  };
+
+  return <dl class="engine-facts">
+    <Show when={readable()}><div><dt>{copy.enginesPace}</dt><dd>{pace()}</dd></div></Show>
+    <Show when={!props.counted}><div><dt>{copy.enginesStartedHere}</dt><dd>{countOf(props.status, props.row.engine) === null ? copy.enginesNotKnown : copy.enginesStarted(countOf(props.status, props.row.engine), props.status.counting_since, props.status.at)}</dd></div></Show>
+    <Show when={props.row.models.length > 0}><div><dt>{copy.enginesModels}</dt><dd>{copy.enginesModelList(props.row.models)}</dd></div></Show>
+    <div><dt>{copy.enginesAccount}</dt><dd>{copy.enginesAccountLine(props.row.signed_in, props.row.plan, props.row.free)}</dd></div>
+  </dl>;
+};
+
+export const EnginesSettings = (props: { app: App; project: string; onLeave: () => void }) => {
   const calls = () => untrack(() => props.app.forProject(props.project));
-  const [status, setStatus] = createSignal<EnginesStatus | null>(null);
+  const [status, setStatus] = createSignal<Shown | null>(null);
   const [failure, setFailure] = createSignal<string | null>(null);
   const [reading, setReading] = createSignal(false);
+  const [open, setOpen] = createSignal<readonly string[]>([]);
+  const [moved, setMoved] = createSignal("");
 
   const take = async (call: () => Promise<EnginesStatus>) => {
-    const message = await failureOf(async () => { setStatus(await call()); });
+    const message = await failureOf(async () => { const answer = await call(); setStatus({ ...answer, at: Math.floor(Date.now() / 1000) }); });
 
     setFailure(message);
   };
@@ -66,88 +119,113 @@ export const EnginesSettings = (props: { app: App; project: string }) => {
     setReading(false);
   };
 
+  const fix = async (row: EngineRow, kind: Fix) => {
+    const { app, onLeave } = untrack(() => ({ app: props.app, onLeave: props.onLeave }));
+
+    const attempt = failureOf(async () => {
+      if (kind === "install") return app.openTarget({ kind: "url", url: row.install_url });
+
+      const { terminal_id: id } = await calls().rpc("engines.signIn", { engine: row.engine });
+      await calls().rpc("terminal.show", { id });
+      onLeave();
+    });
+
+    setFailure(await attempt);
+  };
+
   createMessageToast({ started: true, get message() { return failure(); }, dismiss: () => setFailure(null) });
 
-  const [moved, setMoved] = createSignal("");
+  return <Show when={status()}>{current => {
+    const movable = createMemo(() => current().engines.filter(row => !row.free).map(row => row.engine));
+    const fixed = createMemo(() => current().engines.filter(row => row.free).map(row => row.engine));
 
-  const reorder = async (ids: string[], engine: string) => {
-    const current = status();
-    const row = current?.engines.find(own => own.engine === engine);
+    const rowOf = (engine: string) => {
+      const row = current().engines.find(own => own.engine === engine);
 
-    if (!current || !row) return;
+      if (!row) throw new Error(`no row for ${engine}`);
 
-    const order = [...ids, ...current.engines.filter(own => !ids.includes(own.engine)).map(own => own.engine)];
-    const message = await failureOf(() => calls().rpc("engines.setOrder", { order }));
+      return row;
+    };
 
-    if (message !== null) return setFailure(message);
+    const reorder = async (ids: string[], engine: string) => {
+      const order = [...ids, ...untrack(fixed)];
+      const label = untrack(() => rowOf(engine).label);
+      const message = await failureOf(() => calls().rpc("engines.setOrder", { order }));
 
-    await take(() => calls().rpc("engines.status", null));
-    setMoved(copy.enginesMoved(row.label, order.indexOf(engine) + 1, order.length));
-  };
+      if (message !== null) return setFailure(message);
 
-  const step = (event: KeyboardEvent, ids: string[], engine: string) => {
-    const by = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
-    const from = ids.indexOf(engine);
-    const to = from + by;
+      await take(() => calls().rpc("engines.status", null));
+      setMoved(copy.enginesMoved(label, order.indexOf(engine) + 1, order.length));
+    };
 
-    if (!event.altKey || by === 0 || to < 0 || to >= ids.length) return;
+    const step = (event: KeyboardEvent, engine: string) => {
+      const by = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
+      const ids = [...movable()], from = ids.indexOf(engine), to = from + by;
 
-    event.preventDefault();
+      if (!event.altKey || by === 0) return;
+      event.preventDefault();
 
-    const next = [...ids];
+      if (to < 0 || to >= ids.length) return;
+      ids.splice(to, 0, ...ids.splice(from, 1));
+      void reorder(ids, engine);
+    };
 
-    next.splice(from, 1);
-    next.splice(to, 0, engine);
-    void reorder(next, engine);
-  };
+    const isNext = (engine: string) => current().pick?.engine === engine;
 
-  const labelOf = (engine: string) => status()?.engines.find(row => row.engine === engine)?.label ?? engine;
+    const flags = (engine: string) => ({ "data-off": rowOf(engine).on && rowOf(engine).installed ? undefined : "", "data-next": isNext(engine) ? "" : undefined });
 
-  return <Show when={status()}>{current => <>
-    <SettingsGroup name={copy.settingsEngines} hideHeading>
-      <div class="settings-engines-top">
+    const card = (engine: string, place: () => JSX.Element) => {
+      const row = () => rowOf(engine);
+      const note = createMemo(() => noteOf(row(), current()));
+      const opened = () => open().includes(engine);
+      const limits = () => row().installed ? row().limits : [];
+      const repair = (): Fix | null => !row().installed ? copy.enginesFix.install : row().on && row().signed_in === false ? copy.enginesFix.signIn : null;
+      const toggle = () => setOpen(engines => engines.includes(engine) ? engines.filter(own => own !== engine) : [...engines, engine]);
+
+      return <>
+        {place()}
+        <span class="engine-logo"><EngineMark engine={engine} /></span>
+        <span class="engine-title">
+          <span class="engine-name">{row().label}</span>
+          <Show when={isNext(engine)}><span class="engine-next">{copy.enginesNextTag}</span></Show>
+          <span class="engine-note" data-tone={note().tone}>{note().text}</span>
+        </span>
+        <span class="engine-actions">
+          <Show when={repair()}>{kind => <IconButton aria-label={kind() === "install" ? copy.enginesInstall(row().label) : copy.enginesSignIn(row().label)} onClick={() => void fix(row(), kind())}><Icon name={kind() === "install" ? "download" : "terminal"} /></IconButton>}</Show>
+          <Show when={row().installed}><IconButton class="engine-more" aria-expanded={opened() ? "true" : "false"} aria-label={opened() ? copy.enginesLess(row().label) : copy.enginesMore(row().label)} onClick={toggle}><Icon name="down" /></IconButton></Show>
+          <Switch checked={row().installed && row().on} disabled={!row().installed} onCheckedChange={on => void turn(engine, on)}><span class="settings-visually-hidden">{copy.enginesSwitch(row().label)}</span></Switch>
+        </span>
+        <Show when={limits().length > 0}><div class="engine-limits"><For each={limits()}>{limit => <LimitLine limit={limit} row={row()} at={current().at} reading={reading()} />}</For></div></Show>
+        <Show when={opened() && row().installed}><Facts counted={note().counts === true} row={row()} status={current()} /></Show>
+      </>;
+    };
+
+    return <div class="engines-page">
+      <header class="engines-next">
         <Show when={current().pick} fallback={<>
-          <p class="settings-engines-pick">{copy.enginesNone}</p>
-          <Show when={current().wait}>{wait => <p class="settings-hint">{copy.enginesWait(wait().label, wait().back, Date.now())}</p>}</Show>
+          <h3 class="engines-next-title">{copy.enginesNone}</h3>
+          <p class="engines-next-why">{current().wait ? copy.enginesWait(current().wait?.label ?? "", current().wait?.back ?? 0, current().at) : current().engines.some(row => row.installed) ? copy.enginesAllOff : copy.enginesNoneInstalled}</p>
         </>}>{pick => <>
-          <p class="settings-engines-pick">{copy.enginesStart(pick().label)}</p>
-          <p class="settings-hint">{copy.enginesWhy(pick().why)}</p>
+          <h3 class="engines-next-title">{copy.enginesStart(pick().label)}</h3>
+          <p class="engines-next-why"><span>{copy.enginesWhy(pick(), current().at)}</span><Show when={pick().next}>{next => <span>{copy.enginesTakesOver(next())}</span>}</Show></p>
         </>}</Show>
-      </div>
-      {(() => {
-        const movable = () => current().engines.filter(row => !row.free);
-        const ids = () => movable().map(row => row.engine);
-
-        const card = (row: EngineRow, handle?: JSX.Element) => <>
-          <div class="settings-engine-head">
-            {handle}
-            <span class="settings-engine-name"><EngineMark engine={row.engine} />{row.label}</span>
-            <span class="settings-engine-plan">{row.plan}</span>
-            <Switch checked={row.on} disabled={!row.installed} onCheckedChange={on => void turn(row.engine, on)}><span class="settings-visually-hidden">{copy.enginesSwitch(row.label)}</span></Switch>
-          </div>
-          <Body row={row} />
-        </>;
-
-        return <>
-          <Sortable.Root plain ids={ids()} onOrderChange={(next, engine) => void reorder(next, engine)}>
-            <For each={movable()}>{(row, at) => <Sortable.Item id={row.engine} index={at()}>{sort => <div class="settings-engine-row" role="group" aria-label={row.label} ref={sort.ref}>
-              {card(row, <button type="button" class="settings-engine-handle" aria-label={copy.enginesMove(row.label)} ref={sort.handleRef} onKeyDown={event => step(event, ids(), row.engine)}><Icon name="equal" /></button>)}
+      </header>
+      <section class="engines-order" aria-label={copy.enginesOrder}>
+        <div class="engines-order-head">
+          <h3 class="settings-group-name">{copy.enginesOrder}</h3>
+          <p class="engines-order-hint">{copy.enginesOrderHint}</p>
+          <span class="engines-read">{reading() ? copy.enginesReadingNow : copy.enginesRead(current().read_at)}<BusyButton kind="icon" aria-label={copy.enginesReadAgain} busyLabel={copy.enginesReadingNow} busy={reading()} onClick={() => void readAgain()}><Icon name="rotate-cw" /></BusyButton></span>
+        </div>
+        <div class="settings-rows engines-rows">
+          <Sortable.Root plain ids={movable()} onOrderChange={(ids, engine) => reorder(ids, engine)}>
+            <For each={movable()}>{(engine, at) => <Sortable.Item id={engine} index={at()}>{sort => <div class="engine-row" role="group" aria-label={rowOf(engine).label} {...flags(engine)} ref={sort.ref}>
+              {card(engine, () => <button type="button" class="engine-place" aria-label={copy.enginesMove(rowOf(engine).label)} ref={sort.handleRef} onKeyDown={event => step(event, engine)}><span class="engine-place-number" aria-hidden="true">{at() + 1}</span><span class="engine-place-grip"><Icon name="equal" /></span></button>)}
             </div>}</Sortable.Item>}</For>
           </Sortable.Root>
-          <For each={current().engines.filter(row => row.free)}>{row => <div class="settings-engine-row" role="group" aria-label={row.label}>{card(row)}</div>}</For>
-          <p class="settings-visually-hidden" role="status" aria-live="polite">{moved()}</p>
-        </>;
-      })()}
-      <div class="settings-engines-read">
-        <span>{copy.enginesRead(current().read_at)}</span>
-        <BusyButton kind="icon" aria-label={copy.enginesReadAgain} busyLabel={copy.enginesReadingNow} busy={reading()} onClick={() => void readAgain()}><Icon name="rotate-cw" /></BusyButton>
-      </div>
-    </SettingsGroup>
-    <Disclosure class="settings-engines-fold" label={copy.enginesPicks}>
-      <dl class="settings-engines-rules"><div><dt>{copy.enginesRuleMost}</dt><dd>{copy.enginesRuleMostLine}</dd></div><div><dt>{copy.enginesRuleOut}</dt><dd>{copy.enginesRuleOutLine}</dd></div><div><dt>{copy.enginesRuleFree}</dt><dd>{copy.enginesRuleFreeLine}</dd></div><div><dt>{copy.enginesRuleOff}</dt><dd>{copy.enginesRuleOffLine}</dd></div></dl>
-    </Disclosure>
-    <Disclosure class="settings-engines-fold" label={copy.enginesLastWeekSince(current().counting_since, Date.now())}>
-      <ul class="settings-engines-sessions" aria-label={copy.enginesLastWeek}><For each={current().sessions}>{item => <li><span>{labelOf(item.engine)}</span><span>{copy.enginesAgents(item.count)}</span></li>}</For></ul>
-    </Disclosure>
-  </>}</Show>;
+          <For each={fixed()}>{(engine, at) => <div class="engine-row" role="group" aria-label={rowOf(engine).label} {...flags(engine)}>{card(engine, () => <span class="engine-place"><span class="engine-place-number">{movable().length + at() + 1}</span></span>)}</div>}</For>
+        </div>
+        <p class="settings-visually-hidden" role="status" aria-live="polite">{moved()}</p>
+      </section>
+    </div>;
+  }}</Show>;
 };

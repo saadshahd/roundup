@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::here;
 
 impl Shared {
     pub(super) fn screen_tail(&self, terminal_id: &str) -> String {
@@ -49,21 +50,25 @@ impl Shared {
         idle
     }
 
-    pub(super) fn watch_late_prompt(&self, id: &str, terminal_id: &str) {
-        let Some(shared) = self.me.upgrade() else {
+    pub(super) async fn watch_late_prompt(self: &Arc<Self>, id: &str, terminal_id: &str) {
+        let shared = Arc::clone(self);
+        let key = id.to_owned();
+        let seen = self
+            .on_core(here!(), move |shared| {
+                let runs = shared.runs();
+                let Some(Slot::Running(run)) = runs.slot(&key) else {
+                    return None;
+                };
+                let finished = run
+                    .view()
+                    .status
+                    .as_ref()
+                    .map(|status| status.finished.clone());
+                Some((run.attempt().to_owned(), finished))
+            })
+            .await;
+        let Some((attempt, finished)) = seen else {
             return;
-        };
-        let (attempt, finished) = {
-            let runs = self.runs();
-            let Some(Slot::Running(run)) = runs.slot(id) else {
-                return;
-            };
-            let finished = run
-                .view()
-                .status
-                .as_ref()
-                .map(|status| status.finished.clone());
-            (run.attempt().to_owned(), finished)
         };
         let (id, terminal_id) = (id.to_owned(), terminal_id.to_owned());
         let poll = crate::INTERRUPT_POLL.min(shared.steer.interrupt_bound / 10);
@@ -71,18 +76,25 @@ impl Shared {
             let mut tick = tokio::time::interval(poll);
             loop {
                 tick.tick().await;
-                let watching = match shared.runs().slot(&id) {
-                    Some(Slot::Running(run)) => {
-                        !run.ended()
-                            && run.attempt() == attempt
-                            && run.view().status.as_ref().is_some_and(|status| {
-                                status.kind == Kind::Working
-                                    && Some(&status.finished) == finished.as_ref()
-                            })
-                    }
-                    _ => false,
-                };
-                if !watching || shared.quiet_prompt_ends_turn(&id, &terminal_id) {
+                let (key, terminal) = (id.clone(), terminal_id.clone());
+                let (attempt, finished) = (attempt.clone(), finished.clone());
+                let ends = shared
+                    .on_core(here!(), move |shared| {
+                        let watching = match shared.runs().slot(&key) {
+                            Some(Slot::Running(run)) => {
+                                !run.ended()
+                                    && run.attempt() == attempt
+                                    && run.view().status.as_ref().is_some_and(|status| {
+                                        status.kind == Kind::Working
+                                            && Some(&status.finished) == finished.as_ref()
+                                    })
+                            }
+                            _ => false,
+                        };
+                        !watching || shared.quiet_prompt_ends_turn(&key, &terminal)
+                    })
+                    .await;
+                if ends {
                     return;
                 }
             }
@@ -90,7 +102,7 @@ impl Shared {
     }
 
     pub(super) async fn await_interrupt(
-        &self,
+        self: &Arc<Self>,
         id: &str,
         terminal_id: &str,
         acked: oneshot::Receiver<()>,
@@ -105,13 +117,21 @@ impl Shared {
                 Ok(Ok(())) => return true,
                 Ok(Err(_)) => break,
                 Err(_) if left > poll => {
-                    if self.quiet_prompt_ends_turn(id, terminal_id) {
+                    if self.quiet_on_core(id, terminal_id).await {
                         return true;
                     }
                 }
                 Err(_) => break,
             }
         }
-        self.quiet_prompt_ends_turn(id, terminal_id)
+        self.quiet_on_core(id, terminal_id).await
+    }
+
+    async fn quiet_on_core(self: &Arc<Self>, id: &str, terminal_id: &str) -> bool {
+        let (id, terminal_id) = (id.to_owned(), terminal_id.to_owned());
+        self.on_core(here!(), move |shared| {
+            shared.quiet_prompt_ends_turn(&id, &terminal_id)
+        })
+        .await
     }
 }

@@ -48,7 +48,7 @@ export const copy = {
   alertLevels: {
     all: sharedCopy.allAlerts,
     "needs-you": "Needs you only",
-    off: "Off",
+    off: sharedCopy.off,
   },
   comma: sharedCopy.comma,
   runningAgents: (count: number, verb: string, names: string, more: string) =>

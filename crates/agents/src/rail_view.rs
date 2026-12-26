@@ -164,6 +164,7 @@ pub(super) struct State {
     /// RC8901h: earliest `quiet_since` across active working runs, or `i64::MAX` when none.
     pub(super) earliest_quiet: AtomicI64,
     pub(super) quiet: Mutex<QuietIndex>,
+    pub(super) sleeps: crate::sleep::Sleeps,
     /// Since when an Agent without a Terminal has been `done`.
     pub(super) opened: i64,
     /// The Project's data folder (N1), where an Agent's launch record lives.
@@ -188,6 +189,7 @@ impl State {
             snoozes: Default::default(),
             earliest_quiet: AtomicI64::new(i64::MAX),
             quiet: Default::default(),
+            sleeps: Default::default(),
             opened,
             data_dir,
             launcher,

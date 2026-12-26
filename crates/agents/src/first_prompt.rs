@@ -163,7 +163,7 @@ impl Shared {
             match expired {
                 Ok(true) => {
                     log::warn!("agents: prompt not delivered to {id}: {cause}");
-                    shared.lapse_unstarted(&id, &attempt);
+                    shared.lapse_unstarted(&id, &attempt).await;
                 }
                 Ok(false) => {}
                 Err(err) => log::warn!("agents: delivery bound of {id}: {err}"),
@@ -199,19 +199,22 @@ impl Shared {
         .await
     }
 
-    fn lapse_unstarted(&self, id: &str, attempt: &str) {
-        let silent = match self.runs().slot_mut(id) {
-            Some(Slot::Running(run)) if run.attempt() == attempt => {
-                let noted = run.first().note.written_out();
-                run.first_mut().note = FirstNote::Off;
-                let unheard = run.signals() == 0;
-                if unheard {
-                    run.first_mut().lapse();
+    async fn lapse_unstarted(self: &Arc<Self>, id: &str, attempt: &str) {
+        let (key, mark) = (id.to_owned(), attempt.to_owned());
+        let silent = self
+            .on_core(here!(), move |shared| match shared.runs().slot_mut(&key) {
+                Some(Slot::Running(run)) if run.attempt() == mark => {
+                    let noted = run.first().note.written_out();
+                    run.first_mut().note = FirstNote::Off;
+                    let unheard = run.signals() == 0;
+                    if unheard {
+                        run.first_mut().lapse();
+                    }
+                    unheard || noted
                 }
-                unheard || noted
-            }
-            _ => false,
-        };
+                _ => false,
+            })
+            .await;
         if !silent {
             return;
         }
@@ -234,12 +237,16 @@ impl Shared {
         }
     }
 
-    pub(super) fn settle_first_prompt(&self, id: &str, attempt: &str) {
-        if let Some(Slot::Running(run)) = self.runs().slot_mut(id)
-            && run.attempt() == attempt
-        {
-            run.first_mut().settle();
-        }
+    pub(super) async fn settle_first_prompt(self: &Arc<Self>, id: &str, attempt: &str) {
+        let (key, mark) = (id.to_owned(), attempt.to_owned());
+        self.on_core(here!(), move |shared| {
+            if let Some(Slot::Running(run)) = shared.runs().slot_mut(&key)
+                && run.attempt() == mark
+            {
+                run.first_mut().settle();
+            }
+        })
+        .await;
         self.events.observed.notify_waiters();
     }
 
@@ -283,12 +290,21 @@ impl Shared {
         }
     }
 
-    pub(super) fn set_first_note(&self, id: &str, attempt: &str, set: impl FnOnce(&mut FirstNote)) {
-        if let Some(Slot::Running(run)) = self.runs().slot_mut(id)
-            && run.attempt() == attempt
-        {
-            set(&mut run.first_mut().note);
-        }
+    pub(super) async fn set_first_note(
+        self: &Arc<Self>,
+        id: &str,
+        attempt: &str,
+        set: impl FnOnce(&mut FirstNote) + Send + 'static,
+    ) {
+        let (key, mark) = (id.to_owned(), attempt.to_owned());
+        self.on_core(here!(), move |shared| {
+            if let Some(Slot::Running(run)) = shared.runs().slot_mut(&key)
+                && run.attempt() == mark
+            {
+                set(&mut run.first_mut().note);
+            }
+        })
+        .await;
     }
 
     pub(super) async fn repeat_unstarted_note(
@@ -311,44 +327,66 @@ impl Shared {
                     log::warn!("agents: delivery state of {id} not read: {err}");
                     false
                 });
-            if self.write_note_again(id, attempt, unstarted).is_break() {
+            if self
+                .write_note_again(id, attempt, unstarted)
+                .await
+                .is_break()
+            {
                 return;
             }
         }
     }
 
-    fn write_note_again(&self, id: &str, attempt: &str, unstarted: bool) -> ControlFlow<()> {
+    async fn write_note_again(
+        self: &Arc<Self>,
+        id: &str,
+        attempt: &str,
+        unstarted: bool,
+    ) -> ControlFlow<()> {
         let read_to = self.events.inbox.read_to(id);
-        let mut runs = self.runs();
-        let Some(Slot::Running(run)) = runs.slot_mut(id) else {
-            return ControlFlow::Break(());
-        };
-        if run.attempt() != attempt || run.ended() {
-            return ControlFlow::Break(());
-        }
-        let now = (self.clock)();
+        let (key, mark) = (id.to_owned(), attempt.to_owned());
         let repeat = self.note_repeat;
-        let note = &mut run.first_mut().note;
-        match note {
-            FirstNote::Unwritten(_) if unstarted => return ControlFlow::Continue(()),
-            FirstNote::Unstarted(write) if unstarted && waited(now, write) < repeat.after => {
-                return ControlFlow::Continue(());
-            }
-            FirstNote::Unstarted(_) => {}
-            _ => return ControlFlow::Break(()),
-        }
-        let FirstNote::Unstarted(write) = std::mem::replace(note, FirstNote::Spent) else {
-            return ControlFlow::Break(());
+        let due = self
+            .on_core(here!(), move |shared| {
+                let mut runs = shared.runs();
+                let Some(Slot::Running(run)) = runs.slot_mut(&key) else {
+                    return Err(ControlFlow::Break(()));
+                };
+                if run.attempt() != mark || run.ended() {
+                    return Err(ControlFlow::Break(()));
+                }
+                let now = (shared.clock)();
+                let note = &mut run.first_mut().note;
+                match note {
+                    FirstNote::Unwritten(_) if unstarted => {
+                        return Err(ControlFlow::Continue(()));
+                    }
+                    FirstNote::Unstarted(write)
+                        if unstarted && waited(now, write) < repeat.after =>
+                    {
+                        return Err(ControlFlow::Continue(()));
+                    }
+                    FirstNote::Unstarted(_) => {}
+                    _ => return Err(ControlFlow::Break(())),
+                }
+                let FirstNote::Unstarted(write) = std::mem::replace(note, FirstNote::Spent) else {
+                    return Err(ControlFlow::Break(()));
+                };
+                if !unstarted {
+                    return Err(ControlFlow::Break(()));
+                }
+                Ok((waited(now, &write) <= repeat.by).then_some(write))
+            })
+            .await;
+        let write = match due {
+            Ok(write) => write,
+            Err(flow) => return flow,
         };
-        if !unstarted {
-            return ControlFlow::Break(());
-        }
-        if waited(now, &write) <= repeat.by
+        if let Some(write) = write
             && let Err(state) = write.launcher.inbox_rewrite(id, &write.line)
         {
             log::warn!("agents: the note of {id} was not written again: {state:?}");
         }
-        drop(runs);
         if let Err(err) = self.observe(Actor::daemon(), id, attempt, Observation::Delivered) {
             log::warn!("agents: {id} kept its Status behind its first note: {err}");
         }
