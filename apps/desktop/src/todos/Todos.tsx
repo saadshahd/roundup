@@ -31,7 +31,7 @@ import { KindGlyph } from "../ink/KindGlyph";
 import { useConnectedProject } from "../state/connectedProject";
 import { changeFailureOf } from "../app/failureOf";
 import { OpenRow, TodoLine } from "./OpenRow";
-import { RowButton } from "./RowButton";
+import { createPlaces } from "./places";
 import { createSortedList } from "./sortedList";
 import { Sortable } from "../ui/sortable";
 import { Trunks, trailWith } from "../ui/TreeView";
@@ -71,7 +71,7 @@ export const Todos = () => {
   const registerCopy = (id: number) => (feedback: ReturnType<typeof createCopyFeedback>) => {
     copied.set(id, feedback);
 
-    return () => { if (copied.get(id) === feedback) copied.delete(id); };
+    return () => void (copied.get(id) === feedback && copied.delete(id));
   };
 
   const homeExists = (home: string | null) => home === null || connected.rail.nodes.some(node => node.id === home && node.kind === "workstream");
@@ -103,7 +103,6 @@ export const Todos = () => {
   const inScope = createMemo(() => todos.all().filter(includes));
 
   const standings = createMemo(() => standingsOf({ open: open(), nodes: connected.rail.nodes, handed: todos.handed() ?? [], scope: connected.rail.selected() }));
-  const [chosenOpen, chooseOpen] = createSignal<{ key: string; open: boolean } | null>(null);
 
   const finishing = createFinishMotion({
     loaded: () => todos.isLoaded() && active(),
@@ -125,39 +124,7 @@ export const Todos = () => {
     return inScope().filter(todo => kept.has(todo.id));
   });
 
-  const placed = createMemo<{ now: TodoRow[]; next: TodoRow[] }>(previous => {
-    const byId = new Map(listed().map(todo => [todo.id, todo]));
-    const now = [...standings().keys()].flatMap(id => byId.get(id) ?? []);
-
-    previous?.now.forEach((todo, at) => {
-      const finished = byId.get(todo.id);
-
-      if (finished?.done) now.splice(at, 0, finished);
-    });
-
-    const leading = new Set(now.map(todo => todo.id));
-
-    return { now, next: listed().filter(todo => !leading.has(todo.id)) };
-  });
-
-  const groupOf = (todo: TodoRow) => placed().now.some(other => other.id === todo.id) ? "now" : "next";
-  const nowRows = createMemo(() => placed().now.map((todo): NestedRow => ({ todo, level: 1, parent: null })));
-  const nextRows = createMemo(() => treeRows(placed().next));
-  const dependencyRows = createMemo(() => [...nowRows(), ...nextRows()]);
-
-  const startsOpen = createMemo<{ key: string; open: boolean } | undefined>(previous => {
-    const key = connected.rail.selected() ?? "overview";
-
-    return previous?.key === key || !todos.isLoaded() ? previous : { key, open: placed().now.length === 0 };
-  });
-
-  const nextOpen = () => {
-    const chosen = chosenOpen();
-
-    return chosen?.key === (connected.rail.selected() ?? "overview") ? chosen.open : startsOpen()?.open ?? false;
-  };
-
-  const setNextOpen = (open: boolean) => chooseOpen({ key: connected.rail.selected() ?? "overview", open });
+  const { placed, nowRows, nextRows, dependencyRows, groupOf, nextOpen, setNextOpen } = createPlaces({ listed, standings, loaded: () => todos.isLoaded(), key: () => connected.rail.selected() ?? "overview" });
 
   const dependency = createDependencyGroups({
     project: connected, key: () => connected.rail.selected() ?? "overview",
@@ -199,7 +166,6 @@ export const Todos = () => {
   const { hidden, openOrder } = createListModel({ rows: dependencyRows, visible: id => dependency.visible(id), closedGroups: () => nextOpen() ? [] : ["next"], groupOf });
 
   const finishingRow = (todo: TodoRow) => todo.done && finishing.row(todo.id);
-
   const selection = createSelection(() => [...listed().filter(todo => !hidden(todo)), ...(unfolded() ? done() : [])].map(todo => todo.id), () => connected.rail.selected() ?? "overview", id => rowButtonOf(id));
 
   const target = (todo: TodoRow) => ({ id: todo.id, label: todo.title });
@@ -240,7 +206,6 @@ export const Todos = () => {
     ids => untrack(() => { for (const id of ids) finishing.rowEnded(id); }),
   );
 
-  const [dragging, setDragging] = createSignal(false);
   const [filed, setFiled] = createSignal(0);
   const [choosing, setChoosing] = createSignal<Choosing | null>(null);
 
@@ -359,13 +324,9 @@ export const Todos = () => {
     connected.finishPadsRequest();
   });
 
-  const stopPicking = () => {
-    const id = picking()?.id;
+  const stopPicking = () => { const id = picking()?.id;
 
-    if (id === undefined) return;
-    setChoosing(null);
-    queueFocus(() => rowButtonOf(id)?.focus());
-  };
+ if (id === undefined) return; setChoosing(null); queueFocus(() => rowButtonOf(id)?.focus()); };
 
   const { setRegrouped, assign } = createOwnerAssignment({
     connected, todos, advance: () => advanceOf("owner"), fail: (id, message) => pickFails.get(id)?.show(message),
@@ -501,13 +462,9 @@ export const Todos = () => {
 
   const homeOffers = () => homesToOffer(connected.rail.nodes, todos.byId().get(moving()?.id ?? -1)?.home ?? null);
 
-  const stopMoving = () => {
-    const id = moving()?.id;
+  const stopMoving = () => { const id = moving()?.id;
 
-    if (id === undefined) return;
-    setChoosing(null);
-    queueFocus(() => focusRow(id));
-  };
+ if (id === undefined) return; setChoosing(null); queueFocus(() => focusRow(id)); };
 
   const rowOf = (target: { id: number } | null) => target && rowButtonOf(target.id);
   const gone = (target: { id: number } | null) => target && !todos.byId().has(target.id);
@@ -518,11 +475,9 @@ export const Todos = () => {
     if (moving) stopMoving();
   }));
 
-  const focusFirst = () => {
-    const first = openOrder()[0];
+  const focusFirst = () => { const first = openOrder()[0];
 
-    if (first === undefined || !focusRow(first)) plusButton?.focus();
-  };
+ if (first === undefined || !focusRow(first)) plusButton?.focus(); };
 
   const enterTriage = () => {
     const order = openOrder();
@@ -766,7 +721,7 @@ export const Todos = () => {
         }}</For>;
         };
 
-        return <Sortable.Root class="todo-list shelf-list" ids={tree().map((row) => String(row.todo.id))} external={sorted.external} onDrag={setDragging} tree={{
+        return <Sortable.Root class="todo-list shelf-list" ids={tree().map((row) => String(row.todo.id))} external={sorted.external} tree={{
           rows: tree().map((row) => ({ id: String(row.todo.id), parent: row.parent === null ? null : String(row.parent) })),
           get indent() { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--tree-step")) || 24; },
           inset: (element) => {

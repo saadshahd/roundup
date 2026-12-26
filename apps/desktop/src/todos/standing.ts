@@ -31,7 +31,9 @@ const agentStanding = (agent: AgentNode, alone: boolean): Standing | null => {
     case "error": return { kind: "error", line: copy.agentFailed(agent.name) };
     case "blocked": return { kind: "blocked", line: copy.agentWaits(agent.name) };
     case "working": return { kind: "working", line: alone ? null : agent.name };
-    default: return null;
+    case "idle":
+    case "done":
+    case undefined: return null;
   }
 };
 

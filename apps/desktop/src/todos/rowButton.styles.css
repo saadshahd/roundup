@@ -299,10 +299,11 @@ input.todo-tick {
   color: var(--grey);
   white-space: nowrap;
 }
-.todo-line > * { flex: none; }
-.todo-line > :is(.todo-line-who, .todo-line-waits) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.todo-line:has(> .todo-line-waits) > .todo-line-who { flex-shrink: 0; max-width: 50%; }
-.todo-line > * + *::before { content: "·"; margin-inline: var(--space-1); }
+.todo-line * { flex: none; }
+.todo-line :is(.todo-line-who, .todo-line-waits) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.todo-line:has(.todo-line-waits) .todo-line-who { flex-shrink: 0; max-width: 50%; }
+:is(.todo-line-who, .todo-line-pr, .todo-line-waits) + *::before,
+.item-age + :is(.todo-line-waits, .share-writer)::before { content: "·"; margin-inline: var(--space-1); }
 .todo-line .item-age { margin: 0; font-size: inherit; line-height: inherit; align-self: auto; }
 
 .todo-glyph { position: relative; display: inline-flex; }
@@ -313,8 +314,8 @@ input.todo-tick {
 .todo-glyph .todo-tick-mark { top: 0; }
 .todo-glyph:is(:hover, :focus-within) .todo-tick-box,
 .todo-row[data-motion="play"] .todo-tick-box { opacity: 1; }
-.todo-glyph:is(:hover, :focus-within) > .glyph,
-.todo-row[data-motion="play"] .todo-glyph > .glyph { opacity: 0; }
+.todo-glyph:is(:hover, :focus-within) .glyph,
+.todo-row[data-motion="play"] .glyph { opacity: 0; }
 
 .todo-row [data-group-toggle] { position: relative; z-index: 1; flex: none; justify-content: flex-end; min-width: var(--space-5); padding: 0; }
 .todo-row:has(.todo-tick:checked) .shelf-title { color: var(--grey); }

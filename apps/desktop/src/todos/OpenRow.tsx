@@ -30,7 +30,7 @@ const KIND_LABEL = { idle: copy.idle, blocked: copy.blocked, done: copy.done } a
 export const TodoLine = (props: { who: string | null; waits?: string | null; todo: TodoRow }) => (
   <p class="todo-line">
     <Show when={props.who}>{who => <span class="todo-line-who">{who()}</span>}</Show>
-    <Show when={props.todo.pr}>{pr => <span>{copy.prLabel(pr())}</span>}</Show>
+    <Show when={props.todo.pr}>{pr => <span class="todo-line-pr">{copy.prLabel(pr())}</span>}</Show>
     <Age updatedAt={props.todo.updated_at} />
     <Show when={props.waits}>{title => <span class="todo-line-waits">{copy.afterTodo(title())}</span>}</Show>
     <WriterLine actor={props.todo.creator} />

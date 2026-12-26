@@ -208,7 +208,7 @@
 
 .shelf-row.todo-inset:has(.todo-line) { grid-template-rows: auto; }
 .todo-row.todo-inset:has(.todo-line) :is(.row-head, .todo-row-button) { min-height: 0; padding-bottom: 0; }
-.todo-inset:has(.todo-line) .row-head > [data-group-toggle] { margin-block-end: calc(-1 * var(--space-1)); }
+.todo-inset:has(.todo-line) [data-group-toggle] { margin-block-end: calc(-1 * var(--space-1)); }
 
 
 .shelf-panel .todos-tab { gap: 0; }
