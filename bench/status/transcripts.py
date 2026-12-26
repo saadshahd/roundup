@@ -21,6 +21,7 @@ INJECTED = re.compile(
     r"codex_internal_context|recommended_plugins|hook_prompt|goal_context)|Caveat: |# AGENTS\.md instructions|"
     r"This session is being continued|Base directory for this skill|Another language model started|"
     r"Stop hook feedback|\[Request interrupted)")
+PROPOSED = re.compile(r"<proposed_plan>(.*?)</proposed_plan>", re.S)
 WRAPPED = re.compile(r"<(system-reminder|ide_opened_file|ide_selection|ide_diagnostics)>.*?</\1>\s*", re.S)
 COMMAND = re.compile(r"<command-name>\s*(/?[^<\s]+)\s*</command-name>")
 ARGS = re.compile(r"<command-args>(.*?)</command-args>", re.S)
@@ -68,7 +69,7 @@ def typed_words(content):
     if command := COMMAND.search(text):
         args = ARGS.search(text)
         return f"{command[1]} {args[1] if args else ''}".strip()
-    text = WRAPPED.sub("", text).strip()
+    text = WRAPPED.sub("", text).split("## My request for Codex:")[-1].strip()
     return "" if INJECTED.match(text) else text
 
 
@@ -163,6 +164,25 @@ def wall_time(payload, text):
     return float(said[1]) if said else None
 
 
+def with_plans(events):
+    """Codex ends a turn with a plan and asks about it; its "yes" is kept as one fixed prompt."""
+    made, waiting = [], None
+    for event in events:
+        if event["ev"] == "prompt" and waiting:
+            agreed = event["text"].startswith("Implement the plan")
+            made.append({"t": event["t"], "ev": "tool_end", "id": waiting, "outcome": "ok" if agreed else "denied"})
+            waiting = None
+            if agreed:
+                continue
+        plan = PROPOSED.search(event["text"]) if event["ev"] == "reply" and not event["tools"] else None
+        if plan:
+            waiting = f"plan-{event['t']}"
+            asked = {"id": waiting, "tool": "plan", "t": event["t"], "dialog": "plan", "text": plan[1].strip()}
+            event = event | {"text": event["text"].replace(plan[0], "").strip(), "tools": [asked], "ends": False}
+        made.append(event)
+    return made
+
+
 def codex(path):
     rows = list(json_lines(path))
     meta = next((r.get("payload") or {} for r in rows if r.get("type") == "session_meta"), {})
@@ -228,7 +248,8 @@ def codex(path):
     source = meta.get("source")
     child = isinstance(source, dict) or meta.get("thread_source") == "subagent"
     typed = not child and source != "exec" and "exec" not in str(meta.get("originator"))
-    return [{"id": meta.get("id") or path.stem, "agent": "codex", "typed": typed, "timed": True, "events": events}]
+    return [{"id": meta.get("id") or path.stem, "agent": "codex", "typed": typed, "timed": True,
+             "events": with_plans(events)}]
 
 
 def opencode(info, messages):

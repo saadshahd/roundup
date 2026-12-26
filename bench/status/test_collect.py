@@ -137,6 +137,19 @@ class Transcripts(Fixture):
         rows = [r if r["type"] != "turn_context" else codex(0, "turn_context", approval_policy="never") for r in CODEX]
         self.assertEqual(dialogs(self.session("r.jsonl", rows)), [])
 
+    def test_codex_plan_is_a_dialog_not_a_closing_message(self):
+        for reply, outcome, after in (("Implement the plan.", "ok", ["reply"]), ("Smaller", "denied", ["prompt", "reply"])):
+            plan = "Read it.\n<proposed_plan>\n# Rename\n</proposed_plan>"
+            rows = CODEX[:1] + [
+                codex(1, "event_msg", type="user_message", message="# Context from my IDE\n## My request for Codex:\nPlan it"),
+                codex(5, "response_item", type="message", role="assistant", content=[{"type": "output_text", "text": plan}]),
+                codex(5, "event_msg", type="task_complete"),
+                codex(15, "event_msg", type="user_message", message=reply), *CODEX[-2:]]
+            events = self.session("r.jsonl", rows)["events"]
+            self.assertEqual(events[0]["text"], "Plan it")
+            self.assertEqual(kinds({"events": events}), ["prompt", "reply", "tool_end", *after])
+            self.assertEqual((events[1]["tools"][0]["text"], events[2]["outcome"]), ("# Rename", outcome))
+
     def test_opencode_reads_the_same_from_export_folder_and_database(self):
         messages = opencode_messages()
         export = self.root / "one/export.json"
