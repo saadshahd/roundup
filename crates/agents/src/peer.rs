@@ -30,7 +30,7 @@ pub(crate) enum Environ {
 impl Agents {
     pub fn agent_of_peer(&self, pid: u32) -> Option<String> {
         let running = self.running_programs();
-        remember_terminals(&running);
+        remember_terminals(&running, &[], &[]);
         let claudes: HashMap<u32, String> =
             running.into_iter().map(|(id, pid)| (pid, id)).collect();
         let environ_of = |pid| marks_of(self.dir.as_path(), pid);
@@ -82,7 +82,7 @@ fn terminal_of(pid: u32) -> Option<u64> {
     once(&TERMINALS, (pid, origin.started), || origin.terminal)
 }
 
-pub(crate) fn remember_terminals(running: &[(String, u32)]) {
+pub(crate) fn remember_terminals(running: &[(String, u32)], all: &[u32], known: &[String]) {
     let mut owners = OWNERS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -90,8 +90,29 @@ pub(crate) fn remember_terminals(running: &[(String, u32)]) {
     if owners.len() > 4096 {
         owners.clear();
     }
+    update_owners(owners, running, all, known, terminal_of);
+}
+
+fn update_owners(
+    owners: &mut HashMap<u64, String>,
+    running: &[(String, u32)],
+    all: &[u32],
+    known: &[String],
+    terminal_of: impl Fn(u32) -> Option<u64>,
+) {
+    if !known.is_empty() {
+        owners.retain(|_, id| known.contains(id));
+    }
+    for pid in all {
+        if running.iter().all(|(_, program)| program != pid)
+            && let Some(terminal) = terminal_of(*pid)
+        {
+            owners.remove(&terminal);
+        }
+    }
     for (id, pid) in running {
         if let Some(terminal) = terminal_of(*pid) {
+            owners.retain(|at, owner| *at == terminal || owner != id);
             owners.insert(terminal, id.clone());
         }
     }
@@ -184,6 +205,40 @@ pub(crate) fn agent_above(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn ptys(pid: u32) -> Option<u64> {
+        Some(u64::from(pid) / 10)
+    }
+
+    #[test]
+    fn dc12716_a_reused_terminal_number_is_not_the_ended_agents() {
+        let mut owners = HashMap::from([(7, "n".to_owned())]);
+        let known = ["n".to_owned()];
+        update_owners(&mut owners, &[], &[71], &known, ptys);
+        assert_eq!(owners.get(&7), None);
+    }
+
+    #[test]
+    fn dc12716_a_reused_terminal_number_is_the_new_agents() {
+        let mut owners = HashMap::from([(7, "n".to_owned())]);
+        let known = ["n".to_owned(), "m".to_owned()];
+        update_owners(&mut owners, &[("m".to_owned(), 71)], &[71], &known, ptys);
+        assert_eq!(owners.get(&7).map(String::as_str), Some("m"));
+    }
+
+    #[test]
+    fn dc12716_a_removed_agent_leaves_no_terminal_record() {
+        let mut owners = HashMap::from([(7, "n".to_owned())]);
+        update_owners(&mut owners, &[], &[], &["m".to_owned()], ptys);
+        assert!(owners.is_empty());
+    }
+
+    #[test]
+    fn dc12716_an_ended_agent_still_in_the_project_keeps_its_terminal() {
+        let mut owners = HashMap::from([(7, "n".to_owned())]);
+        update_owners(&mut owners, &[], &[], &["n".to_owned()], ptys);
+        assert_eq!(owners.get(&7).map(String::as_str), Some("n"));
+    }
 
     fn marked(yes: bool, agent: &str) -> Environ {
         if yes {
