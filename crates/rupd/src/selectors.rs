@@ -179,7 +179,7 @@ impl Daemon {
             Inputs::To | Inputs::RouteSet | Inputs::Maker | Inputs::Provenance
         );
         let fields: Vec<(&str, bool)> = match inputs {
-            Inputs::Owner | Inputs::Wake | Inputs::Rewind | Inputs::Clear => Vec::new(),
+            Inputs::Owner | Inputs::Wake | Inputs::Clear => Vec::new(),
             Inputs::Spawn if spawned_by_agent => Vec::new(),
             Inputs::Reader if !params.field("after").is_null() => Vec::new(),
             _ => inputs
@@ -199,7 +199,7 @@ impl Daemon {
                 .collect(),
         };
         let has_owner = inputs == Inputs::Owner;
-        let has_list = matches!(inputs, Inputs::Wake | Inputs::Rewind | Inputs::Clear);
+        let has_list = matches!(inputs, Inputs::Wake | Inputs::Clear);
         if !has_owner
             && !has_list
             && !fields
@@ -314,13 +314,6 @@ impl Daemon {
                 }
             }
             *agents = resolved;
-        }
-        if inputs == Inputs::Rewind
-            && let Some(Value::Array(turns)) = params.get_mut("turns")
-        {
-            for agent in turns.iter_mut().filter_map(|turn| turn.get_mut("agent")) {
-                string(&nodes, actor, last_id, agent, false)?;
-            }
         }
         Ok(params)
     }

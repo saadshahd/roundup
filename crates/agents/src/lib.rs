@@ -94,7 +94,6 @@ mod queue;
 mod rail;
 pub use rail::{home_in, is_home_in, maker_in, registered_in};
 mod ps_table;
-pub mod rewind;
 mod scan;
 mod servers;
 mod stop_judge;

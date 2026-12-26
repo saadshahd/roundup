@@ -117,7 +117,7 @@ const TOOLS: &[&str] = &[
     "terminal_kill",
 ];
 
-const DOOR_TOOLS_EXTRA: [&str; 12] = [
+const DOOR_TOOLS_EXTRA: [&str; 11] = [
     "agent_set_visibility",
     "agent_digest",
     "github_pr_get",
@@ -128,7 +128,6 @@ const DOOR_TOOLS_EXTRA: [&str; 12] = [
     "agent_extras",
     "agent_extras_add",
     "terminal_show",
-    "workstream_rewind",
     "workstream_clear_finished",
 ];
 

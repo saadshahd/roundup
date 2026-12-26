@@ -15,7 +15,6 @@ pub enum Inputs {
     Reader,
     Agent,
     Owner,
-    Rewind,
     Clear,
 }
 
@@ -34,7 +33,6 @@ impl Inputs {
             Inputs::Maker => &["maker"],
             Inputs::Reader => &["reader"],
             Inputs::Owner => &["owner"],
-            Inputs::Rewind => &["turns"],
             Inputs::Clear => &["agents"],
         }
     }
@@ -105,7 +103,6 @@ pub fn agent_inputs(method: &str) -> Inputs {
         "todo.assign" | "todo.create" | "todo.list" => Inputs::Owner,
         "todo.hand" => Inputs::Hand,
         "workstream.clear_finished" => Inputs::Clear,
-        "workstream.rewind" => Inputs::Rewind,
         _ => Inputs::None,
     }
 }

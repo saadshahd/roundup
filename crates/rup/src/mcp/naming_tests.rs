@@ -15,7 +15,6 @@ fn u4593_only_tools_that_take_an_agent_or_owner_say_how_to_name_one() {
         ("message.send", true, false),
         ("agent.wake", true, false),
         ("agent.stop", true, false),
-        ("workstream.rewind", true, false),
         ("todo.create", true, true),
         ("todo.list", true, true),
         ("project.todoAssign", true, true),

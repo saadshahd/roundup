@@ -95,14 +95,6 @@ pub(crate) fn agent_refs(method: &str, params: &Value) -> Vec<String> {
         },
         Inputs::Wake => refs.extend(list("ids")),
         Inputs::Clear => refs.extend(list("agents")),
-        Inputs::Rewind => refs.extend(
-            params
-                .get("turns")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(|turn| turn.get("agent")?.as_str().map(str::to_owned)),
-        ),
         _ => {}
     }
     refs
@@ -452,7 +444,6 @@ static TABLE: &[(&str, Policy)] = &[
     ("workstream.clear_finished", Policy { observes: true, notice_after_reply: true, ..PLAIN }),
     ("workstream.dequeue", Policy { observes: true, ..PLAIN }),
     ("workstream.queue", Policy { observes: true, ..PLAIN }),
-    ("workstream.rewind", Policy { observes: true, ..PLAIN }),
     ("workstream.setAuto", Policy { actor: Actor::Caller, observes: true, serial: Serial::Yes, ..PLAIN }),
     ("workstream.startNow", Policy { observes: true, ..PLAIN }),
 ];

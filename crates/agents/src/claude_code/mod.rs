@@ -20,7 +20,6 @@ pub(crate) mod overview_cache;
 mod placement;
 mod printed;
 mod profiles;
-mod rewind;
 pub(crate) mod servers;
 pub mod start_settings;
 pub mod submit;

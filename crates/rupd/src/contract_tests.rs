@@ -275,11 +275,6 @@ async fn u4593_agent_inputs_resolve_before_dispatch() {
                 json!({"agents":[selector]}),
                 "/agents/0",
             ),
-            (
-                "workstream.rewind",
-                json!({"turns":[{"agent":selector,"turn":"t"}]}),
-                "/turns/0/agent",
-            ),
         ] {
             let caller = if method == "agent.spawn" && selector != "me" {
                 Actor::user()
