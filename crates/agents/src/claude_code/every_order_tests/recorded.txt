@@ -1,0 +1,37 @@
+api-error-mid: spin UserPromptSubmit:main PreToolUse:main:Agent SubagentStart:helper1 PostToolUse:main:Agent Stop:main PreToolUse:helper1:Bash PermissionRequest:helper1:Bash star spin PostToolUse:helper1:Bash SubagentStop:helper1 UserPromptSubmit:main Stop:main star
+api-error: spin UserPromptSubmit:main Stop:main star
+background-command: spin UserPromptSubmit:main PreToolUse:main:Bash PostToolUse:main:Bash Stop:main star spin UserPromptSubmit:main Stop:main star
+bg-closing-question: spin UserPromptSubmit:main PreToolUse:main:Bash PostToolUse:main:Bash Stop:main star spin UserPromptSubmit:main Stop:main star
+clear-exit: spin UserPromptSubmit:main Stop:main star spin SessionEnd:main:clear star SessionStart:main:clear spin UserPromptSubmit:main Stop:main star SessionEnd:main:prompt_input_exit
+closing-offer: spin UserPromptSubmit:main Stop:main star
+closing-plain-ask: spin UserPromptSubmit:main Stop:main star spin UserPromptSubmit:main Stop:main star
+closing-question: spin UserPromptSubmit:main PreToolUse:main:Bash PostToolUse:main:Bash Stop:main star spin UserPromptSubmit:main Stop:main star
+closing-rhetorical: spin UserPromptSubmit:main Stop:main star
+long-command: spin UserPromptSubmit:main PreToolUse:main:Bash PostToolUse:main:Bash Stop:main star
+main-esc-helper-queued: spin UserPromptSubmit:main PreToolUse:main:Agent SubagentStart:helper1 PostToolUse:main:Agent PreToolUse:main:Bash star PermissionRequest:main:Bash PreToolUse:helper1:Bash PermissionRequest:helper1:Bash Interrupt:main
+perm-esc-then-prompt: spin UserPromptSubmit:main PreToolUse:main:Bash star PermissionRequest:main:Bash Interrupt:main spin UserPromptSubmit:main Stop:main star
+perm-esc-two: spin UserPromptSubmit:main PreToolUse:main:Bash star PermissionRequest:main:Bash Interrupt:main
+perm-no: spin UserPromptSubmit:main PreToolUse:main:Bash star PermissionRequest:main:Bash spin PostToolUse:main:Bash Stop:main star
+perm-with-parallel-shell: spin UserPromptSubmit:main PreToolUse:main:Bash PostToolUse:main:Bash PreToolUse:main:Bash star PermissionRequest:main:Bash spin PostToolUse:main:Bash Stop:main star
+permission-allow: spin UserPromptSubmit:main PreToolUse:main:Bash star PermissionRequest:main:Bash spin PostToolUse:main:Bash Stop:main star
+permission-deny: spin UserPromptSubmit:main PreToolUse:main:Bash star PermissionRequest:main:Bash Interrupt:main
+permission-two: spin UserPromptSubmit:main PreToolUse:main:Bash star PermissionRequest:main:Bash spin PostToolUse:main:Bash PreToolUse:main:Bash star PermissionRequest:main:Bash spin PostToolUse:main:Bash Stop:main star
+prompt-while-sub: spin UserPromptSubmit:main PreToolUse:main:Agent PostToolUse:main:Agent SubagentStart:helper1 Stop:main PreToolUse:helper1:Bash UserPromptSubmit:main Stop:main PostToolUse:helper1:Bash SubagentStop:helper1 UserPromptSubmit:main Stop:main star
+question-dialog: spin UserPromptSubmit:main PreToolUse:main:AskUserQuestion star PermissionRequest:main:AskUserQuestion spin PostToolUse:main:AskUserQuestion Stop:main star
+question-esc: spin UserPromptSubmit:main PreToolUse:main:AskUserQuestion star PermissionRequest:main:AskUserQuestion Interrupt:main
+question-then-perm: spin UserPromptSubmit:main PreToolUse:main:AskUserQuestion star PermissionRequest:main:AskUserQuestion spin PostToolUse:main:AskUserQuestion Stop:main star
+queued-prompt: spin UserPromptSubmit:main PreToolUse:main:Bash UserPromptSubmit:main PostToolUse:main:Bash Stop:main star
+stop-reply: spin UserPromptSubmit:main star Interrupt:main
+stop-then-prompt: spin UserPromptSubmit:main PreToolUse:main:Bash star Interrupt:main spin UserPromptSubmit:main Stop:main star
+stop-working: spin UserPromptSubmit:main PreToolUse:main:Bash star Interrupt:main
+sub-ask-closing-question: spin UserPromptSubmit:main PreToolUse:main:Agent SubagentStart:helper1 PostToolUse:main:Agent Stop:main PreToolUse:helper1:Bash PermissionRequest:helper1:Bash star spin PostToolUse:helper1:Bash SubagentStop:helper1 UserPromptSubmit:main Stop:main star
+sub-closing-question: spin UserPromptSubmit:main PreToolUse:main:Agent SubagentStart:helper1 PostToolUse:main:Agent Stop:main PreToolUse:helper1:Bash PostToolUse:helper1:Bash SubagentStop:helper1 UserPromptSubmit:main Stop:main star
+sub-deny: spin UserPromptSubmit:main PreToolUse:main:Agent SubagentStart:helper1 PostToolUse:main:Agent Stop:main PreToolUse:helper1:Bash PermissionRequest:helper1:Bash star spin SubagentStop:helper1 UserPromptSubmit:main Stop:main star
+sub-main-both-ask: spin UserPromptSubmit:main PreToolUse:main:Agent SubagentStart:helper1 PostToolUse:main:Agent PreToolUse:helper1:Bash PermissionRequest:helper1:Bash star PreToolUse:main:Bash PermissionRequest:main:Bash PostToolUse:helper1:Bash SubagentStop:helper1 spin PostToolUse:main:Bash UserPromptSubmit:main Stop:main star
+sub-main-perm: spin UserPromptSubmit:main PreToolUse:main:Agent PostToolUse:main:Agent SubagentStart:helper1 PreToolUse:main:Bash PreToolUse:helper1:Bash star PermissionRequest:main:Bash PostToolUse:helper1:Bash spin PostToolUse:main:Bash Stop:main SubagentStop:helper1 UserPromptSubmit:main Stop:main star
+sub-main-shell: spin UserPromptSubmit:main PreToolUse:main:Agent PostToolUse:main:Agent SubagentStart:helper1 PreToolUse:main:Bash PreToolUse:helper1:Bash PermissionRequest:helper1:Bash star PostToolUse:main:Bash Stop:main spin PostToolUse:helper1:Bash SubagentStop:helper1 UserPromptSubmit:main Stop:main star
+sub-no: spin UserPromptSubmit:main PreToolUse:main:Agent PostToolUse:main:Agent SubagentStart:helper1 Stop:main PreToolUse:helper1:Bash PermissionRequest:helper1:Bash star spin PostToolUse:helper1:Bash SubagentStop:helper1 star spin UserPromptSubmit:main Stop:main star
+sub-perm-prompt: spin UserPromptSubmit:main PreToolUse:main:Agent SubagentStart:helper1 PostToolUse:main:Agent PreToolUse:main:AskUserQuestion star PermissionRequest:main:AskUserQuestion PreToolUse:helper1:Bash PermissionRequest:helper1:Bash PostToolUse:main:AskUserQuestion Stop:main spin PostToolUse:helper1:Bash SubagentStop:helper1 UserPromptSubmit:main Stop:main star
+sub-stop: spin UserPromptSubmit:main PreToolUse:main:Agent SubagentStart:helper1 PostToolUse:main:Agent PreToolUse:main:Bash PreToolUse:helper1:Bash Interrupt:main PostToolUse:helper1:Bash SubagentStop:helper1 UserPromptSubmit:main Stop:main star
+sub-two-ask: spin UserPromptSubmit:main PreToolUse:main:Agent PreToolUse:main:Agent SubagentStart:helper1 PostToolUse:main:Agent PostToolUse:main:Agent SubagentStart:helper2 Stop:main PreToolUse:helper1:Bash PermissionRequest:helper1:Bash star PreToolUse:helper2:Bash PermissionRequest:helper2:Bash PostToolUse:helper1:Bash SubagentStop:helper1 UserPromptSubmit:main Stop:main spin PostToolUse:helper2:Bash SubagentStop:helper2 UserPromptSubmit:main Stop:main star
+subagent-permission: spin UserPromptSubmit:main PreToolUse:main:Agent SubagentStart:helper1 PostToolUse:main:Agent Stop:main PreToolUse:helper1:Bash PermissionRequest:helper1:Bash star spin PostToolUse:helper1:Bash SubagentStop:helper1 UserPromptSubmit:main Stop:main star

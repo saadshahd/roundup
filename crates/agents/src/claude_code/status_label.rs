@@ -148,6 +148,7 @@ pub(super) fn answered(payload: &Value) -> bool {
             .is_some_and(|answers| !answers.is_empty())
 }
 
+#[cfg_attr(test, derive(Clone, Debug, PartialEq, Eq, Hash))]
 pub(super) struct Wait {
     tool: Option<String>,
     agent_id: Option<String>,

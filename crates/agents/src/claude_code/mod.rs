@@ -878,4 +878,6 @@ pub(super) use crate::id::is_uuid;
 #[cfg(test)]
 mod commands_tests;
 #[cfg(test)]
+mod every_order_tests;
+#[cfg(test)]
 mod status_tests;
