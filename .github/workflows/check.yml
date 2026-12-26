@@ -407,50 +407,6 @@ jobs:
       - { name: CI12056a red tests of this lane, if: "failure() && github.event_name != 'pull_request'", uses: actions/upload-artifact@v6, with: { name: 'red-mac-${{ github.run_attempt }}', path: '${{ runner.temp }}/red/', if-no-files-found: ignore } }
       - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'mac' } }
 
-  mac-package:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: macos-latest
-    timeout-minutes: 75
-    permissions: { contents: read, checks: write }
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 2
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/crates/perf/evidence/
-      - id: setup
-        uses: ./.github/actions/setup
-        with: { cache-key: release, save-cache: 'true', vendored-cache: release, save-vendored: 'true', node-cache: 'true', save-node: 'true' }
-      - { uses: actions/cache@v5, with: { path: ~/.cache/roundup/ghostty-vt, key: "ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ghostty-vt/manifest.json') }}" } }
-      - { name: Stage libghostty-vt, run: tools/ghostty-vt/ci-stage.sh }
-      - name: C9b native release size
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: |
-          just app-bundle-binaries
-          bash .github/ci/release-size.sh "target/$(rustc -vV | sed -n 's/^host: //p')/release/rupd"
-      - name: C9 native evidence
-        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v6
-        with: { name: 'release-${{ runner.os }}-${{ github.run_attempt }}', path: target/release-evidence/, if-no-files-found: error, retention-days: 30 }
-      - name: S1 macOS App bundle
-        id: app-bundle
-        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.setup.outcome == 'success' }}
-        timeout-minutes: 20
-        run: bash .github/ci/app-bundle.sh
-      - name: S1 S3 A12a X8 extracted App bundle observer
-        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.app-bundle.outcome == 'success' }}
-        timeout-minutes: 8
-        run: |
-          triple=$(rustc -vV | sed -n 's/^host: //p')
-          just app-bundle-check "target/$triple/release/bundle/macos/Roundup Source.app" 2>&1 | tee target/app-bundle-evidence/observer.log
-      - name: S1 macOS packaging evidence
-        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v6
-        with: { name: 'app-bundle-macos-${{ github.run_attempt }}', path: target/app-bundle-evidence/, if-no-files-found: error, retention-days: 30 }
-      - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'mac-package' } }
-
   bundle-build:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: macos-latest
@@ -459,27 +415,55 @@ jobs:
       fail-fast: false
       matrix:
         channel: [dev, stable]
-    permissions: { contents: read }
+    permissions: { contents: read, checks: write }
     steps:
       - uses: actions/checkout@v5
         with: { fetch-depth: 2, sparse-checkout-cone-mode: false, sparse-checkout: "/*\n!/crates/perf/evidence/" }
-      - uses: ./.github/actions/setup
-        with: { cache-key: release, vendored-cache: release, node-cache: 'true' }
+      - id: setup
+        uses: ./.github/actions/setup
+        with: { cache-key: release, save-cache: "${{ matrix.channel == 'dev' }}", vendored-cache: release, save-vendored: "${{ matrix.channel == 'dev' }}", node-cache: 'true', save-node: "${{ matrix.channel == 'dev' }}" }
       - { uses: actions/cache@v5, with: { path: ~/.cache/roundup/ghostty-vt, key: "ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ghostty-vt/manifest.json') }}" } }
       - { name: Stage libghostty-vt, run: tools/ghostty-vt/ci-stage.sh }
+      - name: C9b native release size
+        if: matrix.channel == 'dev'
+        run: |
+          just app-bundle-binaries
+          bash .github/ci/release-size.sh "target/$(rustc -vV | sed -n 's/^host: //p')/release/rupd"
+      - name: C9 native evidence
+        if: always() && matrix.channel == 'dev'
+        uses: actions/upload-artifact@v6
+        with: { name: 'release-${{ runner.os }}-${{ github.run_attempt }}', path: target/release-evidence/, if-no-files-found: error, retention-days: 30 }
       - name: Build the unsigned ${{ matrix.channel }} update archive
+        id: app-bundle
+        timeout-minutes: ${{ matrix.channel == 'dev' && 20 || 75 }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         env: { APP_BUNDLE_UPDATER: '1', RUN_NUMBER: '${{ github.run_number }}', CHANNEL: '${{ matrix.channel }}' }
         run: |
           triple=$(rustc -vV | sed -n 's/^host: //p')
-          just app-bundle "$CHANNEL" "$RUN_NUMBER"
+          if [ "$CHANNEL" = dev ]; then
+            bash .github/ci/app-bundle.sh dev "$RUN_NUMBER"
+          else
+            just app-bundle "$CHANNEL" "$RUN_NUMBER"
+          fi
           version=$([ "$CHANNEL" = dev ] && echo "0.1.0-dev.$RUN_NUMBER" || echo "0.1.0-alpha.$RUN_NUMBER")
           name="roundup-${CHANNEL}_${version}_aarch64.app.tar.gz"
           out="unsigned-bundles/$CHANNEL"
           mkdir -p "$out"
           python3 tools/release/symbolize.py pack target/"$triple"/release "$out"
           cp target/"$triple"/release/bundle/macos/*.app.tar.gz "$out/$name"
+      - name: S1 S3 A12a X8 extracted App bundle observer
+        if: ${{ !cancelled() && matrix.channel == 'dev' && steps.app-bundle.outcome == 'success' }}
+        timeout-minutes: 8
+        run: |
+          triple=$(rustc -vV | sed -n 's/^host: //p')
+          just app-bundle-check "target/$triple/release/bundle/macos/Roundup Dev.app" 2>&1 | tee target/app-bundle-evidence/observer.log
+      - name: S1 macOS packaging evidence
+        if: always() && matrix.channel == 'dev'
+        uses: actions/upload-artifact@v6
+        with: { name: 'app-bundle-macos-${{ github.run_attempt }}', path: target/app-bundle-evidence/, if-no-files-found: error, retention-days: 30 }
       - uses: actions/upload-artifact@v6
         with: { name: 'unsigned-bundles-${{ matrix.channel }}', path: 'unsigned-bundles/${{ matrix.channel }}/', if-no-files-found: error, retention-days: 1 }
+      - { if: "failure() && matrix.channel == 'dev'", continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'bundle-build (dev)' } }
 
   daemon:
     needs: plan
@@ -770,7 +754,7 @@ jobs:
         with: { suite: '${{ matrix.suite }}', since: '${{ matrix.since }}', depth: '${{ matrix.depth }}', tests: '${{ toJSON(matrix.tests) }}' }
 
   cache-sweep:
-    needs: [plan, first, rust, contracts, observers, cache, mac-clippy, mac, mac-package, daemon, web, chromium]
+    needs: [plan, first, rust, contracts, observers, cache, mac-clippy, mac, bundle-build, daemon, web, chromium]
     if: ${{ !cancelled() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule') }}
     runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     timeout-minutes: 5
@@ -789,7 +773,7 @@ jobs:
       - run: python3 loop/cache-sweep.py
 
   lanes:
-    needs: [plan, first, rust, contracts, observers, cache, cache-sweep, mac-clippy, mac, mac-package, daemon, web, chromium]
+    needs: [plan, first, rust, contracts, observers, cache, cache-sweep, mac-clippy, mac, bundle-build, daemon, web, chromium]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     steps:
@@ -797,7 +781,7 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
           EVENT: ${{ github.event_name }}
         run: |
-          jq -e --arg event "$EVENT" 'map_values(.result) | ., (.plan == "success" and all(to_entries[]; .value == "success" or (.value == "skipped" and (.key == "first" or .key == "daemon" or ($event | IN("pull_request", "push", "schedule")) or ($event == "workflow_dispatch" and (.key == "mac-package" or .key == "cache" or .key == "cache-sweep"))))))' <<<"$NEEDS"
+          jq -e --arg event "$EVENT" 'map_values(.result) | ., (.plan == "success" and all(to_entries[]; .value == "success" or (.value == "skipped" and (.key == "first" or .key == "daemon" or ($event | IN("pull_request", "push", "schedule")) or ($event == "workflow_dispatch" and (.key == "bundle-build" or .key == "cache" or .key == "cache-sweep"))))))' <<<"$NEEDS"
 
   bundle:
     needs: [lanes, check, bundle-build]
@@ -863,7 +847,7 @@ jobs:
       - run: python3 tools/release/promote.py versions
 
   main-guard:
-    needs: [lanes, cache, mac-package, cache-sweep, bundle-build, bundle, publish]
+    needs: [lanes, cache, cache-sweep, bundle-build, bundle, publish]
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     steps:
