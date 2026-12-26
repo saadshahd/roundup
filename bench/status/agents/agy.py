@@ -61,7 +61,9 @@ def tool(step: dict) -> dict:
     kind = step["tool"]
     if kind == "shell":
         asks = step.get("dialog") == "permission"
-        command = f"sleep {step.get('seconds', 0)}"
+        seconds = step.get("seconds", 0)
+        # agy moves a command to the background after 10 s, whatever the model asked for.
+        command = f"sleep {seconds if step.get('background') else min(seconds, 8)}"
         command = f"{command} && touch bench-{step.get('name', 'file')}" if asks else command
         wait = 500 if step.get("background") else 10000
         made = {"CommandLine": command, "toolSummary": "Run a step", "WaitMsBeforeAsync": wait}

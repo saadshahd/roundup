@@ -19,7 +19,7 @@ DIALOGS = {
 }
 # The permission dialog for one named command, for when the dialog before it may still be on the screen.
 ASKS_FOR = r"{}\s[\s\S]*1\. Yes"
-KEYS = {"allow": b"1", "answer": b"1", "deny": b"\x1b", "reject": b"3", "stop": b"\x1b"}
+KEYS = {"allow": b"1", "answer": b"1", "deny": b"\x1b", "reject": b"4", "stop": b"\x1b"}
 
 
 def install(home: Path, cwd: Path, url: str) -> dict:

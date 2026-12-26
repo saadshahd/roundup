@@ -21,8 +21,16 @@ const systemOf = (request) =>
     .map((m) => textOf(m.content))
     .join("\n");
 
-const firstPersonText = (request) =>
-  textOf(request.messages.find((m) => m.role === "user")?.content);
+// Every user message before the first reply: an app's hooks may put their own text ahead of the prompt.
+const openingText = (request) => {
+  const replied = request.messages.findIndex((m) => m.role === "assistant");
+
+  return request.messages
+    .slice(0, replied < 0 ? undefined : replied)
+    .filter((m) => m.role === "user")
+    .map((m) => textOf(m.content))
+    .join("\n");
+};
 
 // A finished reply is the moment the last byte leaves; aimock's journal only keeps the request time.
 let ending = null;
@@ -54,7 +62,7 @@ const queues = Object.fromEntries(
 
 const conversationOf = (request) => {
   const child = Object.keys(queues).find(
-    (name) => name !== "main" && firstPersonText(request).includes(name),
+    (name) => name !== "main" && openingText(request).includes(name),
   );
 
   return child ?? "main";

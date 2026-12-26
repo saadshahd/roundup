@@ -20,6 +20,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPLY_BOUND = 90
 DIALOG_BOUND = 20
+SUBMIT_BOUND = 15
 SETTLE = 2.0
 
 
@@ -99,6 +100,22 @@ def press(app, keys):
         app.write(key)
 
 
+def submit(app, log, text):
+    """Types a prompt and presses Enter, once more if a busy program dropped the first press."""
+    app.write(text.encode())
+    wait_screen(app, re.compile(re.escape(text)), DIALOG_BOUND, "typed prompt")
+    for _ in range(2):
+        time.sleep(0.3)
+        pressed = time.time()
+        app.write(b"\r")
+        while time.time() < pressed + SUBMIT_BOUND:
+            if any(e["t"] > pressed for e in log.read()):
+                log.add(ev="prompt", t=pressed)
+                return
+            time.sleep(0.1)
+    raise DidNotPlay(f"the program sent nothing within {SUBMIT_BOUND} s of Enter")
+
+
 def reap(root):
     """Ends what the program left running, such as OpenCode's shared service: its HOME is this run's."""
     listed = subprocess.run(["ps", "axeww", "-o", "pid=,args="], capture_output=True, text=True).stdout
@@ -116,10 +133,7 @@ def person(session, agent, app, log):
     for at, step in enumerate(steps):
         if "prompt" in step:
             time.sleep(step.get("after", 1.0))
-            app.write(step["prompt"].encode())
-            time.sleep(0.3)
-            app.write(b"\r")
-            log.add(ev="prompt")
+            submit(app, log, step["prompt"])
         elif "stop" in step:
             time.sleep(step["stop"])
             press(app, agent.KEYS["stop"])
