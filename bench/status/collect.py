@@ -128,6 +128,11 @@ def moment(session, at):
     return dialogs + sum(e["ev"] == "stop" for e in near)
 
 
+def cap(most, share, people):
+    """The most one person gives: a share of the whole, or all of it when there is only one person."""
+    return most if len(people) < 2 else most // share
+
+
 def pool(rows, sessions, most):
     """A balanced choice: people take turns, each giving a run of neighbouring closing messages."""
     by_id = {s["id"]: s for s in sessions}
@@ -142,14 +147,14 @@ def pool(rows, sessions, most):
         people[person] += [(depth, agent == "claude_code", key(run[0]["id"]), run) for depth, (_, run) in enumerate(ranked)]
     for runs in people.values():
         runs.sort(key=lambda r: r[:3])
-    chosen, order = [], sorted(people, key=key)
+    chosen, order, fifth = [], sorted(people, key=key), cap(most, 5, people)
     given = Counter()
     while order and len(chosen) < most:
         for person in list(order):
-            if not people[person] or given[person] >= most // 5:
+            if not people[person] or given[person] >= fifth:
                 order.remove(person)
                 continue
-            run = people[person].pop(0)[3][:min(most // 5 - given[person], most - len(chosen))]
+            run = people[person].pop(0)[3][:min(fifth - given[person], most - len(chosen))]
             given[person] += len(run)
             chosen += run
     return chosen
@@ -206,8 +211,12 @@ def write_half(out, sessions, most):
 
 
 def read(args):
+    keep(gather([p.expanduser() for p in args.paths], args.people), args)
+
+
+def keep(found, args):
+    """Writes the sessions with a person in the loop, the latest days apart."""
     out = outside_repo(args.out)
-    found = gather([p.expanduser() for p in args.paths], args.people)
     for session in found:
         session["events"] = settled(session["events"])
     sessions = real(without_copies(found))
@@ -405,9 +414,10 @@ def choose(pieces, most):
     """Agent programs take turns; each gives the person used least and the kinds of moment seen least."""
     left, chosen = sorted(pieces, key=lambda p: p["id"]), []
     people, kinds = Counter(), Counter()
+    tenth = max(2, cap(most, 10, {p["person"] for p in pieces}))
     while left and len(chosen) < most:
         for agent in sorted({p["agent"] for p in left}):
-            mine = [p for p in left if p["agent"] == agent and people[p["person"]] < max(2, most // 10)]
+            mine = [p for p in left if p["agent"] == agent and people[p["person"]] < tenth]
             if not mine:
                 left = [p for p in left if p["agent"] != agent]
                 continue
