@@ -1,7 +1,9 @@
 use contracts::Actor;
 use std::sync::Weak;
 
-use contracts::extension::{AgentEvent, AgentResult, Capability, ToExtension, TodoEvent};
+use contracts::extension::{
+    AgentEvent, AgentResult, Capability, StallCause, ToExtension, TodoEvent,
+};
 use contracts::{EventData, Kind};
 use serde_json::json;
 use todos::Notice;
@@ -94,14 +96,24 @@ pub(super) async fn hear_agents_end(mut events: rpc::Live, daemon: Weak<Daemon>)
                     return;
                 };
                 if !status.ended {
+                    let host = &daemon.extensions;
                     if status.status.kind == Kind::Idle {
-                        daemon.extensions.tell_idle(&status.id).await;
+                        host.tell_idle(&status.id).await;
+                        continue;
+                    }
+                    host.idled.lock().remove(&status.id);
+                    if status.status.kind != Kind::Working {
+                        continue;
+                    }
+                    if status.status.label == agents::STALLED {
+                        host.tell_stalled(&status.id, StallCause::Quiet).await;
                     } else {
-                        daemon.extensions.idled.lock().remove(&status.id);
+                        host.stalled.lock().remove(&status.id);
                     }
                     continue;
                 }
                 daemon.extensions.idled.lock().remove(&status.id);
+                daemon.extensions.stalled.lock().remove(&status.id);
                 let result = if status.status.kind == Kind::Error {
                     AgentResult::Error
                 } else {
@@ -125,6 +137,7 @@ impl Host {
     }
 
     async fn tell_ended(&self, agent: &str, result: AgentResult) {
+        self.stalled.lock().remove(agent);
         let Some(dir) = self.heard_agents.lock().remove(agent) else {
             return;
         };
@@ -132,6 +145,30 @@ impl Host {
             event: AgentEvent::Ended,
             agent: agent.to_owned(),
             result,
+            cause: None,
+            waiting_on: Vec::new(),
+        };
+        self.send_agent_frame(&dir, agent, frame).await;
+    }
+
+    pub(super) async fn tell_stalled(&self, agent: &str, cause: StallCause) {
+        let Some(dir) = self.heard_agents.lock().get(agent).cloned() else {
+            return;
+        };
+        if self
+            .stalled
+            .lock()
+            .insert(agent.to_owned(), cause)
+            .is_some()
+        {
+            return;
+        }
+        let frame = ToExtension::Agent {
+            event: AgentEvent::Stalled,
+            agent: agent.to_owned(),
+            result: AgentResult::Done,
+            cause: Some(cause),
+            waiting_on: Vec::new(),
         };
         self.send_agent_frame(&dir, agent, frame).await;
     }
@@ -140,6 +177,16 @@ impl Host {
         let Some(dir) = self.heard_agents.lock().get(agent).cloned() else {
             return;
         };
+        {
+            let mut stalled = self.stalled.lock();
+            match stalled.get(agent) {
+                Some(StallCause::NeverStarted | StallCause::AskingAtStartup) => return,
+                Some(_) => {
+                    stalled.remove(agent);
+                }
+                None => {}
+            }
+        }
         if !self.idled.lock().insert(agent.to_owned()) {
             return;
         }
@@ -147,6 +194,8 @@ impl Host {
             event: AgentEvent::Idle,
             agent: agent.to_owned(),
             result: AgentResult::Done,
+            cause: None,
+            waiting_on: Vec::new(),
         };
         self.send_agent_frame(&dir, agent, frame).await;
     }

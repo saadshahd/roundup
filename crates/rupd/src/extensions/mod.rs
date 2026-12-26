@@ -79,6 +79,7 @@ pub(crate) struct Host {
     todo_agents: Mutex<Vec<(u32, String, String)>>,
     heard_agents: Mutex<HashMap<String, String>>,
     idled: Mutex<std::collections::HashSet<String>>,
+    stalled: Mutex<std::collections::HashMap<String, contracts::extension::StallCause>>,
     unheard: Mutex<Vec<(String, contracts::extension::ToExtension)>>,
     daemon: Mutex<Weak<Daemon>>,
     scanning: tokio::sync::Mutex<()>,
@@ -138,6 +139,7 @@ impl Host {
             todo_agents: Mutex::default(),
             heard_agents: Mutex::default(),
             idled: Mutex::default(),
+            stalled: Mutex::default(),
             unheard: Mutex::default(),
             daemon: Mutex::new(Weak::new()),
             scanning: tokio::sync::Mutex::new(()),
@@ -188,6 +190,15 @@ impl Host {
         }
         Self::run_leases(Arc::clone(daemon));
         Self::run_owed_ci(Arc::clone(daemon));
+        let stalls = Arc::downgrade(daemon);
+        daemon.agents.observe_stall(Arc::new(move |agent, cause| {
+            let (stalls, agent) = (stalls.clone(), agent.to_owned());
+            tokio::spawn(async move {
+                if let Some(daemon) = stalls.upgrade() {
+                    daemon.extensions.tell_stalled(&agent, cause).await;
+                }
+            });
+        }));
         tokio::spawn(todo_frame::hear_agents_end(
             daemon.bus.subscribe(),
             Arc::downgrade(daemon),

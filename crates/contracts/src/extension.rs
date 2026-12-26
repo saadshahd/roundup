@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use crate::decide::Question;
 pub use crate::extension_board::*;
 pub use crate::extension_settings::*;
+pub use crate::extension_stall::*;
 
 pub const MAX_NOTE: u32 = 80;
 
@@ -849,6 +850,8 @@ pub enum AgentEvent {
         description = "HU86: the Agent the Extension started finished its turn and waits; sent once per turn end."
     )]
     Idle,
+    #[schemars(description = "HU140: the Agent is stalled; `cause` says how; sent once per stall.")]
+    Stalled,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -949,6 +952,12 @@ pub enum ToExtension {
         event: AgentEvent,
         agent: String,
         result: AgentResult,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        cause: Option<StallCause>,
+        #[serde(default, rename = "waitingOn", skip_serializing_if = "Vec::is_empty")]
+        #[specta(optional, type = Vec<String>)]
+        waiting_on: Vec<String>,
     },
     #[schemars(
         description = "ED4: typed questions of one decision point, for an Extension granted `decide`; it answers with `decided`."

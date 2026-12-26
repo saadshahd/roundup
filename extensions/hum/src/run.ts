@@ -5,7 +5,7 @@ import { type CheckRan, tailOf } from "./checks.ts";
 import { enter } from "./chart.ts";
 import { alwaysStep, declaredKind, eventsOf, interactionOf, isClear, KIND_LINE, nextStep, takenKind, talksAt } from "./machine.ts";
 import { type CapEntry, runCapAsk, runCapReached, runsSinceAnswer } from "./run-cap.ts";
-import { finishing, FINISHED, fixesSinceAnswer, modelOf, movesKind, PROOF_MARK, promptOf, reads, reportsOf, settled } from "./steps.ts";
+import { finishing, FINISHED, fixesSinceAnswer, modelOf, movesKind, PROOF_MARK, promptOf, reads, reportsOf, settled, silence } from "./steps.ts";
 import { partsOf } from "./split.ts";
 import { recalled } from "./proof.ts";
 import { panelOf, type Wait } from "./panel.ts";
@@ -18,8 +18,6 @@ import picomatch from "picomatch";
 
 export type { CiStart, Host, ReadyChange, StepSpawn, TodoText } from "./host.ts";
 
-
-
 export type Answer = { readonly text?: string; readonly choice?: string };
 
 export type Library = {
@@ -31,9 +29,7 @@ export type Library = {
 
 export type Report = { readonly deny: string } | { readonly done: true };
 
-const COMMIT_TRIES = 3;
-
-const branchOf = (todo: number): string => `hum/${todo}`;
+const COMMIT_TRIES = 3, branchOf = (todo: number): string => `hum/${todo}`;
 
 export const createRuns = (host: Host, library: Library) => {
 	const runs = new Map<number, Run>();
@@ -604,10 +600,12 @@ export const createRuns = (host: Host, library: Library) => {
 		return false;
 	};
 
-	const unreportedStop = async (id: number, run: Run): Promise<void> => {
-		run.unreported = finishing(run);
+	const running = async (agent: string) => ((await inferred(agent)) ? undefined : [...runs].find(([, run]) => run.agent === agent));
+
+	const unreportedStop = async (id: number, run: Run, quiet?: ReturnType<typeof silence>): Promise<void> => {
+		run.unreported = quiet !== undefined && !quiet.late ? [] : finishing(run);
 		parked.set(id, run);
-		await ask(id, run, `The Agent of ${run.state} stopped without reporting how the step went.`, [...run.unreported, "Run again", "Stop"]);
+		await ask(id, run, `The Agent of ${run.state} ${quiet === undefined ? "stopped without reporting how the step went." : `is silent: ${quiet.why}. Run again, or stop?`}`, quiet === undefined ? [...run.unreported, "Run again", "Stop"] : ["Run again", "Stop", ...run.unreported]);
 
 		return finish(id);
 	};
@@ -742,9 +740,7 @@ export const createRuns = (host: Host, library: Library) => {
 		ended,
 
 		idle: async (agent: string): Promise<void> => {
-			if (await inferred(agent)) return;
-
-			const found = [...runs].find(([, run]) => run.agent === agent);
+			const found = await running(agent);
 
 			if (found === undefined) return;
 
@@ -755,6 +751,12 @@ export const createRuns = (host: Host, library: Library) => {
 			if (!(await commitStep(found[0], found[1]))) return;
 
 			return ended(agent, "done", true);
+		},
+
+		stalled: async (agent: string, cause: Parameters<typeof silence>[0], waitingOn: readonly string[] = []): Promise<void> => {
+			const found = await running(agent);
+
+			if (found !== undefined) return unreportedStop(found[0], found[1], silence(cause, waitingOn));
 		},
 
 		reported: async ({ agent, event, check }: { agent: string; event: string; check?: string }): Promise<Report> => {

@@ -250,6 +250,22 @@
         "result": {
           "$ref": "#/$defs/AgentResult"
         },
+        "cause": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StallCause"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "waitingOn": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "t": {
           "type": "string",
           "const": "agent"
@@ -451,6 +467,10 @@
         {
           "type": "string",
           "const": "idle"
+        },
+        {
+          "type": "string",
+          "const": "stalled"
         }
       ]
     },
@@ -459,6 +479,26 @@
       "enum": [
         "done",
         "error"
+      ]
+    },
+    "StallCause": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "never-started"
+        },
+        {
+          "type": "string",
+          "const": "asking-at-startup"
+        },
+        {
+          "type": "string",
+          "const": "quiet"
+        },
+        {
+          "type": "string",
+          "const": "waiting"
+        }
       ]
     },
     "Question": {

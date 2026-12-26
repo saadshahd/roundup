@@ -40,6 +40,7 @@ pub(super) struct State {
     pub(super) retry_ends: Mutex<HashMap<String, String>>,
     pub(super) channel_deadline: Duration,
     pub(super) inbox: Arc<InboxState>,
+    pub(super) stall: std::sync::OnceLock<crate::StallObserver>,
     pub(super) stop_model: Arc<dyn crate::StopModel>,
     pub(super) servers: crate::servers::Servers,
 }
@@ -54,6 +55,7 @@ impl State {
             retry_ends: Default::default(),
             channel_deadline,
             inbox: Default::default(),
+            stall: Default::default(),
             stop_model,
             servers: Default::default(),
         }

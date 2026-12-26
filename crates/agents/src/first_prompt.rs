@@ -1,8 +1,11 @@
 use super::*;
 use crate::core::here;
+use contracts::extension::StallCause;
 use std::ops::ControlFlow;
 
 const BOUND_READ: Duration = Duration::from_secs(1);
+
+pub type StallObserver = Arc<dyn Fn(&str, StallCause) + Send + Sync>;
 
 fn waited(now: i64, write: &NoteWrite) -> Duration {
     Duration::from_millis(now.saturating_sub(write.at).max(0) as u64)
@@ -31,6 +34,10 @@ impl NoteRepeat {
 impl Agents {
     pub fn holds_behind_first_note(&self, id: &str) -> bool {
         matches!(self.shared.runs().slot(id), Some(Slot::Running(run)) if run.first().note.holds_others())
+    }
+
+    pub fn observe_stall(&self, observer: StallObserver) {
+        let _ = self.shared.events.stall.set(observer);
     }
 
     pub fn observe_inbox(&self, observer: crate::InboxObserver) {
@@ -137,6 +144,7 @@ impl Shared {
                 if !shared.asking_before_start(&id, &attempt).await {
                     break;
                 }
+                shared.tell_stall(&id, StallCause::AskingAtStartup);
                 while shared.asking_before_start(&id, &attempt).await {
                     let _ =
                         tokio::time::timeout(BOUND_READ, shared.events.observed.notified()).await;
@@ -199,6 +207,12 @@ impl Shared {
         .await
     }
 
+    fn tell_stall(&self, id: &str, cause: StallCause) {
+        if let Some(observer) = self.events.stall.get() {
+            observer(id, cause);
+        }
+    }
+
     async fn lapse_unstarted(self: &Arc<Self>, id: &str, attempt: &str) {
         let (key, mark) = (id.to_owned(), attempt.to_owned());
         let silent = self
@@ -218,6 +232,7 @@ impl Shared {
         if !silent {
             return;
         }
+        self.tell_stall(id, StallCause::NeverStarted);
         if let Err(err) = self.observe(Actor::daemon(), id, attempt, Observation::Silent) {
             log::warn!("agents: {id} kept its starting Status past the bound: {err}");
         }
