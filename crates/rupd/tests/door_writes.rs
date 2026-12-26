@@ -76,7 +76,7 @@ async fn door_write_refuses_a_full_queue_before_any_bytes() {
     .await
     .unwrap();
     let mut accepted = 0;
-    for size in [16_384, 1] {
+    for size in [16_384, 1024, 64, 1] {
         let chunk = STANDARD.encode(vec![b'x'; size]);
         loop {
             match run
