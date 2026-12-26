@@ -3,6 +3,7 @@ import { createRuns, type Host, type StepSpawn } from "../src/run.ts";
 import { Kind } from "../src/schema.ts";
 import type { Saved } from "../src/saved.ts";
 import docs from "../defaults/kinds/docs.json" with { type: "json" };
+import { report } from "./report.ts";
 
 const world = (failures: number) => {
 	const spawns: StepSpawn[] = [];
@@ -46,7 +47,7 @@ const stuck = async () => {
 	const w = world(99);
 
 	await w.runs.owned(1);
-	await w.runs.ended("agent-1", "done");
+	await report(w.runs, "agent-1");
 
 	return w;
 };
@@ -84,7 +85,7 @@ describe("HU130", () => {
 		const w = world(2);
 
 		await w.runs.owned(1);
-		await w.runs.ended("agent-1", "done");
+		await report(w.runs, "agent-1");
 
 		expect(w.kept.get(1)?.run?.held).toBeUndefined();
 		expect(w.asked).toEqual([]);

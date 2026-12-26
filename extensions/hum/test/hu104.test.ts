@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 import { createRuns, type Host, type StepSpawn } from "../src/run.ts";
 import { Kind } from "../src/schema.ts";
+import { report } from "./report.ts";
 
 const docs = JSON.parse(readFileSync(new URL("../defaults/kinds/docs.json", import.meta.url), "utf8"));
 
@@ -43,7 +44,7 @@ describe("HU104", () => {
 		const { spawns, runs } = setup();
 
 		await runs.owned(106);
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 
 		expect(spawns.length).toBeGreaterThan(1);
 		expect(new Set(spawns.map((spawn) => spawn.name))).toEqual(new Set(["#106 Todo 106"]));
@@ -53,7 +54,7 @@ describe("HU104", () => {
 		const { hidden, runs } = setup();
 
 		await runs.owned(106);
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 
 		expect(hidden).toEqual(["agent-1"]);
 	});
@@ -89,7 +90,7 @@ describe("HU104 unlanded changes", () => {
 		);
 
 		await runs.owned(106);
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 
 		const note = panels.at(-1)?.elements["wait-106-unlanded"];
 
@@ -102,7 +103,7 @@ describe("HU105", () => {
 		const { panels, runs } = setup();
 
 		await runs.owned(106);
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 
 		const [track] = tracks(panels.at(-1));
 

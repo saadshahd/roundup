@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 import { createRuns, type Host, type Library } from "../src/run.ts";
 import { Kind } from "../src/schema.ts";
+import { report } from "./report.ts";
 
 const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
 
@@ -54,8 +55,8 @@ describe("HU28", () => {
 		const { panels, runs } = setup();
 
 		await runs.owned(7);
-		await runs.ended("agent-1", "done");
-		await runs.ended("agent-2", "done");
+		await report(runs, "agent-1");
+		await report(runs, "agent-2");
 
 		expect(waitsOf(last(panels))).toMatchObject([{ kind: "wait-row", tone: "waiting", title: "#7 Todo 7" }]);
 	});
@@ -64,8 +65,8 @@ describe("HU28", () => {
 		const { panels, runs } = setup();
 
 		await runs.owned(7);
-		await runs.ended("agent-1", "done");
-		await runs.ended("agent-2", "done");
+		await report(runs, "agent-1");
+		await report(runs, "agent-2");
 		const buttons = Object.values(last(panels).elements).filter((element) => element.kind === "button");
 
 		expect(buttons).toContainEqual({ kind: "button", label: "Let it go on", action: { name: "answer", args: {}, answer: { todo: 7, choice: "Let it go on" } } });
@@ -75,7 +76,7 @@ describe("HU28", () => {
 		const { panels, runs } = setup(1);
 
 		await runs.owned(7);
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 
 		const [wait] = waitsOf(last(panels));
 		const buttons = Object.values(last(panels).elements).filter((element) => element.kind === "button");
@@ -88,7 +89,7 @@ describe("HU28", () => {
 		const { panels, runs } = setup(1);
 
 		await runs.owned(7);
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 		await runs.answered(7, { choice: "Continue" });
 
 		expect(Object.values(last(panels).elements).some((element) => element.kind === "decision-head")).toBe(false);

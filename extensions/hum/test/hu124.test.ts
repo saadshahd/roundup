@@ -4,6 +4,7 @@ import type { Panel } from "../../../packages/contracts/generated/extension/Pane
 import { createRuns, type Host } from "../src/run.ts";
 import { Kind } from "../src/schema.ts";
 import { rowsOf } from "./panel.ts";
+import { report } from "./report.ts";
 
 const docs = JSON.parse(readFileSync(new URL("../defaults/kinds/docs.json", import.meta.url), "utf8"));
 
@@ -58,7 +59,7 @@ describe("HU124", () => {
 
 		await runs.owned(1);
 		await runs.owned(2);
-		await runs.ended("agent-2", "done");
+		await report(runs, "agent-2");
 
 		const rows = rootOf(last(panels)).filter((id) => id.startsWith("wait-"));
 
@@ -71,7 +72,7 @@ describe("HU124", () => {
 
 		await runs.owned(1);
 		await runs.owned(2);
-		await runs.ended("agent-2", "done");
+		await report(runs, "agent-2");
 		await runs.ended("agent-1", "error");
 
 		expect(rootOf(last(panels)).filter((id) => id.startsWith("wait-")).slice(0, 2)).toEqual(["wait-1", "wait-2"]);
@@ -85,7 +86,7 @@ describe("HU124", () => {
 
 		expect(spawned).toEqual([1]);
 
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 
 		expect(spawned).toEqual([1, 2]);
 	});
@@ -95,13 +96,13 @@ describe("HU124", () => {
 
 		await runs.owned(1);
 		await runs.owned(2);
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 		await runs.answered(1, { text: "go" });
 
 		expect(spawned).toEqual([1, 2]);
 		expect(rowsOf(last(panels)).find((row) => row.title.startsWith("#1"))?.chip).toBe("next");
 
-		await runs.ended("agent-2", "done");
+		await report(runs, "agent-2");
 		await runs.answered(2, { text: "go" });
 
 		expect(spawned).toEqual([1, 2, 1]);
@@ -112,7 +113,7 @@ describe("HU124", () => {
 
 		for (const id of [1, 2, 3]) await runs.owned(id);
 
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 
 		const chips = rowsOf(last(panels)).map((row) => row.chip);
 

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import shipped from "../defaults/hum.json" with { type: "json" };
 import { createRuns, type Host, type Library, type StepSpawn } from "../src/run.ts";
 import { HumConfig, Kind } from "../src/schema.ts";
+import { report } from "./report.ts";
 
 const kindOf = (name: string) => Kind.parse(JSON.parse(readFileSync(new URL(`../defaults/kinds/${name}.json`, import.meta.url), "utf8")));
 
@@ -67,7 +68,7 @@ const toChecks = async (t: ReturnType<typeof setup>) => {
 	await t.runs.reported({ agent: t.agent(), event: "agreed" });
 	await t.runs.reported({ agent: t.agent(), event: "agreed" });
 	await t.runs.reported({ agent: t.agent(), event: "plan-ready" });
-	await t.runs.ended(t.agent(), "done");
+	await report(t.runs, t.agent());
 };
 
 describe("HU67", () => {
@@ -120,7 +121,7 @@ describe("HU67", () => {
 		const t = setup("docs", { paths: ["README.md", "src/a.ts"] });
 
 		await t.runs.owned(1);
-		await t.runs.ended(t.agent(), "done");
+		await report(t.runs, t.agent());
 
 		expect(t.calls).toEqual([]);
 		expect(t.spawns).toHaveLength(2);
@@ -129,7 +130,7 @@ describe("HU67", () => {
 		const prose = setup("docs", { paths: ["README.md"] });
 
 		await prose.runs.owned(1);
-		await prose.runs.ended(prose.agent(), "done");
+		await report(prose.runs, prose.agent());
 
 		expect(prose.calls).toEqual(["land agent-1", "complete 1"]);
 	});

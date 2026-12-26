@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createRuns, type CiStart, type Host, type Library, type StepSpawn } from "../src/run.ts";
 import { Kind } from "../src/schema.ts";
+import { report } from "./report.ts";
 
 const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
 
@@ -62,7 +63,7 @@ describe("HU25", () => {
 
 		await runs.step({ todo: 3, step: "building", branch: "hum/7" });
 
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 
 		expect(spawns.map((s) => s.prompt.split("\n")[0])).toEqual(["BUILD"]);
 		expect(spawns.every((s) => s.worktree.branch === "hum/7")).toBe(true);

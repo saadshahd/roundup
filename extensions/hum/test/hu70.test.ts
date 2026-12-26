@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createRuns, type Host, type Library, type StepSpawn } from "../src/run.ts";
 import type { Saved } from "../src/saved.ts";
 import { Kind } from "../src/schema.ts";
+import { report } from "./report.ts";
 
 const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
 
@@ -52,8 +53,8 @@ describe("HU70", () => {
 		const runs = restart();
 
 		await runs.owned(7);
-		await runs.ended("agent-1", "done");
-		await runs.ended("agent-2", "done");
+		await report(runs, "agent-1");
+		await report(runs, "agent-2");
 
 		expect(atAct).toEqual([
 			{ act: "spawn", state: "reproducing", ask: false },
@@ -68,7 +69,7 @@ describe("HU70", () => {
 		const first = restart();
 
 		await first.owned(7);
-		await first.ended("agent-1", "done");
+		await report(first, "agent-1");
 
 		expect(spawns.map((s) => s.todo)).toEqual([7, 7]);
 
@@ -91,7 +92,7 @@ describe("HU70", () => {
 
 		expect(spawns).toHaveLength(1);
 
-		await again.ended("agent-1", "done");
+		await report(again, "agent-1");
 
 		expect(spawns).toHaveLength(2);
 	});
@@ -107,8 +108,8 @@ describe("HU70", () => {
 
 		expect(spawns).toHaveLength(1);
 
-		await again.ended("agent-1", "done");
-		await again.ended("agent-1", "done");
+		await report(again, "agent-1");
+		await report(again, "agent-1");
 
 		expect(spawns.map((s) => s.todo)).toEqual([7, 7]);
 	});
@@ -118,8 +119,8 @@ describe("HU70", () => {
 		const first = restart();
 
 		await first.owned(7);
-		await first.ended("agent-1", "done");
-		await first.ended("agent-2", "done");
+		await report(first, "agent-1");
+		await report(first, "agent-2");
 
 		const again = restart();
 

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createRuns, type Host, type Library, type StepSpawn } from "../src/run.ts";
 import { Kind } from "../src/schema.ts";
+import { report } from "./report.ts";
 
 const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
 
@@ -39,8 +40,8 @@ const toWait = async (todosAtOnce?: number) => {
 	const runs = createRuns(fake.host, library);
 
 	await runs.owned(7);
-	await runs.ended("agent-1", "done");
-	await runs.ended("agent-2", "done");
+	await report(runs, "agent-1");
+	await report(runs, "agent-2");
 
 	return { ...fake, runs };
 };
@@ -74,7 +75,7 @@ describe("HU24b", () => {
 		expect(spawns.map((s) => s.todo)).toEqual([7, 7, 8]);
 
 		await runs.dropped(8);
-		await runs.ended("agent-3", "done");
+		await report(runs, "agent-3");
 
 		expect(spawns).toHaveLength(3);
 	});

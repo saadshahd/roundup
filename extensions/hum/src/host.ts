@@ -22,6 +22,7 @@ export type Host = {
 	readonly ask: (params: { readonly id: number; readonly text: string; readonly choices: readonly string[] }) => Promise<void>;
 	readonly complete: (id: number) => Promise<void>;
 	readonly handToUser: (id: number) => Promise<void>;
+	readonly takeBack?: (id: number) => Promise<void>;
 	readonly send: (agent: string, body: string) => Promise<void>;
 	readonly comment?: (id: number, body: string) => Promise<void>;
 	readonly show?: (panel: Panel) => Promise<void>;

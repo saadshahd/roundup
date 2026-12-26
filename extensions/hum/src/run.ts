@@ -5,7 +5,7 @@ import { type CheckRan, tailOf } from "./checks.ts";
 import { enter } from "./chart.ts";
 import { alwaysStep, declaredKind, eventsOf, interactionOf, isClear, KIND_LINE, nextStep, takenKind, talksAt } from "./machine.ts";
 import { type CapEntry, runCapAsk, runCapReached, runsSinceAnswer } from "./run-cap.ts";
-import { fixesSinceAnswer, modelOf, movesKind, PROOF_MARK, promptOf, reads, settled } from "./steps.ts";
+import { finishing, FINISHED, fixesSinceAnswer, modelOf, movesKind, PROOF_MARK, promptOf, reads, reportsOf, settled } from "./steps.ts";
 import { partsOf } from "./split.ts";
 import { recalled } from "./proof.ts";
 import { panelOf, type Wait } from "./panel.ts";
@@ -202,8 +202,7 @@ export const createRuns = (host: Host, library: Library) => {
 
 		const todo = await host.todo(id);
 		const role = node?.invoke?.src ?? run.state;
-		const events = role === "repro" ? ["done"] : node?.invoke !== undefined && node.invoke.onDone === undefined ? eventsOf(run.kind, run.state) : [];
-		const prompt = await promptOf(host, library, todo, role, events, events.length > 0);
+		const prompt = await promptOf(host, library, todo, role, reportsOf(run));
 		const failure = role === "fix" && run.failure !== undefined ? `\n\n## The failing check's output\n${run.failure}` : "";
 		const model = modelOf(config, run, role);
 		const params: StepSpawn = { prompt: `${prompt}${failure}${answer === undefined ? "" : `\n\n## The user's answer\n${answer}`}`, name: stepName(todo), todo: id, worktree: { branch: run.branch ?? branchOf(id) } };
@@ -547,7 +546,7 @@ export const createRuns = (host: Host, library: Library) => {
 
 		if (saved.ask !== undefined) await show(id, run, saved.ask.text, saved.ask.choices, saved.ask.cap);
 
-		if (run.held === undefined) runs.set(id, run);
+		if (run.held === undefined && !(run.unreported !== undefined && run.talks && !talksAt(kind, run.state))) runs.set(id, run);
 		else parked.set(id, run);
 
 		const adopted = saved.ask === undefined && run.agent === undefined ? await host.started?.(stepName(await host.todo(id))) : undefined;
@@ -561,7 +560,8 @@ export const createRuns = (host: Host, library: Library) => {
 		} else if (saved.ask === undefined && run.held === undefined && run.agent !== undefined) {
 			const cause = await host.ended?.(run.agent);
 
-			if (cause !== undefined) await strand(id, run, cause);
+			if (cause === "agent_exit" && run.talks && !talksAt(run.kind, run.state)) await unreportedStop(id, run);
+			else if (cause !== undefined) await strand(id, run, cause);
 		} else if (saved.ask === undefined && run.agent === undefined) {
 			starting += 1;
 
@@ -604,6 +604,23 @@ export const createRuns = (host: Host, library: Library) => {
 		return false;
 	};
 
+	const unreportedStop = async (id: number, run: Run): Promise<void> => {
+		run.unreported = finishing(run);
+		parked.set(id, run);
+		await ask(id, run, `The Agent of ${run.state} stopped without reporting how the step went.`, [...run.unreported, "Run again", "Stop"]);
+
+		return finish(id);
+	};
+
+	const resume = async (id: number, run: Run, go: () => Promise<void>): Promise<void> => {
+		if (runs.size + starting >= (await host.settings()).todosAtOnce) return void (answered.set(id, { run, go }), queue.push(id), await redraw());
+
+		parked.delete(id);
+		runs.set(id, run);
+
+		return go();
+	};
+
 	const ended = async (agent: string, result: "done" | "error", committed = false): Promise<void> => {
 		if (await inferred(agent)) return;
 
@@ -614,6 +631,8 @@ export const createRuns = (host: Host, library: Library) => {
 		const [id, run] = found;
 
 		if (!committed && !(await commitStep(id, run))) return;
+
+		if (result === "done" && run.talks && !talksAt(run.kind, run.state)) return unreportedStop(id, run);
 
 		const next = nextStep(run.kind, run.state, result, reads(run));
 		const waiting = run.agent;
@@ -731,18 +750,20 @@ export const createRuns = (host: Host, library: Library) => {
 
 			if (talksAt(found[1].kind, found[1].state)) return void idle.add(found[0]), redraw();
 
+			if (found[1].talks) return unreportedStop(found[0], found[1]);
+
 			if (!(await commitStep(found[0], found[1]))) return;
 
 			return ended(agent, "done", true);
 		},
 
 		reported: async ({ agent, event, check }: { agent: string; event: string; check?: string }): Promise<Report> => {
-			const found = [...runs].find(([, run]) => run.agent === agent);
+			const found = [...runs].find(([, run]) => run.agent === agent) ?? [...parked].find(([, run]) => run.agent === agent && run.unreported !== undefined && run.held === undefined);
 
 			if (found === undefined) return { deny: "no Todo's current step is run by this Agent, so the report changes nothing" };
 
 			const [id, run] = found;
-			const takes = run.kind.machine.states[run.state]?.invoke?.src === "repro" ? ["done"] : eventsOf(run.kind, run.state);
+			const takes = reportsOf(run);
 
 			if (!takes.includes(event)) return { deny: `the step ${run.state} takes ${takes.length === 0 ? "no events" : `only ${takes.join(", ")}`}, not ${event}` };
 
@@ -759,8 +780,15 @@ export const createRuns = (host: Host, library: Library) => {
 				}
 			}
 
-			run.agent = undefined;
-			await advance(id, run, nextStep(run.kind, run.state, event, reads(run)), agent);
+			const held = parked.get(id) === run;
+
+			run.agent = run.unreported = undefined;
+
+			if (held) await Promise.all([close(id), host.takeBack?.(id)]);
+
+			const go = () => advance(id, run, nextStep(run.kind, run.state, event, reads(run)), agent);
+
+			await (held ? resume(id, run, go) : go());
 
 			return { done: true };
 		},
@@ -858,6 +886,41 @@ export const createRuns = (host: Host, library: Library) => {
 				runs.set(id, run);
 
 				return startStep(id, run);
+			}
+
+			if (run.unreported !== undefined && parked.get(id) === run) {
+				const picked = answer.choice ?? answer.text ?? "";
+				const finished = run.unreported;
+
+				if (picked === "Stop") {
+					if (run.agent !== undefined) await host.stop?.(run.agent);
+
+					run.agent = run.unreported = undefined;
+
+					return stop(id);
+				}
+
+				if (picked === "Run again") {
+					run.agent = run.unreported = undefined;
+					parked.delete(id);
+					continuing.set(id, run);
+					front(id);
+
+					return settle();
+				}
+
+				if (!finished.includes(picked)) return ask(id, run, asked?.text ?? "", asked?.choices ?? [...finished, "Run again", "Stop"]);
+
+				run.unreported = undefined;
+
+				if (!(await commitStep(id, run))) return;
+
+				const to = nextStep(run.kind, run.state, picked === FINISHED ? "done" : picked, reads(run));
+
+				run.agent = undefined;
+				run.log.push("answered");
+
+				return resume(id, run, () => advance(id, run, to));
 			}
 
 			if (run.unreported !== undefined) {
