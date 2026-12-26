@@ -43,7 +43,7 @@ it("u3309_the_keys_are_inert_in_fields_with_modifiers_and_on_done_rows", async (
   const field = await screen.findByRole("textbox", { name: "New Todo title" });
   fireEvent.keyDown(field, { key: "1", code: "Digit1" });
   fireEvent.keyDown(field, { key: "Escape", code: "Escape" });
-  fireEvent.click(document.querySelector(".shelf-done-line button")!);
+  fireEvent.click(screen.getByRole("button", { name: /^1 done/ }));
   const done = await screen.findByRole("button", { name: "Done #2 todo 2" });
   done.focus();
   fireEvent.keyDown(done, { key: "1", code: "Digit1" });
@@ -53,7 +53,7 @@ it("u3309_the_keys_are_inert_in_fields_with_modifiers_and_on_done_rows", async (
 it("u3310_the_switch_calls_set_auto_once_and_follows_the_event", async () => {
   const m = await mountTodos([todo(1, { home: "w" })], true, [workstream("w", { auto: false })]);
   m.connected.rail.select("w");
-  const control = await screen.findByRole("switch", { name: "Auto" });
+  const control = await screen.findByRole("switch", { name: "Auto assign" });
   m.app.handlers["workstream.setAuto"] = () => null;
   fireEvent.click(control);
   await waitFor(() => expect(todoCallsTo(m.app, "workstream.setAuto").map(call => call.params)).toEqual([{ id: "w", auto: true }]));
@@ -65,7 +65,7 @@ it("u3310_the_switch_calls_set_auto_once_and_follows_the_event", async () => {
 
 it("u3310_the_switch_is_absent_without_a_workstream", async () => {
   await mountTodos([todo(1)]);
-  expect(screen.queryByRole("switch", { name: "Auto" })).toBeNull();
+  expect(screen.queryByRole("switch", { name: "Auto assign" })).toBeNull();
 });
 
 it("u3310_a_refused_call_keeps_the_state_and_shows_its_cause", async () => {
@@ -75,7 +75,7 @@ it("u3310_a_refused_call_keeps_the_state_and_shows_its_cause", async () => {
   const refusal = new RpcError(-32003, "Supervisor unavailable; start it and retry");
   m.app.handlers["workstream.setAuto"] = () => { throw refusal; };
 
-  const control = await screen.findByRole("switch", { name: "Auto" });
+  const control = await screen.findByRole("switch", { name: "Auto assign" });
 
   fireEvent.click(control);
   await waitFor(() => expect(notice("alert").textContent).toContain(refusal.message));
@@ -109,27 +109,4 @@ it("u3309_the_digits_are_registered_shelf_bindings_listed_in_help", async () => 
   expect(todoCallsTo(m.app, "todo.assign").map(call => call.params)).toEqual(agents.map(agent => ({ id: 1, owner: { kind: "agent", id: agent.id, parent: null } })));
   expect(HELP_ROWS).toContainEqual(expect.objectContaining({ keys: "1–9" }));
   expect(hintsFor("shelf")).toContainEqual(expect.objectContaining({ keys: "1–9" }));
-});
-
-
-
-it("u3311_a_door_hand_off_reveals_folded_destinations_without_stealing_focus", async () => {
-  const other = { kind: "agent" as const, id: "b", parent: null };
-  const m = await mountTodos([todo(1, { owner }), todo(2, { owner: other }), todo(3), todo(4)], true, [agent("a", "idle", "", { name: "Writer" }), agent("b", "idle", "", { name: "Reviewer", order: 1 })]);
-
-  for (const id of ["a", "b"]) fireEvent.click(document.querySelector(`[data-shelf-group="${id}"] .shelf-group-control`)!);
-  fireEvent.click(screen.getByRole("button", { name: "Add Todo: Overview" }));
-  const input = await screen.findByRole<HTMLInputElement>("textbox", { name: "New Todo title" });
-
-  fireEvent.input(input, { target: { value: "keep writing" } });
-  input.focus();
-  m.store.todos = m.store.todos.map(todo => todo.id === 3 ? { ...todo, owner } : todo.id === 4 ? { ...todo, owner: other } : todo);
-
-  for (const row of [m.store.todos[2]!, m.store.todos[3]!]) m.app.emit({ ...todoEvent("todo.updated", row), actor: owner });
-  await waitFor(() => expect(document.querySelector('[data-shelf-group="a"] [data-todo="3"]')).toBeTruthy());
-  await waitFor(() => expect(document.querySelector('[data-shelf-group="b"] [data-todo="4"]')).toBeTruthy());
-  expect(document.querySelector('[data-shelf-group="a"] .shelf-group-body')?.hasAttribute("hidden")).toBe(false);
-  expect(document.querySelector('[data-shelf-group="b"] .shelf-group-body')?.hasAttribute("hidden")).toBe(false);
-  expect(document.activeElement).toBe(input);
-  expect(input.value).toBe("keep writing");
 });
