@@ -185,7 +185,7 @@ def last_screen(app):
 
 def play(session, agent_name, program, app_name, app_bin, keep=False, film=False):
     agent = importlib.import_module(f"agents.{agent_name}")
-    root = Path(tempfile.mkdtemp(prefix="sb", dir="/tmp"))
+    root = Path(tempfile.mkdtemp(prefix="sb", dir=os.environ.get("BENCH_TMP", "/tmp"))).resolve()
     cwd = root / "project"
     (root / "home").mkdir()
     cwd.mkdir()

@@ -208,6 +208,12 @@ class Collect(Fixture):
         chosen = [r["person"] for r in collect.pool(rows, sessions, 20)]
         self.assertEqual({p: chosen.count(p) for p in "abcde"}, dict.fromkeys("abcde", 4))
 
+    def test_one_person_alone_may_give_all(self):
+        rows = [{"id": str(n), "person": "owner", "agent": "codex", "session": "s", "at": n} for n in range(30)]
+        self.assertEqual(len(collect.pool(rows, [{"id": "s", "events": []}], 20)), 20)
+        pieces = [{"id": str(n), "person": "owner", "agent": "codex", "steps": []} for n in range(30)]
+        self.assertEqual(len(collect.choose(pieces, 20)), 20)
+
     def test_real_sessions_stay_outside_a_repo(self):
         (self.root / ".git").mkdir()
         with self.assertRaises(SystemExit):
