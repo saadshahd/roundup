@@ -54,10 +54,12 @@ fn repo() -> (tempfile::TempDir, PathBuf) {
     (tmp, dir)
 }
 
-fn key(dir: &Path) -> OwnedGroupKey {
+fn key(dir: &Path, base_commit: &str) -> OwnedGroupKey {
     OwnedGroupKey {
         repo: dir.display().to_string(),
         branch: "main".into(),
+        checkout: dir.display().to_string(),
+        base_commit: base_commit.into(),
     }
 }
 
@@ -121,10 +123,10 @@ fn u8041b_a_listed_file_always_shows_its_lines() {
     let read = Git::from_env()
         .compare_group_file(
             &edits,
-            &key(&dir),
+            &key(&dir, &groups[0].base_commit),
             &listed.path,
             CompareTarget::Tree,
-            &starts,
+            None,
         )
         .unwrap();
     assert!(read.status.is_some());
@@ -138,11 +140,10 @@ fn u8119a_the_readback_of_a_committed_change_on_the_default_branch_lists_its_fil
     let (_tmp, dir) = repo();
     let mine = write(&dir, "mine.txt", "one\ntwo\n");
     let start = git(&dir, &["rev-parse", "HEAD"]);
-    let starts = vec![(dir.clone(), start.clone())];
     commit(&dir, "mine", None);
     let edits = [mine];
     let worktree = Git::from_env()
-        .group_worktree(&edits, &key(&dir), CompareTarget::Tree, &starts)
+        .group_worktree(&edits, &key(&dir, &start), CompareTarget::Tree)
         .unwrap();
     assert_eq!(worktree.base, start);
 }

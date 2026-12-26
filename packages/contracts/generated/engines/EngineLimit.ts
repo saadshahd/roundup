@@ -4,4 +4,6 @@ export type EngineLimit = {
 	remaining_pct: number,
 	resets_at: number,
 	out: boolean,
+	known: boolean,
+	runs_out_at: number | null,
 };

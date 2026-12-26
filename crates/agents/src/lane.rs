@@ -59,51 +59,86 @@ pub fn thread<T: Send + 'static>(
         .ok()
 }
 
+struct Reads<V> {
+    running: Option<Arc<OnceCell<V>>>,
+    queued: Option<Arc<OnceCell<V>>>,
+    gate: Arc<tokio::sync::Mutex<()>>,
+}
+
+type Entries<V> = Arc<Mutex<HashMap<String, Reads<V>>>>;
+
 pub struct Join<V: Clone> {
-    running: Arc<Mutex<HashMap<String, Arc<OnceCell<V>>>>>,
+    entries: Entries<V>,
 }
 
 impl<V: Clone> Default for Join<V> {
     fn default() -> Self {
         Self {
-            running: Arc::default(),
+            entries: Arc::default(),
         }
     }
 }
 
 struct Leave<V> {
-    running: Arc<Mutex<HashMap<String, Arc<OnceCell<V>>>>>,
+    entries: Entries<V>,
     key: String,
     cell: Arc<OnceCell<V>>,
 }
 
 impl<V> Drop for Leave<V> {
     fn drop(&mut self) {
-        let mut running = self.running.lock().unwrap_or_else(|e| e.into_inner());
-        if running
-            .get(&self.key)
-            .is_some_and(|entry| Arc::ptr_eq(entry, &self.cell))
-        {
-            running.remove(&self.key);
+        let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(reads) = entries.get_mut(&self.key) {
+            if reads
+                .running
+                .as_ref()
+                .is_some_and(|cell| Arc::ptr_eq(cell, &self.cell))
+            {
+                reads.running = None;
+            }
+            if reads.running.is_none() && reads.queued.is_none() {
+                entries.remove(&self.key);
+            }
         }
     }
 }
 
 impl<V: Clone> Join<V> {
     pub async fn run(&self, key: &str, work: impl Future<Output = V>) -> V {
-        let cell = {
-            let mut running = self.running.lock().unwrap_or_else(|e| e.into_inner());
-            Arc::clone(running.entry(key.to_owned()).or_default())
-        };
-        let leave = Leave {
-            running: Arc::clone(&self.running),
-            key: key.to_owned(),
-            cell: Arc::clone(&cell),
+        let (cell, gate) = {
+            let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+            let reads = entries.entry(key.to_owned()).or_insert_with(|| Reads {
+                running: None,
+                queued: None,
+                gate: Arc::default(),
+            });
+            let cell = match (&reads.queued, &reads.running) {
+                (Some(queued), _) => Arc::clone(queued),
+                (None, Some(_)) => Arc::clone(reads.queued.insert(Arc::default())),
+                (None, None) => Arc::clone(reads.running.insert(Arc::default())),
+            };
+            (cell, Arc::clone(&reads.gate))
         };
         cell.get_or_init(|| async {
-            let value = work.await;
-            drop(leave);
-            value
+            let _turn = gate.lock().await;
+            {
+                let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(reads) = entries.get_mut(key)
+                    && reads
+                        .queued
+                        .as_ref()
+                        .is_some_and(|queued| Arc::ptr_eq(queued, &cell))
+                {
+                    reads.queued = None;
+                    reads.running = Some(Arc::clone(&cell));
+                }
+            }
+            let _leave = Leave {
+                entries: Arc::clone(&self.entries),
+                key: key.to_owned(),
+                cell: Arc::clone(&cell),
+            };
+            work.await
         })
         .await
         .clone()

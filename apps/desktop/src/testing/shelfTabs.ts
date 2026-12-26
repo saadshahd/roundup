@@ -17,16 +17,7 @@ export const showShelfTab = (name: "Todos" | "Pads"): void => {
 };
 
 export const showPadsSearch = async (): Promise<void> => {
-  const count = await waitFor(() => {
-    const line = document.querySelector<HTMLElement>(".pads-tab .pads-count-line");
-
-    if (!line) throw new Error("Pads tab has not loaded");
-
-    return line;
+  await waitFor(() => {
+    if (!document.querySelector(".pads-tab .pads-search")) throw new Error("Pads tab has not loaded");
   });
-
-  if (count.getAttribute("aria-expanded") === "false") {
-    fireEvent.click(count);
-    flush();
-  }
 };

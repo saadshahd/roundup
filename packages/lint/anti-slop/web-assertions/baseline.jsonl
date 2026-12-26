@@ -97,11 +97,6 @@
 {"file":"apps/desktop/src/pads/u36_pad_conflict.test.tsx","test":"u36 a pad edit never overwrites another actor's change > u36_a_reload_with_no_tracked_actor_does_not_clear_a_showing_conflict_line","identity":"0087308dbd1da14d62224fe73b369b1c4af35f7799d7c23e2f141cdfcbc5bd72"}
 {"file":"apps/desktop/src/pads/u36_pad_conflict.test.tsx","test":"u36 a pad edit never overwrites another actor's change > u36_an_unrelated_event_sharing_the_pads_name_is_never_mistaken_for_a_pad_changed","identity":"9475689bcb67a3d9aa4c7e6f345f0eca0917c7f76aca66a0847160e6107b675a"}
 {"file":"apps/desktop/src/pads/u36_pad_conflict.test.tsx","test":"u2773b_pads_matching_source_does_not_acknowledge_an_unknown_write","identity":"3b6fe110f0dae99314bd9e004d7b92c928f89e823148ea200dcd7ae294311411"}
-{"file":"apps/desktop/src/pads/u38_empty_pads.test.tsx","test":"u38 empty Pads > u38_no_pads_yet_disappears_once_a_pad_exists","identity":"6ca2afc95e7cdac0940c18e17982a6034db16737d2327cb41731894f124f63c1"}
-{"file":"apps/desktop/src/pads/u38_empty_pads.test.tsx","test":"u38 empty Pads > u38_no_pads_yet_returns_once_the_last_pad_is_removed","identity":"d78dfb5c407c10fd0974bd3eb4df2097fc3a71f61fdb06e4e0d71b2b9c4533de"}
-{"file":"apps/desktop/src/pads/u38_empty_pads.test.tsx","test":"u38 empty Pads > u38_no_pads_yet_returns_once_the_last_pad_is_removed","identity":"dda27a21a3d26861a2433cd1b45cdafa6176b92cf3b5c4849f101cd649d4701f"}
-{"file":"apps/desktop/src/pads/u38_empty_pads.test.tsx","test":"u38 empty Pads > u38_a_failed_initial_pad_list_shows_its_message_not_no_pads_yet","identity":"9cae3586b7e6c5a5a218c16b843be0e355f25af720ee5e9be5f6a0aca42f1516"}
-{"file":"apps/desktop/src/pads/u38_empty_pads.test.tsx","test":"u38 empty Pads > u38_a_failed_initial_pad_list_shows_its_message_not_no_pads_yet","identity":"f60bfc392a53e8df0483281999daed2a0f43fc40eaac25bdeba542e1577d7e24"}
 {"file":"apps/desktop/src/plain/q10_markdown.test.tsx","test":"Q10 the App renders the Markdown an Agent writes > q10_html_is_text","identity":"4bc1c893d9eeca95cdb0f479c1f0827c5574df7693f8283fe0846adb6b22980e"}
 {"file":"apps/desktop/src/plain/q10_markdown.test.tsx","test":"Q10 the App renders the Markdown an Agent writes > q10_html_is_text","identity":"a317c47ed9e3d4418b704e2e68417ce61b3d7231aec7eb088eba1746811ceab2"}
 {"file":"apps/desktop/src/rail/menu/u2694_confirm.test.tsx","test":"u2694 the Rail's menu actions > u2694b_a_removed_object_refetches_on_not_found","identity":"9300db4ec675e2633743b2b272756e1134a32b4918ba10116a93bfb4706f0fbc"}
@@ -213,7 +208,7 @@
 {"file":"apps/desktop/src/ui/u3767_browser.test.ts","test":"u3295a_a_menu_or_select_in_a_dialog_shows_above_it","identity":"d0a69f5643a9ce739e456e258e8dfdf8694da0bcc479145ee05cec0e6af9231c"}
 {"file":"apps/desktop/src/ui/u474_browser.test.ts","test":"u474_dialog_focus_returns","identity":"77c4e95bdb1b15a2e10bec3bbeb5cf3a235f7216b7652c6c23b980a6c07d266c"}
 {"file":"apps/desktop/src/ui/u474_browser.test.ts","test":"u474_dialog_focus_returns","identity":"9595be6e048e356edeb71a2df4a1afd8090d3c7ba012197a2e686db3d12ccc22"}
-{"file":"apps/desktop/src/ui/u492_provider.test.tsx","test":"u492_configurable_provider_lifecycle_%s","identity":"b1aff7e997fd805d9494755713a1cf80f7c8628021e8fdd3f77f52533acf4658"}
 {"file":"apps/desktop/src/app/u37_reopen.test.tsx","test":"u37 Reopen after the Daemon exits > u37_the_rail_shows_the_new_daemons_tree_never_a_mix","identity":"505ca685ece89f248205c5bfb73fd2a3e7fa7082e46dd29f998d561aa73ea84f"}
 {"file":"apps/desktop/src/app/u37_reopen.test.tsx","test":"u37 Reopen after the Daemon exits > u37_the_rail_shows_the_new_daemons_tree_never_a_mix","identity":"7299987c1db5ec4fd135ddd7b7495bd754e5e51beefe6b27212da12035b22056"}
 {"file":"apps/desktop/src/rail/u3744_queue_badge.test.tsx","test":"u3744_a_failure_shows_its_cause_on_the_row","identity":"e57b1c155f0981983c53fedada0b059f3145e07060938a5380d0005e400a2063"}
+{"file":"apps/desktop/src/pads/u38_empty_pads.test.tsx","test":"u38 empty Pads > u38_no_pads_yet_returns_once_the_last_pad_is_removed","identity":"ded3c7b96bac7a3737ce389a5d68fbbc397e43ebfc0119870d32338c72062e41"}

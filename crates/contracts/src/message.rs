@@ -392,13 +392,8 @@ pub struct ResultReport {
     description = "A Daemon observation of the report's declared source, never caller-supplied authority."
 )]
 pub enum ResultObservation {
-    Passed {
-        revision: String,
-    },
-    Unknown {
-        cause: String,
-        action: String,
-    },
+    Passed { revision: String },
+    Unknown { cause: String, action: String },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]

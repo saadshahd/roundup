@@ -1,3 +1,4 @@
+import { copy } from "../pads/copy";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
@@ -35,7 +36,7 @@ const afterFirstPaint = async () => {
 
 const openEverything = async () => {
   const seen: string[] = [];
-  const watch = new MutationObserver(records => { for (const record of records) for (const node of record.addedNodes) if (/loading/i.test(node.textContent ?? "")) seen.push(node.textContent ?? ""); });
+  const watch = new MutationObserver(records => { for (const record of records) for (const node of record.addedNodes) if (/loading/i.test((node.textContent ?? "").replace(copy.surfaceLoading(copy.pads), ""))) seen.push(node.textContent ?? ""); });
 
   watch.observe(document.body, { childList: true, subtree: true });
 
@@ -67,7 +68,7 @@ const openEverything = async () => {
   cleanup();
 
   await mountRail([agent("a", "idle", "ready")], [], () => null, () => false, { pane: true }, [], { name: "p", path: "/p" }, rail => {
-    rail.handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: "/p", checkout: "/p", branch: "main", base: "main", files: [{ path: "own.ts", status: "modified", line: 1, counts: { added: 1, removed: 0 }, blob: null }] }] });
+    rail.handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: "/p", checkout: "/p", branch: "main", base: "main", base_commit: "1111111", files: [{ path: "own.ts", status: "modified", line: 1, counts: { added: 1, removed: 0 }, blob: null }] }] });
     rail.handlers["agent.compareFile"] = ({ path }) => ({ ...COMPARISON, oldPath: path, newPath: path });
   });
   fireEvent.click(await within(rowOf("a")).findByRole("button", { name: "1 changed file" }));

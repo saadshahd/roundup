@@ -234,12 +234,7 @@ fn inv_delivery_examples_preserve_batching_and_exit() {
             })
     };
 
-    let (s, typed) = run(vec![
-        Event::Busy,
-        send(false),
-        send(false),
-        Event::Idle,
-    ]);
+    let (s, typed) = run(vec![Event::Busy, send(false), send(false), Event::Idle]);
     assert_eq!(
         (s.queue, s.typed, s.idle, typed),
         (
@@ -257,18 +252,10 @@ fn inv_delivery_examples_preserve_batching_and_exit() {
         (vec![1], false, vec![Effect::Type(1)])
     );
 
-    let (s, _) = run(vec![
-        send(false),
-        send(false),
-        Event::UserDrop(1),
-    ]);
+    let (s, _) = run(vec![send(false), send(false), Event::UserDrop(1)]);
     assert_eq!((s.queue, s.dropped), (vec![2], vec![1]));
 
-    let (s, typed) = run(vec![
-        send(false),
-        Event::ReceiverExit,
-        Event::Idle,
-    ]);
+    let (s, typed) = run(vec![send(false), Event::ReceiverExit, Event::Idle]);
     assert_eq!((s.dropped, s.gone, typed), (vec![1], true, vec![]));
 }
 
@@ -278,11 +265,7 @@ fn inv_the_daemons_transitions_run_through_step() {
         std::fs::read_to_string(format!("{}/src/{file}", env!("CARGO_MANIFEST_DIR"))).unwrap()
     };
     let lib = src("lib.rs") + &src("receiver_view.rs") + &src("removal.rs");
-    for event in [
-        "Event::Idle",
-        "Event::ReceiverExit",
-        "Event::UserDrop",
-    ] {
+    for event in ["Event::Idle", "Event::ReceiverExit", "Event::UserDrop"] {
         assert!(
             lib.contains(event),
             "lib.rs and removal.rs never build {event}"

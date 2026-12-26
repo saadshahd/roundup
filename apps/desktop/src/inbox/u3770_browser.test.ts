@@ -45,7 +45,7 @@ it("u3770e_overview_renders_grouped_attention_with_a_failed_retry_visible", asyn
   await wait(`!!document.querySelector('.app-toasts [role=alert]')`);
   await capture("failed-retry");
   expect(await read<boolean>(`document.querySelector('.app-toasts [role=alert]').checkVisibility()`)).toBe(true);
-  await read(`[...document.querySelectorAll('.app-toasts button')].find(each => each.textContent === 'Dismiss').click()`);
+  await read(`[...document.querySelectorAll('.app-toasts [data-dismiss-failure]')].map(each => each.click())`);
   await wait(`!document.querySelector('.app-toasts [role=alert]')`);
   await capture("dismissed-retry");
 

@@ -1,5 +1,6 @@
 use super::*;
 use crate::context_fit;
+use crate::core::here;
 use contracts::agent::Order;
 
 pub(super) struct Takes {
@@ -38,13 +39,18 @@ impl Agents {
         let base = format!(
             "Read Pad `{pad}` with `pad_read` first: it holds the detail this order leaves out."
         );
+        let caller_id = caller.id.clone();
         let pin_len = self
             .shared
-            .rail()
-            .pin(crate::rail::agent_id(&caller.id)?)?
-            .as_ref()
-            .and_then(crate::order::pin_line)
-            .map_or(0, |line| "\n\n".len() + line.len())
+            .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                Ok(shared
+                    .rail()
+                    .pin(crate::rail::agent_id(&caller_id)?)?
+                    .as_ref()
+                    .and_then(crate::order::pin_line)
+                    .map_or(0, |line| "\n\n".len() + line.len()))
+            })
+            .await?
             + crate::rail::hint_reserve();
         let size = |details: &str| pin_len + crate::order::steer(&order, Some(details)).len();
         let limit = context_fit::MAX_BODY_BYTES;
@@ -232,7 +238,7 @@ fn note_text(parts: &crate::claude_code::NoteParts) -> String {
 
 impl Agents {
     pub async fn note_from_conversation(&self, id: &str) -> Result<String, RpcError> {
-        self.pickable(id)?;
+        self.pickable(id).await?;
         let Some((_, records)) = self.saved_conversation(id)? else {
             return Err(RpcError::not_found(format!(
                 "{id} has no saved conversation to write a note from"
@@ -274,19 +280,27 @@ impl Agents {
         matches!(self.shared.runs().slot(id), Some(Slot::Running(run)) if !run.ended())
     }
 
-    pub fn pickable(&self, id: &str) -> Result<RailNode, RpcError> {
-        let node = self.shared.node(id)?;
-        if self.is_door(id) || node.kind() != NodeKind::Agent {
-            return Err(RpcError::conflict(format!(
-                "{id} is a Door: nothing to pick up"
-            )));
-        }
-        if matches!(self.shared.runs().slot(id), Some(Slot::Running(run)) if !run.ended()) {
-            return Err(RpcError::conflict(format!(
-                "{id} is running: nothing to pick up"
-            )));
-        }
-        Ok(node)
+    pub async fn pickable(&self, id: &str) -> Result<RailNode, RpcError> {
+        let id = id.to_owned();
+        self.shared
+            .on_core(here!(), move |shared| -> Result<RailNode, RpcError> {
+                let door = crate::rail::agent_id(&id)
+                    .and_then(|node| shared.rail().node(node))
+                    .is_ok_and(|node| node.kind() == NodeKind::Workstream);
+                let node = shared.node(&id)?;
+                if door || node.kind() != NodeKind::Agent {
+                    return Err(RpcError::conflict(format!(
+                        "{id} is a Door: nothing to pick up"
+                    )));
+                }
+                if matches!(shared.runs().slot(&id), Some(Slot::Running(run)) if !run.ended()) {
+                    return Err(RpcError::conflict(format!(
+                        "{id} is running: nothing to pick up"
+                    )));
+                }
+                Ok(node)
+            })
+            .await
     }
 
     pub async fn start_pickup(
@@ -313,22 +327,27 @@ impl Agents {
         self.pickup(ctx, id, pad, note, false, true, started).await
     }
 
-    pub fn note_quota_exhausted(
+    pub async fn note_quota_exhausted(
         &self,
         id: &str,
         until: i64,
     ) -> Result<Option<(String, String)>, RpcError> {
-        let node = self.shared.node(id)?;
-        let (Some(engine), Some(model), Some(_)) =
-            (node.engine(), node.model(), node.route_reason())
-        else {
-            return Ok(None);
-        };
-        let class = auto_route::WorkClass::Fix.name();
-        let mut rail = self.shared.rail();
-        rail.mark_exhausted(&engine, &model, until)?;
-        rail.record_outcome(&engine, &model, class, false)?;
-        Ok(Some((engine, model)))
+        let id = id.to_owned();
+        self.shared
+            .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                let node = shared.node(&id)?;
+                let (Some(engine), Some(model), Some(_)) =
+                    (node.engine(), node.model(), node.route_reason())
+                else {
+                    return Ok(None);
+                };
+                let class = auto_route::WorkClass::Fix.name();
+                let mut rail = shared.rail();
+                rail.mark_exhausted(&engine, &model, until)?;
+                rail.record_outcome(&engine, &model, class, false)?;
+                Ok(Some((engine, model)))
+            })
+            .await
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -342,9 +361,17 @@ impl Agents {
         reroute: bool,
         started: Option<Started<'_>>,
     ) -> Result<RailNode, RpcError> {
-        let node = self.pickable(id)?;
+        let node = self.pickable(id).await?;
         let order = node.work();
-        let role = self.shared.rail().role(crate::rail::agent_id(id)?)?;
+        let wire = id.to_owned();
+        let (role, pin) = self
+            .shared
+            .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                let rail = shared.rail();
+                let key = crate::rail::agent_id(&wire)?;
+                Ok((rail.role(key)?, rail.pin(key)?))
+            })
+            .await?;
         let (text, cut) = match note.char_indices().nth(NOTE_MAX) {
             Some((end, _)) => (&note[..end], true),
             None => (note, false),
@@ -380,10 +407,7 @@ impl Agents {
                  Never raise a `settled` decision again unless the owner does.\n\n{briefing}{text}"
             )
         };
-        let pin_len = self
-            .shared
-            .rail()
-            .pin(crate::rail::agent_id(id)?)?
+        let pin_len = pin
             .as_ref()
             .and_then(crate::order::pin_line)
             .map_or(0, |line| "\n\n".len() + line.len());

@@ -114,13 +114,13 @@ async fn r16_rail_reply_preserves_every_field_and_row_order_on_the_socket() {
          "terminal_id":"terminal-1", "worktree":{"path":"/tmp/p", "branch":"b", "base":"main", "adopted":false},
          "can_resume":false, "has_conversation":false, "feedback_drafts":0, "yolo":false, "channel":"missing", "work":{"kind":"work", "ask":"Continue", "limits":["Preserve files"]},
          "stray":[{"pid":123,"command":"claude \t--resume"}], "model":"model", "effort":"high", "engine":null, "waits":[],
-         "can_make_workstream":false, "can_save_as_mode":false, "can_continue_here":false},
+         "can_make_workstream":false, "can_save_as_mode":false, "can_continue_here":false, "can_call_it_a_day":false, "can_switch_permissions":false, "can_pick_up":false},
         {"id":"sibling", "name":"Exited", "parent":"door", "order":1,
          "visibility":"shown", "alert_level":"default", "later":false, "kind":"agent",
          "status":null, "attempt":"2", "status_revision":null,
          "terminal_id":null, "worktree":null, "can_resume":true, "has_conversation":false, "feedback_drafts":0, "yolo":false, "channel":null,
          "work":null, "stray":[], "model":null, "effort":null, "engine":null, "waits":[],
-         "can_make_workstream":false, "can_save_as_mode":false, "can_continue_here":false}
+         "can_make_workstream":false, "can_save_as_mode":false, "can_continue_here":false, "can_call_it_a_day":false, "can_switch_permissions":false, "can_pick_up":false}
     ]);
 
     daemon.rail = Arc::new(RailReply(serde_json::from_value(nodes.clone()).unwrap()));
@@ -392,7 +392,11 @@ async fn d1_stopping_programs_that_ended_by_themselves_is_not_a_failure() {
 #[tokio::test]
 async fn the_messages_module_is_reachable_through_the_daemon() {
     let (_dir, daemon) = daemon();
-    let reply = ask(&daemon, r#"{"jsonrpc":"2.0","id":1,"method":"message.list","params":{}}"#).await;
+    let reply = ask(
+        &daemon,
+        r#"{"jsonrpc":"2.0","id":1,"method":"message.list","params":{}}"#,
+    )
+    .await;
     assert_eq!(reply["result"], json!([]));
 }
 

@@ -174,10 +174,7 @@ impl Daemon {
         if spawned_by_agent && let Some(parent) = params.get_mut("parent") {
             *parent = json!(actor.id);
         }
-        let may_name_non_agent = matches!(
-            inputs,
-            Inputs::To | Inputs::Maker | Inputs::Provenance
-        );
+        let may_name_non_agent = matches!(inputs, Inputs::To | Inputs::Maker | Inputs::Provenance);
         let fields: Vec<(&str, bool)> = match inputs {
             Inputs::Owner | Inputs::Wake | Inputs::Clear => Vec::new(),
             Inputs::Spawn if spawned_by_agent => Vec::new(),

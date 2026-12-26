@@ -101,7 +101,7 @@ describe("u26 the harness seeds", () => {
 
     if (tab.getAttribute("aria-expanded") !== "true") fireEvent.click(tab);
 
-    await waitFor(() => expect(document.querySelector(".pads-tab .pads-count-line")).not.toBeNull());
+    await waitFor(() => expect(document.querySelector(".pads-tab .pads-search")).not.toBeNull());
     showPadsSearch();
 
     const pad = await waitFor(() => {

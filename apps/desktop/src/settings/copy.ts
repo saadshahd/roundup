@@ -1,4 +1,5 @@
 import type { Kind } from "@contracts/Kind";
+import type { EngineWhy } from "@contracts/engines/EngineWhy";
 import { clockTime, copy as sharedCopy, wordsOf } from "../sharedCopy";
 import type { Capability } from "@contracts/extension/Capability";
 import type { DecideVerdict } from "@contracts/extension_settings/DecideVerdict";
@@ -8,6 +9,13 @@ import type { QuestionKey } from "./preferences";
 const VERDICTS: Record<DecideVerdict, string> = { asks: "the Agent asks you something", reports: "the Agent asks nothing", approve: "allow", hold: "left for you", unsure: "not sure" };
 
 const dayAndTime = (at: number) => new Date(at * 1000).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", numberingSystem: "latn" });
+
+const enginesWhyLine = {
+  unread: "Its limit has not been read yet.",
+  free: "Every plan is out, and free models have no limit.",
+  signedOut: "First in your order, but not signed in.",
+  failed: "Its limit could not be read just now.",
+} as const;
 
 export const copy = {
   adding: "Adding…",
@@ -148,7 +156,7 @@ export const copy = {
   earlierFailed: "Couldn't read the version list. Try again.",
   dataNewer: "Your data is newer than this version.",
   install: "Install",
-  showMore: "Show more",
+  showMore: sharedCopy.showMore,
   earlierDate: (iso: string) => {
     const day = new Date(iso);
 
@@ -219,6 +227,9 @@ export const copy = {
   settingsEngines: "Engines",
   enginesDescription: "Which engines start new Agents, and how much each has left.",
   enginesStart: (label: string) => `New Agents start on ${label}.`,
+  enginesWhy: (why: EngineWhy) => why.kind === "first" ? `It is first in your order, with ${copy.enginesLeft(why.remaining_pct)}.`
+    : why.kind === "skipped" ? (why.reserved ? `${why.label} is at its reserve.` : `${why.label} has none left.`)
+    : enginesWhyLine[why.kind],
   enginesNone: "No engine can take new work.",
   enginesWait: (label: string, back: number, now: number) => { const hours = Math.max(1, Math.ceil((back * 1000 - now) / 3_600_000));
 

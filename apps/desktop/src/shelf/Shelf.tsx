@@ -1,4 +1,4 @@
-import { provideFocusTarget } from "../keys/focus";
+import { focusTarget, provideFocusTarget, queueFocus } from "../keys/focus";
 import { activationSource } from "../keys/registry";
 import type { ActivationSource } from "../keys/registry";
 import { copy } from "./copy";
@@ -66,7 +66,9 @@ export const ShelfTabs = (props: ShelfTabsProps) => {
               if (!props.frame.open() || props.frame.tab() === tab.value) props.onToggle(activationSource(event));
               props.frame.setTab(tab.value);
 
-              if (props.frame.open()) event.currentTarget.focus({ preventScroll: true });
+              if (!props.frame.open()) return;
+              event.currentTarget.focus({ preventScroll: true });
+              queueFocus(() => focusTarget("shelf.search")?.focus({ preventScroll: true }));
             }}
           >
             <SectionHead icon={tab.icon} label={tab.label} />
@@ -127,12 +129,11 @@ const ScrollShadow = (props: { children: JSX.Element }) => {
 export const Shelf = (props: { open: Accessor<boolean> }) => {
   const [actions, setActions] = createSignal<HTMLDivElement>();
   const [line, setLine] = createSignal<HTMLElement>();
-  const connected = useConnectedProject();
   const tabs = useTabsContext();
 
   return (
     <>
-      <div class="shelf-bar" data-shelf-scope ref={setLine}><span class="shelf-scope-name" hidden={tabs().value !== "pads"}>{connected.project.name}</span></div>
+      <div class="shelf-bar" data-shelf-scope hidden={tabs().value === "pads"} ref={setLine} />
       <ShelfActions value={{ mount: actions, open: props.open, scope: line }}>
       <ScrollShadow>
         <For each={SHELF_TABS}>

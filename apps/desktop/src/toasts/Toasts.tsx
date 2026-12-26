@@ -1,6 +1,7 @@
 import { copy } from "./copy";
 import { ToastProvider } from "../ui/Toast";
 import { createEffect, createSignal, Show } from "solid-js";
+import { Tip } from "../ui/Tip";
 import type { ToastQueue } from "./queue";
 import "./styles.css";
 
@@ -13,12 +14,15 @@ export const Toasts = (props: { queue: ToastQueue }) => {
   return (
     <div class="notice-line" data-open={open() ? "" : undefined}>
       <div class="notice-line-slot" />
-      <ToastProvider toast={props.queue.toast} label={copy.toastsRegion} expanded={open()} />
-      <Show when={behind() > 0}>
-        <button type="button" data-button="quiet" class="notice-line-more" aria-expanded={open() ? "true" : "false"} aria-label={copy.noticesMoreLabel(behind())} onMouseDown={(event) => event.preventDefault()} onClick={() => { setOpen(!open()); }}>
-          {copy.noticesMore(behind())}
-        </button>
-      </Show>
+      <ToastProvider toast={props.queue.toast} label={copy.toastsRegion} expanded={open()} more={
+        <Show when={behind() > 0}>
+          <Tip below kind="fixed" name={copy.noticesMoreTip} text={copy.noticesMoreLabel(behind())}>
+            {(trigger) => <button {...trigger({ onMouseDown: (event) => event.preventDefault(), onClick: () => { setOpen(!open()); } })} type="button" data-button="quiet" class="app-toast-part notice-line-more" aria-expanded={open() ? "true" : "false"} aria-label={copy.noticesMoreLabel(behind())}>
+              {copy.noticesMore(behind())}
+            </button>}
+          </Tip>
+        </Show>
+      } />
     </div>
   );
 };

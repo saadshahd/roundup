@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::here;
 
 impl Agents {
     pub(super) fn choose(
@@ -179,11 +180,6 @@ impl Agents {
         ))
     }
 
-    pub(super) fn project_models(&self) -> Result<ProjectModels, RpcError> {
-        let roles: Vec<&str> = Role::ALL.iter().map(|role| role.id()).collect();
-        Ok(self.shared.rail().get_models(&roles)?)
-    }
-
     async fn restart_on(
         &self,
         ctx: &Ctx,
@@ -192,12 +188,15 @@ impl Agents {
     ) -> Result<(), RpcError> {
         let id = parked.id.as_str();
         let live = parked.channel().is_some();
-        if live
-            && !self
-                .shared
-                .rail()
-                .has_conversation(crate::rail::agent_id(id)?)?
-        {
+        let saved = if live {
+            let agent = crate::rail::agent_id(id)?;
+            self.shared
+                .on_core(here!(), move |shared| shared.rail().has_conversation(agent))
+                .await?
+        } else {
+            true
+        };
+        if !saved {
             return Err(RpcError::conflict(format!(
                 "{id} has no saved conversation yet to resume on the new model"
             )));
@@ -205,13 +204,20 @@ impl Agents {
         if live {
             self.shared.stop(ctx.actor.clone(), id).await?;
         }
-        self.shared.rail().set_pair(
-            crate::rail::agent_id(id)?,
-            parked.engine().as_deref(),
-            pair.model.as_deref(),
-            pair.effort.as_deref(),
-            None,
-        )?;
+        let agent = crate::rail::agent_id(id)?;
+        let engine = parked.engine();
+        let (model, effort) = (pair.model.clone(), pair.effort.clone());
+        self.shared
+            .on_core(here!(), move |shared| {
+                shared.rail().set_pair(
+                    agent,
+                    engine.as_deref(),
+                    model.as_deref(),
+                    effort.as_deref(),
+                    None,
+                )
+            })
+            .await?;
         if live {
             let bound = match parked.kind() {
                 NodeKind::Workstream => START_DOOR_ACK_BOUND,

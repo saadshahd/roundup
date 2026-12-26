@@ -1,19 +1,26 @@
 use super::*;
+use crate::core::here;
 use std::collections::BTreeMap;
 
 impl Agents {
-    pub(super) fn printed_commands(&self, id: &str) -> Result<Vec<String>, RpcError> {
-        self.printed_commands_read(id).map(|(commands, _)| commands)
-    }
-
-    pub(super) fn printed_commands_read(
+    pub(super) async fn printed_commands_read(
         &self,
         id: &str,
     ) -> Result<(Vec<String>, Option<u64>), RpcError> {
+        let wire = id.to_owned();
         let saved = self
             .shared
-            .rail()
-            .conversation(crate::rail::agent_id(id)?)?;
+            .on_core(here!(), move |shared| {
+                shared.rail().conversation(crate::rail::agent_id(&wire)?)
+            })
+            .await?;
+        self.printed_from(saved)
+    }
+
+    fn printed_from(
+        &self,
+        saved: Option<(String, String)>,
+    ) -> Result<(Vec<String>, Option<u64>), RpcError> {
         match saved {
             Some((conversation, cwd)) => self
                 .launcher
@@ -28,14 +35,22 @@ impl Agents {
         params: contracts::agent::RunPrintedParams,
     ) -> Result<Opened, RpcError> {
         let contracts::agent::RunPrintedParams { id, command } = params;
-        let node = self.shared.rail().node(crate::rail::agent_id(&id)?)?;
+        let wire = id.clone();
+        let (node, saved) = self
+            .shared
+            .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                let rail = shared.rail();
+                let key = crate::rail::agent_id(&wire)?;
+                Ok((rail.node(key)?, rail.conversation(key)?))
+            })
+            .await?;
         if !matches!(node.kind(), NodeKind::Agent | NodeKind::Workstream) {
             return Err(RpcError::new(
                 code::INVALID_PARAMS,
                 format!("{id} is neither an Agent nor a Workstream"),
             ));
         }
-        if !self.printed_commands(&id)?.contains(&command) {
+        if !self.printed_from(saved)?.0.contains(&command) {
             return Err(RpcError::new(
                 code::INVALID_PARAMS,
                 "that command is not one the Agent printed",

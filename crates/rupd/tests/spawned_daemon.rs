@@ -15,6 +15,7 @@ mod a10171c_note_wakes_idle_owner;
 mod a5335b_restart_resumes_no_finished_child;
 mod a8473c_slow_start_ack;
 mod a8473f_run_survives_daemon;
+mod af15_removed_terminal;
 mod amg10_ended_agent_processes;
 mod amg12_earlier_run_processes;
 mod amg3_memory_guard_note;

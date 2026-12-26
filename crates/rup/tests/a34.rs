@@ -181,6 +181,14 @@ async fn failed_storage_removal(database: &str, trigger: &str) {
     let other = workstream(&client, "other").await;
     todo_in(&client, "unrelated", Some(&other), true).await;
     pad_in(&client, "unrelated", &other, None).await;
+    client
+        .request("events.subscribe", Value::Null)
+        .await
+        .unwrap();
+    while tokio::time::timeout(Duration::from_millis(500), client.next_event())
+        .await
+        .is_ok()
+    {}
     let rail_before = client.request("rail.tree", Value::Null).await.unwrap();
     let todos_before = client.request("todo.list", Value::Null).await.unwrap();
     let pads_before = client.request("pad.list", Value::Null).await.unwrap();
@@ -194,10 +202,6 @@ async fn failed_storage_removal(database: &str, trigger: &str) {
         .unwrap();
     let db = rusqlite::Connection::open(project.data_dir().join(database)).unwrap();
     db.execute_batch(trigger).unwrap();
-    client
-        .request("events.subscribe", Value::Null)
-        .await
-        .unwrap();
 
     let err = client
         .request("rail.remove", json!({ "id": ws }))
@@ -335,7 +339,7 @@ async fn failed_worktree_removal(failure: &str) {
         std::env::var("PATH").unwrap()
     );
     let project = daemon::start_in(dir, tempfile::tempdir().unwrap(), &[("PATH", &path)]);
-    let client = project.client().await;
+    let mut client = project.client().await;
     client
         .request("project.setWorktrees", json!({ "on": true, "check": null }))
         .await
@@ -378,6 +382,14 @@ async fn failed_worktree_removal(failure: &str) {
     todo_in(&client, "done", Some(&ws), true).await;
     todo_in(&client, "open", Some(&ws), false).await;
     pad_in(&client, "pad", &ws, None).await;
+    client
+        .request("events.subscribe", Value::Null)
+        .await
+        .unwrap();
+    while tokio::time::timeout(std::time::Duration::from_millis(500), client.next_event())
+        .await
+        .is_ok()
+    {}
     let mut before = client.request("rail.tree", Value::Null).await.unwrap();
     let todos_before = client.request("todo.list", Value::Null).await.unwrap();
     let pads_before = client.request("pad.list", Value::Null).await.unwrap();

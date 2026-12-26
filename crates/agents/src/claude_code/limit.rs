@@ -189,6 +189,7 @@ mod tests {
         let output = r#"{"result":"Total cost: $0","rate_limits":null}"#;
         assert_eq!(parse_usage(output, 0).unwrap_err(), "no weekly line");
         let limits = crate::limits::Limits::new(Vec::new());
+        limits.set_now(0);
         let good = parse_usage(RECORDED, 1_797_000_000).unwrap();
         limits.settle("e", Ok(vec![(String::new(), good)]), 1_797_000_000);
         limits.settle("e", parse_usage(output, 0).map(|_| Vec::new()), 5);

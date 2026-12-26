@@ -48,7 +48,7 @@ impl Agents {
         if stopped && facts.adopted {
             return Ok(None);
         }
-        let Some(worktree) = self.shared.worktree_of(&node.id)? else {
+        let Some(worktree) = self.shared.worktree_on_core(&node.id).await? else {
             return Ok(None);
         };
         let (git, project) = self
@@ -75,7 +75,7 @@ impl Agents {
         if stopped && facts.adopted {
             return Ok(None);
         }
-        let Some(worktree) = self.shared.worktree_of(&node.id)? else {
+        let Some(worktree) = self.shared.worktree_on_core(&node.id).await? else {
             return Ok(None);
         };
         if worktree.location.is_none() && !worktree.path.exists() {

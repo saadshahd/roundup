@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 const fail = (message: string): never => { throw new Error(message); };
 
 import { historyLoaded, mountTodos, todo, todoCallsTo as callsTo } from "./testHarness";
-import { AGENT, openShelf, padOf } from "../pads/padsFixture";
+import { AGENT, openShelf, padOf, renamePadRow } from "../pads/padsFixture";
 
 afterEach(() => {
   cleanup();
@@ -62,10 +62,9 @@ it("u7641a_double_click_renames_a_todo_and_a_pad_in_place", async () => {
   cleanup();
 
   const pads = await openShelf([padOf("notes", AGENT, "a")]);
-  const padName = async () => screen.findByText("notes", { selector: ".shelf-title" });
   const renames = () => pads.app.calls.filter(call => call.method === "pad.rename");
 
-  fireEvent.dblClick(await padName());
+  await renamePadRow("notes");
   const padField = await screen.findByRole("textbox", { name: "Name" });
   noSaveOrCancel();
 
@@ -73,7 +72,7 @@ it("u7641a_double_click_renames_a_todo_and_a_pad_in_place", async () => {
   await waitFor(() => expect(padField.isConnected).toBe(false));
   expect(renames()).toEqual([]);
 
-  fireEvent.dblClick(await padName());
+  await renamePadRow("notes");
   const padAgain = await screen.findByRole("textbox", { name: "Name" });
   flush();
   fireEvent.input(padAgain, { target: { value: "plan" } });

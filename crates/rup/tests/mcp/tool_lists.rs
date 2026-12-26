@@ -26,6 +26,7 @@ pub const NO_TOOL: &[&str] = &[
     "opencode_binary",
     "gh_status",
     "open_target",
+    "path_home",
     "open_in_editor",
     "list_editors",
     "save_pasted_image",

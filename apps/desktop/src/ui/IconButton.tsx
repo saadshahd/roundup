@@ -14,8 +14,8 @@ const triggerProps = (rest: JSX.ButtonHTMLAttributes<HTMLButtonElement>, chord: 
   return merged as TriggerProps;
 };
 
-export const IconButton = (props: Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "aria-label"> & { "aria-label": string; action?: ChordName | undefined; chord?: Chord | undefined; icon?: UniversalIcon | undefined; tooltip?: string | undefined; bare?: true }) => {
-  const rest = omit(props, "class", "onClick", "action", "chord", "icon", "tooltip", "bare", "children");
+export const IconButton = (props: Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "aria-label"> & { "aria-label": string; action?: ChordName | undefined; chord?: Chord | undefined; icon?: UniversalIcon | undefined; tooltip?: string | undefined; bare?: true; below?: boolean }) => {
+  const rest = omit(props, "class", "onClick", "action", "chord", "icon", "tooltip", "bare", "below", "children");
 
   const click: JSX.EventHandler<HTMLButtonElement, MouseEvent> = (event) => {
     if (props["aria-disabled"] === "true") {
@@ -39,7 +39,7 @@ export const IconButton = (props: Omit<JSX.ButtonHTMLAttributes<HTMLButtonElemen
 
   const barePlain = merge({ type: "button" as const }, rest, { onClick: click });
 
-  return <Show when={!props.bare} fallback={<button {...barePlain} data-button="icon" class={`word ${props.class ?? ""}`}>{props.children}</button>}><Tip kind="fixed" name={props["aria-label"]} text={name()} chord={chord()} disabled={name() === undefined && !chord()}>
+  return <Show when={!props.bare} fallback={<button {...barePlain} data-button="icon" class={`word ${props.class ?? ""}`}>{props.children}</button>}><Tip kind="fixed" below={props.below ?? false} name={props["aria-label"]} text={name()} chord={chord()} disabled={name() === undefined && !chord()}>
     {(trigger) => {
       const merged = triggerProps(rest, chord, click);
 

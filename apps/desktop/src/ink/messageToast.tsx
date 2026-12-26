@@ -3,6 +3,11 @@ import type { JSX } from "@solidjs/web";
 import { ErrorLine } from "./ErrorLine";
 import type { ActivationSource } from "../keys/registry";
 import type { Kind } from "@contracts/Kind";
+import { requestFeedback } from "../feedbackRequest";
+import { IconButton } from "../ui/IconButton";
+import { copy } from "./copy";
+import { Icon } from "./Icon";
+import { KindGlyph } from "./KindGlyph";
 import { RecoveryButtons, type Dismissible } from "./recovery";
 
 export type Candidate = {
@@ -31,10 +36,17 @@ export const ToastQueueContext = createContext<MessageQueue | null>(null);
 
 type FailureLine = Dismissible & { message: string | null | false | undefined; content?: JSX.Element; details?: string | null | undefined; action?: JSX.Element; class?: string; notice?: boolean | undefined };
 
-export const MessageBody = (props: FailureLine) => (
+export const MessageBody = (props: Omit<FailureLine, "dismiss" | "dismissIn">) => (
   <div class={`message-body${props.class ? ` ${props.class}` : ""}`}>
-    <Show when={props.message}>{message => <ErrorLine message={message()} content={props.content} notice={props.notice} details={props.details} live="off" />}</Show>
-    <div class="message-actions">{props.action}<RecoveryButtons recover={props.recover} dismiss={props.dismiss} dismissIn={props.dismissIn} report={!props.notice && props.message} /></div>
+    <Show when={props.message}>{message => <>
+      <Show when={!props.notice}><span class="message-glyph"><KindGlyph kind="error" decorative /></span></Show>
+      <ErrorLine message={message()} content={props.content} notice={props.notice} details={props.details} live="off" below plain />
+    </>}</Show>
+    <div class="message-actions">
+      {props.action}
+      <RecoveryButtons recover={props.recover} />
+      <Show when={!props.notice && props.message}>{text => <IconButton aria-label={copy.report} tooltip={copy.report} below data-report-failure onMouseDown={event => event.preventDefault()} onClick={() => requestFeedback({ kind: "error", text: text() })}><Icon name="bug" /></IconButton>}</Show>
+    </div>
   </div>
 );
 

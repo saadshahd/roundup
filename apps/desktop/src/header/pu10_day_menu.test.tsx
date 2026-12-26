@@ -15,11 +15,11 @@ const labels = (app: Awaited<ReturnType<typeof openTabs>>["app"]) => (app.shownM
 
 const open = (name: string) => fireEvent.contextMenu(tab(name), { clientX: 40, clientY: 10 });
 
-const stopped = (id: string) => agent(id, "done", "x", { terminal_id: null });
+const stopped = (id: string) => agent(id, "done", "x", { terminal_id: null, can_pick_up: true });
 
 describe("pu10 the Project tab offers Call it a day and Pick up", () => {
   it("pu10_the_project_tab_offers_call_it_a_day_while_a_live_agent_is_under_it", async () => {
-    const { app } = await openTabs({ api: [agent("a", "working", "x")], web: [] });
+    const { app } = await openTabs({ api: [agent("a", "working", "x", { can_call_it_a_day: true })], web: [] });
 
     open("api");
     expect(labels(app)).toEqual(expect.arrayContaining(["Rename", "Alerts", "Close", "Call it a day for 1 Agent"]));
@@ -40,7 +40,7 @@ describe("pu10 the Project tab offers Call it a day and Pick up", () => {
   });
 
   it("pu10_choosing_an_item_sends_one_call", async () => {
-    const { app } = await openTabs({ api: [agent("a", "working", "x"), stopped("b")], web: [] });
+    const { app } = await openTabs({ api: [agent("a", "working", "x", { can_call_it_a_day: true }), stopped("b")], web: [] });
     const daemon = app.of(path("api"));
     const sent = () => daemon.calls.filter(call => call.method === "agent.callItADay" || call.method === "agent.pickUp");
 

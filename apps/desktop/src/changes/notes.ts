@@ -1,6 +1,7 @@
 import { dequal } from "dequal";
 import { plainFailure } from "../app/refusalCopy";
 import { outcomeOf } from "../app/seam";
+import { revisionOfSide } from "./fileState";
 import { copy } from "./copy";
 import { createNoteMemory, noteStateOf } from "./noteMemory";
 import { createReadYourWrites } from "./readYourWrites";
@@ -19,12 +20,15 @@ const content = v.variant("kind", [
   v.strictObject({ kind: v.literal("binary"), revision: v.string() }),
   v.strictObject({ kind: v.literal("text"), revision: v.string(), text: v.string() }),
   v.strictObject({ kind: v.literal("image"), revision: v.string(), mime: v.string(), size: v.number() }),
+  v.strictObject({ kind: v.literal("unshown"), why: v.picklist(["nested", "permission", "oversize"]) }),
 ]);
 
 const comparison = v.strictObject({
   base: v.string(), oldPath: v.string(), newPath: v.string(),
   status: v.nullable(v.picklist(["added", "modified", "deleted", "renamed", "untracked"])), old: content, new: content,
 });
+
+export const notable = (value: FileComparison) => [value.old, value.new].every(side => side.kind !== "binary" && side.kind !== "unshown");
 
 const offset = v.pipe(v.number(), v.integer(), v.minValue(0));
 
@@ -176,7 +180,7 @@ const itemEntryOf = (note: ItemNote) => ({ "Group:": { kind: note.item.kind, nam
 const entryOf = (note: Note) => {
   if (isItem(note)) return note.label === undefined ? itemEntryOf(note) : { ...itemEntryOf(note), "Label:": note.label };
 
-  const entry = { "File:": { old: note.comparison.oldPath, new: note.comparison.newPath }, "Base:": note.comparison.base, "Content revisions:": { old: note.comparison.old.revision, new: note.comparison.new.revision }, "Lines:": `${note.side} ${note.start}-${note.end}`, "Selected source:": note.source, "User comment:": note.text };
+  const entry = { "File:": { old: note.comparison.oldPath, new: note.comparison.newPath }, "Base:": note.comparison.base, "Content revisions:": { old: revisionOfSide(note.comparison.old), new: revisionOfSide(note.comparison.new) }, "Lines:": `${note.side} ${note.start}-${note.end}`, "Selected source:": note.source, "User comment:": note.text };
   const labelled = note.label === undefined ? entry : { ...entry, "Label:": note.label };
 
   return note.replacement === undefined ? labelled : { ...labelled, "Replacement:": note.replacement };

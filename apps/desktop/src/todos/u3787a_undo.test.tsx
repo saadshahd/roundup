@@ -395,7 +395,7 @@ for (const entry of ["selection", "single", "clear-done"] as const) {
 const showPads = async (name?: string) => {
   showShelfTab("Pads");
   await waitFor(() => {
-    if (!document.querySelector(".pads-tab .pads-count-line")) throw new Error("Pads search is loading");
+    if (!document.querySelector(".pads-tab .pads-search")) throw new Error("Pads search is loading");
 
     showPadsSearch();
   });
@@ -587,7 +587,7 @@ for (const kind of ["todo", "pad"] as const) {
     if (kind === "pad") await showPads();
 
     const row = kind === "todo" ? await screen.findByLabelText(/^(Idle|Blocked|Done) #5 /) : (await screen.findByText("first", { selector: ".pad-name .shelf-title" })).closest<HTMLElement>(".pad-name")!;
-    fireEvent.click(row);
+    fireEvent.click(row, { metaKey: true });
     fireEvent.keyDown(row, { key: "Backspace", code: "Backspace" });
     await screen.findByRole("alert", { name: kind === "todo" ? "Couldn't delete 1 Todo" : "Couldn't delete 1 Pad" });
     fireEvent.click(screen.getByRole("button", { name: "Details" }));

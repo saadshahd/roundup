@@ -310,6 +310,9 @@ fn u6243a_a_refused_note_is_told_and_a_received_one_is_told_again() {
     assert!(unreachable(&on_paused_clock(vec![
         idle.clone(),
         Step::DeliveryFails,
+        Step::DeliveryFails,
+        Step::DeliveryFails,
+        Step::DeliveryFails,
     ])));
     assert!(!unreachable(&on_paused_clock(vec![
         idle,

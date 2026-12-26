@@ -1,176 +1,288 @@
-import { For, Show, createEffect, createSignal } from "solid-js";
+import {
+  For,
+  Match,
+  Show,
+  Switch,
+  createEffect,
+  createMemo,
+  createSignal,
+  createStore,
+  flush,
+  refresh,
+} from "solid-js";
 import type { Message } from "@contracts/message/Message";
+import { clipboardFailure } from "../app/clipboard";
 import { plainFailure } from "../app/refusalCopy";
 import { useConnectedProject } from "../state/connectedProject";
 import { BusyButton } from "../ui/BusyButton";
+import { Disclosure } from "../ui/Disclosure";
 import { Popover } from "../ui/Popover";
 import { Icon } from "../ink/Icon";
 import { copy } from "./copy";
 import { UnsentMessage } from "./UnsentMessage";
 
-type Action = "retry" | "open" | "send" | "none";
+type Need = "text" | "answer" | "conversation" | "write" | "nothing";
 
-const actionFor = (cause: string, retriedTwice: boolean): Action =>
-  cause === "transcript unreadable"
-    ? "open"
+const needOf = (cause: string | undefined): Need =>
+  cause === undefined
+    ? "nothing"
     : cause === "waiting on your draft in the receiver's Terminal"
-      ? "send"
-      : cause === "typed once, never confirmed" || retriedTwice
-        ? "none"
-        : "retry";
+      ? "text"
+      : cause === "typed once, never confirmed"
+        ? "answer"
+        : cause === "transcript unreadable"
+          ? "conversation"
+          : "write";
 
-const merged = (pending: readonly Message[], delivered: readonly Message[]) =>
-  [
-    ...delivered.filter((message) => !pending.some((p) => p.id === message.id)),
-    ...pending,
-  ].toSorted((a, b) => a.id - b.id);
+const isUpdate = (message: Message) => message.from.kind === "ext";
 
-const unsentRows = async (
-  app: ReturnType<typeof useConnectedProject>["app"],
-  to: string,
-  shown: readonly Message[],
-) => {
-  const pending = await app.rpc("message.list", { to, status: "pending" }).then(
-    (all) => all.filter((message) => message.status === "pending"),
-    () => null,
-  );
+const Open = (props: { label: string; onClick: () => void }) => (
+  <button type="button" data-button="primary" onClick={() => props.onClick()}>
+    {props.label}
+  </button>
+);
 
-  if (pending === null) return null;
+const MessageList = (props: {
+  messages: readonly Message[];
+  senderOf: (message: Message) => string;
+  copyable: boolean;
+  onCopyFailure: (error: Error) => void;
+}) => {
+  const connected = useConnectedProject();
 
-  const left = shown.filter(
-    (message) =>
-      message.status === "pending" && !pending.some((p) => p.id === message.id),
-  );
-
-  const settled = await Promise.all(
-    left.map((message) =>
-      app.rpc("message.get", { id: message.id }).catch(() => null),
-    ),
-  );
-
-  return merged(
-    pending,
-    [...shown, ...settled].filter(
-      (message): message is Message => message?.status === "delivered",
-    ),
+  return (
+    <ul class="rail-unsent-messages">
+      <For each={props.messages}>
+        {(message) => (
+          <UnsentMessage
+            app={connected.app}
+            message={message}
+            from={props.senderOf(message)}
+            copyable={props.copyable}
+            onCopyFailure={props.onCopyFailure}
+          />
+        )}
+      </For>
+    </ul>
   );
 };
 
-const senderOf = (message: Message, nameOf: (id: string) => string) =>
-  message.from.kind === "user" ? copy.unsentYou : nameOf(message.from.id);
+const Line = (props: { text: string; failure: string | null }) => (
+  <div class="rail-unsent-line">
+    <p data-covered={props.failure === null ? undefined : ""}>{props.text}</p>
+    <Show when={props.failure}>{(words) => <p role="alert">{words()}</p>}</Show>
+  </div>
+);
 
-const lossOf = (
-  messages: readonly Message[],
-  nameOf: (id: string) => string,
-) => {
-  const senders = new Map<string, number>();
-  let updates = 0;
+const DiscardAll = (props: { count: number; onClick: () => Promise<void> }) => (
+  <BusyButton
+    kind="quiet"
+    class="rail-unsent-discard"
+    busyLabel={copy.unsentDiscarding}
+    onClick={props.onClick}
+  >
+    <Icon name="trash" /> {copy.unsentDiscard(props.count)}
+  </BusyButton>
+);
 
-  for (const message of messages) {
-    if (message.from.kind !== "ext") {
-      const name = senderOf(message, nameOf);
+const Card = (props: {
+  reached: { id: string; name: string; unreachable?: string };
+  pending: readonly Message[];
+  load: () => Promise<void>;
+  onOpen: (id: string) => void;
+}) => {
+  const connected = useConnectedProject();
+  const dismiss = Popover.dismiss();
+  const [failure, setFailure] = createSignal<string | null>(null);
+  const [tries, setTries] = createStore({ count: 0 });
+  const retries = () => tries.count;
+  const name = () => props.reached.name;
+  const need = () => needOf(props.reached.unreachable);
+  const messages = () => props.pending.filter((each) => !isUpdate(each));
 
-      senders.set(name, (senders.get(name) ?? 0) + 1);
-    } else updates += 1;
-  }
+  const unanswered = () =>
+    props.pending.filter(
+      (each) => each.waiting === "typed once, never confirmed",
+    );
 
-  return {
-    count: messages.length,
-    senders: [...senders].map(([name, n]) => (n > 1 ? `${name} ×${n}` : name)),
-    updates,
+  const asked = () => (need() === "answer" ? unanswered() : messages()).length;
+
+  const senderOf = ({ from }: Message) =>
+    from.kind === "user"
+      ? copy.unsentYou
+      : (connected.rail.nodes.find((node) => node.id === from.id)?.name ??
+        from.id);
+
+  const act = async (label: string, call: () => Promise<string | null>) => {
+    setFailure(null);
+    const failed = await call();
+
+    if (failed !== null) setFailure(copy.failed(label, failed));
+    await props.load();
+
+    return failed === null;
   };
+
+  const open = () => {
+    props.onOpen(props.reached.id);
+    dismiss?.();
+  };
+
+  const sendNow = async () => {
+    const pinned = props.pending.find(
+      (each) =>
+        each.waiting === "waiting on your draft in the receiver's Terminal",
+    );
+
+    return act(copy.unsentSendNow, async () => {
+      if (!pinned) return null;
+
+      return connected.app.rpc("message.sendNow", { id: pinned.id }).then(
+        () => null,
+        (error) =>
+          error instanceof Error ? plainFailure(error) : String(error),
+      );
+    });
+  };
+
+  const retry = async () => {
+    const id = props.reached.id;
+
+    return act(copy.unsentTryNow, async () => {
+      const failed = await connected.rail.retryDelivery(id);
+      setTries((draft) => {
+        draft.count += 1;
+      });
+
+      return failed;
+    });
+  };
+
+  const discard = async () => {
+    const id = props.reached.id;
+
+    const discarded = await act(copy.unsentDiscard(props.pending.length), () =>
+      connected.rail.dropUnsent(id),
+    );
+
+    if (discarded) dismiss?.();
+  };
+
+  return (
+    <>
+      <h2>{copy.unsentTitle[need()](asked(), name(), props.pending.length)}</h2>
+      <Line
+        text={copy.unsentLine[need()](asked(), name(), props.pending.length)}
+        failure={failure()}
+      />
+      <Show when={need() !== "nothing"}>
+        <div class="rail-unsent-actions">
+          <Switch>
+            <Match when={need() === "text"}>
+              <Open onClick={open} label={copy.unsentGoToText} />
+              <BusyButton
+                kind="quiet"
+                busyLabel={copy.unsentSending}
+                onClick={sendNow}
+              >
+                {copy.unsentSendNow}
+              </BusyButton>
+            </Match>
+            <Match when={need() === "answer"}>
+              <Open onClick={open} label={copy.unsentOpenTerminal} />
+              <Show when={unanswered().length === props.pending.length}>
+                <BusyButton
+                  kind="quiet"
+                  busyLabel={copy.unsentClearing}
+                  onClick={discard}
+                >
+                  {copy.unsentArrived(asked())}
+                </BusyButton>
+              </Show>
+            </Match>
+            <Match when={need() === "conversation"}>
+              <Open onClick={open} label={copy.unsentOpenTerminal} />
+            </Match>
+            <Match when={need() === "write"}>
+              <Show when={retries() > 1}>
+                <Open onClick={open} label={copy.unsentOpenTerminal} />
+              </Show>
+              <BusyButton
+                kind={retries() > 1 ? "quiet" : "primary"}
+                busyLabel={copy.retrying}
+                onClick={retry}
+              >
+                {copy.unsentTryNow}
+              </BusyButton>
+            </Match>
+          </Switch>
+        </div>
+        <Disclosure
+          class="rail-unsent-waiting"
+          label={copy.unsentFrom(
+            [...new Set(messages().map(senderOf))],
+            messages().length,
+            props.pending.length - messages().length,
+          )}
+          defaultOpen={need() === "answer"}
+        >
+          <MessageList
+            messages={messages()}
+            senderOf={senderOf}
+            copyable={need() === "answer"}
+            onCopyFailure={(error) =>
+              setFailure(clipboardFailure("copy", error))
+            }
+          />
+          <Show
+            when={
+              need() !== "answer" ||
+              unanswered().length !== props.pending.length
+            }
+          >
+            <DiscardAll count={props.pending.length} onClick={discard} />
+          </Show>
+        </Disclosure>
+      </Show>
+    </>
+  );
 };
 
 export const UnsentNotes = (props: {
   reached: { id: string; name: string; unreachable?: string };
   onOpen: (id: string) => void;
-  onFailure: (message: string) => void;
+  onShown: (shown: boolean) => void;
 }) => {
-  const connected = useConnectedProject();
-  const [rows, setRows] = createSignal<readonly Message[] | null>(null);
-  const [leftOnce, setLeftOnce] = createSignal<string | null>(null);
-  const [leftTwice, setLeftTwice] = createSignal(false);
-  const cause = () => props.reached.unreachable ?? "";
-  const name = () => props.reached.name;
+  const { app } = useConnectedProject();
+  const [pending, setPending] = createSignal<readonly Message[] | null>(null);
 
-  const nameOf = (id: string) =>
-    connected.rail.nodes.find((node) => node.id === id)?.name ?? id;
+  const read = createMemo(() => {
+    const { id } = props.reached;
 
-  const unsent = () =>
-    rows()?.filter((message) => message.status === "pending") ?? null;
+    void props.reached.unreachable;
 
-  const loss = () => lossOf(unsent() ?? [], nameOf);
-  const count = () => (unsent() === null ? null : loss().count);
+    return app
+      .rpc("message.list", { to: id, status: "pending" })
+      .catch(() => null);
+  });
 
-  const action = () => actionFor(cause(), leftTwice());
+  createEffect(read, (next) => {
+    if (next !== null) setPending(next);
+  });
 
   const load = async () => {
-    const to = props.reached.id;
-
-    const next = await unsentRows(
-      connected.app,
-      to,
-      rows()?.filter((message) => message.to === to) ?? [],
-    );
-
-    if (props.reached.id === to) setRows(next);
+    await refresh(read);
+    flush();
   };
 
-  createEffect(
-    () => [props.reached.id, cause()] as const,
-    () => {
-      void load();
-    },
-  );
-
-  const sendNow = async (id: number) => {
-    try {
-      await connected.app.rpc("message.sendNow", { id });
-    } catch (error) {
-      props.onFailure(
-        copy.failed(
-          copy.unsentSendNow,
-          error instanceof Error ? plainFailure(error) : String(error),
-        ),
-      );
-    }
-
-    await load();
-  };
-
-  const retry = async () => {
-    const before = cause();
-    const failed = await connected.rail.retryDelivery(props.reached.id);
-
-    if (failed !== null)
-      return props.onFailure(copy.failed(copy.retryUnreachable(), failed));
-
-    if (props.reached.unreachable !== before) return;
-
-    if (leftOnce() === before) setLeftTwice(true);
-    else setLeftOnce(before);
-  };
-
-  const markDone = async () => {
-    const failed = await connected.rail.dropUnsent(props.reached.id);
-
-    if (failed !== null) props.onFailure(copy.failed(copy.markDone, failed));
-  };
-
-  const why = () =>
-    ({
-      retry: copy.unsentRetryWhy(count(), name()),
-      open: copy.unsentOpenWhy(name()),
-      send: copy.unsentSendNowWhy,
-      none:
-        cause() === "typed once, never confirmed"
-          ? copy.unsentTypedOnce(name())
-          : copy.unsentRetriedTwice(name()),
-    })[action()];
+  const label = () =>
+    copy.unsentName(pending()?.length ?? null, props.reached.name);
 
   return (
     <Popover.Root
       onOpenChange={({ open }) => {
+        props.onShown(open);
+
         if (open) void load();
       }}
     >
@@ -181,7 +293,7 @@ export const UnsentNotes = (props: {
             type="button"
             data-button="quiet"
             class="rail-unreachable rail-message-mark"
-            aria-label={copy.unsentName(count(), name())}
+            aria-label={label()}
             onClick={(event: MouseEvent) => {
               event.stopPropagation();
               attributes.onClick?.(event);
@@ -192,54 +304,16 @@ export const UnsentNotes = (props: {
         )}
       />
       <Popover.Content
-        aria-label={copy.unsentName(count(), name())}
+        aria-label={label()}
         class="rail-unsent"
+        onClick={(event) => event.stopPropagation()}
       >
-        <p>
-          {copy.unsentLoss(count(), name(), loss().senders, loss().updates)}
-        </p>
-        <ul class="rail-unsent-messages">
-          <For each={rows() ?? []}>
-            {(message) => (
-              <UnsentMessage
-                message={message}
-                from={senderOf(message, nameOf)}
-                onSendNow={() => sendNow(message.id)}
-              />
-            )}
-          </For>
-        </ul>
-        <p class="rail-unsent-why">{why()}</p>
-        <div class="rail-unsent-actions">
-          <Show when={action() === "retry"}>
-            <BusyButton
-              kind="quiet"
-              busyLabel={copy.retrying}
-              aria-label={`${copy.retryUnreachable()} ${name()}`}
-              onClick={retry}
-            >
-              {copy.retryUnreachable()}
-            </BusyButton>
-          </Show>
-          <Show when={action() === "open"}>
-            <BusyButton
-              kind="quiet"
-              busyLabel={copy.opening}
-              aria-label={`${copy.openUnreachable()} ${name()}`}
-              onClick={() => props.onOpen(props.reached.id)}
-            >
-              {copy.openUnreachable()}
-            </BusyButton>
-          </Show>
-          <BusyButton
-            kind="quiet"
-            busyLabel={copy.markingDone}
-            aria-label={`${copy.markDone} ${name()}`}
-            onClick={markDone}
-          >
-            <Icon name="check" /> {copy.markDone}
-          </BusyButton>
-        </div>
+        <Card
+          reached={props.reached}
+          pending={pending() ?? []}
+          load={load}
+          onOpen={props.onOpen}
+        />
       </Popover.Content>
     </Popover.Root>
   );

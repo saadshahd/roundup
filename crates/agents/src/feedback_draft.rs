@@ -2,6 +2,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Mutex;
 
 use super::*;
+use crate::core::here;
 use crate::rail::Kept;
 use contracts::event::EventData;
 use contracts::feedback::{Call, Draft, DraftParams, Drafted, Note, PendingCall};
@@ -119,7 +120,7 @@ impl Agents {
         (key, call, text)
     }
 
-    pub fn record_failed_call(
+    pub async fn record_failed_call(
         &self,
         agent: &str,
         tool: &str,
@@ -127,23 +128,32 @@ impl Agents {
         input: &str,
     ) -> Result<bool, RpcError> {
         let (key, call, text) = self.failed_call(agent, tool, failure, input);
-        let recorded = self
-            .shared
-            .rail()
-            .feedback_record_now(&key, tool, &call, &text)?;
-        if recorded {
-            self.announce([agent.to_owned()].into());
-        }
-        Ok(recorded)
+        let (agent, tool) = (agent.to_owned(), tool.to_owned());
+        self.shared
+            .on_core(here!(), move |shared| -> Result<bool, RpcError> {
+                let recorded = shared
+                    .rail()
+                    .feedback_record_now(&key, &tool, &call, &text)?;
+                if recorded {
+                    shared.announce_drafts([agent].into());
+                }
+                Ok(recorded)
+            })
+            .await
     }
 
-    pub fn names_removed_agent(&self, text: &str) -> bool {
-        let Some(id) = AgentId::parse(text) else {
-            let name = text.strip_prefix("name:").unwrap_or(text);
-            return self.shared.rail().once_named(name).unwrap_or(false);
-        };
-        let rail = self.shared.rail();
-        rail.last_id().is_ok_and(|last| id.get() <= last) && rail.node(id).is_err()
+    pub async fn names_removed_agent(&self, text: &str) -> bool {
+        let text = text.to_owned();
+        self.shared
+            .on_core(here!(), move |shared| {
+                let Some(id) = AgentId::parse(&text) else {
+                    let name = text.strip_prefix("name:").unwrap_or(&text);
+                    return shared.rail().once_named(name).unwrap_or(false);
+                };
+                let rail = shared.rail();
+                rail.last_id().is_ok_and(|last| id.get() <= last) && rail.node(id).is_err()
+            })
+            .await
     }
 
     pub fn record_failed_call_when_free(
@@ -157,32 +167,37 @@ impl Agents {
         self.shared
             .rail()
             .feedback_record(&key, tool, &call, &text)?;
-        self.announce([agent.to_owned()].into());
+        self.shared.announce_drafts([agent.to_owned()].into());
         Ok(())
     }
 
-    pub fn record_pending_calls(&self, pending: &[PendingCall]) -> Result<(), RpcError> {
-        let mut agents = BTreeSet::new();
-        {
-            let mut rail = self.shared.rail();
-            for pending in pending {
-                let call = Call {
-                    time: pending.time,
-                    agent: pending.agent.clone(),
-                    error: pending.error.clone(),
-                    input: pending.input.clone(),
-                };
-                let key = key_of(&pending.tool, "", &pending.error);
-                let text = composed(&pending.tool, &call);
-                rail.feedback_record(&key, &pending.tool, &call, &text)?;
-                agents.insert(pending.agent.clone());
-            }
-        }
-        self.announce(agents);
-        Ok(())
+    pub async fn record_pending_calls(&self, pending: &[PendingCall]) -> Result<(), RpcError> {
+        let pending = pending.to_vec();
+        self.shared
+            .on_core(here!(), move |shared| -> Result<(), RpcError> {
+                let mut agents = BTreeSet::new();
+                {
+                    let mut rail = shared.rail();
+                    for pending in &pending {
+                        let call = Call {
+                            time: pending.time,
+                            agent: pending.agent.clone(),
+                            error: pending.error.clone(),
+                            input: pending.input.clone(),
+                        };
+                        let key = key_of(&pending.tool, "", &pending.error);
+                        let text = composed(&pending.tool, &call);
+                        rail.feedback_record(&key, &pending.tool, &call, &text)?;
+                        agents.insert(pending.agent.clone());
+                    }
+                }
+                shared.announce_drafts(agents);
+                Ok(())
+            })
+            .await
     }
 
-    pub fn save_feedback_draft(
+    pub async fn save_feedback_draft(
         &self,
         agent: &str,
         params: DraftParams,
@@ -193,67 +208,97 @@ impl Agents {
                 "text must not be blank",
             ));
         }
-        self.shared.node(agent)?;
         let note = Note {
             time: self.stamp(),
             agent: agent.to_owned(),
             text: params.text,
         };
-        let draft =
-            self.shared
-                .rail()
-                .feedback_note(params.tool.as_deref(), params.issue, &note)?;
-        self.announce([agent.to_owned()].into());
-        Ok(Drafted { draft })
+        let (tool, issue) = (params.tool, params.issue);
+        let agent = agent.to_owned();
+        self.shared
+            .on_core(here!(), move |shared| -> Result<Drafted, RpcError> {
+                shared.node(&agent)?;
+                let draft = shared.rail().feedback_note(tool.as_deref(), issue, &note)?;
+                shared.announce_drafts([agent].into());
+                Ok(Drafted { draft })
+            })
+            .await
     }
 
-    pub fn feedback_draft(&self, id: &str) -> Result<Option<Draft>, RpcError> {
-        Ok(self.shared.rail().feedback_draft(id)?)
+    pub async fn feedback_draft(&self, id: &str) -> Result<Option<Draft>, RpcError> {
+        let id = id.to_owned();
+        self.shared
+            .on_core(here!(), move |shared| {
+                Ok(shared.rail().feedback_draft(&id)?)
+            })
+            .await
     }
 
-    pub fn feedback_drafts(&self, agent: Option<&str>) -> Result<Vec<Draft>, RpcError> {
-        Ok(self.shared.rail().feedback_drafts(agent)?)
+    pub async fn feedback_drafts(&self, agent: Option<&str>) -> Result<Vec<Draft>, RpcError> {
+        let agent = agent.map(str::to_owned);
+        self.shared
+            .on_core(here!(), move |shared| {
+                Ok(shared.rail().feedback_drafts(agent.as_deref())?)
+            })
+            .await
     }
 
-    pub fn discard_feedback_draft(&self, id: &str) -> Result<(), RpcError> {
-        let kept = self.shared.rail().feedback_remove(id)?;
-        if let Some(kept) = kept {
-            self.announce(Self::included(&kept.draft));
-        }
-        Ok(())
+    pub async fn discard_feedback_draft(&self, id: &str) -> Result<(), RpcError> {
+        let id = id.to_owned();
+        self.shared
+            .on_core(here!(), move |shared| -> Result<(), RpcError> {
+                let kept = shared.rail().feedback_remove(&id)?;
+                if let Some(kept) = kept {
+                    shared.announce_drafts(Self::included(&kept.draft));
+                }
+                Ok(())
+            })
+            .await
     }
 
-    pub fn drop_feedback_draft(&self, id: &str) -> Result<(), RpcError> {
-        let kept = self
-            .shared
-            .rail()
-            .feedback_remove(id)?
-            .ok_or_else(|| RpcError::not_found(format!("feedback draft {id}")))?;
-        let agents = Self::included(&kept.draft);
-        self.shared.drafts.map().insert(id.to_owned(), kept);
-        self.announce(agents);
-        Ok(())
+    pub async fn drop_feedback_draft(&self, id: &str) -> Result<(), RpcError> {
+        let id = id.to_owned();
+        self.shared
+            .on_core(here!(), move |shared| -> Result<(), RpcError> {
+                let kept = shared
+                    .rail()
+                    .feedback_remove(&id)?
+                    .ok_or_else(|| RpcError::not_found(format!("feedback draft {id}")))?;
+                let agents = Self::included(&kept.draft);
+                shared.drafts.map().insert(id, kept);
+                shared.announce_drafts(agents);
+                Ok(())
+            })
+            .await
     }
 
-    pub fn restore_feedback_draft(&self, id: &str) -> Result<(), RpcError> {
-        let kept = self
-            .shared
-            .drafts
-            .map()
-            .remove(id)
-            .ok_or_else(|| RpcError::not_found(format!("dropped feedback draft {id}")))?;
-        if let Err(err) = self.shared.rail().feedback_restore(&kept) {
-            self.shared.drafts.map().insert(id.to_owned(), kept);
-            return Err(err.into());
-        }
-        self.announce(Self::included(&kept.draft));
-        Ok(())
+    pub async fn restore_feedback_draft(&self, id: &str) -> Result<(), RpcError> {
+        let id = id.to_owned();
+        self.shared
+            .on_core(here!(), move |shared| -> Result<(), RpcError> {
+                let kept =
+                    shared.drafts.map().remove(&id).ok_or_else(|| {
+                        RpcError::not_found(format!("dropped feedback draft {id}"))
+                    })?;
+                if let Err(err) = shared.rail().feedback_restore(&kept) {
+                    shared.drafts.map().insert(id, kept);
+                    return Err(err.into());
+                }
+                shared.announce_drafts(Self::included(&kept.draft));
+                Ok(())
+            })
+            .await
     }
 
-    pub fn merge_feedback_drafts(&self, ids: &[String]) -> Result<Draft, RpcError> {
-        let merged = self.shared.rail().feedback_merge(ids)?;
-        self.announce(Self::included(&merged));
-        Ok(merged)
+    pub async fn merge_feedback_drafts(&self, ids: &[String]) -> Result<Draft, RpcError> {
+        let ids = ids.to_vec();
+        self.shared
+            .on_core(here!(), move |shared| -> Result<Draft, RpcError> {
+                let merged = shared.rail().feedback_merge(&ids)?;
+                shared.announce_drafts(Self::included(&merged));
+                Ok(merged)
+            })
+            .await
     }
 
     fn included(draft: &Draft) -> BTreeSet<String> {
@@ -263,10 +308,6 @@ impl Agents {
             .map(|call| call.agent.clone())
             .chain(draft.notes.iter().map(|note| note.agent.clone()))
             .collect()
-    }
-
-    fn announce(&self, agents: BTreeSet<String>) {
-        self.shared.announce_drafts(agents);
     }
 }
 

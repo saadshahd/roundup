@@ -216,6 +216,18 @@ pub struct ClearedPad {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+pub struct ArchivedPad {
+    pub project: String,
+    pub operation: String,
+    pub incarnation: String,
+    pub name: String,
+    #[specta(type = specta_typescript::Number)]
+    pub updated_at: i64,
+    pub home: Option<String>,
+    pub home_name: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 pub struct SettleClear {
     pub workstream: Option<String>,
     #[specta(type = specta_typescript::Number)]

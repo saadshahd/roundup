@@ -232,6 +232,7 @@ struct Shared {
     last_size: AtomicU32,
     pictures: std::path::PathBuf,
     drafts: tokio::sync::Notify,
+    keys: tokio::sync::Notify,
 }
 
 impl Entry {
@@ -362,6 +363,7 @@ impl Terminals {
                 last_size: AtomicU32::new(0),
                 pictures: dir.join("pictures"),
                 drafts: tokio::sync::Notify::new(),
+                keys: tokio::sync::Notify::new(),
             }),
             integration_dir: dir.join("shell-integration"),
             next: AtomicU64::new(1),
@@ -709,6 +711,10 @@ impl Terminals {
         if self.handle(id).is_some_and(|handle| handle.line.clear()) {
             self.shared.drafts.notify_one();
         }
+    }
+
+    pub async fn user_typed(&self) {
+        self.shared.keys.notified().await;
     }
 
     pub async fn draft_moved(&self) {

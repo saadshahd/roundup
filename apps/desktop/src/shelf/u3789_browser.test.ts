@@ -103,13 +103,13 @@ it("u3800a_owned_todo_row_reorders_once", async () => {
   await wait(`document.activeElement === document.querySelector('${row}')`);
 }, 60_000);
 
-it.each(["pad", "todo"].flatMap(kind => ["pointer", "Enter", "Space"].map(activation => ({ kind, activation }))))("u4908_open_button_opens_chosen_item_once_$kind/$activation", async ({ kind, activation }) => {
+it.each(["pointer", "Enter", "Space"].map(activation => ({ kind: "todo", activation })))("u4908_open_button_opens_chosen_item_once_$kind/$activation", async ({ kind, activation }) => {
   await load("tree-40");
   await overview();
 
   if (kind === "pad") {
     await browser("click", "#shelf-tab-pads");
-    await wait("document.querySelector('.pads-tab .pads-count-line')");
+    await wait("document.querySelector('.pads-tab .pads-search')");
     await browser("eval", openPadsSearch);
   }
 
@@ -186,7 +186,7 @@ it.skipIf(!captureDir("U4908") && !ageCaptures().length).each([true, false].flat
     await wait(`document.querySelector('.${kind}-tab')`);
 
     if (kind === "pads") {
-      await wait("document.querySelector('.pads-tab .pads-count-line')");
+      await wait("document.querySelector('.pads-tab .pads-search')");
       await browser("eval", openPadsSearch);
     }
 

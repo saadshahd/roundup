@@ -8,7 +8,7 @@ import { COMPARISON, openFirstModule } from "./noteHarness";
 
 afterEach(cleanup);
 
-const STARTED: OwnedChanges = { groups: [{ repo: "/p", checkout: "/p", branch: "main", base: "since the Agent started", files: [{ path: "a.ts", status: "modified", line: 3, counts: { added: 1, removed: 1 }, blob: null }] }] };
+const STARTED: OwnedChanges = { groups: [{ repo: "/p", checkout: "/p", branch: "main", base: "since the Agent started", base_commit: "1111111", files: [{ path: "a.ts", status: "modified", line: 3, counts: { added: 1, removed: 1 }, blob: null }] }] };
 
 const mountWith = () => mountRail([agent("a", "idle", "ready")], [], () => null, () => false, { pane: true }, [], { name: "p", path: "/p" }, app => { app.handlers["agent.ownedChanges"] = () => STARTED; });
 

@@ -37,9 +37,11 @@ export const lazyEmulators = (load: Loader): EmulatorFactory => {
     return {
       prepare: (host, settled, signal) => {
         const waiting = new Promise<Size>((resolve, reject) => run(emulator => {
-          if (!emulator.prepare) { reject(new Error(appCopy.terminalPreparationUnavailable));
+          if (!emulator.prepare) {
+            reject(new Error(appCopy.terminalPreparationUnavailable));
 
- return; }
+            return;
+          }
 
           void emulator.prepare(host, settled, signal).then(resolve, reject);
         }));
@@ -61,7 +63,7 @@ export const lazyEmulators = (load: Loader): EmulatorFactory => {
       reset: () => run(emulator => emulator.reset()),
       setPictures: (pictures) => run(emulator => emulator.setPictures?.(pictures)),
       onInput: (listener) => run(emulator => emulator.onInput(listener)),
-      onLink: (listener) => run(emulator => emulator.onLink(listener)),
+      onLink: (listener, probe) => run(emulator => emulator.onLink(listener, probe)),
       serialize: () => real?.serialize?.() ?? { ...size, data: "" },
       selection: () => real?.selection() ?? "",
       turns: () => real?.turns() ?? [],

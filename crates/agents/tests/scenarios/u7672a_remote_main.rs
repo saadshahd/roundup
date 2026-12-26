@@ -201,14 +201,15 @@ async fn u7672a_a_shared_checkout_has_no_tree_or_branch_target() {
 async fn u7672a_compare_file_keeps_its_limit_and_takes_no_endpoint() {
     let (f, id, path, _origin) = origin_fixture().await;
     write(&path, "big.txt", &"x".repeat(4 * 1024 * 1024 + 1));
-    let err = f
+    let big = f
         .call(
             "agent.compareFile",
             json!({"id": id, "path": "big.txt", "to": "tree"}),
         )
         .await
-        .unwrap_err();
-    assert!(err.message.contains("4 MiB"), "{}", err.message);
+        .unwrap();
+    assert_eq!(big["new"]["kind"], "unshown");
+    assert_eq!(big["new"]["why"], "oversize");
     let err = f
         .call(
             "agent.compareFile",
