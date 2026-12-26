@@ -1,5 +1,7 @@
 import { createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { captureFocus } from "../keys/focus";
+import { renumbered } from "../state/renumber";
+import type { Renumbering } from "../state/renumber";
 import type { placesStorage, Place, Rect } from "./places";
 
 export type Arrival = { host: HTMLElement; settled: () => boolean };
@@ -111,6 +113,16 @@ export const createBubblesModel = (store: ReturnType<typeof placesStorage>, writ
     hold({ ...kept, [key]: id });
   };
 
+  const renumber = (moves: Renumbering): void => {
+    commitPlaces(Object.fromEntries(Object.entries(latest).flatMap(([id, place]) => {
+      const now = renumbered(moves, id);
+
+      return now === null ? [] : [[now, place]];
+    })));
+
+    hold(Object.fromEntries(Object.entries(kept).filter(([, id]) => id === null || !moves.has(id))));
+  };
+
   const reservations = createMemo(() => {
     const entries = Object.entries(reserved());
     const keyOf = new Map<string, string>();
@@ -120,5 +132,5 @@ export const createBubblesModel = (store: ReturnType<typeof placesStorage>, writ
     return { preparing: entries.filter(([, id]) => id === null).map(([key]) => key), keyOf };
   });
 
-  return { places, commitPlaces, commitRename, reload, opening, open, arrive, finish, reserved, reserve, wanted, setWanted, reservations };
+  return { places, commitPlaces, commitRename, reload, renumber, opening, open, arrive, finish, reserved, reserve, wanted, setWanted, reservations };
 };

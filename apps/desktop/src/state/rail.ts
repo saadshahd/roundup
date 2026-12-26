@@ -15,6 +15,8 @@ import type { Status } from "@contracts/Status";
 import type { RailNode } from "@contracts/agent/RailNode";
 import type { StatusEvent } from "@contracts/agent/StatusEvent";
 import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
+import { createRenumberFeed, withExits } from "./renumber";
+import type { Renumbering } from "./renumber";
 import { attemptAfter, doorAttempt, doorTerminalId, isDoor, type DoorNode } from "./doorNode";
 import { applyDerived } from "./railDerived";
 import { defaultWorkstreamName } from "./defaultName";
@@ -68,6 +70,8 @@ export type RailState = {
   resumedAt(id: string): number | undefined;
   exitOf(node: RailNode): ExitState | null;
   terminals(): readonly TerminalInfo[];
+  terminalsSettling(): boolean;
+  onRenumber(listener: (moves: Renumbering) => void): () => void;
   terminalExit(id: string): ExitState | null;
   exitedIds(): ReadonlySet<string>;
   launch(id: string): () => void;
@@ -324,6 +328,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
 
   const [doors, setDoors] = createStore<Record<string, { pending: boolean; observedLive: boolean; failure: { message: string; attempt: string | null; unknown?: true } | null }>>({});
   const [terminals, setTerminals] = createSignal<readonly TerminalInfo[]>([]);
+  const renumberFeed = createRenumberFeed();
   const commandFailure = createItemFailure(id => model.tree.some(node => node.id === id), terminals);
   const [dismissedKeys, setDismissedKeys] = createSignal<ReadonlySet<string>>(new Set(dismissals?.read() ?? []));
   const [selected, setSelected] = createSignal<string | null>(null);
@@ -467,14 +472,12 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
 
   const fetchTerminals = async () => {
     const listed = await app.rpc("terminal.list", null);
+    const moves = renumberFeed.reconcile(untrack(terminals), listed);
 
     setTerminals(listed);
+    setModel(draft => { draft.exited = withExits(draft.exited, moves, listed); });
 
-    setModel(draft => {
-      for (const terminal of listed) {
-        if (!terminal.running) draft.exited[terminal.id] = terminal.exit_code;
-      }
-    });
+    if (moves.size > 0) void fetching(fetchTree);
   };
 
   const showTerminal = (id: string): void => {
@@ -516,7 +519,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
       if (node && recordResumption(node)) void saveResumptions();
     },
     "agent.toolCall": ({ data }) => setModel(draft => { for (const node of draft.tree) if (node.id === data.id && isDoor(node)) node.tool_call = data.call; }),
-    "terminal.changed": () => void fetching(fetchTerminals),
+    "terminal.changed": () => void renumberFeed.track(fetching(fetchTerminals)),
     "terminal.shown": ({ data }) => showTerminal(data.id),
     "terminal.status": ({ data: { id, status } }) => setTerminals(listed => withTerminalStatus(listed, id, status)),
     "terminal.exited": ({ data }) => setModel(draft => { draft.exited[data.id] = data.code; }),
@@ -618,6 +621,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
     resumedAt: id => resumed[id]?.since,
     commandFailure,
     terminals,
+    terminalsSettling: renumberFeed.settling, onRenumber: renumberFeed.subscribe,
     exitedIds: () => new Set(Object.keys(model.exited)),
     terminalExit: (id) => id in model.exited ? exitState(model.exited[id] ?? null) : null,
     launch: id => show({ kind: "launch", id }),

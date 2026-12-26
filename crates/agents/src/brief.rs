@@ -63,9 +63,6 @@ const TOOLS: &[&str] = &[
     "message_send",
     "message_progress",
     "message_report",
-    "message_acceptResult",
-    "message_verifyResult",
-    "message_resolveResult",
     "message_reconcileWork",
     "message_resumeWork",
     "message_get",
@@ -74,7 +71,6 @@ const TOOLS: &[&str] = &[
     "todo_reorder",
     "todo_delete",
     "pad_export",
-    "pad_setStorage",
     "rail_tree",
     "rail_createWorkstream",
     "rail_startDoor",
@@ -91,7 +87,6 @@ const TOOLS: &[&str] = &[
     "agent_worktreeState",
     "agent_commands",
     "agent_postSpots",
-    "route_list",
     "project_get",
     "project_setWorktrees",
     "provenance_history",
@@ -108,7 +103,6 @@ const TOOLS: &[&str] = &[
     "terminal_screen",
     "terminal_read",
     "terminal_search",
-    "route_set",
     "terminal_spawn",
     "terminal_open",
     "terminal_close",
@@ -117,7 +111,7 @@ const TOOLS: &[&str] = &[
     "terminal_kill",
 ];
 
-const DOOR_TOOLS_EXTRA: [&str; 12] = [
+const DOOR_TOOLS_EXTRA: [&str; 11] = [
     "agent_set_visibility",
     "agent_digest",
     "github_pr_get",
@@ -128,7 +122,6 @@ const DOOR_TOOLS_EXTRA: [&str; 12] = [
     "agent_extras",
     "agent_extras_add",
     "terminal_show",
-    "workstream_rewind",
     "workstream_clear_finished",
 ];
 

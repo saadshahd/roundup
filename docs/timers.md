@@ -17,7 +17,7 @@ IC8900e: each `interval(`, `interval_at(`, `sleep(` and `sleep_until(` outside t
 | `crates/rupd/src/machines.rs` | 60 s | none: a Machine's reachability has no event |
 | `crates/rupd/src/hot.rs` | 5 s read, 3 s sample | none: runs only while a profile is requested |
 | `crates/rupd/src/digest.rs` | 30 s repair; one wait to the end of a Door's quiet period | a Rail, Todo, Pad or Message delivery event |
-| `crates/rupd/src/workstream_state.rs` | 30 s | an Agent status, queue, Message or Route event |
+| `crates/rupd/src/workstream_state.rs` | 30 s | an Agent status, queue or Message event |
 | `crates/rupd/src/bridge.rs` | reconnect wait 300 ms doubling to 30 s; 500 ms settle | none: the back-off is the delay |
 | `crates/rupd/src/github_channel.rs` | 5 s while a CI hold is unfinished | none: `gh` sends no event |
 | `crates/rupd/src/pr_watch.rs` | 60 s only while a watched PR has a pending check or armed auto-merge | a held Worktree's `agent.worktreeState`, a new watch, an Agent ending or a Rail change; each read is conditional (`If-None-Match`); none once every PR is settled |

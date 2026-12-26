@@ -7,7 +7,7 @@ use contracts::agent::RailVisibility;
 use contracts::pad::{
     AppendParams, AppendSectionParams, CreateParams, ExportParams, MoveParams, NeedParams, Pad,
     PadName, PadNeed, PadNeedKind, PadPickParams, PadPicked, PadReadParams, ReorderParams,
-    SetStorageParams, SetVisibilityParams, WriteParams,
+    SetVisibilityParams, WriteParams,
 };
 use contracts::{ActorKind, EventData, Verb};
 use rpc::{Bus, Ctx, OpenError};
@@ -15,7 +15,7 @@ use rpc::{Bus, Ctx, OpenError};
 use crate::store::Store;
 
 const NEED_WHY_MAX: usize = 80;
-use crate::{Pads, files, name, pick, reference, section};
+use crate::{Pads, name, pick, reference, section};
 
 impl Pads {
     pub(crate) fn guard_note(&self, ctx: &Ctx, name: &str) -> Result<(), Error> {
@@ -47,7 +47,6 @@ impl Pads {
     pub fn open(dir: &Path, _bus: Bus) -> Result<Self, OpenError> {
         Ok(Self {
             store: Mutex::new(Store::open(dir)?),
-            files_dir: dir.join("pads"),
             roster: Default::default(),
             clock: Box::new(now_ms),
         })
@@ -91,7 +90,6 @@ impl Pads {
             store
                 .set_used(&pad.name, self.now())
                 .map_err(Error::internal)?;
-            self.mirror(&store, &pad.name, &pad.text)?;
             get(&store, &pad.name)
         })?;
         wrote(ctx, &pad.name)?;
@@ -189,7 +187,6 @@ impl Pads {
                 store.set_text(&pad.name, &p.text, now_ms().max(0), &ctx.actor),
                 &pad.name,
             )?;
-            self.mirror(&store, &pad.name, &p.text)?;
             get(&store, &pad.name)
         })?;
         wrote(ctx, &pad.name)?;
@@ -201,13 +198,10 @@ impl Pads {
         let store = self.store()?;
         let pad = get(&store, &p.name)?;
         let text = pad.text + &p.text;
-        store.atomically(|_tx| {
-            found(
-                store.set_text(&pad.name, &text, now_ms().max(0), &ctx.actor),
-                &pad.name,
-            )?;
-            self.mirror(&store, &pad.name, &text)
-        })?;
+        found(
+            store.set_text(&pad.name, &text, now_ms().max(0), &ctx.actor),
+            &pad.name,
+        )?;
         wrote(ctx, &pad.name)?;
         get(&store, &pad.name)
     }
@@ -252,7 +246,6 @@ impl Pads {
                 store.set_text(&pad.name, &text, now_ms().max(0), &ctx.actor),
                 &pad.name,
             )?;
-            self.mirror(&store, &pad.name, &text)?;
             get(&store, &pad.name)
         })?;
         wrote(ctx, &pad.name)?;
@@ -474,46 +467,6 @@ impl Pads {
         Ok(())
     }
 
-    pub(super) async fn set_storage(&self, ctx: &Ctx, p: SetStorageParams) -> Result<(), Error> {
-        let store = self.store()?;
-        if store.files().map_err(Error::internal)? == p.files {
-            return Ok(());
-        }
-        let imported = store.atomically(|_tx| {
-            let pads = store.list().map_err(Error::internal)?;
-            for pad in &pads {
-                name::validate(&pad.name)?;
-            }
-            let mut imported = Vec::new();
-            for pad in &pads {
-                if p.files {
-                    files::write(&self.files_dir, &pad.name, &pad.text)?;
-                } else if let Some(text) = files::read(&self.files_dir, &pad.name)?
-                    && text != pad.text
-                {
-                    found(
-                        store.set_text(&pad.name, &text, now_ms().max(0), &ctx.actor),
-                        &pad.name,
-                    )?;
-                    imported.push(pad.name.clone());
-                }
-            }
-            store.set_files(p.files).map_err(Error::internal)?;
-            Ok(imported)
-        })?;
-        for name in &imported {
-            wrote(ctx, name)?;
-        }
-        Ok(())
-    }
-
-    pub(crate) fn mirror(&self, store: &Store, name: &str, text: &str) -> Result<(), Error> {
-        if store.files().map_err(Error::internal)? {
-            files::write(&self.files_dir, name, text)?;
-        }
-        Ok(())
-    }
-
     pub(super) fn store(&self) -> Result<std::sync::MutexGuard<'_, Store>, Error> {
         self.store
             .lock()
@@ -534,6 +487,19 @@ pub(super) fn missing(db: &rusqlite::Connection, name: &str) -> Error {
         Ok(pads) => pads.into_iter().map(|pad| pad.name).collect(),
         Err(e) => return Error::internal(e),
     };
+    let rows = match crate::deletion::archived_in(db) {
+        Ok(rows) => rows,
+        Err(e) => return e,
+    };
+    let archived = rows
+        .iter()
+        .rfind(|a| a.name.to_lowercase() == name.to_lowercase());
+    if let Some(a) = archived {
+        return Error::not_found(format!(
+            "pad {name}; Pad {} is archived; restore it with pad.restore {{operation: {}}}",
+            a.name, a.operation
+        ));
+    }
     let nearest = names
         .iter()
         .map(|n| {
@@ -566,7 +532,24 @@ pub(super) fn missing(db: &rusqlite::Connection, name: &str) -> Error {
             }
         }
     };
-    Error::not_found(format!("pad {name}{hint}"))
+    let near_archived = rows
+        .iter()
+        .rev()
+        .map(|a| {
+            (
+                strsim::levenshtein(&a.name.to_lowercase(), &name.to_lowercase()),
+                a,
+            )
+        })
+        .filter(|(distance, _)| *distance <= 3 && *distance < name.chars().count())
+        .min_by_key(|(distance, _)| *distance);
+    let restore = near_archived.map_or_else(String::new, |(_, a)| {
+        format!(
+            "; nearest archived is {}; restore it with pad.restore {{operation: {}}}",
+            a.name, a.operation
+        )
+    });
+    Error::not_found(format!("pad {name}{hint}{restore}"))
 }
 
 fn words(text: &str) -> std::collections::HashSet<String> {

@@ -516,19 +516,6 @@ pub struct Context {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(description = "A37: change the Model and Effort of one Agent, running or not.")]
-pub struct SetModelParams {
-    pub id: String,
-    #[schemars(description = "An id from `models.list`, or `None` for the Project's.")]
-    pub model: Option<String>,
-    pub effort: Option<String>,
-    #[schemars(
-        description = "Must be `true`: the user has been told the Agent re-reads its conversation on the new Model."
-    )]
-    pub confirmed: bool,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(
     description = "X11: start `command` in a Run owned by Agent `id`; `cwd` defaults to its Worktree, else its cwd."
 )]

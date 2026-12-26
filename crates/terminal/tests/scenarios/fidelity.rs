@@ -20,14 +20,7 @@ async fn gt1_a_wider_screen_rejoins_the_rows_vt100_left_wrapped() {
     until_printed(&mut spawned.output, "klmno").await;
     terminals.resize(&spawned.id, 40, 24).await.unwrap();
     let screen = terminals.read_screen(&spawned.id, None).unwrap();
-    #[cfg(feature = "ghostty-vt")]
-    {
-        assert_eq!(screen.lines, ["0123456789abcdefghijklmno"]);
-    }
-    #[cfg(not(feature = "ghostty-vt"))]
-    {
-        assert_eq!(screen.lines, ["0123456789abcdefghij", "klmno"]);
-    }
+    assert_eq!(screen.lines, ["0123456789abcdefghij", "klmno"]);
     terminals.kill(&spawned.id).await.ok();
 }
 
@@ -51,14 +44,7 @@ async fn gt1_a_zwj_emoji_cluster_survives_the_snapshot_restore() {
         (10, 4, 10, 4)
     );
     assert_eq!(restored.lines, live.lines, "the restore changed the screen");
-    #[cfg(feature = "ghostty-vt")]
-    {
-        assert_eq!(restored.lines, ["👨‍👩‍👧‍👦aaaa"]);
-    }
-    #[cfg(not(feature = "ghostty-vt"))]
-    {
-        assert_eq!(restored.lines, ["👨‍👩‍👧‍👦aa", "aa"]);
-    }
+    assert_eq!(restored.lines, ["👨‍👩‍👧‍👦aa", "aa"]);
 }
 
 #[tokio::test]

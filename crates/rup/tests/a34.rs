@@ -155,84 +155,6 @@ async fn a34_removing_an_agent_still_returns_null() {
     assert_eq!(result, Value::Null);
 }
 
-#[tokio::test]
-async fn a34_a_failed_pad_removal_changes_nothing_and_retries() {
-    let project = start(&[]);
-    let client = project.client().await;
-    let ws = workstream(&client, "w").await;
-    todo_in(&client, "finished", Some(&ws), true).await;
-    todo_in(&client, "open", Some(&ws), false).await;
-    pad_in(&client, "earlier", &ws, None).await;
-    pad_in(&client, "failure", &ws, None).await;
-    client
-        .request("pad.setStorage", json!({ "files": true }))
-        .await
-        .unwrap();
-    let files = project.data_dir().join("pads");
-    let failing = files.join("failure.md");
-    std::fs::remove_file(&failing).unwrap();
-    std::fs::create_dir(&failing).unwrap();
-    let rail_before = client.request("rail.tree", Value::Null).await.unwrap();
-    let todos_before = client.request("todo.list", Value::Null).await.unwrap();
-    let pads_before = client.request("pad.list", Value::Null).await.unwrap();
-    let earlier_before = std::fs::read(files.join("earlier.md")).unwrap();
-    let touches_before = client
-        .request("provenance.touched", json!({ "actor_id": "rupd" }))
-        .await
-        .unwrap();
-
-    let error = client
-        .request("rail.remove", json!({ "id": ws }))
-        .await
-        .unwrap_err();
-    assert_eq!(error.code, rpc::code::INTERNAL);
-    assert_eq!(
-        client.request("rail.tree", Value::Null).await.unwrap(),
-        rail_before
-    );
-    assert_eq!(
-        client.request("todo.list", Value::Null).await.unwrap(),
-        todos_before
-    );
-    assert_eq!(
-        client.request("pad.list", Value::Null).await.unwrap(),
-        pads_before
-    );
-    assert_eq!(
-        std::fs::read(files.join("earlier.md")).unwrap(),
-        earlier_before
-    );
-    assert!(failing.is_dir());
-    assert_eq!(
-        client
-            .request("provenance.touched", json!({ "actor_id": "rupd" }))
-            .await
-            .unwrap(),
-        touches_before
-    );
-
-    std::fs::remove_dir(&failing).unwrap();
-    std::fs::write(&failing, "").unwrap();
-    client
-        .request("rail.remove", json!({ "id": ws }))
-        .await
-        .unwrap();
-    assert!(
-        client
-            .request("rail.tree", Value::Null)
-            .await
-            .unwrap()
-            .as_array()
-            .unwrap()
-            .is_empty()
-    );
-    let left = todos(&client).await;
-    assert_eq!(left.len(), 1);
-    assert_eq!(left[0].title, "open");
-    assert_eq!(left[0].home, None);
-    assert!(pads(&client).await.is_empty());
-}
-
 async fn failed_storage_removal(database: &str, trigger: &str) {
     use std::time::Duration;
     let project = start(&[]);
@@ -259,25 +181,6 @@ async fn failed_storage_removal(database: &str, trigger: &str) {
     let other = workstream(&client, "other").await;
     todo_in(&client, "unrelated", Some(&other), true).await;
     pad_in(&client, "unrelated", &other, None).await;
-    client
-        .request("pad.setStorage", json!({ "files": true }))
-        .await
-        .unwrap();
-    let files = project.data_dir().join("pads");
-    std::fs::write(files.join("a-earlier.md"), "external edit\n").unwrap();
-    let listed = client.request("pad.list", Value::Null).await.unwrap();
-    let file_before: Vec<_> = listed
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|p| {
-            let name = p["name"].as_str().unwrap();
-            (
-                name.to_owned(),
-                std::fs::read(files.join(format!("{name}.md"))).unwrap(),
-            )
-        })
-        .collect();
     client
         .request("events.subscribe", Value::Null)
         .await
@@ -317,12 +220,6 @@ async fn failed_storage_removal(database: &str, trigger: &str) {
         client.request("pad.list", Value::Null).await.unwrap(),
         pads_before
     );
-    for (name, bytes) in &file_before {
-        assert_eq!(
-            std::fs::read(files.join(format!("{name}.md"))).unwrap(),
-            *bytes
-        );
-    }
     assert_eq!(
         client
             .request("provenance.touched", json!({ "actor_id": "rupd" }))
@@ -357,8 +254,16 @@ async fn failed_storage_removal(database: &str, trigger: &str) {
             .iter()
             .any(|n| n["id"] == gone || n["id"] == live)
     );
-    assert!(!files.join("a-earlier.md").exists());
-    assert!(!files.join("c-earlier-kept.md").exists());
+    assert_eq!(
+        client.request("pad.list", Value::Null).await.unwrap(),
+        pads_before
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|pad| pad["name"] == "unrelated")
+            .cloned()
+            .collect::<Value>()
+    );
 }
 
 #[tokio::test]
@@ -477,10 +382,6 @@ async fn failed_worktree_removal(failure: &str) {
     todo_in(&client, "done", Some(&ws), true).await;
     todo_in(&client, "open", Some(&ws), false).await;
     pad_in(&client, "pad", &ws, None).await;
-    client
-        .request("pad.setStorage", json!({ "files": true }))
-        .await
-        .unwrap();
     client
         .request("events.subscribe", Value::Null)
         .await
@@ -629,7 +530,6 @@ async fn failed_worktree_removal(failure: &str) {
         client.request("pad.list", Value::Null).await.unwrap(),
         pads_before
     );
-    assert!(project.data_dir().join("pads/pad.md").is_file());
     assert_eq!(git_at(project.dir.path(), &["branch", "--list"]), branches);
     let actual_worktrees = git_at(project.dir.path(), &["worktree", "list", "--porcelain"]);
     if let Some(commit) = &late_commit {
@@ -752,10 +652,6 @@ async fn failed_worktree_removal(failure: &str) {
             assert!(!std::path::Path::new(&w.path).exists());
         }
     }
-    assert_eq!(
-        project.data_dir().join("pads/pad.md").exists(),
-        late_commit.is_some()
-    );
 }
 
 #[tokio::test]

@@ -3,7 +3,6 @@ import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import { agent } from "../testing/nodes";
 import { mountRail } from "../rail/railFixture";
-import { createForkTicks, type ForkRow } from "../fork/forkTicks";
 import { markRenamed, playingCount, RenameMark } from "./RenameShell";
 import { createRenaming } from "../state/renaming";
 import { makeEventListener } from "@solid-primitives/event-listener";
@@ -15,8 +14,6 @@ import { storageIdle } from "../state/storage";
 
 afterEach(async () => { cleanup(); await storageIdle(); localStorage.clear(); });
 
-const row = (id: string, children: ForkRow[] = []): ForkRow => ({ id, name: id, kind: "project", path: id, children });
-
 describe("RenameShell", () => {
   it("re8934e_a_removed_key_leaves_no_cache_entry (RenameShell)", async () => {
     expect(playingCount()).toBe(0);
@@ -26,20 +23,6 @@ describe("RenameShell", () => {
     expect(playingCount()).toBe(1);
     markRenamed("gone");
     await waitFor(() => expect(playingCount()).toBe(0));
-  });
-});
-
-describe("forkTicks", () => {
-  it("re8934e_a_removed_key_leaves_no_cache_entry (fork)", () => {
-    const [rows, setRows] = createSignal([row("a"), row("b")]);
-    const ticks = createRoot(() => createForkTicks(rows));
-
-    setRows([row("a")]);
-    flush();
-    expect(ticks.picks().map(pick => pick.key)).toEqual(["a"]);
-    setRows([row("a"), row("b")]);
-    flush();
-    expect(ticks.state("b")).toBe(false);
   });
 });
 

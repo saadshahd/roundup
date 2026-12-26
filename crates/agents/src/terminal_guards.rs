@@ -78,8 +78,4 @@ impl Agents {
             None => Ok(()),
         }
     }
-
-    pub fn guard_route(&self, actor: &Actor, params: &Value) -> Result<(), RpcError> {
-        self.shared.guard_route(actor, params)
-    }
 }

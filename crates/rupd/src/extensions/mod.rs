@@ -53,7 +53,7 @@ use approvals::Approvals;
 use child::{Child, Ended, Exit, Started};
 use manifest::Manifest;
 use panels::Renders;
-use supervise::{Holds, Supervision};
+use supervise::Supervision;
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 const SETTLE: Duration = Duration::from_millis(150);
@@ -68,7 +68,6 @@ pub(crate) struct Host {
     started: AtomicBool,
     state: Mutex<State>,
     approvals: Approvals,
-    holds: Holds,
     app: scope::AppWide,
     bundled: Option<PathBuf>,
     store: Mutex<Option<store::Store>>,
@@ -123,7 +122,6 @@ impl Host {
         let placed_file = beside("extension-placements.json");
         Self {
             approvals: Approvals::load(beside("extension-approvals.json")),
-            holds: Holds::load(beside("extension-stopped.json")),
             app: scope::AppWide::load(beside("extension-app-settings.json")),
             dir,
             bundled: None,
@@ -332,15 +330,6 @@ impl Host {
         }
         let service = manifest.granted.contains(&Capability::Service);
         if service {
-            if self.holds.holds(&folder_name) {
-                self.hold(&folder_name);
-                self.remember(&folder_name, print, Some(&manifest));
-                if let Some(old) = self.take_live(daemon, &folder_name) {
-                    old.end(StopReason::Reload).await;
-                }
-                daemon.bus.emit(Actor::daemon(), EventData::RailChanged);
-                return;
-            }
             self.begin(&folder_name);
             daemon.bus.emit(Actor::daemon(), EventData::RailChanged);
             if let Some(old) = self.take_live(daemon, &folder_name) {

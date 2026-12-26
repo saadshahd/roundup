@@ -12,14 +12,12 @@ log = "0.4"
 async-trait.workspace = true
 caseless = "0.2"
 contracts = { path = "../contracts" }
-libc = "0.2"
 rpc = { path = "../rpc" }
 serde.workspace = true
 strsim.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
-tempfile.workspace = true
 
 provenance = { path = "../provenance" }
 storage = { path = "../storage" }
@@ -30,6 +28,9 @@ sha2 = "0.10"
 url = "2"
 pulldown-cmark = { version = "0.13.6", default-features = false }
 alphanumeric-sort = "1.5.8"
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

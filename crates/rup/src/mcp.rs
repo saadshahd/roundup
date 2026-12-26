@@ -7,12 +7,12 @@ use backon::{ConstantBuilder, Retryable};
 use contracts::bubble_rule;
 use contracts::{Actor, ActorKind, agent, terminal, workstream};
 use rmcp::model::{
-    CacheScope, CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock,
-    Implementation, JsonObject, ListToolsResult, PaginatedRequestParams, ServerCapabilities,
-    ServerConfig, Tool,
+    CacheScope, CallToolRequestParams, CallToolResponse, CallToolResult, ClientNotification,
+    ClientRequest, ContentBlock, Implementation, JsonObject, ListToolsResult,
+    PaginatedRequestParams, ServerCapabilities, ServerConfig, ServerResult, Tool,
 };
-use rmcp::service::{RequestContext, RoleServer};
-use rmcp::{ErrorData, ServerHandler, ServiceExt};
+use rmcp::service::{NotificationContext, RequestContext, RoleServer};
+use rmcp::{ErrorData, ServerHandler, Service, ServiceExt};
 use rpc::RpcError;
 use schemars::JsonSchema;
 use serde_json::Value;
@@ -29,7 +29,7 @@ pub(crate) mod todo_page;
 use agent_tools::{
     agent_check_report, agent_context, agent_digest, agent_extras, agent_extras_add,
     agent_set_order, agent_set_visibility, agent_spawn, agent_wait_end, agent_wake, message_report,
-    todo_list, workstream_clear_finished, workstream_rewind,
+    todo_list, workstream_clear_finished,
 };
 
 const TOOLS_TTL_MS: u64 = 3_600_000;
@@ -409,14 +409,6 @@ pub(crate) fn success_text(method: &str, params: &Value, result: Value) -> Strin
     match method {
         "deliverable.remove" => format!("removed publication {id}"),
         "pad.export" => format!("exported Pad {} to {}", field("name"), field("path")),
-        "pad.setStorage" => format!(
-            "{} Pad files",
-            if params["files"] == true {
-                "enabled"
-            } else {
-                "disabled"
-            }
-        ),
         "agent.discard" => format!("discarded Worktree of Agent {id}"),
         "rail.move" => format!(
             "moved {id} to {}",
@@ -661,6 +653,41 @@ impl Shim {
     }
 }
 
+struct CacheHinted(Shim);
+
+impl Service<RoleServer> for CacheHinted {
+    async fn handle_request(
+        &self,
+        request: ClientRequest,
+        context: RequestContext<RoleServer>,
+    ) -> Result<ServerResult, ErrorData> {
+        let mut result = Service::handle_request(&self.0, request, context).await?;
+        if let ServerResult::ListToolsResult(list) = &mut result {
+            list.ttl_ms = Some(TOOLS_TTL_MS);
+            list.cache_scope = Some(CacheScope::Public);
+        }
+        Ok(result)
+    }
+
+    async fn handle_notification(
+        &self,
+        notification: ClientNotification,
+        context: NotificationContext<RoleServer>,
+    ) -> Result<(), ErrorData> {
+        Service::handle_notification(&self.0, notification, context).await
+    }
+
+    fn get_info(&self) -> ServerConfig {
+        Service::get_info(&self.0)
+    }
+
+    fn supported_protocol_versions(
+        &self,
+    ) -> std::borrow::Cow<'static, [rmcp::model::ProtocolVersion]> {
+        Service::supported_protocol_versions(&self.0)
+    }
+}
+
 impl ServerHandler for Shim {
     fn supported_protocol_versions(
         &self,
@@ -696,9 +723,7 @@ impl ServerHandler for Shim {
                 .map(|offer| with_arguments(&offer.tool))
                 .collect(),
         };
-        Ok(ListToolsResult::with_all_items(tools)
-            .with_ttl_ms(TOOLS_TTL_MS)
-            .with_cache_scope(CacheScope::Public))
+        Ok(ListToolsResult::with_all_items(tools))
     }
 
     async fn call_tool(
@@ -812,7 +837,7 @@ async fn serve(actor: Actor) -> Result<(), String> {
 
 impl Shim {
     async fn run(self) -> Result<(), String> {
-        let running = self
+        let running = CacheHinted(self)
             .serve(rmcp::transport::stdio())
             .await
             .map_err(|err| err.to_string())?;

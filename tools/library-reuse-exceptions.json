@@ -109,12 +109,6 @@
   },
   {
     "telltale": "system-time",
-    "file": "crates/rupd/src/rewind.rs",
-    "symbol": "Daemon::rewind_run",
-    "reason": "Existing rewind operation key includes epoch nanoseconds; Z3799c / #3830 owns migration preserving identity and pre-epoch refusal."
-  },
-  {
-    "telltale": "system-time",
     "file": "crates/rupd/src/vendor_list_tests.rs",
     "symbol": "u3523a_period_live_sessions_and_source_failures",
     "reason": "Vendor-list fixture sets an hour-old mtime to prove period filtering against real discovery time."

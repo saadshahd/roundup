@@ -47,14 +47,14 @@ Starting values. The thresholds in the checks are fixed; a value that fails a th
 | `--disabled` | `#707070` | `#999999` | the label of a button that cannot act (4.5:1 on `--ground` and `--sunken`) |
 | `--press-opacity` | `0.9` | same | immediate button feedback, including filled buttons and independently coloured Glyphs |
 | `--accent` | `#b23300` | `#fc6a3e` | Glyph tone of `working`, the primary action, the native Terminal's cursor (GT35) |
-| `--fork-red` | `#cb0011` | `#fe6a74` | the red swatch of the Fork sheet (FS5979c); the `--accent` of the red Fork colour |
-| `--fork-orange` | `#b23300` | `#fc6a3e` | the orange swatch of the Fork sheet (FS5979c); the `--accent` of the orange Fork colour |
-| `--fork-amber` | `#905b00` | `#fcbd4f` | the amber swatch of the Fork sheet (FS5979c); the `--accent` of the amber Fork colour |
-| `--fork-green` | `#007531` | `#4ffc97` | the green swatch of the Fork sheet (FS5979c); the `--accent` of the green Fork colour |
-| `--fork-teal` | `#007168` | `#4ffcee` | the teal swatch of the Fork sheet (FS5979c); the `--accent` of the teal Fork colour |
-| `--fork-blue` | `#0057d1` | `#4f97fc` | the blue swatch of the Fork sheet (FS5979c); the `--accent` of the blue Fork colour |
-| `--fork-violet` | `#6200d1` | `#bd85fd` | the violet swatch of the Fork sheet (FS5979c); the `--accent` of the violet Fork colour |
-| `--fork-pink` | `#c40069` | `#fc4fac` | the pink swatch of the Fork sheet (FS5979c); the `--accent` of the pink Fork colour |
+| `--fork-red` | `#cb0011` | `#fe6a74` | the `--accent` of the red Fork colour |
+| `--fork-orange` | `#b23300` | `#fc6a3e` | the `--accent` of the orange Fork colour |
+| `--fork-amber` | `#905b00` | `#fcbd4f` | the `--accent` of the amber Fork colour |
+| `--fork-green` | `#007531` | `#4ffc97` | the `--accent` of the green Fork colour |
+| `--fork-teal` | `#007168` | `#4ffcee` | the `--accent` of the teal Fork colour |
+| `--fork-blue` | `#0057d1` | `#4f97fc` | the `--accent` of the blue Fork colour |
+| `--fork-violet` | `#6200d1` | `#bd85fd` | the `--accent` of the violet Fork colour |
+| `--fork-pink` | `#c40069` | `#fc4fac` | the `--accent` of the pink Fork colour |
 | `--amber` | `var(--amber-11)` | `var(--amber-11)` | `needs-you`; the overloaded-Mac mark (OVL2) |
 | `--red` | `var(--red-11)` | `var(--red-11)` | `error` |
 | `--green` | `var(--green-11)` | `var(--green-11)` | an Extension panel's pass glyphs and `+` lines (U8070) and a machine health dot that is reachable; nothing else |
