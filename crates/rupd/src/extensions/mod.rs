@@ -86,6 +86,8 @@ pub(crate) struct Host {
     /// HU140: the pending ten-second wait of each Agent, by the number of the wait.
     settling: Mutex<std::collections::HashMap<String, u64>>,
     settles: std::sync::atomic::AtomicU64,
+    /// HU140: Agents whose `waiting` wait runs.
+    waiting: Mutex<std::collections::HashSet<String>>,
     stalled: Mutex<std::collections::HashMap<String, contracts::extension::StallCause>>,
     unheard: Mutex<Vec<(String, contracts::extension::ToExtension)>>,
     daemon: Mutex<Weak<Daemon>>,
@@ -149,6 +151,7 @@ impl Host {
             waited: Mutex::default(),
             settling: Mutex::default(),
             settles: std::sync::atomic::AtomicU64::new(0),
+            waiting: Mutex::default(),
             stalled: Mutex::default(),
             unheard: Mutex::default(),
             daemon: Mutex::new(Weak::new()),

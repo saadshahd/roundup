@@ -182,3 +182,51 @@ async fn hu140_ended_is_never_held_back() {
             ))
     );
 }
+
+#[tokio::test]
+async fn hu140_waiting_names_what_it_waits_on() {
+    use crate::dcl5_tests::Run;
+    use contracts::extension::StallCause;
+    let run = Run::start().await;
+    tokio::time::pause();
+    tokio::spawn(super::super::todo_frame::hear_agents_end(
+        run.daemon.bus.subscribe(),
+        Arc::downgrade(&run.daemon),
+    ));
+    let waiter = run.spawn("waiter").await;
+    let other = run.spawn("other").await;
+    run.signal(&waiter, "UserPromptSubmit").await;
+    run.signal(&other, "UserPromptSubmit").await;
+    let host = &run.daemon.extensions;
+    host.heard_agents
+        .lock()
+        .insert(waiter.clone(), "hum".into());
+    run.daemon
+        .sender
+        .get()
+        .unwrap()
+        .save_wake(&waiter, std::slice::from_ref(&other), false, &[], 0, None)
+        .unwrap();
+    run.signal(&waiter, "Stop").await;
+    settle().await;
+    run.now
+        .store(agents::STALL_MS + 1, std::sync::atomic::Ordering::SeqCst);
+    tokio::time::advance(Duration::from_millis(agents::STALL_MS as u64 + 1)).await;
+    settle().await;
+    assert_eq!(host.stalled.lock().get(&waiter), Some(&StallCause::Waiting));
+    let frame = host
+        .unheard
+        .lock()
+        .iter()
+        .find_map(|(_, frame)| match frame {
+            ToExtension::Agent {
+                event: AgentEvent::Stalled,
+                waiting_on,
+                ..
+            } => Some(waiting_on.clone()),
+            _ => None,
+        })
+        .expect("a stalled frame");
+    assert_eq!(frame, ["other"]);
+    run.daemon.stop_terminals().await.unwrap();
+}

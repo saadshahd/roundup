@@ -849,6 +849,7 @@ impl ClaudeCode {
             next_due: self.tick_at(),
             needs_snapshot: self.ending == Ending::Running && self.background.stopped,
             quiet_since: self.quiet_since(),
+            last_signal: Some(self.active_at),
             unclear: self.unclear.clone(),
             commands: Arc::clone(&self.commands),
             commands_asked: self.commands_asked,

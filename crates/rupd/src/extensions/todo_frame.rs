@@ -158,6 +158,10 @@ impl Host {
     }
 
     pub(super) async fn tell_stalled(&self, agent: &str, cause: StallCause) {
+        self.tell_stalled_on(agent, cause, Vec::new()).await;
+    }
+
+    async fn tell_stalled_on(&self, agent: &str, cause: StallCause, waiting_on: Vec<String>) {
         let Some(dir) = self.heard_agents.lock().get(agent).cloned() else {
             return;
         };
@@ -174,7 +178,7 @@ impl Host {
             agent: agent.to_owned(),
             result: AgentResult::Done,
             cause: Some(cause),
-            waiting_on: Vec::new(),
+            waiting_on,
         };
         self.send_agent_frame(&dir, agent, frame).await;
     }
@@ -198,10 +202,19 @@ impl Host {
     }
 
     /// HU140: an Agent with open work is marked as waiting; a new turn with none starts afresh.
-    fn note_open_work(&self, daemon: &Daemon, agent: &str, kind: Kind) {
+    fn note_open_work(&self, daemon: &Arc<Daemon>, agent: &str, kind: Kind) {
+        let stalled = self.stalled.lock().get(agent) == Some(&StallCause::Waiting);
+        if stalled
+            && self
+                .waiting_gap(daemon, agent)
+                .is_some_and(|gap| gap < agents::STALL_MS)
+        {
+            self.stalled.lock().remove(agent);
+        }
         if self.open_work_of(daemon, agent) {
             self.waited.lock().insert(agent.to_owned());
             self.settling.lock().remove(agent);
+            self.arm_waiting(daemon, agent);
         } else if kind == Kind::Working {
             self.waited.lock().remove(agent);
             self.settling.lock().remove(agent);
@@ -234,6 +247,109 @@ impl Host {
                 self.tell_idle(daemon, &id).await;
             }
         }
+    }
+
+    /// HU140: the Agents `agent` waits on: its running children, its wakes' Agents and the Agents
+    /// it asked.
+    fn waits_on_ids(&self, daemon: &Daemon, agent: &str) -> Vec<String> {
+        let mut ids: Vec<String> = Vec::new();
+        if let Some(messages) = daemon.sender.get() {
+            for wake in messages.wakes().unwrap_or_default() {
+                if wake.waiter == agent {
+                    ids.extend(wake.ids);
+                }
+            }
+            for (waiter, asked) in messages.open_waits().unwrap_or_default() {
+                if waiter == agent {
+                    ids.extend(asked);
+                }
+            }
+        }
+        if let Ok(nodes) = daemon.rail.tree() {
+            ids.extend(
+                nodes
+                    .iter()
+                    .filter(|node| node.parent.as_deref() == Some(agent) && node.is_agent())
+                    .map(|node| node.id.clone()),
+            );
+        }
+        ids.sort();
+        ids.dedup();
+        ids
+    }
+
+    /// HU140: what the Agent waits on, as its node names each wait.
+    fn waiting_names(&self, daemon: &Daemon, agent: &str) -> Vec<String> {
+        let mut names: Vec<String> = daemon
+            .rail
+            .tree()
+            .ok()
+            .and_then(|nodes| {
+                nodes
+                    .iter()
+                    .find(|node| node.id == agent)
+                    .and_then(RailNode::door)
+                    .map(|door| door.waits.iter().map(|wait| wait.name.clone()).collect())
+            })
+            .unwrap_or_default();
+        for id in self.waits_on_ids(daemon, agent) {
+            let name = daemon
+                .rail
+                .tree()
+                .ok()
+                .and_then(|nodes| nodes.into_iter().find(|node| node.id == id))
+                .map_or(id, |node| node.name.clone());
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        names
+    }
+
+    /// HU140: the awake milliseconds since the last hook signal from `agent` or any Agent it
+    /// waits on; none when `agent` no longer runs.
+    fn waiting_gap(&self, daemon: &Daemon, agent: &str) -> Option<i64> {
+        daemon.agents.silent_ms(agent)?;
+        let mut ids = self.waits_on_ids(daemon, agent);
+        ids.push(agent.to_owned());
+        ids.iter()
+            .filter_map(|id| daemon.agents.silent_ms(id))
+            .min()
+    }
+
+    /// HU140: ten awake minutes with no hook signal from the waiting Agent or from any Agent it
+    /// waits on tell `waiting`; one wait runs per Agent, and it sleeps to the moment the
+    /// quiet would reach the limit.
+    fn arm_waiting(&self, daemon: &Arc<Daemon>, agent: &str) {
+        if !self.waiting.lock().insert(agent.to_owned()) {
+            return;
+        }
+        let (daemon, agent) = (Arc::downgrade(daemon), agent.to_owned());
+        tokio::spawn(async move {
+            loop {
+                let Some(daemon) = daemon.upgrade() else {
+                    return;
+                };
+                let host = &daemon.extensions;
+                let Some(gap) = host.waiting_gap(&daemon, &agent) else {
+                    break;
+                };
+                if !host.open_work_of(&daemon, &agent) {
+                    break;
+                }
+                if gap >= agents::STALL_MS {
+                    let names = host.waiting_names(&daemon, &agent);
+                    host.tell_stalled_on(&agent, StallCause::Waiting, names)
+                        .await;
+                    break;
+                }
+                let rest = u64::try_from(agents::STALL_MS - gap).unwrap_or(1).max(1);
+                tokio::time::sleep(std::time::Duration::from_millis(rest)).await;
+            }
+            if let Some(daemon) = daemon.upgrade() {
+                daemon.extensions.waiting.lock().remove(&agent);
+            }
+        });
     }
 
     async fn tell_idle(&self, daemon: &Arc<Daemon>, agent: &str) {
