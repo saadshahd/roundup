@@ -378,6 +378,8 @@ jobs:
       - { uses: ./.github/actions/beside, with: { merge: '${{ inputs.merge }}', token: '${{ github.token }}' } }
       - uses: dtolnay/rust-toolchain@master
         with: { toolchain: 1.99.0, components: clippy, targets: aarch64-apple-darwin }
+      - name: CI9193a the crates plan selects by are cargo's
+        run: python3 -B .github/ci/crates.test.py
       - name: clippy for macOS
         run: |
           export CC_aarch64_apple_darwin="$PWD/.github/ci/apple-cc.sh"

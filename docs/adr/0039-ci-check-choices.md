@@ -11,7 +11,7 @@ Status: Accepted
 - A newer push cancels an older PR run, but a running `main` run finishes (`scenarios/ci-mac.md`).
 - PR lanes start with the push, beside `pre` and both reviews; merge waits for `check`, `rules`, `review` and `critic`, so no head merges unreviewed.
 - A PR tests what its diff reaches, a `main` push what changed since the newest green `main` commit (a replaced or red run leaves that commit behind), and an empty base, the nightly's, everything.
-- `plan` uses the runner's own cargo (`stable`), because `affected.py` only reads manifests and test sources; it has its own OVH pool because light jobs once held it back 7 min.
+- `plan` installs no Rust toolchain: `affected.py` reads the crates from the `Cargo.toml` files. Installing cargo took 23-25 s of every plan, and cargo needs rustc and every dependency's manifest to resolve features. The cost is a second reader of Cargo's rules, so `crates.test.py` compares it with `cargo metadata` in the `apple` job, which every Rust diff starts, and fails on any difference. `plan` has its own OVH pool because light jobs once held it back 7 min.
 - `plan` checks out depth 2 and deepens a push run to its base: a full fetch of every branch took 1 to 47 min.
 - A branch revived from before the 2026-11-03 history rewrite is refused, since it holds the old history.
 - A red nightly is rerun once as a dispatch and filed if red again, because `watch.yml` reads only `push` runs, a run in progress cannot rerun itself and a dispatch writes no cache.
