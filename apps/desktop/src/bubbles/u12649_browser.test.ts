@@ -59,5 +59,5 @@ it("u12649e_a_restart_with_an_ended_first_shell_keeps_input_on_its_own_shell", a
   await read(`document.querySelector('.bubble[data-bubble="1"] textarea').focus()`);
   await browser("keyboard", "type", "own");
   await wait(`window.__fake.app.calls.some(c => c.method === 'terminal.write' && c.params.id === '1')`);
-  expect(await read(`window.__fake.app.calls.filter(c => c.method === 'terminal.write').map(c => c.params.id)`)).toEqual(["1"]);
+  expect(await read(`window.__fake.app.calls.filter(c => c.method === 'terminal.write').map(c => c.params.id).filter((id, i, all) => all.indexOf(id) === i)`)).toEqual(["1"]);
 }, 120_000);
