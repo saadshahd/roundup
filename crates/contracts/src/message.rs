@@ -348,7 +348,7 @@ pub struct ReportParams {
     pub delivery: String,
     pub target: ResultTarget,
     #[schemars(
-        description = "Leave out when the result has no published output. A Deliverable id returned by `deliverable_publish`, never a Pad name: publish the Pad's revision first."
+        description = "Leave out when the result has no published output. A Deliverable id returned by `deliverable_publish`, never a Pad name: publish the Pad's revision first. `output.project` left out or empty means this Project."
     )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]

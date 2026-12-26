@@ -24,7 +24,7 @@ pub(crate) mod servers;
 pub mod start_settings;
 pub mod submit;
 pub mod toolcall;
-pub use decide::{DecideSlot, Decider, Point, Provider, Toggles};
+pub use decide::{DecideSlot, Decider, Point, Provider, Toggles, log_beside};
 pub use guess::Call as GuessCall;
 pub use note::{Call as NoteCall, Parts as NoteParts};
 pub use placement::Call as PlacementCall;
