@@ -1,7 +1,7 @@
 import { copy as appCopy } from "./copy";
 import { makeEventListener } from "@solid-primitives/event-listener";
 import { createRelease, HIDDEN_RELEASE_MS } from "./release";
-import { createEffect, createRoot, createSignal, getOwner, runWithOwner, useContext, type Accessor, type Owner } from "solid-js";
+import { createEffect, createRoot, createSignal, getOwner, onCleanup, runWithOwner, useContext, type Accessor, type Owner } from "solid-js";
 import { WritingContext } from "../state/writing";
 import type { ConnectedProject } from "../state/connectedProject";
 import { createClipboard } from "./clipboard";
@@ -261,8 +261,25 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
 
   const isFocused = (id: string): boolean => !disposed && isHolderFocused(holders.get(id), id);
 
+  const staleHolder = (id: string, holder: Holder): boolean => {
+    const current = rail.terminals().find(terminal => terminal.id === id)?.incarnation;
+
+    if (holder.incarnation === undefined) {
+      holder.incarnation = current;
+
+      return false;
+    }
+
+    return current !== holder.incarnation;
+  };
+
   const holderFor = (id: string, prepared?: Emulator): Holder => {
-    const known = holders.get(id);
+    let known = holders.get(id);
+
+    if (known && !prepared && rail.terminals().length > 0 && staleHolder(id, known)) {
+      discard(id, true);
+      known = undefined;
+    }
 
     if (known) return known;
 
@@ -273,7 +290,9 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
 
     if (fontSize !== null) emulator.setFontSize(fontSize);
 
-    const type = createTyping(emulator, (data) => refusedForNoId("terminal.write", id) ? Promise.resolve(false) : attempt(id, app.rpc("terminal.write", { id, data }), true));
+    const sendable = (): boolean => holders.get(id) === holder && !rail.terminalsSettling() && !staleHolder(id, holder);
+
+    const type = createTyping(emulator, (data) => refusedForNoId("terminal.write", id) || !sendable() ? Promise.resolve(false) : attempt(id, app.rpc("terminal.write", { id, data }), true));
 
     const holder: Holder = {
       host: null, emulator, ready: !emulator.ready, focused: false, incarnation: rail.terminals().find(terminal => terminal.id === id)?.incarnation, stopClipboard: null, stopWatching: null, atBottom, rows, returnToBottom: () => {}, stream: null, complete: false, shownAt: 0, releaseTimer: null, shownSize: null, resizeSize: null,
@@ -281,7 +300,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
     };
 
     bindHolderEvents(holder, id, view, setRows, open, createLinkProbe(connected, id), (bytes, userInput = true) => {
-      if ((userInput && !holders.get(id)?.focused) || exited(id) || daemonExit() !== null || readOnlyIn(rail.nodes, id)) return;
+      if ((userInput && !holders.get(id)?.focused) || exited(id) || daemonExit() !== null || readOnlyIn(rail.nodes, id) || !sendable()) return;
 
       if (userInput) { holder.returnToBottom(); writing?.typed(bytes); }
 
@@ -366,6 +385,28 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
     }
   };
 
+  const unsubscribe = rail.onRenumber(moves => {
+    const carried: string[] = [];
+
+    for (const [id, now] of moves) {
+      if (watches.unseen(id)) {
+        watches.markUnseen(id, false);
+
+        if (now !== null) carried.push(now);
+      }
+
+      void watches.stop(id);
+      watches.setBubbled(id, false);
+      handles.set(id, VIEWED, false);
+      failures.dismiss(id);
+      discard(id, true);
+    }
+
+    for (const id of carried) watches.markUnseen(id, true);
+  });
+
+  if (emulatorOwner) onCleanup(unsubscribe);
+
   return {
     prepare: createPrepare({ createEmulator, copy: clipboard.program, adopt: (id, emulator) => void holderFor(id, emulator) }),
     emulatorFor,
@@ -401,6 +442,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
     dismiss: failures.dismiss,
     dispose: () => {
       disposed = true;
+      unsubscribe();
 
       watches.stopAll();
 
