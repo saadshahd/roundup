@@ -508,7 +508,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Code term | User label | Avoid |
 |---|---|---|
 | Named action (`NamedAction`, `ActionName`, `ActionArg`, `runAction`) | action | — |
-| Action list (`action.list`, `rup actions`) | actions | — |
+| Action list (`action.list`, `rup actions`; `extensionsOnly` lists Extension commands without the App) | actions | — |
 | Action run (`action.run`, `rup do`) | do | — |
 | Action answerer (`action.serve`) | none | — |
 | App closed (`APP_CLOSED`) | none | — |
