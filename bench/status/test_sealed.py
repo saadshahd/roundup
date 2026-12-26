@@ -215,6 +215,8 @@ class Sealed(unittest.TestCase):
                 if how is signal.SIGKILL:
                     self.fill("right")
                     self.run_it("--again", "test")
+                running = subprocess.run(["ps", "axeww", "-o", "args="], capture_output=True, text=True).stdout
+                self.assertNotIn(str(self.work.resolve()) + "/sl", running)
                 self.assertEqual(list(self.work.iterdir()), [])
                 self.assertEqual(spilled(self.everything_left(), self.sessions), [])
         self.assertEqual(len(self.ledger()), 4)

@@ -132,6 +132,7 @@ class Work:
         for old in Path(base).glob("sl*-*"):
             pid = re.match(r"sl(\d+)-", old.name)
             if pid and old.lstat().st_uid == os.getuid() and not alive(int(pid[1])):
+                end_left(old.resolve())
                 shutil.rmtree(old, ignore_errors=True)
         self.path = Path(tempfile.mkdtemp(prefix=f"sl{os.getpid()}-", dir=base)).resolve()
         self.playing, self.over = set(), False
