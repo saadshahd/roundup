@@ -7,7 +7,8 @@ import sys
 
 # The `plan` output that starts each lane; a skip passes only where the output is empty.
 SELECTED_BY = {'rust': 'rust', 'contracts': 'rust', 'observers': 'rust', 'apple': 'rust', 'mac-detached-caller': 'rust',
-               'mac': 'mac', 'web': 'web', 'chromium': 'chromium', 'first': 'first'}
+               'mac': 'mac', 'web': 'web', 'chromium': 'chromium', 'first': 'first',
+               'install-line': 'install'}
 # `tools/release/main_jobs.py` fails a push that skipped one of these.
 MAIN_ONLY = ('cache', 'cache-sweep', 'bundle-build')
 

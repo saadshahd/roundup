@@ -766,7 +766,7 @@ jobs:
     # `always()`, not `!cancelled()`: GitHub counts a skipped required check as passed, so a cancelled run must not skip `check`.
     # `cache`, `cache-sweep` and `bundle-build` stay behind `lanes`, which is a need here for that reason.
     name: ${{ (github.event_name == 'pull_request' || inputs.merge != '') && github.event.pull_request.draft && 'check (draft)' || 'check' }}
-    needs: [plan, first, rust, contracts, observers, apple, mac-detached-caller, mac, daemon, web, chromium, lanes]
+    needs: [plan, first, rust, contracts, observers, apple, mac-detached-caller, mac, daemon, web, chromium, install-line, lanes]
     if: ${{ always() && ((github.event_name != 'pull_request' && inputs.merge == '') || !github.event.pull_request.draft) }}
     runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     timeout-minutes: 10
