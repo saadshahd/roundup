@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ghostty_vt::{Key, KeyAction, Mods, MouseAction, MouseButton};
 use gpu_renderer::{CellMetrics, FontConfig, FrameSnapshot, FrameStats, GpuTerminalRenderer};
@@ -26,6 +26,7 @@ pub struct GpuTerminalSession {
     viewport_px: (u32, u32),
     padding_px: (f32, f32),
     last_stats: FrameStats,
+    rebuilds: Vec<Instant>,
     font: FontConfig,
     size: Size,
     rect: SurfaceRect,
@@ -62,6 +63,9 @@ pub(crate) enum FrameWork {
         to_surface: bool,
     },
 }
+
+const REBUILDS: usize = 3;
+const REBUILD_WINDOW: Duration = Duration::from_secs(30);
 
 fn sync_backend_geometry(backend: &mut GhosttyBackend, renderer: &GpuTerminalRenderer) {
     let (width, height) = renderer.viewport_px();
@@ -110,6 +114,7 @@ impl GpuTerminalSession {
             viewport_px: renderer.viewport_px(),
             padding_px: renderer.padding_px(),
             last_stats: renderer.last_frame_stats(),
+            rebuilds: Vec::new(),
             font,
             size,
             rect,
@@ -187,6 +192,19 @@ impl GpuTerminalSession {
         }
         self.backend.invalidate_bridge();
         self.adopt_geometry(renderer);
+    }
+
+    pub fn claim_rebuild(&mut self) -> bool {
+        self.rebuilds.retain(|at| at.elapsed() < REBUILD_WINDOW);
+        let granted = self.rebuilds.len() < REBUILDS;
+        if granted {
+            self.rebuilds.push(Instant::now());
+        }
+        granted
+    }
+
+    pub fn forget_rebuilds(&mut self) {
+        self.rebuilds.clear();
     }
 
     pub fn set_crop(&mut self, crop: Size) {
