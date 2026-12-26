@@ -13,14 +13,26 @@ KEY = "sk-mock-key-000000000000000000000001"
 
 READY = re.compile(r"^\s*(>|❯)", re.M)
 DIALOGS = {
+    "trust": re.compile(r"trust this folder|Do you trust"),
     "permission": re.compile(r"Do you want to (proceed|make this edit|create|overwrite)|1\. Yes"),
     "question": re.compile(r"Enter to select|Type something"),
     "plan": re.compile(r"Would you like to proceed|ready to (code|execute)"),
 }
-KEYS = {"allow": b"1", "answer": b"1", "deny": b"\x1b", "stop": b"\x1b"}
+# The permission dialog for one named command, for when the dialog before it may still be on the screen.
+ASKS_FOR = r"{}\s[\s\S]*1\. Yes"
+KEYS = {
+    "trust": (b"\x1b[B", b"\r"),
+    "allow": b"1",
+    "answer": b"1",
+    "approve": b"2",
+    "deny": b"\x1b",
+    "reject": b"4",
+    "stop": b"\x1b",
+    "plan mode": (b"\x1b[Z", b"\x1b[Z"),
+}
 
 
-def install(home: Path, cwd: Path, url: str) -> dict:
+def install(home: Path, cwd: Path, url: str, trusted=True) -> dict:
     config = home / ".claude"
     config.mkdir(parents=True, exist_ok=True)
     (config / "settings.json").write_text(json.dumps(
@@ -34,7 +46,7 @@ def install(home: Path, cwd: Path, url: str) -> dict:
         "hasSeenAutoDefaultNudge": True,
         "hasResetAutoModeOptInForDefaultOffer": True,
         "hasSeenAutoModeEntryWarning": True,
-        "projects": {str(cwd): {"hasTrustDialogAccepted": True}},
+        "projects": {str(cwd): {"hasTrustDialogAccepted": trusted}},
     }
     for place in (home / ".claude.json", config / ".claude.json"):
         place.write_text(json.dumps(state))
@@ -61,6 +73,8 @@ def tool(step: dict) -> dict:
         if step.get("background"):
             made["run_in_background"] = True
         return {"name": "Bash", "arguments": json.dumps(made)}
+    if kind == "edit":
+        return {"name": "Write", "arguments": json.dumps({"file_path": "notes.md", "content": "one line\n"})}
     if kind == "question":
         question = {
             "question": step["question"],
@@ -79,3 +93,7 @@ def tool(step: dict) -> dict:
             made["run_in_background"] = True
         return {"name": "Agent", "arguments": json.dumps(made)}
     raise ValueError(f"Claude Code has no tool for {kind!r}")
+
+
+def plan(text: str) -> dict:
+    return {"text": "", "tools": [{"name": "ExitPlanMode", "arguments": json.dumps({"plan": text})}]}

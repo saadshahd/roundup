@@ -16,9 +16,13 @@ usage. What is true comes from the times the model sent and the person typed, ne
 | What differs per app | `apps/<app>.py` |
 | Reading real transcripts | `transcripts.py` |
 | Real transcripts to bench sessions | `collect.py`, tested by `test_collect.py` |
+| Labelling closing messages | `closing.py`, by `closing-rules.md` |
+| Sealed sessions, once, counts only | `sealed.py`, tested by `test_sealed.py` |
+| The score on your own sessions | `own_sessions.py`, tested by `test_own_sessions.py` |
+| The newest versions, each night | `nightly.py`, tested by `test_nightly.py` |
 
 A mark that is wrong for more than one second counts as a mistake. Each wait is right, late or
-missed, and dropped when `needs-you` goes away before the answer; each stretch of `needs-you` with
+missed. One whose `needs-you` goes away before the answer is missed too. Each stretch of `needs-you` with
 nobody waiting is a false alarm.
 
 The sessions here are generated: they find mistakes and never enter a published score. The score
@@ -48,5 +52,25 @@ python3 -I bench/status/collect.py cut ~/bench/building
 - **Times** are real up to a cap: 6 s for the model, 8 s for a tool, 10 s for the person. Longer ones become the cap.
 - **A cut** is whole turns within 60 s: a turn's first reply, those next to a wait or a stop, and its last. Tool
   commands become the bench's own. Turns with a disputed or unlabelled closing message are not cut.
+
+## The score
+
+`sealed.py` plays a sealed folder once in every app and writes counts, never a session's id, text or own result.
+Each run adds a line to the ledger beside the folder; the same set with the same app version runs again only with
+`--again REASON`. A session that does not play in one app is left out for all.
+
+```bash
+python3 -I bench/status/sealed.py ~/bench/sealed/sessions --out counts.json \
+  --program "claude=claude_code:$(which claude)" --app "roundup=roundup:target/release" --app "herdr=herdr:$(which herdr)"
+```
+
+To score your own sessions, run `python3 -I bench/status/own_sessions.py` and follow it: it collects, labels and
+plays, and all of it stays in `~/roundup-bench`.
+
+## Each night
+
+`nightly.py` plays the newest release of each agent program and rival, and says which version is new.
+`nightly.json` holds the versions never to install, and whether rivals' counts may be public.
+`nightly.proposed.yml` is the workflow, with how to install it; nothing runs until the owner does.
 
 roundup needs `herdr-core` beside its binaries or on `PATH`.
