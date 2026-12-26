@@ -3,7 +3,6 @@ use crate::Error;
 use contracts::agent::OperationKey;
 use contracts::pad::{DeleteParams, Deletion, DeletionId, GetDeletionParams, RedoDeleteParams};
 use rusqlite::{Connection, OptionalExtension, Transaction};
-use std::path::Path;
 use storage::ledger::{self, Ledger, Refusal, Retained};
 
 pub(super) fn cause(actor: &Actor) -> PadDeletion {
@@ -196,7 +195,6 @@ impl Pads {
         self.guard_note(ctx, &p.name)?;
         let cause = cause(&ctx.actor);
         let store = self.store()?;
-        let mut files = RemovalFiles::default();
         let (receipt, changed) = store.atomically(|tx| {
             let actor = serde_json::to_string(&ctx.actor).map_err(Error::internal)?;
             let request = serde_json::to_string(&p).map_err(Error::internal)?;
@@ -224,12 +222,8 @@ impl Pads {
                 .record_deletion(&pad.name, cause)
                 .map_err(Error::internal)?;
             found(store.delete(&pad.name), &pad.name)?;
-            if store.files().map_err(Error::internal)? {
-                files.stage(&self.files_dir, &pad.name)?;
-            }
             Ok((receipt, true))
         })?;
-        files.commit();
         if changed {
             wrote(ctx, &receipt.pad.name)?;
         }
@@ -242,7 +236,6 @@ impl Pads {
         p: RedoDeleteParams,
     ) -> Result<Deletion, Error> {
         let store = self.store()?;
-        let mut files = RemovalFiles::default();
         let (receipt, changed) = store.atomically(|tx| {
             if project(&store.db)? != p.project {
                 return Err(Error::forbidden("deletion belongs to another Project"));
@@ -289,14 +282,6 @@ impl Pads {
                     "Pad changed since readback; read it before retrying Redo",
                 ));
             }
-            if store.files().map_err(Error::internal)?
-                && super::files::read(&self.files_dir, &current.name)?
-                    .is_some_and(|text| text != current.text)
-            {
-                return Err(Error::conflict(
-                    "Pad mirror has external edits; import them before retrying Redo",
-                ));
-            }
             let key = client_key(&p.operation);
             let receipt = retain_as(
                 tx,
@@ -319,12 +304,8 @@ impl Pads {
                 .record_deletion(&current.name, cause(&ctx.actor))
                 .map_err(Error::internal)?;
             found(store.delete(&current.name), &current.name)?;
-            if store.files().map_err(Error::internal)? {
-                files.stage(&self.files_dir, &current.name)?;
-            }
             Ok((receipt, true))
         })?;
-        files.commit();
         if changed {
             wrote(ctx, &receipt.pad.name)?;
         }
@@ -345,25 +326,13 @@ impl Pads {
 
     pub(super) async fn restore(&self, ctx: &Ctx, id: DeletionId) -> Result<Deletion, Error> {
         let store = self.store()?;
-        let mut mirror = None;
         let (receipt, changed) = store.atomically(|tx| {
             let id = DeletionId {
                 operation: client_key(&id.operation),
                 ..id.clone()
             };
-            let (receipt, changed) = restore(tx, &ctx.actor, &id)?;
-            if changed && store.files().map_err(Error::internal)? {
-                mirror = Some(super::files::restore(
-                    &self.files_dir,
-                    &receipt.pad.name,
-                    &receipt.pad.text,
-                )?);
-            }
-            Ok((receipt, changed))
+            restore(tx, &ctx.actor, &id)
         })?;
-        if let Some(file) = mirror {
-            file.keep().map_err(Error::internal)?;
-        }
         if changed {
             wrote(ctx, &receipt.pad.name)?;
         }
@@ -422,7 +391,7 @@ impl Pads {
         db: &Transaction,
         actor: &Actor,
         operation: &str,
-    ) -> Result<(Vec<tempfile::TempPath>, Vec<EventData>), Error> {
+    ) -> Result<Vec<EventData>, Error> {
         let project = project(db)?;
         let mut query = db.prepare("SELECT id,participant FROM rail_removal_items WHERE operation=? AND kind='pad' ORDER BY id").map_err(Error::internal)?;
         let rows = query
@@ -432,10 +401,9 @@ impl Pads {
             .map_err(Error::internal)?
             .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(Error::internal)?;
-        let mut files = Vec::new();
         let mut events = Vec::new();
         for (name, participant) in rows {
-            let (receipt, changed) = restore(
+            restore(
                 db,
                 actor,
                 &DeletionId {
@@ -443,20 +411,6 @@ impl Pads {
                     operation: participant,
                 },
             )?;
-            let enabled: bool = db
-                .query_row(
-                    "SELECT COALESCE((SELECT value='true' FROM pad_settings WHERE key='files'),0)",
-                    [],
-                    |r| r.get(0),
-                )
-                .map_err(Error::internal)?;
-            if changed && enabled {
-                files.push(super::files::restore(
-                    &self.files_dir,
-                    &receipt.pad.name,
-                    &receipt.pad.text,
-                )?);
-            }
             events.push(EventData::PadChanged(PadName { name }));
         }
         let mut q=db.prepare("SELECT id,home,incarnation FROM rail_removal_items WHERE operation=? AND kind='pad-home'").map_err(Error::internal)?;
@@ -477,7 +431,7 @@ impl Pads {
                 events.push(EventData::PadChanged(PadName { name }));
             }
         }
-        Ok((files, events))
+        Ok(events)
     }
 
     pub fn remove_workstream(
@@ -485,17 +439,12 @@ impl Pads {
         db: &rusqlite::Connection,
         home: &str,
         removal: &mut contracts::agent::Removal,
-    ) -> Result<(RemovalFiles, Vec<EventData>), Error> {
+    ) -> Result<Vec<EventData>, Error> {
         use contracts::agent::{RemovalKind, RemovedItem};
         let store = self.store()?;
         let pads = store.list().map_err(Error::internal)?;
-        let files = store.files().map_err(Error::internal)?;
-        let mut undo = RemovalFiles::default();
         let mut events = Vec::new();
         for pad in pads.into_iter().filter(|p| p.home.as_deref() == Some(home)) {
-            if files {
-                undo.stage(&self.files_dir, &pad.name)?;
-            }
             db.execute("DELETE FROM pads WHERE key = ?", [store::key(&pad.name)])
                 .map_err(Error::internal)?;
             removal.removed.push(RemovedItem {
@@ -505,45 +454,7 @@ impl Pads {
             });
             events.push(EventData::PadDeleted(PadName { name: pad.name }));
         }
-        Ok((undo, events))
-    }
-}
-
-impl RemovalFiles {
-    pub(super) fn stage(&mut self, dir: &Path, name: &str) -> Result<(), Error> {
-        let path = dir.join(format!("{name}.md"));
-        match std::fs::symlink_metadata(&path) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-            Err(e) => return Err(Error::internal(e)),
-            Ok(meta) if meta.is_dir() => {
-                return Err(Error::internal(format!(
-                    "pad file {name}.md is a directory"
-                )));
-            }
-            Ok(_) => {}
-        }
-        let backup = tempfile::NamedTempFile::new_in(dir)
-            .map_err(Error::internal)?
-            .into_temp_path();
-        std::fs::rename(&path, &backup).map_err(Error::internal)?;
-        self.files.push((path, backup));
-        Ok(())
-    }
-
-    pub fn commit(mut self) {
-        self.committed = true;
-    }
-}
-
-impl Drop for RemovalFiles {
-    fn drop(&mut self) {
-        if !self.committed {
-            for (path, backup) in self.files.iter().rev() {
-                if let Err(err) = std::fs::rename(backup, path) {
-                    log::warn!("cannot restore staged Pad file: {err}");
-                }
-            }
-        }
+        Ok(events)
     }
 }
 
@@ -555,7 +466,7 @@ impl Pads {
         prior: &str,
         operation: &str,
         removed: &[String],
-    ) -> Result<(RemovalFiles, Vec<EventData>), Error> {
+    ) -> Result<Vec<EventData>, Error> {
         let mut q=db.prepare("SELECT id,incarnation FROM rail_removal_items WHERE operation=? AND kind='pad' ORDER BY id").map_err(Error::internal)?;
         let rows = q
             .query_map([prior], |r| {
@@ -564,22 +475,12 @@ impl Pads {
             .map_err(Error::internal)?
             .collect::<Result<Vec<_>, _>>()
             .map_err(Error::internal)?;
-        let mut files = RemovalFiles::default();
         let mut events = Vec::new();
-        let store = self.store()?;
-        let enabled = store.files().map_err(Error::internal)?;
         for (name, incarnation) in rows {
             let pad = source(db, &name)
                 .map_err(Error::internal)?
                 .ok_or_else(|| Error::conflict("Restored Pad is unavailable"))?
                 .pad;
-            if enabled
-                && super::files::read(&self.files_dir, &name)?.is_some_and(|text| text != pad.text)
-            {
-                return Err(Error::conflict(
-                    "Pad mirror has external edits; import them before retrying Redo",
-                ));
-            }
             let participant = retain(
                 db,
                 actor,
@@ -591,9 +492,6 @@ impl Pads {
             )?
             .operation;
             db.execute("INSERT INTO rail_removal_items(operation,kind,id,home,incarnation,participant) VALUES(?,'pad',?,?,?,?)",rusqlite::params![operation,name,pad.home,incarnation,participant]).map_err(Error::internal)?;
-            if enabled {
-                files.stage(&self.files_dir, &name)?;
-            }
             db.execute("DELETE FROM pads WHERE name=?", [&name])
                 .map_err(Error::internal)?;
             events.push(EventData::PadDeleted(PadName { name }));
@@ -611,6 +509,6 @@ impl Pads {
             events.push(EventData::PadChanged(PadName { name }));
         }
         db.execute("UPDATE pads SET home=NULL WHERE name IN (SELECT id FROM rail_removal_items WHERE operation=? AND kind='pad-home')",[operation]).map_err(Error::internal)?;
-        Ok((files, events))
+        Ok(events)
     }
 }

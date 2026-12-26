@@ -388,10 +388,9 @@ Each region is labelled in place with what will live there; there is no tutorial
 7. `agent.status` and `agent.classify` may return labels and Chips only, never `kind`. The built-in classifier owns it.
 8. A user's Route click wins over any `bus.route` Hook; `set by` shows who decided.
 9. A Pad's owner may rewrite it; everyone else may only append. Appends count as writes in Provenance.
-10. File-backed Pads live in the Project and are not auto-ignored; flipping back to app-only re-imports.
-11. Rows nest only under Groups and Doors; nesting never silently promotes.
-12. Worktree-per-agent is a per-Project default, off, with no choice at spawn time.
-13. The Shelf follows the Rail selection: Overview groups all Project items by Workstream and maker, with Unassigned last and folded; a Workstream lists its Home’s items, an Agent its own, and a Terminal its owner’s view (U2744a; `PRINCIPLES.md` P6). There is no filter control.
+10. Rows nest only under Groups and Doors; nesting never silently promotes.
+11. Worktree-per-agent is a per-Project default, off, with no choice at spawn time.
+12. The Shelf follows the Rail selection: Overview groups all Project items by Workstream and maker, with Unassigned last and folded; a Workstream lists its Home’s items, an Agent its own, and a Terminal its owner’s view (U2744a; `PRINCIPLES.md` P6). There is no filter control.
 
 
 ## Accepted product direction: Workstreams, Doors and Sketches

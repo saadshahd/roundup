@@ -328,14 +328,6 @@ pub struct ExportImage {
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(
-    description = "Project-wide. `true` mirrors every Pad to `pads/<name>.md` in the Project's data folder (N1); the app database stays the source of truth.\n`false` stops mirroring and first imports edits made to those files."
-)]
-pub struct SetStorageParams {
-    pub files: bool,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(
     description = "Moves a Pad to a Workstream, or to the Project root when `home` is `None`."
 )]
 pub struct MoveParams {

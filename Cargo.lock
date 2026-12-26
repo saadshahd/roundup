@@ -4177,7 +4177,6 @@ dependencies = [
  "async-trait",
  "caseless",
  "contracts",
- "libc",
  "log",
  "percent-encoding",
  "provenance",

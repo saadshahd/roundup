@@ -326,7 +326,6 @@ static TABLE: &[(&str, Policy)] = &[
     ("pad.rename", Policy { serial: Serial::Yes, ..PLAIN }),
     ("pad.reorder", Policy { serial: Serial::Yes, ..PLAIN }),
     ("pad.restore", Policy { serial: Serial::Yes, ..PLAIN }),
-    ("pad.setStorage", Policy { serial: Serial::Yes, ..PLAIN }),
     ("pad.setVisibility", Policy { serial: Serial::Yes, ..PLAIN }),
     ("pad.write", Policy { serial: Serial::Yes, ..PLAIN }),
     ("panel.click", Policy { gate: Gate::Attested, ..PLAIN }),

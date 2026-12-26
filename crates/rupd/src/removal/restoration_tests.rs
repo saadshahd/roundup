@@ -364,7 +364,7 @@ async fn u3787a_workstream_cascade_restores_pads_blockers_and_homes() {
 }
 
 #[tokio::test]
-async fn u3787a_conflict_rolls_back_graph_and_mirrors_and_allows_retry() {
+async fn u3787a_conflict_rolls_back_the_graph_and_allows_retry() {
     let dir = tempfile::tempdir().unwrap();
     let daemon = crate::test_daemon(dir.path()).unwrap();
     let home = call(&daemon, "rail.createWorkstream", json!({"name":"chosen"}))
@@ -378,9 +378,6 @@ async fn u3787a_conflict_rolls_back_graph_and_mirrors_and_allows_retry() {
         .await
         .unwrap();
     call(&daemon, "todo.complete", json!({"id":1}))
-        .await
-        .unwrap();
-    call(&daemon, "pad.setStorage", json!({"files":true}))
         .await
         .unwrap();
     call(
@@ -426,7 +423,6 @@ async fn u3787a_conflict_rolls_back_graph_and_mirrors_and_allows_retry() {
         call(&daemon, "pad.list", Value::Null).await.unwrap(),
         json!([])
     );
-    assert!(!dir.path().join("pads/chosen.md").exists());
     assert_eq!(
         db.query_row("SELECT COUNT(*) FROM touches", [], |r| r.get::<_, i64>(0))
             .unwrap(),
@@ -451,7 +447,9 @@ async fn u3787a_conflict_rolls_back_graph_and_mirrors_and_allows_retry() {
         before
     );
     assert_eq!(
-        std::fs::read_to_string(dir.path().join("pads/chosen.md")).unwrap(),
+        call(&daemon, "pad.read", json!({"name":"chosen"}))
+            .await
+            .unwrap()["text"],
         "original bytes"
     );
     let touches: i64 = db
@@ -687,9 +685,6 @@ async fn u3787a_failed_removal_retains_no_partial_cascade() {
     call(&daemon, "todo.complete", json!({"id":1}))
         .await
         .unwrap();
-    call(&daemon, "pad.setStorage", json!({"files":true}))
-        .await
-        .unwrap();
     call(
         &daemon,
         "pad.create",
@@ -718,10 +713,6 @@ async fn u3787a_failed_removal_retains_no_partial_cascade() {
         before
     );
     assert_eq!(call(&daemon, "pad.list", Value::Null).await.unwrap(), pads);
-    assert_eq!(
-        std::fs::read_to_string(dir.path().join("pads/chosen.md")).unwrap(),
-        "keep"
-    );
     assert_eq!(
         call(&daemon, "rail.tree", Value::Null).await.unwrap()[0]["id"],
         home

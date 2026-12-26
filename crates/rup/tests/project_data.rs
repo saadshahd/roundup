@@ -102,10 +102,6 @@ async fn work(project: &Project) -> Vec<String> {
         .await
         .unwrap();
     client
-        .request("pad.setStorage", json!({ "files": true }))
-        .await
-        .unwrap();
-    client
         .request("pad.create", json!({ "name": "notes", "text": "body" }))
         .await
         .unwrap();
@@ -138,7 +134,7 @@ async fn n1_n2_a_git_project_with_worktrees_off_is_left_as_it_was() {
     assert_eq!(listing(project.dir.path()), before);
     assert_eq!(git(project.dir.path(), &["status", "--porcelain"]), "");
     let data = project.data_dir();
-    for path in ["project.db", "pads/notes.md"] {
+    for path in ["project.db"] {
         assert!(
             data.join(path).is_file(),
             "{path} is not in {}",

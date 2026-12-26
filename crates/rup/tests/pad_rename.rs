@@ -22,10 +22,6 @@ async fn u3789a_real_daemon_rename_retains_publication_after_restart() {
         .unwrap();
     let publication = client.request("deliverable.publish", json!({"key":"result","title":"Original","target":{"kind":"pad","name":"Notes","incarnation":original["incarnation"],"revision":original["revision"]}})).await.unwrap();
     client
-        .request("pad.setStorage", json!({"files":true}))
-        .await
-        .unwrap();
-    client
         .request(
             "pad.rename",
             json!({"name":"Notes","newName":"Plan","expectedIncarnation":original["incarnation"]}),
@@ -76,9 +72,5 @@ async fn u3789a_real_daemon_rename_retains_publication_after_restart() {
             .await
             .unwrap()["text"],
         "replacement"
-    );
-    assert_eq!(
-        std::fs::read_to_string(project.data_dir().join("pads/Plan.md")).unwrap(),
-        "retained\n revision"
     );
 }

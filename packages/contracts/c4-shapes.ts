@@ -163,7 +163,6 @@ type After = {
   "pad/Pad": import("./generated/pad/Pad").Pad;
   "pad/PadName": import("./generated/pad/PadName").PadName;
   "pad/RenameParams": import("./generated/pad/RenameParams").RenameParams;
-  "pad/SetStorageParams": import("./generated/pad/SetStorageParams").SetStorageParams;
   "pad/WriteParams": import("./generated/pad/WriteParams").WriteParams;
   "project/AgentResources": import("./generated/project/AgentResources").AgentResources;
   "project/Choice": import("./generated/project/Choice").Choice;

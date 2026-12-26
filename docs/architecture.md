@@ -65,7 +65,7 @@ Launching is separate from classification. In `crates/agents/src/spawn.rs`, `Age
 
 - The Daemon opens one Project database, `project.db`, in WAL mode. `crates/storage/src/lib.rs` owns its migration sequence; `crates/rupd/src/open.rs` wires the stores to it. Rail/Agent metadata, Todos, Pads, Messages, Routes, Touches and the Event log share this database. Old per-store databases are not imported (`scenarios/project-store.md`).
 - `crates/rupd/src/data.rs` resolves each Project's data folder beneath the supplied application data directory's `projects/` directory. Project state stays outside the user's source tree; Worktrees are the explicit exception (`scenarios/worktrees.md`).
-- Pads store text in SQLite by default. File-backed storage writes `<name>.md` beneath the data folder's `pads/` directory; `crates/pads/src/operations.rs` and `crates/pads/src/files.rs` own storage changes and file access.
+- Pads store their text in SQLite; `pad.export` writes one as a file. See `crates/pads/src/operations.rs`.
 - `crates/provenance` records append-only Touches; `crates/rupd/src/event_log.rs` persists replayable Events.
 
 ## Message delivery

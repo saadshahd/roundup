@@ -7,132 +7,114 @@ async fn section(rig: &Rig, who: &Actor, heading: &str, text: &str) -> Value {
     rig.ok(who, "pad.appendSection", params).await
 }
 
-async fn assert_section_text(rig: &Rig, files: bool, pad: &Value, expected: &str) {
-    assert_eq!(pad["text"], expected, "files={files}");
+async fn assert_section_text(rig: &Rig, pad: &Value, expected: &str) {
+    assert_eq!(pad["text"], expected);
     let read = rig
         .ok(&agent("a"), "pad.read", json!({"name": "notes"}))
         .await;
     assert_eq!(read["text"], expected);
-    if files {
-        assert_eq!(rig.file_text("notes.md"), expected);
-    }
 }
 
 #[tokio::test]
 async fn p15_appends_at_section_end() {
-    for files in [false, true] {
-        for (before, supplied, expected) in [
-            (
-                "## Plan\nExisting hard break  \n\n## Next\nKeep\n",
-                "Added",
-                "## Plan\nExisting hard break  \nAdded\n\n## Next\nKeep\n",
-            ),
-            (
-                "## Plan\nExisting\t \n \t\n\n## Next\nKeep\n",
-                "Added",
-                "## Plan\nExisting\t \nAdded\n \t\n\n## Next\nKeep\n",
-            ),
-            (
-                "## Plan\nExisting  ",
-                "  Added\t \nNext  \n\n",
-                "## Plan\nExisting  \n  Added\t \nNext  \n",
-            ),
-            (
-                "## Plan\nExisting  \n\n## Next\nKeep\n",
-                "  Added\t \r\n",
-                "## Plan\nExisting  \n  Added\t \n\n## Next\nKeep\n",
-            ),
-            (
-                "## Plan\r\nExisting  \r\n\r\n## Next\r\nKeep\r\n",
-                "Added",
-                "## Plan\r\nExisting  \r\nAdded\n\r\n## Next\r\nKeep\r\n",
-            ),
-            ("## Plan\nx", "Added\r", "## Plan\nx\nAdded\r"),
-            ("## Plan\nx\n", "y\n", "## Plan\nx\ny\n"),
-            ("## Plan\nx", "y", "## Plan\nx\ny"),
-            ("## Plan\nx\ny", "z\n\n", "## Plan\nx\ny\nz\n"),
-        ] {
-            let mut rig = Rig::new();
-            rig.create("notes", before).await;
-            rig.ok(&Actor::user(), "pad.setStorage", json!({"files": files}))
-                .await;
+    for (before, supplied, expected) in [
+        (
+            "## Plan\nExisting hard break  \n\n## Next\nKeep\n",
+            "Added",
+            "## Plan\nExisting hard break  \nAdded\n\n## Next\nKeep\n",
+        ),
+        (
+            "## Plan\nExisting\t \n \t\n\n## Next\nKeep\n",
+            "Added",
+            "## Plan\nExisting\t \nAdded\n \t\n\n## Next\nKeep\n",
+        ),
+        (
+            "## Plan\nExisting  ",
+            "  Added\t \nNext  \n\n",
+            "## Plan\nExisting  \n  Added\t \nNext  \n",
+        ),
+        (
+            "## Plan\nExisting  \n\n## Next\nKeep\n",
+            "  Added\t \r\n",
+            "## Plan\nExisting  \n  Added\t \n\n## Next\nKeep\n",
+        ),
+        (
+            "## Plan\r\nExisting  \r\n\r\n## Next\r\nKeep\r\n",
+            "Added",
+            "## Plan\r\nExisting  \r\nAdded\n\r\n## Next\r\nKeep\r\n",
+        ),
+        ("## Plan\nx", "Added\r", "## Plan\nx\nAdded\r"),
+        ("## Plan\nx\n", "y\n", "## Plan\nx\ny\n"),
+        ("## Plan\nx", "y", "## Plan\nx\ny"),
+        ("## Plan\nx\ny", "z\n\n", "## Plan\nx\ny\nz\n"),
+    ] {
+        let mut rig = Rig::new();
+        rig.create("notes", before).await;
 
-            let appended = section(&rig, &agent("a"), "Plan", supplied).await;
+        let appended = section(&rig, &agent("a"), "Plan", supplied).await;
 
-            assert_section_text(&rig, files, &appended, expected).await;
-            drop(rig.pads);
-            rig.pads = Pads::open(rig.dir.path(), rig.bus.clone()).unwrap();
-            let reopened = rig
-                .ok(&agent("a"), "pad.read", json!({"name": "notes"}))
-                .await;
-            assert_eq!(reopened["text"], expected);
-            assert_eq!(reopened["revision"], appended["revision"]);
-        }
+        assert_section_text(&rig, &appended, expected).await;
+        drop(rig.pads);
+        rig.pads = Pads::open(rig.dir.path(), rig.bus.clone()).unwrap();
+        let reopened = rig
+            .ok(&agent("a"), "pad.read", json!({"name": "notes"}))
+            .await;
+        assert_eq!(reopened["text"], expected);
+        assert_eq!(reopened["revision"], appended["revision"]);
     }
 }
 
 #[tokio::test]
 async fn p15_deeper_heading_stays_inside_section() {
-    for files in [false, true] {
-        let rig = Rig::new();
-        rig.create(
-            "notes",
-            "# Notes\n\n## Plan\n- one\n\n### Detail\nmore  \n \t\n\n## Done\n- x\n",
-        )
-        .await;
-        rig.ok(&Actor::user(), "pad.setStorage", json!({"files": files}))
-            .await;
+    let rig = Rig::new();
+    rig.create(
+        "notes",
+        "# Notes\n\n## Plan\n- one\n\n### Detail\nmore  \n \t\n\n## Done\n- x\n",
+    )
+    .await;
 
-        let pad = section(&rig, &agent("a"), "## Plan", "- two  ").await;
+    let pad = section(&rig, &agent("a"), "## Plan", "- two  ").await;
 
-        assert_section_text(
-            &rig,
-            files,
-            &pad,
-            "# Notes\n\n## Plan\n- one\n\n### Detail\nmore  \n- two  \n \t\n\n## Done\n- x\n",
-        )
-        .await;
-        let inner = section(&rig, &agent("a"), "Detail", "deep").await;
-        assert_section_text(
-            &rig,
-            files,
-            &inner,
-            "# Notes\n\n## Plan\n- one\n\n### Detail\nmore  \n- two  \ndeep\n \t\n\n## Done\n- x\n",
-        )
-        .await;
-    }
+    assert_section_text(
+        &rig,
+        &pad,
+        "# Notes\n\n## Plan\n- one\n\n### Detail\nmore  \n- two  \n \t\n\n## Done\n- x\n",
+    )
+    .await;
+    let inner = section(&rig, &agent("a"), "Detail", "deep").await;
+    assert_section_text(
+        &rig,
+        &inner,
+        "# Notes\n\n## Plan\n- one\n\n### Detail\nmore  \n- two  \ndeep\n \t\n\n## Done\n- x\n",
+    )
+    .await;
 }
 
 #[tokio::test]
 async fn p15_fenced_hash_is_no_heading() {
-    for files in [false, true] {
-        let rig = Rig::new();
-        rig.create(
-            "notes",
-            "## Plan\n```\n# not a heading\n```\nafter  \n\n## Done\n",
+    let rig = Rig::new();
+    rig.create(
+        "notes",
+        "## Plan\n```\n# not a heading\n```\nafter  \n\n## Done\n",
+    )
+    .await;
+
+    let pad = section(&rig, &agent("a"), "Plan", "added").await;
+
+    assert_section_text(
+        &rig,
+        &pad,
+        "## Plan\n```\n# not a heading\n```\nafter  \nadded\n\n## Done\n",
+    )
+    .await;
+    let missing = rig
+        .fail(
+            &agent("a"),
+            "pad.appendSection",
+            json!({"name": "notes", "heading": "not a heading", "text": "x"}),
         )
         .await;
-        rig.ok(&Actor::user(), "pad.setStorage", json!({"files": files}))
-            .await;
-
-        let pad = section(&rig, &agent("a"), "Plan", "added").await;
-
-        assert_section_text(
-            &rig,
-            files,
-            &pad,
-            "## Plan\n```\n# not a heading\n```\nafter  \nadded\n\n## Done\n",
-        )
-        .await;
-        let missing = rig
-            .fail(
-                &agent("a"),
-                "pad.appendSection",
-                json!({"name": "notes", "heading": "not a heading", "text": "x"}),
-            )
-            .await;
-        assert_eq!(missing.code, code::INVALID_PARAMS);
-    }
+    assert_eq!(missing.code, code::INVALID_PARAMS);
 }
 
 #[tokio::test]
@@ -266,61 +248,52 @@ async fn p15_two_writers_one_wins() {
 
 #[tokio::test]
 async fn p15_rejected_call_leaves_no_trace() {
-    for files in [false, true] {
-        let rig = Rig::new();
-        rig.create("notes", DOC).await;
-        if files {
-            rig.ok(&Actor::user(), "pad.setStorage", json!({"files": true}))
-                .await;
-        }
-        let mut events = rig.bus.subscribe();
-        let touches = rig.touches.history("pad:notes").unwrap().len();
-        let a = agent("a");
+    let rig = Rig::new();
+    rig.create("notes", DOC).await;
+    let mut events = rig.bus.subscribe();
+    let touches = rig.touches.history("pad:notes").unwrap().len();
+    let a = agent("a");
 
-        let unknown = rig
-            .fail(
-                &a,
-                "pad.appendSection",
-                json!({"name": "ghost", "heading": "Plan", "text": "x"}),
-            )
-            .await;
-        let bad_name = rig
-            .fail(
-                &a,
-                "pad.appendSection",
-                json!({"name": "a/b", "heading": "Plan", "text": "x"}),
-            )
-            .await;
-        let no_heading = rig
-            .fail(
-                &a,
-                "pad.appendSection",
-                json!({"name": "notes", "heading": "Risks", "text": "x"}),
-            )
-            .await;
-        let stale = rig
-            .fail(
-                &a,
-                "pad.appendSection",
-                json!({"name": "notes", "heading": "Plan", "text": "x", "expectedRevision": 7}),
-            )
-            .await;
+    let unknown = rig
+        .fail(
+            &a,
+            "pad.appendSection",
+            json!({"name": "ghost", "heading": "Plan", "text": "x"}),
+        )
+        .await;
+    let bad_name = rig
+        .fail(
+            &a,
+            "pad.appendSection",
+            json!({"name": "a/b", "heading": "Plan", "text": "x"}),
+        )
+        .await;
+    let no_heading = rig
+        .fail(
+            &a,
+            "pad.appendSection",
+            json!({"name": "notes", "heading": "Risks", "text": "x"}),
+        )
+        .await;
+    let stale = rig
+        .fail(
+            &a,
+            "pad.appendSection",
+            json!({"name": "notes", "heading": "Plan", "text": "x", "expectedRevision": 7}),
+        )
+        .await;
 
-        assert_eq!(unknown.code, code::NOT_FOUND);
-        assert_eq!(bad_name.code, code::INVALID_PARAMS);
-        assert_eq!(no_heading.code, code::INVALID_PARAMS);
-        assert_eq!(stale.code, code::CONFLICT);
-        assert!(events.try_recv().is_err());
-        assert_eq!(rig.touches.history("pad:notes").unwrap().len(), touches);
-        let pad = rig.ok(&a, "pad.read", json!({"name": "notes"})).await;
-        assert_eq!(
-            (pad["text"].as_str().unwrap(), pad["revision"].clone()),
-            (DOC, json!(1))
-        );
-        if files {
-            assert_eq!(rig.file_text("notes.md"), DOC);
-        }
-    }
+    assert_eq!(unknown.code, code::NOT_FOUND);
+    assert_eq!(bad_name.code, code::INVALID_PARAMS);
+    assert_eq!(no_heading.code, code::INVALID_PARAMS);
+    assert_eq!(stale.code, code::CONFLICT);
+    assert!(events.try_recv().is_err());
+    assert_eq!(rig.touches.history("pad:notes").unwrap().len(), touches);
+    let pad = rig.ok(&a, "pad.read", json!({"name": "notes"})).await;
+    assert_eq!(
+        (pad["text"].as_str().unwrap(), pad["revision"].clone()),
+        (DOC, json!(1))
+    );
 }
 
 #[tokio::test]
@@ -393,74 +366,57 @@ async fn p15_a_pad_stored_before_revisions_reads_revision_1() {
 
 #[tokio::test]
 async fn p2544d_write_revision_guard() {
-    for files in [false, true] {
-        let rig = Rig::new();
-        rig.create("notes", "original").await;
-        rig.ok(&Actor::user(), "pad.setStorage", json!({"files": files}))
-            .await;
-        let a = agent("a");
-        let incarnation = rig.ok(&a, "pad.list", json!({})).await[0]["incarnation"].clone();
-        let mut accepted_events = rig.bus.subscribe();
-        let written = rig.ok(
+    let rig = Rig::new();
+    rig.create("notes", "original").await;
+    let a = agent("a");
+    let incarnation = rig.ok(&a, "pad.list", json!({})).await[0]["incarnation"].clone();
+    let mut accepted_events = rig.bus.subscribe();
+    let written = rig.ok(
             &a,
             "pad.write",
             json!({"name": "notes", "text": "winner", "expectedRevision": 1, "expectedIncarnation": incarnation}),
         )
         .await;
-        assert_eq!(written["incarnation"], incarnation);
-        assert_eq!(written["revision"], 2);
-        assert!(matches!(
-            accepted_events.try_recv().unwrap().data,
-            EventData::PadChanged(_)
-        ));
-        assert!(accepted_events.try_recv().is_err());
-        let before = rig.ok(&a, "pad.list", json!({})).await;
-        let touches = rig.touches.history("pad:notes").unwrap();
-        let mut events = rig.bus.subscribe();
-        let error = rig
+    assert_eq!(written["incarnation"], incarnation);
+    assert_eq!(written["revision"], 2);
+    assert!(matches!(
+        accepted_events.try_recv().unwrap().data,
+        EventData::PadChanged(_)
+    ));
+    assert!(accepted_events.try_recv().is_err());
+    let before = rig.ok(&a, "pad.list", json!({})).await;
+    let touches = rig.touches.history("pad:notes").unwrap();
+    let mut events = rig.bus.subscribe();
+    let error = rig
             .fail(
                 &a,
                 "pad.write",
                 json!({"name": "notes", "text": "loser", "expectedRevision": 1, "expectedIncarnation": incarnation}),
             )
             .await;
-        assert_eq!(error.code, code::CONFLICT);
-        assert!(error.message.contains("revision 2"));
-        assert_eq!(rig.ok(&a, "pad.list", json!({})).await, before);
-        assert_eq!(
-            rig.touches.history("pad:notes").unwrap().len(),
-            touches.len()
-        );
-        assert!(events.try_recv().is_err());
-        if files {
-            assert_eq!(rig.file_text("notes.md"), "winner");
-            assert_eq!(
-                std::fs::read_dir(rig.dir.path().join("pads"))
-                    .unwrap()
-                    .count(),
-                1
-            );
-        }
-    }
+    assert_eq!(error.code, code::CONFLICT);
+    assert!(error.message.contains("revision 2"));
+    assert_eq!(rig.ok(&a, "pad.list", json!({})).await, before);
+    assert_eq!(
+        rig.touches.history("pad:notes").unwrap().len(),
+        touches.len()
+    );
+    assert!(events.try_recv().is_err());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn p2544d_two_connections_have_one_winner() {
-    for files in [false, true] {
-        let rig = Rig::new();
-        rig.create("notes", "original").await;
-        rig.ok(&Actor::user(), "pad.setStorage", json!({"files": files}))
-            .await;
-        let incarnation =
-            rig.ok(&agent("a"), "pad.list", json!({})).await[0]["incarnation"].clone();
-        let stores = [
-            Pads::open(rig.dir.path(), rig.bus.clone()).unwrap(),
-            Pads::open(rig.dir.path(), rig.bus.clone()).unwrap(),
-        ];
-        let barrier = std::sync::Barrier::new(2);
-        let runtime = tokio::runtime::Handle::current();
-        let results = std::thread::scope(|scope| {
-            let calls: Vec<_> = stores
+    let rig = Rig::new();
+    rig.create("notes", "original").await;
+    let incarnation = rig.ok(&agent("a"), "pad.list", json!({})).await[0]["incarnation"].clone();
+    let stores = [
+        Pads::open(rig.dir.path(), rig.bus.clone()).unwrap(),
+        Pads::open(rig.dir.path(), rig.bus.clone()).unwrap(),
+    ];
+    let barrier = std::sync::Barrier::new(2);
+    let runtime = tokio::runtime::Handle::current();
+    let results = std::thread::scope(|scope| {
+        let calls: Vec<_> = stores
                 .iter()
                 .zip(["first", "second"])
                 .map(|(pads, text)| {
@@ -483,28 +439,24 @@ async fn p2544d_two_connections_have_one_winner() {
                     })
                 })
                 .collect();
-            calls
-                .into_iter()
-                .map(|call| call.join().unwrap())
-                .collect::<Vec<_>>()
-        });
-        assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
-        assert_eq!(
-            results
-                .iter()
-                .find_map(|result| result.as_ref().err())
-                .unwrap()
-                .code,
-            code::CONFLICT
-        );
-        let winner = results.into_iter().find_map(Result::ok).unwrap();
-        let listed = rig.ok(&agent("a"), "pad.list", json!({})).await;
-        assert_eq!(listed[0]["revision"], winner["revision"]);
-        assert_eq!(listed[0]["name"], winner["name"]);
-        if files {
-            assert_eq!(rig.file_text("notes.md"), winner["text"].as_str().unwrap());
-        }
-    }
+        calls
+            .into_iter()
+            .map(|call| call.join().unwrap())
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
+    assert_eq!(
+        results
+            .iter()
+            .find_map(|result| result.as_ref().err())
+            .unwrap()
+            .code,
+        code::CONFLICT
+    );
+    let winner = results.into_iter().find_map(Result::ok).unwrap();
+    let listed = rig.ok(&agent("a"), "pad.list", json!({})).await;
+    assert_eq!(listed[0]["revision"], winner["revision"]);
+    assert_eq!(listed[0]["name"], winner["name"]);
 }
 
 #[tokio::test]

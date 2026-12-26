@@ -639,7 +639,6 @@ async fn m17_every_offered_unit_method_acknowledges_its_action() {
                 json!({"name":"notes","path":"/tmp/notes.md"}),
                 "exported Pad notes to /tmp/notes.md",
             ),
-            "pad.setStorage" => (json!({"files":true}), "enabled Pad files"),
             "agent.discard" => (json!({"id":"child"}), "discarded Worktree of Agent Writer"),
             "rail.move" => (
                 json!({"id":"child","parent":"door"}),

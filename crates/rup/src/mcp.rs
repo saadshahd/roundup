@@ -409,14 +409,6 @@ pub(crate) fn success_text(method: &str, params: &Value, result: Value) -> Strin
     match method {
         "deliverable.remove" => format!("removed publication {id}"),
         "pad.export" => format!("exported Pad {} to {}", field("name"), field("path")),
-        "pad.setStorage" => format!(
-            "{} Pad files",
-            if params["files"] == true {
-                "enabled"
-            } else {
-                "disabled"
-            }
-        ),
         "agent.discard" => format!("discarded Worktree of Agent {id}"),
         "rail.move" => format!(
             "moved {id} to {}",

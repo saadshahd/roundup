@@ -74,7 +74,6 @@ const TOOLS: &[&str] = &[
     "todo_reorder",
     "todo_delete",
     "pad_export",
-    "pad_setStorage",
     "rail_tree",
     "rail_createWorkstream",
     "rail_startDoor",

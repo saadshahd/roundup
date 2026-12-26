@@ -496,16 +496,13 @@ async fn u3787a_rail_redo_identity_and_authority_refusals_leave_every_participan
 }
 
 #[tokio::test]
-async fn u3787a_rail_redo_reconciles_after_daemon_restart_and_preserves_mirror_edits() {
+async fn u3787a_rail_redo_reconciles_after_daemon_restart() {
     let dir = tempfile::tempdir().unwrap();
     let daemon = crate::test_daemon(dir.path()).unwrap();
     let home = call(&daemon, "rail.createWorkstream", json!({"name":"chosen"}))
         .await
         .unwrap()["id"]
         .clone();
-    call(&daemon, "pad.setStorage", json!({"files":true}))
-        .await
-        .unwrap();
     call(
         &daemon,
         "pad.create",
@@ -536,33 +533,7 @@ async fn u3787a_rail_redo_reconciles_after_daemon_restart_and_preserves_mirror_e
         .await
         .unwrap();
     let request = redo(&restored, "unknown-reply");
-    let mirror = dir.path().join("pads/chosen.md");
-    std::fs::write(&mirror, "external work").unwrap();
-    assert_eq!(
-        call(&daemon, "rail.redo", request.clone())
-            .await
-            .unwrap_err()
-            .code,
-        rpc::code::CONFLICT
-    );
-    assert_eq!(std::fs::read_to_string(&mirror).unwrap(), "external work");
-    assert_eq!(
-        call(&daemon, "rail.tree", Value::Null)
-            .await
-            .unwrap()
-            .as_array()
-            .unwrap()
-            .len(),
-        1
-    );
-    let retained = call(&daemon, "todo.get", json!({"id":todo["id"]}))
-        .await
-        .unwrap();
-    assert_eq!(retained["home"], home);
-    assert_eq!(retained["done"], true);
-    std::fs::write(&mirror, "original").unwrap();
     let redone = call(&daemon, "rail.redo", request.clone()).await.unwrap();
-    assert!(!mirror.exists());
     drop(daemon);
     let daemon = crate::test_daemon(dir.path()).unwrap();
     let db = rusqlite::Connection::open(dir.path().join("project.db")).unwrap();
@@ -587,7 +558,12 @@ async fn u3787a_rail_redo_reconciles_after_daemon_restart_and_preserves_mirror_e
     call(&daemon, "rail.restore", redone["deletion"].clone())
         .await
         .unwrap();
-    assert_eq!(std::fs::read_to_string(&mirror).unwrap(), "original");
+    assert_eq!(
+        call(&daemon, "pad.read", json!({"name":"chosen"}))
+            .await
+            .unwrap()["text"],
+        "original"
+    );
     assert_eq!(
         call(&daemon, "terminal.list", Value::Null).await.unwrap(),
         json!([])
