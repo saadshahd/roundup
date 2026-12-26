@@ -452,6 +452,8 @@ impl StopModel for Absent {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use crate::closing::tests::UNSURE;
     use crate::closing::{Verdict, rules};
     use crate::events::a7180_tests::fixture;
     use std::sync::atomic::Ordering;
@@ -464,7 +466,7 @@ mod tests {
     #[tokio::test]
     async fn sn1_a_failed_call_retries_once_and_logs_only_the_second_failure() {
         let fixture = fixture(Err("exit: exit status: 1: boom"), None);
-        fixture.turn("Here is what you asked for.");
+        fixture.turn(UNSURE);
         fixture.settle(2).await;
         for _ in 0..50 {
             tokio::task::yield_now().await;
@@ -482,7 +484,7 @@ mod tests {
     async fn sn1_a_retry_that_answers_writes_no_line() {
         let fixture = fixture(Ok(None), None);
         fixture.fail_first.store(true, Ordering::SeqCst);
-        fixture.turn("Here is what you asked for.");
+        fixture.turn(UNSURE);
         fixture.settle(2).await;
         for _ in 0..50 {
             tokio::task::yield_now().await;
@@ -545,7 +547,7 @@ mod tests {
     async fn ny1_a_stop_waiting_on_its_own_work_stays_idle() {
         assert_eq!(rules(OWN_WORK_STOP), Verdict::Reports);
         for answer in [Ok(Some("{}")), Ok(Some("")), Ok(Some("null")), Ok(None)] {
-            for text in [OWN_WORK_STOP, "Waiting.", "Here is what you asked for."] {
+            for text in [OWN_WORK_STOP, "Waiting.", UNSURE] {
                 let fixture = fixture(answer, None);
                 fixture.turn(text);
                 fixture.settle(0).await;
@@ -583,7 +585,7 @@ mod tests {
     #[tokio::test]
     async fn ny2_a_non_question_answer_is_logged_in_the_stop_check_log() {
         let fixture = fixture(Ok(Some("{}")), None);
-        fixture.turn("Here is what you asked for.");
+        fixture.turn(UNSURE);
         fixture.settle(1).await;
         let log = fixture.shared.rail_view.data_dir.join("stop-check.log");
         let text = loop {

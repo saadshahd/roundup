@@ -206,6 +206,8 @@ Each line is a choice in `crates/agents` that the code cannot explain by itself.
 - Turn links are read by one model call off every lock; a failed or unparsable answer keeps the last set, the cause is logged without any turn text, and the read cursor is saved so a restart reads only past it.
 - The stop judge allows the model 20 s because the real call takes 5.5 to 10 s wall on the owner's Mac.
 - The stop rules read only the closing paragraph (plus the one above a closing list) within a byte bound, so a replayed Stop of a long message costs no more than a short one.
+- The stop weights are a linear score over hashed words, not an embedding or a network: it decides in under a millisecond with two crates already locked, and the file of numbers cannot be read back as text.
+- The stop weights and the stop rules share two bars with the provider's answer (0.8 and 0.2), so one meaning of unsure holds for all of them.
 - A sentence where a negator precedes an asking phrase denies the ask, and waiting on the Agent's own work (checks, builds, shells) asks the user nothing.
 - A Stop that asked in text leaves the Agent at its prompt, unlike a native question's dialog, so a Message can be written to it and answers it.
 - A repeated log cause rewrites the last line with a count and the latest time, and an empty cause is no failure.
