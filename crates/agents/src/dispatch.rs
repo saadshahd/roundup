@@ -467,32 +467,37 @@ impl Agents {
         p: contracts::agent::SetVisibilityParams,
     ) -> Result<contracts::agent::RailNode, RpcError> {
         let p: contracts::agent::SetVisibilityParams = p;
-        let rail = self.shared.rail();
-        let node = rail.node(crate::rail::agent_id(&p.id)?)?;
-        if node.kind() != NodeKind::Agent
-            || (ctx.actor.kind == ActorKind::Agent
-                && (node.parent.as_deref() != Some(&ctx.actor.id)
-                    || rail.node(crate::rail::agent_id(&ctx.actor.id)?)?.kind()
-                        != NodeKind::Workstream))
-        {
-            return Err(RpcError::forbidden(
-                "only a Door may choose visibility for its direct Agent children",
-            ));
-        }
-        let presented = self.shared.present(
-            node,
-            &self.shared.runs(),
-            &rail,
-            &rail.feedback_counts()?,
-            crate::rail_view::finished_of(&rail, &p.id)?,
-        )?;
-        if p.visibility == contracts::agent::RailVisibility::Internal
-            && let Some(reason) = super::rail_view::visibility_reason(&presented)
-        {
-            return Err(RpcError::new(code::INVALID_PARAMS, reason));
-        }
-        let changed = rail.set_visibility(crate::rail::agent_id(&p.id)?, p.visibility)?;
-        drop(rail);
+        let (actor, id, visibility) = (ctx.actor.clone(), p.id.clone(), p.visibility);
+        let changed = self
+            .shared
+            .on_core(here!(), move |shared| -> Result<bool, RpcError> {
+                let rail = shared.rail();
+                let node = rail.node(crate::rail::agent_id(&id)?)?;
+                if node.kind() != NodeKind::Agent
+                    || (actor.kind == ActorKind::Agent
+                        && (node.parent.as_deref() != Some(&actor.id)
+                            || rail.node(crate::rail::agent_id(&actor.id)?)?.kind()
+                                != NodeKind::Workstream))
+                {
+                    return Err(RpcError::forbidden(
+                        "only a Door may choose visibility for its direct Agent children",
+                    ));
+                }
+                let presented = shared.present(
+                    node,
+                    &shared.runs(),
+                    &rail,
+                    &rail.feedback_counts()?,
+                    crate::rail_view::finished_of(&rail, &id)?,
+                )?;
+                if visibility == contracts::agent::RailVisibility::Internal
+                    && let Some(reason) = super::rail_view::visibility_reason(&presented)
+                {
+                    return Err(RpcError::new(code::INVALID_PARAMS, reason));
+                }
+                Ok(rail.set_visibility(crate::rail::agent_id(&id)?, visibility)?)
+            })
+            .await?;
         if changed {
             ctx.touch(contracts::Verb::Wrote, &format!("agent:{}", p.id))?;
             ctx.emit(EventData::RailChanged);
@@ -739,29 +744,32 @@ impl Agents {
             if let Some(too_long) = name::too_long(&name) {
                 return Err(RpcError::new(code::INVALID_PARAMS, too_long));
             }
-            let node = {
-                let mut rail = shared.rail();
-                let user = ctx.actor.kind == ActorKind::User;
-                let before = rail.node(crate::rail::agent_id(&id)?)?.base.name;
-                let node = rail.rename(crate::rail::agent_id(&id)?, &name)?;
-                if user {
-                    rail.set_user_named(crate::rail::agent_id(&id)?)?;
-                }
-                // Publish before releasing Rail: both producers follow its commit order.
-                if node.name != before {
-                    shared.bus.emit(
-                        ctx.actor.clone(),
-                        EventData::RailRenamed {
-                            id: node.id.clone(),
-                            name: node.name.clone(),
-                        },
-                    );
-                }
-                if let Some(slot) = shared.runs().slot_mut(&id) {
-                    slot.settle_name();
-                }
-                node
-            };
+            let (actor, key) = (ctx.actor.clone(), id.clone());
+            let node = shared
+                .on_core(here!(), move |shared| -> Result<RailNode, RpcError> {
+                    let mut rail = shared.rail();
+                    let user = actor.kind == ActorKind::User;
+                    let before = rail.node(crate::rail::agent_id(&key)?)?.base.name;
+                    let node = rail.rename(crate::rail::agent_id(&key)?, &name)?;
+                    if user {
+                        rail.set_user_named(crate::rail::agent_id(&key)?)?;
+                    }
+                    // Publish before releasing Rail: both producers follow its commit order.
+                    if node.name != before {
+                        shared.bus.emit(
+                            actor,
+                            EventData::RailRenamed {
+                                id: node.id.clone(),
+                                name: node.name.clone(),
+                            },
+                        );
+                    }
+                    if let Some(slot) = shared.runs().slot_mut(&key) {
+                        slot.settle_name();
+                    }
+                    Ok(node)
+                })
+                .await?;
             Self::touch_rail(ctx, &id)?;
             ctx.emit(EventData::RailChanged);
             shared.node(&node.id)
@@ -794,10 +802,18 @@ impl Agents {
     ) -> Result<contracts::project::ProjectSettings, RpcError> {
         let shared = &self.shared;
         {
-            let worktrees = shared.rail().get_worktrees()?;
-            let models = self.project_models()?;
-            let mcp = shared.rail().get_mcp()?;
-            let machine = shared.rail().get_machine()?;
+            let (worktrees, models, mcp, machine) = shared
+                .on_core(here!(), |shared| -> Result<_, RpcError> {
+                    let roles: Vec<&str> = Role::ALL.iter().map(|role| role.id()).collect();
+                    let rail = shared.rail();
+                    Ok((
+                        rail.get_worktrees()?,
+                        rail.get_models(&roles)?,
+                        rail.get_mcp()?,
+                        rail.get_machine()?,
+                    ))
+                })
+                .await?;
             Ok(ProjectSettings {
                 machine,
                 worktrees,
