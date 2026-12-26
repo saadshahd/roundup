@@ -84,7 +84,7 @@ Status: Accepted
 
 ### Lint exclusions (`packages/lint/typos.toml`)
 
-- `debt.json`, perf observations, patches, vendored rmcp and the Phone page's xterm.js hold exact tool output or minified names that are not our spelling.
+- `debt.json`, perf observations, patches and the Phone page's xterm.js hold exact tool output or minified names that are not our spelling.
 - `edn` names a data notation and `nwe` is a deliberate misspelling a Daemon test quotes.
 
 ### Other tools

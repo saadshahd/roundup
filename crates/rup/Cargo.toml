@@ -13,7 +13,7 @@ base64.workspace = true
 clap = { version = "4", default-features = false, features = ["std", "help", "usage", "error-context", "suggestions", "string"] }
 contracts = { path = "../contracts" }
 getrandom = "0.3"
-rmcp = { version = "3.9.0", default-features = false, features = ["server", "transport-io", "elicitation"] }
+rmcp = { version = "3.17.0", default-features = false, features = ["server", "transport-io", "elicitation"] }
 rpc = { path = "../rpc" }
 schemars = "1"
 serde_json.workspace = true
@@ -23,7 +23,7 @@ tokio = { workspace = true, features = ["io-std"] }
 [dev-dependencies]
 pads = { path = "../pads" }
 portable-pty.workspace = true
-rmcp = { version = "3.9.0", default-features = false, features = ["client"] }
+rmcp = { version = "3.17.0", default-features = false, features = ["client"] }
 rupd = { path = "../rupd", features = ["test-support"] }
 rusqlite.workspace = true
 rusqlite_migration.workspace = true

@@ -9,7 +9,7 @@ Each line is a choice in `crates/rup`, `native`, `pads`, `storage`, `rpc` or `pe
 ### `rup`
 
 - `rup mcp` bounds a Todo or Pad call at `CALL_TIMEOUT`, because past a few SQLite statements the Daemon is wedged and a hung tool call would hang the Agent's turn.
-- The `tools/list` reply carries the `ttlMs` and `cacheScope` the client's schema requires, and is `public` for an hour because the tool set is fixed for the life of the process.
+- The `tools/list` reply carries the `ttlMs` and `cacheScope` the client's schema requires, and is `public` for an hour because the tool set is fixed for the life of the process. rmcp strips both for clients older than 2026-07-28 and offers no option to keep them, so `CacheHinted` adds them after its handler answers.
 - A deletion with no caller's retry key gets one made in the shim, so a replay after an unknown reply is possible; the Daemon makes none.
 - A tool left out of a Door's list needs no other guard: a call to it is an unknown tool and reaches no Daemon.
 - A silent Daemon fails that call alone and the shim stays up for the next one.
