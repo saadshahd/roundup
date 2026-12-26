@@ -228,5 +228,72 @@ async fn hu140_waiting_names_what_it_waits_on() {
         })
         .expect("a stalled frame");
     assert_eq!(frame, ["other"]);
+    let notes = crate::dcl5_tests::call(
+        &run.daemon,
+        "message.list",
+        serde_json::json!({"to": run.door}),
+    )
+    .await;
+    assert!(
+        notes.as_array().unwrap().iter().all(|m| !m["body"]
+            .as_str()
+            .unwrap_or("")
+            .starts_with("[stalled] waiter")),
+        "waiting adds no Door note"
+    );
     run.daemon.stop_terminals().await.unwrap();
+}
+
+fn stalled_frames(w: &World) -> usize {
+    w.daemon
+        .extensions
+        .unheard
+        .lock()
+        .iter()
+        .filter(|(_, frame)| {
+            matches!(
+                frame,
+                ToExtension::Agent {
+                    event: AgentEvent::Stalled,
+                    ..
+                }
+            )
+        })
+        .count()
+}
+
+#[tokio::test(start_paused = true)]
+async fn hu140_an_agent_that_starts_late_sends_idle() {
+    use contracts::extension::StallCause;
+    let w = world();
+    w.daemon
+        .extensions
+        .tell_stalled("1", StallCause::NeverStarted)
+        .await;
+    w.status("1", Kind::Idle).await;
+    assert!(!w.idled(), "no idle in place of the stall");
+    w.status("1", Kind::Working).await;
+    w.status("1", Kind::Idle).await;
+    assert!(w.idled());
+}
+
+#[tokio::test(start_paused = true)]
+async fn hu140_a_signal_ends_the_stall_and_allows_the_next() {
+    use contracts::extension::StallCause;
+    let w = world();
+    w.daemon
+        .extensions
+        .tell_stalled("1", StallCause::Quiet)
+        .await;
+    w.daemon
+        .extensions
+        .tell_stalled("1", StallCause::Quiet)
+        .await;
+    assert_eq!(stalled_frames(&w), 1, "once per stall");
+    w.status("1", Kind::Working).await;
+    w.daemon
+        .extensions
+        .tell_stalled("1", StallCause::Quiet)
+        .await;
+    assert_eq!(stalled_frames(&w), 2);
 }
