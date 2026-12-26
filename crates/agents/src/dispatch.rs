@@ -125,26 +125,30 @@ impl Agents {
             // AP3, AP6: an Agent's Steer is typed as the user's is; a finished target resumes
             // first, and a target waiting on the user takes no byte.
             // ISE8870a: a user's Steer resumes a Job that ended for idleness, as an Agent's does.
-            let idle_ended = || {
-                matches!(
-                    self.shared.runs().slot(&id),
-                    Some(Slot::Running(run)) if run.ended_by() == Some(contracts::agent::EndedBy::Idle)
-                )
+            let (idle_ended, ended, unslotted) = {
+                let id = id.clone();
+                self.shared
+                    .on_core(here!(), move |shared| {
+                        let runs = shared.runs();
+                        let run = match runs.slot(&id) {
+                            Some(Slot::Running(run)) => Some(run),
+                            _ => None,
+                        };
+                        (
+                            run.is_some_and(|run| {
+                                run.ended_by() == Some(contracts::agent::EndedBy::Idle)
+                            }),
+                            run.is_some_and(|run| run.ended()),
+                            runs.slot(&id).is_none(),
+                        )
+                    })
+                    .await
             };
-            let ended = || {
-                matches!(
-                    self.shared.runs().slot(&id),
-                    Some(Slot::Running(run)) if run.ended()
-                )
-            };
-            if ctx.actor.kind == ActorKind::Agent || idle_ended() {
+            if ctx.actor.kind == ActorKind::Agent || idle_ended {
                 if ctx.actor.kind == ActorKind::Agent {
                     self.shared.guard_not_waiting(&id)?;
                 }
-                if idle_ended()
-                    || (ctx.actor.kind == ActorKind::Agent && ended())
-                    || self.shared.runs().slot(&id).is_none()
-                {
+                if idle_ended || (ctx.actor.kind == ActorKind::Agent && ended) || unslotted {
                     let tells_own_stop = ctx.actor.kind != ActorKind::User;
                     self.resume_telling(ctx, &id, None, None, tells_own_stop)
                         .await?;
