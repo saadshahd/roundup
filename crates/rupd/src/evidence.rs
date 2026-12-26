@@ -125,7 +125,7 @@ impl Daemon {
         let Some(output) = p.output.as_mut() else {
             return Ok(None);
         };
-        if self.names_project(&output.project) {
+        if output.project.is_empty() || self.names_project(&output.project) {
             output.project = self.publications.project()?;
         }
         self.read_deliverable(conn, output.clone())
