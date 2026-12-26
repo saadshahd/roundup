@@ -25,6 +25,5 @@ describe("u377 u378 the Rail offers no Model", () => {
     expect(document.querySelector("select, [role=combobox], .models-sheet, .rail-agent-picker")).toBeNull();
     expect(mounted.app.calls.map((call) => call.method)).not.toEqual(expect.arrayContaining(["models.list"]));
     expect(mounted.app.calls.map((call) => call.method)).not.toContain("project.setModels");
-    expect(mounted.app.calls.map((call) => call.method)).not.toContain("agent.setModel");
   });
 });

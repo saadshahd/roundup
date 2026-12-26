@@ -8,6 +8,8 @@ Status: Accepted
 
 Amended 2026-10-10 (issue 749): the databases and Pad files moved from the Project's `.roundup/` to `<app data>/projects/<key>/` (N1), so opening a Project writes nothing to it.
 
+Amended 2026-12-26: the per-Project setting and the `.md` files are gone, since nobody turned them on. `pad.export` still writes one Pad to a file.
+
 ## Considered
 
 Plain JSON files, sled, Postgres.

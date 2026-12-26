@@ -32,7 +32,6 @@ bad=[]
 for field,value in [('result','conflicting retry'),('project','/wrong-project'),('id','1'),('delivery','999999')]:
  q={**p,field:value};bad.append(wire('message.report',q))
 bad.append(wire('daemon.identify',{'actor':{'kind':'user','id':'you','parent':None}}))
-bad.append(wire('message.verifyResult',{'project':project,'id':id,'report':report['report'],'verdict':'passed'}))
 call('daemon.identify',{'actor':{'kind':'agent','id':id,'parent':None}})
 if sys.argv[3]=='document':
  for t,nx in [('outline',''),('document',''),('diagram','Prepare the diagram'),('export','')]:

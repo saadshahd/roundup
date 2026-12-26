@@ -51,7 +51,7 @@ it.each([
 
 it("u471_copy_guard_rejects_internal_vocabulary", () => {
   const glossary = readFileSync(join(ROOT, "../../../GLOSSARY.md"), "utf8");
-  const banned = ["bot", "worker", "session", "process", "console", "shell integration", "overlay", "popup", "summon", "fling", "room", "folder", "meta-agent", "parent agent", "lead", "child agent", "sub-agent", "roll back", "task", "ticket", "assignee", "scratchpad", "upload", "temp image", "notification", "inject", "nudge", "cancel", "abort", "chat", "main agent", "Daemon", "MCP", "revision", "retained", "acceptance"];
+  const banned = ["bot", "worker", "session", "process", "console", "shell integration", "overlay", "popup", "summon", "fling", "room", "folder", "meta-agent", "parent agent", "lead", "child agent", "sub-agent", "task", "ticket", "assignee", "scratchpad", "upload", "temp image", "notification", "inject", "nudge", "cancel", "abort", "chat", "main agent", "Daemon", "MCP", "revision", "retained", "acceptance"];
 
   for (const word of banned) {
     expect(checkCopy(fixture(`message: ${JSON.stringify(word.toUpperCase())}`), { glossary }).diagnostics.map(each => each.rule), word).toContain("vocabulary");

@@ -1,5 +1,3 @@
-use contracts::message::Delivery;
-
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct State {
     pub queue: Vec<u32>,
@@ -28,7 +26,7 @@ impl Default for State {
 #[derive(Clone, Debug)]
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) enum Event {
-    Send { from_user: bool, route: Delivery },
+    Send { from_user: bool },
     Idle,
     Busy,
     ReceiverExit,
@@ -66,27 +64,17 @@ pub(crate) fn step(state: &State, event: Event) -> (State, Vec<Effect>) {
     let mut s = state.clone();
     let mut fx = vec![];
     match event {
-        Event::Send { from_user, route } => {
+        Event::Send { from_user } => {
             if s.gone {
                 return (s, fx);
             }
             let n = s.next;
             s.next += 1;
-            match route {
-                Delivery::Auto => {
-                    if from_user {
-                        s.users.push(n);
-                    }
-                    s.queue.push(n);
-                    s = flush(s, &mut fx);
-                }
-                Delivery::Drop => {
-                    s.dropped.push(n);
-                    if from_user {
-                        s.users.push(n);
-                    }
-                }
+            if from_user {
+                s.users.push(n);
             }
+            s.queue.push(n);
+            s = flush(s, &mut fx);
         }
         Event::Idle => {
             if !s.gone {

@@ -169,23 +169,6 @@ async fn x14_output_subscription_lifetime() {
     fixture.write(&id, "x\n").await;
     fixture.write(&id, "1\n").await;
     bytes_until(&mut output, &id, "x:1").await;
-    let (other, mut other_output) = fixture.connect().await;
-    other
-        .request("terminal.output", json!({"id": id}))
-        .await
-        .unwrap();
-    selector
-        .request("terminal.outputStop", json!({"id": id}))
-        .await
-        .unwrap();
-    fixture.write(&id, "2\n").await;
-    bytes_until(&mut other_output, &id, "x:2").await;
-    while let Ok(OutputFrame::Bytes(event)) = output.try_recv() {
-        let text = String::from_utf8_lossy(&STANDARD.decode(event.data).unwrap()).into_owned();
-        assert!(!text.contains("x:2"), "{text}");
-    }
-    drop(other);
-    fixture.write(&id, "3\n").await;
     let (again, _final_output) = fixture.connect().await;
     again
         .request("terminal.output", json!({"id": id}))

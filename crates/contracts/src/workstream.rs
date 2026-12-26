@@ -59,57 +59,6 @@ pub struct QueuedWorkstream {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(description = "One Agent to rewind and the turn to return it to.")]
-pub struct RewindTurn {
-    #[schemars(
-        description = "A child of the Door's Workstream, direct or nested; never the Door itself."
-    )]
-    pub agent: String,
-    #[schemars(
-        description = "The provider's own id of the turn to return to: for Claude Code, the UUID of a user message\nin that Agent's conversation."
-    )]
-    pub turn: String,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(
-    description = "`workstream.rewind` (M5159b): ask each named Agent's provider to rewind through its own feature."
-)]
-pub struct RewindParams {
-    pub id: String,
-    #[schemars(description = "One entry per Agent; name every child to rewind them all.")]
-    pub turns: Vec<RewindTurn>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-#[schemars(description = "How one named Agent ended up.")]
-pub enum RewindState {
-    Rewound,
-    Unavailable,
-    Failed,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-pub struct RewindAgent {
-    pub agent: String,
-    pub name: String,
-    pub state: RewindState,
-    #[schemars(description = "Why it was `unavailable` or `failed`.")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[specta(optional, type = String)]
-    pub reason: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(
-    description = "What `workstream.rewind` returns to the Door: one outcome per named Agent."
-)]
-pub struct Rewind {
-    pub agents: Vec<RewindAgent>,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(
     description = "`workstream.clear_finished` (SCL8673a): the Door names the children it thinks are finished; the\nDaemon checks each against the rule and removes the ones that meet it."
 )]
