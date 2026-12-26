@@ -102,7 +102,6 @@ import { RailStrip } from "./rail/RailStrip";
 import { isDoor } from "./state/doorNode";
 import { logFailure } from "./app/log";
 
-const ForkSheet = lazy(() => import("./fork/ForkSheet").then(module => ({ default: module.ForkSheet })));
 
 const TodoHost = lazyOnIdle("todo.host", () => import("./todos/TodoDrawer").then(module => module.TodoHost));
 
@@ -398,10 +397,6 @@ export const App = (props: {
     } else captureActions(menuFocus()).find(action => action.value === command && action.available())?.run();
   })));
 
-  const [forkOpen, setForkOpen] = createSignal(false);
-  const [forkAsked, setForkAsked] = createSignal(false);
-  onCleanup(untrack(() => props.app.onForkSheet(() => { if (projects.tabs().length > 0) { setForkAsked(true); setForkOpen(true); } })));
-  const forkSources = () => projects.tabs().map(tab => ({ path: tab.project.path, name: tab.project.name, nodes: railOf(tab.project.path)?.nodes ?? [] }));
 
   const jumpTo = (path: string) => {
     const rail = railOf(path);
@@ -521,7 +516,6 @@ export const App = (props: {
             </ProjectCentre>
           </Show>
           </div>
-          <Show when={forkAsked()}><Loading><ForkSheet app={props.app} open={forkOpen()} sources={forkSources} onClose={() => setForkOpen(false)} /></Loading></Show>
           </div>
           </div>
         }

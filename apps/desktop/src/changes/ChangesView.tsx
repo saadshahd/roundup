@@ -34,7 +34,7 @@ import { createLanding } from "./landing";
 import { noiseOf, type Grouped } from "./modules";
 import { Overview } from "./Overview";
 import { createCallPaths } from "./callPaths";
-import { reachKey, type Reach } from "./owned";
+import { groupsOf, reachKey, type Reach } from "./owned";
 import { SymbolStates } from "./ChangedSymbols";
 import { unfoldedRows } from "./unfold";
 import { createRepeatScan, placeCounts, type Span } from "./repeats";
@@ -177,9 +177,7 @@ const createOwnedGroup = (id: () => string) => {
   const { owned } = useConnectedProject();
 
   const groups = () => {
-    const read = owned.read(id());
-
-    return read?.failure === null ? read.groups : [];
+    return groupsOf(owned.read(id()));
   };
 
   const [active, setActive] = createSignal(0);
@@ -348,6 +346,8 @@ const Surface = (props: { id: string; name: string }) => {
   const [lens, setLens] = createSignal<Lens>(memory.lens);
 
   const { files, pending, failure, late, missing, checked, retry, reload } = createComparison(() => props.id, () => group()?.files);
+
+  void untrack(() => reload());
 
   const [painted, setPainted] = createSignal(false);
 

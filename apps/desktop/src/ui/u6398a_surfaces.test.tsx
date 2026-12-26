@@ -2,7 +2,6 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-li
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { agent, door, node, workstream } from "../testing/nodes";
 import { createFakeApp } from "../testing/fakeApp";
-import { ForkSheet } from "../fork/ForkSheet";
 import { mountRail } from "../rail/railFixture";
 import { mountTodos, todo } from "../todos/testHarness";
 import { foldMotion } from "./fold";
@@ -74,13 +73,5 @@ it("u6398a_a_pointer_press_on_the_rail_footer_list_starts_one_projection", async
   });
 
   fireEvent.click(trigger, { detail: 1 });
-  expect(engine.animateLayout).toHaveBeenCalledOnce();
-});
-
-it("u6398a_a_pointer_press_on_a_fork_sheet_branch_starts_one_projection", async () => {
-  const nodes = [door("d", "working", "Door", { name: "Door", order: 0 }), agent("a", "working", "busy", { name: "Agent", parent: "d", order: 0 })];
-  render(() => <ForkSheet app={createFakeApp()} open sources={() => [{ path: "/p", name: "p", nodes }]} onClose={() => {}} />);
-  const sheet = await screen.findByRole("dialog");
-  fireEvent.click(sheet.querySelector<HTMLElement>('[role="treeitem"][data-branch]')!, { detail: 1 });
   expect(engine.animateLayout).toHaveBeenCalledOnce();
 });

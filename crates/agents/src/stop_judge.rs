@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use crate::claude_code::decide::{Mode, log_beside};
 use crate::claude_code::{Decider, Point};
+use crate::core::here;
 use crate::{Observation, Shared};
 
 pub(crate) const MODEL_BOUND: Duration = Duration::from_secs(20);
@@ -391,13 +392,22 @@ impl Shared {
                             Ok(Reading::Unsure(confidence)) => {
                                 let built_in = built_in().await;
                                 log(&built_in, &format!("middle confidence={confidence}"));
-                                built_in.or_else(|cause| {
-                                    let words = first_words(&request.sentences, &stop.text)
-                                        .and_then(|words| readable(&words))
-                                        .ok_or_else(|| cause.clone())?;
-                                    shared.log_stop_failure(&id, ASKS_UNREAD, &cause);
-                                    Ok(Reading::Asks(words))
-                                })
+                                match built_in {
+                                    Err(cause) => {
+                                        match first_words(&request.sentences, &stop.text)
+                                            .and_then(|words| readable(&words))
+                                        {
+                                            Some(words) => {
+                                                shared
+                                                    .log_stop_failure(&id, ASKS_UNREAD, &cause)
+                                                    .await;
+                                                Ok(Reading::Asks(words))
+                                            }
+                                            None => Err(cause),
+                                        }
+                                    }
+                                    settled => settled,
+                                }
                             }
                             settled => settled,
                         },
@@ -413,7 +423,7 @@ impl Shared {
             let question = match answer {
                 Ok(Reading::Asks(question)) => question,
                 Ok(Reading::Reports | Reading::Unsure(_)) => return,
-                Err(err) => return shared.log_stop_failure(&id, IDLE_UNREAD, &err),
+                Err(err) => return shared.log_stop_failure(&id, IDLE_UNREAD, &err).await,
             };
             let judged = Observation::Judged {
                 turn: stop.turn.clone(),
@@ -430,8 +440,13 @@ impl Shared {
 }
 
 impl Shared {
-    pub(crate) fn log_stop_failure(&self, id: &str, effect: &str, cause: &str) {
-        let name = self.rail().name_or_gone(id).unwrap_or_default();
+    pub(crate) async fn log_stop_failure(self: &Arc<Self>, id: &str, effect: &str, cause: &str) {
+        let key = id.to_owned();
+        let name = self
+            .on_core(here!(), move |shared| {
+                shared.rail().name_or_gone(&key).unwrap_or_default()
+            })
+            .await;
         crate::stop_log::log_failure(
             &self.rail_view.data_dir.join("stop-check.log"),
             id,
@@ -810,6 +825,10 @@ mod tests {
         for _ in 0..50 {
             tokio::task::yield_now().await;
         }
+        fixture.shared.on_core(here!(), |_| ()).await;
+        for _ in 0..50 {
+            tokio::task::yield_now().await;
+        }
         assert_eq!(fixture.calls.load(Ordering::SeqCst), 2);
         assert_eq!(stop_log(&fixture).lines().count(), 1);
         assert_eq!(fixture.status()["kind"], "idle");
@@ -828,41 +847,46 @@ mod tests {
         assert_eq!(stop_log(&fixture), "");
     }
 
-    #[test]
-    fn sn2_the_same_cause_five_times_is_one_line_x5() {
+    #[tokio::test]
+    async fn sn2_the_same_cause_five_times_is_one_line_x5() {
         let fixture = fixture(Ok(None), None);
         for _ in 0..5 {
             fixture
                 .shared
-                .log_stop_failure(&fixture.id, IDLE_UNREAD, "boom");
+                .log_stop_failure(&fixture.id, IDLE_UNREAD, "boom")
+                .await;
         }
         let log = stop_log(&fixture);
         assert_eq!(log.lines().count(), 1, "{log}");
         assert!(log.trim_end().ends_with("boom x5"), "{log}");
         fixture
             .shared
-            .log_stop_failure(&fixture.id, IDLE_UNREAD, "other");
+            .log_stop_failure(&fixture.id, IDLE_UNREAD, "other")
+            .await;
         fixture
             .shared
-            .log_stop_failure("agent-other", IDLE_UNREAD, "other");
+            .log_stop_failure("agent-other", IDLE_UNREAD, "other")
+            .await;
         assert_eq!(stop_log(&fixture).lines().count(), 3);
     }
 
-    #[test]
-    fn sn3_an_empty_cause_is_refused() {
+    #[tokio::test]
+    async fn sn3_an_empty_cause_is_refused() {
         let fixture = fixture(Ok(None), None);
         fixture
             .shared
-            .log_stop_failure(&fixture.id, IDLE_UNREAD, " \n ");
+            .log_stop_failure(&fixture.id, IDLE_UNREAD, " \n ")
+            .await;
         assert_eq!(stop_log(&fixture), "");
     }
 
-    #[test]
-    fn sn3_an_exit_status_alone_is_never_the_line() {
+    #[tokio::test]
+    async fn sn3_an_exit_status_alone_is_never_the_line() {
         let fixture = fixture(Ok(None), None);
         fixture
             .shared
-            .log_stop_failure(&fixture.id, IDLE_UNREAD, "exit: exit status: 1");
+            .log_stop_failure(&fixture.id, IDLE_UNREAD, "exit: exit status: 1")
+            .await;
         let log = stop_log(&fixture);
         assert!(
             log.contains("no cause: the call exited without output"),

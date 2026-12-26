@@ -45,8 +45,6 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Project name base (`base`, `ProjectsState.base`) | same | — |
 | Project data | same | — |
 | Fork (`data.fork`, `ForkColour`, `ForkRefused`: a Project the Fork left out, with its refusal, `fork.json`) | same | — |
-| Fork list (`fork_list`, `ForkListed`, `collides`: the App seam command and its row for each Fork under `$ROUNDUP_HOME/forks`, with the other App it collides with) | Forks | — |
-| Fork rename, Fork recolour (`fork_rename`, `fork_recolour`: App seam commands that rewrite one Fork's `fork.json` and remake its `.app`) | Rename, Recolour | — |
 | Channel identity (`contracts::identity`: `ChannelIdentity`, `CHANNELS`, `TakenFork`, the one comparison `same_name` and the refusal text of `data.fork`) | none | — |
 | Channel (`Channel`: `Stable`, `Dev`, `Source`; the build an identifier names) | Stable, Dev | — |
 | Engine (`engine`, `ModelList.engines`) | same | One Engine offer (`EngineOffer`) carries the Engine's own Models and Efforts; a Role or node names the Engine its starts use, `None` keeping the current Adapter. |
@@ -437,7 +435,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Extension approval (`extension.approve` behind `Gate::Attested`, `extension.capabilities`, `ExtensionCapabilities`, `ApproveParams`, `Conn::settings_granted`, `extensions::approvals`: the owner's attested grant of `panel`, `agents.place` and `agents.settings` to one Extension folder, name and set of capabilities asked) | none | — |
 | Extension supervision (`extension.restart`, `extension.stop`, `extension.start` behind `Gate::Attested`, `SupervisionParams`, `ExtensionNode.supervision`, `ExtensionState::{Starting, Restarting, Refused}`, `extensions::supervise`: rupd keeping a `service` Extension running, with the owner's Stop held across a Daemon restart) | none | — |
 | Extension setting (`extension.settings`, `extension.setSetting`, `extension.setOn` behind `Gate::Attested`, `SettingDecl`, `SettingKind`, `SettingValue`, `SettingsRead`, `ExtensionSettings`, `LastAnswer`, `DecideVerdict`, `extension.answered`, `SetSettingParams`, `SetOnParams`, `SetOnResult`, `extension_on`, `extension_setting`, `$.settings`, `$.settings.secret`, `settings_secret`, `extensions::settings`: what an Extension's manifest declares in `settings`, its values and its on or off kept per Project by Extension folder; an Extension that declares settings, or ships with roundup, runs only where it is on; `$.settings.secret` alone reads a secret's value, when the feature that needs it runs) | none | — |
-| Extension frame (`FromExtension`, `ToExtension`, `contracts::extension::schemas`: every JSON line between rupd and an Extension, grown only by `packages/contracts/extension/history/`) | none | — |
+| Extension frame (`FromExtension`, `ToExtension`, `contracts::extension::schemas`: every JSON line between rupd and an Extension) | none | — |
 | User action (`UserAction`, `action.userList`, `action.userChanged`) | action | — |
 | Extension host (`crates/rupd` `src/extensions/`, `extension.problem`) | none | — |
 | Config (`crates/rupd` `src/config.rs`, `config.read`, `config.changed`, `config.problem`, `ConfigState`) | none | — |

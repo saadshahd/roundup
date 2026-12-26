@@ -16,6 +16,7 @@ import { BlockedFailure } from "../ink/MountedLine";
 import { StateMark } from "../ink/StateMark";
 import { failureOf } from "../app/failureOf";
 import { fileReadWhy } from "../app/refusalCopy";
+import { groupsOf } from "./owned";
 import { reply } from "./notes";
 import { changeAt, changeStarts, placeOf, revealerOf, sideName } from "./lines";
 import type { ChangeStart, LineSelection, Places } from "./lines";
@@ -113,13 +114,13 @@ const createNoteField = (props: { editing?: LineNote | undefined; onEdited: () =
   return { form, edit, open, composer, close: () => { setForm(undefined); props.onEdited(); refocus(); } };
 };
 
-type ReadProps = { waiting?: boolean | undefined; id: string; path: string; blob?: string | null | undefined; to?: CompareTarget | undefined; group?: OwnedGroupKey | undefined; from?: string | undefined };
+type ReadProps = { waiting?: boolean | undefined; id: string; path: string; blob?: string | null | undefined; to?: CompareTarget | undefined; group?: OwnedGroupKey | undefined; from?: string | undefined; name?: string | undefined };
 
 const createComparisonRead = (props: ReadProps) => {
-  const { app, worktrees } = useConnectedProject();
+  const { app, worktrees, owned } = useConnectedProject();
   const [read, setRead] = createSignal<FileComparison>();
   const [failure, setFailure] = createSignal<string | null>(null);
-  const [why, setWhy] = createSignal<{ reason: string; cause: string } | null>(null);
+  const [why, setWhy] = createSignal<{ reason: string; cause: string; retry: boolean } | null>(null);
   const [loading, setLoading] = createSignal(true);
   const [painted, setPainted] = createSignal<{ path: string; blob: string | null }>(untrack(() => ({ path: props.path, blob: props.blob ?? null })));
   let displayed: { id: string; path: string } | undefined;
@@ -156,9 +157,9 @@ const createComparisonRead = (props: ReadProps) => {
         setWhy(null);
       }
       else {
-        const reason = fileReadWhy(cause);
+        const reason = fileReadWhy(cause, copy.folderGone(untrack(() => props.name) ?? ""));
 
-        setWhy(reason === null ? null : { reason, cause });
+        setWhy(reason === null ? null : { reason: reason.words, retry: reason.retry, cause });
         setFailure(result.text);
       }
     });
@@ -184,7 +185,28 @@ const createComparisonRead = (props: ReadProps) => {
 
   const blocked = () => ({ message: failure() && `${copy.fileReadFailed(props.path)}: ${why()?.cause ?? failure()}`, content: why() ? `${copy.fileReadFailed(props.path)}: ${why()?.reason}` : copy.fileReadFailed(props.path) });
 
-  return { read, failure, blocked, setFailure, loading, slow, updated, retry: () => load(params()), reread: () => { redraw = true; load(params()); } };
+  const retry = async () => {
+    if (props.group === undefined) return load(params());
+    stopLoading();
+    setLoading(true);
+    const next = await owned.refresh(props.id) ?? owned.read(props.id);
+    const found = groupsOf(next).find(group => group.files.some(file => file.path === props.path));
+    const entry = found?.files.find(file => file.path === props.path);
+
+    if (!found) {
+      setLoading(false);
+      const missing = fileReadWhy("file_missing", "")?.words ?? "";
+
+      setWhy({ reason: missing, cause: "file_missing", retry: true });
+      setFailure(missing);
+
+      return;
+    }
+
+    load(compareParams(props.id, props.path, props.to ?? "tree", { repo: found.repo, branch: found.branch, checkout: found.checkout, base_commit: found.base_commit }, entry?.from));
+  };
+
+  return { read, failure, blocked, setFailure, loading, slow, updated, retry, retryable: () => why()?.retry ?? true, reread: () => { redraw = true; load(params()); } };
 };
 
 export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shared | undefined; updates?: UpdateOffer | undefined; batch?: boolean | undefined; onFocus?: (() => void) | undefined; onDrawn?: (() => void) | undefined; id: string; name: string; path: string; from?: string | undefined; blob?: string | null | undefined; places?: Places | undefined; keys?: ((keys: DiffKeys) => void) | undefined; target?: DiffTarget | undefined; arrived?: (() => void) | undefined; spots?: readonly Spot[] | undefined; openAt?: ((path: string, at: { side: "new"; line: number }) => void) | undefined; to?: CompareTarget | undefined; group?: OwnedGroupKey | undefined; notes: Notes; editing?: LineNote | undefined; onEdited: () => void; recover: () => void }) => {
@@ -192,7 +214,7 @@ export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shar
   const [focused, setFocused] = createSignal(false, { ownedWrite: true });
   const owner = getOwner();
 
-  const { read, failure, blocked, setFailure, loading, slow, updated, retry, reread } = createComparisonRead(props);
+  const { read, failure, blocked, setFailure, loading, slow, updated, retry, retryable, reread } = createComparisonRead(props);
   const { form, edit, open: openNote, composer, close: closeForm } = createNoteField(props, read, () => focusHost());
   const [renderer, setRenderer] = createSignal<VirtualizedFileDiff<Annotated>>();
   const [coarse, setCoarse] = createSignal(false); const dark = appIsDark();
@@ -386,7 +408,7 @@ export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shar
   (untrack(() => props.updates) ?? createUpdateOffer(() => props.name)).add({ key: updateKey, active: updated, reload });
 
   return <section class="diff-reader" aria-label={props.waiting ? undefined : copy.diff} data-waiting={props.waiting || undefined} onKeyDown={event => { if (event.key === "Escape" && bar.shown()) { bar.hide(); event.preventDefault(); } }}>
-    <BlockedFailure message={blocked().message} content={blocked().content} recover={loading() ? undefined : { run: retry }} />
+    <BlockedFailure message={blocked().message} content={blocked().content} recover={loading() || !retryable() ? undefined : { run: () => void retry() }} />
     <StateMark class="state-mark-float" text={failure() || props.waiting ? null : notice()} />
     <Show when={hidden() === "whitespace" || hidden() === "large"}><div class="mounted-line"><IconButton aria-label={hidden() === "large" ? copy.showAnyway : copy.showWhitespace} onClick={() => setShown({ path: props.path, kind: hidden() === "large" ? "large" : "whitespace" })}><Icon name="down" /></IconButton></div></Show><Show when={props.waiting}><div class="diff-waiting" /></Show> <SelectionBar open={bar.shown() && renderer() !== undefined} host={host()} note={() => openNote(selection())} dismiss={bar.hide} />
     <Show when={read()}>{value => <Show when={value().status !== null && drawsLines(value())}><div class="diff-content" tabindex="-1" ref={setHost} /></Show>}</Show>

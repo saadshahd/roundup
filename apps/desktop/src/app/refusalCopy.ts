@@ -36,6 +36,24 @@ export const plainFailure = (error: Error): string => CODED.test(error.message) 
 
 export const failureDetails = (error: Error): string | null => CODED.test(error.message) ? refusalCopy(error.message).details : null;
 
-const FILE_WORDS = new Map([["file_missing", refusalWords.fileMissing], ["unsafe_path", refusalWords.fileUnsafe]]);
+export type FileWhy = { words: string; retry: boolean };
 
-export const fileReadWhy = (message: string): string | null => FILE_WORDS.get(/^[a-z]+(_[a-z]+)+/.exec(message)?.[0] ?? "") ?? null;
+const FILE_WORDS = new Map<string, FileWhy>([
+  ["file_missing", { words: refusalWords.fileMissing, retry: true }],
+  ["unsafe_path", { words: refusalWords.fileUnsafe, retry: true }],
+  ["too_large", { words: refusalWords.fileTooLarge, retry: false }],
+  ["no_permission", { words: refusalWords.fileNoPermission, retry: true }],
+  ["nested_repository", { words: refusalWords.fileNested, retry: false }],
+]);
+
+const SLOW = /Git deadline exceeded|git ran past its/;
+
+export const fileReadWhy = (message: string, folder: string): FileWhy | null => {
+  const code = /^[a-z]+(_[a-z]+)+/.exec(message)?.[0] ?? "";
+
+  if (code === "worktree_missing") return { words: folder, retry: true };
+
+  if (code === "worktree_failed" && SLOW.test(message)) return { words: refusalWords.gitSlow, retry: true };
+
+  return FILE_WORDS.get(code) ?? null;
+};

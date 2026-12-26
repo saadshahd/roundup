@@ -13,12 +13,7 @@ pub const NO_TOOL: &[&str] = &[
     "check_updates",
     "look_for_updates",
     "feedback_facts",
-    "fork_branch",
     "fork_colour",
-    "fork_make",
-    "fork_list",
-    "fork_rename",
-    "fork_recolour",
     "projects",
     "canonical_project_path",
     "recent_projects",
@@ -523,6 +518,39 @@ async fn pa26_the_mcp_tool_pad_read_error_names_the_nearest_pad() {
     assert_eq!(read.is_error, Some(true));
     let raw = read.content[0].as_text().unwrap().text.as_str();
     assert!(raw.contains("nearest is EDP-923 handoff"), "{raw}");
+    let _ = shim.client.cancel().await;
+}
+
+#[tokio::test]
+async fn pa36_the_mcp_tool_pad_read_error_names_the_archived_pad() {
+    let project = super::start_daemon();
+    let owner = super::client_as(&project.socket, super::agent("maker")).await;
+    owner
+        .request(
+            "pad.create",
+            serde_json::json!({"name":"Slow Test Audit","text":"x"}),
+        )
+        .await
+        .unwrap();
+    owner
+        .request(
+            "pad.delete",
+            serde_json::json!({"name":"Slow Test Audit","operation":"op-1"}),
+        )
+        .await
+        .unwrap();
+    let shim = super::spawn_shim(&project.socket, "maker").await;
+    let read = shim
+        .call("pad_read", serde_json::json!({"name":"Slow Test Audit"}))
+        .await;
+    assert_eq!(read.is_error, Some(true));
+    let raw = read.content[0].as_text().unwrap().text.as_str();
+    assert!(
+        raw.contains(
+            "Pad Slow Test Audit is archived; restore it with pad.restore {operation: op-1}"
+        ),
+        "{raw}"
+    );
     let _ = shim.client.cancel().await;
 }
 

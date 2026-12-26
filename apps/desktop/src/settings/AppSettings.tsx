@@ -297,7 +297,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
             items={[...defaults, ...((offered()?.list?.engines.find(item => item.id === appSettings().engine) ?? offered()?.list?.engines[0])?.models ?? []).map(item => ({ value: item.id, label: item.label }))]}
             onSelect={model => save({ model, modelLabel: (offered()?.list?.engines.find(item => item.id === appSettings().engine) ?? offered()?.list?.engines[0])?.models.find(item => item.id === model)?.label ?? "" })} /><Field.HelperText>{copy.modelHint}</Field.HelperText></Field.Root></Show>
     ),
-    engines: () => <NeedsProject project={props.project()}>{project => <EnginesSettings app={props.app} project={project()} />}</NeedsProject>, naming: () => <Deferred load={() => import("./NamingSettings")} label={copy.automaticRenaming}>{module => <module.NamingSettings app={props.app} />}</Deferred>,
+    engines: () => <NeedsProject project={props.project()}>{project => <EnginesSettings app={props.app} project={project()} onLeave={close} />}</NeedsProject>, naming: () => <Deferred load={() => import("./NamingSettings")} label={copy.automaticRenaming}>{module => <module.NamingSettings app={props.app} />}</Deferred>,
     reports: () => <Deferred load={() => import("./ReportingSettings")} label={copy.automaticReports}>{module => <module.ReportingSettings app={props.app} />}</Deferred>,
     codeEditor: () => {
       const saved = appSettings().codeEditor, installed = editors() ?? [];
@@ -414,7 +414,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
         {controls.engine()}{controls.model()}
         {controls.naming()}{controls.reports()}
       </SettingsGroup></Tabs.Content>
-      <Tabs.Content value="Engines"><SettingsGroup hideHeading name={copy.settingsEngines}>{controls.engines()}</SettingsGroup></Tabs.Content>
+      <Tabs.Content value="Engines">{controls.engines()}</Tabs.Content>
       <Tabs.Content value={copy.settingsProjectPage}><ProjectContent connection={viewedConnection()} /></Tabs.Content>
       <Tabs.Content value="Terminal"><SettingsGroup hideHeading name={copy.settingsTerminal}>
         {controls.fontFamily()}
