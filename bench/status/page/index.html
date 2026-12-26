@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Agent status bench</title>
+<meta name="claude:search" content="Plays the same coding agent sessions in several apps and shows when each app's status mark was wrong. Pick a session, move along its timeline and see the terminal at that moment. Dark page with one coloured strip per app, a score table and a list of what the bench still needs.">
+<meta name="viewport" content="width=device-width">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500&family=Inter:wght@400;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#1a0f1f;--deep:#120a16;--ink:#fff;--soft:#cdbfd6;--rose:#ff8fa3;--dusk:#8f7aa8;--line:#3b2a44}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+section,header{padding:clamp(24px,3.5vw,48px) max(5vw,16px)}
+section>*,header>*{max-width:1240px;margin-inline:auto}
+h1{font:300 clamp(32px,5vw,52px)/1.05 "Inter Tight",Inter,sans-serif;margin-block:0 14px;text-wrap:balance}
+h2{font:300 32px/1.1 "Inter Tight",Inter,sans-serif;margin-block:0 16px}
+p{margin-block:0 12px}p span{display:block;max-width:70ch}
+.deep{background:var(--deep)}
+.pick{display:flex;gap:12px;flex-wrap:wrap;margin-block:20px 16px}
+label{display:grid;gap:4px;font-size:14px;color:var(--soft);flex:1 1 220px}
+select,button{font:inherit;color:var(--ink);background:var(--deep);border:1px solid var(--dusk);border-radius:6px;min-height:44px;padding:8px 12px;max-width:100%}
+button{cursor:pointer}button:hover{border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+#strips{display:grid;gap:10px}
+.row{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:6px 14px;align-items:center}
+.row>button{border:0;background:none;padding:0;text-align:start;min-height:44px;color:var(--soft)}
+.row>button[aria-pressed=true]{color:var(--ink);font-weight:600}
+.strip{position:relative;height:44px;background:var(--deep);border-radius:4px;overflow:hidden;cursor:pointer}
+.strip i{position:absolute;inset-block:0;overflow:hidden;font:600 13px/44px Inter,sans-serif;font-style:normal;padding-inline-start:7px;white-space:nowrap;border-inline-end:1px solid var(--bg)}
+.working{background:var(--dusk);color:#fff}.needs-you{background:var(--rose);color:#1a0f1f}.done{background:#2c1f34;color:var(--soft)}.error{background:#fff;color:#1a0f1f}.unknown{background:var(--deep);color:var(--soft)}
+.strip b{position:absolute;inset-block:0;border:3px solid #fff;border-radius:3px;pointer-events:none}
+.strip u{position:absolute;inset-block:0;width:2px;background:#fff;pointer-events:none}
+.moment{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:20px;margin-top:20px}
+pre{background:#000;color:#eee;margin:0;padding:14px;border-radius:8px;height:380px;overflow:auto;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace}
+#wrongs{display:grid;gap:8px;align-content:start}
+#wrongs button{text-align:start}
+input[type=range]{width:100%;accent-color:var(--rose);min-height:44px;margin:0}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}
+th,td{text-align:end;padding:10px 12px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:start}th{font-weight:400;color:var(--soft);font-size:14px;vertical-align:bottom}
+td.bad{color:var(--rose);font-weight:600}
+ol,ul{padding-inline-start:22px;margin-block:0;display:grid;gap:12px}li{max-width:75ch}li strong{display:block}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px}
+.when{color:var(--soft);font-size:14px}
+@media(max-width:760px){.row,.moment,.two{grid-template-columns:minmax(0,1fr)}.row{gap:0}.row>button{min-height:32px}th,td{padding:8px 6px;font-size:13px}pre{height:300px;font-size:13px}}
+</style></head><body>
+<header>
+<h1 id="headline"></h1><p><span id="lead"></span></p>
+<div class="pick"><label>Session<select id="session"></select></label><label>Agent program<select id="program"></select></label></div>
+<p id="about"></p>
+<div id="strips"></div>
+<div class="row"><span></span><input id="time" type="range" min="0" max="1000" value="0" aria-label="Moment in the session"></div>
+<div class="moment"><pre id="screen" tabindex="0" aria-label="Terminal at this moment"></pre><div><p id="now"></p><button id="play">Play from here</button><h3>Wrong marks here</h3><div id="wrongs"></div></div></div>
+</header>
+<section class="deep"><h2>Counts per app</h2><p><span id="basis"></span></p><div class="scroll" id="table"></div></section>
+<section><h2>What I need from you</h2><ol id="needs"></ol></section>
+<section class="deep"><div class="two"><div><h2>What the bench covers</h2><ul id="covers"></ul></div><div><h2>What it does not show yet</h2><ul id="gaps"></ul></div></div><p class="when" id="when" style="margin-top:28px"></p></section>
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const names = { working: "working", "needs-you": "needs you", done: "done", error: "error", unknown: "no mark" };
+const { notes, runs, totals } = await (await fetch("data.json")).json();
+for (const id of ["headline", "lead", "basis", "when"]) $(id).textContent = notes[id];
+$("needs").innerHTML = notes.needs.map(([a, b]) => `<li><strong>${esc(a)}</strong>${esc(b)}</li>`).join("");
+for (const id of ["covers", "gaps"]) $(id).innerHTML = notes[id].map((x) => `<li>${esc(x)}</li>`).join("");
+const seconds = (x) => (x === null ? "none" : `${x.toFixed(2)} s`);
+const cell = (n) => `<td class="${n ? "bad" : ""}">${n}</td>`;
+$("table").innerHTML = `<table><thead><tr><th>App<th>Agent program<th>Waits<th>Missed<th>Late<th>False alarms<th>Working and done mixed up<th>Middle delay<th>Worst delay<th>Did not play</tr></thead><tbody>${totals.map((t) => `<tr><td>${esc(t.app)}<td>${esc(t.program)}<td>${t.waits}${cell(t.missed)}${cell(t.late)}${cell(t.false_alarms)}${cell(t.other)}<td>${seconds(t.delay_middle)}<td>${seconds(t.delay_worst)}<td>${t.did_not_play}</tr>`).join("")}</tbody></table>`;
+const state = { session: notes.open.session, program: notes.open.program, app: notes.open.app, t: 0, timer: 0 };
+const unique = (xs) => [...new Set(xs)];
+const wrongIn = (r) => r.mistakes.length;
+const shown = () => runs.filter((r) => r.session === state.session && r.program === state.program);
+const current = () => shown().find((r) => r.app === state.app) ?? shown()[0];
+const at = (points, t) => points.findLast((p) => p.t <= t);
+function drawPickers() {
+  $("program").innerHTML = unique(runs.map((r) => r.program)).map((p) => `<option ${p === state.program ? "selected" : ""}>${esc(p)}</option>`).join("");
+  $("session").innerHTML = unique(runs.filter((r) => r.program === state.program).map((r) => r.session)).map((s) => {
+    const wrong = runs.filter((r) => r.session === s && r.program === state.program && wrongIn(r)).length;
+    return `<option value="${esc(s)}" ${s === state.session ? "selected" : ""}>${esc(s.replaceAll("-", " "))}${wrong ? `, wrong in ${wrong}` : ""}</option>`;
+  }).join("");
+}
+const strip = (points, end, wrongs = []) => {
+  const pc = (t) => (100 * Math.max(0, t)) / end;
+  const bars = points.map((p, i) => [p, points[i + 1]?.t ?? end]).filter(([p, e]) => e > Math.max(0, p.t));
+  return `<div class="strip" data-end="${end}">${bars.map(([p, e]) => `<i class="${p.mark}" style="left:${pc(p.t)}%;width:${pc(e) - pc(p.t)}%">${names[p.mark]}</i>`).join("")}${wrongs.map((w) => `<b style="left:${pc(w.at)}%;width:${pc(w.for)}%"></b>`).join("")}<u></u></div>`;
+};
+function drawSession() {
+  const mine = shown();
+  $("about").textContent = mine[0].about;
+  $("strips").innerHTML = `<div class="row"><span>What was true</span>${strip(mine[0].truth, mine[0].end)}</div>${mine.map((r) => `<div class="row"><button data-app="${esc(r.app)}" aria-pressed="${r === current()}">${esc(r.app)}</button>${r.failure ? `<span>Did not play: ${esc(r.failure)}</span>` : strip(r.marks, r.end, r.mistakes)}</div>`).join("")}`;
+  $("wrongs").innerHTML = mine.flatMap((r) => r.mistakes.map((m) => `<button data-app="${esc(r.app)}" data-t="${m.at}">${esc(r.app)}: ${esc(m.kind)} for ${m.for.toFixed(1)} s</button>`)).join("") || "<p>None.</p>";
+  drawMoment();
+}
+function drawMoment() {
+  const r = current();
+  $("time").value = (1000 * state.t) / r.end;
+  for (const u of document.querySelectorAll(".strip u")) u.style.left = `${(100 * state.t) / u.parentElement.dataset.end}%`;
+  $("screen").textContent = (at(r.frames, state.t) ?? r.frames[0])?.text ?? "No picture was kept for this run.";
+  $("screen").scrollTop = $("screen").scrollHeight;
+  const truth = names[at(r.truth, state.t)?.mark ?? "unknown"], mark = names[at(r.marks, state.t)?.mark ?? "unknown"];
+  $("now").textContent = `At ${state.t.toFixed(1)} s the truth is “${truth}”. ${r.app} shows “${mark}”.`;
+}
+const stop = () => { clearInterval(state.timer); state.timer = 0; $("play").textContent = "Play from here"; };
+document.addEventListener("click", (e) => {
+  const button = e.target.closest("[data-app]"), bar = e.target.closest(".strip");
+  if (button) { stop(); state.app = button.dataset.app; if (button.dataset.t) state.t = Number(button.dataset.t) + 1.2; drawSession(); }
+  else if (bar) { stop(); const box = bar.getBoundingClientRect(); state.t = (Number(bar.dataset.end) * (e.clientX - box.left)) / box.width; const own = bar.parentElement.querySelector("[data-app]"); if (own) state.app = own.dataset.app; drawSession(); }
+});
+$("time").addEventListener("input", (e) => { stop(); state.t = (e.target.value * current().end) / 1000; drawMoment(); });
+$("play").addEventListener("click", () => {
+  if (state.timer) return stop();
+  if (state.t >= current().end - 0.2) state.t = 0;
+  $("play").textContent = "Pause";
+  state.timer = setInterval(() => { state.t = Math.min(state.t + 0.1, current().end); drawMoment(); if (state.t >= current().end) stop(); }, 100);
+});
+const firstWrong = () => { const w = shown().flatMap((r) => r.mistakes.map((m) => [r.app, m.at]))[0]; if (w) { state.app = w[0]; state.t = w[1] + 1.2; } else state.t = 0; };
+$("session").addEventListener("change", (e) => { stop(); state.session = e.target.value; firstWrong(); drawSession(); });
+$("program").addEventListener("change", (e) => { stop(); state.program = e.target.value; if (!shown().length) state.session = runs.find((r) => r.program === state.program).session; firstWrong(); drawPickers(); drawSession(); });
+state.t = notes.open.t;
+drawPickers(); drawSession();
+</script></body></html>

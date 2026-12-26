@@ -157,6 +157,25 @@ def truth(session, events):
     return states
 
 
+class Camera(threading.Thread):
+    """Keeps each different screen with its time, so a wrong mark can be looked at later."""
+
+    def __init__(self, app):
+        super().__init__(daemon=True)
+        self.app, self.frames, self.off = app, [], threading.Event()
+
+    def run(self):
+        while not self.off.wait(0.5):
+            text = last_screen(self.app)
+            if not self.frames or self.frames[-1]["text"] != text:
+                self.frames.append({"t": time.time(), "text": text})
+
+    def stop(self):
+        self.off.set()
+        self.join(5)
+        return self.frames
+
+
 def last_screen(app):
     try:
         return app.screen()
@@ -164,7 +183,7 @@ def last_screen(app):
         return f"no screen: {err}"
 
 
-def play(session, agent_name, program, app_name, app_bin, keep=False):
+def play(session, agent_name, program, app_name, app_bin, keep=False, film=False):
     agent = importlib.import_module(f"agents.{agent_name}")
     root = Path(tempfile.mkdtemp(prefix="sb", dir="/tmp"))
     cwd = root / "project"
@@ -180,7 +199,7 @@ def play(session, agent_name, program, app_name, app_bin, keep=False):
         ["node", HERE / "model.mjs", root / "script.json", log.path],
         stdout=subprocess.PIPE, text=True,
     )
-    app, failure, screen = None, None, ""
+    app, camera, failure, screen = None, None, None, ""
     try:
         url = json.loads(model.stdout.readline())["url"]
         keep_vars = ("PATH", "LANG", "TERM", "TMPDIR")
@@ -194,6 +213,9 @@ def play(session, agent_name, program, app_name, app_bin, keep=False):
         wait_screen(app, agent.READY, 40, "prompt")
         time.sleep(1.5)
         log.add(ev="ready")
+        if film:
+            camera = Camera(app)
+            camera.start()
         person(session, agent, app, log)
         time.sleep(session.get("tail", SETTLE))
     except (DidNotPlay, RuntimeError, OSError) as err:
@@ -202,6 +224,7 @@ def play(session, agent_name, program, app_name, app_bin, keep=False):
     finally:
         marks = app.timeline() if app else []
         end = time.time()
+        frames = camera.stop() if camera else []
         if app:
             app.stop()
         model.kill()
@@ -214,7 +237,7 @@ def play(session, agent_name, program, app_name, app_bin, keep=False):
     return {
         "session": session["id"], "source": session["source"], "agent": agent_name,
         "app": app_name, "failure": failure, "screen": screen, "end": end,
-        "truth": truth(session, events), "marks": marks, "events": events,
+        "truth": truth(session, events), "marks": marks, "events": events, "frames": frames,
     }
 
 
