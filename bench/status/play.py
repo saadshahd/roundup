@@ -125,7 +125,10 @@ def pass_opening(app, agent, until, bound):
 
 def submit(app, log, text):
     """Types a prompt and presses Enter, once more if a busy program dropped the first press."""
-    app.write(text.encode())
+    # OpenCode 1.x reads a "!" that comes with the first letters as its shell mode.
+    for part in re.split(r"(?=!)", text):
+        app.write(part.encode())
+        time.sleep(0.3)
     # A program may draw gaps, line breaks or its frame inside the typed text.
     typed = re.compile(r"[\s┃│]*".join(re.escape(c) for c in "".join(text.split())))
     wait_screen(app, typed, DIALOG_BOUND, "typed prompt")
