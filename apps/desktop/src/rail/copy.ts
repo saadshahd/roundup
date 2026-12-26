@@ -151,7 +151,6 @@ export const copy = {
   restartCore: "Restart core",
   railDraftMissingTarget: "Unavailable target",
   deliverables: sharedCopy.deliverables,
-  markDone: "Mark done",
   settle: sharedCopy.settle,
   settleAll: "Settle all",
   bringBack: "Bring back",
