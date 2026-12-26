@@ -74,7 +74,8 @@ async fn a42_a_failed_queued_part_can_be_retried() {
     f.changed(&mut events, &ask["id"], "queued").await;
     tokio::time::pause();
     tokio::time::advance(Duration::from_secs(301)).await;
-    f.changed(&mut events, &ask["id"], "failed").await;
+    f.changed_within(&mut events, &ask["id"], "failed", None)
+        .await;
     assert!(f.bytes.try_recv().is_err());
     tokio::time::resume();
     f.h.asks
