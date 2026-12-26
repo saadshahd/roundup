@@ -21,7 +21,7 @@ DIALOGS = {
 # The permission dialog for one named command, for when the dialog before it may still be on the screen.
 ASKS_FOR = r"{}\s[\s\S]*1\. Yes"
 KEYS = {
-    "trust": b"\r",
+    "trust": (b"\x1b[B", b"\r"),
     "allow": b"1",
     "answer": b"1",
     "approve": b"2",

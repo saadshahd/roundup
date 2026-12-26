@@ -48,8 +48,10 @@ def score(run):
         if seen:
             gone = merged((max(s, start), min(e, end)) for s, e, mark, _ in shown
                           if mark != "needs-you" and s >= min(seen) and s < end)
-            dropped += [{"kind": "dropped", "at": s - zero, "for": e - s, "why": point["why"]}
-                        for s, e in gone if e - s > BOUND]
+            hidden = [{"kind": "dropped", "at": s - zero, "for": e - s, "why": point["why"]}
+                      for s, e in gone if e - s > BOUND]
+            waits[-1]["dropped"] = bool(hidden)
+            dropped += hidden
 
     def wrong(kind, want_truth, want_mark):
         found = overlaps(truth, shown, want_truth, want_mark)
@@ -73,13 +75,14 @@ def total(runs):
     scored = [score(r) for r in played]
     waits = [w for s in scored for w in s["waits"]]
     delays = [w["delay"] for w in waits if w["delay"] is not None]
+    missed = sum(w["verdict"] == "missed" or w.get("dropped", False) for w in waits)
     kinds = [m["kind"] for s in scored for m in s["mistakes"]]
     return {
         "sessions": len(played), "did_not_play": len(runs) - len(played) - len(cannot),
         "not_played": cannot, "waits": len(waits),
-        "missed": kinds.count("missed"), "late": kinds.count("late"),
+        "missed": missed, "late": kinds.count("late"),
         "false_alarms": kinds.count("false alarm"),
-        "other": len(kinds) - sum(kinds.count(k) for k in ("missed", "late", "false alarm")),
+        "other": len(kinds) - sum(kinds.count(k) for k in ("missed", "dropped", "late", "false alarm")),
         "delay_middle": median(delays) if delays else None,
         "delay_worst": max(delays) if delays else None,
     }

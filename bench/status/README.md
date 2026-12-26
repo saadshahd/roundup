@@ -22,7 +22,7 @@ usage. What is true comes from the times the model sent and the person typed, ne
 | The newest versions, each night | `nightly.py`, tested by `test_nightly.py` |
 
 A mark that is wrong for more than one second counts as a mistake. Each wait is right, late or
-missed, and dropped when `needs-you` goes away before the answer; each stretch of `needs-you` with
+missed. One whose `needs-you` goes away before the answer is missed too. Each stretch of `needs-you` with
 nobody waiting is a false alarm.
 
 The sessions here are generated: they find mistakes and never enter a published score. The score

@@ -30,6 +30,7 @@ class Score(unittest.TestCase):
     def test_a_wait_dropped_before_its_answer_is_counted(self):
         marks = (0, "working"), (10, "needs-you"), (13, "working"), (30, "done")
         self.assertEqual(self.kinds(*marks), ["dropped"])
+        self.assertEqual(total([run(marks)])["missed"], 1)
 
     def test_a_mark_that_stays_after_the_answer_is_one_false_alarm(self):
         self.assertEqual(self.kinds((0, "working"), (10, "needs-you")), ["false alarm"])
