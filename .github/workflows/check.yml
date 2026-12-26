@@ -14,7 +14,7 @@ on:
     - cron: '17 3 * * *'
 
 concurrency:
-  group: check-${{ inputs.merge && format('beside-{0}', inputs.pr) || github.event_name == 'push' && 'push-main' || github.event_name == 'schedule' && 'nightly' || ((github.event_name == 'pull_request' || inputs.merge != '') && github.event.pull_request.draft && format('draft-{0}', github.ref) || github.ref) }}
+  group: check-${{ inputs.merge && format('beside-{0}', inputs.merge) || github.event_name == 'push' && 'push-main' || github.event_name == 'schedule' && 'nightly' || ((github.event_name == 'pull_request' || inputs.merge != '') && github.event.pull_request.draft && format('draft-{0}', github.ref) || github.ref) }}
   cancel-in-progress: ${{ github.event_name != 'push' }}
 
 env:
