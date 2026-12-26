@@ -81,7 +81,7 @@ fn require_body(value: &Value) -> Result<(), RpcError> {
 #[async_trait]
 impl Module for Messages {
     fn namespaces(&self) -> &'static [&'static str] {
-        &["message", "route"]
+        &["message"]
     }
 
     fn revision(&self) -> Option<u64> {

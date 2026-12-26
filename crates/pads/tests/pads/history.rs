@@ -23,42 +23,26 @@ async fn write(rig: &Rig, who: &Actor, text: &str) {
 
 #[tokio::test]
 async fn p18_a_changed_text_retains_the_replaced_one() {
-    for files in [false, true] {
-        for method in ["pad.write", "pad.append", "pad.appendSection"] {
-            let rig = Rig::new();
-            if files {
-                rig.ok(&user(), "pad.setStorage", json!({"files": true}))
-                    .await;
-            }
-            rig.create("notes", "## Plan\none\n").await;
-            let params = match method {
-                "pad.write" => json!({"name": "notes", "text": "two"}),
-                "pad.append" => json!({"name": "notes", "text": "more"}),
-                _ => json!({"name": "notes", "heading": "Plan", "text": "more"}),
-            };
-            let changed = rig.ok(&agent("b"), method, params).await;
-            assert_eq!(changed["revision"], 2, "{method} files={files}");
+    for method in ["pad.write", "pad.append", "pad.appendSection"] {
+        let rig = Rig::new();
+        rig.create("notes", "## Plan\none\n").await;
+        let params = match method {
+            "pad.write" => json!({"name": "notes", "text": "two"}),
+            "pad.append" => json!({"name": "notes", "text": "more"}),
+            _ => json!({"name": "notes", "heading": "Plan", "text": "more"}),
+        };
+        let changed = rig.ok(&agent("b"), method, params).await;
+        assert_eq!(changed["revision"], 2, "{method}");
 
-            let old = read_at(&rig, 1).await.unwrap();
-            assert_eq!(old["text"], "## Plan\none\n", "{method} files={files}");
-            assert_eq!(old["writtenBy"]["id"], "a");
-            assert_eq!(old["current"], false);
-            let live = read_at(&rig, 2).await.unwrap();
-            assert_eq!(live["text"], changed["text"]);
-            assert_eq!(live["writtenBy"]["id"], "b");
-            assert_eq!(live["current"], true);
-        }
+        let old = read_at(&rig, 1).await.unwrap();
+        assert_eq!(old["text"], "## Plan\none\n", "{method}");
+        assert_eq!(old["writtenBy"]["id"], "a");
+        assert_eq!(old["current"], false);
+        let live = read_at(&rig, 2).await.unwrap();
+        assert_eq!(live["text"], changed["text"]);
+        assert_eq!(live["writtenBy"]["id"], "b");
+        assert_eq!(live["current"], true);
     }
-
-    let rig = Rig::new();
-    rig.ok(&user(), "pad.setStorage", json!({"files": true}))
-        .await;
-    rig.create("notes", "one").await;
-    std::fs::write(rig.dir.path().join("pads").join("notes.md"), "edited").unwrap();
-    rig.ok(&agent("c"), "pad.setStorage", json!({"files": false}))
-        .await;
-    assert_eq!(read_at(&rig, 1).await.unwrap()["text"], "one");
-    assert_eq!(read_at(&rig, 2).await.unwrap()["writtenBy"]["id"], "c");
 }
 
 #[tokio::test]

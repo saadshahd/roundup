@@ -34,8 +34,6 @@ mod prompt_timeout;
 mod reconnect;
 #[path = "mcp/removed_questions.rs"]
 mod removed_questions;
-#[path = "mcp/rewind.rs"]
-mod rewind;
 #[path = "mcp/spawn_kind.rs"]
 mod spawn_kind;
 #[path = "mcp/spawn_timeout.rs"]
@@ -641,7 +639,6 @@ async fn m17_every_offered_unit_method_acknowledges_its_action() {
                 json!({"name":"notes","path":"/tmp/notes.md"}),
                 "exported Pad notes to /tmp/notes.md",
             ),
-            "pad.setStorage" => (json!({"files":true}), "enabled Pad files"),
             "agent.discard" => (json!({"id":"child"}), "discarded Worktree of Agent Writer"),
             "rail.move" => (
                 json!({"id":"child","parent":"door"}),
@@ -884,4 +881,28 @@ async fn t4902_public_todo_contract_has_no_duration() {
 fn error_text(result: &CallToolResult) -> String {
     assert_eq!(result.is_error, Some(true), "{result:?}");
     result.content[0].as_text().unwrap().text.clone()
+}
+
+#[tokio::test]
+async fn m5159c_no_checkpoint_surface_remains() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("none.sock");
+    let _server = m17_daemon(&socket, Value::Null);
+    let shim = spawn_shim(&socket, "a1").await;
+    let tools = shim.client.list_all_tools().await.unwrap();
+    let methods: Vec<_> = contracts::methods::METHODS.iter().map(|m| m.name).collect();
+    for gone in [
+        "checkpoint_write",
+        "checkpoint_list",
+        "workstream_rewindPlan",
+    ] {
+        assert!(tools.iter().all(|tool| tool.name != gone), "{gone}");
+    }
+    for gone in [
+        "checkpoint.write",
+        "checkpoint.list",
+        "workstream.rewindPlan",
+    ] {
+        assert!(!methods.contains(&gone), "{gone}");
+    }
 }

@@ -463,36 +463,6 @@ impl Daemon {
         Ok(self.extensions.waiting(&p.dir))
     }
 
-    pub(super) async fn extension_restart(
-        &self,
-        conn: &mut Conn,
-        p: contracts::extension::SupervisionParams,
-    ) -> Result<(), RpcError> {
-        self.ctx(conn.actor.clone())
-            .touch(Verb::Wrote, &format!("extension:{}", p.dir))?;
-        self.extensions.restart(&p.dir).await
-    }
-
-    pub(super) async fn extension_start(
-        &self,
-        conn: &mut Conn,
-        p: contracts::extension::SupervisionParams,
-    ) -> Result<(), RpcError> {
-        self.ctx(conn.actor.clone())
-            .touch(Verb::Wrote, &format!("extension:{}", p.dir))?;
-        self.extensions.start_stopped(&p.dir).await
-    }
-
-    pub(super) async fn extension_stop(
-        &self,
-        conn: &mut Conn,
-        p: contracts::extension::SupervisionParams,
-    ) -> Result<(), RpcError> {
-        self.ctx(conn.actor.clone())
-            .touch(Verb::Wrote, &format!("extension:{}", p.dir))?;
-        self.extensions.stop_stopped(&p.dir).await
-    }
-
     pub(super) async fn panel_click(
         &self,
         conn: &mut Conn,

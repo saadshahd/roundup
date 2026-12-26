@@ -24,7 +24,7 @@ Recommendation: hooks plus the existing MCP server plus one keystroke path with 
 
 ## Seam under `packages/contracts/` (rule 4)
 
-`agent.prompt {id, text}`, `agent.interrupt {id}`, the errors `BUSY`, `NOT_ACCEPTED`, `NOT_RUNNING`, `NOT_ACKED` (no question or permission store remains). architect-b's steering series builds on `agent.prompt` and the Route rules; it owns when a Steer is sent and by whom. This document owns how it is delivered.
+`agent.prompt {id, text}`, `agent.interrupt {id}`, the errors `BUSY`, `NOT_ACCEPTED`, `NOT_RUNNING`, `NOT_ACKED` (no question or permission store remains). architect-b's steering series builds on `agent.prompt`; it owns when a Steer is sent and by whom. This document owns how it is delivered.
 
 ## Fork cost
 
