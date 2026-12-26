@@ -180,11 +180,6 @@ impl Agents {
         ))
     }
 
-    pub(super) fn project_models(&self) -> Result<ProjectModels, RpcError> {
-        let roles: Vec<&str> = Role::ALL.iter().map(|role| role.id()).collect();
-        Ok(self.shared.rail().get_models(&roles)?)
-    }
-
     pub(super) async fn set_model(
         &self,
         ctx: &Ctx,
