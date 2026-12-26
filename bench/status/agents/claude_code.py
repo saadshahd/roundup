@@ -61,6 +61,9 @@ def tool(step: dict) -> dict:
         if step.get("background"):
             made["run_in_background"] = True
         return {"name": "Bash", "arguments": json.dumps(made)}
+    if kind == "read":
+        # A file outside the project asks; reads in one reply run side by side.
+        return {"name": "Read", "arguments": json.dumps({"file_path": step["path"]})}
     if kind == "question":
         question = {
             "question": step["question"],

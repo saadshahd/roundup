@@ -93,14 +93,22 @@ def person(session, agent, app, log):
             time.sleep(step["stop"])
             app.write(agent.KEYS["stop"])
             log.add(ev="stop")
-        elif "answer" in step:
+        elif "dialog" in step:
             kind = step["dialog"]
             shows = re.compile(step["shows"]) if "shows" in step else agent.DIALOGS[kind]
             wait_screen(app, shows, DIALOG_BOUND, f"{kind} dialog")
             log.add(ev="dialog", dialog=kind)
-            time.sleep(step.get("after", 4.0))
-            app.write(agent.KEYS[step["answer"]])
-            log.add(ev="answer", answer=step["answer"])
+            if "answer" in step:
+                time.sleep(step.get("after", 4.0))
+                app.write(agent.KEYS[step["answer"]])
+                log.add(ev="answer", answer=step["answer"])
+        elif "press" in step:
+            time.sleep(step.get("after", 1.0))
+            app.write(step["press"].encode())
+            if "answer" in step:
+                log.add(ev="answer", answer=step["answer"])
+        elif "resize" in step:
+            app.resize(*step["resize"])
         elif "model" in step:
             index += 1
             stops = at + 1 < len(steps) and "stop" in steps[at + 1]
