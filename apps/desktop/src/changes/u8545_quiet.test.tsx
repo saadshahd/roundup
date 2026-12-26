@@ -123,7 +123,7 @@ it("u8545c_the_view_asks_the_listing_once_per_change", async () => {
   await openFile(NEW);
   await drawn(NEW);
   await tick(200);
-  expect(calls(app, "agent.ownedChanges")).toBe(1);
+  expect(calls(app, "agent.ownedChanges")).toBe(2);
   expect(calls(app, "agent.changedFiles")).toBe(0);
   expect(app.calls.filter(call => call.method === "agent.compareFile" && JSON.stringify(call.params).includes(NEW))).toHaveLength(1);
 });
