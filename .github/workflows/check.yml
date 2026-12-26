@@ -7,7 +7,7 @@ concurrency: { group: 'experiment-${{ github.ref }}', cancel-in-progress: true }
 jobs:
   fetch:
     name: fetch trial ${{ matrix.n }}
-    strategy: { matrix: { n: [1, 2] } }
+    strategy: { fail-fast: false, matrix: { n: [1, 2] } }
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env: { GH_TOKEN: '${{ github.token }}', CARGO_TARGET_DIR: target, CARGO_PROFILE_DEV_DEBUG: '0', CARGO_PROFILE_TEST_DEBUG: '0' }
@@ -18,4 +18,9 @@ jobs:
       - { uses: ./.github/actions/setup, with: { machete: 'false' } }
       - { uses: actions/cache@v5, with: { path: ~/.cache/roundup/ghostty-vt, key: "ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ghostty-vt/manifest.json') }}" } }
       - run: tools/ghostty-vt/ci-stage.sh
-      - run: bash exp/.github/ci/trial.sh ${{ matrix.n }}
+      - run: bash exp/.github/ci/trial.sh ${{ matrix.n }} pack
+      - id: up
+        uses: actions/upload-artifact@v7
+        with: { path: '${{ runner.temp }}/trial-${{ matrix.n }}.sqfs', archive: false, retention-days: 1 }
+      - run: bash exp/.github/ci/trial.sh ${{ matrix.n }} use
+        env: { ART: '${{ steps.up.outputs.artifact-id }}' }
