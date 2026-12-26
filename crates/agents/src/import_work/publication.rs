@@ -10,7 +10,14 @@ impl Agents {
         resume: Option<&Ctx>,
         _vendor: bool,
     ) -> Result<(String, String), RpcError> {
-        if let Some((workstream, agent, true)) = self.shared.rail().closed_source(source)? {
+        let key = source.to_owned();
+        let closed = self
+            .shared
+            .on_core(here!(), move |shared| {
+                shared.rail().closed_source(&key).map_err(RpcError::from)
+            })
+            .await?;
+        if let Some((workstream, agent, true)) = closed {
             return Ok((workstream, agent));
         }
         let listed = {
@@ -62,33 +69,53 @@ impl Agents {
         resume: Option<&Ctx>,
     ) -> Result<(String, String), RpcError> {
         let _lifecycle = self.shared.door_lifecycle.write().await;
-        {
-            let rail = self.shared.rail();
-            if let Some((workstream, agent, published)) = rail.closed_source(source)? {
-                return if published {
-                    Ok((workstream, agent))
-                } else {
-                    rail.closed_recovery_ready(None)?;
-                    Err(RpcError::conflict("source preparation is still pending"))
-                };
-            }
-            rail.closed_recovery_ready(None)?;
+        let key = source.to_owned();
+        let seen = self
+            .shared
+            .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                let rail = shared.rail();
+                let found = rail.closed_source(&key)?;
+                rail.closed_recovery_ready(None)?;
+                Ok(found)
+            })
+            .await?;
+        if let Some((workstream, agent, published)) = seen {
+            return if published {
+                Ok((workstream, agent))
+            } else {
+                Err(RpcError::conflict("source preparation is still pending"))
+            };
         }
         let (_, real_cwd) = real_paths(&self.shared.git, self.project_dir(), cwd, &[])?;
-        let ids = self.shared.rail().reserve_closed(source, title)?;
+        let (key, name) = (source.to_owned(), title.to_owned());
+        let ids = self
+            .shared
+            .on_core(here!(), move |shared| {
+                shared
+                    .rail()
+                    .reserve_closed(&key, &name)
+                    .map_err(RpcError::from)
+            })
+            .await?;
         let outcome = async {
             let effective =
                 if let Some((mapped, made)) = self.provision_worktree(&ids.1, &real_cwd).await? {
-                    self.shared.rail().set_worktree(
-                        crate::rail::agent_id(&ids.1)?,
-                        &contracts::agent::Worktree {
-                            path: made.path.to_string_lossy().into_owned(),
-                            branch: made.branch,
-                            base: made.base,
-                            adopted: false,
-                        },
-                        made.location.as_ref(),
-                    )?;
+                    let key = ids.1.clone();
+                    self.shared
+                        .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                            shared.rail().set_worktree(
+                                crate::rail::agent_id(&key)?,
+                                &contracts::agent::Worktree {
+                                    path: made.path.to_string_lossy().into_owned(),
+                                    branch: made.branch,
+                                    base: made.base,
+                                    adopted: false,
+                                },
+                                made.location.as_ref(),
+                            )?;
+                            Ok(())
+                        })
+                        .await?;
                     mapped
                 } else {
                     real_cwd
@@ -96,14 +123,30 @@ impl Agents {
             let (id, ownership) = self
                 .launcher
                 .prepare_conversation(&effective, conversation)?;
-            self.shared.rail().closed_copy(source, &ownership)?;
+            let (key, owned) = (source.to_owned(), ownership.clone());
+            self.shared
+                .on_core(here!(), move |shared| {
+                    shared
+                        .rail()
+                        .closed_copy(&key, &owned)
+                        .map_err(RpcError::from)
+                })
+                .await?;
             self.launcher.write_conversation(&ownership)?;
-            self.shared.rail().save_conversation(
-                crate::rail::agent_id(&ids.1)?,
-                &id,
-                &effective.to_string_lossy(),
-            )?;
-            self.shared.rail().publish_closed(source)?;
+            let (key, node, at) = (
+                source.to_owned(),
+                ids.1.clone(),
+                effective.to_string_lossy().into_owned(),
+            );
+            self.shared
+                .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                    shared
+                        .rail()
+                        .save_conversation(crate::rail::agent_id(&node)?, &id, &at)?;
+                    shared.rail().publish_closed(&key)?;
+                    Ok(())
+                })
+                .await?;
             Ok::<_, RpcError>(effective)
         }
         .await;
@@ -129,11 +172,26 @@ impl Agents {
                 return Err(error);
             }
         };
-        let copies = self.shared.rail().closed_copies()?;
+        let copies = self
+            .shared
+            .on_core(here!(), |shared| {
+                shared.rail().closed_copies().map_err(RpcError::from)
+            })
+            .await?;
         for (key, ownership) in copies {
             if key == source {
                 match self.launcher.finish_conversation(&ownership) {
-                    Ok(()) => self.shared.rail().release_closed_copy(source)?,
+                    Ok(()) => {
+                        let key = source.to_owned();
+                        self.shared
+                            .on_core(here!(), move |shared| {
+                                shared
+                                    .rail()
+                                    .release_closed_copy(&key)
+                                    .map_err(RpcError::from)
+                            })
+                            .await?;
+                    }
                     Err(error) => log::warn!(
                         "agents: {source}: copy ownership release deferred: {}",
                         error.message
