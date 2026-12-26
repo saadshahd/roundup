@@ -13,10 +13,10 @@ KEY = "sk-mock-key-000000000000000000000001"
 
 READY = re.compile(r"^\s*(>|❯)", re.M)
 DIALOGS = {
-    "trust": re.compile(r"trust this folder|Do you trust"),
+    "trust": re.compile(r"Trust this folder\?"),
     "permission": re.compile(r"Do you want to (proceed|make this edit|create|overwrite)|1\. Yes"),
     "question": re.compile(r"Enter to select|Type something"),
-    "plan": re.compile(r"Would you like to proceed|ready to (code|execute)"),
+    "plan": re.compile(r"Exit plan mode\?"),
 }
 # The permission dialog for one named command, for when the dialog before it may still be on the screen.
 ASKS_FOR = r"{}\s[\s\S]*1\. Yes"
@@ -24,7 +24,7 @@ KEYS = {
     "trust": (b"\x1b[B", b"\r"),
     "allow": b"1",
     "answer": b"1",
-    "approve": b"2",
+    "approve": b"1",
     "deny": b"\x1b",
     "reject": b"4",
     "stop": b"\x1b",
@@ -99,4 +99,5 @@ def tool(step: dict) -> dict:
 
 
 def plan(text: str) -> dict:
-    return {"text": "", "tools": [{"name": "ExitPlanMode", "arguments": json.dumps({"plan": text})}]}
+    # With no plan file written, the dialog shows the plan from the reply.
+    return {"text": text, "tools": [{"name": "ExitPlanMode", "arguments": "{}"}]}
