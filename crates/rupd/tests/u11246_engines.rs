@@ -20,13 +20,18 @@ struct Run {
 }
 
 fn boot(dir: &std::path::Path, data: &std::path::Path) -> (rupd_harness::Rupd, Client) {
+    let claude = Some(dir.join("claude-stub")).filter(|stub| stub.exists());
+
     let bin = PathBuf::from(env!("CARGO_BIN_EXE_rupd"));
     let daemon = rupd_harness::start(&bin, dir, true, |cmd| {
         cmd.env("ROUNDUP_DATA_DIR", data)
             .env("ROUNDUP_RUP_BIN", bin.with_file_name("rup"))
             .env(
                 "ROUNDUP_CLAUDE_BIN",
-                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../rup/tests/e2e/fake_claude.py"),
+                claude.unwrap_or_else(|| {
+                    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                        .join("../rup/tests/e2e/fake_claude.py")
+                }),
             )
             .env("ROUNDUP_OPENCODE_BIN", dir.join("opencode"))
             .env("ROUNDUP_CODEX_BIN", dir.join("codex"))
@@ -58,7 +63,17 @@ impl Connect for tokio::runtime::Handle {
 
 impl Run {
     async fn start() -> Self {
+        Self::start_with(None).await
+    }
+
+    async fn start_with(claude: Option<&str>) -> Self {
         let dir = tempfile::tempdir().unwrap();
+        if let Some(body) = claude {
+            let stub = dir.path().join("claude-stub");
+            std::fs::write(&stub, format!("#!/bin/sh\n{body}\n")).unwrap();
+            std::fs::set_permissions(&stub, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+                .unwrap();
+        }
         let data = tempfile::tempdir().unwrap();
         let path = data.path().canonicalize().unwrap();
         let (daemon, user) = boot(dir.path(), &path);
@@ -527,4 +542,147 @@ async fn egp8_opencode_lists_only_its_free_models() {
         .map(|model| model["label"].clone())
         .collect();
     assert_eq!(models, &free);
+}
+
+const STUB_HEAD: &str = r#"echo "$@" >> "$(dirname "$0")/claude-args"
+if [ "$1 $2" = "auth login" ]; then exit 0; fi"#;
+
+fn stub_args(run: &Run) -> String {
+    std::fs::read_to_string(run.dir.path().join("claude-args")).unwrap_or_default()
+}
+
+async fn signed_in_settles(run: &Run) -> Value {
+    let mut ticks = tokio::time::interval(Duration::from_millis(50));
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            ticks.tick().await;
+            let status = run.status().await;
+            if !row(&status, "claude-code")["signed_in"].is_null() {
+                return status;
+            }
+        }
+    })
+    .await
+    .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn egp9_an_email_in_the_claude_answer_is_in_no_reply_or_log() {
+    let body = format!(
+        "{STUB_HEAD}\nif [ \"$1 $2\" = \"auth status\" ]; then printf '%s' '{{\"loggedIn\":false,\"email\":\"secret.person@example.com\",\"orgName\":\"Acme Secret Org\"}}'; exit 1; fi\nexit 1"
+    );
+    let mut run = Run::start_with(Some(&body)).await;
+    let status = signed_in_settles(&run).await;
+    assert_eq!(row(&status, "claude-code")["signed_in"], false);
+    assert_eq!(row(&status, "claude-code")["failed"], Value::Null);
+    let reply = run.status().await.to_string();
+    assert!(!reply.contains("secret.person") && !reply.contains("Acme Secret"));
+    let mut stderr = run.daemon.as_mut().unwrap().stderr.take().unwrap();
+    run.daemon = None;
+    let mut log = String::new();
+    std::io::Read::read_to_string(&mut stderr, &mut log).unwrap();
+    assert!(!log.contains("secret.person") && !log.contains("Acme Secret"));
+    assert!(!stub_args(&run).contains("-p /usage"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn egp9_the_check_never_delays_the_page_or_a_start() {
+    let body = format!("{STUB_HEAD}\nsleep 8");
+    let run = Run::start_with(Some(&body)).await;
+    let begun = std::time::Instant::now();
+    let status = run.status().await;
+    assert!(begun.elapsed() < Duration::from_secs(3));
+    assert_eq!(row(&status, "claude-code")["signed_in"], Value::Null);
+    let begun = std::time::Instant::now();
+    run.status().await;
+    assert!(begun.elapsed() < Duration::from_secs(3));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn egp10_sign_in_opens_a_terminal_and_returns_its_id() {
+    let body = format!("{STUB_HEAD}\nexit 1");
+    let run = Run::start_with(Some(&body)).await;
+    let opened = run
+        .user
+        .request("engines.signIn", json!({"engine": "claude-code"}))
+        .await
+        .unwrap();
+    let id = opened["terminal_id"].as_str().unwrap().to_owned();
+    let terminals = run
+        .user
+        .request("terminal.list", Value::Null)
+        .await
+        .unwrap();
+    assert!(terminals.as_array().unwrap().iter().any(|t| t["id"] == id));
+    let mut ticks = tokio::time::interval(Duration::from_millis(50));
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !stub_args(&run).lines().any(|line| line == "auth login") {
+            ticks.tick().await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn egp10_an_engine_not_installed_is_refused_and_starts_nothing() {
+    let run = Run::start().await;
+    let error = run
+        .user
+        .request("engines.signIn", json!({"engine": "opencode"}))
+        .await
+        .unwrap_err();
+    assert_eq!(error.message, "OpenCode is not installed.");
+    let terminals = run
+        .user
+        .request("terminal.list", Value::Null)
+        .await
+        .unwrap();
+    assert!(terminals.as_array().unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn egp10_an_agent_cannot_call_sign_in() {
+    let run = Run::start().await;
+    let door = run
+        .user
+        .request("rail.createWorkstream", json!({"name": "other"}))
+        .await
+        .unwrap();
+    let child = run
+        .user
+        .request("agent.spawn", json!({"cwd": run.dir.path()}))
+        .await
+        .unwrap();
+    run.node(&child["id"]).await;
+    let agent = Client::connect(&run.daemon.as_ref().unwrap().socket)
+        .await
+        .unwrap();
+    agent
+        .request(
+            "daemon.identify",
+            json!({"actor":{"kind":"agent","id":child["id"],"parent":door["id"]}}),
+        )
+        .await
+        .unwrap();
+    let error = agent
+        .request("engines.signIn", json!({"engine": "claude-code"}))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, rpc::code::FORBIDDEN);
+    assert!(!stub_args(&run).contains("auth login"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn egp11_every_row_carries_its_install_page() {
+    let run = Run::start().await;
+    let status = run.status().await;
+    for engine in ["claude-code", "codex", "agy", "opencode"] {
+        assert!(
+            row(&status, engine)["install_url"]
+                .as_str()
+                .unwrap()
+                .starts_with("https://")
+        );
+    }
 }

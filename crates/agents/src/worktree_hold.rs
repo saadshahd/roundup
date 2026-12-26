@@ -281,6 +281,17 @@ impl Shared {
         Ok(rail.worktree_of(&rail.node(crate::rail::agent_id(wire)?)?)?)
     }
 
+    pub(super) async fn worktree_on_core(
+        self: &Arc<Self>,
+        id: &str,
+    ) -> Result<Option<crate::worktree::Worktree>, RpcError> {
+        let wire = id.to_owned();
+        self.on_core(crate::core::here!(), move |shared| {
+            shared.worktree_of(&wire)
+        })
+        .await
+    }
+
     async fn worktree_location_of(
         self: &Arc<Self>,
         id: &str,
