@@ -462,7 +462,6 @@ impl Child {
 
     pub(super) async fn end(&self, reason: StopReason) {
         let _ = self.send(&ToExtension::Stop { reason }).await;
-        // Only a drop closes the pipe: `ChildStdin::shutdown` does nothing.
         drop(self.stdin.lock().await.take());
         let mut gone = self.gone.subscribe();
         if tokio::time::timeout(GRACE, gone.wait_for(Option::is_some))
