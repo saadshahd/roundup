@@ -16,7 +16,6 @@ import { BlockedFailure } from "../ink/MountedLine";
 import { StateMark } from "../ink/StateMark";
 import { failureOf } from "../app/failureOf";
 import { fileReadWhy } from "../app/refusalCopy";
-import { refusalWords } from "../app/copy";
 import { groupsOf } from "./owned";
 import { reply } from "./notes";
 import { changeAt, changeStarts, placeOf, revealerOf, sideName } from "./lines";
@@ -196,8 +195,10 @@ const createComparisonRead = (props: ReadProps) => {
 
     if (!found) {
       setLoading(false);
-      setWhy({ reason: refusalWords.fileMissing, cause: "file_missing", retry: true });
-      setFailure(refusalWords.fileMissing);
+      const missing = fileReadWhy("file_missing", "")?.words ?? "";
+
+      setWhy({ reason: missing, cause: "file_missing", retry: true });
+      setFailure(missing);
 
       return;
     }
