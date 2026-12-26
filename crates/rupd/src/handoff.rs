@@ -141,7 +141,7 @@ impl Daemon {
         id: &str,
         briefing: bool,
     ) -> Result<RailNode, RpcError> {
-        let predecessor = self.agents.pickable(id)?;
+        let predecessor = self.agents.pickable(id).await?;
         let pad = format!("note-{id}");
         let read: Result<contracts::pad::Pad, RpcError> = self
             .reader()

@@ -85,7 +85,8 @@ impl Acts {
             .iter()
             .filter(|n| n.kind() == NodeKind::Agent && index.is_under(n, scope))
         {
-            if self.agents.pickable(&node.id).is_err() || self.jobs.current_reported(&node.id) {
+            if self.agents.pickable(&node.id).await.is_err() || self.jobs.current_reported(&node.id)
+            {
                 continue;
             }
             let noted = self
