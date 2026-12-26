@@ -254,7 +254,6 @@ export const copy = {
   me: "Me",
   modePrompt: word.firstPrompt,
   modePromptMenu: "First prompt…",
-  todoAutoHint: "Auto assign Todos",
   changeReopened: "Reopened",
   todo: word.todo,
   newTodoTitle: "New Todo title",

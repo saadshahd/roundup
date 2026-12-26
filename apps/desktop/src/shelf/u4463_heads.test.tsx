@@ -27,16 +27,8 @@ it("u4463_each_head_is_one_row_of_title_and_controls", async () => {
   const head = document.querySelector<HTMLElement>("[data-shelf-scope]")!;
 
   expect(within(head).getAllByRole("switch")).toHaveLength(1);
-  expect(within(head).getAllByRole("button").map(button => button.getAttribute("aria-label"))).toEqual(["Add Todo: backend", "Triage"]);
+  expect(within(head).getAllByRole("button").map(button => button.getAttribute("aria-label"))).toEqual(["Add Todo: backend"]);
   fireEvent.click(within(screen.getByRole("tablist", { name: "Bench" })).getByRole("tab", { name: /^Pads/ }));
   await waitFor(() => expect(within(head).queryByRole("switch")).toBeNull());
   expect(within(head).queryByRole("button", { name: copy.addPad })).toBeNull();
-});
-
-it("u4463_the_hint_describes_the_switch_and_is_not_a_line", async () => {
-  await open();
-  const control = within(document.querySelector<HTMLElement>("[data-shelf-scope]")!).getByRole("switch", { name: "Auto", description: copy.todoAutoHint });
-  const description = document.getElementById(control.getAttribute("aria-describedby")!);
-
-  expect(description?.hidden).toBe(true);
 });

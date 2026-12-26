@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import type { TodoRow } from "@contracts/todo/TodoRow";
 import { afterEach, expect, it } from "vitest";
 import { createNow, DisplayClockContext } from "../state/clock";
 import { connectProject, ConnectedProjectContext } from "../state/connectedProject";
@@ -13,11 +14,11 @@ import { todo, todoCallsTo } from "./testHarness";
 
 afterEach(cleanup);
 
-const mountWith = async (list: () => unknown) => {
+const mountWith = async (list: () => Promise<TodoRow[]> | TodoRow[]) => {
   const app = createFakeApp();
   app.handlers["rail.tree"] = () => withScopeRow([]);
   Object.assign(app.handlers, todoHandlers({ todos: [] }, () => {}));
-  app.handlers["todo.list"] = list as never;
+  app.handlers["todo.list"] = list;
 
   const connected = await connectProject(app, { name: "p", path: `/test-todos/${crypto.randomUUID()}` }, () => true, () => 0);
   await connected.rail.settled();
@@ -34,8 +35,11 @@ const mountWith = async (list: () => unknown) => {
   return app;
 };
 
+
 const loading = () => screen.queryByText(copy.loadingTodos);
+
 const failed = () => screen.queryByText(copy.todosUnread);
+
 const empty = () => screen.queryByText(copy.noTodosYet);
 
 it("tl5_pending_failed_and_empty_are_three_states", async () => {
@@ -47,7 +51,7 @@ it("tl5_pending_failed_and_empty_are_three_states", async () => {
 
   await mountWith(() => Promise.reject(new Error("no daemon")));
   await waitFor(() => expect(failed()).not.toBeNull());
-  expect(screen.getByRole("button", { name: "Retry" })).toBeDefined();
+  expect(screen.getByRole("button", { name: copy.retry })).toBeDefined();
   expect(loading()).toBeNull();
   expect(empty()).toBeNull();
   cleanup();
@@ -56,7 +60,7 @@ it("tl5_pending_failed_and_empty_are_three_states", async () => {
   await waitFor(() => expect(empty()).not.toBeNull());
   expect(loading()).toBeNull();
   expect(failed()).toBeNull();
-  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  expect(screen.queryByRole("button", { name: copy.retry })).toBeNull();
 });
 
 it("tl5_retry_reads_again", async () => {
@@ -65,7 +69,7 @@ it("tl5_retry_reads_again", async () => {
   await waitFor(() => expect(failed()).not.toBeNull());
   const reads = todoCallsTo(app, "todo.list").length;
 
-  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  fireEvent.click(screen.getByRole("button", { name: copy.retry }));
   await waitFor(() => expect(todoCallsTo(app, "todo.list").length).toBeGreaterThan(reads));
   await waitFor(() => expect(failed()).not.toBeNull());
   const again = todoCallsTo(app, "todo.list").length;
@@ -73,7 +77,7 @@ it("tl5_retry_reads_again", async () => {
   expect(empty()).toBeNull();
 
   fail = false;
-  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  fireEvent.click(screen.getByRole("button", { name: copy.retry }));
   await waitFor(() => expect(failed()).toBeNull());
   expect(todoCallsTo(app, "todo.list").length - again).toBe(1);
   expect(await screen.findByRole("button", { name: /^Idle #1 / })).toBeDefined();

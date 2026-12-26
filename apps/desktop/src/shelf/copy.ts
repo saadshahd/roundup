@@ -41,6 +41,5 @@ export const copy = {
   openShelfNeeds: (pads: number) => pads === 1 ? "Open the Bench: 1 Pad needs you" : `Open the Bench: ${pads} Pads need you`,
   closeShelf: sharedCopy.closeShelf,
   me: sharedCopy.me,
-  todoAutoHint: sharedCopy.todoAutoHint,
   comma: sharedCopy.comma,
 } as const;

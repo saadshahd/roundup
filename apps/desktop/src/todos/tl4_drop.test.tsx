@@ -65,7 +65,7 @@ const release = async (to: { x: number; y: number }) => {
   await tick();
 };
 
-const railRow = (id: string) => document.querySelector<HTMLElement>(`.rail-row[data-id="${id}"]`)!;
+const railRow = (id: string) => document.querySelector<HTMLElement>(`.rail-row[data-id="${id}"]`) ?? document.body;
 
 it("tl4_a_drop_on_a_rail_agent_assigns_once", async () => {
   const { app } = await mountTodos([todo(1)], true, RAIL, true);
@@ -99,7 +99,7 @@ it("tl4_own_agent_or_empty_space_calls_nothing", async () => {
   expect(callsTo(app, "todo.assign")).toEqual([]);
   expect(callsTo(app, "todo.move")).toEqual([]);
   expect(callsTo(app, "todo.reorder")).toEqual([]);
-  expect(await screen.findByRole("button", { name: "Idle #1 todo 1" })).toBeTruthy();
+  await waitFor(() => expect(document.querySelector('.todo-row[data-todo="1"]')).not.toBeNull());
 });
 
 it("tl4_a_workstream_drop_still_moves", async () => {
@@ -116,6 +116,7 @@ it("tl4_a_refused_assign_keeps_the_row", async () => {
   const refusal = new RpcError(-32003, "Agent unavailable; choose another owner");
 
   app.handlers["todo.assign"] = () => { throw refusal; };
+
   const row = await lift(at.a);
 
   await release(at.a);

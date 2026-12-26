@@ -164,7 +164,7 @@ it("u3787b_shelf_row_commands_are_menu_hints_that_act_once_on_the_focused_row", 
 it.each(["A", "W", "X", "C"])("u3787b_triage_commands_share_the_focused_todo: %s from key", async key => {
   const { app, rows } = await open();
   rows[0]!.focus();
-  fireEvent.click(screen.getByRole("button", { name: "Triage" }));
+  fireEvent.keyDown(rows[0]!, { key: "t", code: "KeyT" });
   await waitFor(() => expect(document.querySelector(".shelf")?.getAttribute("data-triage")).toBe("on"));
   const focused = document.activeElement!;
   const id = Number(focused.closest("[data-todo]")!.getAttribute("data-todo"));
@@ -189,7 +189,7 @@ it.each(["A", "W", "X", "C"])("u3787b_triage_commands_share_the_focused_todo: %s
 it("u3787b_triage_menu_refuses_an_owner_after_leaving_the_mode", async () => {
   const { app, rows } = await open();
   rows[0]!.focus();
-  fireEvent.click(screen.getByRole("button", { name: "Triage" }));
+  fireEvent.keyDown(rows[0]!, { key: "t", code: "KeyT" });
   flush();
   const captured = captureActions(document.activeElement).find(action => action.value === "action:chord:X")!;
   fireEvent.keyDown(document.activeElement!, { key: "Escape", code: "Escape" });
