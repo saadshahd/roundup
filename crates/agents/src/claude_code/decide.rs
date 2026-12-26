@@ -88,7 +88,7 @@ impl Toggles {
         self.on(point) || self.shadow(point)
     }
 
-    fn on(self, point: Point) -> bool {
+    pub fn on(self, point: Point) -> bool {
         match point {
             Point::StopJudge => self.stop_judge,
             Point::Placement => self.placement,
@@ -388,7 +388,7 @@ fn confident(mut answer: serde_json::Value) -> Result<serde_json::Value, String>
 
 static LOG_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-pub(crate) fn log_beside(path: &Path, point: Point, rules: &str, provider: &str) {
+pub fn log_beside(path: &Path, point: Point, rules: &str, provider: &str) {
     append(path, point, rules, provider);
 }
 
