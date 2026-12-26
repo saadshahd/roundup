@@ -748,6 +748,14 @@ impl ClaudeCode {
             {
                 self.settle(Kind::Idle, "idle".into())
             }
+            Observation::Program { status, .. }
+                if self.hooked && self.ending == Ending::Running =>
+            {
+                self.waits
+                    .answered_by_report(status.kind)
+                    .then(|| self.settle(Kind::Working, "working".into()))
+                    .flatten()
+            }
             Observation::Program { .. } if self.hooked => None,
             Observation::Signal(_)
             | Observation::Title(_)
@@ -865,8 +873,10 @@ impl ClaudeCode {
             ended: self.ending != Ending::Running,
             status_source: if self.starting_unsignalled() {
                 crate::StatusSource::HooksUntilPrompt
+            } else if self.hooked {
+                crate::StatusSource::HooksAndAnswers
             } else {
-                crate::StatusSource::from_hooked(self.hooked)
+                crate::StatusSource::Program
             },
             next_due: self.tick_at(),
             needs_snapshot: self.ending == Ending::Running && self.background.stopped,

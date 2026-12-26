@@ -178,6 +178,7 @@ pub(super) enum HookReach {
 pub(super) struct Waits {
     open: Vec<Wait>,
     star_since_tool: bool,
+    blocked: bool,
 }
 
 impl Waits {
@@ -203,6 +204,15 @@ impl Waits {
 
     pub(super) fn answered_by_spinner(&mut self) -> bool {
         let answered = std::mem::take(&mut self.star_since_tool) && self.is_open();
+        if answered {
+            self.close();
+        }
+        answered
+    }
+
+    pub(super) fn answered_by_report(&mut self, reported: Kind) -> bool {
+        let was_blocked = std::mem::replace(&mut self.blocked, reported == Kind::NeedsYou);
+        let answered = was_blocked && reported == Kind::Working && self.is_open();
         if answered {
             self.close();
         }

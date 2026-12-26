@@ -176,18 +176,15 @@ pub(crate) enum StatusSource {
     Hooks,
     HooksAndProgram,
     HooksUntilPrompt,
+    HooksAndAnswers,
     Program,
 }
 
 impl StatusSource {
-    pub(crate) fn from_hooked(hooked: bool) -> Self {
-        if hooked { Self::Hooks } else { Self::Program }
-    }
-
     pub(crate) fn reads_program(self) -> bool {
         matches!(
             self,
-            Self::HooksAndProgram | Self::HooksUntilPrompt | Self::Program
+            Self::HooksAndProgram | Self::HooksUntilPrompt | Self::HooksAndAnswers | Self::Program
         )
     }
 
@@ -195,7 +192,7 @@ impl StatusSource {
     pub(crate) fn is_hooked(self) -> bool {
         matches!(
             self,
-            Self::Hooks | Self::HooksAndProgram | Self::HooksUntilPrompt
+            Self::Hooks | Self::HooksAndProgram | Self::HooksUntilPrompt | Self::HooksAndAnswers
         )
     }
 }
