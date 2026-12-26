@@ -599,7 +599,7 @@ async fn mc52_daemon_open_ends_a_core_terminal_of_no_agent_with_no_owner_records
                 rows: 24,
                 machine: None,
             },
-            terminal::reconcile::labels(&project, "no-such-agent", "1", None),
+            terminal::reconcile::labels(&project, "no-such-agent", "1", None, None),
         )
         .await
         .unwrap();
@@ -856,6 +856,21 @@ mod update_keeps_runs {
         f.core_turn(&id).await;
 
         assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Idle);
+    }
+
+    #[tokio::test]
+    async fn ukr6_a_terminal_with_no_owner_record_keeps_its_inbox_over_a_reopen() {
+        let f = Fixture::running(LAUNCHES);
+        let id = f.spawn(None, None).await.unwrap().base.id;
+        let before = record(&f, &id);
+        std::fs::remove_file(f.dir.path().join("owners").join(format!("{id}.json"))).unwrap();
+
+        let f = f.reopen_over_core();
+        assert_eq!(f.agents.reattach_owners().await, vec![id.clone()]);
+
+        let after = record(&f, &id);
+        assert_eq!(after["core_id"], before["core_id"]);
+        assert_eq!(after["inbox"], before["inbox"]);
     }
 
     #[tokio::test]

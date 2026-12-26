@@ -1,6 +1,6 @@
 # An update keeps every running Door, Mode and resumed Agent (UKR)
 
-Module: `crates/agents` (owner records, reattach, start, resume). Ids: UKR1–UKR4. Work order: #7722. Narrows A12a and S5981a; amends #7717's outside-process case for roundup's own surviving program. Adds no RPC method and no public type.
+Module: `crates/agents` (owner records, reattach, start, resume). Ids: UKR1–UKR4, UKR6. Work order: #7722. Narrows A12a and S5981a; amends #7717's outside-process case for roundup's own surviving program. Adds no RPC method and no public type.
 
 ## Checks on main
 
@@ -16,6 +16,8 @@ Module: `crates/agents` (owner records, reattach, start, resume). Ids: UKR1–UK
 **UKR3 a start never stops a live program of its node.** Given the reopen of UKR2, when `agent.resume` or a Door start runs for a node whose program is live, then it attaches that program as the node's current run with no acknowledgement wait (LP8753a, `scenarios/core-restart.md`); it never stops the program, and the pid is the same afterwards. This holds for roundup's own surviving program and wins over #7717 for it; a Claude Code background-service conversation outside roundup keeps #7717's case. Test: `ukr3_a_start_after_reopen_leaves_the_live_program_alive` (`fork_open.rs`, one case each for a Door and a resumed Agent).
 
 **UKR4 a reattach keeps the Channel state.** Given a reattached Agent whose Channel read connected before the exit, when the reopen completes and the Channel deadline passes with no new event, then the Channel still reads connected and no deadline was re-armed by the reattach; a Channel that read missing stays missing. Test: `ukr4_reattach_keeps_the_channel_state_and_arms_no_deadline` (`fork_open.rs`).
+
+**UKR6 a running Terminal names its own inbox.** Given an Agent whose Terminal started and whose Daemon was killed before the owner record was written, or halfway through it, when the Project opens again, then the Agent is reattached with the inbox its program was launched with, read from the Terminal's own labels, and a Message sent to it is written there. An owner record is replaced whole, so a killed Daemon leaves the old one or the new one. Test: `ukr6_a_terminal_with_no_owner_record_keeps_its_inbox_over_a_reopen` (`fork_open.rs`).
 
 ## Observer
 

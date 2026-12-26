@@ -816,11 +816,13 @@ impl Agents {
                 .await?
         };
         let socket = rpc::socket_path().ok();
+        let inbox = self.launcher.socket_path(id).map_err(RpcError::internal)?;
         let labels = terminal::reconcile::labels(
             &self.project_dir().to_string_lossy(),
             id,
             &attempt,
             socket.as_deref(),
+            Some(&inbox),
         );
         let spawned = self.shared.terminals.spawn_labelled(spawn, labels).await?;
         if attach == Attach::Now {
