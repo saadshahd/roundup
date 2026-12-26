@@ -115,7 +115,7 @@ impl Agents {
         Some(format!("Unpushed on {branch}: {}{more}.", shown.join("; ")))
     }
 
-    pub(super) fn repeated_spawn(
+    pub(super) async fn repeated_spawn(
         &self,
         request: &SpawnRequest,
         takes: Option<&Takes>,
@@ -123,42 +123,47 @@ impl Agents {
         let (Some(name), Some(spawner), None) = (&request.given, &request.spawner, takes) else {
             return Ok(None);
         };
-        let found = {
-            let rail = self.shared.rail();
-            let mut found = None;
-            for node in rail.tree()? {
-                if node.kind() != NodeKind::Agent
-                    || node.parent != request.parent
-                    || node.base.name != *name
-                    || rail.spawner(crate::rail::agent_id(&node.id)?)?.as_ref() != Some(spawner)
-                {
-                    continue;
-                }
-                let same =
-                    match &request.branch {
-                        Some(branch) => match node.worktree() {
-                            Some(worktree) => worktree.branch == *branch,
-                            None => self.shared.runs().slot(&node.id).is_some_and(|slot| {
-                                slot.requested_branch() == Some(branch.as_str())
+        let (name, spawner) = (name.clone(), spawner.clone());
+        let (parent, branch) = (request.parent.clone(), request.branch.clone());
+        self.shared
+            .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                let found = {
+                    let rail = shared.rail();
+                    let mut found = None;
+                    for node in rail.tree()? {
+                        if node.kind() != NodeKind::Agent
+                            || node.parent != parent
+                            || node.base.name != name
+                            || rail.spawner(crate::rail::agent_id(&node.id)?)?.as_ref()
+                                != Some(&spawner)
+                        {
+                            continue;
+                        }
+                        let same = match &branch {
+                            Some(branch) => match node.worktree() {
+                                Some(worktree) => worktree.branch == *branch,
+                                None => shared.runs().slot(&node.id).is_some_and(|slot| {
+                                    slot.requested_branch() == Some(branch.as_str())
+                                }),
+                            },
+                            None => shared.runs().slot(&node.id).is_some_and(|slot| {
+                                slot.is_starting() && slot.requested_branch().is_none()
                             }),
-                        },
-                        None => self.shared.runs().slot(&node.id).is_some_and(|slot| {
-                            slot.is_starting() && slot.requested_branch().is_none()
-                        }),
-                    };
-                let dead = node.terminal_id().is_none()
-                    && !self
-                        .shared
-                        .runs()
-                        .slot(&node.id)
-                        .is_some_and(|slot| slot.is_starting());
-                if same && !dead {
-                    found = Some(node.id.clone());
-                    break;
-                }
-            }
-            found
-        };
-        found.map(|id| self.shared.node(&id)).transpose()
+                        };
+                        let dead = node.terminal_id().is_none()
+                            && !shared
+                                .runs()
+                                .slot(&node.id)
+                                .is_some_and(|slot| slot.is_starting());
+                        if same && !dead {
+                            found = Some(node.id.clone());
+                            break;
+                        }
+                    }
+                    found
+                };
+                found.map(|id| shared.node(&id)).transpose()
+            })
+            .await
     }
 }
