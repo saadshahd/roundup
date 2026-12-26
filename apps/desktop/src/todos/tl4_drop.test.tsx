@@ -3,7 +3,7 @@ import { flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { RpcError } from "../app/seam";
 import { agent, workstream } from "../testing/nodes";
-import { mountTodos, todo, todoCallsTo as callsTo } from "./testHarness";
+import { mountTodos, todo, todoCallsTo as callsTo, todoEvent } from "./testHarness";
 
 const by = (id: string) => ({ kind: "agent" as const, id, parent: null });
 
@@ -69,6 +69,9 @@ const railRow = (id: string) => document.querySelector<HTMLElement>(`.rail-row[d
 
 it("tl4_a_drop_on_a_rail_agent_assigns_once", async () => {
   const { app } = await mountTodos([todo(1)], true, RAIL, true);
+  const who = () => document.querySelector(".todo-row[data-todo=\"1\"] .todo-line-who")?.textContent ?? null;
+
+  const before = who();
 
   await lift(at.a);
   await waitFor(() => expect(railRow("a").hasAttribute("data-todo-drop")).toBe(true));
@@ -78,6 +81,10 @@ it("tl4_a_drop_on_a_rail_agent_assigns_once", async () => {
   expect(callsTo(app, "todo.move")).toEqual([]);
   expect(callsTo(app, "todo.reorder")).toEqual([]);
   expect(railRow("a").hasAttribute("data-todo-drop")).toBe(false);
+  expect(who()).toBe(before);
+
+  app.emit(todoEvent("todo.updated", todo(1, { owner: by("a"), revision: 2 })));
+  await waitFor(() => expect(who()).not.toBe(before));
 });
 
 it("tl4_own_agent_or_empty_space_calls_nothing", async () => {
