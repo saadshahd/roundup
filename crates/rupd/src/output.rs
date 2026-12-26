@@ -371,7 +371,7 @@ mod tests {
         old.closed().await;
         let (other, rx) = mpsc::channel(1);
         port.select_with("two", Stream::Memory(rx), false);
-        new.closed().await;
+        assert!(!new.is_closed());
         assert!(!other.is_closed());
         other.send(Output::Gap { from: 3, to: 9 }).await.unwrap();
         assert_eq!(
