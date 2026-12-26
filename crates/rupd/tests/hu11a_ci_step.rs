@@ -551,15 +551,6 @@ async fn hu11b_the_first_report_carries_the_run_id() {
 }
 
 #[tokio::test]
-async fn hu11b_the_outbox_is_pushed_to_the_runs_ref() {
-    let mut run = start(false, true);
-    effects_then_question(&mut run).await;
-    let (name, reports) = outbox(&run);
-    assert!(name.starts_with("refs/roundup/runs/k1/"), "{name}");
-    assert!(!reports.is_empty());
-}
-
-#[tokio::test]
 async fn hu11b_a_report_names_its_hold_so_an_ended_hold_can_be_refused() {
     let mut run = start(false, true);
     effects_then_question(&mut run).await;

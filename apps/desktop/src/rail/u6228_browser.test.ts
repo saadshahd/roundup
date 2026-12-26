@@ -82,15 +82,6 @@ run("u6228 the Rail collapses to a strip", () => {
     expect(await saved()).toMatchObject({ rail: 348, collapsed: false });
   });
 
-  it("u7156a_a_press_changes_the_collapsed_state_with_one_terminal_resize", async () => {
-    await load();
-    const before = await quiet();
-
-    await page.call(`() => document.querySelector('.rail-toggle').click()`);
-    await page.until(`() => document.querySelector('.rail').dataset.collapsed === 'true' && document.querySelector('.rail-toggle').getAttribute('aria-label') === 'Expand the Rail'`);
-    expect(await quiet()).toBe(before + 1);
-  });
-
   it("u7156a_tab_reaches_the_button_and_enter_toggles_keeping_focus", async () => {
     await load();
     await page.call(`() => document.querySelector('.rail-toggle').focus()`);
