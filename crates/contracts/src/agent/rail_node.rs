@@ -146,7 +146,7 @@ impl RailNode {
     }
 
     pub fn overview(&self) -> Option<&ConversationOverview> {
-        self.door()?.overview.as_ref()
+        self.door()?.overview.as_deref()
     }
 
     pub fn yolo(&self) -> bool {
@@ -241,15 +241,15 @@ pub struct NodeBase {
     #[specta(optional)]
     pub later: bool,
     #[schemars(description = "RPA6: when a snooze ends, in ms; `None` outside one with a time.")]
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = Option<specta_typescript::Number>)]
     pub later_until: Option<i64>,
     #[schemars(description = "RPA6: when the last timed snooze ended, in ms.")]
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = Option<specta_typescript::Number>)]
     pub returned_at: Option<i64>,
     #[schemars(description = "RPA2: the user put this row away until it works, asks or fails.")]
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[specta(optional)]
     pub settled: bool,
 }
@@ -413,7 +413,7 @@ pub struct DoorFacts {
     )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = ConversationOverview)]
-    pub overview: Option<ConversationOverview>,
+    pub overview: Option<Box<ConversationOverview>>,
     #[schemars(
         description = "A5765e: captured foreign source identity, descriptive only; absent for ordinary Add."
     )]

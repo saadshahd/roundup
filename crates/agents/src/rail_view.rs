@@ -591,7 +591,7 @@ impl Shared {
             let transcript = entry.and_then(|agent| agent.facts.transcript.as_ref());
             door.overview = transcript
                 .filter(|transcript| transcript.conversation == conversation)
-                .and_then(|transcript| transcript.read.overview().cloned());
+                .and_then(|transcript| transcript.read.overview().cloned().map(Box::new));
             if transcript.is_none_or(|transcript| transcript.wants_task(&conversation)) {
                 self.keep_transcript(id, &conversation, Path::new(&cwd));
             }
