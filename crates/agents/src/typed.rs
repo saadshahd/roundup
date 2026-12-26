@@ -38,14 +38,11 @@ impl Agents {
     }
 
     pub async fn unlocked(&self) {
-        let shared = Arc::clone(&self.shared);
-        let take = move || {
-            drop(shared.rail());
-            drop(shared.runs());
-        };
         self.shared
-            .pings
-            .run("", self.shared.ping_lane.blocking(take))
+            .on_core(here!(), |shared| {
+                drop(shared.rail());
+                drop(shared.runs());
+            })
             .await;
     }
 
