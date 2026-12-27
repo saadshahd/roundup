@@ -1,0 +1,32 @@
+diff --git a/src/terminal/Screen.zig b/src/terminal/Screen.zig
+index 15ecb1f..a09a526 100644
+--- a/src/terminal/Screen.zig
++++ b/src/terminal/Screen.zig
+@@ -262,6 +262,7 @@ pub const SavedCursor = struct {
+     /// Whether an underline or a link was shown. Which one is not saved.
+     extended: bool = false,
+     origin: bool = false,
++    wraparound: bool = true,
+     charset: CharsetState = .{},
+ };
+ 
+diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
+index c479767..471de6d 100644
+--- a/src/terminal/Terminal.zig
++++ b/src/terminal/Terminal.zig
+@@ -2762,6 +2762,7 @@ pub fn saveCursor(self: *Terminal) void {
+             (self.screens.active.cursor.style.flags.underline != .none or
+                 self.screens.active.cursor.hyperlink != null),
+         .origin = self.modes.get(.origin),
++        .wraparound = self.modes.get(.wraparound),
+         .charset = self.screens.active.charset,
+     };
+ }
+@@ -2795,6 +2796,7 @@ pub fn restoreCursor(self: *Terminal) void {
+ 
+     self.screens.active.charset.restore(saved.charset);
+     self.modes.set(.origin, saved.origin);
++    self.modes.set(.wraparound, saved.wraparound);
+     self.screens.active.cursor.pending_wrap = saved.pending_wrap;
+     self.screens.active.cursor.protected = saved.protected;
+     self.screens.active.cursorAbsolute(

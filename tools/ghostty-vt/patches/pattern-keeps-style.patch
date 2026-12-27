@@ -1,0 +1,43 @@
+diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
+index 1efe850..411375c 100644
+--- a/src/terminal/Terminal.zig
++++ b/src/terminal/Terminal.zig
+@@ -4711,34 +4711,15 @@ pub fn eraseDisplay(
+ ///
+ /// Sets the cursor to the top left corner.
+ pub fn decaln(self: *Terminal) !void {
+-    // Clear our stylistic attributes. This is the only thing that can
+-    // fail so we do it first so we can undo it.
+-    const old_style = self.screens.active.cursor.style;
+-    self.screens.active.cursor.style = .{
+-        .bg_color = self.screens.active.cursor.style.bg_color,
+-        .fg_color = self.screens.active.cursor.style.fg_color,
+-    };
+-    errdefer self.screens.active.cursor.style = old_style;
+-    try self.screens.active.manualStyleUpdate();
+-
+-    // Reset margins, also sets cursor to top-left
+-    self.scrolling_region = .{
+-        .top = 0,
+-        .bottom = self.rows - 1,
+-        .left = 0,
+-        .right = self.cols - 1,
+-    };
+-
+-    // Origin mode is disabled
+-    self.modes.set(.origin, false);
+-
+-    // Move our cursor to the top-left
++    // xterm.js keeps the style, the margins and origin mode, and fills from
++    // the row the cursor goes home to.
+     self.setCursorPos(1, 1);
++    rowClearWrapAbove(self.screens.active.cursor.page_pin.*);
+ 
+     // Use clearRows instead of eraseDisplay because we must NOT respect
+     // protected attributes here.
+     self.screens.active.clearRows(
+-        .{ .active = .{} },
++        .{ .active = .{ .y = self.screens.active.cursor.y } },
+         null,
+         false,
+     );

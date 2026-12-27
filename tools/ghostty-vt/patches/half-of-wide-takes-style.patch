@@ -1,0 +1,51 @@
+diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
+index d2cda3a..f6882d0 100644
+--- a/src/terminal/Terminal.zig
++++ b/src/terminal/Terminal.zig
+@@ -2314,6 +2314,18 @@ fn printCell(
+     @call(.always_inline, writeCell, .{ self, c, wide });
+ }
+ 
++/// The half of a wide sign that a write leaves over is a blank in the
++/// current style, as in xterm.js.
++fn blankHalf(self: *Terminal, cell: *Cell) void {
++    const cursor = &self.screens.active.cursor;
++    const page = cursor.page_pin.node.page();
++    self.screens.active.clearCells(page, cursor.page_row, cell[0..1]);
++    cell.* = .{ .style_id = cursor.style_id };
++    if (cursor.style_id == style.default_id) return;
++    page.styles.use(page.memory, cursor.style_id);
++    cursor.page_row.styled = true;
++}
++
+ /// Writes c into the cell under the cursor as it is, without a charset.
+ fn writeCell(
+     self: *Terminal,
+@@ -2343,12 +2355,7 @@ fn writeCell(
+             .wide => wide: {
+                 if (self.screens.active.cursor.x >= self.cols - 1) break :wide;
+ 
+-                const spacer_cell = self.screens.active.cursorCellRight(1);
+-                self.screens.active.clearCells(
+-                    self.screens.active.cursor.page_pin.node.page(),
+-                    self.screens.active.cursor.page_row,
+-                    spacer_cell[0..1],
+-                );
++                self.blankHalf(self.screens.active.cursorCellRight(1));
+ 
+                 // If we're near the left edge, a wide char may have
+                 // wrapped from the previous row, leaving a spacer_head
+@@ -2369,12 +2376,7 @@ fn writeCell(
+                     cell.wide = .narrow;
+                 }
+ 
+-                const wide_cell = self.screens.active.cursorCellLeft(1);
+-                self.screens.active.clearCells(
+-                    self.screens.active.cursor.page_pin.node.page(),
+-                    self.screens.active.cursor.page_row,
+-                    wide_cell[0..1],
+-                );
++                self.blankHalf(self.screens.active.cursorCellLeft(1));
+                 // If we're near the left edge, a wide char may have
+                 // wrapped from the previous row, leaving a spacer_head
+                 // at the end of that row. Clear it so the previous row

@@ -1,0 +1,53 @@
+diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
+index 309a74d..ba35186 100644
+--- a/src/terminal/Terminal.zig
++++ b/src/terminal/Terminal.zig
+@@ -2546,6 +2546,22 @@ pub fn linefeed(self: *Terminal) !void {
+     if (self.modes.get(.linefeed)) self.carriageReturn();
+ }
+ 
++/// CSI T: xterm.js adds rows without the current background.
++pub fn scrollDownPlain(self: *Terminal, count: usize) void {
++    const screen: *Screen = self.screens.active;
++    const style_before = screen.cursor.style;
++    screen.cursor.style = .{};
++    screen.manualStyleUpdate() catch unreachable;
++    defer {
++        screen.cursor.style = style_before;
++        screen.manualStyleUpdate() catch {
++            screen.cursor.style = .{};
++            screen.manualStyleUpdate() catch unreachable;
++        };
++    }
++    self.scrollDown(count);
++}
++
+ /// Backspace moves the cursor back a column (but not less than 0).
+ ///
+ /// With reverse wrap it goes back over a soft wrap inside the region, which
+diff --git a/src/terminal/stream.zig b/src/terminal/stream.zig
+index 1b20c9f..5c700a4 100644
+--- a/src/terminal/stream.zig
++++ b/src/terminal/stream.zig
+@@ -2067,7 +2067,7 @@ pub fn Stream(comptime H: type) type {
+                 'T' => switch (input.intermediates.len) {
+                     0 => self.handler.vt(.scroll_down, switch (input.params.len) {
+                         0 => 1,
+-                        1 => input.params[0],
++                        1 => @max(input.params[0], 1),
+                         else => {
+                             log.warn("invalid scroll down command: {f}", .{input});
+                             return;
+diff --git a/src/terminal/stream_terminal.zig b/src/terminal/stream_terminal.zig
+index 0325269..b9b4db9 100644
+--- a/src/terminal/stream_terminal.zig
++++ b/src/terminal/stream_terminal.zig
+@@ -731,7 +731,7 @@ pub const Handler = struct {
+             .delete_columns => self.terminal.deleteColumns(value),
+             .delete_lines => self.terminal.deleteLines(value),
+             .scroll_up => try self.terminal.scrollUp(value),
+-            .scroll_down => self.terminal.scrollDown(value),
++            .scroll_down => self.terminal.scrollDownPlain(value),
+             .horizontal_tab => self.horizontalTab(value),
+             .horizontal_tab_back => self.horizontalTabBack(value),
+             .tab_clear_current => self.terminal.tabClear(.current),

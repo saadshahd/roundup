@@ -1,0 +1,13 @@
+diff --git a/src/terminal/stream_terminal.zig b/src/terminal/stream_terminal.zig
+index b9b4db9..9fab86b 100644
+--- a/src/terminal/stream_terminal.zig
++++ b/src/terminal/stream_terminal.zig
+@@ -2130,6 +2130,8 @@ pub const Handler = struct {
+     }
+ 
+     inline fn horizontalTabBack(self: *Handler, count: u16) void {
++        // xterm.js does nothing after the last column.
++        if (self.terminal.screens.active.cursor.pending_wrap) return;
+         for (0..count) |_| {
+             const x = self.terminal.screens.active.cursor.x;
+             self.terminal.horizontalTabBack();

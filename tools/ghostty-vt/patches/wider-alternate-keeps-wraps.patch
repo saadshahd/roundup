@@ -1,0 +1,22 @@
+diff --git a/src/terminal/PageList.zig b/src/terminal/PageList.zig
+index 6514901..493ab89 100644
+--- a/src/terminal/PageList.zig
++++ b/src/terminal/PageList.zig
+@@ -3523,6 +3523,8 @@ fn resizeWithoutReflowGrowCols(
+                     prev_page.size.rows -= 1;
+                     break;
+                 };
++                dst_row.wrap = src_row.wrap;
++                dst_row.wrap_continuation = src_row.wrap_continuation;
+                 copied += 1;
+             }
+         }
+@@ -3595,6 +3597,8 @@ fn resizeWithoutReflowGrowCols(
+                     new_page.size.rows -= 1;
+                     break :err err;
+                 };
++                dst_row.wrap = src_row.wrap;
++                dst_row.wrap_continuation = src_row.wrap_continuation;
+                 copied += 1;
+             }
+             break :err null;

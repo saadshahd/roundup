@@ -59,21 +59,29 @@ async fn oe1_only_the_character_right_before_a_repeat_is_repeated() {
     looks_as((10, 3), &pairs).await;
 }
 
-#[tokio::test(start_paused = true)]
-async fn oe1_an_alternate_screen_opens_in_the_background_colour() {
-    let pairs = [
-        ("\x1b[44m\x1b[?1049h\x1b[mmenu", "\x1b[44m\x1b[2J\x1b[mmenu"),
-        ("abcdefghij\x1b[?1049hq", "\x1b[2;1Hq"),
-    ];
+async fn screens_as((cols, rows): (u16, u16), pairs: &[(&str, &str)]) {
     for (program, plain) in pairs {
-        let mut opened = Opened::with(10, 3, program).await;
+        let mut opened = Opened::with(cols, rows, program).await;
         opened.pane.settle().await;
-        let mut expected = engine(10, 3);
+        let mut expected = engine(cols, rows);
         expected.vt_write(plain.as_bytes());
         let (seen, expected) = (shown(&opened.pane.painter), shown(&expected));
         assert_eq!(seen.cells, expected.cells, "{program:?}");
         assert_eq!(seen.cursor, expected.cursor, "{program:?}");
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn oe1_an_alternate_screen_opens_in_the_background_colour() {
+    let pairs = [
+        ("\x1b[44m\x1b[?1049h\x1b[mmenu", "\x1b[44m\x1b[2J\x1b[mmenu"),
+        ("abcdefghij\x1b[?1049hq", "\x1b[2;1Hq"),
+        ("\x1b[?1049hold\x1b[?1049hnew", "old\x1b[1;4Hnew"),
+        ("\x1b[?47hkept\x1b[?47l\x1b[?47h", "\x1b[1;5H"),
+        ("\x1b[2;4r\x1b[?1049hhead\x1b[M", "\x1b[1;1H"),
+        ("aa\x1bH\x1b[?47h\x1b[2;1H\t|", "\x1b[2;9H|"),
+    ];
+    screens_as((10, 3), &pairs).await;
 }
 
 #[tokio::test(start_paused = true)]
@@ -437,5 +445,94 @@ async fn oe1_a_cell_painters_may_measure_differently_states_its_width() {
         let mut opened = Opened::with(20, 2, text).await;
         let frame = String::from_utf8(opened.pane.frame().await.unwrap()).unwrap();
         assert!(frame.contains(sent), "{text:?}: {frame:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn oe1_a_132_column_request_leaves_the_width_and_the_text() {
+    let pairs = [("\x1b[?40h\x1b[?3hword\x1b[2;1Hnext", "word\x1b[2;1Hnext")];
+    screens_as((10, 3), &pairs).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn oe1_a_restore_brings_back_what_a_save_kept_and_no_more() {
+    let link = "\x1b]8;;http://a.b\x1b\\";
+    let linked = [
+        (format!("{link}\x1b8here"), "here".to_owned()),
+        (
+            format!("\x1b[4m\x1b8{link}word"),
+            format!("\x1b[4m{link}word"),
+        ),
+    ];
+    let linked = linked.each_ref().map(|(a, b)| (a.as_str(), b.as_str()));
+    let pairs = [
+        ("\x1b[?7l\x1b8long sentence", "long sentence"),
+        ("\x1b[?7l\x1b7\x1b[?7h\x1b8long sentence", "long see"),
+        ("\x1b(0\x1b8a|", "\x1b(0a|"),
+    ];
+    screens_as((8, 3), &pairs).await;
+    screens_as((8, 3), &linked).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn oe1_each_control_moves_and_styles_as_today() {
+    let pairs = [
+        ("\x1b[1m\x1b#8", "\x1b[1mEEEEE\r\nEEEEE\r\nEEEEE\x1b[H"),
+        ("\x1b[?6h\x1b[2;3r\x1b[Aup", "\x1b[3;1Hup"),
+        ("\x1b[1:1ma", "\x1b[1ma"),
+        ("ab\x1b[0T|", "\x1b[2;1Hab\x1b[1;3H|"),
+        ("top\x1b[44m\x1b[T", "\x1b[2;1Htop\x1b[1;4H"),
+        ("\x1bVkeep\x1bW\x1b[2K", "\x1b[1;5H"),
+        ("\x1b[?45h\x1b[?1045h\x08z", "z"),
+        ("\x1b[?45habcdef\x1b[3DX", "abcdeX"),
+        ("\x1b[9mo漢\x1b[2Gx", "\x1b[9mox \x08"),
+    ];
+    screens_as((5, 3), &pairs).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn oe1_a_move_back_past_the_last_column_joins_rows_as_today() {
+    let pairs = [
+        ("sixth\x1b[Zs", "sixths"),
+        ("\x1b[?45habcdef\r\x08X", "abcdX\nf"),
+    ];
+    copies_as((5, 3), &pairs).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn oe5_a_wider_alternate_screen_keeps_its_rows_joined() {
+    let mut opened = Opened::with(8, 3, "\x1b[?1049habcdefghij").await;
+    opened
+        .terminals
+        .resize_read_only(&opened.id, 12, 3)
+        .unwrap();
+    opened.pane.settle().await;
+    assert_eq!(opened.text((0, 0), (1, 2)), "abcdefgh    ij");
+}
+
+#[tokio::test(start_paused = true)]
+async fn oe5_custom_tab_stops_outlive_a_new_width() {
+    let mut opened = Opened::with(10, 3, "aa\x1bH").await;
+    opened
+        .terminals
+        .resize_read_only(&opened.id, 20, 3)
+        .unwrap();
+    opened.print("\r\tX");
+    opened.pane.settle().await;
+    assert_eq!(opened.text((0, 0), (0, 20)), "aaX");
+}
+
+#[tokio::test(start_paused = true)]
+async fn oe5_a_wrapped_line_keeps_no_colour_after_its_text_in_a_new_width() {
+    for (cols, row, coloured) in [(6, 1, vec![5]), (12, 0, vec![])] {
+        let mut opened = Opened::with(8, 4, "abcdefghij\x1b[41m\x1b[K").await;
+        opened
+            .terminals
+            .resize_read_only(&opened.id, cols, 4)
+            .unwrap();
+        opened.pane.settle().await;
+        let cells = &shown(&opened.pane.painter).cells[row];
+        let filled = (0..cells.len()).filter(|x| cells[*x].style.bg.is_some());
+        assert_eq!(filled.collect::<Vec<_>>(), coloured, "{cols}");
     }
 }

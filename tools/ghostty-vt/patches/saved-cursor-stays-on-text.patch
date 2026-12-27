@@ -61,12 +61,12 @@ index 65cd614..6514901 100644
          }
  
 diff --git a/src/terminal/Screen.zig b/src/terminal/Screen.zig
-index 663999b..1588601 100644
+index a09a526..ac68e5d 100644
 --- a/src/terminal/Screen.zig
 +++ b/src/terminal/Screen.zig
-@@ -215,6 +215,20 @@ pub const SavedCursor = struct {
-     pending_wrap: bool = false,
+@@ -264,6 +264,20 @@ pub const SavedCursor = struct {
      origin: bool = false,
+     wraparound: bool = true,
      charset: CharsetState = .{},
 +
 +    /// The rows in history when this was saved. A saved place stays on its
@@ -85,7 +85,7 @@ index 663999b..1588601 100644
  };
  
  /// State required for all charset operations.
-@@ -2137,6 +2151,17 @@ const resize_tw = tripwire.module(enum {
+@@ -2202,6 +2216,17 @@ const resize_tw = tripwire.module(enum {
      pages,
  }, resize);
  
@@ -103,7 +103,7 @@ index 663999b..1588601 100644
  /// The columns of the cursor's row that hold text or wrap onto the next.
  fn cursorTextLen(self: *const Screen) usize {
      const cells = self.cursor.page_pin.cells(.all);
-@@ -2165,10 +2190,12 @@ pub inline fn resize(
+@@ -2230,10 +2255,12 @@ pub inline fn resize(
              if (!opts.like_xterm) break :saved_cursor null;
              break :saved_cursor try self.pages.trackPin(self.pages.getTopLeft(.screen));
          };
@@ -120,7 +120,7 @@ index 663999b..1588601 100644
          try tw.check(.saved_cursor_pin);
          break :saved_cursor try self.pages.trackPin(pin);
      };
-@@ -2341,8 +2368,13 @@ pub inline fn resize(
+@@ -2406,8 +2433,13 @@ pub inline fn resize(
          if (opts.like_xterm) {
              sc.x = @min(sc.x + @intFromBool(sc.pending_wrap), opts.cols - 1);
              sc.pending_wrap = false;
@@ -137,21 +137,21 @@ index 663999b..1588601 100644
              sc.x = @intCast(pt.active.x);
              sc.y = @intCast(pt.active.y);
 diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
-index 878d1d4..ee2f511 100644
+index 471de6d..309a74d 100644
 --- a/src/terminal/Terminal.zig
 +++ b/src/terminal/Terminal.zig
-@@ -2706,6 +2706,7 @@ pub fn saveCursor(self: *Terminal) void {
-         .pending_wrap = self.screens.active.cursor.pending_wrap,
+@@ -2764,6 +2764,7 @@ pub fn saveCursor(self: *Terminal) void {
          .origin = self.modes.get(.origin),
+         .wraparound = self.modes.get(.wraparound),
          .charset = self.screens.active.charset,
 +        .history = self.screens.active.historyRows(),
      };
  }
  
-@@ -2739,11 +2740,11 @@ pub fn restoreCursor(self: *Terminal) void {
- 
-     self.screens.active.charset = saved.charset;
+@@ -2797,11 +2798,11 @@ pub fn restoreCursor(self: *Terminal) void {
+     self.screens.active.charset.restore(saved.charset);
      self.modes.set(.origin, saved.origin);
+     self.modes.set(.wraparound, saved.wraparound);
 -    self.screens.active.cursor.pending_wrap = saved.pending_wrap;
 +    self.screens.active.cursor.pending_wrap = false;
      self.screens.active.cursor.protected = saved.protected;

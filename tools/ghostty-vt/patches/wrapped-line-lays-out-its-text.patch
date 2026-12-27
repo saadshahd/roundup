@@ -1,0 +1,55 @@
+diff --git a/src/terminal/PageList.zig b/src/terminal/PageList.zig
+index 6514901..1b45111 100644
+--- a/src/terminal/PageList.zig
++++ b/src/terminal/PageList.zig
+@@ -1837,6 +1837,11 @@ const ReflowCursor = struct {
+     /// This is the final row count of the reflowed pages.
+     total_rows: usize,
+ 
++    /// The place in its soft-wrapped line of the row read and of the row
++    /// written.
++    line_src: usize = 0,
++    line_dst: usize = 0,
++
+     /// Memoizes the most recent source-to-destination style id
+     /// mapping. Styled cells come in long runs sharing the same style
+     /// so this lets writeCell bump the destination ref count directly
+@@ -1904,6 +1909,13 @@ const ReflowCursor = struct {
+         const src_y = row.y;
+         const cells = src_row.cells.ptr(src_page.memory)[0..src_page.size.cols];
+ 
++        if (src_row.wrap_continuation) {
++            self.line_src += 1;
++        } else {
++            self.line_src = 0;
++            self.line_dst = 0;
++        }
++
+         // Calculate the columns in this row. First up we trim non-semantic
+         // rightmost blanks.
+         var cols_len = src_page.size.cols;
+@@ -2032,6 +2044,7 @@ const ReflowCursor = struct {
+         while (x < cols_len) {
+             if (self.pending_wrap) {
+                 if (x > 0 and x >= text_len) break;
++                self.line_dst += 1;
+                 self.page_row.wrap = true;
+                 try self.cursorScrollOrNewPage(list, cap);
+                 self.copyRowMetadata(src_row);
+@@ -2049,6 +2062,16 @@ const ReflowCursor = struct {
+                 }
+             }
+ 
++            // xterm.js lays out only the text of a soft-wrapped line. The
++            // colour after it stays, but for one column, only on a row that
++            // was cut and still has its place.
++            if (like_xterm and x > 0 and x == text_len and self.line_src + self.line_dst > 0) {
++                if (self.line_src != self.line_dst or self.page.size.cols > src_page.size.cols) break;
++                self.cursorForward();
++                x += 1;
++                continue;
++            }
++
+             // Fast path: bulk-copy a run of simple cells directly
+             // into the destination row. The vast majority of cells
+             // are narrow cells or complete wide pairs, have no

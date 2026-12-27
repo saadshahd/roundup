@@ -1,0 +1,53 @@
+diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
+index 8b48931..7c43785 100644
+--- a/src/terminal/Terminal.zig
++++ b/src/terminal/Terminal.zig
+@@ -2545,8 +2545,34 @@ pub fn linefeed(self: *Terminal) !void {
+ }
+ 
+ /// Backspace moves the cursor back a column (but not less than 0).
++///
++/// With reverse wrap it goes back over a soft wrap inside the region, which
++/// ends that wrap, as in xterm.js.
+ pub fn backspace(self: *Terminal) void {
+-    self.cursorLeft(1);
++    const screen: *Screen = self.screens.active;
++    const cursor = &screen.cursor;
++    if (!self.modes.get(.reverse_wrap)) return self.cursorLeftInRow(1);
++    if (cursor.pending_wrap) {
++        cursor.pending_wrap = false;
++        return;
++    }
++    if (cursor.x > 0) return screen.cursorLeft(1);
++    if (cursor.y <= self.scrolling_region.top or
++        cursor.y > self.scrolling_region.bottom or
++        !cursor.page_row.wrap_continuation) return;
++
++    rowClearWrapAbove(cursor.page_pin.*);
++    screen.cursorAbsolute(self.cols - 1, cursor.y - 1);
++    if (cursor.page_cell.wide == .spacer_head) screen.cursorLeft(1);
++}
++
++/// Move the cursor left and stop at the left edge: xterm.js goes back over
++/// a soft wrap only for a backspace.
++pub fn cursorLeftInRow(self: *Terminal, count: usize) void {
++    const x = self.screens.active.cursor.x;
++    const left = self.scrolling_region.left;
++    self.screens.active.cursorLeft(@min(@max(count, 1), if (x < left) x else x - left));
++    self.screens.active.cursor.pending_wrap = false;
+ }
+ 
+ /// Move the cursor up amount lines. If amount is greater than the maximum
+diff --git a/src/terminal/stream_terminal.zig b/src/terminal/stream_terminal.zig
+index 01aeb3a..9eb7db4 100644
+--- a/src/terminal/stream_terminal.zig
++++ b/src/terminal/stream_terminal.zig
+@@ -680,7 +680,7 @@ pub const Handler = struct {
+             .forward_index => self.terminal.forwardIndex(),
+             .cursor_up => self.terminal.cursorUp(value.value),
+             .cursor_down => self.terminal.cursorDown(value.value),
+-            .cursor_left => self.terminal.cursorLeft(value.value),
++            .cursor_left => self.terminal.cursorLeftInRow(value.value),
+             .cursor_right => self.terminal.cursorRight(value.value),
+             .cursor_pos => self.terminal.setCursorPos(value.row, value.col),
+             .cursor_col => self.terminal.setCursorCol(value.value),

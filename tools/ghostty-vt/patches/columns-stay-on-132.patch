@@ -1,0 +1,17 @@
+diff --git a/src/terminal/stream_terminal.zig b/src/terminal/stream_terminal.zig
+index 40000ab..5280fb4 100644
+--- a/src/terminal/stream_terminal.zig
++++ b/src/terminal/stream_terminal.zig
+@@ -2121,10 +2121,8 @@ pub const Handler = struct {
+ 
+             .enable_mode_3 => {},
+ 
+-            .@"132_column" => try self.terminal.deccolm(
+-                self.terminal.screens.active.alloc,
+-                if (enabled) .@"132_cols" else .@"80_cols",
+-            ),
++            // The window keeps its size, and xterm.js then does nothing.
++            .@"132_column" => {},
+ 
+             // Handled above
+             .synchronized_output => unreachable,

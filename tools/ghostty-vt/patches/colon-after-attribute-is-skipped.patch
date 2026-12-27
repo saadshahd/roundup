@@ -1,0 +1,22 @@
+diff --git a/src/terminal/sgr.zig b/src/terminal/sgr.zig
+index f203ddf..3ee5508 100644
+--- a/src/terminal/sgr.zig
++++ b/src/terminal/sgr.zig
+@@ -230,15 +230,10 @@ pub const Parser = struct {
+                     // that we receive an invalid sequence.
+                     @branchHint(.cold);
+ 
+-                    // Consume all the colon separated
+-                    // values and return them as unknown.
+-                    const start = self.idx;
++                    // Skip the colon separated values: xterm.js applies
++                    // the attribute without them.
+                     while (self.params_sep.isSet(self.idx)) self.idx += 1;
+                     self.idx += 1;
+-                    return .{ .unknown = .{
+-                        .full = self.params,
+-                        .partial = slice[0..@min(self.idx - start + 1, slice.len)],
+-                    } };
+                 },
+             }
+         }

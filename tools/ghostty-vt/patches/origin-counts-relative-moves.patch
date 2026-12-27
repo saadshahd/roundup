@@ -1,0 +1,70 @@
+diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
+index 7c43785..1efe850 100644
+--- a/src/terminal/Terminal.zig
++++ b/src/terminal/Terminal.zig
+@@ -2733,6 +2733,17 @@ pub fn cursorLeft(self: *Terminal, count_req: usize) void {
+     }
+ }
+ 
++/// In origin mode xterm.js counts every place from the top of the region,
++/// also the row a relative move ends on.
++pub fn addOriginToMove(self: *Terminal) void {
++    if (!self.modes.get(.origin)) return;
++    const cursor = &self.screens.active.cursor;
++    self.screens.active.cursorAbsolute(cursor.x, @min(
++        cursor.y +| self.scrolling_region.top,
++        self.scrolling_region.bottom,
++    ));
++}
++
+ /// Save cursor position and further state.
+ ///
+ /// The primary and alternate screen have distinct save state. One saved state
+diff --git a/src/terminal/stream_terminal.zig b/src/terminal/stream_terminal.zig
+index 9eb7db4..aacd54b 100644
+--- a/src/terminal/stream_terminal.zig
++++ b/src/terminal/stream_terminal.zig
+@@ -678,15 +678,36 @@ pub const Handler = struct {
+             .reverse_index => self.terminal.reverseIndex(),
+             .back_index => self.terminal.backIndex(),
+             .forward_index => self.terminal.forwardIndex(),
+-            .cursor_up => self.terminal.cursorUp(value.value),
+-            .cursor_down => self.terminal.cursorDown(value.value),
+-            .cursor_left => self.terminal.cursorLeftInRow(value.value),
+-            .cursor_right => self.terminal.cursorRight(value.value),
++            .cursor_up => {
++                self.terminal.cursorUp(value.value);
++                self.terminal.addOriginToMove();
++            },
++            .cursor_down => {
++                self.terminal.cursorDown(value.value);
++                self.terminal.addOriginToMove();
++            },
++            .cursor_left => {
++                self.terminal.cursorLeftInRow(value.value);
++                self.terminal.addOriginToMove();
++            },
++            .cursor_right => {
++                self.terminal.cursorRight(value.value);
++                self.terminal.addOriginToMove();
++            },
+             .cursor_pos => self.terminal.setCursorPos(value.row, value.col),
+-            .cursor_col => self.terminal.setCursorCol(value.value),
++            .cursor_col => {
++                self.terminal.setCursorCol(value.value);
++                self.terminal.addOriginToMove();
++            },
+             .cursor_row => self.terminal.setCursorRow(value.value),
+-            .cursor_col_relative => self.terminal.cursorColRelative(value.value),
+-            .cursor_row_relative => self.terminal.cursorRowRelative(value.value),
++            .cursor_col_relative => {
++                self.terminal.cursorColRelative(value.value);
++                self.terminal.addOriginToMove();
++            },
++            .cursor_row_relative => {
++                self.terminal.cursorRowRelative(value.value);
++                self.terminal.addOriginToMove();
++            },
+             .cursor_style => self.terminal.setCursorStyle(value),
+             .erase_display_below => self.terminal.eraseDisplay(.below, value),
+             .erase_display_above => self.terminal.eraseDisplay(.above, value),

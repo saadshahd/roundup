@@ -1,0 +1,178 @@
+diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
+index 695504f..7593a8a 100644
+--- a/src/terminal/Terminal.zig
++++ b/src/terminal/Terminal.zig
+@@ -67,6 +67,13 @@ height_px: u32 = 0,
+ /// The current scrolling region.
+ scrolling_region: ScrollingRegion,
+ 
++/// The region and tab stops of the primary screen while the alternate
++/// screen, which has its own, is shown.
++primary_layout: ?struct {
++    scrolling_region: ScrollingRegion,
++    tabstops: Tabstops,
++} = null,
++
+ /// The last reported pwd, if any.
+ pwd: std.ArrayList(u8),
+ 
+@@ -267,6 +274,11 @@ pub const ScrollingRegion = struct {
+     // Precondition: right <= cols - 1
+     left: size.CellCountInt,
+     right: size.CellCountInt,
++
++    /// The whole screen.
++    fn full(cols: size.CellCountInt, rows: size.CellCountInt) ScrollingRegion {
++        return .{ .top = 0, .bottom = rows - 1, .left = 0, .right = cols - 1 };
++    }
+ };
+ 
+ /// Terminal-level cursor state shared by all screens.
+@@ -398,6 +410,7 @@ pub fn init(
+ 
+ pub fn deinit(self: *Terminal, alloc: Allocator) void {
+     self.tabstops.deinit(alloc);
++    if (self.primary_layout) |*layout| layout.tabstops.deinit(alloc);
+     self.screens.deinit(alloc);
+     self.colors.palette.deinit(alloc);
+     self.pwd.deinit(alloc);
+@@ -5051,6 +5064,7 @@ pub fn resize(
+     errdefer if (new_tabstops) |*v| v.deinit(alloc);
+     if (self.cols != opts.cols) {
+         try tw.check(.tabstops);
++        if (self.primary_layout) |*layout| try layout.tabstops.resize(alloc, opts.cols);
+         new_tabstops = try .init(
+             alloc,
+             opts.cols,
+@@ -5150,6 +5164,11 @@ pub fn resize(
+         new_tabstops = null;
+     }
+ 
++    if (self.primary_layout) |*layout| {
++        layout.scrolling_region = .full(opts.cols, opts.rows);
++        if (self.cols != opts.cols) layout.tabstops.reset(TABSTOP_INTERVAL);
++    }
++
+     // Whenever we resize we just mark it as a screen clear
+     self.flags.dirty.clear = true;
+ 
+@@ -5839,6 +5858,15 @@ pub fn switchScreen(self: *Terminal, key: ScreenSet.Key) !?*Screen {
+     return old;
+ }
+ 
++/// Go back to the region and tab stops of the primary screen.
++fn usePrimaryLayout(self: *Terminal, alloc: Allocator) void {
++    const layout = self.primary_layout orelse return;
++    self.tabstops.deinit(alloc);
++    self.tabstops = layout.tabstops;
++    self.scrolling_region = layout.scrolling_region;
++    self.primary_layout = null;
++}
++
+ /// Switch screen via a mode switch (e.g. mode 47, 1047, 1049).
+ /// This is a much more opinionated operation than `switchScreen`
+ /// since it also handles the behaviors of the specific mode,
+@@ -5859,64 +5887,43 @@ pub fn switchScreenMode(
+     // We shouldn't touch anything in here without adding a unit
+     // test AND verifying the behavior with xterm.
+ 
+-    switch (mode) {
+-        .@"47" => {},
+-
+-        // If we're disabling 1047 and we're on alt screen then
+-        // we clear the screen.
+-        .@"1047" => if (!enabled and self.screens.active_key == .alternate) {
+-            self.eraseDisplay(.complete, false);
+-        },
++    // As in xterm.js: 1049 saves the cursor before the switch and restores
++    // it after, the cursor itself is shared, and the alternate screen starts
++    // empty, in the current background, with its own region and tab stops.
++    if (mode == .@"1049" and enabled) self.saveCursor();
+ 
+-        // 1049 unconditionally saves the cursor on enabling, even
+-        // if we're already on the alternate screen.
+-        .@"1049" => if (enabled) self.saveCursor(),
+-    }
+-
+-    // Switch screens first to whatever we're going to.
++    const alloc = self.gpa();
+     const to: ScreenSet.Key = if (enabled) .alternate else .primary;
+-    const old_ = try self.switchScreen(to);
+-
+-    switch (mode) {
+-        // For these modes, we need to copy the cursor. We only copy
+-        // the cursor if the screen actually changed, otherwise the
+-        // cursor is already copied. The cursor is copied regardless
+-        // of destination screen.
+-        .@"47", .@"1047" => if (old_) |old| {
+-            self.screens.active.cursorCopy(old.cursor, .{
+-                .hyperlink = false,
+-            }) catch |err| {
+-                log.warn(
+-                    "cursor copy failed entering alt screen err={}",
+-                    .{err},
+-                );
+-            };
+-        },
++    var tabstops: ?Tabstops = if (enabled and self.primary_layout == null)
++        try .init(alloc, self.cols, TABSTOP_INTERVAL)
++    else
++        null;
++    defer if (tabstops) |*unused| unused.deinit(alloc);
+ 
+-        // Mode 1049 restores cursor on the primary screen when
+-        // we disable it.
+-        .@"1049" => if (enabled) {
+-            assert(self.screens.active_key == .alternate);
+-            self.eraseDisplay(.complete, false);
++    if (try self.switchScreen(to)) |old| {
++        self.screens.active.cursorCopy(old.cursor, .{
++            .hyperlink = false,
++        }) catch |err| {
++            log.warn("cursor copy failed switching screen err={}", .{err});
++        };
+ 
+-            // When we enter alt screen with 1049, we always copy the
+-            // cursor from the primary screen (if we weren't already
+-            // on it).
+-            if (old_) |old| {
+-                self.screens.active.cursorCopy(old.cursor, .{
+-                    .hyperlink = false,
+-                }) catch |err| {
+-                    log.warn(
+-                        "cursor copy failed entering alt screen err={}",
+-                        .{err},
+-                    );
++        if (enabled) {
++            if (tabstops) |own| {
++                self.primary_layout = .{
++                    .scrolling_region = self.scrolling_region,
++                    .tabstops = self.tabstops,
+                 };
++                self.tabstops = own;
++                tabstops = null;
+             }
+-        } else {
+-            assert(self.screens.active_key == .primary);
+-            self.restoreCursor();
+-        },
++            self.scrolling_region = .full(self.cols, self.rows);
++            const pending_wrap = self.screens.active.cursor.pending_wrap;
++            self.eraseDisplay(.complete, false);
++            self.screens.active.cursor.pending_wrap = pending_wrap;
++        } else self.usePrimaryLayout(alloc);
+     }
++
++    if (mode == .@"1049" and !enabled) self.restoreCursor();
+ }
+ 
+ /// Modal screen changes. These map to the literal terminal
+@@ -5959,6 +5966,8 @@ pub fn plainStringUnwrapped(self: *Terminal, alloc: Allocator) ![]const u8 {
+ /// this will reuse the existing memory. In the latter case, memory may
+ /// be wasted (since its unused) but it isn't leaked.
+ pub fn fullReset(self: *Terminal) void {
++    self.usePrimaryLayout(self.gpa());
++
+     // Ensure we're back on primary screen
+     self.screens.switchTo(.primary);
+ 

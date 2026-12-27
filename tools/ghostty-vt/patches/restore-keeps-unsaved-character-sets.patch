@@ -1,0 +1,49 @@
+diff --git a/src/terminal/Screen.zig b/src/terminal/Screen.zig
+index e82a7ee..15ecb1f 100644
+--- a/src/terminal/Screen.zig
++++ b/src/terminal/Screen.zig
+@@ -278,6 +278,20 @@ pub const CharsetState = struct {
+     /// Single shift where a slot is used for exactly one char.
+     single_shift: ?charsets.Slots = null,
+ 
++    /// How many slots, from G0 up, a program has reached by choosing a set.
++    chosen: u3 = 0,
++
++    /// A restore brings back only the slots chosen when the cursor was
++    /// saved, as in xterm.js.
++    pub fn restore(self: *CharsetState, saved: CharsetState) void {
++        inline for (.{ .G0, .G1, .G2, .G3 }, 0..) |slot, i| {
++            if (i < saved.chosen) self.charsets.set(slot, saved.charsets.get(slot));
++        }
++        self.gl = saved.gl;
++        self.gr = saved.gr;
++        self.single_shift = null;
++    }
++
+     /// An array to map a charset slot to a lookup table.
+     ///
+     /// We use this bespoke struct instead of `std.EnumArray` because
+diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
+index 5704a02..288002c 100644
+--- a/src/terminal/Terminal.zig
++++ b/src/terminal/Terminal.zig
+@@ -2501,7 +2501,9 @@ fn printWrap(self: *Terminal) !void {
+ 
+ /// Set the charset into the given slot.
+ pub fn configureCharset(self: *Terminal, slot: charsets.Slots, set: charsets.Charset) void {
+-    self.screens.active.charset.charsets.set(slot, set);
++    const charset = &self.screens.active.charset;
++    charset.charsets.set(slot, set);
++    charset.chosen = @max(charset.chosen, @as(u3, @intCast(@intFromEnum(slot))) + 1);
+ }
+ 
+ /// Invoke the charset in slot into the active slot. If single is true,
+@@ -2791,7 +2793,7 @@ pub fn restoreCursor(self: *Terminal) void {
+         self.screens.active.manualStyleUpdate() catch unreachable;
+     };
+ 
+-    self.screens.active.charset = saved.charset;
++    self.screens.active.charset.restore(saved.charset);
+     self.modes.set(.origin, saved.origin);
+     self.screens.active.cursor.pending_wrap = saved.pending_wrap;
+     self.screens.active.cursor.protected = saved.protected;

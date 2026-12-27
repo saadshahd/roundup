@@ -1,0 +1,257 @@
+diff --git a/src/terminal/Screen.zig b/src/terminal/Screen.zig
+index 663999b..e82a7ee 100644
+--- a/src/terminal/Screen.zig
++++ b/src/terminal/Screen.zig
+@@ -187,6 +187,11 @@ pub const Cursor = struct {
+     /// because its most likely null.
+     hyperlink: ?*hyperlink.Hyperlink = null,
+ 
++    /// The underline and open link that a restore has hidden: xterm.js keeps
++    /// them until the program sets an underline or a link again.
++    hidden_underline: ?Underline = null,
++    hidden_hyperlink: ?*hyperlink.Hyperlink = null,
++
+     /// The current semantic content type for the cursor that will be
+     /// applied to any newly written cells.
+     semantic_content: pagepkg.Cell.SemanticContent = .output,
+@@ -198,11 +203,52 @@ pub const Cursor = struct {
+     page_row: *pagepkg.Row,
+     page_cell: *pagepkg.Cell,
+ 
++    pub const Underline = struct {
++        kind: sgr.Attribute.Underline = .none,
++        color: style.Style.Color = .none,
++    };
++
+     pub fn deinit(self: *Cursor, alloc: Allocator) void {
+         if (self.hyperlink) |link| {
+             link.deinit(alloc);
+             alloc.destroy(link);
+         }
++        self.dropHiddenHyperlink(alloc);
++    }
++
++    pub fn dropHiddenHyperlink(self: *Cursor, alloc: Allocator) void {
++        const link = self.hidden_hyperlink orelse return;
++        link.deinit(alloc);
++        alloc.destroy(link);
++        self.hidden_hyperlink = null;
++    }
++
++    /// The underline of the running program, shown or not.
++    fn liveUnderline(self: *const Cursor) Underline {
++        return self.hidden_underline orelse .{
++            .kind = self.style.flags.underline,
++            .color = self.style.underline_color,
++        };
++    }
++
++    /// Show the underline again. The link follows with showHyperlink.
++    fn showUnderline(self: *Cursor) void {
++        const underline = self.hidden_underline orelse return;
++        if (underline.kind != .none) self.style.flags.underline = underline.kind;
++        self.style.underline_color = underline.color;
++        self.hidden_underline = null;
++    }
++
++    fn applyAttribute(self: *Cursor, attr: sgr.Attribute) void {
++        switch (attr) {
++            .unset, .underline, .reset_underline_color => self.showUnderline(),
++            .underline_color, .@"256_underline_color" => if (self.hidden_underline) |*underline| {
++                underline.color = (style.Style{}).withAttribute(attr).underline_color;
++                return;
++            },
++            else => {},
++        }
++        self.style = self.style.withAttribute(attr);
+     }
+ };
+ 
+@@ -213,6 +259,8 @@ pub const SavedCursor = struct {
+     style: style.Style = .{},
+     protected: bool = false,
+     pending_wrap: bool = false,
++    /// Whether an underline or a link was shown. Which one is not saved.
++    extended: bool = false,
+     origin: bool = false,
+     charset: CharsetState = .{},
+ };
+@@ -1522,6 +1570,7 @@ pub fn cursorCopy(self: *Screen, other: Cursor, opts: struct {
+ 
+     // End any currently active hyperlink on our cursor.
+     self.endHyperlink();
++    self.cursor.dropHiddenHyperlink(self.alloc);
+ 
+     const old = self.cursor;
+     self.cursor = other;
+@@ -1536,6 +1585,7 @@ pub fn cursorCopy(self: *Screen, other: Cursor, opts: struct {
+     // Hyperlinks will be managed separately below.
+     self.cursor.hyperlink_id = 0;
+     self.cursor.hyperlink = null;
++    self.cursor.hidden_hyperlink = null;
+ 
+     // Keep our old page pin and X/Y because:
+     // 1. The old style will need to be cleaned up from the page it's from.
+@@ -2507,8 +2557,9 @@ pub fn setAttribute(
+     attr: sgr.Attribute,
+ ) PageList.IncreaseCapacityError!void {
+     const old_style = self.cursor.style;
+-    self.cursor.style = self.cursor.style.withAttribute(attr);
++    self.cursor.applyAttribute(attr);
+     try self.commitStyle(old_style);
++    try self.showHyperlink();
+ }
+ 
+ /// Set all the style attributes of one SGR sequence for the current
+@@ -2524,8 +2575,59 @@ pub fn setAttributes(
+ ) PageList.IncreaseCapacityError!void {
+     const old_style = self.cursor.style;
+     var p = parser;
+-    while (p.next()) |attr| self.cursor.style = self.cursor.style.withAttribute(attr);
++    while (p.next()) |attr| self.cursor.applyAttribute(attr);
++    try self.commitStyle(old_style);
++    try self.showHyperlink();
++}
++
++/// Take the style of a saved cursor. An underline and a link show after it
++/// only if one of them was shown when it was saved. Only that there was an
++/// underline is saved, not its kind.
++pub fn restoreStyle(
++    self: *Screen,
++    saved: SavedCursor,
++) PageList.IncreaseCapacityError!void {
++    const underline = self.cursor.liveUnderline();
++    self.cursor.style = saved.style;
++    if (saved.style.flags.underline != .none) self.cursor.style.flags.underline = .single;
++    self.cursor.hidden_underline = underline;
++    if (saved.extended) self.cursor.showUnderline() else self.hideHyperlink();
++    errdefer self.cursor.style = .{};
++    try self.manualStyleUpdate();
++    try self.showHyperlink();
++}
++
++fn hideHyperlink(self: *Screen) void {
++    const link = self.cursor.hyperlink orelse return;
++    const page = self.cursor.page_pin.node.page();
++    page.hyperlink_set.release(page.memory, self.cursor.hyperlink_id);
++    self.cursor.hyperlink_id = 0;
++    self.cursor.hyperlink = null;
++    self.cursor.hidden_hyperlink = link;
++}
++
++fn showHyperlink(self: *Screen) PageList.IncreaseCapacityError!void {
++    if (self.cursor.hidden_underline != null) return;
++    const link = self.cursor.hidden_hyperlink orelse return;
++    self.cursor.hidden_hyperlink = null;
++    defer {
++        link.deinit(self.alloc);
++        self.alloc.destroy(link);
++    }
++    try self.useHyperlink(link.*);
++}
++
++/// OSC 8: open a link, or close the open one.
++pub fn setHyperlink(
++    self: *Screen,
++    uri: ?[]const u8,
++    id: ?[]const u8,
++) PageList.IncreaseCapacityError!void {
++    self.cursor.dropHiddenHyperlink(self.alloc);
++    const old_style = self.cursor.style;
++    self.cursor.showUnderline();
+     try self.commitStyle(old_style);
++    if (uri) |open| try self.startHyperlink(open, id) else self.endHyperlink();
+ }
+ 
+ const commitStyle_tw = tripwire.module(enum {
+@@ -2865,7 +2967,14 @@ pub fn startHyperlink(
+         .explicit => {},
+         .implicit => self.cursor.hyperlink_implicit_id -%= 1,
+     };
++    try self.useHyperlink(link);
++}
+ 
++/// Make this link the one of the cells to come.
++fn useHyperlink(
++    self: *Screen,
++    link: hyperlink.Hyperlink,
++) PageList.IncreaseCapacityError!void {
+     // Loop until we have enough page memory to add the hyperlink
+     while (true) {
+         if (self.startHyperlinkOnce(link)) {
+diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
+index f4e6436..5704a02 100644
+--- a/src/terminal/Terminal.zig
++++ b/src/terminal/Terminal.zig
+@@ -2756,6 +2756,9 @@ pub fn saveCursor(self: *Terminal) void {
+         .style = self.screens.active.cursor.style,
+         .protected = self.screens.active.cursor.protected,
+         .pending_wrap = self.screens.active.cursor.pending_wrap,
++        .extended = self.screens.active.cursor.hidden_underline == null and
++            (self.screens.active.cursor.style.flags.underline != .none or
++                self.screens.active.cursor.hyperlink != null),
+         .origin = self.modes.get(.origin),
+         .charset = self.screens.active.charset,
+     };
+@@ -2777,8 +2780,7 @@ pub fn restoreCursor(self: *Terminal) void {
+     };
+ 
+     // Set the style first because it can fail
+-    self.screens.active.cursor.style = saved.style;
+-    self.screens.active.manualStyleUpdate() catch |err| {
++    self.screens.active.restoreStyle(saved) catch |err| {
+         // Regardless of the error here, we revert back to an unstyled
+         // cursor. It is more important that the restore succeeds in
+         // other attributes because terminals have no way to communicate
+@@ -5704,10 +5706,6 @@ pub fn switchScreen(self: *Terminal, key: ScreenSet.Key) !?*Screen {
+     if (self.screens.active_key == key) return null;
+     const old = self.screens.active;
+ 
+-    // We always end hyperlink state when switching screens.
+-    // We need to do this on the original screen.
+-    old.endHyperlink();
+-
+     // Switch the screens/
+     const new = self.screens.get(key) orelse new: {
+         const primary = self.screens.get(.primary).?;
+@@ -5814,11 +5812,12 @@ pub fn switchScreenMode(
+     defer if (tabstops) |*unused| unused.deinit(alloc);
+ 
+     if (try self.switchScreen(to)) |old| {
+-        self.screens.active.cursorCopy(old.cursor, .{
+-            .hyperlink = false,
+-        }) catch |err| {
++        self.screens.active.cursorCopy(old.cursor, .{}) catch |err| {
+             log.warn("cursor copy failed switching screen err={}", .{err});
+         };
++        self.screens.active.cursor.hidden_hyperlink = old.cursor.hidden_hyperlink;
++        old.cursor.hidden_hyperlink = null;
++        old.endHyperlink();
+ 
+         if (enabled) {
+             if (tabstops) |own| {
+@@ -5956,6 +5955,9 @@ pub fn softReset(self: *Terminal) void {
+     const screen: *Screen = self.screens.active;
+     screen.cursor.style = .{};
+     screen.manualStyleUpdate() catch unreachable;
++    screen.endHyperlink();
++    screen.cursor.dropHiddenHyperlink(screen.alloc);
++    screen.cursor.hidden_underline = null;
+     screen.cursor.protected = false;
+     // xterm also forgets which protection mode was used last, so erasing
+     // after a soft reset no longer skips ISO (SPA) protected cells.
+diff --git a/src/terminal/stream_terminal.zig b/src/terminal/stream_terminal.zig
+index 044f441..0325269 100644
+--- a/src/terminal/stream_terminal.zig
++++ b/src/terminal/stream_terminal.zig
+@@ -806,8 +806,8 @@ pub const Handler = struct {
+ 
+                 if (self.effects.reset) |func| func(self);
+             },
+-            .start_hyperlink => try self.terminal.screens.active.startHyperlink(value.uri, value.id),
+-            .end_hyperlink => self.terminal.screens.active.endHyperlink(),
++            .start_hyperlink => try self.terminal.screens.active.setHyperlink(value.uri, value.id),
++            .end_hyperlink => try self.terminal.screens.active.setHyperlink(null, null),
+             .semantic_prompt => try self.semanticPrompt(value),
+             .mouse_shape => self.terminal.mouse_shape = value,
+             .mouse_shape_reset => self.terminal.mouse_shape = .text,

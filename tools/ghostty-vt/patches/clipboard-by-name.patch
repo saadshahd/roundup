@@ -193,6 +193,15 @@ index 3de5fb8..9fec262 100644
                      .data = value,
                  },
              };
+@@ -393,7 +393,7 @@ test "OSC: 1337: test Copy with non-empty value that is valid base64" {
+ 
+     const cmd = p.end('\x1b').?.*;
+     try testing.expect(cmd == .clipboard_contents);
+-    try testing.expectEqual('c', cmd.clipboard_contents.kind);
++    try testing.expectEqual(0, cmd.clipboard_contents.kind);
+     try testing.expectEqualStrings("YWJjMTIz", cmd.clipboard_contents.data);
+ }
+ 
 diff --git a/src/terminal/stream.zig b/src/terminal/stream.zig
 index ccce46b..8d99cff 100644
 --- a/src/terminal/stream.zig

@@ -225,7 +225,7 @@
   {"ask": "\u001b[?2031h", "today": ""},
   {"ask": "\u001b\u0005", "today": ""},
   {"ask": "\u0005", "today": ""},
-  {"ask": "\u001b[31;1m\u001bP$qm\u001b\\", "today": "\u001bP1$r0m\u001b\\", "view": "\u001bP1$r0;1;31m\u001b\\"},
+  {"ask": "\u001b[31;1m\u001bP$qm\u001b\\", "today": "\u001bP1$r0m\u001b\\"},
   {"ask": "\u001b[2;3r\u001bP$qr\u001b\\", "today": "\u001bP1$r2;3r\u001b\\"},
   {"ask": "\u001b[4 q\u001bP$q q\u001b\\", "today": "\u001bP1$r2 q\u001b\\"},
   {"ask": "ab\u001b[6n\u001b[?6n", "today": "\u001b[1;3R\u001b[?1;3R"},

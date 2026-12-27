@@ -32,7 +32,7 @@ rebuilt, and a changed manifest gives CI a new cache key.
 | `keep-variation-selectors.patch` | U+FE0E and U+FE0F were dropped after some characters (`☝`, digits); xterm.js keeps them. |
 | `erase-ends-wrap-above.patch` | Erasing a row left the row above marked as wrapped onto it, so a wider window or a copy joined them. |
 | `repeat-last-character.patch` | `CSI b` repeated the last character even when another control came after it; xterm repeats nothing. |
-| `alternate-screen-colour.patch` | Mode 1049 with a background colour set left the alternate screen plain; xterm fills it. |
+| `alternate-screen-starts-empty.patch` | The alternate screen opened plain while a background colour was set, kept its old text when opened again, and took the scroll region and tab stops of the main one; xterm.js opens it empty, in that colour, with its own. |
 | `symbol-width.patch` | U+2630 and other signs Unicode 16 made wide took 2 cells; xterm and xterm.js give them 1. Signs made wide after Unicode 11 (🫠, 🛖) take 1 too, as in xterm.js, and U+1F93B and U+1F946 take 2. |
 | `reverse-index-ends-wrap.patch` | `ESC M` on the top row at the right edge kept the pending wrap, so the next character landed a row lower. |
 | `zero-count-is-one.patch` | A count of 0 in `CSI I S Z L M P a e` did nothing; xterm takes it as 1. |
@@ -62,6 +62,21 @@ rebuilt, and a changed manifest gives CI a new cache key.
 | `scroll-up-keeps-no-history.patch` | `CSI S` moved rows into history; xterm.js drops them. |
 | `saved-cursor-stays-on-text.patch` | `ESC 8` went back to the same row of the screen after it had scrolled, and brought back a pending wrap; xterm.js goes to the row the text moved to. |
 | `underline-colour-resets-to-white.patch` | `CSI 59 m` went back to the text colour; xterm.js underlines in white until `CSI 0 m`. |
+| `columns-stay-on-132.patch` | `CSI ?3 h` with mode 40 made the screen 132 columns wide in a pane of another width; xterm.js keeps the width. |
+| `saved-cursor-keeps-wraparound.patch` | `ESC 8` left mode 7 as it was; xterm.js saves and restores it, and turns it on when nothing was saved. |
+| `restore-keeps-unsaved-character-sets.patch` | `ESC 8` without a save put the character sets back to ASCII; xterm.js keeps them. |
+| `pattern-keeps-style.patch` | `ESC # 8` filled the screen with plain letters and ended the scroll region and origin mode; xterm.js gives the letters the style of the cursor and keeps both. |
+| `origin-counts-relative-moves.patch` | A relative move in origin mode did not add the top of the region again, as xterm.js does. |
+| `tab-stops-stay-on-resize.patch` | A resize put the tab stops back to every 8 columns; xterm.js keeps the ones the program set. |
+| `colon-after-attribute-is-skipped.patch` | `CSI 1:1 m` set nothing; xterm.js skips what follows the colon and sets bold. |
+| `scroll-down-adds-plain-rows.patch` | `CSI T` filled the new rows with the background colour, and a count of 0 did nothing; xterm.js adds plain rows and counts 0 as 1. |
+| `no-guarded-areas.patch` | `ESC V` and `ESC W` protected cells from an erase; xterm.js does not know them. |
+| `tab-back-waits-after-last-column.patch` | `CSI Z` after a character in the last column moved the cursor; xterm.js leaves it there. |
+| `only-backspace-wraps-back.patch` | With mode 45 `CSI D` went to the row above too, and mode 1045 wrapped from the top row to the bottom one; in xterm.js only a backspace goes back, and no further than the top. |
+| `half-of-wide-takes-style.patch` | The half left of an overwritten wide character lost its style; xterm.js gives it that of the cursor. |
+| `restore-hides-underline-and-link.patch` | `ESC 8` left an open link on, and brought a saved underline back with its kind and colour; xterm.js hides or shows both by whether either was on when saved. |
+| `wrapped-line-lays-out-its-text.patch` | A new width kept the background colour after the text of a wrapped line; xterm.js clears it, or its first cell in a narrower window. |
+| `wider-alternate-keeps-wraps.patch` | A wider window ended every wrap on the alternate screen; xterm.js keeps them. |
 
 Drop a patch when the pinned commit has the repair. To change one, edit a clone
 of the pinned source, save `git diff` to `patches/`, and update its SHA-256.

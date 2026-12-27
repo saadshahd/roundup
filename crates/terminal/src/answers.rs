@@ -42,6 +42,7 @@ fn setting(reply: &str) -> Option<&str> {
     match reply.trim_end_matches(['\x1b', '\\']).chars().last()? {
         'q' if !reply.contains('"') => known.map(|_| "\x1bP1$r2 q\x1b\\"),
         's' => Some("\x1bP0$r\x1b\\"),
+        'm' => Some("\x1bP1$r0m\x1b\\"),
         _ => (known.is_some() || reply.starts_with("\x1bP0$r")).then_some(reply),
     }
 }

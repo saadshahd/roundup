@@ -1,0 +1,24 @@
+diff --git a/src/terminal/stream.zig b/src/terminal/stream.zig
+index d9b0fe5..a71623a 100644
+--- a/src/terminal/stream.zig
++++ b/src/terminal/stream.zig
+@@ -3366,16 +3366,11 @@ pub fn Stream(comptime H: type) type {
+                 },
+ 
+                 // SPA - Start of Guarded Area
+-                'V' => switch (action.intermediates.len) {
+-                    0 => self.handler.vt(.protected_mode_iso, {}),
+-                    else => log.warn("unimplemented ESC callback: {f}", .{action}),
+-                },
++                // xterm.js has no guarded areas.
++                'V' => {},
+ 
+                 // EPA - End of Guarded Area
+-                'W' => switch (action.intermediates.len) {
+-                    0 => self.handler.vt(.protected_mode_off, {}),
+-                    else => log.warn("unimplemented ESC callback: {f}", .{action}),
+-                },
++                'W' => {},
+ 
+                 // DECID
+                 'Z' => if (action.intermediates.len == 0) {

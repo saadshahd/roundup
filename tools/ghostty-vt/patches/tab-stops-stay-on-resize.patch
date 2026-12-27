@@ -1,0 +1,74 @@
+diff --git a/src/terminal/Tabstops.zig b/src/terminal/Tabstops.zig
+index fb1d7ae..175d2a7 100644
+--- a/src/terminal/Tabstops.zig
++++ b/src/terminal/Tabstops.zig
+@@ -155,6 +155,24 @@ pub fn resize(
+     self.cols = cols;
+ }
+ 
++/// Resize, keep every tabstop, and go on from the last one in steps of
++/// interval, as xterm.js does.
++pub fn extend(
++    self: *Tabstops,
++    alloc: Allocator,
++    cols: usize,
++    interval: usize,
++) Allocator.Error!void {
++    try self.resize(alloc, cols);
++    var i = cols;
++    if (i < self.capacity() and self.get(i)) return;
++    while (i > 0) {
++        i -= 1;
++        if (self.get(i)) break;
++    }
++    while (i < cols) : (i += interval) self.set(i);
++}
++
+ /// Return the maximum number of columns this can support currently.
+ pub fn capacity(self: Tabstops) usize {
+     return (prealloc_count + self.dynamic_stops.len) * unit_bits;
+diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
+index f4378fb..e84e659 100644
+--- a/src/terminal/Terminal.zig
++++ b/src/terminal/Terminal.zig
+@@ -4945,18 +4945,11 @@ pub fn resize(
+     // If our cols/rows didn't change, skip grid work but still apply pixels.
+     if (self.cols == opts.cols and self.rows == opts.rows) return;
+ 
+-    // Build replacement tabstops without touching the current table. Keep
+-    // ownership here until every fallible resize operation has succeeded.
+-    var new_tabstops: ?Tabstops = null;
+-    errdefer if (new_tabstops) |*v| v.deinit(alloc);
++    // More columns in the table do no harm if a later step fails.
+     if (self.cols != opts.cols) {
+         try tw.check(.tabstops);
+-        if (self.primary_layout) |*layout| try layout.tabstops.resize(alloc, opts.cols);
+-        new_tabstops = try .init(
+-            alloc,
+-            opts.cols,
+-            TABSTOP_INTERVAL,
+-        );
++        try self.tabstops.extend(alloc, opts.cols, TABSTOP_INTERVAL);
++        if (self.primary_layout) |*layout| try layout.tabstops.extend(alloc, opts.cols, TABSTOP_INTERVAL);
+     }
+ 
+     // Resize primary screen, which supports reflow. We do this first
+@@ -5047,17 +5040,7 @@ pub fn resize(
+     // committed their new sizes and the remaining Terminal state must follow.
+     errdefer comptime unreachable;
+ 
+-    // All fallible work is complete. Replace the old tabstop table only now.
+-    if (new_tabstops) |v| {
+-        self.tabstops.deinit(alloc);
+-        self.tabstops = v;
+-        new_tabstops = null;
+-    }
+-
+-    if (self.primary_layout) |*layout| {
+-        layout.scrolling_region = .full(opts.cols, opts.rows);
+-        if (self.cols != opts.cols) layout.tabstops.reset(TABSTOP_INTERVAL);
+-    }
++    if (self.primary_layout) |*layout| layout.scrolling_region = .full(opts.cols, opts.rows);
+ 
+     // Whenever we resize we just mark it as a screen clear
+     self.flags.dirty.clear = true;
