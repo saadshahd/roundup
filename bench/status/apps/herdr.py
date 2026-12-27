@@ -32,7 +32,7 @@ class App:
         return done.stdout
 
     def start(self, agent, cwd: Path, program: Path):
-        # herdr finds a program by its usual name, so the one under test goes first on PATH.
+        """herdr finds a program by its usual name, so the one under test goes first on PATH."""
         shims = self.root / "shims"
         shims.mkdir()
         (shims / agent.COMMAND).symlink_to(program)

@@ -8,12 +8,11 @@ from pathlib import Path
 from score import score, total
 
 HERE = Path(__file__).resolve().parent
-# The container's own sign-in warning says nothing about a session.
-NOISE = ("apiKeyHelper", "CCR_")
+SIGN_IN_WARNING = ("apiKeyHelper", "CCR_")
 
 
 def clean(text):
-    lines = [line.rstrip() for line in text.splitlines() if not any(n in line for n in NOISE)]
+    lines = [line.rstrip() for line in text.splitlines() if not any(n in line for n in SIGN_IN_WARNING)]
     return "\n".join(lines).rstrip()
 
 

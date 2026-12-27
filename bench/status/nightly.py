@@ -1,4 +1,5 @@
 """Plays the newest release of each agent program and rival, and writes one dated file of counts.
+Only rivals that run on Linux are played.
 
 usage: nightly.py --out DIR --vendors DIR --app NAME=roundup:PATH [--public-sessions DIR]
        [--program NAME=AGENT:PATH] [--settings nightly.json] [--at-once N]
@@ -31,14 +32,12 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import sealed
 
-# name: (module in agents/, npm package, its command)
 PROGRAMS = {
     "claude": ("claude_code", "@anthropic-ai/claude-code", "claude"),
     "codex": ("codex", "@openai/codex", "codex"),
     "opencode": ("opencode", "opencode-ai", "opencode"),
     "opencode2": ("opencode2", "@opencode/cli", "opencode"),
 }
-# name: (its release list, the apps/ modules it plays as). Only rivals that run on Linux.
 RIVALS = {"herdr": ("https://herdr.dev/latest.json", {"herdr": "herdr", "herdr with its hooks": "herdr+"})}
 OWN = "roundup"
 PLAIN = re.compile(r"\d+(\.\d+)+")

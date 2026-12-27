@@ -1,18 +1,3 @@
-# A proposal: it runs only once the owner puts it among the workflows, which only the owner changes (L118).
-#
-# To install:
-#   1. git mv bench/status/nightly.proposed.yml .github/workflows/status-nightly.yml
-#   2. For rivals' counts, make a key pair on your computer and commit only the certificate:
-#        openssl req -x509 -newkey rsa:4096 -nodes -days 3650 -subj /CN=status-bench \
-#          -keyout ~/status-bench.key -out bench/status/nightly.pem
-#      This repo is public, so anyone can download a run's artifacts. The private file is therefore kept only
-#      encrypted to that certificate. Without the certificate it is thrown away. To read one night's:
-#        openssl cms -decrypt -inform DER -in private.cms -inkey ~/status-bench.key
-#   3. Edit bench/status/nightly.json: `skip` holds the versions never to install, and
-#      `rivals_in_public_data: true` puts rivals' counts in the public file.
-# To try it once: gh workflow run status-nightly
-#
-# It installs and runs vendors' newest programs, so the job holds no secret and can only read the repo.
 name: status-nightly
 
 on:
@@ -61,7 +46,7 @@ jobs:
         run: |
           python3 -I bench/status/nightly.py --out "$RUNNER_TEMP/nights" --vendors "$RUNNER_TEMP/vendors" \
             --app "roundup=roundup:$RUNNER_TEMP/roundup" --at-once 2 | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Encrypt the private counts
+      - name: Encrypt the private counts, or throw them away without a certificate
         if: always()
         run: |
           mkdir -p "$RUNNER_TEMP/kept"

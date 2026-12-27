@@ -32,7 +32,6 @@ DIALOGS = {
     "permission": re.compile(r"Permission required"),
     "question": re.compile(r"enter submit|↑↓ select"),
 }
-# The permission dialog for one named command, for when the dialog before it may still be on the screen.
 ASKS_FOR = r"Permission required[\s\S]*{}\s"
 RIGHT = b"\x1b[C"
 KEYS = {
@@ -45,6 +44,8 @@ KEYS = {
 
 
 def install(home: Path, cwd: Path, url: str, trusted=True) -> dict:
+    """OpenCode 1.x downloads its plugin kit into its folder on its first start and waits for it; a folder
+    that already lists the kit is left alone, as on any later start. It asks for nothing by default."""
     config = home / ".config/opencode"
     config.mkdir(parents=True, exist_ok=True)
     model = {"name": "Bench", "tool_call": True, "limit": {"context": 200000, "output": 8000}}
@@ -62,11 +63,8 @@ def install(home: Path, cwd: Path, url: str, trusted=True) -> dict:
         "small_model": "bench/bench",
         "autoupdate": False,
         "share": "disabled",
-        # OpenCode asks for nothing by default, so only the steps that ask match a rule that asks.
         "permission": {"bash": {"*": "allow", "*touch*": "ask"}, "edit": "ask"},
     }))
-    # OpenCode 1.x downloads its plugin kit into this folder on its first start and waits for it;
-    # a folder that already lists the kit is left alone, as on any later start.
     kit = {"dependencies": {"@opencode-ai/plugin": "*"}}
     (config / "node_modules").mkdir()
     (config / "package.json").write_text(json.dumps(kit))
@@ -79,7 +77,7 @@ def install(home: Path, cwd: Path, url: str, trusted=True) -> dict:
 
 
 def tool(step: dict) -> dict:
-    # OpenCode stops to ask whether to go on after three calls that are the same.
+    """Each call has its own number: OpenCode stops to ask whether to go on after three that are the same."""
     kind, number = step["tool"], step.get("number", 1)
     if kind == "shell":
         asks = step.get("dialog") == "permission"
@@ -89,7 +87,6 @@ def tool(step: dict) -> dict:
     if kind == "edit":
         return {"name": "write", "arguments": json.dumps({"filePath": "notes.md", "content": f"line {number}\n"})}
     if kind == "read":
-        # A file outside the project asks.
         return {"name": "read", "arguments": json.dumps({"filePath": step["path"]})}
     if kind == "question":
         question = {

@@ -184,6 +184,7 @@ def with_plans(events):
 
 
 def codex(path):
+    """Codex keeps no line for an approval; the time beyond the command's own is the wait."""
     rows = list(json_lines(path))
     meta = next((r.get("payload") or {} for r in rows if r.get("type") == "session_meta"), {})
     by_event = any((r.get("payload") or {}).get("type") == "user_message" for r in rows if r.get("type") == "event_msg")
@@ -231,7 +232,6 @@ def codex(path):
             text = output if isinstance(output, str) else json.dumps(output)
             denied = DENIED.search(text[:300])
             took = made.get("took") or wall_time({}, text[:300])
-            # The program keeps no line for an approval; the time beyond the command's own is the wait.
             waited = t - made.get("t", t) - (took or 0) if took is not None else 0
             if made and (denied or (made.pop("escalated", False) and waited >= 1)):
                 made.setdefault("dialog", "permission")

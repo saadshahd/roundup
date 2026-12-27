@@ -20,7 +20,6 @@ HERE = Path(__file__).resolve().parent
 BATCH = 20
 LONGEST = 3000
 READERS = (1, 2)
-# No tools, no settings, no saved session: the program only reads the text it is given.
 READER = ("claude", "-p", "--safe-mode", "--tools", "", "--strict-mcp-config", "--no-session-persistence")
 KEYS = {"a": "asks", "r": "report", "s": "disputed"}
 SHOWN = 40
@@ -55,9 +54,9 @@ def asking_sentence(text):
 
 
 def left(folder, reader):
+    """What a reader has yet to read, in its own order, so one message never has the same neighbours."""
     done = {r["id"] for r in rows(folder / "readings.jsonl") if r["reader"] == reader}
     waiting = [r for r in rows(folder / "pool.jsonl") if r["id"] not in done]
-    # Each reader gets the messages in another order, so one message never has the same neighbours.
     return sorted(waiting, key=lambda r: hashlib.sha256(f"{reader}{r['id']}".encode()).hexdigest())
 
 
@@ -123,7 +122,7 @@ def plain(text):
 
 
 def one_key():
-    """One key press, without Enter where a terminal allows it."""
+    """One key press, without Enter where a terminal allows it. An arrow key, which sends several letters, is none."""
     if not sys.stdin.isatty():
         line = sys.stdin.readline()
         return line.strip()[:1].lower() if line else "q"
@@ -131,7 +130,6 @@ def one_key():
     try:
         tty.setcbreak(sys.stdin)
         key = os.read(sys.stdin.fileno(), 1).decode(errors="replace").lower()
-        # An arrow key sends several letters; none of them is an answer.
         while key == "\x1b" and select.select([sys.stdin], [], [], 0.05)[0]:
             os.read(sys.stdin.fileno(), 1)
         return key or "q"

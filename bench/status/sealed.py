@@ -319,6 +319,7 @@ def run(folder, programs, apps, out, at_once=2, again=None, base="/tmp"):
 
 
 def main():
+    """An error is told by its type and line alone: its own words could hold a session's text."""
     if sys.argv[1:] == ["--play-one"]:
         play_one()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -340,7 +341,6 @@ def main():
         at = err.__traceback__
         while at.tb_next and at.tb_next.tb_frame.f_code.co_filename == __file__:
             at = at.tb_next
-        # The error's own words could hold a session's text.
         raise SystemExit(f"stopped: {type(err).__name__} at sealed.py line {at.tb_lineno}") from None
 
 

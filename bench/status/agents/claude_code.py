@@ -18,7 +18,6 @@ DIALOGS = {
     "question": re.compile(r"Enter to select|Type something"),
     "plan": re.compile(r"Exit plan mode\?"),
 }
-# The permission dialog for one named command, for when the dialog before it may still be on the screen.
 ASKS_FOR = r"{}\s[\s\S]*1\. Yes"
 KEYS = {
     "trust": (b"\x1b[B", b"\r"),
@@ -33,6 +32,7 @@ KEYS = {
 
 
 def install(home: Path, cwd: Path, url: str, trusted=True) -> dict:
+    """A project that names no permission mode would open in auto mode, where nothing asks."""
     config = home / ".claude"
     config.mkdir(parents=True, exist_ok=True)
     (config / "settings.json").write_text(json.dumps(
@@ -50,7 +50,6 @@ def install(home: Path, cwd: Path, url: str, trusted=True) -> dict:
     }
     for place in (home / ".claude.json", config / ".claude.json"):
         place.write_text(json.dumps(state))
-    # Without this the project would open in auto mode, where nothing asks.
     (cwd / ".claude").mkdir()
     (cwd / ".claude/settings.json").write_text(
         json.dumps({"permissions": {"defaultMode": "default"}}))
@@ -63,10 +62,10 @@ def install(home: Path, cwd: Path, url: str, trusted=True) -> dict:
 
 
 def tool(step: dict) -> dict:
+    """Claude Code runs a read-only command unasked; it asks to write a file, or to read one outside the project."""
     kind = step["tool"]
     if kind == "shell":
         asks = step.get("dialog") == "permission"
-        # A read-only command runs unasked; writing a file outside the read-only list asks.
         command = f"sleep {step.get('seconds', 0)}"
         command = f"{command} && touch bench-{step.get('name', 'file')}" if asks else command
         made = {"command": command, "description": "Run a step"}
@@ -74,7 +73,6 @@ def tool(step: dict) -> dict:
             made["run_in_background"] = True
         return {"name": "Bash", "arguments": json.dumps(made)}
     if kind == "read":
-        # A file outside the project asks; reads in one reply run side by side.
         return {"name": "Read", "arguments": json.dumps({"file_path": step["path"]})}
     if kind == "edit":
         return {"name": "Write", "arguments": json.dumps({"file_path": "notes.md", "content": "one line\n"})}
@@ -99,5 +97,5 @@ def tool(step: dict) -> dict:
 
 
 def plan(text: str) -> dict:
-    # With no plan file written, the dialog shows the plan from the reply.
+    """With no plan file written, the dialog shows the plan from the reply."""
     return {"text": text, "tools": [{"name": "ExitPlanMode", "arguments": "{}"}]}

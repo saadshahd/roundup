@@ -1,4 +1,9 @@
-"""How to run Codex against the pretend model, and what its dialogs look like."""
+"""How to run Codex against the pretend model, and what its dialogs look like.
+
+Codex encrypts a subagent's order and names the subagent only in the `x-codex-turn-metadata` header.
+Esc on a subagent's dialog also drops every dialog behind it and leaves its command waiting unseen; 3
+refuses that one alone.
+"""
 
 import json
 import re
@@ -17,9 +22,6 @@ DIALOGS = {
     "question": re.compile(r"^\s*\? \S", re.M),
     "plan": re.compile(r"Implement this plan\?"),
 }
-# The permission dialog for one named command, for when the dialog before it may still be on the screen.
-ASKS_FOR = r"Would you like to run[\s\S]*{}\s"
-# Dialogs about an app's own hooks, which the person passes before the session starts.
 OPENING = [
     (re.compile(r"› 1\. Review hooks"), b"2"),
     (re.compile(r"› 2\. Trust all and continue"), b"\r"),
@@ -39,10 +41,8 @@ KEYS = {
     "stop": b"\x1b",
     "plan mode": (b"/plan", b"\r"),
 }
-# Esc also drops every dialog behind the open one and leaves its command waiting unseen; 3 refuses this one alone.
 SUBAGENT_BANNER = re.compile(r"Thread: /root/")
 REFUSED_SUBAGENT_ENDS = True
-# Codex starts no turn of its own when background work ends.
 WAKES = False
 CANNOT = {
     "background-then-question": "Codex starts no turn when a background command ends, so no question follows",
@@ -53,10 +53,10 @@ CANNOT = {
 
 
 def install(home: Path, cwd: Path, url: str, trusted=True) -> dict:
+    """The bench plays under /tmp, which Codex lets every command write unless told otherwise."""
     config = home / ".codex"
     config.mkdir(parents=True, exist_ok=True)
     trust = f'[projects."{cwd}"]\ntrust_level = "trusted"\n' if trusted else ""
-    # The bench plays under /tmp, which Codex lets every command write unless told otherwise.
     (config / "config.toml").write_text(f"""
 model_provider = "bench"
 approval_policy = "on-request"
@@ -81,6 +81,11 @@ def script(call: str) -> dict:
     return {"namespace": "functions", "name": "exec", "input": f"text(await tools.{call});"}
 
 
+def task_name(conversation: str) -> str:
+    """Codex takes only small letters, digits and underscores here; model.mjs reads the name back."""
+    return conversation.lower().replace("-", "_")
+
+
 def tool(step: dict) -> dict:
     """`after` holds what the model does after a tool that returns at once, inside the same reply."""
     kind = step["tool"]
@@ -96,27 +101,24 @@ def tool(step: dict) -> dict:
             }
         return script(f"exec_command({json.dumps(made)})")
     if kind == "edit":
-        # Codex asks only for a file outside the project.
         path = "../notes.md" if asks else "notes.md"
         patch = f"*** Begin Patch\n*** Add File: {path}\n+one line\n*** End Patch"
         return script(f"apply_patch({json.dumps(patch)})")
     if kind == "question":
         asked = {"questions": [{"title": step["question"], "options": step["options"]}]}
-        # The question does not hold Codex up: it may work on beside it.
         after = {"text": "Waiting for your choice."}
         if "works" in step:
             after = {"tools": [tool({"tool": "shell", "seconds": step["works"]})]}
         return {"namespace": "functions", "name": "request_user_input_async",
                 "arguments": json.dumps(asked), "after": after}
     if kind == "subagent":
-        # Codex takes only small letters, digits and underscores here; model.mjs reads the name back.
-        order = {"task_name": step["conversation"].lower().replace("-", "_"), "message": step["conversation"], "fork_turns": "none"}
+        order = {"task_name": task_name(step["conversation"]), "message": step["conversation"], "fork_turns": "none"}
         wait = {"namespace": "collaboration", "name": "wait_agent",
                 "arguments": json.dumps({"timeout_ms": 600000})}
         spawn = {"namespace": "collaboration", "name": "spawn_agent", "arguments": json.dumps(order)}
         return spawn | ({"after": {"tools": [wait]}} if step.get("waits") else {})
     if kind == "follow-up":
-        order = {"target": step["conversation"].lower().replace("-", "_"), "message": step["conversation"]}
+        order = {"target": task_name(step["conversation"]), "message": step["conversation"]}
         return {"namespace": "collaboration", "name": "followup_task", "arguments": json.dumps(order)}
     raise ValueError(f"Codex has no tool for {kind!r}")
 

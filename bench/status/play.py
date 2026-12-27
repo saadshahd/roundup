@@ -48,7 +48,6 @@ def model_script(session, agent):
         tools += made.pop("tools", [])
         return kept | made | {"tools": [t | {"id": f"call_{id(t)}"} for t in tools]}
 
-    # With a dialog next, the main agent sends nothing more until its subagent has ended.
     following = zip(session["steps"], session["steps"][1:] + [{}])
     conversations = {"main": [reply(s["model"], "dialog" in after) for s, after in following if "model" in s]}
     for name, steps in session.get("subagents", {}).items():
@@ -140,13 +139,14 @@ def pass_opening(app, agent, until, bound):
 
 
 def submit(app, log, text):
-    """Types a prompt and presses Enter, once more if a busy program dropped the first press."""
-    # OpenCode 1.x reads a "!" that comes with the first letters as its shell mode.
+    """Types a prompt and presses Enter, once more if a busy program dropped the first press.
+
+    OpenCode 1.x reads a "!" that comes with the first letters as its shell mode. A program wraps a long
+    prompt where it likes and may draw its frame inside it, so only the letters of its end count.
+    """
     for part in re.split(r"(?=!)", text):
         app.write(part.encode())
         time.sleep(0.3)
-    # A program wraps a long prompt where it likes and may draw its frame inside it, so only the
-    # letters of its end count.
     end = "".join(text.split())[-40:]
     wait_screen(app, re.compile(r"[\s┃│]*".join(map(re.escape, end))), DIALOG_BOUND, "typed prompt")
     for _ in range(2):
@@ -238,7 +238,8 @@ def truth(session, events):
     Nothing here reads an app. A wait starts when the last byte of the reply that asks leaves the
     model, so the program's own drawing time counts the same against every app. Only the second of
     two questions in one reply starts when the program draws it, since nothing else tells when.
-    Dialogs of the main agent and its subagents show one at a time, first asked first.
+    Dialogs of the main agent and its subagents show one at a time, first asked first. A
+    program that asks the model again by itself after an error is still working.
     """
     replies = [s["model"] for s in session["steps"] if "model" in s]
     subagents = {n: [s["model"] for s in steps] for n, steps in session.get("subagents", {}).items()}
@@ -255,7 +256,6 @@ def truth(session, events):
 
     events = sorted(events, key=lambda e: e["t"])
     main = [e for e in events if e.get("conv") == "main" or e["ev"] == "prompt"]
-    # A program that asks the model again by itself after an error is still working.
     retried = {e["t"] for e, after in zip(main, main[1:])
                if e["ev"] == "reply_end" and after["ev"] in ("reply_start", "script_ended")}
     for event in events:

@@ -18,13 +18,12 @@ CANNOT = {name: CANNOT_1X[name] for name in ("plan-approve", "trust-folder", "pe
     "permission-side-by-side": "OpenCode 2.x reads a file outside the project without asking",
 }
 
-# Refusing a subagent's command opens a form that asks what to do instead.
 REFUSAL_FORM = re.compile(r"Tell OpenCode what to do differently")
 
 
 def install(home: Path, cwd: Path, url: str, trusted=True) -> dict:
+    """Outside roundup the program shares one service on a fixed port; runs side by side need their own."""
     env = install_1x(home, cwd, url)
-    # Outside roundup the program shares one service on a fixed port; runs side by side need their own.
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]

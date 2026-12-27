@@ -77,6 +77,26 @@ plays, and all of it stays in `~/roundup-bench`.
 
 `nightly.py` plays the newest release of each agent program and rival, and says which version is new.
 `nightly.json` holds the versions never to install, and whether rivals' counts may be public.
-`nightly.proposed.yml` is the workflow, with how to install it; nothing runs until the owner does.
+
+`nightly.proposed.yml` is a proposal: nothing runs until the owner, who alone changes the workflows (L118),
+installs it. It runs vendors' newest programs, so the job holds no secret and can only read the repo.
+
+1. `git mv bench/status/nightly.proposed.yml .github/workflows/status-nightly.yml`
+2. For rivals' counts, make a key pair on your computer and commit only the certificate. Anyone can download
+   a run's artifacts, so the private counts are kept only encrypted to it, and thrown away without it.
+
+   ```bash
+   openssl req -x509 -newkey rsa:4096 -nodes -days 3650 -subj /CN=status-bench \
+     -keyout ~/status-bench.key -out bench/status/nightly.pem
+   ```
+
+   To read one night's counts:
+
+   ```bash
+   openssl cms -decrypt -inform DER -in private.cms -inkey ~/status-bench.key
+   ```
+3. In `nightly.json`, `skip` holds the versions never to install, and `"rivals_in_public_data": true` puts
+   rivals' counts in the public file.
+4. `gh workflow run status-nightly` tries it once.
 
 roundup needs `herdr-core` beside its binaries or on `PATH`.

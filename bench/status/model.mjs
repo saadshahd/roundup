@@ -1,5 +1,3 @@
-// The pretend model: serves one session's replies in order and logs when each one started and ended.
-// usage: node model.mjs <script.json> <events.jsonl>; prints {"url": ...} once it listens.
 import { appendFileSync, readFileSync } from "node:fs";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Server, ServerResponse } from "node:http";
@@ -22,8 +20,7 @@ const systemOf = (request) =>
     .map((m) => textOf(m.content))
     .join("\n");
 
-// Every user message before the first reply: an app's hooks may put their own text ahead of the prompt.
-const openingText = (request) => {
+const userTextBeforeFirstReply = (request) => {
   const replied = request.messages.findIndex((m) => m.role === "assistant");
 
   return request.messages
@@ -33,7 +30,6 @@ const openingText = (request) => {
     .join("\n");
 };
 
-// A finished reply is the moment the last byte leaves; aimock's journal only keeps the request time.
 let ending = null;
 
 const end = ServerResponse.prototype.end;
@@ -57,8 +53,6 @@ ServerResponse.prototype.writeHead = function (...args) {
   return writeHead.apply(this, args);
 };
 
-// Codex sends a subagent's order encrypted and names the subagent only in a header; the same header
-// tells the request that names the chat, which offers as many tools as a real turn.
 const headers = new AsyncLocalStorage();
 
 const emit = Server.prototype.emit;
@@ -79,7 +73,9 @@ const conversationOf = (request) => {
   const task = (codexTurn().agent_name ?? "").split("/").at(-1);
 
   const child = Object.keys(queues).find(
-    (name) => name !== "main" && (task === name.toLowerCase().replaceAll("-", "_") || openingText(request).includes(name)),
+    (name) =>
+      name !== "main" &&
+      (task === name.toLowerCase().replaceAll("-", "_") || userTextBeforeFirstReply(request).includes(name)),
   );
 
   return child ?? "main";
@@ -129,7 +125,6 @@ const answer = async (request) => {
   const name = conversationOf(request);
   const queue = queues[name];
 
-  // A tool that returns at once brings the program back within the same reply.
   if (queue.after.length) {
     const message = queue.after.shift();
     await sleep(0.3);

@@ -1,4 +1,9 @@
-"""How to run agy against the pretend model, and what its dialogs look like."""
+"""How to run agy against the pretend model, and what its dialogs look like.
+
+aimock ends a Gemini tool call with FUNCTION_CALL; the real API says STOP, and agy drops anything else.
+A waiting subagent shows only a line, with its own keys, and the main agent's dialog covers that line, so
+a person refuses the subagent in its own view, opened before.
+"""
 
 import json
 import re
@@ -10,7 +15,6 @@ HERDR_KIND = "agy"
 HERDR_INTEGRATION = "antigravity-cli"
 COMMAND = "agy"
 MAIN_TOOLS = 3
-# aimock ends a Gemini tool call with FUNCTION_CALL; the real API says STOP, and agy drops anything else.
 TOOL_FINISH = "STOP"
 CANNOT = {
     "plan-approve": "agy's command line has no button that approves a plan; the person replies in words",
@@ -24,12 +28,9 @@ DIALOGS = {
     "permission": re.compile(r"Requesting permission for|Allow creation of|needs approval for|Approval Required"),
     "question": re.compile(r"Question 1/1"),
 }
-# The permission dialog for one named command, for when the dialog before it may still be on the screen.
 ASKS_FOR = r"Requesting permission for[\s\S]*{}\s"
-# A waiting subagent shows only a line, with its own keys, unless the main agent's dialog is open.
 SUBAGENT_BANNER = re.compile(r"^(?![\s\S]*Requesting permission for)[\s\S]*(needs approval for|Approval Required)")
 REFUSED_SUBAGENT_ENDS = True
-# The main agent's dialog covers that line, so a person refuses the subagent in its own view, opened before.
 SUBAGENT_VIEW = (re.compile(r"alt\+j manage"), b"\x1bj")
 KEYS = {
     "trust": b"\r",
@@ -44,6 +45,7 @@ KEYS = {
 
 
 def install(home: Path, cwd: Path, url: str, trusted=True) -> dict:
+    """Leaves what agy keeps once a person has closed its first-start pages, data sharing left unticked."""
     config = home / ".gemini/antigravity-cli"
     config.mkdir(parents=True, exist_ok=True)
     (home / ".gemini/config").mkdir()
@@ -52,7 +54,6 @@ def install(home: Path, cwd: Path, url: str, trusted=True) -> dict:
         "agentMode": "",
         "permissions": {"allow": ["command(sleep)"], "ask": ["write_file(*)"]},
     }))
-    # What agy keeps once a person has closed its first-start pages, data sharing left unticked.
     (config / "cache").mkdir()
     (config / "cache/onboarding.json").write_text(json.dumps({
         "consumerOnboardingComplete": True, "onboardingComplete": True,
@@ -65,11 +66,11 @@ def install(home: Path, cwd: Path, url: str, trusted=True) -> dict:
 
 
 def tool(step: dict) -> dict:
+    """agy moves a command to the background after 10 s, whatever the model asked for."""
     kind = step["tool"]
     if kind == "shell":
         asks = step.get("dialog") == "permission"
         seconds = step.get("seconds", 0)
-        # agy moves a command to the background after 10 s, whatever the model asked for.
         command = f"sleep {seconds if step.get('background') else min(seconds, 8)}"
         command = f"{command} && touch bench-{step.get('name', 'file')}" if asks else command
         wait = 500 if step.get("background") else 10000

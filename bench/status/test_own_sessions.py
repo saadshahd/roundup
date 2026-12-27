@@ -19,7 +19,6 @@ from test_collect import CLAUDE, CODEX, START, opencode_messages, stamp
 HERE = Path(__file__).resolve().parent
 NEW = 40 * 86400
 
-# Says `asks` where a question mark ends the text; the second reading calls every offer a question too.
 READER = '''#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
