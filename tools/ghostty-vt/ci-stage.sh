@@ -14,7 +14,7 @@ fi
 
 gvt_verify_ci_staging "$staging" "$target" 1>&2
 
-if [ "$(uname -s)" = Linux ]; then
+if [ "$(uname -s)" = Linux ] && [ "${GHOSTTY_VT_VULKAN:-true}" = true ]; then
     dpkg -s mesa-vulkan-drivers libvulkan1 >/dev/null 2>&1 || {
         sudo apt-get update -qq
         sudo apt-get install -y -qq -o DPkg::Lock::Timeout=300 mesa-vulkan-drivers libvulkan1

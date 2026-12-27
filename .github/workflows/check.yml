@@ -172,7 +172,7 @@ jobs:
         uses: ./.github/actions/setup
         with: { machete: 'false', windowing: '${{ matrix.windowed }}', node-cache: 'true', experiment-cache: '${{ env.CI3781_CACHE }}', rust-state: "${{ env.CI3781_CACHE == '' && runner.environment != 'self-hosted' && 'rust-state-rust' || '' }}" }
       - { uses: actions/cache@v5, with: { path: ~/.cache/roundup/ghostty-vt, key: "ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ghostty-vt/manifest.json') }}" } }
-      - { name: Stage libghostty-vt, run: tools/ghostty-vt/ci-stage.sh }
+      - { name: Stage libghostty-vt, env: { GHOSTTY_VT_VULKAN: '${{ matrix.windowed }}' }, run: tools/ghostty-vt/ci-stage.sh }
       - name: Start E12 network observer dependencies
         run: |
           setsid bash -c 'if command -v strace && command -v ip && command -v setpriv; then echo 0; else sudo apt-get update -qq && sudo apt-get install -y -o DPkg::Lock::Timeout=300 strace iproute2 util-linux; echo $?; fi >"$1.out" 2>&1; tail -n 1 "$1.out" >"$1.status"' _ "$RUNNER_TEMP/e12" </dev/null >/dev/null 2>&1 &

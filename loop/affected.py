@@ -837,12 +837,12 @@ def dependents(name, meta):
 def rust_lanes(changed, meta, root, features):
     """CI: the `rust` matrix for the changed paths, or for the whole workspace when `changed` is None: each lane's number,
     the `cargo nextest run` arguments that build its binaries, the filter that runs them alone, its slice of their tests and
-    whether the build links the windowing libraries. Every binary the paths reach is in one lane, or in every slice of one."""
+    whether the build holds a crate that opens windows or draws on the GPU. Every binary the paths reach is in one lane, or in every slice of one."""
     targets = testable(meta, root, features)
     chosen = narrowed({(crate, flags) for crate, flags, _ in targets}, set(TESTS_READERS), changed, meta, root)
     measured = json.loads((root / RUST_SECONDS).read_text())
     ids = {binary_id(*target): target for target in chosen}
-    windows = dependents('tauri', meta)
+    windows = dependents('tauri', meta) | dependents('gpu-renderer', meta)
     windowed = {flags for crate, flags, _ in targets if crate in windows}
     lanes = [{'args': (args := workspace_args({ids[name] for name in names}, targets, meta, root)),
               'windowed': any(f' {" ".join(flags)} ' in f' {args} ' for flags in windowed),

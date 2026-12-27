@@ -28,7 +28,7 @@ installs the shared library and `libghostty-vt.a` together (checked against
 | --- | --- |
 | `build.sh [staging-dir]` | Builds from the pinned commit and stages `include/`, `lib/`, `LICENSE`, `SHA256SUMS`; verifies exported symbols and dependencies before staging |
 | `fetch.sh [staging-dir]` | Hands a verified tree to a CI job or dev shell, printing `GHOSTTY_VT_LIB_DIR` and `GHOSTTY_VT_INCLUDE_DIR`; builds only when no verified tree is cached |
-| `ci-stage.sh [staging-dir]` | CI helper: runs `build.sh` on cache miss, verifies `SHA256SUMS` and pinned header checksums, installs Linux software Vulkan, and exports env vars |
+| `ci-stage.sh [staging-dir]` | CI helper: runs `build.sh` on cache miss, verifies `SHA256SUMS` and pinned header checksums, installs Linux software Vulkan unless `GHOSTTY_VT_VULKAN=false`, and exports env vars |
 | `audit.py` | Measures sizes, dependencies, symbols and the real link cost; optionally audits a built `rupd` and `roundup.app` |
 
 `lib.sh` holds what the scripts share (manifest reads, staging layout,

@@ -429,7 +429,7 @@ class RustLanes(Fixture):
         self.assertEqual(sorted(self.binaries(self.lanes(["crates/plain/src/lib.rs"]))), ["plain", "plain::quiet"])
         self.assertEqual(self.lanes(["docs/n.md"]), [])
 
-    def test_ci7297c_a_lane_is_windowed_when_its_build_holds_a_crate_that_opens_windows(self):
+    def test_ci7297c_a_lane_is_windowed_when_its_build_holds_a_crate_that_opens_windows_or_draws_on_the_gpu(self):
         packages = {package["name"]: package for package in self.meta["packages"]}
         packages["gamma"]["dependencies"].append(dict(name="tauri", target=None))
         packages["beta"]["dependencies"].append(dict(name="tauri", target='cfg(target_vendor = "apple")'))
@@ -440,6 +440,8 @@ class RustLanes(Fixture):
         self.assertEqual(windowed("crates/beta/tests/calm.rs"), [False])
         self.assertEqual(windowed("crates/plain/tests/quiet.rs"), [False])
         self.assertEqual(windowed("crates/plain/src/lib.rs"), [True], "`--workspace --lib` builds every library")
+        packages["plain"]["dependencies"].append(dict(name="gpu-renderer", target=None))
+        self.assertEqual(windowed("crates/plain/tests/quiet.rs"), [True])
 
     def test_ci7297c_a_helper_build_brings_none_of_its_own_tests(self):
         with patch.object(affected, "HELPER_CRATES", ("beta",)):
