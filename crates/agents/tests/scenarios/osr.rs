@@ -118,22 +118,37 @@ async fn osr1_a_resume_after_a_roundup_stop_tells_the_agent_to_go_on() {
 
 #[tokio::test]
 async fn osr4_a_resume_after_a_daemon_restart_still_tells_the_agent_to_go_on() {
-    for (by, told) in [
+    told_after_reopen([
         (EndedBy::AppQuit, true),
         (EndedBy::DaemonRestart, true),
         (EndedBy::Guard, true),
         (EndedBy::Idle, true),
+    ])
+    .await;
+}
+
+#[tokio::test]
+async fn osr4_a_resume_after_a_daemon_restart_tells_nothing_after_another_end() {
+    told_after_reopen([
         (EndedBy::UserStop, false),
         (EndedBy::AgentExit, false),
         (EndedBy::HostDied, false),
-    ] {
+    ])
+    .await;
+}
+
+async fn told_after_reopen<const N: usize>(ends: [(EndedBy, bool); N]) {
+    for (by, told) in ends {
         let mut f = Fixture::running(PROGRAM);
         let id = ended_by(&mut f, by).await;
         let f = f.reopen();
         let notes = resumed_notes(f, &id, told).await;
         assert_eq!(notes.contains(LINE), told, "{by:?}: {notes}");
     }
+}
 
+#[tokio::test]
+async fn osr4_a_stale_attempts_end_tells_nothing_after_a_daemon_restart() {
     let mut f = Fixture::running(PROGRAM);
     let id = ended_by(&mut f, EndedBy::AppQuit).await;
     let before = f.attempt(&id).await;
