@@ -1,7 +1,7 @@
 #![allow(clippy::disallowed_methods)]
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use serde_json::{Value, json};
@@ -60,7 +60,7 @@ async fn a8473b_a_drain_applies_each_line_once_in_seq_order() {
     spool(&root, &["a1:7", "b2:3", "a1:8"]);
     let applied = daemon(&socket, Duration::from_millis(300));
 
-    let started = std::time::Instant::now();
+    let started = Instant::now();
     assert_eq!(rupd::drain::drain_once(&root, &socket).await, 3);
     assert!(started.elapsed() >= Duration::from_millis(600));
     let applied = applied.lock().clone();
@@ -164,7 +164,7 @@ async fn a8473q_a_report_is_applied_at_once_with_no_file_watch() {
     for seq in 1..=3 {
         let id = format!("a1:{seq}");
         let line = json!({"id": id, "method": "agent.signal", "params": {"report": id}});
-        let landed = std::time::Instant::now();
+        let landed = Instant::now();
         rpc::spool::append(&queue, &id, &line.to_string()).unwrap();
         let (stream, _) = tokio::time::timeout(Duration::from_secs(5), listener.accept())
             .await
