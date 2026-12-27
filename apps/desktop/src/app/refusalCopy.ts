@@ -57,3 +57,5 @@ export const fileReadWhy = (message: string, folder: string): FileWhy | null => 
 
   return FILE_WORDS.get(code) ?? null;
 };
+
+export const readMayRepeat = (error: Error): boolean => fileReadWhy(error.message, "")?.settled !== true;
