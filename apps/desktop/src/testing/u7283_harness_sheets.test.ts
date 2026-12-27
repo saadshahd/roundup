@@ -59,7 +59,7 @@ describe("U7283b D1 and D2 judge the App's own styles", () => {
   afterEach(() => document.querySelectorAll("style[data-u7283]").forEach(el => el.remove()));
 
   it("u7283b_checks_skip_the_vendor_sheet_and_judge_the_app", () => {
-    document.body.innerHTML = '<p class="rail-row">x</p>';
+    document.body.innerHTML = '<div class="rail-row">x</div>';
     sheet(":root { --space-2: 8px; --text-small: 12px; --text: #111111; }", "/src/tokens.css");
     sheet("@layer ui-sdk { .rail-row { color: #ff00ff; padding-top: 9.75px; font-size: 13.4px; } }", VENDOR);
 

@@ -120,7 +120,7 @@ it.each(["rail", "centre", "shelf", "pad", "drawer", "watch", "door", "shell"])(
     await waitFor(() => expect(daemon.calls.some(call => call.method === "terminal.write")).toBe(true));
     daemon.calls.length = 0;
   } else if (place === "shell") {
-    fireEvent.click(await screen.findByRole("button", { name: "shell" }));
+    expect((await screen.findByRole("button", { name: "shell" })).getAttribute("aria-pressed")).toBe("true");
     target = await waitFor(() => { const screen = document.querySelector<HTMLElement>('[data-terminal="shell"]'); expect(screen).not.toBeNull();
 
  return screen!; });
