@@ -93,7 +93,8 @@ async fn a24_start_after_reopen_settles_within_the_bound() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a24_a_start_never_acknowledged_fails_within_the_bound() {
-    let f = Arc::new(Fixture::running("sleep 30"));
+    assert!(agents::START_DOOR_ACK_BOUND < BOUND);
+    let f = Arc::new(Fixture::running("sleep 30").acking_soon());
     let door = closed_door(&f).await;
     let begun = Instant::now();
     let starting = {

@@ -106,13 +106,13 @@ async fn a8473e_a_memory_guard_kill_names_the_guard() {
 }
 
 async fn timed_out_resume(f: Fixture, signal_attempt: Option<&str>) -> (RunEnd, String) {
+    let f = f.acking_soon();
     let node = f.spawn(None, None).await.unwrap();
     f.session_start(&node.id, CONVERSATION, "startup")
         .await
         .unwrap();
     f.call("agent.stop", json!({"id": node.id})).await.unwrap();
     let old = node.attempt().unwrap();
-    tokio::time::pause();
     let f = Arc::new(f);
     let resuming = {
         let (f, id) = (Arc::clone(&f), node.id.clone());
@@ -128,8 +128,6 @@ async fn timed_out_resume(f: Fixture, signal_attempt: Option<&str>) -> (RunEnd, 
             )
             .await;
     }
-    tokio::time::advance(Duration::from_secs(11)).await;
-    tokio::time::resume();
     resuming.await.unwrap().unwrap_err();
     let mut f = Arc::into_inner(f).unwrap();
     let (stop, _) = end_of(&mut f, &node.id).await;

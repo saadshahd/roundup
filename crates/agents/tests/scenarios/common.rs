@@ -44,6 +44,8 @@ pub fn log_to_stderr() {
 
 pub const PATIENCE: Duration = Duration::from_secs(10);
 
+const ACK_WAIT: Duration = Duration::from_secs(2);
+
 pub struct Fixture {
     pub dir: tempfile::TempDir,
     pub bus: Bus,
@@ -150,6 +152,12 @@ pub fn init_repo(path: &Path) {
 impl Fixture {
     pub fn new() -> Self {
         Self::running(":")
+    }
+
+    /// Gives up on a resume's start signal after `ACK_WAIT`. Call it before the first call.
+    pub fn acking_soon(mut self) -> Self {
+        self.agents = self.agents.with_resume_ack_bound(ACK_WAIT);
+        self
     }
 
     pub fn running(script: &str) -> Self {

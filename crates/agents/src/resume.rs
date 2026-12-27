@@ -542,6 +542,10 @@ impl Agents {
         if let Err(err) = effect {
             return Ended::Failed(err);
         }
+        let ack_bound = self
+            .shared
+            .resume_ack_cap
+            .map_or(ack_bound, |cap| cap.min(ack_bound));
         tokio::select! {
             ack = &mut reserved.done_rx => Ended::Acked(ack.unwrap_or_else(|_| {
                 Err(RpcError::unknown_outcome(format!("{id}: resume completion lost; do not retry")))

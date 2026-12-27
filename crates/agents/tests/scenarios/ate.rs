@@ -19,9 +19,9 @@ where
     F: FnOnce(Arc<Fixture>, String, String) -> Fut,
     Fut: std::future::Future<Output = ()>,
 {
+    let f = f.acking_soon();
     let node = exited_with_conversation(&f, conversation).await;
     let old = node.attempt().unwrap().to_owned();
-    tokio::time::pause();
     let f = Arc::new(f);
     let resuming = {
         let (f, id) = (Arc::clone(&f), node.id.clone());
@@ -30,8 +30,6 @@ where
     f.until_attempt_changed(&node.id, &old).await;
     let attempt = f.attempt(&node.id).await;
     during(Arc::clone(&f), node.id.clone(), attempt).await;
-    tokio::time::advance(Duration::from_secs(11)).await;
-    tokio::time::resume();
     let outcome = resuming.await.unwrap();
     let mut f = Arc::into_inner(f).unwrap();
     let outcome = match outcome {
@@ -60,7 +58,7 @@ async fn ate1_a_timeout_names_the_runs_liveness_and_last_output() {
 
 #[tokio::test]
 async fn ate1_a_timeout_with_no_holder_does_not_blame_one() {
-    let f = Fixture::running(&resumed_script("echo boom; sleep 1; exit 1"));
+    let f = Fixture::running(&resumed_script("echo boom; sleep 0.2; exit 1"));
 
     let (message, _) = resume_to_the_bound(f, CONVERSATION, |f, _, _| async move {
         for _ in 0..500 {

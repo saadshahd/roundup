@@ -189,6 +189,7 @@ impl Agents {
                 owned_reads: Default::default(),
                 steer_bound: events::bound_from_env("ROUNDUP_STEER_BOUND_MS", STEER_BOUND),
                 receipt_bound: events::bound_from_env("ROUNDUP_RECEIPT_BOUND_MS", RECEIPT_BOUND),
+                resume_ack_cap: None,
                 first_prompt_bound: events::bound_from_env(
                     "ROUNDUP_FIRST_PROMPT_BOUND_MS",
                     crate::FIRST_PROMPT_BOUND,
@@ -314,6 +315,13 @@ impl Agents {
     #[must_use]
     pub fn with_channel_wait(self, wait: bool) -> Self {
         self.configure(|shared| shared.channel_wait = wait)
+    }
+
+    /// A8473e: wait at most `bound` for a resumed run's start signal. Call it before the first call
+    /// is made.
+    #[must_use]
+    pub fn with_resume_ack_bound(self, bound: Duration) -> Self {
+        self.configure(|shared| shared.resume_ack_cap = Some(bound))
     }
 
     /// A7498a: wait `bound` instead of `RECEIPT_BOUND` for a first prompt's receipt after its Enter.
@@ -733,6 +741,7 @@ pub(super) mod tests {
             owned_reads: Default::default(),
             steer_bound: crate::STEER_BOUND,
             receipt_bound: crate::RECEIPT_BOUND,
+            resume_ack_cap: None,
             first_prompt_bound: crate::FIRST_PROMPT_BOUND,
             order_pause: crate::ORDER_PAUSE,
             ready_bound: crate::MODE_READY_BOUND,
@@ -848,6 +857,7 @@ pub(super) mod tests {
             owned_reads: Default::default(),
             steer_bound: crate::STEER_BOUND,
             receipt_bound: crate::RECEIPT_BOUND,
+            resume_ack_cap: None,
             first_prompt_bound: crate::FIRST_PROMPT_BOUND,
             order_pause: crate::ORDER_PAUSE,
             ready_bound: crate::MODE_READY_BOUND,
@@ -966,6 +976,7 @@ pub(super) mod tests {
             owned_reads: Default::default(),
             steer_bound: crate::STEER_BOUND,
             receipt_bound: crate::RECEIPT_BOUND,
+            resume_ack_cap: None,
             first_prompt_bound: crate::FIRST_PROMPT_BOUND,
             order_pause: crate::ORDER_PAUSE,
             ready_bound: crate::MODE_READY_BOUND,
