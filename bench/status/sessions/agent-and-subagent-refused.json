@@ -19,8 +19,11 @@
    }
   },
   {
+   "turns_to": "subagent"
+  },
+  {
    "model": {
-    "seconds": 2,
+    "seconds": 3,
     "tools": [
      {
       "tool": "shell",

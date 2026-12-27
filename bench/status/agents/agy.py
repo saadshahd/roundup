@@ -21,19 +21,23 @@ CANNOT = {
 READY = re.compile(r"\? for shortcuts")
 DIALOGS = {
     "trust": re.compile(r"Do you trust the contents"),
-    "permission": re.compile(r"Requesting permission for|Allow creation of|needs approval for"),
+    "permission": re.compile(r"Requesting permission for|Allow creation of|needs approval for|Approval Required"),
     "question": re.compile(r"Question 1/1"),
 }
 # The permission dialog for one named command, for when the dialog before it may still be on the screen.
 ASKS_FOR = r"Requesting permission for[\s\S]*{}\s"
 # A waiting subagent shows only a line, with its own keys, unless the main agent's dialog is open.
-SUBAGENT_BANNER = re.compile(r"^(?![\s\S]*Requesting permission for)[\s\S]*needs approval for")
+SUBAGENT_BANNER = re.compile(r"^(?![\s\S]*Requesting permission for)[\s\S]*(needs approval for|Approval Required)")
+# The main agent's dialog covers that line, so a person refuses the subagent in its own view, opened before.
+REFUSED_SUBAGENT_ENDS = True
+SUBAGENT_VIEW = (re.compile(r"alt\+j manage"), b"\x1bj")
 KEYS = {
     "trust": b"\r",
     "allow": b"\r",
     "allow subagent": b"\x0b",
     "answer": b"\r",
     "deny": b"\x1b",
+    "deny subagent": (b"\x1b[B", b"\r", b"\x1b"),
     "reject": b"4",
     "stop": b"\x1b",
 }

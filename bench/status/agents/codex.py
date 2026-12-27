@@ -31,10 +31,17 @@ KEYS = {
     "answer": (b"timer", b"\r"),
     "approve": b"\r",
     "deny": b"\x1b",
+    "allow subagent": b"y",
+    "deny subagent": b"3",
     "reject": b"3",
     "stop": b"\x1b",
     "plan mode": (b"/plan", b"\r"),
 }
+# Esc also drops every dialog behind the open one and leaves its command waiting unseen; 3 refuses this one alone.
+SUBAGENT_BANNER = re.compile(r"Thread: /root/")
+REFUSED_SUBAGENT_ENDS = True
+# Codex starts no turn of its own when background work ends.
+WAKES = False
 CANNOT = {
     "background-command": "Codex starts no turn when a background command ends, so no report follows",
     "background-then-question": "Codex starts no turn when a background command ends, so no question follows",
@@ -79,7 +86,7 @@ def tool(step: dict) -> dict:
     asks = step.get("dialog") == "permission"
     if kind == "shell":
         command = f"sleep {step.get('seconds', 0)}"
-        made = {"cmd": command, "yield_time_ms": 30000}
+        made = {"cmd": command, "yield_time_ms": 1000 if step.get("background") else 30000}
         if asks:
             made |= {
                 "cmd": f"{command} && touch bench-{step.get('name', 'file')}",

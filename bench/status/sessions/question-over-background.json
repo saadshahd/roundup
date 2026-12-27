@@ -41,7 +41,8 @@
    "model": {
     "seconds": 1.5,
     "text": "The build passed and is on staging."
-   }
+   },
+   "woken": true
   },
   {
    "wait": 3

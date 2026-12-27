@@ -3,6 +3,7 @@
 import json
 import re
 import socket
+import subprocess
 from pathlib import Path
 
 from agents.opencode import (  # noqa: F401
@@ -29,6 +30,13 @@ def install(home: Path, cwd: Path, url: str, trusted=True) -> dict:
         port = free.getsockname()[1]
     (home / ".config/opencode/service.json").write_text(json.dumps({"port": port}))
     return env
+
+
+def first_start(program: Path, home: Path, cwd: Path, env: dict):
+    """Two copies that start at once on a new HOME both create the database, and one of them ends."""
+    env = env | {"HOME": str(home)}
+    for command in (["models"], ["service", "stop"]):
+        subprocess.run([program, *command], cwd=cwd, env=env, check=True, capture_output=True, timeout=60)
 
 
 def tool(step: dict) -> dict:
