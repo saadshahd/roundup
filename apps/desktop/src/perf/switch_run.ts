@@ -3,6 +3,7 @@ import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
 import { CHORDS } from "../keys/chords";
 import { terminalThings } from "../switcher/entries";
 import { percentile } from "./keystrokes";
+import type { SwitchLine, SwitchPart } from "./switch_line";
 
 export const SWITCH_WARMUP = 10;
 
@@ -12,10 +13,17 @@ type Probe = {
   samples: () => { open: number[]; switch: number[] };
   dropped: () => { open: number; switch: number };
   shown: (value: string) => boolean;
-  log: () => { value: string; outcome: "pending" | "sample" | "dropped" }[];
+  selected: () => void;
+  log: () => ({ value: string; outcome: "pending" | "sample" | "dropped" } & SwitchLine)[];
 };
 
-export type SwitchStep = { step: number; value: string; outcome: "sample" | "dropped" | "unmarked" };
+type SwitchKind = "agent" | "terminal";
+
+export type SwitchStep = { step: number; value: string; kind: SwitchKind; outcome: "sample" | "dropped" | "unmarked" } & SwitchLine;
+
+export type PartSeries = { n: number; p50: number; p95: number };
+
+export type SwitchParts = Record<SwitchKind, Partial<Record<SwitchPart, PartSeries>>>;
 
 export type Series = { n: number; dropped: number; p50: number; p95: number; p99: number; max: number };
 
@@ -26,6 +34,25 @@ export const summarize = (all: number[], discard: number, dropped: number, name:
 
   return { n: sorted.length, dropped, p50: percentile(sorted, 0.5), p95: percentile(sorted, 0.95), p99: percentile(sorted, 0.99), max: sorted[sorted.length - 1]! };
 };
+
+const partsOf = (steps: readonly SwitchStep[]): SwitchParts => {
+  const partsFor = (kind: SwitchKind) => {
+    const taken: Partial<Record<SwitchPart, number[]>> = {};
+
+    // SAFETY: a SwitchLine's parts hold only SwitchPart keys; Object.entries widens them to string.
+    for (const step of steps) if (step.kind === kind) for (const [part, ms] of Object.entries(step.parts) as [SwitchPart, number][]) (taken[part] ??= []).push(ms);
+
+    return Object.fromEntries(Object.entries(taken).map(([part, all]) => {
+      const sorted = all.sort((a, b) => a - b);
+
+      return [part, { n: sorted.length, p50: percentile(sorted, 0.5), p95: percentile(sorted, 0.95) }];
+    }));
+  };
+
+  return { agent: partsFor("agent"), terminal: partsFor("terminal") };
+};
+
+const NO_LINE: SwitchLine = { parts: {}, painter: null, context: null };
 
 type Deps = {
   probe: Probe;
@@ -86,7 +113,7 @@ export const runSwitchWorkload = async ({ probe, sleep, random, until, terminalN
   opened?.(summarize(probe.samples().open, discard.open, probe.dropped().open - after.open, "open"));
 
   let last = { agent: "", terminal: "" };
-  const marked: { step: number; value: string; at: number | null }[] = [];
+  const marked: { step: number; value: string; kind: SwitchKind; at: number | null }[] = [];
 
   for (let step = 0; step < total; step += 1) {
     const wanted = step % 2 === 0 ? "agent" : "terminal";
@@ -124,7 +151,8 @@ export const runSwitchWorkload = async ({ probe, sleep, random, until, terminalN
 
       last[wanted] = value;
       key(input, { key: "Enter", code: "Enter" });
-      marked.push({ step: step + 1, value, at: probe.log().length > before ? before : null });
+      probe.selected();
+      marked.push({ step: step + 1, value, kind: wanted, at: probe.log().length > before ? before : null });
     } else {
       throw new Error(`the Switcher has no ${wanted} that is not already shown to switch to at step ${step + 1}`);
     }
@@ -142,11 +170,11 @@ export const runSwitchWorkload = async ({ probe, sleep, random, until, terminalN
 
   const entries = probe.log();
 
-  const switch_steps: SwitchStep[] = marked.map(({ step, value, at }) => ({
-    step,
-    value,
-    outcome: at === null ? "unmarked" : entries[at]?.outcome === "sample" ? "sample" : "dropped",
-  }));
+  const switch_steps: SwitchStep[] = marked.map(({ at, ...step }) => {
+    const { outcome, parts, painter, context } = (at === null ? undefined : entries[at]) ?? { outcome: "unmarked" as const, ...NO_LINE };
+
+    return { ...step, outcome: outcome === "pending" ? "dropped" : outcome, parts, painter, context };
+  });
 
   const unmarked = switch_steps.find((entry) => entry.outcome === "unmarked");
 
@@ -159,5 +187,6 @@ export const runSwitchWorkload = async ({ probe, sleep, random, until, terminalN
     switcher_open: summarize(samples.open, discard.open, dropped.open - after.open, "open"),
     switch: summarize(samples.switch, discard.switch, dropped.switch - after.switch, "switch"),
     switch_steps,
+    switch_parts: partsOf(switch_steps.slice(SWITCH_WARMUP)),
   };
 };

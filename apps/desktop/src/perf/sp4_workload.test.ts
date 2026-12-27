@@ -56,7 +56,7 @@ const counting = () => {
   let opens = 0;
   let switches = 0;
 
-  return { samples: () => ({ open: Array.from({ length: opens }, () => 1), switch: Array.from({ length: switches }, () => 1) }), dropped: () => ({ open: 0, switch: 0 }), shown: () => false, log: () => Array.from({ length: switches }, () => ({ value: "", outcome: "sample" as const })), bump: (kind: "open" | "switch") => (kind === "open" ? (opens += 1) : (switches += 1)) };
+  return { samples: () => ({ open: Array.from({ length: opens }, () => 1), switch: Array.from({ length: switches }, () => 1) }), dropped: () => ({ open: 0, switch: 0 }), shown: () => false, selected: () => {}, log: () => Array.from({ length: switches }, (_, at) => ({ value: "", outcome: "sample" as const, parts: at % 2 ? { drawn: at } : { committed: at }, painter: null, context: null })), bump: (kind: "open" | "switch") => (kind === "open" ? (opens += 1) : (switches += 1)) };
 };
 
 it("sp4_the_loops_press_the_chord_then_escape_and_enter_onto_alternating_kinds", async () => {
@@ -79,6 +79,7 @@ it("sp4_the_loops_press_the_chord_then_escape_and_enter_onto_alternating_kinds",
   expect(fake.picked.slice(0, 4).map((value) => value.split(":")[0])).toEqual(["agent", "terminal", "agent", "terminal"]);
   expect(report.switcher_open).toMatchObject({ n: 100, dropped: 0 });
   expect(report.switch).toMatchObject({ n: 100, dropped: 0 });
+  expect(report.switch_parts).toEqual({ agent: { committed: { n: 50, p50: 58, p95: 104 } }, terminal: { drawn: { n: 50, p50: 59, p95: 105 } } });
 });
 
 it("sp4_a_switch_step_never_looks_for_an_agents_own_terminal", () => {

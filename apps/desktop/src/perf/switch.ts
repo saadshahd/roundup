@@ -1,9 +1,10 @@
 import { CHORDS, pressOf } from "../keys/chords";
 import { PATIENCE_MS } from "./keystrokes";
+import { createSwitchLines, nextLayout, paintOver } from "./switch_line";
 
 type Watch = { kind: "open" | "switch"; at: number; done: () => boolean; timer: number; entry: SwitchEntry | null };
 
-type SwitchEntry = { value: string; outcome: "pending" | "sample" | "dropped" };
+type SwitchEntry = { value: string; outcome: "pending" | "sample" | "dropped"; line: ReturnType<ReturnType<typeof createSwitchLines>["begin"]> };
 
 export const SWITCH_PROBE = "roundup-switch-probe";
 
@@ -19,7 +20,10 @@ export const createSwitchProbe = (
   after: (ms: number, run: () => void) => number = (ms, run) => window.setTimeout(run, ms),
   cancel: (timer: number) => void = (timer) => window.clearTimeout(timer),
   painted = "",
+  layout: (run: () => void) => void = nextLayout,
+  paint: (run: () => void) => void = paintOver,
 ) => {
+  const lines = createSwitchLines(now, root, layout, paint);
   const opens: number[] = [];
   const switches: number[] = [];
   const log: SwitchEntry[] = [];
@@ -32,13 +36,18 @@ export const createSwitchProbe = (
 
     cancel(watch.timer);
 
-    if (watch.entry) watch.entry.outcome = "sample";
+    const ms = now() - watch.at;
 
-    (watch.kind === "open" ? opens : switches).push(now() - watch.at);
+    if (watch.entry) {
+      watch.entry.outcome = "sample";
+      watch.entry.line.counted(ms);
+    }
+
+    (watch.kind === "open" ? opens : switches).push(ms);
     watch = null;
   };
 
-  const begin = (kind: Watch["kind"], done: () => boolean, value = ""): void => {
+  const begin = (kind: Watch["kind"], done: () => boolean, value = "", committed: () => HTMLElement | null = () => null): void => {
     if (watch) {
       cancel(watch.timer);
       dropped[watch.kind] += 1;
@@ -46,11 +55,12 @@ export const createSwitchProbe = (
       if (watch.entry) watch.entry.outcome = "dropped";
     }
 
-    const entry: SwitchEntry | null = kind === "switch" ? { value, outcome: "pending" } : null;
-
-    if (entry) log.push(entry);
+    if (kind === "switch") lines.settle();
 
     const at = now();
+    const entry: SwitchEntry | null = kind === "switch" ? { value, outcome: "pending", line: lines.begin(at, committed) } : null;
+
+    if (entry) log.push(entry);
 
     const timer = after(PATIENCE_MS, () => {
       if (watch?.at !== at) return;
@@ -72,16 +82,19 @@ export const createSwitchProbe = (
     return input !== null && root.activeElement === input && root.querySelector(".switcher .app-combobox-item") !== null;
   };
 
-  const shown = (value: string): boolean => {
+  const terminalOf = (value: string, frame = ""): HTMLElement | null => {
     if (value.startsWith("terminal:")) {
       const id = value.slice("terminal:".length);
 
-      return root.querySelector(`.bubble:not([hidden])[data-bubble="${CSS.escape(id)}"] [data-terminal="${CSS.escape(id)}"]${painted}`) !== null;
+      return root.querySelector<HTMLElement>(`.bubble:not([hidden])[data-bubble="${CSS.escape(id)}"] [data-terminal="${CSS.escape(id)}"]${frame}`);
     }
 
     return root.querySelector(`[role=treeitem][data-id="${CSS.escape(value)}"]`)?.getAttribute("aria-selected") === "true"
-      && root.querySelector(`.pane-screen [data-terminal]${painted}`) !== null;
+      ? root.querySelector<HTMLElement>(`.pane-screen [data-terminal]${frame}`)
+      : null;
   };
+
+  const shown = (value: string): boolean => terminalOf(value, painted) !== null;
 
   const onKey = (event: KeyboardEvent): void => {
     const leader = armed;
@@ -106,10 +119,16 @@ export const createSwitchProbe = (
     const before = inPane();
     const terminal = value.startsWith("terminal:");
 
-    begin("switch", () => shown(value) && (terminal || inPane() !== before), value);
+    const moved = () => terminal || inPane() !== before;
+
+    begin("switch", () => shown(value) && moved(), value, () => (moved() ? terminalOf(value) : null));
   };
 
-  const check = (): void => { if (watch?.done()) finish(); };
+  const check = (): void => {
+    if (watch?.done()) finish();
+
+    lines.look();
+  };
 
   const observer = new MutationObserver(check);
 
@@ -130,6 +149,8 @@ export const createSwitchProbe = (
     samples: () => ({ open: [...opens], switch: [...switches] }),
     dropped: () => ({ ...dropped }),
     shown,
-    log: () => log.map((entry) => ({ ...entry })),
+    mark: lines.mark,
+    selected: lines.selected,
+    log: () => log.map(({ value, outcome, line }) => ({ value, outcome, ...line.read() })),
   };
 };

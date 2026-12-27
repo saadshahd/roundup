@@ -6,7 +6,7 @@ import { createNativeGpuEmulators } from "../terminal/nativeEmulator";
 import type { Emulator } from "../terminal/emulator";
 import { PATIENCE_MS, WARMUP_KEYS, typeKeys } from "./keystrokes";
 import type { HopSummary, KeystrokeProbe, Summary } from "./keystrokes";
-import type { Series, SwitchStep } from "./switch_run";
+import type { Series, SwitchParts, SwitchStep } from "./switch_run";
 import { prepareFixture } from "./fixture";
 import { SWITCH_PROBE } from "./switch";
 import { listedTerminalNames, runSwitchWorkload } from "./switch_run";
@@ -140,6 +140,7 @@ type Readings = Summary & {
   switcher_open: Series;
   switch: Series;
   switch_steps: SwitchStep[];
+  switch_parts: SwitchParts;
 };
 
 type PerfReport = Partial<Readings> & { error?: string };
@@ -417,7 +418,7 @@ export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "i
 
     await seedSwitcher(shell);
 
-    const { switcher_open, switch: switched, switch_steps } = await runSwitchWorkload({
+    const { switcher_open, switch: switched, switch_steps, switch_parts } = await runSwitchWorkload({
       probe,
       sleep,
       random: Math.random,
@@ -440,7 +441,7 @@ export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "i
       }),
     });
 
-    keep({ switcher_open_p95_ms: switcher_open.p95, switch_p95_ms: switched.p95, switcher_open, switch: switched, switch_steps });
+    keep({ switcher_open_p95_ms: switcher_open.p95, switch_p95_ms: switched.p95, switcher_open, switch: switched, switch_steps, switch_parts });
   };
 
   const measure = async () => {
