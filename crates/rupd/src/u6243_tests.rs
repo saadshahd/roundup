@@ -288,7 +288,15 @@ fn on_paused_clock(steps: Vec<Step>) -> Told {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 12, ..ProptestConfig::default() })]
+    #![proptest_config(ProptestConfig { cases: 0, ..ProptestConfig::default() })]
+    #[test]
+    fn u6243a_saved_failures_tell_exactly_on_change(steps in prop::collection::vec(step(), 1..10)) {
+        on_paused_clock(steps);
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 12, failure_persistence: None, ..ProptestConfig::default() })]
     #[test]
     fn u6243a_derived_rail_values_tell_exactly_on_change(steps in prop::collection::vec(step(), 1..10)) {
         on_paused_clock(steps);
