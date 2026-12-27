@@ -274,7 +274,7 @@ pub enum Wrong {
 struct Node {
     frozen: Frozen,
     world: World,
-    held: Option<String>,
+    owing: Option<String>,
     fault: Option<String>,
     /// While the shown Status and the truth differ: the act they parted on.
     parted: Option<Act>,
@@ -313,7 +313,7 @@ pub fn explore(limits: Limits, deepest: usize, faults: bool, known: &BTreeSet<Cl
     let first = Node {
         frozen: live.freeze(),
         world: World::new(limits),
-        held: None,
+        owing: None,
         fault: None,
         parted: None,
         judged_wrong: false,
@@ -418,7 +418,7 @@ fn steps(node: &Node, act: Act, limits: Limits, faults: bool) -> Vec<(String, No
 fn step(node: &Node, act: Act, limits: Limits, plan: Option<(usize, Fault)>) -> (String, Node) {
     let mut live = Live::thaw(&node.frozen);
     let mut next = node.clone();
-    let late = next.held.take();
+    let late = next.owing.take();
     let before = wrong(&next.world, live.shown());
     let mut name = format!("{act:?}");
     for (at, sent) in next.world.act(act, limits).into_iter().enumerate() {
@@ -432,13 +432,13 @@ fn step(node: &Node, act: Act, limits: Limits, plan: Option<(usize, Fault)>) -> 
         next.fault = Some(format!("{fault:?} {event}"));
         match fault {
             Fault::Lost => {}
-            Fault::Late => next.held = Some(payload.to_string()),
+            Fault::Late => next.owing = Some(payload.to_string()),
             Fault::Twice => {
                 live.see(Sent::Hook(payload.clone()));
                 live.see(sent);
             }
             Fault::AgainLate => {
-                next.held = Some(payload.to_string());
+                next.owing = Some(payload.to_string());
                 live.see(sent);
             }
         }

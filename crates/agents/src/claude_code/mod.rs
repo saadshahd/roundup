@@ -432,7 +432,7 @@ impl ClaudeCode {
         let reach = self.waits.hook(payload);
         let from_helper = !payload["agent_id"].is_null();
         match (reach, event) {
-            (HookReach::HeldByAWait, _) => None,
+            (HookReach::BehindAWait, _) => None,
             (HookReach::EndsTheLastWait, Some("SubagentStop")) => {
                 let resumed = self.settle(Kind::Working, "working".into());
                 self.release_hold().or(resumed)

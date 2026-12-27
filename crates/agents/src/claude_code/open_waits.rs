@@ -42,7 +42,7 @@ impl Dialog {
 pub(super) enum HookReach {
     Passes,
     EndsTheLastWait,
-    HeldByAWait,
+    BehindAWait,
 }
 
 pub(super) enum Shown<'a> {
@@ -131,7 +131,7 @@ impl Waits {
         } else if main_thread && (turn || self.dialogs.is_empty()) {
             HookReach::Passes
         } else {
-            HookReach::HeldByAWait
+            HookReach::BehindAWait
         }
     }
 
