@@ -72,7 +72,8 @@ code-to-copy coverage; adding a method using existing codes must need no App edi
 ## Checks retained from main
 
 1. `scenarios/contracts-specta.md`, C4; `tools/contracts/test_addition.py`,
-   `Addition.test_c4_one_declaration_reaches_every_surface`: addition, removal,
+   `Addition.test_c4_one_declaration_reaches_every_surface`, and `test_removal.py`,
+   `Removal.test_c4_an_undeclared_handler_reaches_no_surface`: addition, removal,
    dispatch, MCP role selection and generated TS callers.
 2. `scenarios/mcp.md`, M5; `crates/rup/tests/mcp.rs`,
    `m5_every_app_action_has_a_tool_or_a_reason` and

@@ -353,5 +353,10 @@
     "data": "Unit observers open Daemon stores on the explicit project's .roundup directory; no production fallback resolver.",
     "kind": "in-process",
     "sha256": "11470c60774830d2314e6125848a58e0b0c2984c4b7ff27207b2f38b9b99145b"
+  },
+  "tools/contracts/probes.py": {
+    "cleanup": "The checkout is removed on success and failure; no Daemon launch.",
+    "data": "Edits copied sources in a checkout of its own; names rupd files only.",
+    "kind": "reference"
   }
 }

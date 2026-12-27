@@ -2,7 +2,7 @@
 
 Repo-wide size, ast-grep, typos and Ruff scans run once in `pre.yml`'s always-reached `lint` job: `lint-rust → lint-repo → scan.py web`. The selected `lint-web` job runs no repo-wide scan. Cargo dependency scanning stays in `lint-rust`; styling, token enforcement, type checking, dead code and cycles stay in `lint-web`. No scanned path or debt ratchet changes.
 
-C4's addition/exposure/removal and mutated-generation freshness observers run through `just contracts-test` in the Linux `contracts` job of `check.yml`, outside `pre`. `contracts-fresh` still regenerates before comparing in `test-rust`. The existing planner selects Rust for contract declarations/generator, `packages/contracts/`, `justfile` and `check.yml`; `check.yml` also selects Rust for `tools/contracts/` changes, including fixtures.
+C4's addition/exposure/removal and mutated-generation freshness observers run through `just contracts-test` in the Linux `contracts` job of `check.yml`, one on each machine of its matrix, outside `pre`. `contracts-fresh` still regenerates before comparing in `test-rust`. The existing planner selects Rust for contract declarations/generator, `packages/contracts/`, `justfile` and `check.yml`; `check.yml` also selects Rust for `tools/contracts/` changes, including fixtures.
 
 ## Retained just recipes
 
@@ -25,7 +25,7 @@ Each executable edge below reaches CI or the human instructions below; none depe
 | `test-web-since` | `tools/e14/observe.py`, web lane in `check.yml` | `python3 loop/app-data.py python3 tools/chromium-faults/observe.py --log <log> -- just test-web-since <base> --shard=<N>/<total> --config <generated-config>` on a hosted lane; without the `chromium-faults` wrapper on boxd |
 | `web-durations` | This document, Human commands | `just web-durations <main-check-run-id>` |
 | `contracts` | `tools/contracts/fresh.py`, `main` | `just contracts` |
-| `contracts-test` | `.github/workflows/check.yml`, C4 step in `contracts` | `just contracts-test` |
+| `contracts-test` | `.github/workflows/check.yml`, C4 step in `contracts`; `scenarios/lint-callers.md`, Checks | `just contracts-test <addition, removal or fresh>`; `just contracts-test` |
 | `contracts-fresh` | `justfile`, `test-rust` | `just contracts-fresh` |
 | `packages` | `justfile`, `lint-web`, `test-web-since`, `capture` | `just packages typecheck`; `just packages test <args>` |
 | `harness` | `.agents/data/harness.md`, Harness | `just harness <seed> <port>` |
@@ -66,7 +66,7 @@ To run named Rust tests, compiling only the test binaries that hold them, run `j
 
 To refresh the existing web-shard timing data after a representative successful main check run (at least two full ones, so a file without an entry stays the exception, CI8181a), find its id with `gh run list --branch main --workflow check.yml`, then run `just web-durations <main-check-run-id>…`. Review the resulting duration changes before committing.
 
-For the cleanup's observers run `just lint-rust origin/main`, `just lint-web` and `just contracts-test`. The last command executes both C4 observers; a committed-tree freshness check alone does not replace them.
+For the cleanup's observers run `just lint-rust origin/main`, `just lint-web` and `just contracts-test`. The last command executes the three C4 observers; a committed-tree freshness check alone does not replace them.
 
 ## Retired observers
 

@@ -43,7 +43,8 @@ Status: Accepted
 - A lane packs its state at most every 15 minutes: one an hour old was 172 files behind, and each lane compiled for 109 to 183 s.
 - Incremental builds stay on: a change to `contracts` compiled in 46 s with them and in 136 s without.
 - `apple` starts on such an artifact too, the lint's incremental state in it: that state doubles the artifact, and a change in `contracts`, which most crates read, checks in half the time.
-- `contracts` and `observers` start on such an artifact too; C4's two observers run beside each other, each in its own target folder.
+- `contracts` and `observers` start on such an artifact too. C4's three observers run on a machine each, with an artifact each: on one machine they shared four cores, and each waited for the 3 GB of all.
+- C4's probe methods are declared together, one for each exposure, so one build proves what a build for each did; the undeclared handlers are a build of their own, on their own machine.
 - The `rupd` and `rup` that ship hold no test-only feature, so `mac` builds them in their own folder beside the tests.
 - No test of `mac` starts before every build ends, since some wait for a set time. A `main` run that starts cold builds every target, so the state it uploads holds them all.
 - `apple` lints the macOS cfgs on Linux: its C compiler (`apple-cc.sh`) writes empty objects, as a lint links nothing.

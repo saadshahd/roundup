@@ -7,7 +7,7 @@ Source: work Issue #5464. This specification defines acceptance; it changes no c
 
 The existing L5398 dry-run test (Check 3) remains the gate-boundary test. It observes only commands printed directly by just; independent review also follows package scripts so an indirect scan cannot evade the once-only requirement (policy). The real-tool tests in Check 4 retain their spelling, size, AST, Python and failure-contract proofs. Do not add a second recipe-text test for this acceptance.
 
-**T5464b retained contract observers run outside pre.** Given the C4 addition and freshness observers in Checks 5–6, when CI reaches the contract test lane, then both observers execute and fail the required `check` result when their assertions fail (policy: inspect CI execution, not just a recipe mention). Keep `contracts-test` and wire it into one Linux Rust job of `check.yml`, once per eligible run, outside `pre`. Changes to these observers, their fixtures, the contract declarations/generator or their recipe must select that lane; demonstrate that selection with the existing planner, without editing frozen `loop/` files (policy). Preserve `contracts-fresh` in `test-rust` and its regeneration-before-comparison behavior.
+**T5464b retained contract observers run outside pre.** Given the C4 addition and freshness observers in Checks 5–6, when CI reaches the contract test lane, then all of them execute and fail the required `check` result when their assertions fail (policy: inspect CI execution, not just a recipe mention). Keep `contracts-test` and wire it into one Linux Rust job of `check.yml`, once per eligible run, outside `pre`. Changes to these observers, their fixtures, the contract declarations/generator or their recipe must select that lane; demonstrate that selection with the existing planner, without editing frozen `loop/` files (policy). Preserve `contracts-fresh` in `test-rust` and its regeneration-before-comparison behavior.
 
 `test_c4_one_declaration_reaches_every_surface` asserts addition, invocation, removal and MCP exposure through the real generated surfaces. `test_c4_contracts_fresh_detects_drift` asserts clean/repeated generation and mutated outputs/declarations, including generator failure. These are distinct from running `fresh.py` against only the committed tree. Neither observer is deleted merely because the recipe lacked a caller. Repair a failing observer within its existing C4 acceptance; no new RPC method or generated output is committed for the probe (policy).
 
@@ -28,13 +28,13 @@ The implementation adds no command, install, scan or test to either `pre` job, a
 
 ## Command observations (policy)
 
-On the implementation head run `just lint-rust origin/main` and `just lint-web`; each exits 0 on the clean tree. Run the retained contract observers through `just contracts-test`; both execute and exit 0. Do not run the whole Rust or web suite to observe this cleanup. For the spelling mutation use an isolated tracked text fixture outside frozen paths, verify the normal scanner rejects it, observe both lint entry points, then remove it. Record each invocation separately, including failures, timeouts and unavailable tools. A missing observation is not a pass.
+On the implementation head run `just lint-rust origin/main` and `just lint-web`; each exits 0 on the clean tree. Run the retained contract observers through `just contracts-test`; each executes and exits 0. Do not run the whole Rust or web suite to observe this cleanup. For the spelling mutation use an isolated tracked text fixture outside frozen paths, verify the normal scanner rejects it, observe both lint entry points, then remove it. Record each invocation separately, including failures, timeouts and unavailable tools. A missing observation is not a pass.
 
 | Command/result | Exit | Required evidence |
 | --- | --- | --- |
 | Clean `just lint-rust origin/main` | 0 | Complete lint output and elapsed time |
 | Clean `just lint-web` | 0 | Complete lint output and elapsed time |
-| `just contracts-test` | 0 | Both C4 observers executed, not zero discovered tests |
+| `just contracts-test` | 0 | The three C4 observers executed, not zero discovered tests |
 | Repo-wide scan with a new spelling violation | 1 | File and spelling diagnostic |
 | `just lint-rust origin/main` with that violation | Nonzero | Scan diagnostic; failed invocation recorded separately |
 | `just lint-web` with that violation alone | 0 | No repo-wide scan or spelling diagnostic |

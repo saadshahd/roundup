@@ -241,6 +241,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions: { contents: read, actions: read, checks: write }
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [addition, removal, fresh]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -249,24 +253,27 @@ jobs:
       - id: setup
         uses: ./.github/actions/setup
         with:
-          rust-state: rust-state-contracts
+          rust-state: rust-state-contracts-${{ matrix.part }}
           machete: 'false'
           nextest: 'false'
           experiment-cache: ${{ env.CI3781_CACHE }}
+          node: ${{ matrix.part != 'removal' }}
           node-cache: 'true'
-          save-node: ${{ inputs.merge == '' }}
-      - name: C4 addition and freshness observers
+          save-node: ${{ matrix.part == 'addition' && inputs.merge == '' }}
+      - name: C4 observer
+        env:
+          PART: ${{ matrix.part }}
         run: |
-          if [ -d target/debug ]; then mkdir -p target/c4-addition; mv target/debug target/c4-addition/debug; fi
-          just contracts-test
+          if [ -d target/debug ]; then mkdir -p "target/c4-$PART"; mv target/debug "target/c4-$PART/debug"; fi
+          just contracts-test "$PART"
       - name: Pack this build for the next runs
         id: pack
         if: ${{ github.event_name != 'pull_request' && inputs.merge == '' }}
         continue-on-error: true
         env: { GH_TOKEN: '${{ github.token }}' }
-        run: python3 .github/ci/rust_state.py pack rust-state-contracts "$RUNNER_TEMP/packed" c4-addition/debug c4-fresh/debug
+        run: python3 .github/ci/rust_state.py pack rust-state-contracts-${{ matrix.part }} "$RUNNER_TEMP/packed" "c4-${{ matrix.part }}/debug"
       - { if: "steps.pack.outputs.image != ''", continue-on-error: true, uses: actions/upload-artifact@v7, with: { path: '${{ steps.pack.outputs.image }}', archive: false, retention-days: 2, overwrite: true } }
-      - { if: failure() && inputs.merge == '', continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'contracts' } }
+      - { if: failure() && inputs.merge == '', continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'contracts ${{ matrix.part }}' } }
 
   observers:
     needs: plan
