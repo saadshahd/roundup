@@ -136,9 +136,13 @@ async fn load<'a>(
                 if failure::unconfirm(inner, agent, at, m.id) {
                     continue;
                 }
-                if failure::restore(inner, &store, agent, at, m.id, &mut restored)? {
-                    keep.push(m);
-                    continue;
+                match failure::restore(inner, &store, agent, at, m.id, &mut restored)? {
+                    failure::Restored::Absent => {}
+                    failure::Restored::Typed => continue,
+                    failure::Restored::Written => {
+                        keep.push(m);
+                        continue;
+                    }
                 }
             }
             if failure::drop_stale_fact(inner, &store, agent, &m) {
@@ -199,9 +203,11 @@ async fn load<'a>(
     let session = inbox
         .session(agent)
         .unwrap_or_else(|| format!("attempt:{}", at.0));
-    let mut previous = lock(&inner.store).last_inbox(agent, &session)?;
-    if previous.is_none() {
-        previous = match inbox.previous(agent) {
+    let recorded = lock(&inner.store).last_inbox(agent, &session, at.0)?;
+    let previous = if let Some(previous) = recorded {
+        previous
+    } else {
+        let previous = match inbox.previous(agent) {
             Ok(previous) => previous,
             Err(_) => {
                 failure::record(inner, agent, failure::UNREADABLE);
@@ -211,9 +217,10 @@ async fn load<'a>(
             }
         };
         if let Some(content) = &previous {
-            lock(&inner.store).record_inbox(agent, &session, content)?;
+            lock(&inner.store).record_inbox(agent, &session, at.0, content)?;
         }
-    }
+        previous
+    };
     let payloads = lock(&inner.store).payloads(&notes)?;
     let quiet = {
         let store = lock(&inner.store);
@@ -339,7 +346,7 @@ fn commit(
             if let Some(last) = said.last() {
                 let previous =
                     (batch.render)(last).map_err(|_| Error::internal("inbox content"))?;
-                store.record_inbox(agent, session, &previous)?;
+                store.record_inbox(agent, session, at.0, &previous)?;
             }
             for entry in said {
                 if store.in_flight(entry.id)? {

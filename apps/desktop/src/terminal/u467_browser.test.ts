@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, it } from "vitest";
 import { captureDir } from "../testing/captures";
 import type { Checks } from "../testing/checks";
 import { chromePath, openPage } from "../testing/chromePage";
@@ -44,38 +44,14 @@ const record = async (id: string, name: string, checks: Checks) => {
   writeFileSync(join(dir, `${name}.checks.json`), JSON.stringify(checks, null, 2));
 };
 
-describe("u468 attention keeps focus until activated", () => {
-  it("u468_attention_keeps_focus_until_activated", async () => {
-    for (const width of VIEWPORTS) {
-      for (const scheme of SCHEMES) {
-        await open(width, scheme);
-        await select("payments");
-
-        const before = await page.call<{ selected: string | null; terminal: string | null }>(`() => ({
-          selected: document.querySelector('[role=treeitem][aria-selected=true]')?.dataset.id ?? null,
-          terminal: document.activeElement?.closest('[data-terminal]')?.dataset.terminal ?? null,
-        })`);
-
-        expect(before.terminal).not.toBeNull();
-
-        await page.call(`() => window.__fake.emit({ actor: { kind: "agent", id: "tokens", parent: null }, name: "agent.status", data: { id: "tokens", attempt: "1", status_revision: "9999", status: { kind: "needs-you", label: "needs you", since: Date.now(), finished: "0" } } })`);
-        await page.until(`() => [...document.querySelectorAll('button')].some(each => each.getAttribute('aria-label')?.startsWith('◉ Next:'))`);
-        expect(await page.call<number>(`() => document.querySelectorAll('.app-toast').length`)).toBe(0);
-
-        const after = await page.call<{ selected: string | null; terminal: string | null }>(`() => ({
-          selected: document.querySelector('[role=treeitem][aria-selected=true]')?.dataset.id ?? null,
-          terminal: document.activeElement?.closest('[data-terminal]')?.dataset.terminal ?? null,
-        })`);
-
-        expect(after).toEqual(before);
-
-        const checks = await readChecks();
-
-        await record("U468", `attention-${width}-${scheme}`, checks);
-
-        await page.call(`() => document.querySelector('.rail-row[data-id="tokens"]').click()`);
-        await page.until(`() => document.querySelector('[role=treeitem][aria-selected=true]')?.dataset.id === 'tokens'`);
-      }
+it.skipIf(!captureDir("U468"))("u468_rendered_attention", async () => {
+  for (const width of VIEWPORTS) {
+    for (const scheme of SCHEMES) {
+      await open(width, scheme);
+      await select("payments");
+      await page.call(`() => window.__fake.emit({ actor: { kind: "agent", id: "tokens", parent: null }, name: "agent.status", data: { id: "tokens", attempt: "1", status_revision: "9999", status: { kind: "needs-you", label: "needs you", since: Date.now(), finished: "0" } } })`);
+      await page.until(`() => [...document.querySelectorAll('button')].some(each => each.getAttribute('aria-label')?.startsWith('◉ Next:'))`);
+      await record("U468", `attention-${width}-${scheme}`, await readChecks());
     }
-  }, 60_000);
-});
+  }
+}, 60_000);

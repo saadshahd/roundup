@@ -40,6 +40,7 @@ fn standalone_messages(current: &mut Connection, digest: bool) {
             include_str!("../../storage/migrations/project/0052-message-payload.sql"),
             include_str!("../../storage/migrations/project/0104-message-receiver-reads.sql"),
             include_str!("../../storage/migrations/project/0105-message-resent.sql"),
+            include_str!("../../storage/migrations/project/0121-inbox-last-attempt.sql"),
             include_str!("../../storage/migrations/project/0107-message-urgent.sql"),
             include_str!("../../storage/migrations/project/0114-wait-ends.sql"),
         ]
@@ -244,7 +245,8 @@ async fn n16_all_stores_share_one_project_database() {
         .execute_batch(
             "ALTER TABLE instruction_deliveries DROP COLUMN cause;
              ALTER TABLE instruction_deliveries DROP COLUMN started;
-             ALTER TABLE instruction_deliveries DROP COLUMN tries",
+             ALTER TABLE instruction_deliveries DROP COLUMN tries;
+             ALTER TABLE instruction_deliveries DROP COLUMN stored",
         )
         .unwrap();
     retention
@@ -291,6 +293,11 @@ async fn n16_all_stores_share_one_project_database() {
     retention
         .execute_batch(include_str!(
             "../../storage/migrations/project/0116-first-order-delivered-on-turn.sql"
+        ))
+        .unwrap();
+    retention
+        .execute_batch(include_str!(
+            "../../storage/migrations/project/0120-first-order-stored.sql"
         ))
         .unwrap();
     expected.extend(

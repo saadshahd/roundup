@@ -60,6 +60,28 @@ async fn b9999_a_sender_at_the_bound_replaces_its_oldest_pending_message() {
 }
 
 #[tokio::test]
+async fn b9999a_a_message_on_its_way_is_not_the_one_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    let h = Harness::new(dir.path(), vec![agent_node("d", Kind::Working)]);
+    let mut senders = vec![("s", "note"), ("s", "note")];
+    senders.extend((0..30).map(|_| ("o", "note")));
+    fill(&h, &senders).await;
+    lock(&h.messages.inner.store).record_flight(1, 1).unwrap();
+
+    send(&h, "s", "note", "new").await.unwrap();
+
+    let mut statuses = Vec::new();
+    for id in [1, 2] {
+        let got = h
+            .call_as(agent("s"), "message.get", json!({"id": id}))
+            .await
+            .unwrap();
+        statuses.push(got["status"].clone());
+    }
+    assert_eq!(statuses, ["pending", "dropped"]);
+}
+
+#[tokio::test]
 async fn b9999_a_sender_with_no_pending_message_gets_the_inbox_full_error() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = Harness::new(dir.path(), vec![agent_node("d", Kind::Working)]);
