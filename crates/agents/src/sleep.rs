@@ -1,11 +1,21 @@
-use std::sync::Mutex;
-
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use crate::{Agents, Clock};
 
 const GAP_MS: i64 = 30_000;
 const KEPT: usize = 64;
+const CLOCK_READ: Duration = Duration::from_secs(30);
+
+pub async fn wait_for_clock(now: impl Fn() -> i64, due: i64) {
+    loop {
+        let left = due.saturating_sub(now()).max(0) as u64;
+        if left == 0 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(left).min(CLOCK_READ)).await;
+    }
+}
 
 #[derive(Default)]
 pub(crate) struct Sleeps {

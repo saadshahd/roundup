@@ -39,6 +39,11 @@ impl Messages {
         let dropped = self.store()?.atomically(|store| {
             let mut dropped = Vec::new();
             for message in store.list_pending_to(&p.id)? {
+                if store.in_flight(message.id)?
+                    && failure::may_arrive(&self.inner, &p.id, message.id)
+                {
+                    continue;
+                }
                 store.clear_flight(message.id)?;
                 if store.drop_pending(message.id, Reason::Removed)? {
                     dropped.push(message.id);

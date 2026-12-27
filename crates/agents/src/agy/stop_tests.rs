@@ -1,7 +1,12 @@
+use contracts::{Kind, Status};
 use serde_json::{Value, json};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 
-use super::tests::recorded;
-use crate::{StopRead, StopTurn};
+use super::hook::MISSED_STOP_MS;
+use super::starting;
+use super::tests::{kind, recorded, signal};
+use crate::{Observation, StopRead, StopTurn};
 
 fn continued() -> Value {
     serde_json::from_str(include_str!("recorded/stop_continued.json")).unwrap()
@@ -133,4 +138,38 @@ fn hu140_an_agy_agent_with_own_work_gets_quiet() {
     let status = folded.view.status.expect("a status");
     assert_eq!(status.kind, contracts::Kind::Working);
     assert!(status.waiting.is_none());
+}
+
+#[test]
+fn ay26_a_turn_whose_stop_hook_was_lost_still_ends() {
+    let now = Arc::new(AtomicI64::new(1));
+    let clock = Arc::clone(&now);
+    let mut adapter = starting(move || clock.load(Ordering::SeqCst)).0;
+    let done = || Observation::Program {
+        status: Status {
+            kind: Kind::Done,
+            label: "done".into(),
+            since: 0,
+            finished: "0".into(),
+            waiting: None,
+        },
+        blocked: None,
+    };
+    signal(&mut adapter, recorded("PreInvocation"));
+    adapter.observe(done());
+    let mut busy = recorded("Stop");
+    busy["fullyIdle"] = json!(false);
+    signal(&mut adapter, busy);
+    now.fetch_add(MISSED_STOP_MS, Ordering::SeqCst);
+    assert_eq!(kind(&adapter.observe(Observation::Tick)), None);
+
+    let told = adapter.observe(done());
+    assert_eq!(kind(&told), None);
+    now.store(told.view.next_due.unwrap() - 1, Ordering::SeqCst);
+    assert_eq!(kind(&adapter.observe(Observation::Tick)), None);
+    now.fetch_add(1, Ordering::SeqCst);
+    let ended = adapter.observe(Observation::Tick);
+    assert_eq!(kind(&ended), Some(Kind::Idle));
+    assert_eq!(ended.view.finished, 1);
+    assert_eq!(signal(&mut adapter, recorded("Stop")).view.finished, 1);
 }
