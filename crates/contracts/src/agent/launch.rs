@@ -152,7 +152,9 @@ pub struct SpawnParams {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(description = "HU150: the group `agent.spawn` puts an Agent in, by its key and its Rail name.")]
+#[schemars(
+    description = "HU150: the group `agent.spawn` puts an Agent in, by its key and its Rail name."
+)]
 pub struct SpawnGroup {
     pub key: String,
     pub name: String,

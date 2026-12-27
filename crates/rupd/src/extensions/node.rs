@@ -1,9 +1,9 @@
 use contracts::agent::{
     ExtensionNode, ExtensionState, GroupNode, NodeBase, RailNode, RailVisibility, Role, SpawnGroup,
 };
+use contracts::extension::Capability;
 use rpc::RpcError;
 use serde::{Deserialize, Serialize};
-use contracts::extension::Capability;
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -75,7 +75,10 @@ impl Host {
     }
 
     pub(crate) fn refuse_group_edit(&self, method: &str, params: &Value) -> Result<(), RpcError> {
-        if !matches!(method, "rail.rename" | "rail.remove" | "rail.removeSelection") {
+        if !matches!(
+            method,
+            "rail.rename" | "rail.remove" | "rail.removeSelection"
+        ) {
             return Ok(());
         }
         let ids = params.get("ids").and_then(Value::as_array);
@@ -215,9 +218,12 @@ impl Host {
                     continue;
                 };
                 let found = items.iter_mut().find_map(|item| match item {
-                    Item::Group { key, name, shown: any, segments } if *key == kept.key => {
-                        Some((name, any, segments))
-                    }
+                    Item::Group {
+                        key,
+                        name,
+                        shown: any,
+                        segments,
+                    } if *key == kept.key => Some((name, any, segments)),
                     _ => None,
                 });
                 match found {
@@ -244,7 +250,12 @@ impl Host {
                         }
                         out.append(&mut segment);
                     }
-                    Item::Group { key, name, shown, segments } => {
+                    Item::Group {
+                        key,
+                        name,
+                        shown,
+                        segments,
+                    } => {
                         let group_id = group_id(&id[4..], &key);
                         if shown {
                             out.push(RailNode {
@@ -262,7 +273,8 @@ impl Host {
                         }
                         for (inside, mut segment) in segments.into_iter().enumerate() {
                             if let Some(head) = segment.first_mut() {
-                                head.parent = Some(if shown { group_id.clone() } else { id.clone() });
+                                head.parent =
+                                    Some(if shown { group_id.clone() } else { id.clone() });
                                 head.order = u32::try_from(inside).unwrap_or(u32::MAX);
                             }
                             out.append(&mut segment);

@@ -530,7 +530,7 @@ impl Daemon {
             After::PromptQueue | After::Spawn | After::PadPick => true,
             _ => false,
         };
-        let moved = (method == "rail.move")
+        let moved = policy::moves_rail_node(method)
             .then(|| params.get("id").and_then(Value::as_str).map(str::to_owned))
             .flatten();
         let (sent, params) = if reread {

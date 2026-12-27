@@ -133,6 +133,10 @@ pub(crate) fn closes_terminal(method: &str) -> bool {
     method == "terminal.close"
 }
 
+pub(crate) fn moves_rail_node(method: &str) -> bool {
+    method == "rail.move"
+}
+
 pub(crate) fn refused_while_stopping(method: &str, err: &rpc::RpcError) -> bool {
     method == "agent.signal"
         && (err.code == rpc::code::CONFLICT && err.message.ends_with(" is stopping")
