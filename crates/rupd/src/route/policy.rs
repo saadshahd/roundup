@@ -133,8 +133,8 @@ pub(crate) fn closes_terminal(method: &str) -> bool {
     method == "terminal.close"
 }
 
-pub(crate) fn moves_rail_node(method: &str) -> bool {
-    method == "rail.move"
+pub(crate) fn leaves_group(method: &str) -> bool {
+    matches!(method, "rail.move" | "rail.remove" | "agent.stop")
 }
 
 pub(crate) fn refused_while_stopping(method: &str, err: &rpc::RpcError) -> bool {

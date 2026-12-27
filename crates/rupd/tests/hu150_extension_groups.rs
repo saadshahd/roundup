@@ -192,3 +192,94 @@ async fn hu150_a_group_is_the_same_on_both_engines() {
     assert_eq!(find(&tree, &claude["id"])["parent"], groups[0]["id"]);
     assert_eq!(find(&tree, &agy["id"])["parent"], groups[0]["id"]);
 }
+
+async fn spawn_grouped(fx: &Fx, key: &str) -> Value {
+    fx.spawn_as("hum", &json!({"group": group(key, "#1 G")}))
+        .await
+}
+
+fn entries(fx: &Fx) -> usize {
+    fx.groups_record().as_object().map_or(0, |o| o.len())
+}
+
+#[tokio::test]
+async fn hu164_a_deleted_agent_leaves_no_entry() {
+    let fx = Fx::start(&[("hum", USES)]).await;
+    fx.granted("hum", USES).await;
+    let a = spawn_grouped(&fx, "1").await;
+    let b = spawn_grouped(&fx, "1").await;
+    assert_eq!(entries(&fx), 2);
+    fx.daemon
+        .user()
+        .await
+        .request("rail.remove", json!({"id": a["id"]}))
+        .await
+        .unwrap();
+    let record = fx.groups_record();
+    assert_eq!(entries(&fx), 1, "{record}");
+    assert!(record.get(b["id"].as_str().unwrap()).is_some());
+}
+
+#[tokio::test]
+async fn hu164_a_closed_agent_leaves_no_entry() {
+    let fx = Fx::start(&[("hum", USES)]).await;
+    fx.granted("hum", USES).await;
+    let a = spawn_grouped(&fx, "1").await;
+    spawn_grouped(&fx, "1").await;
+    fx.daemon
+        .user()
+        .await
+        .request("agent.stop", json!({"id": a["id"]}))
+        .await
+        .unwrap();
+    assert_eq!(entries(&fx), 1, "{}", fx.groups_record());
+}
+
+#[tokio::test]
+async fn hu164_many_spawned_then_deleted_leave_the_file_empty() {
+    let fx = Fx::start(&[("hum", USES)]).await;
+    fx.granted("hum", USES).await;
+    let user = fx.daemon.user().await;
+    for n in 0..50 {
+        let a = spawn_grouped(&fx, &(n % 5).to_string()).await;
+        user.request("rail.remove", json!({"id": a["id"]}))
+            .await
+            .unwrap();
+    }
+    assert_eq!(entries(&fx), 0, "{}", fx.groups_record());
+}
+
+#[tokio::test]
+async fn hu164_removing_one_entry_keeps_the_others() {
+    let fx = Fx::start(&[("hum", USES)]).await;
+    fx.granted("hum", USES).await;
+    let a = spawn_grouped(&fx, "1").await;
+    let b = spawn_grouped(&fx, "1").await;
+    fx.daemon
+        .user()
+        .await
+        .request("rail.remove", json!({"id": a["id"]}))
+        .await
+        .unwrap();
+    let tree = fx.daemon.tree().await;
+    assert_eq!(
+        find(&tree, &b["id"])["parent"],
+        groups_of(&fx).await[0]["id"]
+    );
+}
+
+#[tokio::test]
+async fn hu164_a_removed_entry_stays_removed_after_a_restart() {
+    let mut fx = Fx::start(&[("hum", USES)]).await;
+    fx.granted("hum", USES).await;
+    let a = spawn_grouped(&fx, "1").await;
+    spawn_grouped(&fx, "1").await;
+    fx.daemon
+        .user()
+        .await
+        .request("rail.remove", json!({"id": a["id"]}))
+        .await
+        .unwrap();
+    fx.restart().await;
+    assert_eq!(entries(&fx), 1, "{}", fx.groups_record());
+}
