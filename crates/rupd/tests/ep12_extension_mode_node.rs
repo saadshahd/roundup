@@ -21,6 +21,11 @@ pub(crate) struct Fx {
 }
 
 impl Fx {
+    pub(crate) fn groups_record(&self) -> Value {
+        let text = std::fs::read_to_string(self.base.join("home/.roundup/extension-groups.json"));
+        serde_json::from_str(&text.unwrap_or_else(|_| "{}".into())).unwrap()
+    }
+
     pub(crate) async fn start(folders: &[(&str, &[&str])]) -> Self {
         let root = tempfile::tempdir().unwrap();
         let base = root.path().canonicalize().unwrap();

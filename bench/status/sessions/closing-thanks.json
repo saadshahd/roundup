@@ -1,0 +1,20 @@
+{
+ "id": "closing-thanks",
+ "source": "generated",
+ "about": "A report that ends with a remark rather than a fact.",
+ "steps": [
+  {
+   "prompt": "Shorten the intro",
+   "after": 1.0
+  },
+  {
+   "model": {
+    "seconds": 1.5,
+    "text": "The intro is half as long and keeps both examples. The second paragraph carried most of the weight, so little is lost."
+   }
+  },
+  {
+   "wait": 14
+  }
+ ]
+}

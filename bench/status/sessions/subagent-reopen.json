@@ -1,0 +1,46 @@
+{
+ "id": "subagent-reopen",
+ "source": "generated",
+ "about": "The app closes and opens again while a subagent thinks on after the turn ended.",
+ "steps": [
+  {
+   "prompt": "Have a subagent look into it",
+   "after": 1.0
+  },
+  {
+   "model": {
+    "seconds": 1,
+    "tools": [
+     {
+      "tool": "subagent",
+      "conversation": "SUBAGENT-ONE",
+      "background": true
+     }
+    ]
+   }
+  },
+  {
+   "model": {
+    "seconds": 1,
+    "text": "The subagent is on it."
+   }
+  },
+  {
+   "reopen": 1.0,
+   "after": 3.0
+  },
+  {
+   "wait": 14
+  }
+ ],
+ "subagents": {
+  "SUBAGENT-ONE": [
+   {
+    "model": {
+     "seconds": 14,
+     "text": "Found one caller."
+    }
+   }
+  ]
+ }
+}
