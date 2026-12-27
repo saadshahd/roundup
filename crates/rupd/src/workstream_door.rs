@@ -105,6 +105,7 @@ for line in sys.stdin:
         started_ms: provenance::now_ms(),
         rerouting: Default::default(),
         reports: Default::default(),
+        unspooled: Default::default(),
         guests: Default::default(),
         opened: Default::default(),
         share: std::sync::OnceLock::new(),
