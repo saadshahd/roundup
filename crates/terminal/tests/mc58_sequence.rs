@@ -340,7 +340,7 @@ impl Daemon {
                 };
                 match self
                     .terminals
-                    .spawn_labelled(params, labels(PROJECT, agent, "1", None))
+                    .spawn_labelled(params, labels(PROJECT, agent, "1", None, None))
                     .await
                 {
                     Ok(_) => break,

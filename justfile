@@ -78,6 +78,7 @@ lint-rust-all base="": lint-repo
     just if-changed {{quote(base)}} "tools/file-size" python3 tools/file-size/guard.test.py
     python3 tools/file-size/guard.py {{quote(base)}}
     just if-changed {{quote(base)}} "tools/path-case" python3 tools/path-case/guard.test.py
+    just if-changed {{quote(base)}} "tools/order-count crates/storage/migrations" python3 tools/order-count/count_test.py
     just if-rust {{quote(base)}} cargo fmt --check
     just clippy {{quote(base)}}
     just if-rust {{quote(base)}} cargo machete crates apps/desktop/src-tauri

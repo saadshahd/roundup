@@ -90,7 +90,7 @@ For the current Attempt, a running Terminal at `idle` or at `error` after
 `StopFailure` is delivery-ready. Kind `error` alone is not evidence of ending.
 The Attempt identity and authoritative ending facts must be checked before
 projecting Status into model events; a Status observation cannot revive an ended
-Attempt. B9 applies to an ended Attempt or receiver removal; Kind `done` does not end the receiver (AP2): its Messages stay pending for its next turn.
+Attempt. B9 applies to an ended Attempt or receiver removal; Kind `done` does not end the receiver (AP2): its Messages stay pending for its next turn. An Agent that a reopen finds without a Terminal and without a conversation can have no next turn, so its Kind is `error` and B9 applies (AP12).
 
 | Current receiver fact or action | Existing model interpretation |
 |---|---|

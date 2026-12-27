@@ -9,6 +9,7 @@ use contracts::{Actor, ActorKind};
 use serde_json::{Value, json};
 
 const CONTEXT_DEADLINE: Duration = Duration::from_secs(4);
+const HAND_OVER_DEADLINE: Duration = Duration::from_millis(500);
 const PERMISSION_DEADLINE: Duration = Duration::from_secs(3);
 
 mod agy_approve;
@@ -86,7 +87,7 @@ async fn main() -> ExitCode {
         ["share-pipe"] => share_pipe::run().await,
         ["ping"] => ping(&options).await,
         ["busy"] => busy(&options).await,
-        ["signal", agent_id] if !agent_id.starts_with('-') => signal(agent_id),
+        ["signal", agent_id] if !agent_id.starts_with('-') => signal(agent_id).await,
         ["signal", ..] => Err("usage: rup signal <agent-id>".into()),
         ["agy-approve", ref flags @ ..] => agy_approve::run(flags).await,
         ["stop-handover", agent_id] if !agent_id.starts_with('-') => {
@@ -166,7 +167,7 @@ async fn busy(options: &Options) -> Result<(), String> {
     Ok(())
 }
 
-fn signal(agent_id: &str) -> Result<(), String> {
+async fn signal(agent_id: &str) -> Result<(), String> {
     let attempt =
         std::env::var("ROUNDUP_ATTEMPT").map_err(|_| "ROUNDUP_ATTEMPT is required".to_owned())?;
     let attempt = contracts::agent::Ordinal::parse(&attempt).ok_or_else(|| {
@@ -178,16 +179,35 @@ fn signal(agent_id: &str) -> Result<(), String> {
         .map_err(|err| format!("cannot read the payload: {err}"))?;
     let payload: Value =
         serde_json::from_str(&input).map_err(|err| format!("the payload is not JSON: {err}"))?;
-    machine::spool(agent_id, "agent.signal", |report| {
-        json!(SignalParams {
-            id: agent_id.to_owned(),
-            attempt,
-            payload: agents::cut_payload(&payload),
-            report: Some(report.to_owned()),
-        })
-    })
-    .map(drop)
-    .map_err(|err| format!("cannot spool the report: {err}"))
+    let signal = |report: String| SignalParams {
+        id: agent_id.to_owned(),
+        attempt: attempt.clone(),
+        payload: agents::cut_payload(&payload),
+        report: Some(report),
+    };
+    let Err(err) = machine::spool(agent_id, "agent.signal", |report| {
+        json!(signal(report.to_owned()))
+    }) else {
+        return Ok(());
+    };
+    if machine::active() {
+        return Err(format!("cannot spool the report: {err}"));
+    }
+    let handed = tokio::time::timeout(HAND_OVER_DEADLINE, async {
+        let after = machine::last_spooled(agent_id).map_err(|err| err.to_string())?;
+        identified(agent_id)
+            .await?
+            .request("agent.signal", signal(format!("{after}+")))
+            .await
+            .map_err(hung_up)
+    });
+    match handed.await {
+        Ok(Ok(_)) => Ok(()),
+        Ok(Err(why)) => Err(format!("cannot spool the report: {err}; {why}")),
+        Err(_) => Err(format!(
+            "cannot spool the report: {err}; the Daemon did not answer in time"
+        )),
+    }
 }
 
 async fn context(agent_id: &str) -> ExitCode {

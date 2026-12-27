@@ -20,6 +20,7 @@ pub(crate) struct Agent {
 
 #[derive(Default)]
 pub(crate) struct Facts {
+    pub(crate) spawned: Option<SpawnCall>,
     pub(crate) channel: Option<(String, Channel)>,
     pub(crate) wait: Option<u32>,
     pub(crate) waits: Vec<contracts::agent::Wait>,
@@ -34,6 +35,15 @@ pub(crate) struct Facts {
     pub(crate) before: Option<(crate::worktree::Before, u64)>,
     pub(crate) transcript: Option<crate::claude_code::overview_cache::Transcript>,
     pub(crate) prompts: Vec<crate::permission_advice::Prompt>,
+}
+
+#[derive(Clone)]
+pub(crate) struct SpawnCall {
+    pub(crate) name: Option<String>,
+    pub(crate) order: Option<contracts::agent::Order>,
+    pub(crate) prompt: Option<String>,
+    pub(crate) branch: Option<String>,
+    pub(crate) heard: bool,
 }
 
 struct Edit {

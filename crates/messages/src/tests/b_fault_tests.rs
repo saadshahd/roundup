@@ -187,6 +187,55 @@ async fn b28_a_failure_in_on_status_does_not_stop_delivery() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn b28b_a_status_whose_store_write_fails_is_taken_in_without_another_event() {
+    let dir = tempfile::tempdir().unwrap();
+    let bus = Bus::new();
+    let rail = FakeRail::new(vec![agent_node("a", Kind::Working)]);
+    let messages = Messages::open(dir.path(), bus.clone(), rail.clone()).unwrap();
+    let ctx = Ctx {
+        actor: Actor::user(),
+        bus: bus.clone(),
+        touches: Arc::new(Touches::in_memory().unwrap()),
+    };
+    let mut completed = messages.inner.completed.subscribe();
+    while completed.recv().await.unwrap() != "initial" {}
+    messages.call(&ctx, "message.send", send()).await.unwrap();
+    let writes = |on: bool| {
+        lock(&messages.inner.store)
+            .db
+            .pragma_update(None, "query_only", on)
+            .unwrap();
+    };
+
+    writes(true);
+    let failed = agent_node("a", Kind::Error);
+    let status = failed.status().unwrap().clone();
+    *rail.0.lock().unwrap() = vec![failed];
+    bus.emit(
+        Actor::daemon(),
+        EventData::AgentStatus(Box::new(StatusEvent {
+            end: None,
+            ended: true,
+            id: "a".into(),
+            attempt: contracts::agent::Ordinal::parse("1").unwrap(),
+            status_revision: contracts::agent::Ordinal::parse("2").unwrap(),
+            status,
+        })),
+    );
+    while completed.recv().await.unwrap() != "on_status" {}
+    writes(false);
+
+    let mut events = bus.subscribe();
+    let dropped = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        while !matches!(
+            events.recv().await.unwrap().data,
+            EventData::MessageDropped(_)
+        ) {}
+    });
+    dropped.await.expect("the pending Message is closed");
+}
+
+#[tokio::test(start_paused = true)]
 async fn b28_status_acknowledgement_waits_for_delivery_to_finish() {
     let dir = tempfile::tempdir().unwrap();
     let entered = Arc::new(tokio::sync::Notify::new());

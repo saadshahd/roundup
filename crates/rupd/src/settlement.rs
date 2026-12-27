@@ -175,14 +175,16 @@ pub(crate) async fn settle_doors(
             continue;
         }
         let children = state.descendants(&door.id);
-        let has_any_pending = std::iter::once(door.id.as_str())
-            .chain(children.iter().map(|c| c.id.as_str()))
-            .any(|id| state.pending_to(id).is_some());
-        if has_any_pending {
-            let ids: Vec<&str> = std::iter::once(door.id.as_str())
-                .chain(children.iter().map(|c| c.id.as_str()))
-                .collect();
-            match messages.has_non_deferred_pending(&ids).await {
+        let receivers: Vec<&str> = std::iter::once(door.id.as_str())
+            .chain(
+                children
+                    .iter()
+                    .filter(|c| !c.is_end() && !state.undelivered().contains_key(&c.id))
+                    .map(|c| c.id.as_str()),
+            )
+            .collect();
+        if receivers.iter().any(|id| state.pending_to(id).is_some()) {
+            match messages.has_non_deferred_pending(&receivers).await {
                 Ok(true) => continue,
                 Ok(false) => {}
                 Err(err) => {

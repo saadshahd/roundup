@@ -25,6 +25,11 @@ pub(crate) enum StoreError {
 }
 
 impl StoreError {
+    pub(crate) fn busy(&self) -> bool {
+        matches!(self, Self::Sql(err)
+            if err.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy))
+    }
+
     pub(crate) fn not_found(what: impl std::fmt::Display) -> Self {
         Self::NotFound(what.to_string())
     }
