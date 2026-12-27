@@ -19,7 +19,6 @@ mod cleanup_completion {
 
     const BOUND: Duration = Duration::from_secs(15);
     const CONVERSATION: &str = "11111111-1111-4111-8111-111111111111";
-    const UNSAVED_CONVERSATION: &str = "22222222-2222-4222-8222-222222222222";
 
     struct Run {
         _daemon: rupd_harness::Rupd,
@@ -130,7 +129,7 @@ while True:
         }
 
         async fn ack(&self) -> Result<Value, rpc::RpcError> {
-            self.user.request("agent.signal", json!({"id":self.child,"attempt":"2","payload":{"hook_event_name":"SessionStart","source":"resume","session_id":UNSAVED_CONVERSATION}})).await
+            self.user.request("agent.signal", json!({"id":self.child,"attempt":"2","payload":{"hook_event_name":"SessionStart","source":"resume","session_id":CONVERSATION}})).await
         }
 
         async fn node(&self) -> Value {
@@ -163,7 +162,7 @@ while True:
 
     #[tokio::test]
     async fn b6_resume_completion_waits_for_both_promotion_failure_cleanups() {
-        for column in ["terminal_id", "conversation_id"] {
+        for column in ["terminal_id", "conversation_yolo"] {
             for early_ack in [false, true] {
                 let run = Run::start().await;
                 run.db.execute_batch(&format!("CREATE TRIGGER refuse_resume BEFORE UPDATE OF {column} ON nodes WHEN NEW.{column} IS NOT NULL BEGIN SELECT RAISE(ABORT, 'resume {column} fault'); END;")).unwrap();
@@ -174,7 +173,9 @@ while True:
                 let caller = Arc::clone(&run.user);
                 let child = run.child.clone();
                 let mut resume = tokio::spawn(async move {
-                    caller.request("agent.resume", json!({"id":child})).await
+                    caller
+                        .request("agent.resume", json!({"id":child,"mode":"yolo"}))
+                        .await
                 });
                 arrived(&run.gate(if early_ack {
                     "claim-arrived"
@@ -286,7 +287,7 @@ while True:
 
     async fn failed_cleanup(uncertain: bool) {
         let run = Run::start().await;
-        run.db.execute_batch("CREATE TRIGGER refuse_resume BEFORE UPDATE OF conversation_id ON nodes BEGIN SELECT RAISE(ABORT, 'resume save fault'); END;").unwrap();
+        run.db.execute_batch("CREATE TRIGGER refuse_resume BEFORE UPDATE OF conversation_yolo ON nodes BEGIN SELECT RAISE(ABORT, 'resume save fault'); END;").unwrap();
         if uncertain {
             std::fs::write(run.dir.path().join("hold-exit"), "hold").unwrap();
         } else {
@@ -294,8 +295,11 @@ while True:
         }
         let caller = Arc::clone(&run.user);
         let child = run.child.clone();
-        let resume =
-            tokio::spawn(async move { caller.request("agent.resume", json!({"id":child})).await });
+        let resume = tokio::spawn(async move {
+            caller
+                .request("agent.resume", json!({"id":child,"mode":"yolo"}))
+                .await
+        });
         arrived(&run.gate("claimed-arrived")).await;
         assert!(
             run.ack()
