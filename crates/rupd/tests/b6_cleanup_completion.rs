@@ -32,7 +32,7 @@ mod cleanup_completion {
     async fn arrived(path: &Path) {
         tokio::time::timeout(BOUND, async {
             while !path.is_file() {
-                tokio::task::yield_now().await;
+                tokio::time::sleep(Duration::from_millis(5)).await;
             }
         })
         .await
@@ -103,7 +103,7 @@ while True:
                     if screen["text"].as_str().unwrap().contains("SAVED") {
                         break;
                     }
-                    tokio::task::yield_now().await;
+                    tokio::time::sleep(Duration::from_millis(5)).await;
                 }
             })
             .await
@@ -161,116 +161,129 @@ while True:
     }
 
     #[tokio::test]
-    async fn b6_resume_completion_waits_for_both_promotion_failure_cleanups() {
-        for column in ["terminal_id", "conversation_id"] {
-            for early_ack in [false, true] {
-                let run = Run::start().await;
-                run.db.execute_batch(&format!("CREATE TRIGGER refuse_resume BEFORE UPDATE OF {column} ON nodes WHEN NEW.{column} IS NOT NULL BEGIN SELECT RAISE(ABORT, 'resume {column} fault'); END;")).unwrap();
-                std::fs::write(run.gate("cleanup"), "pause").unwrap();
-                if early_ack {
-                    std::fs::write(run.gate("claim"), "pause").unwrap();
-                }
-                let caller = Arc::clone(&run.user);
-                let child = run.child.clone();
-                let mut resume = tokio::spawn(async move {
-                    caller.request("agent.resume", json!({"id":child})).await
-                });
-                arrived(&run.gate(if early_ack {
-                    "claim-arrived"
-                } else {
-                    "claimed-arrived"
-                }))
-                .await;
-                let ack = run.ack().await;
-                if early_ack {
-                    ack.unwrap();
-                    std::fs::remove_file(run.gate("claim")).unwrap();
-                } else {
-                    assert!(ack.unwrap_err().message.contains("fault"));
-                }
-                arrived(&run.gate("cleanup-arrived")).await;
-                let terminal = std::fs::read_to_string(run.gate("cleanup-arrived")).unwrap();
-                assert!(
-                    run.terminal_running(&terminal).await,
-                    "cleanup marker named {terminal:?}"
-                );
-                let retry = run
-                    .user
-                    .request("agent.resume", json!({"id":run.child}))
-                    .await
-                    .unwrap_err();
-                assert!(retry.message.contains(&terminal), "{retry:?}");
-                assert_eq!(
-                    run.node().await["attempt"],
-                    "2",
-                    "retry allocated an Attempt during cleanup"
-                );
-                let early = tokio::time::timeout(
-                    if column == "terminal_id" && !early_ack {
-                        agents::RESUME_ACK_BOUND + Duration::from_millis(100)
-                    } else {
-                        Duration::from_millis(100)
-                    },
-                    &mut resume,
-                )
-                .await;
-                std::fs::remove_file(run.gate("cleanup")).unwrap();
-                assert!(
-                    early.is_err(),
-                    "Resume completed before its cleanup: {early:?}"
-                );
-                let error = tokio::time::timeout(BOUND, resume)
-                    .await
-                    .unwrap()
-                    .unwrap()
-                    .unwrap_err();
-                assert_ne!(error.code, rpc::code::UNKNOWN_OUTCOME, "{error:?}");
-                assert!(
-                    error.message.contains(&format!("resume {column} fault")),
-                    "{error:?}"
-                );
-                assert!(
-                    !run.terminal_running(&terminal).await,
-                    "cleanup reported before exit"
-                );
-                run.db.execute_batch("DROP TRIGGER refuse_resume;").unwrap();
-                let caller = Arc::clone(&run.user);
-                let child = run.child.clone();
-                let next = tokio::spawn(async move {
-                    caller.request("agent.resume", json!({"id":child})).await
-                });
-                tokio::time::timeout(BOUND, async {
-                    loop {
-                        let tree = run.user.request("rail.tree", ()).await.unwrap();
-                        if tree
-                            .as_array()
-                            .unwrap()
-                            .iter()
-                            .any(|n| n["id"] == run.child && n["attempt"] == "3")
-                        {
-                            break;
-                        }
-                        tokio::task::yield_now().await;
-                    }
-                })
-                .await
-                .unwrap();
-                run.user.request("agent.signal", json!({"id":run.child,"attempt":"3","payload":{"hook_event_name":"SessionStart","source":"resume","session_id":CONVERSATION}})).await.unwrap();
-                let node = tokio::time::timeout(BOUND, next)
-                    .await
-                    .unwrap()
-                    .unwrap()
-                    .unwrap();
-                assert!(
-                    run.terminal_running(node["terminal_id"].as_str().unwrap())
-                        .await
-                );
-                run.user
-                    .request("agent.stop", json!({"id":run.child}))
-                    .await
-                    .unwrap();
-            }
+    async fn b6_resume_completion_waits_for_terminal_id_failure_cleanup_after_a_late_ack() {
+        completion_waits("terminal_id", false).await;
+    }
+
+    #[tokio::test]
+    async fn b6_resume_completion_waits_for_terminal_id_failure_cleanup_after_an_early_ack() {
+        completion_waits("terminal_id", true).await;
+    }
+
+    #[tokio::test]
+    async fn b6_resume_completion_waits_for_conversation_id_failure_cleanup_after_a_late_ack() {
+        completion_waits("conversation_id", false).await;
+    }
+
+    #[tokio::test]
+    async fn b6_resume_completion_waits_for_conversation_id_failure_cleanup_after_an_early_ack() {
+        completion_waits("conversation_id", true).await;
+    }
+
+    async fn completion_waits(column: &str, early_ack: bool) {
+        let run = Run::start().await;
+        run.db.execute_batch(&format!("CREATE TRIGGER refuse_resume BEFORE UPDATE OF {column} ON nodes WHEN NEW.{column} IS NOT NULL BEGIN SELECT RAISE(ABORT, 'resume {column} fault'); END;")).unwrap();
+        std::fs::write(run.gate("cleanup"), "pause").unwrap();
+        if early_ack {
+            std::fs::write(run.gate("claim"), "pause").unwrap();
         }
+        let caller = Arc::clone(&run.user);
+        let child = run.child.clone();
+        let mut resume =
+            tokio::spawn(async move { caller.request("agent.resume", json!({"id":child})).await });
+        arrived(&run.gate(if early_ack {
+            "claim-arrived"
+        } else {
+            "claimed-arrived"
+        }))
+        .await;
+        let ack = run.ack().await;
+        if early_ack {
+            ack.unwrap();
+            std::fs::remove_file(run.gate("claim")).unwrap();
+        } else {
+            assert!(ack.unwrap_err().message.contains("fault"));
+        }
+        arrived(&run.gate("cleanup-arrived")).await;
+        let terminal = std::fs::read_to_string(run.gate("cleanup-arrived")).unwrap();
+        assert!(
+            run.terminal_running(&terminal).await,
+            "cleanup marker named {terminal:?}"
+        );
+        let retry = run
+            .user
+            .request("agent.resume", json!({"id":run.child}))
+            .await
+            .unwrap_err();
+        assert!(retry.message.contains(&terminal), "{retry:?}");
+        assert_eq!(
+            run.node().await["attempt"],
+            "2",
+            "retry allocated an Attempt during cleanup"
+        );
+        let early = tokio::time::timeout(
+            if column == "terminal_id" && !early_ack {
+                agents::RESUME_ACK_BOUND + Duration::from_millis(100)
+            } else {
+                Duration::from_millis(100)
+            },
+            &mut resume,
+        )
+        .await;
+        std::fs::remove_file(run.gate("cleanup")).unwrap();
+        assert!(
+            early.is_err(),
+            "Resume completed before its cleanup: {early:?}"
+        );
+        let error = tokio::time::timeout(BOUND, resume)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap_err();
+        assert_ne!(error.code, rpc::code::UNKNOWN_OUTCOME, "{error:?}");
+        assert!(
+            error.message.contains(&format!("resume {column} fault")),
+            "{error:?}"
+        );
+        assert!(
+            !run.terminal_running(&terminal).await,
+            "cleanup reported before exit"
+        );
+        run.db.execute_batch("DROP TRIGGER refuse_resume;").unwrap();
+        let caller = Arc::clone(&run.user);
+        let child = run.child.clone();
+        let next =
+            tokio::spawn(async move { caller.request("agent.resume", json!({"id":child})).await });
+        tokio::time::timeout(BOUND, async {
+            loop {
+                let tree = run.user.request("rail.tree", ()).await.unwrap();
+                if tree
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|n| n["id"] == run.child && n["attempt"] == "3")
+                {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap();
+        run.user.request("agent.signal", json!({"id":run.child,"attempt":"3","payload":{"hook_event_name":"SessionStart","source":"resume","session_id":CONVERSATION}})).await.unwrap();
+        let node = tokio::time::timeout(BOUND, next)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert!(
+            run.terminal_running(node["terminal_id"].as_str().unwrap())
+                .await
+        );
+        run.user
+            .request("agent.stop", json!({"id":run.child}))
+            .await
+            .unwrap();
     }
 
     #[tokio::test]
@@ -347,7 +360,7 @@ while True:
             std::fs::remove_file(run.dir.path().join("hold-exit")).unwrap();
             tokio::time::timeout(BOUND, async {
                 while run.terminal_running(&terminal).await {
-                    tokio::task::yield_now().await;
+                    tokio::time::sleep(Duration::from_millis(5)).await;
                 }
             })
             .await
