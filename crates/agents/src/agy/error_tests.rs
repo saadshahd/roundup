@@ -20,7 +20,7 @@ fn program(adapter: &mut Box<dyn AgentAdapter + Send>, kind: Kind, label: &str) 
 }
 
 #[test]
-fn ay26_a_terminal_error_while_working_is_error_until_the_next_turn() {
+fn ay27_a_terminal_error_while_working_is_error_until_the_next_turn() {
     let mut adapter = fold();
     signal(&mut adapter, recorded("PreInvocation"));
     let folded = program(&mut adapter, Kind::Error, "model not found");

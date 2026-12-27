@@ -242,13 +242,13 @@ impl ProgramFold {
             }
             Observation::Signal(payload) if self.ending == Ending::Running => {
                 self.active_at = (self.clock)();
-                let unstalled = self.clear_stall();
+                let cleared = self.clear_stall();
                 self.count_tools(&payload);
                 self.deferred.take_if(|entry| entry.kind == Kind::Idle);
                 let current = self.status.as_ref().map(|s| s.kind);
                 let Some((kind, label)) = self.reader.and_then(|read| read(current, &payload))
                 else {
-                    return unstalled;
+                    return cleared;
                 };
                 self.settle(kind, label, true)
             }
