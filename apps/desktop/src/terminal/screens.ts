@@ -9,13 +9,13 @@ import { createClipboard } from "./clipboard";
 import { createFailures } from "./failures";
 import { createPrepare } from "./prepare";
 import { indentOf } from "./engineIndent";
-import { createWatches } from "./watch";
 import { createLinkProbe, createOpener } from "./open";
 import type { LinkProbe } from "./linkGestures";
 import { createTyping } from "./typing";
 import { createRailFlags, createRailHandles } from "./railFlags";
-import { IndexMap, PRESENT, VIEWED } from "./handles";
+import { IndexMap, PRESENT } from "./handles";
 import { createIncarnationGuard } from "./renumbered";
+import { createUnread } from "./unread";
 import { createPump, createStream } from "./stream";
 import type { Stream } from "./stream";
 import { createViewPump } from "./viewStream";
@@ -237,7 +237,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
 
   const { exited, present } = createRailFlags(rail, railHandles, holders);
 
-  const watches = createWatches({ connected, exited, streaming: (id) => !!holders.get(id)?.stream, shownTo, disposed: () => disposed });
+  const unread = createUnread({ rail, handles, inPane: (id) => railHandles.layout().anchors.has(id) });
 
   const resize = (id: string, size: Size, changedOnly = true): void => {
     const holder = holders.get(id);
@@ -261,11 +261,11 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
     resize(id, holder.emulator.fit());
   };
 
-  const pump = createPump({ connected, failures, watches, handles, shownTo, exited, acknowledge: (agentId) => connected.held.acknowledge(agentId), reflow });
+  const pump = createPump({ connected, failures, unread, shownTo, exited, acknowledge: (agentId) => connected.held.acknowledge(agentId), reflow });
 
-  const viewPump = createViewPump<Holder>({ connected, failures, watches, handles, acknowledge: (agentId) => connected.held.acknowledge(agentId), reflow: (id, holder) => afterPaint(() => { if (holders.get(id) === holder) resize(id, holder.emulator.fit()); }) });
+  const viewPump = createViewPump<Holder>({ connected, failures, unread, acknowledge: (agentId) => connected.held.acknowledge(agentId), reflow: (id, holder) => afterPaint(() => { if (holders.get(id) === holder) resize(id, holder.emulator.fit()); }) });
 
-  const { release, discard: discardHolder, scheduleRelease } = createRelease({ shownTo, exited, disposed: () => disposed, holders, reconcile: () => watches.reconcile(), forgetView: (id) => resetView(views.get(id)) });
+  const { release, discard: discardHolder, scheduleRelease } = createRelease({ shownTo, exited, disposed: () => disposed, holders, forgetView: (id) => resetView(views.get(id)) });
 
   const discard = (id: string, forget: boolean): void => {
     discardHolder(id, forget);
@@ -275,7 +275,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
 
   const isFocused = (id: string): boolean => !disposed && isHolderFocused(holders.get(id), id);
 
-  const guard = createIncarnationGuard({ rail, holders, discard, watches, handles, failures });
+  const guard = createIncarnationGuard({ rail, holders, discard, unread, failures });
 
   const holderFor = (id: string, prepared?: Emulator): Holder => {
     const known = guard.live(id, prepared);
@@ -373,7 +373,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
       if (exited(id) || holder.emulator.view) discard(id, exited(id));
       else {
         holder.emulator.park?.();
-        void release(id, holder).then(watches.reconcile);
+        void release(id, holder);
         scheduleRelease(id, holder);
       }
     }
@@ -396,25 +396,19 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
     paste: clipboard.paste,
     pasteDropped: clipboard.pasteDropped,
     exited,
-    unseen: watches.unseen,
-    viewedInBubble: watches.bubbled,
+    unseen: unread.unseen,
+    viewedInBubble: unread.viewedInBubble,
     viewing: (id, on) => {
-      watches.setBubbled(id, on);
+      unread.viewing(id, on);
 
-      if (on) {
-        handles.set(id, VIEWED, true);
-        watches.markUnseen(id, false);
-      } else {
-        handles.set(id, VIEWED, false);
-        holders.get(id)?.emulator.blur?.();
-      }
+      if (!on) holders.get(id)?.emulator.blur?.();
     },
     failure: (id) => failures.shown(id)?.entry.message ?? null,
     retry: (id) => failures.shown(id)?.entry.retry ?? null,
     dismiss: failures.dismiss,
     dispose: () => {
       disposed = true;
-      watches.stopAll(); guard.stop();
+      guard.stop();
 
       for (const [id, holder] of holders) {
         void release(id, holder);

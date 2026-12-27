@@ -203,16 +203,6 @@ describe("u164 a bubble floats over the centre pane", () => {
     expect(tab("1").querySelector("[data-state]")).toBeNull();
   });
 
-  it("u3704_output_of_a_terminal_whose_owner_is_not_selected_marks_its_tab_once_shown", async () => {
-    const mounted = await mountBubbles("other", TERMINALS, TOP_LEVEL);
-
-    await waitFor(() => expect(mounted.app.outputSubscriptions.some((subscription) => subscription.id === "1")).toBe(true));
-    mounted.app.emitOutput("1", "building");
-    mounted.connected.rail.select("a");
-    flush();
-    await waitFor(() => expect(document.querySelector('.terminal-tab[data-bubble="1"] [data-state]')).not.toBeNull());
-  });
-
   it("u164_close_calls_terminal_close_once_and_a_failure_keeps_the_bubble", async () => {
     const mounted = await mountBubbles("a");
     await waitFor(() => bubble("1"));

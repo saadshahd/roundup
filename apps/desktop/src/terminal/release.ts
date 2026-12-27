@@ -14,7 +14,7 @@ type Releasable = {
 
 export const HIDDEN_RELEASE_MS = 300_000;
 
-export const createRelease = ({ shownTo, exited, disposed, holders, reconcile, forgetView }: { shownTo: IndexMap<number>; exited: (id: string) => boolean; disposed: () => boolean; holders: IndexMap<Releasable & { releaseTimer: ReturnType<typeof setTimeout> | null; stopClipboard: (() => void) | null; stopWatching: (() => void) | null }>; reconcile: () => void; forgetView?: (id: string) => void }) => {
+export const createRelease = ({ shownTo, exited, disposed, holders, forgetView }: { shownTo: IndexMap<number>; exited: (id: string) => boolean; disposed: () => boolean; holders: IndexMap<Releasable & { releaseTimer: ReturnType<typeof setTimeout> | null; stopClipboard: (() => void) | null; stopWatching: (() => void) | null }>; forgetView?: (id: string) => void }) => {
   const release = async (id: string, holder: Releasable): Promise<void> => {
     const stream = holder.stream;
 
@@ -47,7 +47,7 @@ export const createRelease = ({ shownTo, exited, disposed, holders, reconcile, f
     if (holder.releaseTimer) clearTimeout(holder.releaseTimer);
 
     holders.delete(id);
-    void release(id, holder).then(reconcile);
+    void release(id, holder);
     holder.stopClipboard?.();
     holder.stopWatching?.();
     holder.emulator.dispose();

@@ -6,7 +6,7 @@ import { info } from "../testing/nodes";
 import { mountCentre } from "../testing/centreFixture";
 import { connectFakeProject, mountPane } from "./paneHarness";
 import { restoreScrollback } from "./scrollback";
-import { createWatches } from "./watch";
+import { subscribeOutput } from "./stream";
 import type { Emulator } from "./emulator";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -40,7 +40,7 @@ describe("U8069b", () => {
 
     // SAFETY: the guard returns before the emulator is touched, so no Emulator member is read.
     const restored = await restoreScrollback(connected, "", "inc", {} as Emulator, true, 0, () => true);
-    const watched = await createWatches({ connected, exited: () => false, streaming: () => false, shownTo: new Map(), disposed: () => false }).subscribe("", () => {}, () => true);
+    const watched = await subscribeOutput(connected.app, "", () => {}, () => true);
 
     expect([restored, watched]).toEqual([null, null]);
     expect(app.calls.filter((call) => call.method === "terminal.catchUp")).toEqual([]);

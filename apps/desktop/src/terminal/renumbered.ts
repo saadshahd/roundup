@@ -1,32 +1,19 @@
 import type { Renumbering } from "../state/renumber";
 import type { Emulator } from "./emulator";
-import { VIEWED } from "./handles";
+import type { Unread } from "./unread";
 
 type Forgettable = {
-  watches: { unseen(id: string): boolean; markUnseen(id: string, on: boolean, carried?: boolean): void; stop(id: string): Promise<void> | void; setBubbled(id: string, on: boolean): void };
-  handles: { set(id: string, handle: typeof VIEWED, on: boolean): void };
+  unread: Pick<Unread, "viewing">;
   failures: { dismiss(id: string): void };
   discard(id: string, forget: boolean): void;
 };
 
-const forgetRenumbered = ({ watches, handles, failures, discard }: Forgettable) => (moves: Renumbering): void => {
-  const carried: string[] = [];
-
-  for (const [id, now] of moves) {
-    if (watches.unseen(id)) {
-      watches.markUnseen(id, false);
-
-      if (now !== null) carried.push(now);
-    }
-
-    void watches.stop(id);
-    watches.setBubbled(id, false);
-    handles.set(id, VIEWED, false);
+const forgetRenumbered = ({ unread, failures, discard }: Forgettable) => (moves: Renumbering): void => {
+  for (const id of moves.keys()) {
+    unread.viewing(id, false);
     failures.dismiss(id);
     discard(id, true);
   }
-
-  for (const id of carried) watches.markUnseen(id, true, true);
 };
 
 type Owned = { incarnation: string | undefined };

@@ -1,5 +1,5 @@
-import { RpcError } from "../app/seam";
-import type { OutputMessage, OutputSubscription } from "../app/seam";
+import { retryRead, RpcError } from "../app/seam";
+import type { OutputMessage, OutputSubscription, ViewStart } from "../app/seam";
 import { logFailure } from "../app/log";
 import { refusedForNoId } from "./callId";
 import type { ConnectedProject } from "../state/connectedProject";
@@ -10,8 +10,7 @@ import { copy as appCopy } from "./copy";
 import type { Emulator, ScrollPlace, Size } from "./emulator";
 import type { Failures } from "./failures";
 import { restoreScrollback } from "./scrollback";
-import type { Watches } from "./watch";
-import { VIEWED, type Handles } from "./handles";
+import type { Unread } from "./unread";
 import { isDoor } from "../state/doorNode";
 
 const NOT_FOUND_CODE = -32001;
@@ -73,8 +72,7 @@ export type PumpHolder = {
 export type PumpDeps<H extends PumpHolder> = {
   connected: ConnectedProject;
   failures: Failures;
-  watches: Watches;
-  handles: Handles;
+  unread: Pick<Unread, "mark">;
   shownTo: { get(id: string): number | undefined };
   exited: (id: string) => boolean;
   acknowledge: (agentId: string) => void;
@@ -87,6 +85,22 @@ export const createStream = (): Stream => ({
 });
 
 export const isOpen = (stream: Stream): boolean => stream.phase.kind !== "released";
+
+export const subscribeOutput = (app: ConnectedProject["app"], id: string, listener: (message: OutputMessage) => void, wanted: () => boolean, view?: ViewStart): Promise<OutputSubscription | null> => {
+  const select = () => view ? app.selectOutput(id, listener, view) : app.selectOutput(id, listener);
+
+  if (!wanted() || refusedForNoId("terminal.output", id)) return Promise.resolve(null);
+
+  let first: Promise<OutputSubscription> | null = select();
+
+  return first.catch(() => retryRead(async () => {
+    const attempt = first ?? (wanted() ? select() : null);
+
+    first = null;
+
+    return attempt;
+  }));
+};
 
 const consumeJumpOnReturn = (holder: PumpHolder, stream: Stream): boolean => {
   if (!stream.skipBacklog || stream.restoring || waiting(stream) === 0 || document.visibilityState === "hidden") return false;
@@ -175,7 +189,7 @@ export const acknowledgeSelected = (rail: ConnectedProject["rail"], acknowledge:
   if (agent && rail.shouldAcknowledgeAlerts() && rail.selected() === agent.id) acknowledge(agent.id);
 };
 
-export const createPump = <H extends PumpHolder>({ connected, failures, watches, handles, shownTo, exited, acknowledge, reflow }: PumpDeps<H>) => {
+export const createPump = <H extends PumpHolder>({ connected, failures, unread, shownTo, exited, acknowledge, reflow }: PumpDeps<H>) => {
   const { app, rail } = connected;
 
   const drain = (id: string, holder: H, stream: Stream): void => {
@@ -344,7 +358,7 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
       return;
     }
 
-    if (!handles.flag(id, VIEWED)) watches.markUnseen(id, true);
+    unread.mark(id);
 
     if (holder.emulator.jumpOnReturn === true && document.visibilityState === "hidden") stream.skipBacklog = true;
 
@@ -354,12 +368,10 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
 
   const attach = async (id: string, holder: H, stream: Stream): Promise<void> => {
     try {
-      if (watches.watching(id)) await watches.stop(id);
-
       if (!exited(id)) {
         failures.set(id, "output", null);
 
-        const subscription = await watches.subscribe(id, (message) => receive(id, holder, stream, message), () => isOpen(stream));
+        const subscription = await subscribeOutput(app, id, (message) => receive(id, holder, stream, message), () => isOpen(stream));
 
         if (!isOpen(stream) || subscription === null) {
           holder.emulator.setRestoring?.(false);

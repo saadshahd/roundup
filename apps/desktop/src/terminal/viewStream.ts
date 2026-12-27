@@ -1,11 +1,10 @@
 import type { OutputMessage, OutputSubscription } from "../app/seam";
 import { copy as appCopy } from "./copy";
 import type { EmulatorView } from "./emulator";
-import { VIEWED } from "./handles";
-import { acknowledgeSelected, isOpen, placeSubscription, reportAttachFailure, reportConsumed } from "./stream";
+import { acknowledgeSelected, isOpen, placeSubscription, reportAttachFailure, reportConsumed, subscribeOutput } from "./stream";
 import type { PumpDeps, PumpHolder, Stream } from "./stream";
 
-export const createViewPump = <H extends PumpHolder>({ connected, failures, watches, handles, acknowledge, reflow }: Pick<PumpDeps<H>, "connected" | "failures" | "watches" | "handles" | "acknowledge" | "reflow">) => {
+export const createViewPump = <H extends PumpHolder>({ connected, failures, unread, acknowledge, reflow }: Pick<PumpDeps<H>, "connected" | "failures" | "unread" | "acknowledge" | "reflow">) => {
   const { app, rail } = connected;
 
   const settle = (id: string, holder: H, stream: Stream, view: EmulatorView, end: number): void => {
@@ -44,7 +43,7 @@ export const createViewPump = <H extends PumpHolder>({ connected, failures, watc
 
     holder.emulator.outputArrived?.(message);
 
-    if (!handles.flag(id, VIEWED)) watches.markUnseen(id, true);
+    if (holder.complete) unread.mark(id);
 
     const end = stream.position += message.length;
 
@@ -67,13 +66,9 @@ export const createViewPump = <H extends PumpHolder>({ connected, failures, watc
 
   const attach = async (id: string, holder: H, stream: Stream, view: EmulatorView): Promise<void> => {
     try {
-      if (watches.watching(id)) await watches.stop(id);
-
-      if (!isOpen(stream)) return;
-
       failures.set(id, "output", null);
 
-      const subscription = await watches.subscribe(id, (message) => receive(id, holder, stream, view, message), () => isOpen(stream), { line: holder.scrollPlace()?.line });
+      const subscription = await subscribeOutput(app, id, (message) => receive(id, holder, stream, view, message), () => isOpen(stream), { line: holder.scrollPlace()?.line });
 
       if (!isOpen(stream) || subscription === null) {
         await subscription?.release();

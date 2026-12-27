@@ -71,6 +71,7 @@ export type RailState = {
   exitOf(node: RailNode): ExitState | null;
   terminals(): readonly TerminalInfo[];
   terminalsSettling(): boolean;
+  setPrinted(id: string, printed: boolean): void;
   onRenumber(listener: (moves: Renumbering) => void): () => void;
   terminalExit(id: string): ExitState | null;
   exitedIds(): ReadonlySet<string>;
@@ -265,6 +266,25 @@ const withTerminalStatus = (listed: readonly TerminalInfo[], id: string, status:
   return status ? { ...rest, status } : rest;
 });
 
+const withPrinted = (listed: readonly TerminalInfo[], id: string, printed: boolean): readonly TerminalInfo[] =>
+  listed.some(terminal => terminal.id === id && (terminal.printed ?? false) !== printed) ? listed.map(terminal => terminal.id === id ? { ...terminal, printed } : terminal) : listed;
+
+const keepPrinted = (prior: readonly TerminalInfo[], listed: readonly TerminalInfo[]): TerminalInfo[] => {
+  const unread = new Set(prior.flatMap(({ printed, incarnation }) => printed ? [incarnation] : []));
+
+  return listed.map(({ printed, ...terminal }) => unread.has(terminal.incarnation) || (printed && terminal.running) ? { ...terminal, printed: true } : terminal);
+};
+
+const createTerminalList = () => {
+  const [terminals, setTerminals] = createSignal<readonly TerminalInfo[]>([], { ownedWrite: true });
+
+  return {
+    terminals,
+    setTerminals,
+    setPrinted: (id: string, printed: boolean): void => { setTerminals(listed => withPrinted(listed, id, printed)); },
+  };
+};
+
 const settledChange = (tree: readonly RailNode[], id: string, change: PendingChange): { failure: string | null } | null => {
   const node = tree.find(each => each.id === id);
 
@@ -327,7 +347,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
   const { resumed, record: recordResumption, sync: syncResumptions } = createResumed(resumptions?.read() ?? {});
 
   const [doors, setDoors] = createStore<Record<string, { pending: boolean; observedLive: boolean; failure: { message: string; attempt: string | null; unknown?: true } | null }>>({});
-  const [terminals, setTerminals] = createSignal<readonly TerminalInfo[]>([]);
+  const { terminals, setTerminals, setPrinted } = createTerminalList();
   const renumberFeed = createRenumberFeed();
   const commandFailure = createItemFailure(id => model.tree.some(node => node.id === id), terminals);
   const [dismissedKeys, setDismissedKeys] = createSignal<ReadonlySet<string>>(new Set(dismissals?.read() ?? []));
@@ -474,7 +494,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
     const listed = await app.rpc("terminal.list", null);
     const moves = renumberFeed.reconcile(untrack(terminals), listed);
 
-    setTerminals(listed);
+    setTerminals(prior => keepPrinted(prior, listed));
     setModel(draft => { draft.exited = withExits(draft.exited, moves, listed); });
 
     if (moves.size > 0) void fetching(fetchTree);
@@ -520,7 +540,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
     },
     "agent.toolCall": ({ data }) => setModel(draft => { for (const node of draft.tree) if (node.id === data.id && isDoor(node)) node.tool_call = data.call; }),
     "terminal.changed": () => void renumberFeed.track(fetching(fetchTerminals)),
-    "terminal.shown": ({ data }) => showTerminal(data.id),
+    "terminal.shown": ({ data }) => showTerminal(data.id), "terminal.printed": ({ data }) => setPrinted(data.id, true),
     "terminal.status": ({ data: { id, status } }) => setTerminals(listed => withTerminalStatus(listed, id, status)),
     "terminal.exited": ({ data }) => setModel(draft => { draft.exited[data.id] = data.code; }),
   };
@@ -620,7 +640,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
   const state: RailState = {
     resumedAt: id => resumed[id]?.since,
     commandFailure,
-    terminals,
+    terminals, setPrinted,
     terminalsSettling: renumberFeed.settling, onRenumber: renumberFeed.subscribe,
     exitedIds: () => new Set(Object.keys(model.exited)),
     terminalExit: (id) => id in model.exited ? exitState(model.exited[id] ?? null) : null,
