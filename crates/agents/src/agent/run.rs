@@ -315,6 +315,7 @@ pub(crate) struct Run {
     signals: u64,
     life: Life,
     fold: Fold,
+    saved_finished: u64,
     first: FirstSteer,
     session_started: Option<tokio::time::Instant>,
     starred: bool,
@@ -353,6 +354,7 @@ impl Run {
             status_revision: Ordinal::first(),
             signals: 0,
             life: Life::Live,
+            saved_finished: fold.view.finished,
             fold,
             first,
             session_started: None,
@@ -709,6 +711,14 @@ impl Run {
         let open = self.named == Naming::Open;
         self.named = Naming::Settled;
         open
+    }
+
+    pub(crate) fn finished_unsaved(&self) -> bool {
+        self.view().finished != self.saved_finished
+    }
+
+    pub(crate) fn note_finished_saved(&mut self, finished: u64) {
+        self.saved_finished = finished;
     }
 
     pub(crate) fn title_pending(&self) -> bool {

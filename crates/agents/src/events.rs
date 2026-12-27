@@ -422,7 +422,7 @@ impl Shared {
             &mut later,
         );
         self.events.later.push(later);
-        if applied.is_ok() && run.view().waits != waits {
+        if run.view().waits != waits {
             self.announce(Actor::daemon(), EventData::RailChanged);
         }
         applied
@@ -475,8 +475,9 @@ impl Shared {
             self.note_started_turn(rail, run, id);
         }
         let now = (self.clock)();
+        let mut failed = None;
         for effect in fold::decide(run, id, observation, &facts, now, first_prompt) {
-            self.perform(
+            if let Err(err) = self.perform(
                 rail.as_deref_mut(),
                 run,
                 agent_facts,
@@ -484,7 +485,9 @@ impl Shared {
                 actor,
                 effect,
                 later,
-            )?;
+            ) {
+                failed.get_or_insert(err);
+            }
         }
         if run.view().compactions != before_compactions {
             self.rail_view
@@ -498,6 +501,9 @@ impl Shared {
         };
         if after_quiet != before_quiet {
             self.rail_view.set_quiet(id, after_quiet);
+        }
+        if let Some(err) = failed {
+            return Err(err);
         }
         let prompt = run.release_prompt();
         Ok((prompt, run.view().next_due))
@@ -621,6 +627,7 @@ impl Shared {
                     && let Some(id) = crate::id::AgentId::parse(id)
                 {
                     rail.set_finished(id, finished)?;
+                    run.note_finished_saved(finished);
                 }
             }
             Effect::Publish(status) => {
@@ -913,6 +920,8 @@ pub(crate) use later::{AfterGuards, Job, Later};
 mod poll;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod ts23_tests;
 #[cfg(test)]
 mod u177_tests;
 
