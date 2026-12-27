@@ -4,7 +4,12 @@ use sim::{Action, Config, Event, Plan, World, faults, isolate, when};
 use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
+use std::process::Command;
 use std::time::Duration;
+
+#[allow(dead_code)]
+#[path = "../../rupd/tests/support/isolate.rs"]
+mod rupd_isolate;
 
 const START: Duration = Duration::from_mins(2);
 const ASK: &[u8] = b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"daemon.methods\",\"params\":{}}\n";
@@ -57,9 +62,21 @@ fn project(config: &Config) -> World {
 }
 
 fn start(world: &mut World) -> i32 {
-    let project = world.root().join("home/project");
+    let home = world.root().join("home");
+    let project = home.join("project");
+    let mut alone = Command::new(rupd());
+    rupd_isolate::isolate(
+        &mut alone,
+        &project,
+        &home,
+        std::env::vars_os().map(|(name, _)| name),
+    );
+    let env: Vec<_> = alone
+        .get_envs()
+        .filter_map(|(name, value)| Some((name.to_str()?, value?.to_str()?)))
+        .collect();
     world
-        .spawn(&rupd(), &[project.to_str().unwrap()], &[])
+        .spawn(&rupd(), &[project.to_str().unwrap()], &env)
         .unwrap()
         .pid
 }
