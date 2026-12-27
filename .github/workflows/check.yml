@@ -303,7 +303,7 @@ jobs:
       - uses: ./.github/actions/setup
         with: { machete: 'false', node: 'false' }
       - run: cargo build --locked -p sim-shim
-      - run: cargo nextest run --locked -p sim-shim
+      - run: python3 loop/app-data.py cargo nextest run --locked -p sim-shim
       - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'sim' } }
 
   cache:
