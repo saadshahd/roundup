@@ -292,6 +292,15 @@ impl World {
         }
     }
 
+    pub fn unwatch(&self, fd: RawFd) -> io::Result<()> {
+        let (epoll, none) = (self.epoll.as_raw_fd(), std::ptr::null_mut());
+        if unsafe { libc::epoll_ctl(epoll, libc::EPOLL_CTL_DEL, fd, none) } == 0 {
+            Ok(())
+        } else {
+            Err(Error::last_os_error())
+        }
+    }
+
     pub fn run_until(&mut self, deadline: Option<Duration>) -> Event {
         let deadline = deadline.map(|at| START + at.as_nanos() as u64);
         loop {
