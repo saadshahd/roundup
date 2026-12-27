@@ -149,7 +149,6 @@ runs:
       env:
         PLAN: ${{ hashFiles('.github/workflows/check.yml', '.config/nextest.toml') }}
       run: |
-        mkdir -p .cargo
         echo "# rust-cache build plan $PLAN" >>.cargo/config.toml
     - if: runner.environment != 'self-hosted' && inputs.rust == 'true' && steps.rust-state.outputs.restored != 'true'
       uses: Swatinem/rust-cache@v2
@@ -159,7 +158,7 @@ runs:
     - if: runner.environment != 'self-hosted' && inputs.rust == 'true' && runner.os == 'macOS' && steps.rust-state.outputs.restored != 'true'
       name: Remove the build plan key
       shell: bash
-      run: rm -r .cargo
+      run: git checkout -- .cargo/config.toml
     - if: inputs.rust-state != ''
       name: Rust state holds incremental builds, which rust-cache turns off
       shell: bash
