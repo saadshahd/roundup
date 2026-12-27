@@ -1,5 +1,5 @@
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::io::{self, Write};
 
 pub(crate) use rpc::spool::root;
 
@@ -13,25 +13,28 @@ fn next_in(root: &std::path::Path, agent: &str) -> io::Result<String> {
     }
     let dir = root.join("seq");
     fs::create_dir_all(&dir)?;
-    let mut file = OpenOptions::new()
-        .read(true)
+    let lock = OpenOptions::new()
         .write(true)
         .create(true)
         .truncate(false)
-        .open(dir.join(agent))?;
-    rpc::spool::lock_within(&file)?;
-    let seq = last(&mut file)? + 1;
-    file.set_len(0)?;
-    file.seek(SeekFrom::Start(0))?;
+        .open(dir.join(format!(".{agent}.lock")))?;
+    rpc::spool::lock_within(&lock)?;
+    let path = dir.join(agent);
+    let seq = last(&path)? + 1;
+    let temp = dir.join(format!(".{agent}"));
+    let mut file = File::create(&temp)?;
     file.write_all(seq.to_string().as_bytes())?;
-    file.sync_all()?;
+    file.sync_data()?;
+    fs::rename(&temp, &path)?;
     File::open(&dir)?.sync_all()?;
     Ok(format!("{agent}:{seq}"))
 }
 
-fn last(file: &mut File) -> io::Result<u64> {
-    let mut text = String::new();
-    file.read_to_string(&mut text)?;
+fn last(path: &std::path::Path) -> io::Result<u64> {
+    let text = match fs::read_to_string(path) {
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(0),
+        read => read?,
+    };
     match text.trim() {
         "" => Ok(0),
         n => n
@@ -51,5 +54,16 @@ mod tests {
         assert_eq!(next_in(dir.path(), "a1").unwrap(), "a1:2");
         assert_eq!(next_in(dir.path(), "b2").unwrap(), "b2:1");
         assert!(next_in(dir.path(), "../x").is_err());
+    }
+
+    #[test]
+    fn a8473p_a_failed_write_keeps_the_sequence() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(next_in(dir.path(), "a1").unwrap(), "a1:1");
+        let blocked = dir.path().join("seq/.a1");
+        fs::create_dir(&blocked).unwrap();
+        assert!(next_in(dir.path(), "a1").is_err());
+        fs::remove_dir(&blocked).unwrap();
+        assert_eq!(next_in(dir.path(), "a1").unwrap(), "a1:2");
     }
 }

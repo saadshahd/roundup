@@ -176,6 +176,7 @@ pub struct Daemon {
     /// AR3: the Agents a quota reroute is moving.
     rerouting: Arc<parking_lot::Mutex<std::collections::HashSet<String>>>,
     reports: route::marks::Marks,
+    unspooled: route::unspooled::Unspooled,
     /// A3196: what the Workstream Queue remembers between passes.
     queue: Arc<queue::Memory>,
     /// SH14: the Guests the owner accepted; a Guest call is served only while its row is here.

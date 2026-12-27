@@ -192,6 +192,41 @@ fn a8473a_a_spool_it_cannot_write_exits_1_with_the_cause() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("cannot spool the report"));
 }
 
+#[test]
+fn a8473p_a_signal_its_spool_refuses_is_handed_to_the_daemon() {
+    use std::io::{BufRead, BufReader};
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("rupd.sock");
+    let stop = r#"{"hook_event_name":"Stop"}"#;
+    assert!(
+        rup(&socket, &["signal", "1"], stop, Some("1"))
+            .status
+            .success()
+    );
+    let queue = rpc::spool::queue(&dir.path().join("rupq"), &socket);
+    std::fs::create_dir(queue.join(".1:2")).unwrap();
+
+    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    let (told, handed) = std::sync::mpsc::channel();
+    agents::lane::thread("test", move || {
+        let (stream, _) = listener.accept().unwrap();
+        for line in BufReader::new(stream.try_clone().unwrap()).lines() {
+            let call: serde_json::Value = serde_json::from_str(&line.unwrap()).unwrap();
+            let reply = json!({"jsonrpc":"2.0","id":call["id"],"result":null});
+            writeln!(&stream, "{reply}").unwrap();
+            told.send(call).unwrap();
+        }
+    })
+    .unwrap();
+    let out = rup(&socket, &["signal", "1"], stop, Some("1"));
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert_eq!(handed.recv().unwrap()["method"], "daemon.identify");
+    let call = handed.recv().unwrap();
+    assert_eq!(call["method"], "agent.signal");
+    assert_eq!(call["params"]["report"], "1:1+");
+    assert_eq!(call["params"]["payload"]["hook_event_name"], "Stop");
+}
+
 fn os_threads(pid: u32) -> usize {
     if cfg!(target_os = "linux") {
         return std::fs::read_dir(format!("/proc/{pid}/task")).map_or(0, Iterator::count);
