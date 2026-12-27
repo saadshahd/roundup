@@ -135,6 +135,7 @@ if wants flood; then
 fi
 memory "" plain
 APP_FEATURES=,gpu-terminal memory -gpu plain-gpu VITE_ROUNDUP_GPU_TERMINAL=1
+APP_FEATURES=,gpu-terminal memory -gpu-remade remade-gpu VITE_ROUNDUP_GPU_TERMINAL=1 VITE_ROUNDUP_PERF_HIDDEN_BYTES=1
 if wants bundle; then
     reading bundle just app-bundle source
     ditto -c -k --keepParent target/*/release/bundle/macos/*.app "$out/roundup.zip"

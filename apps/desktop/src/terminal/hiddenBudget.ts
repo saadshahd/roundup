@@ -4,7 +4,7 @@ import type { Emulator } from "./emulator";
 
 const MIB = 1024 * 1024;
 
-export const HIDDEN_BUDGET_BYTES = 64 * MIB;
+export const HIDDEN_BUDGET_BYTES = Number(import.meta.env.VITE_ROUNDUP_PERF_HIDDEN_BYTES ?? 64 * MIB);
 
 const UNMEASURED_BYTES = 16 * MIB;
 

@@ -197,12 +197,16 @@ fn kept_after_close(
                 wait_counted.recv().ok();
             });
             wait_closed.recv().ok();
-            host.detach();
+            GpuSurfaceHost::with_layer_transaction(|| {
+                host.detach();
+                drop(host);
+            });
             layer
         });
-        objc2_foundation::NSRunLoop::currentRunLoop()
-            .runUntilDate(&objc2_foundation::NSDate::dateWithTimeIntervalSinceNow(1.0));
-        let kept = objc2::rc::autoreleasepool(|_| layer.load().is_some());
+        let kept = (0..20).all(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            GpuSurfaceHost::with_layer_transaction(|| layer.load().is_some())
+        });
         counted.send(()).ok();
         kept
     })
