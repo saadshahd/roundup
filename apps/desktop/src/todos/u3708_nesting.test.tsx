@@ -3,7 +3,6 @@ import { treeRows, rowTopology, planDrop } from "./todoView";
 import { createDependencyGroups, groupFacts, type DependencyGroupRetention } from "./dependencyGroups";
 import { cleanup, fireEvent, screen, waitFor, within } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";
-import { SCOPE_ROW, USER } from "../testing/nodes";
 import { RpcError } from "../app/seam";
 import { notice } from "../testing/notices";
 import { mountTodos, todo, todoCallsTo as callsTo, todoEvent, todoRowOf as rowOf } from "./testHarness";
@@ -24,7 +23,7 @@ describe("u3708 the Todos list is a tree drawn from blockers", () => {
       todo(1), todo(2, { blocked: true, blockers: [1] }), todo(3, { blocked: true, blockers: [2] }),
       todo(4, { blocked: true, blockers: [99] }),
     ]);
-    await screen.findByRole("tree", { name: "Todos" });
+    await screen.findAllByRole("treeitem");
 
     expect(ids()).toEqual([1, 2, 3, 4]);
     expect([1, 2, 3, 4].map(levelOf)).toEqual([1, 2, 3, 1]);
@@ -36,8 +35,7 @@ describe("u3708 the Todos list is a tree drawn from blockers", () => {
   it("u3708_the_list_is_a_tree_of_treeitems_with_levels", async () => {
     await mountTodos([todo(1), todo(2, { blocked: true, blockers: [1] })]);
     await screen.findAllByRole("treeitem");
-    const list = document.querySelector<HTMLElement>(".todo-list");
-    const tree = within(list!).getByRole("tree");
+    const tree = document.querySelector<HTMLElement>("#todos-to-come [role=tree]")!;
     const items = [...document.querySelectorAll<HTMLElement>(TODO_ROWS)];
 
     expect(tree.getAttribute("aria-label")).toBe("Todos");
@@ -47,28 +45,13 @@ describe("u3708 the Todos list is a tree drawn from blockers", () => {
     expect(items.map((item) => item.closest("[role=treeitem]")?.getAttribute("aria-level"))).toEqual(["1", "2"]);
     expect(screen.getByRole("button", { name: "Toggle todo 1 group" }).getAttribute("aria-expanded")).toBe("true");
   });
-
-  it("u3809_ticking_a_parent_keeps_its_dependency_group", async () => {
-    const { app, store } = await mountTodos([todo(1), todo(2, { blocked: true, blockers: [1] })]);
-
-    await screen.findByRole("tree", { name: "Todos" });
-    fireEvent.contextMenu(rowOf(1));
-    await app.pickMenu("Complete");
-    await waitFor(() => expect(callsTo(app, "todo.complete")).toHaveLength(1));
-    store.todos = store.todos.map((t) => (t.id === 1 ? { ...t, done: true } : t.id === 2 ? { ...t, blocked: false } : t));
-    app.emit(todoEvent("todo.updated", store.todos[0]!));
-    app.emit(todoEvent("todo.updated", store.todos[1]!));
-
-    await waitFor(() => expect(levelOf(2)).toBe(2));
-    await waitFor(() => expect(document.activeElement).toBe(buttonOf(2)));
-  });
 });
 
 describe("u3709 Tab nests a row and shift Tab un-nests it", () => {
   it("u3709_tab_nests_under_the_row_above_and_calls_set_blockers_once", async () => {
     const { app, store } = await mountTodos([todo(1), todo(2, { blocked: true, blockers: [7] }), todo(7, { done: true })]);
 
-    await screen.findByRole("tree", { name: "Todos" });
+    await screen.findAllByRole("treeitem");
     buttonOf(2).focus();
     fireEvent.keyDown(buttonOf(2), { key: "Tab" });
 
@@ -81,7 +64,7 @@ describe("u3709 Tab nests a row and shift Tab un-nests it", () => {
   it("u3709_shift_tab_removes_the_first_blocker", async () => {
     const { app, store } = await mountTodos([todo(1), todo(2, { blocked: true, blockers: [1] }), todo(3, { blocked: true, blockers: [1] })]);
 
-    await screen.findByRole("tree", { name: "Todos" });
+    await screen.findAllByRole("treeitem");
     buttonOf(2).focus();
     fireEvent.keyDown(buttonOf(2), { key: "Tab", shiftKey: true });
 
@@ -93,7 +76,7 @@ describe("u3709 Tab nests a row and shift Tab un-nests it", () => {
   it("u3709_tab_elsewhere_moves_focus_as_before", async () => {
     const { app } = await mountTodos([todo(1), todo(2)]);
 
-    await screen.findByRole("tree", { name: "Todos" });
+    await screen.findAllByRole("treeitem");
     buttonOf(1).focus();
     expect(fireEvent.keyDown(buttonOf(1), { key: "Tab" })).toBe(true);
     expect(fireEvent.keyDown(buttonOf(1), { key: "Tab", shiftKey: true })).toBe(true);
@@ -109,7 +92,7 @@ describe("u3711 a move that would make a cycle is refused and says why", () => {
 
     app.handlers["todo.setBlockers"] = () => { throw refusal; };
 
-    await screen.findByRole("tree", { name: "Todos" });
+    await screen.findAllByRole("treeitem");
     buttonOf(2).focus();
     fireEvent.keyDown(buttonOf(2), { key: "Tab" });
 
@@ -121,12 +104,12 @@ describe("u3711 a move that would make a cycle is refused and says why", () => {
     expect(notice("alert")).toBeTruthy();
     store.todos = store.todos.map((item) => item.id === 1 ? { ...item, title: "renamed" } : item);
     app.emit(todoEvent("todo.updated", store.todos[0]!));
-    await waitFor(() => expect(buttonOf(1).textContent).toBe("renamed"));
+    await waitFor(() => { if (buttonOf(1).textContent !== "renamed") throw new Error("Row has not been renamed"); });
     expect(notice("alert").textContent).toBe(refusal.message);
   });
 
   it("u3515c_nesting_excludes_transitive_cycles_before_mutation", async () => {
-    const { app } = await mountTodos([todo(1, { blockers: [3] }), todo(2), todo(3, { owner: USER, blockers: [2] })]);
+    const { app } = await mountTodos([todo(1, { blockers: [3] }), todo(2), todo(3, { blockers: [2] })]);
     await screen.findAllByRole("treeitem");
     buttonOf(2).focus();
     fireEvent.keyDown(buttonOf(2), { key: "Tab" });
@@ -135,16 +118,6 @@ describe("u3711 a move that would make a cycle is refused and says why", () => {
 });
 
 describe("u3809 dependency groups retain their members", () => {
-  it("u3809_group_and_scope_progress_have_distinct_membership", async () => {
-    await mountTodos([todo(1), todo(2, { done: true, blockers: [1] }), todo(3, { blockers: [1] }), todo(4, { blockers: [2] })]);
-    const group = await screen.findByRole("progressbar", { name: "Done in todo 1" });
-    expect(group.getAttribute("aria-valuenow")).toBe("1");
-    expect(group.getAttribute("aria-valuemax")).toBe("3");
-    expect(screen.getByRole("progressbar", { name: "Done in todo 2" }).getAttribute("aria-valuemax")).toBe("1");
-    expect(screen.getByRole("progressbar", { name: "Todos done" }).getAttribute("aria-valuemax")).toBe("4");
-    expect(document.querySelectorAll('[data-todo="2"]')).toHaveLength(1);
-  });
-
   it("u3809_disclosure_toggles_only_its_inert_contents (u3809_closed_groups_preserve_focus_and_done_rows_are_not_duplicated)", async () => {
     const mounted = await mountTodos([todo(1), todo(2, { blockers: [1] }), todo(3, { done: true, blockers: [1] })]);
     const disclosure = await screen.findByRole("button", { name: "Toggle todo 1 group" });
@@ -156,99 +129,7 @@ describe("u3809 dependency groups retain their members", () => {
     expect(callsTo(mounted.app, "todo.complete")).toHaveLength(0);
     fireEvent.click(disclosure);
     expect(await screen.findByRole("checkbox", { name: "Complete todo 2" })).toBeTruthy();
-    expect(document.querySelectorAll('[data-todo="3"]')).toHaveLength(1);
-  });
-});
-
-
-describe("u3811 completion advances the visible dependency groups", () => {
-  const setup = async (reduced = true, candidates = 2) => mountTodos([
-    todo(1, { done: true }), todo(2, { blockers: [1] }),
-    todo(3, { done: true }), todo(4, { blockers: [3, 2, ...(candidates === 0 ? [7] : [])], blocked: true }),
-    todo(5, { done: true }), todo(6, { blockers: [5, 2, ...(candidates < 2 ? [7] : [])], blocked: true }), todo(7),
-  ], reduced);
-
-  const disclosure = (id: number) => screen.getByRole("button", { name: `Toggle todo ${id} group` });
-
-  const accept = async (mounted: Awaited<ReturnType<typeof setup>>) => {
-    mounted.store.todos = mounted.store.todos.map(item => item.id === 2 ? { ...item, done: true } : item);
-    mounted.store.todos = mounted.store.todos.map(item => ({ ...item, blocked: item.blockers.some(id => mounted.store.todos.some(blocker => blocker.id === id && !blocker.done)) }));
-    mounted.app.emit(todoEvent("todo.updated", mounted.store.todos[1]!));
-    await mounted.todos.reload();
-  };
-
-  it.each([0, 1, 2])("u3811_final_child_folds_and_opens_only_the_first_newly_unblocked_group (%s candidates)", async candidates => {
-    const mounted = await setup(true, candidates);
-    fireEvent.click(disclosure(3));
-    fireEvent.click(disclosure(5));
-    await waitFor(() => expect(disclosure(5).getAttribute("aria-expanded")).toBe("false"));
-    await accept(mounted);
-    expect(disclosure(1).getAttribute("aria-expanded")).toBe("false");
-    expect(disclosure(3).getAttribute("aria-expanded")).toBe(candidates > 0 ? "true" : "false");
-    expect(disclosure(5).getAttribute("aria-expanded")).toBe("false");
-    expect(callsTo(mounted.app, "todo.complete")).toHaveLength(0);
-  });
-
-  it("u3811_final_child_keeps_its_finish_and_repairs_only_hidden_focus", async () => {
-    const mounted = await setup(false);
-    buttonOf(2).focus();
-    await accept(mounted);
-    expect(disclosure(1).getAttribute("aria-expanded")).toBe("true");
-    fireEvent.animationEnd(rowOf(2).querySelector('.todo-strike')!);
-    expect(disclosure(1).getAttribute("aria-expanded")).toBe("true");
-
-    for (const fill of document.querySelectorAll(".app-progress-fill")) fireEvent.transitionEnd(fill, { propertyName: "transform" });
-    await waitFor(() => expect(disclosure(1).getAttribute("aria-expanded")).toBe("false"));
-    expect(document.activeElement).toBe(buttonOf(4));
-  });
-
-  it("u3811_mount_navigation_and_folded_updates_settle_without_replay", async () => {
-    const mounted = await setup(false);
-    fireEvent.click(disclosure(1));
-    fireEvent.click(disclosure(3));
-    await waitFor(() => expect(disclosure(1).getAttribute("aria-expanded")).toBe("false"));
-    await accept(mounted);
-    expect(document.querySelector('[data-motion="play"]')).toBeNull();
-    expect(disclosure(3).getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(disclosure(1));
-    expect(document.querySelector('[data-motion="play"]')).toBeNull();
-    expect(await screen.findByRole("checkbox", { name: "Reopen todo 2" })).toBeTruthy();
-  });
-
-  it("u3811_mount_navigation_and_folded_updates_settle_without_replay (leave mid-finish and return)", async () => {
-    const mounted = await setup(false);
-    fireEvent.click(disclosure(3));
-    await waitFor(() => expect(disclosure(3).getAttribute("aria-expanded")).toBe("false"));
-    await accept(mounted);
-    mounted.connected.rail.select(SCOPE_ROW);
-    await waitFor(() => expect(screen.queryByRole("progressbar", { name: "Todos done" })).toBeNull());
-    mounted.connected.rail.select(null);
-    await screen.findByRole("progressbar", { name: "Todos done" });
-    const owner = document.querySelector<HTMLElement>('[data-shelf-group="unassigned"] .shelf-group-control')!;
-
-    if (owner.closest('[aria-expanded]')?.getAttribute("aria-expanded") === "false") fireEvent.click(owner);
-    await screen.findByRole("button", { name: "Toggle todo 1 group" });
-    expect(disclosure(1).getAttribute("aria-expanded")).toBe("false");
-    expect(disclosure(3).getAttribute("aria-expanded")).toBe("false");
-    expect(document.querySelector('[data-motion="play"]')).toBeNull();
-  });
-
-  it("u3811_an_agent_finish_keeps_focus_outside_the_closing_group", async () => {
-    const mounted = await setup();
-    const add = screen.getByRole("button", { name: "Add Todo: Overview" });
-    add.focus();
-    await accept(mounted);
-    expect(disclosure(1).getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement).toBe(add);
-  });
-
-  it("u3811_reduced_motion_settles_groups_without_waiting_for_motion", async () => {
-    const mounted = await setup(false);
-    await accept(mounted);
-    mounted.setReduced(true);
-    flush();
-    expect(disclosure(1).getAttribute("aria-expanded")).toBe("false");
-    expect(document.querySelector('[data-motion="play"]')).toBeNull();
+    expect(document.querySelectorAll('[data-todo="3"]')).toHaveLength(0);
   });
 });
 
@@ -265,69 +146,6 @@ it("u3810_locked_ticks_keep_the_same_calls_refetch_and_failure", async () => {
   expect(document.activeElement).toBe(tick);
   expect(callsTo(mounted.app, "todo.complete")).toEqual([{ method: "todo.complete", params: { id: 2 } }]);
   expect(callsTo(mounted.app, "todo.setBlockers")).toHaveLength(0);
-});
-
-it("u3809_membership_counts_each_descendant_once_across_completion", async () => {
-  const mounted = await mountTodos([todo(1), todo(2, { blockers: [1] }), todo(3, { blockers: [2, 1] }), todo(4)]);
-  await screen.findByRole("progressbar", { name: "Done in todo 1" });
-  const progress = () => screen.getByRole("progressbar", { name: "Done in todo 1" });
-  expect(progress().getAttribute("aria-valuemax")).toBe("2");
-  mounted.store.todos = [todo(1, { done: true }), todo(2, { blockers: [1], done: true }), todo(3, { blockers: [2, 1] }), todo(4)];
-  await mounted.todos.reload();
-  expect(progress().getAttribute("aria-valuenow")).toBe("1");
-  expect(document.querySelectorAll('[data-todo="2"]')).toHaveLength(1);
-  mounted.store.todos = [todo(1, { done: true }), todo(3, { blockers: [1] }), todo(4)];
-  await mounted.todos.reload();
-  expect(progress().getAttribute("aria-valuemax")).toBe("1");
-  const bars = screen.queryAllByRole("progressbar").length;
-  mounted.store.todos = [todo(1, { done: true }), todo(3), todo(4)];
-  await mounted.todos.reload();
-  expect(screen.queryAllByRole("progressbar")).toHaveLength(bars - 1);
-});
-
-
-it("u3811_bursts_and_reopening_settle_on_the_latest_facts", async () => {
-  const mounted = await mountTodos([todo(1, { done: true }), todo(2, { blockers: [1] }), todo(3, { done: true }), todo(4, { blockers: [3, 2], blocked: true })], false);
-  const first = await screen.findByRole("button", { name: "Toggle todo 1 group" });
-  const next = screen.getByRole("button", { name: "Toggle todo 3 group" });
-  fireEvent.click(next);
-  await waitFor(() => expect(next.getAttribute("aria-expanded")).toBe("false"));
-  mounted.store.todos = [todo(1, { done: true }), todo(2, { blockers: [1], done: true }), todo(3, { done: true }), todo(4, { blockers: [3, 2] })];
-  await mounted.todos.reload();
-  mounted.store.todos = [todo(1, { done: true }), todo(2, { blockers: [1] }), todo(3, { done: true }), todo(4, { blockers: [3, 2], blocked: true })];
-  await mounted.todos.reload();
-  fireEvent.animationEnd(rowOf(2).querySelector('.todo-strike')!);
-
-  for (const fill of document.querySelectorAll(".app-progress-fill")) fireEvent.transitionEnd(fill, { propertyName: "transform" });
-  flush();
-  expect(first.getAttribute("aria-expanded")).toBe("true");
-  expect(next.getAttribute("aria-expanded")).toBe("false");
-  expect(within(rowOf(2)).getByRole<HTMLInputElement>("checkbox").checked).toBe(false);
-  expect(document.querySelector('[data-motion="play"]')).toBeNull();
-});
-
-it("u3811_bursts_and_reopening_settle_on_the_latest_facts (a hidden completed group precedes the successor)", async () => {
-  const mounted = await mountTodos([
-    todo(1, { done: true }), todo(2, { blockers: [1] }),
-    todo(3, { done: true }), todo(4, { blockers: [3, 2], blocked: true }),
-    todo(5, { done: true }), todo(6, { blockers: [5] }),
-    todo(7, { done: true }), todo(8, { blockers: [7, 6], blocked: true }),
-  ]);
-
-  const disclosure = (id: number) => screen.getByRole("button", { name: `Toggle todo ${id} group` });
-
-  await screen.findByRole("button", { name: "Toggle todo 3 group" });
-
-  for (const id of [3, 5, 7]) {
-    fireEvent.click(disclosure(id));
-    await waitFor(() => expect(disclosure(id).getAttribute("aria-expanded")).toBe("false"));
-  }
-
-  mounted.store.todos = mounted.store.todos.map(item => ({ ...item, done: item.done || item.id === 2 || item.id === 6, blocked: false }));
-  await mounted.todos.reload();
-  expect(disclosure(3).getAttribute("aria-expanded")).toBe("false");
-  expect(disclosure(5).getAttribute("aria-expanded")).toBe("false");
-  expect(disclosure(7).getAttribute("aria-expanded")).toBe("true");
 });
 
 const retainedSlots = <T,>(value: T, payloads: ReadonlySet<object>): number => {

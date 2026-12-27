@@ -169,6 +169,7 @@ impl Agents {
                     kill: Arc::clone(&terminals) as Arc<dyn KillsTerminals>,
                     lost: Default::default(),
                     continuing: Default::default(),
+                    terminals_known: Default::default(),
                 },
                 terminals,
                 clock: Arc::new(|| now_ms().max(0)),
@@ -395,7 +396,7 @@ impl Agents {
             .rail()
             .get_mcp()
             .is_ok_and(|mcp| models::mcp_on(self.shared.mcp_env.as_deref(), mcp.on));
-        if !mcp || !self.is_door(id) {
+        if !mcp || !self.is_door_now(id) {
             return false;
         }
         self.shared.channel_pending(id)
@@ -706,6 +707,7 @@ pub(super) mod tests {
                 kill: Arc::clone(&terminals) as Arc<dyn crate::KillsTerminals>,
                 lost: Default::default(),
                 continuing: Default::default(),
+                terminals_known: Default::default(),
             },
             terminals,
             clock,
@@ -821,6 +823,7 @@ pub(super) mod tests {
                 kill: Arc::new(FailingKill),
                 lost: Default::default(),
                 continuing: Default::default(),
+                terminals_known: Default::default(),
             },
             clock: Arc::new(|| 0),
             shell: "/bin/sh".into(),
@@ -938,6 +941,7 @@ pub(super) mod tests {
                 kill: Arc::new(FlakyKill(std::sync::atomic::AtomicBool::new(false))),
                 lost: Default::default(),
                 continuing: Default::default(),
+                terminals_known: Default::default(),
             },
             clock: Arc::new(|| 0),
             shell: "/bin/sh".into(),

@@ -297,8 +297,6 @@ it.skipIf(!captureDir("U401"))("u401_capture_shared_glyphs_for_the_critic", asyn
       if (await browser("eval", `document.querySelector('[role="tab"][data-value="todos"]').getAttribute('aria-selected') !== 'true'`)) await browser("click", '[role="tab"][data-value="todos"]');
       await browser("wait", "--fn", "document.querySelectorAll('.todos-tab [aria-label=Blocked]').length === 2 && document.querySelectorAll('.todos-tab [aria-label=Idle]').length === 3");
 
-      if (await browser("eval", `document.querySelector('.todos-tab [data-shelf-group="unassigned"]').getAttribute('aria-expanded') !== 'true'`)) await browser("click", '.todos-tab [data-shelf-group="unassigned"] .shelf-group-control');
-      await browser("wait", "--fn", "document.querySelector('.todos-tab [data-shelf-group=unassigned]').getAttribute('aria-expanded') === 'true'");
       await snap(`${seed}-todos`);
       await load(seed);
       await browser("eval", `(async () => {

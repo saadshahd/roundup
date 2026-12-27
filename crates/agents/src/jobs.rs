@@ -69,10 +69,15 @@ impl Agents {
             .map_or(true, |screen| prompt_holds_text(&screen.lines))
     }
 
-    pub fn is_door(&self, id: &str) -> bool {
-        crate::rail::agent_id(id)
-            .and_then(|id| self.shared.rail().node(id))
-            .is_ok_and(|node| node.kind() == contracts::agent::NodeKind::Workstream)
+    pub async fn is_door(&self, id: &str) -> bool {
+        let id = id.to_owned();
+        self.shared
+            .on_core(here!(), move |shared| shared.is_door(&id))
+            .await
+    }
+
+    pub fn is_door_now(&self, id: &str) -> bool {
+        self.shared.is_door(id)
     }
 
     pub fn order_text(&self, id: &str) -> Option<String> {
@@ -132,24 +137,39 @@ impl Agents {
             .any(|reported| reported == attempt))
     }
 
-    pub fn mark_cut_off(
+    pub async fn mark_cut_off(
         &self,
-        reported_attempts: impl Fn(&str) -> Result<Vec<String>, RpcError>,
+        reported_attempts: impl Fn(&str) -> Result<Vec<String>, RpcError> + Send + 'static,
     ) -> Result<(), RpcError> {
-        let cut: Vec<String> = self
-            .open_jobs(reported_attempts)?
-            .into_iter()
-            .map(|job| job.id)
-            .filter(|id| {
-                matches!(
-                    self.shared.runs().slot(id),
-                    Some(Slot::Running(run)) if !run.ended()
-                        && run.view().status.as_ref().is_some_and(|s| s.kind == Kind::Working)
-                )
+        self.shared
+            .on_core(here!(), move |shared| -> Result<(), RpcError> {
+                let mut rail = shared.rail();
+                let runs = shared.runs();
+                let mut cut = Vec::new();
+                for node in rail.tree()? {
+                    if rail.role(crate::rail::agent_id(&node.id)?)? != Some(SpawnRole::Job) {
+                        continue;
+                    }
+                    let attempt = node
+                        .attempt()
+                        .map(|attempt| attempt.to_string())
+                        .unwrap_or_default();
+                    if reported_attempts(&node.id)?.contains(&attempt) {
+                        continue;
+                    }
+                    if matches!(
+                        runs.slot(&node.id),
+                        Some(Slot::Running(run)) if !run.ended()
+                            && run.view().status.as_ref().is_some_and(|s| s.kind == Kind::Working)
+                    ) {
+                        cut.push(node.id.clone());
+                    }
+                }
+                drop(runs);
+                rail.mark_cut_off(&cut)?;
+                Ok(())
             })
-            .collect();
-        self.shared.rail().mark_cut_off(&cut)?;
-        Ok(())
+            .await
     }
 
     pub fn idle_stop(

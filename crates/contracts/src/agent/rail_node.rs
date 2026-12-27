@@ -46,7 +46,7 @@ impl RailNode {
 
     pub fn kind(&self) -> NodeKind {
         match self.role {
-            Role::Group => NodeKind::Group,
+            Role::Group(_) => NodeKind::Group,
             Role::Workstream(_) => NodeKind::Workstream,
             Role::Agent(_) => NodeKind::Agent,
             Role::Extension(_) => NodeKind::Extension,
@@ -202,7 +202,7 @@ impl RailNode {
 impl Role {
     pub fn door(&self) -> Option<&DoorFacts> {
         match self {
-            Role::Group | Role::Extension(_) => None,
+            Role::Group(_) | Role::Extension(_) => None,
             Role::Workstream(w) => Some(&w.door),
             Role::Agent(a) => Some(&a.door),
         }
@@ -210,7 +210,7 @@ impl Role {
 
     pub fn door_mut(&mut self) -> Option<&mut DoorFacts> {
         match self {
-            Role::Group | Role::Extension(_) => None,
+            Role::Group(_) | Role::Extension(_) => None,
             Role::Workstream(w) => Some(&mut w.door),
             Role::Agent(a) => Some(&mut a.door),
         }
@@ -260,13 +260,23 @@ pub struct NodeBase {
     description = "RO5: a node's kind and the facts only that kind has. A Terminal is `terminal_id` on an Agent or a\nDoor, so there is no Terminal variant."
 )]
 pub enum Role {
-    Group,
+    Group(GroupNode),
     Workstream(WorkstreamNode),
     Agent(AgentNode),
     #[schemars(
         description = "EP12: an Extension's Mode, whose centre is its panel; it has no Agent and no Terminal."
     )]
     Extension(ExtensionNode),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "HU150: a group's facts. `owner` is the Extension folder whose Agents it holds; the user cannot rename or remove such a group."
+)]
+pub struct GroupNode {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = String)]
+    pub owner: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]

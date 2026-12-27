@@ -122,3 +122,15 @@ fn ah5_only_a_turns_first_model_call_is_the_users_submit() {
         }
     }
 }
+
+#[test]
+fn hu140_an_agy_agent_with_own_work_gets_quiet() {
+    let mut adapter = super::tests::fold();
+    super::tests::signal(&mut adapter, recorded("PreInvocation"));
+    let mut busy = recorded("Stop");
+    busy["fullyIdle"] = json!(false);
+    let folded = super::tests::signal(&mut adapter, busy);
+    let status = folded.view.status.expect("a status");
+    assert_eq!(status.kind, contracts::Kind::Working);
+    assert!(status.waiting.is_none());
+}

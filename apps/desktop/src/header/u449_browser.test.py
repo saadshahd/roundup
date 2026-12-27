@@ -165,7 +165,6 @@ try:
                                 selector = ".shelf [data-pad] .todo-open"
                             elif kind == "Todo":
                                 evaluate("[...document.querySelectorAll('.shelf-tabs [role=tab]')].find(e=>e.textContent.startsWith('Todos') && e.getAttribute('aria-expanded') !== 'true')?.click()")
-                                evaluate("document.querySelector('.shelf [data-shelf-group=unassigned] .shelf-group-control[aria-expanded=false]')?.click()")
                                 browser("wait", ".shelf .todo-row-button")
                                 selector = ".shelf [data-todo] .todo-open"
                             frames = observe_slide(selector)

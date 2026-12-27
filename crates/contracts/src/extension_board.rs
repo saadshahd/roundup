@@ -15,6 +15,9 @@ pub const MAX_SEGMENTS: u32 = 6;
 pub const MAX_TALLIES: u32 = 6;
 pub const MAX_PEEK_FACTS: u32 = 12;
 pub const MAX_KEY_HINTS: u32 = 16;
+pub const MAX_PATH_STEPS: u32 = 24;
+pub const MAX_FACTS: u32 = 12;
+pub const MAX_URL: u32 = 2000;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
@@ -268,4 +271,88 @@ pub struct AnswerAction {
 pub struct AskAction {
     #[schemars(length(max = 200))]
     pub item: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+#[schemars(
+    description = "HU154: how a step of a `path`, or a `wait-row`, stands: done, now, now and waiting on the user, failed, next or optional."
+)]
+pub enum PathMark {
+    Done,
+    Now,
+    NowYours,
+    Failed,
+    Next,
+    Optional,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
+#[schemars(
+    description = "HU154: what stands at the right of a step: a time the App formats, `now`, `you` or an Agent's name."
+)]
+pub enum PathAt {
+    Time {
+        #[specta(type = specta_typescript::Number)]
+        at: i64,
+    },
+    Now,
+    You,
+    Agent {
+        #[schemars(length(max = 200))]
+        name: String,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "HU154: an Issue or a PR a step names: its `text` and an `https` or `http` address the App opens in the browser."
+)]
+pub struct PathLink {
+    #[schemars(length(max = 200))]
+    pub text: String,
+    #[schemars(length(max = 2000))]
+    pub url: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "HU154: one step of a `path`: a mark, a name, a link, what stands at the right, a note and an action a click runs."
+)]
+pub struct PathStep {
+    pub mark: PathMark,
+    #[schemars(length(max = 200))]
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub link: Option<PathLink>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub at: Option<PathAt>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    #[schemars(length(max = 200))]
+    pub note: Option<String>,
+    #[schemars(description = "What a click on the step does; a step with none is not pressed.")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub action: Option<PanelAction>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "HU154: one row of `facts`: a label, a value, the time since the fact began (the App formats it) and a tone."
+)]
+pub struct FactLine {
+    #[schemars(length(max = 200))]
+    pub label: String,
+    #[schemars(length(max = 200))]
+    pub value: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = specta_typescript::Number)]
+    pub age: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub tone: Option<Shade>,
 }

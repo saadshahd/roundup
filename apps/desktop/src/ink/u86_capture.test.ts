@@ -66,10 +66,8 @@ it.skipIf(!captureDir("U86"))("u86_capture_icon_text_pairs", { retry: 0, timeout
 
     if (!process.env.U86_CONTROL_STATES_ONLY) {
       await load("tree-40");
-      await wait("!!document.querySelector('.shelf-done-line')");
-      await states("todo-summary-rail", ".shelf-done-line button[data-button=quiet]");
-      await browser("click", '.todos-tab .shelf-group-control');
-      await wait("document.querySelector('.todos-tab [data-shelf-group]')?.getAttribute('data-state') === 'open'");
+      await wait("!!document.querySelector('.todos-tab [data-fold][aria-controls=todos-done]')");
+      await states("todo-summary-rail", ".todos-tab [data-fold][aria-controls=todos-done]");
       await states("wrapped-todos", '.todo-row[data-todo="1"] .todo-row-button');
       await browser("click", '.todo-row[data-todo="1"] .todo-row-button');
       await snap("todo-selected");
@@ -147,7 +145,6 @@ it.skipIf(!captureDir("U86"))("u86_capture_icon_text_pairs", { retry: 0, timeout
       }
 
       await load("tree-40");
-      await browser("click", '.todos-tab .shelf-group-control');
       await browser("click", '.todo-row[data-todo="3"] .todo-open');
       await wait("!!document.querySelector('.todo-detail-title')");
       await snap("wrapped-todo-drawer");

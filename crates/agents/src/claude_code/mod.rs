@@ -28,8 +28,10 @@ pub use decide::{DecideSlot, Decider, Point, Provider, Toggles, log_beside};
 pub use guess::Call as GuessCall;
 pub use note::{Call as NoteCall, Parts as NoteParts};
 pub use placement::Call as PlacementCall;
+pub use regenerate::{BOUND as REGENERATE_BOUND, Call as RegenerateCall};
 pub use stop::Call as StopCall;
 pub mod plugins;
+mod regenerate;
 mod skills;
 mod start_context;
 pub(crate) mod starting;
@@ -849,6 +851,7 @@ impl ClaudeCode {
             next_due: self.tick_at(),
             needs_snapshot: self.ending == Ending::Running && self.background.stopped,
             quiet_since: self.quiet_since(),
+            last_signal: Some(self.active_at),
             unclear: self.unclear.clone(),
             commands: Arc::clone(&self.commands),
             commands_asked: self.commands_asked,

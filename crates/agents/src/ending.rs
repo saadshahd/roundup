@@ -8,6 +8,33 @@ pub(super) struct State {
     pub(super) kill: Arc<dyn KillsTerminals>,
     pub(super) lost: std::sync::Mutex<Vec<String>>,
     pub(super) continuing: std::sync::Mutex<std::collections::HashSet<String>>,
+    pub(super) terminals_known: std::sync::atomic::AtomicBool,
+}
+
+pub(super) fn without_terminal(nothing_to_resume: bool, since: i64, finished: u64) -> Status {
+    let (kind, label) = match nothing_to_resume {
+        true => (
+            Kind::Error,
+            "Ended before it had a conversation; give its order to a new Agent",
+        ),
+        false => (Kind::Done, "Terminal closed; resume or start it again"),
+    };
+    Status {
+        kind,
+        label: label.into(),
+        since,
+        finished: finished.to_string(),
+        waiting: None,
+    }
+}
+
+impl Shared {
+    pub(super) fn know_terminals(&self) {
+        self.ending
+            .terminals_known
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        self.rail_view.touch();
+    }
 }
 
 pub struct Continuing {

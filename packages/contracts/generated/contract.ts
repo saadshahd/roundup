@@ -204,6 +204,7 @@ export const CONTRACT = {
     "rail.moveFromProject": "bf7f27987f7a7eb7",
     "rail.moveToProject": "ad9f835dc4db444e",
     "rail.redo": "7c2bb87e5e957d47",
+    "rail.regenerateName": "c95d57abf43fa0e7",
     "rail.remove": "aabd31b03d525482",
     "rail.removeSelection": "286b969a5ae42f4f",
     "rail.rename": "9ac91873a4e7e835",

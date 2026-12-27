@@ -39,8 +39,7 @@ const mount = async (original: ReturnType<typeof todo>) => {
   </ConnectedProjectContext></ToastHost></DisplayClockContext>;
   });
 
-  await waitFor(() => expect(document.querySelector('[data-shelf-group="unassigned"] .shelf-group-control')).not.toBeNull());
-  fireEvent.click(document.querySelector('[data-shelf-group="unassigned"] .shelf-group-control')!);
+  await screen.findByRole("button", { name: new RegExp(`^Idle #${original.id} `) });
 
   return { ...rendered, connected, app, store };
 };

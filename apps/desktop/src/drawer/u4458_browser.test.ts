@@ -19,7 +19,6 @@ const cycle = async (lane: LaneBrowser, covered: boolean, shelf: boolean) => {
 
   await run(
     quote(clickEach(".rail .section-head[aria-expanded=true]")),
-    quote(clickEach(".shelf .shelf-group-control[aria-expanded=true]")),
     quote("window.__cycle = { nodes: [], regions: [], ends: [] }")
   );
 
@@ -139,8 +138,6 @@ it.concurrent.each(backgrounds)(
 
     for (const shelf of [true, false]) {
       await lane.evaluate(`(() => { const tab = document.querySelector('#shelf-tab-todos'); if (tab.getAttribute('aria-expanded') !== 'true') tab.click(); })()`);
-
-      await lane.evaluate(clickEach(".shelf .shelf-group-control[aria-expanded=false]"));
 
       const row = ".shelf .todo-row-button";
       await lane.browser("wait", row);

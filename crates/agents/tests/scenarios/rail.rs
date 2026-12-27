@@ -733,7 +733,7 @@ fn ro5_a_group_node_serializes_only_the_base_fields() {
             name: "g".into(),
             ..Default::default()
         },
-        role: Role::Group,
+        role: Role::Group(Default::default()),
     };
     let json = serde_json::to_value(&group).unwrap();
     assert_eq!(json["kind"], "group");

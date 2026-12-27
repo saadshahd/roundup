@@ -41,8 +41,8 @@ run("u361 the rendered Todo row", () => {
     await page.load("/harness.html?view=workstreams&items=1&tabs=1&seed=tree-40", width, height);
     await page.until(`() => Boolean(document.querySelector('.shelf-tabs [role=tab]')) && Boolean(window.__fake)`);
     await page.call(FIXTURE);
-    await page.until(`() => Boolean(document.querySelector('.shelf [data-shelf-group="unassigned"] .shelf-group-control'))`);
-    await page.call(`() => document.querySelector('.shelf [data-shelf-group="unassigned"] .shelf-group-control[aria-expanded="false"]')?.click()`);
+    await page.until(`() => Boolean(document.querySelector('.shelf .todo-row, .shelf [data-fold]'))`);
+    await page.call(`() => document.querySelector('.shelf [data-fold][aria-controls="todos-to-come"][aria-expanded="false"]')?.click()`);
     await page.until(`() => Boolean(document.querySelector('.shelf .todo-row-button'))`);
     await page.call(`() => document.querySelector('.shelf [data-todo="1"] .todo-row-button').focus()`);
 

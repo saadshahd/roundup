@@ -1,6 +1,6 @@
-# UI: the Todos tab answers what needs you, what is stuck, what is going on (TL1 to TL5)
+# UI: the Todos tab answers what needs you, what is stuck, what is going on (TL1 to TL6)
 
-Module: `apps/desktop` (the webview). Ids: TL1 to TL5.
+Module: `apps/desktop` (the webview). Ids: TL1 to TL6.
 
 Work order #12560. Webview only: no RPC method, App seam command, Token, chord or dependency changes; `todo.assign`, `todo.move`, `todo.complete`, `todo.reopen` and `todo.reorder` are called as today. The owner approved the look on 2026-12-25 ("A: as drawn"); the approved patch in the Issue's first two comments is the reference for the look, and the row highlight is #12551's, the fold's motion #12525's. Where this file differs from an older scenario, design Check or taste rule, this file wins. Words are the user labels `Auto assign`, `Add Todo`, `Clear done`, `No Agent yet`, `<n> to come` and `<n> done`.
 
@@ -30,6 +30,8 @@ Tests: `tl1_places_order_the_open_todos`, `tl1_an_agents_current_todo_is_the_unb
 **TL4 a Todo dropped on a Rail Agent is assigned to it once.** Given a Todo dragged from the tab (U155's drag), when it is released over an Agent's row in the Rail, then `todo.assign {id, owner}` is called once with that Agent's Actor and nothing else, the Agent's row is marked while the Todo is over it, and the Todo moves only after the refetch. A drop on the Todo's own Agent, on empty space, outside the Rail or Esc calls nothing. A drop on a Workstream calls `todo.move` once as U362 says; a drag inside `to come` reorders and nests as U155 and U3710 say; a drop never unassigns (`o` does, U3309). A refused assign keeps the row and shows `✕ <message>` as U3718's refusal did. Tests: `tl4_a_drop_on_a_rail_agent_assigns_once`, `tl4_own_agent_or_empty_space_calls_nothing`, `tl4_a_workstream_drop_still_moves`, `tl4_a_refused_assign_keeps_the_row`. Moves: D5, D6.
 
 **TL5 loading, failed and empty are three different states.** Given the Todos tab, when `todo.list` is pending, fails or returns no Todo in scope, then it shows `sharedCopy.surfaceLoading("Todos")`, `Todos could not load.` with a `Retry` button, or today's `EmptyState`, one of the three and never the failure as an empty list; `Retry` calls `todo.list` again once and replaces the failure with the list or with the failure again. Tests: `tl5_pending_failed_and_empty_are_three_states`, `tl5_retry_reads_again`.
+
+**TL6 a focused row keeps focus when it moves to another place.** Given a Todo row that has focus and `to come` open, when its Agent's Status moves the Todo into place 4 or back into `to come`, then the same Todo's row has focus after each move, so the next key acts on it; focus the user moved elsewhere meanwhile stays where they put it. Test: `tl6_a_focused_row_keeps_focus_when_its_agents_status_moves_it`.
 
 Policy — the head: the Todos head is one top line 38 high with the `Auto assign` switch at the left, only with a Workstream in view, and `+` at the right (tooltip `Add Todo`, accessible name `Add Todo: <scope>`); the scope's name shows only when no Workstream is in view. A Todo row is 45 high as a Pad row, its icon 16 wide at left 20, its title and second line at left 44, a fold line 32 high; nesting steps one `--tree-step` per level with the tree's lines; the open Todo carries `data-open="true"` and its icon keeps its state colour. The design critic judges these against the Issue's pictures with `just capture` at 1512×950 dark (U3725).
 

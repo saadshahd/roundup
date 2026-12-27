@@ -213,7 +213,7 @@ pub(crate) async fn keep(
             .filter(|(_, list)| !list.is_empty())
             .map(|(id, _)| id.clone())
             .collect();
-        agents.set_listed_waits(next);
+        agents.set_listed_waits(next).await;
         for stale in applied.iter().filter(|id| !holds.contains_key(*id)) {
             agents.set_ask_hold(stale, None);
         }

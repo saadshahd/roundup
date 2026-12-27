@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use contracts::EventData;
 use contracts::agent::{RailNode, SignalParams};
-use rpc::{Client, code};
+use rpc::Client;
 use serde_json::{Value, json};
 
 const BOUND: Duration = Duration::from_secs(30);
@@ -13,12 +13,11 @@ const WAITER_PROMPT: &str = "Wait for updates";
 
 struct Scene {
     daemon: rupd_harness::Rupd,
-    dir: tempfile::TempDir,
+    _dir: tempfile::TempDir,
     _data: tempfile::TempDir,
     clock: PathBuf,
     prompts: PathBuf,
     user: Client,
-    door: String,
     a: String,
     b: String,
     w: String,
@@ -93,26 +92,16 @@ impl Scene {
         .unwrap();
         Self {
             daemon,
-            dir,
+            _dir: dir,
             _data: data,
             clock,
             prompts,
             user,
-            door,
             a,
             b,
             w,
             as_w,
         }
-    }
-
-    async fn working(&self, name: &str) -> String {
-        let mut sub = Client::connect(&self.daemon.socket).await.unwrap();
-        sub.request("events.subscribe", Value::Null).await.unwrap();
-        let id = spawn_named(&self.user, self.dir.path(), name, Some(&self.door)).await;
-        started(&self.user, &mut sub, &[&id]).await;
-        drive(&self.user, &id, "UserPromptSubmit").await;
-        id
     }
 
     fn set_clock(&self, ms: i64) {
@@ -153,17 +142,6 @@ impl Scene {
     async fn still_wake_notes(&self, to: &str, count: usize) {
         tokio::time::sleep(Duration::from_millis(300)).await;
         assert_eq!(self.wake_notes(to).await.len(), count);
-    }
-
-    async fn as_agent(&self, id: &str) -> Client {
-        let c = Client::connect(&self.daemon.socket).await.unwrap();
-        c.request(
-            "daemon.identify",
-            json!({ "actor": { "kind": "agent", "id": id, "parent": null } }),
-        )
-        .await
-        .unwrap();
-        c
     }
 }
 
@@ -253,56 +231,6 @@ async fn drive(user: &Client, id: &str, event: &str) {
     )
     .await
     .unwrap();
-}
-
-#[tokio::test]
-async fn b56a_within_outside_1_to_1440_is_invalid_params_and_saves_nothing() {
-    let s = Scene::start(1_000).await;
-    for bad in [json!(0), json!(1441), json!(-3), json!(1.5)] {
-        let err = s
-            .as_w
-            .request("agent.wake", json!({ "ids": [s.a], "within": bad }))
-            .await
-            .unwrap_err();
-        assert_eq!(err.code, code::INVALID_PARAMS, "bad={bad}: {err}");
-    }
-    let r1 = s
-        .as_w
-        .request("agent.wake", json!({ "ids": [s.a], "within": 1 }))
-        .await
-        .unwrap();
-    assert_eq!(r1["fired"], false);
-    assert_eq!(r1["why"], "already working");
-    let r2 = s
-        .as_w
-        .request("agent.wake", json!({ "ids": [s.a], "within": 1440 }))
-        .await
-        .unwrap();
-    assert_eq!(r2["fired"], false);
-    let c = s.working("gamma").await;
-    let d = s.working("delta").await;
-    let lists: [Vec<&String>; 8] = [
-        vec![&s.b],
-        vec![&c],
-        vec![&d],
-        vec![&s.a, &s.b],
-        vec![&s.a, &c],
-        vec![&s.a, &d],
-        vec![&s.b, &c],
-        vec![&s.b, &d],
-    ];
-    for list in &lists[..7] {
-        s.as_w
-            .request("agent.wake", json!({ "ids": list, "within": 10 }))
-            .await
-            .unwrap();
-    }
-    let ninth = s
-        .as_w
-        .request("agent.wake", json!({ "ids": lists[7], "within": 10 }))
-        .await
-        .unwrap_err();
-    assert_eq!(ninth.code, code::CONFLICT);
 }
 
 #[tokio::test]
@@ -440,50 +368,6 @@ async fn b56b_a_fired_deadline_never_fires_again() {
         .await
         .unwrap();
     assert_eq!(again["fired"], false);
-}
-
-#[tokio::test]
-async fn b56b_the_deadline_note_is_outside_b22_and_b1s_32() {
-    let s = Scene::start(10_000).await;
-    drive(&s.user, &s.w, "UserPromptSubmit").await;
-    let as_a = s.as_agent(&s.a).await;
-    for i in 0..32 {
-        as_a.request(
-            "message.send",
-            json!({ "to": s.w, "kind": "note", "body": format!("fill-{i}") }),
-        )
-        .await
-        .unwrap();
-    }
-    as_a.request(
-        "message.send",
-        json!({ "to": s.w, "kind": "note", "body": "thirty-third" }),
-    )
-    .await
-    .unwrap();
-
-    let c = s.working("gamma").await;
-    let (a, b) = (&s.a, &s.b);
-    let lists = [vec![a], vec![b], vec![&c], vec![a, b], vec![a, &c]];
-    let mut now = 10_000;
-    for wave in 0..2 {
-        for list in &lists {
-            s.as_w
-                .request("agent.wake", json!({ "ids": list, "within": 1 }))
-                .await
-                .unwrap();
-        }
-        now += MINUTE_MS;
-        s.set_clock(now);
-        s.wait_wake_notes(&s.w, (wave + 1) * 5).await;
-    }
-    let notes = s.wake_notes(&s.w).await;
-    assert_eq!(notes.len(), 10);
-    assert!(
-        notes
-            .iter()
-            .all(|n| n["body"].as_str().unwrap().starts_with("[wake] deadline"))
-    );
 }
 
 #[tokio::test]

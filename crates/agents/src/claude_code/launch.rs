@@ -169,6 +169,13 @@ impl Launcher {
         }
     }
 
+    pub fn regenerate_call(&self) -> super::RegenerateCall {
+        super::RegenerateCall {
+            launcher: self.clone(),
+            decider: super::Decider::slotted(self.decide.clone()),
+        }
+    }
+
     pub fn note_call(&self) -> super::NoteCall {
         super::NoteCall {
             launcher: self.clone(),

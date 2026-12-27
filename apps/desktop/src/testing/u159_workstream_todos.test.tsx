@@ -76,13 +76,8 @@ const tab = async (name: "Todos" | "Pads") => {
 
 const names = () => [...document.querySelectorAll('.shelf-panel:not([hidden]) .pad-name')].map(el => el.textContent);
 
-const disclosure = (id: string) => document.querySelector<HTMLElement>(`.shelf-panel:not([hidden]) [data-shelf-group="${id}"] .shelf-group-control`)!;
-
-const groupIds = () => [...document.querySelectorAll('.shelf-panel:not([hidden]) [data-shelf-group]')].map(el => el.getAttribute('data-shelf-group'));
-
 const count = (name: "Todos" | "Pads") => document.getElementById(`shelf-tab-${name.toLowerCase()}`)!.querySelector(".shelf-count")?.textContent ?? "0";
 
-const ownTodos = (id: string) => [...document.querySelectorAll(`[data-shelf-group="${id}"] [data-todo]`)].flatMap(el => el.closest('[data-shelf-group]')?.getAttribute('data-shelf-group') === id ? [Number(el.getAttribute('data-todo'))] : []);
 
 it("u2744a_pads_remain_project_wide_across_rail_selections", async () => {
   const { connected } = await mount(true);
@@ -104,61 +99,23 @@ it("u2744a_pads_remain_project_wide_across_rail_selections", async () => {
   }
 });
 
-it("u2744a_shelf_scope_overview_groups_every_item_once", async () => {
+it("u2744a_shelf_scope_overview_lists_every_item_once", async () => {
   await mount();
-  await waitFor(() => expect(ids()).toEqual([1, 2, 5, 3, 4, 6, 7, 8, 9, 10, 12]));
-  await waitFor(() => expect(groupIds()).toEqual(["me", "a", "b", "unassigned"]));
-  expect(ownTodos("me")).toEqual([1]);
-  expect(ownTodos("a")).toEqual([2, 5]);
+  await waitFor(() => expect(ids().toSorted((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12]));
   expect(new Set(ids()).size).toBe(ids().length);
   await tab("Pads");
   await waitFor(() => expect(names().toSorted()).toEqual(Array.from({ length: 12 }, (_, i) => `pad-${i + 1}`).sort()));
   expect(new Set(names()).size).toBe(12);
 });
 
-it("u2744a_shelf_scope_unassigned_starts_folded", async () => {
-  const { connected } = await mount();
-  await waitFor(() => expect(disclosure("unassigned")).toBeTruthy());
-  expect(document.querySelector('[data-todo="4"]')?.closest("[hidden]")).toBeTruthy();
-  const control = disclosure("unassigned");
-  fireEvent.click(control);
-  await waitFor(() => expect(document.querySelector('[data-todo="4"]')?.closest("[hidden]")).toBeNull());
-  control.focus();
-
-  for (const [key, visible] of [["ArrowLeft", false], ["ArrowRight", true], ["Enter", false], [" ", true]] as const) {
-    fireEvent.keyDown(control, { key });
-    await waitFor(() => expect(document.querySelector('[data-todo="4"]')?.closest("[hidden]") === null).toBe(visible));
-    expect(document.activeElement).toBe(control);
-    expect(connected.rail.selected()).toBeNull();
-  }
-
-  expect(within(rowOf(2)).getByRole("button", { name: /^(?:Idle|Blocked|Done) #2 / })).toBeTruthy();
-});
-
 it("u2744a_shelf_scope_counts_follow_the_scope", async () => {
   const { connected } = await mount();
   await waitFor(() => expect([count("Todos"), count("Pads")]).toEqual(["11", "12"]));
-  fireEvent.click(disclosure("me"));
-  fireEvent.click(disclosure("unassigned"));
-  flush();
-  expect([count("Todos"), count("Pads")]).toEqual(["11", "12"]);
   connected.rail.select("w");
   await waitFor(() => expect([count("Todos"), count("Pads")]).toEqual(["5", "12"]));
   expect(within(document.querySelector<HTMLElement>(".todos-tab")!).getByRole("button", { name: /1 done/ })).toBeTruthy();
   connected.rail.select("a");
   await waitFor(() => expect([count("Todos"), count("Pads")]).toEqual(["2", "12"]));
-});
-
-it("u3717_scope_still_selects_by_home_and_maker", async () => {
-  const { connected } = await mount();
-  await waitFor(() => expect(groupIds()).toEqual(["me", "a", "b", "unassigned"]));
-  connected.rail.select("w");
-  await waitFor(() => expect(ids()).toEqual([1, 2, 6, 8, 12]));
-  expect(groupIds()).toEqual(["me", "a", "unassigned"]);
-  expect([ownTodos("me"), ownTodos("a"), ownTodos("unassigned")]).toEqual([[1], [2], [6, 8, 12]]);
-  connected.rail.select("a");
-  await waitFor(() => expect(ids()).toEqual([2, 5]));
-  expect(groupIds()).toEqual(["a"]);
 });
 
 it("u2744a_shelf_scope_stopped_agent_items_show", async () => {
@@ -206,7 +163,7 @@ it("u2744a_pad_events_relocate_without_filtering", async () => {
   await waitFor(() => expect(names().filter(name => name === "pad-5")).toHaveLength(1));
   expect(names()).toHaveLength(12);
   await tab("Todos");
-  await waitFor(() => expect(ownTodos("unassigned")).toEqual(expect.arrayContaining([2, 5])));
+  await waitFor(() => expect(ids()).toEqual(expect.arrayContaining([2, 5])));
 });
 
 const chooseTerminal = async (title: string) => {
@@ -243,28 +200,19 @@ it.each([[null, null, null], ["w", "w", null], ["a", "w", null], ["r", null, nul
 });
 
 
-it.each([["work shell", "w", [1, 2, 6, 8, 12], 12], ["root shell", null, [1, 2, 5, 3, 4, 6, 7, 8, 9, 10, 12], 12]] as const)("u2744a_shelf_scope_terminal_follows_its_owner %s", async (title, owner, expected, padCount) => {
+it.each([["work shell", "w", [1, 2, 6, 8, 12], 12], ["root shell", null, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12], 12]] as const)("u2744a_shelf_scope_terminal_follows_its_owner %s", async (title, owner, expected, padCount) => {
   const { connected } = await mount(true);
   connected.rail.select("a");
   await chooseTerminal(title);
   await waitFor(() => expect(connected.rail.selected()).toBe(owner));
-  await waitFor(() => expect(ids()).toEqual(expected));
+  await waitFor(() => expect(ids().toSorted((a, b) => a - b)).toEqual(expected));
   await tab("Pads");
   await waitFor(() => expect(Number(count("Pads"))).toBe(padCount));
 });
 
-it("u2744a_shelf_scope_overview_groups_every_item_once_after_reorder", async () => {
-  const { app } = await mount();
-  const row = await waitFor(() => within(rowOf(2)).getByRole("button", { name: /^(?:Idle|Blocked|Done) #2 / }));
-  row.focus();
-  fireEvent.keyDown(row, { key: "ArrowDown", altKey: true });
-  await waitFor(() => expect(app.calls.filter(call => call.method === "todo.reorder").map(call => call.params)).toEqual([{ id: 2, before: 6 }]));
-  await waitFor(() => expect(ownTodos("a")).toEqual([5, 2]));
-  expect(document.activeElement).toBe(row);
-});
-
-it("u458_grouped_ranges_follow_visible_order", async () => {
+it("u458_ranges_follow_visible_order", async () => {
   await mount();
+  fireEvent.click(await screen.findByRole("button", { name: /to come$/ }));
   const first = await waitFor(() => within(rowOf(1)).getByRole("button", { name: /^(?:Idle|Blocked|Done) #1 / }));
   const second = await waitFor(() => within(rowOf(2)).getByRole("button", { name: /^(?:Idle|Blocked|Done) #2 / }));
   const fifth = await waitFor(() => within(rowOf(5)).getByRole("button", { name: /^(?:Idle|Blocked|Done) #5 / }));
@@ -272,23 +220,9 @@ it("u458_grouped_ranges_follow_visible_order", async () => {
   flush();
   fireEvent.click(fifth, { shiftKey: true });
   flush();
-  expect([...document.querySelectorAll('[data-todo][data-selected=true]')].map(row => Number(row.getAttribute('data-todo')))).toEqual([1, 2, 5]);
+  expect([...document.querySelectorAll('[data-todo][data-selected=true]')].map(row => Number(row.getAttribute('data-todo')))).toEqual([1, 2, 3, 4, 5]);
   first.focus();
   fireEvent.keyDown(first, { key: "ArrowDown" });
   flush();
   expect(document.activeElement).toBe(second);
-});
-
-it("u2744a_shelf_scope_unassigned_starts_folded_when_first_added_after_folding", async () => {
-  const { app, store, pads } = await mount();
-  await waitFor(() => expect(groupIds()).toContain("unassigned"));
-  store.todos = store.todos.filter(todo => ![4, 6, 7, 8, 9, 10, 12].includes(todo.id));
-  pads.pads = pads.pads.filter(pad => !["pad-4", "pad-9", "pad-10"].includes(pad.name));
-
-  for (const id of [4, 6, 7, 8, 9, 10, 12]) app.emit(event({ name: "todo.deleted", data: { id } }));
-  await waitFor(() => expect(groupIds()).not.toContain("unassigned"));
-  fireEvent.click(disclosure("me"));
-  await app.rpc("todo.create", { title: "unassigned arrives", body: null, blockers: null });
-  await waitFor(() => expect(groupIds()).toContain("unassigned"));
-  expect(disclosure("unassigned").closest('[role="treeitem"]')?.getAttribute("aria-expanded")).toBe("false");
 });

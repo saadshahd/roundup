@@ -20,7 +20,7 @@ it("u460_backspace_after_a_click_deletes_the_todo_when_focus_is_on_the_page", as
   };
 
   const row = await screen.findByRole("button", { name: /^(?:Idle|Blocked|Done) #1 / });
-  fireEvent.click(row);
+  fireEvent.click(row, { metaKey: true });
   flush();
   leaveFocus(row);
   fireEvent.keyDown(document.body, { key: "Backspace" });

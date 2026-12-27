@@ -115,55 +115,47 @@ impl Agents {
         Some(format!("Unpushed on {branch}: {}{more}.", shown.join("; ")))
     }
 
-    pub(super) async fn repeated_spawn(
+    pub(super) fn repeated_spawn(
         &self,
+        rail: &crate::rail::Rail,
         request: &SpawnRequest,
         takes: Option<&Takes>,
-    ) -> Result<Option<RailNode>, RpcError> {
+    ) -> Result<Option<String>, RpcError> {
         let (Some(name), Some(spawner), None) = (&request.given, &request.spawner, takes) else {
             return Ok(None);
         };
-        let (name, spawner) = (name.clone(), spawner.clone());
-        let (parent, branch) = (request.parent.clone(), request.branch.clone());
-        self.shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                let found = {
-                    let rail = shared.rail();
-                    let mut found = None;
-                    for node in rail.tree()? {
-                        if node.kind() != NodeKind::Agent
-                            || node.parent != parent
-                            || node.base.name != name
-                            || rail.spawner(crate::rail::agent_id(&node.id)?)?.as_ref()
-                                != Some(&spawner)
-                        {
-                            continue;
-                        }
-                        let same = match &branch {
-                            Some(branch) => match node.worktree() {
-                                Some(worktree) => worktree.branch == *branch,
-                                None => shared.runs().slot(&node.id).is_some_and(|slot| {
-                                    slot.requested_branch() == Some(branch.as_str())
-                                }),
-                            },
-                            None => shared.runs().slot(&node.id).is_some_and(|slot| {
-                                slot.is_starting() && slot.requested_branch().is_none()
-                            }),
-                        };
-                        let dead = node.terminal_id().is_none()
-                            && !shared
-                                .runs()
-                                .slot(&node.id)
-                                .is_some_and(|slot| slot.is_starting());
-                        if same && !dead {
-                            found = Some(node.id.clone());
-                            break;
-                        }
-                    }
-                    found
-                };
-                found.map(|id| shared.node(&id)).transpose()
-            })
-            .await
+        for node in rail.tree()? {
+            if node.kind() != NodeKind::Agent
+                || node.parent != request.parent
+                || rail.spawner(crate::rail::agent_id(&node.id)?)?.as_ref() != Some(spawner)
+            {
+                continue;
+            }
+            let runs = self.shared.runs();
+            let starting = runs.slot(&node.id).is_some_and(Slot::is_starting);
+            if node.terminal_id().is_none() && !starting {
+                continue;
+            }
+            let call = runs
+                .agent(&node.id)
+                .and_then(|agent| agent.facts.spawned.as_ref());
+            if node.base.name != *name && call.is_none_or(|c| c.name.as_ref() != Some(name)) {
+                continue;
+            }
+            let same = match (&request.branch, node.worktree()) {
+                (Some(branch), Some(worktree)) => worktree.branch == *branch,
+                (Some(branch), None) => call.is_some_and(|c| c.branch.as_ref() == Some(branch)),
+                (None, _) => call.is_some_and(|call| {
+                    call.branch.is_none()
+                        && call.order == request.order
+                        && call.prompt == request.spawn_prompt
+                        && (starting || !call.heard)
+                }),
+            };
+            if same {
+                return Ok(Some(node.base.id));
+            }
+        }
+        Ok(None)
     }
 }

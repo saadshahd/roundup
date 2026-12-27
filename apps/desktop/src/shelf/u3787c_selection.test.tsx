@@ -29,17 +29,6 @@ const mount = async (entry: typeof inventory[number]) => {
   await screen.findByLabelText("Rail", { selector: '[role="tree"]' });
   await showEverythingInApp(/backend/, entry.tab);
 
-  if (entry.tab === "Todos") {
-    const group = await waitFor(() => {
-      const row = document.querySelector<HTMLElement>('.todos-tab [data-shelf-group="unassigned"] .shelf-group-control');
-      expect(row).not.toBeNull();
-
-      return row!;
-    });
-
-    if (group.getAttribute("aria-expanded") === "false") fireEvent.click(group);
-  }
-
   const rows = await waitFor(() => {
     const rows = [...document.querySelectorAll<HTMLButtonElement>(`.shelf ${entry.selector}`)];
     expect(rows).toHaveLength(8);

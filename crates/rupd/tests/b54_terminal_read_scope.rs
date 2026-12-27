@@ -217,7 +217,7 @@ async fn own_pane(w: &World) -> (Client, String, String) {
 }
 
 #[tokio::test]
-async fn ap10_an_agent_resizes_and_shows_its_own_terminal() {
+async fn ap9_ap10_an_agent_resizes_and_shows_its_own_terminal_but_may_not_write_it() {
     let w = World::start().await;
     let (agent, _, pane) = own_pane(&w).await;
     let typed = w.settled_typed().await;
@@ -235,6 +235,15 @@ async fn ap10_an_agent_resizes_and_shows_its_own_terminal() {
         w.user.request("terminal.show", show).await.unwrap()
     );
     assert_eq!(w.settled_typed().await, typed);
+    let err = agent
+        .request("terminal.write", json!({"id":pane,"data":"eA=="}))
+        .await
+        .expect_err("write");
+    assert!(
+        err.to_string().contains("may not use its own Terminal"),
+        "{err}"
+    );
+    assert_eq!(w.settled_typed().await, typed, "the refused write typed");
 }
 
 #[tokio::test]
@@ -309,23 +318,4 @@ async fn ap9_an_agent_reads_its_own_terminal() {
         assert!(err.to_string().contains("terminal 99999"), "{err}");
     }
     assert_eq!(w.typed(), typed);
-}
-
-#[tokio::test]
-async fn ap9_an_agent_may_not_write_its_own_terminal() {
-    let w = World::start().await;
-    let r = w.rail().await;
-    let pane = w.pane(&r.c).await;
-    let typed = w.settled_typed().await;
-    let err = w
-        .as_agent(&r.c)
-        .await
-        .request("terminal.write", json!({"id":pane,"data":"eA=="}))
-        .await
-        .expect_err("write");
-    assert!(
-        err.to_string().contains("may not use its own Terminal"),
-        "{err}"
-    );
-    assert_eq!(w.settled_typed().await, typed);
 }

@@ -45,9 +45,11 @@ pub trait Wiring: Send + Sync {
 #[derive(Default)]
 pub struct Quiet {
     renaming: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
+    guide: Option<String>,
     context: Option<Arc<dyn Fn() -> String + Send + Sync>>,
     inbox: Option<Arc<dyn Fn(String, String) + Send + Sync>>,
     todos: Option<Arc<dyn Fn(String, String) + Send + Sync>>,
+    noting: Option<Arc<dyn Fn() + Send + Sync>>,
     off: std::sync::Mutex<Vec<String>>,
     order: std::sync::Mutex<Vec<String>>,
     starts: std::sync::Mutex<Vec<(String, i64)>>,
@@ -58,6 +60,12 @@ impl Quiet {
     #[must_use]
     pub fn with_renaming(mut self, read: impl Fn() -> bool + Send + Sync + 'static) -> Self {
         self.renaming = Some(Arc::new(read));
+        self
+    }
+
+    #[must_use]
+    pub fn with_guide(mut self, guide: &str) -> Self {
+        self.guide = Some(guide.to_owned());
         self
     }
 
@@ -80,6 +88,12 @@ impl Quiet {
     }
 
     #[must_use]
+    pub fn with_noting(mut self, noting: impl Fn() + Send + Sync + 'static) -> Self {
+        self.noting = Some(Arc::new(noting));
+        self
+    }
+
+    #[must_use]
     pub fn shared(self) -> Arc<dyn Wiring> {
         Arc::new(self)
     }
@@ -91,7 +105,7 @@ impl Wiring for Quiet {
     fn naming(&self) -> Result<Naming, RpcError> {
         Ok(Naming {
             automatic_renaming: self.renaming.as_ref().is_none_or(|read| read()),
-            guide: None,
+            guide: self.guide.clone(),
         })
     }
 
@@ -161,6 +175,9 @@ impl Wiring for Quiet {
     }
 
     fn note_start(&self, engine: &str, at: i64) -> Result<(), RpcError> {
+        if let Some(noting) = &self.noting {
+            noting();
+        }
         self.starts
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)

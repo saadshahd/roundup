@@ -1,11 +1,13 @@
 import picomatch from "picomatch";
+import shippedConfig from "../defaults/hum.json" with { type: "json" };
 import { EVENT_MEANINGS, REPRO_DONE } from "./events.ts";
-import type { Host, TodoText } from "./host.ts";
+import type { Host, StepSpawn, TodoText } from "./host.ts";
 import { alwaysStep, eventsOf, interactionOf } from "./machine.ts";
 import type { Held } from "./chart.ts";
 import type { Change } from "./decide/risk.ts";
 import type { HumConfig, Kind } from "./schema.ts";
 import type { Run } from "./saved.ts";
+import type { StallCause } from "../../../packages/contracts/generated/extension_stall/StallCause";
 
 type Config = HumConfig;
 
@@ -49,13 +51,48 @@ export const settled = (run: Run, from: string, via: string[] = []): string | un
 	return state;
 };
 
-export const modelOf = (config: Config, run: Run, role: string): string | undefined => {
+const SHIPPED_MODELS = shippedConfig.models;
+
+const ENGINES_NAMING_TIERS = ["claude-code", "agy"];
+
+export type Choice = { engine?: string; model?: string; bare?: true };
+
+export const choiceOf = (config: Config, run: Run, role: string): Choice => {
 	const purpose = config.roles[role]?.purpose;
 	const rows = run.kind.tiers.filter((row) => row.purpose === purpose && row.size === undefined && (row.role === undefined || row.role === role) && (row.level === undefined || row.level === run.level?.name));
 	const weight = (row: Kind["tiers"][number]) => (row.role === undefined ? 0 : 2) + (row.level === undefined ? 0 : 1);
 	const best = rows.reduce<Kind["tiers"][number] | undefined>((top, row) => (top === undefined || weight(row) > weight(top) ? row : top), undefined);
+	const node = run.kind.machine.states[run.state];
+	const engine = node?.engine ?? config.engine;
+	const tierName = best === undefined ? undefined : SHIPPED_MODELS[best.tier];
+	const projectModel = best === undefined ? undefined : config.models[best.tier];
+	const fromProject = node?.engine === undefined || node.engine === config.engine;
+	const model = node?.model ?? (fromProject ? projectModel : tierName);
+	const named = model !== undefined && node?.model === undefined && model === tierName;
 
-	return best === undefined ? undefined : config.models[best.tier];
+	if (named && engine !== undefined && !ENGINES_NAMING_TIERS.includes(engine)) return { engine, bare: true };
+
+	const choice: Choice = {};
+
+	if (engine !== undefined) choice.engine = engine;
+
+	if (model !== undefined) choice.model = model;
+
+	return choice;
+};
+
+export const startedOn = async (host: Host, id: number, choice: Choice, params: StepSpawn): Promise<{ readonly id: string } | { readonly refused: string }> => {
+	if (choice.bare === true && choice.engine !== undefined && host.comment !== undefined) {
+		const note = `hum names no model for ${choice.engine}, so this step runs on its default model.`;
+
+		if (!(await host.comments(id)).some((comment) => comment.body === note)) await host.comment(id, note);
+	}
+
+	try {
+		return await host.spawn(params);
+	} catch (error) {
+		return { refused: error instanceof Error ? error.message : "the Agent could not start." };
+	}
 };
 
 export const movesKind = (config: Config, library: { readonly kinds: Readonly<Record<string, Kind>> }, nameOf: (kind: Kind) => string, run: Run, change: Change): Kind | undefined => {
@@ -86,4 +123,28 @@ export const promptOf = async (host: Host, library: { readonly roles: Readonly<R
 		...pads,
 		...(thread.length === 0 ? [] : [`## Comments\n${thread.map((comment) => `- ${comment.author}: ${comment.body}`).join("\n")}`]),
 	].join("\n\n");
+};
+
+const SILENCE: Record<StallCause, string> = {
+	"never-started": "it has not started",
+	"asking-at-startup": "it asks a question at startup and waits for an answer in its Terminal",
+	quiet: "it has shown no activity for ten minutes",
+	waiting: "it has waited with no sign of life for ten minutes",
+};
+
+export const silence = (cause: StallCause, waitingOn: readonly string[]) => ({
+	why: cause === "waiting" && waitingOn.length > 0 ? `it waits on ${waitingOn.join(", ")} and has shown no sign of life for ten minutes` : SILENCE[cause],
+	late: cause === "quiet" || cause === "waiting",
+});
+
+export const NAME_OF_SOURCE = new Map<string, string>([["ideate", "Talk"], ["shape", "Talk"], ["plan", "Plan"], ["plan-after-talk", "Plan"], ["split", "Plan"], ["build", "Build"], ["repro", "Build"], ["confirm", "Build"], ["fix", "Fix"], ["review", "Review"]]);
+
+export const groupOf = (todo: TodoText) => ({ key: String(todo.id), name: `#${todo.id} ${todo.title}`.slice(0, 42) });
+
+export const agentName = (todo: TodoText, run: Run): string => `#${todo.id} ${NAME_OF_SOURCE.get(run.kind.machine.states[run.state]?.invoke?.src ?? "") ?? "Talk"}`;
+
+export const adoptable = async (host: Host, todo: TodoText, run: Run): Promise<string | undefined> => {
+	const found = await host.started?.(String(todo.id), agentName(todo, run));
+
+	return found === undefined || found === run.last || Object.values(run.agents ?? {}).includes(found) ? undefined : found;
 };

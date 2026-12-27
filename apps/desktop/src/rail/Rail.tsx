@@ -326,7 +326,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   };
 
   const focusRow = (id: string) => controller.focus(id);
-  const { settleRows, rowEntries, selectionEntries, undoAt, undoLately } = createPutAway({ app, rail, drafts: connected.drafts.undo, chosen: node => selectedNodes().length > 1 && isSelected(node.id) ? selectedNodes() : [node], gone: () => daemonExit() !== null, focused, focus: focusRow, nodeIds, topology });
+  const { settleRows, rowEntries, selectionEntries, undoAt, undoLately } = createPutAway({ app, rail, drafts: connected.drafts.undo, chosen: node => selectedNodes().length > 1 && isSelected(node.id) ? selectedNodes() : [node], gone: () => daemonExit() !== null, focused, focus: focusRow, nodeIds, topology, notes: { tell, hold } });
 
   const selectedNodes = () => nodeRows().flatMap(row => isSelected(row.node.id) ? [row.node] : []);
 

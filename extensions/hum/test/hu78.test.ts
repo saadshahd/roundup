@@ -33,8 +33,8 @@ const world = (failAfterSpawn: boolean) => {
 		openPr: async () => ({ number: 0 }),
 		armAutoMerge: async () => {},
 		owned: async () => [7],
-		started: async (name) => {
-			const at = spawns.findLastIndex((s) => s.name === name);
+		started: async (group, name) => {
+			const at = spawns.findLastIndex((s) => s.group?.key === group && s.name === name);
 
 			return at < 0 ? undefined : `agent-${at + 1}`;
 		},

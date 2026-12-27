@@ -171,6 +171,8 @@ pub(crate) struct Pull {
     #[serde(default)]
     pub(crate) auto_merge: Option<serde_json::Value>,
     #[serde(default)]
+    pub(crate) merged_at: Option<String>,
+    #[serde(default)]
     pub(crate) mergeable: Option<bool>,
     #[serde(default)]
     pub(crate) mergeable_state: Option<String>,
@@ -215,6 +217,20 @@ pub(crate) struct Status {
     pub(crate) target_url: Option<String>,
 }
 #[derive(Deserialize)]
+pub(crate) struct Review {
+    #[serde(default)]
+    pub(crate) user: Option<Account>,
+    pub(crate) state: String,
+    #[serde(default)]
+    pub(crate) html_url: String,
+    #[serde(default)]
+    pub(crate) commit_id: String,
+}
+#[derive(Deserialize)]
+pub(crate) struct Account {
+    pub(crate) login: String,
+}
+#[derive(Deserialize)]
 struct Rule {
     #[serde(rename = "type")]
     kind: String,
@@ -241,6 +257,10 @@ pub(crate) fn reported(runs: &[u8], statuses: &[u8]) -> Option<(Vec<Run>, Vec<St
         }
     }
     Some((latest.into_values().collect(), statuses.statuses))
+}
+
+pub(crate) fn reviews(body: &[u8]) -> Option<Vec<Review>> {
+    serde_json::from_slice(body).ok()
 }
 
 pub(crate) fn required_names(rules: &[u8]) -> Option<Vec<String>> {

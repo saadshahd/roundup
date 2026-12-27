@@ -54,15 +54,3 @@ export const ownersOnRail = (connected: ConnectedProject): Owner[] => {
 };
 
 export const sameOwner = (a: Actor | null, b: Actor | null) => a === null || b === null ? a === b : a.kind === b.kind && a.id === b.id;
-
-export type OwnerGroup<T> = Owner & { items: T[]; children?: OwnerGroup<T>[] };
-
-export const ownerGroups = <T,>(connected: ConnectedProject, items: readonly T[], ownerOf: (item: T) => Actor | null): OwnerGroup<T>[] => {
-  const empty = (): T[] => [];
-  const groups = ownersOnRail(connected).map(owner => ({ ...owner, items: empty() }));
-  const unassigned = groups[groups.length - 1]!;
-
-  for (const item of items) (groups.find(group => group.actor !== null && sameOwner(group.actor, ownerOf(item))) ?? unassigned).items.push(item);
-
-  return groups;
-};

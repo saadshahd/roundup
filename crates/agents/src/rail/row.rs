@@ -173,7 +173,7 @@ impl NodeRow {
             waits: Vec::new(),
         };
         let role = match self.kind {
-            NodeKind::Group | NodeKind::Extension => Role::Group,
+            NodeKind::Group | NodeKind::Extension => Role::Group(Default::default()),
             NodeKind::Workstream => Role::Workstream(WorkstreamNode {
                 door: door(Some(self.work.unwrap_or_else(workstream_order))),
                 workstream_state: None,

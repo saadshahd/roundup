@@ -166,7 +166,7 @@ pub struct Daemon {
     sender: Arc<std::sync::OnceLock<Arc<messages::Messages>>>,
     restarting: tokio::sync::Mutex<()>,
     /// IA8643d: the Daemon itself, for the stops and deletions that run after a removal's reply.
-    me: std::sync::OnceLock<std::sync::Weak<Daemon>>,
+    me: Arc<std::sync::OnceLock<std::sync::Weak<Daemon>>>,
     /// EP1: the secret this start wrote to the App's stdout; unset when no App started it.
     attest_secret: std::sync::OnceLock<Vec<u8>>,
     /// H7200b: handoffs whose caller ends after its reply.
@@ -176,6 +176,7 @@ pub struct Daemon {
     /// AR3: the Agents a quota reroute is moving.
     rerouting: Arc<parking_lot::Mutex<std::collections::HashSet<String>>>,
     reports: route::marks::Marks,
+    unspooled: route::unspooled::Unspooled,
     /// A3196: what the Workstream Queue remembers between passes.
     queue: Arc<queue::Memory>,
     /// SH14: the Guests the owner accepted; a Guest call is served only while its row is here.
@@ -591,14 +592,17 @@ impl Daemon {
     pub async fn stop_terminals_by(&self, by: contracts::agent::EndedBy) -> Result<(), RpcError> {
         let spare = self.agents.note_shutdown(by).await;
         // DCR1: record the Jobs this quit cuts off before any program ends.
-        if let Some(messages) = self.sender.get() {
-            let marked = self.agents.mark_cut_off(|id| {
-                Ok(messages
-                    .result_reports(id)?
-                    .into_iter()
-                    .map(|report| report.attempt)
-                    .collect())
-            });
+        if let Some(messages) = self.sender.get().map(Arc::clone) {
+            let marked = self
+                .agents
+                .mark_cut_off(move |id| {
+                    Ok(messages
+                        .result_reports(id)?
+                        .into_iter()
+                        .map(|report| report.attempt)
+                        .collect())
+                })
+                .await;
             if let Err(err) = marked {
                 log::warn!("rupd: could not record cut-off Jobs: {}", err.message);
             }

@@ -5,6 +5,7 @@ use std::sync::Arc;
 #[derive(Default)]
 pub(crate) struct LiveMark {
     pub(crate) seq: Option<u64>,
+    pub(crate) unsaved: bool,
     db: Option<rusqlite::Connection>,
 }
 

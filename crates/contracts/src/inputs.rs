@@ -83,6 +83,7 @@ pub fn agent_inputs(method: &str) -> Inputs {
         | "message.reconcileWork"
         | "message.report"
         | "message.resumeWork"
+        | "rail.regenerateName"
         | "rail.rename" => Inputs::Id,
         "agent.checkReport" | "project.importCommit" | "project.importDiscover" => Inputs::Agent,
         "agent.spawn" => Inputs::Spawn,

@@ -262,7 +262,6 @@ it("u7638a_a_hidden_terminal_keeps_its_output_and_gets_no_resize", { retry: 0 },
   await browser("click", '.rail [data-id="tokens"] .row-state');
   await browser("wait", ".xterm-screen");
   await settle();
-  await evaluate("(() => { document.querySelector('.todos-tab [data-shelf-group=unassigned] .shelf-group-control[aria-expanded=false]')?.click(); return true; })()");
   await browser("wait", ".shelf [data-todo] .todo-row-button");
   await evaluate(`(() => {
     window.__drawerResizes = [];
@@ -303,7 +302,6 @@ rendered(`u3010b_pointer_targets_remain_reachable_during_reversal_${mode}_${rate
 
     await browser("click", '.rail [data-id="tokens"] .row-state');
     await browser("wait", ".xterm-screen");
-    await browser("click", '.todos-tab [data-shelf-group="unassigned"] .shelf-group-control');
     await browser("click", '.shelf [data-todo="1"] .todo-row-button');
     await settle();
     expect(await evaluate("matchMedia('(prefers-color-scheme: dark)').matches")).toBe(true);
