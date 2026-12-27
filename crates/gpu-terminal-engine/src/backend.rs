@@ -63,6 +63,7 @@ pub struct GhosttyBackend {
     padding_px: [u32; 4],
     selecting: Selecting,
     hover_px: Option<(f32, f32)>,
+    hover_stale: bool,
     hovered_link: Option<LinkHover>,
     link_rows: RowCache,
     suffixes: Box<dyn SuffixSource>,
@@ -120,6 +121,7 @@ impl GhosttyBackend {
             padding_px: [0; 4],
             selecting: Selecting::default(),
             hover_px: None,
+            hover_stale: false,
             hovered_link: None,
             link_rows: RowCache::default(),
             suffixes: Box::new(BundledSuffixes),
@@ -319,7 +321,7 @@ impl GhosttyBackend {
         self.tracker = SemanticTurnTracker::new();
         self.pictures = Pictures::new();
         self.settle();
-        self.refresh_hover();
+        self.hover_stale = true;
         self.emit_scroll();
         self.emit(TerminalEngineEvent::Frame);
     }
@@ -430,7 +432,14 @@ impl GhosttyBackend {
         }
     }
 
+    pub(crate) fn refresh_stale_hover(&mut self) {
+        if self.hover_stale {
+            self.refresh_hover();
+        }
+    }
+
     fn refresh_hover(&mut self) {
+        self.hover_stale = false;
         let next = self
             .hover_px
             .and_then(|(x, y)| self.cell_at_px(x, y))
@@ -591,7 +600,7 @@ impl TerminalBackend for GhosttyBackend {
         }
         self.settle();
         self.tracker.prune_evicted();
-        self.refresh_hover();
+        self.hover_stale = true;
         self.emit(TerminalEngineEvent::Frame);
     }
 
@@ -601,7 +610,7 @@ impl TerminalBackend for GhosttyBackend {
             .resize(size.cols, size.rows, CELL_WIDTH_PX, CELL_HEIGHT_PX);
         self.selecting.recheck();
         self.settle();
-        self.refresh_hover();
+        self.hover_stale = true;
         self.emit(TerminalEngineEvent::Frame);
     }
 

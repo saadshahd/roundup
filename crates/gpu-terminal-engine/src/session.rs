@@ -539,6 +539,7 @@ impl GpuTerminalSession {
                 self.backend.drain_events(),
             ));
         }
+        self.backend.refresh_stale_hover();
         Ok(FrameWork::Draw {
             snapshot: self.backend.frame()?,
             to_surface: self.has_surface,

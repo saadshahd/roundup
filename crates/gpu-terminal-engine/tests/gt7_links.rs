@@ -207,7 +207,9 @@ fn u365_drag_double_click_cancel_and_hover_segments_track_output_and_scroll() ->
     let (row2_x, row2_y) = cell_center_px(&session, 4, 2);
     let _ = session.handle_mouse_event(MouseAction::Motion, None, 0, row2_x, row2_y, 0)?;
     session.write(b"line two\r\nnow https://example.com/live");
-    let stationary = session.drain_events();
+    drop(session);
+    let (_, stationary) = terminal.drawing().render_frame()?;
+    let mut session = terminal.session();
     assert!(
         stationary
             .iter()
