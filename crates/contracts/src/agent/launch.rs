@@ -143,6 +143,21 @@ pub struct SpawnParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = Pin)]
     pub pin: Option<Pin>,
+    #[schemars(
+        description = "HU150: from an Extension that holds `agents.place`, the Todo's group the Agent sits in on the Rail, under that\nExtension's Mode; Agents with one `key` share one. From any other caller it changes nothing."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = SpawnGroup)]
+    pub group: Option<SpawnGroup>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "HU150: the group `agent.spawn` puts an Agent in, by its key and its Rail name."
+)]
+pub struct SpawnGroup {
+    pub key: String,
+    pub name: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
