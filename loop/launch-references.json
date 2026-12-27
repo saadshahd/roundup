@@ -669,5 +669,21 @@
     "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
     "data": "Uses audited desktop fixture or a fake/client reference; no separate built-Daemon launch.",
     "kind": "reference"
+  },
+  "bench/status/apps/roundup.py": {
+    "cleanup": "App.stop terminates the Daemon, waits 10 s, then kills and reaps it; play.py calls it in finally, kills every process whose HOME is the run's, then removes the run folder unless --keep is given.",
+    "data": "Starts the given `rupd` with ROUNDUP_DATA_DIR, RUPD_SOCKET, RUPQ_DIR and HOME inside the play's own absolute temporary folder, after dropping inherited ROUNDUP_ and RUPD_ variables.",
+    "issue": 8030,
+    "kind": "real"
+  },
+  "bench/status/own_sessions.py": {
+    "cleanup": "Launches no Daemon itself; sealed.py plays through apps/roundup.py, which stops its own.",
+    "data": "Looks for a `rupd` file to choose the folder of built binaries; opens no App data.",
+    "kind": "reference"
+  },
+  "bench/status/sealed.py": {
+    "cleanup": "Waits for each `--version` run and removes its temporary HOME; plays go through apps/roundup.py, which stops its own Daemon.",
+    "data": "Hashes `rup`, `rupd` and `herdr-core` and asks the first one present its version under a temporary HOME; no Daemon launch here.",
+    "kind": "reference"
   }
 }
