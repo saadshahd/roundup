@@ -62,6 +62,16 @@ fn c4_declarations_preserve_mcp_policy() {
                     .unwrap()
                     .remove("pr_closes");
             }
+            if offer.method == "agent.spawn" {
+                row["tool"]["inputSchema"]["properties"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("group");
+                row["tool"]["inputSchema"]["$defs"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("SpawnGroup");
+            }
             (offer.method, row)
         })
         .collect();

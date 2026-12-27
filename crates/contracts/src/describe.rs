@@ -173,7 +173,18 @@ fn sample(node: &Value, root: &Value, depth: usize) -> Value {
         let target = reference
             .strip_prefix('#')
             .and_then(|pointer| root.pointer(pointer));
-        return target.map_or(Value::Null, |t| sample(t, root, depth + 1));
+        let mut value = target.map_or(Value::Null, |t| sample(t, root, depth + 1));
+        if map.len() > 1 {
+            let mut rest = map.clone();
+            rest.remove("$ref");
+            if let Value::Object(more) = sample(&Value::Object(rest), root, depth + 1) {
+                match &mut value {
+                    Value::Object(have) => have.extend(more),
+                    have => *have = Value::Object(more),
+                }
+            }
+        }
+        return value;
     }
     if let Some(value) = map.get("const") {
         return value.clone();
