@@ -136,3 +136,15 @@ export const silence = (cause: StallCause, waitingOn: readonly string[]) => ({
 	why: cause === "waiting" && waitingOn.length > 0 ? `it waits on ${waitingOn.join(", ")} and has shown no sign of life for ten minutes` : SILENCE[cause],
 	late: cause === "quiet" || cause === "waiting",
 });
+
+export const NAME_OF_SOURCE = new Map<string, string>([["ideate", "Talk"], ["shape", "Talk"], ["plan", "Plan"], ["plan-after-talk", "Plan"], ["split", "Plan"], ["build", "Build"], ["repro", "Build"], ["confirm", "Build"], ["fix", "Fix"], ["review", "Review"]]);
+
+export const groupOf = (todo: TodoText) => ({ key: String(todo.id), name: `#${todo.id} ${todo.title}`.slice(0, 42) });
+
+export const agentName = (todo: TodoText, run: Run): string => `#${todo.id} ${NAME_OF_SOURCE.get(run.kind.machine.states[run.state]?.invoke?.src ?? "") ?? "Talk"}`;
+
+export const adoptable = async (host: Host, todo: TodoText, run: Run): Promise<string | undefined> => {
+	const found = await host.started?.(String(todo.id), agentName(todo, run));
+
+	return found === undefined || found === run.last || Object.values(run.agents ?? {}).includes(found) ? undefined : found;
+};
