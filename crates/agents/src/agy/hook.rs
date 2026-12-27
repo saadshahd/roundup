@@ -157,7 +157,7 @@ pub(crate) fn cut(payload: &Value) -> Value {
 }
 
 fn final_message(payload: &Value) -> Option<String> {
-    let ends = text(payload, "hookEventName") == Some("Stop") && !works_on(payload);
+    let ends = text(payload, "hookEventName") == Some("Stop");
     let path = text(payload, "transcriptPath")
         .filter(|_| ends && !failed(payload) && !of_subagent(payload))?;
     transcript::final_message(Path::new(path))
@@ -169,7 +169,10 @@ pub(crate) fn moved(payload: &Value) -> Option<TurnMove> {
     }
     match text(payload, "hookEventName")? {
         "PreInvocation" => Some(TurnMove::Working),
-        "Stop" if works_on(payload) => None,
+        "Stop" if works_on(payload) => {
+            let message = text(payload, FINAL_MESSAGE)?;
+            Some(TurnMove::RestedOverWork(message.to_owned()))
+        }
         "Stop" if failed(payload) => {
             let why = text(payload, "error").filter(|why| !why.is_empty());
             Some(TurnMove::RestedFailed(why.unwrap_or("error").to_owned()))

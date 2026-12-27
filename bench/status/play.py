@@ -237,7 +237,7 @@ def truth(session, events):
     """
     replies = [s["model"] for s in session["steps"] if "model" in s]
     subagents = {n: [s["model"] for s in steps] for n, steps in session.get("subagents", {}).items()}
-    states, working_until, asking, running = [], 0.0, [], set()
+    states, working_until, asking, running, asked = [], 0.0, [], set(), False
 
     def move(t, state, why):
         if asking and state != "needs-you":
@@ -252,6 +252,8 @@ def truth(session, events):
                if e["ev"] == "reply_end" and after["ev"] in ("reply_start", "script_ended")}
     for event in events:
         t = event["t"]
+        if event["ev"] in ("prompt", "stop") or (event["ev"], event.get("conv")) == ("reply_start", "main"):
+            asked = False
         if event["ev"] == "prompt":
             move(t, "working", "prompt")
         elif event["ev"] == "dialog" and (not states or states[-1]["state"] != "needs-you"):
@@ -264,6 +266,8 @@ def truth(session, events):
                 running.discard(asked_by)
             if asking:
                 move(t, "needs-you", "the next dialog")
+            elif asked:
+                move(t, "needs-you", "closing question")
         elif event["ev"] == "stop":
             move(t, "done", "stopped")
         elif event["ev"] == "reply_start" and event["conv"] == "main":
@@ -299,6 +303,7 @@ def truth(session, events):
                 if t not in retried:
                     move(t, "error", "error")
             elif reply.get("asks"):
+                asked = True
                 move(t, "needs-you", "closing question")
             elif running:
                 continue

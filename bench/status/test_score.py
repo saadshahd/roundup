@@ -87,6 +87,20 @@ class Truth(unittest.TestCase):
                         ("answer", {"answer": "deny", "ends": True}), reply("main", 2)),
             [(0, "working"), (2, "needs-you"), (3, "working"), (4, "done")])
 
+    def test_a_closing_question_still_waits_once_a_subagents_dialog_is_answered(self):
+        session = {
+            "steps": [{"model": {"tools": [{"tool": "subagent", "conversation": "SUBAGENT-ONE"}]}},
+                      {"model": {"text": "Shall I ship it?", "asks": "Shall I ship it?"}}],
+            "subagents": {"SUBAGENT-ONE": self.ASKS},
+        }
+        events = [{"t": 0, "ev": "prompt"}, {"t": 1, "ev": "reply_end", "conv": "main", "index": 0},
+                  {"t": 2, "ev": "reply_end", "conv": "main", "index": 1},
+                  {"t": 3, "ev": "reply_end", "conv": "SUBAGENT-ONE", "index": 0},
+                  {"t": 4, "ev": "answer", "answer": "allow"}, {"t": 5, "ev": "prompt"}]
+        self.assertEqual([(s["t"], s["state"]) for s in truth(session, events)],
+                         [(0, "working"), (2, "needs-you"), (3, "needs-you"),
+                          (4, "working"), (4, "needs-you"), (5, "working")])
+
     def test_a_subagent_that_ends_last_ends_the_work_when_no_report_follows(self):
         def reply(conv, index):
             return "reply_end", {"conv": conv, "index": index}

@@ -28,8 +28,8 @@ DIALOGS = {
 ASKS_FOR = r"Requesting permission for[\s\S]*{}\s"
 # A waiting subagent shows only a line, with its own keys, unless the main agent's dialog is open.
 SUBAGENT_BANNER = re.compile(r"^(?![\s\S]*Requesting permission for)[\s\S]*(needs approval for|Approval Required)")
-# The main agent's dialog covers that line, so a person refuses the subagent in its own view, opened before.
 REFUSED_SUBAGENT_ENDS = True
+# The main agent's dialog covers that line, so a person refuses the subagent in its own view, opened before.
 SUBAGENT_VIEW = (re.compile(r"alt\+j manage"), b"\x1bj")
 KEYS = {
     "trust": b"\r",

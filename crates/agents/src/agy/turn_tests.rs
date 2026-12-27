@@ -172,6 +172,48 @@ fn ay25_only_the_final_message_of_the_turn_is_read() {
 }
 
 #[test]
+fn ay27_a_question_asked_while_work_still_runs_waits_for_the_answer() {
+    let question = |text: &str| (Kind::NeedsYou, format!("asks: {text}"));
+    let dialog = (Kind::NeedsYou, "Approve subagent action".into());
+    let deploy = question("Should I deploy it to staging when it passes?");
+    assert_eq!(
+        replayed("question_over_background"),
+        [working(), deploy, working(), idle()]
+    );
+    let deploy = question("Should I deploy it to staging when it is done?");
+    assert_eq!(
+        replayed("question_over_subagent"),
+        [working(), deploy.clone(), dialog, deploy, working(), idle()]
+    );
+}
+
+#[test]
+fn ay27_only_the_next_turn_takes_down_a_question_over_running_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = events("question_over_background");
+    let hook = |name: &str, over: bool| {
+        run.iter()
+            .find(|event| event["hook"]["hookEventName"] == name && event["last"].is_null() != over)
+            .unwrap()
+            .clone()
+    };
+    let mut adapter = fold();
+    adapter.observe(osc("working"));
+    let asked = feed(&mut adapter, &hook("Stop", true), dir.path());
+    assert_eq!(asked.map(|shown| shown.0), Some(Kind::NeedsYou));
+    assert!(feed(&mut adapter, &hook("PostToolUse", false), dir.path()).is_none());
+    assert!(adapter.observe(osc("working")).changed.is_none());
+    assert!(adapter.observe(Observation::Tick).changed.is_none());
+    assert_eq!(
+        feed(&mut adapter, &hook("PreInvocation", false), dir.path()),
+        Some(working())
+    );
+    let mut told = hook("Stop", true);
+    told["last"]["content"] = json!("The build is running.");
+    assert!(feed(&mut adapter, &told, dir.path()).is_none());
+}
+
+#[test]
 fn ay26_a_subagent_neither_ends_the_turn_nor_hides_the_open_dialog() {
     let dialog = (Kind::NeedsYou, "Approve subagent action".into());
     assert_eq!(
