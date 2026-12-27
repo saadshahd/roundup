@@ -15,11 +15,13 @@ CANNOT = {
     "permission-keys": "an arrow or letter in OpenCode's permission dialog moves off the button that allows",
     "trust-folder": "OpenCode never asks whether a folder is trusted",
     "background-command": "OpenCode 1.x runs every command in the foreground",
+    "background-command-reopen": "OpenCode 1.x runs every command in the foreground",
     "background-then-question": "OpenCode 1.x runs every command in the foreground",
     "subagent-background": FOREGROUND,
     "agent-and-subagent-ask": FOREGROUND,
     "subagent-asks-agent-ends": FOREGROUND,
     "subagent-refused": FOREGROUND,
+    "subagent-silent": FOREGROUND,
     "subagents-both-ask": FOREGROUND,
 }
 

@@ -67,6 +67,8 @@ def why_not(session, agent, app):
     steps = session["steps"]
     keys = {s["answer"] for s in steps if "answer" in s} | {f"{s['mode']} mode" for s in steps if "mode" in s}
     dialogs = {s["dialog"] for s in steps if "dialog" in s and "shows" not in s}
+    if any("reopen" in s for s in steps) and not hasattr(app.App, "reopen"):
+        return "this app keeps no process of its own that could close and open again"
     if unknown := sorted(keys - set(agent.KEYS)) + sorted(dialogs - set(agent.DIALOGS)):
         return f"agents/{agent.__name__.split('.')[-1]}.py does not describe {', '.join(unknown)}"
     try:
@@ -210,6 +212,9 @@ def person(session, agent, app, log):
             index += 1
             stops = at + 1 < len(steps) and "stop" in steps[at + 1]
             log.wait(REPLY_BOUND, ev="reply_start" if stops else "reply_end", conv="main", index=index)
+        elif "reopen" in step:
+            time.sleep(step.get("after", 1.0))
+            app.reopen(step["reopen"])
         elif "wait" in step:
             time.sleep(step["wait"])
 
@@ -245,7 +250,7 @@ def truth(session, events):
             move(t, "needs-you", f"next {event['dialog']}")
         elif event["ev"] == "answer":
             asked_by = asking.pop(0) if asking else "main"
-            idle = event["answer"] == "trust" or (event["answer"] in ("deny", "reject") and asked_by == "main")
+            idle = event["answer"] in ("trust", "clear") or (event["answer"] in ("deny", "reject") and asked_by == "main")
             move(t, "done" if idle else "working", event["answer"])
             if asking:
                 move(t, "needs-you", "the next dialog")
@@ -275,8 +280,9 @@ def truth(session, events):
                 continue
             if event["conv"] != "main":
                 running.discard(event["conv"])
-                last = main[-1]
-                silent = last["ev"] == "reply_end" and last["t"] < t and not replies[last["index"]].get("tools")
+                last = [e for e in main if e["t"] < t][-1]
+                reports = next((e["ev"] != "prompt" for e in main if e["t"] > t), False)
+                silent = last["ev"] == "reply_end" and not replies[last["index"]].get("tools") and not reports
                 if silent and not running:
                     move(t, "done", "the last subagent ended")
                 continue
