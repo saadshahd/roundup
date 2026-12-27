@@ -69,7 +69,7 @@ export type NativeCommandMap = {
   gpu_terminal_attach: { args: { terminalId: string; rect: SurfaceRect; dpr: number }; result: void };
   gpu_terminal_set_rect: { args: { terminalId: string; rect: SurfaceRect; dpr: number; visible: boolean; crop?: Size | undefined }; result: Size };
   gpu_terminal_detach: { args: { terminalId: string }; result: void };
-  gpu_terminal_write: { args: { terminalId: string; bytes: Uint8Array }; result: void };
+  gpu_terminal_write: { args: { terminalId: string; bytes: Uint8Array }; result: number };
   gpu_terminal_resize: { args: { terminalId: string; cols: number; rows: number }; result: void };
   gpu_terminal_set_theme: { args: { terminalId: string; theme: ThemePalette }; result: void };
   gpu_terminal_set_font: { args: { terminalId: string; family: string; size: number; lineHeight: number }; result: void };
@@ -200,6 +200,7 @@ export type FramePayload = {
   terminalId?: string;
   terminal_id?: string;
   selection?: string;
+  drawnWrites?: number;
 };
 
 export type RowsPayload = {

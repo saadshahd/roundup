@@ -44,6 +44,8 @@ pub(super) struct FrameEventPayload {
     pub(super) terminal_id: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub(super) selection: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) drawn_writes: Option<u64>,
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -144,6 +146,7 @@ pub(super) fn emit_engine_events<R: Runtime>(
                     FrameEventPayload {
                         terminal_id: terminal_id.to_owned(),
                         selection: snapshot.selection.clone(),
+                        drawn_writes: snapshot.drawn_writes,
                     },
                 ) {
                     diagnostics::failure("emit gpu-terminal frame", &error);
@@ -204,6 +207,7 @@ mod tests {
         let payload = FrameEventPayload {
             terminal_id: "t".to_owned(),
             selection: String::new(),
+            drawn_writes: None,
         };
         assert_eq!(
             serde_json::to_value(payload).ok(),

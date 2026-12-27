@@ -18,6 +18,7 @@ export const createRecorder = (now: () => number, run: string, target: () => str
   const probe = createKeystrokeProbe(now, "a", target, run, viewing);
   const mark: ReturnType<typeof createSwitchLines>["mark"] = (part, id) => window[SWITCH_PROBE]?.mark(part, id);
   let webgl: boolean | null = null;
+  let drawn = false;
 
   const echo: EchoProbe = {
     input: probe.input,
@@ -31,6 +32,7 @@ export const createRecorder = (now: () => number, run: string, target: () => str
       probe.written(bytes, id);
     },
     rendered: (id) => {
+      drawn = true;
       mark("drawn", id);
       probe.rendered(id);
     },
@@ -80,5 +82,15 @@ export const createRecorder = (now: () => number, run: string, target: () => str
     return { ...probe.summary(skip), hops: probe.hops(skip), first_drop: probe.firstDrop(), calibration, hop_uncertainty_ms: calibration.uncertainty_ms };
   };
 
-  return { probe, createEmulator, traced, report, webgl: () => webgl, gpu: gpu !== undefined };
+  const painter = (): "webgl" | "dom" | "gpu" => {
+    if (!gpu) return webgl ? "webgl" : "dom";
+
+    if (!webgl) throw new Error("the GPU Terminal has no native surface: its attach failed or did not finish");
+
+    if (!drawn) throw new Error("the GPU Terminal presented no frame: its window is covered or its surface is hidden");
+
+    return "gpu";
+  };
+
+  return { probe, createEmulator, traced, report, painter };
 };

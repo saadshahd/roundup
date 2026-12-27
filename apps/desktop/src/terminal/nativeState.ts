@@ -29,8 +29,8 @@ export type NativeState = {
   nativeVisible: boolean;
   restoring: boolean;
   desiredNativeFocus: boolean;
-  writesInFlight: number;
-  frameDuringWrite: boolean;
+  lastWrite: number;
+  drawnWrites: number;
   rectInFlight: boolean;
   rectDirty: boolean;
   rectDirtyForce: boolean;
@@ -96,8 +96,8 @@ export const createNativeState = (initialId: string, hideSurface: (state: Native
     nativeVisible: false,
     restoring: false,
     desiredNativeFocus: false,
-    writesInFlight: 0,
-    frameDuringWrite: false,
+    lastWrite: 0,
+    drawnWrites: 0,
     rectInFlight: false,
     rectDirty: false,
     rectDirtyForce: false,

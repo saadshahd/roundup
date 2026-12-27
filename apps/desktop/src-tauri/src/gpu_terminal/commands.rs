@@ -233,7 +233,7 @@ pub(crate) fn gpu_terminal_write<R: Runtime>(
     window: WebviewWindow<R>,
     state: State<'_, GpuTerminalState>,
     request: tauri::ipc::Request<'_>,
-) -> Result<(), RpcError> {
+) -> Result<u64, RpcError> {
     let (terminal_id, bytes) = written(&request)?;
     let handle = state.ensure_session(&terminal_id, 1.0)?;
     let (events, snapshot) = {
@@ -243,10 +243,11 @@ pub(crate) fn gpu_terminal_write<R: Runtime>(
         let snapshot = capture_snapshot_for_events(&session, &events);
         (events, snapshot)
     };
+    let write = state.renders().count_write();
     emit_engine_events(&window, &terminal_id, events, &snapshot);
     state.renders().snapshot_written(&terminal_id);
     schedule_render(&window, state.manager(), state.renders(), &terminal_id);
-    Ok(())
+    Ok(write)
 }
 
 #[tauri::command(async)]

@@ -452,6 +452,7 @@ export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "i
     } : undefined, (agent_input_ms) => keep({ agent_input_ms }));
 
     if (workload === "idle") await keepFrames("the display frames");
+    recorder.painter();
     const timerResolution = timerResolutionMs();
     const id = terminal.target();
 
@@ -488,7 +489,7 @@ export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "i
       ...recorder.report(measured.samples, exchanges, timerResolution, WARMUP_KEYS),
       keys: KEYS,
       patience_ms: PATIENCE_MS,
-      renderer: recorder.gpu ? "gpu" : recorder.webgl() ? "webgl" : "dom",
+      renderer: recorder.painter(),
       timer_resolution_ms: timerResolution,
       device_pixel_ratio: window.devicePixelRatio,
       user_agent: navigator.userAgent,

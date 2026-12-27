@@ -42,6 +42,10 @@ pub(super) fn write(
         tauri::ipc::InvokeBody::Raw(bytes.to_vec()),
         headers,
     )
+    .map(|write| {
+        assert!(write.is_u64(), "a write answers with its number: {write}");
+        Value::Null
+    })
 }
 
 fn send(

@@ -12,6 +12,8 @@ mod fp11555e_tests;
 #[cfg(test)]
 mod gn1_native_event_tests;
 #[cfg(test)]
+mod gt10_frame_clock_tests;
+#[cfg(test)]
 mod gt19_scroll_tests;
 #[cfg(test)]
 mod gt24_reset_tests;

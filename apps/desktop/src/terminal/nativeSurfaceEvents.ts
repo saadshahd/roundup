@@ -11,7 +11,7 @@ export type NativeSurfaceEventHandlers = {
   onInput: (bytes: Uint8Array, userInput: boolean) => void;
   onLink: (printed: Printed) => void;
   onHover: (segments: HoverSegment[] | null) => void;
-  onFrame: (selection: string) => void;
+  onFrame: (selection: string, drawnWrites: number | undefined) => void;
   onRows: (rows: Omit<ViewRows, "cellWidth">, cellWidth: number | undefined) => void;
   onScroll: (atBottom: boolean, place: ScrollPlace | null, range: ScrollRange | null) => void;
   onFocus: (focused: boolean) => void;
@@ -78,7 +78,7 @@ const channels = [
     handlers.onHover(payload.segments ?? null);
   }),
   channel<FramePayload>("gpu-terminal:frame", (handlers, payload) => {
-    handlers.onFrame(payload.selection ?? "");
+    handlers.onFrame(payload.selection ?? "", payload.drawnWrites);
   }),
   channel<RowsPayload>("gpu-terminal:rows", (handlers, payload) => {
     const rows = { height: payload.height, count: payload.count, cursor: payload.cursor ?? null };

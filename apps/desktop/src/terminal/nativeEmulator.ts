@@ -424,14 +424,16 @@ const wireNativeSubscriptions = (state: NativeState): Promise<void> =>
     onInput: (bytes, userInput) => { for (const listener of state.inputListeners) listener(bytes, userInput); },
     onLink: (printed) => state.surfaceInput.deliverLink(printed, (item) => { for (const listener of state.linkListeners) listener(item); }),
     onHover: (segments) => state.surfaceInput.setHover(segments),
-    onFrame: (selection) => {
+    onFrame: (selection, drawnWrites) => {
       state.cachedSelection = selection;
 
       state.lastPlayKey = "";
 
-      if (state.writesInFlight > 0) state.frameDuringWrite = true;
+      if (drawnWrites !== undefined) {
+        state.drawnWrites = drawnWrites;
 
-      state.probe?.rendered(state.id);
+        if (drawnWrites >= state.lastWrite) state.probe?.rendered(state.id);
+      }
 
       for (const listener of state.frameListeners) listener();
     },
@@ -608,9 +610,15 @@ const showNative = (state: NativeState, nextHost: HTMLElement, focus = true, cro
     state.hasFitted = false;
     state.nativeVisible = false;
 
-    const attach = state.caller.call("gpu_terminal_attach", { terminalId: state.surfaceId, rect: ZERO_RECT, dpr }).then(() => true)
+    const attach = state.caller.call("gpu_terminal_attach", { terminalId: state.surfaceId, rect: ZERO_RECT, dpr })
+      .then(() => {
+        state.probe?.renderer(true, state.id);
+
+        return true;
+      })
       .catch((error) => {
         logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_attach"), undefined)(error);
+        state.probe?.renderer(false, state.id);
 
         if (!state.disposed) showFailure(state, nextHost);
 
@@ -618,7 +626,6 @@ const showNative = (state: NativeState, nextHost: HTMLElement, focus = true, cro
       });
 
     state.focusQueue.setAttach(attach);
-    state.probe?.renderer(true, state.id);
     sendTheme(state);
     sendFont(state, true);
     state.reservedKeys.restart();
@@ -698,21 +705,19 @@ const prepareNative = async (
 const writeNative = (state: NativeState, bytes: Uint8Array, parsed?: () => void): void => {
   if (state.disposed) return;
 
-  state.writesInFlight += 1;
   void state.caller.call("gpu_terminal_write", { terminalId: state.surfaceId, bytes })
     .catch(logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_write"), undefined))
-    .finally(() => {
-      state.writesInFlight = Math.max(0, state.writesInFlight - 1);
+    .then((write) => {
+      if (state.disposed) return;
 
-      if (!state.disposed) {
+      if (write !== undefined) {
+        state.lastWrite = write;
         state.probe?.written(bytes, state.id);
-        parsed?.();
-
-        if (state.frameDuringWrite && state.writesInFlight === 0) {
-          state.frameDuringWrite = false;
-          state.probe?.rendered(state.id);
-        }
       }
+
+      parsed?.();
+
+      if (write !== undefined && state.drawnWrites >= write) state.probe?.rendered(state.id);
     });
 };
 

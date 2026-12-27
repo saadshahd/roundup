@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -41,9 +41,14 @@ pub(super) struct RenderCoalescer {
     window_inactive: AtomicBool,
     reduce_motion: AtomicBool,
     drag_scrolls: Mutex<HashSet<String>>,
+    writes: AtomicU64,
 }
 
 impl RenderCoalescer {
+    pub(super) fn count_write(&self) -> u64 {
+        self.writes.fetch_add(1, Ordering::SeqCst).saturating_add(1)
+    }
+
     pub(super) fn set_visible(&self, terminal_id: &str, visible: bool) {
         let mut hidden = self.hidden.lock().unpoisoned();
         if visible {
@@ -126,6 +131,7 @@ fn render_one_frame<R: Runtime>(
         return;
     }
     handle.session().set_surroundings(renders.surroundings());
+    let writes = renders.writes.load(Ordering::SeqCst);
     let rendered = loop {
         let rendered = draw(&handle);
         if !matches!(rendered, Err(EngineError::Render(RenderError::Lost))) {
@@ -137,7 +143,10 @@ fn render_one_frame<R: Runtime>(
         }
     };
     let rendered = rendered.map(|(_stats, events)| {
-        let snapshot: SessionSnapshot = capture_snapshot_for_events(&handle.session(), &events);
+        let snapshot = SessionSnapshot {
+            drawn_writes: Some(writes),
+            ..capture_snapshot_for_events(&handle.session(), &events)
+        };
         (events, snapshot)
     });
     match rendered {

@@ -11,7 +11,7 @@ import { press } from "../perf/run";
 
 type RecordedCall = { cmd: string; args: InvokeArgs | undefined };
 
-type MockIpcResponse = void | null | boolean | string | { cols: number; rows: number } | Promise<void> | Promise<{ cols: number; rows: number }>;
+type MockIpcResponse = void | null | boolean | string | number | { cols: number; rows: number } | Promise<void | number | { cols: number; rows: number }>;
 
 const setupMockIpc = (override?: (cmd: string, args: InvokeArgs | undefined) => MockIpcResponse | undefined) => {
   const calls: RecordedCall[] = [];
@@ -237,11 +237,11 @@ describe("NativeEmulator bubble cutout, focus handoff, and perf keystroke probe"
 
   it("gt4_sentinel_focus: transfers native focus on sentinel.focus() even without a DOM focus event and orders probe.written before probe.rendered", async () => {
     const events: string[] = [];
-    let resolveWrite: (() => void) | undefined;
+    let resolveWrite: ((write: number) => void) | undefined;
 
     const ipc = setupMockIpc((cmd) => {
       if (cmd === "plugin:gpu-terminal|gpu_terminal_write") {
-        return new Promise<void>((resolve) => { resolveWrite = resolve; });
+        return new Promise<number>((resolve) => { resolveWrite = resolve; });
       }
 
       return undefined;
@@ -282,12 +282,73 @@ describe("NativeEmulator bubble cutout, focus handoff, and perf keystroke probe"
     expect(ipc.forCmd("gpu_terminal_focus").at(-1)?.args).toEqual({ terminalId: "t-probe-order", focused: true });
 
     emulator.write(new TextEncoder().encode("a"));
-    await emit("gpu-terminal:frame", { terminalId: "t-probe-order" });
-    resolveWrite?.();
+    await emit("gpu-terminal:frame", { terminalId: "t-probe-order", drawnWrites: 1 });
+    resolveWrite?.(1);
     await settle();
 
     expect(events.indexOf("written")).toBeGreaterThanOrEqual(0);
     expect(events.lastIndexOf("rendered")).toBeGreaterThan(events.indexOf("written"));
+
+    emulator.dispose();
+    host.remove();
+  });
+
+  it("gt10_clock_stops_at_the_presented_frame: a frame sent before the draw, or drawn without the key's bytes, does not end the key", async () => {
+    setupMockIpc((cmd) => cmd === "plugin:gpu-terminal|gpu_terminal_write" ? 7 : undefined);
+
+    let at = 0;
+    const recorder = createRecorder(() => at, "run", () => "t-clock", undefined, createNativeGpuEmulators);
+    const emulator = recorder.createEmulator("t-clock");
+    const host = document.createElement("div");
+
+    mockRect(host, { x: 0, y: 0, width: 800, height: 600 });
+    document.body.append(host);
+    await emulator.ready;
+    emulator.show(host, false);
+    await settle();
+    expect(recorder.painter).toThrow("presented no frame");
+
+    const frameAt = async (time: number, drawnWrites?: number) => {
+      at = time;
+      await emit("gpu-terminal:frame", { terminalId: "t-clock", ...drawnWrites !== undefined && { drawnWrites } });
+    };
+
+    emulator.onInput((bytes) => emulator.write(bytes));
+    void recorder.probe.keydown();
+    const sentinel = host.querySelector<HTMLElement>(".gpu-terminal-sentinel");
+
+    if (!sentinel) throw new Error("the GPU Terminal has no sentinel");
+
+    press(sentinel);
+    await frameAt(1);
+    await settle();
+    await frameAt(2);
+    await frameAt(3, 6);
+    expect(recorder.probe.summary(0).n).toBe(0);
+    expect(recorder.painter).toThrow("presented no frame");
+
+    await frameAt(9, 7);
+    expect(recorder.probe.summary(0)).toMatchObject({ n: 1, p50: 9 });
+    expect(recorder.painter()).toBe("gpu");
+
+    emulator.dispose();
+    host.remove();
+  });
+
+  it("gt10_a_refused_attach_is_not_a_gpu_run: the probe stops instead of naming a renderer", async () => {
+    setupMockIpc((cmd) => cmd === "plugin:gpu-terminal|gpu_terminal_attach" ? Promise.reject(new Error("not allowed by ACL")) : undefined);
+
+    const recorder = createRecorder(() => 1, "run", () => "t-refused", undefined, createNativeGpuEmulators);
+    const emulator = recorder.createEmulator("t-refused");
+    const host = document.createElement("div");
+
+    mockRect(host, { x: 0, y: 0, width: 800, height: 600 });
+    document.body.append(host);
+    await emulator.ready;
+    emulator.show(host, false);
+    await settle();
+
+    expect(recorder.painter).toThrow("no native surface");
 
     emulator.dispose();
     host.remove();

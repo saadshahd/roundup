@@ -549,12 +549,19 @@ perf-keystroke-gpu *args:
     #!/usr/bin/env bash
     set -euo pipefail
     [ "${ROUNDUP_ALLOW_WINDOW:-}" = 1 ] || { echo "perf-keystroke-gpu opens a window over your screen for about 40 s per run and types into it; set ROUNDUP_ALLOW_WINDOW=1 only when the user asked for the run" >&2; exit 2; }
+    if [ -z "${GHOSTTY_VT_LIB_DIR:-}" ]; then
+        while IFS='=' read -r k v; do
+            case "$k" in
+                GHOSTTY_VT_LIB_DIR|GHOSTTY_VT_INCLUDE_DIR) export "$k=$v" ;;
+            esac
+        done < <(tools/ghostty-vt/ci-stage.sh)
+    fi
     dist={{quote(justfile_directory())}}/target/perf-dist-gpu
     workload=idle
     for arg in {{args}}; do [ "$arg" != --flood ] || workload=flood; done
     VITE_ROUNDUP_PERF=1 VITE_ROUNDUP_PERF_GPU=1 VITE_ROUNDUP_GPU_TERMINAL=1 VITE_ROUNDUP_PERF_WORKLOAD="$([ "$workload" = flood ] && echo flood || true)" pnpm --filter desktop exec vite build --outDir "$dist" --emptyOutDir
     TAURI_CONFIG=$(jq -nc --arg dist "$dist" '{build: {frontendDist: $dist}, app: {windows: [{title: "roundup", alwaysOnTop: true, visibleOnAllWorkspaces: true}]}}') \
-        cargo build --release -p rupd -p rup -p desktop --features desktop/custom-protocol --target-dir target/perf-app-gpu
+        cargo build --release -p rupd -p rup -p desktop --features desktop/custom-protocol,desktop/gpu-terminal --target-dir target/perf-app-gpu
     cargo build --release -p perf
     ./target/release/perf-keystroke --app target/perf-app-gpu/release/roundup {{args}}
 

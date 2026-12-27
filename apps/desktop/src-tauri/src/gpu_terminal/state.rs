@@ -175,6 +175,7 @@ pub(super) struct SessionSnapshot {
     pub(super) scroll_place: Option<ScrollPlace>,
     pub(super) cell_width_css: f64,
     pub(super) cursor_rect: CursorRect,
+    pub(super) drawn_writes: Option<u64>,
 }
 
 pub(super) fn capture_snapshot_for_events(
@@ -209,6 +210,7 @@ pub(super) fn capture_snapshot_for_events(
             width: cw,
             height: ch,
         },
+        drawn_writes: None,
     }
 }
 
@@ -227,5 +229,6 @@ pub(super) fn capture_snapshot(session: &GpuTerminalSession) -> SessionSnapshot 
             width: cw,
             height: ch,
         },
+        drawn_writes: None,
     }
 }

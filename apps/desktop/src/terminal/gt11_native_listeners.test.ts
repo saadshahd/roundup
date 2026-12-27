@@ -53,7 +53,7 @@ it("gt11_surfaces_share_one_listener_per_event_until_the_last_leaves", async () 
   listens.find(({ event }) => event === "gpu-terminal:frame")?.handler({ payload: { terminalId: "b" } });
 
   expect(first.onFrame).not.toHaveBeenCalled();
-  expect(second.onFrame).toHaveBeenCalledExactlyOnceWith("");
+  expect(second.onFrame).toHaveBeenCalledExactlyOnceWith("", undefined);
 
   release(first);
   expect(unlistens).toBe(0);
