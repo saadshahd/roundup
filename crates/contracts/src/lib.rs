@@ -18,6 +18,7 @@ pub mod event;
 pub mod export;
 pub mod extension;
 pub mod extension_board;
+pub mod extension_frame;
 pub mod extension_install;
 pub mod extension_settings;
 pub mod extension_stall;
