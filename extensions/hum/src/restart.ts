@@ -1,6 +1,5 @@
 import type { Host } from "./host.ts";
 import { nextStep, talksAt } from "./machine.ts";
-import { revived } from "./closing.ts";
 import type { Wait } from "./panel.ts";
 import type { Library, Pending, Run, Saved } from "./saved.ts";
 import type { Kind } from "./schema.ts";
@@ -67,7 +66,7 @@ export const createRestart = (host: Host, library: Library, { state, show, guard
 
 		if (saved?.run === undefined || kind === undefined) return false;
 
-		const run = revived(saved.run, kind);
+		const run: Run = { ...saved.run, kind, log: saved.run.log.slice(), fixRuns: saved.run.fixRuns.slice() };
 
 		if (run.pending !== undefined) {
 			parked.set(id, run);
@@ -78,11 +77,8 @@ export const createRestart = (host: Host, library: Library, { state, show, guard
 
 		if (saved.ask !== undefined) await show(id, run, saved.ask.text, saved.ask.choices, saved.ask.cap);
 
-		const following = run.pr !== undefined && saved.ask === undefined && run.held === undefined && run.agent === undefined && run.kind.machine.states[run.state]?.on?.merged !== undefined;
-
-		(following || saved.ask !== undefined || run.held !== undefined || run.unreported !== undefined && run.talks && !talksAt(kind, run.state) ? parked : runs).set(id, run);
-
-		if (following) return true;
+		if (saved.ask === undefined && run.held === undefined && !(run.unreported !== undefined && run.talks && !talksAt(kind, run.state))) runs.set(id, run);
+		else parked.set(id, run);
 
 		await guarded(id, run, async () => {
 			const adopted = saved.ask === undefined && run.agent === undefined ? await adoptable(host, await host.todo(id), run) : undefined;
