@@ -118,6 +118,8 @@ pub(crate) fn gpu_terminal_set_rect<R: Runtime>(
     #[cfg(target_os = "macos")]
     if layer_synced {
         let session_handle = std::sync::Arc::clone(&handle);
+        let renders = std::sync::Arc::clone(state.renders());
+        let id = terminal_id.clone();
         let engine_rect = to_engine_rect(rect);
         let outcome = GpuSurfaceHost::sync_webview_rect_with_transaction(
             &window,
@@ -133,15 +135,21 @@ pub(crate) fn gpu_terminal_set_rect<R: Runtime>(
                 let fitted = drawing
                     .set_rect(engine_rect, safe_dpr, true)
                     .map_err(map_engine_error)?;
-                let (events, render_failed) = match drawing.render_frame() {
-                    Ok((_stats, frame_events)) => (frame_events, false),
-                    Err(error) => {
-                        super::state::engine_failure("render gpu-terminal resize frame", &error);
-                        (Vec::new(), true)
-                    }
-                };
+                let writes = renders.writes();
+                let frame = renders.draws(&id).then(|| drawing.render_frame());
                 drop(drawing);
-                let snapshot = capture_snapshot_for_events(&session_handle.session(), &events);
+                let (events, drawn_writes, render_failed) = match frame {
+                    Some(Ok((_stats, frame_events))) => (frame_events, Some(writes), false),
+                    Some(Err(error)) => {
+                        super::state::engine_failure("render gpu-terminal resize frame", &error);
+                        (Vec::new(), None, true)
+                    }
+                    None => (session_handle.session().drain_events(), None, false),
+                };
+                let snapshot = super::state::SessionSnapshot {
+                    drawn_writes,
+                    ..capture_snapshot_for_events(&session_handle.session(), &events)
+                };
                 Ok::<_, RpcError>(Some((fitted, events, snapshot, render_failed)))
             },
         )

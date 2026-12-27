@@ -73,7 +73,11 @@ impl RenderCoalescer {
         self.resetting.lock().unpoisoned().remove(terminal_id);
     }
 
-    fn draws(&self, terminal_id: &str) -> bool {
+    pub(super) fn writes(&self) -> u64 {
+        self.writes.load(Ordering::SeqCst)
+    }
+
+    pub(super) fn draws(&self, terminal_id: &str) -> bool {
         !self.is_hidden(terminal_id) && !self.resetting.lock().unpoisoned().contains(terminal_id)
     }
 
@@ -131,7 +135,7 @@ fn render_one_frame<R: Runtime>(
         return;
     }
     handle.session().set_surroundings(renders.surroundings());
-    let writes = renders.writes.load(Ordering::SeqCst);
+    let writes = renders.writes();
     let rendered = loop {
         let rendered = draw(&handle);
         if !matches!(rendered, Err(EngineError::Render(RenderError::Lost))) {

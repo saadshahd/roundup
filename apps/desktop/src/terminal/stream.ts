@@ -73,7 +73,7 @@ export type PumpDeps<H extends PumpHolder> = {
   connected: ConnectedProject;
   failures: Failures;
   unread: Pick<Unread, "mark">;
-  shownTo: { get(id: string): number | undefined };
+  shownTo: { get(id: string): number | undefined; set(id: string, after: number): void };
   exited: (id: string) => boolean;
   acknowledge: (agentId: string) => void;
   reflow: (id: string, holder: H) => void;
@@ -142,6 +142,7 @@ const applySnapshot = <H extends PumpHolder>(
   holder: H,
   snapshot: { cols: number; rows: number; data: string; pictures?: Record<string, string> | null },
   reflow: (id: string, holder: H) => void,
+  written: () => void,
 ): Promise<void> => new Promise<void>((resolve, reject) => {
   const target = holder.scrollPlace();
   const token = ++holder.restoreToken;
@@ -166,6 +167,7 @@ const applySnapshot = <H extends PumpHolder>(
       reflow(id, holder);
       resolve();
     });
+    written();
   } catch (thrown) {
     if (token === holder.restoreToken) holder.restoringScroll = false;
 
@@ -276,7 +278,10 @@ export const createPump = <H extends PumpHolder>({ connected, failures, unread, 
 
     if (!isOpen(stream)) return false;
 
-    await applySnapshot(id, holder, snapshot, reflow);
+    await applySnapshot(id, holder, snapshot, reflow, () => {
+      holder.complete = true;
+      shownTo.set(id, snapshot.after);
+    });
 
     if (!isOpen(stream)) return false;
 
