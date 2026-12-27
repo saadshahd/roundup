@@ -485,7 +485,7 @@ fn removed_agent(db: &Connection, agent: &str) -> rusqlite::Result<Option<Remove
 
 impl Daemon {
     #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
-    async fn read_index<T: Send + 'static>(
+    pub(crate) async fn read_index<T: Send + 'static>(
         &self,
         read: impl FnOnce(&Connection) -> rusqlite::Result<T> + Send + 'static,
     ) -> Result<T, RpcError> {

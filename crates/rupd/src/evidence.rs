@@ -4,6 +4,7 @@ use contracts::deliverable::{PublishedTarget, Resolution, UnavailableCause};
 use contracts::message::*;
 use messages::Messages;
 use rpc::{Module, RpcError};
+use rusqlite::OptionalExtension;
 use serde_json::{Value, json};
 
 use crate::{Conn, Daemon};
@@ -115,10 +116,26 @@ impl Daemon {
             Some(node) => format!("use the Agent `{}`, or `me`", node.name),
             None => "use an Agent name or `me`".into(),
         };
-        RpcError::new(
-            rpc::code::INVALID_PARAMS,
-            format!("`{text}` is a Message, but `id` takes an Agent; {hint}"),
-        )
+        let owned = text.to_owned();
+        let gone = self
+            .read_index(move |db| {
+                db.query_row(
+                    "SELECT 1 FROM instruction_revisions r WHERE r.agent = ?1 AND NOT EXISTS(SELECT 1 FROM nodes WHERE id = CAST(r.agent AS INTEGER)) LIMIT 1",
+                    [owned],
+                    |_| Ok(()),
+                )
+                .optional()
+            })
+            .await
+            .ok()
+            .flatten();
+        let said = match gone {
+            Some(_) => format!(
+                "Agent `{text}` is no longer on the Rail, and `{text}` is also a Message; {hint}"
+            ),
+            None => format!("`{text}` is a Message, but `id` takes an Agent; {hint}"),
+        };
+        RpcError::new(rpc::code::INVALID_PARAMS, said)
     }
 
     pub(crate) async fn reported_output(
