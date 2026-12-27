@@ -729,9 +729,11 @@ impl RowShaper {
     }
 }
 
+/// The page sets no `fontWeightBold`, so xterm.js draws bold text at CSS `bold`.
+const BOLD: u16 = 700;
+
 fn style_weights(font_system: &mut FontSystem, family: &str, base: u16) -> [Weight; 4] {
-    let bold = base.saturating_add(300).clamp(600, 900);
-    [(base, false), (base, true), (bold, false), (bold, true)]
+    [(base, false), (base, true), (BOLD, false), (BOLD, true)]
         .map(|(weight, italic)| face_weight(font_system, family, Weight(weight), italic))
 }
 

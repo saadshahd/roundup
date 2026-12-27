@@ -379,6 +379,8 @@ const sendFont = (state: NativeState, force = false): void => {
     family: type.fontFamily || settings.fontFamily || terminalTokens.family,
     size: state.fontSize,
     lineHeight: type.lineHeight || settings.lineHeight || terminalTokens.lineHeight,
+    weight: type.fontWeight,
+    letterSpacing: type.letterSpacing,
   };
 
   if (!force && sameFontConfig(state.lastSentFont, next)) return;

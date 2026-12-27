@@ -147,3 +147,36 @@ fn gt70_a_family_without_an_italic_face_is_slanted() -> TestResult {
     assert!(slant(italic) > slant(upright));
     Ok(())
 }
+
+#[test]
+fn gt71_weight_and_letter_spacing_act_as_on_the_page() -> TestResult {
+    let mut renderer = GpuTerminalRenderer::new_headless(128, 64, font(DEFAULT_LIST))?;
+    let mut drawn = |weight, flags| {
+        renderer.set_font(FontConfig {
+            weight,
+            ..font(DEFAULT_LIST)
+        })?;
+        ink(&mut renderer, "agW", flags, FG)
+    };
+    let bold = drawn(400, CellFlags::BOLD)?;
+    assert_ne!(
+        drawn(300, CellFlags::empty())?,
+        drawn(400, CellFlags::empty())?
+    );
+    assert_eq!(
+        drawn(500, CellFlags::empty())?,
+        drawn(400, CellFlags::empty())?
+    );
+    assert_eq!(drawn(600, CellFlags::empty())?, bold);
+    assert_eq!(drawn(300, CellFlags::BOLD)?, bold);
+
+    for (spacing, width, left) in [(0.4, 16.0, 0.0), (0.5, 17.0, 0.0), (2.0, 18.0, 1.0)] {
+        renderer.set_font(FontConfig {
+            letter_spacing: spacing,
+            ..font(DEFAULT_LIST)
+        })?;
+        let cell = renderer.cell_metrics();
+        assert_eq!((cell.cell_width_px, cell.glyph_left_px), (width, left));
+    }
+    Ok(())
+}

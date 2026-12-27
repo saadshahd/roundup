@@ -313,11 +313,18 @@ pub(crate) fn gpu_terminal_set_font<R: Runtime>(
     family: String,
     size: f32,
     line_height: f32,
+    weight: u16,
+    letter_spacing: f32,
 ) -> Result<Vec<String>, RpcError> {
-    if !size.is_finite() || size <= 0.0 || !line_height.is_finite() || line_height <= 0.0 {
+    if !size.is_finite()
+        || size <= 0.0
+        || !line_height.is_finite()
+        || line_height <= 0.0
+        || !letter_spacing.is_finite()
+    {
         return Err(RpcError::new(
             code::INVALID_PARAMS,
-            "font size and line_height must be finite positive numbers",
+            "font size and line_height must be finite positive numbers, letter_spacing finite",
         ));
     }
     let handle = state.require_session(&terminal_id)?;
@@ -325,6 +332,8 @@ pub(crate) fn gpu_terminal_set_font<R: Runtime>(
     font.family = family;
     font.size_pt = size;
     font.line_height = line_height;
+    font.weight = weight;
+    font.letter_spacing = letter_spacing;
     let missing = {
         let mut drawing = handle.drawing();
         drawing.set_font(font).map_err(map_engine_error)?;
