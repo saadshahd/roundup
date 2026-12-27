@@ -99,7 +99,7 @@ memory() {
     if wants "footprint$suffix" || wants "soak$suffix"; then
         build "$app" "$@"
         if wants "footprint$suffix"; then footprints "footprint$suffix" "target/apps/$app/roundup"; fi
-        if wants "soak$suffix"; then footprint_of "soak$suffix" "target/apps/$app/roundup" --soak-minutes 20; fi
+        if wants "soak$suffix"; then footprint_of "soak$suffix" "target/apps/$app/roundup" --traffic-kib 2048 --soak-minutes 6; fi
     fi
 }
 

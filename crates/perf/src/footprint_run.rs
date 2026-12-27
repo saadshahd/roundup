@@ -115,6 +115,8 @@ fn footprint(pid: u32) -> io::Result<String> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
+const OWNERS_TRACED: usize = 4;
+
 struct Pids {
     app: u32,
     web: u32,
@@ -155,6 +157,38 @@ fn keep_detail(dir: &Path, at: &str, pids: &Pids) -> io::Result<()> {
                 [output.stdout, output.stderr].concat(),
             )?;
         }
+    }
+    Ok(())
+}
+
+/// Names what still points at a few of the web view's timing functions, one of the kinds a page
+/// that keeps closed Terminals piles up.
+fn keep_owners(dir: &Path, web: u32) -> io::Result<()> {
+    let web = web.to_string();
+    let listed = Command::new("sudo")
+        .args(["-n", "heap", "-addresses=.*TimingFunction.*", &web])
+        .output()?;
+    let printed = String::from_utf8_lossy(&listed.stdout).into_owned();
+    std::fs::write(dir.join("web.addresses.txt"), &printed)?;
+    let addresses: Vec<&str> = printed
+        .lines()
+        .filter_map(|line| line.split_whitespace().find(|word| word.starts_with("0x")))
+        .map(|word| word.trim_end_matches(':'))
+        .collect();
+    let each = (addresses.len() / OWNERS_TRACED).max(1);
+    for (at, address) in addresses
+        .iter()
+        .step_by(each)
+        .take(OWNERS_TRACED)
+        .enumerate()
+    {
+        let traced = Command::new("sudo")
+            .args(["-n", "leaks", &format!("--traceTree={address}"), &web])
+            .output()?;
+        std::fs::write(
+            dir.join(format!("web.owner-{at}.txt")),
+            [traced.stdout, traced.stderr].concat(),
+        )?;
     }
     Ok(())
 }
@@ -319,6 +353,9 @@ async fn drive_and_measure(args: &Args) -> io::Result<(u32, String)> {
                     soak(&client, args.soak_minutes, dir, &pids, printing, &shown).await?;
                 }
                 keep_detail(dir, "", &pids)?;
+                if args.soak_minutes > 0 {
+                    keep_owners(dir, pids.web)?;
+                }
             }
             Ok((web_pid, footprint(web_pid)?))
         },
