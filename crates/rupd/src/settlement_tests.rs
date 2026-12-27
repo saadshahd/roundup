@@ -625,6 +625,33 @@ async fn sc12023a_a_spawned_child_holds_the_settle_until_its_first_turn_ends() {
 }
 
 #[tokio::test]
+async fn dcl6c_a_settle_whose_store_fails_is_tried_again_and_told_once() {
+    let run = Run::start().await;
+    let done = run.consult().await;
+    run.stop(&done).await;
+    run.take_in(&run.notes("[digest]").await).await;
+    let reader = run.daemon.reader();
+    let messages = run.daemon.sender.get().unwrap().clone();
+    let state = reader.load_state().await.unwrap();
+    let writes = |on: bool| run.store.0.lock().pragma_update(None, "query_only", on);
+
+    writes(true).unwrap();
+    let owed = settle_all(&reader, &messages, &run.store, &state)
+        .await
+        .expect("a failed settle is owed");
+    assert!(run.notes("[settled]").await.is_empty());
+    assert_eq!(owed.doors, HashSet::from([run.door.clone()]));
+
+    writes(false).unwrap();
+    let doors: Vec<String> = owed.doors.into_iter().collect();
+    let next = settle_doors(&reader, &messages, &run.store, &state, &doors).await;
+    assert!(next.is_none(), "nothing is owed once the settle is stored");
+    assert_eq!(run.notes("[settled]").await.len(), 1);
+    run.pass().await;
+    assert_eq!(run.notes("[settled]").await.len(), 1);
+}
+
+#[tokio::test]
 async fn sc12023b_a_child_that_starts_before_the_send_holds_the_note() {
     let run = Run::start().await;
     let done = run.consult().await;
