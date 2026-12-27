@@ -14,7 +14,7 @@ use tauri::{Emitter, Runtime, WebviewWindow};
 
 use crate::Unpoisoned;
 
-use gpu_terminal_engine::{GpuTerminalManager, GpuTerminalSession};
+use gpu_terminal_engine::{GpuTerminalManager, GpuTerminalSession, WheelTarget};
 
 use super::events::{AppChordEventPayload, EVENT_APP_CHORD, emit_engine_events};
 use super::render::{RenderCoalescer, schedule_render, scroll_while_dragged_past_edge};
@@ -275,13 +275,13 @@ pub(super) struct ScrollInput {
 enum ScrollOutcome {
     None,
     ViewportLines(i32),
-    MouseWheelSteps { up: bool, count: usize },
+    WheelSteps { up: bool, count: usize },
 }
 
 #[derive(Clone, Copy, Debug, Default)]
 struct ScrollAccumulator {
     remainder: f64,
-    mouse_tracking: bool,
+    target: WheelTarget,
 }
 
 impl ScrollAccumulator {
@@ -290,7 +290,7 @@ impl ScrollAccumulator {
         scroll: &ScrollInput,
         cell_h_css: f64,
         visible_rows: u16,
-        mouse_tracking: bool,
+        target: WheelTarget,
     ) -> ScrollOutcome {
         let ScrollInput {
             delta_y,
@@ -301,14 +301,14 @@ impl ScrollAccumulator {
         if !delta_y.is_finite() || delta_y.abs() < f64::EPSILON {
             return ScrollOutcome::None;
         }
-        if self.mouse_tracking != mouse_tracking {
+        if self.target != target {
             self.remainder = 0.0;
-            self.mouse_tracking = mouse_tracking;
+            self.target = target;
         }
         if self.remainder * delta_y < 0.0 {
             self.remainder = 0.0;
         }
-        if mouse_tracking {
+        if target != WheelTarget::Viewport {
             return self.consume_wheel_presses(delta_y, unit, wheel_events, cell_h_css);
         }
 
@@ -354,7 +354,7 @@ impl ScrollAccumulator {
         if count == 0 {
             ScrollOutcome::None
         } else {
-            ScrollOutcome::MouseWheelSteps {
+            ScrollOutcome::WheelSteps {
                 up: delta_y > 0.0,
                 count,
             }
@@ -386,11 +386,11 @@ impl ScrollAccumulators {
         scroll: &ScrollInput,
         cell_h_css: f64,
         visible_rows: u16,
-        mouse_tracking: bool,
+        target: WheelTarget,
     ) -> ScrollOutcome {
         let mut slots = self.slots.lock().unpoisoned();
         let acc = slots.entry(terminal_id.to_owned()).or_default();
-        acc.consume(scroll, cell_h_css, visible_rows, mouse_tracking)
+        acc.consume(scroll, cell_h_css, visible_rows, target)
     }
 
     pub(super) fn clear(&self, terminal_id: &str) {
@@ -414,18 +414,20 @@ fn handle_scroll_input(
     let dpr = f64::from(metrics.dpr).max(1.0);
     let cell_h_css = (f64::from(metrics.cell_height_px) / dpr).max(1.0);
     let visible_rows = session.size().rows;
-    let mouse_tracking = session.is_mouse_tracking();
+    let target = session.wheel_target();
 
-    match scrolls.consume(
-        terminal_id,
-        scroll,
-        cell_h_css,
-        visible_rows,
-        mouse_tracking,
-    ) {
+    match scrolls.consume(terminal_id, scroll, cell_h_css, visible_rows, target) {
         ScrollOutcome::None => Ok(Vec::new()),
         ScrollOutcome::ViewportLines(delta_lines) => Ok(session.scroll(delta_lines)),
-        ScrollOutcome::MouseWheelSteps { up, count } => {
+        ScrollOutcome::WheelSteps { .. }
+            if target == WheelTarget::Arrows && scroll.modifiers.shift =>
+        {
+            Ok(Vec::new())
+        }
+        ScrollOutcome::WheelSteps { up, count } if target == WheelTarget::Arrows => {
+            Ok(session.wheel_arrows(up, count))
+        }
+        ScrollOutcome::WheelSteps { up, count } => {
             let button = if up {
                 MouseButton::Four
             } else {

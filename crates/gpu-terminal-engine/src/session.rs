@@ -15,7 +15,7 @@ use gpu_terminal_host::play_lines;
 use gpu_terminal_host::turns::SelectRange;
 
 use crate::EngineError;
-use crate::backend::{GhosttyBackend, MouseGeometry};
+use crate::backend::{GhosttyBackend, MouseGeometry, WheelTarget};
 use crate::cursor_blink::Surroundings;
 use crate::events::TerminalEngineEvent;
 
@@ -457,6 +457,15 @@ impl GpuTerminalSession {
 
     pub fn reset_pointer(&mut self) -> Vec<TerminalEngineEvent> {
         self.backend.reset_pointer()
+    }
+
+    #[must_use]
+    pub fn wheel_target(&self) -> WheelTarget {
+        self.backend.wheel_target()
+    }
+
+    pub fn wheel_arrows(&mut self, up: bool, count: usize) -> Vec<TerminalEngineEvent> {
+        self.backend.wheel_arrows(up, count)
     }
 
     #[must_use]

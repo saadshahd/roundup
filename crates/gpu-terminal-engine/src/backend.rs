@@ -70,6 +70,14 @@ pub struct GhosttyBackend {
     sink: Option<Box<dyn FnMut(TerminalEvent) + Send>>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WheelTarget {
+    #[default]
+    Viewport,
+    Mouse,
+    Arrows,
+}
+
 impl GhosttyBackend {
     pub fn new(size: Size, theme: ThemePalette) -> Result<Self, EngineError> {
         let mut terminal = Terminal::new(size.cols, size.rows, Some(SCROLLBACK_LINES))?;
@@ -317,6 +325,33 @@ impl GhosttyBackend {
 
     pub(crate) fn is_mouse_tracking(&self) -> bool {
         self.view.terminal().mouse_tracking().unwrap_or(false)
+    }
+
+    fn mode(&self, mode: ghostty_vt::Mode) -> bool {
+        self.view.terminal().mode(mode).unwrap_or(false)
+    }
+
+    pub(crate) fn wheel_target(&self) -> WheelTarget {
+        if self.is_mouse_tracking() {
+            WheelTarget::Mouse
+        } else if self.view.terminal().active_screen() == Ok(ghostty_vt::Screen::Alternate)
+            && self.mode(ghostty_vt::Mode::MouseAlternateScroll)
+        {
+            WheelTarget::Arrows
+        } else {
+            WheelTarget::Viewport
+        }
+    }
+
+    pub(crate) fn wheel_arrows(&mut self, up: bool, count: usize) -> Vec<TerminalEngineEvent> {
+        let arrow: &[u8] = match (self.mode(ghostty_vt::Mode::CursorKeys), up) {
+            (false, true) => b"\x1b[A",
+            (false, false) => b"\x1b[B",
+            (true, true) => b"\x1bOA",
+            (true, false) => b"\x1bOB",
+        };
+        self.emit_input(arrow.repeat(count), false);
+        self.drain_events()
     }
 
     pub(crate) fn scroll_place(&self) -> Option<ScrollPlace> {
@@ -579,12 +614,7 @@ impl TerminalBackend for GhosttyBackend {
         }
         self.focused = focused;
         self.blink.restart(Instant::now());
-        let reporting = self
-            .view
-            .terminal()
-            .mode(ghostty_vt::Mode::FocusEvent)
-            .unwrap_or(false);
-        if reporting {
+        if self.mode(ghostty_vt::Mode::FocusEvent) {
             let bytes: &[u8] = if focused { b"\x1b[I" } else { b"\x1b[O" };
             self.emit_input(bytes.to_vec(), false);
         }

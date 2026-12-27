@@ -420,3 +420,32 @@ fn gt19_scroll_sustained_burst_emits_one_frame_per_move_and_skips_clamped_noops(
         "clamped no-op scrolls at top must not schedule renders or emit Frame events"
     );
 }
+
+#[test]
+fn gt53_the_wheel_sends_arrows_to_a_program_on_the_alternate_screen() {
+    let (_app, window) = test_window();
+    let (_cell_h_css, inputs) = attach_mouse_tracking_terminal(&window, "s-alt");
+    let sent = |modes: &[u8], delta_y: f64| {
+        assert_eq!(write(&window, "s-alt", modes), Ok(Value::Null));
+        inputs.lock().unpoisoned().clear();
+        send_wheel(&window, "s-alt", delta_y, 1);
+        let sent = std::mem::take(&mut *inputs.lock().unpoisoned());
+        sent.into_iter()
+            .map(|input| {
+                assert_eq!(input.get("userInput"), Some(&json!(false)));
+                input.get("bytes").cloned().unwrap_or_default()
+            })
+            .collect::<Vec<_>>()
+    };
+    let none: [Value; 0] = [];
+    let at_bottom = viewport_offset(&window, "s-alt");
+
+    assert_eq!(sent(b"\x1b[?1002l\x1b[?1049h", 1.0), [json!(b"\x1b[B")]);
+    assert_eq!(sent(b"", -3.0), [json!(b"\x1b[A")]);
+    assert_eq!(sent(b"\x1b[?1h", 1.0), [json!(b"\x1bOB")]);
+    assert_eq!(sent(b"\x1b[?1007l", 1.0), none);
+    assert_eq!(sent(b"\x1b[?1007h\x1b[?1l", -1.0), [json!(b"\x1b[A")]);
+
+    assert_eq!(sent(b"\x1b[?1049l", -2.0), none);
+    assert_eq!(viewport_offset(&window, "s-alt"), at_bottom - 2);
+}

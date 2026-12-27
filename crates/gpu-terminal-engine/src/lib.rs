@@ -17,7 +17,7 @@ pub mod turns_ux;
 
 use thiserror::Error;
 
-pub use backend::{GhosttyBackend, MouseGeometry};
+pub use backend::{GhosttyBackend, MouseGeometry, WheelTarget};
 pub use cursor_blink::Surroundings;
 pub use drawing::{Drawing, GpuTerminal};
 pub use events::{
