@@ -162,7 +162,7 @@ while True:
 
     #[tokio::test]
     async fn b6_resume_completion_waits_for_both_promotion_failure_cleanups() {
-        for column in ["terminal_id", "conversation_id"] {
+        for column in ["terminal_id", "conversation_yolo"] {
             for early_ack in [false, true] {
                 let run = Run::start().await;
                 run.db.execute_batch(&format!("CREATE TRIGGER refuse_resume BEFORE UPDATE OF {column} ON nodes WHEN NEW.{column} IS NOT NULL BEGIN SELECT RAISE(ABORT, 'resume {column} fault'); END;")).unwrap();
@@ -173,7 +173,9 @@ while True:
                 let caller = Arc::clone(&run.user);
                 let child = run.child.clone();
                 let mut resume = tokio::spawn(async move {
-                    caller.request("agent.resume", json!({"id":child})).await
+                    caller
+                        .request("agent.resume", json!({"id":child,"mode":"yolo"}))
+                        .await
                 });
                 arrived(&run.gate(if early_ack {
                     "claim-arrived"
@@ -285,7 +287,7 @@ while True:
 
     async fn failed_cleanup(uncertain: bool) {
         let run = Run::start().await;
-        run.db.execute_batch("CREATE TRIGGER refuse_resume BEFORE UPDATE OF conversation_id ON nodes BEGIN SELECT RAISE(ABORT, 'resume save fault'); END;").unwrap();
+        run.db.execute_batch("CREATE TRIGGER refuse_resume BEFORE UPDATE OF conversation_yolo ON nodes BEGIN SELECT RAISE(ABORT, 'resume save fault'); END;").unwrap();
         if uncertain {
             std::fs::write(run.dir.path().join("hold-exit"), "hold").unwrap();
         } else {
@@ -293,8 +295,11 @@ while True:
         }
         let caller = Arc::clone(&run.user);
         let child = run.child.clone();
-        let resume =
-            tokio::spawn(async move { caller.request("agent.resume", json!({"id":child})).await });
+        let resume = tokio::spawn(async move {
+            caller
+                .request("agent.resume", json!({"id":child,"mode":"yolo"}))
+                .await
+        });
         arrived(&run.gate("claimed-arrived")).await;
         assert!(
             run.ack()

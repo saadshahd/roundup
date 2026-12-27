@@ -667,3 +667,49 @@ async fn sc12023b_a_child_that_starts_before_the_send_holds_the_note() {
     run.pass().await;
     assert_eq!(run.notes("[settled]").await.len(), 1);
 }
+
+#[tokio::test]
+async fn sc12023c_an_undelivered_child_does_not_hide_its_siblings_end() {
+    let run = Run::start().await;
+    let (unread, done) = (run.job().await, run.job().await);
+    run.stop(&done).await;
+    run.take_in(&run.notes("[digest]").await).await;
+    let reader = run.daemon.reader();
+    let messages = run.daemon.sender.get().unwrap().clone();
+    let mut state = reader.load_state().await.unwrap();
+    let silent = json!({"id":unread,"attempt":"1","status_revision":"2",
+        "status":{"kind":"idle","label":"idle","since":0,"finished":"0"}});
+    assert!(state.fold_agent_status(&serde_json::from_value(silent).unwrap()));
+
+    settle_all(&reader, &messages, &run.store, &state).await;
+    assert!(
+        run.notes("[stopped]").await.is_empty(),
+        "its turn may start"
+    );
+
+    state.replace_undelivered([(unread, "no receipt".to_owned())].into());
+    settle_all(&reader, &messages, &run.store, &state).await;
+    let stopped = run.notes("[stopped]").await;
+    assert_eq!(stopped.len(), 1);
+    let name = run.name(&done).await;
+    assert!(stopped[0]["body"].as_str().unwrap().contains(&name));
+}
+
+#[tokio::test]
+async fn sc12023d_a_message_to_an_ended_child_does_not_hide_its_siblings_end() {
+    let run = Run::start().await;
+    let (gone, done) = (run.consult().await, run.job().await);
+    run.stop(&gone).await;
+    run.stop(&done).await;
+    let note = json!({"to":gone,"kind":"note","body":"Look at this"});
+    as_door(&run.daemon, &run.door, "message.send", note).await;
+    run.pass().await;
+    assert!(run.notes("[stopped]").await.is_empty(), "it may arrive");
+
+    call(&run.daemon, "agent.stop", json!({"id":gone})).await;
+    run.pass().await;
+    let stopped = run.notes("[stopped]").await;
+    assert_eq!(stopped.len(), 1);
+    let name = run.name(&done).await;
+    assert!(stopped[0]["body"].as_str().unwrap().contains(&name));
+}

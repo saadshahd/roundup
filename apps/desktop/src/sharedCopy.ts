@@ -36,6 +36,7 @@ export const copy = {
   deep: "Deep",
   alertAgentGone: "Agent is gone",
   justNow: "just now",
+  now: "now",
   ageSeconds: (value: number) => `${value}s`,
   surfaceLoading: (label: string) => `Loading ${label}…`,
   surfaceLoadFailed: (label: string) => `${label} could not load; retry.`,

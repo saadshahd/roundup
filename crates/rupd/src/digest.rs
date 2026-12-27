@@ -438,6 +438,9 @@ impl Fold {
                 for id in changed {
                     push_unique(&mut digest_children, &id);
                     push_unique(&mut fact_children, &id);
+                    for door in self.state.ancestor_doors(&id) {
+                        push_unique(&mut settle_doors, &door);
+                    }
                 }
             }
             let any_stalled = agents.has_stalled(STALL_MS);

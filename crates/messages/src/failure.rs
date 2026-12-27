@@ -6,7 +6,7 @@ use backon::{BackoffBuilder, ExponentialBuilder};
 use super::*;
 
 const SHOWN_AFTER_MISSES: u32 = 4;
-const READ_RETRY_MS: i64 = 5_000;
+pub(crate) const READ_RETRY_MS: i64 = 5_000;
 const SHOWN_WRITE_FAILS: u32 = 4;
 const DRAFT_QUIET_MS: i64 = 60_000;
 
@@ -277,6 +277,8 @@ pub(crate) fn settle(inner: &Inner, agent: &str) -> Result<(), Error> {
 
 pub(super) async fn sweep(inner: &Arc<Inner>) -> Option<i64> {
     let _busy = rpc::busy::pass("sweep");
+    let confirming =
+        (!flight::confirm_owed(inner)).then(|| (inner.clock)().saturating_add(READ_RETRY_MS));
     let due = match try_sweep(inner).await {
         Ok(due) => due,
         Err(err) => {
@@ -285,7 +287,7 @@ pub(super) async fn sweep(inner: &Arc<Inner>) -> Option<i64> {
         }
     };
     let sign = sign_pass(inner);
-    due.into_iter().chain(sign).min()
+    due.into_iter().chain(sign).chain(confirming).min()
 }
 
 pub(crate) fn sign_pass(inner: &Arc<Inner>) -> Option<i64> {

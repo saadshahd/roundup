@@ -31,7 +31,8 @@ IC8900e: each `interval(`, `interval_at(`, `sleep(` and `sleep_until(` outside t
 | `crates/rupd/src/extensions/todo_frame.rs` | one `SETTLE` (10 s) wait after an Agent goes idle before the idle frame is sent | none: the settle is the delay |
 | `crates/rupd/src/phone/name.rs` | 2 s while the phone name is looked up | none: no event announces the address |
 | `crates/rupd/src/phone/serve.rs` | one 3 s grace after a reconnect | none: the grace is the delay |
-| `crates/messages/src/clock.rs` | one wait to the next due Message; 100 ms burst settle | `work.notified()` on new work |
+| `crates/messages/src/delivery.rs` | 5 s while a failed Status or resync is owed | any event |
+| `crates/messages/src/clock.rs` | one wait to the next due Message; 5 s while a failed confirmation is owed; 100 ms burst settle | `work.notified()` on new work |
 | `crates/agents/src/door.rs` | scan interval | none: a scan of the machine has no event |
 | `crates/agents/src/ending.rs` | one press gap; 10 to 20 ms checks | none: the gap is the delay |
 | `crates/agents/src/events.rs` | one `channel_deadline` per Attempt | none: the deadline is the signal |

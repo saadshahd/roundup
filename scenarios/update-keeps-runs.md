@@ -1,6 +1,6 @@
 # An update keeps every running Door, Mode and resumed Agent (UKR)
 
-Module: `crates/agents` (owner records, reattach, start, resume). Ids: UKR1–UKR4. Work order: #7722. Narrows A12a and S5981a; amends #7717's outside-process case for roundup's own surviving program. Adds no RPC method and no public type.
+Module: `crates/agents` (owner records, reattach, start, resume). Ids: UKR1–UKR4, UKR6. Work order: #7722. Narrows A12a and S5981a; amends #7717's outside-process case for roundup's own surviving program. Adds no RPC method and no public type.
 
 ## Checks on main
 
@@ -20,6 +20,8 @@ Module: `crates/agents` (owner records, reattach, start, resume). Ids: UKR1–UK
 **UKR4a a Channel nobody recorded still settles.** Given an Agent whose Channel read neither connected nor missing in the owner record when the Daemon stopped, whatever its Status read, when the Daemon reopens and the Channel deadline passes with no new event, then the Channel reads missing, and the Messages that waited for it are written at the next eligible time. Test: `ukr4a_a_channel_unread_at_the_exit_settles_after_the_reattach` (`fork_open.rs`).
 
 **UKR7 a first order carried by the launch is matched after a reopen.** Given a Codex, OpenCode or agy Agent, whose first order travels in its program's own start, when the Daemon is killed after the program started and before its first hook, then the reopened Project still waits for that hook: the first one makes the order `submitted`, so the Agent's Report is taken, and the Door is not told that the Agent never started. A hook whose receipt the store could not take does not use it up: the next hook makes the order `submitted`. An order whose receipt was already read stays as it is. Test: `ukr7_a_first_order_in_the_launch_is_matched_after_a_reopen` (`fork_open.rs`).
+
+**UKR6 a running Terminal names its own inbox.** Given an Agent whose Terminal started and whose Daemon was killed before the owner record was written, or halfway through it, when the Project opens again, then the Agent is reattached with the inbox its program was launched with, read from the Terminal's own labels, and a Message sent to it is written there. An owner record is replaced whole, so a killed Daemon leaves the old one or the new one. Test: `ukr6_a_terminal_with_no_owner_record_keeps_its_inbox_over_a_reopen` (`fork_open.rs`).
 
 ## Observer
 

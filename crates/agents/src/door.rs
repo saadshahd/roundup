@@ -505,7 +505,6 @@ impl Agents {
                         attempt: attempt.clone(),
                         since: (shared.clock)(),
                         named: false,
-                        branch: None,
                         parked: VecDeque::new(),
                     },
                 );

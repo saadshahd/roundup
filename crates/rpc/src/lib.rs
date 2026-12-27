@@ -16,6 +16,8 @@ pub use module::{
     Subscription, WithParams, json, params, reply,
 };
 
+pub const CALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
 pub type OpenError = Box<dyn std::error::Error + Send + Sync>;
 
 pub fn socket_path() -> io::Result<PathBuf> {

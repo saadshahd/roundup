@@ -81,7 +81,7 @@ impl Shared {
             Some(kept) if kept.core_id == core_id && kept.socket.is_some() => kept.socket,
             _ => inherited,
         };
-        let body = serde_json::to_vec(&Stored {
+        let stored = Stored {
             attempt,
             core_id,
             cwd: adopted.cwd,
@@ -95,13 +95,24 @@ impl Shared {
             status,
             channel,
             draft: Some(adopted.draft),
-        })
+        };
+        std::fs::create_dir_all(self.rail_view.data_dir.join("owners"))
+            .map_err(RpcError::internal)?;
+        stored.write(&file)
+    }
+}
+
+impl Stored {
+    fn write(&self, path: &Path) -> Result<(), RpcError> {
+        let mut file = tempfile::NamedTempFile::new_in(
+            path.parent()
+                .ok_or_else(|| RpcError::internal("owners file has no directory"))?,
+        )
         .map_err(RpcError::internal)?;
-        let dir = file
-            .parent()
-            .ok_or_else(|| RpcError::internal("owners file has no directory"))?;
-        std::fs::create_dir_all(dir).map_err(RpcError::internal)?;
-        std::fs::write(file, body).map_err(RpcError::internal)
+        let body = serde_json::to_vec(self).map_err(RpcError::internal)?;
+        std::io::Write::write_all(&mut file, &body).map_err(RpcError::internal)?;
+        file.persist(path).map_err(RpcError::internal)?;
+        Ok(())
     }
 }
 
@@ -138,7 +149,9 @@ impl Agents {
                 kept.push(id.clone());
             }
         }
-        for listed in self.reconcile_core().await {
+        let running = self.reconcile_core().await;
+        let terminals_known = running.is_some();
+        for listed in running.into_iter().flatten() {
             if !kept.contains(&listed.agent) {
                 let id = listed.agent.clone();
                 if self.attach_listed(listed).await {
@@ -152,6 +165,9 @@ impl Agents {
                 let _ = std::fs::remove_file(path);
                 self.shared.keep_lost(id);
             }
+        }
+        if terminals_known {
+            self.shared.know_terminals();
         }
         self.shared.resume_order_retries();
         self.shared.rearm_first_prompt_bounds();
@@ -195,9 +211,9 @@ impl Agents {
             .await;
     }
 
-    async fn reconcile_core(&self) -> Vec<terminal::reconcile::Listed> {
+    async fn reconcile_core(&self) -> Option<Vec<terminal::reconcile::Listed>> {
         if self.forked {
-            return Vec::new();
+            return None;
         }
         let ids: Vec<String> = match self
             .shared
@@ -205,7 +221,7 @@ impl Agents {
             .await
         {
             Ok(nodes) => nodes.into_iter().map(|node| node.base.id).collect(),
-            Err(_) => return Vec::new(),
+            Err(_) => return None,
         };
         let project = self.project_dir().to_string_lossy().into_owned();
         self.shared
@@ -213,7 +229,7 @@ impl Agents {
             .reconcile_at_open(&project, &ids)
             .await
             .map(|(_, live)| live)
-            .unwrap_or_default()
+            .ok()
     }
 
     pub(super) async fn attach_live(&self, id: &str) -> bool {
@@ -270,7 +286,10 @@ impl Agents {
             rows,
             program: listed.program.clone(),
             input_started: self.shared.owner_input_started(id),
-            inbox: self.launcher.socket_path(id).ok(),
+            inbox: listed
+                .inbox
+                .clone()
+                .or_else(|| self.launcher.socket_path(id).ok()),
             socket: listed.socket.clone(),
             background: None,
             status: None,
@@ -672,13 +691,6 @@ impl Shared {
         if stored.attempt != attempt || !change(&mut stored) {
             return Ok(());
         }
-        let mut file = tempfile::NamedTempFile::new_in(
-            path.parent()
-                .ok_or_else(|| RpcError::internal("owners file has no directory"))?,
-        )
-        .map_err(RpcError::internal)?;
-        serde_json::to_writer(&mut file, &stored).map_err(RpcError::internal)?;
-        file.persist(&path).map_err(RpcError::internal)?;
-        Ok(())
+        stored.write(&path)
     }
 }

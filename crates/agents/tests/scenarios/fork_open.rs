@@ -599,7 +599,7 @@ async fn mc52_daemon_open_ends_a_core_terminal_of_no_agent_with_no_owner_records
                 rows: 24,
                 machine: None,
             },
-            terminal::reconcile::labels(&project, "no-such-agent", "1", None),
+            terminal::reconcile::labels(&project, "no-such-agent", "1", None, None),
         )
         .await
         .unwrap();
@@ -880,6 +880,21 @@ mod update_keeps_runs {
     }
 
     #[tokio::test]
+    async fn ukr6_a_terminal_with_no_owner_record_keeps_its_inbox_over_a_reopen() {
+        let f = Fixture::running(LAUNCHES);
+        let id = f.spawn(None, None).await.unwrap().base.id;
+        let before = record(&f, &id);
+        std::fs::remove_file(f.dir.path().join("owners").join(format!("{id}.json"))).unwrap();
+
+        let f = f.reopen_over_core();
+        assert_eq!(f.agents.reattach_owners().await, vec![id.clone()]);
+
+        let after = record(&f, &id);
+        assert_eq!(after["core_id"], before["core_id"]);
+        assert_eq!(after["inbox"], before["inbox"]);
+    }
+
+    #[tokio::test]
     async fn ukr7_a_first_order_in_the_launch_is_matched_after_a_reopen() {
         let f = Fixture::running(LAUNCHES);
         let id = f.spawn(None, Some("build it")).await.unwrap().base.id;
@@ -896,7 +911,7 @@ mod update_keeps_runs {
         assert_eq!(state(&f).await, "prepared");
 
         db.execute_batch(
-            "CREATE TRIGGER held BEFORE UPDATE ON instruction_deliveries
+            "CREATE TRIGGER busy BEFORE UPDATE ON instruction_deliveries
              BEGIN SELECT RAISE(ABORT, 'database is locked'); END",
         )
         .unwrap();
@@ -904,7 +919,7 @@ mod update_keeps_runs {
             json!({"id": id, "attempt": "1", "payload": {"hook_event_name": "PreToolUse"}});
         f.call("agent.signal", unread).await.unwrap_err();
         assert_eq!(state(&f).await, "prepared");
-        db.execute_batch("DROP TRIGGER held").unwrap();
+        db.execute_batch("DROP TRIGGER busy").unwrap();
 
         ack(&f, &id, "startup").await;
         assert_eq!(state(&f).await, "submitted");
@@ -935,6 +950,35 @@ mod update_keeps_runs {
         assert_eq!(status_of(&tree, &id).kind, Kind::Idle);
         let node = tree.iter().find(|n| n.id == id).unwrap();
         assert_ne!(node.channel(), Some(contracts::agent::Channel::Pending));
+    }
+
+    #[tokio::test]
+    async fn ap12_a_reopen_shows_error_for_an_agent_that_can_never_be_resumed() {
+        let f = Fixture::running(LAUNCHES);
+        let resumable = f.spawn(None, None).await.unwrap().base.id;
+        ack(&f, &resumable, "startup").await;
+        let never = f.spawn(None, None).await.unwrap().base.id;
+        let cut = f.spawn(None, None).await.unwrap().base.id;
+        for id in [&resumable, &never, &cut] {
+            let tree = f.tree().await;
+            let terminal = tree.iter().find(|n| n.id == *id).unwrap().terminal_id();
+            f.terminals.kill(&terminal.unwrap()).await.unwrap();
+        }
+        rusqlite::Connection::open(f.dir.path().join("agents.db"))
+            .unwrap()
+            .execute("UPDATE nodes SET attempt = 0 WHERE id = ?1", [&cut])
+            .unwrap();
+
+        let f = f.reopen_over_core();
+        assert!(f.agents.reattach_owners().await.is_empty());
+
+        let tree = f.tree().await;
+        assert_eq!(status_of(&tree, &resumable).kind, Kind::Done);
+        assert_eq!(status_of(&tree, &never).kind, Kind::Error);
+        assert_eq!(status_of(&tree, &cut).kind, Kind::Error, "no Attempt began");
+        f.call("agent.resume", json!({"id": never}))
+            .await
+            .unwrap_err();
     }
 }
 

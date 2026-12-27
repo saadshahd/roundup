@@ -2,6 +2,9 @@
 
 use super::*;
 
+const RESYNC_RETRY: std::time::Duration =
+    std::time::Duration::from_millis(failure::READ_RETRY_MS as u64);
+
 pub(super) fn start_listener(inner: &Arc<Inner>) {
     inner.listener_started.call_once(|| {
         crate::clock::spawn_push_clock(Arc::downgrade(inner), Arc::clone(&inner.work));
@@ -17,12 +20,19 @@ fn spawn_status_listener(inner: Arc<Inner>, mut events: rpc::Live) {
         #[cfg(test)]
         let _ = inner.completed.send("initial");
         loop {
-            match failure::saw(&inner, events.recv().await) {
+            let event = tokio::select! {
+                event = events.recv() => event,
+                () = tokio::time::sleep(RESYNC_RETRY), if resync_due => {
+                    resync_due = !resync(&inner).await;
+                    continue;
+                }
+            };
+            match failure::saw(&inner, event) {
                 Ok(contracts::Event {
                     data: EventData::AgentStatus(status),
                     ..
                 }) => {
-                    let _ = guarded(
+                    let applied = guarded(
                         "on_status",
                         on_status_labeled(
                             &inner,
@@ -35,6 +45,7 @@ fn spawn_status_listener(inner: Arc<Inner>, mut events: rpc::Live) {
                         ),
                     )
                     .await;
+                    resync_due |= !matches!(applied, Ok(true));
                     #[cfg(test)]
                     let _ = inner.completed.send("on_status");
                 }
@@ -104,10 +115,12 @@ pub(super) async fn on_status_labeled(
     kind: Kind,
     label: &str,
     since: i64,
-) {
-    if let Err(err) = apply_status(inner, agent, attempt, revision, kind, label, since).await {
+) -> bool {
+    let applied = apply_status(inner, agent, attempt, revision, kind, label, since).await;
+    if let Err(err) = &applied {
         log_failure("on_status", &err.to_string());
     }
+    applied.is_ok()
 }
 
 async fn apply_status(
