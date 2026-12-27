@@ -1,24 +1,13 @@
-use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
-
 use serde_json::Value;
 
 use crate::hooks::text;
+use crate::log_tail;
 use crate::program_turn::OpenAgent;
 
 const TAIL: u64 = 64 * 1024;
 
 pub(crate) fn over(agent: &OpenAgent) -> bool {
-    tail(agent).is_ok_and(|tail| turn_is_over(&tail, &agent.turn))
-}
-
-fn tail(agent: &OpenAgent) -> std::io::Result<String> {
-    let mut file = File::open(&agent.log)?;
-    let from = file.metadata()?.len().saturating_sub(TAIL);
-    file.seek(SeekFrom::Start(from))?;
-    let mut tail = Vec::new();
-    file.take(TAIL).read_to_end(&mut tail)?;
-    Ok(String::from_utf8_lossy(&tail).into_owned())
+    log_tail::read(&agent.log, TAIL).is_ok_and(|tail| turn_is_over(&tail, &agent.turn))
 }
 
 fn turn_is_over(tail: &str, turn: &str) -> bool {

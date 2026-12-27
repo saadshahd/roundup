@@ -63,6 +63,7 @@ mod id;
 mod launch_files;
 mod limits;
 mod locks;
+mod log_tail;
 pub use locks::{LockUse, Locks};
 pub mod github_wait;
 pub mod keychain;
