@@ -3,7 +3,12 @@
     {
       "match": {"userMessage": "Do the slow thing", "hasToolResult": false},
       "response": {"content": "Done."},
-      "latency": 4000
+      "latency": 2000
+    },
+    {
+      "match": {"userMessage": "Do the short thing", "hasToolResult": false},
+      "response": {"content": "Done."},
+      "latency": 1000
     },
     {
       "match": {"userMessage": "release held digests", "hasToolResult": false},

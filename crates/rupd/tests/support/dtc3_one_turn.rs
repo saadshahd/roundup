@@ -43,8 +43,8 @@ async fn dtc3_one_job_three_own_todos_and_a_wake_cost_one_turn() {
         .request(
             "agent.spawn",
             json!({"name":"job","parent":run.door,"cwd":run.dir.path(),"role":"job",
-            "prompt":"Do the slow thing",
-            "order":{"kind":"work","ask":"Do the slow thing","limits":[]}}),
+            "prompt":"Do the short thing",
+            "order":{"kind":"work","ask":"Do the short thing","limits":[]}}),
         )
         .await
         .unwrap()["id"]
