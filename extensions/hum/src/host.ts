@@ -11,6 +11,7 @@ export type StepSpawn = {
 	readonly todo: number;
 	readonly worktree: { readonly branch: string };
 	model?: string;
+	engine?: string;
 };
 
 export type Host = {

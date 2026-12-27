@@ -6,7 +6,6 @@ export const fakeDollar = (over: Partial<Dollar> = {}): Dollar => ({
 	todos: { list: async () => [], get: async ({ id }) => ({ id, title: "", body: "", refs: [] }), comments: async () => [], ask: async () => ({}), answer: async () => ({}), complete: async () => ({}), comment: async () => ({}), assign: async () => ({}), create: async () => ({ id: 0 }), update: async () => ({}) },
 	daemon: { ping: async () => ({ project: "/project" }) },
 	project: { get: async () => ({ worktrees: { on: true, check: null } }) },
-	models: { list: async () => ({ engines: [{ id: "claude-code", models: [{ id: "haiku" }, { id: "sonnet" }, { id: "opus" }] }] }) },
 	messages: { send: async () => ({}) },
 	pads: { read: async () => ({ text: "" }) },
 	agents: { spawn: async () => ({ id: "a" }), land: async () => ({}), setVisibility: async () => ({}) },
