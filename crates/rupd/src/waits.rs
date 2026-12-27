@@ -197,7 +197,7 @@ pub async fn keep<F, Fut>(
     let mut fold = match read().await {
         Some(todos) => {
             let fold = WaitFold::seed(&todos);
-            agents.set_waits(fold.waits().clone());
+            agents.set_waits(fold.waits().clone()).await;
             fold
         }
         None => WaitFold::default(),
@@ -208,13 +208,13 @@ pub async fn keep<F, Fut>(
             Ok(event) => {
                 let changed = fold.apply(&event.data);
                 if !changed.is_empty() {
-                    agents.set_changed_waits(&changed);
+                    agents.set_changed_waits(&changed).await;
                 }
             }
             Err(RecvError::Lagged(_)) => {
                 if let Some(todos) = read().await {
                     fold = WaitFold::seed(&todos);
-                    agents.set_waits(fold.waits().clone());
+                    agents.set_waits(fold.waits().clone()).await;
                 }
             }
             Err(RecvError::Closed) => return,
