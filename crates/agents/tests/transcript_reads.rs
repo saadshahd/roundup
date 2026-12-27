@@ -109,7 +109,9 @@ fn tr8929c_a_line_costs_the_same_in_100_mb_and_1_mb() {
 
 #[test]
 fn tr8929d_a_thousand_appended_lines_equal_a_fresh_full_read() {
-    let f = fixture();
+    let mut f = fixture();
+    let sidecar = shell_sidecar(&f);
+    f.launcher = f.launcher.with_sidecar(sidecar);
     for n in 0..10 {
         f.write(n, &reply(1, "```sh\nstart\n```"));
         f.overview(n);
@@ -136,6 +138,26 @@ fn tr8929d_a_thousand_appended_lines_equal_a_fresh_full_read() {
             "agent {n} printed commands"
         );
     }
+}
+
+/// Answers each `resolve` as `list.mjs` does, without a Node start per read; `fixture_over` keeps the
+/// real one, so both name the same file.
+fn shell_sidecar(f: &Fixture) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = f.cwd.join("sidecar");
+    std::fs::create_dir(&dir).unwrap();
+    std::fs::write(dir.join("list.mjs"), "").unwrap();
+    let node = dir.join("node");
+    let projects = f.path(0).parent().unwrap().display().to_string();
+    std::fs::write(
+        &node,
+        format!(
+            "#!/bin/sh\nwhile IFS= read -r line; do\n  id=${{line#*'\"sessionId\":\"'}}\n  printf '{{\"sdk\":\"fake\",\"path\":\"%s/%s.jsonl\"}}\\n' '{projects}' \"${{id%%'\"'*}}\"\ndone\n"
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&node, std::fs::Permissions::from_mode(0o755)).unwrap();
+    dir
 }
 
 fn fixture_over(f: &Fixture) -> Fixture {
