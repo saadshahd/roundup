@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, screen, waitFor } from "@solidjs/testing-library";
+import { cleanup, fireEvent, waitFor } from "@solidjs/testing-library";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { openTabs, path, tab } from "../header/stripFixture";
 import * as tauri from "../app/tauri";
 import { agent, door, event, workstream } from "../testing/nodes";
+import { menuOf } from "../window/menuBarFixture";
 import type { FakeApp } from "../testing/fakeApp";
 import { notices } from "../testing/notices";
 
@@ -21,13 +22,12 @@ const rows = (app: FakeApp, surface: "dock" | "entries" = "dock") => app.menuBar
 const finish = (app: FakeApp, project: string, id: string, count = "1") => app.of(path(project)).emit(event({ name: "agent.status", data: { id, attempt: "1", status_revision: String(Number(count) + 1), status: { kind: "idle", label: "settled", since: recent + Number(count), finished: count } } }));
 
 it.each([0, 1, 5, 6, 8, 10])("u5503_five_rows_share_one_limit (%s)", async count => {
-  const { app } = await openTabs({ api: Array.from({ length: count }, (_, index) => agent(String(index), "needs-you", "question")) });
-  await waitFor(() => expect(app.menuBar?.dock).toBeDefined());
-  expect(app.menuBar?.dock.flatMap(entry => entry.action?.kind === "agent" ? [entry.action.agent] : [])).toEqual(Array.from({ length: Math.min(count, 5) }, (_, index) => String(index)));
-  expect(app.menuBar?.dock.filter(entry => entry.action?.kind === "open")).toHaveLength(count > 5 ? 2 : 1);
-  expect(app.menuBar?.dock.filter(entry => entry.action === null)).toHaveLength(1);
-});
+  const { dock } = await menuOf(Array.from({ length: count }, (_, index) => agent(String(index), "needs-you", "question")));
 
+  expect(dock.flatMap(entry => entry.action?.kind === "agent" ? [entry.action.agent] : [])).toEqual(Array.from({ length: Math.min(count, 5) }, (_, index) => String(index)));
+  expect(dock.filter(entry => entry.action?.kind === "open")).toHaveLength(count > 5 ? 2 : 1);
+  expect(dock.filter(entry => entry.action === null)).toHaveLength(1);
+});
 
 it("u5503_dock_uses_the_same_ordered_agents", async () => {
   const { app } = await openTabs({ api: [door("a", "needs-you", "question"), agent("both", "needs-you", "question"), agent("quiet", "needs-you", "question", { alert_level: "quiet" }), workstream("aggregate"), agent("ready", "working", "running")], web: [agent("a", "error", "failed"), agent("ready", "working", "running")] });

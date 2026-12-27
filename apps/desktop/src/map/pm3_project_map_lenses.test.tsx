@@ -3,6 +3,7 @@ import { animate, animateLayout } from "motion";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mountNavigation } from "../testing/navigationFixture";
 import { railCallsTo } from "../rail/railFixture";
+import { mountMap, stage } from "./mapFixture";
 
 // eslint-disable-next-line anti-slop/no-module-mocking
 vi.mock("motion", { spy: true });
@@ -13,13 +14,6 @@ const PROJECT = {
     { path: "many/d.rs", lines: 10 }, { path: "many/e.rs", lines: 10 }, { path: "docs/guide.md", lines: 300 }, { path: "docs/more.md", lines: 100 }, { path: "docs/a.test.ts", lines: 40 },
   ],
   directories: [{ path: "", description: null }],
-};
-
-const stage = (width: number, height: number) => {
-  const own = (name: "clientWidth" | "clientHeight", value: number) => Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get() { return this instanceof HTMLElement && this.classList.contains("map-stage") ? value : 0; } });
-
-  own("clientWidth", width);
-  own("clientHeight", height);
 };
 
 beforeEach(() => {
@@ -72,8 +66,8 @@ const crumbs = () => [...document.querySelectorAll(".map-crumbs .map-crumb")].ma
 const area = (name: string) => Number.parseFloat(tile(name).style.width.replace(/calc\(([\d.]+)px.*/, "$1")) * Number.parseFloat(tile(name).style.height.replace(/calc\(([\d.]+)px.*/, "$1"));
 
 it("pm3a_files_resizes_the_level_in_view_without_a_new_read", async () => {
-  const view = await opened(true);
-  const root = view.connected().project.name;
+  const view = await mountMap(() => PROJECT);
+  const root = view.connected.project.name;
 
   expect(names()).toEqual(["big", "docs", "many"]);
   expect(area("big")).toBeGreaterThan(area("many"));

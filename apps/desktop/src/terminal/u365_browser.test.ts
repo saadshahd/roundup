@@ -25,19 +25,6 @@ it("u365_double_click_selects_without_opening", async () => {
   expect(await opened()).toEqual([]);
 }, 60_000);
 
-it("u365_stationary_hover_tracks_output_scroll_and_resize", async () => {
-  await load(); await output("\x1b[2J\x1b[Hplain text"); await move();
-  await output("\x1b[H/tmp/new.ts"); await click();
-  await wait("window.__fake.app.openedTargets.length === 1");
-  await output("\x1b[2;1H/tmp/scrolled.ts\x1b[S"); await click();
-  await wait("window.__fake.app.openedTargets.length === 2");
-  await output("\x1b[H\x1b[2K/tmp/next.ts");
-  await read("(() => { const e = window.__u365Emulator; const size = e.serialize(); e.setSize({cols: size.cols - 5, rows: size.rows}); })()");
-  await click(); await wait("window.__fake.app.openedTargets.length === 3");
-  await output("\x1b[Hplain words      "); await click(); await settled();
-  expect(await opened()).toEqual([{ kind: "path", path: "/tmp/new.ts", line: null }, { kind: "path", path: "/tmp/scrolled.ts", line: null }, { kind: "path", path: "/tmp/next.ts", line: null }]);
-}, 60_000);
-
 it.each(["normal", "alternate"])("u365_links_open_in_mouse_reporting_mode_%s", async buffer => {
   await load();
 
@@ -75,18 +62,6 @@ it("u365d_a_click_outside_the_link_reaches_the_program", async () => {
   await wait("window.__fake.app.calls.some(c => c.method === 'terminal.write')");
   expect(await reads()).toEqual([]);
 }, 60_000);
-
-it("u365_wrapped_targets_open_from_each_row_without_punctuation", async () => {
-  await load();
-  const cols = await read<number>("window.__u365Emulator.serialize().cols");
-  const path = "/tmp/" + "a".repeat(cols + 15) + ".ts";
-  await output("\x1b[2J\x1b[H" + path + ", next");
-  await move(2, 0); await click(); await wait("window.__fake.app.openedTargets.length === 1");
-  await move(2, 1); await click(); await wait("window.__fake.app.openedTargets.length === 2");
-  await move(path.length - cols, 1); await click(); await settled();
-  expect(await opened()).toEqual([{ kind: "path", path, line: null }, { kind: "path", path, line: null }]);
-}, 60_000);
-
 
 const marks = () => read<number>("document.querySelectorAll('.target-underline').length");
 

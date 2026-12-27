@@ -7,6 +7,7 @@ import { chooseAction, settled } from "../rail/railFixture";
 import type { FakeApp } from "../testing/fakeApp";
 import { notices } from "../testing/notices";
 import { answerPutAway } from "../testing/putAway";
+import { menuOf } from "./menuBarFixture";
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
@@ -86,12 +87,11 @@ it.each([false, true])("u5502_open_and_more_do_not_acknowledge_results (overflow
 });
 
 it.each([0, 7, 8, 10].flatMap(count => (count ? [true, false] : [true]).map(waiting => ({ count, waiting }))))("u5502_seven_rows_share_one_limit ($count, waiting=$waiting)", async ({ count, waiting }) => {
-  const { app } = await openTabs({ api: Array.from({ length: count }, (_, index) => agent(String(index), waiting ? "needs-you" : "working", "live")) });
+  const nodes = Array.from({ length: count }, (_, index) => agent(String(index), waiting ? "needs-you" : "working", "live"));
+  const { entries } = await menuOf(nodes, waiting ? [] : nodes.map(node => node.id));
 
-  if (!waiting) for (let index = 0; index < count; index++) finish(app, "api", String(index));
-  await waitFor(() => expect(app.menuBar).not.toBeNull());
-  await waitFor(() => expect(actions(app)).toHaveLength(Math.min(count, 7)));
-  expect(app.menuBar?.entries.filter(entry => entry.action?.kind === "open")).toHaveLength(count > 7 ? 2 : 1);
+  expect(entries.filter(entry => entry.action?.kind === "agent")).toHaveLength(Math.min(count, 7));
+  expect(entries.filter(entry => entry.action?.kind === "open")).toHaveLength(count > 7 ? 2 : 1);
 });
 
 it("u5502_later_results_rearm_without_replay", async () => {
