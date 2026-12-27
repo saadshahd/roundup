@@ -428,8 +428,14 @@ pub(super) fn save_signal_conversation(
     let Some(conversation_id) = crate::hooks::see(payload).conversation else {
         return Ok(());
     };
-    rail.save_conversation(crate::rail::agent_id(id)?, conversation_id, run.cwd())?;
-    rail.save_conversation_yolo(crate::rail::agent_id(id)?, run.yolo())?;
+    let agent = crate::rail::agent_id(id)?;
+    let named = (conversation_id.to_owned(), run.cwd().to_owned());
+    if rail.conversation(agent)?.as_ref() != Some(&named) {
+        rail.save_conversation(agent, conversation_id, run.cwd())?;
+    }
+    if rail.conversation_yolo(agent)? != run.yolo() {
+        rail.save_conversation_yolo(agent, run.yolo())?;
+    }
     Ok(())
 }
 
