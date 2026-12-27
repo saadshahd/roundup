@@ -564,7 +564,7 @@ fn bad_usage(why: &str) -> ExitCode {
     ExitCode::from(BAD_USAGE)
 }
 
-enum Failure {
+pub(crate) enum Failure {
     Usage(String),
     Rpc(RpcError),
     Gone(String),

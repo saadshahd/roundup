@@ -54,6 +54,7 @@ pub fn tool_name(method: &str) -> String {
         "agent.setOrder" => "agent_set_order".into(),
         "agent.wait_end" => "agent_wait_end".into(),
         "agent.checkReport" => "agent_check_report".into(),
+        "action.run" => "extension_run".into(),
         other => other.replace('.', "_"),
     }
 }

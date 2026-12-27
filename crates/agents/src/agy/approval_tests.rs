@@ -222,3 +222,14 @@ fn ay11_each_permission_makes_its_exact_argv_and_settings() {
         assert_eq!(argv[5..], flags, "{permission:?}");
     }
 }
+
+#[test]
+fn hu217_agy_preapproves_the_tool() {
+    assert_eq!(
+        decision(
+            &rules(false, false),
+            &tool("roundup_roundup", "extension_run")
+        ),
+        Settlement::Approve
+    );
+}

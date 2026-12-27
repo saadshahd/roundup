@@ -24,6 +24,8 @@ use tokio::{net::UnixListener, process::Child, sync::mpsc};
 mod byte_exact;
 #[path = "mcp/channel_up.rs"]
 mod channel_up;
+#[path = "mcp/extension_run.rs"]
+mod extension_run;
 #[path = "mcp/old_socket.rs"]
 mod old_socket;
 #[path = "mcp/project_open.rs"]

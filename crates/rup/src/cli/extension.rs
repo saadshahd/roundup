@@ -81,13 +81,16 @@ fn lookup<'a>(
             code: FAILED,
         });
     }
-    listed.iter().find(|command| command.name == name).ok_or_else(|| Refusal {
-        text: format!(
-            "rup: the Extension \"{extension}\" has no command \"{name}\"\nits commands:\n{}",
-            describe_all(extension, listed)
-        ),
-        code: BAD_USAGE,
-    })
+    listed
+        .iter()
+        .find(|command| command.name == name)
+        .ok_or_else(|| Refusal {
+            text: format!(
+                "rup: the Extension \"{extension}\" has no command \"{name}\"\nits commands:\n{}",
+                describe_all(extension, listed)
+            ),
+            code: BAD_USAGE,
+        })
 }
 
 fn fit(extension: &str, command: &Command, pairs: &[ActionPair]) -> Option<Refusal> {

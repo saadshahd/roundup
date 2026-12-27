@@ -728,7 +728,9 @@ export const createRuns = (host: Host, library: Library) => {
 			if (found !== undefined) return unreportedStop(found[0], found[1], silence(cause, waitingOn));
 		},
 
-		reported: async ({ agent, event, check }: { agent: string; event: string; check?: string }): Promise<Report> => {
+		reported: async ({ agent, event, check }: { agent?: string; event: string; check?: string }): Promise<Report> => {
+			if (agent === undefined) return { deny: "the report names no Agent; the roundup tool names the caller, and `rup hum step-ended` needs --agent" };
+
 			const found = [...runs].find(([, run]) => run.agent === agent) ?? [...parked].find(([, run]) => run.agent === agent && run.unreported !== undefined && run.held === undefined);
 
 			if (found === undefined) return { deny: "no Todo's current step is run by this Agent, so the report changes nothing" };
