@@ -36,7 +36,7 @@ Status: Accepted
 - `mac` compiles on the state its newest `main` run uploaded as an artifact, not a cache, whose space the repository shares; the nightly starts cold, so no state is older than what a day of pushes changed.
 - That state is one squashfs image, mounted under an overlay: a hosted disk took 45 s to unpack the 10 GB of a Rust lane, and 1 to 3 min with the zip around it; the 5 GB image with the linked programs in it downloads in 21 s over 16 connections and is mounted at once.
 - macOS mounts neither squashfs nor an overlay, so there the state is an archive, unpacked as it downloads: a disk image with a write layer took as long to fetch, 206 s to pack against 52 s, and made the first build read through it 69 s.
-- A lane packs its state at most once an hour, so a push rarely pays the minute it takes.
+- A lane packs its state at most every 15 minutes: one an hour old was 172 files behind, and each lane compiled for 109 to 183 s.
 - Incremental builds stay on: a change to `contracts` compiled in 46 s with them and in 136 s without.
 - `contracts` and `observers` start on such an artifact too; C4's two observers run beside each other, each in its own target folder.
 - The `rupd` and `rup` that ship hold no test-only feature, so `mac` builds them in their own folder beside the tests.

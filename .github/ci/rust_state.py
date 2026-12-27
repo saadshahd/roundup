@@ -10,7 +10,7 @@ named), the crates Cargo unpacked, and the blob of every file of the commit they
 not hold. `restore` opens it, dates each file whose blob and mode are the same before every build, and every other file
 now, so Cargo rebuilds what reads a changed file, and leaves a file `restored` in the folder. A state with another key, or one newer than this machine's clock,
 is not used: the build is then cold, never stale. `fetch` restores the newest artifact of that name and key that `main`, or
-a dispatched run of this branch, uploaded; a push packs none while the newest is under an hour old."""
+a dispatched run of this branch, uploaded; a push packs none while the newest is under 15 minutes old."""
 import hashlib
 import json
 import os
@@ -61,8 +61,8 @@ def pack(name, folder, *built):
     if dirty := run('git', 'status', '--porcelain', '--untracked-files=no'):
         raise SystemExit(f'rust-state: the build read files no commit holds:\n{dirty}')
     image = Path(folder).absolute() / f'{name}-{key()}.{SUFFIX}'
-    if os.environ.get('GITHUB_EVENT_NAME') == 'push' and (last := newest(image.name)) and age(last) < 3600:
-        print(f'rust-state: {image.name} is under an hour old')
+    if os.environ.get('GITHUB_EVENT_NAME') == 'push' and (last := newest(image.name)) and age(last) < 900:
+        print(f'rust-state: {image.name} is under 15 minutes old')
         return
     folders = [(target() / path).absolute() for path in built or ['debug']]
     folders += [cargo_home().absolute() / path for path in ('registry', 'git') if (cargo_home() / path).exists()]
