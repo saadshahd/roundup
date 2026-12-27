@@ -20,7 +20,7 @@ use terminal::reconcile::{apply, labels, parse, reconcile};
 
 const PROJECT: &str = "mc58";
 const STEPS: usize = 30;
-const SEQUENCES: u64 = 200;
+const SEQUENCES: u64 = 50;
 const WORKERS: u64 = 16;
 const TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -102,6 +102,14 @@ fn ps() -> BTreeMap<u32, u32> {
             Some((fields.next()?.ok()?, fields.next()?.ok()?))
         })
         .collect()
+}
+
+fn exists(pid: u32) -> bool {
+    nix::sys::signal::kill(
+        nix::unistd::Pid::from_raw(i32::try_from(pid).unwrap()),
+        None,
+    )
+    .is_ok()
 }
 
 fn kill(pid: u32) {
@@ -245,8 +253,7 @@ impl Core {
             kill(*pid);
         }
         until("the core and its holders end", || {
-            let running = ps();
-            std::future::ready(gone.iter().all(|pid| !running.contains_key(pid)))
+            std::future::ready(!gone.iter().any(|pid| exists(*pid)))
         })
         .await;
     }
@@ -505,8 +512,7 @@ fn first_seed() -> u64 {
         .unwrap_or_else(|| fastrand::u64(..))
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn mc58_random_sequences_keep_four_invariants() {
+async fn random_sequences() {
     let first = first_seed();
     let count = std::env::var("MC58_SEQUENCES")
         .ok()
@@ -529,6 +535,26 @@ async fn mc58_random_sequences_keep_four_invariants() {
         broken.len(),
         broken.join("\n")
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mc58_random_sequences_keep_four_invariants_1() {
+    random_sequences().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mc58_random_sequences_keep_four_invariants_2() {
+    random_sequences().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mc58_random_sequences_keep_four_invariants_3() {
+    random_sequences().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mc58_random_sequences_keep_four_invariants_4() {
+    random_sequences().await;
 }
 
 fn real_core(test: &str) -> Option<PathBuf> {
