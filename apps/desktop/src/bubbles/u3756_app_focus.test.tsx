@@ -173,13 +173,14 @@ const draftInDrawer = async (m: Awaited<ReturnType<typeof mountSeed>>) => {
     return element!;
   });
 
+  const draft = "exact newer drawer é \u{1F600} ";
   field.focus();
-  fireEvent.input(field, { target: { value: "exact newer drawer é 😀 " } }); // taste-skill-ignore: Unicode draft probe, not interface decoration.
+  fireEvent.input(field, { target: { value: draft } });
   flush();
 
   return () => {
     expect(document.activeElement).toBe(field);
-    expect(field.value).toBe("exact newer drawer é 😀 "); // taste-skill-ignore: Unicode draft probe, not interface decoration.
+    expect(field.value).toBe(draft);
   };
 };
 
@@ -240,11 +241,11 @@ const holdFrames = () => {
 
   return () => {
     spy.mockRestore();
-    const held = frames.splice(0);
+    const pending = frames.splice(0);
 
-    for (const callback of held) callback(0);
+    for (const callback of pending) callback(0);
 
-    return held.length;
+    return pending.length;
   };
 };
 
@@ -254,11 +255,11 @@ const holdMicrotasks = () => {
 
   return () => {
     spy.mockRestore();
-    const held = queued.splice(0);
+    const pending = queued.splice(0);
 
-    for (const task of held) task();
+    for (const task of pending) task();
 
-    return held.length;
+    return pending.length;
   };
 };
 
