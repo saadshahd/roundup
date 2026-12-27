@@ -101,6 +101,40 @@ async fn u9569c_a_message_id_in_the_agent_field_names_the_agent() {
 }
 
 #[tokio::test]
+async fn u12766_a_removed_agents_id_that_is_also_a_message_id_says_both() {
+    let dir = tempfile::tempdir().unwrap();
+    let daemon = fixture(dir.path());
+    let mut last = Value::Null;
+    for _ in 0..3 {
+        last = call(
+            &daemon,
+            "message.send",
+            json!({"to":"1","kind":"note","body":"hi"}),
+        )
+        .await;
+    }
+    let id = last["id"].to_string();
+    let db = storage::connect(dir.path()).unwrap();
+    db.execute(
+        "INSERT INTO instruction_revisions(agent, work) VALUES (?1, ?2)",
+        [
+            &id,
+            &json!({"kind":"work","title":"T","ask":"a","done":"d"}).to_string(),
+        ],
+    )
+    .unwrap();
+    let said = refusal(&daemon, "message.progress", json!({"id":id})).await;
+    assert!(
+        said.contains(&format!("Agent `{id}` is no longer on the Rail")),
+        "{said}"
+    );
+    assert!(said.contains("is also a Message"), "{said}");
+    assert!(said.contains("`Direct`"), "{said}");
+    let unknown = refusal(&daemon, "message.progress", json!({"id":"99999"})).await;
+    assert!(!unknown.contains("no longer on the Rail"), "{unknown}");
+}
+
+#[tokio::test]
 async fn u9569d_a_pad_as_output_names_deliverable_publish() {
     let dir = tempfile::tempdir().unwrap();
     let daemon = fixture(dir.path());

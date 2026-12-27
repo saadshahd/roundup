@@ -889,14 +889,16 @@ async fn dcr2_resume_without_mode_takes_a_cut_off_job() {
         .await
         .unwrap();
     let reported_attempt = f.attempt(&reported.id).await;
+    let reported_id = reported.id.clone();
     f.agents
-        .mark_cut_off(|id| {
-            Ok(if id == reported.id {
+        .mark_cut_off(move |id| {
+            Ok(if id == reported_id {
                 vec![reported_attempt.clone()]
             } else {
                 vec![]
             })
         })
+        .await
         .unwrap();
     let f = Arc::new(f.reopen());
     let before = f.attempt(&cut.id).await;
