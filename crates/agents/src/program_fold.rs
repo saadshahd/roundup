@@ -16,8 +16,6 @@ enum Ending {
 
 pub(crate) type Reader = fn(Option<Kind>, &Value) -> Option<(Kind, String)>;
 
-pub(crate) type ScreenReader = fn(&[String]) -> Option<(Kind, String)>;
-
 pub(crate) enum ProgramAction {
     Ignore,
     Move(Kind, String),
@@ -90,7 +88,6 @@ struct Deferred {
 pub(crate) struct ProgramFold {
     reader: Option<Reader>,
     program_reader: Option<ProgramReader>,
-    screen_reader: Option<ScreenReader>,
     turn: Option<Turn>,
     status: Option<Status>,
     record: Option<WaitingRecord>,
@@ -109,7 +106,6 @@ impl ProgramFold {
         Self {
             reader: None,
             program_reader: None,
-            screen_reader: None,
             turn: None,
             status: None,
             record: None,
@@ -271,7 +267,7 @@ impl ProgramFold {
             Observation::Signal(payload)
                 if self.ending == Ending::Running && self.turn.is_some() =>
             {
-                self.settle_turn(|turn, _| turn.hook(&payload))
+                self.settle_turn(|turn, now| turn.hook(&payload, now))
             }
             Observation::Signal(payload) if self.ending == Ending::Running => {
                 let current = self.status.as_ref().map(|s| s.kind);
@@ -293,15 +289,6 @@ impl ProgramFold {
             }
             Observation::Screen(lines) if self.ending == Ending::Running && self.turn.is_some() => {
                 self.settle_turn(|turn, now| turn.screen(&lines, now))
-            }
-            Observation::Screen(lines) if self.ending == Ending::Running => {
-                let (kind, label) = self.screen_reader.and_then(|read| read(&lines))?;
-                if kind == Kind::NeedsYou {
-                    self.record = Some(stop_record(&label));
-                }
-                let next = self.settle(kind, label, false);
-                self.record = None;
-                next
             }
             Observation::Output if self.ending == Ending::Running => {
                 let prior = self.model_needs.take()?;
@@ -423,14 +410,8 @@ impl ProgramFold {
             unclear: None,
             commands: Arc::default(),
             commands_asked: true,
-            reads_screen: self.screen_reader.is_some()
-                || self.turn.as_ref().is_some_and(Turn::reads_screen),
-            waits: self
-                .turn
-                .as_ref()
-                .and_then(Turn::waits)
-                .into_iter()
-                .collect(),
+            reads_screen: self.turn.as_ref().is_some_and(Turn::reads_screen),
+            waits: self.turn.as_ref().map(Turn::waits).unwrap_or_default(),
             open_agents: self
                 .turn
                 .as_ref()
@@ -487,22 +468,12 @@ pub(crate) fn starting(
     (Box::new(adapter), view)
 }
 
-pub(crate) fn starting_reading_screen(
-    clock: impl Fn() -> i64 + Send + 'static,
-    read: ScreenReader,
-) -> (Box<dyn AgentAdapter + Send>, View) {
-    let mut adapter = ProgramFold::starting(clock);
-    adapter.screen_reader = Some(read);
-    let view = adapter.view();
-    (Box::new(adapter), view)
-}
-
 pub(crate) fn starting_reading_turns(
     clock: impl Fn() -> i64 + Send + 'static,
     reader: TurnReader,
 ) -> (Box<dyn AgentAdapter + Send>, View) {
     let mut adapter = ProgramFold::starting(clock);
-    adapter.stop_is_idle = true;
+    adapter.stop_is_idle = reader.stop_is_idle;
     adapter.turn = Some(Turn::new(reader, Shown::plain(Kind::Working, "starting")));
     let view = adapter.view();
     (Box::new(adapter), view)

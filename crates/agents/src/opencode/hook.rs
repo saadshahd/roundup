@@ -1,16 +1,34 @@
 use serde_json::{Value, json};
 
 use crate::hooks::{LAUNCH_MARK, Writes, heads, resumed, text};
+use crate::program_turn::{OpenShell, Shown, TurnMove};
 use crate::{Seen, Source};
 
-const EVENTS: [&str; 6] = [
-    "session.error",
-    "chat.message",
+const EVENTS: [&str; 18] = [
+    FAILED_1X,
+    PROMPT,
     "session.created",
     "session.updated",
+    BUSY_1X,
+    IDLE_1X,
+    "permission.asked",
+    "permission.replied",
+    "question.asked",
+    "question.replied",
+    "question.rejected",
+    "session.execution.started",
+    "session.execution.succeeded",
+    FAILED_2X,
+    "shell.running",
+    "shell.ended",
     BEFORE,
     AFTER,
 ];
+const PROMPT: &str = "chat.message";
+const BUSY_1X: &str = "session.status";
+const IDLE_1X: &str = "session.idle";
+const FAILED_1X: &str = "session.error";
+const FAILED_2X: &str = "session.execution.failed";
 const BEFORE: &str = "tool.execute.before";
 const AFTER: &str = "tool.execute.after";
 const WRITERS: [&str; 3] = ["write", "edit", "patch"];
@@ -18,7 +36,9 @@ const SHELL: &str = "shell";
 const SHORT: usize = 64;
 const PATH: usize = 1024;
 const FILES: usize = 256;
-const PROMPT: usize = 1024;
+const PROMPT_HEAD: usize = 1024;
+const FAILURE: usize = 200;
+const COMMAND: usize = 1024;
 
 pub(crate) fn owns(payload: &Value) -> bool {
     payload.get("hook_event_name").is_none()
@@ -90,15 +110,48 @@ pub(crate) fn see(payload: &Value) -> Option<Seen<'_>> {
     let resumed = resumed(payload);
     Some(Seen {
         name,
-        prompt: (name == "chat.message")
-            .then(|| prompt_text(payload))
-            .flatten(),
+        prompt: (name == PROMPT).then(|| prompt_text(payload)).flatten(),
         turn_start: false,
         session_start: resumed,
         conversation: session_id(payload),
         source: resumed.then_some(Source::Resume),
         transcript: None,
     })
+}
+
+pub(super) fn moved(payload: &Value) -> Option<TurnMove> {
+    let said = || text(payload, "text").unwrap_or_default().to_owned();
+    let id = || text(payload, "id").map(str::to_owned);
+    match text(payload, "type")? {
+        PROMPT => Some(TurnMove::Prompted),
+        BUSY_1X => Some(TurnMove::Working),
+        IDLE_1X => Some(TurnMove::Rested(said())),
+        "session.execution.started" => Some(TurnMove::Continued),
+        "session.execution.succeeded" => Some(TurnMove::Ended(said())),
+        FAILED_1X | FAILED_2X => Some(TurnMove::Failed(failure(&said()))),
+        "permission.asked" => Some(TurnMove::AskOpened(id()?, Shown::permission_in_terminal())),
+        "question.asked" => Some(TurnMove::AskOpened(
+            id()?,
+            Shown::question_in_terminal(&said()),
+        )),
+        "permission.replied" | "question.replied" | "question.rejected" => {
+            Some(TurnMove::AskClosed(id()?))
+        }
+        "shell.running" => Some(TurnMove::ShellOpened(OpenShell {
+            id: id()?,
+            command: text(payload, "command")?.to_owned(),
+        })),
+        "shell.ended" => Some(TurnMove::ShellClosed(id()?)),
+        _ => None,
+    }
+}
+
+fn failure(said: &str) -> String {
+    let line = said.lines().map(str::trim).find(|line| !line.is_empty());
+    line.map_or_else(
+        || "OpenCode failed".to_owned(),
+        |line| line.chars().take(FAILURE).collect(),
+    )
 }
 
 pub(crate) fn launch_ack(conversation: &str) -> Value {
@@ -134,8 +187,18 @@ pub(crate) fn writes(payload: &Value) -> Writes {
 pub(crate) fn cut(payload: &Value) -> Value {
     let mut kept = heads(
         payload,
-        &[("type", SHORT), ("tool", SHORT), ("status", SHORT)],
+        &[
+            ("type", SHORT),
+            ("tool", SHORT),
+            ("status", SHORT),
+            ("id", SHORT),
+            ("command", COMMAND),
+        ],
     );
+    if let Some(said) = text(payload, "text") {
+        let tail = crate::closing::model_input(said);
+        kept.insert("text".to_owned(), Value::from(tail));
+    }
     for field in ["directory", "path"] {
         if let Some(path) = text(payload, field).filter(|path| path.len() <= PATH) {
             kept.insert(field.to_owned(), Value::from(path));
@@ -154,10 +217,10 @@ pub(crate) fn cut(payload: &Value) -> Value {
     if let Some(id) = session_id(payload) {
         kept.insert("sessionID".to_owned(), Value::from(id));
     }
-    if text(payload, "type") == Some("chat.message")
+    if text(payload, "type") == Some(PROMPT)
         && let Some(prompt) = prompt_text(payload)
     {
-        let head: String = prompt.chars().take(PROMPT).collect();
+        let head: String = prompt.chars().take(PROMPT_HEAD).collect();
         kept.insert(
             "output".to_owned(),
             json!({

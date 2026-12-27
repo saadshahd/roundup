@@ -18,7 +18,9 @@ pub(crate) fn starting(
 ) -> (Box<dyn crate::AgentAdapter + Send>, crate::View) {
     let reader = crate::program_turn::TurnReader {
         read: hook::moved,
-        dialog: screen::PLAN,
+        dialog: Some(screen::PLAN),
+        broken: None,
+        stop_is_idle: true,
     };
     crate::program_fold::starting_reading_turns(clock, reader)
 }

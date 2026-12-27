@@ -50,20 +50,23 @@ ol,ul{padding-inline-start:22px;margin-block:0;display:grid;gap:12px}li{max-widt
 <div class="row"><span></span><input id="time" type="range" min="0" max="1000" value="0" aria-label="Moment in the session"></div>
 <div class="moment"><pre id="screen" tabindex="0" aria-label="Terminal at this moment"></pre><div><p id="now"></p><button id="play">Play from here</button><h3>Wrong marks here</h3><div id="wrongs"></div></div></div>
 </header>
-<section class="deep"><h2>Counts per app</h2><p><span id="basis"></span></p><div class="scroll" id="table"></div></section>
+<section class="deep"><h2>Real sessions</h2><p><span id="basis_real"></span></p><div class="scroll" id="table_real"></div>
+<h2 style="margin-top:40px">Made-up sessions, the ones above</h2><p><span id="basis"></span></p><div class="scroll" id="table"></div></section>
 <section><h2>What I need from you</h2><ol id="needs"></ol></section>
 <section class="deep"><div class="two"><div><h2>What the bench covers</h2><ul id="covers"></ul></div><div><h2>What it does not show yet</h2><ul id="gaps"></ul></div></div><p class="when" id="when" style="margin-top:28px"></p></section>
 <script type="module">
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const names = { working: "working", "needs-you": "needs you", done: "done", error: "error", unknown: "no mark" };
-const { notes, runs, totals } = await (await fetch("data.json")).json();
-for (const id of ["headline", "lead", "basis", "when"]) $(id).textContent = notes[id];
+const { notes, runs, totals, real } = await (await fetch("data.json")).json();
+for (const id of ["headline", "lead", "basis_real", "basis", "when"]) $(id).textContent = notes[id];
 $("needs").innerHTML = notes.needs.map(([a, b]) => `<li><strong>${esc(a)}</strong>${esc(b)}</li>`).join("");
 for (const id of ["covers", "gaps"]) $(id).innerHTML = notes[id].map((x) => `<li>${esc(x)}</li>`).join("");
 const seconds = (x) => (x === null ? "none" : `${x.toFixed(2)} s`);
 const cell = (n) => `<td class="${n ? "bad" : ""}">${n}</td>`;
-$("table").innerHTML = `<table><thead><tr><th>App<th>Agent program<th>Waits<th>Missed<th>Late<th>False alarms<th>Working and done mixed up<th>Middle delay<th>Worst delay<th>Did not play</tr></thead><tbody>${totals.map((t) => `<tr><td>${esc(t.app)}<td>${esc(t.program)}<td>${t.waits}${cell(t.missed)}${cell(t.late)}${cell(t.false_alarms)}${cell(t.other)}<td>${seconds(t.delay_middle)}<td>${seconds(t.delay_worst)}<td>${t.did_not_play}</tr>`).join("")}</tbody></table>`;
+const table = (rows) => `<table><thead><tr><th>App<th>Agent program<th>Sessions<th>Waits<th>Missed<th>Late<th>False alarms<th>Working and done mixed up<th>Middle delay<th>Worst delay<th>Did not play</tr></thead><tbody>${rows.map((t) => `<tr><td>${esc(t.app)}<td>${esc(t.program)}<td>${t.sessions}<td>${t.waits}${cell(t.missed)}${cell(t.late)}${cell(t.false_alarms)}${cell(t.other)}<td>${seconds(t.delay_middle)}<td>${seconds(t.delay_worst)}<td>${t.did_not_play}</tr>`).join("")}</tbody></table>`;
+$("table").innerHTML = table(totals);
+$("table_real").innerHTML = table(real);
 const state = { session: notes.open.session, program: notes.open.program, app: notes.open.app, t: 0, timer: 0 };
 const unique = (xs) => [...new Set(xs)];
 const wrongIn = (r) => r.mistakes.length;
