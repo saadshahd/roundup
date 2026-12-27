@@ -58,6 +58,7 @@ export type Host = {
 	readonly order?: () => Promise<readonly number[]>;
 	readonly owned?: () => Promise<readonly number[]>;
 	readonly landed?: () => Promise<readonly number[]>;
+	readonly asking?: () => Promise<readonly number[]>;
 	readonly stopped?: () => Promise<readonly number[]>;
 	readonly load?: (id: number) => Promise<Saved | undefined>;
 	readonly save?: (id: number, record: Saved | undefined) => Promise<void>;

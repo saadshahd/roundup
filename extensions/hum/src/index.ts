@@ -205,6 +205,12 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 
 		return kept.filter(({ saved }) => saved?.landed === true).map(({ id }) => id);
 	},
+	asking: async () => {
+		const mine = (await $.todos.list()).filter((todo) => todo.owner?.id === "you" && !todo.done);
+		const kept = await Promise.all(mine.map(async (todo) => ({ id: todo.id, saved: await load(todo.id) })));
+
+		return kept.filter(({ saved }) => saved?.ask !== undefined && saved.stopped !== true).map(({ id }) => id);
+	},
 	stopped: async () => {
 		const mine = (await $.todos.list()).filter((todo) => todo.owner?.id === "you" && !todo.done);
 		const kept = await Promise.all(mine.map(async (todo) => ({ id: todo.id, saved: await load(todo.id) })));
