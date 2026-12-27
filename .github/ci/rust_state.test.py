@@ -1,4 +1,4 @@
-"""A restored Cargo state gives the program a clean build gives, and one with another key is not unpacked."""
+"""A restored Cargo state gives the program a clean build gives, and one with another key is not used."""
 import json
 import os
 from pathlib import Path
@@ -27,7 +27,7 @@ class RustState(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.root, self.repo, self.state = Path(folder.name), Path(folder.name, 'repo'), str(Path(folder.name, 'state'))
+        self.root, self.repo = Path(folder.name), Path(folder.name, 'repo')
         for path, text in FILES.items():
             Path(self.repo, path).parent.mkdir(parents=True, exist_ok=True)
             Path(self.repo, path).write_text(text)
@@ -37,10 +37,23 @@ class RustState(unittest.TestCase):
         self.run_in('git', 'init', '-q')
         self.commit()
         self.assertEqual(self.program(), '1 ab one')
-        self.run_in('python3', str(SCRIPT), 'pack', self.state)
+        self.run_in('python3', str(SCRIPT), 'pack', 'mac', str(self.root / 'packed'))
+        [self.image] = self.root.glob('packed/*.sqfs')
+        self.restored = 0
 
     def run_in(self, *args, **env):
         return subprocess.run(args, cwd=self.repo, env={**ENV, 'CARGO_HOME': self.home, **env}, check=True, stdout=subprocess.PIPE, text=True).stdout
+
+    def restore(self, **env):
+        self.restored += 1
+        folder = self.root / f'restored{self.restored}'
+        self.addCleanup(self.unmount)
+        return folder, self.run_in('python3', str(SCRIPT), 'restore', str(self.image), str(folder), **env)
+
+    def unmount(self):
+        mounts = [line.split()[1] for line in Path('/proc/mounts').read_text().splitlines() if line.split()[1].startswith(f'{self.root}/')]
+        for path in reversed(mounts):
+            subprocess.run([*(['sudo'] if os.geteuid() else []), 'umount', path], check=True)
 
     def commit(self):
         self.run_in('git', 'add', '-A')
@@ -61,49 +74,46 @@ class RustState(unittest.TestCase):
                 edit()
                 self.commit()
                 self.run_in('git', 'clone', '-q', '.', str(self.root / 'fresh'))
+                self.unmount()
                 self.repo.rename(self.root / 'old')
                 (self.root / 'fresh').rename(self.repo)
-                self.assertIn('files differ', self.run_in('python3', str(SCRIPT), 'restore', self.state))
+                self.assertIn('files differ', self.restore()[1])
                 self.assertEqual(self.program(), expected)
                 subprocess.run(['rm', '-rf', str(self.root / 'old')], check=True)
 
-    def test_a_macro_crate_macos_builds_is_kept(self):
-        """Without it Cargo builds the macro and every crate that uses it again."""
-        built = Path(self.repo, 'target/debug/deps')
-        built.mkdir(exist_ok=True)
-        for name in ('libmacros.dylib', 'toy.rcgu.o'):
-            Path(built, name).touch(0o755)
-        self.run_in('python3', str(SCRIPT), 'pack', str(self.root / 'mac'))
-        packed = self.run_in('tar', '-tf', str(self.root / 'mac/state.tar.zst'), '-I', 'zstd').split()
-        self.assertIn('target/debug/deps/libmacros.dylib', packed)
-        self.assertNotIn('target/debug/deps/toy.rcgu.o', packed)
+    def test_what_did_not_change_is_not_built_again(self):
+        before = Path(self.repo, 'target/debug/toy').stat().st_mtime_ns // 10**9
+        self.restore()
+        self.assertEqual(self.program(), '1 ab one')
+        self.assertEqual(Path(self.repo, 'target/debug/toy').stat().st_mtime_ns, before * 10**9)
 
     def test_only_an_artifact_of_main_or_this_branch_is_fetched(self):
-        """`gh` is a double: it lists the artifacts and copies the packed state on a download."""
-        key = subprocess.run(['python3', '-c', 'import rust_state; print(rust_state.key())'], cwd=self.repo, check=True, text=True,
-                             stdout=subprocess.PIPE, env={**ENV, 'PYTHONPATH': str(SCRIPT.parent)}).stdout.strip()
-        gh = Path(self.root, 'bin/gh')
-        gh.parent.mkdir()
-        gh.write_text(f'''#!/bin/bash
-if [ "$1" = api ]; then [[ $2 == *"name=mac-{key}&"* ]] && cat "{self.root}/artifacts.json"; else echo "$3" >"{self.root}/run"; cp -r "{self.state}" "${{@: -1}}"; fi
-''')
-        gh.chmod(0o755)
+        """`gh`, `curl` and `aria2c` are doubles: one lists the artifacts, one gives an address, one copies the image."""
+        doubles = self.root / 'bin'
+        doubles.mkdir()
+        for name, does in {'gh': f'[[ $2 == *"name={self.image.name}&"* ]] && cat "{self.root}/artifacts.json"', 'curl': 'echo address',
+                           'aria2c': f'while [ "$1" != -d ]; do shift; done; mkdir -p "$2"; cp "{self.image}" "$2/$4"'}.items():
+            Path(doubles, name).write_text(f'#!/bin/bash\n{does}\n')
+            Path(doubles, name).chmod(0o755)
         for branch, repository, expired, fetched in [
             ('main', 1, False, True), ('mine', 1, False, True), ('other', 1, False, False), ('main', 2, False, False), ('main', 1, True, False),
         ]:
             with self.subTest(branch=branch, repository=repository, expired=expired):
+                self.addCleanup(self.unmount)
                 Path(self.root, 'artifacts.json').write_text(json.dumps({'artifacts': [{
-                    'expired': expired, 'created_at': '2026-01-01',
+                    'expired': expired, 'created_at': '2026-01-01T00:00:00Z', 'archive_download_url': 'https://api',
                     'workflow_run': {'id': 7, 'head_branch': branch, 'head_repository_id': repository, 'repository_id': 1}}]}))
                 folder = tempfile.mkdtemp(dir=self.root) + '/state'
-                told = self.run_in('python3', str(SCRIPT), 'fetch', 'mac', folder, PATH=f'{gh.parent}:{os.environ["PATH"]}',
-                                   GITHUB_REPOSITORY='o/r', GITHUB_REF_NAME='mine')
+                told = self.run_in('python3', str(SCRIPT), 'fetch', 'mac', folder, PATH=f'{doubles}:{os.environ["PATH"]}',
+                                   GITHUB_REPOSITORY='o/r', GITHUB_REF_NAME='mine', GH_TOKEN='t')
                 self.assertEqual(Path(folder, 'restored').exists(), fetched, told)
+                self.unmount()
 
-    def test_a_state_with_another_key_is_not_unpacked(self):
+    def test_a_state_with_another_key_is_not_used(self):
         self.run_in('rm', '-rf', 'target')
-        self.assertIn('starts cold', self.run_in('python3', str(SCRIPT), 'restore', self.state, RUSTFLAGS='-Copt-level=1'))
-        self.assertFalse(Path(self.repo, 'target').exists())
+        folder, told = self.restore(RUSTFLAGS='-Copt-level=1')
+        self.assertIn('starts cold', told)
+        self.assertFalse(Path(folder, 'restored').exists() or Path(self.repo, 'target').exists())
 
 
 if __name__ == '__main__':

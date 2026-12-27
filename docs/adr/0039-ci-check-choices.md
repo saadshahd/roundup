@@ -34,6 +34,9 @@ Status: Accepted
 - R24's opt-in producer builds in `mac` so its state holds it, without a second macOS job.
 - A PR takes one Mac: five run at once for the whole repository, and live runs waited 5 to 14 min for a second one.
 - `mac` compiles on the state its newest `main` run uploaded as an artifact, not a cache, whose space the repository shares; the nightly starts cold, so no state is older than what a day of pushes changed.
+- That state is one squashfs image, mounted under an overlay: a hosted disk took 45 s to unpack the 10 GB of a Rust lane, and 1 to 3 min with the zip around it; the 5 GB image with the linked programs in it downloads in 21 s over 16 connections and is mounted at once.
+- A lane packs its state at most once an hour, so a push rarely pays the minute it takes.
+- Incremental builds stay on: a change to `contracts` compiled in 46 s with them and in 136 s without.
 - `contracts` and `observers` start on such an artifact too; C4's two observers run beside each other, each in its own target folder.
 - The `rupd` and `rup` that ship hold no test-only feature, so `mac` builds them in their own folder beside the tests.
 - Sparse checkouts skip 2.3 GB of perf evidence that no command there reads.

@@ -199,8 +199,9 @@ jobs:
         id: pack
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.partition == matrix.profile && runner.environment != 'self-hosted' && github.event_name != 'pull_request' && inputs.merge == '' }}
         continue-on-error: true
-        run: python3 .github/ci/rust_state.py pack "$RUNNER_TEMP/packed"
-      - { if: "!cancelled() && steps.pack.outcome == 'success'", continue-on-error: true, uses: actions/upload-artifact@v6, with: { name: 'rust-state-rust${{ matrix.profile }}-${{ steps.pack.outputs.key }}', path: '${{ runner.temp }}/packed/', compression-level: 0, retention-days: 2, overwrite: true } }
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: python3 .github/ci/rust_state.py pack rust-state-rust${{ matrix.profile }} "$RUNNER_TEMP/packed"
+      - { if: "!cancelled() && steps.pack.outputs.image != ''", continue-on-error: true, uses: actions/upload-artifact@v7, with: { path: '${{ steps.pack.outputs.image }}', archive: false, retention-days: 2, overwrite: true } }
       - name: CI7295b lane time budget
         if: github.event_name == 'push' && runner.environment != 'self-hosted'
         env:
@@ -251,8 +252,9 @@ jobs:
         id: pack
         if: ${{ github.event_name != 'pull_request' && inputs.merge == '' }}
         continue-on-error: true
-        run: python3 .github/ci/rust_state.py pack "$RUNNER_TEMP/packed" c4-addition/debug c4-fresh/debug
-      - { if: "steps.pack.outcome == 'success'", continue-on-error: true, uses: actions/upload-artifact@v6, with: { name: 'rust-state-contracts-${{ steps.pack.outputs.key }}', path: '${{ runner.temp }}/packed/', compression-level: 0, retention-days: 7, overwrite: true } }
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: python3 .github/ci/rust_state.py pack rust-state-contracts "$RUNNER_TEMP/packed" c4-addition/debug c4-fresh/debug
+      - { if: "steps.pack.outputs.image != ''", continue-on-error: true, uses: actions/upload-artifact@v7, with: { path: '${{ steps.pack.outputs.image }}', archive: false, retention-days: 2, overwrite: true } }
       - { if: failure() && inputs.merge == '', continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'contracts' } }
 
   observers:
@@ -310,8 +312,9 @@ jobs:
         id: pack
         if: ${{ github.event_name != 'pull_request' && inputs.merge == '' }}
         continue-on-error: true
-        run: python3 .github/ci/rust_state.py pack "$RUNNER_TEMP/packed" release
-      - { if: "steps.pack.outcome == 'success'", continue-on-error: true, uses: actions/upload-artifact@v6, with: { name: 'rust-state-observers-${{ steps.pack.outputs.key }}', path: '${{ runner.temp }}/packed/', compression-level: 0, retention-days: 7, overwrite: true } }
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: python3 .github/ci/rust_state.py pack rust-state-observers "$RUNNER_TEMP/packed" release
+      - { if: "steps.pack.outputs.image != ''", continue-on-error: true, uses: actions/upload-artifact@v7, with: { path: '${{ steps.pack.outputs.image }}', archive: false, retention-days: 2, overwrite: true } }
       - { if: failure() && inputs.merge == '', continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'observers' } }
 
   cache:
@@ -465,11 +468,12 @@ jobs:
         id: pack
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && github.event_name != 'pull_request' && inputs.merge == '' }}
         continue-on-error: true
+        env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          python3 .github/ci/rust_state.py pack "$RUNNER_TEMP/packed" debug shipped/debug
+          python3 .github/ci/rust_state.py pack rust-state-mac "$RUNNER_TEMP/packed" debug shipped/debug
           # rust-cache saves `target/` after a cold run; its entry stays the size it is today.
           rm -r target/shipped
-      - { if: "!cancelled() && steps.pack.outcome == 'success'", continue-on-error: true, uses: actions/upload-artifact@v6, with: { name: 'rust-state-mac-${{ steps.pack.outputs.key }}', path: '${{ runner.temp }}/packed/', compression-level: 0, retention-days: 7, overwrite: true } }
+      - { if: "!cancelled() && steps.pack.outputs.image != ''", continue-on-error: true, uses: actions/upload-artifact@v7, with: { path: '${{ steps.pack.outputs.image }}', archive: false, retention-days: 2, overwrite: true } }
       - { name: CI12056a red tests of this lane, if: "failure() && (github.event_name != 'pull_request' && inputs.merge == '')", uses: actions/upload-artifact@v6, with: { name: 'red-mac-${{ github.run_attempt }}', path: '${{ runner.temp }}/red/', if-no-files-found: ignore } }
       - { if: failure() && inputs.merge == '', continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'mac' } }
 
@@ -559,8 +563,9 @@ jobs:
         id: pack
         if: ${{ github.event_name != 'pull_request' && inputs.merge == '' }}
         continue-on-error: true
-        run: python3 .github/ci/rust_state.py pack "$RUNNER_TEMP/packed"
-      - { if: "steps.pack.outcome == 'success'", continue-on-error: true, uses: actions/upload-artifact@v6, with: { name: 'rust-state-daemon-${{ steps.pack.outputs.key }}', path: '${{ runner.temp }}/packed/', compression-level: 0, retention-days: 7, overwrite: true } }
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: python3 .github/ci/rust_state.py pack rust-state-daemon "$RUNNER_TEMP/packed"
+      - { if: "steps.pack.outputs.image != ''", continue-on-error: true, uses: actions/upload-artifact@v7, with: { path: '${{ steps.pack.outputs.image }}', archive: false, retention-days: 2, overwrite: true } }
       - if: inputs.merge == ''
         uses: actions/cache/save@v5
         with:
