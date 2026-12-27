@@ -1,4 +1,4 @@
-export type Heard = "asked" | "received" | "parsed" | "drawn" | "presented";
+export type Heard = "asked" | "received" | "parsed" | "shown" | "drawn" | "presented";
 
 export type SwitchPart = "selected" | "committed" | "laid_out" | "counted" | Heard;
 
@@ -12,6 +12,7 @@ type Open = {
   at: number;
   own: SwitchLine["parts"];
   heard: Map<string, Partial<Record<Heard, number>>>;
+  whole: Set<string>;
   shown: () => HTMLElement | null;
   painter: { id: string; element: HTMLElement } | null;
   used: Pick<SwitchLine, "painter" | "context"> | null;
@@ -41,9 +42,10 @@ export const createSwitchLines = (now: () => number, root: Document, layout: (ru
   const seen = new WeakSet<Element>();
   let open: Open | null = null;
 
-  const partsOf = ({ own, heard, painter }: Open): SwitchLine["parts"] => {
+  const partsOf = ({ own, heard, whole, painter }: Open): SwitchLine["parts"] => {
     const { drawn, presented, ...before } = (painter && heard.get(painter.id)) ?? {};
-    const blank = drawn === undefined || before.parsed === undefined || drawn < before.parsed;
+    const missed = (at: number): boolean => !whole.has(painter?.id ?? "") && (before.parsed === undefined || at < before.parsed);
+    const blank = drawn === undefined || missed(drawn);
 
     return { ...own, ...before, ...!blank && { drawn }, ...!blank && presented !== undefined && { presented } };
   };
@@ -66,7 +68,7 @@ export const createSwitchLines = (now: () => number, root: Document, layout: (ru
   };
 
   const begin = (at: number, shown: Open["shown"]) => {
-    const line: Open = { at, own: {}, heard: new Map(), shown, painter: null, used: null };
+    const line: Open = { at, own: {}, heard: new Map(), whole: new Set(), shown, painter: null, used: null };
 
     open = line;
 
@@ -94,17 +96,23 @@ export const createSwitchLines = (now: () => number, root: Document, layout: (ru
     layout(() => { line.own.laid_out = now() - line.at; });
   };
 
-  const mark = (part: "asked" | "received" | "parsed" | "drawn", id: string): void => {
+  const mark = (part: "asked" | "received" | "parsed" | "drawn" | "whole", id: string): void => {
     const line = open;
 
     if (!line) return;
+
+    if (part === "whole") {
+      line.whole.add(id);
+
+      return;
+    }
 
     const heard = line.heard.get(id) ?? {};
 
     line.heard.set(id, heard);
 
     const { drawn, parsed } = heard;
-    const wasBlank = part === "drawn" && drawn !== undefined && parsed !== undefined && drawn < parsed;
+    const wasBlank = part === "drawn" && !line.whole.has(id) && drawn !== undefined && parsed !== undefined && drawn < parsed;
 
     if (heard[part] !== undefined && !wasBlank) return;
 
@@ -113,6 +121,8 @@ export const createSwitchLines = (now: () => number, root: Document, layout: (ru
     heard[part] = ms;
 
     if (part !== "drawn") return;
+
+    heard.shown ??= ms;
 
     delete heard.presented;
     layout(() => painted(() => { if (heard.drawn === ms) heard.presented = now() - line.at; }));

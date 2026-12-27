@@ -58,7 +58,11 @@ export const createRecorder = (now: () => number, run: string, target: () => str
 
         mark("asked", id);
 
-        return calls.rpc(method, params).finally(() => mark("received", id));
+        return calls.rpc(method, params).then((reply) => {
+          if (gpu && reply !== null && "kind" in reply && reply.kind === "contiguous" && reply.data === "") mark("whole", id);
+
+          return reply;
+        }).finally(() => mark("received", id));
       }
 
       if (method !== "terminal.write") return calls.rpc(method, params);

@@ -72,11 +72,38 @@ it("sp11_a_step_times_each_part_of_its_own_terminal_from_enter", async () => {
   await at(201, () => probe.mark("parsed", "2"));
   await at(202, frame);
 
-  expect(probe.log()[1]?.parts).toEqual({ selected: 0, committed: 0, laid_out: 2, parsed: 1 });
+  expect(probe.log()[1]?.parts).toEqual({ selected: 0, committed: 0, laid_out: 2, shown: 0, parsed: 1 });
   expect(probe.log()[0]).toEqual({
     value: "terminal:1", outcome: "sample", painter: "made", context: "new",
-    parts: { selected: 0, asked: 3, committed: 5, laid_out: 10, received: 20, parsed: 21, drawn: 22, counted: 23, presented: 30 },
+    parts: { selected: 0, asked: 3, committed: 5, shown: 6, laid_out: 10, received: 20, parsed: 21, drawn: 22, counted: 23, presented: 30 },
   });
+});
+
+it("gt65_a_kept_screen_that_missed_nothing_is_drawn_at_its_first_frame", async () => {
+  const { app: fake, connected } = await connectFakeProject([node("a")], [info("t-a")]);
+  const { probe, at, enter, show, frame } = app();
+  const reply = { kind: "contiguous" as const, id: "1", incarnation: "one", from: 5, after: 5, data: "" };
+
+  fake.handlers["terminal.catchUp"] = () => reply;
+  window[SWITCH_PROBE] = probe;
+
+  const drawnOf = async (gpu: boolean) => {
+    const calls = createRecorder(() => 0, "run", () => null, undefined, gpu ? () => () => { throw new Error("no Terminal is made"); } : undefined).traced(connected.app);
+
+    await at(0, () => { enter("1"); show("1", drawing()); });
+    await at(8, () => probe.mark("drawn", "1"));
+    await at(9, frame);
+    await calls.rpc("terminal.catchUp", { id: "1", incarnation: "one", after: 5 });
+    await at(20, () => probe.mark("parsed", "1"));
+    await at(30, () => probe.mark("drawn", "1"));
+    await at(100, () => enter("2"));
+    document.querySelector(".switcher")?.remove();
+
+    return probe.log().at(-2)?.parts;
+  };
+
+  expect(await drawnOf(true)).toMatchObject({ shown: 8, drawn: 8, presented: 9, parsed: 20 });
+  expect(await drawnOf(false)).toMatchObject({ shown: 8, drawn: 30, parsed: 20 });
 });
 
 it("sp11_a_step_names_a_painter_an_earlier_step_showed_and_keeps_a_frame_presented_after_the_next_enter", async () => {
@@ -94,7 +121,7 @@ it("sp11_a_step_names_a_painter_an_earlier_step_showed_and_keeps_a_frame_present
   await at(210, frame);
 
   expect(probe.log().map(({ painter: used, context }) => [used, context])).toEqual([["made", "new"], ["reused", "kept"], ["reused", "new"]]);
-  expect(probe.log()[1]?.parts).toEqual({ selected: 0, committed: 0, laid_out: 2, parsed: 50, drawn: 51, presented: 110 });
+  expect(probe.log()[1]?.parts).toEqual({ selected: 0, committed: 0, laid_out: 2, shown: 1, parsed: 50, drawn: 51, presented: 110 });
 });
 
 it("sp11_a_step_asks_and_hears_through_the_view_and_through_todays_restore", async () => {
