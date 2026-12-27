@@ -254,7 +254,7 @@ impl Daemon {
     }
 
     pub(crate) async fn require_door(&self, actor: &Actor) -> Result<(), RpcError> {
-        let is_door = actor.kind == ActorKind::Agent && self.agents.is_door(&actor.id);
+        let is_door = actor.kind == ActorKind::Agent && self.agents.is_door(&actor.id).await;
         if is_door {
             return Ok(());
         }

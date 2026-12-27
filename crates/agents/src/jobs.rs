@@ -69,10 +69,15 @@ impl Agents {
             .map_or(true, |screen| prompt_holds_text(&screen.lines))
     }
 
-    pub fn is_door(&self, id: &str) -> bool {
-        crate::rail::agent_id(id)
-            .and_then(|id| self.shared.rail().node(id))
-            .is_ok_and(|node| node.kind() == contracts::agent::NodeKind::Workstream)
+    pub async fn is_door(&self, id: &str) -> bool {
+        let id = id.to_owned();
+        self.shared
+            .on_core(here!(), move |shared| shared.is_door(&id))
+            .await
+    }
+
+    pub fn is_door_now(&self, id: &str) -> bool {
+        self.shared.is_door(id)
     }
 
     pub fn order_text(&self, id: &str) -> Option<String> {
