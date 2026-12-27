@@ -8,7 +8,7 @@ use gpu_terminal_engine::{
 };
 use native::gpu_surface::{
     CursorRect, Rgba as NativeRgba, SurfaceError, SurfaceRect as NativeRect,
-    ThemePalette as NativeTheme,
+    ThemePalette as NativeTheme, wgpu_instance,
 };
 use rpc::{RpcError, code};
 use tauri::Runtime;
@@ -103,7 +103,7 @@ pub struct GpuTerminalState {
 impl Default for GpuTerminalState {
     fn default() -> Self {
         Self {
-            manager: Arc::new(GpuTerminalManager::new()),
+            manager: Arc::new(GpuTerminalManager::on_instance(wgpu_instance)),
             renders: Arc::new(RenderCoalescer::default()),
             scrolls: Arc::new(ScrollAccumulators::default()),
             lanes: NativeEventLanes::default(),

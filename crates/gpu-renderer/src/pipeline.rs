@@ -192,36 +192,19 @@ impl OffscreenTarget {
     }
 }
 
-pub struct GpuPipelines {
-    format: wgpu::TextureFormat,
-    uniform_buffer: wgpu::Buffer,
-    uniform_bind_group: wgpu::BindGroup,
-    rect_pipeline: wgpu::RenderPipeline,
-    glyph_pipeline: wgpu::RenderPipeline,
-    image_pipeline: wgpu::RenderPipeline,
-    pub bg_buffer: DynamicBuffer<RectInstance>,
-    pub block_cursor_buffer: DynamicBuffer<RectInstance>,
-    pub fg_rect_buffer: DynamicBuffer<RectInstance>,
-    pub glyph_buffer: DynamicBuffer<GlyphInstance>,
-    pub cursor_rect_buffer: DynamicBuffer<RectInstance>,
-    pub kitty_instance_buffer: DynamicBuffer<ImageInstance>,
+/// The parts of the pipelines that no target format changes.
+pub struct Layouts {
+    shader: wgpu::ShaderModule,
+    uniform: wgpu::BindGroupLayout,
+    pub atlas: wgpu::BindGroupLayout,
+    pub kitty: wgpu::BindGroupLayout,
 }
 
-impl GpuPipelines {
-    pub fn new(
-        device: &wgpu::Device,
-        format: wgpu::TextureFormat,
-    ) -> (Self, wgpu::BindGroupLayout, wgpu::BindGroupLayout) {
+impl Layouts {
+    pub fn new(device: &wgpu::Device) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("gpu-renderer.shaders"),
             source: wgpu::ShaderSource::Wgsl(SHADER_SOURCE.into()),
-        });
-
-        let uniform_buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("gpu-renderer.uniforms"),
-            size: size_of::<UniformData>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
         });
 
         let uniform_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -235,15 +218,6 @@ impl GpuPipelines {
                     min_binding_size: None,
                 },
                 count: None,
-            }],
-        });
-
-        let uniform_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("gpu-renderer.uniform_bg"),
-            layout: &uniform_bgl,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: uniform_buffer.as_entire_binding(),
             }],
         });
 
@@ -307,6 +281,24 @@ impl GpuPipelines {
             ],
         });
 
+        Self {
+            shader,
+            uniform: uniform_bgl,
+            atlas: atlas_bgl,
+            kitty: kitty_bgl,
+        }
+    }
+}
+
+pub struct PipelineSet {
+    format: wgpu::TextureFormat,
+    rect: wgpu::RenderPipeline,
+    glyph: wgpu::RenderPipeline,
+    image: wgpu::RenderPipeline,
+}
+
+impl PipelineSet {
+    pub fn new(device: &wgpu::Device, layouts: &Layouts, format: wgpu::TextureFormat) -> Self {
         let alpha_blend = wgpu::BlendState {
             color: wgpu::BlendComponent {
                 src_factor: wgpu::BlendFactor::SrcAlpha,
@@ -320,46 +312,82 @@ impl GpuPipelines {
             },
         };
 
-        let rect_pipeline =
-            create_rect_pipeline(device, &shader, &uniform_bgl, format, alpha_blend);
+        let rect_pipeline = create_rect_pipeline(
+            device,
+            &layouts.shader,
+            &layouts.uniform,
+            format,
+            alpha_blend,
+        );
         let glyph_pipeline = create_glyph_pipeline(
             device,
-            &shader,
-            &uniform_bgl,
-            &atlas_bgl,
+            &layouts.shader,
+            &layouts.uniform,
+            &layouts.atlas,
             format,
             alpha_blend,
         );
         let image_pipeline = create_image_pipeline(
             device,
-            &shader,
-            &uniform_bgl,
-            &kitty_bgl,
+            &layouts.shader,
+            &layouts.uniform,
+            &layouts.kitty,
             format,
             alpha_blend,
         );
 
-        let pipelines = Self {
+        Self {
             format,
+            rect: rect_pipeline,
+            glyph: glyph_pipeline,
+            image: image_pipeline,
+        }
+    }
+
+    #[must_use]
+    pub fn format(&self) -> wgpu::TextureFormat {
+        self.format
+    }
+}
+
+/// What one Terminal uploads for a frame.
+pub struct FrameBuffers {
+    uniform_buffer: wgpu::Buffer,
+    uniform_bind_group: wgpu::BindGroup,
+    pub bg_buffer: DynamicBuffer<RectInstance>,
+    pub block_cursor_buffer: DynamicBuffer<RectInstance>,
+    pub fg_rect_buffer: DynamicBuffer<RectInstance>,
+    pub glyph_buffer: DynamicBuffer<GlyphInstance>,
+    pub cursor_rect_buffer: DynamicBuffer<RectInstance>,
+    pub kitty_instance_buffer: DynamicBuffer<ImageInstance>,
+}
+
+impl FrameBuffers {
+    pub fn new(device: &wgpu::Device, layouts: &Layouts) -> Self {
+        let uniform_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("gpu-renderer.uniforms"),
+            size: size_of::<UniformData>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let uniform_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("gpu-renderer.uniform_bg"),
+            layout: &layouts.uniform,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: uniform_buffer.as_entire_binding(),
+            }],
+        });
+        Self {
             uniform_buffer,
             uniform_bind_group,
-            rect_pipeline,
-            glyph_pipeline,
-            image_pipeline,
             bg_buffer: DynamicBuffer::new(device, "gpu-renderer.bg_instances", 256),
             block_cursor_buffer: DynamicBuffer::new(device, "gpu-renderer.block_cursor", 16),
             fg_rect_buffer: DynamicBuffer::new(device, "gpu-renderer.fg_rect_instances", 256),
             glyph_buffer: DynamicBuffer::new(device, "gpu-renderer.glyph_instances", 4096),
             cursor_rect_buffer: DynamicBuffer::new(device, "gpu-renderer.cursor_rect", 16),
             kitty_instance_buffer: DynamicBuffer::new(device, "gpu-renderer.kitty_instances", 16),
-        };
-
-        (pipelines, atlas_bgl, kitty_bgl)
-    }
-
-    #[must_use]
-    pub fn format(&self) -> wgpu::TextureFormat {
-        self.format
+        }
     }
 
     pub fn update_uniforms(&self, queue: &wgpu::Queue, data: UniformData) {
@@ -368,13 +396,14 @@ impl GpuPipelines {
 
     pub fn encode_frame(
         &self,
+        pipelines: &PipelineSet,
         encoder: &mut wgpu::CommandEncoder,
         view: &wgpu::TextureView,
         clear_bg: Rgba,
         atlas: &GlyphAtlas,
         kitty: &KittyManager,
     ) {
-        let clear = color_for_clear(clear_bg, is_srgb_format(self.format));
+        let clear = color_for_clear(clear_bg, is_srgb_format(pipelines.format));
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("gpu-renderer.main_pass"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -393,7 +422,7 @@ impl GpuPipelines {
         });
 
         if !kitty.under_draws().is_empty() && !self.kitty_instance_buffer.is_empty() {
-            pass.set_pipeline(&self.image_pipeline);
+            pass.set_pipeline(&pipelines.image);
             pass.set_bind_group(0, &self.uniform_bind_group, &[]);
             pass.set_vertex_buffer(0, self.kitty_instance_buffer.slice());
             for draw in kitty.under_draws() {
@@ -408,28 +437,28 @@ impl GpuPipelines {
         }
 
         if !self.bg_buffer.is_empty() {
-            pass.set_pipeline(&self.rect_pipeline);
+            pass.set_pipeline(&pipelines.rect);
             pass.set_bind_group(0, &self.uniform_bind_group, &[]);
             pass.set_vertex_buffer(0, self.bg_buffer.slice());
             pass.draw(0..6, 0..self.bg_buffer.len());
         }
 
         if !self.block_cursor_buffer.is_empty() {
-            pass.set_pipeline(&self.rect_pipeline);
+            pass.set_pipeline(&pipelines.rect);
             pass.set_bind_group(0, &self.uniform_bind_group, &[]);
             pass.set_vertex_buffer(0, self.block_cursor_buffer.slice());
             pass.draw(0..6, 0..self.block_cursor_buffer.len());
         }
 
         if !self.fg_rect_buffer.is_empty() {
-            pass.set_pipeline(&self.rect_pipeline);
+            pass.set_pipeline(&pipelines.rect);
             pass.set_bind_group(0, &self.uniform_bind_group, &[]);
             pass.set_vertex_buffer(0, self.fg_rect_buffer.slice());
             pass.draw(0..6, 0..self.fg_rect_buffer.len());
         }
 
         if !self.glyph_buffer.is_empty() {
-            pass.set_pipeline(&self.glyph_pipeline);
+            pass.set_pipeline(&pipelines.glyph);
             pass.set_bind_group(0, &self.uniform_bind_group, &[]);
             pass.set_bind_group(1, atlas.bind_group(), &[]);
             pass.set_vertex_buffer(0, self.glyph_buffer.slice());
@@ -437,14 +466,14 @@ impl GpuPipelines {
         }
 
         if !self.cursor_rect_buffer.is_empty() {
-            pass.set_pipeline(&self.rect_pipeline);
+            pass.set_pipeline(&pipelines.rect);
             pass.set_bind_group(0, &self.uniform_bind_group, &[]);
             pass.set_vertex_buffer(0, self.cursor_rect_buffer.slice());
             pass.draw(0..6, 0..self.cursor_rect_buffer.len());
         }
 
         if !kitty.over_draws().is_empty() && !self.kitty_instance_buffer.is_empty() {
-            pass.set_pipeline(&self.image_pipeline);
+            pass.set_pipeline(&pipelines.image);
             pass.set_bind_group(0, &self.uniform_bind_group, &[]);
             pass.set_vertex_buffer(0, self.kitty_instance_buffer.slice());
             for draw in kitty.over_draws() {

@@ -6,7 +6,7 @@ pub use host::{
     ThemePalette, attach_webview_surface_with_wgpu, copy_to_clipboard, detach_webview_surface,
     recreate_webview_wgpu_surface, resync_webview_window_surfaces, set_webview_surface_background,
     set_webview_surface_cursor, set_webview_surface_focus, set_webview_surface_rect,
-    set_webview_surface_reserved_keys,
+    set_webview_surface_reserved_keys, wgpu_instance,
 };
 
 #[cfg(test)]

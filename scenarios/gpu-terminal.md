@@ -120,4 +120,6 @@ Principles (policy): P17 rule 4 gates the per-keystroke/per-chunk paths (P17.G4)
 
 **GT71 weight and letter spacing act on the native Terminal.** Given a font weight or letter spacing in Settings, when it changes, then the native Terminal draws at that weight, with bold text at 700, and with cells as much wider as xterm.js makes them. Tests: `gt71_*` in `crates/gpu-renderer/tests/gt70_font.rs` and `apps/desktop/src/terminal/gt70_native_font.test.tsx`; the GT8 command test in `apps/desktop/src-tauri/src/gpu_terminal/tests.rs`.
 
+**GT72 the Terminals of a window share one GPU device.** Given open native Terminals, when another opens, then it draws with the same device, queue, pipelines and font database, and attaching its surface builds none of them again; each Terminal keeps its own glyph atlas, so two pixel ratios never mix; and when the device is lost, every Terminal, and the screenshot path, draws the same screen again on one new device, each after a single rebuild. Tests: `gt72_*` in `crates/gpu-terminal-engine/tests/gt72_shared_device.rs`; that a surface reuses the renderer shows only on a Mac.
+
 Pending, on Issue #11374: the owner's pick of which chords without Cmd (for example Option+digit) the App reserves, then a further GT clause for `set_reserved_keys`.

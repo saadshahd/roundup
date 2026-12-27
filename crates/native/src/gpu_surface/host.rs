@@ -1,6 +1,6 @@
 #![deny(clippy::undocumented_unsafe_blocks)]
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 #[cfg(test)]
 use gpu_terminal_host::mac_keys::ReservedChord;
@@ -402,6 +402,13 @@ mod unsupported {
     ) -> Result<Vec<(String, SurfaceMetrics)>, SurfaceError> {
         Err(SurfaceError::UnsupportedPlatform)
     }
+}
+
+/// The instance every surface is made with, so that one device can draw to all of them.
+#[must_use]
+pub fn wgpu_instance() -> wgpu::Instance {
+    static INSTANCE: OnceLock<wgpu::Instance> = OnceLock::new();
+    INSTANCE.get_or_init(wgpu::Instance::default).clone()
 }
 
 #[cfg(target_os = "macos")]

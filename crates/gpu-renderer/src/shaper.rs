@@ -8,8 +8,9 @@ use crate::atlas::{CachedGlyph, GlyphAtlas, GlyphInstance, glyph_instance};
 use crate::box_drawing::{draws_as_geometry, emit_geometric_cell};
 use crate::error::RenderError;
 use crate::font::{
-    ResolvedFamily, face_weight, font_system, measure_metrics, resolve_font_family, validate_font,
+    ResolvedFamily, face_weight, measure_metrics, resolve_font_family, validate_font,
 };
+use crate::gpu::Fonts;
 use crate::ligatures::joined_cells;
 use crate::row_paint::{emit_cell_decorations, emit_row_backgrounds, resolve_cell_colors};
 use crate::types::{CellFlags, CellMetrics, FontConfig, RenderCell, RenderRow, Rgba, ThemePalette};
@@ -94,7 +95,7 @@ enum RunKind {
 const MAX_SHAPED_RUN_CACHE: usize = 1024;
 
 pub struct RowShaper {
-    font_system: FontSystem,
+    fonts: Fonts,
     font_config: FontConfig,
     family: ResolvedFamily,
     weights: [Weight; 4],
@@ -107,9 +108,9 @@ pub struct RowShaper {
 }
 
 impl RowShaper {
-    pub fn new(font: FontConfig) -> Result<Self, RenderError> {
+    pub fn new(fonts: Fonts, font: FontConfig) -> Result<Self, RenderError> {
         validate_font(&font)?;
-        let mut font_system = font_system()?;
+        let mut font_system = fonts.lock();
         let family = resolve_font_family(font_system.db(), &font.family);
         let weights = style_weights(&mut font_system, &family.name, font.weight);
         let metrics = measure_metrics(&mut font_system, &font, &family.name);
@@ -118,9 +119,10 @@ impl RowShaper {
             &mut font_system,
             Metrics::new(font_size_px, metrics.cell_height_px),
         );
+        drop(font_system);
 
         Ok(Self {
-            font_system,
+            fonts,
             font_config: font,
             family,
             weights,
@@ -150,9 +152,12 @@ impl RowShaper {
 
     pub fn set_font(&mut self, font: FontConfig) -> Result<(), RenderError> {
         validate_font(&font)?;
-        let family = resolve_font_family(self.font_system.db(), &font.family);
-        let weights = style_weights(&mut self.font_system, &family.name, font.weight);
-        let metrics = measure_metrics(&mut self.font_system, &font, &family.name);
+        let mut font_system = self.fonts.lock();
+        let family = resolve_font_family(font_system.db(), &font.family);
+        let weights = style_weights(&mut font_system, &family.name, font.weight);
+        let metrics = measure_metrics(&mut font_system, &font, &family.name);
+        font_system.shape_run_cache.trim(0);
+        drop(font_system);
         let font_size_px = (font.size_pt * font.dpr).max(1.0);
         self.shape_buffer
             .set_metrics(Metrics::new(font_size_px, metrics.cell_height_px));
@@ -387,7 +392,7 @@ impl RowShaper {
         self.shape_buffer
             .set_text(text, &attrs, Shaping::Advanced, None);
         self.shape_buffer
-            .shape_until_scroll(&mut self.font_system, false);
+            .shape_until_scroll(&mut self.fonts.lock(), false);
 
         let cell_h = self.metrics.cell_height_px;
         let baseline_y = y_px + self.metrics.baseline_px;
@@ -396,12 +401,8 @@ impl RowShaper {
         for run in self.shape_buffer.layout_runs() {
             for glyph in run.glyphs {
                 let physical = glyph.physical((0.0, 0.0), 1.0);
-                let cached = atlas.get_or_rasterize(
-                    device,
-                    queue,
-                    &mut self.font_system,
-                    physical.cache_key,
-                )?;
+                let cached =
+                    atlas.get_or_rasterize(device, queue, &self.fonts, physical.cache_key)?;
                 if let CachedGlyph::Present {
                     u0,
                     v0,
@@ -516,7 +517,7 @@ impl RowShaper {
             self.shape_buffer
                 .set_text(&self.run_text, &attrs, Shaping::Advanced, None);
             self.shape_buffer
-                .shape_until_scroll(&mut self.font_system, false);
+                .shape_until_scroll(&mut self.fonts.lock(), false);
 
             let mut line_w = 0.0f32;
             let mut glyphs = Vec::new();
@@ -542,6 +543,7 @@ impl RowShaper {
             let entry = CachedShapedRun { line_w, glyphs };
             if self.run_cache.len() >= MAX_SHAPED_RUN_CACHE {
                 self.run_cache.clear();
+                self.fonts.lock().shape_run_cache.trim(0);
             }
             self.run_cache.insert(cache_key, entry.clone());
             entry
@@ -577,8 +579,7 @@ impl RowShaper {
                 }
             };
 
-            let cached =
-                atlas.get_or_rasterize(device, queue, &mut self.font_system, glyph.cache_key)?;
+            let cached = atlas.get_or_rasterize(device, queue, &self.fonts, glyph.cache_key)?;
             if let CachedGlyph::Present {
                 u0,
                 v0,
@@ -672,7 +673,7 @@ impl RowShaper {
                 continue;
             };
 
-            let cached = atlas.get_or_rasterize(device, queue, &mut self.font_system, key)?;
+            let cached = atlas.get_or_rasterize(device, queue, &self.fonts, key)?;
             if let CachedGlyph::Present {
                 u0,
                 v0,
@@ -719,7 +720,7 @@ impl RowShaper {
         self.shape_buffer.set_wrap(Wrap::None);
         self.shape_buffer.set_text(s, &attrs, Shaping::Basic, None);
         self.shape_buffer
-            .shape_until_scroll(&mut self.font_system, false);
+            .shape_until_scroll(&mut self.fonts.lock(), false);
         for run in self.shape_buffer.layout_runs() {
             if let Some(glyph) = run.glyphs.first() {
                 return Some(glyph.physical((0.0, 0.0), 1.0).cache_key);

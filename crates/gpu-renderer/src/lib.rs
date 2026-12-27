@@ -2,6 +2,7 @@ mod atlas;
 mod box_drawing;
 mod error;
 mod font;
+mod gpu;
 #[cfg(test)]
 mod gt2_unit_tests;
 mod kitty;
@@ -13,6 +14,7 @@ mod shaper;
 mod types;
 
 pub use error::RenderError;
+pub use gpu::SharedGpu;
 pub use renderer::GpuTerminalRenderer;
 pub use types::{
     CellFlags, CellMetrics, CellText, CursorState, CursorStyle, FontConfig, FrameSnapshot,

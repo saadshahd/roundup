@@ -1,8 +1,9 @@
-use cosmic_text::{CacheKey, FontSystem, SwashCache, SwashContent};
+use cosmic_text::{CacheKey, SwashCache, SwashContent};
 use etagere::{BucketedAtlasAllocator, size2};
 use rustc_hash::FxHashMap;
 
 use crate::error::RenderError;
+use crate::gpu::Fonts;
 
 const INITIAL_ALPHA_ATLAS_SIZE: u32 = 1024;
 const INITIAL_COLOR_ATLAS_SIZE: u32 = 512;
@@ -313,14 +314,17 @@ impl GlyphAtlas {
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        font_system: &mut FontSystem,
+        fonts: &Fonts,
         cache_key: CacheKey,
     ) -> Result<CachedGlyph, RenderError> {
         if let Some(&entry) = self.entries.get(&cache_key) {
             return Ok(entry);
         }
 
-        let Some(image) = self.swash_cache.get_image_uncached(font_system, cache_key) else {
+        let image = self
+            .swash_cache
+            .get_image_uncached(&mut fonts.lock(), cache_key);
+        let Some(image) = image else {
             self.entries.insert(cache_key, CachedGlyph::Empty);
             return Ok(CachedGlyph::Empty);
         };

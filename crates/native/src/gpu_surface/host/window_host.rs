@@ -378,7 +378,7 @@ impl GpuSurfaceHost {
     pub(crate) fn create_wgpu_surface(
         &self,
     ) -> Result<(wgpu::Instance, wgpu::Surface<'static>), SurfaceError> {
-        let instance = wgpu::Instance::default();
+        let instance = super::wgpu_instance();
         let layer_ptr = self.metal_layer_ptr().as_ptr();
         // SAFETY: `self.view.ivars().metal_layer` is a live `CAMetalLayer` owned by `self.view`
         // on the main thread, and `wgpu-hal` retains it before returning the `wgpu::Surface`.

@@ -4,6 +4,7 @@ use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
 use crate::atlas::GlyphAtlas;
+use crate::gpu::Fonts;
 use crate::kitty::KittyManager;
 use crate::row_paint::{emit_cursor_rect, emit_turn_gutter_marks};
 use crate::shaper::{CachedRow, RowShaper};
@@ -212,7 +213,7 @@ fn gt2_shaper_metrics_font_and_dpr_scaling() -> Result<(), Box<dyn Error>> {
         weight: 400,
         dpr: 1.0,
     };
-    let mut shaper = RowShaper::new(font.clone())?;
+    let mut shaper = RowShaper::new(Fonts::load()?, font.clone())?;
     let m1 = shaper.metrics();
     assert!(m1.cell_width_px > 0.0 && m1.cell_height_px > 0.0);
     assert!((shaper.font_config().dpr - 1.0).abs() < f32::EPSILON);
@@ -241,7 +242,7 @@ fn gt2_shaper_and_atlas_shape_ligatures_bidi_cjk_emoji_and_box_drawing()
     assert!(atlas.color_size() > 0.0);
     assert_eq!(atlas.generation(), 1);
 
-    let mut shaper = RowShaper::new(FontConfig::default())?;
+    let mut shaper = RowShaper::new(Fonts::load()?, FontConfig::default())?;
     let theme = ThemePalette::default();
     let accent_bg = Rgba::new(40, 60, 90, 255);
 
@@ -295,8 +296,9 @@ fn gt2_shaper_finishes_rows_of_every_box_drawing_char() {
             let outcome = (|| -> Result<CachedRow, String> {
                 let (device, queue) = headless_device().map_err(|e| e.to_string())?;
                 let mut atlas = GlyphAtlas::new(&device, atlas_layout(&device));
-                let mut shaper =
-                    RowShaper::new(FontConfig::default()).map_err(|e| e.to_string())?;
+                let mut shaper = Fonts::load()
+                    .and_then(|fonts| RowShaper::new(fonts, FontConfig::default()))
+                    .map_err(|e| e.to_string())?;
                 let theme = ThemePalette::default();
                 let cells: Vec<RenderCell> = ('\u{2500}'..='\u{259F}')
                     .map(|ch| RenderCell::from_char(ch, theme.fg, theme.bg))
@@ -495,7 +497,7 @@ fn gt11_gt19_scroll_shift_reuses_cached_rows_and_matches_fresh_rgba() -> Result<
 fn gt2_a_cell_the_engine_calls_narrow_stays_in_its_neighbours_run() -> Result<(), Box<dyn Error>> {
     let (device, queue) = headless_device()?;
     let mut atlas = GlyphAtlas::new(&device, atlas_layout(&device));
-    let mut shaper = RowShaper::new(FontConfig::default())?;
+    let mut shaper = RowShaper::new(Fonts::load()?, FontConfig::default())?;
     let theme = ThemePalette::default();
     for narrow in ['\u{1F321}', '\u{3099}', '\u{303F}'] {
         let mut cells = vec![RenderCell::blank(theme.fg, theme.bg); 8];

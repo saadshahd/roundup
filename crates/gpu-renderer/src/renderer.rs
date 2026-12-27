@@ -1,16 +1,18 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::atlas::{GlyphAtlas, GlyphInstance};
 use crate::box_drawing::RectInstance;
 use crate::error::RenderError;
+use crate::gpu::{Gpu, SharedGpu};
 use crate::kitty::KittyManager;
-use crate::pipeline::{GpuPipelines, OffscreenTarget, is_srgb_format};
+use crate::pipeline::{FrameBuffers, OffscreenTarget, PipelineSet, is_srgb_format};
 use crate::row_paint::{emit_cursor_rect, emit_turn_gutter_marks};
 use crate::shaper::{CachedRow, RowShaper};
 use crate::types::{
     CellMetrics, CursorStyle, FontConfig, FrameSnapshot, FrameStats, Rgba, ThemePalette,
 };
+
+const OFFSCREEN_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 struct SurfaceState {
     surface: wgpu::Surface<'static>,
@@ -19,14 +21,12 @@ struct SurfaceState {
 }
 
 pub struct GpuTerminalRenderer {
-    device: wgpu::Device,
-    queue: wgpu::Queue,
-    device_lost: Arc<AtomicBool>,
+    shared: SharedGpu,
+    gpu: Arc<Gpu>,
     surface_lost: bool,
     surface: Option<SurfaceState>,
     offscreen: Option<OffscreenTarget>,
-    offscreen_pipelines: Option<GpuPipelines>,
-    pipelines: GpuPipelines,
+    buffers: FrameBuffers,
     atlas: GlyphAtlas,
     kitty: KittyManager,
     shaper: RowShaper,
@@ -56,64 +56,18 @@ impl GpuTerminalRenderer {
         height_px: u32,
         font: FontConfig,
     ) -> Result<Self, RenderError> {
+        Self::new_shared(&SharedGpu::default(), width_px, height_px, font)
+    }
+
+    pub fn new_shared(
+        shared: &SharedGpu,
+        width_px: u32,
+        height_px: u32,
+        font: FontConfig,
+    ) -> Result<Self, RenderError> {
         validate_dimensions(width_px, height_px, font.dpr)?;
-        let instance = wgpu::Instance::default();
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::HighPerformance,
-            compatible_surface: None,
-            force_fallback_adapter: false,
-            apply_limit_buckets: false,
-        }))
-        .or_else(|_| {
-            pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-                power_preference: wgpu::PowerPreference::LowPower,
-                compatible_surface: None,
-                force_fallback_adapter: true,
-                apply_limit_buckets: false,
-            }))
-        })
-        .map_err(|e| RenderError::AdapterUnavailable(e.to_string()))?;
-
-        let (device, queue) = request_device(&adapter)?;
-        let device_lost = watch_loss(&device);
-        let shaper = RowShaper::new(font)?;
-        let format = wgpu::TextureFormat::Rgba8Unorm;
-        let (pipelines, atlas_bgl, kitty_bgl) = GpuPipelines::new(&device, format);
-        let atlas = GlyphAtlas::new(&device, atlas_bgl);
-        let kitty = KittyManager::new(&device, kitty_bgl);
-        let offscreen = OffscreenTarget::new(&device, width_px, height_px);
-
-        Ok(Self {
-            device,
-            queue,
-            device_lost,
-            surface_lost: false,
-            surface: None,
-            offscreen: Some(offscreen),
-            offscreen_pipelines: None,
-            pipelines,
-            atlas,
-            kitty,
-            shaper,
-            width_px,
-            height_px,
-            padding_px: [0.0, 0.0],
-            row_cache: Vec::new(),
-            next_row_cache: Vec::new(),
-            cached_theme: None,
-            cached_cols: 0,
-            cached_atlas_gen: 0,
-            cache_invalidated: true,
-            surface_needs_reconfigure: false,
-            drawables_released: false,
-            last_present_skipped: false,
-            staging_bg: Vec::with_capacity(256),
-            staging_block_cursor: Vec::with_capacity(2),
-            staging_fg_rects: Vec::with_capacity(256),
-            staging_glyphs: Vec::with_capacity(4096),
-            staging_cursor_rects: Vec::with_capacity(2),
-            last_stats: FrameStats::default(),
-        })
+        let gpu = shared.live()?;
+        Self::on(shared, gpu, width_px, height_px, font)
     }
 
     pub fn new_with_surface(
@@ -124,61 +78,31 @@ impl GpuTerminalRenderer {
         font: FontConfig,
     ) -> Result<Self, RenderError> {
         validate_dimensions(width_px, height_px, font.dpr)?;
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::HighPerformance,
-            compatible_surface: Some(&surface),
-            force_fallback_adapter: false,
-            apply_limit_buckets: false,
-        }))
-        .map_err(|e| RenderError::AdapterUnavailable(e.to_string()))?;
+        let dpr = font.dpr;
+        let shared = SharedGpu::default();
+        let gpu = shared.live_for(instance.clone(), &surface)?;
+        let mut renderer = Self::on(&shared, gpu, width_px, height_px, font)?;
+        renderer.attach_surface(instance, surface, width_px, height_px, dpr)?;
+        Ok(renderer)
+    }
 
-        let (device, queue) = request_device(&adapter)?;
-        let device_lost = watch_loss(&device);
-        let caps = surface.get_capabilities(&adapter);
-        let format = pick_surface_format(&caps.formats)?;
-        let alpha_mode = pick_alpha_mode(&caps.alpha_modes);
-        let present_mode = if caps.present_modes.contains(&wgpu::PresentMode::Fifo) {
-            wgpu::PresentMode::Fifo
-        } else {
-            caps.present_modes
-                .first()
-                .copied()
-                .unwrap_or(wgpu::PresentMode::Fifo)
-        };
-
-        let config = wgpu::SurfaceConfiguration {
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-            format,
-            width: width_px,
-            height: height_px,
-            present_mode,
-            desired_maximum_frame_latency: 2,
-            alpha_mode,
-            view_formats: vec![],
-            color_space: wgpu::SurfaceColorSpace::Auto,
-        };
-        surface.configure(&device, &config);
-
-        let shaper = RowShaper::new(font)?;
-        let (pipelines, atlas_bgl, kitty_bgl) = GpuPipelines::new(&device, format);
-        let atlas = GlyphAtlas::new(&device, atlas_bgl);
-        let kitty = KittyManager::new(&device, kitty_bgl);
-
+    fn on(
+        shared: &SharedGpu,
+        gpu: Arc<Gpu>,
+        width_px: u32,
+        height_px: u32,
+        font: FontConfig,
+    ) -> Result<Self, RenderError> {
+        let shaper = RowShaper::new(shared.fonts()?, font)?;
         Ok(Self {
-            device,
-            queue,
-            device_lost,
+            shared: shared.clone(),
             surface_lost: false,
-            surface: Some(SurfaceState {
-                surface,
-                config,
-                alpha_modes: caps.alpha_modes,
-            }),
+            surface: None,
             offscreen: None,
-            offscreen_pipelines: None,
-            pipelines,
-            atlas,
-            kitty,
+            buffers: FrameBuffers::new(&gpu.device, &gpu.layouts),
+            atlas: GlyphAtlas::new(&gpu.device, gpu.layouts.atlas.clone()),
+            kitty: KittyManager::new(&gpu.device, gpu.layouts.kitty.clone()),
+            gpu,
             shaper,
             width_px,
             height_px,
@@ -201,10 +125,85 @@ impl GpuTerminalRenderer {
         })
     }
 
+    /// Draws to `surface` from now on. The device, atlas and images stay unless the device is
+    /// lost or cannot draw to this surface.
+    pub fn attach_surface(
+        &mut self,
+        instance: wgpu::Instance,
+        surface: wgpu::Surface<'static>,
+        width_px: u32,
+        height_px: u32,
+        dpr: f32,
+    ) -> Result<(), RenderError> {
+        validate_dimensions(width_px, height_px, dpr)?;
+        let gpu = self.shared.live_for(instance, &surface)?;
+        let caps = gpu.surface_capabilities(&surface);
+        let format = pick_surface_format(&caps.formats)?;
+        let present_mode = if caps.present_modes.contains(&wgpu::PresentMode::Fifo) {
+            wgpu::PresentMode::Fifo
+        } else {
+            caps.present_modes
+                .first()
+                .copied()
+                .unwrap_or(wgpu::PresentMode::Fifo)
+        };
+        let config = wgpu::SurfaceConfiguration {
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            format,
+            width: width_px,
+            height: height_px,
+            present_mode,
+            desired_maximum_frame_latency: 2,
+            alpha_mode: pick_alpha_mode(&caps.alpha_modes),
+            view_formats: vec![],
+            color_space: wgpu::SurfaceColorSpace::Auto,
+        };
+        self.shaper.set_dpr(dpr)?;
+        self.move_to(gpu);
+        surface.configure(&self.gpu.device, &config);
+        self.surface = Some(SurfaceState {
+            surface,
+            config,
+            alpha_modes: caps.alpha_modes,
+        });
+        self.width_px = width_px;
+        self.height_px = height_px;
+        Ok(())
+    }
+
+    /// Draws offscreen from now on, on the live device.
+    pub fn rebuild_headless(&mut self) -> Result<(), RenderError> {
+        let gpu = self.shared.live()?;
+        self.surface = None;
+        self.move_to(gpu);
+        Ok(())
+    }
+
+    fn move_to(&mut self, gpu: Arc<Gpu>) {
+        if !Arc::ptr_eq(&self.gpu, &gpu) {
+            self.surface = None;
+            self.buffers = FrameBuffers::new(&gpu.device, &gpu.layouts);
+            self.atlas = GlyphAtlas::new(&gpu.device, gpu.layouts.atlas.clone());
+            self.kitty = KittyManager::new(&gpu.device, gpu.layouts.kitty.clone());
+            self.gpu = gpu;
+        }
+        self.offscreen = None;
+        self.surface_lost = false;
+        self.surface_needs_reconfigure = false;
+        self.drawables_released = false;
+        self.last_present_skipped = false;
+        self.cache_invalidated = true;
+    }
+
+    #[must_use]
+    pub fn draws_with(&self, shared: &SharedGpu) -> bool {
+        self.shared.is_same(shared) && !self.gpu.is_lost()
+    }
+
     #[cfg(debug_assertions)]
     pub fn force_device_loss(&mut self) {
-        self.device.destroy();
-        let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+        self.gpu.device.destroy();
+        let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
     }
 
     #[cfg(debug_assertions)]
@@ -213,7 +212,7 @@ impl GpuTerminalRenderer {
     }
 
     fn check_lost(&self) -> Result<(), RenderError> {
-        if self.surface_lost || self.device_lost.load(Ordering::Acquire) {
+        if self.surface_lost || self.gpu.is_lost() {
             return Err(RenderError::Lost);
         }
         Ok(())
@@ -232,7 +231,7 @@ impl GpuTerminalRenderer {
             self.width_px = width_px;
             self.height_px = height_px;
             if self.offscreen.is_some() {
-                self.offscreen = Some(OffscreenTarget::new(&self.device, width_px, height_px));
+                self.offscreen = Some(OffscreenTarget::new(&self.gpu.device, width_px, height_px));
             }
         }
         if size_changed || dpr_changed || self.surface_needs_reconfigure {
@@ -242,7 +241,7 @@ impl GpuTerminalRenderer {
                 surface_state.config.height = height_px;
                 surface_state
                     .surface
-                    .configure(&self.device, &surface_state.config);
+                    .configure(&self.gpu.device, &surface_state.config);
             }
             self.surface_needs_reconfigure = false;
         }
@@ -260,11 +259,11 @@ impl GpuTerminalRenderer {
             surface_state.config.height = 1;
             surface_state
                 .surface
-                .configure(&self.device, &surface_state.config);
+                .configure(&self.gpu.device, &surface_state.config);
             for _ in 0..=surface_state.config.desired_maximum_frame_latency {
                 match surface_state.surface.get_current_texture() {
                     wgpu::CurrentSurfaceTexture::Success(tex)
-                    | wgpu::CurrentSurfaceTexture::Suboptimal(tex) => self.queue.present(tex),
+                    | wgpu::CurrentSurfaceTexture::Suboptimal(tex) => self.gpu.queue.present(tex),
                     _ => break,
                 }
             }
@@ -292,7 +291,7 @@ impl GpuTerminalRenderer {
             surface_state.config.height = self.height_px;
             surface_state
                 .surface
-                .configure(&self.device, &surface_state.config);
+                .configure(&self.gpu.device, &surface_state.config);
         }
     }
 
@@ -384,7 +383,7 @@ impl GpuTerminalRenderer {
             if self.surface_needs_reconfigure {
                 surface_state
                     .surface
-                    .configure(&self.device, &surface_state.config);
+                    .configure(&self.gpu.device, &surface_state.config);
             }
             match surface_state.surface.get_current_texture() {
                 wgpu::CurrentSurfaceTexture::Success(tex) => (tex, false),
@@ -392,7 +391,7 @@ impl GpuTerminalRenderer {
                 wgpu::CurrentSurfaceTexture::Outdated => {
                     surface_state
                         .surface
-                        .configure(&self.device, &surface_state.config);
+                        .configure(&self.gpu.device, &surface_state.config);
                     match surface_state.surface.get_current_texture() {
                         wgpu::CurrentSurfaceTexture::Success(tex) => (tex, false),
                         wgpu::CurrentSurfaceTexture::Suboptimal(tex) => (tex, true),
@@ -417,22 +416,25 @@ impl GpuTerminalRenderer {
         let view = surface_tex
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
-        self.upload_to_pipelines(true);
+        let pipelines = self.gpu.pipelines(surface_tex.texture.format());
+        self.upload(&pipelines);
 
         let mut encoder = self
+            .gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("gpu-renderer.surface_encoder"),
             });
-        self.pipelines.encode_frame(
+        self.buffers.encode_frame(
+            &pipelines,
             &mut encoder,
             &view,
             snapshot.theme.bg,
             &self.atlas,
             &self.kitty,
         );
-        self.queue.submit(std::iter::once(encoder.finish()));
-        self.queue.present(surface_tex);
+        self.gpu.queue.submit(std::iter::once(encoder.finish()));
+        self.gpu.queue.present(surface_tex);
         self.surface_needs_reconfigure = suboptimal;
         self.last_present_skipped = false;
         Ok(())
@@ -456,23 +458,18 @@ impl GpuTerminalRenderer {
         self.prepare_frame(snapshot)?;
         self.ensure_offscreen_resources();
 
-        let use_main = self.pipelines.format() == wgpu::TextureFormat::Rgba8Unorm;
-        self.upload_to_pipelines(use_main);
+        let pipelines = self.gpu.pipelines(OFFSCREEN_FORMAT);
+        self.upload(&pipelines);
 
         let mut encoder = self
+            .gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("gpu-renderer.offscreen_encoder"),
             });
         if let Some(target) = &self.offscreen {
-            let active_pipelines = if use_main {
-                &self.pipelines
-            } else if let Some(off_p) = &self.offscreen_pipelines {
-                off_p
-            } else {
-                &self.pipelines
-            };
-            active_pipelines.encode_frame(
+            self.buffers.encode_frame(
+                &pipelines,
                 &mut encoder,
                 target.view(),
                 snapshot.theme.bg,
@@ -480,13 +477,14 @@ impl GpuTerminalRenderer {
                 &self.kitty,
             );
         }
-        self.queue.submit(std::iter::once(encoder.finish()));
-        let _ = self.device.poll(wgpu::PollType::Poll);
+        self.gpu.queue.submit(std::iter::once(encoder.finish()));
+        let _ = self.gpu.device.poll(wgpu::PollType::Poll);
         Ok(())
     }
 
     pub fn wait_idle(&self) -> Result<(), RenderError> {
-        self.device
+        self.gpu
+            .device
             .poll(wgpu::PollType::wait_indefinitely())
             .map_err(|e| RenderError::Readback(e.to_string()))?;
         Ok(())
@@ -496,23 +494,18 @@ impl GpuTerminalRenderer {
         self.prepare_frame(snapshot)?;
         self.ensure_offscreen_resources();
 
-        let use_main = self.pipelines.format() == wgpu::TextureFormat::Rgba8Unorm;
-        self.upload_to_pipelines(use_main);
+        let pipelines = self.gpu.pipelines(OFFSCREEN_FORMAT);
+        self.upload(&pipelines);
 
         let mut encoder = self
+            .gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("gpu-renderer.readback_encoder"),
             });
         if let Some(target) = &self.offscreen {
-            let active_pipelines = if use_main {
-                &self.pipelines
-            } else if let Some(off_p) = &self.offscreen_pipelines {
-                off_p
-            } else {
-                &self.pipelines
-            };
-            active_pipelines.encode_frame(
+            self.buffers.encode_frame(
+                &pipelines,
                 &mut encoder,
                 target.view(),
                 snapshot.theme.bg,
@@ -521,14 +514,14 @@ impl GpuTerminalRenderer {
             );
             target.encode_copy_to_readback(&mut encoder);
         }
-        self.queue.submit(std::iter::once(encoder.finish()));
+        self.gpu.queue.submit(std::iter::once(encoder.finish()));
 
         let Some(target) = &self.offscreen else {
             return Err(RenderError::Readback(
                 "offscreen target unavailable".to_owned(),
             ));
         };
-        target.read_rgba(&self.device)
+        target.read_rgba(&self.gpu.device)
     }
 
     fn ensure_offscreen_resources(&mut self) {
@@ -538,16 +531,10 @@ impl GpuTerminalRenderer {
             .is_none_or(|t| t.dimensions() != (self.width_px, self.height_px));
         if needs_target {
             self.offscreen = Some(OffscreenTarget::new(
-                &self.device,
+                &self.gpu.device,
                 self.width_px,
                 self.height_px,
             ));
-        }
-        if self.pipelines.format() != wgpu::TextureFormat::Rgba8Unorm
-            && self.offscreen_pipelines.is_none()
-        {
-            let (off_p, _, _) = GpuPipelines::new(&self.device, wgpu::TextureFormat::Rgba8Unorm);
-            self.offscreen_pipelines = Some(off_p);
         }
     }
 
@@ -587,8 +574,8 @@ impl GpuTerminalRenderer {
                     snapshot.cols,
                     row,
                     &snapshot.theme,
-                    &self.device,
-                    &self.queue,
+                    &self.gpu.device,
+                    &self.gpu.queue,
                     &mut self.atlas,
                     cached,
                 )?;
@@ -632,8 +619,8 @@ impl GpuTerminalRenderer {
                         snapshot.cols,
                         row,
                         &snapshot.theme,
-                        &self.device,
-                        &self.queue,
+                        &self.gpu.device,
+                        &self.gpu.queue,
                         &mut self.atlas,
                         dst,
                     )?;
@@ -659,8 +646,8 @@ impl GpuTerminalRenderer {
                     snapshot.cols,
                     row,
                     &snapshot.theme,
-                    &self.device,
-                    &self.queue,
+                    &self.gpu.device,
+                    &self.gpu.queue,
                     &mut self.atlas,
                     cached,
                 )?;
@@ -712,8 +699,8 @@ impl GpuTerminalRenderer {
         }
 
         self.kitty.prepare(
-            &self.device,
-            &self.queue,
+            &self.gpu.device,
+            &self.gpu.queue,
             &snapshot.images,
             &snapshot.placements,
             metrics,
@@ -735,16 +722,9 @@ impl GpuTerminalRenderer {
         Ok(())
     }
 
-    fn upload_to_pipelines(&mut self, use_main: bool) {
-        let target = if use_main {
-            &mut self.pipelines
-        } else if let Some(off_p) = &mut self.offscreen_pipelines {
-            off_p
-        } else {
-            &mut self.pipelines
-        };
-
-        let is_srgb = if is_srgb_format(target.format()) {
+    fn upload(&mut self, pipelines: &PipelineSet) {
+        let target = &mut self.buffers;
+        let is_srgb = if is_srgb_format(pipelines.format()) {
             1.0
         } else {
             0.0
@@ -752,7 +732,7 @@ impl GpuTerminalRenderer {
         let alpha_sz = self.atlas.alpha_size();
         let color_sz = self.atlas.color_size();
         target.update_uniforms(
-            &self.queue,
+            &self.gpu.queue,
             [
                 self.width_px as f32,
                 self.height_px as f32,
@@ -771,22 +751,28 @@ impl GpuTerminalRenderer {
 
         target
             .bg_buffer
-            .write(&self.device, &self.queue, &self.staging_bg);
-        target
-            .block_cursor_buffer
-            .write(&self.device, &self.queue, &self.staging_block_cursor);
+            .write(&self.gpu.device, &self.gpu.queue, &self.staging_bg);
+        target.block_cursor_buffer.write(
+            &self.gpu.device,
+            &self.gpu.queue,
+            &self.staging_block_cursor,
+        );
         target
             .fg_rect_buffer
-            .write(&self.device, &self.queue, &self.staging_fg_rects);
+            .write(&self.gpu.device, &self.gpu.queue, &self.staging_fg_rects);
         target
             .glyph_buffer
-            .write(&self.device, &self.queue, &self.staging_glyphs);
-        target
-            .cursor_rect_buffer
-            .write(&self.device, &self.queue, &self.staging_cursor_rects);
-        target
-            .kitty_instance_buffer
-            .write(&self.device, &self.queue, self.kitty.instances());
+            .write(&self.gpu.device, &self.gpu.queue, &self.staging_glyphs);
+        target.cursor_rect_buffer.write(
+            &self.gpu.device,
+            &self.gpu.queue,
+            &self.staging_cursor_rects,
+        );
+        target.kitty_instance_buffer.write(
+            &self.gpu.device,
+            &self.gpu.queue,
+            self.kitty.instances(),
+        );
     }
 }
 
@@ -825,13 +811,6 @@ fn contrast_block_cursor_glyphs(
     }
 }
 
-fn watch_loss(device: &wgpu::Device) -> Arc<AtomicBool> {
-    let lost = Arc::new(AtomicBool::new(false));
-    let flag = Arc::clone(&lost);
-    device.set_device_lost_callback(move |_, _| flag.store(true, Ordering::Release));
-    lost
-}
-
 fn acquire_error(status: &wgpu::CurrentSurfaceTexture) -> RenderError {
     match status {
         wgpu::CurrentSurfaceTexture::Lost | wgpu::CurrentSurfaceTexture::Validation => {
@@ -839,19 +818,6 @@ fn acquire_error(status: &wgpu::CurrentSurfaceTexture) -> RenderError {
         }
         other => RenderError::SurfaceAcquire(format!("{other:?}")),
     }
-}
-
-fn request_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue), RenderError> {
-    pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        label: Some("gpu-renderer.device"),
-        required_features: wgpu::Features::empty(),
-        required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
-        memory_hints: wgpu::MemoryHints::Performance,
-        trace: wgpu::Trace::Off,
-        experimental_features: wgpu::ExperimentalFeatures::disabled(),
-        default_queue: wgpu::QueueDescriptor::default(),
-    }))
-    .map_err(|e| RenderError::DeviceCreation(e.to_string()))
 }
 
 fn pick_surface_format(

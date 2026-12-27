@@ -1,7 +1,7 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use gpu_renderer::{CellMetrics, FontConfig, FrameStats, GpuTerminalRenderer};
+use gpu_renderer::{CellMetrics, FontConfig, FrameStats, GpuTerminalRenderer, SharedGpu};
 use gpu_terminal_host::contract::{Size, SurfaceRect, ThemePalette};
 
 use crate::EngineError;
@@ -49,7 +49,16 @@ impl GpuTerminal {
         font: FontConfig,
         theme: ThemePalette,
     ) -> Result<Self, EngineError> {
-        let (session, renderer) = GpuTerminalSession::new_headless(size, font, theme)?;
+        Self::new_shared(&SharedGpu::default(), size, font, theme)
+    }
+
+    pub fn new_shared(
+        gpu: &SharedGpu,
+        size: Size,
+        font: FontConfig,
+        theme: ThemePalette,
+    ) -> Result<Self, EngineError> {
+        let (session, renderer) = GpuTerminalSession::new_headless(gpu, size, font, theme)?;
         Ok(Self {
             renderer: parking_lot::Mutex::new(renderer),
             session: Mutex::new(session),
@@ -113,28 +122,12 @@ impl Drawing<'_> {
         rect: SurfaceRect,
         dpr: f64,
     ) -> Result<(), EngineError> {
-        let mut session = lock(self.session);
-        let (renderer, dpr) = session.surface_renderer(instance, surface, rect, dpr)?;
-        *self.renderer = renderer;
-        session.adopt_renderer(&self.renderer, Some((rect, dpr)));
-        Ok(())
+        lock(self.session).attach_surface(&mut self.renderer, instance, surface, rect, dpr)
     }
 
-    pub fn detach_surface(&mut self) -> Result<(), EngineError> {
-        let mut session = lock(self.session);
-        *self.renderer = session.headless_renderer()?;
-        session.adopt_renderer(&self.renderer, None);
-        Ok(())
-    }
-
+    /// Leaves the surface, or a lost device, for an offscreen target on the live device.
     pub fn rebuild_headless(&mut self) -> Result<(), EngineError> {
-        let mut session = lock(self.session);
-        let mut renderer = session.headless_renderer()?;
-        let (width_px, height_px) = session.viewport_px();
-        renderer.resize(width_px, height_px, renderer.cell_metrics().dpr)?;
-        *self.renderer = renderer;
-        session.adopt_renderer(&self.renderer, None);
-        Ok(())
+        lock(self.session).rebuild_headless(&mut self.renderer)
     }
 
     pub fn release_drawables(&mut self) -> Result<(), EngineError> {

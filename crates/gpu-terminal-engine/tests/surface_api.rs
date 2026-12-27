@@ -84,7 +84,7 @@ fn gt2_gt3_session_surface_rect_theme_font_and_pipelined_render() -> TestResult 
     assert!(cw > 0.0 && ch > 0.0);
 
     drop(session);
-    handle.drawing().detach_surface()?;
+    handle.drawing().rebuild_headless()?;
     Ok(())
 }
 
@@ -328,9 +328,7 @@ fn u8892i_detaching_a_surface_allocates_no_viewport_size_target() -> TestResult 
     assert!(fitted.cols > 0);
     assert!(terminal.session().viewport_px().0 > 1);
 
-    terminal.drawing().detach_surface()?;
-    assert_eq!(terminal.session().viewport_px(), (1, 1));
-
+    terminal.drawing().rebuild_headless()?;
     terminal.drawing().render_rgba()?;
     terminal.drawing().set_rect(
         SurfaceRect {

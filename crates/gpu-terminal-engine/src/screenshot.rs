@@ -2,7 +2,7 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use ghostty_vt::ScrollViewport;
-use gpu_renderer::{CellMetrics, FontConfig, FrameSnapshot, GpuTerminalRenderer};
+use gpu_renderer::{CellMetrics, FontConfig, FrameSnapshot, GpuTerminalRenderer, SharedGpu};
 use gpu_terminal_host::contract::{TerminalBackend, TurnRow};
 
 use crate::EngineError;
@@ -70,7 +70,7 @@ impl GpuTerminalManager {
         let dpr = sanitize_dpr(opts.dpr);
         let font = capture_font(handle.session().font(), dpr);
 
-        let mut result = with_shared_capture(&font, |shared| {
+        let mut result = with_shared_capture(&self.gpu, &font, |shared| {
             let metrics = shared.renderer.cell_metrics();
             let frames = capture_frames(
                 terminal_id,
@@ -173,14 +173,20 @@ fn sanitize_dpr(dpr: f32) -> f32 {
 }
 
 fn with_shared_capture<R>(
+    gpu: &SharedGpu,
     font: &FontConfig,
     f: impl FnOnce(&mut SharedCapture) -> Result<R, EngineError>,
 ) -> Result<R, EngineError> {
     let mut slot = SHARED_CAPTURE
         .lock()
         .map_err(|e| EngineError::LockPoisoned(e.to_string()))?;
+    if let Some(Ok(shared)) = &*slot
+        && !shared.renderer.draws_with(gpu)
+    {
+        *slot = None;
+    }
     if slot.is_none() {
-        match GpuTerminalRenderer::new_headless(1, 1, font.clone()) {
+        match GpuTerminalRenderer::new_shared(gpu, 1, 1, font.clone()) {
             Ok(renderer) => {
                 *slot = Some(Ok(SharedCapture {
                     renderer,

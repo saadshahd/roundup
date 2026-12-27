@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
-use gpu_renderer::FontConfig;
+use gpu_renderer::{FontConfig, SharedGpu};
 use gpu_terminal_host::contract::{Size, ThemePalette};
 
 use crate::EngineError;
@@ -11,12 +11,22 @@ use crate::session::GpuTerminalSession;
 #[derive(Default)]
 pub struct GpuTerminalManager {
     sessions: RwLock<HashMap<String, Arc<GpuTerminal>>>,
+    pub(crate) gpu: SharedGpu,
 }
 
 impl GpuTerminalManager {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// `instance` returns the instance that the Terminals' surfaces are made with.
+    #[must_use]
+    pub fn on_instance(instance: fn() -> wgpu::Instance) -> Self {
+        Self {
+            gpu: SharedGpu::new(instance),
+            ..Self::default()
+        }
     }
 
     pub fn insert(
@@ -39,7 +49,7 @@ impl GpuTerminalManager {
         font: FontConfig,
         theme: ThemePalette,
     ) -> Result<Arc<GpuTerminal>, EngineError> {
-        let terminal = GpuTerminal::new_headless(size, font, theme)?;
+        let terminal = GpuTerminal::new_shared(&self.gpu, size, font, theme)?;
         self.insert(terminal_id, terminal)
     }
 

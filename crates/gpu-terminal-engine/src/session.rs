@@ -2,7 +2,9 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use ghostty_vt::{Key, KeyAction, Mods, MouseAction, MouseButton};
-use gpu_renderer::{CellMetrics, FontConfig, FrameSnapshot, FrameStats, GpuTerminalRenderer};
+use gpu_renderer::{
+    CellMetrics, FontConfig, FrameSnapshot, FrameStats, GpuTerminalRenderer, SharedGpu,
+};
 use gpu_terminal_host::contract::{
     PlayLineMatch, ScrollPlace, SerializedScreen, Size, SurfaceRect, TerminalBackend, ThemePalette,
     TurnRow, ViewRows,
@@ -91,11 +93,12 @@ fn sync_backend_geometry(backend: &mut GhosttyBackend, renderer: &GpuTerminalRen
 
 impl GpuTerminalSession {
     pub(crate) fn new_headless(
+        gpu: &SharedGpu,
         size: Size,
         font: FontConfig,
         theme: ThemePalette,
     ) -> Result<(Self, GpuTerminalRenderer), EngineError> {
-        let mut renderer = GpuTerminalRenderer::new_headless(64, 64, font.clone())?;
+        let mut renderer = GpuTerminalRenderer::new_shared(gpu, 64, 64, font.clone())?;
         let dpr = f64::from(font.dpr).max(1.0);
         let metrics = renderer.cell_metrics();
         let (width, height) = pixels(size, metrics);
@@ -144,54 +147,42 @@ impl GpuTerminalSession {
         )
     }
 
-    pub(crate) fn surface_renderer(
-        &self,
+    pub(crate) fn attach_surface(
+        &mut self,
+        renderer: &mut GpuTerminalRenderer,
         instance: wgpu::Instance,
         surface: wgpu::Surface<'static>,
         rect: SurfaceRect,
         dpr: f64,
-    ) -> Result<(GpuTerminalRenderer, f64), EngineError> {
-        let safe_dpr = if dpr.is_finite() && dpr > 0.0 {
+    ) -> Result<(), EngineError> {
+        let dpr = if dpr.is_finite() && dpr > 0.0 {
             dpr
         } else {
             1.0
         };
-        let (width_px, height_px) = rect_to_physical(rect, safe_dpr);
-        let mut font = self.font.clone();
-        font.dpr = safe_dpr as f32;
-        let mut renderer =
-            GpuTerminalRenderer::new_with_surface(instance, surface, width_px, height_px, font)?;
-        let (pad_left, pad_top) = self.padding_for(safe_dpr);
+        let (width_px, height_px) = rect_to_physical(rect, dpr);
+        renderer.attach_surface(instance, surface, width_px, height_px, dpr as f32)?;
+        let (pad_left, pad_top) = self.padding_for(dpr);
         renderer.set_padding_px(pad_left, pad_top);
-        Ok((renderer, safe_dpr))
-    }
-
-    pub(crate) fn headless_renderer(&self) -> Result<GpuTerminalRenderer, EngineError> {
-        let mut font = self.font.clone();
-        font.dpr = self.dpr as f32;
-        let mut renderer = GpuTerminalRenderer::new_headless(1, 1, font)?;
-        let (pad_left, pad_top) = self.padding_for(self.dpr);
-        renderer.set_padding_px(pad_left, pad_top);
-        Ok(renderer)
-    }
-
-    pub(crate) fn adopt_renderer(
-        &mut self,
-        renderer: &GpuTerminalRenderer,
-        surface: Option<(SurfaceRect, f64)>,
-    ) {
-        match surface {
-            Some((rect, dpr)) => {
-                self.font.dpr = dpr as f32;
-                self.rect = rect;
-                self.dpr = dpr;
-                self.visible = true;
-                self.has_surface = true;
-            }
-            None => self.has_surface = false,
-        }
+        self.font.dpr = dpr as f32;
+        self.rect = rect;
+        self.dpr = dpr;
+        self.visible = true;
+        self.has_surface = true;
         self.backend.invalidate_bridge();
         self.adopt_geometry(renderer);
+        Ok(())
+    }
+
+    pub(crate) fn rebuild_headless(
+        &mut self,
+        renderer: &mut GpuTerminalRenderer,
+    ) -> Result<(), EngineError> {
+        renderer.rebuild_headless()?;
+        self.has_surface = false;
+        self.backend.invalidate_bridge();
+        self.adopt_geometry(renderer);
+        Ok(())
     }
 
     pub fn claim_rebuild(&mut self) -> bool {
@@ -682,6 +673,7 @@ mod tests {
     fn gt3_attached_resize_preserves_viewport_and_hidden_skips_offscreen_render()
     -> Result<(), Box<dyn std::error::Error>> {
         let (session, mut renderer) = match GpuTerminalSession::new_headless(
+            &SharedGpu::default(),
             Size { cols: 80, rows: 24 },
             FontConfig::default(),
             test_theme(),
@@ -733,6 +725,7 @@ mod tests {
     fn gt3_hidden_non_empty_set_rect_proposes_fit_without_rendering()
     -> Result<(), Box<dyn std::error::Error>> {
         let (session, mut renderer) = match GpuTerminalSession::new_headless(
+            &SharedGpu::default(),
             Size { cols: 80, rows: 24 },
             FontConfig::default(),
             test_theme(),
@@ -776,6 +769,7 @@ mod tests {
     fn gt22_session_proposes_the_grid_with_the_crop_margin()
     -> Result<(), Box<dyn std::error::Error>> {
         let (mut session, _renderer) = match GpuTerminalSession::new_headless(
+            &SharedGpu::default(),
             Size { cols: 80, rows: 24 },
             FontConfig::default(),
             test_theme(),
