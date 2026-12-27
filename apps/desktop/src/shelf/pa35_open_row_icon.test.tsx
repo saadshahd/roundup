@@ -31,7 +31,7 @@ it("pa35_an_open_todo_icon_keeps_its_state_class_and_takes_no_accent", async () 
   const closed = tone();
 
   expect(closed).toBeTruthy();
-  fireEvent.click(found(frame.querySelector<HTMLButtonElement>(".todo-open")));
+  fireEvent.click(found(frame.querySelector<HTMLButtonElement>(".todo-row-button")), { detail: 1 });
   await waitFor(() => expect(document.querySelector('.drawer[data-open="true"]')).not.toBeNull());
   expect(tone()).toBe(closed);
   expect(glyphOf(frame).classList.contains("glyph-accent")).toBe(false);

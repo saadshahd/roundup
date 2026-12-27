@@ -198,7 +198,7 @@ input:is(.todo-tick, [type="range"])[data-pressed="true"]:not(:disabled, [aria-d
   font-family: var(--button-font, var(--font-mono)); /* taste-skill-ignore: design-system.md requires mono for action captions. */
 }
 
-.tab-name, .tab-name *, .app-picker-value, .shelf-group-name, .overview-name,
+.tab-name, .tab-name *, .app-picker-value, .overview-name,
 .todo-meta, .todo-meta *,
 [data-button].todo-ref-link, [data-button].todo-ref-link *,
 .todo-history-line, .todo-history-line *,

@@ -11,7 +11,7 @@ const found = chromePath();
 
 const rendered = art && found ? it : it.skip;
 
-const rows = '.shelf [data-shelf-group="unassigned"] .todo-list .todo-row-button';
+const rows = '.shelf #todos-to-come .todo-list .todo-row-button';
 
 const ALT = 1;
 
@@ -34,9 +34,9 @@ const setup = async (reduced: boolean) => {
     if (tab.getAttribute('aria-expanded') !== 'true') tab.click();
   }`);
   await page.call(`() => {
-    document.querySelector('.shelf [data-shelf-group="unassigned"] .shelf-group-control')?.click();
+    document.querySelector('.shelf [data-fold][aria-controls=todos-to-come][aria-expanded=false]')?.click();
   }`);
-  await page.until(`() => document.querySelectorAll(".shelf .todo-list .todo-row-button").length > 2`);
+  await page.until(`() => document.querySelectorAll("#todos-to-come .todo-list .todo-row-button").length > 2`);
 };
 
 const sample = (quarter: boolean) => page.call<void>(`(rows, quarter) => {
@@ -244,33 +244,4 @@ rendered("u3010c_inserting_a_row_leaves_the_rows_above_it_in_place", async () =>
   save("insertion", { before, frames: run });
 
   for (const id of before) expect(Math.max(...run.map((frame) => Math.abs(frame.tops[id]! - run[0]!.tops[id]!)))).toBeLessThanOrEqual(1);
-}, 60_000);
-
-rendered("u3010c_pointer_move_to_another_owner_group_slides_the_rows_it_leaves", async () => {
-  await setup(false);
-
-  const before = await ids();
-  const from = await centre(0);
-
-  await sample(true);
-  await page.pointer("down", from.x, from.y);
-  await page.pointer("move", from.x, from.y - 6);
-  await page.until(`() => !!document.querySelector('.shelf [data-shelf-group="me"] .shelf-group-head')`);
-
-  const to = await page.call<{ x: number; y: number }>(`() => {
-    const el = document.querySelector('.shelf [data-shelf-group="me"] .shelf-group-head'); el.scrollIntoView({block: 'nearest'}); const b = el.getBoundingClientRect();
-    return {x: b.left + b.width / 2, y: b.top + b.height / 2};
-  }`);
-
-  for (let step = 1; step <= 8; step++) await page.pointer("move", from.x + ((to.x - from.x) * step) / 8, from.y - 6 + ((to.y - from.y + 6) * step) / 8);
-  await page.pointer("up", to.x, to.y);
-  await page.until(`() => window.__fake.app.calls.some(c => c.method === 'todo.assign')`);
-
-  const run = await stop();
-  const assigns = await page.call<unknown[]>(`() => window.__fake.app.calls.filter(c => c.method === 'todo.assign').map(c => c.params)`);
-
-  expect(assigns).toHaveLength(1);
-  expect(await reorders()).toEqual([]);
-  expect(await ids()).not.toContain(before[0]);
-  save("owner-move", { before, frames: run });
 }, 60_000);

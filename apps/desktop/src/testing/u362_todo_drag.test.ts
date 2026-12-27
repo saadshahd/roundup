@@ -26,9 +26,9 @@ const setup = async (worst = false, origin = "", width = 1280, height = 820) => 
     const tab = document.querySelector('#shelf-tab-todos');
     if (tab.getAttribute('aria-expanded') !== 'true') tab.click();
   }`);
-  await page.until(`() => Boolean(document.querySelector('.shelf [data-shelf-group="unassigned"] .shelf-group-control'))`);
+  await page.until(`() => Boolean(document.querySelector('.shelf .todo-row, .shelf [data-fold]'))`);
   await page.until(`() => !document.querySelector('.rail-row[data-selected]')`);
-  await page.call(`() => document.querySelector('.shelf [data-shelf-group="unassigned"] .shelf-group-control')?.click()`);
+  await page.call(`() => document.querySelector('.shelf [data-fold][aria-controls="todos-to-come"][aria-expanded="false"]')?.click()`);
   await page.until(`() => Boolean(document.querySelector('.shelf .todo-row-button'))`);
 };
 
@@ -100,37 +100,6 @@ run('u362 rendered Todo drag', () => {
   }
 });
 
-run('u362 rendered Todo drag that moves nothing', () => {
-  it('u362_a_drop_elsewhere_escape_or_on_an_agent_calls_nothing', async () => {
-    await page.scheme('light');
-    await setup();
-    const id = await page.call<string>(`() => document.querySelector('.shelf .todo-row').dataset.todo`);
-    const from = await point(`.shelf [data-todo="${id}"] .todo-row-button`);
-    const home = await point('.rail-row[data-branch][aria-expanded]');
-    const elsewhere = await point('.shelf-head');
-    const calls = () => page.call<string[]>(`() => window.__fake.app.calls.filter(c => c.method === 'todo.move' || c.method === 'todo.reorder').map(c => c.method)`);
-
-    await page.pointer('down', from.x, from.y);
-    await page.pointer('move', home.x, home.y);
-    expect(await page.call(`() => Boolean(document.querySelector('[data-todo-drop]'))`)).toBe(true);
-    await page.press('Escape', 'Escape');
-    await page.pointer('up', home.x, home.y);
-    expect(await page.call(`() => document.querySelector('[data-todo-drop]')`)).toBeNull();
-    await page.pointer('down', from.x, from.y);
-    await page.pointer('move', home.x, home.y);
-    await page.pointer('move', elsewhere.x + 10, elsewhere.y);
-    expect(await page.call(`() => document.querySelector('[data-todo-drop]')`)).toBeNull();
-    await page.pointer('up', elsewhere.x + 10, elsewhere.y);
-    const agent = await point('.rail-row:not([data-branch])');
-    await page.pointer('down', from.x, from.y);
-    await page.pointer('move', agent.x, agent.y);
-    expect(await page.call(`() => document.querySelector('[data-todo-drop]')`)).toBeNull();
-    await page.pointer('up', agent.x, agent.y);
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(await calls()).toEqual([]);
-  }, 60_000);
-});
-
 run('u362 rendered move failure', () => {
   for (const scheme of ['light'] as const) {
     it(`u362_a_failed_move_stays_visible_on_the_densest_seed ${scheme}`, async () => {
@@ -143,7 +112,7 @@ run('u362 rendered move failure', () => {
       await page.press('k', 'KeyK', 4);
       await page.press('b', 'KeyB');
       await page.until(`() => document.querySelectorAll('.shelf .todo-row').length === 200`);
-      await page.call(`() => document.querySelector('.shelf [data-shelf-group="unassigned"] .shelf-group-control[aria-expanded="false"]')?.click()`);
+      await page.call(`() => document.querySelector('.shelf [data-fold][aria-controls="todos-to-come"][aria-expanded="false"]')?.click()`);
       await page.until(`() => document.querySelector('.shelf .todo-row-button').getBoundingClientRect().width > 0`);
       await page.call(`() => { document.querySelector('.shelf').style.width = '163px'; }`);
       await page.call(`async () => {

@@ -51,7 +51,6 @@ describe("u3771 the motion reads its timings from Tokens", () => {
       [rows, "todo-ring-pop", "--duration-ring"],
       [rows, "todo-tick-draw", "--duration-tick"],
       [rows, "todo-strike-grow", "--duration-strike"],
-      [rows, "todo-count-roll", "--duration-count"],
       [bar, "transition-duration", "--duration-bar"],
     ];
 

@@ -58,13 +58,7 @@ describe("u360 D12 left edges", () => {
     const rows = document.querySelectorAll(".shelf-row");
 
     for (const [index, row] of [...rows].entries()) {
-      const group = document.createElement("div");
-
-      group.setAttribute("data-shelf-group", `group-${index}`);
-      group.setAttribute("role", "treeitem");
-      group.setAttribute("aria-level", String(index + 1));
-      row.replaceWith(group);
-      group.append(row);
+      row.setAttribute("aria-level", String(index + 1));
 
       if (!glyph) row.querySelector(".shelf-glyph")!.replaceChildren();
 

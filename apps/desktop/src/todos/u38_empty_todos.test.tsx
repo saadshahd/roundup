@@ -7,10 +7,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { connectProject, ConnectedProjectContext } from "../state/connectedProject";
 import { createFakeApp } from "../testing/fakeApp";
 import { ToastHost } from "../testing/toastHost";
-import { notice, notices } from "../testing/notices";
 import { event } from "../testing/nodes";
 import { mountTodos, todo } from "./testHarness";
 import { useTodoList } from "./todoList";
+import { copy } from "./copy";
 import { Todos } from "./Todos";
 
 const render = (view: () => JSX.Element) => renderWithoutClock(() => <DisplayClockContext value={() => () => 0}><ToastHost>{view()}</ToastHost></DisplayClockContext>);
@@ -136,18 +136,18 @@ describe("u38 empty Todos", () => {
     ));
     flush();
 
-    const exhausted = await waitFor(() => notice("alert"));
+    const unread = await screen.findByText(copy.todosUnread);
 
     expect(calls).toBe(READ_ATTEMPTS);
 
     app.emit(event({ name: "todo.created", data: todo(1) }));
     await waitFor(() => expect(calls).toBe(READ_ATTEMPTS + 1));
 
-    expect(notice("alert")).toBe(exhausted);
+    expect(screen.getByText(copy.todosUnread)).toBe(unread);
 
     retry.resolve([]);
 
-    await waitFor(() => expect(notices("alert")).toEqual([]));
+    await waitFor(() => expect(screen.queryByText(copy.todosUnread)).toBeNull());
     expect(calls).toBe(READ_ATTEMPTS + 1);
   });
 
@@ -169,7 +169,7 @@ describe("u38 empty Todos", () => {
     ));
     flush();
 
-    expect((await screen.findByText(/daemon says no/)).textContent).toBe("daemon says no");
+    expect(await screen.findByText(copy.todosUnread)).toBeTruthy();
     expect(screen.queryByText("No Todos yet")).toBeNull();
   });
 });

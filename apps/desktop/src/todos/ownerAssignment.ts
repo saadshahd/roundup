@@ -19,8 +19,6 @@ export const createOwnerAssignment = (source: {
   advance: () => Advance | undefined;
   fail: (id: number, message: string | null) => void;
 }) => {
-  const [revealed, setRevealed] = createSignal<string | null>(null);
-  const [arriving, setArriving] = createSignal<readonly string[]>([]);
   const [regrouped, regroup] = createSignal<{ id: number; owner: Actor | null; focus: ReturnType<typeof captureFocus> } | null>(null);
   const setRegrouped = (request: { id: number; owner: Actor | null; focus?: ReturnType<typeof captureFocus> } | null) => regroup(request && { ...request, focus: request.focus ?? captureFocus() });
 
@@ -36,31 +34,15 @@ export const createOwnerAssignment = (source: {
     queueMicrotask(() => {
       const kept = document.activeElement;
 
-      if (kept && kept !== document.body && kept.isConnected && !kept.closest("[role=menu]")) return (setRegrouped(null), setRevealed(null));
+      if (kept && kept !== document.body && kept.isConnected && !kept.closest("[role=menu]")) return setRegrouped(null);
 
       const button = rowButtonOf(id);
 
       if (button) {
         request.focus(() => button.focus());
         setRegrouped(null);
-        setRevealed(null);
       }
     });
-  });
-
-  createEffect(() => source.todos.all().map(todo => ({ id: todo.id, owner: todo.owner ? { ...todo.owner } : null })), (next, previous) => {
-    if (!previous) return;
-
-    const groups = untrack(() => next.filter(todo => {
-      const was = previous.find(each => each.id === todo.id);
-
-      return was && !sameOwner(was.owner, todo.owner);
-    }).map(todo => ownersOnRail(source.connected).find(owner => sameOwner(owner.actor, todo.owner))?.id ?? "unassigned"));
-
-    if (groups.length) {
-      setArriving(groups);
-      queueMicrotask(() => setArriving([]));
-    }
   });
 
   const assign = async (id: number, owner: Actor | null) => {
@@ -71,13 +53,10 @@ export const createOwnerAssignment = (source: {
     source.fail(id, message);
 
     if (message === null && advance) await advance(focus);
-    else if (message === null) {
-      setRevealed(ownersOnRail(source.connected).find(each => sameOwner(each.actor, owner))?.id ?? "unassigned");
-      regroup({ id, owner, focus });
-    }
+    else if (message === null) regroup({ id, owner, focus });
   };
 
-  return { revealed, arrivals: arriving, setRevealed, setRegrouped, assign };
+  return { setRegrouped, assign };
 };
 
 export const createOwnerKeys = (source: {

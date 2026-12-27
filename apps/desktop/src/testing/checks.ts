@@ -607,7 +607,7 @@ const d9 = (page: Page): Measure => {
   const reduced = page.view.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
   return offender(page, (el, style) => {
-    const steps = el.closest(".todo-row, .todo-progress") ? TODO_MOTION_SECONDS : MOTION_SECONDS;
+    const steps = el.closest(".todo-row") ? TODO_MOTION_SECONDS : MOTION_SECONDS;
 
     const permitted = (duration: number, fade: boolean) => duration === 0 || (reduced
       ? fade && Math.abs(duration - 0.15) <= 0.15 * 0.25
@@ -724,7 +724,7 @@ const d12 = (page: Page): Measure => {
     const own = rows.filter((one) => one.list === list);
 
     const indent = (row: Element) => {
-      const level = list === "pads" ? row.closest("[data-shelf-group]")?.getAttribute("aria-level") : row.getAttribute("aria-level");
+      const level = row.getAttribute("aria-level");
       const nested = list === "pads" && row instanceof HTMLElement ? Number(row.style.getPropertyValue("--todo-depth") || 0) : 0;
 
       return (Number(level ?? 1) - 1 + nested) * parseFloat(page.token("tree-step") ?? page.token("space-5") ?? "0");
@@ -781,7 +781,7 @@ const monoOffenders = (page: Page, regions: Element[]): Element[] => {
 
       if (!el || (node.textContent ?? "").trim() === "" || !page.elements.includes(el) || el.closest('[data-mono], code, kbd, samp')) continue;
 
-      if (el.closest('[data-button]') && !el.closest('.tab-name, .shelf-group-name, .overview-name')) continue;
+      if (el.closest('[data-button]') && !el.closest('.tab-name, .overview-name')) continue;
 
       if (page.resolve(page.style(el).fontFamily) === mono) offenders.push(el);
     }

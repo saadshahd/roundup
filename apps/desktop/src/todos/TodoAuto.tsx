@@ -1,26 +1,10 @@
 import type { RailNode } from "@contracts/agent/RailNode";
 import { createEffect, createMemo, createSignal, onCleanup, Show, type Accessor } from "solid-js";
-import type { TodoRow } from "@contracts/todo/TodoRow";
-import type { OwnerGroup } from "../shelf/scope";
-import { ownersOnRail } from "../shelf/scope";
 import { useConnectedProject } from "../state/connectedProject";
 import { Switch } from "../ui/Switch";
 import { createMessageToast } from "../ink/messageToast";
 import { failureOf } from "../app/failureOf";
 import { copy } from "./copy";
-
-export const createDelegateBoard = () => {
-  const connected = useConnectedProject();
-  const agents = createMemo(() => ownersOnRail(connected).filter(owner => owner.actor?.kind === "agent"));
-
-  return {
-    digit: (group: OwnerGroup<TodoRow>) => {
-      const at = agents().findIndex(owner => owner.id === group.id);
-
-      return at >= 0 && at < 9 ? at + 1 : null;
-    },
-  };
-};
 
 type Workstream = Extract<RailNode, { kind: "workstream" }>;
 
@@ -39,7 +23,7 @@ export const TodoAuto = (props: { home: Accessor<string | null> }) => {
   }));
 
   return <Show when={current()}>{node => <div class="todo-auto">
-    <Switch description={copy.todoAutoHint} checked={node().auto ?? false} onCheckedChange={auto => {
+    <Switch checked={node().auto ?? false} onCheckedChange={auto => {
       if (pending()) return;
       const id = node().id;
       setPending(true);

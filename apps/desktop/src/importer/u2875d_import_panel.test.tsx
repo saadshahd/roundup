@@ -455,7 +455,6 @@ it.skipIf(!captureDir("U3299a")).each(["names", "retention"] as const)("u5014a_u
       await lane.until("!!document.querySelector('.pads-tab [role=alert]')");
       await capture("U3299c", side!, "retained-pad-name");
       await lane.browser("press", "Escape");
-      await lane.evaluate(`(() => { for (const group of document.querySelectorAll('.shelf [data-shelf-group] .shelf-group-control[aria-expanded="false"]')) group.click(); return true; })()`);
       await lane.until("!!document.querySelector('.pad-name')");
       await lane.browser("find", "role", "button", "click", "--name", "retained-notes");
       await lane.until("document.activeElement?.matches('.pad-name')");
@@ -490,7 +489,6 @@ it.skipIf(!captureDir("U3299a")).each(["names", "retention"] as const)("u5014a_u
         const removed = {kind:'agent',id:'removed-original-owner',parent:null};
         window.__fake.app.handlers['todo.getHistory'] = () => ({unread:null,changes:[{seq:1,actor:owner,changed_at:null,before:values,after:{...values,owner}}, {seq:2,actor:removed,changed_at:null,before:{...values,owner},after:{...values,owner:removed},handed:removed}]});
         window.__fake.app.handlers['todo.readHistory'] = () => null;
-        for (const group of document.querySelectorAll('.shelf [data-shelf-group] .shelf-group-control[aria-expanded="false"]')) group.click();
         return true;
       })()`);
       await lane.until("!!document.querySelector('.todo-row-button')");

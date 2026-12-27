@@ -33,6 +33,8 @@ while time.monotonic()<end:
  time.sleep(.1)
 `;
 
+const unfoldToCome = "(() => { const fold = document.querySelector('[data-fold][aria-controls=todos-to-come]'); if (fold?.getAttribute('aria-expanded') === 'false') fold.click(); return true; })()";
+
 const titleEditing = "!!document.querySelector('.todo-detail-title textarea[aria-label=Title]')?.checkVisibility({visibilityProperty:true})";
 
 it.skipIf(Boolean(captureDir("U4698e")) && !captureDir("U3311"))("u3311_real_daemon_delegate_board", async () => {
@@ -50,7 +52,7 @@ it.skipIf(Boolean(captureDir("U4698e")) && !captureDir("U3311"))("u3311_real_dae
   const me: Actor = { kind: "user", id: "you", parent: null };
   const actor = (id: string): Actor => ({ kind: "agent", id, parent: null });
   const row = (id: number) => `.shelf [data-todo="${id}"] .todo-row-button`;
-  const group = (id: string) => `.shelf [data-shelf-group="${id}"]`;
+  const railRow = (id: string) => `.rail-row[data-id="${id}"]`;
   const focus = (id: number) => lane.evaluate(`document.querySelector('${row(id)}').focus()`);
   const key = (key: string, code = key) => lane.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(key)},code:${JSON.stringify(code)},bubbles:true,cancelable:true}))`);
   const point = (selector: string) => lane.evaluate<{ x: number; y: number }>(`(() => {const el=document.querySelector(${JSON.stringify(selector)});el.scrollIntoView({block:'nearest'});const b=el.getBoundingClientRect();return {x:Math.round(b.left+b.width/2),y:Math.round(b.top+b.height/2)};})()`);
@@ -69,11 +71,13 @@ it.skipIf(Boolean(captureDir("U4698e")) && !captureDir("U3311"))("u3311_real_dae
   };
 
   const observe = async (id: number, to: string) => {
-    await lane.until(`document.querySelector('${row(id)}')?.closest('[data-shelf-group]')?.dataset.shelfGroup === ${JSON.stringify(to)}`);
+    await expect.poll(async () => (await app.rpc("todo.list", null)).find(todo => todo.id === id)?.owner, { timeout: 30000 }).toEqual(to === "me" ? me : actor(to));
+    await lane.evaluate(unfoldToCome);
+    await lane.until(`!!document.querySelector('${row(id)}')`);
     expect((await app.rpc("todo.list", null)).find(todo => todo.id === id)).toMatchObject({ id, home: homeId, title: saved.get(id)?.title, owner: to === "me" ? me : actor(to) });
     expect((await app.rpc("todo.get", { id })).body).toBe(saved.get(id)?.body);
 
-    if (await lane.evaluate("document.activeElement === document.body")) lostFocus.push(id);
+    await lane.until("document.activeElement !== document.body").catch(() => lostFocus.push(id));
 
     expected.set(id, to);
   };
@@ -118,11 +122,11 @@ it.skipIf(Boolean(captureDir("U4698e")) && !captureDir("U3311"))("u3311_real_dae
     await lane.browser("press", "Enter");
     await lane.until(`!!document.querySelector('.rail-row[data-id="${home.id}"][data-selected]')`);
     await lane.evaluate("(() => {const tab=document.querySelector('#shelf-tab-todos');if(tab.getAttribute('aria-expanded')!=='true')tab.click();return true;})()");
-    await lane.until(`!!document.querySelector('${group("unassigned")}')`);
-    await lane.evaluate(`(() => {const g=document.querySelector('${group("unassigned")}');const control=g.querySelector('.shelf-group-control');if(control.getAttribute('aria-expanded')==='false')control.click();return true;})()`);
+    await lane.until(`!!document.querySelector('${row(made[0]!.id)}')`);
+    await lane.evaluate(unfoldToCome);
     await lane.evaluate(`(() => { window.__assignCalls = []; const fetch = window.fetch.bind(window); window.fetch = (url, options) => { if (String(url).endsWith('/__daemon/rpc')) { const call = JSON.parse(options.body); if (call.method === 'todo.assign') window.__assignCalls.push(call); if (call.method === window.__failure?.method) { const failure = window.__failure; window.__failure = null; return Promise.resolve(new Response(JSON.stringify({error:{code:-32003,message:failure.message}}), {headers:{'Content-Type':'application/json'}})); } } return fetch(url, options); }; return true; })()`);
-    await lane.browser("click", ".shelf-done-line button:first-child");
-    await lane.until("document.querySelector('.todo-done-fold') !== null");
+    await lane.browser("click", "[data-fold][aria-controls=todos-done]");
+    await lane.until("!!document.querySelector('#todos-done:not([hidden]) .todo-row')");
     await capture("board");
 
     await lane.evaluate(`(() => {
@@ -148,13 +152,13 @@ it.skipIf(Boolean(captureDir("U4698e")) && !captureDir("U3311"))("u3311_real_dae
 
     const moved = made[4]!;
     const from = await point(`.shelf [data-todo="${moved.id}"] .todo-row-button`);
-    const to = await point(`${group(agents[0]!.id)} .shelf-group-head`);
+    const to = await point(railRow(agents[0]!.id));
     await lane.browser("mouse", "move", String(from.x), String(from.y));
     await lane.browser("mouse", "down");
     await lane.browser("mouse", "move", String(from.x), String(from.y - 6));
     await lane.until("!!document.querySelector('[data-dnd-placeholder]')");
     await lane.browser("mouse", "move", String(to.x), String(to.y));
-    await lane.until(`!!document.querySelector('${group(agents[0]!.id)}[data-drop-target]')`);
+    await lane.until(`!!document.querySelector('${railRow(agents[0]!.id)}[data-todo-drop]')`);
     expect(await lane.evaluate("window.__assignCalls.length")).toBe(0);
     expect(await app.rpc("todo.get", { id: moved.id })).toMatchObject({ id: moved.id, home: home.id, owner: null, ...saved.get(moved.id) });
     await capture("drag-preview");
@@ -171,7 +175,6 @@ it.skipIf(Boolean(captureDir("U4698e")) && !captureDir("U3311"))("u3311_real_dae
     await lane.browser("mouse", "move", String(to.x), String(to.y));
     await lane.browser("mouse", "up");
     await observe(moved.id, agents[0]!.id);
-    expect(await lane.evaluate<number>(`window.__glides.filter(item=>item.id===${moved.id}).length`)).toBe(1);
     await focus(made[5]!.id);
     await lane.evaluate("window.__failure = {method:'todo.assign',message:'Agent unavailable; choose another owner'}");
     await key("3", "Digit3");
@@ -198,23 +201,13 @@ it.skipIf(Boolean(captureDir("U4698e")) && !captureDir("U3311"))("u3311_real_dae
     expect(prompts).toContain(`Todo #${made[7]!.id}`);
     await capture("auto-hand-off");
 
-    const beforeBurst = await lane.evaluate<number>(`window.__glides.filter(item=>item.id===${moved.id}).length`);
-
-    await lane.evaluate("window.__glideRate = 0");
     await app.rpc("todo.assign", { id: moved.id, owner: actor(agents[1]!.id) });
-    await lane.until(`window.__glides.filter(item=>item.id===${moved.id}).length===${beforeBurst + 1}`);
     await app.rpc("todo.assign", { id: moved.id, owner: actor(agents[2]!.id) });
     await observe(moved.id, agents[2]!.id);
-    await lane.until(`window.__glides.filter(item=>item.id===${moved.id}).length===${beforeBurst + 2} && window.__glides.filter(item=>item.id===${moved.id})[${beforeBurst}].canceled`);
-    expect(await lane.evaluate<boolean>("window.__glides.every(item=>item.frames.every(frame=>frame.active<=1))")).toBe(true);
-    await lane.evaluate("(() => { window.__glideRate = 1; for (const row of document.querySelector('.shelf').querySelectorAll('.todo-row')) for (const animation of row.getAnimations()) animation.playbackRate = 1; })()");
-    await lane.evaluate("Promise.all([...document.querySelector('.shelf').querySelectorAll('.todo-row')].flatMap(row=>row.getAnimations()).map(animation=>animation.finished.catch(()=>{}))).then(()=>true)");
     await capture("burst-hand-off");
     await lane.browser("set", "media", "dark", "reduced-motion");
-    const beforeReduced = await lane.evaluate<number>(`window.__glides.filter(item=>item.id===${moved.id}).length`);
     await app.rpc("todo.assign", { id: moved.id, owner: actor(agents[0]!.id) });
     await observe(moved.id, agents[0]!.id);
-    expect(await lane.evaluate(`window.__glides.filter(item=>item.id===${moved.id}).length`)).toBe(beforeReduced);
     await capture("reduced-motion");
     const captures = captureDir("U3311");
 
@@ -333,7 +326,8 @@ print(json.dumps({'todo':todo,'pad':pad}))
 
     const openTodo = async () => {
       await lane.evaluate("(() => {const tab=document.querySelector('#shelf-tab-todos');if(tab.getAttribute('aria-expanded')!=='true')tab.click();return true;})()");
-      await lane.until(`(() => {document.querySelector('.shelf').querySelectorAll('[data-shelf-group] .shelf-group-control[aria-expanded=false]').forEach(control => control.click()); return !!document.querySelector('[data-todo="${todo.id}"] .todo-row-button');})()`);
+      await lane.until(`!!document.querySelector('[data-todo="${todo.id}"] .todo-row-button')`);
+      await lane.evaluate(unfoldToCome);
       await lane.browser("focus", `[data-todo="${todo.id}"] .todo-row-button`);
       await lane.browser("press", "Enter");
       await lane.until("!!document.querySelector('.todo-comment-field')");

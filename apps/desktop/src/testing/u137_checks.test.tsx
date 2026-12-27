@@ -52,7 +52,7 @@ describe("u137 one module measures the checks", () => {
   });
 
   it("u3771_d9_limits_documented_completion_timings_to_todos", () => {
-    document.body.innerHTML = '<div class="todo-progress"><span>1/8</span></div>';
+    document.body.innerHTML = '<div class="todo-row"><span>1/8</span></div>';
     addSheet("span { transition-duration: 1.1s; }");
 
     expect(runChecks().D9.status).toBe("pass");
@@ -60,7 +60,7 @@ describe("u137 one module measures the checks", () => {
     document.querySelector("div")!.className = "rail-row";
     expect(runChecks().D9).toMatchObject({ status: "fail", value: { duration: 1.1 } });
 
-    document.querySelector("div")!.className = "todo-progress";
+    document.querySelector("div")!.className = "todo-row";
     addSheet("span { transition-duration: 9s; }");
     expect(runChecks().D9).toMatchObject({ status: "fail", value: { duration: 9 } });
   });
