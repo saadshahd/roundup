@@ -376,9 +376,14 @@ impl ProgramFold {
 
     fn follow(&mut self, shown: Shown) -> Option<Status> {
         let now = (self.clock)();
-        self.reported = Some(shown.kind);
+        let before = self.reported.replace(shown.kind);
+        let still_busy = matches!(before, Some(Kind::Working | Kind::NeedsYou));
         let turn = self.turn.as_mut()?;
-        turn.follow(shown, now);
+        if still_busy && turn.asks_over_work() {
+            turn.work_reported(shown, now);
+        } else {
+            turn.follow(shown, now);
+        }
         let shown = turn.shown();
         self.settle_shown(shown, false)
     }

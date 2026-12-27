@@ -29,6 +29,13 @@ class DidNotPlay(Exception):
     """The program left the script, so the run says nothing about the app's mark."""
 
 
+def fitted(session, agent):
+    """The session without the replies this program never asks for, as no prompt comes before them."""
+    if getattr(agent, "WAKES", True):
+        return session
+    return session | {"steps": [s for s in session["steps"] if not s.get("woken")]}
+
+
 def model_script(session, agent):
     """The session's replies in the words of this program's tools."""
 
@@ -172,6 +179,10 @@ def person(session, agent, app, log):
         if "prompt" in step:
             time.sleep(step.get("after", 1.0))
             submit(app, log, step["prompt"])
+        elif "turns_to" in step:
+            if view := getattr(agent, "SUBAGENT_VIEW", None):
+                wait_screen(app, view[0], DIALOG_BOUND, "waiting subagent")
+                press(app, view[1])
         elif "stop" in step:
             time.sleep(step["stop"])
             press(app, agent.KEYS["stop"])
@@ -194,7 +205,9 @@ def person(session, agent, app, log):
                         app.write(b"Leave it out")
                         time.sleep(0.5)
                         press(app, b"\r")
-                log.add(ev="answer", answer=step["answer"])
+                refused = by and step["answer"] in ("deny", "reject")
+                ends = {"ends": True} if refused and getattr(agent, "REFUSED_SUBAGENT_ENDS", False) else {}
+                log.add(ev="answer", answer=step["answer"], **ends)
             if kind == "trust":
                 pass_opening(app, agent, agent.READY, 40)
                 time.sleep(1.5)
@@ -229,7 +242,7 @@ def truth(session, events):
     """
     replies = [s["model"] for s in session["steps"] if "model" in s]
     subagents = {n: [s["model"] for s in steps] for n, steps in session.get("subagents", {}).items()}
-    states, working_until, asking, running = [], 0.0, [], set()
+    states, working_until, asking, running, asked = [], 0.0, [], set(), False
 
     def move(t, state, why):
         if asking and state != "needs-you":
@@ -244,6 +257,8 @@ def truth(session, events):
                if e["ev"] == "reply_end" and after["ev"] in ("reply_start", "script_ended")}
     for event in events:
         t = event["t"]
+        if event["ev"] in ("prompt", "stop") or (event["ev"], event.get("conv")) == ("reply_start", "main"):
+            asked = False
         if event["ev"] == "prompt":
             move(t, "working", "prompt")
         elif event["ev"] == "dialog" and (not states or states[-1]["state"] != "needs-you"):
@@ -252,8 +267,12 @@ def truth(session, events):
             asked_by = asking.pop(0) if asking else "main"
             idle = event["answer"] in ("trust", "clear") or (event["answer"] in ("deny", "reject") and asked_by == "main")
             move(t, "done" if idle else "working", event["answer"])
+            if event.get("ends"):
+                running.discard(asked_by)
             if asking:
                 move(t, "needs-you", "the next dialog")
+            elif asked:
+                move(t, "needs-you", "closing question")
         elif event["ev"] == "stop":
             move(t, "done", "stopped")
         elif event["ev"] == "reply_start" and event["conv"] == "main":
@@ -290,6 +309,7 @@ def truth(session, events):
                 if t not in retried:
                     move(t, "error", "error")
             elif reply.get("asks"):
+                asked = True
                 move(t, "needs-you", "closing question")
             elif running:
                 continue
@@ -328,6 +348,7 @@ def last_screen(app):
 
 def play(session, agent_name, program, app_name, app_bin, keep=False, film=False):
     agent = importlib.import_module(f"agents.{agent_name}")
+    session = fitted(session, agent)
     module = importlib.import_module(f"apps.{app_name.rstrip('+')}")
     if reason := why_not(session, agent, module):
         return {
@@ -358,6 +379,8 @@ def play(session, agent_name, program, app_name, app_bin, keep=False, film=False
         env |= {"TERM": "xterm-256color", "LANG": "C.UTF-8"}
         opens = "trust" if session.get("folder") == "unknown" else None
         env |= agent.install(root / "home", cwd, url, **({"trusted": False} if opens else {}))
+        if first_start := getattr(agent, "first_start", None):
+            first_start(Path(program).resolve(), root / "home", cwd, env)
         extra = {"integration": True} if app_name.endswith("+") else {}
         app = module.App(app_bin, root, env, **extra)
         app.start(agent, cwd, Path(program).resolve())

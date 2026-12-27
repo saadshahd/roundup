@@ -28,5 +28,8 @@ Payloads, plugin observations and OSC 7501 sequences of agy hooks and PTY output
   arrival order, and beside each `Stop` the last line its transcript held at that moment
   (`last`). `esc_typed`: the user typed Escape during a command; no `Stop` follows.
   `subagents_ask`: two subagents ask for permission, and their own hooks arrive too.
-  `closing_question`: a turn that ends in a question, then the answer. Local paths and ids are
-  replaced and the model's name is left out.
+  `closing_question`: a turn that ends in a question, then the answer. Recorded 2026-12-27, with
+  each `PostToolUse` too: `question_over_background`, a question asked and answered while a
+  background command runs, and `question_over_subagent`, the same while a subagent runs and asks
+  for permission before the answer. Local paths and ids are replaced and the model's name is left
+  out.

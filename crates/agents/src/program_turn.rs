@@ -56,6 +56,7 @@ pub(crate) enum TurnMove {
     Planned(String),
     Working,
     Rested(String),
+    RestedOverWork(String),
     RestedFailed(String),
     Failed(String),
     AskOpened(String, Shown),
@@ -155,6 +156,7 @@ pub(crate) struct Turn {
     asks: Vec<(String, Shown)>,
     question: Option<Shown>,
     closing: Option<String>,
+    over_work: bool,
     dialog: DialogState,
     look_until: Option<i64>,
     title: String,
@@ -171,6 +173,7 @@ impl Turn {
             asks: Vec::new(),
             question: None,
             closing: None,
+            over_work: false,
             dialog: DialogState::Closed,
             look_until: None,
             title: String::new(),
@@ -265,7 +268,19 @@ impl Turn {
     }
 
     pub(crate) fn closes(&self) -> bool {
-        self.closing.is_some()
+        self.closing.is_some() && self.report.kind != Kind::NeedsYou
+    }
+
+    pub(crate) fn asks_over_work(&self) -> bool {
+        self.closing.is_some() && self.over_work
+    }
+
+    pub(crate) fn work_reported(&mut self, shown: Shown, now: i64) {
+        let beside = match shown.kind {
+            Kind::Working => Shown::plain(Kind::Idle, "idle"),
+            _ => shown,
+        };
+        self.report(beside, now);
     }
 
     fn go_on(&mut self) {
@@ -275,6 +290,7 @@ impl Turn {
         if self.dialog == DialogState::Expected {
             self.dialog = DialogState::Closed;
         }
+        self.over_work = false;
     }
 
     fn finish(&mut self, message: &str) {
@@ -339,6 +355,15 @@ impl Turn {
                 self.question = None;
                 self.finish(&message);
                 self.report(Shown::plain(Kind::Idle, "idle"), now);
+            }
+            TurnMove::RestedOverWork(message) => {
+                if let Verdict::Asks(question) = rules(&message) {
+                    if self.report.kind != Kind::NeedsYou {
+                        self.report(Shown::plain(Kind::Idle, "idle"), now);
+                    }
+                    self.closing = Some(question);
+                    self.over_work = true;
+                }
             }
             TurnMove::RestedFailed(label) => {
                 self.follow(Shown::plain(Kind::Idle, "idle"), now);

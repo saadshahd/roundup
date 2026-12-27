@@ -21,6 +21,10 @@ usage. What is true comes from the times the model sent and the person typed, ne
 | The score on your own sessions | `own_sessions.py`, tested by `test_own_sessions.py` |
 | The newest versions, each night | `nightly.py`, tested by `test_nightly.py` |
 
+`"turns_to": "subagent"` opens a waiting subagent's own view in a program that needs it (`SUBAGENT_VIEW`).
+A reply marked `"woken"` answers no prompt, so a program that never starts a turn itself plays without it
+(`WAKES`).
+
 A session a program or app cannot play is printed as "not played, because …" (`CANNOT` in its file).
 
 A mark that is wrong for more than one second counts as a mistake. Each wait is right, late or
