@@ -37,3 +37,20 @@ fn ay25_a_running_tool_call_is_activity() {
     let after = signal(&mut adapter, tool("PostToolUse")).view;
     assert_eq!(after.quiet_since, Some(5 * STALL_MS));
 }
+
+#[test]
+fn ay25_ten_quiet_minutes_send_a_stalled_label_and_a_signal_clears_it() {
+    let (now, mut adapter) = clocked();
+    signal(&mut adapter, recorded("PreInvocation"));
+    now.store(STALL_MS, Ordering::SeqCst);
+    let folded = adapter.observe(Observation::Tick);
+    assert_eq!(
+        folded.changed.map(|s| (s.kind, s.label)),
+        Some((contracts::Kind::Working, crate::STALLED.into()))
+    );
+    let woke = signal(&mut adapter, recorded("PostInvocation"));
+    assert_eq!(
+        woke.changed.map(|s| (s.kind, s.label)),
+        Some((contracts::Kind::Working, "working".into()))
+    );
+}

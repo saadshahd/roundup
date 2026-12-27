@@ -310,3 +310,17 @@ async fn hu140_a_signal_ends_the_stall_and_allows_the_next() {
         .await;
     assert_eq!(stalled_frames(&w), 2);
 }
+
+#[tokio::test(start_paused = true)]
+async fn ay26_a_running_agent_that_turns_error_is_heard_idle_once_per_turn() {
+    let w = world();
+    w.status("1", Kind::Working).await;
+    w.status("1", Kind::Error).await;
+    assert!(w.idled());
+    w.status("1", Kind::Error).await;
+    assert!(w.idled());
+    w.status("1", Kind::Working).await;
+    assert!(!w.idled(), "a new turn began");
+    w.status("1", Kind::Error).await;
+    assert!(w.idled(), "this turn's failure counts afresh");
+}
