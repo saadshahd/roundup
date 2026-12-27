@@ -795,44 +795,50 @@ fn lossy_daemon(
 }
 
 #[tokio::test]
-async fn al6_a_failed_link_lookup_returns_the_reply_without_links() {
+async fn al6_a_mute_ping_returns_the_reply_without_links() {
+    failed_lookup("daemon.ping", 0, false).await;
+}
+
+#[tokio::test]
+async fn al6_a_refused_rail_read_returns_the_reply_without_links() {
+    failed_lookup("rail.tree", 1, true).await;
+}
+
+async fn failed_lookup(method: &'static str, pass: usize, refuse: bool) {
     let project = start(&[]);
     let user = project.client().await;
     let rail = rail(&project, &user).await;
-    for (method, pass, refuse) in [("daemon.ping", 0, false), ("rail.tree", 1, true)] {
-        let (_dir, path) = lossy_daemon(&project, method, pass, refuse);
-        let mut door = Shim::start_at(&path, &rail.m).await;
-        let reply = door
-            .request(
-                "tools/call",
-                json!({ "name": "rail_tree", "arguments": {} }),
-            )
-            .await;
-        assert_ne!(reply["isError"], true, "{method}: {reply}");
-        let tree: Value =
-            serde_json::from_str(reply["content"][0]["text"].as_str().unwrap()).unwrap();
-        let nodes = tree.as_array().unwrap();
-        assert!(nodes.iter().any(|n| n["id"] == rail.a), "{method}: {tree}");
-        assert!(
-            nodes.iter().all(|n| n.get("link").is_none()),
-            "{method}: {tree}"
-        );
+    let (_dir, path) = lossy_daemon(&project, method, pass, refuse);
+    let mut door = Shim::start_at(&path, &rail.m).await;
+    let reply = door
+        .request(
+            "tools/call",
+            json!({ "name": "rail_tree", "arguments": {} }),
+        )
+        .await;
+    assert_ne!(reply["isError"], true, "{method}: {reply}");
+    let tree: Value = serde_json::from_str(reply["content"][0]["text"].as_str().unwrap()).unwrap();
+    let nodes = tree.as_array().unwrap();
+    assert!(nodes.iter().any(|n| n["id"] == rail.a), "{method}: {tree}");
+    assert!(
+        nodes.iter().all(|n| n.get("link").is_none()),
+        "{method}: {tree}"
+    );
 
-        let pad = door
-            .request(
-                "tools/call",
-                json!({ "name": "pad_create", "arguments": { "name": format!("al6 {method}") } }),
-            )
-            .await;
-        assert_ne!(pad["isError"], true, "{method}: {pad}");
-        let pad: Value = serde_json::from_str(pad["content"][0]["text"].as_str().unwrap()).unwrap();
-        assert_eq!(pad["name"], format!("al6 {method}"));
-        assert_eq!(
-            pad.get("link").is_none(),
-            method == "daemon.ping",
-            "{method}: {pad}"
-        );
-    }
+    let pad = door
+        .request(
+            "tools/call",
+            json!({ "name": "pad_create", "arguments": { "name": format!("al6 {method}") } }),
+        )
+        .await;
+    assert_ne!(pad["isError"], true, "{method}: {pad}");
+    let pad: Value = serde_json::from_str(pad["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(pad["name"], format!("al6 {method}"));
+    assert_eq!(
+        pad.get("link").is_none(),
+        method == "daemon.ping",
+        "{method}: {pad}"
+    );
 }
 
 #[tokio::test]
