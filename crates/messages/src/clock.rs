@@ -1,7 +1,6 @@
 use super::*;
 
 pub(crate) fn spawn_push_clock(inner: std::sync::Weak<Inner>, work: Arc<tokio::sync::Notify>) {
-    use std::time::Duration;
     tokio::spawn(async move {
         loop {
             settle().await;
@@ -15,18 +14,13 @@ pub(crate) fn spawn_push_clock(inner: std::sync::Weak<Inner>, work: Arc<tokio::s
             .await;
             #[cfg(test)]
             let _ = inner.completed.send("clock");
-            let now = (inner.clock)();
+            let clock = Arc::clone(&inner.clock);
             drop(inner);
             match due {
-                Some(due) => {
-                    let wait = Duration::from_millis(
-                        due.saturating_sub(now).clamp(0, i64::MAX / 4) as u64,
-                    );
-                    tokio::select! {
-                        () = tokio::time::sleep(wait) => {}
-                        () = work.notified() => {}
-                    }
-                }
+                Some(due) => tokio::select! {
+                    () = agents::wait_for_clock(|| clock(), due) => {}
+                    () = work.notified() => {}
+                },
                 None => work.notified().await,
             }
         }

@@ -27,12 +27,18 @@ impl Shared {
             let delivery = delivery.to_owned();
             let tried = self
                 .on_core(here!(), move |shared| {
-                    shared.rail().note_instruction_try(&delivery)
+                    let mut rail = shared.rail();
+                    if rail.instruction_prepared(&delivery)? {
+                        rail.note_instruction_try(&delivery)
+                    } else {
+                        Ok(crate::ORDER_RETRIES)
+                    }
                 })
                 .await;
             match tried {
-                Ok(tries) if tries < crate::ORDER_RETRIES => {}
-                _ => return result,
+                Ok(tries) if tries >= crate::ORDER_RETRIES => return result,
+                Ok(_) => {}
+                Err(err) => log::warn!("agents: a try for {id} was not counted: {err}"),
             }
             self.pause_between_tries().await;
         }
@@ -46,8 +52,20 @@ impl Shared {
                 return;
             }
         };
-        for (agent, attempt, text) in retrying {
+        for (delivery, agent, attempt, text) in retrying {
+            if !self.node(&agent).is_ok_and(|node| handed_as_message(&node)) {
+                continue;
+            }
+            if let Err(err) = self.rail().stamp_instruction(&delivery, (self.clock)()) {
+                log::warn!("agents: the delivery bound of {agent} was not restarted: {err}");
+            }
             self.steer_first_prompt(&agent, &attempt, text);
         }
     }
+}
+
+fn handed_as_message(node: &RailNode) -> bool {
+    node.door()
+        .is_none_or(|door| door.start_attribution.is_none())
+        && models::adapter(node.engine().as_deref()).is_ok_and(|adapter| !adapter.delivers_prompt())
 }
