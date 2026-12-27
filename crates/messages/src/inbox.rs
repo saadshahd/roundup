@@ -129,9 +129,13 @@ async fn load<'a>(
                 if failure::unconfirm(inner, agent, at, m.id) {
                     continue;
                 }
-                if failure::restore(inner, &store, agent, at, m.id, &mut restored)? {
-                    keep.push(m);
-                    continue;
+                match failure::restore(inner, &store, agent, at, m.id, &mut restored)? {
+                    failure::Restored::Absent => {}
+                    failure::Restored::Typed => continue,
+                    failure::Restored::Written => {
+                        keep.push(m);
+                        continue;
+                    }
                 }
             }
             if failure::drop_stale_fact(inner, &store, agent, &m) {

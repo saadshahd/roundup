@@ -177,6 +177,12 @@ pub(crate) fn unconfirm(inner: &Inner, agent: &str, at: store::Binding, id: u32)
     held
 }
 
+pub(crate) enum Restored {
+    Absent,
+    Typed,
+    Written,
+}
+
 pub(crate) fn restore(
     inner: &Inner,
     store: &store::Store,
@@ -184,17 +190,18 @@ pub(crate) fn restore(
     at: store::Binding,
     id: u32,
     restored: &mut crate::runtime::IdSet,
-) -> Result<bool, Error> {
+) -> Result<Restored, Error> {
     if lock(&inner.inbox_written).contains_key(&id) || !store.written_in_live(agent, id, at)? {
-        return Ok(false);
+        return Ok(Restored::Absent);
+    }
+    if store.typed_by_hand(id)? {
+        typed_unreceipted(inner, agent, at, &[id]);
+        return Ok(Restored::Typed);
     }
     restored.insert(id);
     lock(&inner.inbox_written).insert(id, at.0);
     wrote(inner, agent);
-    if store.typed_by_hand(id)? {
-        typed_unreceipted(inner, agent, at, &[id]);
-    }
-    Ok(true)
+    Ok(Restored::Written)
 }
 
 pub(crate) fn admitted(inner: &Inner, agent: &str, message: &Message) -> bool {

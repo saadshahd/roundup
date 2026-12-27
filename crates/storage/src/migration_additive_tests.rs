@@ -432,7 +432,7 @@ fn r8883d_an_order_already_stored_as_a_message_names_it() {
     let db = connect(dir.path()).unwrap();
     db.execute_batch(&order(8)).unwrap();
     let named: Vec<i64> = db
-        .prepare("SELECT message FROM instruction_deliveries ORDER BY id")
+        .prepare("SELECT stored FROM instruction_deliveries ORDER BY id")
         .unwrap()
         .query_map([], |r| r.get(0))
         .unwrap()
