@@ -5,8 +5,8 @@ use super::*;
 
 type OpenCode = Box<dyn AgentAdapter + Send>;
 
-const CLOSING: &str = "I renamed it.\n\nShould I also update the README?";
-const ASKS: (Kind, &str) = (Kind::NeedsYou, "asks: Should I also update the README?");
+const CLOSING: &str = "I renamed it.\n\nWhich name should the old file get?";
+const ASKS: (Kind, &str) = (Kind::NeedsYou, "asks: Which name should the old file get?");
 const IDLE: (Kind, &str) = (Kind::Idle, "idle");
 const WORKING: (Kind, &str) = (Kind::Working, "working");
 
