@@ -55,6 +55,9 @@ class RustState(unittest.TestCase):
 
     def unmount(self):
         if sys.platform == 'darwin':
+            for path in self.root.glob('**/image'):
+                if path.is_mount():
+                    subprocess.run(['hdiutil', 'detach', '-force', '-quiet', path], check=True)
             return
         mounts = [line.split()[1] for line in Path('/proc/mounts').read_text().splitlines() if line.split()[1].startswith(f'{self.root}/')]
         for path in reversed(mounts):

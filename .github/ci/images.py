@@ -1,6 +1,6 @@
 """Folders one run saves in an artifact for later runs. On Linux it is a squashfs image, mounted instead of unpacked: a hosted
-runner downloads 5 GB in 21 s, and its disk takes longer than that to write what is in it. macOS mounts no such image without
-a kernel extension, so there it is an archive, unpacked while it downloads."""
+runner downloads 5 GB in 21 s, and its disk takes longer than that to write what is in it. macOS mounts a disk image instead,
+and `-shadow` keeps what a build writes beside it."""
 from datetime import datetime
 import json
 import os
@@ -22,9 +22,10 @@ def mount_image(image, folder):
     mount('-t', 'squashfs', '-o', 'loop,ro', image, folder)
 
 
-def unpack(archive, folder):
+def attach(image, folder):
     folder.mkdir(parents=True)
-    subprocess.run(['gtar', '-xf', archive, '-I', 'zstd', '-C', folder], check=True)
+    subprocess.run(['hdiutil', 'attach', image, '-shadow', f'{image}.shadow', '-mountpoint', folder, '-noverify', '-nobrowse', '-owners', 'on',
+                    '-quiet'], check=True)
 
 
 def overlay(saved, own, path):
@@ -35,12 +36,12 @@ def overlay(saved, own, path):
     mount('-t', 'overlay', 'overlay', '-o', f'lowerdir={saved},upperdir={written},workdir={work}', path)
 
 
-def move(saved, own, path):
-    """`path` becomes `saved`."""
+def link(saved, own, path):
+    """`path` names `saved`: macOS has no bind mount."""
     if Path(path).exists():
         shutil.rmtree(path)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    Path(saved).rename(path)
+    Path(path).symlink_to(saved)
 
 
 def squash(image, folders, *extra):
@@ -52,15 +53,21 @@ def squash(image, folders, *extra):
         subprocess.run(['mksquashfs', *extra, image, '-no-recovery', '-no-progress', '-quiet'], check=True)
 
 
-def archive(image, folders, *extra):
-    """`squash`, as an archive. The `posix` format keeps the parts of a second in a date, which Cargo compares."""
-    rooted = [part for path in extra for part in ('-C', path.parent, path.name)]
-    subprocess.run(['gtar', '--format=posix', '-I', 'zstd -T0 -3', '-cf', image, *rooted,
-                    '-C', '/', *(str(path).lstrip('/') for path in folders)], check=True)
+def disk_image(image, folders, *extra):
+    """`squash`, as a macOS disk image of copy-on-write copies. APFS keeps the parts of a second in a date, which Cargo compares."""
+    root = Path(image).with_name('root')
+    for path in folders:
+        made = Path(f'{root}{path}')
+        made.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(['cp', '-cRHp', path, made], check=True)
+    for path in extra:
+        shutil.copy2(path, root)
+    subprocess.run(['hdiutil', 'create', '-srcfolder', root, '-fs', 'APFS', '-format', 'ULFO', '-volname', 'saved', '-quiet', image], check=True)
+    shutil.rmtree(root)
 
 
 MAC = sys.platform == 'darwin'
-SUFFIX, save, open_image, place = ('tar.zst', archive, unpack, move) if MAC else ('sqfs', squash, mount_image, overlay)
+SUFFIX, save, open_image, place = ('dmg', disk_image, attach, link) if MAC else ('sqfs', squash, mount_image, overlay)
 
 
 def newest(name):
@@ -79,19 +86,18 @@ def age(artifact):
 def pull(name, folder):
     """The newest artifact `name`, opened in `folder`, or None, with the reason printed, when none could be had. The API
     answers with a signed address, which takes no `Authorization` header."""
-    opened = Path(folder).absolute() / 'image'
+    opened, began = Path(folder).absolute() / 'image', time.monotonic()
     try:
         if not (last := newest(name)):
             print(f'no artifact {name}')
             return None
         address = subprocess.run(['curl', '-sSf', '--retry', '3', '-o', '/dev/null', '-w', '%{redirect_url}', '-H', '@-', last['archive_download_url']],
                                  check=True, stdout=subprocess.PIPE, text=True, input=f"Authorization: Bearer {os.environ['GH_TOKEN']}").stdout
-        if MAC:
-            opened.mkdir(parents=True)
-            subprocess.run(['bash', '-o', 'pipefail', '-c', 'curl -sSf "$0" | gtar -xf - -I zstd -C "$1"', address, opened], check=True)
-        else:
-            subprocess.run(['aria2c', '-q', '-x16', '-s16', '-k16M', '--file-allocation=none', '-d', folder, '-o', name, address], check=True)
-            mount_image(Path(folder, name), opened)
+        if not shutil.which('aria2c'):
+            subprocess.run(['brew', 'install', '-q', 'aria2'], check=True, env={**os.environ, 'HOMEBREW_NO_AUTO_UPDATE': '1', 'HOMEBREW_NO_INSTALL_CLEANUP': '1'})
+        subprocess.run(['aria2c', '-q', '-x16', '-s16', '-k16M', '--file-allocation=none', '-d', folder, '-o', name, address], check=True)
+        print(f'{name}: downloaded at {time.monotonic() - began:.0f} s')
+        open_image(Path(folder, name), opened)
     except subprocess.CalledProcessError as error:
         print(f'{error.cmd[0]} failed with {error.returncode} for {name}')
         return None
