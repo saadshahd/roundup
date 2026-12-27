@@ -53,6 +53,10 @@ pub(crate) mod tests {
                 super::host::release_tests::fp11555f_a_released_gpu_terminal_keeps_no_surface_of_its_size,
             ),
             (
+                "gt66_a_closed_gpu_terminal_keeps_no_layer",
+                super::host::release_tests::gt66_a_closed_gpu_terminal_keeps_no_layer,
+            ),
+            (
                 "gt3a_window_resync_scopes_to_target_window_and_preserves_hidden_surfaces",
                 super::host::tests::gt3a_window_resync_scopes_to_target_window_and_preserves_hidden_surfaces,
             ),

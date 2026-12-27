@@ -13,7 +13,7 @@ use tokio::time::{Instant, MissedTickBehavior, interval_at};
 use crate::{Unpoisoned, diagnostics};
 
 use gpu_terminal_engine::{
-    EngineError, FrameStats, GpuTerminal, GpuTerminalManager, RenderError, Surroundings,
+    Drawing, EngineError, FrameStats, GpuTerminal, GpuTerminalManager, RenderError, Surroundings,
     TerminalEngineEvent,
 };
 
@@ -171,22 +171,30 @@ fn render_one_frame<R: Runtime>(
 }
 
 fn draw(handle: &GpuTerminal) -> Result<(FrameStats, Vec<TerminalEngineEvent>), EngineError> {
+    on_layer(handle, |drawing| drawing.render_frame())
+}
+
+/// Draws or resizes under one lock and commits the layer's changes before letting it go. A worker
+/// thread has no run loop to commit them later, so they would keep the layer and its drawables.
+pub(super) fn on_layer<T>(handle: &GpuTerminal, change: impl FnOnce(&mut Drawing<'_>) -> T) -> T {
     let mut drawing = handle.drawing();
     #[cfg(target_os = "macos")]
-    return native::gpu_surface::GpuSurfaceHost::with_layer_transaction(|| drawing.render_frame());
+    return native::gpu_surface::GpuSurfaceHost::with_layer_transaction(|| change(&mut drawing));
     #[cfg(not(target_os = "macos"))]
-    drawing.render_frame()
+    change(&mut drawing)
 }
 
 fn rebuild<R: Runtime>(window: &WebviewWindow<R>, handle: &GpuTerminal, terminal_id: &str) -> bool {
     let rebuilt = if is_wry_runtime::<R>() {
         match recreate_webview_wgpu_surface(window, terminal_id.to_owned()) {
-            Ok((metrics, instance, surface)) => handle.drawing().attach_raw_surface(
-                instance,
-                surface,
-                to_engine_rect(metrics.frame),
-                metrics.scale,
-            ),
+            Ok((metrics, instance, surface)) => on_layer(handle, |drawing| {
+                drawing.attach_raw_surface(
+                    instance,
+                    surface,
+                    to_engine_rect(metrics.frame),
+                    metrics.scale,
+                )
+            }),
             Err(error) => {
                 diagnostics::report("recreate gpu-terminal surface", &error.to_string());
                 return false;

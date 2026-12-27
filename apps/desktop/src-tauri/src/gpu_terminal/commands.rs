@@ -20,7 +20,7 @@ use super::input::{
     ScrollDeltaUnit, ScrollInput, dispatch_pointer_leave, dispatch_pointer_reset,
     dispatch_scroll_input, dispatch_surface_input,
 };
-use super::render::schedule_render;
+use super::render::{on_layer, schedule_render};
 use super::state::{
     GpuTerminalState, capture_snapshot, capture_snapshot_for_events, is_wry_runtime,
     map_engine_error, map_surface_error, to_engine_rect, to_engine_theme, to_native_rgba,
@@ -69,17 +69,14 @@ pub(crate) fn gpu_terminal_attach<R: Runtime>(
         )
         .map_err(map_surface_error)?;
         let effective_dpr = sanitize_dpr(metrics.scale);
-        {
-            let mut drawing = handle.drawing();
-            drawing
-                .attach_raw_surface(instance, surface, to_engine_rect(rect), effective_dpr)
-                .map_err(map_engine_error)?;
+        on_layer(&handle, |drawing| {
+            drawing.attach_raw_surface(instance, surface, to_engine_rect(rect), effective_dpr)?;
             if !initial_visible {
-                drawing
-                    .set_rect(to_engine_rect(rect), effective_dpr, false)
-                    .map_err(map_engine_error)?;
+                drawing.set_rect(to_engine_rect(rect), effective_dpr, false)?;
             }
-        }
+            Ok(())
+        })
+        .map_err(map_engine_error)?;
         let bg = to_native_rgba(handle.session().theme().bg);
         set_webview_surface_background(&window, terminal_id.clone(), bg)
             .map_err(map_surface_error)?;
@@ -183,10 +180,10 @@ pub(crate) fn gpu_terminal_set_rect<R: Runtime>(
         .map_err(map_surface_error)?;
     }
 
-    let fitted = handle
-        .drawing()
-        .set_rect(to_engine_rect(rect), safe_dpr, effective_visible)
-        .map_err(map_engine_error)?;
+    let fitted = on_layer(&handle, |drawing| {
+        drawing.set_rect(to_engine_rect(rect), safe_dpr, effective_visible)
+    })
+    .map_err(map_engine_error)?;
     let (events, snapshot) = {
         let mut session = handle.session();
         let events = if !effective_visible {
@@ -228,7 +225,7 @@ pub(crate) fn gpu_terminal_detach<R: Runtime>(
     terminal_id: String,
 ) -> Result<(), RpcError> {
     if let Some(handle) = state.manager().get(&terminal_id) {
-        let _ = handle.drawing().release_drawables();
+        let _ = on_layer(&handle, |drawing| drawing.release_drawables());
     }
     let _ = state.manager().remove(&terminal_id);
     state.renders().drop_slot(&terminal_id);
@@ -294,10 +291,7 @@ pub(crate) fn gpu_terminal_resize<R: Runtime>(
         ));
     }
     let handle = state.ensure_session(&terminal_id, 1.0)?;
-    handle
-        .drawing()
-        .resize(Size { cols, rows })
-        .map_err(map_engine_error)?;
+    on_layer(&handle, |drawing| drawing.resize(Size { cols, rows })).map_err(map_engine_error)?;
     let (view_rows, snapshot) = {
         let session = handle.session();
         let view_rows = session.view_rows();
@@ -376,11 +370,11 @@ pub(crate) fn gpu_terminal_set_font<R: Runtime>(
     font.line_height = line_height;
     font.weight = weight;
     font.letter_spacing = letter_spacing;
-    let missing = {
-        let mut drawing = handle.drawing();
-        drawing.set_font(font).map_err(map_engine_error)?;
-        drawing.missing_families().to_vec()
-    };
+    let missing = on_layer(&handle, |drawing| {
+        drawing.set_font(font)?;
+        Ok(drawing.missing_families().to_vec())
+    })
+    .map_err(map_engine_error)?;
     let (view_rows, snapshot) = {
         let session = handle.session();
         let view_rows = session.view_rows();

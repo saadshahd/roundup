@@ -243,12 +243,14 @@ impl GpuSurfaceHost {
     }
 
     pub fn with_layer_transaction<T>(f: impl FnOnce() -> T) -> T {
-        CATransaction::begin();
-        CATransaction::setDisableActions(true);
-        let out = f();
-        CATransaction::commit();
-        CATransaction::flush();
-        out
+        objc2::rc::autoreleasepool(|_| {
+            CATransaction::begin();
+            CATransaction::setDisableActions(true);
+            let out = f();
+            CATransaction::commit();
+            CATransaction::flush();
+            out
+        })
     }
 
     pub fn sync_webview_rect_with_transaction<R, F, T>(
