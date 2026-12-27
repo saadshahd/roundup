@@ -489,11 +489,12 @@ impl Store {
         &self,
         receiver: &str,
         session: &str,
-    ) -> Result<Option<String>, Error> {
+        attempt: i64,
+    ) -> Result<Option<Option<String>>, Error> {
         self.db
             .query_row(
-                "SELECT content FROM message_inbox_last WHERE receiver=? AND session=?",
-                params![receiver, session],
+                "SELECT IIF(COALESCE(attempt, ?3) = ?3, content, NULL) FROM message_inbox_last WHERE receiver=?1 AND session=?2",
+                params![receiver, session, attempt],
                 |r| r.get(0),
             )
             .optional()
@@ -504,9 +505,10 @@ impl Store {
         &self,
         receiver: &str,
         session: &str,
+        attempt: i64,
         content: &str,
     ) -> Result<(), Error> {
-        self.db.execute("INSERT INTO message_inbox_last(receiver,session,content) VALUES(?,?,?) ON CONFLICT(receiver,session) DO UPDATE SET content=excluded.content", params![receiver,session,content]).map_err(Error::internal)?;
+        self.db.execute("INSERT INTO message_inbox_last(receiver,session,attempt,content) VALUES(?,?,?,?) ON CONFLICT(receiver,session) DO UPDATE SET attempt=excluded.attempt, content=excluded.content", params![receiver,session,attempt,content]).map_err(Error::internal)?;
         Ok(())
     }
 

@@ -445,7 +445,7 @@ impl Agents {
         let (finished, launch_unreceived) = match read {
             Ok(read) => read,
             Err(error) => {
-                log::warn!("agents: {id} is not held again, its first order was not read: {error}");
+                log::warn!("agents: {id} is not reattached, its first order was not read: {error}");
                 return false;
             }
         };

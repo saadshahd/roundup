@@ -122,7 +122,9 @@ async fn r8883d_a_bound_whose_record_fails_is_recorded_once_it_can_be() {
         .unwrap();
     let id = f.spawn(None, Some("build it")).await.unwrap().base.id;
     until_state(&f, &id, "uncertain").await;
+}
 
+#[tokio::test]
 async fn r8883e_a_workstream_prompt_nobody_took_fails_its_start() {
     let f = Arc::new(Fixture::running_without_inbox(RECORD));
     let id = f.workstream("team", None).await;
