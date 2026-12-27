@@ -42,6 +42,11 @@ fn sanitize_dpr(dpr: f64) -> f64 {
 }
 
 #[tauri::command(async)]
+pub(crate) fn gpu_terminal_prepare(state: State<'_, GpuTerminalState>) -> Result<(), RpcError> {
+    state.manager().prepare().map_err(map_engine_error)
+}
+
+#[tauri::command(async)]
 pub(crate) fn gpu_terminal_attach<R: Runtime>(
     window: WebviewWindow<R>,
     state: State<'_, GpuTerminalState>,

@@ -6,6 +6,7 @@ use cosmic_text::FontSystem;
 use crate::error::RenderError;
 use crate::font::font_system;
 use crate::pipeline::{Layouts, PipelineSet};
+use crate::renderer::SURFACE_FORMAT;
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -118,6 +119,16 @@ impl SharedGpu {
             gpu: Mutex::new(None),
             fonts: Mutex::new(None),
         }))
+    }
+
+    /// Loads the fonts, opens the device and compiles the pipelines that a window's surface
+    /// draws with, so the first Terminal does not wait for them.
+    pub fn prepare(&self) -> Result<(), RenderError> {
+        std::thread::scope(|scope| {
+            let fonts = scope.spawn(|| self.fonts().map(drop));
+            self.live()?.pipelines(SURFACE_FORMAT);
+            fonts.join().unwrap_or(Ok(()))
+        })
     }
 
     pub(crate) fn fonts(&self) -> Result<Fonts, RenderError> {

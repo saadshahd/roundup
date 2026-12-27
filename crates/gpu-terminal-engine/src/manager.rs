@@ -29,6 +29,11 @@ impl GpuTerminalManager {
         }
     }
 
+    /// Builds what the first Terminal would wait for: the fonts, the device and its pipelines.
+    pub fn prepare(&self) -> Result<(), EngineError> {
+        Ok(self.gpu.prepare()?)
+    }
+
     pub fn insert(
         &self,
         terminal_id: impl Into<String>,

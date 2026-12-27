@@ -12,6 +12,8 @@ use crate::types::{
     CellMetrics, CursorStyle, FontConfig, FrameSnapshot, FrameStats, Rgba, ThemePalette,
 };
 
+pub(crate) const SURFACE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8Unorm;
+
 const OFFSCREEN_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 struct SurfaceState {
@@ -824,7 +826,7 @@ fn pick_surface_format(
     formats: &[wgpu::TextureFormat],
 ) -> Result<wgpu::TextureFormat, RenderError> {
     let preferred = [
-        wgpu::TextureFormat::Bgra8Unorm,
+        SURFACE_FORMAT,
         wgpu::TextureFormat::Rgba8Unorm,
         wgpu::TextureFormat::Bgra8UnormSrgb,
         wgpu::TextureFormat::Rgba8UnormSrgb,

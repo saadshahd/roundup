@@ -156,6 +156,14 @@ export const isGpuTerminalEnabled = (): boolean =>
   || untrack(appSettings).gpuTerminal
   || isStored("roundup.gpuTerminal");
 
+export const prepareGpuTerminal = async (): Promise<void> => {
+  if (!isGpuTerminalEnabled() && import.meta.env.VITE_ROUNDUP_PERF_GPU !== "1") return;
+
+  const [{ callNativeNow }] = await Promise.all([import("./nativeProtocol"), import("./nativeEmulator")]);
+
+  await callNativeNow("gpu_terminal_prepare", {});
+};
+
 export const isOneEngineEnabled = (): boolean =>
   (typeof window !== "undefined" && window.__ROUNDUP_ONE_ENGINE__ === true)
   || import.meta.env.VITE_ROUNDUP_ONE_ENGINE === "1"

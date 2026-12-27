@@ -9,6 +9,8 @@ import { createTauriApp, followMaterial } from "./app/tauri";
 import { routeWebLinks } from "./app/webLinks";
 import { setLinkOpener } from "./pads/boxLines";
 import { boxLinkOpener } from "./terminal/boxLink";
+import { copy as terminalCopy } from "./terminal/copy";
+import { prepareGpuTerminal } from "./terminal/lazyEmulator";
 import { applyForkColour } from "./app/forkColour";
 import { appLog, logFailure } from "./app/log";
 import { copy } from "./app/copy";
@@ -20,6 +22,8 @@ if (!root) throw new Error("index.html has no #root element");
 const tauri = createTauriApp();
 
 const capturing = new URLSearchParams(location.search).has("capture");
+
+if (!capturing) void prepareGpuTerminal().catch(error => logFailure(terminalCopy.gpuTerminalLog("gpu_terminal_prepare"), error));
 
 await Promise.all([
   capturing ? undefined : tauri.projects(),

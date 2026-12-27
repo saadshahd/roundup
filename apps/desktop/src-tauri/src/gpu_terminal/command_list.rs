@@ -1,6 +1,7 @@
 macro_rules! gpu_terminal_commands {
     ($callback:ident) => {
         $callback! {
+            gpu_terminal_prepare,
             gpu_terminal_attach,
             gpu_terminal_set_rect,
             gpu_terminal_detach,
