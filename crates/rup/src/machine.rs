@@ -96,6 +96,11 @@ pub fn spool(agent: &str, method: &str, params: impl FnOnce(&str) -> Value) -> i
     Ok(id)
 }
 
+pub fn last_spooled(agent: &str) -> io::Result<String> {
+    let last = rpc::spool::pending_of(&queue()?, |name| name == agent)?.pop();
+    Ok(last.map_or_else(|| format!("{agent}:0"), |entry| entry.id))
+}
+
 #[derive(Default)]
 struct Link {
     bridge: Option<mpsc::UnboundedSender<String>>,

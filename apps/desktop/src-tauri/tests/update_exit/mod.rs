@@ -190,6 +190,11 @@ fn s5981a_the_next_app_reattaches_the_same_agents() {
     let real = Real::start(true);
     let (id, program, owner) = real.spawn_agent();
     eventually("the fake claude's first launch", || real.launches() >= 1);
+    eventually("the Agent's saved conversation", || {
+        let nodes = real.rpc("rail.tree", Value::Null).unwrap();
+        let node = nodes.as_array().unwrap().iter().find(|n| n["id"] == id);
+        node.is_some_and(|n| n["conversation"].is_string())
+    });
     let before = real.rpc("rail.tree", Value::Null).unwrap();
     invoke(&real.webview, "exit_for_update", json!({})).unwrap();
     real.exited.recv_timeout(WAIT).unwrap();

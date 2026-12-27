@@ -690,7 +690,7 @@ pub struct StopReply {
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(
-    description = "A Signal for an Agent (a Claude Code hook payload); `report` (MC20) `<agent>:<seq>` is idempotent."
+    description = "A Signal for an Agent (a Claude Code hook payload); `report` (MC20) `<agent>:<seq>` is idempotent;\n`<agent>:<seq>+` is a Signal the Spool could not take: the Daemon holds it and applies it after report `<seq>` (A8473p)."
 )]
 pub struct SignalParams {
     pub id: String,

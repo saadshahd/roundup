@@ -580,6 +580,16 @@
     "data": "Greps committed rupd sources for method-name comparisons; no Daemon launch.",
     "kind": "reference"
   },
+  "tools/order-count/count.py": {
+    "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
+    "data": "Names the Daemon's actor id only and reads databases read-only; no built-Daemon launch.",
+    "kind": "reference"
+  },
+  "tools/order-count/count_test.py": {
+    "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
+    "data": "Names the Daemon's actor id only and reads databases read-only; no built-Daemon launch.",
+    "kind": "reference"
+  },
   "tools/release/promote.py": {
     "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
     "data": "Uses audited desktop fixture or a fake/client reference; no separate built-Daemon launch.",

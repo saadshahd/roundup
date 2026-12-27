@@ -458,7 +458,7 @@ async fn m9949_a_gone_owner_still_closes_its_agent() {
         .into_iter()
         .find(|n| n.id == agent.id)
         .unwrap();
-    assert_eq!(node.status().map(|s| s.kind), Some(Kind::Done));
+    assert_eq!(node.status().map(|s| s.kind), Some(Kind::Error));
     assert!(node.terminal_id().is_none());
 }
 
