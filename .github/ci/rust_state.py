@@ -84,10 +84,11 @@ def pack(name, folder, *built):
     state = image.with_name('state.json')
     image.parent.mkdir(parents=True)
     state.write_text(json.dumps({'key': key(), 'built': time.time(), 'tree': tree(), 'folders': [str(path) for path in folders]}))
-    subprocess.run(['mksquashfs', state, image, '-no-progress', '-quiet'], check=True)
     # `-no-strip` keeps each folder's whole path, so two folders of one name stay apart.
     subprocess.run(['mksquashfs', *folders, image, '-no-strip', '-comp', 'zstd', '-Xcompression-level', '3', '-b', '256K',
                     '-no-xattrs', '-no-progress', '-quiet'], check=True)
+    # Added to the image just made, so it takes that image's options and lands at its root.
+    subprocess.run(['mksquashfs', state, image, '-no-recovery', '-no-progress', '-quiet'], check=True)
     if 'GITHUB_OUTPUT' in os.environ:
         with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
             output.write(f'image={image}\n')
