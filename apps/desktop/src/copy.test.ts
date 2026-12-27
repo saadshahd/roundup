@@ -96,7 +96,7 @@ const STRUCTURE = new Set([
   " : missing terminal id",
   "Tooltip anchor excludes its opening pointer",
   "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Digit ",
-  "N", "KeyN", "R", "KeyR", "D", "E", "O", "A", "X", "C", "Tab", "J K", "P", "KeyP", "KeyA", "KeyX", "KeyC", "shift+Tab", "Esc", "Escape", "Enter", "KeyD", "KeyE", "KeyO", "J", "⇧J", "K", "M", "W", "B", "T", "I", "U", "KeyI", "KeyJ", "KeyK", "KeyM", "KeyW", "KeyB", "KeyU", "KeyT", "KeyV", "KeyZ", "Backspace", "Delete", "Shift+KeyJ", "Shift", "Control", "Alt", "Meta", "CapsLock",
+  "N", "KeyN", "R", "KeyR", "D", "E", "O", "A", "X", "C", "Tab", "J K", "P", "KeyP", "S", "KeyS", "KeyA", "KeyX", "KeyC", "shift+Tab", "Esc", "Escape", "Enter", "KeyD", "KeyE", "KeyO", "J", "⇧J", "K", "M", "W", "B", "T", "I", "U", "KeyI", "KeyJ", "KeyK", "KeyM", "KeyW", "KeyB", "KeyU", "KeyT", "KeyV", "KeyZ", "Backspace", "Delete", "Shift+KeyJ", "Shift", "Control", "Alt", "Meta", "CapsLock",
   "NFD", "blur", "F2", "Home", "End", "true", "false", "treeitem", "a:", "root", "div", "side", "rest", "1 / 1 / auto / auto", "rail-row row-wash", "rail-row row-wash rail-root-divider",
   "no item parent at depth   for  ", "A Dialog's content renders inside its Root.", "A Panel's content renders inside its Root.", "Popover parts belong inside Popover.Root", "A ui-sdk primitive declares no options",
   "index.html has no #root element", "the keystroke run needs a Project open", "RpcError",

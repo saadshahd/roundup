@@ -9,18 +9,21 @@ const text = (value: string) => () => value;
 
 const SUBMENUS: { id: string; label: string; bands: Pick[][] }[] = [
   { id: "open-in", label: copy.openInMenu, bands: [[child("folder", text(copy.finder)), child("editor", text(copy.editorApp))]] },
-  { id: "share-menu", label: copy.shareWith, bands: [[child("copy-link"), child("share", text(copy.withSomeone))], [child("send:", entry => copy.sendTo(entry.label))]] },
+  { id: "copy-menu", label: copy.copyMenu, bands: [[child("copy-link", text(copy.copyLinkWord)), child("copy:pr")], [child("copy:branch"), child("copy:path")], [child("copy:session")]] },
+  { id: "share-menu", label: copy.shareWith, bands: [[child("share", text(copy.withSomeone))], [child("send:", entry => copy.sendTo(entry.label))]] },
   { id: "move-to", label: copy.moveToMenu, bands: [
-    [child("move", text(copy.aWorkstream)), child("move-to-later", text(copy.later)), child("move-back-from-later")],
+    [child("move", text(copy.aWorkstream))],
     [child("move-to-project:")],
-    [child("move-to-machine:", entry => entry.label.replace(copy.moveToMachine(""), ""))],
   ] },
+  { id: "continue-on", label: copy.continueOn, bands: [[child("continue-on:")]] },
   { id: "settings", label: copy.settingsMenu, bands: [
     [child("alerts:", entry => copy.alertsAt(entry.label))],
     [child("no-phone-access"), child("disconnect-phone"), child("yolo")],
     [child("mode-prompt")],
   ] },
 ];
+
+const ONE_LINE = new Set(["continue-on", "copy-menu"]);
 
 const matches = (take: string, id: string) => take.endsWith(":") ? id.startsWith(take) : id === take;
 
@@ -36,5 +39,8 @@ export const arranged = (flat: MenuEntry[]): MenuEntry[] => {
 
   const taken = new Set(submenus.flatMap(entry => entry.children?.map(each => each.id) ?? []));
 
-  return [...pool.filter(entry => !taken.has(entry.id)), ...submenus];
+  const alone = ({ id, label, children: [only, ...more] = [] }: MenuEntry): MenuEntry[] =>
+    !only ? [] : more.length > 0 || !ONE_LINE.has(id) ? submenus.filter(entry => entry.id === id) : [{ ...only, id, label: id === "copy-menu" ? copy.copyLink : `${label} ${only.label}` }];
+
+  return [...pool.filter(entry => !taken.has(entry.id)), ...submenus.flatMap(alone)];
 };

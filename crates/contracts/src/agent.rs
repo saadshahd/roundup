@@ -23,7 +23,7 @@ pub use spot::*;
 mod remote_main;
 pub use remote_main::{FetchedMain, RemoteMain};
 mod alert;
-pub use alert::{AlertLevel, SetAlertLevelParams, SetLaterParams};
+pub use alert::{AlertLevel, SetAlertLevelParams, SetLaterParams, SetSettledParams};
 mod state;
 pub use state::{FinalText, FinalTextKind, WorkstreamState};
 mod digest;

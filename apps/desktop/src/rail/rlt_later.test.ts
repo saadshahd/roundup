@@ -2,14 +2,14 @@ import { describe, expect, it } from "vitest";
 import { attentionHolders, attentionList, queueOrder, raisesAttention } from "./attention";
 import { layoutRail } from "./layout";
 import { rowAttention } from "./rollup";
-import { inheritLater, railTopology } from "../state/railTopology";
+import { inheritAside, railTopology } from "../state/railTopology";
 import { agent, door, workstream } from "../testing/nodes";
 
 const view = { collapsed: new Set<string>(), unfolded: new Set<string | null>(), now: 0 };
 
 const keys = (rows: ReturnType<typeof layoutRail>) => rows.map(row => row.key);
 
-const tree = () => inheritLater([
+const tree = () => inheritAside([
   workstream("active", { order: 0 }),
   door("deferred", "needs-you", "ask", { order: 1, later: true }),
   agent("child", "error", "boom", { parent: "deferred", order: 0 }),

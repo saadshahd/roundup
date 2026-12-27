@@ -65,7 +65,7 @@ impl Agents {
             .map_err(RpcError::internal)?;
         let mut plan = worktree::spawn_stage(id, "plan", planning, plan)?;
         let spare = match plan.worktree.location {
-            None => self.shared.claim_spare(),
+            None => self.shared.claim_spare().await,
             Some(_) => None,
         };
         if let Some(spare) = &spare {

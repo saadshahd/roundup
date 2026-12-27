@@ -60,6 +60,7 @@ import type { SessionCommands as agent_SessionCommands } from "./agent/SessionCo
 import type { SetAlertLevelParams as agent_SetAlertLevelParams } from "./agent/SetAlertLevelParams";
 import type { SetLaterParams as agent_SetLaterParams } from "./agent/SetLaterParams";
 import type { SetOrderParams as agent_SetOrderParams } from "./agent/SetOrderParams";
+import type { SetSettledParams as agent_SetSettledParams } from "./agent/SetSettledParams";
 import type { SetVisibilityParams as agent_SetVisibilityParams } from "./agent/SetVisibilityParams";
 import type { SignalOutcome as agent_SignalOutcome } from "./agent/SignalOutcome";
 import type { SignalParams as agent_SignalParams } from "./agent/SignalParams";
@@ -380,6 +381,7 @@ export type RpcMethods = {
   "agent.makeWorkstream": { params: agent_NodeId; result: agent_RailNode };
   "agent.saveAsMode": { params: agent_SaveAsModeParams; result: agent_RailNode };
   "rail.setLater": { params: agent_SetLaterParams; result: null };
+  "rail.setSettled": { params: agent_SetSettledParams; result: null };
   "rail.setAlertLevel": { params: agent_SetAlertLevelParams; result: null };
   "todo.create": { params: todo_CreateParams; result: todo_Todo };
   "todo.get": { params: todo_TodoId; result: todo_Todo };

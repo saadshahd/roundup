@@ -1,3 +1,4 @@
+import type { StallCause } from "../../../packages/contracts/generated/extension_stall/StallCause";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -67,7 +68,7 @@ type ClickFrame = { readonly action: string; readonly args: { readonly todo?: nu
 
 type AskFrame = { readonly text: string; readonly item?: string | null };
 
-type AgentFrame = { readonly event: string; readonly agent: string; readonly result: "done" | "error" };
+type AgentFrame = { readonly event: string; readonly agent: string; readonly result: "done" | "error"; readonly cause?: StallCause | null; readonly waitingOn?: readonly string[] };
 
 type On = {
 	show(panel: Panel): Promise<void>;
@@ -472,5 +473,6 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 	on("agent", async (_dollar, frame) => {
 		if (frame.event === "ended") await (await restored()).ended(frame.agent, frame.result);
 		else if (frame.event === "idle") await (await restored()).idle(frame.agent);
+		else if (frame.event === "stalled" && frame.cause != null) await (await restored()).stalled(frame.agent, frame.cause, frame.waitingOn);
 	});
 }

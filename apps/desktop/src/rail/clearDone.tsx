@@ -16,7 +16,7 @@ import { Icon } from "../ink/Icon";
 import { IconButton } from "../ui/IconButton";
 import { Popover } from "../ui/Popover";
 import { copy } from "./copy";
-import { ownKeys } from "./rows";
+import { ROW, ownKeys } from "./rows";
 
 const SLOW_MS = 150;
 
@@ -200,11 +200,12 @@ const Card = (props: { id: string; clear: ClearDone; primary: (element: HTMLElem
 
 export const ClearDoneIcon = (props: { node: RailNode; clear: ClearDone }) => {
   let primary: HTMLElement | undefined;
+  let icon: HTMLElement | undefined;
   const slow = () => props.clear.slow() === props.node.id;
 
   return (
-    <Popover.Root open={props.clear.open() === props.node.id} finalFocusEl={() => null} initialFocusEl={() => primary} onOpenChange={({ open }) => { if (open) void props.clear.request(props.node.id); else props.clear.close(); }}>
-    <Popover.Trigger render={attributes => <IconButton {...attributes} {...ownKeys} tabindex={-1} class="rail-clear-anchor" aria-label={copy.clearDone} aria-busy={slow() ? "true" : undefined}><Show when={slow()} fallback={<Icon name="clear" />}><span class="busy-mark rail-clear-reading" /></Show></IconButton>} />
+    <Popover.Root open={props.clear.open() === props.node.id} finalFocusEl={() => icon?.closest<HTMLElement>(ROW)} initialFocusEl={() => primary} onOpenChange={({ open }) => { if (open) void props.clear.request(props.node.id); else props.clear.close(); }}>
+    <Popover.Trigger render={attributes => <IconButton {...attributes} {...ownKeys} ref={[attributes.ref, (element: HTMLElement) => { icon = element; }]} aria-label={copy.clearDone} aria-busy={slow() ? "true" : undefined} onClick={(event: MouseEvent) => { event.stopPropagation(); attributes.onClick?.(event); }}><Show when={slow()} fallback={<Icon name="clear" />}><span class="busy-mark rail-clear-reading" /></Show></IconButton>} />
     <Popover.Content aria-label={copy.clearDone} class="rail-clear-done" onClick={click => click.stopPropagation()} side="bottom" align="start" sideOffset={4}>
       <Card id={props.node.id} clear={props.clear} primary={element => { primary = element; }} />
     </Popover.Content>

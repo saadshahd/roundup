@@ -266,8 +266,8 @@ This inventory records the U4898 implementation checkout, audited across all `Ic
 | `panel-left-close` / `panel-left-open` | Rail — fold / open the Rail (U7156b) | `rail/RailToggle.tsx`, through `ink/Icon.tsx` |
 | `lock` | Agent — read-only state of a CI Agent's Terminal | `terminal/ReadOnlyMark.tsx` |
 | `clock` | Later — footer-pinned Rail band identity | `rail/Rail.tsx`, `rail/railTree.ts` `laterBand` |
-| `clock` | Move to Later — put the shown ask in Later (NQB1) | `header/NextSlot.tsx` |
-| `check` | Mark done — mark the shown ask done (NQB1) | `header/NextSlot.tsx` |
+| `clock` | Snooze — put the shown ask in Later until a time (NQB1) | `header/NextSlot.tsx` |
+| `check` | Settle — settle the shown ask (NQB1) | `header/NextSlot.tsx` |
 | `arrow-left` / `arrow-right` | Next slot — previous / next ask (NQB2) | `header/NextSlot.tsx` |
 | `pause` | Rail Agent row — stop action | `rail/RowIcons.tsx` |
 | `left`, `dot`, `clear` | No active `Icon` caller | `ink/Icon.tsx`, mapped exports only |

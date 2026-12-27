@@ -251,13 +251,19 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Call path (`CallPaths`, `agent.callPaths`) | Flow | — |
 | Language server | — | — |
 | Mark done (`markDone`) | — | — |
+| Settle (`settled`, `rail.setSettled`) | Settle, Bring back | — |
+| Snooze (`later_until`) | Snooze | — |
 | Waiting record (`WaitingRecord`; its `stop` field says a stop, else an ask or permission) | why waiting | — |
 | Weight (`Weight`: `quick`, `deep`) | Quick, Deep | — |
 | Set-aside item (`set-aside`, `Hand`) | — | — |
 
 **Set-aside item.** A Spool item that was in hand when two Daemons died, moved with its bytes unchanged to the queue's `set-aside` folder (`scenarios/spool-in-hand.md`). The Daemon logs it and puts a `needs-you` note on its Agent's row; no pass reads it as owed or deletes it, and the owner may replay the file by hand.
 
-**Mark done.** The owner clears a `needs-you` Status from the attention lists by choice (`scenarios/mark-done.md`): the same dismissal as U5151c, keyed by Agent id, Attempt and Status revision, so the Agent's next `needs-you` shows again. It sends nothing to the Agent.
+**Settle.** The user puts a Rail row away until it works, asks or fails (`settled`, `rail.setSettled`, `scenarios/rail-put-away.md`); on a row that cannot be put away it only clears the ask and the error. Not `WorkstreamState`'s value `settled`, which says a Workstream's work is finished.
+
+**Snooze.** The user moves a Rail row to Later until a time (`later_until`); only the time or `Bring back` returns it.
+
+**Mark done.** The words for clearing a `needs-you` on the Phone page and for unsent Messages; in the App the act is Settle (`scenarios/mark-done.md`): keyed by Agent id, Attempt and Status revision, so the Agent's next `needs-you` shows again. It sends nothing to the Agent.
 
 **Program status.** What a program in a Terminal reports about itself with OSC 7501 (`scenarios/terminal-program-status.md`): records of a state, a message and a title that the Daemon folds into the Terminal's Status. `blocked` in a report is Kind `needs-you`; Kind `blocked` stays the Daemon's.
 
@@ -363,6 +369,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Kept Events (`SubscribeParams.kept`; `SubscribeParams.names` limits the replay to listed Event names) | same | — |
 | Rail visibility (`RailVisibility`, `SetVisibilityParams`, `agent.setVisibility`, `agent_set_visibility`) | shown, internal | — |
 | Rail rename (`rail.renamed`, `RailRenamed`) | same | — |
+| Regenerate name (`rail.regenerateName`, `RegenerateNameParams`; the Rail row item that asks one model call for a name from the conversation) | same | — |
 | Removal failure (`rail.removalFailed`, `RailRemovalFailed`, `causes`, `RemovalCause`, `RemovalStep`) | same | — |
 | Event number (`seq`) | same | — |
 | Event head (`head`) | same | — |
@@ -427,7 +434,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Ask frame (`ToExtension::Ask`, `Placement::Extension`, `asks`, `AskAction`: the `ask` frame rupd writes to an Extension for an Ask the attested App sent to its Mode; the capability `asks`; an `ask` field of a button's action that opens the Ask bar on an item) | none | — |
 | Answer action (`AnswerAction`, `{answer: {todo, choice}}`: an `answer` field of a button's action; the App's press answers the Todo's open question through `todo.answer` and sends no `click` frame; `Modes::answer_open`: an Ask naming a Todo with the Extension's question open answers it) | none | — |
 | Open action (`OpenAction`, `{open: {agent}}`: an `open` field of an action in a `step-track`'s `actions`, and of a `statechart`'s state; the App's press opens that Agent's view and sends no `click` frame) | none | — |
-| Lease and Hold (`todos::Lease`, `Judge`, `LEASE_MS`, `Todos::lease`, `Todos::advance`, `Lapsed`, `todo_lease`, `ToExtension::Todo`, `TodoEvent`, `ToExtension::Agent`, `AgentEvent`, `AgentResult` (HU4b: the `agent` frame that says an Agent the Extension started ended), `Capability::TodosOwn`: the lease an Extension granted `todos.own` holds on a Todo it owns, counted in roundup's running time and lapsing after `LEASE_MS` with no renewal; a hold is one stretch of ownership with its own id, and `handed_by` is who made the Extension owner) | none | — |
+| Lease and Hold (`todos::Lease`, `Judge`, `LEASE_MS`, `Todos::lease`, `Todos::advance`, `Lapsed`, `todo_lease`, `ToExtension::Todo`, `TodoEvent`, `ToExtension::Agent`, `AgentEvent`, `AgentResult` (HU4b: the `agent` frame that says an Agent the Extension started ended), `StallCause`, `AgentEvent::Stalled`, `Agents::observe_stall`, `StallObserver` (HU140: the `agent` frame that says an Agent the Extension started never started, sits on a startup question or has gone quiet, with its `cause`), `Capability::TodosOwn`: the lease an Extension granted `todos.own` holds on a Todo it owns, counted in roundup's running time and lapsing after `LEASE_MS` with no renewal; a hold is one stretch of ownership with its own id, and `handed_by` is who made the Extension owner) | none | — |
 | Ready change (HU27: `ReadyChange`, `TodoEvent::Ready`, `CiKind::Ready`, `Writer::tell_ready`, `Reports::take_told`: a CI step pushed its branch and could not open the pull request, so roundup tells the owning Extension, which opens it through the user's `gh`) | none | — |
 | Todo question (`todo.ask`, `todo.answer`, `AskParams`, `AnswerParams`, `Question`, `Fact`, `todo_question`, `Todos::take_notices`, `Notice`, `TodoEvent::Taken`, `TodoEvent::Answered`: the comment on a Todo's thread that its holder posted to ask the user, with its choices and at most four facts; it is open until the user's answer or an owner change closes it) | Question | — |
 | Extension approval (`extension.approve` behind `Gate::Attested`, `extension.capabilities`, `ExtensionCapabilities`, `ApproveParams`, `Conn::settings_granted`, `extensions::approvals`: the owner's attested grant of `panel`, `agents.place` and `agents.settings` to one Extension folder, name and set of capabilities asked) | none | — |

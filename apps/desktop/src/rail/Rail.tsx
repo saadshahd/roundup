@@ -47,11 +47,10 @@ import { makeEventListener } from "@solid-primitives/event-listener";
 import { RailToggle } from "./RailToggle";
 import { createRailRegions } from "./railRegions";
 import { bandOpen, createRailTree, laterBand, laterCount, sameList, sections, setBandOpen } from "./railTree";
-import { laterEntry } from "./later";
+import { createPutAway } from "./putAway";
 import { RailFooter } from "./RailFooter";
 import { createLaunch, railCommand } from "./railCommands";
 import { moveTargets, projectTabDrop } from "./moveTargets";
-import { markDoneOf } from "./attention";
 import { hasConversation, isDoor } from "../state/doorNode";
 import { createDraftField } from "../state/draftField";
 import "./styles.css";
@@ -164,9 +163,8 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
   const startLabel = (node: RailNode) => rail.doorRetryable(node.id) ? copy.retryDoor : hasConversation(node) ? copy.resume : copy.startDoor;
   const [dialog, setDialog] = createSignal<RailDialog | null>(null);
-  const { notes, tell } = createNotes();
+  const { notes, tell, hold } = createNotes();
 
-  const failed = (node: RailNode) => node.kind === "agent" && node.status?.kind === "error" && !rail.dismissed(node);
   const shownFailure = (id: string | undefined) => rail.nodes.find(node => node.id === id && node.kind === "agent" && node.status?.kind === "error" && !rail.dismissed(node));
 
   const moveAgent = createMove(connected, id => rowElement(id));
@@ -179,8 +177,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
       const actions = actionsOf(node);
 
       return offered([
-        { when: failed(node) || markDoneOf(rail, node).offered(), id: "mark-done", label: copy.markDone, run: () => { if (failed(node)) rail.dismiss(node); markDoneOf(rail, node).run(); } },
-        { when: moveAgent.available(node.id), id: "move", label: copy.moveTo, shortcut: "M", run: () => moveAgent.open(node.id) }, ...laterEntry(app, rail, [node]),
+        ...rowEntries(node, connected, { copied: () => { failure.acknowledge(node.id); tell(node.id, copy.copied); }, fail: message => failure.show(message, node.id, "rail", null, false, null) }), { when: moveAgent.available(node.id), id: "move", label: copy.moveTo, shortcut: "M", run: () => moveAgent.open(node.id) },
         { when: node.kind === "agent" && node.can_make_workstream, id: "make-workstream", label: copy.makeWorkstream, run: () => { void menu.makeWorkstream(node); } },
         { when: node.kind === "agent" && node.can_save_as_mode, id: "save-as-mode", label: copy.saveAsMode, run: () => { setDialog({ kind: "save-as-mode", id: node.id }); } },
         { when: isMode(node), id: "mode-prompt", label: copy.modePromptMenu, run: () => { setDialog({ kind: "opening-prompt", id: node.id }); } },
@@ -195,7 +192,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
         { when: actions.kind === "workstream" && rail.exitOf(node) !== null && !connected.queue.entryOf(node.id), id: "start", label: startLabel(node), enabled: !rail.launching(node.id), run: () => { failure.clear(); rail.clearWorkstreamFailure(); void rail.startDoor(node.id); } },
       ]);
     },
-    projects: otherProjects, machines: connected.machines.names, tell,
+    projects: otherProjects, machines: connected.machines.names, tell, hold,
     known: () => knownTodos.isLoaded() && !knownTodos.failure() && knownPads.loaded() && !knownPads.failure() ? { todos: knownTodos.all(), pads: knownPads.pads() } : null,
   });
 
@@ -329,6 +326,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   };
 
   const focusRow = (id: string) => controller.focus(id);
+  const { settleRows, rowEntries, selectionEntries, undoAt, undoLately } = createPutAway({ app, rail, drafts: connected.drafts.undo, chosen: node => selectedNodes().length > 1 && isSelected(node.id) ? selectedNodes() : [node], gone: () => daemonExit() !== null, focused, focus: focusRow, nodeIds, topology });
 
   const selectedNodes = () => nodeRows().flatMap(row => isSelected(row.node.id) ? [row.node] : []);
 
@@ -371,7 +369,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
         setSelected([group.id]);
         setEditingName(group.id);
       } },
-      ...laterEntry(app, rail, chosen), { id: "remove-selection", label: copy.removeAll, shortcut: "⇧⌘⌫", run: () => removeSelection(chosen) },
+      ...selectionEntries(chosen), { id: "remove-selection", label: copy.removeAll, shortcut: "⇧⌘⌫", run: () => removeSelection(chosen) },
     ], x, y);
   };
 
@@ -657,7 +655,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
         <For each={[...sections, laterBand]}>{section => <Show when={sectionRows().find(each => each.id === section.id)}>
           <Dock mount={section.id === "later" ? laterMount() : section.id === "modes" ? modesMount() : undefined}>
           <div class={section.id === "later" ? "rail-section rail-later" : "rail-section"} role="group" aria-label={section.label}>
-            <SectionHead icon={section.icon} label={section.label} count={section.id === "later" ? laterCount(topology()) : undefined} disclosure={{ value: `section:${section.id}`, open: bandOpen(rail, section.id), setOpen: open => setBandOpen(rail, section.id, open) }} />
+            <SectionHead icon={section.icon} label={section.label} count={section.id === "later" ? laterCount(topology()) : undefined} disclosure={{ value: `section:${section.id}`, open: bandOpen(rail, section.id), setOpen: open => setBandOpen(rail, section.id, open) }} action={section.id === "later" ? undoLately("later") : undefined} />
         <div class="rail-section-rows" data-scroll={section.id === "modes" ? "" : undefined}>
         <For each={sectionRows().find(each => each.id === section.id)?.rows.map(row => row.key) ?? []}>
           {(key) => (
@@ -710,7 +708,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
                           }}
                           lifted={parts.isDragging()} folded={lifted() === view().node.id}
                           sortRef={parts.ref}
-                          onOpenMenu={(x, y) => void openSelectionMenu(view().node, x, y)}
+                          onOpenMenu={(x, y) => void openSelectionMenu(view().node, x, y)} onSettle={() => settleRows([view().node])}
                         />}><ExtensionRow row={view()} tabbable={tabbableId() === view().node.id} onOpen={() => openRow(view().node.id)} onOpenMenu={(x, y) => void openSelectionMenu(view().node, x, y)} sortRef={parts.ref} /></Show>
                         }</Sortable.Item>
                         );
@@ -718,13 +716,14 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
                     </Show>
                     <Show when={fold()}>
                       {(view) => (
-                        <TreeItem value={view().key} class="rail-fold row-wash row-wash-inert" data-id={view().key} aria-label={copy.foldLabel(view())}
+                        <TreeItem value={view().key} class="rail-fold row-wash row-wash-inert" data-id={view().key} aria-label={copy.foldLabel(view())} data-undo={undoAt(view().key.slice(5)) ? "" : undefined}
                           style={{ "--indent": `calc(${view().depth} * var(--rail-step) + var(--rail-inset))` }}
                           onClick={click => { if (!click.defaultPrevented) setUnfolded(open => toggled(open, view().key.slice(5))); }}
                           render={tabStop(() => false)}>
                           <Trunks depth={view().depth} trail={view().trail} stem={view().open} />
                           <FoldContent label={copy.foldLabel(view())} glyph={<KindGlyph kind={view().status} decorative />} />
                           <TreeItemIndicator><Icon name="right" /></TreeItemIndicator>
+                          {undoLately(untrack(() => view().key.slice(5)))}
                         </TreeItem>
                       )}
                     </Show>

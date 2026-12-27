@@ -26,7 +26,7 @@ impl Agents {
         settled: &[String],
     ) -> Result<RailNode, RpcError> {
         let order = crate::valid_explicit_order(order)?;
-        let caller = self.shared.node(&ctx.actor.id)?;
+        let caller = self.shared.node_on_core(&ctx.actor.id).await?;
         let mode = caller
             .mode_prompt()
             .is_some_and(|prompt| !prompt.trim().is_empty());

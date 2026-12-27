@@ -14,7 +14,15 @@ export const createNotes = () => {
     }, durationMs("--duration-copy")));
   };
 
+  const hold = (id: string, words: string) => {
+    clearTimeout(timers.get(id));
+    timers.delete(id);
+    setNotes(current => new Map(current).set(id, words));
+
+    return () => { if (notes().get(id) === words) setNotes(current => new Map([...current].filter(([each]) => each !== id))); };
+  };
+
   onCleanup(() => { timers.forEach(timer => clearTimeout(timer)); });
 
-  return { notes, tell };
+  return { notes, tell, hold };
 };

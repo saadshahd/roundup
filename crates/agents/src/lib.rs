@@ -214,6 +214,7 @@ pub struct View {
     pub(crate) next_due: Option<i64>,
     pub(crate) needs_snapshot: bool,
     pub(crate) quiet_since: Option<i64>,
+    pub(crate) last_signal: Option<i64>,
     pub(crate) unclear: Option<Arc<stop_judge::UnclearStop>>,
     pub(crate) commands: Arc<Vec<contracts::agent::SessionCommand>>,
     pub(crate) commands_asked: bool,
@@ -472,6 +473,7 @@ mod door;
 mod later;
 mod project_settings;
 mod typed;
+mod wall_clock;
 pub use removal::{Deferred, EndFailure};
 pub use typed::RailRead;
 mod adoption;
@@ -543,6 +545,7 @@ use door::{Scan, scan_interval_from_env};
 use ending::{Ending, RailPublication};
 pub use events::InboxObserver;
 use events::{channel_deadline_from_env, channel_in, interrupt_bound_from_env, watch};
+pub use first_prompt::StallObserver;
 use rail_view::{agent_lock, cut_title, valid_explicit_order};
 use registration::{hold, save_signal_conversation};
 use resume::{Abandoned, Resumption};

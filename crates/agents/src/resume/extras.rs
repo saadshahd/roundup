@@ -21,7 +21,7 @@ impl Agents {
         let lean = Launcher::load_lean(&self.dir, &id)?;
         claude_code::extras::resolve(&self.launcher.extras_sources(self.project_dir()), &extras)?;
         let Some(mut lean) = lean else {
-            return self.shared.node(&id);
+            return self.shared.node_on_core(&id).await;
         };
         let target = id.clone();
         let live = self
@@ -75,6 +75,6 @@ impl Agents {
             resumed?;
         }
         ctx.emit(EventData::RailChanged);
-        self.shared.node(&id)
+        self.shared.node_on_core(&id).await
     }
 }

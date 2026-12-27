@@ -256,7 +256,7 @@ impl Agents {
         if !(ci_failed || check_failed) {
             return;
         }
-        let Ok(parked) = self.shared.node(id) else {
+        let Ok(parked) = self.shared.node_on_core(id).await else {
             return;
         };
         let (builder, _) = models::default_for(models::Work::Builder);

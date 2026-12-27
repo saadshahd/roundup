@@ -658,8 +658,14 @@ impl Agents {
         })
     }
 
-    pub(super) fn adapter_of(&self, id: &str) -> Result<models::Adapter, RpcError> {
-        let node = self.shared.rail().node(crate::rail::agent_id(id)?)?;
+    pub(super) async fn adapter_of(&self, id: &str) -> Result<models::Adapter, RpcError> {
+        let wire = id.to_owned();
+        let node = self
+            .shared
+            .on_core(here!(), move |shared| {
+                shared.rail().node(crate::rail::agent_id(&wire)?)
+            })
+            .await?;
         models::adapter(node.engine().as_deref())
     }
     fn first_prompt(
@@ -698,7 +704,7 @@ impl Agents {
         startup_context: bool,
     ) -> Result<String, RpcError> {
         let (id, attempt, cwd) = (launch.id, launch.attempt, launch.cwd);
-        let adapter = self.adapter_of(id)?;
+        let adapter = self.adapter_of(id).await?;
         let (_, prompt) = self.first_prompt(id, attempt, first)?;
         let record = self.shared.worktree_of(id)?;
         if let Some(record) = &record

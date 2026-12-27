@@ -293,6 +293,12 @@ describe("u54 keyboard help", () => {
     if (rename.defaultPrevented) railOnly.push(pressOf(rename));
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Name" }), { key: "Escape", code: "Escape" });
 
+    free.focus();
+    const settle = new KeyboardEvent("keydown", { key: "s", code: "KeyS", bubbles: true, cancelable: true });
+    free.dispatchEvent(settle);
+
+    if (settle.defaultPrevented) railOnly.push(pressOf(settle));
+
     const forwardBinds = () => {
       for (const init of [{ key: ",", code: "Comma" }, { key: "[", code: "BracketLeft" }]) {
         row.dispatchEvent(new KeyboardEvent("keydown", { ...init, metaKey: true, bubbles: true, cancelable: true }));

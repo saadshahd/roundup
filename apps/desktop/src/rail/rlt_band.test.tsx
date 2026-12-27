@@ -57,21 +57,21 @@ it("rlt1_the_row_and_multi_select_menus_offer_the_move_on_root_items_and_agents"
   const { app } = await mountRail([...nodes(), workstream("nested", { parent: "active", order: 0 }), agent("inner", "needs-you", "ask", { parent: "active", order: 1 })]);
 
   fireEvent.contextMenu(rowOf("live"));
-  expect(shownIds()).toContain("move-to-later");
+  expect(shownIds()).toContain("snooze");
   await app.closeMenu();
   fireEvent.contextMenu(rowOf("inner"));
-  expect(shownIds()).toContain("move-to-later");
+  expect(shownIds()).toContain("snooze");
   await app.closeMenu();
   fireEvent.contextMenu(rowOf("nested"));
-  expect(shownIds()).not.toContain("move-to-later");
+  expect(shownIds()).not.toContain("snooze");
   await app.closeMenu();
   saveViewer({ later: true });
   await waitFor(() => expect(names()).toContain("child"));
   fireEvent.contextMenu(laterRow("child"));
-  expect(shownIds()).not.toContain("move-to-later");
+  expect(shownIds()).not.toContain("snooze");
   await app.closeMenu();
   fireEvent.contextMenu(laterRow("first"));
-  expect(shownIds()).toContain("move-back-from-later");
+  expect(shownIds()).toContain("bring-back");
   await app.closeMenu();
 });
 

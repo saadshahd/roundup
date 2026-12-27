@@ -69,6 +69,7 @@
     Method { name: "agent.makeWorkstream", params: "agent_NodeId", result: "agent_RailNode" },
     Method { name: "agent.saveAsMode", params: "agent_SaveAsModeParams", result: "agent_RailNode" },
     Method { name: "rail.setLater", params: "agent_SetLaterParams", result: "null" },
+    Method { name: "rail.setSettled", params: "agent_SetSettledParams", result: "null" },
     Method { name: "rail.setAlertLevel", params: "agent_SetAlertLevelParams", result: "null" },
     Method { name: "todo.create", params: "todo_CreateParams", result: "todo_Todo" },
     Method { name: "todo.get", params: "todo_TodoId", result: "todo_Todo" },
