@@ -102,6 +102,19 @@ const createHold = (scroller: () => HTMLElement | undefined, sections: ReadonlyM
   return { take, hold, scrolled, aim };
 };
 
+const paged = (scroller: HTMLDivElement | undefined, take: () => void, direction: 1 | -1) => {
+  if (!scroller) return true;
+  const room = scroller.scrollHeight - scroller.clientHeight;
+
+  if (direction === 1 && scroller.scrollTop >= room - 1) return true;
+  scroller.scrollTop = Math.min(Math.max(room, 0), Math.max(0, scroller.scrollTop + direction * scroller.clientHeight));
+  take();
+
+  return false;
+};
+
+const expectedLines = (file: ChangedFile | undefined) => Math.min(40, 4 + (file?.counts ? file.counts.added + file.counts.removed : 8));
+
 export const ModuleScroll = (props: { onCurrent: (path: string) => void; id: string; name: string; files: readonly ChangedFile[]; start: { path: string } | undefined; scroll: { get: () => number | undefined; set: (top: number) => void }; places: Places; keys: (keys: ScrollKeys) => void; item?: ItemTarget | undefined; itemOutdated: (note: ItemNote) => boolean; target: DiffTarget | undefined; arrived: () => void; onReady: () => void; to: CompareTarget; group?: OwnedGroupKey | undefined; folds: AgentFolds; notes: Notes; recover: () => void; open: (path: string, at?: Line) => void; spots?: readonly Spot[] | undefined }) => {
   let scroller: HTMLDivElement | undefined;
   const sections = new Map<string, HTMLElement>();
@@ -118,12 +131,6 @@ export const ModuleScroll = (props: { onCurrent: (path: string) => void; id: str
     const file = fileOf(path);
 
     return file !== undefined && props.folds.folded(file);
-  };
-
-  const lines = (path: string) => {
-    const counts = fileOf(path)?.counts;
-
-    return Math.min(40, 4 + (counts ? counts.added + counts.removed : 8));
   };
 
   let current = "";
@@ -266,16 +273,7 @@ export const ModuleScroll = (props: { onCurrent: (path: string) => void; id: str
       return true;
     },
     enter: () => "none",
-    page: direction => {
-      if (!scroller) return true;
-      const room = scroller.scrollHeight - scroller.clientHeight;
-
-      if (direction === 1 && scroller.scrollTop >= room - 1) return true;
-      scroller.scrollTop = Math.min(Math.max(room, 0), Math.max(0, scroller.scrollTop + direction * scroller.clientHeight));
-      hold.take();
-
-      return false;
-    },
+    page: direction => paged(scroller, hold.take, direction),
     reload: () => { for (const reader of readers.values()) reader.reload(); },
     reveal: () => here()?.reveal(),
     note: () => here()?.note(),
@@ -308,7 +306,7 @@ export const ModuleScroll = (props: { onCurrent: (path: string) => void; id: str
         readers.delete(path);
       });
 
-      return <section class="module-file" data-path={path} data-folded={folded() ? "true" : undefined} style={folded() || drawn() ? undefined : { "min-block-size": `calc(var(--space-5) * ${lines(path)})` }} ref={element => { section = element; sections.set(path, element); observer?.observe(element); resizing?.observe(element); }}>
+      return <section class="module-file" data-path={path} data-folded={folded() ? "true" : undefined} style={folded() || drawn() ? undefined : { "min-block-size": `calc(var(--space-5) * ${expectedLines(fileOf(path))})` }} ref={element => { section = element; sections.set(path, element); observer?.observe(element); resizing?.observe(element); }}>
         <Show when={fileOf(path)}>{file => <FileLine file={file()} folded={folded()} changed={props.folds.changed(file())} toggle={() => props.folds.toggle(file())} />}</Show>
         <Show when={!folded()}>
           <DiffReader waiting={!wanted().has(path)} shared={shared} updates={updates} batch={false} id={props.id} name={props.name} path={path} from={fileOf(path)?.from} blob={fileOf(path)?.blob} spots={spots()} openAt={props.open} places={props.places} to={props.to} group={props.group} notes={props.notes} editing={editing()?.comparison.newPath === path ? editing() : undefined} onEdited={() => setEditing(undefined)} onFocus={() => { current = path; }} target={props.target?.path === path ? props.target : undefined} arrived={props.arrived} onDrawn={() => { setDrawn(true); props.onReady(); resume(); }} keys={api => { readers.set(path, api); resume(); }} recover={props.recover} />

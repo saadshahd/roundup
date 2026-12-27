@@ -149,9 +149,9 @@ it("chv7_a_failed_list_keeps_the_last_one_and_says_why_in_place_of_the_totals", 
 it("chv8_rows_past_the_first_screen_wait_for_the_first_code", async () => {
   let answer = (_value: FileComparison) => {};
 
-  const held = new Promise<FileComparison>(resolve => { answer = resolve; });
+  const pending = new Promise<FileComparison>(resolve => { answer = resolve; });
 
-  await landed(() => ({ files: Array.from({ length: 120 }, (_, index) => file(`m${String(index).padStart(3, "0")}/x.ts`)) }), path => path === "m000/x.ts" ? held : comparison(path));
+  await landed(() => ({ files: Array.from({ length: 120 }, (_, index) => file(`m${String(index).padStart(3, "0")}/x.ts`)) }), path => path === "m000/x.ts" ? pending : comparison(path));
   await screen.findByText(copy.loadingFile("m000/x.ts"));
   expect(moduleKeys().length).toBeLessThan(60);
   answer(comparison("m000/x.ts"));

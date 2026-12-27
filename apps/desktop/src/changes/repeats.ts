@@ -89,5 +89,3 @@ export const createRepeatScan = (input: { app: AppSeam; events: Events; id: stri
     again: () => { if (begun) { retries.fresh(); run(); } },
   };
 };
-
-export type RepeatScan = ReturnType<typeof createRepeatScan>;
