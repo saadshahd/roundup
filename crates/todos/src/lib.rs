@@ -197,23 +197,52 @@ impl Todos {
             .unwrap_or_default()
     }
 
-    pub fn tell_pr(&self, id: u32, report: contracts::extension::PrReport) -> bool {
+    pub fn open_pr_todos_of(&self, actor: &str) -> Vec<u32> {
         let Ok(store) = self.store() else {
-            return false;
+            return Vec::new();
         };
-        let (holder, hold) = match store.get(id).map(|todo| todo.owner) {
-            Ok(Some(owner)) if owner.kind == contracts::ActorKind::Ext => {
-                match store.lease(id).ok().flatten() {
-                    Some(lease) => (lease.holder, lease.hold),
-                    None => return false,
-                }
-            }
-            _ => match store.open_question(id).ok().flatten() {
-                Some(open) if open.asker.kind == contracts::ActorKind::Ext => {
-                    (open.asker, open.hold)
-                }
-                _ => return false,
-            },
+        store
+            .list()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|todo| !todo.done && todo.pr.is_some())
+            .filter(|todo| {
+                todo.owner.as_ref().is_some_and(|owner| owner.id == actor)
+                    || store
+                        .open_question(todo.id)
+                        .ok()
+                        .flatten()
+                        .is_some_and(|open| open.asker.id == actor)
+            })
+            .map(|todo| todo.id)
+            .collect()
+    }
+
+    pub fn pr_holder(&self, id: u32) -> Option<(contracts::Actor, u64)> {
+        let store = self.store().ok()?;
+        match store.get(id).ok()?.owner {
+            Some(owner) if owner.kind == contracts::ActorKind::Ext => store
+                .lease(id)
+                .ok()
+                .flatten()
+                .map(|lease| (lease.holder, lease.hold)),
+            _ => store
+                .open_question(id)
+                .ok()
+                .flatten()
+                .filter(|open| open.asker.kind == contracts::ActorKind::Ext)
+                .map(|open| (open.asker, open.hold)),
+        }
+    }
+
+    pub fn tell_pr(
+        &self,
+        id: u32,
+        holder: Option<(contracts::Actor, u64)>,
+        report: contracts::extension::PrReport,
+    ) -> bool {
+        let Some((holder, hold)) = holder else {
+            return false;
         };
         self.notify(Notice {
             holder,

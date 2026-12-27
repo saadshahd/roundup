@@ -105,6 +105,36 @@ impl PrWatches {
         self.changed.notify_one();
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
+    pub(crate) async fn report_now(
+        &self,
+        project: &Path,
+        (wait, now): (Arc<GithubWait>, u64),
+        number: u32,
+    ) -> Option<PrReport> {
+        let (reader, gh, dir) = (
+            Arc::clone(&self.reader),
+            PathBuf::from(crate::github::program()),
+            project.to_owned(),
+        );
+        let read = tokio::task::spawn_blocking(move || {
+            reader.read(&wait, &gh, &dir, u64::from(number), now, true)
+        })
+        .await
+        .ok()?;
+        read.ok().flatten().map(|read| report(number, &read))
+    }
+
+    pub(crate) fn unhear(&self, todos: &[u32]) {
+        let mut rows = self.rows.lock();
+        for row in rows.iter_mut() {
+            row.heard.retain(|todo, _| !todos.contains(todo));
+        }
+        self.save(&rows);
+        drop(rows);
+        self.changed.notify_one();
+    }
+
     pub(crate) fn recheck(&self) {
         self.changed.notify_one();
     }

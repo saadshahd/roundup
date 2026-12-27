@@ -34,6 +34,7 @@ fn ended_report(number: u32, merged_at: String) -> PrReport {
 
 impl Daemon {
     pub(crate) async fn hear_pr(&self, todo: u32, report: PrReport) {
+        let holder = self.todos.pr_holder(todo);
         if let Some(at) = &report.merged_at {
             let ctx = self.ctx(Actor::daemon());
             match self
@@ -49,7 +50,7 @@ impl Daemon {
                 }
             }
         }
-        self.todos.tell_pr(todo, report);
+        self.todos.tell_pr(todo, holder, report);
         self.extensions.tell_notices(self).await;
     }
 
@@ -76,6 +77,7 @@ impl Daemon {
     async fn check_todo_pr(&self, id: u32, pr: u32) -> Result<PrCheck, RpcError> {
         let (read, merged_at) = self.read_todo_pr(id, pr).await;
         let ctx = self.ctx(Actor::daemon());
+        let holder = self.todos.pr_holder(id);
         if let Some(at) = merged_at {
             if self
                 .todos
@@ -83,7 +85,15 @@ impl Daemon {
                 .await?
                 .is_some()
             {
-                self.todos.tell_pr(id, ended_report(pr, at));
+                let said = match self
+                    .pr_watches
+                    .report_now(&self.project, self.agents.github_wait(), pr)
+                    .await
+                {
+                    Some(said) if said.merged_at.is_some() => said,
+                    _ => ended_report(pr, at),
+                };
+                self.todos.tell_pr(id, holder, said);
             }
             self.extensions.tell_notices(self).await;
         }
