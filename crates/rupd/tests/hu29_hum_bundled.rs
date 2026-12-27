@@ -265,14 +265,16 @@ async fn hu95_a_real_daemon_draws_the_panel_and_one_answer_starts_the_kind() {
 
     until("hum's step Agent", async || {
         let tree = user.request("rail.tree", json!({})).await.ok()?;
-        tree.as_array()?
+        let nodes = tree.as_array()?;
+        let group = nodes
+            .iter()
+            .find(|n| n["kind"] == "group" && n["parent"] == "ext:hum")?;
+        nodes
             .iter()
             .any(|n| {
                 n["kind"] == "agent"
-                    && n["parent"] == "ext:hum"
-                    && n["name"]
-                        .as_str()
-                        .is_some_and(|name| name.contains("talk to me"))
+                    && n["parent"] == group["id"]
+                    && n["name"] == format!("#{id} Talk")
             })
             .then_some(())
     })
