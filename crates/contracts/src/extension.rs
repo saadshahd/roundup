@@ -15,7 +15,7 @@ pub const MAX_LABEL: u32 = 200;
 
 pub const MAX_INPUT: u32 = 4000;
 
-pub const COMPONENTS: [&str; 26] = [
+pub const COMPONENTS: [&str; 29] = [
     "stack",
     "heading",
     "text",
@@ -42,6 +42,9 @@ pub const COMPONENTS: [&str; 26] = [
     "list",
     "list-row",
     "key-hints",
+    "path",
+    "facts",
+    "fold",
 ];
 
 pub const MAX_EXCERPT: u32 = 4000;
@@ -534,6 +537,28 @@ pub enum Element {
         #[specta(optional)]
         peek: Option<Peek>,
     },
+    #[schemars(
+        description = "HU154: the steps of a run in order, each with a mark, a name, a link, what stands at the right, a note and an action."
+    )]
+    Path {
+        #[schemars(length(max = 24))]
+        steps: Vec<PathStep>,
+    },
+    #[schemars(description = "HU154: rows of a label and a value, each with an age and a tone.")]
+    Facts {
+        #[schemars(length(max = 12))]
+        rows: Vec<FactLine>,
+    },
+    #[schemars(
+        description = "HU154: a heading with a count and the `wait-row` elements under it, which the user opens and closes."
+    )]
+    Fold {
+        #[schemars(length(max = 200))]
+        heading: String,
+        count: u32,
+        #[serde(default)]
+        children: Vec<String>,
+    },
     #[schemars(description = "EP43: one quiet line at the panel's foot naming the keys that work.")]
     KeyHints {
         #[schemars(length(max = 16))]
@@ -569,6 +594,26 @@ pub enum Element {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional)]
         menu: Option<Vec<MenuItem>>,
+        #[schemars(description = "HU154: how the row stands; drawn in place of the icon.")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        mark: Option<PathMark>,
+        #[schemars(description = "HU154: one sentence under the title.")]
+        #[schemars(length(max = 200))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        sentence: Option<String>,
+        #[schemars(description = "HU154: who holds the row's item.")]
+        #[schemars(length(max = 200))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        holder: Option<String>,
+        #[schemars(
+            description = "HU154: the time the row's item has stood so since; the App formats it."
+        )]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional, type = specta_typescript::Number)]
+        age: Option<i64>,
     },
     #[schemars(
         description = "EP24: a line of parts, each plain text or a link that chooses a `wait-row`."
