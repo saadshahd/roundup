@@ -3,7 +3,7 @@ import shipped from "../defaults/hum.json" with { type: "json" };
 import { enter } from "./chart.ts";
 import { declaredKind, eventsOf, interactionOf, isClear, KIND_LINE, nextStep, takenKind, talksAt } from "./machine.ts";
 import { runCapAsk, runCapReached, runsSinceAnswer } from "./run-cap.ts";
-import { finishing, FINISHED, fixesSinceAnswer, modelOf, PROOF_MARK, promptOf, reads, reportsOf, settled, silence } from "./steps.ts";
+import { choiceOf, startedOn, finishing, FINISHED, fixesSinceAnswer, PROOF_MARK, promptOf, reads, reportsOf, settled, silence } from "./steps.ts";
 import { partsOf } from "./split.ts";
 import { panelOf, type Wait } from "./panel.ts";
 import { brief, rowsOf } from "./rows.ts";
@@ -116,10 +116,12 @@ export const createRuns = (host: Host, library: Library) => {
 		const role = node?.invoke?.src ?? run.state;
 		const prompt = await promptOf(host, library, todo, role, reportsOf(run));
 		const failure = role === "fix" && run.failure !== undefined ? `\n\n## The failing check's output\n${run.failure}` : "";
-		const model = modelOf(config, run, role);
+		const choice = choiceOf(library.config ?? config, run, role);
 		const params: StepSpawn = { prompt: `${prompt}${failure}${answer === undefined ? "" : `\n\n## The user's answer\n${answer}`}`, name: stepName(todo), todo: id, worktree: { branch: run.branch ?? branchOf(id) } };
 
-		if (model !== undefined) params.model = model;
+		if (choice.engine !== undefined) params.engine = choice.engine;
+
+		if (choice.model !== undefined) params.model = choice.model;
 
 		const earlier = run.last;
 
@@ -127,7 +129,11 @@ export const createRuns = (host: Host, library: Library) => {
 
 		if (earlier !== undefined) await host.stop?.(earlier);
 
-		const agent = await host.spawn(params);
+		const started = await startedOn(host, id, choice, params);
+
+		if ("refused" in started) return park(id, run, "stuck", `The Agent of ${run.state} did not start: ${started.refused} Run again, or stop?`, ["Run again", "Stop"], undefined, `the Agent did not start: ${started.refused}`);
+
+		const agent = started;
 
 		Object.assign(run, { agent: agent.id, last: agent.id, agents: { ...run.agents, [run.state]: agent.id } });
 
