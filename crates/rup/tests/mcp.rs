@@ -99,7 +99,7 @@ fn text(result: &CallToolResult) -> Value {
 }
 
 struct Project {
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
     socket: std::path::PathBuf,
     daemon: tokio::task::JoinHandle<std::io::Result<()>>,
 }
@@ -109,7 +109,7 @@ fn start_daemon() -> Project {
     let socket = dir.path().join("rupd.sock");
     let daemon = common::serve(dir.path(), &socket);
     Project {
-        _dir: dir,
+        dir,
         socket,
         daemon,
     }

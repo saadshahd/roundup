@@ -302,8 +302,10 @@ jobs:
           fetch-depth: 2
       - uses: ./.github/actions/setup
         with: { machete: 'false', node: 'false' }
-      - run: cargo build --locked -p sim-shim
-      - run: python3 loop/app-data.py cargo nextest run --locked -p sim-shim
+      - { uses: actions/cache@v5, with: { path: ~/.cache/roundup/ghostty-vt, key: "ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ghostty-vt/manifest.json') }}" } }
+      - { name: Stage libghostty-vt, run: tools/ghostty-vt/ci-stage.sh }
+      - run: cargo build --locked -p sim-shim -p rupd
+      - { run: python3 loop/app-data.py cargo nextest run --locked -p sim, env: { CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: sudo -E } }
       - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'sim' } }
 
   cache:

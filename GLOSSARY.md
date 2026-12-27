@@ -10,7 +10,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Quota headroom (`QuotaHeadroom`, an Adapter's normalized remaining share, reset time and cost-tier weight; internal, P14) | none | — |
 | Auto route (`auto_route`, the pure selector of an `auto` launch's Engine, Model and Effort) | none | — |
 | Route reason (`route_reason`, the one-line why of an `auto` pick) | none | — |
-| Simulated world (`crates/sim-page`, `crates/sim-shim`, `SIM_SHM`: real programs whose clock, waits, random bytes and faults the test drives) | none | — |
+| Simulated world (`sim::World`, `crates/sim-page`, `crates/sim-shim`, `SIM_SHM`: real programs whose clock, waits, random bytes and faults the test drives) | none | — |
 | Effect (`sim_page::Class`, `EffectRecord`: a numbered act of a program on the world's disk, sockets or processes) | none | — |
 | Handler (`rpc::Handler`, the typed function `dispatch_methods!` calls) | none | — |
 | With params (`rpc::WithParams`, marks a Handler that takes the decoded params) | none | — |
@@ -350,8 +350,6 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Draft (`draftStorage`) | Unfinished work | — |
 | Typed draft (`terminal::Draft`, `Wait`: whether a Terminal's input line holds the user's unsent text, `scenarios/typed-delivery-guard.md` TG2) | Your draft | — |
 | Module (`changes/modules.ts`: a changed file's directory without trailing source and test segments, read from its path) | Modules | — |
-| Lens (`changes/lens.ts`, `Lens`: what the Changes list shows: the flows, every module, the modules' logic only or their tests only) | Flows, Modules, Logic, Tests | — |
-| Changes overview (`changes/Overview.tsx`, `OVERVIEW`: the first row and pane of every lens, the lens's modules with their counts; not the Rail's `ConversationOverview`) | Overview | — |
 | Fold (`changes/folds.ts`: a file the user folded on its name line, kept by the App under the Agent, the file's path and its `blob` when folded, in the App family `roundup:changes-folds`; the Viewed mark it replaces is retired by CVF1a) | Fold, "Changed since you folded it" | — |
 | Reason (`InboxRepeat`: equal to the last entry in the receiving inbox session; `Replaced`: a sender's oldest pending Message, dropped by its newer one at a full inbox, B9999) | same | — |
 | Card | same | popup |

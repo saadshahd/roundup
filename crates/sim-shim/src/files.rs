@@ -24,6 +24,12 @@ fn stamp_path(path: &Path) {
     };
 }
 
+fn stamp_folder(path: &Path) {
+    let mut folder = Path::new();
+    folder.push(&path.bytes()[..path.bytes().len() - path.name().len()]);
+    stamp_path(&folder);
+}
+
 pub unsafe fn open_at(directory: i32, name: *const c_char, flags: i32, mode: u32) -> isize {
     let open = || unsafe { sys!(SYS_openat, directory, name, flags, mode) };
     let changes =
@@ -66,6 +72,7 @@ pub unsafe fn open_at(directory: i32, name: *const c_char, flags: i32, mode: u32
         if fd >= 0 {
             stamp(fd as i32);
             if class == Class::Create {
+                stamp_folder(&path);
                 journal::appeared(record::CREATE, &path);
             }
         }
@@ -162,6 +169,8 @@ pub unsafe fn rename_at(
         let grave = journal::bury(&new);
         let result = unsafe { sys!(SYS_renameat2, from_at, from, to_at, to, flags) };
         if result == 0 {
+            stamp_folder(&old);
+            stamp_folder(&new);
             journal::renamed(&old, &new, grave);
         }
         result
@@ -178,6 +187,7 @@ pub unsafe fn unlink_at(directory: i32, name: *const c_char, flags: i32) -> isiz
         };
         let result = unsafe { sys!(SYS_unlinkat, directory, name, flags) };
         if result == 0 {
+            stamp_folder(&path);
             journal::went(&path, grave);
         }
         result
@@ -190,6 +200,7 @@ unsafe fn mkdir_at(directory: i32, name: *const c_char, mode: libc::mode_t) -> i
         let result = unsafe { sys!(SYS_mkdirat, directory, name, mode) };
         if result == 0 {
             stamp_path(&path);
+            stamp_folder(&path);
             journal::appeared(record::MKDIR, &path);
         }
         result
@@ -200,6 +211,7 @@ fn new_link(path: &Path, call: impl Fn() -> isize) -> isize {
     effect(Class::Link, path, 0, |_| {
         let result = call();
         if result == 0 {
+            stamp_folder(path);
             journal::appeared(record::CREATE, path);
         }
         result
