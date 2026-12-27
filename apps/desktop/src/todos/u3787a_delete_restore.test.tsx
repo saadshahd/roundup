@@ -1,6 +1,7 @@
-import { cleanup, screen } from "@solidjs/testing-library";
+import { cleanup, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
 import { deleteTodos } from "../state/undo";
+import { USER } from "../testing/nodes";
 import { mountTodos, todo } from "./testHarness";
 import type { DeleteParams } from "@contracts/todo/DeleteParams";
 import { RpcError } from "../app/seam";
@@ -14,6 +15,19 @@ it("u3787a_fake_app_restoration_refreshes_the_same_graph", async () => {
   await app.rpc("todo.restore", { operation: deletion.operation });
   await screen.findByRole("button", { name: /^(?:Idle|Blocked|Done) #1 / });
   expect(await app.rpc("todo.list", null)).toEqual(before);
+});
+
+it("u3787a_the_emptied_section_keeps_focus_once_its_todo_is_restored", async () => {
+  const { app } = await mountTodos([todo(1)]);
+  const deletion = await deleteTodos(app, [1]);
+  app.emit({ actor: USER, name: "todo.deleted", data: { id: 1 } });
+  const section = screen.getByRole("region", { name: "Todos" });
+  await waitFor(() => expect(section.tabIndex).toBe(0));
+  await app.rpc("todo.restore", { operation: deletion.operation });
+  app.emit({ actor: USER, name: "todo.restored", data: todo(1) });
+  await screen.findByRole("button", { name: /^(?:Idle|Blocked|Done) #1 / });
+  section.focus();
+  expect(document.activeElement).toBe(section);
 });
 
 it("u3787a_lost_acknowledgement_reconciles_the_retained_operation", async () => {
