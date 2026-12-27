@@ -36,14 +36,14 @@ export const plainFailure = (error: Error): string => CODED.test(error.message) 
 
 export const failureDetails = (error: Error): string | null => CODED.test(error.message) ? refusalCopy(error.message).details : null;
 
-export type FileWhy = { words: string; retry: boolean };
+export type FileWhy = { words: string; retry: boolean; settled: boolean };
 
 const FILE_WORDS = new Map<string, FileWhy>([
-  ["file_missing", { words: refusalWords.fileMissing, retry: true }],
-  ["unsafe_path", { words: refusalWords.fileUnsafe, retry: true }],
-  ["too_large", { words: refusalWords.fileTooLarge, retry: false }],
-  ["no_permission", { words: refusalWords.fileNoPermission, retry: true }],
-  ["nested_repository", { words: refusalWords.fileNested, retry: false }],
+  ["file_missing", { words: refusalWords.fileMissing, retry: true, settled: true }],
+  ["unsafe_path", { words: refusalWords.fileUnsafe, retry: true, settled: true }],
+  ["too_large", { words: refusalWords.fileTooLarge, retry: false, settled: true }],
+  ["no_permission", { words: refusalWords.fileNoPermission, retry: true, settled: true }],
+  ["nested_repository", { words: refusalWords.fileNested, retry: false, settled: true }],
 ]);
 
 const SLOW = /Git deadline exceeded|git ran past its/;
@@ -51,9 +51,9 @@ const SLOW = /Git deadline exceeded|git ran past its/;
 export const fileReadWhy = (message: string, folder: string): FileWhy | null => {
   const code = /^[a-z]+(_[a-z]+)+/.exec(message)?.[0] ?? "";
 
-  if (code === "worktree_missing") return { words: folder, retry: true };
+  if (code === "worktree_missing") return { words: folder, retry: true, settled: true };
 
-  if (code === "worktree_failed" && SLOW.test(message)) return { words: refusalWords.gitSlow, retry: true };
+  if (code === "worktree_failed" && SLOW.test(message)) return { words: refusalWords.gitSlow, retry: true, settled: false };
 
   return FILE_WORDS.get(code) ?? null;
 };

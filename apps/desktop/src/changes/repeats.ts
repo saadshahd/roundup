@@ -1,12 +1,11 @@
 import PQueue from "p-queue";
-import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
+import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
 import type { ScanSpots } from "@contracts/agent/ScanSpots";
 import type { Spot } from "@contracts/agent/Spot";
 import type { Events } from "../app/events";
 import { failureOf } from "../app/failureOf";
 import type { AppSeam } from "../app/seam";
-import { createLate } from "./late";
-import type { Grouped } from "./modules";
+import { groupKey, type Grouped } from "./modules";
 import { reachKey, watchTurns, type Reach } from "./owned";
 import { createRetries } from "./retries";
 
@@ -21,17 +20,15 @@ export const placeCounts = (grouped: Grouped, spans: readonly Span[]): ReadonlyM
 
   for (const span of spans) spansAt.set(span.path, (spansAt.get(span.path) ?? 0) + 1);
 
-  return new Map(grouped.modules.flatMap(item => {
+  return new Map(grouped.flatMap(item => {
     const count = [...new Set(item.files.map(file => file.path))].reduce((sum, path) => sum + (spansAt.get(path) ?? 0), 0);
 
-    return count > 0 ? [[item.name, count] as const] : [];
+    return count > 0 ? [[groupKey(item), count] as const] : [];
   }));
 };
 
 export const createRepeatScan = (input: { app: AppSeam; events: Events; id: string; on: () => Reach | null; ready: () => boolean }) => {
   const [answer, setAnswer] = createSignal<ScanSpots>();
-  const [running, setRunning] = createSignal(false);
-  const late = createLate(running);
   let generation = 0;
   let wrote = false;
   let begun = false;
@@ -44,12 +41,11 @@ export const createRepeatScan = (input: { app: AppSeam; events: Events; id: stri
     const mine = generation;
     const reply: Reply = {};
 
-    setRunning(true);
     await afterPaint();
 
     const at = untrack(input.on);
 
-    if (!at) return void setRunning(false);
+    if (!at) return;
 
     const failure = await failureOf(async () => { reply.spots = await input.app.rpc("agent.repeatScan", { id: input.id, ...at }); });
 
@@ -58,8 +54,6 @@ export const createRepeatScan = (input: { app: AppSeam; events: Events; id: stri
 
       if (failure === null) retries.fresh(); else retries.failed();
     }
-
-    setRunning(queue.size > 0);
   };
 
   const run = () => { if (queue.size === 0) void queue.add(scan); };
@@ -71,7 +65,6 @@ export const createRepeatScan = (input: { app: AppSeam; events: Events; id: stri
       queue.clear();
       setAnswer(undefined);
       retries.fresh();
-      setRunning(false);
     } else if (ready && !begun) {
       begun = true;
       retries.fresh();
@@ -93,8 +86,6 @@ export const createRepeatScan = (input: { app: AppSeam; events: Events; id: stri
 
   return {
     spots: (): readonly Spot[] => answer()?.spots ?? NONE,
-    scanning: () => running() && late(),
-    partial: () => answer()?.complete === false,
     again: () => { if (begun) { retries.fresh(); run(); } },
   };
 };

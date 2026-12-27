@@ -4,6 +4,7 @@ import { createHeld } from "./held";
 import { createTodoUndo } from "./undo";
 import type { RpcMethodName } from "@contracts/methods";
 import { retryRead } from "../app/seam";
+import { fileReadWhy } from "../app/refusalCopy";
 import { notesFor } from "../changes/notes";
 import { appSettings, withAppSettings } from "../settings/preferences";
 import { createImport } from "./importState";
@@ -203,7 +204,7 @@ export const connectProject = async (
 
     const captured = structuredClone(params);
 
-    return retryRead(() => original.rpc(method, captured));
+    return retryRead(() => original.rpc(method, captured), error => fileReadWhy(error.message, "")?.settled !== true);
   };
 
   app = { ...app, rpc, get showContextMenu() { return original.showContextMenu; } };

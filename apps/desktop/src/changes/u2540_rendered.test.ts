@@ -9,8 +9,11 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { appServer, type AppServer } from "../testing/appServer";
 import type { Checks } from "../testing/checks";
 import { captureDir } from "../testing/captures";
+import { copy } from "./copy";
 
 const exec = promisify(execFile);
+
+const REFUSED = `(document.querySelector('.module-file .pane-line')?.textContent ?? "").includes(${JSON.stringify(copy.fileUnread)})`;
 
 let server: AppServer;
 
@@ -48,8 +51,8 @@ const startNote = async () => { await browser("eval", "document.querySelector('.
 
 const showDiff = async () => {
   await browser("click", ".changes-icon");
-  await wait("!!document.querySelector('.changes-side [data-row=\"module\"]')");
-  await browser("click", '.changes-side [data-row="module"]');
+  await wait("!!document.querySelector('.changes-side [data-key]')");
+  await browser("click", '.changes-side [data-key]');
   await wait("!!document.querySelector('diffs-container')?.shadowRoot?.querySelector('[data-line]')");
 };
 
@@ -182,7 +185,7 @@ it("u5646a_b_c_d_dense_refresh_retains_reader", async () => {
     window.__fake.app.handlers['agent.compareFile'] = () => { throw new Error('Worktree read refused; retry loading this diff'); };
     return window.__worktrees.refresh('agent-1');
   })()`);
-  await wait("!!document.querySelector('.module-file [role=alert]')");
+  await wait(REFUSED);
   const checks = await capture("dense-refresh-failure", "U5646d");
 
   expect(checks.D2.status).toBe("pass");
@@ -191,7 +194,7 @@ it("u5646a_b_c_d_dense_refresh_retains_reader", async () => {
   await browser("eval", "window.__fake.app.handlers['agent.compareFile'] = window.__comparisonHandler");
   await click("Retry");
   await browser("eval", "window.__worktrees.refresh('agent-1')");
-  await wait("!document.querySelector('.module-file [role=alert]')");
+  await wait("!" + REFUSED);
   expect(await browser("eval", "document.querySelector('diffs-container') === window.__retainedDiff")).toBe(true);
   await capture("dense-recovered", "U5646d");
 

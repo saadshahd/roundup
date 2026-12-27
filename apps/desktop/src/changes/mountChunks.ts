@@ -1,15 +1,15 @@
 import { createEffect, createSignal } from "solid-js";
-import type { Grouped } from "./modules";
+import { groupKey, type Grouped } from "./modules";
 
 const FIRST = 40;
 
-const STEP = 80;
+const STEP = 320;
 
-export const createChunked = (total: () => number) => {
+export const createChunked = (total: () => number, ready: () => boolean) => {
   const [count, setCount] = createSignal(FIRST);
 
-  createEffect(() => [count(), total()] as const, ([done, all]) => {
-    if (done >= all) return;
+  createEffect(() => [count(), total(), ready()] as const, ([done, all, on]) => {
+    if (!on || done >= all) return;
 
     const id = setTimeout(() => setCount(done + STEP));
 
@@ -19,7 +19,7 @@ export const createChunked = (total: () => number) => {
   return count;
 };
 
-export const rowCount = (grouped: Grouped) => grouped.modules.reduce((sum, module) => sum + 1 + module.files.length, 0) + grouped.noise.reduce((sum, noise) => sum + 1 + noise.files.length, 0);
+export const rowCount = (grouped: Grouped) => grouped.reduce((sum, group) => sum + 1 + group.files.length, 0);
 
 export const firstRows = (grouped: Grouped, rows: number, kept: string | undefined): Grouped => {
   let left = rows;
@@ -34,8 +34,5 @@ export const firstRows = (grouped: Grouped, rows: number, kept: string | undefin
     return { ...each, files };
   };
 
-  return {
-    modules: grouped.modules.flatMap(module => take(module, kept === `m:${module.name}`) ?? []),
-    noise: grouped.noise.flatMap(noise => take(noise, false) ?? []),
-  };
+  return grouped.flatMap(group => take(group, kept === groupKey(group)) ?? []);
 };

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@solidjs/testing-library";
+import { cleanup, fireEvent, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { copy } from "./copy";
 import { COMPARISON, openChanges, openFirstModule, take, treeRow, startNote, waitDiff } from "./noteHarness";
@@ -64,7 +64,6 @@ it("u8333a_the_view_shows_no_bar_name_base_picker_count_or_progress", async () =
   const view = await screen.findByRole("region", { name: "Changes" });
 
   expect(view.textContent).not.toMatch(/From /);
-  expect(within(view).queryByRole("button", { name: copy.overview })).toBeNull();
 });
 
 it("u8333a_the_close_button_closes_the_view", async () => {

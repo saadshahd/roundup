@@ -1,5 +1,4 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
-import type { JSX } from "@solidjs/web";
 import type { ChangedFile } from "@contracts/agent/ChangedFile";
 import type { CompareTarget } from "@contracts/agent/CompareTarget";
 import type { OwnedGroupKey } from "@contracts/agent/OwnedGroupKey";
@@ -15,10 +14,12 @@ import type { Item, ItemNote, LineNote, Notes } from "./notes";
 import { copy } from "./copy";
 import { queueFocus } from "../keys/focus";
 import { Icon } from "../ink/Icon";
-import { IconButton } from "../ui/IconButton";
 import { ItemNotes } from "./ItemNoteForm";
 import type { Composing } from "./ItemNoteForm";
 import type { ItemTarget } from "./itemNotes";
+import { Counts, PathWords } from "./ChangedTree";
+import { fullName } from "./names";
+import { statusText } from "./paths";
 import type { AgentFolds } from "./folds";
 
 const createComposer = (fallback: () => void) => {
@@ -35,7 +36,7 @@ const createComposer = (fallback: () => void) => {
   return { form, compose };
 };
 
-export type ScrollKeys = DiffKeys & { noteItem: (item: Pick<Item, "kind" | "name">) => void; page: (direction: 1 | -1) => boolean };
+export type ScrollKeys = DiffKeys & { noteItem: (item: Pick<Item, "kind" | "name">, from?: Element) => void; page: (direction: 1 | -1) => boolean };
 
 const READ_AHEAD = 4000;
 
@@ -53,28 +54,15 @@ const watching = (root: HTMLElement | undefined, sections: Map<string, HTMLEleme
 
 type Line = { side: "old" | "new"; line: number };
 
-const relativeTo = (path: string, base: string | undefined) => base !== undefined && path.startsWith(`${base}/`) ? path.slice(base.length + 1) : path;
+const statusWord = (file: ChangedFile) => file.status === "renamed" && file.from != null ? copy.renamedFrom(file.from) : file.status === "modified" ? undefined : statusText[file.status];
 
-const FileLine = (props: { file: ChangedFile; text: string; counts: ChangedFile["counts"]; folded: boolean; changed: boolean; toggle: () => void }) => <button type="button" class="file-line" aria-label={copy.fileLine(props.file.path)} aria-expanded={props.folded ? "false" : "true"} onClick={() => props.toggle()}>
+const FileLine = (props: { file: ChangedFile; folded: boolean; changed: boolean; toggle: () => void }) => <button type="button" class="file-line" aria-label={copy.fileLine(props.file.path)} aria-expanded={props.folded ? "false" : "true"} onClick={() => props.toggle()}>
   <span class="file-line-chevron"><Icon name={props.folded ? "right" : "down"} /></span>
-  <span class="diff-path">{props.text}</span>
-  <Show when={props.counts}>{counts => <span class="diff-counts">{copy.addedLines(counts().added)} {copy.removedLines(counts().removed)}</span>}</Show>
-  <span class="file-line-dot"><Show when={props.changed}><span class="file-line-mark" role="img" aria-label={copy.changedSinceFolded} /></Show></span>
+  <PathWords path={fullName(props.file.path)} />
+  <Show when={statusWord(props.file)}>{word => <span class="file-line-status">{word()}</span>}</Show>
+  <Show when={props.file.counts}>{counts => <Counts added={counts().added} removed={counts().removed} />}</Show>
+  <Show when={props.changed}><span class="file-line-mark" role="img" aria-label={copy.changedSinceFolded} /></Show>
 </button>;
-
-const ModuleHead = (props: { files: readonly ChangedFile[]; item: ItemTarget | undefined; folds: AgentFolds; corner: JSX.Element; compose: (next: Composing, from: Element | null) => void }) => {
-  const added = () => props.files.reduce((sum, file) => sum + (file.counts?.added ?? 0), 0);
-  const removed = () => props.files.reduce((sum, file) => sum + (file.counts?.removed ?? 0), 0);
-
-  return <header class="module-head">
-    <Show when={props.files.length === 1 ? props.files[0] : undefined} fallback={<div class="module-identity">
-      <p class="diff-path">{props.item?.title ?? props.files[0]?.path}</p>
-      <Show when={props.files.some(file => file.counts)}><p class="diff-counts">{copy.addedLines(added())} {copy.removedLines(removed())}</p></Show>
-    </div>}>{file => <div class="module-identity"><FileLine file={file()} text={props.item?.title ?? file().path} counts={props.files.some(each => each.counts) ? { added: added(), removed: removed() } : null} folded={props.folds.folded(file().path)} changed={props.folds.changed(file())} toggle={() => props.folds.toggle(file())} /></div>}</Show>
-    <Show when={props.item}>{item => <IconButton aria-label={copy.noteOn.module} onClick={event => props.compose({ item: item() }, event.currentTarget)}><Icon name="note-plus" /></IconButton>}</Show>
-    {props.corner}
-  </header>;
-};
 
 const createHold = (scroller: () => HTMLElement | undefined, sections: ReadonlyMap<string, HTMLElement>) => {
   let anchor: { element: HTMLElement; top: number } | undefined;
@@ -106,10 +94,15 @@ const createHold = (scroller: () => HTMLElement | undefined, sections: ReadonlyM
     if (!own) take();
   };
 
-  return { take, hold, scrolled };
+  const aim = (element: HTMLElement) => {
+    anchor = { element, top: 0 };
+    hold();
+  };
+
+  return { take, hold, scrolled, aim };
 };
 
-export const ModuleScroll = (props: { corner: JSX.Element; id: string; name: string; files: readonly ChangedFile[]; start: string | undefined; scroll: { get: () => number | undefined; set: (top: number) => void }; places: Places; keys: (keys: ScrollKeys) => void; item?: ItemTarget | undefined; itemOutdated: (note: ItemNote) => boolean; target: DiffTarget | undefined; arrived: () => void; onReady: () => void; to: CompareTarget; group?: OwnedGroupKey | undefined; folds: AgentFolds; notes: Notes; recover: () => void; open: (path: string, at?: Line) => void; spots?: readonly Spot[] | undefined }) => {
+export const ModuleScroll = (props: { onCurrent: (path: string) => void; id: string; name: string; files: readonly ChangedFile[]; start: { path: string } | undefined; scroll: { get: () => number | undefined; set: (top: number) => void }; places: Places; keys: (keys: ScrollKeys) => void; item?: ItemTarget | undefined; itemOutdated: (note: ItemNote) => boolean; target: DiffTarget | undefined; arrived: () => void; onReady: () => void; to: CompareTarget; group?: OwnedGroupKey | undefined; folds: AgentFolds; notes: Notes; recover: () => void; open: (path: string, at?: Line) => void; spots?: readonly Spot[] | undefined }) => {
   let scroller: HTMLDivElement | undefined;
   const sections = new Map<string, HTMLElement>();
   const readers = new Map<string, DiffKeys>();
@@ -118,7 +111,14 @@ export const ModuleScroll = (props: { corner: JSX.Element; id: string; name: str
   const { form, compose } = createComposer(() => here()?.focus());
 
   const paths = createMemo(() => props.files.map(file => file.path));
-  const fileOf = (path: string) => props.files.find(file => file.path === path);
+  const byPath = createMemo(() => new Map(props.files.map(file => [file.path, file])));
+  const fileOf = (path: string) => byPath().get(path);
+
+  const foldedPath = (path: string) => {
+    const file = fileOf(path);
+
+    return file !== undefined && props.folds.folded(file);
+  };
 
   const lines = (path: string) => {
     const counts = fileOf(path)?.counts;
@@ -127,6 +127,20 @@ export const ModuleScroll = (props: { corner: JSX.Element; id: string; name: str
   };
 
   let current = "";
+  let seen: string | undefined;
+
+  const see = () => {
+    const root = scroller;
+
+    if (!root) return;
+    const edge = root.getBoundingClientRect().top + 1;
+    const path = root.scrollTop + root.clientHeight >= root.scrollHeight - 1 && seen !== undefined && (sections.get(seen)?.getBoundingClientRect().top ?? 0) > edge ? seen : paths().find(each => (sections.get(each)?.getBoundingClientRect().bottom ?? 0) > edge);
+
+    if (path === undefined || path === seen) return;
+    seen = path;
+    props.onCurrent(path);
+  };
+
   let pending: { path: string; direction: 1 | -1 } | undefined;
 
   const want = (...list: (string | undefined)[]) => setWanted(before => {
@@ -147,13 +161,7 @@ export const ModuleScroll = (props: { corner: JSX.Element; id: string; name: str
 
   onCleanup(() => observer?.disconnect());
 
-  const offset = (path: string) => {
-    const section = sections.get(path);
-
-    return scroller && section ? section.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop : 0;
-  };
-
-  const startPath = () => props.start ?? paths()[0];
+  const startPath = () => props.start?.path ?? paths()[0];
 
   const shared: Shared = { scroller: undefined };
   const updates = createUpdateOffer(() => props.name);
@@ -177,12 +185,23 @@ export const ModuleScroll = (props: { corner: JSX.Element; id: string; name: str
 
     want(current);
 
-    if (scroller) {
-      const first = props.start;
+    if (foldedPath(current)) props.onReady();
 
-      scroller.scrollTop = first ? offset(first) : props.scroll.get() ?? 0;
-      hold.take();
-      const remember = () => { props.scroll.set(scroller?.scrollTop ?? 0); hold.scrolled(); };
+    if (scroller) {
+      const first = props.start?.path;
+
+      const section = first === undefined ? undefined : sections.get(first);
+
+      if (section) {
+        seen = first;
+        hold.aim(section);
+      } else {
+        scroller.scrollTop = props.scroll.get() ?? 0;
+        hold.take();
+      }
+
+      see();
+      const remember = () => { props.scroll.set(scroller?.scrollTop ?? 0); hold.scrolled(); see(); };
 
       // listener-owner: removed in the cleanup below with the scroll.
       scroller.addEventListener("scroll", remember);
@@ -193,19 +212,22 @@ export const ModuleScroll = (props: { corner: JSX.Element; id: string; name: str
     return undefined;
   });
 
-  createEffect(() => props.start, start => {
-    if (!start || !scroller) return;
+  createEffect(() => props.start, asked => {
+    const start = asked?.path;
+    const section = start === undefined ? undefined : sections.get(start);
+
+    if (start === undefined || !section) return;
     current = start;
+    seen = start;
     want(start);
-    scroller.scrollTop = offset(start);
-    hold.take();
+    hold.aim(section);
   });
 
   const cross = (from: number, direction: 1 | -1) => {
     for (let at = from + direction; at >= 0 && at < paths().length; at += direction) {
       const path = paths()[at] ?? "";
 
-      if (props.folds.folded(path)) continue;
+      if (foldedPath(path)) continue;
       want(path);
       const result = readers.get(path)?.enter(direction) ?? "wait";
 
@@ -232,7 +254,7 @@ export const ModuleScroll = (props: { corner: JSX.Element; id: string; name: str
 
   const here = () => readers.get(current);
 
-  createEffect(() => paths().filter(path => props.folds.folded(path)), folded => { for (const path of folded) readers.delete(path); });
+  createEffect(() => paths().filter(foldedPath), folded => { for (const path of folded) readers.delete(path); });
 
   createEffect(() => props.keys, keys => keys({
     focus: () => here()?.focus(),
@@ -262,17 +284,17 @@ export const ModuleScroll = (props: { corner: JSX.Element; id: string; name: str
     at: () => here()?.at() ?? { path: current, side: "new", line: 1 },
     read: () => here()?.read(),
     outdated: note => readers.get(note.comparison.newPath)?.outdated(note) ?? false,
-    noteItem: item => compose({ item }),
+    noteItem: (item, from) => compose({ item }, from),
   }));
 
   return <div class="module-pane">
-    <ModuleHead corner={props.corner} files={props.files} item={props.item} folds={props.folds} compose={compose} />
     <Show when={props.item}>{item => <ItemNotes id={props.id} notes={props.notes} target={item()} form={form()} setForm={compose} outdated={props.itemOutdated} />}</Show>
     <div class="module-scroll" tabindex="-1" aria-label={props.name} ref={element => { scroller = element; shared.scroller = element; }}>
     <For each={paths()}>{path => {
       const spots = createMemo(() => (props.spots ?? []).filter(spot => spot.path === path), { equals: (a, b) => a.length === b.length && a.every((each, at) => each === b[at]) });
 
-      const folded = () => props.folds.folded(path);
+      const folded = () => foldedPath(path);
+      const [drawn, setDrawn] = createSignal(false);
 
       let section: HTMLElement | undefined;
 
@@ -286,10 +308,10 @@ export const ModuleScroll = (props: { corner: JSX.Element; id: string; name: str
         readers.delete(path);
       });
 
-      return <section class="module-file" data-path={path} data-folded={folded() ? "true" : undefined} style={folded() ? undefined : { "min-block-size": `calc(var(--space-5) * ${lines(path)})` }} ref={element => { section = element; sections.set(path, element); observer?.observe(element); resizing?.observe(element); }}>
-        <Show when={props.files.length > 1 ? fileOf(path) : undefined}>{file => <FileLine file={file()} text={relativeTo(path, props.item?.name)} counts={file().counts} folded={folded()} changed={props.folds.changed(file())} toggle={() => props.folds.toggle(file())} />}</Show>
+      return <section class="module-file" data-path={path} data-folded={folded() ? "true" : undefined} style={folded() || drawn() ? undefined : { "min-block-size": `calc(var(--space-5) * ${lines(path)})` }} ref={element => { section = element; sections.set(path, element); observer?.observe(element); resizing?.observe(element); }}>
+        <Show when={fileOf(path)}>{file => <FileLine file={file()} folded={folded()} changed={props.folds.changed(file())} toggle={() => props.folds.toggle(file())} />}</Show>
         <Show when={!folded()}>
-          <DiffReader waiting={!wanted().has(path)} shared={shared} updates={updates} batch={false} id={props.id} name={props.name} path={path} from={fileOf(path)?.from} blob={fileOf(path)?.blob} spots={spots()} openAt={props.open} places={props.places} to={props.to} group={props.group} notes={props.notes} editing={editing()?.comparison.newPath === path ? editing() : undefined} onEdited={() => setEditing(undefined)} onFocus={() => { current = path; }} target={props.target?.path === path ? props.target : undefined} arrived={props.arrived} onDrawn={() => { props.onReady(); resume(); }} keys={api => { readers.set(path, api); resume(); }} recover={props.recover} />
+          <DiffReader waiting={!wanted().has(path)} shared={shared} updates={updates} batch={false} id={props.id} name={props.name} path={path} from={fileOf(path)?.from} blob={fileOf(path)?.blob} spots={spots()} openAt={props.open} places={props.places} to={props.to} group={props.group} notes={props.notes} editing={editing()?.comparison.newPath === path ? editing() : undefined} onEdited={() => setEditing(undefined)} onFocus={() => { current = path; }} target={props.target?.path === path ? props.target : undefined} arrived={props.arrived} onDrawn={() => { setDrawn(true); props.onReady(); resume(); }} keys={api => { readers.set(path, api); resume(); }} recover={props.recover} />
         </Show>
       </section>;
     }}</For>

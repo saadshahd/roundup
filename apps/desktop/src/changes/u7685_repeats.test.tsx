@@ -8,10 +8,9 @@ import type { Spot } from "@contracts/agent/Spot";
 import { RpcError } from "../app/seam";
 import { event } from "../testing/nodes";
 import { copy } from "./copy";
-import { answers, FLOW_FILES, flowComparison, OTHER, RUN } from "./traceFixture";
 import { mountControl, WORKTREE } from "./harness";
-import { openChanges, openFile, saveNote, take } from "./noteHarness";
-import { calls, chooseLens, comparison, counted, drawn, drawnIn, fresh, landed, moduleKeys, moduleRow, press, setUpView, showing, text } from "./viewHarness";
+import { openChanges, openFile, saveNote } from "./noteHarness";
+import { calls, comparison, counted, drawnIn, fresh, landed, moduleKeys, moduleRow, press, setUpView, showing, text } from "./viewHarness";
 
 setUpView();
 
@@ -145,30 +144,6 @@ it("u7685d_the_scan_never_delays_a_key", async () => {
 
   press("j");
   await showing("a/x.ts");
-});
-
-it("u7685e_scanning_says_so_after_a_moment_and_done_with_none_says_nothing", async () => {
-  const slow = deferred<ScanSpots>();
-  const mounted = await mountControl(() => ({ files: FILES }), fresh());
-
-  mounted.app.handlers["agent.compareFile"] = ({ path }) => read(path);
-  mounted.app.handlers["agent.repeatScan"] = () => slow.promise;
-  await openChanges();
-  await screen.findByRole("region", { name: copy.changes });
-  expect(screen.queryByText(copy.checkingRepeats)).toBeNull();
-  await screen.findByText(copy.checkingRepeats);
-  expect(calls(mounted.app, "agent.repeatScan")).toBe(1);
-  slow.resolve(found());
-  await waitFor(() => expect(screen.queryByText(copy.checkingRepeats)).toBeNull());
-  expect(screen.queryByText(/repeat/i)).toBeNull();
-});
-
-it("u7685e_a_partial_scan_says_so_and_keeps_its_marks", async () => {
-  await treeOpen(() => ({ spots: [hit], complete: false }));
-
-  await screen.findByText(copy.repeatsPartial);
-  await openFile(NEW);
-  await screen.findByRole("button", { name: markName });
 });
 
 const status = (kind: Kind) => ({ id: "a", attempt: "1", status_revision: "2", status: { kind, label: kind, since: 0, finished: "1" } });

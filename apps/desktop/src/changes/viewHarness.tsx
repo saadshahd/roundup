@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@solidjs/testing-library";
+import { cleanup, fireEvent, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import type { ChangedFile } from "@contracts/agent/ChangedFile";
 import type { FileComparison } from "@contracts/agent/FileComparison";
@@ -101,11 +101,9 @@ const selectedLines = (path?: string) => drawnIn(path).flatMap(each => [...each.
 
 const hasLines = (path?: string) => { expect(lineKinds(path).length).toBeGreaterThan(0); };
 
-export const linesDrawn = (path?: string) => waitFor(() => { hasLines(path); });
-
 export const drawn = (path?: string) => waitFor(() => {
   hasLines(path);
-  expect(selectedLines(path).length).toBeGreaterThan(0);
+  expect(drawnIn(path).every(each => each.closest<HTMLElement>(".module-file")?.style.minBlockSize === "")).toBe(true);
 });
 
 export const at = (side: "old" | "new", line: number) => ({ side, line });
@@ -118,9 +116,9 @@ export const marks = (want: { side: "old" | "new"; line: number }, path?: string
 
 export const scrolled = () => fireEvent.scroll(there(scroller()));
 
-export const moduleRow = (name: string) => there(region().querySelector<HTMLElement>(`[data-row="module"][data-key="m:${name}"]`));
+export const moduleRow = (name: string) => there(region().querySelector<HTMLElement>(`.changes-tree [data-key="m:${name}"]`));
 
-export const treeFocus = () => document.activeElement?.closest("[data-row]")?.getAttribute("data-key");
+export const treeFocus = () => (row => row?.dataset.key ?? row?.dataset.path)(document.activeElement?.closest<HTMLElement>("[data-row]"));
 
 export const absent = (query: () => HTMLElement | null) => expect(query()).toBeNull();
 
@@ -141,36 +139,16 @@ export const edited = (app: Awaited<ReturnType<typeof mountRailWith>>["app"], id
 
 export const fileRows = () => [...region().querySelectorAll<HTMLElement>('[data-row="file"]')].map(row => row.dataset.path);
 
-export const noiseRows = () => [...region().querySelectorAll<HTMLElement>('[data-row="noise"]')];
+export const noiseRows = () => [...region().querySelectorAll<HTMLElement>('[data-row="quiet"]')];
 
-export const moduleKeys = () => [...region().querySelectorAll<HTMLElement>('.changes-tree [data-row="module"]')].map(row => row.dataset.key);
+export const moduleKeys = () => [...region().querySelectorAll<HTMLElement>('.changes-tree [data-key^="m:"]')].map(row => row.dataset.key);
 
 export const takeNoise = async (path: string) => {
-  for (const folded of region().querySelectorAll<HTMLElement>('[data-row="noise"][aria-expanded="false"]')) press("ArrowRight", folded);
+  for (const folded of region().querySelectorAll<HTMLElement>('[data-row="quiet"][aria-expanded="false"]')) press("ArrowRight", folded);
   take(await waitFor(() => there(region().querySelector<HTMLElement>('[data-row="file"][data-path="' + path + '"]'))));
 };
 
 export const counted = (path: string, added: number, removed: number): ChangedFile => ({ path, status: "modified", line: 1, counts: { added, removed }, blob: null });
-
-export const lensGroup = () => within(screen.getByRole("radiogroup", { name: copy.lens }));
-
-export const tabNamed = (name: string) => new RegExp(`^${name} \\d+$`);
-
-export const lensNow = () => Object.values(copy.lenses).find(name => lensGroup().queryByRole("radio", { name: tabNamed(name), checked: true }));
-
-export const chooseLens = async (name: string) => {
-  fireEvent.click(lensGroup().getByRole("radio", { name: tabNamed(name) }));
-  await waitFor(() => expect(lensNow()).toBe(name));
-};
-
-export const switchedTo = async (name: string) => {
-  const before = slot();
-
-  await chooseLens(name);
-  await waitFor(() => expect(slot()).not.toBe(before));
-};
-
-export const pane = () => screen.getByRole("region", { name: copy.overview });
 
 export const setUpView = () => {
   beforeEach(() => {
