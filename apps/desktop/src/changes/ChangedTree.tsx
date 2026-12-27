@@ -7,7 +7,7 @@ import type { ChangedFile } from "@contracts/agent/ChangedFile";
 import { AppTree } from "../ui/TreeView";
 import { copy } from "./copy";
 import { groupKey, isQuiet, type Grouped, type ModuleGroup } from "./modules";
-import { lastFolder, shortNames, type ShortName } from "./names";
+import { lastDirectory, shortNames, type ShortName } from "./names";
 import { isNew, statusText } from "./paths";
 import { Tip } from "../ui/Tip";
 import { countFor, groupTarget } from "./itemNotes";
@@ -74,7 +74,7 @@ export const ChangedTree = (props: { grouped: Grouped; finding: boolean; selecte
     const file = solo(group);
     const short = groupNames().get(file?.path ?? group.name) ?? { folder: "", name: group.name };
 
-    return file && short.folder === "" ? lastFolder(file.path) : short;
+    return file && short.folder === "" ? lastDirectory(file.path) : short;
   };
 
   const wordsOf = (key: string, group: ModuleGroup) => [

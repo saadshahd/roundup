@@ -28,4 +28,4 @@ export const shortNames = (paths: readonly string[]): ReadonlyMap<string, ShortN
 
 export const fullName = split;
 
-export const lastFolder = (path: string): ShortName => split(suffix(path.split("/"), 2));
+export const lastDirectory = (path: string): ShortName => split(suffix(path.split("/"), 2));
