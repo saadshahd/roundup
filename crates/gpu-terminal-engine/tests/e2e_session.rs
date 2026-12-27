@@ -201,8 +201,8 @@ fn gt3_hidden_to_visible_set_rect_invalidates_bridge_for_full_repaint()
 }
 
 #[test]
-fn gt11_dpr_change_and_forced_set_rect_recompute_grid_and_re_shape_rows()
--> Result<(), Box<dyn std::error::Error>> {
+fn gt11_dpr_change_recomputes_the_grid_and_re_shapes_rows() -> Result<(), Box<dyn std::error::Error>>
+{
     let Some(terminal) = make_terminal(40, 10)? else {
         return Ok(());
     };
@@ -241,10 +241,5 @@ fn gt11_dpr_change_and_forced_set_rect_recompute_grid_and_re_shape_rows()
     assert_eq!(cached_again.rows_shaped, 0);
     assert!(cached_again.rows_reused > 0);
 
-    let size_same = terminal.drawing().set_rect(rect_1x_same_px, 1.0, true)?;
-    assert_eq!(size_same, size_1x);
-    let (after_resync_stats, _) = terminal.drawing().render_frame()?;
-    assert_eq!(after_resync_stats.rows_reused, 0);
-    assert!(after_resync_stats.rows_shaped > 0);
     Ok(())
 }

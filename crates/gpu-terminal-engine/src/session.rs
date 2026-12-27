@@ -246,6 +246,7 @@ impl GpuTerminalSession {
             && rect.width > 0.0
             && rect.height > 0.0;
         let effective_visible = visible && has_bounds;
+        let was_visible = self.visible;
         self.rect = rect;
         self.dpr = safe_dpr;
         self.visible = effective_visible;
@@ -278,12 +279,13 @@ impl GpuTerminalSession {
         let pad_left_px = (self.padding_left_css * (safe_dpr as f32)).round();
         let pad_top_px = (self.padding_top_css * (safe_dpr as f32)).round();
         renderer.resize(width_px, height_px, safe_dpr as f32)?;
-        if !viewport_changed && !dpr_changed {
-            renderer.reconfigure_surface();
-        }
         renderer.set_padding_px(pad_left_px, pad_top_px);
         self.font.dpr = safe_dpr as f32;
-        self.backend.invalidate_bridge();
+        if viewport_changed || dpr_changed {
+            self.backend.invalidate_bridge();
+        } else if !was_visible {
+            self.reconfigure(renderer);
+        }
         self.adopt_geometry(renderer);
 
         let proposed = self
@@ -293,6 +295,11 @@ impl GpuTerminalSession {
                 Size { cols, rows }
             });
         Ok(proposed)
+    }
+
+    pub(crate) fn reconfigure(&mut self, renderer: &mut GpuTerminalRenderer) {
+        renderer.reconfigure_surface();
+        self.backend.invalidate_bridge();
     }
 
     pub fn set_clipboard_writer(&mut self, writer: ClipboardWriter) {

@@ -101,6 +101,12 @@ impl Drawing<'_> {
         lock(self.session).set_rect(&mut self.renderer, rect, dpr, visible)
     }
 
+    /// Configures the surface again and repaints every row, for a window whose surfaces macOS
+    /// may have changed.
+    pub fn reconfigure(&mut self) {
+        lock(self.session).reconfigure(&mut self.renderer);
+    }
+
     pub fn resize(&mut self, size: Size) -> Result<(), EngineError> {
         lock(self.session).resize(&mut self.renderer, size)
     }

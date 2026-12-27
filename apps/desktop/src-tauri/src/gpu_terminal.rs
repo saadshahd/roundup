@@ -89,10 +89,12 @@ fn apply_window_resync<R: Runtime>(
     if !needs_engine {
         return;
     }
-    let resized =
-        handle
-            .drawing()
-            .set_rect(state::to_engine_rect(metrics.frame), metrics.scale, true);
+    let resized = {
+        let mut drawing = handle.drawing();
+        let resized = drawing.set_rect(state::to_engine_rect(metrics.frame), metrics.scale, true);
+        drawing.reconfigure();
+        resized
+    };
     let resynced = match resized {
         Ok(_) => {
             let mut session = handle.session();
