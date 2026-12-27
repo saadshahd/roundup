@@ -317,7 +317,7 @@ const WIDE_OFFERED: [&str; 8] = [
     "どうしますか",
 ];
 
-const HELD_BACK: [&str; 31] = [
+const STEPS_NOT_TAKEN: [&str; 31] = [
     "commit",
     "push",
     "merge",
@@ -356,7 +356,7 @@ const DECIDED: [&str; 11] = [
     "commit",
 ];
 
-const WIDE_HELD_BACK: [&str; 11] = [
+const WIDE_STEPS_NOT_TAKEN: [&str; 11] = [
     "修", "改", "实现", "實現", "提交", "推送", "部署", "搭", "动手", "動手", "合并",
 ];
 
@@ -386,14 +386,14 @@ fn is_offer(sentence: &str) -> bool {
         "could" if asked.starts_with("could you ") => return false,
         _ => {}
     }
-    let held_back = steps_after(&flat, &[" want me to ", " like me to "], &HELD_BACK)
+    let not_taken = steps_after(&flat, &[" want me to ", " like me to "], &STEPS_NOT_TAKEN)
         || steps_after(&flat, &[" want to ", " like to "], &DECIDED);
     let wide = sentence
         .split_once("要我")
-        .is_some_and(|(_, step)| WIDE_HELD_BACK.iter().any(|word| step.contains(word)));
+        .is_some_and(|(_, step)| WIDE_STEPS_NOT_TAKEN.iter().any(|word| step.contains(word)));
     let specific = flat.contains(" is there ")
         && (flat.contains(" specific ") || flat.contains(" particular "));
-    !held_back
+    !not_taken
         && !wide
         && !specific
         && !CHOICES.iter().any(|choice| flat.contains(choice))

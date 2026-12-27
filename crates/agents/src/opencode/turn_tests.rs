@@ -87,8 +87,8 @@ fn oa14_a_reopen_holds_a_saved_dialog_until_its_answer() {
     let saved = hook(&mut before, permission("asked", "per_1"));
     let (mut opencode, _) = starting(|| 1);
     opencode.observe(Observation::Restored(saved.view.status.unwrap()));
-    let held = opencode.observe(Observation::Tick);
-    assert_eq!(shown(&held), (Kind::NeedsYou, "needs permission"));
+    let reported = opencode.observe(Observation::Tick);
+    assert_eq!(shown(&reported), (Kind::NeedsYou, "needs permission"));
     let answered = hook(&mut opencode, permission("replied", "per_1"));
     assert_eq!(shown(&answered), WORKING);
 }
@@ -339,14 +339,14 @@ fn oa18_a_reopen_keeps_an_open_command() {
     let (mut opencode, _) = starting(|| 1);
     report(&mut opencode, Kind::Working);
     hook(&mut opencode, shell("running"));
-    let held = report(&mut opencode, Kind::Idle).view;
-    let saved = serde_json::to_string(&held.retained).unwrap();
+    let reported = report(&mut opencode, Kind::Idle).view;
+    let saved = serde_json::to_string(&reported.retained).unwrap();
     let (mut opencode, _) = starting(|| 1);
     opencode.observe(Observation::Resumed(serde_json::from_str(&saved).unwrap()));
-    opencode.observe(Observation::Restored(held.status.unwrap()));
+    opencode.observe(Observation::Restored(reported.status.unwrap()));
     let waiting = report(&mut opencode, Kind::Idle);
     assert_eq!(shown(&waiting), (Kind::Working, "waiting on `sleep 8`"));
-    assert_eq!(waiting.view.waits, held.waits);
+    assert_eq!(waiting.view.waits, reported.waits);
     let ended = hook(&mut opencode, shell("ended"));
     assert_eq!(shown(&ended).0, Kind::Idle);
 }

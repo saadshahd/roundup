@@ -241,13 +241,13 @@ fn ca12_an_open_subagent_holds_working_until_it_stops() {
     hook(&mut codex, recorded("agent_started"));
     hook(&mut codex, recorded("agent_tool"));
     hook(&mut codex, stop("A subagent is on it."));
-    let held = report(&mut codex, Kind::Done);
+    let reported = report(&mut codex, Kind::Done);
     assert_eq!(
-        shown(&held),
+        shown(&reported),
         (Kind::Working, "waiting on 1 background Agent")
     );
-    assert_eq!(held.view.waits.len(), 1);
-    assert_eq!(held.view.finished, 0);
+    assert_eq!(reported.view.waits.len(), 1);
+    assert_eq!(reported.view.finished, 0);
     let ended = hook(&mut codex, recorded("agent_stopped"));
     assert_eq!(shown(&ended), (Kind::Done, "done"));
     assert!(ended.view.waits.is_empty());
@@ -424,11 +424,11 @@ fn ca14_a_reopen_holds_a_saved_ask() {
 fn ca14_a_reopen_keeps_its_subagents() {
     let mut codex = working();
     hook(&mut codex, recorded("agent_started"));
-    let held = report(&mut codex, Kind::Done).view;
-    let mut codex = reopened(&held);
+    let reported = report(&mut codex, Kind::Done).view;
+    let mut codex = reopened(&reported);
     let waiting = report(&mut codex, Kind::Done);
     assert_eq!(shown(&waiting).0, Kind::Working);
-    assert_eq!(waiting.view.open_agents, held.open_agents);
+    assert_eq!(waiting.view.open_agents, reported.open_agents);
     let stopped = hook(&mut codex, recorded("agent_stopped"));
     assert_eq!(shown(&stopped).0, Kind::Done);
     let mut codex = reopened(&stopped.view);
@@ -512,18 +512,18 @@ fn ca15_a_background_command_holds_working_until_codex_logs_its_end() {
     let (half_written, rest) = end.split_at(20);
     append(log.path(), half_written);
     hook(&mut codex, stop_beside(log.path(), "I will."));
-    let held = report(&mut codex, Kind::Done);
-    assert_eq!(shown(&held), RUNS);
-    assert_eq!(held.view.waits.len(), 2);
-    assert!(read_commands(&mut codex, &held.view).is_none());
+    let reported = report(&mut codex, Kind::Done);
+    assert_eq!(shown(&reported), RUNS);
+    assert_eq!(reported.view.waits.len(), 2);
+    assert!(read_commands(&mut codex, &reported.view).is_none());
 
     append(log.path(), rest);
-    let one = read_commands(&mut codex, &held.view).unwrap();
+    let one = read_commands(&mut codex, &reported.view).unwrap();
     assert_eq!(shown(&one), RUNS);
     append(log.path(), &command_ended("2"));
     let over = read_commands(&mut codex, &one.view).unwrap();
     assert_eq!(shown(&over), (Kind::Done, "done"));
-    assert_eq!(over.view.finished, held.view.finished + 1);
+    assert_eq!(over.view.finished, reported.view.finished + 1);
 }
 
 #[test]
@@ -562,13 +562,13 @@ fn ca15_a_lost_command_ends_without_its_report() {
         std::fs::write(&log, running("1")).unwrap();
         let mut codex = working();
         hook(&mut codex, stop_beside(&log, "It runs."));
-        let held = report(&mut codex, Kind::Done);
-        assert_eq!(shown(&held), RUNS);
+        let reported = report(&mut codex, Kind::Done);
+        assert_eq!(shown(&reported), RUNS);
         match lost {
             Some(lines) => std::fs::write(&log, lines).unwrap(),
             None => std::fs::remove_file(&log).unwrap(),
         }
-        let over = read_commands(&mut codex, &held.view).unwrap();
+        let over = read_commands(&mut codex, &reported.view).unwrap();
         assert_eq!(shown(&over).0, Kind::Done, "{lost:?}");
     }
 }
@@ -579,9 +579,9 @@ fn ca15_a_reopen_keeps_a_background_command() {
     append(log.path(), &running("1"));
     let mut codex = working();
     hook(&mut codex, stop_beside(log.path(), "It runs."));
-    let held = report(&mut codex, Kind::Done).view;
+    let reported = report(&mut codex, Kind::Done).view;
     append(log.path(), &command_ended("1"));
-    let mut codex = reopened(&held);
+    let mut codex = reopened(&reported);
     let kept = report(&mut codex, Kind::Done);
     assert_eq!(shown(&kept), RUNS);
     let over = read_commands(&mut codex, &kept.view).unwrap();
