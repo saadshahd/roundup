@@ -85,9 +85,10 @@ describe("HU141", () => {
 		expect((await silent("waiting")).asked[0]?.choices).toEqual(["Run again", "Stop", "It finished"]);
 	});
 
-	it("hu141_the_question_names_the_wait", async () => {
+	it("hu141_the_question_names_the_startup_question_and_the_wait", async () => {
 		const { asked } = await silent("waiting", "Kind: docs", ["agent-9", "a wake"]);
 
+		expect((await silent("asking-at-startup")).asked[0]?.text).toContain("waits for an answer in its Terminal");
 		expect(asked[0]?.text).toContain("waits on agent-9, a wake");
 	});
 
