@@ -920,6 +920,8 @@ mod link_tests;
 #[cfg(test)]
 mod reopen_tests;
 #[cfg(test)]
+mod sc12023_tests;
+#[cfg(test)]
 mod se12064a_tests;
 #[cfg(test)]
 mod tests;

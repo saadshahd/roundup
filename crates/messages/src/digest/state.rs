@@ -258,7 +258,7 @@ impl DigestState {
             let Some(node) = self.nodes.get(&id) else {
                 continue;
             };
-            let (busy, finished) = (node.is_unsettled(), node.has_finished_turn());
+            let (busy, finished) = (self.unsettled(node), node.has_finished_turn());
             if !busy && !finished {
                 continue;
             }
@@ -338,11 +338,14 @@ impl DigestState {
     }
 
     pub fn fold_agent_status(&mut self, status: &StatusEvent) -> bool {
-        let (was_busy, was_finished, now_busy, now_finished, parent) = {
+        let Some(node) = self.nodes.get(&status.id) else {
+            return false;
+        };
+        let was_busy = self.unsettled(node);
+        let (was_finished, now_finished, parent) = {
             let Some(node) = self.nodes.get_mut(&status.id) else {
                 return false;
             };
-            let was_busy = node.is_unsettled();
             let was_finished = node.has_finished_turn();
             node.status = Some(status.status.clone());
             node.attempt = Some(status.attempt.clone());
@@ -353,23 +356,13 @@ impl DigestState {
             let parent = (node.kind == NodeKind::Agent)
                 .then(|| node.parent.clone())
                 .flatten();
-            (
-                was_busy,
-                was_finished,
-                node.is_unsettled(),
-                node.has_finished_turn(),
-                parent,
-            )
+            (was_finished, node.has_finished_turn(), parent)
         };
-        if (was_busy != now_busy || was_finished != now_finished)
+        self.count_unsettled(&status.id, was_busy);
+        if was_finished != now_finished
             && let Some(parent) = parent
         {
             for door in self.ancestor_doors(&parent) {
-                if was_busy && !now_busy {
-                    decrement_usize(&mut self.door_busy_children, &door);
-                } else if !was_busy && now_busy {
-                    *self.door_busy_children.entry(door.clone()).or_insert(0) += 1;
-                }
                 if was_finished && !now_finished {
                     decrement_usize(&mut self.door_finished_children, &door);
                 } else if !was_finished && now_finished {
@@ -378,6 +371,30 @@ impl DigestState {
             }
         }
         true
+    }
+
+    fn unsettled(&self, node: &DigestNode) -> bool {
+        node.is_busy() || (node.is_unsettled() && !self.undelivered.contains_key(&node.id))
+    }
+
+    fn count_unsettled(&mut self, id: &str, was: bool) {
+        let Some(node) = self.nodes.get(id) else {
+            return;
+        };
+        let now = self.unsettled(node);
+        let Some(parent) = (node.kind == NodeKind::Agent && was != now)
+            .then(|| node.parent.clone())
+            .flatten()
+        else {
+            return;
+        };
+        for door in self.ancestor_doors(&parent) {
+            if was {
+                decrement_usize(&mut self.door_busy_children, &door);
+            } else {
+                *self.door_busy_children.entry(door).or_insert(0) += 1;
+            }
+        }
     }
 
     pub fn fold_rail_renamed(&mut self, id: &str, name: &str) {
@@ -575,7 +592,14 @@ impl DigestState {
                 changed.push(id.clone());
             }
         }
+        let unsettled: Vec<bool> = changed
+            .iter()
+            .map(|id| self.nodes.get(id).is_some_and(|node| self.unsettled(node)))
+            .collect();
         self.undelivered = next;
+        for (id, was) in changed.iter().zip(unsettled) {
+            self.count_unsettled(id, was);
+        }
         changed
     }
 
