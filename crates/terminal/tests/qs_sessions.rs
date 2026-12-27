@@ -195,7 +195,7 @@ async fn qs1_an_agent_started_twice_keeps_its_one_session() {
     let (first, second) = (home.daemon(), home.daemon());
     let start = |terminals| {
         let terminals: &Terminals = terminals;
-        terminals.spawn_labelled(home.params(&["cat"]), labels("p", "a", "1", None))
+        terminals.spawn_labelled(home.params(&["cat"]), labels("p", "a", "1", None, None))
     };
     let one = start(&first).await.unwrap();
     let again = start(&second).await.unwrap();
@@ -203,9 +203,9 @@ async fn qs1_an_agent_started_twice_keeps_its_one_session() {
     assert_eq!(pids(&first).await, pids(&second).await);
     assert_eq!(home.sessions().len(), 1);
     let shared = home.direct(None).await;
-    let old = run_directly(&shared, "cat", labels("p", "old", "1", None)).await;
+    let old = run_directly(&shared, "cat", labels("p", "old", "1", None, None)).await;
     let kept = first
-        .spawn_labelled(home.params(&["cat"]), labels("p", "old", "1", None))
+        .spawn_labelled(home.params(&["cat"]), labels("p", "old", "1", None, None))
         .await
         .unwrap();
     assert_eq!(address(&first, &kept.id), old.0);
@@ -300,7 +300,7 @@ async fn qs3_a_session_without_a_program_is_cleared_and_the_rest_stay() {
 async fn qs4_a_terminal_of_the_shared_session_goes_on_beside_new_ones() {
     let home = Home::new();
     let shared = home.direct(None).await;
-    let (old, pid) = run_directly(&shared, "cat", labels("p", "a", "1", None)).await;
+    let (old, pid) = run_directly(&shared, "cat", labels("p", "a", "1", None, None)).await;
     let terminals = home.daemon();
     let (_, live) = terminals
         .reconcile_open("p", &["a".to_owned()])
@@ -334,7 +334,7 @@ async fn qs8_a_new_daemon_reaches_a_running_session_without_starting_its_core() 
     let home = Home::new();
     let before = home.daemon();
     let started = before
-        .spawn_labelled(home.params(&["cat"]), labels("p", "a", "1", None))
+        .spawn_labelled(home.params(&["cat"]), labels("p", "a", "1", None, None))
         .await
         .unwrap();
     home.break_core();
@@ -352,7 +352,7 @@ async fn qs5_a_new_daemon_lists_every_session() {
     let before = home.daemon();
     for agent in ["a", "gone"] {
         before
-            .spawn_labelled(home.params(&["cat"]), labels("p", agent, "1", None))
+            .spawn_labelled(home.params(&["cat"]), labels("p", agent, "1", None, None))
             .await
             .unwrap();
     }
@@ -360,9 +360,9 @@ async fn qs5_a_new_daemon_lists_every_session() {
     let over = address(&before, "2");
     let ended = format!("{}aaa", &running[..4]);
     let conn = home.direct(Some(&ended)).await;
-    let own = run_finished(&conn, labels("p", "a", "1", None)).await;
+    let own = run_finished(&conn, labels("p", "a", "1", None, None)).await;
     let conn = home.direct(None).await;
-    let shared = run_finished(&conn, labels("p", "a", "1", None)).await;
+    let shared = run_finished(&conn, labels("p", "a", "1", None, None)).await;
     std::fs::write(home.states().join("rubbish"), "").unwrap();
     let after = home.daemon();
     let (done, live) = after.reconcile_open("p", &["a".to_owned()]).await.unwrap();
@@ -410,7 +410,7 @@ async fn qs5_a_silent_session_that_could_hold_the_agent_stops_its_start() {
     let before = home.daemon();
     let start = |terminals| {
         let terminals: &Terminals = terminals;
-        terminals.spawn_labelled(home.params(&["cat"]), labels("p", "a", "1", None))
+        terminals.spawn_labelled(home.params(&["cat"]), labels("p", "a", "1", None, None))
     };
     let one = start(&before).await.unwrap();
     let silent = home.silence(&session(&before, &one.id));
@@ -434,7 +434,7 @@ async fn qs5_a_silent_session_of_another_terminal_delays_no_start() {
     let home = Home::new();
     let before = home.daemon();
     let other = before
-        .spawn_labelled(home.params(&["cat"]), labels("p", "other", "1", None))
+        .spawn_labelled(home.params(&["cat"]), labels("p", "other", "1", None, None))
         .await
         .unwrap();
     let held = address(&before, &other.id);
@@ -442,7 +442,8 @@ async fn qs5_a_silent_session_of_another_terminal_delays_no_start() {
     after.remember_program(&held, "p", "other");
     home.silence(&session(&before, &other.id));
     for (daemon, agent) in [(&before, "a"), (&after, "b")] {
-        let started = daemon.spawn_labelled(home.params(&["cat"]), labels("p", agent, "1", None));
+        let started =
+            daemon.spawn_labelled(home.params(&["cat"]), labels("p", agent, "1", None, None));
         tokio::time::timeout(Duration::from_secs(5), started)
             .await
             .expect("the start waits for a session of another Agent")
@@ -456,7 +457,7 @@ async fn qs5_a_silent_session_hides_only_its_own_terminal() {
     let before = home.daemon();
     for agent in ["a", "b"] {
         before
-            .spawn_labelled(home.params(&["cat"]), labels("p", agent, "1", None))
+            .spawn_labelled(home.params(&["cat"]), labels("p", agent, "1", None, None))
             .await
             .unwrap();
     }
@@ -494,7 +495,7 @@ async fn qs7_names_tell_the_two_apps_apart() {
     let dev = home.daemon().with_session("roundup-dev");
     let mine = app.spawn(home.params(&["cat"])).await.unwrap();
     let theirs = dev
-        .spawn_labelled(home.params(&["cat"]), labels("p", "a", "1", None))
+        .spawn_labelled(home.params(&["cat"]), labels("p", "a", "1", None, None))
         .await
         .unwrap();
     for name in home.sessions() {
