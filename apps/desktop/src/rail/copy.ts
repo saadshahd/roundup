@@ -165,7 +165,7 @@ export const copy = {
   undoSettle: (name: string) => `Settle ${name}`,
   undoSnooze: (name: string) => `Snooze ${name}`,
   undoBringBack: (name: string) => `Bring back ${name}`,
-  undoRegenerate: (name: string) => `Regenerate name of ${name}`,
+  undoRegenerate: (name: string) => `Rename ${name}`,
   regenerateName: "Regenerate name",
   naming: "Naming…",
   sameName: "Same name",

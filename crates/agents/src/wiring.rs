@@ -45,6 +45,7 @@ pub trait Wiring: Send + Sync {
 #[derive(Default)]
 pub struct Quiet {
     renaming: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
+    guide: Option<String>,
     context: Option<Arc<dyn Fn() -> String + Send + Sync>>,
     inbox: Option<Arc<dyn Fn(String, String) + Send + Sync>>,
     todos: Option<Arc<dyn Fn(String, String) + Send + Sync>>,
@@ -58,6 +59,12 @@ impl Quiet {
     #[must_use]
     pub fn with_renaming(mut self, read: impl Fn() -> bool + Send + Sync + 'static) -> Self {
         self.renaming = Some(Arc::new(read));
+        self
+    }
+
+    #[must_use]
+    pub fn with_guide(mut self, guide: &str) -> Self {
+        self.guide = Some(guide.to_owned());
         self
     }
 
@@ -91,7 +98,7 @@ impl Wiring for Quiet {
     fn naming(&self) -> Result<Naming, RpcError> {
         Ok(Naming {
             automatic_renaming: self.renaming.as_ref().is_none_or(|read| read()),
-            guide: None,
+            guide: self.guide.clone(),
         })
     }
 
