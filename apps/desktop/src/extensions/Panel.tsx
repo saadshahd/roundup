@@ -127,6 +127,21 @@ const drawStack = (element: Of<"stack">, _id: string, context: Context): JSX.Ele
 
   const rows = waits.map((id, index) => ({ id, gap: gapBefore(waits, index, context) }));
 
+  const runs = rows.reduce<{ id: string; fold?: Of<"fold">; rows: typeof rows }[]>((all, entry) => {
+    const row = context.panel.elements[entry.id];
+
+    const last = all[all.length - 1];
+
+    if (row?.kind === "fold") all.push({ id: entry.id, fold: row, rows: [] });
+    else if (last && !last.fold) last.rows.push(entry);
+    else all.push({ id: entry.id, rows: [entry] });
+
+    return all;
+  }, []);
+
+  const listbox = (label: string, children: () => JSX.Element): JSX.Element =>
+    <Listbox class="panel-waits" label={label} disabled={context.down} value={context.chosen} onValueChange={context.choose} onPick={() => setShows("detail")}>{children()}</Listbox>;
+
   const emptyState = () => {
     const heading = bare.map(id => context.panel.elements[id]).find(each => each?.kind === "heading");
     const line = bare.map(id => context.panel.elements[id]).find(each => each?.kind === "text");
@@ -149,9 +164,11 @@ const drawStack = (element: Of<"stack">, _id: string, context: Context): JSX.Ele
         <div class="panel-list">
         {columns ? drawOthers(empty ? others.filter(id => !bare.includes(id)) : others, context) : null}
         {empty ? emptyState() : null}
-        <Show when={waits.length > 0}><Listbox class="panel-waits" label={copy.waits} disabled={context.down} value={context.chosen} onValueChange={context.choose} onPick={() => setShows("detail")}><For each={rows}>{({ id, gap }) => { const row = context.panel.elements[id];
+        <Show when={waits.length > 0}><For each={runs}>{run => run.fold
+          ? drawFoldOf(run.fold, run.id, context, (label, children) => listbox(label, children))
+          : listbox(copy.waits, () => <For each={run.rows}>{({ id, gap }) => { const row = context.panel.elements[id];
 
- return row?.kind === "wait-row" ? drawWait(row, id, context, gap) : row?.kind === "fold" ? drawFoldOf(row, id, context) : null; }}</For></Listbox></Show>
+ return row?.kind === "wait-row" ? drawWait(row, id, context, gap) : null; }}</For>)}</For></Show>
         </div>
         <div class="panel-detail" data-columns={columns ? "" : undefined}>{folded ? <button type="button" data-button="quiet" class="panel-back" onClick={() => setShows("list")}>{copy.back}</button> : null}{detail()}</div>
       </div>
@@ -225,12 +242,12 @@ const drawWait = (element: Of<"wait-row">, id: string, context: Context, gap = f
   </ListboxItem>;
 };
 
-const drawFoldOf = (element: Of<"fold">, id: string, context: Context): JSX.Element =>
-  drawFold(element, `${context.dir}/${id}`, () => <For each={element.children}>{child => {
+const drawFoldOf = (element: Of<"fold">, id: string, context: Context, listbox: (label: string, children: () => JSX.Element) => JSX.Element): JSX.Element =>
+  drawFold(element, `${context.dir}/${id}`, () => listbox(element.heading, () => <For each={element.children}>{child => {
     const row = context.panel.elements[child];
 
     return row?.kind === "wait-row" ? drawWait(row, child, context) : null;
-  }}</For>);
+  }}</For>));
 
 const pressStep = (element: Of<"path">, context: Context) => (step: string): void => {
   const action = element.steps[Number(step.slice(step.lastIndexOf("#") + 1))]?.action;
@@ -531,7 +548,7 @@ const drawers: Drawers = {
   "step-track": drawStepTrack, statechart: (element, id, context) => drawStatechart(`${context.dir}/${id}`, element, context.open), "decision-head": drawDecision, "fact-row": drawFact, "choice-row": drawChoice, "error-excerpt": drawError, "action-bar": drawActions, "history-fold": drawHistory,
   "value-chip": element => <span class="panel-chip" data-tone={shadeTone(element.tone)}>{element.text}</span>,
   input: nothing, columns: drawColumns, card: drawCard, sheet: nothing,
-  path: (element, id, context) => drawPath(element, id, pressStep(element, context)), facts: drawFacts, fold: drawFoldOf,
+  path: (element, id, context) => drawPath(element, id, pressStep(element, context)), facts: drawFacts, fold: (element, id, context) => drawFoldOf(element, id, context, (label, children) => <Listbox class="panel-waits" label={label} disabled={context.down} value={context.chosen} onValueChange={context.choose}>{children()}</Listbox>),
   header: drawHeader, segments: drawSegments, list: drawList, "list-row": nothing, "key-hints": element => <KeyHints element={element} />,
 };
 
