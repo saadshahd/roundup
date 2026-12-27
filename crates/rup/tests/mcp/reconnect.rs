@@ -20,6 +20,72 @@ fn answering_daemon(socket: &Path) -> tokio::task::JoinHandle<()> {
 }
 
 #[tokio::test]
+async fn m3a_a_daemon_away_at_the_start_costs_no_tool_for_life() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("fake.sock");
+    let shim = spawn_shim(&socket, "a1").await;
+    let offered = shim.client.list_all_tools().await.unwrap();
+    assert!(offered.iter().any(|tool| tool.name == "message_send"));
+    let away = shim.call("todo_list", json!({})).await;
+    assert!(error_text(&away).contains("not sent"));
+
+    let mut requests = fake_daemon(
+        &socket,
+        &[
+            "daemon.identify",
+            "agent.channelUp",
+            "rail.tree",
+            "todo.list",
+        ],
+    );
+
+    loop {
+        let request = tokio::time::timeout(BOUND, requests.recv()).await;
+        if request.unwrap().unwrap()["method"] == "agent.channelUp" {
+            break;
+        }
+    }
+    let reached = shim.call("todo_list", json!({})).await;
+    assert_eq!(reached.is_error, Some(false));
+}
+
+#[tokio::test]
+async fn m3a_a_channel_report_cut_off_by_a_dying_daemon_is_given_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("fake.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let (reported, mut reports) = mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        let mut cut_off = false;
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (read, mut write) = stream.into_split();
+            let mut lines = BufReader::new(read).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                let request: Value = serde_json::from_str(&line).unwrap();
+                if request["method"] == "agent.channelUp" {
+                    let _ = reported.send(());
+                    if !std::mem::replace(&mut cut_off, true) {
+                        break;
+                    }
+                }
+                let reply = json!({ "jsonrpc": "2.0", "id": request["id"], "result": [] });
+                write_line(&mut write, &reply).await;
+            }
+        }
+    });
+
+    let shim = spawn_shim(&socket, "a1").await;
+    shim.client.list_all_tools().await.unwrap();
+    for _ in 0..2 {
+        tokio::time::timeout(BOUND, reports.recv())
+            .await
+            .expect("the Channel report arrived")
+            .unwrap();
+    }
+}
+
+#[tokio::test]
 async fn m5179_a_closed_daemon_fails_the_call_and_the_shim_stays_up() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("fake.sock");
