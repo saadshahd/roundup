@@ -884,6 +884,35 @@ mod update_keeps_runs {
         let node = tree.iter().find(|n| n.id == id).unwrap();
         assert_ne!(node.channel(), Some(contracts::agent::Channel::Pending));
     }
+
+    #[tokio::test]
+    async fn ap12_a_reopen_shows_error_for_an_agent_that_can_never_be_resumed() {
+        let f = Fixture::running(LAUNCHES);
+        let resumable = f.spawn(None, None).await.unwrap().base.id;
+        ack(&f, &resumable, "startup").await;
+        let never = f.spawn(None, None).await.unwrap().base.id;
+        let cut = f.spawn(None, None).await.unwrap().base.id;
+        for id in [&resumable, &never, &cut] {
+            let tree = f.tree().await;
+            let terminal = tree.iter().find(|n| n.id == *id).unwrap().terminal_id();
+            f.terminals.kill(&terminal.unwrap()).await.unwrap();
+        }
+        rusqlite::Connection::open(f.dir.path().join("agents.db"))
+            .unwrap()
+            .execute("UPDATE nodes SET attempt = 0 WHERE id = ?1", [&cut])
+            .unwrap();
+
+        let f = f.reopen_over_core();
+        assert!(f.agents.reattach_owners().await.is_empty());
+
+        let tree = f.tree().await;
+        assert_eq!(status_of(&tree, &resumable).kind, Kind::Done);
+        assert_eq!(status_of(&tree, &never).kind, Kind::Error);
+        assert_eq!(status_of(&tree, &cut).kind, Kind::Error, "no Attempt began");
+        f.call("agent.resume", json!({"id": never}))
+            .await
+            .unwrap_err();
+    }
 }
 
 async fn signal_start(f: &Fixture, id: &str) {

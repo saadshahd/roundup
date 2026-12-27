@@ -138,7 +138,9 @@ impl Agents {
                 kept.push(id.clone());
             }
         }
-        for listed in self.reconcile_core().await {
+        let running = self.reconcile_core().await;
+        let terminals_known = running.is_some();
+        for listed in running.into_iter().flatten() {
             if !kept.contains(&listed.agent) {
                 let id = listed.agent.clone();
                 if self.attach_listed(listed).await {
@@ -152,6 +154,9 @@ impl Agents {
                 let _ = std::fs::remove_file(path);
                 self.shared.keep_lost(id);
             }
+        }
+        if terminals_known {
+            self.shared.know_terminals();
         }
         self.shared.rearm_first_prompt_bounds();
         self.shared.resume_order_retries();
@@ -195,9 +200,9 @@ impl Agents {
             .await;
     }
 
-    async fn reconcile_core(&self) -> Vec<terminal::reconcile::Listed> {
+    async fn reconcile_core(&self) -> Option<Vec<terminal::reconcile::Listed>> {
         if self.forked {
-            return Vec::new();
+            return None;
         }
         let ids: Vec<String> = match self
             .shared
@@ -205,7 +210,7 @@ impl Agents {
             .await
         {
             Ok(nodes) => nodes.into_iter().map(|node| node.base.id).collect(),
-            Err(_) => return Vec::new(),
+            Err(_) => return None,
         };
         let project = self.project_dir().to_string_lossy().into_owned();
         self.shared
@@ -213,7 +218,7 @@ impl Agents {
             .reconcile_at_open(&project, &ids)
             .await
             .map(|(_, live)| live)
-            .unwrap_or_default()
+            .ok()
     }
 
     pub(super) async fn attach_live(&self, id: &str) -> bool {
