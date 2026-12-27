@@ -140,8 +140,7 @@ PACKAGE = re.compile(r'package\(([\w-]+)\)')
 # The crates whose binaries tests start (`HELPERS`): building one of a crate's integration tests builds its binaries too.
 HELPER_CRATES = ('rupd', 'rup', 'terminal')
 
-# CI7295a: a full web run in this many shards keeps each one's modelled time under 520 s (`shardCount` of
-# apps/desktop/src/testing/shardSequencer.ts); it caps a PR's count, which check's `plan` sizes by measured time.
+# CI7295a: the shards of a full web run. It caps a PR's count, which check's `plan` sizes by measured time.
 # 2026-12-18 40-slot replay: 16 web + 5 repacked Rust shards cut burst 31 -> 21 (-32%) while staying safely under observe.py's 720 s cap.
 MAX_SHARDS = 16
 
@@ -377,7 +376,7 @@ def release_unselected(depfile):
 
 # CI7295a: the time model of apps/desktop/src/testing/shardSequencer.ts, which places the files; the count only sizes the
 # matrix, and vitest selects each shard's tests.
-SHARD_BUDGET_S = 520
+SHARD_BUDGET_S = 200
 FILE_SETUP_S = 2
 PARALLEL_FILES = 2
 SERIAL_WEIGHT = 1.3

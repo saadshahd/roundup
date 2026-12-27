@@ -695,7 +695,7 @@ class Served(unittest.TestCase):
     def test_ci7295a_the_shard_count_adds_the_measured_seconds_of_every_test_the_diff_reaches(self):
         self.write({"apps/desktop/src/pad/plain.test.tsx": 'import "./Pad";\n',
                     "apps/desktop/src/testing/shardDurations.json":
-                        '{"src/pad/page.test.ts": 398, "src/pad/plain.test.tsx": 1038, "src/other.test.ts": 9000}'})
+                        '{"src/pad/page.test.ts": 150, "src/pad/plain.test.tsx": 398, "src/other.test.ts": 9000}'})
         def count(path):
             return affected.web_count([path], self.root)
 
