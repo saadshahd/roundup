@@ -326,7 +326,7 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
       >
         <div class="pane-screen" {...centreState(connected, selected())} data-gpu-covered={isPaneGpuCovered(connected, selected(), doorState() !== null, viewOpening(), preparing(), terminalId(), notice()) ? "true" : undefined} ref={setScreen} />
         <div class="pane-over"><Show when={active()}>{props.over}</Show></div><ReadOnlyMark selected={selected()} terminal={terminalId()} />{props.header}<Show when={active()}><PlayMarksHost connected={connected} selected={selected} screens={screens} screen={screen} /><StoppedBar selected={selected} /><WaitingCard selected={selected()} /></Show>
-        <Show when={selected()?.kind === "agent" && !hidesEmptyOutput(selected()!, preparing()) && terminalId() === null && (notice() === null || notice()?.kind === "command")}>
+        <Show when={active() && selected()?.kind === "agent" && !hidesEmptyOutput(selected()!, preparing()) && terminalId() === null && (notice() === null || notice()?.kind === "command")}>
           <EmptyState {...emptyOutput(selected()!)} />
         </Show>
         <Show when={active() && selected() === null && !["attention", "workstreams", "made", "map"].some(connected.hasView)}>

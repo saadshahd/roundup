@@ -937,16 +937,13 @@ mod tests {
         let (_daemon, frames) = mpsc::channel(1);
         let window = Arc::new(Window::new(crate::output_window::app_window()));
         let held = Arc::downgrade(&window);
+        let (running, ended) = oneshot::channel::<()>();
         let _relay = Pump::to(page.clone(), async move {
-            relay(frames, 1, 0, &window, &page).await;
+            let run = (window, running);
+            relay(frames, 1, 0, &run.0, &page).await;
         });
         drop(waiting);
-        timeout(BOUND, async {
-            while held.strong_count() > 0 {
-                tokio::time::sleep(Duration::from_millis(1)).await;
-            }
-        })
-        .await
-        .unwrap();
+        timeout(BOUND, ended).await.unwrap().unwrap_err();
+        assert_eq!(held.strong_count(), 0);
     }
 }
