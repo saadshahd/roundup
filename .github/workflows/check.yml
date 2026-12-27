@@ -439,6 +439,7 @@ jobs:
           wait
           python3 loop/app-data.py just test-rust-lane mac "$BASE" --tool-config-file "ci:$PWD/.github/ci/nextest-report.toml" \
             || GH_TOKEN='${{ github.token }}' GITHUB_EVENT_NAME='${{ inputs.merge && 'pull_request' || github.event_name }}' python3 -B .github/ci/red_tests.py verdict mac target/nextest/mac $?
+      - { name: Saved build regression, if: "${{ !cancelled() && steps.setup.outcome == 'success' }}", run: python3 -B .github/ci/rust_state.test.py }
       - { name: TP11049d leftover processes, if: '${{ !cancelled() }}', run: python3 loop/leftovers.py }
       - name: CI7295b lane time budget
         if: github.event_name == 'push' && runner.environment != 'self-hosted'

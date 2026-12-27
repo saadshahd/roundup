@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""A `main` build's Cargo state, mounted under a later checkout and reused only where every input is the same bytes.
+"""A `main` build's Cargo state, put under a later checkout and reused only where every input is the same bytes.
 
 Usage: rust_state.py pack <name> <folder> [<build folder under $CARGO_TARGET_DIR>...] | rust_state.py restore <image> <folder>
 | rust_state.py fetch <name> <folder>
 
 Cargo calls a unit fresh when no input is newer than its output, and a checkout makes every file new. `pack` writes one
-image, `<folder>/<name>-<key>.sqfs`, and its path to `$GITHUB_OUTPUT` as `image`: the build folders (`debug` when none is
+image (`images.py`), `<folder>/<name>-<key>.<suffix>`, and its path to `$GITHUB_OUTPUT` as `image`: the build folders (`debug` when none is
 named), the crates Cargo unpacked, and the blob of every file of the commit they were built from; the key is what git does
-not hold. `restore` mounts it, dates each file whose blob and mode are the same before every build, and every other file
-now, so Cargo rebuilds what reads a changed file, and leaves a file `restored` in the folder. Nothing is unpacked: a build
-reads what it needs from the image and writes beside it. A state with another key, or one newer than this machine's clock,
+not hold. `restore` opens it, dates each file whose blob and mode are the same before every build, and every other file
+now, so Cargo rebuilds what reads a changed file, and leaves a file `restored` in the folder. A state with another key, or one newer than this machine's clock,
 is not used: the build is then cold, never stale. `fetch` restores the newest artifact of that name and key that `main`, or
 a dispatched run of this branch, uploaded; a push packs none while the newest is under an hour old."""
 import hashlib
@@ -20,7 +19,7 @@ import subprocess
 import sys
 import time
 
-from images import age, mount_image, newest, overlay, pull, squash
+from images import SUFFIX, age, newest, open_image, place, pull, save
 from workflow import output
 
 OLD = 946684800  # 2000-01-01, before any build
@@ -61,7 +60,7 @@ def tree():
 def pack(name, folder, *built):
     if dirty := run('git', 'status', '--porcelain', '--untracked-files=no'):
         raise SystemExit(f'rust-state: the build read files no commit holds:\n{dirty}')
-    image = Path(folder).absolute() / f'{name}-{key()}.sqfs'
+    image = Path(folder).absolute() / f'{name}-{key()}.{SUFFIX}'
     if os.environ.get('GITHUB_EVENT_NAME') == 'push' and (last := newest(image.name)) and age(last) < 3600:
         print(f'rust-state: {image.name} is under an hour old')
         return
@@ -70,7 +69,7 @@ def pack(name, folder, *built):
     state = image.with_name('state.json')
     image.parent.mkdir(parents=True)
     state.write_text(json.dumps({'key': key(), 'built': time.time(), 'tree': tree(), 'folders': [str(path) for path in folders]}))
-    squash(image, folders, state)
+    save(image, folders, state)
     output('image', image)
 
 
@@ -90,11 +89,8 @@ def date(tracked, changed):
             os.utime(path, (stamp, stamp), follow_symlinks=False)
 
 
-def restore(image, folder):
-    folder = Path(folder).absolute()
-    lower = folder / 'image'
-    mount_image(image, lower)
-    state, after = json.loads((lower / 'state.json').read_text()), tree()
+def use(opened, folder):
+    state, after = json.loads((opened / 'state.json').read_text()), tree()
     changed = differing(state['tree'], after)
     # Cargo dates a link by the file it names, so a link that names another file would look old.
     links = [path for path in changed if '120000' in (state['tree'].get(path, [''])[0], after.get(path, [''])[0])]
@@ -102,15 +98,21 @@ def restore(image, folder):
         print('rust-state: another toolchain, image, clock or link: this build starts cold')
         return
     for number, path in enumerate(state['folders']):
-        overlay(f'{lower}{path}', folder / str(number), path)
+        place(f'{opened}{path}', folder / str(number), path)
     date(after, changed)
     (folder / 'restored').touch()
     print(f'rust-state: {len(changed)} files differ from the commit it was built from')
 
 
+def restore(image, folder):
+    folder = Path(folder).absolute()
+    open_image(image, folder / 'image')
+    use(folder / 'image', folder)
+
+
 def fetch(name, folder):
-    if image := pull(f'{name}-{key()}.sqfs', folder):
-        restore(image, folder)
+    if opened := pull(f'{name}-{key()}.{SUFFIX}', folder):
+        use(opened, Path(folder).absolute())
     else:
         print('rust-state: this build starts cold')
 

@@ -1,10 +1,13 @@
-"""Folders one run saves as a squashfs image in an artifact, and later runs mount instead of unpacking: a hosted runner
-downloads 5 GB in 21 s, and its disk takes longer than that to write what is in it."""
+"""Folders one run saves in an artifact for later runs. On Linux it is a squashfs image, mounted instead of unpacked: a hosted
+runner downloads 5 GB in 21 s, and its disk takes longer than that to write what is in it. macOS mounts no such image without
+a kernel extension, so there it is an archive, unpacked while it downloads."""
 from datetime import datetime
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
+import sys
 import time
 
 from workflow import gh, repository
@@ -19,12 +22,25 @@ def mount_image(image, folder):
     mount('-t', 'squashfs', '-o', 'loop,ro', image, folder)
 
 
-def overlay(lower, own, path):
-    """`path` shows `lower`, and what is written there lands in `own`."""
+def unpack(archive, folder):
+    folder.mkdir(parents=True)
+    subprocess.run(['gtar', '-xf', archive, '-I', 'zstd', '-C', folder], check=True)
+
+
+def overlay(saved, own, path):
+    """`path` shows `saved`, and what is written there lands in `own`."""
     written, work = own / 'written', own / 'work'
     for made in (written, work, Path(path)):
         made.mkdir(parents=True, exist_ok=True)
-    mount('-t', 'overlay', 'overlay', '-o', f'lowerdir={lower},upperdir={written},workdir={work}', path)
+    mount('-t', 'overlay', 'overlay', '-o', f'lowerdir={saved},upperdir={written},workdir={work}', path)
+
+
+def move(saved, own, path):
+    """`path` becomes `saved`."""
+    if Path(path).exists():
+        shutil.rmtree(path)
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(saved).rename(path)
 
 
 def squash(image, folders, *extra):
@@ -34,6 +50,17 @@ def squash(image, folders, *extra):
                     '-no-xattrs', '-no-progress', '-quiet'], check=True)
     if extra:  # added to the image just made, so they take its options and land at its root
         subprocess.run(['mksquashfs', *extra, image, '-no-recovery', '-no-progress', '-quiet'], check=True)
+
+
+def archive(image, folders, *extra):
+    """`squash`, as an archive. The `posix` format keeps the parts of a second in a date, which Cargo compares."""
+    rooted = [part for path in extra for part in ('-C', path.parent, path.name)]
+    subprocess.run(['gtar', '--format=posix', '-I', 'zstd -T0 -3', '-cf', image, *rooted,
+                    '-C', '/', *(str(path).lstrip('/') for path in folders)], check=True)
+
+
+MAC = sys.platform == 'darwin'
+SUFFIX, save, open_image, place = ('tar.zst', archive, unpack, move) if MAC else ('sqfs', squash, mount_image, overlay)
 
 
 def newest(name):
@@ -50,7 +77,8 @@ def age(artifact):
 
 
 def pull(name, folder):
-    """The path in `folder` of the newest artifact `name`, or None, with the reason printed, when none could be had."""
+    """The newest artifact `name`, opened in `folder`, or None, with the reason printed, when none could be had."""
+    opened = Path(folder).absolute() / 'image'
     try:
         if not (last := newest(name)):
             print(f'no artifact {name}')
@@ -58,8 +86,13 @@ def pull(name, folder):
         # The API answers with a signed address, which takes no `Authorization` header.
         address = subprocess.run(['curl', '-sSf', '--retry', '3', '-o', '/dev/null', '-w', '%{redirect_url}', '-H', '@-', last['archive_download_url']],
                                  check=True, stdout=subprocess.PIPE, text=True, input=f"Authorization: Bearer {os.environ['GH_TOKEN']}").stdout
-        subprocess.run(['aria2c', '-q', '-x16', '-s16', '-k16M', '--file-allocation=none', '-d', folder, '-o', name, address], check=True)
+        if MAC:
+            opened.mkdir(parents=True)
+            subprocess.run(['bash', '-o', 'pipefail', '-c', 'curl -sSf "$0" | gtar -xf - -I zstd -C "$1"', address, opened], check=True)
+        else:
+            subprocess.run(['aria2c', '-q', '-x16', '-s16', '-k16M', '--file-allocation=none', '-d', folder, '-o', name, address], check=True)
+            mount_image(Path(folder, name), opened)
     except subprocess.CalledProcessError as error:
         print(f'{error.cmd[0]} failed with {error.returncode} for {name}')
         return None
-    return Path(folder, name)
+    return opened

@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -40,7 +41,7 @@ class RustState(unittest.TestCase):
         self.commit()
         self.assertEqual(self.program(), '1 ab one')
         self.run_in('python3', str(SCRIPT), 'pack', 'mac', str(self.root / 'packed'))
-        [self.image] = self.root.glob('packed/*.sqfs')
+        [self.image] = self.root.glob('packed/mac-*')
         self.restored = 0
 
     def run_in(self, *args, **env):
@@ -53,6 +54,8 @@ class RustState(unittest.TestCase):
         return folder, self.run_in('python3', str(SCRIPT), 'restore', str(self.image), str(folder), **env)
 
     def unmount(self):
+        if sys.platform == 'darwin':  # nothing is mounted there
+            return
         mounts = [line.split()[1] for line in Path('/proc/mounts').read_text().splitlines() if line.split()[1].startswith(f'{self.root}/')]
         for path in reversed(mounts):
             subprocess.run([*SUDO, 'umount', path], check=True)
@@ -84,16 +87,17 @@ class RustState(unittest.TestCase):
                 subprocess.run(['rm', '-rf', str(self.root / 'old')], check=True)
 
     def test_what_did_not_change_is_not_built_again(self):
-        before = Path(self.repo, 'target/debug/toy').stat().st_mtime_ns // 10**9
+        built = lambda: int(Path(self.repo, 'target/debug/toy').stat().st_mtime)
+        before = built()
         self.restore()
         self.assertEqual(self.program(), '1 ab one')
-        self.assertEqual(Path(self.repo, 'target/debug/toy').stat().st_mtime_ns, before * 10**9)
+        self.assertEqual(built(), before)
 
     def test_only_an_artifact_of_main_or_this_branch_is_fetched(self):
-        """`gh`, `curl` and `aria2c` are doubles: one lists the artifacts, one gives an address, one copies the image."""
+        """`gh`, `curl` and `aria2c` are doubles: one lists the artifacts, the others give an address and the image."""
         doubles = self.root / 'bin'
         doubles.mkdir()
-        for name, does in {'gh': f'[[ $2 == *"name={self.image.name}&"* ]] && cat "{self.root}/artifacts.json"', 'curl': 'echo address',
+        for name, does in {'gh': f'[[ $2 == *"name={self.image.name}&"* ]] && cat "{self.root}/artifacts.json"', 'curl': f'[[ $* == *redirect_url* ]] && echo address || cat "{self.image}"',
                            'aria2c': f'while [ "$1" != -d ]; do shift; done; mkdir -p "$2"; cp "{self.image}" "$2/$4"'}.items():
             Path(doubles, name).write_text(f'#!/bin/bash\n{does}\n')
             Path(doubles, name).chmod(0o755)
