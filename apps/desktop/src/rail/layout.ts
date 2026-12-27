@@ -1,7 +1,7 @@
 import type { Kind } from "@contracts/Kind";
 import type { RailNode } from "@contracts/agent/RailNode";
 import type { RailSection } from "../state/railStorage";
-import { descendantsOf, indexed, isFoldable, isMode, isWorkstream, type RailSource, type RailTopology } from "../state/railTopology";
+import { descendantsOf, indexed, isFoldable, isMode, isTodoGroup, isWorkstream, type RailSource, type RailTopology } from "../state/railTopology";
 import { statusOf } from "./attention";
 import { byUrgency } from "../ink/glyph";
 import { trailWith } from "../ui/TreeView";
@@ -12,7 +12,7 @@ export type Collapsed = { agents: readonly Kind[] };
 
 export type RailRow =
   | { kind: "node"; key: string; depth: number; node: RailNode; collapsed: Collapsed | null; trail: number; children: boolean }
-  | { kind: "fold"; key: string; depth: number; parent: string; group: "idle" | "internal" | "settled"; status: Kind; count: number; open: boolean; trail: number };
+  | { kind: "fold"; key: string; depth: number; parent: string; group: "idle" | "internal" | "settled" | "finished"; status: Kind; count: number; open: boolean; trail: number };
 
 export type NodeRow = Extract<RailRow, { kind: "node" }>;
 
@@ -62,6 +62,7 @@ export const layoutRail = (source: RailSource, view: RailView, section?: RailSec
 
   const split = (parent: number, parentId: string | null, depth: number) => {
     const canFold = parent !== -1 && isWorkstream(tree.nodes[parent]!);
+    const todo = parent !== -1 && isTodoGroup(tree.nodes[parent]!);
     const pool = pools[depth] ??= { shown: [], internal: [], folded: [], settled: [] };
     const { shown, internal, folded, settled } = pool;
 
@@ -78,7 +79,7 @@ export const layoutRail = (source: RailSource, view: RailView, section?: RailSec
         continue;
       }
 
-      const foldId = canFold ? foldIdOf(node, parentId, view) : null;
+      const foldId = todo ? (node.kind === "agent" && node.status?.kind === "done" ? parentId : null) : canFold ? foldIdOf(node, parentId, view) : null;
       const lifted = node.id === view.selected && !view.unfolded.has(foldId);
 
       (foldId === null || lifted ? shown : node.visibility === "internal" ? internal : folded).push(at);
@@ -87,20 +88,20 @@ export const layoutRail = (source: RailSource, view: RailView, section?: RailSec
     return pool;
   };
 
-  const foldGroup = (group: "idle" | "internal" | "settled", members: number[], id: string, parentId: string, depth: number, trail: number, continues: boolean) => {
+  const foldGroup = (group: "idle" | "internal" | "settled" | "finished", members: number[], id: string, parentId: string, depth: number, trail: number, continues: boolean) => {
     if (members.length === 0) return;
     const open = view.unfolded.has(id);
     const own = depth === 0 ? 0 : trailWith(trail, depth - 1, continues);
 
-    rows.push({ kind: "fold", key: `fold:${id}`, depth, parent: parentId, group, status: group === "idle" ? "idle" : group === "settled" ? "done" : mostUrgent(tree.nodes, members), count: members.length, open, trail: own });
+    rows.push({ kind: "fold", key: `fold:${id}`, depth, parent: parentId, group, status: group === "idle" ? "idle" : group === "internal" ? mostUrgent(tree.nodes, members) : "done", count: members.length, open, trail: own });
 
     if (open) for (let child = 0; child < members.length; child += 1)
       rowOfNode(members[child]!, depth + 1, trailWith(own, depth, child < members.length - 1));
   };
 
-  const foldRows = (parentId: string, depth: number, trail: number, internal: number[], folded: number[], settled: number[]) => {
+  const foldRows = (parentId: string, depth: number, trail: number, internal: number[], folded: number[], settled: number[], todo: boolean) => {
     foldGroup("internal", internal, `internal:${parentId}`, parentId, depth, trail, folded.length + settled.length > 0);
-    foldGroup("idle", folded, parentId, parentId, depth, trail, settled.length > 0);
+    foldGroup(todo ? "finished" : "idle", folded, parentId, parentId, depth, trail, settled.length > 0);
     foldGroup("settled", settled, `settled:${parentId}`, parentId, depth, trail, false);
   };
 
@@ -113,7 +114,7 @@ export const layoutRail = (source: RailSource, view: RailView, section?: RailSec
     for (let position = 0; position < shown.length; position += 1)
       rowOfNode(shown[position]!, depth, depth === 0 ? 0 : trailWith(trail, depth - 1, position < shown.length - 1 || more));
 
-    if (parentId !== null) foldRows(parentId, depth, trail, internal, folded, settled);
+    if (parentId !== null) foldRows(parentId, depth, trail, internal, folded, settled, isTodoGroup(tree.nodes[parent]!));
     else foldGroup("settled", settled, `settled:${section ?? "rail"}`, "", depth, trail, false);
   };
 
