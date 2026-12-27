@@ -23,6 +23,7 @@ mod ep8_panel_host;
 mod ext_fixtures;
 mod hu142_daemon_hears_again;
 mod hu150_extension_groups;
+mod hu154_path_facts_fold;
 mod hu29_hum_bundled;
 mod hu91_hum_restart;
 mod hu9_extension_settings;

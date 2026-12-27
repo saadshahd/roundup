@@ -673,6 +673,79 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "steps": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PathStep"
+              },
+              "maxItems": 24
+            },
+            "kind": {
+              "type": "string",
+              "const": "path"
+            }
+          },
+          "required": [
+            "kind",
+            "steps"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rows": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/FactLine"
+              },
+              "maxItems": 12
+            },
+            "kind": {
+              "type": "string",
+              "const": "facts"
+            }
+          },
+          "required": [
+            "kind",
+            "rows"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "heading": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "count": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "children": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "kind": {
+              "type": "string",
+              "const": "fold"
+            }
+          },
+          "required": [
+            "kind",
+            "heading",
+            "count"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
             "hints": {
               "type": "array",
               "items": {
@@ -744,6 +817,37 @@
               "items": {
                 "$ref": "#/$defs/MenuItem"
               }
+            },
+            "mark": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PathMark"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "sentence": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 200
+            },
+            "holder": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 200
+            },
+            "age": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
             },
             "kind": {
               "type": "string",
@@ -1779,6 +1883,187 @@
       "required": [
         "on",
         "action"
+      ]
+    },
+    "PathStep": {
+      "type": "object",
+      "properties": {
+        "mark": {
+          "$ref": "#/$defs/PathMark"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "link": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PathLink"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PathAt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PanelAction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "mark",
+        "name"
+      ]
+    },
+    "PathMark": {
+      "type": "string",
+      "enum": [
+        "done",
+        "now",
+        "now-yours",
+        "failed",
+        "next",
+        "optional"
+      ]
+    },
+    "PathLink": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "text",
+        "url"
+      ]
+    },
+    "PathAt": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "at": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "kind": {
+              "type": "string",
+              "const": "time"
+            }
+          },
+          "required": [
+            "kind",
+            "at"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "now"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "you"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "kind": {
+              "type": "string",
+              "const": "agent"
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ]
+        }
+      ]
+    },
+    "FactLine": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "age": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "tone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Shade"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "label",
+        "value"
       ]
     },
     "KeyHint": {

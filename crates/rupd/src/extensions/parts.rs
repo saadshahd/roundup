@@ -1,8 +1,9 @@
 use std::collections::BTreeSet;
 
 use contracts::extension::{
-    Element, KeyHint, MAX_CONTROLS, MAX_KEY_HINTS, MAX_LABEL, MAX_PEEK_FACTS, MAX_SEGMENTS,
-    MAX_SLOTS, MenuItem, Panel, Peek, Segment, Slot,
+    Element, FactLine, KeyHint, MAX_CONTROLS, MAX_FACTS, MAX_KEY_HINTS, MAX_LABEL, MAX_PATH_STEPS,
+    MAX_PEEK_FACTS, MAX_SEGMENTS, MAX_SLOTS, MAX_URL, MenuItem, Panel, PathAt, PathStep, Peek,
+    Segment, Slot,
 };
 
 use super::panels::{menu_cause, plain};
@@ -85,6 +86,24 @@ pub(super) fn cause(panel: &Panel, element: &Element) -> Option<String> {
             item_cause(panel, title, slots, menu.as_deref(), peek.as_ref())
         }
         Element::KeyHints { hints } => hints_cause(hints),
+        Element::Path { steps } => path_cause(steps),
+        Element::Facts { rows } => facts_cause(rows),
+        Element::Fold {
+            heading, children, ..
+        } => {
+            if unnamed(heading) {
+                return Some("its heading is empty or too long".to_owned());
+            }
+            children.iter().find_map(|id| {
+                (!matches!(panel.elements.get(id), Some(Element::WaitRow { .. })))
+                    .then(|| format!("`{id}` is no wait-row"))
+            })
+        }
+        Element::WaitRow {
+            sentence, holder, ..
+        } if sentence.as_deref().is_some_and(long) || holder.as_deref().is_some_and(long) => {
+            Some("its sentence or holder is too long".to_owned())
+        }
         _ => None,
     }
 }
@@ -113,6 +132,59 @@ fn segments_cause(panel: &Panel, label: &str, value: &str, segments: &[Segment])
             None
         }
     })
+}
+
+fn path_cause(steps: &[PathStep]) -> Option<String> {
+    if steps.len() > MAX_PATH_STEPS as usize {
+        return Some(format!("it holds more than {MAX_PATH_STEPS} steps"));
+    }
+    steps.iter().find_map(|step| {
+        if unnamed(&step.name) || step.note.as_deref().is_some_and(long) {
+            Some(format!(
+                "the step `{}` has no name, or a name or note too long",
+                step.name
+            ))
+        } else if step
+            .link
+            .as_ref()
+            .is_some_and(|link| unnamed(&link.text) || !web(&link.url))
+        {
+            Some(format!(
+                "the link of `{}` has no text or no http(s) address",
+                step.name
+            ))
+        } else if matches!(&step.at, Some(PathAt::Agent { name }) if unnamed(name)) {
+            Some(format!("the Agent at `{}` has no name", step.name))
+        } else if step.action.as_ref().is_some_and(|action| {
+            action.name.is_empty()
+                || long(&action.name)
+                || !(action.args.is_null() || action.args.is_object())
+                || action.ask.is_some()
+                || action.answer.is_some()
+                || action.sheet.is_some()
+        }) {
+            Some(format!(
+                "the action of `{}` is not a plain action or an open",
+                step.name
+            ))
+        } else {
+            None
+        }
+    })
+}
+
+fn web(url: &str) -> bool {
+    url.chars().count() <= MAX_URL as usize
+        && (url.starts_with("https://") || url.starts_with("http://"))
+        && !url.chars().any(char::is_whitespace)
+}
+
+fn facts_cause(rows: &[FactLine]) -> Option<String> {
+    (rows.len() > MAX_FACTS as usize
+        || rows
+            .iter()
+            .any(|row| unnamed(&row.label) || long(&row.value)))
+    .then(|| format!("it holds more than {MAX_FACTS} rows, or one unnamed or too long"))
 }
 
 fn hints_cause(hints: &[KeyHint]) -> Option<String> {
