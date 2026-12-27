@@ -330,11 +330,21 @@ fn pressed<'a>(panel: &'a Panel, element: &str) -> Option<&'a PanelAction> {
         Some(Element::Columns { drop, .. }) => drop.as_ref(),
         Some(Element::ListRow { tick, .. }) => tick.as_ref().map(|tick| &tick.action),
         Some(_) => None,
-        None => panel
-            .elements
-            .values()
-            .find_map(|each| within(each, element)),
+        None => step_action(panel, element).or_else(|| {
+            panel
+                .elements
+                .values()
+                .find_map(|each| within(each, element))
+        }),
     }
+}
+
+fn step_action<'a>(panel: &'a Panel, element: &str) -> Option<&'a PanelAction> {
+    let (path, index) = element.rsplit_once('#')?;
+    let Some(Element::Path { steps }) = panel.elements.get(path) else {
+        return None;
+    };
+    steps.get(index.parse::<usize>().ok()?)?.action.as_ref()
 }
 
 pub(super) struct Shown {
@@ -754,6 +764,7 @@ fn children(element: &Element) -> Vec<&String> {
         | Element::Row { children, .. }
         | Element::WaitRow { children, .. }
         | Element::List { children, .. }
+        | Element::Fold { children, .. }
         | Element::ActionBar { children, .. } => children.iter().collect(),
         Element::Header { start, end, .. } => start.iter().chain(end).collect(),
         _ => Vec::new(),
