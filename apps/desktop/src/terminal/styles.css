@@ -339,15 +339,13 @@
   background: var(--transparent);
 }
 
-:root:has(.pane-screen[data-gpu-terminal="true"], .bubble-body[data-gpu-terminal="true"][data-bubble-open="true"]) {
+:root:has(.pane-screen[data-gpu-terminal="true"], .bubble-body[data-gpu-terminal="true"][data-bubble-open="true"]),
+:root:has(.pane-screen[data-gpu-terminal="true"], .bubble-body[data-gpu-terminal="true"][data-bubble-open="true"]) :is(.window, .centre) {
   background: var(--transparent);
-  --behind-gpu-terminal: var(--transparent);
-  --beside-gpu-terminal: var(--ground);
 }
 
-.project-center-area:not(:has([data-gpu-terminal="true"])),
-.resource-strip {
-  background-color: var(--beside-gpu-terminal, var(--transparent));
+:root:has(.pane-screen[data-gpu-terminal="true"], .bubble-body[data-gpu-terminal="true"][data-bubble-open="true"]) :is(.project-center-area:not(:has([data-gpu-terminal="true"])), .resource-strip) {
+  background-color: var(--ground);
 }
 
 .pane-body:has([data-gpu-terminal="true"]) .pane-over {

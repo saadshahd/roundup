@@ -37,7 +37,7 @@ p {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
-  background: var(--behind-gpu-terminal, var(--ground));
+  background: var(--ground);
   overflow: clip;
 }
 
@@ -305,7 +305,7 @@ p {
 }
 
 .centre {
-  background-color: var(--behind-gpu-terminal, var(--ground));
+  background-color: var(--ground);
   isolation: isolate;
 }
 
