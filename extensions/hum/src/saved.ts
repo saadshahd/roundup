@@ -1,10 +1,12 @@
 import type { Wait } from "./panel.ts";
 import type { CapEntry } from "./run-cap.ts";
-import type { Kind, Level } from "./schema.ts";
+import type { HumConfig as Config, Kind, Level } from "./schema.ts";
 
 export type ReproFiles = { readonly commit: string; readonly files: Readonly<Record<string, string>> };
 
 export type Proof = ReproFiles & { readonly check: string };
+
+export type Pending = { readonly event?: string; readonly said?: string; readonly retry?: string; readonly again?: "continue" | "fresh" };
 
 export type Run = {
 	kind: Kind;
@@ -33,6 +35,7 @@ export type Run = {
 	conflict?: string | undefined;
 	unlanded?: readonly string[] | undefined;
 	why?: string;
+	pending?: Pending | undefined;
 };
 
 export type Saved = {
@@ -42,4 +45,11 @@ export type Saved = {
 	readonly kindAsked?: true;
 	readonly landed?: true | undefined;
 	readonly stopped?: true | undefined;
+};
+
+export type Library = {
+	readonly kinds: Readonly<Record<string, Kind>>;
+	readonly roles: Readonly<Record<string, string>>;
+	readonly skills?: Readonly<Record<string, readonly string[]>>;
+	readonly config?: Config;
 };
