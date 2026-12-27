@@ -1,26 +1,25 @@
+use std::collections::HashSet;
 use std::hash::Hasher;
 
 use fnv::FnvHasher;
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::{
-    Verdict, asks, denies, holds_ask, is_courtesy, is_list_item, is_offer, is_quoted, model_input,
-    sentence, sentences, without_inline_code, without_urls,
+    Verdict, asks, denies, flat, has, holds_ask, is_courtesy, is_list_item, is_offer, is_quoted,
+    model_input, sentence, sentences, without_inline_code, without_urls,
 };
 
 const READ: usize = 24;
 
 const LETTERS: usize = 400;
 
-const BUCKETS: usize = 1 << 15;
+const BUCKETS: usize = 1 << 17;
 
 static WEIGHTS: &[u8; BUCKETS * 2] = include_bytes!("weights.bin");
 
 const UNIT: f32 = 1024.0;
 
-const ASKS_FROM: f32 = 0.8;
-
-const OFFER_ASKS_FROM: f32 = 0.95;
+const ASKS_FROM: f32 = 0.92;
 
 const REPORTS_TO: f32 = 0.2;
 
@@ -31,6 +30,7 @@ const QUESTION: [char; 2] = ['?', '？'];
 pub(crate) struct Sentence {
     pub(crate) text: String,
     marks: Vec<&'static str>,
+    around: Vec<String>,
     paragraph: usize,
     paragraphs_after: usize,
     sentences_after: usize,
@@ -88,6 +88,11 @@ const PAST: [&str; 7] = [
 
 const ANSWERS: [&str; 7] = ["yes", "yep", "no", "nope", "not", "none", "because"];
 
+const NUMBERS: [&str; 13] = [
+    "0", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "once",
+    "twice",
+];
+
 fn is_answered(question: &Sentence, next: &Sentence) -> bool {
     let asked = question.text.to_lowercase();
     if !question.marks.contains(&"asks")
@@ -98,17 +103,19 @@ fn is_answered(question: &Sentence, next: &Sentence) -> bool {
     {
         return false;
     }
-    let mut words = asked
+    let mut opening = asked
         .unicode_words()
         .skip_while(|word| ["so", "and", "but"].contains(word));
-    let first = words.next().unwrap_or("");
+    let first = opening.next().unwrap_or("");
     let why = WHY
         .iter()
         .any(|why| first == *why || asked.starts_with(why));
-    let past = first == "what" && words.next().is_some_and(|word| PAST.contains(&word));
-    let answer = next.text.to_lowercase();
-    let answer = answer.unicode_words().next().unwrap_or("");
-    why || past || ANSWERS.contains(&answer)
+    let past = first == "what" && opening.next().is_some_and(|word| PAST.contains(&word));
+    let answer = words(&next.text);
+    let answer = answer.first().map_or("", String::as_str);
+    let directly = next.paragraph == question.paragraph && !question.marks.contains(&"then code");
+    let counted = first == "how" && directly && NUMBERS.contains(&answer);
+    why || past || counted || ANSWERS.contains(&answer)
 }
 
 fn opens_a_question(text: &str) -> bool {
@@ -176,6 +183,7 @@ pub(crate) fn last_sentences(text: &str) -> Vec<Sentence> {
             found.push(Sentence {
                 text: part.trim().to_owned(),
                 marks,
+                around: Vec::new(),
                 paragraph,
                 paragraphs_after: 0,
                 sentences_after: 0,
@@ -212,7 +220,77 @@ pub(crate) fn last_sentences(text: &str) -> Vec<Sentence> {
         }
         asked_before = asks;
     }
+    let around = surroundings(&kept);
+    for (sentence, around) in kept.iter_mut().zip(around) {
+        sentence.around = around;
+    }
     kept
+}
+
+fn surroundings(read: &[Sentence]) -> Vec<Vec<String>> {
+    let mut said = HashSet::new();
+    let mut found = Vec::with_capacity(read.len());
+    for (at, sentence) in read.iter().enumerate() {
+        let kind = match (sentence.marks.contains(&"asks"), is_offer(&sentence.text)) {
+            (true, true) => "offered",
+            (true, false) => "asked",
+            (false, true) => "offer",
+            (false, false) => "said",
+        };
+        let words = words(&sentence.text);
+        let long = words.iter().filter(|word| word.chars().count() > 3);
+        let again = long.clone().filter(|word| said.contains(*word)).count();
+        let share = again * 4 / long.count().max(1);
+        let before = at.checked_sub(1).and_then(|at| read.get(at));
+        let mut around = vec![
+            format!("{kind} at {}", at / 3),
+            format!("{kind} said again {share}"),
+        ];
+        for (place, sentence) in [
+            ("is", Some(sentence)),
+            ("after", before),
+            ("before", read.get(at + 1)),
+        ] {
+            let marks = sentence.map_or(&[][..], |sentence| &sentence.marks);
+            around.extend(marks.iter().map(|mark| format!("{kind} {place} {mark}")));
+        }
+        found.push(around);
+        said.extend(words);
+    }
+    found
+}
+
+const PUTS: [&str; 9] = [
+    "should",
+    "shall",
+    "do you want",
+    "do you prefer",
+    "do you think",
+    "would you",
+    "can you",
+    "could you",
+    "want me to",
+];
+
+const DEPENDS: [&str; 7] = [
+    "if you",
+    "if you'd",
+    "when you",
+    "once you",
+    "in case you",
+    "example",
+    "e g",
+];
+
+const PARAGRAPHS_BELOW: usize = 4;
+
+pub(super) fn put_question(text: &str) -> Option<String> {
+    last_sentences(text)
+        .iter()
+        .rev()
+        .take_while(|sentence| sentence.paragraphs_after <= PARAGRAPHS_BELOW)
+        .find(|sentence| sentence.is_put())
+        .map(|sentence| super::sentence(&sentence.text))
 }
 
 fn words(text: &str) -> Vec<String> {
@@ -254,6 +332,18 @@ fn hashed_letters(run: &[char]) -> u64 {
 }
 
 impl Sentence {
+    fn is_put(&self) -> bool {
+        let marked = |mark: &str| self.marks.contains(&mark);
+        let choices_follow = marked("then list") || marked("then code");
+        let flat = flat(&self.text.replace('’', "'"));
+        let starts = |word: &str| flat.starts_with(&format!(" {word} "));
+        marked("asks")
+            && !["heading", "table", "quote"].into_iter().any(marked)
+            && (choices_follow || (self.text.contains(QUESTION) && !is_offer(&self.text)))
+            && (has(&flat, &PUTS) || starts("which") || starts("want to"))
+            && !has(&flat, &DEPENDS)
+    }
+
     fn features(&self) -> Vec<u64> {
         let words = words(&self.text);
         let asks = self.marks.contains(&"asks");
@@ -270,6 +360,7 @@ impl Sentence {
             found.push(hashed(&format!("mark {mark}")));
             found.push(hashed(&format!("mark {mark} {asks} {last_paragraph}")));
         }
+        found.extend(self.around.iter().map(|around| hashed(around)));
         for size in 1..=3 {
             found.extend(words.windows(size).map(|run| hashed_run("words", run)));
         }
@@ -301,7 +392,7 @@ impl Sentence {
         })
     }
 
-    fn odds(&self) -> f32 {
+    pub(crate) fn odds(&self) -> f32 {
         self.buckets()
             .map(|(bucket, adds)| {
                 if adds {
@@ -312,14 +403,6 @@ impl Sentence {
             })
             .sum::<f32>()
             + weight(0)
-    }
-
-    pub(crate) fn asks_from(&self) -> f32 {
-        log_odds(if is_offer(&self.text) {
-            OFFER_ASKS_FROM
-        } else {
-            ASKS_FROM
-        })
     }
 }
 
@@ -344,7 +427,7 @@ pub(super) fn verdict(text: &str) -> Verdict {
         .collect();
     let asking = read
         .iter()
-        .filter(|(sentence, odds)| *odds >= log_odds(ASKS_FROM) && *odds >= sentence.asks_from())
+        .filter(|(_, odds)| *odds >= log_odds(ASKS_FROM))
         .max_by(|(_, one), (_, other)| one.total_cmp(other));
     if let Some((likeliest, _)) = asking {
         asks(sentence(&likeliest.text))

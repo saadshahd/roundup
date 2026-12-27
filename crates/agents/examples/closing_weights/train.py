@@ -6,7 +6,8 @@ uv run --with scikit-learn==1.10.0 train.py --messages pool.jsonl --labels label
 --messages: JSON lines with `id`, `person` and `text`. --labels: JSON lines with `id`, `label` (`asks`, `report` or
 `disputed`, which is left out), `sentences` that ask, and `why`, which holds `plain` for a message picked at random.
 --kept-out: a JSON list of people never learned from. Prints what a person's messages get from weights that never saw
-that person, people not kept out; --test prints the people kept out instead. Writes the weights only with --out.
+that person, people not kept out; --test prints the people kept out instead. Writes the weights and agreement.json,
+which a Rust test compares with its own reading, only with --out.
 """
 
 import argparse
@@ -27,11 +28,13 @@ from sklearn.linear_model import LogisticRegression
 warnings.filterwarnings("error", category=ConvergenceWarning)
 
 ROOT = Path(__file__).resolve().parents[4]
-BUCKETS = 1 << 15
+BUCKETS = 1 << 17
 UNIT = 1024
 FOLDS = 5
 PENALTY = 10
+ASKS = np.log(0.92 / 0.08)
 REPORTS = np.log(0.2 / 0.8)
+AGREEMENT = ROOT / "crates/agents/src/closing/agreement.json"
 
 
 def rows(path):
@@ -64,7 +67,6 @@ def labelled(messages, labels):
             "asks": asks,
             "rules": read["rules"],
             "sentences": [s["buckets"] for s in read["sentences"]],
-            "bars": [s["asks_from"] for s in read["sentences"]],
             "examples": [
                 (s["buckets"], asks)
                 for s in read["sentences"]
@@ -140,17 +142,32 @@ def weights(messages):
     return np.clip(np.rint(out * UNIT), -32768, 32767).astype("<i2")
 
 
-def verdict(message, table):
-    if message["rules"] is not None:
-        return "asks" if isinstance(message["rules"], dict) else "reports"
-    odds = [
+def odds(message, table):
+    return [
         (sum(int(table[b]) * (1 if adds else -1) for b, adds in s) + int(table[0]))
         / UNIT
         for s in message["sentences"]
     ]
-    if any(o >= bar for o, bar in zip(odds, message["bars"])):
+
+
+def verdict(message, table):
+    if message["rules"] is not None:
+        return "asks" if isinstance(message["rules"], dict) else "reports"
+    likeliest = max(odds(message, table), default=REPORTS)
+    if likeliest >= ASKS:
         return "asks"
-    return "unclear" if max(odds, default=REPORTS) > REPORTS else "reports"
+    return "unclear" if likeliest > REPORTS else "reports"
+
+
+def agreement(table):
+    """The made-up messages of agreement.json with what this script reads, which a Rust test compares."""
+    texts = [m["text"] for m in json.loads(AGREEMENT.read_text())]
+    read = read_by_rust([{"id": n, "text": text} for n, text in enumerate(texts)])
+    messages = [m | {"sentences": [s["buckets"] for s in m["sentences"]]} for m in read]
+    return [
+        {"text": text, "odds": odds(m, table), "verdict": verdict(m, table)}
+        for text, m in zip(texts, messages, strict=True)
+    ]
 
 
 def main():
@@ -171,7 +188,10 @@ def main():
         tables = [(held, weights(train)) for train, held in left_out(learned)]
         show([(m, verdict(m, table)) for held, table in tables for m in held])
     if args.out:
-        args.out.write_bytes(weights(learned).tobytes())
+        table = weights(learned)
+        args.out.write_bytes(table.tobytes())
+        made = json.dumps(agreement(table), ensure_ascii=False, indent=1)
+        AGREEMENT.write_text(made + "\n")
 
 
 def show(read):
