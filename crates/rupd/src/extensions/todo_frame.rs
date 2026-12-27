@@ -65,12 +65,13 @@ impl Host {
             return;
         };
         for agent in heard {
-            let kind = nodes
-                .iter()
-                .find(|node| node.id == agent)
+            let node = nodes.iter().find(|node| node.id == agent);
+            let kind = node
                 .and_then(|node| node.status())
                 .map(|status| status.kind);
+            let running = node.is_some_and(|node| !messages::ended(node));
             match kind {
+                Some(Kind::Error) if running => self.tell_idle(daemon, &agent).await,
                 None | Some(Kind::Done | Kind::Error) => {
                     let result = if kind == Some(Kind::Error) {
                         AgentResult::Error
@@ -184,7 +185,7 @@ pub(super) async fn hear_agents_end(mut events: rpc::Live, daemon: Weak<Daemon>)
                         host.note_open_work(&daemon, &status.id, status.status.kind);
                     }
                     host.recheck_waited(&daemon, &status.id).await;
-                    if status.status.kind == Kind::Idle {
+                    if matches!(status.status.kind, Kind::Idle | Kind::Error) {
                         host.tell_idle(&daemon, &status.id).await;
                         continue;
                     }

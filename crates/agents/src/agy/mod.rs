@@ -36,6 +36,8 @@ mod blocked_tests;
 #[cfg(test)]
 mod channel_tests;
 #[cfg(test)]
+mod error_tests;
+#[cfg(test)]
 mod interrupt_tests;
 #[cfg(test)]
 mod model_ids_tests;

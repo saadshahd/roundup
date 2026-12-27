@@ -196,6 +196,13 @@ pub(crate) fn program_moved(
         (Some(Kind::NeedsYou), Kind::Idle | Kind::Done, _) => {
             ProgramAction::Move(Kind::Idle, "idle".to_owned())
         }
+        (Some(Kind::Working), Kind::Error, _) => {
+            let why = status.label.trim();
+            ProgramAction::Move(
+                Kind::Error,
+                if why.is_empty() { "error" } else { why }.to_owned(),
+            )
+        }
         (Some(Kind::Working), Kind::Done, _) => ProgramAction::Defer {
             kind: Kind::Idle,
             label: "idle".to_owned(),

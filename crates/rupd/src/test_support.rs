@@ -219,11 +219,15 @@ impl messages::NoteInbox for ReplyState {
 }
 impl ReplyState {
     pub fn status(&self, id: &str, kind: Kind) {
+        self.status_labelled(id, kind, "");
+    }
+
+    pub fn status_labelled(&self, id: &str, kind: Kind, label: &str) {
         let mut nodes = self.nodes.lock();
         let node = nodes.iter_mut().find(|n| n.id == id).unwrap();
         node.door_mut().unwrap().status = Some(Status {
             kind,
-            label: String::new(),
+            label: label.into(),
             since: 0,
             finished: "0".into(),
             waiting: None,
