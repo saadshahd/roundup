@@ -16,7 +16,7 @@ Webview only. No App command, no Daemon method and nothing under `packages/contr
 | Family | Holder | State |
 |---|---|---|
 | `roundup:viewer` | App | the Rail's width and strip state (U389, U6228), the Shelf's width (U390), open, maximised and tab choices (U370, U373), each Drawer surface's maximised choice (U4698a), the collapsed head-groups (U100, U172) |
-| `roundup:changes-folds` | App | each Changes file the user folded, by Agent, file path and `blob` when folded (CVF1b); loaded into memory when the App starts |
+| `roundup:changes-folds` | App | each Changes file whose fold the user changed, folded or unfolded, by Agent, file path and `blob` when changed (CVF1b, CHV2); loaded into memory when the App starts |
 | `roundup:app-settings` | App | Settings, including the one Terminal size `⌘+`, `⌘-` and `⌘0` change (U102, U3517d, U3803) |
 | `roundup:updates-told` | App | the newest roundup and herdr-core version each shown in a Toast, so a version raises one Toast (U7208e) |
 | `roundup:rail:<path>` | Project | the selected row and collapsed Groups (U100) |

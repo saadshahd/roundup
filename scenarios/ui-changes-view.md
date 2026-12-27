@@ -1,0 +1,27 @@
+# UI: Changes opens on code at once, shows one list in one order, and says in plain words why a file or the list cannot be shown (CHV1–CHV9)
+
+Module: `apps/desktop/src/changes/` (`ChangedTree.tsx`, `ChangesView.tsx`, the list's rules and its head), `apps/desktop/src/boards/` (the Board tab), `apps/desktop/src/state/` (the folds place). Ids: CHV1, CHV2, CHV3, CHV4, CHV5, CHV6, CHV7, CHV8, CHV9. Work Issue: [#12826](https://github.com/saadshahd/roundup/issues/12826). Terms: Changes, Owned changes, Changed file, Agent, Daemon, Base (`GLOSSARY.md`). Owner, 2026-12-26, after a clickable draft of the view beside today's: "I like the draft", then "File it, numbers only (Recommended)". Earlier: "changes view that most of time fails", "whole view needs plohsing and elevating", "it's irreliable heavy and ugly". The approved look is the Issue's pictures, tables and patch; where they differ the patch wins, and all of it wins over any older scenario, design Check or taste rule. Goes: the red and green bars, the grey strip beside the code, the overview page (`h`), call tracing (`l`), the tabs `Modules`, `Logic` and `Tests`, the changed functions in the list, and the lines "Checking for repeats" and "partly checked". Marks for found repeats, notes and tool findings stay.
+
+Reuse (rule 9): no new machinery. The list stays `ui/TreeView.tsx` over `@ui-sdk/solid/tree`; the find stays an App field over `ui/Field.tsx`. No dependency, Token, chord, RPC method or App seam command is added; the App no longer calls `agent.callPaths` and the Daemon's half stays.
+
+Policy, look: the Issue's tables "The view", "A row", "Text in place of code" and "Text for the whole view" and its pictures govern place, size, colour and text; the design critic judges them, and the tests assert behavior, roles and call counts only (rule 10).
+
+Policy, Must not: no motion in the view (folds, rows and code change at once, in place); no path, error code or cause in brackets in any text; `agent.ownedChanges` is read once when the view opens; no timer is added; no code is read for a folded file.
+
+**CHV1 one list, one order.** Given owned changes, when Changes draws, then code groups by module come first by name, then `Deleted`, `Tests`, `Generated`, `Lockfiles`, each only when it holds files. A deleted file stays in its module when that module keeps another file, else it goes to `Deleted`. A module of one file is one row; the other groups keep a row and its child. Every name is the shortest one no other row in its scope has; a file in a group shows its folder only when two files in the group share the name. Test: `chv1_a_module_of_one_file_is_one_row_and_a_name_two_rows_share_shows_its_folder` (`apps/desktop/src/changes/`), `chv1_the_list_puts_code_first_then_deleted_tests_generated_and_lockfiles`, and `u7678b_modules.test.ts`.
+
+**CHV2 folding.** Given the list, then `Deleted`, `Generated` and `Lockfiles` start folded; modules and `Tests` start unfolded when together they hold 60 files or fewer, else only the open one does. A click or a key folds and unfolds, and the choice holds when the list changes. A deleted, generated or lock file's code starts folded and opens when its row is chosen. Tests: `chv2_generated_files_start_folded_and_a_click_or_a_key_unfolds_and_folds_them`, `chv2_an_unfolded_group_stays_unfolded_when_the_list_changes`, `chv2_above_60_files_only_the_open_group_starts_unfolded` and `chv2_a_deleted_file_opens_its_lines_only_when_its_row_is_chosen`.
+
+**CHV3 totals in the head.** Given a list, then its head shows the file count and the summed `+a −r`, with a zero side left out, and the find icon. Test: `chv3_the_list_starts_with_its_totals_and_the_find_icon` (`apps/desktop/src/changes/`).
+
+**CHV4 `j` and `k` step files.** Given the list, when the user presses `j` or `k`, then the next or previous file opens, round the ends, and a folded `Deleted`, `Generated` or `Lockfiles` group is one stop. Test: `chv4_j_and_k_step_files_take_a_folded_group_as_one_stop_and_wrap` (`apps/desktop/src/changes/`).
+
+**CHV5 a title for every file.** Given an open group, then every file has a sticky title with its name, folder, status word and counts, and a press on it folds and unfolds that file only. Test: `chv5_every_file_has_a_title_that_folds_it` (`apps/desktop/src/changes/`).
+
+**CHV6 one quiet reason.** Given a file read that failed, then one line says why by CHO1k's table with the texts of the Issue's "Text in place of code", with Retry only where the table says so. A refused read is asked for once; any other failed read is tried 4 more times first. Test: `chv6_a_refused_file_is_asked_for_once_and_a_slow_git_again` (`apps/desktop/src/changes/`).
+
+**CHV7 a failed list keeps the last one.** Given a drawn list whose next read fails, then the list and code stay, and the reason with Retry stands in place of the totals until a read lands. Test: `chv7_a_failed_list_keeps_the_last_one_and_says_why_in_place_of_the_totals` (`apps/desktop/src/changes/`).
+
+**CHV8 code before rows.** Given a list longer than 40 rows, then the rows past the first 40 are drawn after the first code is. Test: `chv8_rows_past_the_first_screen_wait_for_the_first_code` (`apps/desktop/src/changes/`).
+
+**CHV9 the Board tab hides.** Given Changes is open, then the shut Board tab does not show over the code; it shows again when Changes closes. Test: `chv9_the_board_tab_hides_while_changes_is_open` (`apps/desktop/src/boards/sb14_tab.test.tsx`).
