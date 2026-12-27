@@ -126,6 +126,7 @@ async fn note_received(folder: &Path) -> String {
 fn persistent(dir: &Path) {
     std::fs::create_dir_all(dir.join("core-tmp")).unwrap();
     std::fs::write(dir.join("core-tmp/herdr-core-persist"), "").unwrap();
+    std::fs::write(dir.join("channel-deadline-ms"), "100").unwrap();
     repository(dir);
 }
 

@@ -64,7 +64,8 @@ async fn a_note_wakes_an_idle_owner() {
             .env("ROUNDUP_RUP_BIN", &rup)
             .env("ROUNDUP_CLAUDE_BIN", &fake)
             .env("ROUNDUP_DATA_DIR", data.path())
-            .env("FAKE_CLAUDE_PROMPT_LOG", &log);
+            .env("FAKE_CLAUDE_PROMPT_LOG", &log)
+            .env("ROUNDUP_CHANNEL_DEADLINE_MS", "100");
     });
     let user = Client::connect(&daemon.socket).await.unwrap();
     let door = user
