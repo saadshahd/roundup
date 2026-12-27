@@ -1,6 +1,6 @@
 # Simulator
 
-Module: `crates/sim-page`, `crates/sim-shim`, `crates/sim`. Ids: every `SIM` heading in the file. Tests: `crates/sim/tests/world.rs`, `crates/sim/tests/daemon.rs` for SIM12 and SIM13, `crates/sim/src/isolate.rs` for SIM29, `crates/sim/src/program/tests.rs` for SIM14 and SIM15, `crates/sim/src/judge.rs` for SIM16 to SIM20, `crates/sim/tests/app.rs` for SIM21, and `crates/sim/tests/claude.rs` for SIM22 and SIM23.
+Module: `crates/sim-page`, `crates/sim-shim`, `crates/sim`. Ids: every `SIM` heading in the file. Tests: `crates/sim/tests/world.rs`, `crates/sim/tests/daemon.rs` for SIM12 and SIM13, `crates/sim/src/program/tests.rs` for SIM14 and SIM15, `crates/sim/src/judge.rs` for SIM16 to SIM20, `crates/sim/tests/app.rs` for SIM21, `crates/sim/tests/claude.rs` for SIM22 and SIM23, `crates/sim/tests/run.rs` for SIM24 to SIM26, `crates/sim/src/sweep.rs` for SIM26, and `crates/sim/src/isolate.rs` for SIM29.
 
 roundup's real programs run in a simulated world: its clock moves only when every program waits, and a fault can stand at any effect a program has on the machine. A shared library, loaded into every program of the world, answers for the clock, the timed waits and the random bytes, and counts the effects. `crates/sim` makes the world, drives its clock and sets its faults up. x86_64 Linux only; on any other system the crates are empty.
 
@@ -54,4 +54,8 @@ An order is a text that the user or an Agent gives and that roundup takes. The l
 
 **SIM24 a day of orders with one harm.** Given a pretend user, Agents on pretend Claude Codes, the real `rupd` and the real `rup`, a Story in which orders go to a Lead and its children plays to its end, and every order arrives once or roundup says that it did not. The same holds when `rupd` is killed, or the user quits the App, at a chosen effect of `rupd`. The same seed gives the same number of effects and the same finding on each order. A broken order ends the program with status 1 and the command that plays it again.
 
-**SIM29 a world takes a CPU that is free and serves it.** Given a machine whose CPUs are all taken by other worlds, `sim` waits for all of them and takes whichever comes free first, however long another one stays taken.
+**SIM25 each way of giving an order has its Story.** Given the Stories of `Scenario`, together they give a first order from the App, from an Agent, from a Todo, from an Ask, by a new order and by a hand-over; a prompt, a Message, an urgent one, a question and its answer, a report, and a wake on one Agent, on any or on all; and they take back a prompt and a wait. `mixed` plays three of them at once in two Projects. With habits, the pretend Agent programs are also slow, late, crash, fail a turn, compact or refuse to resume, as the seed says.
+
+**SIM26 a search finds the broken days.** Given a range of seeds, or every nth moment of one day, and the harms to try, `sim` plays one day for each, prints and keeps each broken one with its replay command, counts the findings, and ends with status 1 if any day was broken.
+
+**SIM29 a world takes a CPU that is free and serves it.** Given a machine whose CPUs are all taken by other worlds, `sim` waits for all of them and takes whichever comes free first, however long another one stays taken. Given a CPU on which another program of higher priority never rests, `sim` finds that a real-time thread of its own gets no turn there within 1 s, says so in one line and takes another CPU. Once that program ends, the CPU serves again.
