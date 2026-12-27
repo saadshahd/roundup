@@ -20,7 +20,6 @@ pub(crate) enum Slot {
         attempt: Ordinal,
         since: i64,
         named: bool,
-        branch: Option<String>,
         parked: VecDeque<(Actor, Value)>,
     },
     Resuming {
@@ -65,27 +64,11 @@ impl Slot {
             || matches!(self, Self::Running(run) if run.life.closing())
     }
 
-    pub(crate) fn requested_branch(&self) -> Option<&str> {
-        match self {
-            Self::Starting { branch, .. } => branch.as_deref(),
-            _ => None,
-        }
-    }
-
     pub(crate) fn is_starting(&self) -> bool {
         match self {
             Self::Starting { .. } => true,
             Self::Running(run) => run.session_started().is_none(),
             _ => false,
-        }
-    }
-
-    pub(crate) fn request_start(&mut self, settle: bool, requested: Option<&str>) {
-        if settle {
-            self.settle_name();
-        }
-        if let Self::Starting { branch, .. } = self {
-            *branch = requested.map(str::to_owned);
         }
     }
 
