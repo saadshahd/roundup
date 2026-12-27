@@ -1,4 +1,4 @@
-import { createSignal, untrack } from "solid-js";
+import { createSignal, flush, untrack } from "solid-js";
 
 const CLEAR_UP_MS = 100;
 
@@ -13,6 +13,7 @@ export const createLeaving = (finish: () => void) => {
     begin: (): void => {
       setLeaving(true);
       setTimeout(end, CLEAR_UP_MS);
+      flush();
     },
     stop: (): void => void setLeaving(false),
   };

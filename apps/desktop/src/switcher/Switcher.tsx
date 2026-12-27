@@ -280,9 +280,9 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
 
   const leaveFor = (thing: Extract<Thing, { kind: "node" | "terminal" }>): void => {
     closing = closingOn(thing);
+    openThing(connected, thing);
     setOpen(false);
     leave.begin();
-    openThing(connected, thing);
     moveFocus(input, finalFocus(closing));
   };
 

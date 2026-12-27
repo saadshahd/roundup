@@ -170,13 +170,17 @@ const sendSetRect = (state: NativeState, next: RectState): void => {
 
   if (!next.visible) state.nativeVisible = false;
 
-  void afterHoleCloses(hidingShown).then(() => hidingShown && state.host && !isBubbleHost(state.host) ? centerRevealSettled(state) : undefined).then(() => state.caller.call("gpu_terminal_set_rect", {
+  const send = (): Promise<Size> => state.caller.call("gpu_terminal_set_rect", {
     terminalId: state.surfaceId,
     rect: next.rect,
     dpr: next.dpr,
     visible: next.visible,
     crop: state.crop.cols > 0 || state.crop.rows > 0 ? state.crop : undefined,
-  }))
+  });
+
+  const centered = !!state.host && !isBubbleHost(state.host);
+
+  void (hidingShown ? afterHoleCloses(true).then(() => centered ? centerRevealSettled(state) : undefined).then(send) : send())
     .then(fitted => applySetRectResult(state, next, fitted))
     .catch((error) => {
       logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_set_rect"), undefined)(error);
