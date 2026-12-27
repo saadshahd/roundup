@@ -218,12 +218,12 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 	repro: async (branch) => {
 		const cwd = worktreeOf(await project(), branch);
 		const git = (...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
-		const base = git("merge-base", "HEAD", "origin/HEAD");
+		const base = git("merge-base", "HEAD", baseBranch(await project()));
 		const paths = git("diff", "--name-only", base, "HEAD").split("\n").filter((path) => path !== "");
 
 		return { commit: git("rev-parse", "HEAD"), files: contentIds(cwd, paths) };
 	},
-	changes: async (branch) => readChange(worktreeOf(await project(), branch), shipped),
+	changes: async (branch) => readChange(worktreeOf(await project(), branch), shipped, baseBranch(await project())),
 	blobs: async (branch, paths) => contentIds(worktreeOf(await project(), branch), paths),
 	commit: async (branch, message) => commitAll(worktreeOf(await project(), branch), message),
 	spawn: async (params) => $.agents.spawn({ cwd: await project(), ...params }),

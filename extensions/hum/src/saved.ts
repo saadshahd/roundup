@@ -6,7 +6,7 @@ export type ReproFiles = { readonly commit: string; readonly files: Readonly<Rec
 
 export type Proof = ReproFiles & { readonly check: string };
 
-export type Pending = { readonly event?: string; readonly said?: string; readonly retry?: string; readonly again?: "continue" | "fresh" };
+export type Pending = { readonly event?: string; readonly said?: string; readonly retry?: string; readonly again?: "continue" | "fresh" | "step" };
 
 export type Run = {
 	kind: Kind;
@@ -35,6 +35,8 @@ export type Run = {
 	conflict?: string | undefined;
 	unlanded?: readonly string[] | undefined;
 	why?: string;
+	moving?: true | undefined;
+	pr?: number;
 	pending?: Pending | undefined;
 };
 
