@@ -66,8 +66,9 @@ isFocusFromKeyboard();
 
 if (!("inert" in HTMLElement.prototype)) Object.defineProperty(HTMLElement.prototype, "inert", { configurable: true, get(this: HTMLElement) { return this.hasAttribute("inert"); }, set(this: HTMLElement, inert: boolean) { this.toggleAttribute("inert", inert); } });
 
-// jsdom refuses to capture the pointer of a synthetic event, which is never an active one.
-for (const name of ["setPointerCapture", "releasePointerCapture", "hasPointerCapture"] as const) Reflect.deleteProperty(Element.prototype, name);
+ShadowRoot.prototype.adoptedStyleSheets ??= [];
+
+CSSStyleSheet.prototype.replaceSync ??= () => undefined;
 
 const context = Object.assign(Object.create(null), { measureText: () => ({ width: 0 }), clearRect() {}, drawImage() {}, fillRect() {}, putImageData() {}, getImageData: () => ({ data: new Uint8ClampedArray(4) }), createImageData: () => ({ data: new Uint8ClampedArray(4) }) });
 
