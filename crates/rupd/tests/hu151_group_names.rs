@@ -9,7 +9,9 @@ fn group(key: &str, name: &str) -> Value {
 }
 
 async fn the_group(fx: &Fx, ready: impl Fn(&Value) -> bool) -> Value {
+    let mut tick = tokio::time::interval(Duration::from_millis(50));
     for _ in 0..200 {
+        tick.tick().await;
         let found = fx
             .daemon
             .tree()
@@ -19,7 +21,6 @@ async fn the_group(fx: &Fx, ready: impl Fn(&Value) -> bool) -> Value {
         if let Some(found) = found {
             return found;
         }
-        tokio::time::sleep(Duration::from_millis(50)).await;
     }
     panic!("the group never became ready");
 }
@@ -27,6 +28,16 @@ async fn the_group(fx: &Fx, ready: impl Fn(&Value) -> bool) -> Value {
 fn calls(fx: &Fx) -> usize {
     let log = fx.daemon_base().join("one-shot");
     std::fs::read_to_string(log).map_or(0, |text| text.lines().filter(|l| !l.is_empty()).count())
+}
+
+async fn calls_reach(fx: &Fx, n: usize) {
+    let mut tick = tokio::time::interval(Duration::from_millis(50));
+    for _ in 0..100 {
+        tick.tick().await;
+        if calls(fx) == n {
+            break;
+        }
+    }
 }
 
 fn shorts(group: &Value) -> Vec<String> {
@@ -86,12 +97,7 @@ async fn hu151_a_failed_call_keeps_the_first_name_and_is_not_repeated() {
     fx.granted("hum", USES).await;
     fx.spawn_as("hum", &json!({"group": group("1512", LONG)}))
         .await;
-    for _ in 0..100 {
-        if calls(&fx) == 1 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    calls_reach(&fx, 1).await;
     assert_eq!(calls(&fx), 1);
     tokio::time::sleep(Duration::from_millis(500)).await;
     let node = the_group(&fx, |_| true).await;
@@ -119,12 +125,7 @@ async fn hu151_the_call_runs_once_per_key() {
         .await;
     fx.spawn_as("hum", &json!({"group": group("7", "#7 Other")}))
         .await;
-    for _ in 0..100 {
-        if calls(&fx) == 2 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    calls_reach(&fx, 2).await;
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(calls(&fx), 2);
     let node = the_group(&fx, |n| n["full_name"] == "#1512 Renamed").await;
