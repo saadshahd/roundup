@@ -18,20 +18,16 @@ export const createRegenerate = (app: Pick<AppSeam, "rpc">, rail: RailState, not
 
     running.add(id);
 
-    try {
-      const outcome = await railCommand(rail, { item: id, label: copy.regenerateName, call: () => app.rpc("rail.regenerateName", { id }) });
-
-      if (outcome.kind !== "applied") return;
-      const next = outcome.value.name;
-
-      lift();
-
-      if (next === name) notes.tell(id, copy.sameName);
-      else history.record(copy.undoRegenerate(next), () => rail.rename(id, name).then(() => true), () => rail.rename(id, next).then(() => true));
-    } finally {
+    const outcome = await railCommand(rail, { item: id, label: copy.regenerateName, call: () => app.rpc("rail.regenerateName", { id }) }).finally(() => {
       running.delete(id);
       lift();
-    }
+    });
+
+    if (outcome.kind !== "applied") return;
+    const next = outcome.value.name;
+
+    if (next === name) notes.tell(id, copy.sameName);
+    else history.record(copy.undoRegenerate(next), () => rail.rename(id, name).then(() => true), () => rail.rename(id, next).then(() => true));
   };
 
   return (node: RailNode): MenuEntry[] => !hasConversation(node) || isMode(node) || running.has(node.id) ? [] : [{ id: "regenerate-name", label: copy.regenerateName, run: () => run(node) }];
