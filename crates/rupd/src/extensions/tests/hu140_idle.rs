@@ -211,7 +211,13 @@ async fn waiter_stalled() -> crate::dcl5_tests::Run {
     run.now
         .store(agents::STALL_MS + 1, std::sync::atomic::Ordering::SeqCst);
     tokio::time::advance(Duration::from_millis(agents::STALL_MS as u64 + 1)).await;
-    settle().await;
+    for _ in 0..50 {
+        if run.daemon.extensions.stalled.lock().contains_key(&waiter) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+        tokio::task::yield_now().await;
+    }
     run
 }
 
