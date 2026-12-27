@@ -1,6 +1,6 @@
 # Simulator
 
-Module: `crates/sim-page`, `crates/sim-shim`, `crates/sim`. Ids: every `SIM` heading in the file. Tests: `crates/sim/tests/world.rs`, `crates/sim/tests/daemon.rs` for SIM12 and SIM13, `crates/sim/src/isolate.rs` for SIM29, `crates/sim/src/program/tests.rs` for SIM14 and SIM15, `crates/sim/src/judge.rs` for SIM16 to SIM20, and `crates/sim/tests/app.rs` for SIM21.
+Module: `crates/sim-page`, `crates/sim-shim`, `crates/sim`. Ids: every `SIM` heading in the file. Tests: `crates/sim/tests/world.rs`, `crates/sim/tests/daemon.rs` for SIM12 and SIM13, `crates/sim/src/isolate.rs` for SIM29, `crates/sim/src/program/tests.rs` for SIM14 and SIM15, `crates/sim/src/judge.rs` for SIM16 to SIM20, `crates/sim/tests/app.rs` for SIM21, and `crates/sim/tests/claude.rs` for SIM22 and SIM23.
 
 roundup's real programs run in a simulated world: its clock moves only when every program waits, and a fault can stand at any effect a program has on the machine. A shared library, loaded into every program of the world, answers for the clock, the timed waits and the random bytes, and counts the effects. `crates/sim` makes the world, drives its clock and sets its faults up. x86_64 Linux only; on any other system the crates are empty.
 
@@ -47,5 +47,9 @@ An order is a text that the user or an Agent gives and that roundup takes. The l
 **SIM20 a report reaches its parent.** Given a report that roundup took, no reading by the parent is a loss, and two are allowed. Given one that it refused, the parent must hear that the child ended without a report.
 
 **SIM21 the App opens roundup again.** Given a pretend App that opened a Project with the real `rupd`, and a pretend terminal core, `rupd` can start, read and end a Terminal there. When `rupd` is killed, the App starts it again, and the program in the Terminal lives on. When the user quits, `rupd` ends by itself and is not started again. The App gives up on a call after the same time as the real one.
+
+**SIM22 a pretend Claude Code takes a turn as the real one did.** Given a pretend Claude Code with hooks, when a prompt is typed, or Escape is pressed in a tool, its hooks and titles come in the order recorded from the real program. When Ctrl+C is pressed three times while it is idle, has a draft or is in a turn, it ends with status 0 in less than 2.2 s, after `SessionEnd`. When it resumes a session it knows, it keeps the session's id; when it knows no such session, it ends with status 1.
+
+**SIM23 a pretend Claude Code takes a note as the real one did.** Given the notes of the recordings in `crates/agents/tests/fixtures/inbox/`, sent at the recorded times, it takes up the same ones and drops the same repeats. A note to an idle one is a turn, and a note during a turn is an attachment, in transcript lines of the recorded shape.
 
 **SIM29 a world takes a CPU that is free and serves it.** Given a machine whose CPUs are all taken by other worlds, `sim` waits for all of them and takes whichever comes free first, however long another one stays taken.

@@ -12,6 +12,10 @@ impl Clock<'_> {
         Duration::from_nanos(self.page.now(Kind::Mono) - START)
     }
 
+    pub fn now_wall_ms(&self) -> u64 {
+        self.page.now(Kind::Wall) / 1_000_000
+    }
+
     pub fn suspend(&self, time: Duration) {
         let nanos = time.as_nanos() as u64;
         self.page.wall_offset.fetch_add(nanos as i64, SeqCst);

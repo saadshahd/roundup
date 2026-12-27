@@ -94,11 +94,10 @@ impl App {
 
     fn tell(&self, text: &str, phase: Option<&'static str>) {
         let note = Note {
-            who: "roundup",
-            text,
             phase,
+            ..Note::new("roundup", text)
         };
-        self.trace.borrow_mut().add(self.stage.now(), &note);
+        self.trace.borrow_mut().add(self.stage.now(), note);
     }
 
     pub fn open(self: &Rc<Self>) {
