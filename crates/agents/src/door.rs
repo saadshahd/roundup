@@ -443,7 +443,7 @@ impl Agents {
                 .await;
         }
         let carried = models::adapter(Some(&pair.engine))?.delivers_prompt();
-        let given = matches!(&first, First::Prompt(text) if !text.is_empty());
+        let given = role == Role::Door && matches!(&first, First::Prompt(text) if !text.is_empty());
         let first = match first {
             First::Saved => None,
             First::Reserved(_) if !carried => Some(String::new()),
