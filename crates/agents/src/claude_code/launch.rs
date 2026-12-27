@@ -176,6 +176,13 @@ impl Launcher {
         }
     }
 
+    pub fn group_names_call(&self) -> super::GroupNamesCall {
+        super::GroupNamesCall {
+            launcher: self.clone(),
+            decider: super::Decider::slotted(self.decide.clone()),
+        }
+    }
+
     pub fn note_call(&self) -> super::NoteCall {
         super::NoteCall {
             launcher: self.clone(),
