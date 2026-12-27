@@ -1,21 +1,20 @@
-# The Daemon holds each Terminal once and the App paints what it shows
+# The GPU Terminal is the one engine on the Mac
 
-Status: Proposed. The owner's brief of 2026-12-26 asks for one engine; the final checks (OE12, OE13) accept or refuse this one.
+Status: Accepted by the owner on 2026-12-27. The default changes and xterm.js leaves the Mac build only after the brief's final check: held-back recordings match, and one measured run on the owner's Mac meets the speed and memory targets.
 
 ## Decision
 
-`libghostty-vt` in the Daemon is the one engine. It parses each program's output once and holds the screen, the scrollback and the modes. A Pane asks for a Terminal view: the rows it shows, as paint bytes. xterm.js paints them and encodes keys, with a scrollback of 0. A hidden Terminal has no view.
+Every Terminal in the Mac App runs on the GPU Terminal: `libghostty-vt` holds the screen, and our `wgpu` renderer draws it on a Metal surface under the web view. Work goes into its faults, then it becomes the default, then the xterm.js Terminal leaves the Mac build. The Daemon moves from `vt100` to `libghostty-vt` after that, so one set of screen rules remains.
+
+The phone page runs in a browser, where the Metal surface cannot. It keeps xterm.js.
 
 ## Considered
 
-- **xterm.js as the painter (picked).** It already draws ligatures, Arabic runs, wide characters and pictures, composes text, and encodes keys. Its parser and its screen stay in the page, so the App still parses, but only rows that changed and only on screen. mosh and tmux work this way.
-- **A new painter on a canvas, fed cells.** No second parser. It would need our own shaping, composition window, selection and key encoding, which the brief names as the hardest part.
-- **`libghostty-vt` as WebAssembly in the web view.** The same screen rules, but each Terminal would be held twice again.
-- **The GPU Terminal for every screen.** The App held 417 MB of drawing surfaces for 10 Terminals (#11555), and the phone page cannot use it.
-- **`vt100` in the Daemon with the same views.** It passes fewer of the published terminal tests, needs our patches, and has no links, wrapped-row or picture queries.
+- **The GPU Terminal (picked).** It exists, and it types faster: 14 to 16 ms p95 from key to frame, against 23 to 26 ms for xterm.js on the same hosted Mac.
+- **xterm.js as a painter for rows the Daemon sends.** We built it and stopped. It switched Agents faster than the other two and typed in 19 to 20 ms, but it was a third engine beside one that needed repair.
+- **xterm.js everywhere.** One Terminal costs the web view a parser, a screen and a canvas, which is the memory the brief asks us to drop.
+- **Zed's GPUI.** It draws a whole App, not a surface under a web view. We would keep our own terminal drawing either way.
 
 ## Consequences
 
-`rupd` links `libghostty-vt`, which `tools/ghostty-vt/audit.py` refuses today; the change lands with the switch-over. Scrolling, long selections, Find and turn marks become calls to the Daemon on this Mac. Two parsers remain (Daemon, painter), and OE1 is the proof that they agree.
-
-The library carries three small patches of ours, in `tools/ghostty-vt/patches/`, because the Daemon's screen must equal today's and nothing outside the library can set a character's width, keep a dropped code point or unmark a wrapped row: a flag takes two cells, U+FE0E and U+FE0F are kept, and erasing a row ends the wrap above it. A new pinned commit must still take them or already hold the repair. The GPU Terminal loads the same library and gets the same three changes.
+Until the default changes, a fault in the GPU Terminal is fixed there and never answered with a switch to another engine. `libghostty-vt` carries our patches in `tools/ghostty-vt/patches/`, so its screen equals today's; a new pinned commit must take them or already hold the repair.
