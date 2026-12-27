@@ -61,10 +61,9 @@ Cost observer (TC1): `e11_a_tool_result_matches_the_next_turn` also asserts D3â€
 
 </details>
 
-<details><summary><code>crates/rup/tests/e2e.rs</code>: 24</summary>
+<details><summary><code>crates/rup/tests/e2e.rs</code>: 18</summary>
 
 - `a16_removing_an_agent_leaves_its_pads_and_todos_untouched`
-- `a26_a_subagent_started_by_a_subagent_sits_three_deep_under_the_door_through_rup_mcp`
 - `a33_an_idle_agent_with_a_blocked_todo_reads_blocked`
 - `a33_completing_the_blocker_reads_idle`
 - `a33_deleting_the_todo_reads_idle`
@@ -76,13 +75,8 @@ Cost observer (TC1): `e11_a_tool_result_matches_the_next_turn` also asserts D3â€
 - `d4_ten_idle_agents_cost_the_daemon_less_than_150_mb`
 - `d8_ten_idle_agents_with_sampling_stay_under_the_budget`
 - `e3_the_fake_claude_runs_both_session_start_commands_and_reads_the_context`
-- `e6_a_late_shim_goes_missing_then_up`
 - `e6_a_shim_started_at_once_goes_pending_to_up_and_never_missing`
-- `e6_no_shim_is_missing_with_the_status_unchanged_and_hooks_do_not_count`
-- `f3_a_door_spawns_into_a_worktree_when_the_setting_is_on`
-- `f3_a_door_starts_a_child_with_agent_spawn_and_the_child_is_the_doors_own`
 - `h15_every_hook_call_of_a_ten_tool_use_loop_is_answered_and_the_final_stop_leaves_the_agent_idle`
-- `m9_a_door_asked_for_a_workstream_makes_one`
 
 </details>
 
