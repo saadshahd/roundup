@@ -70,8 +70,8 @@ fn plan_screen() -> Vec<String> {
     .to_vec()
 }
 
-const CLOSING: &str = "I renamed it.\n\nShould I also update the README?";
-const ASKS: (Kind, &str) = (Kind::NeedsYou, "asks: Should I also update the README?");
+const CLOSING: &str = "I renamed it.\n\nWhich name should the old file get?";
+const ASKS: (Kind, &str) = (Kind::NeedsYou, "asks: Which name should the old file get?");
 
 #[test]
 fn ca10_a_closing_question_is_needs_you_until_the_next_prompt() {
