@@ -365,7 +365,7 @@ impl Host for Live {
         tree.iter()
             .find(|node| node.id == owner)
             .and_then(|node| node.parent.clone())
-            .filter(|parent| self.agents.is_door(parent))
+            .filter(|parent| self.agents.is_door_now(parent))
     }
 }
 

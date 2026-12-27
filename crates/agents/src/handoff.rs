@@ -264,7 +264,7 @@ impl Agents {
     }
 
     pub fn live_agent(&self, id: &str) -> bool {
-        !self.is_door(id)
+        !self.is_door_now(id)
             && self
                 .shared
                 .node(id)
@@ -273,7 +273,7 @@ impl Agents {
     }
 
     pub fn live_door(&self, id: &str) -> bool {
-        self.is_door(id) && self.running(id)
+        self.is_door_now(id) && self.running(id)
     }
 
     fn running(&self, id: &str) -> bool {

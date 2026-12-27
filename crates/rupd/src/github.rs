@@ -382,13 +382,16 @@ impl Daemon {
         if conn.actor.kind != ActorKind::Agent || pr.state != State::Open {
             return;
         }
-        let door = match self.rail().await {
+        let parent = match self.rail().await {
             Ok(nodes) => nodes
                 .iter()
                 .find(|node| node.id == conn.actor.id)
-                .and_then(|node| node.parent.clone())
-                .filter(|parent| self.agents.is_door(parent)),
+                .and_then(|node| node.parent.clone()),
             Err(_) => None,
+        };
+        let door = match parent {
+            Some(parent) if self.agents.is_door(&parent).await => Some(parent),
+            _ => None,
         };
         self.pr_watches.watching(pr.number, &conn.actor.id, door);
     }
