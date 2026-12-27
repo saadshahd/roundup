@@ -34,6 +34,9 @@ export type Row = {
 	readonly unlanded: readonly string[];
 	readonly files?: readonly { readonly path: string; readonly added: number; readonly removed: number }[] | undefined;
 	readonly fixing?: string | undefined;
+	readonly pr?: number | undefined;
+	readonly unreviewed?: boolean | undefined;
+	readonly note?: string | undefined;
 };
 
 type Part = Extract<Element, { kind: "sentence" }>["parts"][number];
@@ -73,7 +76,7 @@ const stop = (todo: number): Element => click("hum.stop", todo, "Stop", "circle-
 const partsOf = (text: string): Part[] => text.split("`").map((piece, index): Part => (index % 2 === 1 ? { text: piece, mono: true } : { text: piece })).filter((part) => part.text !== "");
 
 const trackOf = (row: Row): Element => {
-	const landed = row.place === "landed";
+	const landed = row.place === "landed" && row.unreviewed !== true;
 	const at = Math.min(row.rung, LADDER.length - 1);
 	const turn = row.turn;
 
@@ -116,7 +119,7 @@ const addRow = (elements: Panel["elements"], row: Row): void => {
 	const tracked = row.place === "landed" || row.place === "running";
 	const stage = stageOf(row);
 	const now = row.agents[row.rung];
-	const tone = stage === "stuck" ? "fault" : stage === "you" ? "waiting" : stage === "landed" ? "pass" : stage === "stopped" ? "quiet" : "neutral";
+	const tone = stage === "stuck" ? "fault" : stage === "you" ? "waiting" : stage === "landed" && row.unreviewed !== true ? "pass" : stage === "stopped" ? "quiet" : "neutral";
 	let primary = "";
 
 	elements[`${id}-title`] = { kind: "heading", text: `#${row.todo} ${row.title}` };
@@ -136,6 +139,21 @@ const addRow = (elements: Panel["elements"], row: Row): void => {
 	if (row.unlanded.length > 0) {
 		children.push(`${id}-unlanded`);
 		elements[`${id}-unlanded`] = { kind: "sentence", parts: [{ text: "The worktree holds unlanded changes: ", tone: "amber" }, ...row.unlanded.flatMap((path, index): Part[] => [...(index === 0 ? [] : [{ text: " " }]), { text: path, mono: true }])] };
+	}
+
+	if (row.unreviewed === true) {
+		children.push(`${id}-unreviewed`);
+		elements[`${id}-unreviewed`] = { kind: "sentence", parts: [{ text: "Merged, not reviewed", tone: "amber" }] };
+	}
+
+	if (row.pr !== undefined) {
+		children.push(`${id}-pr`);
+		elements[`${id}-pr`] = { kind: "text", text: `Pull request #${row.pr} is open; hum follows it until it ends` };
+	}
+
+	if (row.note !== undefined) {
+		children.push(`${id}-note`);
+		elements[`${id}-note`] = { kind: "text", text: row.note };
 	}
 
 	if (row.after !== undefined) {
@@ -170,7 +188,7 @@ const addRow = (elements: Panel["elements"], row: Row): void => {
 
 	if (stage === "hum" && row.rung === 3 && latest(row) !== undefined) buttons.push([`${id}-output`, open(latest(row) ?? "", "Check output", "scroll-text")]);
 
-	if (stage === "agent" || stage === "hum" && row.rung === 3 || stage === "you" && !row.review && row.wait === undefined) buttons.push([`${id}-stop`, stop(row.todo)]);
+	if (stage === "agent" || stage === "hum" && (row.rung === 3 || row.pr !== undefined) || stage === "you" && !row.review && row.wait === undefined) buttons.push([`${id}-stop`, stop(row.todo)]);
 
 	if (buttons.length > 0) {
 		children.push(`${id}-actions`);

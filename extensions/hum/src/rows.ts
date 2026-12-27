@@ -16,6 +16,7 @@ type Places = {
 	readonly stopped: ReadonlySet<number>;
 	readonly fixCap: number;
 	readonly landed: ReadonlySet<number>;
+	readonly unreviewed: ReadonlySet<number>;
 	readonly runs: ReadonlyMap<number, Held>;
 	readonly parked: ReadonlyMap<number, Held>;
 	readonly unmoved: ReadonlyMap<number, Held>;
@@ -58,21 +59,22 @@ const turnOf = (kind: Kind, state: string, idle: boolean): Turn => {
 };
 
 const rowOf = async (id: number, at: Places, todo: (id: number) => Promise<{ title: string; blockers?: readonly number[] | undefined }>): Promise<Row> => {
-	if (at.stopped.has(id)) return { todo: id, title: (await todo(id)).title, place: "stopped", turn: undefined, rung: -1, skipped: false, chip: "stopped", after: undefined, line: undefined, cause: undefined, agents: {}, step: undefined, wait: undefined, review: false, unlanded: [], fixing: undefined };
+	if (at.stopped.has(id)) return { todo: id, title: (await todo(id)).title, place: "stopped", turn: undefined, rung: -1, skipped: false, chip: "stopped", after: undefined, line: undefined, cause: undefined, agents: {}, step: undefined, wait: undefined, review: false, unlanded: [], fixing: undefined, pr: undefined, unreviewed: false, note: undefined };
 
 	const held = at.parked.get(id) ?? at.unmoved.get(id);
 	const run = at.runs.get(id) ?? held ?? at.ended.get(id);
 	const { title, blockers = [] } = await todo(id);
 	const stuck = held !== undefined && (at.unmoved.has(id) || held.held === "stuck");
 	const asked = at.open.get(id);
-	const queued = !at.landed.has(id) && !stuck && asked === undefined && (at.queue.includes(id) || run === undefined && !at.onCi.has(id) && !at.waiting.has(id));
+	const queued = !at.landed.has(id) && !at.unreviewed.has(id) && !stuck && asked === undefined && (at.queue.includes(id) || run === undefined && !at.onCi.has(id) && !at.waiting.has(id));
 	const by = blockers.find((blocker) => !at.landed.has(blocker)) ?? blockers[0];
 	const kind = run?.kind;
 	const states = kind?.machine.states ?? {};
 	const arrived = run?.taken?.findLast(([, to]) => to === "stuck")?.[0];
 	const where = stuck ? (arrived ?? (run?.entered !== undefined && run.entered !== "stuck" ? run.entered : undefined) ?? run?.state) : run?.state;
 	const state = where !== undefined && states[where] !== undefined ? where : undefined;
-	const rung = at.landed.has(id) ? 6 : state === undefined || kind === undefined ? -1 : rungOf(kind, state);
+	const done = at.landed.has(id) || at.unreviewed.has(id);
+	const rung = done ? 6 : state === undefined || kind === undefined ? -1 : rungOf(kind, state);
 	const holders = [...at.runs.keys()].map((holder) => `#${holder}`);
 	const agents: Record<number, string> = {};
 	const names: Record<number, string> = {};
@@ -86,16 +88,16 @@ const rowOf = async (id: number, at: Places, todo: (id: number) => Promise<{ tit
 		names[reached] = NAME_OF_SOURCE.get(states[name]?.invoke?.src ?? "") ?? LADDER[reached] ?? "";
 	}
 
-	const parkedAt = at.landed.has(id) || queued || at.waiting.has(id) && !stuck;
+	const parkedAt = done || queued || at.waiting.has(id) && !stuck;
 	const turn: Turn | undefined = parkedAt ? undefined : stuck ? "stuck" : asked !== undefined ? "you" : kind === undefined || state === undefined ? "agent" : turnOf(kind, state, at.idle.has(id));
 	const current = state === undefined ? undefined : NAME_OF_SOURCE.get(states[state]?.invoke?.src ?? "");
 
 	return {
 		todo: id,
 		title,
-		place: at.landed.has(id) ? "landed" : parkedAt ? (queued ? "queued" : "waiting") : "running",
+		place: done ? "landed" : parkedAt ? (queued ? "queued" : "waiting") : "running",
 		turn,
-		rung: parkedAt || at.landed.has(id) ? rung : Math.max(0, rung),
+		rung: parkedAt || done ? rung : Math.max(0, rung),
 		skipped: run?.clear === true,
 		chip: queued && at.queue.includes(id) ? lineChip(at.queue.indexOf(id)) : queued ? "queued" : at.waiting.has(id) ? (by === undefined ? "waits" : `waits on #${by}`) : undefined,
 		after: queued && at.queue.includes(id) && holders.length > 0 ? `Starts after ${holders.join(" or ")}` : undefined,
@@ -106,6 +108,9 @@ const rowOf = async (id: number, at: Places, todo: (id: number) => Promise<{ tit
 		wait: asked,
 		review: kind !== undefined && state !== undefined && rung === 4 && interactionOf(kind, state) !== undefined && at.open.has(id),
 		unlanded: at.landed.has(id) ? (at.ended.get(id)?.unlanded ?? []) : [],
+		pr: done ? undefined : run?.pr?.number,
+		unreviewed: at.unreviewed.has(id),
+		note: done ? run?.note : undefined,
 		fixing: at.runs.has(id) && !parkedAt && state !== undefined && states[state]?.invoke?.src === "fix" ? `${fixesSinceAnswer(at.runs.get(id) ?? {})}/${at.fixCap}` : undefined,
 	};
 };

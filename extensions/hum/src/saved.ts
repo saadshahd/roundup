@@ -21,6 +21,9 @@ export type Run = {
 	last?: string;
 	agents?: Record<string, string>;
 	approved?: string;
+	pr?: { number: number; head?: string | undefined; acted?: string | undefined; again?: "fix" | "open" | undefined };
+	merged?: true;
+	note?: string;
 	waiting?: string;
 	held?: "stuck" | "cap";
 	unreported?: readonly string[];
@@ -44,6 +47,7 @@ export type Saved = {
 	readonly ci?: { readonly step: string; readonly branch: string };
 	readonly kindAsked?: true;
 	readonly landed?: true | undefined;
+	readonly unreviewed?: true | undefined;
 	readonly stopped?: true | undefined;
 };
 
