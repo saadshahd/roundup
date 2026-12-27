@@ -1,4 +1,6 @@
 #![allow(clippy::disallowed_methods)]
+use std::any::Any;
+use std::path::Path;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -8,7 +10,8 @@ use bytes::BytesMut;
 use serde_json::{Value, json};
 use slab::Slab;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
-use tokio::process::{Child, Command};
+use tokio::net::UnixStream;
+use tokio::process::Command;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::error::{Error, Result, RpcError};
@@ -84,8 +87,29 @@ fn runs_on(version: &str) -> bool {
 fn pipe_gone(e: &Error) -> bool {
     match e {
         Error::Closed => true,
-        Error::Io(io) => io.kind() == std::io::ErrorKind::BrokenPipe,
+        Error::Io(io) => matches!(
+            io.kind(),
+            std::io::ErrorKind::BrokenPipe | std::io::ErrorKind::ConnectionReset
+        ),
         _ => false,
+    }
+}
+
+fn no_server(e: &Error) -> bool {
+    match e {
+        Error::Socket(_, io) => matches!(
+            io.kind(),
+            std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
+        ),
+        e => pipe_gone(e),
+    }
+}
+
+struct Hangup(std::os::unix::net::UnixStream);
+
+impl Drop for Hangup {
+    fn drop(&mut self) {
+        let _ = self.0.shutdown(std::net::Shutdown::Both);
     }
 }
 
@@ -105,7 +129,7 @@ pub struct Conn {
     events: Option<mpsc::UnboundedReceiver<Event>>,
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) channels: Streams,
-    _child: Option<Child>,
+    _peer: Box<dyn Any + Send + Sync>,
     machines: Mutex<Listed>,
 }
 
@@ -130,6 +154,29 @@ impl Conn {
         Self::spawn(cmd, timeout).await
     }
 
+    pub async fn local(socket: &Path, start: Command, timeout: Duration) -> Result<Conn> {
+        match Self::dial(socket, timeout).await {
+            Err(e) if no_server(&e) => {
+                let _started = Self::spawn(start, timeout).await?;
+                Self::dial(socket, timeout).await
+            }
+            dialled => dialled,
+        }
+    }
+
+    async fn dial(socket: &Path, timeout: Duration) -> Result<Conn> {
+        let refused = |e| Error::Socket(socket.display().to_string(), e);
+        let stream = UnixStream::connect(socket)
+            .await
+            .and_then(UnixStream::into_std)
+            .map_err(refused)?;
+        let hangup = Hangup(stream.try_clone()?);
+        let (reader, writer) = UnixStream::from_std(stream)?.into_split();
+        let mut conn = Self::over(reader, writer, timeout).await?;
+        conn._peer = Box::new(hangup);
+        Ok(conn)
+    }
+
     pub fn is_closed(&self) -> bool {
         locked(&self.pending).closed
     }
@@ -149,7 +196,7 @@ impl Conn {
         let stdout = child.stdout.take().ok_or(Error::Closed)?;
         match Self::over(stdout, stdin, timeout).await {
             Ok(mut conn) => {
-                conn._child = Some(child);
+                conn._peer = Box::new(child);
                 Ok(conn)
             }
             Err(e) if pipe_gone(&e) => {
@@ -175,9 +222,10 @@ impl Conn {
             writer.write_all(&line).await?;
             writer.flush().await?;
             let mut reply = String::new();
-            match reader.read_line(&mut reply).await? {
-                0 => Err(Error::Closed),
-                _ => Ok(reply),
+            reader.read_line(&mut reply).await?;
+            match reply.ends_with('\n') {
+                true => Ok(reply),
+                false => Err(Error::Closed),
             }
         };
         let reply = tokio::time::timeout(timeout, say)
@@ -316,7 +364,7 @@ impl Conn {
             hello,
             events: Some(events),
             channels,
-            _child: None,
+            _peer: Box::new(()),
             machines: Mutex::default(),
         })
     }

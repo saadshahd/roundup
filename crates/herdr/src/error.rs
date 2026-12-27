@@ -71,6 +71,8 @@ pub enum Error {
     Rpc(RpcError),
     #[error("herdr-core protocol error: {0}")]
     Protocol(String),
+    #[error("herdr-core's socket {0}: {1}")]
+    Socket(String, std::io::Error),
     #[error("io: {0}")]
     Io(#[from] std::io::Error),
 }
@@ -89,7 +91,7 @@ impl Error {
             Error::TimedOut => "core_silent",
             Error::Rpc(_) => "core_error",
             Error::Protocol(_) => "core_protocol",
-            Error::Io(_) => "core_io",
+            Error::Io(_) | Error::Socket(..) => "core_io",
         }
     }
 }

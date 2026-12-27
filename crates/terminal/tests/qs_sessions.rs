@@ -22,7 +22,7 @@ struct Home(tempfile::TempDir);
 
 impl Home {
     fn new() -> Self {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
         std::fs::write(dir.path().join("herdr-core-persist"), "").unwrap();
         std::os::unix::fs::symlink(
             env!("CARGO_BIN_EXE_herdr-core-test"),
@@ -40,6 +40,12 @@ impl Home {
         Terminals::open(self.path(), Bus::new())
             .unwrap()
             .with_core(self.path().join("core"))
+    }
+
+    fn break_core(&self) {
+        let core = self.path().join("core");
+        std::fs::remove_file(&core).unwrap();
+        std::os::unix::fs::symlink("/bin/false", core).unwrap();
     }
 
     fn states(&self) -> PathBuf {
@@ -324,6 +330,23 @@ async fn qs4_a_terminal_of_the_shared_session_goes_on_beside_new_ones() {
 }
 
 #[tokio::test]
+async fn qs8_a_new_daemon_reaches_a_running_session_without_starting_its_core() {
+    let home = Home::new();
+    let before = home.daemon();
+    let started = before
+        .spawn_labelled(home.params(&["cat"]), labels("p", "a", "1", None))
+        .await
+        .unwrap();
+    home.break_core();
+    let after = home.daemon();
+    let (_, live) = after.reconcile_open("p", &["a".to_owned()]).await.unwrap();
+    assert_eq!(
+        live.into_iter().map(|t| t.address).collect::<Vec<_>>(),
+        [address(&before, &started.id)]
+    );
+}
+
+#[tokio::test]
 async fn qs5_a_new_daemon_lists_every_session() {
     let home = Home::new();
     let before = home.daemon();
@@ -506,4 +529,10 @@ async fn qs7_one_configured_socket_keeps_the_shared_session() {
     terminals.kill(&one.id).await.unwrap();
     echoes(&terminals, &two.id, "still").await;
     assert_eq!(home.sessions(), BTreeSet::new());
+    home.break_core();
+    let asked = home.daemon().reconcile_open("p", &[]).await;
+    assert!(
+        asked.is_err(),
+        "the configured socket is the core's to find"
+    );
 }

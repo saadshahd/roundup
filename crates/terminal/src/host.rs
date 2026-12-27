@@ -208,7 +208,9 @@ pub(super) fn default_core() -> Option<std::path::PathBuf> {
 
 #[cfg(feature = "test-support")]
 pub(super) fn scratch_home() -> std::io::Result<tempfile::TempDir> {
-    tempfile::Builder::new().prefix("roundup-core-").tempdir()
+    tempfile::Builder::new()
+        .prefix("roundup-core-")
+        .tempdir_in("/tmp")
 }
 
 fn runnable(program: &str, env: &BTreeMap<String, String>) -> bool {

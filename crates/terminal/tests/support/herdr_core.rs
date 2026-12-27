@@ -7,6 +7,8 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
 use serde_json::{Value, json};
 
+mod server;
+
 fn spawn_thread(work: impl FnOnce() + Send + 'static) {
     let _ = std::thread::Builder::new().spawn(work);
 }
@@ -72,7 +74,7 @@ struct Terminal {
 struct Store {
     terminals: Mutex<HashMap<String, Arc<Terminal>>>,
     next_terminal: AtomicU32,
-    kept: bool,
+    sockets: Mutex<Vec<std::path::PathBuf>>,
     stopped: AtomicBool,
     silent: std::path::PathBuf,
 }
@@ -82,6 +84,14 @@ impl Store {
         while self.silent.exists() {
             pause(20);
         }
+    }
+
+    fn stop(&self) {
+        self.reap();
+        for socket in lock(&self.sockets).drain(..) {
+            let _ = std::fs::remove_file(socket);
+        }
+        self.stopped.store(true, Ordering::Relaxed);
     }
 
     fn reap(&self) {
@@ -141,15 +151,6 @@ impl Core {
         self.gone.store(true, Ordering::Relaxed);
         let _held = lock(&self.credit);
         self.credit_back.notify_all();
-    }
-
-    fn stop(&self) {
-        self.store.reap();
-        if self.store.kept {
-            self.store.stopped.store(true, Ordering::Relaxed);
-        } else {
-            std::process::exit(0);
-        }
     }
 
     fn send(&self, bytes: &[u8]) {
@@ -502,7 +503,7 @@ impl Core {
             }),
             "server.stop" => {
                 self.reply(&id, Ok(json!({"stopped": true})));
-                return self.stop();
+                return self.store.stop();
             }
             "terminal.attach" => {
                 if let Err(error) = self.attach(&id, &params) {
@@ -652,18 +653,20 @@ fn main() -> io::Result<()> {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
         Some("connect") => {
-            let session = session()?;
-            let tmp = std::env::var_os("TMPDIR").map(std::path::PathBuf::from);
-            match tmp.filter(|t| t.join("herdr-core-persist").exists()) {
-                Some(tmp) => proxy(&tmp, &session),
-                None => {
-                    let core = new_core(Box::new(io::stdout()), Arc::default());
-                    let ended = serve(&core, &mut io::stdin().lock());
-                    core.end();
-                    core.store.reap();
-                    ended
-                }
+            let session = std::env::args().skip_while(|arg| arg != "--session").nth(1);
+            let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+            let session = session.or_else(|| {
+                let kept = home.as_ref()?.join("herdr-core-persist").exists();
+                kept.then(|| "kept-test-shared".to_owned())
+            });
+            if let (Some(session), Some(home)) = (session, home) {
+                return server::proxy(&home, &session);
             }
+            let core = new_core(Box::new(io::stdout()), Arc::default());
+            let ended = serve(&core, &mut io::stdin().lock());
+            core.end();
+            core.store.reap();
+            ended
         }
         Some("server") if args.next().as_deref() == Some("stop") => {
             let session = std::env::var_os("HC_SESSION").unwrap_or_default();
@@ -677,28 +680,12 @@ fn main() -> io::Result<()> {
             }
             Ok(())
         }
-        Some("serve") => {
-            let tmp = std::path::PathBuf::from(args.next().unwrap_or_default());
-            listen(&tmp)
-        }
+        Some("serve") => server::listen(std::path::PathBuf::from(args.next().unwrap_or_default())),
         _ => {
             eprintln!("usage: herdr-core-test connect");
             std::process::exit(2);
         }
     }
-}
-
-type Client = (Arc<Store>, std::os::unix::net::UnixStream);
-
-fn session() -> io::Result<String> {
-    let session = std::env::args().skip_while(|arg| arg != "--session").nth(1);
-    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
-    if let (Some(session), Some(home)) = (&session, home) {
-        std::fs::create_dir_all(home.join(".local/state/herdr-core").join(session))?;
-    }
-    Ok(session
-        .filter(|session| !session.contains("-test-"))
-        .unwrap_or_else(|| "shared".to_owned()))
 }
 
 fn backlog_mark() -> Option<(std::path::PathBuf, AtomicI64)> {
@@ -792,126 +779,6 @@ fn exec(params: &Value) -> Result<Value, Value> {
 fn pause(ms: u64) {
     let (_keep, never) = std::sync::mpsc::channel::<()>();
     let _ = never.recv_timeout(std::time::Duration::from_millis(ms));
-}
-
-fn tmp_refuse(upgrade: &std::path::Path) -> std::path::PathBuf {
-    upgrade.with_file_name("herdr-core-refuse-saves")
-}
-
-fn listen(tmp: &std::path::Path) -> io::Result<()> {
-    let marker = tmp.join("herdr-core-persist");
-    let upgrade = tmp.join("herdr-core-upgrade");
-    let listener = std::os::unix::net::UnixListener::bind(tmp.join("herdr-core.sock"))?;
-    std::fs::write(tmp.join("herdr-core.pid"), std::process::id().to_string())?;
-    let stores: Arc<Mutex<HashMap<String, Arc<Store>>>> = Arc::default();
-    let open: Arc<Mutex<HashMap<u64, Client>>> = Arc::default();
-    let (watch, streams) = (stores.clone(), open.clone());
-    spawn_thread(move || {
-        while marker.exists() {
-            let restarts = upgrade.exists();
-            for (store, stream) in lock(&streams).values() {
-                if restarts || store.stopped.load(Ordering::Relaxed) {
-                    let _ = stream.shutdown(std::net::Shutdown::Both);
-                }
-            }
-            if restarts {
-                let _ = std::fs::remove_file(tmp_refuse(&upgrade));
-                let _ = std::fs::remove_file(&upgrade);
-            }
-            lock(&watch).retain(|_, store| !store.stopped.load(Ordering::Relaxed));
-            pause(20);
-        }
-        lock(&watch).values().for_each(|store| store.reap());
-        std::process::exit(0);
-    });
-    for (n, stream) in (0u64..).zip(listener.incoming()) {
-        let Ok(stream) = stream else { continue };
-        let (Ok(writer), Ok(kept)) = (stream.try_clone(), stream.try_clone()) else {
-            continue;
-        };
-        let (open, stores, kept_in) = (open.clone(), stores.clone(), tmp.to_path_buf());
-        spawn_thread(move || {
-            let mut input = io::BufReader::new(stream);
-            let mut session = String::new();
-            if input.read_line(&mut session).is_err() {
-                return;
-            }
-            let silent = kept_in.join(format!("herdr-core-silent-{}", session.trim()));
-            let kept_store = || {
-                Arc::new(Store {
-                    kept: true,
-                    silent,
-                    ..Store::default()
-                })
-            };
-            let store = lock(&stores)
-                .entry(session)
-                .or_insert_with(kept_store)
-                .clone();
-            lock(&open).insert(n, (store.clone(), kept));
-            let core = new_core(Box::new(Queued::new(writer)), store);
-            let _ = serve(&core, &mut input);
-            core.end();
-            lock(&open).remove(&n);
-            lock(&core.attached).clear();
-            for t in lock(&core.store.terminals).values() {
-                lock(&t.live)
-                    .channels
-                    .retain(|(c, _)| !Arc::ptr_eq(c, &core));
-            }
-        });
-    }
-    Ok(())
-}
-
-fn proxy(tmp: &std::path::Path, session: &str) -> io::Result<()> {
-    use std::os::unix::process::CommandExt;
-    let socket = tmp.join("herdr-core.sock");
-    let starting = tmp.join("herdr-core-starting");
-    let mut started = false;
-    let stream = loop {
-        if let Ok(stream) = std::os::unix::net::UnixStream::connect(&socket) {
-            break stream;
-        }
-        if !started
-            && std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&starting)
-                .is_ok()
-        {
-            let _ = std::fs::remove_file(&socket);
-            std::process::Command::new(std::env::current_exe()?)
-                .arg("serve")
-                .arg(tmp)
-                .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .process_group(0)
-                .spawn()?;
-            started = true;
-        }
-        pause(20);
-    };
-    if started {
-        let _ = std::fs::remove_file(&starting);
-    }
-    let mut up = stream.try_clone()?;
-    writeln!(up, "{session}")?;
-    spawn_thread(move || {
-        let _ = io::copy(&mut io::stdin().lock(), &mut up);
-        let _ = up.shutdown(std::net::Shutdown::Both);
-    });
-    let mut down = stream;
-    let mut out = io::stdout().lock();
-    let mut buf = [0u8; 8192];
-    while let Ok(n) = down.read(&mut buf) {
-        if n == 0 || buf.get(..n).is_none_or(|b| out.write_all(b).is_err()) || out.flush().is_err()
-        {
-            break;
-        }
-    }
-    Ok(())
 }
 
 fn serve(core: &Arc<Core>, input: &mut impl BufRead) -> io::Result<()> {

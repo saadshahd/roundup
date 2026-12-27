@@ -138,7 +138,7 @@ enum Core {
 
 impl Core {
     fn test() -> Self {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
         std::fs::write(dir.path().join("herdr-core-persist"), "").unwrap();
         link_core(
             dir.path(),

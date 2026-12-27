@@ -435,6 +435,7 @@ impl Core {
             .chain(beside.map(Path::to_path_buf))
             .chain(std::env::var_os("TMPDIR").map(PathBuf::from))
             .find(|home| host::keeps_programs(home))
+            .map(crate::core_tmpdir::short_home)
             .or_else(scratch)
     }
 
@@ -501,10 +502,18 @@ impl Core {
         let argv = host::core_command(&core_bin.to_string_lossy(), &vars, session);
         let mut command = rpc::busy::async_command("env");
         command.args(argv.iter().skip(1));
-        herdr::Conn::spawn(command, CORE_TIMEOUT)
-            .await
-            .map(Arc::new)
-            .map_err(|err| Error::core(&err))
+        let answered = match self.socket(session) {
+            Some(socket) => herdr::Conn::local(&socket, command, CORE_TIMEOUT).await,
+            None => herdr::Conn::spawn(command, CORE_TIMEOUT).await,
+        };
+        answered.map(Arc::new).map_err(|err| Error::core(&err))
+    }
+
+    fn socket(&self, session: &str) -> Option<PathBuf> {
+        if one_socket(&self.home()?) {
+            return None;
+        }
+        Some(self.state(session)?.join(format!("{session}.sock")))
     }
 
     async fn list_own(&self, session: &str, labels: &Value) -> Result<Vec<Value>, Error> {

@@ -28,7 +28,7 @@ async fn mc53_start_after_a_lost_connection_reconnects() {
     std::fs::write(
         &script,
         format!(
-            "#!/bin/sh\necho x >> {log}\nif [ \"$(wc -l < {log})\" = 1 ]; then ( sleep 1; kill $$ ) & fi\nexec {core} connect\n",
+            "#!/bin/sh\necho $3 >> {log}\nif [ \"$(wc -l < {log})\" = 1 ]; then ( sleep 1; kill $(cat \"$HOME/herdr-core.pid\") ) & fi\nexec {core} \"$@\"\n",
             log = log.display(),
             core = env!("CARGO_BIN_EXE_herdr-core-test"),
         ),
@@ -44,5 +44,10 @@ async fn mc53_start_after_a_lost_connection_reconnects() {
         .spawn(params(dir.path()))
         .await
         .expect("a start after the loss reconnects");
-    assert_eq!(std::fs::read_to_string(&log).unwrap().lines().count(), 2);
+    let starts = std::fs::read_to_string(&log).unwrap();
+    let [first, again, second] = starts.lines().collect::<Vec<_>>()[..] else {
+        panic!("{starts}");
+    };
+    assert_eq!(first, again, "the lost session's core is started once more");
+    assert_ne!(first, second);
 }

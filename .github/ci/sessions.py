@@ -36,28 +36,40 @@ STEPS = ['start.lock', 'login-began', 'login-ended', 'core.lock', 'core.json', '
 class Session:
     def __init__(self, name, home, **env):
         self.name, self.home = name, home
-        self.process = subprocess.Popen(['herdr-core', 'connect', '--session', name],
-                                        env={'PATH': os.environ['PATH'], 'HOME': home} | env,
-                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self.peer = self.source = None
+        try:
+            self.open()
+        except (FileNotFoundError, ConnectionRefusedError):
+            connected(name, home, self.open, **env)
         self.writing = threading.Lock()
         self.answered = threading.Condition()
         self.answers = {}
         self.outputs = {}
         self.calls = 0
-        self.write(hello(True))
-        self.process.stdout.readline()
         threading.Thread(target=self.read, daemon=True).start()
+
+    def open(self):
+        self.peer = socket.socket(socket.AF_UNIX)
+        self.peer.connect(socket_of(self.home, self.name))
+        self.peer.sendall(hello(True))
+        self.source = self.peer.makefile('rb')
+        self.source.readline()
 
     def write(self, data):
         with self.writing:
-            self.process.stdin.write(data)
-            self.process.stdin.flush()
+            self.peer.sendall(data)
+
+    def close(self):
+        try:
+            self.peer.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            return
 
     def send(self, channel, kind, body):
         self.write(struct.pack('<IBI', channel, kind, len(body)) + body)
 
     def read(self):
-        source = self.process.stdout
+        source = self.source
         while len(head := source.read(9)) == 9:
             channel, kind, length = struct.unpack('<IBI', head)
             body = source.read(length)
@@ -70,7 +82,7 @@ class Session:
     def credit(self, channel, length):
         try:
             self.send(channel, CREDIT, struct.pack('<I', length))
-        except (BrokenPipeError, ValueError):
+        except OSError:
             return
 
     def answer(self, message):
@@ -98,16 +110,29 @@ class Session:
 
     def processes(self):
         status = self.call('server.status')
-        return [('connect', self.process.pid), ('server', status['pid']),
-                *(('holder', holder['pid']) for holder in status['holders'])]
+        return [('server', status['pid']), *(('holder', holder['pid']) for holder in status['holders'])]
 
     def stop(self):
         try:
             self.call('server.stop')
         except (OSError, RuntimeError, TimeoutError) as error:
             print(f'{self.name} did not stop: {error}', file=sys.stderr)
-        self.process.kill()
-        self.process.wait()
+        self.close()
+
+
+def socket_of(home, name):
+    return f'{home}/{STATE}/{name}/{name}.sock'
+
+
+def connected(name, home, work, **env):
+    with subprocess.Popen(['herdr-core', 'connect', '--session', name],
+                          env={'PATH': os.environ['PATH'], 'HOME': home} | env,
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
+        process.stdin.write(hello(True))
+        process.stdin.flush()
+        process.stdout.readline()
+        work()
+        process.kill()
 
 
 def hello(framed):
@@ -160,7 +185,7 @@ def greeted(path):
 def when_made(home, name, began):
     folder = f'{home}/{STATE}/{name}'
     paths = {step: f'{home}/{step}' if step.startswith('login') else f'{folder}/{step}' for step in STEPS}
-    paths['socket'] = f'{folder}/{name}.sock'
+    paths['socket'] = socket_of(home, name)
     return {step: (os.stat(path).st_mtime - began) * 1000 for step, path in paths.items() if os.path.exists(path)}
 
 
@@ -199,8 +224,8 @@ def start_steps(home):
                 say('session with no Terminal', roles=footprints([session]))
             note('first Terminal', milliseconds(lambda: session.run(FILLED)))
             note('second Terminal', milliseconds(lambda: session.run(FILLED)))
-            note('connect to a running server', milliseconds(lambda: Session(name, home))).process.kill()
-            note('socket of a running server', milliseconds(lambda: greeted(f'{home}/{STATE}/{name}/{name}.sock')))
+            note('connect to a running server', milliseconds(lambda: connected(name, home, int)))
+            note('socket of a running server', milliseconds(lambda: greeted(socket_of(home, name))))
             session.stop()
     for kind, times in seen.items():
         say('start', step=kind, ms=spread(times))
@@ -231,7 +256,7 @@ def flood_in(name, home):
         return seen[0] - before
 
     drained(read)
-    session.process.kill()
+    session.close()
 
 
 def flood_outside():

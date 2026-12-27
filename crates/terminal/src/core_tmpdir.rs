@@ -1,4 +1,6 @@
 const TMPDIR_LIMIT: usize = 60;
+#[cfg(feature = "test-support")]
+const HOME_LIMIT: usize = 36;
 
 pub(crate) fn core_tmpdir(tmpdir: Option<String>) -> Option<(String, String)> {
     let tmpdir = tmpdir?;
@@ -9,17 +11,30 @@ pub(crate) fn core_tmpdir(tmpdir: Option<String>) -> Option<(String, String)> {
     Some(("TMPDIR".to_owned(), short))
 }
 
-fn short_private_dir(tmpdir: &str) -> Option<std::path::PathBuf> {
+fn short(prefix: &str, long: &str) -> std::path::PathBuf {
     use sha2::{Digest, Sha256};
-    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
-    let owner = std::fs::metadata(tmpdir).ok()?.uid();
-    let digest = Sha256::digest(format!("{owner}:{tmpdir}"));
-    let name: String = digest
+    let name: String = Sha256::digest(long)
         .iter()
         .take(4)
         .map(|byte| format!("{byte:02x}"))
         .collect();
-    let dir = std::path::Path::new("/tmp").join(format!("rc-{name}"));
+    std::path::Path::new("/tmp").join(format!("{prefix}-{name}"))
+}
+
+#[cfg(feature = "test-support")]
+pub(crate) fn short_home(home: std::path::PathBuf) -> std::path::PathBuf {
+    if home.as_os_str().len() <= HOME_LIMIT {
+        return home;
+    }
+    let link = short("rh", &home.to_string_lossy());
+    let _ = std::os::unix::fs::symlink(&home, &link);
+    link
+}
+
+fn short_private_dir(tmpdir: &str) -> Option<std::path::PathBuf> {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+    let owner = std::fs::metadata(tmpdir).ok()?.uid();
+    let dir = short("rc", &format!("{owner}:{tmpdir}"));
     match std::fs::DirBuilder::new().mode(0o700).create(&dir) {
         Ok(()) => {}
         Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {}
