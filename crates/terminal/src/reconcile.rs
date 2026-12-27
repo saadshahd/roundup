@@ -63,8 +63,8 @@ pub async fn list_owned(
     project: &str,
     data: &str,
 ) -> Result<Vec<Owned>, Error> {
-    let reply = programs.list(json!({PROJECT: project, DATA: data})).await?;
-    Ok(parse_owned(project, data, &reply))
+    let listing = programs.list(json!({PROJECT: project, DATA: data})).await?;
+    Ok(parse_owned(project, data, &listing.reply))
 }
 
 pub fn labels(
@@ -176,17 +176,13 @@ pub fn plan(listed: &[Listed], agents: &[String]) -> Vec<Step> {
     steps
 }
 
-async fn list(programs: &impl Programs, project: &str) -> Result<Vec<Listed>, Error> {
-    let reply = programs.list(json!({PROJECT: project})).await?;
-    Ok(parse(project, &reply))
-}
-
 pub async fn reconcile(
     programs: &impl Programs,
     project: &str,
     agents: &[String],
 ) -> Result<(Vec<Listed>, Vec<Step>), Error> {
-    let listed = list(programs, project).await?;
+    let listing = programs.list(json!({PROJECT: project})).await?;
+    let listed = parse(project, &listing.reply);
     let steps = plan(&listed, agents);
     Ok((listed, steps))
 }
@@ -196,7 +192,10 @@ pub async fn for_agent(
     project: &str,
     agent: &str,
 ) -> Result<Option<Listed>, Error> {
-    let mut mine = list(programs, project).await?;
+    let listing = programs
+        .list(json!({PROJECT: project, AGENT: agent}))
+        .await?;
+    let mut mine = parse(project, &listing.reply);
     mine.retain(|t| t.agent == agent && !t.finished);
     let mut attach = None;
     for step in plan(&mine, &[agent.to_owned()]) {
@@ -210,22 +209,34 @@ pub async fn for_agent(
             Step::Start(_) | Step::Remove(_) => {}
         }
     }
-    Ok(attach)
+    match (attach, listing.silent) {
+        (None, Some(silent)) => Err(silent),
+        (attach, _) => Ok(attach),
+    }
 }
 
 pub async fn apply(programs: &impl Programs, step: &Step) -> Result<(), Error> {
     programs.step(step).await
 }
 
+pub struct Listing {
+    pub reply: Value,
+    pub silent: Option<Error>,
+}
+
 pub trait Programs {
-    fn list(&self, labels: Value) -> impl Future<Output = Result<Value, Error>> + Send;
+    fn list(&self, labels: Value) -> impl Future<Output = Result<Listing, Error>> + Send;
     fn step(&self, step: &Step) -> impl Future<Output = Result<(), Error>> + Send;
 }
 
 impl Programs for herdr::Conn {
-    async fn list(&self, labels: Value) -> Result<Value, Error> {
+    async fn list(&self, labels: Value) -> Result<Listing, Error> {
         self.call("terminal.list", json!({"all": true, "labels": labels}))
             .await
+            .map(|reply| Listing {
+                reply,
+                silent: None,
+            })
             .map_err(|err| Error::core(&err))
     }
 

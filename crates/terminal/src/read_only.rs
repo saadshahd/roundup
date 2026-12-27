@@ -2,17 +2,31 @@ use super::*;
 
 impl Terminals {
     pub fn open_read_only(&self, owner: &str, cols: u16, rows: u16) -> Result<String, RpcError> {
-        Ok(self.open_read_only_in(owner, cols, rows)?)
+        let number = self.next.fetch_add(1, Ordering::SeqCst);
+        let shown = Adopted {
+            cwd: String::new(),
+            cols,
+            rows,
+            program: "claude".to_owned(),
+            machine: None,
+            draft: Draft::Unknown,
+        };
+        Ok(self.open_text(number, shown, Some(owner.to_owned()))?.id)
     }
 
-    fn open_read_only_in(&self, owner: &str, cols: u16, rows: u16) -> Result<String, Error> {
-        window(cols, rows)?;
+    pub(super) fn open_text(
+        &self,
+        number: u64,
+        shown: Adopted,
+        owner: Option<String>,
+    ) -> Result<Spawned, Error> {
+        window(shown.cols, shown.rows)?;
         let mut nonce = [0u8; 32];
         getrandom::fill(&mut nonce).map_err(Error::internal)?;
-        let number = self.next.fetch_add(1, Ordering::SeqCst);
-        let (events, _) = broadcast::channel(EVENT_BACKLOG);
-        let (output, _) = broadcast::channel(OUTPUT_BACKLOG);
-        let screen = ScreenState::new(cols, rows);
+        let (sender, events) = broadcast::channel(EVENT_BACKLOG);
+        let (output, receiver) = broadcast::channel(OUTPUT_BACKLOG);
+        let screen = ScreenState::new(shown.cols, shown.rows);
+        let log = Arc::clone(&screen.log);
         self.shared.table()?.insert(
             number,
             Entry {
@@ -21,16 +35,16 @@ impl Terminals {
                     program_pid: None,
                     id: number.to_string(),
                     incarnation: nonce.iter().map(|byte| format!("{byte:02x}")).collect(),
-                    cwd: String::new(),
+                    cwd: shown.cwd,
                     title: None,
-                    program: "claude".to_owned(),
+                    program: shown.program,
                     running: true,
                     exit_code: None,
-                    owner: Some(owner.to_owned()),
+                    owner,
                     status: None,
                     printed: false,
                 },
-                events,
+                events: sender,
                 output: Some(output),
                 handle: None,
                 read_only: true,
@@ -41,14 +55,23 @@ impl Terminals {
         self.shared
             .bus
             .emit(Actor::daemon(), EventData::TerminalChanged);
-        Ok(number.to_string())
+        Ok(Spawned {
+            id: number.to_string(),
+            events,
+            output: OutputStream {
+                receiver,
+                log,
+                next: 0,
+                after_gap: None,
+            },
+        })
     }
 
     pub fn append(&self, id: &str, bytes: &[u8]) -> Result<(), RpcError> {
         Ok(self.append_in(id, bytes)?)
     }
 
-    fn append_in(&self, id: &str, bytes: &[u8]) -> Result<(), Error> {
+    pub(super) fn append_in(&self, id: &str, bytes: &[u8]) -> Result<(), Error> {
         let number = parse_terminal_number(id)?;
         let (screen, output) = {
             let table = self.shared.table()?;

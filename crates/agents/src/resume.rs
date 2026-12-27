@@ -163,7 +163,7 @@ impl Agents {
     ) -> Result<RailNode, RpcError> {
         let publication = resumption.publication;
         // LP8753a: a program the core lists live for a node with no live run is that run.
-        if self.attach_live(id).await {
+        if self.attach_live(id).await? {
             if publication == RailPublication::Immediate {
                 ctx.emit(EventData::RailChanged);
             }

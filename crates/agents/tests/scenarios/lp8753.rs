@@ -145,3 +145,41 @@ async fn lp8753c_a_reattached_live_program_shows_no_saved_end_status() {
     assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Idle);
     assert_eq!(message(&f, &id, "after the reopen").await, 1);
 }
+
+#[tokio::test]
+async fn qs5_an_agent_of_a_silent_session_keeps_its_record_and_is_not_started_again() {
+    let (f, id) = idle_agent().await;
+    let pid = pid_of(&f, &id).await.unwrap();
+    let record: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(owner_record(&f, &id)).unwrap()).unwrap();
+    let session = record["core_id"].as_str().unwrap().split('/').next();
+    let marker = format!("herdr-core-silent-{}", session.unwrap());
+    let silent = f.terminals.scratch_file(&marker).unwrap();
+    std::fs::write(&silent, "").unwrap();
+    let cwd = f.dir.path().to_string_lossy().into_owned();
+    rail_update(
+        &f,
+        "UPDATE nodes SET conversation_id = ?1, conversation_cwd = ?2",
+        [CONVERSATION, cwd.as_str()],
+    );
+
+    let f = f.reopen_over_core();
+    tokio::time::pause();
+    assert!(f.agents.reattach_owners().await.is_empty());
+    tokio::time::resume();
+    let mut resumed = std::pin::pin!(f.call("agent.resume", json!({"id": id})));
+    let second = std::time::Duration::from_secs(1);
+    assert!(tokio::time::timeout(second, &mut resumed).await.is_err());
+    tokio::time::pause();
+    let refused = resumed.await;
+    tokio::time::resume();
+
+    let refused = refused.unwrap_err().message;
+    assert!(refused.contains("core_silent"), "{refused}");
+    assert!(owner_record(&f, &id).exists(), "the record is gone");
+    assert_eq!(launches(&f), 1);
+    std::fs::remove_file(silent).unwrap();
+    f.call("agent.resume", json!({"id": id})).await.unwrap();
+    assert_eq!(pid_of(&f, &id).await, Some(pid));
+    assert_eq!(launches(&f), 1);
+}

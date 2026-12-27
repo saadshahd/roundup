@@ -147,7 +147,7 @@ if wants bundle; then
     reading bundle env APP_BUNDLE_BUILT=1 just app-bundle source
     ditto -c -k --keepParent target/*/release/bundle/macos/*.app "$out/roundup-one-engine.zip"
 fi
-if wants sessions; then reading sessions python3 .github/ci/sessions.py 10 30; fi
+if wants sessions; then reading sessions python3 .github/ci/sessions.py 30; fi
 if wants screen; then screencapture -x "$out/screen.png" || true; fi
 
 exit "$failed"

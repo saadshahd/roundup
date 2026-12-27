@@ -186,7 +186,6 @@ async fn hu140_ended_is_never_held_back() {
 async fn waiter_stalled() -> crate::dcl5_tests::Run {
     use crate::dcl5_tests::Run;
     let run = Run::start().await;
-    tokio::time::pause();
     tokio::spawn(super::super::todo_frame::hear_agents_end(
         run.daemon.bus.subscribe(),
         Arc::downgrade(&run.daemon),
@@ -195,6 +194,7 @@ async fn waiter_stalled() -> crate::dcl5_tests::Run {
     let other = run.spawn("other").await;
     run.signal(&waiter, "UserPromptSubmit").await;
     run.signal(&other, "UserPromptSubmit").await;
+    tokio::time::pause();
     run.daemon
         .extensions
         .heard_agents
@@ -212,6 +212,7 @@ async fn waiter_stalled() -> crate::dcl5_tests::Run {
         .store(agents::STALL_MS + 1, std::sync::atomic::Ordering::SeqCst);
     tokio::time::advance(Duration::from_millis(agents::STALL_MS as u64 + 1)).await;
     settle().await;
+    tokio::time::resume();
     run
 }
 

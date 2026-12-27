@@ -74,9 +74,16 @@ struct Store {
     next_terminal: AtomicU32,
     kept: bool,
     stopped: AtomicBool,
+    silent: std::path::PathBuf,
 }
 
 impl Store {
+    fn stay_silent(&self) {
+        while self.silent.exists() {
+            pause(20);
+        }
+    }
+
     fn reap(&self) {
         for t in lock(&self.terminals).values() {
             if let Some(pid) = t.pid.and_then(|pid| i32::try_from(pid).ok()) {
@@ -348,7 +355,11 @@ impl Core {
     }
 
     fn describe(&self, t: &Terminal) -> Value {
-        let exit = lock(&t.live).exit.clone();
+        let live = lock(&t.live);
+        let output = String::from_utf8_lossy(&live.output);
+        let title = output.rsplit_once("\x1b]0;").map(|(_, title)| title);
+        let title = title.and_then(|title| title.split('\x07').next());
+        let exit = live.exit.clone();
         json!({
             "address": t.id,
             "state": if exit.is_some() { "finished" } else { "live" },
@@ -358,6 +369,7 @@ impl Core {
             "exit_code": exit.as_ref().and_then(|e| e.code),
             "reason": exit.as_ref().map(|e| e.reason),
             "signal": null,
+            "title": title.unwrap_or_default(),
             "labels": t.labels,
         })
     }
@@ -393,6 +405,14 @@ impl Core {
 
     fn attach(self: &Arc<Self>, id: &Value, params: &Value) -> Result<(), Value> {
         let t = self.terminal(params)?;
+        let mut live = lock(&t.live);
+        if live.exit.is_some() {
+            return Err(failure(
+                "finished",
+                &format!("read what it left: hc read {}", t.id),
+                format!("{} has finished", t.id),
+            ));
+        }
         let display = params.get("display").unwrap_or(&Value::Null);
         record_display(display);
         take_colours(&t, display);
@@ -404,7 +424,6 @@ impl Core {
         }
         let channel = self.next_channel.fetch_add(1, Ordering::Relaxed);
         lock(&self.attached).insert(channel, t.clone());
-        let mut live = lock(&t.live);
         self.reply(id, Ok(json!({"channel":channel})));
         lock(&self.credit).insert(
             channel,
@@ -413,16 +432,7 @@ impl Core {
         if !live.output.is_empty() {
             self.send(&frame(channel, DATA, &live.output));
         }
-        match &live.exit {
-            Some(exit) => {
-                self.send(&frame(
-                    channel,
-                    CLOSE,
-                    exit.reason_object().to_string().as_bytes(),
-                ));
-            }
-            None => live.channels.push((self.clone(), channel)),
-        }
+        live.channels.push((self.clone(), channel));
         Ok(())
     }
 
@@ -437,6 +447,10 @@ impl Core {
         {
             "terminal.run" => self.run(&params),
             "terminal.get" => self.terminal(&params).map(|t| self.describe(&t)),
+            "terminal.read" => self.terminal(&params).map(|t| {
+                let text = String::from_utf8_lossy(&lock(&t.live).output).replace("\r\n", "\n");
+                json!({"text": text, "complete": true, "how": "screen", "why": null})
+            }),
             "terminal.kill" => self.terminal(&params).and_then(|t| {
                 let pid = t
                     .pid
@@ -815,16 +829,18 @@ fn listen(tmp: &std::path::Path) -> io::Result<()> {
         let (Ok(writer), Ok(kept)) = (stream.try_clone(), stream.try_clone()) else {
             continue;
         };
-        let (open, stores) = (open.clone(), stores.clone());
+        let (open, stores, kept_in) = (open.clone(), stores.clone(), tmp.to_path_buf());
         spawn_thread(move || {
             let mut input = io::BufReader::new(stream);
             let mut session = String::new();
             if input.read_line(&mut session).is_err() {
                 return;
             }
+            let silent = kept_in.join(format!("herdr-core-silent-{}", session.trim()));
             let kept_store = || {
                 Arc::new(Store {
                     kept: true,
+                    silent,
                     ..Store::default()
                 })
             };
@@ -901,6 +917,7 @@ fn proxy(tmp: &std::path::Path, session: &str) -> io::Result<()> {
 fn serve(core: &Arc<Core>, input: &mut impl BufRead) -> io::Result<()> {
     let mut line = String::new();
     input.read_line(&mut line)?;
+    core.store.stay_silent();
     let hello: Value = serde_json::from_str(&line).unwrap_or(Value::Null);
     let id = hello.get("id").cloned().unwrap_or(Value::Null);
     let wanted = hello
@@ -909,7 +926,7 @@ fn serve(core: &Arc<Core>, input: &mut impl BufRead) -> io::Result<()> {
         .and_then(Value::as_u64);
     let reply = if wanted == Some(1) {
         json!({"jsonrpc":"2.0","id":id,"result":{"generation":1,"version":"0.1.21-test","framed":true,
-            "methods":["terminal.run","terminal.get","terminal.attach","terminal.kill","terminal.list","terminal.rm","server.stop","machine.list","machine.exec"]}})
+            "methods":["terminal.run","terminal.get","terminal.read","terminal.attach","terminal.kill","terminal.list","terminal.rm","server.stop","machine.list","machine.exec"]}})
     } else {
         let msg = format!(
             "protocol generation {} not supported",
@@ -931,6 +948,7 @@ fn serve(core: &Arc<Core>, input: &mut impl BufRead) -> io::Result<()> {
         let [c0, c1, c2, c3, kind, l0, l1, l2, l3] = header;
         let mut payload = vec![0u8; u32::from_le_bytes([l0, l1, l2, l3]) as usize];
         input.read_exact(&mut payload)?;
+        core.store.stay_silent();
         let channel = u32::from_le_bytes([c0, c1, c2, c3]);
         if channel != 0 {
             core.on_channel(channel, kind, &payload);

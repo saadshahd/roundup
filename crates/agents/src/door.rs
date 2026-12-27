@@ -446,7 +446,7 @@ impl Agents {
             First::Reserved(_) if !carried => Some(String::new()),
             First::Prompt(text) | First::Reserved(text) => Some(text),
         };
-        if self.attach_live(id).await {
+        if self.attach_live(id).await? {
             ctx.emit(EventData::RailChanged);
             return self.shared.node_on_core(id).await;
         }

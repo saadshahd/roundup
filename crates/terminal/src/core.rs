@@ -7,7 +7,7 @@ use sha2::Digest;
 
 use super::host::CORE_TIMEOUT;
 use super::*;
-use crate::reconcile::{Programs, Step};
+use crate::reconcile::{Listing, Programs, Step};
 use crate::spawn::reopen_once;
 
 const UNUSED_AGE: Duration = Duration::from_secs(60);
@@ -26,6 +26,7 @@ pub(super) struct Core {
     pub(super) away: AtomicBool,
     pub(super) conn: Slot,
     own: Mutex<BTreeMap<String, Arc<Slot>>>,
+    held: Mutex<BTreeMap<String, Value>>,
 }
 
 fn split(address: &str) -> (Option<&str>, &str) {
@@ -51,6 +52,14 @@ pub(super) fn joined(session: Option<&str>, id: &str) -> String {
         Some(session) => format!("{session}/{id}"),
         None => id.to_owned(),
     }
+}
+
+fn has_labels(terminal: &Value, wanted: &Value) -> bool {
+    wanted.as_object().is_none_or(|wanted| {
+        wanted
+            .iter()
+            .all(|(key, value)| terminal.get(key) == Some(value))
+    })
 }
 
 fn letters(bytes: &[u8]) -> String {
@@ -115,7 +124,10 @@ impl Core {
         Ok(conn)
     }
 
-    pub(super) async fn start(&self) -> Result<(Option<String>, Arc<herdr::Conn>), Error> {
+    pub(super) async fn start(
+        &self,
+        labels: Option<&Value>,
+    ) -> Result<(Option<String>, Arc<herdr::Conn>), Error> {
         if self.home().is_some_and(|home| one_socket(&home)) {
             return Ok((None, self.conn().await?));
         }
@@ -125,6 +137,7 @@ impl Core {
         match self.connect(&session).await {
             Ok(conn) => {
                 *held = Some(Arc::clone(&conn));
+                self.remember(&session, labels.cloned().unwrap_or_else(|| json!({})));
                 Ok((Some(session), conn))
             }
             Err(err) => {
@@ -132,6 +145,25 @@ impl Core {
                 Err(err)
             }
         }
+    }
+
+    fn remember(&self, session: &str, labels: Value) {
+        if let Ok(mut held) = self.held.lock() {
+            held.insert(session.to_owned(), labels);
+        }
+    }
+
+    pub(super) fn remember_program(&self, address: &str, labels: Value) {
+        if let (Some(session), _) = split(address) {
+            self.remember(session, labels);
+        }
+    }
+
+    fn may_hold(&self, session: &str, labels: &Value) -> bool {
+        self.held.lock().map_or(true, |held| {
+            held.get(session)
+                .is_none_or(|held| has_labels(held, labels))
+        })
     }
 
     pub(super) async fn drop_conn(&self, address: &str) -> Result<(), Error> {
@@ -165,7 +197,7 @@ impl Core {
             None => return self.forget(session),
         };
         *held = Some(Arc::clone(&conn));
-        let listed = conn.list(json!({})).await?;
+        let listed = conn.list(json!({})).await?.reply;
         let kept = terminals_of(&listed)
             .iter()
             .filter_map(|terminal| terminal.get("state")?.as_str())
@@ -376,6 +408,9 @@ impl Core {
 
     fn forget(&self, session: &str) -> Result<(), Error> {
         self.own.locked("own sessions")?.remove(session);
+        if !self.has_state(session) {
+            self.held.locked("held sessions")?.remove(session);
+        }
         Ok(())
     }
 
@@ -472,10 +507,17 @@ impl Core {
             .map_err(|err| Error::core(&err))
     }
 
-    async fn list_own(&self, session: &str, labels: Value) -> Result<Vec<Value>, Error> {
-        let reply = self.own_conn(session).await?.list(labels).await?;
-        Ok(terminals_of(&reply)
+    async fn list_own(&self, session: &str, labels: &Value) -> Result<Vec<Value>, Error> {
+        let reply = self.own_conn(session).await?.list(json!({})).await?.reply;
+        let terminals = terminals_of(&reply);
+        if let [only] = terminals
+            && let Some(held) = only.get("labels")
+        {
+            self.remember(session, held.clone());
+        }
+        Ok(terminals
             .iter()
+            .filter(|terminal| has_labels(terminal.get("labels").unwrap_or(&Value::Null), labels))
             .filter_map(|terminal| {
                 let mut terminal = terminal.clone();
                 let address = terminal.get_mut("address")?;
@@ -487,29 +529,43 @@ impl Core {
 }
 
 impl Programs for Arc<Core> {
-    async fn list(&self, labels: Value) -> Result<Value, Error> {
+    async fn list(&self, labels: Value) -> Result<Listing, Error> {
         let mut asked = tokio::task::JoinSet::new();
-        for session in self.own_sessions() {
+        let mut sessions = self.own_sessions();
+        sessions.retain(|session| self.may_hold(session, &labels));
+        for session in sessions {
             let (core, labels) = (Arc::clone(self), labels.clone());
-            asked.spawn(async move { (core.list_own(&session, labels).await, session) });
+            asked.spawn(async move {
+                let listed = tokio::time::timeout(CORE_TIMEOUT, core.list_own(&session, &labels));
+                let listed = listed
+                    .await
+                    .unwrap_or_else(|_| Err(Error::core(&herdr::Error::TimedOut)));
+                (listed, session)
+            });
         }
         let mut terminals = if self.shared_may_exist().await {
-            terminals_of(&self.conn().await?.list(labels).await?).to_vec()
+            terminals_of(&self.conn().await?.list(labels).await?.reply).to_vec()
         } else {
             Vec::new()
         };
-        let mut own = BTreeMap::new();
+        let (mut own, mut silent) = (BTreeMap::new(), None);
         while let Some(answered) = asked.join_next().await {
             match answered.map_err(Error::internal)? {
                 (Ok(listed), session) => {
                     own.insert(session, listed);
                 }
                 (Err(err), _) if err.is_not_found() => {}
-                (Err(err), session) => log::warn!("session {session} did not answer: {err}"),
+                (Err(err), session) => {
+                    log::warn!("session {session} did not answer: {err}");
+                    silent = Some(err);
+                }
             }
         }
         terminals.extend(own.into_values().flatten());
-        Ok(json!({ "terminals": terminals }))
+        Ok(Listing {
+            reply: json!({ "terminals": terminals }),
+            silent,
+        })
     }
 
     async fn step(&self, step: &Step) -> Result<(), Error> {

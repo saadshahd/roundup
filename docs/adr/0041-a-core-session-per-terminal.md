@@ -26,6 +26,7 @@ A key's echo must not wait for another Terminal's output, and a session is the o
 - `HC_SESSION=roundup hc ls` no longer shows new Terminals; `~/.local/state/herdr-core` holds one folder per Terminal.
 - A version of roundup from before this record cannot find Terminals in their own sessions and reports them as lost; their programs go on.
 - `herdr-core update` restarts one session. The others go on with the version they started with until `Restart core` or the Terminal's end.
+- A session that hangs stops the starts of the Agent it holds, as a hung shared core did for every Agent, and of no other. After the Daemon restarts, a hung session that no owner record names (a user's shell) could hold any Agent, so every Agent start waits up to 15 s and fails until that session answers or its core is ended. A second program for one Agent is worse than a refused start.
 - After an upgrade the shared session's core stays until it is stopped or the Mac restarts.
 
 ## Notes

@@ -127,7 +127,8 @@ impl Agents {
                 Some((path.file_stem()?.to_str()?.to_owned(), path))
             })
             .collect();
-        let mut kept = Vec::new();
+        let project = self.project_dir().to_string_lossy().into_owned();
+        let (mut kept, mut unanswered) = (Vec::new(), Vec::new());
         for (id, path) in &records {
             let wire = id.clone();
             let current = self
@@ -143,10 +144,19 @@ impl Agents {
                 .ok()
                 .and_then(|body| serde_json::from_slice::<Stored>(&body).ok())
                 .filter(|stored| current.as_ref() == Some(&stored.attempt));
-            if let Some(stored) = stored
-                && self.reattach(id, stored).await
-            {
-                kept.push(id.clone());
+            let Some(stored) = stored else {
+                continue;
+            };
+            self.shared
+                .terminals
+                .remember_program(&stored.core_id, &project, id);
+            match self.reattach(id, stored).await {
+                Ok(true) => kept.push(id.clone()),
+                Ok(false) => {}
+                Err(err) => {
+                    log::warn!("agents: {id}'s Terminal did not answer: {err}");
+                    unanswered.push(id.clone());
+                }
             }
         }
         let running = self.reconcile_core().await;
@@ -154,14 +164,19 @@ impl Agents {
         for listed in running.into_iter().flatten() {
             if !kept.contains(&listed.agent) {
                 let id = listed.agent.clone();
-                if self.attach_listed(listed).await {
-                    kept.push(id);
+                match self.attach_listed(listed).await {
+                    Ok(true) => kept.push(id),
+                    Ok(false) => {}
+                    Err(err) => {
+                        log::warn!("agents: {id}'s Terminal did not answer: {err}");
+                        unanswered.push(id);
+                    }
                 }
             }
         }
         self.restore_user_shells().await;
         for (id, path) in &records {
-            if !kept.contains(id) {
+            if !kept.contains(id) && !unanswered.contains(id) {
                 let _ = std::fs::remove_file(path);
                 self.shared.keep_lost(id);
             }
@@ -232,7 +247,7 @@ impl Agents {
             .ok()
     }
 
-    pub(super) async fn attach_live(&self, id: &str) -> bool {
+    pub(super) async fn attach_live(&self, id: &str) -> Result<bool, RpcError> {
         let wire = id.to_owned();
         let machine = self
             .shared
@@ -247,31 +262,31 @@ impl Agents {
             })
             .await;
         let Some(machine) = machine else {
-            return false;
+            return Ok(false);
         };
         let project = self.project_dir().to_string_lossy().into_owned();
         match self
             .shared
             .terminals
             .live_program(machine.as_deref(), &project, id)
-            .await
+            .await?
         {
             Some(listed) if self.forked => {
                 let own = std::fs::read(self.shared.owner_file(id))
                     .ok()
                     .and_then(|body| serde_json::from_slice::<Stored>(&body).ok())
                     .is_some_and(|stored| stored.core_id == listed.address);
-                own && self.attach_listed(listed).await
+                Ok(own && self.attach_listed(listed).await?)
             }
             Some(listed) => self.attach_listed(listed).await,
-            None => false,
+            None => Ok(false),
         }
     }
 
-    async fn attach_listed(&self, listed: terminal::reconcile::Listed) -> bool {
+    async fn attach_listed(&self, listed: terminal::reconcile::Listed) -> Result<bool, RpcError> {
         let id = listed.agent.as_str();
         let Some(attempt) = listed.attempt.as_deref().and_then(Ordinal::parse) else {
-            return false;
+            return Ok(false);
         };
         let saved = std::fs::read(self.shared.owner_file(id))
             .ok()
@@ -297,11 +312,11 @@ impl Agents {
             draft: None,
         });
         let socket = stored.socket.clone().or(listed.socket);
-        if !self.reattach(id, stored).await {
-            return false;
+        if !self.reattach(id, stored).await? {
+            return Ok(false);
         }
         self.save_current_owner(id, socket).await;
-        true
+        Ok(true)
     }
 
     pub(super) async fn save_current_owner(&self, id: &str, inherited: Option<PathBuf>) {
@@ -403,7 +418,7 @@ impl Agents {
         sockets
     }
 
-    async fn reattach(&self, id: &str, stored: Stored) -> bool {
+    async fn reattach(&self, id: &str, stored: Stored) -> Result<bool, RpcError> {
         let unrecorded = stored.socket.is_none();
         let wire = id.to_owned();
         let read = self
@@ -420,7 +435,7 @@ impl Agents {
             })
             .await;
         let Some((node, conversation)) = read else {
-            return false;
+            return Ok(false);
         };
         let adopted = terminal::Adopted {
             cwd: stored.cwd.clone(),
@@ -430,20 +445,23 @@ impl Agents {
             machine: node.machine(),
             draft: stored.draft.unwrap_or(terminal::Draft::Unknown),
         };
-        let Ok(spawned) = self
+        let spawned = match self
             .shared
             .terminals
             .reattach(&stored.core_id, adopted, None)
             .await
-        else {
-            return false;
+            .map_err(RpcError::from)
+        {
+            Ok(spawned) => spawned,
+            Err(err) if err.code == rpc::code::INTERNAL => return Err(err),
+            Err(_) => return Ok(false),
         };
         let cwd = conversation.map_or_else(
             || self.project_dir().to_string_lossy().into_owned(),
             |(_, cwd)| cwd,
         );
         let Ok(adapter) = crate::models::adapter(node.engine().as_deref()) else {
-            return false;
+            return Ok(false);
         };
         let clock = Arc::clone(&self.shared.clock);
         let mut fold = Fold::new(adapter.starting(move || clock()));
@@ -505,7 +523,7 @@ impl Agents {
             })
             .await;
         if !placed {
-            return false;
+            return Ok(false);
         }
         if let Some(inbox) = &stored.inbox {
             self.launcher.reattach_inbox(id, inbox);
@@ -530,7 +548,7 @@ impl Agents {
             stored.attempt,
             spawned.events,
         ));
-        true
+        Ok(true)
     }
 }
 

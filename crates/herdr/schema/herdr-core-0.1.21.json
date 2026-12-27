@@ -98,6 +98,19 @@
         }
       }
     },
+    "terminal.read": {
+      "params": {"type": "object", "required": ["terminal"], "properties": {"terminal": {"type": "string"}, "lines": {"type": "integer", "minimum": 0}, "caller": {"type": ["string", "null"]}}},
+      "result": {
+        "type": "object",
+        "required": ["text", "complete", "how"],
+        "properties": {
+          "text": {"type": "string"},
+          "complete": {"type": "boolean"},
+          "how": {"type": "string"},
+          "why": {"type": ["string", "null"]}
+        }
+      }
+    },
     "terminal.get": {
       "params": {"type": "object", "required": ["terminal"], "properties": {"terminal": {"type": "string"}, "caller": {"type": ["string", "null"]}}},
       "result": {

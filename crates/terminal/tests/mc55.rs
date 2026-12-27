@@ -59,6 +59,11 @@ async fn mc55_every_fake_reply_matches_the_schema() {
         .await
         .unwrap();
     check(&schema, "terminal.get", &got);
+    let read = conn
+        .call("terminal.read", json!({"terminal": address, "lines": 10}))
+        .await
+        .unwrap();
+    check(&schema, "terminal.read", &read);
     let attach = conn
         .call(
             "terminal.attach",

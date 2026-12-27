@@ -1,6 +1,6 @@
 use super::*;
 use crate::core::{id_in_core, in_own_session, joined};
-use crate::reconcile::{Listed, Step, apply, for_agent, reconcile};
+use crate::reconcile::{AGENT, Listed, PROJECT, Step, apply, for_agent, reconcile};
 
 const TITLE_BACKLOG: usize = 64;
 
@@ -93,7 +93,7 @@ impl Terminals {
         if !self.shares_core.load(Ordering::Relaxed)
             && let Some(Listed { address, .. }) = self
                 .labelled_program(remote.as_ref().map(|(conn, _)| conn), labels.as_ref())
-                .await
+                .await?
         {
             let (conn, host) = match remote {
                 Some((conn, host)) => (conn, Some(host)),
@@ -113,7 +113,7 @@ impl Terminals {
         let (session, conn, host) = match remote {
             Some((conn, host)) => (None, conn, Some(host)),
             None => {
-                let (session, conn) = self.core.start().await?;
+                let (session, conn) = self.core.start(labels.as_ref()).await?;
                 (session, conn, None)
             }
         };
@@ -143,24 +143,28 @@ impl Terminals {
         machine: Option<&str>,
         project: &str,
         agent: &str,
-    ) -> Option<Listed> {
+    ) -> Result<Option<Listed>, RpcError> {
         let remote = match machine {
-            Some(machine) => Some(self.remote(machine).await.ok()?),
+            Some(machine) => Some(self.remote(machine).await?),
             None => None,
         };
-        self.program_of(remote.as_ref(), project, agent).await
+        Ok(self.program_of(remote.as_ref(), project, agent).await?)
+    }
+
+    pub fn remember_program(&self, core_id: &str, project: &str, agent: &str) {
+        let held = serde_json::json!({PROJECT: project, AGENT: agent});
+        self.core.remember_program(core_id, held);
     }
 
     async fn labelled_program(
         &self,
         remote: Option<&Arc<herdr::Conn>>,
         labels: Option<&Value>,
-    ) -> Option<Listed> {
+    ) -> Result<Option<Listed>, Error> {
         let label = |key: &str| labels?.get(key)?.as_str();
-        let (project, agent) = (
-            label(crate::reconcile::PROJECT)?,
-            label(crate::reconcile::AGENT)?,
-        );
+        let (Some(project), Some(agent)) = (label(PROJECT), label(AGENT)) else {
+            return Ok(None);
+        };
         self.program_of(remote, project, agent).await
     }
 
@@ -169,13 +173,11 @@ impl Terminals {
         remote: Option<&Arc<herdr::Conn>>,
         project: &str,
         agent: &str,
-    ) -> Option<Listed> {
+    ) -> Result<Option<Listed>, Error> {
         match remote {
             Some(conn) => for_agent(&**conn, project, agent).await,
             None => for_agent(&self.core, project, agent).await,
         }
-        .ok()
-        .flatten()
     }
 
     pub async fn reconcile_open(
@@ -291,34 +293,26 @@ impl Terminals {
             .await
             .map_err(|err| Error::core(&err))?;
         let text = |key: &str| got.get(key).and_then(Value::as_str).map(str::to_owned);
+        let size = |key: &str| u16::try_from(got.get(key)?.as_u64()?).ok();
         let number = self.next.fetch_add(1, Ordering::Relaxed);
-        let mut spawned = self
-            .adopt(
-                conn,
-                None,
-                address.to_owned(),
-                None,
-                Adopted {
-                    cwd: text("cwd").unwrap_or_default(),
-                    cols: 80,
-                    rows: 24,
-                    program: text("program").unwrap_or_else(|| "terminal".to_owned()),
-                    machine: None,
-                    draft: Draft::Unknown,
-                },
-                None,
-                number,
-            )
-            .await?;
-        let exited = async {
-            while let Ok(event) = spawned.events.recv().await {
-                if matches!(event.as_ref(), EventData::TerminalExited(_)) {
-                    break;
-                }
-            }
-        };
-        let _ = tokio::time::timeout(Duration::from_secs(5), exited).await;
-        Ok(())
+        self.adopt(
+            conn,
+            None,
+            address.to_owned(),
+            None,
+            Adopted {
+                cwd: text("cwd").unwrap_or_default(),
+                cols: size("cols").unwrap_or(80),
+                rows: size("rows").unwrap_or(24),
+                program: text("program").unwrap_or_else(|| "terminal".to_owned()),
+                machine: None,
+                draft: Draft::Unknown,
+            },
+            None,
+            number,
+        )
+        .await
+        .map(drop)
     }
 
     pub fn core_record(&self, id: &str) -> Result<Option<(String, Adopted)>, Error> {
@@ -361,8 +355,12 @@ impl Terminals {
             }
             looked_up => looked_up,
         };
-        let got =
-            got.map_err(|err| Error::not_found(format!("terminal {core_id} ({})", err.code())))?;
+        let got = got.map_err(|err| match err {
+            herdr::Error::Rpc(_) => {
+                Error::not_found(format!("terminal {core_id} ({})", err.code()))
+            }
+            silent => Error::core(&silent),
+        })?;
         if got.get("state").and_then(Value::as_str) != Some("live") {
             return Err(Error::not_found(format!("terminal {core_id} is not live")));
         }
@@ -419,8 +417,15 @@ impl Terminals {
         let id = id_in_core(&core_id, host.as_deref()).to_owned();
         let stream = conn
             .attach(&id, params.cols, params.rows, SNAPSHOT_SCROLLBACK as u32)
-            .await
-            .map_err(|err| Error::core(&err))?;
+            .await;
+        let stream = match stream {
+            Err(herdr::Error::Rpc(err)) if err.kind == "finished" => {
+                return self
+                    .show_finished(&conn, &id, &core_id, params, owner, number)
+                    .await;
+            }
+            stream => stream.map_err(|err| Error::core(&err))?,
+        };
         let link = Arc::new(Mutex::new(Link {
             conn: Arc::clone(&conn),
             tx: stream.sender(),
@@ -552,6 +557,47 @@ impl Terminals {
                 after_gap: None,
             },
         })
+    }
+}
+
+impl Terminals {
+    async fn show_finished(
+        &self,
+        conn: &herdr::Conn,
+        id: &str,
+        core_id: &str,
+        adopted: Adopted,
+        owner: Option<String>,
+        number: u64,
+    ) -> Result<Spawned, Error> {
+        let ask = async |method: &str, params: Value| {
+            conn.call(method, params)
+                .await
+                .map_err(|err| Error::core(&err))
+        };
+        let got = ask("terminal.get", serde_json::json!({"terminal": id})).await?;
+        let left = serde_json::json!({"terminal": id, "lines": SNAPSHOT_SCROLLBACK});
+        let left = ask("terminal.read", left).await?;
+        let text = |from: &Value, key: &str| {
+            let text = from.get(key).and_then(Value::as_str);
+            text.unwrap_or_default().to_owned()
+        };
+        let (title, text) = (text(&got, "title"), text(&left, "text"));
+        let is_local = adopted.machine.is_none();
+        let shown = self.open_text(number, adopted, owner)?;
+        let lines = text.trim_end_matches('\n').replace('\n', "\r\n");
+        self.append_in(&shown.id, lines.as_bytes())?;
+        if is_local {
+            self.core.end_after_exit(core_id).await;
+        }
+        if let Some(entry) = self.shared.table()?.get_mut(&number) {
+            entry.read_only = false;
+        }
+        if !title.is_empty() {
+            self.shared.retitle(number, title)?;
+        }
+        self.shared.finish(number, host::exit_code(&got))?;
+        Ok(shown)
     }
 }
 

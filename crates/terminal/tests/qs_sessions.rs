@@ -16,6 +16,7 @@ use terminal::Terminals;
 use terminal::reconcile::{Step, labels};
 
 const OLD: Duration = Duration::from_secs(120);
+const SOON: Duration = Duration::from_millis(500);
 
 struct Home(tempfile::TempDir);
 
@@ -72,6 +73,12 @@ impl Home {
         state.set_modified(SystemTime::now() - OLD).unwrap();
     }
 
+    fn silence(&self, session: &str) -> PathBuf {
+        let marker = self.path().join(format!("herdr-core-silent-{session}"));
+        std::fs::write(&marker, "").unwrap();
+        marker
+    }
+
     async fn direct(&self, session: Option<&str>) -> herdr::Conn {
         let mut command = tokio::process::Command::new(self.path().join("core"));
         command
@@ -108,7 +115,7 @@ async fn run_directly(conn: &herdr::Conn, command: &str, labels: Value) -> (Stri
 }
 
 async fn run_finished(conn: &herdr::Conn, labels: Value) -> String {
-    let (id, _) = run_directly(conn, "true", labels).await;
+    let (id, _) = run_directly(conn, "pwd", labels).await;
     let ended = async {
         while conn
             .call("terminal.get", json!({"terminal": id}))
@@ -346,7 +353,11 @@ async fn qs5_a_new_daemon_lists_every_session() {
     );
     let shown = after.list().await;
     assert_eq!(shown.len(), 2, "{shown:?}");
-    assert!(shown.iter().all(|t| t.exit_code == Some(0)), "{shown:?}");
+    for terminal in &shown {
+        assert_eq!((terminal.running, terminal.exit_code), (false, Some(0)));
+        let left = after.read_screen(&terminal.id, None).unwrap().lines;
+        assert_eq!(left.first().map(String::as_str), Some("/tmp"));
+    }
     assert_eq!(
         live.iter().map(|t| &t.address).collect::<Vec<_>>(),
         [&running]
@@ -356,6 +367,87 @@ async fn qs5_a_new_daemon_lists_every_session() {
     let (_, adopted) = before.core_record("1").unwrap().unwrap();
     let again = after.reattach(&running, adopted, None).await.unwrap();
     echoes(&after, &again.id, "found").await;
+}
+
+async fn past_the_wait<T>(others_answer_in: Duration, work: impl Future<Output = T>) -> T {
+    let mut work = std::pin::pin!(work);
+    loop {
+        if let Ok(done) = tokio::time::timeout(others_answer_in, &mut work).await {
+            return done;
+        }
+        tokio::time::pause();
+        tokio::time::advance(Duration::from_secs(16)).await;
+        tokio::time::resume();
+    }
+}
+
+#[tokio::test]
+async fn qs5_a_silent_session_that_could_hold_the_agent_stops_its_start() {
+    let home = Home::new();
+    let before = home.daemon();
+    let start = |terminals| {
+        let terminals: &Terminals = terminals;
+        terminals.spawn_labelled(home.params(&["cat"]), labels("p", "a", "1", None))
+    };
+    let one = start(&before).await.unwrap();
+    let silent = home.silence(&session(&before, &one.id));
+    let after = home.daemon();
+    for daemon in [&before, &after] {
+        let refused = past_the_wait(SOON, start(daemon))
+            .await
+            .map(|spawned| spawned.id);
+        assert!(refused.unwrap_err().message.contains("core_silent"));
+        assert_eq!(home.sessions().len(), 1, "a second program was started");
+    }
+    let looked = past_the_wait(SOON, after.live_program(None, "p", "a")).await;
+    assert!(looked.unwrap_err().message.contains("core_silent"));
+    std::fs::remove_file(silent).unwrap();
+    let again = start(&after).await.unwrap();
+    assert_eq!(address(&after, &again.id), address(&before, &one.id));
+}
+
+#[tokio::test]
+async fn qs5_a_silent_session_of_another_terminal_delays_no_start() {
+    let home = Home::new();
+    let before = home.daemon();
+    let other = before
+        .spawn_labelled(home.params(&["cat"]), labels("p", "other", "1", None))
+        .await
+        .unwrap();
+    let held = address(&before, &other.id);
+    let after = home.daemon();
+    after.remember_program(&held, "p", "other");
+    home.silence(&session(&before, &other.id));
+    for (daemon, agent) in [(&before, "a"), (&after, "b")] {
+        let started = daemon.spawn_labelled(home.params(&["cat"]), labels("p", agent, "1", None));
+        tokio::time::timeout(Duration::from_secs(5), started)
+            .await
+            .expect("the start waits for a session of another Agent")
+            .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn qs5_a_silent_session_hides_only_its_own_terminal() {
+    let home = Home::new();
+    let before = home.daemon();
+    for agent in ["a", "b"] {
+        before
+            .spawn_labelled(home.params(&["cat"]), labels("p", agent, "1", None))
+            .await
+            .unwrap();
+    }
+    home.silence(&session(&before, "1"));
+    let after = home.daemon();
+    let agents = ["a".to_owned(), "b".to_owned()];
+    let (done, live) = past_the_wait(4 * SOON, after.reconcile_open("p", &agents))
+        .await
+        .unwrap();
+    assert!(done.is_empty(), "{done:?}");
+    assert_eq!(
+        live.iter().map(|t| &t.address).collect::<Vec<_>>(),
+        [&address(&before, "2")]
+    );
 }
 
 #[tokio::test]

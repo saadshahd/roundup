@@ -85,7 +85,7 @@ impl Write for StreamWriter {
     }
 }
 
-fn exit_code(reason: &Value) -> Option<i32> {
+pub(super) fn exit_code(reason: &Value) -> Option<i32> {
     reason
         .get("exit_code")
         .and_then(Value::as_i64)

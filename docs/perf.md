@@ -75,7 +75,7 @@ Each report path must exist in the tested Git head and repeat its observation's 
 | `keystroke`, `flood`, `footprint`, `soak` | The App on today's default engine; a soak is 20 minutes of use |
 | `gpu`, `footprint-gpu`, `soak-gpu` | The App with the GPU Terminal setting on |
 | `one`, `one-flood`, `footprint-one`, `soak-one` | The App on Terminal views |
-| `sessions` | herdr-core alone: one session for all Terminals against one each |
+| `sessions` | herdr-core alone: memory by process and echo beside a flood with one session for all Terminals, four, and one each; and the time of each step of a session's start |
 | `screen` | A picture of the Mac's screen |
 | `bundle` | No reading; the App to download |
 
