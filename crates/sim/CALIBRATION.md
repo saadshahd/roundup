@@ -1,6 +1,6 @@
 # What backs the pretend programs
 
-Each row is something the pretend Claude Code (`src/claude.rs`) or herdr-core (`src/core.rs`) does that decides whether an order is lost or comes twice. **matches**: a recording or the vendor's documentation says so. **differs**: known to be wrong, and why that harms no story. **unknown**: nothing settles it; do not trust a failure that rests on it.
+Each row is something the pretend Claude Code (`src/claude.rs`), Codex (`src/codex.rs`), OpenCode (`src/opencode.rs`), agy (`src/agy.rs`) or herdr-core (`src/core.rs`) does that decides whether an order is lost or comes twice. **matches**: a recording or the vendor's documentation says so. **differs**: known to be wrong, and why that harms no story. **unknown**: nothing settles it; do not trust a failure that rests on it.
 
 `docs/<page>` is `https://code.claude.com/docs/en/<page>`, read on 2026-12-26. `inbox/` is `crates/agents/tests/fixtures/inbox/`. Tests are in `tests/claude.rs`.
 
@@ -76,3 +76,87 @@ roundup never passes `--session-id`, so the pretend one does not know it.
 | 41 | The host itself never fails or restarts | none; no story harms it | unknown |
 
 `link.rs`, `stage.rs`, `resident.rs` and `stand_in.rs` only carry bytes between the world and its processes, and stand for no real program.
+
+## Codex
+
+`src/codex.rs`. Paths are in `codex-rs/` of `openai/codex` at `2c3aa99b`, which is newer than the recordings in `crates/agents/src/codex/recorded/` (0.174.0 and 0.177.4). Tests are in `tests/engine.rs`.
+
+| # | What the pretend one does | Evidence | |
+|---|---|---|---|
+| C1 | Takes the first order as an argument, so it is not lost when the Daemon dies after the start, and works on it at once | `tui/src/cli.rs:28` | matches |
+| C2 | Runs `UserPromptSubmit` before it records the prompt, so a Codex killed in between has told the Daemon of a prompt that its history lacks | `core/src/session/turn_recording.rs:195-250` | matches |
+| C3 | Text entered during a turn waits in its memory only, and the model reads it before its next step, in the same turn, after a `UserPromptSubmit` of its own | `tui/src/chatwidget/input_flow.rs:150-190`; `core/src/hook_runtime.rs:776-823` | matches |
+| C3a | Text entered in the 5 to 40 ms before a turn takes more text becomes a turn of its own | `tui/src/chatwidget/input_submission.rs:707`; the time is a guess | unknown, the time |
+| C3b | Text entered after the `Stop` hook has answered keeps the turn going; after a failed step it is in the history, but no turn runs on it until the next | `core/src/tasks/mod.rs:696,735`; `core/src/session/tests.rs:12469` | matches |
+| C4 | After Ctrl+C waiting text is back in the prompt line and is not sent. After Escape it is sent at once as one new turn | `tui/src/chatwidget/input_restore.rs:509-640`; `interaction.rs:410-437` | matches |
+| C5 | A `Stop` hook that blocks makes its reason the next input of the same turn, and the next `Stop` has `stop_hook_active` | `core/src/session/turn.rs:1055-1090`; `recorded/stop_continued.json`; test | matches |
+| C5a | A `Stop` hook past its time blocks nothing | `hooks/src/engine/command_runner.rs:346-389` | matches |
+| C6 | Enter after a bracketed paste submits. The real one takes Enter within 120 ms of single typed keys for a newline | `tui/src/bottom_pane/paste_burst.rs:158-168` | differs; roundup pastes |
+| C7 | Ctrl+C throws a draft away; with none it stops the turn, which gets 100 ms; with no turn it quits | `tui/src/chatwidget/interaction.rs:860-915`, `bottom_pane/mod.rs:274,1218-1255`; `core/src/tasks/mod.rs:83` | matches |
+| C8 | Tells its state in OSC 7501, on a change only: `working`, then `done` after a turn, `error` after a failed one, `idle` after a stopped one, `clear` at its end | `tui/src/terminal_program_status.rs:209-310`, `chatwidget/status_surfaces.rs:339-365`. No recording has it | matches the source |
+| C9 | `done` and `error` stay until the first key, paste or click, which makes them `idle` | `tui/src/app.rs:1056-1060`, `chatwidget/status_surfaces.rs:357` | matches the source |
+| C10 | Hooks have the recorded fields and order | `recorded/interrupted.json`; test `sim27_codex_runs_its_hooks_as_recorded_…` | matches |
+| C11 | Has no session file before its first prompt, and `resume` without the file ends with "No saved session found" and status 1 | `rollout/src/recorder.rs:943,1967`; `tui/src/lib.rs:1706`; the status is a guess | unknown, the status |
+| C12 | A SIGHUP ends it at once, with what waited in its memory | no handler in the source; never seen | unknown |
+| C13 | A session file is written at once. The real one has a writer of its own | `rollout/src/recorder.rs` | differs; roundup never reads it |
+| C14 | Gives its tool servers the whole environment. The real one gives a few names and what the configuration names | `rmcp-client/src/utils.rs:16,163` | differs; `rup mcp` reads only `RUPD_SOCKET`, which is named, and `HOME`, which is among the few |
+
+## OpenCode
+
+`src/opencode.rs`. Paths are in `packages/` of `sst/opencode` at `a01b34a0` (2.6.7). roundup's plugin is JavaScript and is not run: the pretend one reads its values and does what its code says, and stops the run when a line that it stands for has changed.
+
+| # | What the pretend one does | Evidence | |
+|---|---|---|---|
+| O1 | Keeps a prompt in its database from the moment it admits it, waiting ones too, so it outlives a kill | `core/src/session/inbox.ts:334`. The database syncs little (`synchronous = NORMAL`), and in a power loss the pretend one keeps all | matches; unknown for a power loss |
+| O2 | A second prompt with an id that it has gives the first one back and starts nothing | `core/src/session/inbox.ts:165-192`; `scenarios/typed-delivery-guard.md` OP4 (2.5.1); test `sim27_opencode_works_on_a_queued_prompt_once_…` | matches |
+| O3 | A turn that a kill cut off does not go on after a restart, and a prompt that waited goes on only with the next one. A service of OpenCode's own would go on by itself, but roundup starts it `--standalone`, with no such service | `server/src/process.ts:201-203,368-379`; `core/src/session/execution/restart.ts:112-130`; `cli/src/server-process.ts:88,237-243` | matches the source; no recording |
+| O4 | Text submitted in its terminal during a turn steers that turn | `tui/src/component/prompt/index.tsx:1257` | matches |
+| O5 | A prompt of roundup's plugin waits until the work before it is done; each is worked on alone, with no pause and no change of state in between | `core/src/session/runner/llm.ts:100-260`, `run-coordinator.ts:64-240` | matches |
+| O6 | The plugin hears of a prompt before the database has it. Its answer to roundup comes after the database has it | `core/src/session/session.ts:173-214`; `crates/agents/src/opencode/launch.rs`, `plugin_script` | matches |
+| O7 | The whole server stands still while the plugin waits for `rup`, 5 s at most | `spawnSync` in the plugin's code; the server has one thread | matches |
+| O8 | A stopped turn leaves what waits in the database until something new comes; a failed one goes on with it | `core/src/session/doorbell.ts`, `run-coordinator.ts:64-240` | matches |
+| O9 | Its state is `idle` after every turn, a failed one too | `tui/src/context/program-status.ts`, `session-tabs.tsx:206-236` | matches |
+| O10 | Escape stops a turn when it is pressed twice in 5 s. Ctrl+C throws a draft away, else it quits, mid-turn too | `tui/src/component/prompt/index.tsx:597-625`; `config/keybind.ts:48,211` | matches |
+| O11 | `--prompt` is sent by itself 0.1 to 1.5 s after the plugin is there | `tui/src/routes/home.tsx:45-84`; the time is a guess | unknown, the time |
+| O12 | A session that is not there ends it with status 1 | none | unknown |
+
+## agy
+
+`src/agy.rs`. Its source is not public, so all is from `crates/agents/src/agy/recorded/` (1.5.25 to 1.6.1) and `scenarios/agy.md`. Tests are in `tests/engine.rs`.
+
+| # | What the pretend one does | Evidence | |
+|---|---|---|---|
+| A1 | Takes the first order in `--prompt-interactive=` and works on it at once | `recorded/routine_tool.json` | matches |
+| A2 | `idle`, `working`, `SessionStart`, `PreInvocation` before each question to the model, `done` with the last words, then `Stop` | the same; test `sim27_agy_runs_a_tool_as_recorded` | matches |
+| A3 | A `Stop` hook that answers `continue` makes its reason the model's next input, and the next `Stop` has `continuationActive`; `lastUserInput` stays the old one | `recorded/later_calls.json`; test `sim27_agy_goes_on_with_…` | matches |
+| A4 | Text entered during a turn waits in its memory and becomes the next turn | none | unknown |
+| A5 | Escape and Ctrl+C stop a turn and drop nothing that waits; with no turn the second Ctrl+C quits, with status 0 | none | unknown |
+| A6 | A SIGHUP ends it at once, with what waited in its memory | none | unknown |
+| A7 | `--conversation` with an id that it lacks ends it with status 1 | none | unknown |
+| A8 | A failed turn tells `done`, then `Stop` with `ERROR` | `recorded/README.md` has the hook; the state is a guess | unknown, the state |
+| A9 | `done` stays until the next turn. If a key takes it back, as with C9, it does not | none; roundup takes the state from the `Stop` hook here, so nothing rests on it | unknown |
+
+## The recordings that would settle the unknowns
+
+Each is one run on a Mac with the current program and a throwaway folder; those of Claude Code with the hooks of `spikes/hooks-state/settings.json`, the others with roundup's launch files and the output of the terminal kept.
+
+| Row | Do this |
+|---|---|
+| 6 | Send one note to an idle session and one to a busy session through the socket; keep the hook log |
+| 7 | Send the token's line and a note without its newline, close the socket; keep the transcript |
+| 8 | Send two notes during `sleep 30`, press Ctrl+C three times at once, `--resume`; keep the transcript and see if the notes are in it |
+| 16 | Type a text and Enter during `sleep 30`; keep the hook log and the transcript |
+| 25, 32 | Have each hook log its time and the size of `transcript_path`, and run `fs_usage` on that file, over one turn and one exit with Ctrl+C |
+| 26 | Send a note to an idle session and `kill -9` it as soon as the title shows ◐, 20 times; count the transcripts without the note |
+| 34 | `kill -HUP` a session mid-turn; keep the hook log and the transcript |
+| 40 | `kill -9` a client straight after it writes `terminal.run`, 20 times; then list the host's terminals |
+| C3a | Enter two texts 10 ms apart in an idle Codex, 20 times; count the turns in the hook log |
+| C8, C9 | Let one turn end and press nothing for a minute, then press one key; keep the OSC 7501 reports with their times |
+| C11 | `codex resume` with an id that no session has; keep the screen and the exit status |
+| C12, O3, A6 | Enter a second text during `sleep 30`, close the terminal, resume; see whether each text is in the history and is worked on |
+| O1 | Cut the power of a virtual machine just after the plugin answered `ok`, 20 times; count the prompts that are gone |
+| O11, O12 | Start with `--prompt`, and with `--session` of an id that is not there; keep the terminal with times, and the exit status |
+| A4, A5 | Enter a text during `sleep 30`; then, in a second run, press Escape, and in a third Ctrl+C; keep the hook log and the screen |
+| A7 | `agy --conversation` with an id that is not there; keep the screen and the exit status |
+| A8 | Cut the network in a turn; keep the OSC 7501 reports and the hook log |
+| 41 | `kill -9` the host with one session open; see whether the session lives and what the next host lists |

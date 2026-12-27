@@ -123,11 +123,32 @@ fn answer(program: &str, words: &[&str]) -> Option<&'static str> {
         ("claude", ["auth", "status", ..]) => r#"{"loggedIn": true}"#,
         ("claude", ["plugin", "list", ..]) => "[]",
         ("claude", ["plugin", "test", ..]) => "Q11 runtime hook closure: 1 pass",
+        ("codex", ["--version"]) => "codex-cli 0.150.0",
+        ("codex", ["login", "status"]) => "Logged in using ChatGPT",
+        ("opencode", ["--version"]) => "2.5.1",
+        ("opencode", ["models", ..]) => "opencode/pretend",
+        ("agy", ["--version"]) => "1.6.1",
+        ("agy", ["login", "--status"]) => "Signed in",
+        ("agy", ["models"]) => "gemini-pretend\tPretend",
+        ("agy", ["usage", ..]) => r#"{"command": {"data": {"groups": []}}}"#,
         ("claude", words) if words.contains(&"-p") => {
             r#"{"type":"result","subtype":"success","is_error":false,"result":""}"#
         }
         _ => return None,
     })
+}
+
+fn app_server() -> ! {
+    for line in std::io::stdin().lines().map_while(Result::ok) {
+        let call: Value = serde_json::from_str(&line).unwrap_or_else(|error| fail("call", error));
+        let result = match call["method"].as_str() {
+            Some("initialize") => json!({"userAgent": "codex"}),
+            Some("account/rateLimits/read") => json!({"rateLimits": {}}),
+            _ => continue,
+        };
+        println!("{}", json!({"id": call["id"], "result": result}));
+    }
+    exit(0)
 }
 
 fn node() -> ! {
@@ -191,6 +212,9 @@ fn bury(world: &World, children: &mut Vec<(Value, OwnedFd, Child)>) {
 
 fn agent(program: &str, args: &[String]) -> ! {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    if (program, &words[..]) == ("codex", &["app-server"][..]) {
+        app_server();
+    }
     if let Some(answer) = answer(program, &words) {
         println!("{answer}");
         exit(0);
@@ -291,7 +315,7 @@ pub fn main() -> ! {
     {
         Some("herdr-core") => core(&args),
         Some("node") => node(),
-        Some(program @ "claude") => agent(program, &args),
+        Some(program @ ("claude" | "codex" | "opencode" | "agy")) => agent(program, &args),
         _ => fail("started as", Error::other(name)),
     }
 }

@@ -1,6 +1,6 @@
 # Simulator
 
-Module: `crates/sim-page`, `crates/sim-shim`, `crates/sim`. Ids: every `SIM` heading in the file. Tests: `crates/sim/tests/world.rs`, `crates/sim/tests/daemon.rs` for SIM12 and SIM13, `crates/sim/src/program/tests.rs` for SIM14 and SIM15, `crates/sim/src/judge.rs` for SIM16 to SIM20, `crates/sim/tests/app.rs` for SIM21, `crates/sim/tests/claude.rs` for SIM22 and SIM23, `crates/sim/tests/run.rs` for SIM24 to SIM26, `crates/sim/src/sweep.rs` for SIM26, and `crates/sim/src/isolate.rs` for SIM29.
+Module: `crates/sim-page`, `crates/sim-shim`, `crates/sim`. Ids: every `SIM` heading in the file. Tests: `crates/sim/tests/world.rs`, `crates/sim/tests/daemon.rs` for SIM12 and SIM13, `crates/sim/src/program/tests.rs` for SIM14 and SIM15, `crates/sim/src/judge.rs` for SIM16 to SIM20, `crates/sim/tests/app.rs` for SIM21, `crates/sim/tests/claude.rs` for SIM22 and SIM23, `crates/sim/tests/run.rs` for SIM24 to SIM26, `crates/sim/src/sweep.rs` for SIM26, `crates/sim/tests/engine.rs` for SIM27 and SIM28, and `crates/sim/src/isolate.rs` for SIM29.
 
 roundup's real programs run in a simulated world: its clock moves only when every program waits, and a fault can stand at any effect a program has on the machine. A shared library, loaded into every program of the world, answers for the clock, the timed waits and the random bytes, and counts the effects. `crates/sim` makes the world, drives its clock and sets its faults up. x86_64 Linux only; on any other system the crates are empty.
 
@@ -57,6 +57,10 @@ An order is a text that the user or an Agent gives and that roundup takes. The l
 **SIM25 each way of giving an order has its Story.** Given the Stories of `Scenario`, together they give a first order from the App, from an Agent, from a Todo, from an Ask, by a new order and by a hand-over; a prompt, a Message, an urgent one, a question and its answer, a report, and a wake on one Agent, on any or on all; and they take back a prompt and a wait. `mixed` plays three of them at once in two Projects. With habits, the pretend Agent programs are also slow, late, crash, fail a turn, compact or refuse to resume, as the seed says.
 
 **SIM26 a search finds the broken days.** Given a range of seeds, or every nth moment of one day, and the harms to try, `sim` plays one day for each, prints and keeps each broken one with its replay command, counts the findings, and ends with status 1 if any day was broken.
+
+**SIM27 a pretend Codex, OpenCode or agy acts as its recordings and its source show.** Given a prompt, a second one during the turn, or a `Stop` hook that keeps the turn going, each runs its hooks and tells its state in the recorded order, with the recorded fields. A second text joins Codex's turn, and waits for the end of OpenCode's; the same prompt given twice to OpenCode is worked on once. After it ends, its sockets refuse a caller. When roundup's OpenCode plugin no longer says what the pretend OpenCode stands for, the run stops.
+
+**SIM28 a lost and a repeated order are found with every Agent program.** Given an order that nobody delivers to a pretend Claude Code, Codex, OpenCode or agy, the finding is lost; delivered once, it is in order; delivered again, it is repeated.
 
 **SIM29 a world takes a CPU that is free and serves it.** Given a machine whose CPUs are all taken by other worlds, `sim` waits for all of them and takes whichever comes free first, however long another one stays taken. Given a CPU on which another program of higher priority never rests, `sim` finds that a real-time thread of its own gets no turn there within 1 s, says so in one line and takes another CPU. Once that program ends, the CPU serves again.
 
