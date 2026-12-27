@@ -8,6 +8,7 @@ import unittest
 
 SCRIPT = Path(__file__).with_name('rust_state.py')
 ENV = {**os.environ, 'CARGO_TARGET_DIR': 'target', 'CARGO_NET_OFFLINE': 'true'}
+SUDO = ['sudo'] if os.geteuid() else []
 FILES = {
     '.gitignore': 'target\n',
     'Cargo.toml': '[package]\nname = "toy"\nversion = "0.1.0"\nedition = "2021"\n',
@@ -25,9 +26,10 @@ FILES = {
 
 class RustState(unittest.TestCase):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.root, self.repo = Path(folder.name), Path(folder.name, 'repo')
+        self.root = Path(tempfile.mkdtemp())
+        self.repo = self.root / 'repo'
+        # An overlay leaves a folder of root's behind.
+        self.addCleanup(subprocess.run, [*SUDO, 'rm', '-rf', self.root], check=True)
         for path, text in FILES.items():
             Path(self.repo, path).parent.mkdir(parents=True, exist_ok=True)
             Path(self.repo, path).write_text(text)
@@ -53,7 +55,7 @@ class RustState(unittest.TestCase):
     def unmount(self):
         mounts = [line.split()[1] for line in Path('/proc/mounts').read_text().splitlines() if line.split()[1].startswith(f'{self.root}/')]
         for path in reversed(mounts):
-            subprocess.run([*(['sudo'] if os.geteuid() else []), 'umount', path], check=True)
+            subprocess.run([*SUDO, 'umount', path], check=True)
 
     def commit(self):
         self.run_in('git', 'add', '-A')
