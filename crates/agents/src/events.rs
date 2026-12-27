@@ -476,7 +476,7 @@ impl Shared {
         }
         let now = (self.clock)();
         for effect in fold::decide(run, id, observation, &facts, now, first_prompt) {
-            self.perform(
+            if let Err(err) = self.perform(
                 rail.as_deref_mut(),
                 run,
                 agent_facts,
@@ -484,7 +484,16 @@ impl Shared {
                 actor,
                 effect,
                 later,
-            )?;
+            ) {
+                if let Some(prompt) = run.release_prompt() {
+                    let (id, attempt) = (id.to_owned(), run.attempt().to_owned());
+                    later.push(Box::new(move |shared| {
+                        shared.steer_first_prompt(&id, &attempt, prompt);
+                        Ok(())
+                    }));
+                }
+                return Err(err);
+            }
         }
         if run.view().compactions != before_compactions {
             self.rail_view
@@ -910,6 +919,8 @@ mod later;
 pub use inbox::InboxObserver;
 pub(crate) use inbox::InboxState;
 pub(crate) use later::{AfterGuards, Job, Later};
+#[cfg(test)]
+mod ph12787_tests;
 mod poll;
 #[cfg(test)]
 mod tests;

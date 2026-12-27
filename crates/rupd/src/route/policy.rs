@@ -141,6 +141,11 @@ pub(crate) fn refused_while_stopping(method: &str, err: &rpc::RpcError) -> bool 
                 && err.message.ends_with(" has ended"))
 }
 
+pub(crate) fn links_pr(method: &str, params: &serde_json::Value) -> bool {
+    matches!(method, "todo.create" | "todo.update")
+        && params.get("pr").is_some_and(|pr| !pr.is_null())
+}
+
 pub(crate) fn read_pad_name(method: &str, params: &serde_json::Value) -> Option<String> {
     (method == "pad.read")
         .then(|| params.get("name").and_then(serde_json::Value::as_str))
@@ -361,6 +366,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("rail.moveFromProject", Policy { actor: Actor::Caller, serial: Serial::Yes, ..PLAIN }),
     ("rail.moveToProject", Policy { actor: Actor::Caller, serial: Serial::Yes, ..PLAIN }),
     ("rail.redo", Policy { actor: Actor::Caller, serial: Serial::Yes, ..PLAIN }),
+    ("rail.regenerateName", Policy { actor: Actor::Caller, observed: true, ..PLAIN }),
     ("rail.remove", Policy { actor: Actor::Caller, gate: Gate::RailRemove, after: After::RailRemove, observes: true, serial: Serial::Operation, ..PLAIN }),
     ("rail.removeSelection", Policy { actor: Actor::Caller, gate: Gate::RemoveSelection, ..PLAIN }),
     ("rail.rename", Policy { actor: Actor::Caller, observed: true, ..PLAIN }),

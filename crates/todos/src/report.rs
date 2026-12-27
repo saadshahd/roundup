@@ -143,6 +143,7 @@ impl Writer<'_> {
             event: contracts::extension::TodoEvent::Ready,
             answer: None,
             ready: Some(change.clone()),
+            pr: None,
         });
     }
 

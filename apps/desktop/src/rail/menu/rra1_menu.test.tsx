@@ -20,7 +20,7 @@ const extension: RailNode = { id: "ext:/hum", name: "hum", parent: null, order: 
 
 const group = node("g", { kind: "group" });
 
-const REST = [["Open in ›", "Copy link"], ["Rename", "Save as Mode…", "Settings ›"], ["Remove"]];
+const REST = [["Open in ›", "Copy link"], ["Rename", "Regenerate name", "Save as Mode…", "Settings ›"], ["Remove"]];
 
 const agentRows = {
   working: [agent("a", "working", "busy", { has_conversation: true, can_save_as_mode: true })],
@@ -46,7 +46,7 @@ const queued = async () => {
   return mounted;
 };
 
-const WS_REST = [["Add ›", "Open in ›", "Copy link", "Share ›"], ["Rename", "Settings ›"], ["Remove"]];
+const WS_REST = [["Add ›", "Open in ›", "Copy link", "Share ›"], ["Rename", "Regenerate name", "Settings ›"], ["Remove"]];
 
 const UNSTARTED_REST = [["Add ›", "Open in ›", "Share ›"], ["Settings ›"], ["Remove"]];
 
@@ -102,7 +102,7 @@ describe("rra1 the Rail row menu", () => {
     open("a");
     const rail = app.shownMenus.at(-1)?.items.map(item => [item.id, item.group]);
 
-    expect(rail).toEqual([["snooze", "1"], ["stop", "1"], ["restart", "1"], ["pick-up", "1"], ["call-it-a-day", "1"], ["add", "3"], ["open-in", "3"], ["copy-menu", "3"], ["share-menu", "3"], ["rename", "4"], ["settings", "4"], ["remove", "5"]]);
+    expect(rail).toEqual([["snooze", "1"], ["stop", "1"], ["restart", "1"], ["pick-up", "1"], ["call-it-a-day", "1"], ["add", "3"], ["open-in", "3"], ["copy-menu", "3"], ["share-menu", "3"], ["rename", "4"], ["regenerate-name", "4"], ["settings", "4"], ["remove", "5"]]);
 
     const pad = await openShelf([padOf("notes", USER)]);
     fireEvent.contextMenu((await screen.findByText("notes")).closest("[data-shelf-row]") ?? document.body, { clientX: 120, clientY: 80 });

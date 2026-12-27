@@ -280,7 +280,7 @@ impl Shared {
         verdict
     }
 
-    fn is_door(&self, id: &str) -> bool {
+    pub(crate) fn is_door(&self, id: &str) -> bool {
         crate::rail::agent_id(id)
             .and_then(|node| self.rail().node(node))
             .is_ok_and(|node| node.kind() == contracts::agent::NodeKind::Workstream)

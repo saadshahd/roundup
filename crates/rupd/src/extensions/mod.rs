@@ -77,6 +77,7 @@ pub(crate) struct Host {
     clicks: AtomicU64,
     placements: Mutex<HashMap<String, String>>,
     placed_file: Option<PathBuf>,
+    heard_file: Option<PathBuf>,
     todo_agents: Mutex<Vec<(u32, String, String)>>,
     heard_agents: Mutex<HashMap<String, String>>,
     idled: Mutex<std::collections::HashSet<String>>,
@@ -126,6 +127,8 @@ impl Host {
                 .map(|parent| parent.join(name))
         };
         let placed_file = beside("extension-placements.json");
+        let heard_file = beside("extension-heard.json");
+        let heard: todo_frame::Heard = heard_file.as_deref().map(record::read).unwrap_or_default();
         Self {
             approvals: Approvals::load(beside("extension-approvals.json")),
             app: scope::AppWide::load(beside("extension-app-settings.json")),
@@ -141,15 +144,16 @@ impl Host {
             clicks: AtomicU64::new(0),
             placements: Mutex::new(placed_file.as_deref().map(record::read).unwrap_or_default()),
             placed_file,
-            todo_agents: Mutex::default(),
-            heard_agents: Mutex::default(),
-            idled: Mutex::default(),
+            heard_file,
+            todo_agents: Mutex::new(heard.todos),
+            heard_agents: Mutex::new(heard.agents),
+            idled: Mutex::new(heard.idled),
             waited: Mutex::default(),
             settling: Mutex::default(),
             settles: std::sync::atomic::AtomicU64::new(0),
             waiting: Mutex::default(),
             stalled: Mutex::default(),
-            unheard: Mutex::default(),
+            unheard: Mutex::new(heard.ends),
             daemon: Mutex::new(Weak::new()),
             scanning: tokio::sync::Mutex::new(()),
             publishing: Mutex::new(()),
@@ -219,6 +223,7 @@ impl Host {
             let _watcher = host.watch(changes.clone());
             let _app_watcher = host.watch_app_wide(&daemon, changes);
             host.scan(&daemon).await;
+            host.hear_again(&daemon).await;
             while let Some(mut touched) = changed.recv().await {
                 while let Ok(Some(more)) = tokio::time::timeout(SETTLE, changed.recv()).await {
                     touched.extend(more);
@@ -404,6 +409,9 @@ impl Host {
         }
         self.save_answer(&folder_name);
         self.tell_unheard(&folder_name, &child).await;
+        daemon
+            .pr_watches
+            .unhear(&daemon.todos.open_pr_todos_of(&node::node_id(&folder_name)));
         self.problems_of_declaring(daemon, &name, causes);
         self.reconcile(daemon, true);
         self.publish(daemon);
@@ -628,6 +636,7 @@ impl Host {
                         self.todo_agents
                             .lock()
                             .push((todo, manifest.dir.clone(), id.to_owned()));
+                        self.keep_heard();
                     }
                     daemon.bus.emit(Actor::daemon(), EventData::RailChanged);
                 }

@@ -1,4 +1,4 @@
-import { copy as sharedCopy } from "../sharedCopy";
+import { copy as sharedCopy, word } from "../sharedCopy";
 
 export const copy = {
   beforeShow: "This Extension has not shown a panel yet.",
@@ -24,4 +24,18 @@ export const copy = {
   noInitial: sharedCopy.missing,
   chart: "Workflow chart",
   chartFailed: "This Todo's chart did not draw.",
+  back: "‹ All Todos",
+  path: "Progress",
+  facts: "Facts",
+  marks: { done: word.done, now: "Now", "now-yours": "Now, yours", failed: sharedCopy.draftStatus.failed, next: sharedCopy.next, optional: "Next, optional" } as const,
+  optional: "optional",
+  now: sharedCopy.now,
+  foldCount: (count: number) => String(count),
+  age: (at: number, now: number) => {
+    const minutes = Math.max(0, Math.floor((now - at) / 60_000));
+    const unit = minutes < 60 ? "minute" : minutes < 1440 ? "hour" : "day";
+    const value = unit === "minute" ? minutes : Math.floor(minutes / (unit === "hour" ? 60 : 1440));
+
+    return new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(-value, unit);
+  },
 } as const;

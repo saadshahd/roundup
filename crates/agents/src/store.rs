@@ -395,7 +395,7 @@ impl Agents {
             .rail()
             .get_mcp()
             .is_ok_and(|mcp| models::mcp_on(self.shared.mcp_env.as_deref(), mcp.on));
-        if !mcp || !self.is_door(id) {
+        if !mcp || !self.is_door_now(id) {
             return false;
         }
         self.shared.channel_pending(id)

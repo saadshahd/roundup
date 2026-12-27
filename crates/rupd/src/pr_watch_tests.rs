@@ -9,6 +9,8 @@ struct Fake {
     door: Option<String>,
     github: Arc<GithubWait>,
     now: std::sync::atomic::AtomicU64,
+    linked: Mutex<Vec<(u32, u32)>>,
+    heard: Mutex<Vec<(u32, PrReport)>>,
 }
 
 #[async_trait::async_trait]
@@ -36,10 +38,25 @@ impl Host for Fake {
     fn door_of(&self, _: &str) -> Option<String> {
         self.door.clone()
     }
+    fn open_prs(&self) -> Vec<u32> {
+        self.linked.lock().iter().map(|(pr, _)| *pr).collect()
+    }
+    fn linked(&self, number: u32) -> Vec<u32> {
+        let linked = self.linked.lock();
+        linked
+            .iter()
+            .filter(|(pr, _)| *pr == number)
+            .map(|(_, todo)| *todo)
+            .collect()
+    }
+    async fn hear(&self, hear: &Hear) {
+        self.heard.lock().push((hear.todo, hear.report.clone()));
+    }
 }
 
 const FAKE_GH: &str = r#"d=$(dirname "$0")
 case "$*" in
+  */pulls/*/reviews*) f=$d/reviews;;
   */pulls/*) f=$d/pull;;
   */check-runs*) f=$d/runs;;
   */status) f=$d/statuses;;
@@ -60,6 +77,7 @@ fn gh() -> (tempfile::TempDir, tempfile::TempDir) {
     put(&bin, "statuses", r#"{"statuses":[]}"#);
     put(&bin, "rules", "[]");
     put(&bin, "runs", r#"{"check_runs":[]}"#);
+    put(&bin, "reviews", "[]");
     (bin, project)
 }
 
@@ -749,3 +767,6 @@ async fn grc2_the_pr_watch_holds_its_reads_until_the_shared_wait_ends() {
     assert!(!round(&set, project.path(), &host).await.refused);
     assert!(calls(&bin, "api") > 1);
 }
+
+#[path = "pr_watch_hu_tests.rs"]
+mod hu;

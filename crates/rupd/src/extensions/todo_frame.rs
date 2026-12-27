@@ -1,9 +1,11 @@
 use contracts::Actor;
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Weak, atomic::Ordering};
 
 use contracts::agent::RailNode;
 use contracts::extension::{
-    AgentEvent, AgentResult, Capability, StallCause, ToExtension, TodoEvent,
+    AgentEvent, AgentResult, Capability, PrStanding, StallCause, ToExtension, TodoEvent,
 };
 use contracts::{EventData, Kind};
 use serde_json::json;
@@ -17,7 +19,73 @@ use super::manifest::Manifest;
 use super::node::node_id;
 use crate::Daemon;
 
+#[derive(Default, Serialize, Deserialize)]
+pub(super) struct Heard {
+    pub agents: HashMap<String, String>,
+    pub todos: Vec<(u32, String, String)>,
+    pub idled: HashSet<String>,
+    #[serde(default)]
+    pub ends: Vec<(String, ToExtension)>,
+}
+
+fn is_end(frame: &ToExtension) -> bool {
+    matches!(
+        frame,
+        ToExtension::Todo { pr: Some(pr), .. }
+            if matches!(pr.state, PrStanding::Merged | PrStanding::Closed)
+    )
+}
+
 impl Host {
+    pub(super) fn keep_heard(&self) {
+        let Some(path) = &self.heard_file else {
+            return;
+        };
+        let now = Heard {
+            agents: self.heard_agents.lock().clone(),
+            todos: self.todo_agents.lock().clone(),
+            idled: self.idled.lock().clone(),
+            ends: self
+                .unheard
+                .lock()
+                .iter()
+                .filter(|(_, frame)| is_end(frame))
+                .cloned()
+                .collect(),
+        };
+        let _ = super::record::update(path, |kept: &mut Heard| {
+            *kept = now;
+            true
+        });
+    }
+
+    pub(super) async fn hear_again(&self, daemon: &Arc<Daemon>) {
+        let heard: Vec<String> = self.heard_agents.lock().keys().cloned().collect();
+        let Ok(nodes) = daemon.rail.tree() else {
+            return;
+        };
+        for agent in heard {
+            let kind = nodes
+                .iter()
+                .find(|node| node.id == agent)
+                .and_then(|node| node.status())
+                .map(|status| status.kind);
+            match kind {
+                None | Some(Kind::Done | Kind::Error) => {
+                    let result = if kind == Some(Kind::Error) {
+                        AgentResult::Error
+                    } else {
+                        AgentResult::Done
+                    };
+                    self.forget_idle(&agent);
+                    self.tell_ended(&agent, result).await;
+                }
+                Some(Kind::Idle) => self.tell_idle(daemon, &agent).await,
+                Some(_) => {}
+            }
+        }
+    }
+
     pub(super) async fn tell(&self, daemon: &Daemon, notice: Notice) {
         let Notice {
             holder,
@@ -26,6 +94,7 @@ impl Host {
             event,
             answer,
             ready,
+            pr,
         } = notice;
         if self.may_own_todos(&holder.id) {
             let frame = ToExtension::Todo {
@@ -34,6 +103,7 @@ impl Host {
                 event,
                 answer,
                 ready,
+                pr,
             };
             let child = self.state.lock().loaded.iter().find_map(|(dir, loaded)| {
                 (node_id(dir) == holder.id)
@@ -42,7 +112,13 @@ impl Host {
             });
             match child {
                 Some(child) if child.send(&frame).await.is_ok() => {}
-                _ => self.unheard.lock().push((holder.id.clone(), frame)),
+                _ => {
+                    let end = is_end(&frame);
+                    self.unheard.lock().push((holder.id.clone(), frame));
+                    if end {
+                        self.keep_heard();
+                    }
+                }
             }
         }
         if event == TodoEvent::Taken {
@@ -61,8 +137,12 @@ impl Host {
             *unheard = rest;
             mine.into_iter().map(|(_, frame)| frame).collect()
         };
+        let ended = missed.iter().any(is_end);
         for frame in missed {
             let _ = child.send(&frame).await;
+        }
+        if ended {
+            self.keep_heard();
         }
     }
 
@@ -75,6 +155,7 @@ impl Host {
             *runs = kept;
             gone.into_iter().map(|(_, _, agent)| agent).collect()
         };
+        self.keep_heard();
         let Some(agent) = daemon.modules.get("agent") else {
             return;
         };
@@ -107,7 +188,9 @@ pub(super) async fn hear_agents_end(mut events: rpc::Live, daemon: Weak<Daemon>)
                         host.tell_idle(&daemon, &status.id).await;
                         continue;
                     }
-                    host.idled.lock().remove(&status.id);
+                    if host.idled.lock().remove(&status.id) {
+                        host.keep_heard();
+                    }
                     if status.status.kind != Kind::Working {
                         continue;
                     }
@@ -139,6 +222,7 @@ impl Host {
             self.heard_agents
                 .lock()
                 .insert(agent.to_owned(), manifest.dir.clone());
+            self.keep_heard();
         }
     }
 
@@ -147,6 +231,7 @@ impl Host {
         let Some(dir) = self.heard_agents.lock().remove(agent) else {
             return;
         };
+        self.keep_heard();
         let frame = ToExtension::Agent {
             event: AgentEvent::Ended,
             agent: agent.to_owned(),
@@ -199,6 +284,7 @@ impl Host {
         self.idled.lock().remove(agent);
         self.waited.lock().remove(agent);
         self.settling.lock().remove(agent);
+        self.keep_heard();
     }
 
     fn note_open_work(&self, daemon: &Arc<Daemon>, agent: &str, kind: Kind) {
@@ -394,6 +480,7 @@ impl Host {
         if !self.idled.lock().insert(agent.to_owned()) {
             return;
         }
+        self.keep_heard();
         let frame = ToExtension::Agent {
             event: AgentEvent::Idle,
             agent: agent.to_owned(),
