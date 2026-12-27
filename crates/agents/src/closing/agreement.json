@@ -2,58 +2,58 @@
  {
   "text": "Which color should the button have? Blue keeps the theme, green stands out.",
   "odds": [
-   2.0361328125,
-   -2.7060546875
+   1.7255859375,
+   -2.970703125
   ],
   "verdict": "asks"
  },
  {
   "text": "The cache is never cleared, so old prices stay. Want me to look into the expiry too?",
   "odds": [
-   -4.96875,
-   0.5205078125
+   -5.3408203125,
+   0.275390625
   ],
   "verdict": "unclear"
  },
  {
   "text": "Built three pages.\n\n- Home\n- Prices\n\nReady when you are.",
   "odds": [
-   -4.40625,
-   -5.03125,
-   -4.9921875,
-   -0.3173828125
+   -4.615234375,
+   -5.21875,
+   -5.208984375,
+   -0.3486328125
   ],
   "verdict": "unclear"
  },
  {
   "text": "两个页面都改好了。需要我再加一个测试吗？",
   "odds": [
-   -2.2109375,
-   1.5625
+   -2.4755859375,
+   0.447265625
   ],
   "verdict": "unclear"
  },
  {
   "text": "The upload stops at 2 MB.\n\n```\nlimit = 2\n```\n\nIs that the limit you meant? I kept it for now.",
   "odds": [
-   -3.78125,
-   3.7724609375,
-   -2.8193359375
+   -4.015625,
+   3.7822265625,
+   -3.0185546875
   ],
   "verdict": "asks"
  },
  {
   "text": "Merged and pushed. Say when and I'll delete the old branch, or keep it as it is.",
   "odds": [
-   -4.31640625,
-   2.08984375
+   -4.58203125,
+   1.73828125
   ],
   "verdict": "unclear"
  },
  {
   "text": "Restart the server to see it.",
   "odds": [
-   -2.2451171875
+   -2.5234375
   ],
   "verdict": "reports"
  }

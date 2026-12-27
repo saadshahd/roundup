@@ -276,7 +276,7 @@ pub(crate) fn is_courtesy(sentence: &str) -> bool {
     sentence.len() < 64 && COURTESIES.contains(&flat_straight(sentence).trim())
 }
 
-const OFFERED: [&str; 17] = [
+const OFFERED: [&str; 11] = [
     "want me to",
     "want to",
     "want any",
@@ -288,12 +288,22 @@ const OFFERED: [&str; 17] = [
     "say when",
     "say the word",
     "willst du",
-    "what's the",
+];
+
+const NAMES_NO_WORK: [&str; 13] = [
+    "next",
+    "task",
+    "plan",
+    "today",
+    "work on",
+    "working on",
+    "discuss",
+    "help you",
+    "me to",
+    "anything",
+    "do you need",
     "what's on",
     "what's up",
-    "what's next",
-    "what do you need",
-    "what are you working",
 ];
 
 const WIDE_OFFERED: [&str; 8] = [
@@ -307,7 +317,7 @@ const WIDE_OFFERED: [&str; 8] = [
     "どうしますか",
 ];
 
-const HELD_BACK: [&str; 9] = [
+const HELD_BACK: [&str; 31] = [
     "commit",
     "push",
     "merge",
@@ -315,23 +325,90 @@ const HELD_BACK: [&str; 9] = [
     "implement",
     "apply",
     "start",
-    "go ahead",
+    "go",
     "fix",
+    "update",
+    "create",
+    "set",
+    "bump",
+    "address",
+    "tackle",
+    "remove",
+    "revert",
+    "refactor",
+    "rework",
+    "rename",
+    "replace",
+    "rerun",
+    "continue",
+    "keep",
+    "kill",
+    "close",
+    "deploy",
+    "build",
+    "rebuild",
+    "scaffold",
+    "kick off",
 ];
 
-const CHOOSES: [&str; 3] = [" which ", " how ", " where "];
+const DECIDED: [&str; 11] = [
+    "proceed", "merge", "start", "go", "keep", "review", "address", "tackle", "clarify", "handle",
+    "commit",
+];
+
+const WIDE_HELD_BACK: [&str; 11] = [
+    "修", "改", "实现", "實現", "提交", "推送", "部署", "搭", "动手", "動手", "合并",
+];
+
+const CHOICES: [&str; 8] = [
+    " or should ",
+    " or shall ",
+    " or do you ",
+    " or did you ",
+    " or would you ",
+    " or are you ",
+    " or were you ",
+    " or is there ",
+];
+
+const LEADS: [&str; 4] = [" so ", " and ", " but ", " now "];
 
 fn is_offer(sentence: &str) -> bool {
     let flat = flat_straight(sentence);
-    let chooses = CHOOSES.iter().any(|word| flat.starts_with(word));
-    let held_back = ["want", "like"].iter().any(|word| {
-        HELD_BACK
-            .iter()
-            .any(|step| flat.contains(&format!(" {word} me to {step} ")))
-    });
+    let asked = LEADS
+        .iter()
+        .find_map(|lead| flat.strip_prefix(lead))
+        .unwrap_or_else(|| flat.trim_start());
+    let first = asked.split(' ').next().unwrap_or("");
+    match first {
+        "what" | "what's" | "who" => return has(&flat, &NAMES_NO_WORK),
+        "which" | "how" | "where" | "when" => return false,
+        "could" if asked.starts_with("could you ") => return false,
+        _ => {}
+    }
+    let held_back = steps_after(&flat, &[" want me to ", " like me to "], &HELD_BACK)
+        || steps_after(&flat, &[" want to ", " like to "], &DECIDED);
+    let wide = sentence
+        .split_once("要我")
+        .is_some_and(|(_, step)| WIDE_HELD_BACK.iter().any(|word| step.contains(word)));
+    let specific = flat.contains(" is there ")
+        && (flat.contains(" specific ") || flat.contains(" particular "));
     !held_back
-        && !chooses
+        && !wide
+        && !specific
+        && !CHOICES.iter().any(|choice| flat.contains(choice))
         && (has(&flat, &OFFERED) || WIDE_OFFERED.iter().any(|phrase| sentence.contains(phrase)))
+}
+
+fn steps_after(flat: &str, leads: &[&str], steps: &[&str]) -> bool {
+    leads.iter().any(|lead| {
+        flat.split(lead).skip(1).any(|rest| {
+            steps.iter().any(|step| {
+                rest.strip_prefix(step)
+                    .is_some_and(|rest| rest.starts_with(' '))
+            })
+        })
+    })
 }
 
 pub(crate) fn sentences(text: &str) -> impl Iterator<Item = &str> {
@@ -370,13 +447,14 @@ fn denies_flat(flat: &str) -> bool {
     })
 }
 
-const OFFERS: [&str; 6] = [
+const OFFERS: [&str; 7] = [
     "if you'd",
     "if you like",
     "if you need",
     "if you prefer",
     "if you want",
     "if you would",
+    "if you tell",
 ];
 
 const WIDE_OFFERS: [&str; 10] = [
@@ -597,6 +675,62 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a7180a_a_question_that_names_its_answer_is_no_offer() {
+        for (text, label) in [
+            (
+                "Three files moved. What would you like the folder to be called?",
+                "What would you like the folder to be called?",
+            ),
+            (
+                "Could you clarify which page you'd like changed?",
+                "Could you clarify which page you'd like changed?",
+            ),
+            (
+                "Want me to draft it here, or would you like it in the wiki?",
+                "Want me to draft it here, or would you like it in the wiki?",
+            ),
+            (
+                "The review found four faults.\n\nWant me to address them?",
+                "Want me to address them?",
+            ),
+            (
+                "Both parts are drawn up. Want to proceed with the first?",
+                "Want to proceed with the first?",
+            ),
+            ("原因找到了：少了一个字段。要我修吗？", "要我修吗？"),
+        ] {
+            assert_eq!(plain_rules(text), Some(asks(label)), "{text}");
+        }
+    }
+
+    #[test]
+    fn a7180a_a_step_that_waits_for_the_user_asks() {
+        for text in [
+            "Ready to push when you want.",
+            "Ready for feedback before starting the second half.",
+            "Please read the plan, then I'll write the code.",
+            "One decision needed before I apply it:\n\n- Keep the old name\n- Take the new one\n\nBoth work.",
+            "Answer those two and I write the page.",
+            "Once you approve the outline, I'll write the chapters.",
+            "Does the old link still matter? Is anyone using it?",
+            "如果你同意，我就按这个计划开始。",
+            "请告诉我：\n\n1. 用哪个颜色\n2. 放在哪里\n\n这样我可以继续。",
+        ] {
+            assert!(matches!(settled(text), Some(Verdict::Asks(_))), "{text}");
+        }
+        for text in [
+            "The build is ready to run on your phone.",
+            "The page is ready for you to publish when you have time.",
+            "I asked for a review before I merged it.",
+            "Please feel free to rename it, then I'll never know.",
+            "Once you're happy with it, delete the old folder.",
+            "如果有问题，请告诉我。",
+        ] {
+            assert_eq!(settled(text), None, "{text}");
+        }
+    }
+
+    #[test]
     fn a7180a_a_put_question_asks_whatever_follows_it() {
         for (text, label) in [
             (
@@ -688,6 +822,9 @@ pub(crate) mod tests {
             "Would you like a changelog entry as well?",
             "Merged.\n\nDo you want me to clean up the old branch?",
             "All set. What would you like to work on next?",
+            "The page is live.\n\nWant me to check the other pages as well?",
+            "It is all merged. What do you want me to do now?",
+            "If you tell me who hosts it, I can give you the setup for that host.",
         ] {
             assert_eq!(plain_rules(text), None, "{text}");
         }
