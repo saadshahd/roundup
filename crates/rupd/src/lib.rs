@@ -591,14 +591,17 @@ impl Daemon {
     pub async fn stop_terminals_by(&self, by: contracts::agent::EndedBy) -> Result<(), RpcError> {
         let spare = self.agents.note_shutdown(by).await;
         // DCR1: record the Jobs this quit cuts off before any program ends.
-        if let Some(messages) = self.sender.get() {
-            let marked = self.agents.mark_cut_off(|id| {
-                Ok(messages
-                    .result_reports(id)?
-                    .into_iter()
-                    .map(|report| report.attempt)
-                    .collect())
-            });
+        if let Some(messages) = self.sender.get().map(Arc::clone) {
+            let marked = self
+                .agents
+                .mark_cut_off(move |id| {
+                    Ok(messages
+                        .result_reports(id)?
+                        .into_iter()
+                        .map(|report| report.attempt)
+                        .collect())
+                })
+                .await;
             if let Err(err) = marked {
                 log::warn!("rupd: could not record cut-off Jobs: {}", err.message);
             }
