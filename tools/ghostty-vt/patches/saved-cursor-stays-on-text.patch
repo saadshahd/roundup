@@ -1,0 +1,164 @@
+diff --git a/src/terminal/PageList.zig b/src/terminal/PageList.zig
+index 65cd614..6514901 100644
+--- a/src/terminal/PageList.zig
++++ b/src/terminal/PageList.zig
+@@ -469,6 +469,9 @@ limits: Limits,
+ /// specifically for scrollbar information so we can have the total size.
+ total_rows: usize,
+ 
++/// Whether rows have left the top of a full scrollback since it was empty.
++pruned: bool = false,
++
+ /// The list of tracked pins. These are kept up to date automatically.
+ tracked_pins: PinSet,
+ 
+@@ -1049,6 +1052,7 @@ pub fn reset(self: *PageList) void {
+ 
+     // Our total rows always goes back to the default
+     self.total_rows = self.rows;
++    self.pruned = false;
+ 
+     // The pages the hints were measured from are gone.
+     self.grow_hints = @splat(null);
+@@ -1807,12 +1811,11 @@ const XtermReflow = struct {
+         list.total_rows -= list.dropRows(@intCast(dropped));
+         if (self.continues) list.getTopLeft(.screen).rowAndCell().row.wrap_continuation = true;
+ 
+-        const history = list.total_rows - list.rows;
+         const cursor_y = self.cursor_y + dropped - @min(self.cursor_y, removed -| self.history);
+-        const saved_y = @min(self.saved_y + added -| removed -| history, list.rows - 1);
++        const saved_y = @min(self.saved_y + added -| removed, list.total_rows - 1);
+         self.cursor_pin.* = list.pin(.{ .active = .{ .x = cursor_x, .y = @intCast(cursor_y) } }).?;
+         if (self.saved_pin) |p| {
+-            p.* = list.pin(.{ .active = .{ .y = @intCast(saved_y) } }).?;
++            p.* = list.pin(.{ .screen = .{ .y = @intCast(saved_y) } }).?;
+         }
+     }
+ };
+@@ -4605,6 +4608,8 @@ pub fn grow(self: *PageList) Allocator.Error!?*List.Node {
+             break :prune;
+         }
+ 
++        self.pruned = true;
++
+         // If we have a pin viewport cache then we need to update it.
+         if (self.viewport == .pin) viewport: {
+             if (self.viewport_pin_row_offset) |*v| {
+@@ -6694,6 +6699,7 @@ pub fn eraseHistory(
+     bl_pt: ?point.Point,
+ ) void {
+     self.eraseRows(.{ .history = .{} }, bl_pt);
++    if (bl_pt == null) self.pruned = false;
+ }
+ 
+ /// Erase active area rows, from the top of the active area to the
+@@ -8292,6 +8298,7 @@ const Limits = struct {
+             // by paths that already adjusted total_rows.
+             pagelist.erasePage(first, mode);
+             pagelist.total_rows -= first_rows;
++            pagelist.pruned = true;
+             removed += first_rows;
+         }
+ 
+diff --git a/src/terminal/Screen.zig b/src/terminal/Screen.zig
+index 663999b..1588601 100644
+--- a/src/terminal/Screen.zig
++++ b/src/terminal/Screen.zig
+@@ -215,6 +215,20 @@ pub const SavedCursor = struct {
+     pending_wrap: bool = false,
+     origin: bool = false,
+     charset: CharsetState = .{},
++
++    /// The rows in history when this was saved. A saved place stays on its
++    /// text while the screen scrolls, as in xterm.js.
++    history: usize = 0,
++
++    /// The row a restore goes to now.
++    pub fn activeRow(self: SavedCursor, screen: *const Screen) size.CellCountInt {
++        const history = screen.historyRows();
++        const row = if (self.history > history)
++            self.y +| (self.history - history)
++        else
++            self.y -| (history - self.history);
++        return @intCast(@min(row, screen.pages.rows - 1));
++    }
+ };
+ 
+ /// State required for all charset operations.
+@@ -2137,6 +2151,17 @@ const resize_tw = tripwire.module(enum {
+     pages,
+ }, resize);
+ 
++/// The rows the screen has scrolled into history. A full history counts as
++/// its limit, since the pages it drops hold more rows than it has to lose.
++pub fn historyRows(self: *const Screen) usize {
++    if (self.no_scrollback) return 0;
++    if (self.pages.pruned) return self.pages.limits.lines.explicit;
++    return @min(
++        self.pages.total_rows - self.pages.rows,
++        self.pages.limits.lines.explicit,
++    );
++}
++
+ /// The columns of the cursor's row that hold text or wrap onto the next.
+ fn cursorTextLen(self: *const Screen) usize {
+     const cells = self.cursor.page_pin.cells(.all);
+@@ -2165,10 +2190,12 @@ pub inline fn resize(
+             if (!opts.like_xterm) break :saved_cursor null;
+             break :saved_cursor try self.pages.trackPin(self.pages.getTopLeft(.screen));
+         };
+-        const pin = self.pages.pin(.{ .active = .{
+-            .x = sc.x,
+-            .y = sc.y,
+-        } }) orelse break :saved_cursor null;
++        const row = sc.history +| sc.y;
++        const pin = self.pages.pin(if (opts.like_xterm and row < self.historyRows() and !self.pages.pruned)
++            .{ .screen = .{ .x = sc.x, .y = @intCast(row) } }
++        else
++            .{ .active = .{ .x = sc.x, .y = sc.activeRow(self) } }) orelse
++            break :saved_cursor null;
+         try tw.check(.saved_cursor_pin);
+         break :saved_cursor try self.pages.trackPin(pin);
+     };
+@@ -2341,8 +2368,13 @@ pub inline fn resize(
+         if (opts.like_xterm) {
+             sc.x = @min(sc.x + @intFromBool(sc.pending_wrap), opts.cols - 1);
+             sc.pending_wrap = false;
+-            const pt = self.pages.pointFromPin(.active, p.*);
+-            sc.y = if (pt) |v| @intCast(v.active.y) else 0;
++            sc.history = self.historyRows();
++            if (self.pages.pointFromPin(.active, p.*)) |pt| {
++                sc.y = @intCast(pt.active.y);
++            } else {
++                sc.y = 0;
++                if (!self.pages.pruned) sc.history = self.pages.pointFromPin(.screen, p.*).?.screen.y;
++            }
+         } else if (self.pages.pointFromPin(.active, p.*)) |pt| {
+             sc.x = @intCast(pt.active.x);
+             sc.y = @intCast(pt.active.y);
+diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
+index 878d1d4..ee2f511 100644
+--- a/src/terminal/Terminal.zig
++++ b/src/terminal/Terminal.zig
+@@ -2706,6 +2706,7 @@ pub fn saveCursor(self: *Terminal) void {
+         .pending_wrap = self.screens.active.cursor.pending_wrap,
+         .origin = self.modes.get(.origin),
+         .charset = self.screens.active.charset,
++        .history = self.screens.active.historyRows(),
+     };
+ }
+ 
+@@ -2739,11 +2740,11 @@ pub fn restoreCursor(self: *Terminal) void {
+ 
+     self.screens.active.charset = saved.charset;
+     self.modes.set(.origin, saved.origin);
+-    self.screens.active.cursor.pending_wrap = saved.pending_wrap;
++    self.screens.active.cursor.pending_wrap = false;
+     self.screens.active.cursor.protected = saved.protected;
+     self.screens.active.cursorAbsolute(
+         @min(saved.x, self.cols - 1),
+-        @min(saved.y, self.rows - 1),
++        saved.activeRow(self.screens.active),
+     );
+ 
+     // Ensure our screen is consistent

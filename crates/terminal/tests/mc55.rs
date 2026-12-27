@@ -79,6 +79,8 @@ async fn mc55_every_fake_reply_matches_the_schema() {
         .await
         .unwrap();
     check(&schema, "terminal.rm", &rm);
+    let stop = conn.call("server.stop", json!({})).await.unwrap();
+    check(&schema, "server.stop", &stop);
     for method in conn.hello.methods.iter().filter_map(Value::as_str) {
         assert!(
             schema["methods"][method].is_object(),

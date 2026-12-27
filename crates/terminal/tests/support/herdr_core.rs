@@ -72,6 +72,20 @@ struct Terminal {
 struct Store {
     terminals: Mutex<HashMap<String, Arc<Terminal>>>,
     next_terminal: AtomicU32,
+    kept: bool,
+    stopped: AtomicBool,
+}
+
+impl Store {
+    fn reap(&self) {
+        for t in lock(&self.terminals).values() {
+            if let Some(pid) = t.pid.and_then(|pid| i32::try_from(pid).ok()) {
+                let pid = nix::unistd::Pid::from_raw(pid);
+                let _ = nix::sys::signal::killpg(pid, nix::sys::signal::SIGKILL);
+                let _ = nix::sys::signal::kill(pid, nix::sys::signal::SIGKILL);
+            }
+        }
+    }
 }
 
 struct Core {
@@ -122,13 +136,12 @@ impl Core {
         self.credit_back.notify_all();
     }
 
-    fn reap(&self) {
-        for t in lock(&self.store.terminals).values() {
-            if let Some(pid) = t.pid.and_then(|pid| i32::try_from(pid).ok()) {
-                let pid = nix::unistd::Pid::from_raw(pid);
-                let _ = nix::sys::signal::killpg(pid, nix::sys::signal::SIGKILL);
-                let _ = nix::sys::signal::kill(pid, nix::sys::signal::SIGKILL);
-            }
+    fn stop(&self) {
+        self.store.reap();
+        if self.store.kept {
+            self.store.stopped.store(true, Ordering::Relaxed);
+        } else {
+            std::process::exit(0);
         }
     }
 
@@ -473,6 +486,10 @@ impl Core {
                 lock(&self.store.terminals).remove(&t.id);
                 Ok(json!({"removed": t.id}))
             }),
+            "server.stop" => {
+                self.reply(&id, Ok(json!({"stopped": true})));
+                return self.stop();
+            }
             "terminal.attach" => {
                 if let Err(error) = self.attach(&id, &params) {
                     self.reply(&id, Err(error));
@@ -621,14 +638,15 @@ fn main() -> io::Result<()> {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
         Some("connect") => {
+            let session = session()?;
             let tmp = std::env::var_os("TMPDIR").map(std::path::PathBuf::from);
             match tmp.filter(|t| t.join("herdr-core-persist").exists()) {
-                Some(tmp) => proxy(&tmp),
+                Some(tmp) => proxy(&tmp, &session),
                 None => {
                     let core = new_core(Box::new(io::stdout()), Arc::default());
                     let ended = serve(&core, &mut io::stdin().lock());
                     core.end();
-                    core.reap();
+                    core.store.reap();
                     ended
                 }
             }
@@ -656,11 +674,22 @@ fn main() -> io::Result<()> {
     }
 }
 
+type Client = (Arc<Store>, std::os::unix::net::UnixStream);
+
+fn session() -> io::Result<String> {
+    let session = std::env::args().skip_while(|arg| arg != "--session").nth(1);
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+    if let (Some(session), Some(home)) = (&session, home) {
+        std::fs::create_dir_all(home.join(".local/state/herdr-core").join(session))?;
+    }
+    Ok(session
+        .filter(|session| !session.contains("-test-"))
+        .unwrap_or_else(|| "shared".to_owned()))
+}
+
 fn backlog_mark() -> Option<(std::path::PathBuf, AtomicI64)> {
-    let mut args = std::env::args();
-    args.find(|arg| arg == "--session")?;
-    let session = args.next()?;
-    let path = std::path::Path::new("/tmp").join(format!("herdr-core-backlog-{session}"));
+    let test = std::os::unix::process::parent_id();
+    let path = std::path::Path::new("/tmp").join(format!("herdr-core-backlog-{test}"));
     path.exists().then_some((path, AtomicI64::new(0)))
 }
 
@@ -760,27 +789,25 @@ fn listen(tmp: &std::path::Path) -> io::Result<()> {
     let upgrade = tmp.join("herdr-core-upgrade");
     let listener = std::os::unix::net::UnixListener::bind(tmp.join("herdr-core.sock"))?;
     std::fs::write(tmp.join("herdr-core.pid"), std::process::id().to_string())?;
-    let store = Arc::new(Store::default());
-    let open: Arc<Mutex<HashMap<u64, std::os::unix::net::UnixStream>>> = Arc::default();
-    let (watch, streams) = (store.clone(), open.clone());
+    let stores: Arc<Mutex<HashMap<String, Arc<Store>>>> = Arc::default();
+    let open: Arc<Mutex<HashMap<u64, Client>>> = Arc::default();
+    let (watch, streams) = (stores.clone(), open.clone());
     spawn_thread(move || {
         while marker.exists() {
-            if upgrade.exists() {
-                for stream in lock(&streams).values() {
+            let restarts = upgrade.exists();
+            for (store, stream) in lock(&streams).values() {
+                if restarts || store.stopped.load(Ordering::Relaxed) {
                     let _ = stream.shutdown(std::net::Shutdown::Both);
                 }
+            }
+            if restarts {
                 let _ = std::fs::remove_file(tmp_refuse(&upgrade));
                 let _ = std::fs::remove_file(&upgrade);
             }
+            lock(&watch).retain(|_, store| !store.stopped.load(Ordering::Relaxed));
             pause(20);
         }
-        for t in lock(&watch.terminals).values() {
-            if let Some(pid) = t.pid {
-                let _ = std::process::Command::new("kill")
-                    .args(["-9", &pid.to_string()])
-                    .status();
-            }
-        }
+        lock(&watch).values().for_each(|store| store.reap());
         std::process::exit(0);
     });
     for (n, stream) in (0u64..).zip(listener.incoming()) {
@@ -788,11 +815,26 @@ fn listen(tmp: &std::path::Path) -> io::Result<()> {
         let (Ok(writer), Ok(kept)) = (stream.try_clone(), stream.try_clone()) else {
             continue;
         };
-        lock(&open).insert(n, kept);
-        let core = new_core(Box::new(Queued::new(writer)), store.clone());
-        let open = open.clone();
+        let (open, stores) = (open.clone(), stores.clone());
         spawn_thread(move || {
-            let _ = serve(&core, &mut io::BufReader::new(stream));
+            let mut input = io::BufReader::new(stream);
+            let mut session = String::new();
+            if input.read_line(&mut session).is_err() {
+                return;
+            }
+            let kept_store = || {
+                Arc::new(Store {
+                    kept: true,
+                    ..Store::default()
+                })
+            };
+            let store = lock(&stores)
+                .entry(session)
+                .or_insert_with(kept_store)
+                .clone();
+            lock(&open).insert(n, (store.clone(), kept));
+            let core = new_core(Box::new(Queued::new(writer)), store);
+            let _ = serve(&core, &mut input);
             core.end();
             lock(&open).remove(&n);
             lock(&core.attached).clear();
@@ -806,7 +848,7 @@ fn listen(tmp: &std::path::Path) -> io::Result<()> {
     Ok(())
 }
 
-fn proxy(tmp: &std::path::Path) -> io::Result<()> {
+fn proxy(tmp: &std::path::Path, session: &str) -> io::Result<()> {
     use std::os::unix::process::CommandExt;
     let socket = tmp.join("herdr-core.sock");
     let starting = tmp.join("herdr-core-starting");
@@ -839,6 +881,7 @@ fn proxy(tmp: &std::path::Path) -> io::Result<()> {
         let _ = std::fs::remove_file(&starting);
     }
     let mut up = stream.try_clone()?;
+    writeln!(up, "{session}")?;
     spawn_thread(move || {
         let _ = io::copy(&mut io::stdin().lock(), &mut up);
         let _ = up.shutdown(std::net::Shutdown::Both);
@@ -866,7 +909,7 @@ fn serve(core: &Arc<Core>, input: &mut impl BufRead) -> io::Result<()> {
         .and_then(Value::as_u64);
     let reply = if wanted == Some(1) {
         json!({"jsonrpc":"2.0","id":id,"result":{"generation":1,"version":"0.1.21-test","framed":true,
-            "methods":["terminal.run","terminal.get","terminal.attach","terminal.kill","terminal.list","terminal.rm","machine.list","machine.exec"]}})
+            "methods":["terminal.run","terminal.get","terminal.attach","terminal.kill","terminal.list","terminal.rm","server.stop","machine.list","machine.exec"]}})
     } else {
         let msg = format!(
             "protocol generation {} not supported",

@@ -41,6 +41,11 @@ pub enum EventData {
     )]
     #[serde(rename = "terminal.shown")]
     TerminalShown(terminal::TerminalId),
+    #[schemars(
+        description = "OE3: a Terminal printed while nothing read its output; sent once, until something reads it again."
+    )]
+    #[serde(rename = "terminal.printed")]
+    TerminalPrinted(terminal::TerminalId),
     #[serde(rename = "todo.created")]
     TodoCreated(Box<todo::Todo>),
     #[serde(rename = "todo.updated")]

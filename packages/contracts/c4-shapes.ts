@@ -247,6 +247,7 @@ type SelectorInputs = "todo/AssignParams" | "todo/CreateParams";
 type AutomaticChanges = { name: "deliverable.changed" }
   | { name: "phone.changed" }
   | { name: "guard.refused" }
+  | { name: "terminal.printed"; data: import("./generated/terminal/TerminalId").TerminalId }
   | { name: "agent.completed"; data: { maker: string; attempt: string; turn: string } }
   | { name: "deliverable.published"; data: { record: Before["deliverable/Deliverable"]; completion: { maker: string; attempt: string; turn: string } | null } }
   | { name: "agent.servers"; data: { id: string; list: { servers: { url: string; name: string | null }[] } } }
@@ -315,6 +316,8 @@ type WithGroups<T> = [T] extends [Before["ActorKind"]]
   ? ([Before["agent/RailNode"]] extends [T] ? import("./generated/agent/RailNode").RailNode : T)
   : [T] extends [Before["pad/Pad"]]
   ? ([Before["pad/Pad"]] extends [T] ? import("./generated/pad/Pad").Pad : T)
+  : [T] extends [Before["terminal/TerminalInfo"]]
+  ? ([Before["terminal/TerminalInfo"]] extends [T] ? import("./generated/terminal/TerminalInfo").TerminalInfo : T)
   : [T] extends [Before["todo/Todo"]]
   ? ([Before["todo/Todo"]] extends [T] ? import("./generated/todo/Todo").Todo : T)
   : [T] extends [Before["todo/Todo"] | null]

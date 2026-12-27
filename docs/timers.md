@@ -45,7 +45,9 @@ IC8900e: each `interval(`, `interval_at(`, `sleep(` and `sleep_until(` outside t
 | `crates/agents/src/screen_ask.rs` | 500 ms while an Agent works with a quiet screen | none: a screen that stays quiet has no event |
 | `crates/agents/src/claude_code/launch_files.rs` | 10 ms doubling to 200 ms, for a parked file | none: a file lock has no event |
 | `crates/agents/src/claude_code/submit.rs` | one 100 ms pause after a paste | none: the pause is the delay |
-| `crates/terminal/src/host.rs` | one settle wait; 20 ms while a Terminal ends | none: the terminal host has no exit event here |
+| `crates/terminal/src/core.rs` | 2 ms for at most 2 s while a session ends; one wait of 60 s after a project opens | none: a core connection has no close event; a session's age is the signal |
+| `crates/terminal/src/host.rs` | one settle wait | none: the terminal host has no exit event here |
+| `crates/terminal/src/view.rs` | one wait to the next frame, while output arrives | none: the wait paces the frames |
 | `crates/terminal/src/remote.rs` | one wait between attempts to reach a Machine | none: the back-off is the delay |
 | `crates/agents/src/guard.rs` | 20 ms once, for a process 2 s old or less that reads an empty environment (Linux) | none: a finished `execve` has no event |
 | `crates/agents/src/keychain.rs` | 1 s look at the login keychain while it is locked | none: a keychain lock has no event |

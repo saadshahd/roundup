@@ -1,6 +1,6 @@
 # A core and its programs start from an explicit environment
 
-Status: Accepted
+Status: Accepted. Amended by ADR 0041: each new Terminal gets a session of its own.
 
 ## Decision
 

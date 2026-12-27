@@ -122,21 +122,78 @@ async fn oe1_one_mouse_mode_is_on_and_any_reset_ends_it() {
     looks_as((10, 3), &pairs).await;
 }
 
-#[tokio::test(start_paused = true)]
-async fn oe1_scrolling_a_region_parts_rows_that_wrap_across_its_edges() {
-    let above = "abcdefghij\r\nx\x1b[2;4r\x1b[4;1H";
-    let below = "q\r\nr\r\nabcdefghij\x1b[1;3r\x1b[3;1H";
-    for (program, text) in [
-        (format!("{above}\n"), "abcdefgh\nx"),
-        (format!("{below}\n"), "r\nabcdefgh\n\nij"),
-        (format!("{below}\x1b[S"), "r\nabcdefgh\n\nij"),
-        (format!("{above}klmnopqrst"), "abcdefgh\nx\nklmnopqrst"),
-    ] {
-        let mut opened = Opened::with(8, 5, &program).await;
+async fn copies_as((cols, rows): (u16, u16), pairs: &[(&str, &str)]) {
+    for (program, text) in pairs {
+        let mut opened = Opened::with(cols, rows, program).await;
         let header = opened.pane.settle().await.unwrap();
-        let shown = opened.text((header.top, 0), (header.end, 0));
-        assert_eq!(shown.trim_end(), text, "{program:?}");
+        let copied = opened.text((header.top, 0), (header.end, 0));
+        assert_eq!(copied.trim_end(), *text, "{program:?}");
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn oe1_a_row_that_scrolls_keeps_whether_it_goes_on_from_the_one_above() {
+    let pairs = [
+        ("abcdefghij\r\nx\x1b[2;4r\x1b[4;1H\n", "abcdefgh\nx"),
+        (
+            "q\r\nr\r\nabcdefghij\x1b[1;3r\x1b[3;1H\n",
+            "r\nabcdefgh\n\nij",
+        ),
+        (
+            "q\r\nr\r\nabcdefghij\x1b[1;3r\x1b[3;1H\x1b[S",
+            "r\nabcdefgh\n\nij",
+        ),
+        (
+            "abcdefghij\r\nx\x1b[2;4r\x1b[4;1Hklmnopqrst",
+            "abcdefgh\nx\nklmnopqrst",
+        ),
+        ("abcdefghij\x1b[H\x1bM", "\nabcdefghij"),
+        ("abcdefghij\x1b[2H\x1b[L", "abcdefgh\n\nij"),
+        ("abcdefghijklmnopqr\x1b[2H\x1b[M", "abcdefghqr"),
+    ];
+    copies_as((8, 5), &pairs).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn oe1_only_a_line_feed_or_an_erase_from_the_start_parts_a_wrapped_row() {
+    let pairs = [
+        ("abcdefghij\x1b[H\nX", "abcdefgh\nXj"),
+        ("abcdefghij\x1b[1;4H\x1b[K", "abc     ij"),
+        ("abcdefghij\x1b[1;4H\x1b[PX", "abcXfgh ij"),
+        ("1234567890\x1b[H12345678\r\nab", "12345678\nab"),
+        ("abcdefghij\x1b[1;4H\x1b[2X", "abc  fghij"),
+    ];
+    copies_as((8, 5), &pairs).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn oe1_an_erase_after_the_last_column_erases_nothing() {
+    let pairs = [("abcdef\x1b[K", "abcdef"), ("abcdef\x1b[J", "abcdef")];
+    looks_as((6, 3), &pairs).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn oe1_scrolling_up_puts_no_row_into_history() {
+    let mut opened = Opened::with(10, 3, "a\r\nb\r\nc\x1b[S").await;
+    let header = opened.pane.settle().await.unwrap();
+    assert_eq!((header.top, opened.row(0).as_str()), (0, "b"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn oe1_a_saved_cursor_stays_on_its_text() {
+    let pairs = [
+        ("a\r\nb\x1b7\r\nc\r\nd\r\ne\x1b8X", "bX\nc\nd\ne"),
+        ("a\r\n\x1b[4;3H\x1b7\n\n\x1b8X", "\n  X"),
+        ("ab\x1b7\r\n\n\n\n\n\x1b8X", "  X"),
+    ];
+    copies_as((10, 4), &pairs).await;
+    looks_as((5, 3), &[("aaaaa\x1b7\x1b8b", "aaaab")]).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn oe1_an_underline_without_its_colour_is_white() {
+    let white = "\x1b[4;58;2;255;255;255mx";
+    looks_as((10, 3), &[("\x1b[4;58;5;1;59mx", white)]).await;
 }
 
 #[tokio::test(start_paused = true)]
@@ -248,15 +305,18 @@ async fn oe5_fewer_rows_cut_the_rows_below_the_cursor_first() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn oe5_a_new_width_leaves_the_line_of_the_cursor() {
+async fn oe5_a_new_width_wraps_every_line_and_the_cursor_stays_after_its_text() {
     for (from, to, program, shown) in [
-        ((8, 4), (6, 4), "abcdefghijkl", ("abcdef/ijkl//", (4, 1), 0)),
+        ((6, 4), (12, 4), "abcdefghij", ("abcdefghij///", (10, 0), 0)),
         (
-            (8, 4),
-            (12, 4),
-            "abcdefghijkl",
-            ("abcdefgh/ijkl//", (4, 1), 0),
+            (20, 4),
+            (10, 4),
+            "> abc def ghi jkl",
+            ("> abc def/ghi jkl//", (7, 1), 0),
         ),
+        ((6, 4), (4, 4), "abcdef", ("abcd/ef//", (2, 1), 0)),
+        ((9, 4), (4, 4), "abcdefgh", ("abcd/efgh//", (3, 1), 0)),
+        ((9, 4), (4, 4), "ab\x1b[1;9H", ("ab///", (3, 0), 0)),
         (
             (8, 3),
             (5, 3),
@@ -271,6 +331,20 @@ async fn oe5_a_new_width_leaves_the_line_of_the_cursor() {
         ),
     ] {
         resizes_to([from, to], program, shown).await;
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn oe5_a_program_that_goes_on_after_a_new_width_writes_after_its_text() {
+    for (from, to, rows) in [(10, 6, ["abcdef", "ghX"]), (9, 4, ["abcd", "efgh"])] {
+        let mut opened = Opened::with(from, 4, "abcdefgh").await;
+        opened
+            .terminals
+            .resize_read_only(&opened.id, to, 4)
+            .unwrap();
+        opened.print("X");
+        opened.pane.settle().await;
+        assert_eq!([opened.row(0), opened.row(1)], rows);
     }
 }
 

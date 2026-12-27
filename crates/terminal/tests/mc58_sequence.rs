@@ -16,7 +16,7 @@ use contracts::terminal::SpawnParams;
 use rpc::Bus;
 use serde_json::{Value, json};
 use terminal::Terminals;
-use terminal::reconcile::{apply, labels, parse, reconcile};
+use terminal::reconcile::{labels, parse};
 
 const PROJECT: &str = "mc58";
 const STEPS: usize = 30;
@@ -104,6 +104,10 @@ fn ps() -> BTreeMap<u32, u32> {
         .collect()
 }
 
+fn ended(pid: u32) -> bool {
+    !ps().contains_key(&pid)
+}
+
 fn kill(pid: u32) {
     let _ = nix::sys::signal::kill(
         nix::unistd::Pid::from_raw(i32::try_from(pid).unwrap()),
@@ -129,7 +133,6 @@ enum Core {
     Real {
         bin: PathBuf,
         home: tempfile::TempDir,
-        session: String,
     },
 }
 
@@ -141,48 +144,59 @@ impl Core {
             dir.path(),
             "test-core",
             &format!(
-                "TMPDIR=\"$here\" exec '{}' \"$@\"",
+                "TMPDIR=\"$here\" HOME=\"$here\" exec '{}' \"$@\"",
                 env!("CARGO_BIN_EXE_herdr-core-test")
             ),
         );
         Self::Test { dir }
     }
 
-    fn real(bin: &Path, n: u64) -> Self {
+    fn real(bin: &Path) -> Self {
         let home = tempfile::Builder::new()
             .prefix("mc58-")
             .tempdir_in("/tmp")
             .unwrap();
-        let session = format!("mc58-{n}");
-        assert_ne!(session, "roundup", "a test never reaches the App's session");
-        std::fs::write(home.path().join("session"), &session).unwrap();
+        std::fs::write(home.path().join("herdr-core-persist"), "").unwrap();
         link_core(
             home.path(),
             "real-core",
             &format!(
-                "session=$(cat \"$here/session\")\n[ \"$session\" = roundup ] && exit 9\n\
-                 exec env -i PATH=/usr/bin:/bin HOME=\"$here\" '{}' connect --session \"$session\"",
+                "exec env -i PATH=/usr/bin:/bin HOME=\"$here\" '{}' \"$@\"",
                 bin.display()
             ),
         );
         Self::Real {
             bin: bin.to_owned(),
             home,
-            session,
         }
+    }
+
+    fn home(&self) -> &Path {
+        match self {
+            Self::Test { dir } => dir.path(),
+            Self::Real { home, .. } => home.path(),
+        }
+    }
+
+    fn sessions(&self) -> Vec<String> {
+        let states = std::fs::read_dir(self.home().join(".local/state/herdr-core"));
+        let mut names: Vec<_> = states
+            .into_iter()
+            .flatten()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
     }
 
     fn wrapper(&self) -> PathBuf {
-        match self {
-            Self::Test { dir } => dir.path().join("core"),
-            Self::Real { home, .. } => home.path().join("core"),
-        }
+        self.home().join("core")
     }
 
-    async fn connect(&self) -> herdr::Conn {
+    async fn connect(&self, session: &str) -> Result<herdr::Conn, herdr::Error> {
         let mut command = tokio::process::Command::new(self.wrapper());
-        command.arg("connect");
-        herdr::Conn::spawn(command, TIMEOUT).await.unwrap()
+        command.args(["connect", "--session", session]);
+        herdr::Conn::spawn(command, TIMEOUT).await
     }
 
     fn status(bin: &Path, home: &Path, session: &str) -> Value {
@@ -195,52 +209,64 @@ impl Core {
         .unwrap()
     }
 
-    fn processes(&self) -> (Vec<u32>, Option<u32>) {
+    fn processes(&self) -> (Vec<u32>, Vec<u32>) {
         match self {
             Self::Test { dir } => {
                 let pid = std::fs::read_to_string(dir.path().join("herdr-core.pid")).unwrap();
-                (vec![pid.trim().parse().unwrap()], None)
+                (vec![pid.trim().parse().unwrap()], Vec::new())
             }
-            Self::Real { bin, home, session } => {
-                let status = Self::status(bin, home.path(), session);
-                let core = u32::try_from(status["pid"].as_u64().unwrap()).unwrap();
-                let socket = Command::new("lsof")
-                    .args(["-a", "-p", &core.to_string(), "-U", "-Fn"])
-                    .output()
-                    .unwrap();
-                let ours = format!("n{}/", home.path().display());
-                assert!(
-                    String::from_utf8_lossy(&socket.stdout)
-                        .lines()
-                        .any(|line| line.starts_with(&ours)),
-                    "core {core} listens on no socket under {}",
-                    home.path().display()
-                );
-                let holders = status["holders"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .map(|h| u32::try_from(h["pid"].as_u64().unwrap()).unwrap())
-                    .collect::<Vec<_>>();
-                for holder in &holders {
-                    let command = Command::new("ps")
-                        .args(["-o", "command=", "-p", &holder.to_string()])
-                        .output()
-                        .unwrap();
-                    assert!(
-                        String::from_utf8_lossy(&command.stdout)
-                            .contains(&format!("--socket {}/", home.path().display())),
-                        "holder {holder} is not this test's"
-                    );
+            Self::Real { bin, home } => {
+                let (mut holders, mut cores) = (Vec::new(), Vec::new());
+                for session in self.sessions() {
+                    let (held, core) = Self::processes_of(bin, home.path(), &session);
+                    holders.extend(held);
+                    cores.push(core);
                 }
-                (holders, Some(core))
+                (holders, cores)
             }
         }
     }
 
+    fn processes_of(bin: &Path, home: &Path, session: &str) -> (Vec<u32>, u32) {
+        let status = Self::status(bin, home, session);
+        let core = u32::try_from(status["pid"].as_u64().unwrap()).unwrap();
+        let socket = Command::new("lsof")
+            .args(["-a", "-p", &core.to_string(), "-U", "-Fn"])
+            .output()
+            .unwrap();
+        let ours = format!("n{}/", home.display());
+        assert!(
+            ended(core)
+                || String::from_utf8_lossy(&socket.stdout)
+                    .lines()
+                    .any(|line| line.starts_with(&ours)),
+            "core {core} listens on no socket under {}",
+            home.display()
+        );
+        let holders = status["holders"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|h| u32::try_from(h["pid"].as_u64().unwrap()).unwrap())
+            .collect::<Vec<_>>();
+        for holder in &holders {
+            let command = Command::new("ps")
+                .args(["-o", "command=", "-p", &holder.to_string()])
+                .output()
+                .unwrap();
+            assert!(
+                ended(*holder)
+                    || String::from_utf8_lossy(&command.stdout)
+                        .contains(&format!("--socket {}/", home.display())),
+                "holder {holder} is not this test's"
+            );
+        }
+        (holders, core)
+    }
+
     async fn restart(&self) {
-        let (parents, core) = self.processes();
-        let gone: Vec<u32> = parents.iter().copied().chain(core).collect();
+        let (holders, cores) = self.processes();
+        let gone: Vec<u32> = holders.into_iter().chain(cores).collect();
         for pid in &gone {
             kill(*pid);
         }
@@ -261,14 +287,16 @@ impl Core {
                 })
                 .await;
             }
-            Self::Real { bin, home, session } => {
+            Self::Real { bin, home } => {
                 self.processes();
-                sh(
-                    bin,
-                    &["server", "restart", "--json"],
-                    &[("HOME", home.path())],
-                    Some(session),
-                );
+                for session in self.sessions() {
+                    sh(
+                        bin,
+                        &["server", "restart", "--json"],
+                        &[("HOME", home.path())],
+                        Some(&session),
+                    );
+                }
             }
         }
     }
@@ -281,8 +309,8 @@ impl Drop for Core {
                 let _ = std::fs::remove_file(dir.path().join("herdr-core-persist"));
             }
             Self::Real { .. } => {
-                let (holders, core) = self.processes();
-                for pid in holders.iter().copied().chain(core) {
+                let (holders, cores) = self.processes();
+                for pid in holders.into_iter().chain(cores) {
                     kill(pid);
                 }
             }
@@ -292,38 +320,25 @@ impl Drop for Core {
 
 struct Daemon {
     terminals: Terminals,
-    conn: herdr::Conn,
     data: tempfile::TempDir,
 }
 
 impl Daemon {
-    async fn start(core: &Core) -> Self {
+    fn start(core: &Core) -> Self {
         let data = tempfile::tempdir().unwrap();
         let terminals = Terminals::open(data.path(), Bus::new())
             .unwrap()
             .with_core(core.wrapper());
-        Self {
-            terminals,
-            conn: core.connect().await,
-            data,
-        }
+        Self { terminals, data }
     }
 
-    async fn settle(&mut self, core: &Core, agents: &[String]) -> Vec<String> {
-        let steps = match reconcile(&self.conn, PROJECT, agents).await {
-            Ok((_, steps)) => steps,
-            Err(herdr::Error::Closed) => {
-                self.conn = core.connect().await;
-                reconcile(&self.conn, PROJECT, agents).await.unwrap().1
-            }
-            Err(err) => panic!("reconcile: {err}"),
-        };
-        for step in &steps {
-            if let Err(err) = apply(&self.conn, step).await {
-                assert!(
-                    matches!(&err, herdr::Error::Rpc(e) if e.kind == "not_found"),
-                    "{step:?}: {err}"
-                );
+    async fn settle(&self, agents: &[String]) -> Vec<String> {
+        for tries in 0..2 {
+            match self.terminals.reconcile_open(PROJECT, agents).await {
+                Ok(_) => break,
+                Err(terminal::Error::NotFound(_)) => {}
+                Err(_) if tries == 0 => {}
+                Err(err) => panic!("reconcile: {err}"),
             }
         }
         let mut shown = Vec::new();
@@ -353,11 +368,28 @@ impl Daemon {
 }
 
 async fn listed(core: &Core) -> Value {
-    core.connect()
-        .await
-        .call("terminal.list", json!({"all": true}))
-        .await
-        .unwrap()
+    for _ in 0..20 {
+        match list_sessions(core).await {
+            Err(herdr::Error::Closed) => {}
+            listed => return listed.unwrap(),
+        }
+    }
+    panic!("a session closes at each of 20 reads");
+}
+
+async fn list_sessions(core: &Core) -> Result<Value, herdr::Error> {
+    let mut all = Vec::new();
+    for session in core.sessions() {
+        let conn = core.connect(&session).await?;
+        let reply = conn.call("terminal.list", json!({"all": true})).await?;
+        for terminal in reply["terminals"].as_array().unwrap() {
+            let mut terminal = terminal.clone();
+            let id = terminal["address"].as_str().unwrap();
+            terminal["address"] = json!(format!("{session}/{id}"));
+            all.push(terminal);
+        }
+    }
+    Ok(json!({ "terminals": all }))
 }
 
 fn pid_of(list: &Value, address: &str) -> Option<u32> {
@@ -382,14 +414,10 @@ async fn kill_program(core: &Core, n: usize) {
         return;
     };
     kill(pid);
-    let conn = core.connect().await;
-    let conn = &conn;
-    until(&format!("{} finished", target.address), || async move {
-        let got = conn
-            .call("terminal.get", json!({"terminal": target.address}))
-            .await
-            .unwrap();
-        got["state"] == "finished"
+    until(&format!("{} finished", target.address), || async {
+        let list = parse(PROJECT, &listed(core).await);
+        list.iter()
+            .all(|t| t.address != target.address || t.finished)
     })
     .await;
 }
@@ -463,16 +491,16 @@ async fn run(core: &Core, seed: u64) -> Vec<String> {
     let _seed = Seed(seed);
     let mut agents: Vec<String> = (1..=3).map(|n| format!("a{n}")).collect();
     let mut next = agents.len() + 1;
-    let mut daemons = vec![Daemon::start(core).await];
-    let mut shown = daemons[0].settle(core, &agents).await;
+    let mut daemons = vec![Daemon::start(core)];
+    let mut shown = daemons[0].settle(&agents).await;
     for event in sequence(seed, STEPS) {
         match event {
-            Event::DaemonRestart => daemons[0] = Daemon::start(core).await,
+            Event::DaemonRestart => daemons[0] = Daemon::start(core),
             Event::CoreRestart => core.restart().await,
             Event::CoreUpgrade => core.upgrade().await,
             Event::SecondDaemon => {
                 daemons.truncate(1);
-                daemons.push(Daemon::start(core).await);
+                daemons.push(Daemon::start(core));
             }
             Event::KillProgram(n) => kill_program(core, n).await,
             Event::DeleteAgent(n) => {
@@ -481,16 +509,16 @@ async fn run(core: &Core, seed: u64) -> Vec<String> {
                 next += 1;
             }
         }
-        match daemons.as_mut_slice() {
+        match daemons.as_slice() {
             [one, two] => {
-                let (a, b) = tokio::join!(one.settle(core, &agents), two.settle(core, &agents));
+                let (a, b) = tokio::join!(one.settle(&agents), two.settle(&agents));
                 shown.extend(a.into_iter().chain(b));
             }
-            [one] => shown.extend(one.settle(core, &agents).await),
+            [one] => shown.extend(one.settle(&agents).await),
             _ => unreachable!(),
         }
     }
-    shown.extend(daemons[0].settle(core, &agents).await);
+    shown.extend(daemons[0].settle(&agents).await);
     check(core, &agents, &shown)
         .await
         .into_iter()
@@ -551,15 +579,15 @@ async fn mc58_real_core_sequence_matches_ps() {
         .unwrap(),
     )
     .unwrap();
-    let core = Core::real(&bin, 0);
-    let Core::Real { home, session, .. } = &core else {
+    let core = Core::real(&bin);
+    let Core::Real { home, .. } = &core else {
         unreachable!()
     };
     let schema: Value = serde_json::from_str(&sh(
         &bin,
         &["schema"],
         &[("HOME", home.path())],
-        Some(session),
+        Some("mc58"),
     ))
     .unwrap();
     assert_eq!(schema["info"]["version"], pinned["version"], "MC55's pin");
@@ -572,7 +600,7 @@ async fn mc58_real_core_sequence_matches_ps() {
         .unwrap_or(10);
     let mut broken = Vec::new();
     for n in 0..count {
-        let core = Core::real(&bin, n);
+        let core = Core::real(&bin);
         broken.extend(run(&core, first.wrapping_add(n)).await);
     }
     eprintln!(
@@ -586,8 +614,8 @@ async fn mc58_real_core_accepts_the_machine_params_roundup_sends() {
     let Some(bin) = real_core("mc58_real_core_accepts_the_machine_params_roundup_sends") else {
         return;
     };
-    let core = Core::real(&bin, 0);
-    let conn = core.connect().await;
+    let core = Core::real(&bin);
+    let conn = core.connect("mc58").await.unwrap();
     for (method, reply) in [
         (
             "machine.add",

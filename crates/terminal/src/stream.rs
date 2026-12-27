@@ -124,6 +124,41 @@ pub(super) fn type_one(
     true
 }
 
+pub(super) fn deliver(
+    output: &broadcast::Sender<Chunk>,
+    chunk: Chunk,
+    printed: &AtomicBool,
+) -> bool {
+    if output.receiver_count() > 0 {
+        let _ = output.send(chunk);
+        return false;
+    }
+    if printed.load(Ordering::Relaxed) {
+        return false;
+    }
+    printed.store(true, Ordering::SeqCst);
+    let read = output.receiver_count() > 0;
+    if read {
+        printed.store(false, Ordering::SeqCst);
+    }
+    !read
+}
+
+impl Entry {
+    pub(super) fn read(&self) -> Option<broadcast::Receiver<Chunk>> {
+        let receiver = self.output.as_ref().map(broadcast::Sender::subscribe);
+        self.printed.store(false, Ordering::SeqCst);
+        receiver
+    }
+
+    pub(super) fn listed(&self) -> TerminalInfo {
+        TerminalInfo {
+            printed: self.printed.load(Ordering::SeqCst),
+            ..self.info.clone()
+        }
+    }
+}
+
 pub(super) fn publish(
     shared: &Shared,
     number: u64,
@@ -139,7 +174,10 @@ pub(super) fn publish(
             let at = (shared.clock)();
             recorder.locked("recorder lock")?.read(data, at)?;
         }
-        let log = Arc::clone(&screen.locked("terminal screen lock")?.log);
+        let (log, printed) = {
+            let state = screen.locked("terminal screen lock")?;
+            (Arc::clone(&state.log), Arc::clone(&state.printed))
+        };
         let (seen, reported, offset, mut log) = {
             let mut state = screen.locked("terminal screen lock")?;
             let offset = state.after;
@@ -172,16 +210,16 @@ pub(super) fn publish(
             };
             (seen, reported, offset, log)
         };
-        {
-            log.push(data);
-            if output.receiver_count() > 0 {
-                let _ = output.send(Chunk {
-                    offset,
-                    len: read as u32,
-                });
-            }
-        }
+        log.push(data);
+        let chunk = Chunk {
+            offset,
+            len: read as u32,
+        };
+        let unread = deliver(output, chunk, &printed);
         drop(log);
+        if unread {
+            shared.printed(number);
+        }
         if shared.answer_status_query.load(Ordering::Relaxed) && !reported.reply.is_empty() {
             shared.type_into(slot, number, &reported.reply);
         }
@@ -206,6 +244,14 @@ pub(super) fn publish(
 }
 
 impl Shared {
+    pub(super) fn printed(&self, number: u64) {
+        let id = number.to_string();
+        self.bus.emit(
+            Actor::daemon(),
+            EventData::TerminalPrinted(TerminalId { id }),
+        );
+    }
+
     pub(super) fn type_into(&self, slot: slots::Slot, number: u64, bytes: &[u8]) {
         if !slot.has(slots::Slot::RUNNING) {
             return;

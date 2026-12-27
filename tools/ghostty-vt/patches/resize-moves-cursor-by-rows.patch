@@ -1,20 +1,19 @@
 diff --git a/src/terminal/PageList.zig b/src/terminal/PageList.zig
-index 25cb44f..d224a78 100644
+index 25cb44f..65cd614 100644
 --- a/src/terminal/PageList.zig
 +++ b/src/terminal/PageList.zig
-@@ -1291,8 +1291,9 @@ pub const Resize = struct {
+@@ -1291,8 +1291,8 @@ pub const Resize = struct {
      blank: ?Blank = null,
  
      /// Place the rows and the cursor as xterm.js does: rows below the cursor
 -    /// go before any row turns into history, whatever they hold. Needs
 -    /// `cursor` with its pin.
-+    /// go before any row turns into history, whatever they hold. The line
-+    /// the cursor is on keeps its rows, because the program draws it again.
++    /// go before any row turns into history, whatever they hold.
 +    /// Needs `cursor` with its pin.
      like_xterm: bool = false,
  
      /// The saved cursor, which `like_xterm` moves the way xterm.js does.
-@@ -1431,7 +1432,13 @@ fn resizeCols(
+@@ -1431,7 +1431,13 @@ fn resizeCols(
      opts: Resize,
  ) Allocator.Error!void {
      assert(cols != self.cols);
@@ -29,15 +28,28 @@ index 25cb44f..d224a78 100644
  
      // The active area is always the last `rows` rows, so a reflow that
      // changes the number of rows our text needs slides the active area
-@@ -1592,6 +1599,7 @@ fn resizeCols(
-                 self,
-                 row,
-                 if (preserved_cursor) |c| c.tracked_pin else null,
-+                if (xterm) |*x| x.next(&reflow_cursor, row) else .rewrap,
-             );
+@@ -1588,11 +1594,15 @@ fn resizeCols(
+                     .line => blanking = row.rowAndCell().row.wrap,
+                     .to_bottom => {},
+                 }
+-            } else try reflow_cursor.reflowRow(
+-                self,
+-                row,
+-                if (preserved_cursor) |c| c.tracked_pin else null,
+-            );
++            } else {
++                if (xterm) |*x| x.next(&reflow_cursor, row);
++                try reflow_cursor.reflowRow(
++                    self,
++                    row,
++                    if (preserved_cursor) |c| c.tracked_pin else null,
++                    xterm != null,
++                );
++            }
  
              // Once we're done reflowing a page, we're done with it, so
-@@ -1615,6 +1623,7 @@ fn resizeCols(
+             // make it available for reuse (or destroy it). Making it
+@@ -1615,6 +1625,7 @@ fn resizeCols(
          // At the end of the reflow, setup our total row cache
          // log.warn("total old={} new={}", .{ self.total_rows, reflow_cursor.total_rows });
          self.total_rows = reflow_cursor.total_rows;
@@ -45,22 +57,24 @@ index 25cb44f..d224a78 100644
      }
  
      // If our total rows is less than our active rows, we need to grow.
-@@ -1690,6 +1699,181 @@ fn resizeCols(
+@@ -1690,6 +1701,122 @@ fn resizeCols(
      }
  }
  
 +/// Where xterm.js leaves the rows and the cursors when the columns change.
-+/// It counts rows rather than following text: it rewraps every line but the
-+/// one the cursor is on, then moves the cursor by the rows that gave.
++/// It counts rows rather than following text. The cursor's column follows
++/// the text, so that the next character does not land inside a word.
 +const XtermReflow = struct {
-+    narrower: bool,
 +    rows: usize,
 +    history: usize,
 +    cursor_y: usize,
 +    cursor_pin: *Pin,
 +    saved_y: usize,
 +    saved_pin: ?*Pin,
-+    kept: struct { start: usize, end: usize },
++
++    /// The row above the first one is gone, but the row still says that it
++    /// goes on from it.
++    continues: bool,
 +
 +    /// While nothing is in history, the new row of each old row.
 +    slots: []usize,
@@ -83,49 +97,19 @@ index 25cb44f..d224a78 100644
 +        else
 +            0;
 +
-+        // xterm.js looks for the cursor's line from the bottom up, and has
-+        // already moved the cursor by the rows the lines below it gained.
-+        const cursor_row = history + cursor_y;
-+        var at = cursor_row;
-+        var end = list.total_rows;
-+        var last = list.getBottomRight(.screen).?;
-+        const start = while (true) {
-+            const first = lineStart(last);
-+            const start = end - first.rows;
-+            if (at >= start and at < end) break start;
-+            if (start <= cursor_row) {
-+                end = start;
-+                break start;
-+            }
-+            if (narrower) at += rewrappedRows(first.pin, first.rows, cols) - first.rows;
-+            last = first.pin.up(1).?;
-+            end = start;
-+        };
-+
 +        return .{
-+            .narrower = narrower,
 +            .rows = list.total_rows,
 +            .history = history,
 +            .cursor_y = cursor_y,
 +            .cursor_pin = opts.cursor.?.pin.?,
 +            .saved_y = saved_y,
 +            .saved_pin = opts.saved_cursor,
-+            .kept = .{ .start = start, .end = end },
++            .continues = list.getTopLeft(.screen).rowAndCell().row.wrap_continuation,
 +            .slots = try list.pool.alloc.alloc(
 +                usize,
 +                if (narrower and history == 0) list.rows else 0,
 +            ),
 +        };
-+    }
-+
-+    fn lineStart(last: Pin) struct { pin: Pin, rows: usize } {
-+        var first = last;
-+        var rows: usize = 1;
-+        while (first.up(1)) |above| : (rows += 1) {
-+            if (!above.rowAndCell().row.wrap) break;
-+            first = above;
-+        }
-+        return .{ .pin = first, .rows = rows };
 +    }
 +
 +    /// A wide character that did not fit leaves its row a blank last cell.
@@ -137,40 +121,11 @@ index 25cb44f..d224a78 100644
 +        return below.cells(.all)[0].wide == .wide;
 +    }
 +
-+    fn rewrappedRows(first: Pin, count: usize, cols: size.CellCountInt) usize {
-+        var rows: usize = 1;
-+        var x: usize = 0;
-+        var row = first;
-+        for (0..count) |i| {
-+            const cells = row.cells(.all);
-+            var len = cells.len;
-+            if (i + 1 == count) {
-+                while (len > 0 and cells[len - 1].isBlank()) len -= 1;
-+            } else {
-+                if (blankBeforeWide(row)) len -= 1;
-+                row = row.down(1).?;
-+            }
-+            for (cells[0..len]) |cell| {
-+                const width: usize = switch (cell.wide) {
-+                    .narrow => 1,
-+                    .wide => @min(2, cols),
-+                    .spacer_head, .spacer_tail => continue,
-+                };
-+                if (x + width > cols) {
-+                    rows += 1;
-+                    x = 0;
-+                }
-+                x += width;
-+            }
-+        }
-+        return rows;
-+    }
-+
 +    fn next(
 +        self: *XtermReflow,
 +        reflow: *const ReflowCursor,
 +        row: Pin,
-+    ) ReflowCursor.Wrapping {
++    ) void {
 +        const index = self.index;
 +        self.index += 1;
 +        if (!self.in_line) {
@@ -181,10 +136,6 @@ index 25cb44f..d224a78 100644
 +        if (index < self.slots.len) {
 +            self.slots[index] = self.line_row + index - self.line;
 +        }
-+        return if (index >= self.kept.start and index < self.kept.end)
-+            .keep
-+        else
-+            .like_xterm;
 +    }
 +
 +    fn finish(
@@ -200,6 +151,7 @@ index 25cb44f..d224a78 100644
 +            for (list.total_rows..@max(rows, list.rows)) |_| _ = try list.grow();
 +        }
 +
++        const cursor_x = self.cursor_pin.x;
 +        const added = rows -| self.rows;
 +        const removed = self.rows -| rows;
 +        const below = list.rows - 1 - self.cursor_y;
@@ -213,11 +165,12 @@ index 25cb44f..d224a78 100644
 +            above.rowAndCell().row.wrap = below_it.rowAndCell().row.wrap_continuation;
 +        }
 +        list.total_rows -= list.dropRows(@intCast(dropped));
++        if (self.continues) list.getTopLeft(.screen).rowAndCell().row.wrap_continuation = true;
 +
 +        const history = list.total_rows - list.rows;
 +        const cursor_y = self.cursor_y + dropped - @min(self.cursor_y, removed -| self.history);
 +        const saved_y = @min(self.saved_y + added -| removed -| history, list.rows - 1);
-+        self.cursor_pin.* = list.pin(.{ .active = .{ .y = @intCast(cursor_y) } }).?;
++        self.cursor_pin.* = list.pin(.{ .active = .{ .x = cursor_x, .y = @intCast(cursor_y) } }).?;
 +        if (self.saved_pin) |p| {
 +            p.* = list.pin(.{ .active = .{ .y = @intCast(saved_y) } }).?;
 +        }
@@ -227,68 +180,39 @@ index 25cb44f..d224a78 100644
  // We use a cursor to track where we are in the src/dst. This is very
  // similar to Screen.Cursor, so see that for docs on individual fields.
  // We don't use a Screen because we don't need all the same data and we
-@@ -1759,22 +1943,43 @@ const ReflowCursor = struct {
+@@ -1759,12 +1886,15 @@ const ReflowCursor = struct {
          };
      }
  
-+    const Wrapping = enum {
-+        /// Join the row with the line it is on and wrap that line again.
-+        rewrap,
-+
-+        /// The same, but a pin after the text moves to the end of the text.
-+        /// It never makes the line longer.
-+        like_xterm,
-+
-+        /// Cut or widen the row and keep it a row of its own.
-+        keep,
-+    };
-+
-     /// Reflow the provided row in to this cursor.
+-    /// Reflow the provided row in to this cursor.
++    /// Reflow the provided row in to this cursor. With `like_xterm` a pin
++    /// after the text moves to the end of the text and never makes the line
++    /// longer.
      fn reflowRow(
          self: *ReflowCursor,
          list: *PageList,
          row: Pin,
          cursor_pin: ?*Pin,
-+        wrapping: Wrapping,
++        like_xterm: bool,
      ) Allocator.Error!void {
          const src_page: *Page = row.node.page();
          const src_row = row.rowAndCell().row;
-         const src_y = row.y;
-+        const wraps = src_row.wrap and wrapping != .keep;
-+        const continues = src_row.wrap_continuation and wrapping != .keep;
-         const cells = src_row.cells.ptr(src_page.memory)[0..src_page.size.cols];
- 
+@@ -1774,6 +1904,7 @@ const ReflowCursor = struct {
          // Calculate the columns in this row. First up we trim non-semantic
          // rightmost blanks.
          var cols_len = src_page.size.cols;
--        if (!src_row.wrap) {
-+        if (wrapping == .keep) {
-+            cols_len = @min(cols_len, self.page.size.cols);
-+            if (cells[cols_len - 1].wide == .wide) cols_len -= 1;
-+        } else if (wrapping == .like_xterm and wraps) {
-+            if (XtermReflow.blankBeforeWide(row)) cols_len -= 1;
-+        }
-+        if (!wraps) {
++        if (like_xterm and src_row.wrap and XtermReflow.blankBeforeWide(row)) cols_len -= 1;
+         if (!src_row.wrap) {
              while (cols_len > 0) {
                  if (!cells[cols_len - 1].isEmpty()) break;
-                 cols_len -= 1;
-@@ -1784,7 +1989,7 @@ const ReflowCursor = struct {
-         // Blanks after this column have only a background color. They fill
-         // the row the text ends on and never start another one.
-         var text_len = cols_len;
--        if (!src_row.wrap) {
-+        if (!wraps) {
-             while (text_len > 0 and cells[text_len - 1].isBlank()) text_len -= 1;
-         }
- 
-@@ -1809,6 +2014,17 @@ const ReflowCursor = struct {
+@@ -1809,6 +1940,17 @@ const ReflowCursor = struct {
  
                  if (cursor_pin != null and p == cursor_pin.?) continue;
  
-+                if (wrapping != .rewrap) {
++                if (like_xterm) {
 +                    p.x = @min(p.x, text_len -| 1);
 +                    if (cols_len > 0) continue;
-+                    if (continues) {
++                    if (src_row.wrap_continuation) {
 +                        p.node = self.node;
 +                        p.x = self.x;
 +                        p.y = self.y;
@@ -299,54 +223,17 @@ index 25cb44f..d224a78 100644
                  // If this pin is in the blanks on the right and past the end
                  // of the dst col width then we move it to the end of the dst
                  // col width instead.
-@@ -1834,13 +2050,19 @@ const ReflowCursor = struct {
-             }
-         }
- 
-+        // A kept row is written even if it is blank, for its wrap flags.
-+        if (wrapping == .keep) {
-+            cols_len = @max(cols_len, 1);
-+            text_len = @max(text_len, 1);
-+        }
-+
-         // Defer processing of blank rows so that blank rows
-         // at the end of the page list are never written.
-         if (cols_len == 0) {
+@@ -1840,7 +1982,7 @@ const ReflowCursor = struct {
              // If this blank row was a wrap continuation somehow
              // then we won't need to write it since it should be
              // a part of the previously written row.
 -            if (!src_row.wrap_continuation) self.new_rows += 1;
-+            if (!continues or wrapping == .like_xterm) self.new_rows += 1;
++            if (!src_row.wrap_continuation or like_xterm) self.new_rows += 1;
              return;
          }
  
-@@ -1876,7 +2098,7 @@ const ReflowCursor = struct {
-         // that starts partway through a row findable. With a pending wrap,
-         // the continuation starts the next row instead, and the loop below
-         // marks that row.
--        if (!src_row.wrap_continuation or
-+        if (!continues or
-             (!self.pending_wrap and
-                 (self.x == 0 or self.page_row.semantic_prompt == .none)))
-         {
-@@ -2011,9 +2233,14 @@ const ReflowCursor = struct {
-         }
- 
-         // If the source row isn't wrapped then we should scroll afterwards.
--        if (!src_row.wrap) {
-+        if (!wraps) {
-             self.new_rows += 1;
-         }
-+
-+        if (wrapping == .keep) {
-+            self.page_row.wrap = src_row.wrap;
-+            self.page_row.wrap_continuation = src_row.wrap_continuation;
-+        }
-     }
- 
-     /// Reflow the provided row in to this cursor as one blank row that
 diff --git a/src/terminal/Screen.zig b/src/terminal/Screen.zig
-index 01d1293..8eabeb8 100644
+index 01d1293..663999b 100644
 --- a/src/terminal/Screen.zig
 +++ b/src/terminal/Screen.zig
 @@ -208,13 +208,13 @@ pub const Cursor = struct {
@@ -370,7 +257,23 @@ index 01d1293..8eabeb8 100644
  };
  
  /// State required for all charset operations.
-@@ -2150,7 +2150,12 @@ pub inline fn resize(
+@@ -2137,6 +2137,15 @@ const resize_tw = tripwire.module(enum {
+     pages,
+ }, resize);
+ 
++/// The columns of the cursor's row that hold text or wrap onto the next.
++fn cursorTextLen(self: *const Screen) usize {
++    const cells = self.cursor.page_pin.cells(.all);
++    if (self.cursor.page_row.wrap) return cells.len;
++    var len = cells.len;
++    while (len > 0 and cells[len - 1].isBlank()) len -= 1;
++    return len;
++}
++
+ /// Resize the screen. The rows or cols can be bigger or smaller. If this
+ /// returns an error, the screen is unchanged.
+ pub inline fn resize(
+@@ -2150,7 +2159,12 @@ pub inline fn resize(
      // modify its X/Y for reflow. Do this before changing any state since
      // tracking the pin can fail.
      const saved_cursor_pin: ?*Pin = saved_cursor: {
@@ -384,7 +287,34 @@ index 01d1293..8eabeb8 100644
          const pin = self.pages.pin(.{ .active = .{
              .x = sc.x,
              .y = sc.y,
-@@ -2310,9 +2315,13 @@ pub inline fn resize(
+@@ -2187,6 +2201,10 @@ pub inline fn resize(
+     // node and serial so after a successful resize we can tell whether that
+     // page survived and still needs its temporary references released.
+     const cursor_next_x = self.cursor.x + @intFromBool(self.cursor.pending_wrap);
++    const cursor_past_text = if (opts.reflow and opts.cols != self.pages.cols)
++        cursor_next_x - @min(self.cursor.x, self.cursorTextLen() -| 1)
++    else
++        null;
+     const cursor_node = self.cursor.page_pin.node;
+     const cursor_node_serial = cursor_node.serial;
+     const cursor_style = self.cursor.style;
+@@ -2277,10 +2295,12 @@ pub inline fn resize(
+     self.cursor.page_pin.garbage = false;
+ 
+     // xterm.js forgets a pending wrap and keeps the column of the next
+-    // character.
++    // character. When lines wrap again, that is as far past the text of the
++    // cursor's row as before.
+     if (opts.like_xterm) {
+-        self.cursor.pending_wrap = false;
+-        self.cursorHorizontalAbsolute(@min(cursor_next_x, opts.cols - 1));
++        const x = if (cursor_past_text) |past| self.cursor.x + past else cursor_next_x;
++        self.cursorHorizontalAbsolute(@min(x, opts.cols - 1));
++        self.cursor.pending_wrap = cursor_past_text != null and x == opts.cols;
+     }
+ 
+     // If resize moved a cursor with pending wrap away from the right edge,
+@@ -2310,9 +2330,13 @@ pub inline fn resize(
      };
  
      // If we reflowed a saved cursor, update it.
@@ -402,10 +332,10 @@ index 01d1293..8eabeb8 100644
          if (opts.like_xterm) {
              sc.x = @min(sc.x + @intFromBool(sc.pending_wrap), opts.cols - 1);
 diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
-index b8b5c30..af6a6b6 100644
+index e2fa734..71c6123 100644
 --- a/src/terminal/Terminal.zig
 +++ b/src/terminal/Terminal.zig
-@@ -4983,7 +4983,7 @@ pub fn resize(
+@@ -4953,7 +4953,7 @@ pub fn resize(
      try primary.resize(.{
          .cols = opts.cols,
          .rows = opts.rows,

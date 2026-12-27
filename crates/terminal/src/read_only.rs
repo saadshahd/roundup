@@ -12,6 +12,7 @@ impl Terminals {
         let number = self.next.fetch_add(1, Ordering::SeqCst);
         let (events, _) = broadcast::channel(EVENT_BACKLOG);
         let (output, _) = broadcast::channel(OUTPUT_BACKLOG);
+        let screen = ScreenState::new(cols, rows);
         self.shared.table()?.insert(
             number,
             Entry {
@@ -27,12 +28,14 @@ impl Terminals {
                     exit_code: None,
                     owner: Some(owner.to_owned()),
                     status: None,
+                    printed: false,
                 },
                 events,
                 output: Some(output),
                 handle: None,
                 read_only: true,
-                screen: Arc::new(Mutex::new(ScreenState::new(cols, rows))),
+                printed: Arc::clone(&screen.printed),
+                screen: Arc::new(Mutex::new(screen)),
             },
         );
         self.shared
@@ -71,17 +74,18 @@ impl Terminals {
             None => {}
         }
         state.after += bytes.len() as u64;
-        let log = Arc::clone(&state.log);
+        let (log, printed) = (Arc::clone(&state.log), Arc::clone(&state.printed));
         let mut log = log.locked("terminal log lock")?;
         drop(state);
         log.push(bytes);
-        if let Some(output) = output
-            && output.receiver_count() > 0
-        {
-            let _ = output.send(Chunk {
-                offset,
-                len: bytes.len() as u32,
-            });
+        let chunk = Chunk {
+            offset,
+            len: bytes.len() as u32,
+        };
+        let unread = output.is_some_and(|output| stream::deliver(&output, chunk, &printed));
+        drop(log);
+        if unread {
+            self.shared.printed(number);
         }
         Ok(())
     }

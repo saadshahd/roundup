@@ -1,0 +1,55 @@
+diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
+index 3db270c..bdd9036 100644
+--- a/src/terminal/Terminal.zig
++++ b/src/terminal/Terminal.zig
+@@ -4410,6 +4410,9 @@ pub fn eraseLine(
+     // Get our start/end positions depending on mode.
+     const start, const end = switch (mode) {
+         .right => right: {
++            // With a pending wrap the cursor is after the last column.
++            if (self.screens.active.cursor.pending_wrap) return;
++
+             var x = self.screens.active.cursor.x;
+ 
+             // If our X is a wide spacer tail then we need to erase the
+@@ -4452,10 +4455,6 @@ pub fn eraseLine(
+         },
+     };
+ 
+-    // All modes will clear the pending wrap state and we know we have
+-    // a valid mode at this point.
+-    self.screens.active.cursor.pending_wrap = false;
+-
+     // We always mark our row as dirty
+     self.screens.active.cursorMarkDirty();
+ 
+@@ -4616,9 +4615,6 @@ pub fn eraseDisplay(
+             );
+             rowClearWrapAbove(self.screens.active.pages.getTopLeft(.active));
+ 
+-            // Unsets pending wrap state
+-            self.screens.active.cursor.pending_wrap = false;
+-
+             if (comptime build_options.kitty_graphics) {
+                 // ED2 clears visible placements but preserves graphics that
+                 // are wholly in scrollback.
+@@ -4645,9 +4641,6 @@ pub fn eraseDisplay(
+                     protected,
+                 );
+             }
+-
+-            // Unsets pending wrap state. Should be done by eraseLine.
+-            assert(!self.screens.active.cursor.pending_wrap);
+         },
+ 
+         .above => {
+@@ -4663,9 +4656,6 @@ pub fn eraseDisplay(
+                     protected,
+                 );
+             }
+-
+-            // Unsets pending wrap state
+-            assert(!self.screens.active.cursor.pending_wrap);
+         },
+ 
+         .scrollback => self.screens.active.eraseHistory(null),

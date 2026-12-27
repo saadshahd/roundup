@@ -162,25 +162,20 @@ pub(super) fn core_vars(scratch: Option<&std::path::Path>) -> BTreeMap<String, S
             std::env::var("TMPDIR").ok(),
         ))
         .chain(test_vars())
-        .chain(scratch.map(|dir| ("HOME".to_owned(), dir.to_string_lossy().into_owned())))
-        .chain(kept_programs_tmp(scratch))
+        .chain(scratch.into_iter().flat_map(home_vars))
         .collect()
 }
 
-#[cfg(feature = "test-support")]
-pub(super) fn kept_programs_tmp(scratch: Option<&std::path::Path>) -> Option<(String, String)> {
-    let process = std::env::var_os("TMPDIR").map(std::path::PathBuf::from);
-    let dir = scratch
-        .map(std::path::Path::to_path_buf)
-        .into_iter()
-        .chain(process)
-        .find(|dir| dir.join("herdr-core-persist").exists())?;
-    Some(("TMPDIR".to_owned(), dir.to_string_lossy().into_owned()))
+fn home_vars(home: &std::path::Path) -> Vec<(String, String)> {
+    let kept = keeps_programs(home).then_some("TMPDIR");
+    std::iter::once("HOME")
+        .chain(kept)
+        .map(|name| (name.to_owned(), home.to_string_lossy().into_owned()))
+        .collect()
 }
 
-#[cfg(not(feature = "test-support"))]
-pub(super) fn kept_programs_tmp(_: Option<&std::path::Path>) -> Option<(String, String)> {
-    None
+pub(super) fn keeps_programs(home: &std::path::Path) -> bool {
+    home.join("herdr-core-persist").exists()
 }
 
 #[cfg(feature = "test-support")]
@@ -260,68 +255,17 @@ impl Terminals {
     }
 
     pub fn with_core(mut self, binary: impl Into<std::path::PathBuf>) -> Self {
-        self.core = Arc::new(Core {
-            bin: Some(binary.into()),
-            session: self.core.session.clone(),
-            ..Core::default()
-        });
+        self.core = Arc::new(Core::new(Some(binary.into()), self.core.session.clone()));
         self
     }
 
     pub fn with_session(mut self, session: impl Into<String>) -> Self {
-        self.core = Arc::new(Core {
-            bin: self.core.bin.clone(),
-            session: session.into(),
-            ..Core::default()
-        });
+        self.core = Arc::new(Core::new(self.core.bin.clone(), session.into()));
         self
     }
 
     pub async fn restart_core(&self) -> Result<(), Error> {
-        #[cfg(feature = "test-support")]
-        {
-            let Some(home) = self.core.scratch.get() else {
-                return Ok(());
-            };
-            let lost = self.core.conn.lock().await.clone();
-            let upgrade = home.path().join("herdr-core-upgrade");
-            std::fs::write(&upgrade, "").map_err(Error::internal)?;
-            let mut tick = tokio::time::interval(Duration::from_millis(20));
-            let gone = async {
-                while upgrade.exists() || lost.as_ref().is_some_and(|conn| !conn.is_closed()) {
-                    tick.tick().await;
-                }
-            };
-            tokio::time::timeout(Duration::from_secs(5), gone)
-                .await
-                .map_err(|_| Error::internal("the test core did not restart"))
-        }
-        #[cfg(not(feature = "test-support"))]
-        {
-            let Some(core_bin) = &self.core.bin else {
-                return Err(Error::core(&herdr::Error::Missing));
-            };
-            let mut vars = core_vars(None);
-            vars.insert("HC_SESSION".to_owned(), self.core.session.clone());
-            let mut command = rpc::busy::async_command("env");
-            command
-                .arg("-i")
-                .args(vars.iter().map(|(name, value)| format!("{name}={value}")))
-                .arg(core_bin)
-                .args(["server", "restart"])
-                .kill_on_drop(true);
-            let done = tokio::time::timeout(CORE_TIMEOUT, command.output())
-                .await
-                .map_err(|_| Error::core(&herdr::Error::TimedOut))?
-                .map_err(Error::internal)?;
-            if !done.status.success() {
-                return Err(Error::internal(format!(
-                    "core_error: restart failed: {}",
-                    String::from_utf8_lossy(&done.stderr).trim()
-                )));
-            }
-            Ok(())
-        }
+        self.core.restart().await
     }
 
     #[cfg(feature = "test-support")]
@@ -344,14 +288,13 @@ impl Terminals {
 
     #[cfg(feature = "test-support")]
     pub fn keep_programs_across_restarts(&self) -> std::io::Result<()> {
-        let home = match self.core.scratch.get() {
-            Some(home) => home,
-            None => {
-                let home = scratch_home()?;
-                self.core.scratch.get_or_init(|| home)
-            }
-        };
-        std::fs::write(home.path().join("herdr-core-persist"), "")
+        let home = self.core.scratch().map_err(std::io::Error::other)?;
+        std::fs::write(home.join("herdr-core-persist"), "")
+    }
+
+    #[cfg(feature = "test-support")]
+    pub async fn clear_unused_sessions(&self) {
+        self.core.clear_unused().await;
     }
 
     pub(super) async fn core(&self) -> Result<Arc<herdr::Conn>, Error> {

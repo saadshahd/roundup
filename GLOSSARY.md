@@ -54,7 +54,8 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Agent | same | bot, worker; and session for an Agent. |
 | Terminal | same | process, console |
 | Terminal preparation (`TerminalPreparation`, `prepareTerminal`, `prepare`, `bind`) | none | — |
-| Terminal labels (`terminal::reconcile::labels`, `Listed`, `Step`, `plan`, `reconcile`, `for_agent`, `Terminals::spawn_labelled`: the Project, Agent and Attempt a Terminal in the core carries, and the steps that make the core's live list match the Agents) | none | — |
+| Terminal labels (`terminal::reconcile::labels`, `Listed`, `Step`, `plan`, `reconcile`, `for_agent`, `Programs`, `Terminals::spawn_labelled`: the Project, Agent and Attempt a Terminal in the core carries, and the steps that make the core's live list match the Agents) | none | — |
+| Core session (`terminal::core`, `clear_unused_sessions`, core address `<session>/<id>`: the herdr-core session one Terminal runs in and ends with; the shared session `roundup` holds the Terminals an earlier version started; `scenarios/terminal-sessions.md`) | none | — |
 | Terminal dimensions (`cols`, `rows`, `terminal::window`) | same | — |
 | Keystroke sample (`KeystrokeSample`) | keystroke sample | — |
 | Keystroke measurement (`MeasureParams`, `Measurement`, `terminal.measure`) | keystroke measurement | — |
@@ -361,6 +362,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Terminal view (`view`, `OutputSelect.view`, `OutputSelect.line`, `ViewStart`, `terminal.scroll`, `ViewScroll`, `terminal.text`, `TextParams`, `TextPlace`, `TextRead`, `terminal.turns`, `phone.setViews`: the rows of a Terminal a Pane or a phone can see, sent as paint bytes; `scenarios/one-engine.md`) | same | — |
 | Page stream (`page_stream`, `PageStreams`, `PageSender`, `stream_read`, `readStream`: the messages of one subscription on their way from the App to one window, read in batches; `scenarios/one-engine.md` OE14) | none | — |
 | Output window (`output_window::Window`, `TERMINAL_BYTES`, `APP_BYTES`, `terminal_output_consumed`, `OutputSubscription.consumed`: the selected output the App sent the webview that xterm has not yet parsed, bounded per Terminal and for all Terminals together) | none | — |
+| Unread output (`terminal.printed`, `TerminalInfo.printed`: a Terminal printed since anything last read its output) | dot on a bubble | — |
 | Terminal scheme (`terminal.scheme`, `SchemeParams`, `Scheme`) | same | — |
 | Restart core (`terminal.restartCore`, `restart_core`, `registry_unsaved`) | Restart core | — |
 | RPC output intake (`Client::take_output`, `OutputFrame`) | same | — |

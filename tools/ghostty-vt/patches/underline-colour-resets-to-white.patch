@@ -1,0 +1,14 @@
+diff --git a/src/terminal/style.zig b/src/terminal/style.zig
+index 5413dcd..779ae3a 100644
+--- a/src/terminal/style.zig
++++ b/src/terminal/style.zig
+@@ -178,7 +178,8 @@ pub const Style = packed struct(u128) {
+ 
+             .underline_color => |rgb| s.underline_color = .rgb(rgb),
+             .@"256_underline_color" => |idx| s.underline_color = .palette(idx),
+-            .reset_underline_color => s.underline_color = .none,
++            // White, as in xterm.js, where only a full reset ends the colour.
++            .reset_underline_color => s.underline_color = .rgb(.{ .r = 0xff, .g = 0xff, .b = 0xff }),
+         }
+         return s;
+     }

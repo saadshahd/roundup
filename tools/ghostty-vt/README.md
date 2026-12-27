@@ -37,7 +37,7 @@ rebuilt, and a changed manifest gives CI a new cache key.
 | `reverse-index-ends-wrap.patch` | `ESC M` on the top row at the right edge kept the pending wrap, so the next character landed a row lower. |
 | `zero-count-is-one.patch` | A count of 0 in `CSI I S Z L M P a e` did nothing; xterm takes it as 1. |
 | `one-mouse-event-mode.patch` | `CSI ? 1003 l` after `CSI ? 1002 h` left mouse events on; in xterm one event mode replaces another and any reset ends them. |
-| `region-scroll-ends-wrap.patch` | A line feed that scrolled a region left rows marked as wrapped across the region's edges. |
+| `wrap-moves-with-row.patch` | Whether a row goes on from the one above stayed with the place, not the row, and any erase ended the wrap onto the next row; in xterm.js a row takes it along when it scrolls, and only a line feed or an erase from its first column ends it. |
 | `coloured-blanks-stay-on-row.patch` | Cells with only a background colour at the end of a row made extra rows in a narrower window. |
 | `prompt-clear-keeps-no-rows.patch` | `CSI 2 J` at a prompt marked with OSC 133 moved the screen into scrollback; xterm only clears it. |
 | `prompt-mark-moves-nothing.patch` | OSC 133 A, N or L away from column 0 started a new line, and at column 0 it ended the wrap from the row above. |
@@ -57,7 +57,11 @@ rebuilt, and a changed manifest gives CI a new cache key.
 | `reports-of-shown-state.patch` | Modes 47, 1047 and 1049 reported three states, and `CSI 6 n` counted from the region in origin mode; xterm.js reports the screen shown and counts from its top. |
 | `grapheme-mode-changes-nothing.patch` | `CSI ?2027 h` joined emoji and skin tones into one cell; OpenCode sends it unasked, and xterm.js has no such mode. |
 | `resize-cuts-rows-below-cursor.patch` | Fewer rows moved text into history while rows below the cursor stayed; xterm.js cuts the rows below the cursor first, whatever they hold. A resize also ends a pending wrap. |
-| `resize-keeps-cursor-line.patch` | A new width wrapped the line the cursor is on again, which a program that redraws it does not expect; xterm.js leaves that line's rows and moves the cursor by the rows the other lines gain or lose. |
+| `resize-moves-cursor-by-rows.patch` | A new width put the cursor on another row than the App's xterm.js, which counts the rows every line gains or loses, and forgot that the first row goes on from one that has left the history. The cursor's column still follows its text: xterm.js writes the next character inside a word. |
+| `erase-past-edge-erases-nothing.patch` | `CSI K` or `CSI J` after a character in the last column erased that character; the cursor is past it. |
+| `scroll-up-keeps-no-history.patch` | `CSI S` moved rows into history; xterm.js drops them. |
+| `saved-cursor-stays-on-text.patch` | `ESC 8` went back to the same row of the screen after it had scrolled, and brought back a pending wrap; xterm.js goes to the row the text moved to. |
+| `underline-colour-resets-to-white.patch` | `CSI 59 m` went back to the text colour; xterm.js underlines in white until `CSI 0 m`. |
 
 Drop a patch when the pinned commit has the repair. To change one, edit a clone
 of the pinned source, save `git diff` to `patches/`, and update its SHA-256.

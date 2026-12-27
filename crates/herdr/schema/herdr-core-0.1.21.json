@@ -173,6 +173,14 @@
         "properties": {"removed": {"type": "string"}}
       }
     },
+    "server.stop": {
+      "params": {"type": "object", "properties": {}},
+      "result": {
+        "type": "object",
+        "required": ["stopped"],
+        "properties": {"stopped": {"type": "boolean"}}
+      }
+    },
     "machine.exec": {
       "errors": {"invalid_params": -32602, "spawn_failed": -32000, "machine_unknown": -32000, "unavailable": -32000, "needs_update": -32000},
       "params": {

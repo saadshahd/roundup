@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::END_WAIT;
 
 const KILL_WAIT: Duration = Duration::from_secs(10);
 
@@ -48,11 +49,12 @@ impl Terminals {
             .slot(number)
             .ok_or_else(|| Error::not_found(format!("running terminal {id}")))?;
         self.shared.mark_stopping(slot, true);
+        let mut ended = handle.ended.clone();
         match handle
             .conn()?
             .call(
                 "terminal.kill",
-                serde_json::json!({"terminal": handle.core_id}),
+                serde_json::json!({"terminal": crate::core::id_in_core(&handle.core_id, handle.machine.as_deref())}),
             )
             .await
         {
@@ -61,11 +63,19 @@ impl Terminals {
                 return Err(Error::not_found("running terminal"));
             }
             Err(err) => {
+                let session_ends = matches!(err, herdr::Error::Closed)
+                    && handle.machine.is_none()
+                    && crate::core::in_own_session(&handle.core_id);
+                if session_ends
+                    && let Ok(Ok(_)) =
+                        tokio::time::timeout(END_WAIT, ended.wait_for(|ended| *ended)).await
+                {
+                    return Err(Error::not_found("running terminal"));
+                }
                 self.shared.mark_stopping(slot, false);
                 return Err(Error::core(&err));
             }
         }
-        let mut ended = handle.ended.clone();
         match tokio::time::timeout(wait, ended.wait_for(|ended| *ended)).await {
             Ok(result) => {
                 result.map_err(Error::internal)?;

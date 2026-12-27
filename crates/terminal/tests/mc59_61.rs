@@ -186,14 +186,16 @@ async fn ch7077c_a_named_core_session_reaches_the_core() {
     )
     .unwrap();
     std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
-    for name in ["roundup-dev", "roundup"] {
+    let argv = async |name: &str| {
         let terminals = Terminals::open(dir.path(), Bus::new())
             .unwrap()
             .with_core(&wrapper)
             .with_session(name);
         let _ = terminals.spawn(params(dir.path(), &["cat"], &[])).await;
         let argv = std::fs::read_to_string(dir.path().join("argv")).unwrap();
-        let session = argv.split("--session").nth(1).unwrap().trim();
-        assert!(session.starts_with(&format!("{name}-test-")), "{argv}");
-    }
+        argv.split("--session").nth(1).unwrap().trim().to_owned()
+    };
+    let (dev, app) = (argv("roundup-dev").await, argv("roundup").await);
+    assert_eq!(dev[..4], argv("roundup-dev").await[..4]);
+    assert_ne!(dev[..4], app[..4]);
 }

@@ -231,6 +231,7 @@ struct Entry {
     handle: Option<Arc<Handle>>,
     read_only: bool,
     screen: Arc<Mutex<ScreenState>>,
+    printed: Arc<AtomicBool>,
 }
 
 struct Shared {
@@ -355,11 +356,7 @@ impl Terminals {
         Ok(Self {
             #[cfg(feature = "test-support")]
             test_input: None,
-            core: Arc::new(Core {
-                bin: host::default_core(),
-                session: host::SESSION.to_owned(),
-                ..Core::default()
-            }),
+            core: Arc::new(Core::new(host::default_core(), host::SESSION.to_owned())),
             remotes: Arc::new(Remotes::ssh()),
             shared: Arc::new(Shared {
                 bus,
@@ -793,13 +790,12 @@ impl Terminals {
                 .get(&number)
                 .filter(|entry| entry.handle.is_some() || entry.read_only)
                 .ok_or_else(|| Error::not_found(format!("terminal {id}")))?;
-            let sender = entry
-                .output
-                .as_ref()
-                .ok_or_else(|| Error::not_found(format!("terminal {id}")))?;
             let log = Arc::clone(&entry.screen.locked("terminal screen lock")?.log);
             let end = log.locked("terminal log lock")?.end();
-            (end, sender.subscribe(), log)
+            let receiver = entry
+                .read()
+                .ok_or_else(|| Error::not_found(format!("terminal {id}")))?;
+            (end, receiver, log)
         };
         Ok(OutputStream {
             receiver,
@@ -940,7 +936,7 @@ impl Terminals {
     pub async fn list(&self) -> Vec<TerminalInfo> {
         let mut infos = Vec::new();
         match self.shared.table() {
-            Ok(table) => infos.extend(table.values().map(|entry| entry.info.clone())),
+            Ok(table) => infos.extend(table.values().map(Entry::listed)),
             Err(err) => log::warn!("terminals not listed: {err}"),
         }
         infos.sort_by_key(|info| info.id.parse::<u64>().unwrap_or(u64::MAX));

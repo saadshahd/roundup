@@ -1,5 +1,8 @@
 use super::*;
-use crate::reconcile::{Listed, Step, apply, reconcile};
+use crate::core::{id_in_core, in_own_session, joined};
+use crate::reconcile::{Listed, Step, apply, for_agent, reconcile};
+
+const TITLE_BACKLOG: usize = 64;
 
 pub struct Adopted {
     pub cwd: String,
@@ -70,70 +73,69 @@ impl Terminals {
     ) -> Result<Spawned, Error> {
         check_program(&params)?;
         window(params.cols, params.rows)?;
-        let (conn, host) = match &params.machine {
+        let remote = match &params.machine {
             Some(machine) => {
                 remote::check_machine(machine)?;
-                let (conn, host) = self.remote_with_host(machine).await?;
-                (conn, Some(host))
+                Some(self.remote_with_host(machine).await?)
             }
-            None => {
-                if !Path::new(&params.cwd).is_dir() {
-                    return Err(invalid(format!("cwd is not a directory: {}", params.cwd)));
-                }
-                (self.core().await?, None)
-            }
+            None if Path::new(&params.cwd).is_dir() => None,
+            None => return Err(invalid(format!("cwd is not a directory: {}", params.cwd))),
         };
         let number = self.next.fetch_add(1, Ordering::Relaxed);
-        let shared = self.shares_core.load(Ordering::Relaxed);
-        if !shared
-            && let Some(Listed { address, .. }) =
-                self.labelled_program(&conn, labels.as_ref()).await
+        let adopted = |draft| Adopted {
+            cwd: params.cwd.clone(),
+            cols: params.cols,
+            rows: params.rows,
+            program: program_name(params.command.as_deref()),
+            machine: params.machine.clone(),
+            draft,
+        };
+        if !self.shares_core.load(Ordering::Relaxed)
+            && let Some(Listed { address, .. }) = self
+                .labelled_program(remote.as_ref().map(|(conn, _)| conn), labels.as_ref())
+                .await
         {
+            let (conn, host) = match remote {
+                Some((conn, host)) => (conn, Some(host)),
+                None => (self.core.at(&address).await?, None),
+            };
+            let id = id_in_core(&address, host.as_deref());
             let pid = conn
-                .call("terminal.get", serde_json::json!({"terminal": address}))
+                .call("terminal.get", serde_json::json!({"terminal": id}))
                 .await
                 .ok()
-                .and_then(|got| got.get("pid").and_then(Value::as_u64))
-                .and_then(|pid| u32::try_from(pid).ok());
-            let adopted = Adopted {
-                cwd: params.cwd,
-                cols: params.cols,
-                rows: params.rows,
-                program: program_name(params.command.as_deref()),
-                machine: params.machine,
-                draft: Draft::Unknown,
-            };
+                .and_then(|got| pid_of(&got));
+            let adopted = adopted(Draft::Unknown);
             return self
                 .adopt(conn, host, address, pid, adopted, owner, number)
                 .await;
         }
-        let ran = host::run(&conn, &self.shared, &params, number, labels.as_ref()).await?;
-        let core_id = ran
-            .get("address")
-            .and_then(Value::as_str)
-            .ok_or_else(|| Error::internal("terminal.run answered no address"))?
-            .to_owned();
-        let pid = ran
-            .get("pid")
-            .and_then(Value::as_u64)
-            .and_then(|pid| u32::try_from(pid).ok());
-        self.adopt(
-            conn,
-            host,
-            core_id,
-            pid,
-            Adopted {
-                cwd: params.cwd,
-                cols: params.cols,
-                rows: params.rows,
-                program: program_name(params.command.as_deref()),
-                machine: params.machine,
-                draft: Draft::Clear,
-            },
-            owner,
-            number,
-        )
-        .await
+        let (session, conn, host) = match remote {
+            Some((conn, host)) => (None, conn, Some(host)),
+            None => {
+                let (session, conn) = self.core.start().await?;
+                (session, conn, None)
+            }
+        };
+        let started = async {
+            let ran = host::run(&conn, &self.shared, &params, number, labels.as_ref()).await?;
+            let id = ran
+                .get("address")
+                .and_then(Value::as_str)
+                .ok_or_else(|| Error::internal("terminal.run answered no address"))?;
+            let core_id = joined(session.as_deref(), id);
+            let (pid, adopted) = (pid_of(&ran), adopted(Draft::Clear));
+            self.adopt(conn, host, core_id, pid, adopted, owner, number)
+                .await
+        };
+        let started = started.await;
+        if started.is_err()
+            && let Some(session) = &session
+            && let Err(err) = self.core.end(session).await
+        {
+            log::warn!("session {session} did not end after a failed start: {err}");
+        }
+        started
     }
 
     pub async fn live_program(
@@ -142,26 +144,38 @@ impl Terminals {
         project: &str,
         agent: &str,
     ) -> Option<Listed> {
-        let conn = match machine {
-            Some(machine) => self.remote(machine).await.ok()?,
-            None => self.core().await.ok()?,
+        let remote = match machine {
+            Some(machine) => Some(self.remote(machine).await.ok()?),
+            None => None,
         };
-        crate::reconcile::for_agent(&conn, project, agent)
-            .await
-            .ok()
-            .flatten()
+        self.program_of(remote.as_ref(), project, agent).await
     }
 
-    async fn labelled_program(&self, conn: &herdr::Conn, labels: Option<&Value>) -> Option<Listed> {
+    async fn labelled_program(
+        &self,
+        remote: Option<&Arc<herdr::Conn>>,
+        labels: Option<&Value>,
+    ) -> Option<Listed> {
         let label = |key: &str| labels?.get(key)?.as_str();
         let (project, agent) = (
             label(crate::reconcile::PROJECT)?,
             label(crate::reconcile::AGENT)?,
         );
-        crate::reconcile::for_agent(conn, project, agent)
-            .await
-            .ok()
-            .flatten()
+        self.program_of(remote, project, agent).await
+    }
+
+    async fn program_of(
+        &self,
+        remote: Option<&Arc<herdr::Conn>>,
+        project: &str,
+        agent: &str,
+    ) -> Option<Listed> {
+        match remote {
+            Some(conn) => for_agent(&**conn, project, agent).await,
+            None => for_agent(&self.core, project, agent).await,
+        }
+        .ok()
+        .flatten()
     }
 
     pub async fn reconcile_open(
@@ -169,25 +183,35 @@ impl Terminals {
         project: &str,
         agents: &[String],
     ) -> Result<(Vec<Step>, Vec<Listed>), Error> {
-        let conn = self.core().await?;
-        let (listed, steps) = reconcile(&conn, project, agents)
-            .await
-            .map_err(|err| Error::core(&err))?;
+        let (listed, steps) = reconcile(&self.core, project, agents).await?;
         let (mut done, mut live) = (Vec::new(), Vec::new());
         for step in steps {
-            match &step {
-                Step::End(_) => {}
-                Step::Remove(address) => self.keep_finished(&conn, address).await?,
+            let address = match &step {
+                Step::End(address) | Step::Remove(address) => address,
                 Step::Attach(address) => {
                     live.extend(listed.iter().find(|t| &t.address == address).cloned());
                     continue;
                 }
                 Step::Start(_) => continue,
+            };
+            match self.settle(&step, address).await {
+                Ok(()) => done.push(step),
+                Err(err) if in_own_session(address) => {
+                    log::warn!("terminal {address} is not settled: {err}");
+                }
+                Err(err) => return Err(err),
             }
-            apply(&conn, &step).await.map_err(|err| Error::core(&err))?;
-            done.push(step);
         }
         Ok((done, live))
+    }
+
+    async fn settle(&self, step: &Step, address: &str) -> Result<(), Error> {
+        if matches!(step, Step::Remove(_))
+            && let Err(err) = self.keep_finished(address).await
+        {
+            log::warn!("terminal {address} ended and its last screen is lost: {err}");
+        }
+        apply(&self.core, step).await
     }
 
     pub async fn reconcile_at_open(
@@ -195,36 +219,20 @@ impl Terminals {
         project: &str,
         agents: &[String],
     ) -> Result<(Vec<Step>, Vec<Listed>), Error> {
-        if self.core.conn.lock().await.is_none()
-            && (cfg!(feature = "test-support") || !self.earlier_session_may_exist())
+        if !self.core.is_connected().await
+            && (cfg!(feature = "test-support") || !self.core.may_hold_programs().await)
         {
             return Ok(Default::default());
         }
         self.reconcile_open(project, agents).await
     }
 
-    fn earlier_session_may_exist(&self) -> bool {
-        if cfg!(feature = "test-support") {
-            return crate::host::kept_programs_tmp(None).is_some();
-        }
-        let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
-        let tmpdir = std::env::var_os("TMPDIR").map(std::path::PathBuf::from);
-        core_session_may_exist(
-            self.core.bin.as_deref(),
-            home.as_deref(),
-            tmpdir.as_deref(),
-            &self.core.session,
-        )
-    }
-
     pub async fn restore_user_shells(&self, project: &str, data: &str, owners: &[String]) -> usize {
-        if self.core.conn.lock().await.is_none() && !self.earlier_session_may_exist() {
+        if !self.core.may_hold_programs().await {
             return 0;
         }
-        let Ok(conn) = self.core().await else {
-            return 0;
-        };
-        let Ok(owned) = crate::reconcile::list_owned(&conn, project, data).await else {
+        self.core.clear_unused_later();
+        let Ok(owned) = crate::reconcile::list_owned(&self.core, project, data).await else {
             return 0;
         };
         let mut restored = 0;
@@ -236,7 +244,7 @@ impl Terminals {
                 } else {
                     Step::End(shell.address)
                 };
-                let _ = apply(&conn, &step).await;
+                let _ = apply(&self.core, &step).await;
                 continue;
             }
             let known_here = self.shared.table().is_ok_and(|table| {
@@ -273,16 +281,20 @@ impl Terminals {
         restored
     }
 
-    async fn keep_finished(&self, conn: &Arc<herdr::Conn>, address: &str) -> Result<(), Error> {
+    async fn keep_finished(&self, address: &str) -> Result<(), Error> {
+        let conn = self.core.at(address).await?;
         let got = conn
-            .call("terminal.get", serde_json::json!({"terminal": address}))
+            .call(
+                "terminal.get",
+                serde_json::json!({"terminal": id_in_core(address, None)}),
+            )
             .await
             .map_err(|err| Error::core(&err))?;
         let text = |key: &str| got.get(key).and_then(Value::as_str).map(str::to_owned);
         let number = self.next.fetch_add(1, Ordering::Relaxed);
         let mut spawned = self
             .adopt(
-                Arc::clone(conn),
+                conn,
                 None,
                 address.to_owned(),
                 None,
@@ -344,7 +356,7 @@ impl Terminals {
         let machine = adopted.machine.as_deref();
         let (conn, host, got) = match self.look_up_core_terminal(core_id, machine).await? {
             (_, _, Err(err)) if machine.is_none() && is_core_loss(&Error::core(&err)) => {
-                self.core.conn.lock().await.take();
+                self.core.drop_conn(core_id).await?;
                 self.look_up_core_terminal(core_id, machine).await?
             }
             looked_up => looked_up,
@@ -354,10 +366,7 @@ impl Terminals {
         if got.get("state").and_then(Value::as_str) != Some("live") {
             return Err(Error::not_found(format!("terminal {core_id} is not live")));
         }
-        let pid = got
-            .get("pid")
-            .and_then(Value::as_u64)
-            .and_then(|pid| u32::try_from(pid).ok());
+        let pid = pid_of(&got);
         let number = self.next.fetch_add(1, Ordering::Relaxed);
         self.adopt(conn, host, core_id.to_owned(), pid, adopted, owner, number)
             .await
@@ -381,10 +390,13 @@ impl Terminals {
                 let (conn, host) = self.remote_with_host(machine).await?;
                 (conn, Some(host))
             }
-            None => (self.core().await?, None),
+            None => (self.core.at(core_id).await?, None),
         };
         let got = conn
-            .call("terminal.get", serde_json::json!({"terminal": core_id}))
+            .call(
+                "terminal.get",
+                serde_json::json!({"terminal": id_in_core(core_id, host.as_deref())}),
+            )
             .await;
         Ok((conn, host, got))
     }
@@ -404,13 +416,9 @@ impl Terminals {
         getrandom::fill(&mut nonce).map_err(Error::internal)?;
         let incarnation = nonce.iter().map(|byte| format!("{byte:02x}")).collect();
         let params = adopted;
+        let id = id_in_core(&core_id, host.as_deref()).to_owned();
         let stream = conn
-            .attach(
-                &core_id,
-                params.cols,
-                params.rows,
-                SNAPSHOT_SCROLLBACK as u32,
-            )
+            .attach(&id, params.cols, params.rows, SNAPSHOT_SCROLLBACK as u32)
             .await
             .map_err(|err| Error::core(&err))?;
         let link = Arc::new(Mutex::new(Link {
@@ -424,7 +432,10 @@ impl Terminals {
             None => writer,
         };
         let screen = Arc::new(Mutex::new(ScreenState::new(params.cols, params.rows)));
-        let log = Arc::clone(&screen.locked("terminal screen lock")?.log);
+        let (log, printed) = {
+            let state = screen.locked("terminal screen lock")?;
+            (Arc::clone(&state.log), Arc::clone(&state.printed))
+        };
         let (ended, program_ended) = watch::channel(false);
         let (output, output_receiver) = broadcast::channel(OUTPUT_BACKLOG);
         let (input, queued) = tokio::sync::mpsc::channel(UNREAD_BYTES);
@@ -440,7 +451,7 @@ impl Terminals {
             recorder,
             line: draft::Line::new(params.draft),
         });
-        let (sender, events) = broadcast::channel(EVENT_BACKLOG);
+        let (sender, events) = broadcast::channel(TITLE_BACKLOG);
         {
             let mut ends = self
                 .shared
@@ -466,12 +477,14 @@ impl Terminals {
                         exit_code: None,
                         owner,
                         status: None,
+                        printed: false,
                     },
                     events: sender,
                     output: Some(output.clone()),
                     handle: Some(Arc::clone(&handle)),
                     read_only: false,
                     screen: Arc::clone(&screen),
+                    printed,
                 },
             )
             .with(slots::Slot::RUNNING);
@@ -483,17 +496,18 @@ impl Terminals {
         let files = machine
             .is_some()
             .then(|| pictures::fetch_on(Arc::clone(&link)));
+        let core = machine.is_none().then(|| Arc::downgrade(&self.core));
         let reach = match machine.zip(host) {
             Some((machine, host)) => remote::Reach::Machine {
                 remotes: Arc::clone(&self.remotes),
                 machine,
                 host,
             },
-            None => remote::Reach::Local(Arc::downgrade(&self.core)),
+            None => remote::Reach::Local(Arc::downgrade(&self.core), core_id.clone()),
         };
         let relink = remote::relink(
             Arc::new(reach),
-            core_id.clone(),
+            id.clone(),
             Arc::clone(&link),
             Arc::clone(&screen),
         );
@@ -507,13 +521,16 @@ impl Terminals {
                 Ok(Some(code)) => Some(code),
                 Ok(None) => {
                     let conn = link.lock().map_or(conn, |link| Arc::clone(&link.conn));
-                    host::finished_code(&conn, &core_id, Duration::from_millis(100)).await
+                    host::finished_code(&conn, &id, Duration::from_millis(100)).await
                 }
                 Err(err) => {
                     log::warn!("terminal {number}: output stopped: {err}");
                     Some(i32::MAX)
                 }
             };
+            if let Some(core) = core.and_then(|core| core.upgrade()) {
+                core.end_after_exit(&core_id).await;
+            }
             ended.send_replace(true);
             if let Ok(mut ends) = shared.program_ends.locked("terminal program ends lock") {
                 slots::put(&mut ends, number, None);
@@ -536,6 +553,11 @@ impl Terminals {
             },
         })
     }
+}
+
+fn pid_of(terminal: &Value) -> Option<u32> {
+    let pid = terminal.get("pid")?.as_u64()?;
+    u32::try_from(pid).ok()
 }
 
 pub(super) fn check_program(params: &SpawnParams) -> Result<(), Error> {
@@ -616,7 +638,10 @@ fn is_core_loss(error: &Error) -> bool {
         if ["core_closed", "core_silent", "core_missing"].iter().any(|code| text.starts_with(code)))
 }
 
-async fn reopen_once<T, Op, Fut, Re, ReFut, Dropped>(mut op: Op, reopen: Re) -> Result<T, Error>
+pub(super) async fn reopen_once<T, Op, Fut, Re, ReFut, Dropped>(
+    mut op: Op,
+    reopen: Re,
+) -> Result<T, Error>
 where
     Op: FnMut() -> Fut,
     Fut: std::future::Future<Output = Result<T, Error>>,
@@ -630,31 +655,6 @@ where
         }
         other => other,
     }
-}
-
-fn core_session_may_exist(
-    core_bin: Option<&Path>,
-    home: Option<&Path>,
-    tmpdir: Option<&Path>,
-    session: &str,
-) -> bool {
-    if core_bin != Some(Path::new("herdr-core")) {
-        return true;
-    }
-    if tmpdir.is_some_and(|dir| dir.join("herdr-core-persist").exists()) {
-        return true;
-    }
-    let Some(home) = home.filter(|dir| !dir.as_os_str().is_empty()) else {
-        return true;
-    };
-    let config = home.join(".config/herdr-core/config.toml");
-    if config.exists() {
-        match std::fs::read_to_string(&config) {
-            Ok(body) if !body.contains("socket") => {}
-            _ => return true,
-        }
-    }
-    home.join(".local/state/herdr-core").join(session).exists()
 }
 
 #[cfg(test)]
@@ -696,65 +696,5 @@ mod reopen_tests {
         .await;
         assert!(out.is_err());
         assert_eq!(runs.load(Ordering::SeqCst), 2);
-    }
-
-    #[test]
-    fn mc52_empty_core_session_skips_open_reconcile() {
-        let dir = tempfile::tempdir().unwrap();
-        let home = dir.path().join("home");
-        let tmp = dir.path().join("tmp");
-        std::fs::create_dir_all(&home).unwrap();
-        std::fs::create_dir_all(&tmp).unwrap();
-        let default = Some(Path::new("herdr-core"));
-
-        assert!(!core_session_may_exist(
-            default,
-            Some(&home),
-            Some(&tmp),
-            "roundup"
-        ));
-        assert!(core_session_may_exist(
-            Some(Path::new("/custom/core")),
-            Some(&home),
-            Some(&tmp),
-            "roundup"
-        ));
-        assert!(core_session_may_exist(default, None, Some(&tmp), "roundup"));
-
-        let config_dir = home.join(".config/herdr-core");
-        std::fs::create_dir_all(&config_dir).unwrap();
-        std::fs::write(config_dir.join("config.toml"), "notes = false\n").unwrap();
-        assert!(!core_session_may_exist(
-            default,
-            Some(&home),
-            Some(&tmp),
-            "roundup"
-        ));
-
-        std::fs::write(config_dir.join("config.toml"), "socket = \"/tmp/x.sock\"\n").unwrap();
-        assert!(core_session_may_exist(
-            default,
-            Some(&home),
-            Some(&tmp),
-            "roundup"
-        ));
-        std::fs::remove_file(config_dir.join("config.toml")).unwrap();
-
-        std::fs::write(tmp.join("herdr-core-persist"), "").unwrap();
-        assert!(core_session_may_exist(
-            default,
-            Some(&home),
-            Some(&tmp),
-            "roundup"
-        ));
-        std::fs::remove_file(tmp.join("herdr-core-persist")).unwrap();
-
-        std::fs::create_dir_all(home.join(".local/state/herdr-core/roundup")).unwrap();
-        assert!(core_session_may_exist(
-            default,
-            Some(&home),
-            Some(&tmp),
-            "roundup"
-        ));
     }
 }

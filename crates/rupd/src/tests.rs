@@ -375,6 +375,7 @@ impl Module for SelfEnded {
                 exit_code: None,
                 owner: None,
                 status: None,
+                printed: false,
             }])),
             _ => Err(RpcError::not_found("running terminal 1")),
         }

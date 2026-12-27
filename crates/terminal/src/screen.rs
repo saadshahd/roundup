@@ -12,6 +12,7 @@ pub(super) struct ScreenState {
     pub(super) scheme_notices: bool,
     pub(super) status: status::Mirror,
     pub(super) unpublished: pictures::Unpublished,
+    pub(super) printed: Arc<AtomicBool>,
     #[cfg(feature = "ghostty-vt")]
     pub(super) views: view::Views,
 }
@@ -86,6 +87,7 @@ impl ScreenState {
             cols,
             rows,
             unpublished: Arc::default(),
+            printed: Arc::default(),
             scheme_notices: false,
             status: Default::default(),
             #[cfg(feature = "ghostty-vt")]

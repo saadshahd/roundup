@@ -653,6 +653,20 @@ async fn oe5_lines_keep_their_place_through_a_resize_and_a_clear() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn oe3_a_view_reads_what_a_quiet_terminal_printed() {
+    let opened = Opened::with(10, 3, "").await;
+    let (terminals, id) = (&opened.terminals, &opened.id);
+    let printed = async || terminals.list().await.iter().any(|info| info.printed);
+    opened.print("shown");
+    assert!(!printed().await);
+    drop(opened.pane);
+    terminals.append(id, b"quiet").unwrap();
+    assert!(printed().await);
+    let _view = terminals.subscribe_view(id, None).unwrap();
+    assert!(!printed().await);
+}
+
+#[tokio::test(start_paused = true)]
 async fn oe6_text_joins_wrapped_rows_and_ends_lines_as_a_copy_does() {
     let mut opened = Opened::with(10, 3, "first   \r\nabcdefghijKLM  \r\n漢字 end\r\n").await;
     opened.pane.settle().await;

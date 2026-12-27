@@ -215,10 +215,7 @@ async fn x14_all_output_callers_use_selected_streams() {
 }
 
 fn backlog_file() -> std::path::PathBuf {
-    std::path::Path::new("/tmp").join(format!(
-        "herdr-core-backlog-roundup-test-{}",
-        std::process::id()
-    ))
+    std::path::Path::new("/tmp").join(format!("herdr-core-backlog-{}", std::process::id()))
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -84,6 +84,7 @@ pub const EVENT_NAMES: &[&str] = &[
     "phone.changed",
     "guard.refused",
     "terminal.shown",
+    "terminal.printed",
     "todo.created",
     "todo.updated",
     "todo.restored",

@@ -1,0 +1,219 @@
+diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
+index fa68932..876f74f 100644
+--- a/src/terminal/Terminal.zig
++++ b/src/terminal/Terminal.zig
+@@ -2460,7 +2460,8 @@ fn printWrap(self: *Terminal) !void {
+     const old_semantic_clear = cursor.semantic_content_clear_eol;
+ 
+     // Move to the next line
+-    try self.index();
++    const stays = cursor.y == self.rows - 1 and self.scrolling_region.bottom < cursor.y;
++    try self.indexWrapped(mark_wrap);
+     self.screens.active.cursorHorizontalAbsolute(self.scrolling_region.left);
+ 
+     // Our pointer should never move
+@@ -2475,9 +2476,15 @@ fn printWrap(self: *Terminal) !void {
+     }
+ 
+     if (mark_wrap) {
+-        const row = self.screens.active.cursor.page_row;
+         // Always mark the row as a continuation
+-        row.wrap_continuation = true;
++        cursor.page_row.wrap_continuation = true;
++
++        // Below the scrolling region there is no next line to move to, so
++        // it is the row above that wraps onto this one.
++        if (stays) {
++            rowClearWrap(cursor.page_pin.*);
++            rowKeepWrapAbove(cursor.page_pin.*);
++        }
+     }
+ 
+     // Assure that our screen is consistent
+@@ -2525,7 +2532,15 @@ pub fn carriageReturn(self: *Terminal) void {
+ 
+ /// Linefeed moves the cursor to the next line.
+ pub fn linefeed(self: *Terminal) !void {
++    const old_y = self.screens.active.cursor.y;
+     try self.index();
++
++    // An explicit linefeed ends the wrap onto the row it moves to.
++    const cursor = &self.screens.active.cursor;
++    if (cursor.page_row.wrap_continuation and cursor.y != old_y) {
++        rowClearWrapAbove(cursor.page_pin.*);
++    }
++
+     if (self.modes.get(.linefeed)) self.carriageReturn();
+ }
+ 
+@@ -2991,6 +3006,11 @@ pub fn tabReset(self: *Terminal) void {
+ ///
+ /// This unsets the pending wrap state without wrapping.
+ pub fn index(self: *Terminal) !void {
++    try self.indexWrapped(false);
++}
++
++/// See index. If wrapped is true then the cursor's row wraps onto the next.
++fn indexWrapped(self: *Terminal, wrapped: bool) !void {
+     const screen: *Screen = self.screens.active;
+ 
+     // Unset pending wrap state
+@@ -3050,6 +3070,8 @@ pub fn index(self: *Terminal) !void {
+             screen.kitty_images.markDirty();
+         }
+ 
++        defer self.scrollKeepWrap(wrapped);
++
+         // If our scrolling region is at the top, we create scrollback,
+         // but only if our screen retains scrollback. If our screen
+         // doesn't retain scrollback (e.g. the alternate screen) then
+@@ -3631,7 +3653,31 @@ inline fn rowClearWrapContinuation(pin: PageList.Pin) void {
+ /// The row at `pin` was erased, so no row above it wraps onto it.
+ fn rowClearWrapAbove(pin: PageList.Pin) void {
+     rowClearWrapContinuation(pin);
+-    if (pin.up(1)) |above| rowClearWrap(above);
++    rowKeepWrapAbove(pin);
++}
++
++/// The row at `pin` now follows another row. A row that moves takes along
++/// whether it continues a soft wrap, so the row above has to agree.
++fn rowKeepWrapAbove(pin: PageList.Pin) void {
++    const above = pin.up(1) orelse return;
++    if (!pin.rowAndCell().row.wrap_continuation) return rowClearWrap(above);
++    const row = above.rowAndCell().row;
++    row.wrap = true;
++    row.dirty = true;
++}
++
++/// The region scrolled up from its bottom row, where the cursor is. The rows
++/// at its edges have new neighbors. deleteLines does the same itself.
++fn scrollKeepWrap(self: *Terminal, wrapped: bool) void {
++    const region = self.scrolling_region;
++    if (region.top == 0 and region.bottom == self.rows - 1) return;
++    if (region.left > 0 or region.right < self.cols - 1) return;
++
++    const bottom = self.screens.active.cursor.page_pin.*;
++    bottom.rowAndCell().row.wrap_continuation = wrapped;
++    rowKeepWrapAbove(bottom);
++    if (bottom.down(1)) |below| rowKeepWrapAbove(below);
++    if (region.top > 0) rowKeepWrapAbove(bottom.up(region.bottom - region.top).?);
+ }
+ 
+ /// Renew every live page generation in an inclusive range before a full-width
+@@ -3827,18 +3873,14 @@ pub fn insertLines(self: *Terminal, count: usize) void {
+         const top = self.screens.active.cursor.page_pin.*;
+ 
+         // The row above the cursor is now followed by a blank row.
+-        if (top.up(1)) |p| rowClearWrap(p);
++        rowKeepWrapAbove(top);
+ 
+         // The first moved row now follows a blank row.
+-        if (adjusted_count < rem) rowClearWrapContinuation(
+-            top.down(adjusted_count).?,
+-        );
++        if (adjusted_count < rem) rowKeepWrapAbove(top.down(adjusted_count).?);
+ 
+-        // The rows that followed the new bottom row were pushed out
+-        // of the region, and the row below the region lost the row
+-        // it followed.
++        // The row below the region now follows the new bottom row.
+         rowClearWrap(top.down(rem - 1).?);
+-        if (top.down(rem)) |p| rowClearWrapContinuation(p);
++        if (top.down(rem)) |p| rowKeepWrapAbove(p);
+     }
+ }
+ 
+@@ -4008,8 +4050,7 @@ pub fn deleteLines(self: *Terminal, count: usize) void {
+ 
+         // The row above the cursor and the row now at the cursor
+         // were not adjacent before.
+-        if (top.up(1)) |p| rowClearWrap(p);
+-        rowClearWrapContinuation(top);
++        rowKeepWrapAbove(top);
+ 
+         // The last moved row is now followed by a blank row.
+         if (adjusted_count < rem) rowClearWrap(
+@@ -4017,7 +4058,7 @@ pub fn deleteLines(self: *Terminal, count: usize) void {
+         );
+ 
+         // The row below the region now follows a blank row.
+-        if (top.down(rem)) |p| rowClearWrapContinuation(p);
++        if (top.down(rem)) |p| rowKeepWrapAbove(p);
+     }
+ }
+ 
+@@ -4172,8 +4213,8 @@ pub fn deleteChars(self: *Terminal, count_req: usize) void {
+     // Insert blanks. The blanks preserve the background color.
+     self.screens.active.clearCells(page, self.screens.active.cursor.page_row, x[0 .. rem - scroll_amount]);
+ 
+-    // Our row's soft-wrap is always reset.
+-    self.screens.active.cursorResetWrap();
++    // Our row still wraps, without the space a wide character left.
++    self.screens.active.cursor.pending_wrap = false;
+ 
+     // Our row is always dirty
+     self.screens.active.cursorMarkDirty();
+@@ -4294,8 +4335,8 @@ pub fn eraseChars(self: *Terminal, count_req: usize) void {
+     self.screens.active.splitCellBoundary(self.screens.active.cursor.x);
+     self.screens.active.splitCellBoundary(self.screens.active.cursor.x + count);
+ 
+-    // Reset our row's soft-wrap.
+-    self.screens.active.cursorResetWrap();
++    // Unset pending wrap state without wrapping
++    self.screens.active.cursor.pending_wrap = false;
+ 
+     // Mark our cursor row as dirty
+     self.screens.active.cursorMarkDirty();
+@@ -4342,9 +4383,7 @@ pub fn eraseLine(
+                 x -= 1;
+             }
+ 
+-            // Reset our row's soft-wrap.
+-            self.screens.active.cursorResetWrap();
+-            if (x == 0) rowClearWrapAbove(self.screens.active.cursor.page_pin.*);
++            if (self.screens.active.cursor.x == 0) rowClearWrapAbove(self.screens.active.cursor.page_pin.*);
+ 
+             break :right .{ x, self.cols };
+         },
+@@ -4361,10 +4400,6 @@ pub fn eraseLine(
+         },
+ 
+         .complete => complete: {
+-            // Xterm preserves this flag for EL2, but it also doesn't reflow
+-            // rows when resizing. Since we do, the erased row must no longer
+-            // continue onto the next row.
+-            self.screens.active.cursorResetWrap();
+             rowClearWrapAbove(self.screens.active.cursor.page_pin.*);
+ 
+             break :complete .{ 0, self.cols };
+@@ -4485,6 +4520,7 @@ pub fn eraseDisplay(
+                     null,
+                     protected,
+                 );
++                rowClearWrap(self.screens.active.cursor.page_pin.*);
+             }
+         },
+ 
+@@ -4493,6 +4529,14 @@ pub fn eraseDisplay(
+             self.eraseLine(.left, protected_req);
+             rowClearWrapAbove(self.screens.active.cursor.page_pin.*);
+ 
++            // The next line can no longer be wrapped. xterm.js counts it
++            // from the top of the history.
++            if (self.screens.active.cursor.x == self.cols - 1) {
++                if (self.screens.active.pages.pin(.{ .screen = .{
++                    .y = self.screens.active.cursor.y + 1,
++                } })) |next| rowClearWrapAbove(next);
++            }
++
+             // All lines above
+             if (self.screens.active.cursor.y > 0) {
+                 self.screens.active.clearRows(
+@@ -4500,6 +4544,7 @@ pub fn eraseDisplay(
+                     .{ .active = .{ .y = self.screens.active.cursor.y - 1 } },
+                     protected,
+                 );
++                rowClearWrapAbove(self.screens.active.pages.getTopLeft(.active));
+             }
+         },
+ 

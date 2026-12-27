@@ -12,4 +12,5 @@ export type TerminalInfo = {
 	exit_code: number | null,
 	owner: string | null,
 	status?: Status.Status,
+	printed?: boolean,
 };

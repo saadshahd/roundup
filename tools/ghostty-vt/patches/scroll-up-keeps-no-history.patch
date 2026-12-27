@@ -1,0 +1,65 @@
+diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
+index ee2f511..d88430a 100644
+--- a/src/terminal/Terminal.zig
++++ b/src/terminal/Terminal.zig
+@@ -3394,59 +3394,15 @@ pub fn scrollUp(self: *Terminal, count: usize) !void {
+         if (self.screens.active.kitty_images.placements.count() != 0) {
+             @branchHint(.unlikely);
+ 
+-            // The op must mirror the branch below: the scrollback path
+-            // shifts the active window while the deleteLines path
+-            // moves rows in place.
+             const region_height: usize =
+                 @as(usize, self.scrolling_region.bottom - self.scrolling_region.top) + 1;
+             kitty_scroll = self.kittyScrollMarginsBegin(
+                 -@as(isize, @intCast(@min(count, region_height))),
+-                if (self.scrolling_region.top == 0 and
+-                    self.scrolling_region.left == 0 and
+-                    self.scrolling_region.right == self.cols - 1 and
+-                    (!self.screens.active.no_scrollback or
+-                        self.scrolling_region.bottom == self.rows - 1))
+-                    .window_shift
+-                else
+-                    .in_place,
++                .in_place,
+             );
+         }
+     }
+ 
+-    // If our scroll region is at the top and we have no left/right
+-    // margins then we move the scrolled out text into the scrollback.
+-    //
+-    // If our screen doesn't retain scrollback (e.g. the alternate
+-    // screen) then creating scrollback is pure overhead, so we use the
+-    // deleteLines path below instead, unless the region is the full
+-    // screen where cursorScrollAbove has a specialized fast path
+-    // (cursorDownScroll) for scrolling without scrollback.
+-    if (self.scrolling_region.top == 0 and
+-        self.scrolling_region.left == 0 and
+-        self.scrolling_region.right == self.cols - 1 and
+-        (!self.screens.active.no_scrollback or
+-            self.scrolling_region.bottom == self.rows - 1))
+-    {
+-        // Scrolling dirties the images because it updates their placements pins.
+-        if (comptime build_options.kitty_graphics) {
+-            self.screens.active.kitty_images.markDirty();
+-        }
+-
+-        // Clamp count to the scroll region height.
+-        const region_height = self.scrolling_region.bottom + 1;
+-        const adjusted_count = @min(count, region_height);
+-
+-        // TODO: Create an optimized version that can scroll N times
+-        // This isn't critical because in most cases, scrollUp is used
+-        // with count=1, but it's still a big optimization opportunity.
+-
+-        // Move our cursor to the bottom of the scroll region so we can
+-        // use the cursorScrollAbove function to create scrollback
+-        self.screens.active.cursorAbsolute(0, self.scrolling_region.bottom);
+-        for (0..adjusted_count) |_| try self.screens.active.cursorScrollAbove();
+-        return;
+-    }
+-
+     // Move to the top of the scroll region
+     self.screens.active.cursorAbsolute(self.scrolling_region.left, self.scrolling_region.top);
+     self.deleteLines(count);

@@ -124,6 +124,12 @@ pub struct TerminalInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = crate::Status)]
     pub status: Option<crate::Status>,
+    #[schemars(
+        description = "OE3: true when it printed since something last read its output (`terminal.printed`)."
+    )]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[specta(optional)]
+    pub printed: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]

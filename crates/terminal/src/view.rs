@@ -457,10 +457,7 @@ impl Terminals {
             .shared
             .table()?
             .get(&number)
-            .map(|entry| {
-                let output = entry.output.as_ref().map(broadcast::Sender::subscribe);
-                (Arc::clone(&entry.screen), output)
-            })
+            .map(|entry| (Arc::clone(&entry.screen), entry.read()))
             .ok_or_else(|| Error::not_found(format!("terminal {id}")))?;
         let mut state = screen.locked("terminal screen lock")?;
         engine(&mut state)?;

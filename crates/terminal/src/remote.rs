@@ -40,7 +40,7 @@ pub(super) enum Reach {
         machine: String,
         host: String,
     },
-    Local(std::sync::Weak<Core>),
+    Local(std::sync::Weak<Core>, String),
 }
 
 impl Reach {
@@ -51,8 +51,8 @@ impl Reach {
                 machine,
                 host,
             } => remotes.conn(machine, host).await,
-            Self::Local(core) => match core.upgrade() {
-                Some(core) => core.conn().await,
+            Self::Local(core, address) => match core.upgrade() {
+                Some(core) => core.at(address).await,
                 None => Err(Error::core(&herdr::Error::Closed)),
             },
         }
@@ -61,7 +61,7 @@ impl Reach {
     fn history(&self) -> u32 {
         match self {
             Self::Machine { .. } => REATTACH_HISTORY,
-            Self::Local(_) => SNAPSHOT_SCROLLBACK as u32,
+            Self::Local(..) => SNAPSHOT_SCROLLBACK as u32,
         }
     }
 }
@@ -138,7 +138,7 @@ async fn pause(wait: Duration) {
 
 enum Step {
     Retry,
-    Gone(Arc<herdr::Conn>),
+    Gone(Option<Arc<herdr::Conn>>),
     Live(Arc<herdr::Conn>, herdr::Stream),
 }
 
@@ -155,7 +155,7 @@ pub(super) fn relink(
             let again = attached_again(&reach, &core_id, &link, &screen);
             match &*reach {
                 Reach::Machine { .. } => again.await,
-                Reach::Local(_) => tokio::time::timeout(CORE_TIMEOUT, again).await.ok()?,
+                Reach::Local(..) => tokio::time::timeout(CORE_TIMEOUT, again).await.ok()?,
             }
         })
     })
@@ -181,7 +181,7 @@ async fn attached_again(
                 wait = (wait * 2).min(LONGEST_WAIT);
             }
             Step::Gone(conn) => {
-                if let Ok(mut link) = link.lock() {
+                if let (Some(conn), Ok(mut link)) = (conn, link.lock()) {
                     link.conn = conn;
                 }
                 return None;
@@ -197,21 +197,23 @@ async fn attached_again(
 }
 
 async fn step(reach: &Reach, core_id: &str, screen: &Mutex<ScreenState>) -> Step {
-    let Ok(conn) = reach.conn().await else {
-        return Step::Retry;
+    let conn = match reach.conn().await {
+        Ok(conn) => conn,
+        Err(err) if err.is_not_found() => return Step::Gone(None),
+        Err(_) => return Step::Retry,
     };
     match conn
         .call("terminal.get", serde_json::json!({"terminal": core_id}))
         .await
     {
         Ok(got) if got.get("state").and_then(Value::as_str) == Some("live") => {}
-        Ok(_) => return Step::Gone(conn),
-        Err(herdr::Error::Rpc(err)) if err.kind == "not_found" => return Step::Gone(conn),
+        Ok(_) => return Step::Gone(Some(conn)),
+        Err(herdr::Error::Rpc(err)) if err.kind == "not_found" => return Step::Gone(Some(conn)),
         Err(_) => return Step::Retry,
     }
     let (cols, rows) = match screen.lock() {
         Ok(state) => (state.cols, state.rows),
-        Err(_) => return Step::Gone(conn),
+        Err(_) => return Step::Gone(Some(conn)),
     };
     match conn.attach(core_id, cols, rows, reach.history()).await {
         Ok(stream) => {

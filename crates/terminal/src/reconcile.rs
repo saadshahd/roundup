@@ -3,6 +3,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
+use crate::Error;
+
 pub(crate) const PROJECT: &str = "roundup.project";
 pub(crate) const AGENT: &str = "roundup.agent";
 const ATTEMPT: &str = "roundup.attempt";
@@ -57,16 +59,11 @@ pub fn parse_owned(project: &str, data: &str, reply: &Value) -> Vec<Owned> {
 }
 
 pub async fn list_owned(
-    conn: &herdr::Conn,
+    programs: &impl Programs,
     project: &str,
     data: &str,
-) -> Result<Vec<Owned>, herdr::Error> {
-    let reply = conn
-        .call(
-            "terminal.list",
-            json!({"all": true, "labels": {PROJECT: project, DATA: data}}),
-        )
-        .await?;
+) -> Result<Vec<Owned>, Error> {
+    let reply = programs.list(json!({PROJECT: project, DATA: data})).await?;
     Ok(parse_owned(project, data, &reply))
 }
 
@@ -179,60 +176,72 @@ pub fn plan(listed: &[Listed], agents: &[String]) -> Vec<Step> {
     steps
 }
 
-async fn list(conn: &herdr::Conn, project: &str) -> Result<Vec<Listed>, herdr::Error> {
-    let reply = conn
-        .call(
-            "terminal.list",
-            json!({"all": true, "labels": {PROJECT: project}}),
-        )
-        .await?;
+async fn list(programs: &impl Programs, project: &str) -> Result<Vec<Listed>, Error> {
+    let reply = programs.list(json!({PROJECT: project})).await?;
     Ok(parse(project, &reply))
 }
 
 pub async fn reconcile(
-    conn: &herdr::Conn,
+    programs: &impl Programs,
     project: &str,
     agents: &[String],
-) -> Result<(Vec<Listed>, Vec<Step>), herdr::Error> {
-    let listed = list(conn, project).await?;
+) -> Result<(Vec<Listed>, Vec<Step>), Error> {
+    let listed = list(programs, project).await?;
     let steps = plan(&listed, agents);
     Ok((listed, steps))
 }
 
 pub async fn for_agent(
-    conn: &herdr::Conn,
+    programs: &impl Programs,
     project: &str,
     agent: &str,
-) -> Result<Option<Listed>, herdr::Error> {
-    let mut mine = list(conn, project).await?;
+) -> Result<Option<Listed>, Error> {
+    let mut mine = list(programs, project).await?;
     mine.retain(|t| t.agent == agent && !t.finished);
     let mut attach = None;
     for step in plan(&mine, &[agent.to_owned()]) {
         match step {
             Step::Attach(address) => attach = mine.iter().find(|t| t.address == address).cloned(),
-            Step::End(_) => apply(conn, &step).await?,
+            Step::End(_) => {
+                if let Err(err) = apply(programs, &step).await {
+                    log::warn!("a second program of {agent} did not end: {err}");
+                }
+            }
             Step::Start(_) | Step::Remove(_) => {}
         }
     }
     Ok(attach)
 }
 
-pub async fn apply(conn: &herdr::Conn, step: &Step) -> Result<(), herdr::Error> {
-    match step {
-        Step::End(address) => {
-            let _ = conn
-                .call("terminal.kill", json!({"terminal": address}))
-                .await;
-            conn.call("terminal.rm", json!({"terminal": address}))
-                .await?;
-        }
-        Step::Remove(address) => {
-            conn.call("terminal.rm", json!({"terminal": address}))
-                .await?;
-        }
-        Step::Attach(_) | Step::Start(_) => {}
+pub async fn apply(programs: &impl Programs, step: &Step) -> Result<(), Error> {
+    programs.step(step).await
+}
+
+pub trait Programs {
+    fn list(&self, labels: Value) -> impl Future<Output = Result<Value, Error>> + Send;
+    fn step(&self, step: &Step) -> impl Future<Output = Result<(), Error>> + Send;
+}
+
+impl Programs for herdr::Conn {
+    async fn list(&self, labels: Value) -> Result<Value, Error> {
+        self.call("terminal.list", json!({"all": true, "labels": labels}))
+            .await
+            .map_err(|err| Error::core(&err))
     }
-    Ok(())
+
+    async fn step(&self, step: &Step) -> Result<(), Error> {
+        let address = match step {
+            Step::End(address) | Step::Remove(address) => json!({"terminal": address}),
+            Step::Attach(_) | Step::Start(_) => return Ok(()),
+        };
+        if matches!(step, Step::End(_)) {
+            let _ = self.call("terminal.kill", address.clone()).await;
+        }
+        self.call("terminal.rm", address)
+            .await
+            .map(drop)
+            .map_err(|err| Error::core(&err))
+    }
 }
 
 #[cfg(test)]

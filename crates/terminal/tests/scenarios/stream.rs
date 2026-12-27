@@ -252,3 +252,43 @@ async fn cr8718d_a_plain_terminal_outlives_a_core_restart_with_what_was_typed_me
             .any(|event| matches!(*event, EventData::TerminalExited(_)))
     );
 }
+
+#[tokio::test]
+async fn oe3_a_terminal_nothing_reads_says_once_that_it_printed() {
+    let dir = tempfile::tempdir().unwrap();
+    let (terminals, bus) = open(&dir);
+    let spawned = terminals.spawn(sh(dir.path(), "cat")).await.unwrap();
+    let id = spawned.id;
+    let mut reader = spawned.output;
+    let mut events = bus.subscribe();
+    let printed = async || {
+        let listed = terminals.list().await;
+        listed.iter().any(|info| info.printed)
+    };
+    for round in ["one", "two"] {
+        terminals.write(&id, round.as_bytes()).await.unwrap();
+        until_printed(&mut reader, round).await;
+        assert!(!printed().await, "a read print is not unread");
+        drop(reader);
+
+        let kept = terminals.snapshot(&id).unwrap().after;
+        for word in ["quiet\n", "still\n"] {
+            terminals.write(&id, word.as_bytes()).await.unwrap();
+        }
+        tokio::time::timeout(PATIENCE, async {
+            while terminals.snapshot(&id).unwrap().after < kept + 24 {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("both words print");
+        assert!(printed().await);
+        reader = terminals.subscribe_output(&id).unwrap();
+        assert!(!printed().await, "a new reader clears it");
+
+        let sent = std::iter::from_fn(|| events.try_recv().ok())
+            .filter(|event| matches!(&event.data, EventData::TerminalPrinted(of) if of.id == id))
+            .count();
+        assert_eq!(sent, 1, "round {round}");
+    }
+}
