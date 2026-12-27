@@ -29,7 +29,7 @@ export const copy = {
   facts: "Facts",
   marks: { done: word.done, now: "Now", "now-yours": "Now, yours", failed: sharedCopy.draftStatus.failed, next: sharedCopy.next, optional: "Next, optional" } as const,
   optional: "optional",
-  now: "now",
+  now: sharedCopy.now,
   foldCount: (count: number) => String(count),
   age: (at: number, now: number) => {
     const minutes = Math.max(0, Math.floor((now - at) / 60_000));
