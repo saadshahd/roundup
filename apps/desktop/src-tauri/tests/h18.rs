@@ -292,7 +292,6 @@ mod recovery {
 
     use desktop::{AppState, Config};
     use serde_json::{Value, json};
-    use tauri::ipc::Channel;
     use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
     use tauri::{App, Listener, Manager};
     use tempfile::TempDir;
@@ -418,12 +417,9 @@ mod recovery {
         }
 
         async fn subscribe(&self, path: &str) -> Result<u64, rpc::RpcError> {
-            controlled(
-                self.app
-                    .state::<AppState>()
-                    .subscribe(path, Channel::new(|_| Ok(())), None),
-            )
-            .await
+            let (page, mut waiting) = tokio::sync::mpsc::channel(desktop::WAITING_MESSAGES);
+            tokio::spawn(async move { while waiting.recv().await.is_some() {} });
+            controlled(self.app.state::<AppState>().subscribe(path, page, None)).await
         }
 
         fn starts(&self, path: &str) -> usize {

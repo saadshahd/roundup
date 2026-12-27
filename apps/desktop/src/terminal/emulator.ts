@@ -17,7 +17,7 @@ import type { Printed } from "./links";
 import { terminalThemeFor } from "./theme";
 import { attachPictures } from "./pictures";
 import { refuseDaemonReplies } from "./daemonReplies";
-import { attachTurns } from "./turns";
+import { attachTurns, attachViewedTurns } from "./turns";
 import { playLines } from "./playLines";
 import type { PlayLine } from "./playLines";
 import type { TurnRows } from "./turns";
@@ -31,6 +31,7 @@ import { Terminal } from "@xterm/xterm";
 import type { IBufferCell, IMarker, ITerminalOptions } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { rowAt } from "./rows";
+import { createViewTerminal, type ViewCalls, type ViewPlace } from "./viewTerminal";
 
 export type Size = { cols: number; rows: number };
 
@@ -45,6 +46,8 @@ export type TerminalPreparation = {
   bind(id: string): void;
   dispose(): void;
 };
+
+export type EmulatorView = { connect(calls: ViewCalls): void; place(): ViewPlace | null };
 
 type PrintedLinks = { open: (printed: Printed) => void; probe: LinkProbe | null };
 
@@ -64,6 +67,9 @@ export type Emulator = {
   onLink(listener: (printed: Printed) => void, probe?: LinkProbe): void;
   serialize?(): Size & { data: string };
   selection(): string;
+  copyText?: (() => Promise<string> | null) | undefined;
+  readonly view?: EmulatorView | undefined;
+  vacate?(): void;
   turns(): TurnRows[];
   playLines?(printed: readonly string[]): PlayLine[];
   onFrame?(listener: () => void): void;
@@ -214,9 +220,9 @@ const applyScrollRestore = (terminal: Terminal, place: ScrollPlace, setRestoring
 
 const ATLAS_IDLE_MS = 1000;
 
-const watchRenderSync = (terminal: Terminal, disposers: (() => void)[]): void => {
+const watchRenderSync = (terminal: Terminal, disposers: (() => void)[], sync: () => void): void => {
   // SAFETY: pinned xterm 6.1 exposes `_core._renderService.onRender` once opened.
-  const sub = (terminal as RenderRows)._core._renderService?.onRender?.(() => syncViewport(terminal));
+  const sub = (terminal as RenderRows)._core._renderService?.onRender?.(sync);
 
   if (sub) disposers.push(() => sub.dispose());
 };
@@ -279,6 +285,16 @@ const drawNow = (terminal: Terminal, resume = false): void => {
   }
 
   service?.refreshRows(0, terminal.rows - 1, true);
+};
+
+const parseNext = (terminal: Terminal): void => {
+  // SAFETY: pinned xterm 6.1 parses the next write at once after `_core._writeBuffer.handleUserInput()`, and in order behind a handler that still waits; its public API has only the write that waits for a timer.
+  (terminal as Terminal & { _core: { _writeBuffer: { handleUserInput(): void } } })._core._writeBuffer.handleUserInput();
+};
+
+const flushWrites = (terminal: Terminal): void => {
+  // SAFETY: pinned xterm 6.1 queues writes on `_core._writeBuffer`; a painter that changes Terminals must not parse the old one's bytes later, and the public API cannot drain the queue.
+  (terminal as Terminal & { _core: { _writeBuffer: { flushSync(): void } } })._core._writeBuffer.flushSync();
 };
 
 const hasContent = (terminal: Terminal, cell: IBufferCell): boolean => {
@@ -474,15 +490,102 @@ const openWithoutSliderSheet = (terminal: Terminal, parent: HTMLElement): void =
   [...parent.querySelectorAll("style")].find((style) => style.textContent?.includes(".xterm-slider"))?.remove();
 };
 
+const differs = (a: Size, b: Size): boolean => a.cols !== b.cols || a.rows !== b.rows;
+
+const DRAWN = ["data-scrollback", "data-terminal-content", "data-terminal-frame"] as const;
+
+const TYPE = ["fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing"] as const;
+
+const createViewSize = (terminal: Terminal, element: HTMLElement, fitter: ReturnType<typeof createCropFit>, measurable: () => boolean, resized: (size: Size) => void) => {
+  let asked: Size = { cols: 0, rows: 0 };
+  let measured: { host: HTMLElement; by: string; size: Size } | null = null;
+
+  const by = () => [fitter.crop(), ...TYPE.map(key => terminal.options[key])].join("|");
+
+  const measure = (): Size | undefined => {
+    const host = element.parentElement;
+    const proposed = measurable() && !element.closest("[hidden]") ? fitter.propose() : undefined;
+
+    measured = proposed && host ? { host, by: by(), size: proposed } : null;
+
+    return proposed;
+  };
+
+  const ask = (proposed = measure()): Size => {
+    const size = proposed ?? { cols: terminal.cols, rows: terminal.rows };
+
+    if (differs(size, asked)) {
+      asked = size;
+      resized(size);
+    }
+
+    return size;
+  };
+
+  return {
+    ask: () => ask(),
+    known: (host: HTMLElement): Size => measured?.host === host && measured.by === by() ? ask(measured.size) : ask(),
+    forget: () => { asked = { cols: 0, rows: 0 }; },
+  };
+};
+
+const followTheme = (terminal: Terminal): void => {
+  const follow = () => {
+    terminal.options.theme = terminalThemeFor();
+  };
+
+  for (const query of [window.matchMedia?.("(prefers-contrast: more)"), window.matchMedia?.("(forced-colors: active)")]) if (query) makeEventListener(query, "change", follow);
+
+  onCleanup(followAppAppearance(follow));
+};
+
+const firstFit = (host: HTMLElement, settled: () => boolean, signal: AbortSignal | undefined, disposed: () => boolean, size: () => Size): Promise<Size> => new Promise<Size>((resolve, reject) => {
+  let observed = false, frame = 0;
+  const observer = new ResizeObserver(() => { observed = true; });
+  const timer = setInterval(() => { observed = true; cancelAnimationFrame(frame); fit(); }, 100);
+  const stop = () => { observer.disconnect(); cancelAnimationFrame(frame); clearInterval(timer); signal?.removeEventListener("abort", abort); };
+
+  const abort = () => { stop(); reject(signal?.reason ?? new Error(appCopy.terminalPreparationCancelled)); };
+
+  const fit = () => {
+    if (disposed() || signal?.aborted || !host.isConnected) {
+      abort();
+
+      return;
+    }
+
+    if (observed && settled() && host.checkVisibility() && host.clientWidth > 0 && host.clientHeight > 0) {
+      const fitted = size();
+
+      if (fitted.cols > 0 && fitted.rows > 0) {
+        stop();
+        resolve(fitted);
+
+        return;
+      }
+    }
+
+    frame = requestAnimationFrame(fit);
+  };
+
+  observer.observe(host);
+  // listener-owner: `stop` removes it when the first fit settles or is cancelled.
+  signal?.addEventListener("abort", abort, { once: true });
+  frame = requestAnimationFrame(fit);
+});
+
 export const createXtermEmulators = (
   probe?: EchoProbe,
   createWebgl: () => RendererAddon = () => new WebglAddon(),
+  viewing = false,
 ): EmulatorFactory => {
   let webglDenied = false;
   const isRapidSwitch = createSwitchTracker(PARK_COOLDOWN_MS);
 
   return (id, copy) => {
-    const terminal = new Terminal({ ...xtermOptions, ...terminalType() });
+    const terminal = new Terminal({ ...xtermOptions, ...terminalType(), ...viewing && { scrollback: 0 } });
+    const view = viewing ? createViewTerminal(terminal) : null;
+    const { screen, sync } = view ?? { screen: terminal, sync: () => syncViewport(terminal) };
     const serializer = new SerializeAddon();
     terminal.loadAddon(serializer);
     terminal.loadAddon(new ClipboardAddon(undefined, {
@@ -549,21 +652,24 @@ export const createXtermEmulators = (
     const rowCell = terminal.buffer.active.getNullCell();
 
     terminal.onRender(() => {
-      syncViewport(terminal);
-      const buffer = terminal.buffer.active;
+      sync();
+      const buffer = screen.buffer.active;
       const scrollback = buffer.baseY > 0;
 
       flag("data-scrollback", scrollback);
-      flag("data-terminal-content", scrollback || hasContent(terminal, rowCell));
+      flag("data-terminal-content", scrollback || hasContent(screen, rowCell));
+      flag("data-terminal-frame", Boolean(view?.place()));
       probe?.rendered(id);
 
       if (fit.stale(terminal, window.devicePixelRatio, renderer.kind === "webgl") && refit()) fit.keep();
     });
-    terminal.onScroll(() => {
-      flag("data-scrollback", terminal.buffer.active.baseY > 0);
+    screen.onScroll(() => {
+      flag("data-scrollback", screen.buffer.active.baseY > 0);
 
-      if (opened && !restoringScroll && terminal.buffer.active.baseY > 0) showScrollbars(element);
+      if (opened && !restoringScroll && screen.buffer.active.baseY > 0) showScrollbars(element);
     });
+
+    if (view) disposers.push(view.dispose);
 
     disposers.push(refuseDaemonReplies(terminal));
 
@@ -595,22 +701,12 @@ export const createXtermEmulators = (
     };
 
     within(() => makeEventListener(window, "pointerdown", clearOldSelection, true));
-    within(() => { onCleanup(attachLinkGestures(terminal, element, printed => links.open(printed), () => links.probe)); onCleanup(paintSelection(terminal)); });
+    within(() => { onCleanup(attachLinkGestures(screen, element, printed => links.open(printed), () => links.probe)); onCleanup(paintSelection(screen)); });
 
-    const shellTurns = attachTurns(terminal, (first, last) => terminal.selectLines(first, last));
+    const selectLines = (first: number, last: number) => terminal.selectLines(first, last);
+    const shellTurns = view ? attachViewedTurns(screen, view.turns, selectLines) : attachTurns(terminal, selectLines);
 
-    const followScheme = () => {
-      terminal.options.theme = terminalThemeFor();
-    };
-
-    const contrast = window.matchMedia?.("(prefers-contrast: more)");
-    const forced = window.matchMedia?.("(forced-colors: active)");
-
-    within(() => {
-      for (const query of [contrast, forced]) if (query) makeEventListener(query, "change", followScheme);
-
-      onCleanup(followAppAppearance(followScheme));
-    });
+    within(() => { followTheme(terminal); });
 
     const restoreFontViewport = () => {
       fontFrame = null;
@@ -626,12 +722,16 @@ export const createXtermEmulators = (
       fontViewport = null;
     };
 
+    const asking = createViewSize(terminal, element, fitter, () => fontsReady && !disposed, (size) => resized(size));
+
     const size = (): Size => {
+      if (view) return asking.ask();
+
       if (!fontsReady || disposed || element.closest("[hidden]")) return { cols: terminal.cols, rows: terminal.rows };
 
       const previous = { cols: terminal.cols, rows: terminal.rows };
       const proposed = fitter.propose();
-      const changing = proposed && (proposed.cols !== previous.cols || proposed.rows !== previous.rows);
+      const changing = proposed && differs(proposed, previous);
 
       if (changing) prepareFontChange();
 
@@ -645,7 +745,7 @@ export const createXtermEmulators = (
 
         const settled = fitter.propose();
 
-        if (settled && (settled.cols !== terminal.cols || settled.rows !== terminal.rows)) fitter.fit();
+        if (settled && differs(settled, terminal)) fitter.fit();
       } finally {
         terminal.options.reflowCursorLine = reflowCursorLine;
         fontChanged = false;
@@ -660,7 +760,7 @@ export const createXtermEmulators = (
 
       const fitted = { cols: terminal.cols, rows: terminal.rows };
 
-      if (fitted.cols !== previous.cols || fitted.rows !== previous.rows) {
+      if (differs(fitted, previous)) {
         if (opened) drawNow(terminal);
 
         resized(fitted);
@@ -674,7 +774,7 @@ export const createXtermEmulators = (
 
       const proposed = fitter.propose();
 
-      if (proposed && (proposed.cols !== terminal.cols || proposed.rows !== terminal.rows)) size();
+      if (proposed && differs(proposed, terminal)) size();
 
       return true;
     };
@@ -726,9 +826,10 @@ export const createXtermEmulators = (
       if (!opened) {
         remeasureFallback = remeasureOnceIfFallback(terminal, prepareFontChange);
         openWithoutSliderSheet(terminal, element);
+        view?.opened();
         const { element: terminalElement } = terminal;
 
-        if (terminalElement) within(() => { attachNativeMenu(terminal, terminalElement); makeEventListener(terminalElement, "wheel", () => { wheel.active = false; }); });
+        if (terminalElement) within(() => { attachNativeMenu(screen, terminalElement); makeEventListener(terminalElement, "wheel", () => { wheel.active = false; }); });
         const ligatures = new LigaturesAddon();
         terminal.loadAddon(ligatures);
         disposers.push(() => ligatures.dispose());
@@ -754,7 +855,7 @@ export const createXtermEmulators = (
 
         if (terminal.textarea) within(() => makeEventListener(terminal.textarea!, "blur", discardComposition));
         dropInlineGround(element, disposers);
-        watchRenderSync(terminal, disposers);
+        watchRenderSync(terminal, disposers, sync);
         rendererLoader.attach();
       }
     };
@@ -767,7 +868,9 @@ export const createXtermEmulators = (
 
       if (renderer.kind === "parked") rendererLoader.attach();
 
-      const fitted = size();
+      if (view && !view.place()) drawNow(terminal, true);
+
+      const fitted = view ? asking.known(host) : size();
 
       if (focusOnShow) terminal.focus();
 
@@ -790,41 +893,20 @@ export const createXtermEmulators = (
 
       signal?.throwIfAborted();
 
-      return new Promise<Size>((resolve, reject) => {
-        let observed = false, frame = 0;
-        const observer = new ResizeObserver(() => { observed = true; });
-        const timer = setInterval(() => { observed = true; cancelAnimationFrame(frame); fit(); }, 100);
-        const stop = () => { observer.disconnect(); cancelAnimationFrame(frame); clearInterval(timer); signal?.removeEventListener("abort", abort); };
-
-        const abort = () => { stop(); reject(signal?.reason ?? new Error(appCopy.terminalPreparationCancelled)); };
-
-        const fit = () => {
-          if (disposed || signal?.aborted || !host.isConnected) { abort();
-
- return; }
-
-          if (observed && settled() && host.checkVisibility() && host.clientWidth > 0 && host.clientHeight > 0) {
-            const fitted = size();
-
-            if (fitted.cols > 0 && fitted.rows > 0) { stop(); resolve(fitted);
-
- return; }
-          }
-
-          frame = requestAnimationFrame(fit);
-        };
-
-        observer.observe(host);
-        signal?.addEventListener("abort", abort, { once: true });
-        frame = requestAnimationFrame(fit);
-      });
+      return firstFit(host, settled, signal, () => disposed, size);
     };
 
     return {
       prepare,
       bind: next => { id = next; element.dataset.terminal = next; },
       ready,
-      write: (bytes, parsed) => { atlas.wrote(); terminal.write(bytes, () => { probe?.written(bytes, id); parsed?.(); }); },
+      write: (bytes, parsed) => {
+        atlas.wrote();
+
+        if (view) parseNext(terminal);
+
+        terminal.write(bytes, () => { probe?.written(bytes, id); parsed?.(); });
+      },
       setSize: ({ cols, rows }) => {
         if (opened && (terminal.cols !== cols || terminal.rows !== rows)) renderer = leaveWebgl(terminal, renderer, "dom");
 
@@ -832,7 +914,7 @@ export const createXtermEmulators = (
 
         if (opened && renderer.kind === "dom") rendererLoader.attach();
 
-        if (opened) { terminal.refresh(0, terminal.rows - 1); syncViewport(terminal); }
+        if (opened) { terminal.refresh(0, terminal.rows - 1); sync(); }
       },
       setFontSize: (size) => {
         if (terminal.options.fontSize === size) return;
@@ -855,7 +937,9 @@ export const createXtermEmulators = (
       onLink: (listener, probe) => { links.open = listener; links.probe = probe ?? null; },
       serialize: () => ({ cols: terminal.cols, rows: terminal.rows, data: serializer.serialize({ scrollback: SCROLLBACK_LINES }) }),
       selection: () => terminal.getSelection(),
-      turns: shellTurns.turns, playLines: (printed) => playLines(terminal, printed), onFrame: (listener) => { terminal.onRender(() => listener()); },
+      copyText: view?.copyText,
+      view: view ?? undefined,
+      turns: shellTurns.turns, playLines: (printed) => playLines(screen, printed), onFrame: (listener) => { terminal.onRender(() => listener()); },
       selectTurn: shellTurns.selectTurn,
       paste: (text) => terminal.paste(text),
       show,
@@ -864,16 +948,16 @@ export const createXtermEmulators = (
       onResize: (listener) => { resized = listener; },
       focus: () => terminal.focus(),
       blur: () => terminal.blur(),
-      isAtBottom: () => terminal.buffer.active.viewportY === terminal.buffer.active.baseY,
-      scrollPlace: () => readScrollPlace(terminal),
+      isAtBottom: () => view ? view.atBottom() : terminal.buffer.active.viewportY === terminal.buffer.active.baseY,
+      scrollPlace: () => view ? view.scrollPlace() : readScrollPlace(terminal),
       scrollRange: () => readScrollRange(terminal),
-      restoreScroll: (place) => applyScrollRestore(terminal, place, (active) => { restoringScroll = active; }),
-      onScroll: (listener) => terminal.onScroll(() => listener()),
-      onRows: (listener) => reportRows(terminal, listener),
+      restoreScroll: (place) => view ? screen.scrollToLine(place.line) : applyScrollRestore(terminal, place, (active) => { restoringScroll = active; }),
+      onScroll: (listener) => screen.onScroll(() => listener()),
+      onRows: (listener) => reportRows(screen, listener),
       scrollToBottom: () => {
         fontViewport?.dispose();
         fontViewport = null;
-        terminal.scrollToBottom();
+        screen.scrollToBottom();
       },
       dispose: () => {
         disposed = true; rendererLoader.cancel();
@@ -886,6 +970,19 @@ export const createXtermEmulators = (
         fontViewport?.dispose();
         terminal.dispose();
         element.remove();
+      },
+      vacate: () => {
+        terminal.blur();
+        element.remove();
+        flushWrites(terminal);
+        terminal.reset();
+        view?.forget();
+        asking.forget();
+        terminal.options.fontSize = DEFAULT_FONT_SIZE;
+
+        for (const name of DRAWN) flag(name, false);
+
+        if (renderer.kind === "arabic") renderer = { kind: "parked" };
       },
     };
   };

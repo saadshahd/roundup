@@ -2,6 +2,7 @@ import {
   createEffect,
   createSignal,
   onCleanup,
+  onSettled,
   Show,
   useContext,
 } from "solid-js";
@@ -32,6 +33,36 @@ export const markRenamed = (object: string) => {
   }));
 };
 
+const markHost = (element: () => HTMLElement | undefined, name: string) => {
+  let host: HTMLElement | null | undefined;
+
+  onSettled(() => {
+    host = element()?.parentElement;
+    host?.setAttribute(name, "");
+  });
+
+  return () => host?.removeAttribute(name);
+};
+
+const Mark = (props: { bind: (element: HTMLElement) => void; end: () => void }) => {
+  let mark: HTMLElement | undefined;
+
+  onCleanup(markHost(() => mark, "data-rename-mark"));
+
+  return (
+    <span
+      class="rename-mark"
+      data-renamed=""
+      aria-hidden="true"
+      ref={(element) => {
+        mark = element;
+        props.bind(element);
+      }}
+      onAnimationEnd={() => props.end()}
+    />
+  );
+};
+
 export const RenameMark = (props: { object: string }) => {
   const reduced = useContext(ReducedMotionContext);
   const [shown, setShown] = createSignal(false);
@@ -55,15 +86,7 @@ export const RenameMark = (props: { object: string }) => {
 
   return (
     <Show when={shown()}>
-      <span
-        class="rename-mark"
-        data-renamed=""
-        aria-hidden="true"
-        ref={(element) => {
-          layer = element;
-        }}
-        onAnimationEnd={() => setShown(false)}
-      />
+      <Mark bind={element => { layer = element; }} end={() => setShown(false)} />
     </Show>
   );
 };
@@ -144,11 +167,16 @@ export const RenameShell = (props: { changed: boolean; save: () => void }) => {
   for (const type of ["keydown", "pointerdown", "focusout"])
     makeEventListener(document, type, remember, { capture: true });
 
-  onCleanup(() => {
-    if (!shell || reduced?.()) return;
-    remember();
+  const unmarkHost = markHost(() => shell, "data-rename-shell");
 
-    if (box) leave(box, shown, shell.ownerDocument);
+  onCleanup(() => {
+    if (shell && !reduced?.()) {
+      remember();
+
+      if (box) leave(box, shown, shell.ownerDocument);
+    }
+
+    unmarkHost();
   });
 
   return (

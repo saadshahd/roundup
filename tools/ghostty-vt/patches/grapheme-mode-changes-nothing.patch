@@ -1,0 +1,15 @@
+diff --git a/src/terminal/stream_terminal.zig b/src/terminal/stream_terminal.zig
+index 40000ab..6b5ca18 100644
+--- a/src/terminal/stream_terminal.zig
++++ b/src/terminal/stream_terminal.zig
+@@ -2082,6 +2082,10 @@ pub const Handler = struct {
+     }
+ 
+     fn setMode(self: *Handler, mode: modes.Mode, enabled: bool) !void {
++        // xterm.js has no such mode: a program that sets it must not change
++        // how text is joined.
++        if (mode == .grapheme_cluster) return;
++
+         // Synchronized output is reported as a render hold. We only report
+         // real changes. Reporting a set during a hold would be harmful
+         // because the screen is half-drawn at that point and the callback

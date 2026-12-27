@@ -16,6 +16,8 @@ import {
   type Page,
 } from "playwright";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { viewedTerminal } from "../testing/viewFrames";
+import FRAMES from "./fixtures/oe10-frames.json";
 
 const page = resolve(
   process.cwd(),
@@ -33,7 +35,7 @@ const TYPES = new Map([
   [".png", "image/png"],
 ]);
 
-type Sent = { id?: string; name?: string; text?: string };
+type Sent = { id?: string; name?: string; text?: string; cols?: number; rows?: number };
 
 type Reply = typeof listing | { terminal: string; id?: string; name?: string };
 
@@ -96,12 +98,12 @@ class Fake {
       stream.write(`event: ${event}\ndata: ${data}\n\n`);
   }
 
-  draw(terminal: string) {
+  draw(terminal: string, drawn = this.mark(terminal)) {
     this.emit(
       "output",
       JSON.stringify({
         id: terminal,
-        data: Buffer.from(this.mark(terminal)).toString("base64"),
+        data: Buffer.from(drawn).toString("base64"),
       }),
     );
   }
@@ -212,6 +214,12 @@ const screen = (phone: Page) => phone.locator(".xterm-rows").textContent();
 const focused = (phone: Page) =>
   phone.evaluate(() => document.activeElement?.className ?? "");
 
+const shown = (cells: string[]) =>
+  cells
+    .map((cell, col) => (cell.length > 1 && cell === cells[col - 1] ? "" : cell || " "))
+    .join("")
+    .trimEnd();
+
 const text = (phone: Page, selector: string) =>
   phone.locator(selector).textContent();
 
@@ -261,6 +269,38 @@ describe("the Phone page on an iPhone", () => {
         .poll(() => fake.opens().map((call) => call.body.id))
         .toEqual(["a", "a"]);
       await expect.poll(() => screen(phone)).toContain(fake.mark("t1"));
+    },
+  );
+
+  it.each(Object.entries(FRAMES))(
+    "oe10_the_page_paints_every_row_and_cell_of_the_daemons_%s_frames",
+    { timeout: 60_000 },
+    async (_name, steps) => {
+      const phone = await iphone();
+      const rows = async () => (await phone.locator(".xterm-rows > div").allTextContents()).map((row) => row.trimEnd());
+      await openAgent(phone);
+
+      for (const { frame, cells } of steps) {
+        fake.draw("t1", frame);
+        await expect.poll(rows).toEqual(cells.map(shown));
+      }
+    },
+  );
+
+  it(
+    "oe10_the_terminal_takes_the_size_of_its_view_and_a_reconnect_asks_for_the_phones_own",
+    { timeout: 60_000 },
+    async () => {
+      const phone = await iphone();
+      const rows = () => phone.locator(".xterm-rows > div").allTextContents();
+      const lines = ["one", "two", "three", "four", "five"];
+      await openAgent(phone);
+      fake.draw("t1", viewedTerminal("t1", { cols: 90, rows: 5, lines }).frame());
+      await expect.poll(rows).toEqual(lines);
+      fake.drop();
+      await expect.poll(() => fake.opens().length).toBe(2);
+      expect(fake.opens()[1]).toEqual(fake.opens()[0]);
+      expect(fake.opens()[0]?.body.rows).toBeGreaterThan(5);
     },
   );
 

@@ -159,16 +159,24 @@ const startedSchema = v.object({ offset: v.pipe(v.number(), v.safeInteger(), v.m
 
 const outputSchema = v.object({ id: v.string(), data: v.string(), offset: v.pipe(v.number(), v.safeInteger(), v.minValue(0)) });
 
-const output = (daemon: RealDaemon, response: ServerResponse, terminal: string) => {
+const views = new Map<string, Socket>();
+
+const output = (daemon: RealDaemon, response: ServerResponse, terminal: string, view: { view: true; line?: number } | null) => {
   const socket = connect(daemon.socket);
   const timer = setTimeout(() => socket.destroy(new Error(`output subscription did not answer within ${RPC_BOUND_MS} ms`)), RPC_BOUND_MS);
   const maxLine = 262_144;
   let next: number | null = null;
 
   response.on("close", () => socket.destroy());
-  socket.on("connect", () => socket.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "terminal.output", params: { id: terminal } })}\n`));
+  socket.on("connect", () => socket.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "terminal.output", params: { id: terminal, ...view } })}\n`));
 
-  socket.once("close", () => clearTimeout(timer));
+  if (view) views.set(terminal, socket);
+
+  socket.once("close", () => {
+    clearTimeout(timer);
+
+    if (views.get(terminal) === socket) views.delete(terminal);
+  });
 
   pipeline(socket, async function* (source: AsyncIterable<Buffer>) {
     let pending = Buffer.alloc(0);
@@ -247,7 +255,20 @@ const serve = (daemon: RealDaemon, request: IncomingMessage, response: ServerRes
 
     if (!terminal || terminal.length > 256) return json(response, 400, { error: "terminal required" });
 
-    return output(daemon, response, terminal);
+    return output(daemon, response, terminal, query.get("view") === "1" ? { view: true, ...query.get("line") !== null && { line: Number(query.get("line")) } } : null);
+  }
+
+  if (path === "scroll" && request.method === "POST") {
+    const query = new URL(request.url ?? "/", "http://localhost").searchParams;
+    const terminal = query.get("terminal");
+    const socket = terminal === null ? undefined : views.get(terminal);
+    const line = query.get("line");
+
+    if (!socket) return json(response, 404, { error: "no such Terminal view" });
+
+    socket.write(`${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "terminal.scroll", params: { id: terminal, line: line === null ? null : Number(line) } })}\n`);
+
+    return json(response, 200, { result: null });
   }
 
   if (path === "canonical-project-path" && request.method === "GET") {

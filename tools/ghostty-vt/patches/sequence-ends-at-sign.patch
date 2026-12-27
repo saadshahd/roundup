@@ -1,0 +1,97 @@
+diff --git a/src/terminal/parse_table.zig b/src/terminal/parse_table.zig
+index 98fda9f..fc19b13 100644
+--- a/src/terminal/parse_table.zig
++++ b/src/terminal/parse_table.zig
+@@ -85,6 +85,19 @@ fn genTable() Table {
+         single(&result, 0x9D, source, .osc_string, .none);
+     }
+ 
++    // A UTF-8 character ends a sequence that has not reached its final byte.
++    // The stream swallows the rest of the character.
++    for ([_]State{
++        .escape,
++        .escape_intermediate,
++        .csi_entry,
++        .csi_param,
++        .csi_intermediate,
++        .dcs_entry,
++        .dcs_param,
++        .dcs_intermediate,
++    }) |source| range(&result, 0xC2, 0xF4, source, .ground, .none);
++
+     // ground
+     {
+         // events
+diff --git a/src/terminal/stream.zig b/src/terminal/stream.zig
+index b007c32..324b5a8 100644
+--- a/src/terminal/stream.zig
++++ b/src/terminal/stream.zig
+@@ -613,6 +613,11 @@ pub fn Stream(comptime H: type) type {
+         handler: Handler,
+         parser: Parser,
+         utf8decoder: UTF8Decoder,
++
++        /// The character being decoded cut a sequence short and is not
++        /// printed.
++        swallow: bool = false,
++
+         continuation: ?continuationpkg.Tracker,
+ 
+         pub const Options = struct {
+@@ -724,7 +729,7 @@ pub fn Stream(comptime H: type) type {
+             // ended inside a UTF-8 codepoint instead, because the ground
+             // check above covers both state machines.
+             tracker.append(
+-                if (self.parser.state != .ground) .vt else .utf8,
++                if (self.parser.state != .ground or self.swallow) .vt else .utf8,
+                 input,
+             );
+         }
+@@ -1067,9 +1072,18 @@ pub fn Stream(comptime H: type) type {
+             u: Until.Arg(until),
+         ) usize {
+             var offset: usize = 0;
+-            while (self.parser.state != .ground) {
++            while (!self.ground()) {
+                 if (offset >= input.len) return input.len;
+ 
++                // The rest of a character that cut a sequence short.
++                if (self.parser.state == .ground) {
++                    @branchHint(.cold);
++                    self.nextUtf8(input[offset]);
++                    offset += 1;
++                    if (comptime until) if (self.untilReached(u, input.ptr + offset)) return offset;
++                    continue;
++                }
++
+                 // Fast path for CSI entry: "ESC [" is by far the most
+                 // common escape sequence prefix, so handle the '[' and
+                 // the byte that follows it here rather than paying a
+@@ -1448,6 +1462,12 @@ pub fn Stream(comptime H: type) type {
+         /// This function is abstracted this way to handle the case where
+         /// the decoder emits a 0x1B after rejecting an ill-formed sequence.
+         inline fn handleCodepoint(self: *Self, c: u21) void {
++            if (self.swallow) {
++                @branchHint(.unlikely);
++                self.swallow = false;
++                return;
++            }
++
+             // We need to increase the eval branch limit because a lot of
+             // tests end up running almost completely at comptime due to
+             // a chain of inline functions.
+@@ -1618,6 +1638,14 @@ pub fn Stream(comptime H: type) type {
+                     }),
+                 }
+             }
++
++            // Only the first byte of a UTF-8 character ends a sequence
++            // from here on, see the parse table.
++            if (c >= 0xC2 and self.parser.state == .ground) {
++                @branchHint(.cold);
++                self.swallow = true;
++                self.nextUtf8(c);
++            }
+         }
+ 
+         /// Finalize and dispatch a CSI directly from parser state for

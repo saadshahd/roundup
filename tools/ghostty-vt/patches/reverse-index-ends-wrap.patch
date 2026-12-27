@@ -1,0 +1,12 @@
+diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
+index e9e1bd3..631f694 100644
+--- a/src/terminal/Terminal.zig
++++ b/src/terminal/Terminal.zig
+@@ -3228,6 +3228,7 @@ pub fn reverseIndex(self: *Terminal) void {
+         return;
+     }
+ 
++    self.screens.active.cursor.pending_wrap = false;
+     self.scrollDown(1);
+ }
+ 

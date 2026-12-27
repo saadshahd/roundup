@@ -3,6 +3,11 @@ run-name: ${{ github.event_name == 'pull_request' && github.event.pull_request.d
 
 on:
   workflow_dispatch:
+    inputs:
+      measure:
+        description: Runs only `.github/ci/measure.sh` with these words on a hosted Mac, and none of the lanes.
+        type: string
+        default: ''
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
@@ -11,7 +16,7 @@ on:
     - cron: '17 3 * * *'
 
 concurrency:
-  group: check-${{ github.event_name == 'push' && 'push-main' || github.event_name == 'schedule' && 'nightly' || (github.event_name == 'pull_request' && github.event.pull_request.draft && format('draft-{0}', github.ref) || github.ref) }}
+  group: check-${{ inputs.measure && github.run_id || github.event_name == 'push' && 'push-main' || github.event_name == 'schedule' && 'nightly' || (github.event_name == 'pull_request' && github.event.pull_request.draft && format('draft-{0}', github.ref) || github.ref) }}
   cancel-in-progress: ${{ github.event_name != 'push' }}
 
 env:
@@ -32,7 +37,7 @@ defaults:
 
 jobs:
   plan:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    if: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && !inputs.measure }}
     runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-plan"]' || '["ubuntu-24.04"]') }}
     outputs:
       rust: ${{ steps.plan.outputs.rust }}
@@ -366,6 +371,25 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'mac-clippy' } }
+
+  measure:
+    if: github.event_name == 'workflow_dispatch' && inputs.measure
+    runs-on: macos-latest
+    timeout-minutes: 150
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 1, sparse-checkout-cone-mode: false, sparse-checkout: "/*\n!/crates/perf/evidence/" }
+      - uses: ./.github/actions/setup
+        with: { machete: 'false', nextest: 'false', cache-key: release, vendored-cache: release }
+      - { uses: actions/cache@v5, with: { path: ~/.cache/roundup/ghostty-vt, key: "ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ghostty-vt/manifest.json') }}" } }
+      - { name: Stage libghostty-vt, run: tools/ghostty-vt/ci-stage.sh }
+      - name: Measure
+        env: { MEASURE: '${{ inputs.measure }}', ROUNDUP_ALLOW_WINDOW: '1' }
+        run: bash .github/ci/measure.sh target/measure
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with: { name: 'measure-${{ github.run_attempt }}', path: target/measure/, if-no-files-found: error, retention-days: 30 }
 
   mac:
     needs: plan
@@ -728,7 +752,7 @@ jobs:
   check:
     name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'check (draft)' || 'check' }}
     needs: [plan, lanes]
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    if: ${{ !cancelled() && !inputs.measure && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     timeout-minutes: 10
     permissions: { actions: read, checks: write, contents: read }
@@ -791,7 +815,7 @@ jobs:
 
   lanes:
     needs: [plan, first, rust, contracts, observers, cache, cache-sweep, mac-clippy, mac-detached-caller, mac, bundle-build, daemon, web, chromium]
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    if: ${{ !cancelled() && !inputs.measure && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     steps:
       - env:

@@ -1,12 +1,10 @@
-import { Dialog, DialogContent } from "@ui-sdk/solid/dialog";
+import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/solid/dialog";
 import { Command, CommandInput, CommandItem, CommandList } from "@ui-sdk/solid/command";
 import { captureFocus, focusTarget, queueFocus } from "../keys/focus";
-import { writeText } from "../app/clipboard";
 import { dismissable } from "../ink/recovery";
 import { DialogFailure } from "../ink/MountedLine";
 import { makeEventListener } from "@solid-primitives/event-listener";
 import { createEffect, createMemo, createSignal, flush, For, onCleanup, Show, untrack } from "solid-js";
-import { createCopyFeedback } from "../ui/CopyButton";
 import * as v from "valibot";
 import type { RpcError } from "../app/seam";
 import type { ActionRow } from "@contracts/action/ActionRow";
@@ -30,6 +28,8 @@ import { createDraftField } from "../state/draftField";
 import { openRemoved, openThing } from "./openings";
 import { SearchRow } from "./SearchRow";
 import { namesHolding } from "./names";
+import { createLeaving, moveFocus } from "./leaving";
+import { createQueryCopy } from "./queryCopy";
 import "./styles.css";
 
 type Closing = { kind: "restore" } | { kind: "action"; focus: HTMLElement | null } | { kind: "item" } | { kind: "pane"; terminal: string | null };
@@ -98,6 +98,9 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
   const todos = useTodoList();
   const pads = usePadList();
   const [open, setOpen] = createSignal(false);
+  const leave = createLeaving(() => { finish(closing); flush(); });
+  const leaving = leave.leaving;
+  const mounted = () => open() || leaving();
   trackSurface(open);
 
   const destination = { surface: "switcher", object: project.path, recipient: null };
@@ -113,10 +116,7 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
 
   const restored = v.safeParse(v.string(), untrack(current)?.value.query);
   const [text, setText] = createSignal(restored.success ? restored.output : "");
-  const feedback = createCopyFeedback();
-  const copied = feedback.copied;
-  createEffect(createMemo(() => JSON.stringify([text(), current()?.revision])), feedback.reset);
-  const [copyFailure, setCopyFailure] = createSignal<{ revision: string | null } | null>(null);
+  const { copied, copyFailure, dismissCopyFailure, copyQuery } = createQueryCopy(app, text, () => current()?.revision ?? null);
   const [moved, setMoved] = createSignal<string | null>(null);
   const [panel, setPanel] = createSignal<HTMLElement>();
   let input: HTMLInputElement | undefined;
@@ -138,7 +138,7 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
 
   const actions = createMemo(() => openingSurvives() ? opening().actions.filter(action => action.available()) : []);
 
-  const things = createMemo((): Thing[] => open() ? [
+  const things = createMemo((): Thing[] => mounted() ? [
     ...nodeThings(rail.nodes),
     ...terminalThings(rail.nodes, rail.terminals()),
     ...padThings(rail.nodes, pads.pads()),
@@ -161,7 +161,7 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
 
   const named = createMemo((last: { query: string; rows: Row[] } | undefined) => {
     const query = text().trim();
-    const next = !open() ? [] : query === "" ? openingRows(rail.nodes, opening().covered ? null : opening().selected) : rowsNamed(things(), query);
+    const next = !mounted() ? [] : query === "" ? openingRows(rail.nodes, opening().covered ? null : opening().selected) : rowsNamed(things(), query);
 
     return { query, rows: last?.query === query ? inOrderShown(last.rows, next) : next };
   });
@@ -254,22 +254,6 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
     if (!problem && previous) focusInput();
   }, { defer: true });
 
-  createEffect(() => [copyFailure(), current()?.revision ?? null] as const, ([failure, revision]) => {
-    if (failure && failure.revision !== revision) setCopyFailure(null);
-  });
-
-  const copyQuery = () => {
-    const revision = current()?.revision ?? null;
-
-    const query = text();
-
-    return feedback.run(() => writeText(app, query), () => {
-      if (revision === (current()?.revision ?? null)) setCopyFailure(null);
-    }, () => {
-      if (revision === (current()?.revision ?? null)) setCopyFailure({ revision });
-    });
-  };
-
   const discardQuery = () => {
     const discarded = field.discard();
 
@@ -279,6 +263,7 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
   };
 
   const close = (how: Closing): void => {
+    leave.stop();
     closing = how;
     chooseWhenFound = false;
     textSearch.stop();
@@ -291,6 +276,14 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
     void field.discard();
     setText("");
     props.onFailure(null);
+  };
+
+  const leaveFor = (thing: Extract<Thing, { kind: "node" }>): void => {
+    closing = closingOn(thing);
+    setOpen(false);
+    leave.begin();
+    openThing(connected, thing);
+    moveFocus(input, finalFocus(closing));
   };
 
   const [making, setMaking] = createSignal(false), [makeFailure, setMakeFailure] = createSignal<string | null>(null);
@@ -329,11 +322,12 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
 
     if (thing.kind === "action") return runAction(thing.action);
 
-    if (thing.kind === "node") openThing(connected, thing);
+    if (thing.kind === "node") return leaveFor(thing);
+
     finish(closingOn(thing));
 
     if (thing.kind === "user") runUserAction(connected, thing, props.notify);
-    else if (thing.kind !== "node") openThing(connected, thing);
+    else openThing(connected, thing);
   };
 
   const runAction = (action: CapturedAction): void => {
@@ -356,6 +350,7 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
     if (!open() || !(event.target instanceof HTMLElement) || panel()?.contains(event.target) !== false) return;
 
     if (dispatching()) closing = { kind: "action", focus: event.target };
+    else if (event.relatedTarget instanceof HTMLElement && panel()?.contains(event.relatedTarget)) event.relatedTarget.focus({ preventScroll: true });
     else close({ kind: "pane", terminal: null });
   });
 
@@ -363,6 +358,7 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
 
   const show = (query?: string): void => {
     if (modalOpen()) return;
+    leave.end();
     closing = { kind: "restore" };
     selectOnFocus = true;
     openedFrom = document.activeElement;
@@ -406,8 +402,9 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
   ]);
 
   return (
-    <Dialog open={open()} modal={dispatching() ? "trap-focus" : true} closeOnOutsidePress onOpenChange={isOpen => { if (!isOpen) close({ kind: "restore" }); }}>
-      <DialogContent class="switcher switcher-search" aria-label={copy.search} initialFocus={() => openingFocus.target(() => input)} finalFocus={() => finalFocus(closing)} ref={setPanel} onMouseDown={event => {
+    <Dialog open={mounted()} modal={leaving() ? false : "trap-focus"} closeOnOutsidePress onOpenChange={isOpen => { if (!isOpen && open()) close({ kind: "restore" }); }}>
+      <DialogBackdrop class={leaving() ? "switcher-leaving" : "switcher-backdrop"} />
+      <DialogContent class={leaving() ? "switcher-leaving" : "switcher switcher-search"} render={attrs => <div {...attrs} role={leaving() ? "none" : "dialog"} />} aria-modal={dispatching() || leaving() ? undefined : "true"} aria-label={copy.search} initialFocus={() => openingFocus.target(() => input)} finalFocus={() => finalFocus(closing)} ref={setPanel} onMouseDown={event => {
         if (event.target instanceof Element && !event.target.closest("input, button")) event.preventDefault();
       }}>
         <Command class="app-combobox" value={highlighted()} filter={false} loop={false} query={text()} onAction={chooseValue}
@@ -444,7 +441,7 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
             <BusyButton kind="quiet" ref={focusOnRemoval(focusInput)} busyLabel={copy.discarding} onClick={discardQuery}>{copy.discardQuery}</BusyButton>
           </Show>
         </>} />
-        <DialogFailure message={copyFailure() ? copy.switcherCopyFailure : null} dismiss={() => { setCopyFailure(null); focusInput(); }} action={<>
+        <DialogFailure message={copyFailure() ? copy.switcherCopyFailure : null} dismiss={() => { dismissCopyFailure(); focusInput(); }} action={<>
           <BusyButton kind="quiet" ref={focusOnRemoval(focusInput)} busyLabel={copy.copying} onClick={copyQuery}>{copied() ? copy.queryCopied : copy.copyQuery}</BusyButton>
         </>} />
       </DialogContent>

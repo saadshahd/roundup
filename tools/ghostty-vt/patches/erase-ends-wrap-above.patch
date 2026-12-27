@@ -1,0 +1,49 @@
+diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
+index 695504f..63cfc68 100644
+--- a/src/terminal/Terminal.zig
++++ b/src/terminal/Terminal.zig
+@@ -3707,6 +3707,12 @@ inline fn rowClearWrapContinuation(pin: PageList.Pin) void {
+     row.dirty = true;
+ }
+ 
++/// The row at `pin` was erased, so no row above it wraps onto it.
++fn rowClearWrapAbove(pin: PageList.Pin) void {
++    rowClearWrapContinuation(pin);
++    if (pin.up(1)) |above| rowClearWrap(above);
++}
++
+ /// Renew every live page generation in an inclusive range before a full-width
+ /// line operation moves logical rows between their coordinates.
+ fn invalidateFullWidthRowRange(
+@@ -4414,6 +4420,7 @@ pub fn eraseLine(
+ 
+             // Reset our row's soft-wrap.
+             self.screens.active.cursorResetWrap();
++            if (x == 0) rowClearWrapAbove(self.screens.active.cursor.page_pin.*);
+ 
+             break :right .{ x, self.cols };
+         },
+@@ -4434,6 +4441,7 @@ pub fn eraseLine(
+             // rows when resizing. Since we do, the erased row must no longer
+             // continue onto the next row.
+             self.screens.active.cursorResetWrap();
++            rowClearWrapAbove(self.screens.active.cursor.page_pin.*);
+ 
+             break :complete .{ 0, self.cols };
+         },
+@@ -4606,6 +4614,7 @@ pub fn eraseDisplay(
+                 null,
+                 protected,
+             );
++            rowClearWrapAbove(self.screens.active.pages.getTopLeft(.active));
+ 
+             // Unsets pending wrap state
+             self.screens.active.cursor.pending_wrap = false;
+@@ -4644,6 +4653,7 @@ pub fn eraseDisplay(
+         .above => {
+             // Erase to the left (including the cursor)
+             self.eraseLine(.left, protected_req);
++            rowClearWrapAbove(self.screens.active.cursor.page_pin.*);
+ 
+             // All lines above
+             if (self.screens.active.cursor.y > 0) {

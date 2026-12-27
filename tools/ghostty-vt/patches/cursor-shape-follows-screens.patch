@@ -1,0 +1,14 @@
+diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
+index 398ee2a..94a4a3f 100644
+--- a/src/terminal/Terminal.zig
++++ b/src/terminal/Terminal.zig
+@@ -5813,6 +5813,9 @@ pub fn switchScreen(self: *Terminal, key: ScreenSet.Key) !?*Screen {
+     // Bring our charset state with us
+     new.charset = old.charset;
+ 
++    // The cursor shape belongs to the terminal, not to one of its screens.
++    new.cursor.cursor_style = old.cursor.cursor_style;
++
+     // Clear our selection
+     new.clearSelection();
+ 

@@ -78,22 +78,9 @@
   background: var(--transparent);
 }
 
-.bubble:has(.bubble-body[data-gpu-terminal="true"]) {
+.bubble:has([data-gpu-terminal="true"]) {
   background-color: var(--transparent);
   isolation: auto;
-}
-
-:root:has(.bubble-body[data-gpu-terminal="true"][data-bubble-open="true"]),
-:root:has(.bubble-body[data-gpu-terminal="true"][data-bubble-open="true"]) :is(.window, .columns, .centre, .centre-stack) {
-  background: var(--transparent);
-}
-
-:root:has(.bubble-body[data-gpu-terminal="true"][data-bubble-open="true"]):not(:has(.pane-screen[data-gpu-terminal="true"])) .project-center-area {
-  background-color: var(--ground);
-}
-
-:root:has(.bubble-body[data-gpu-terminal="true"][data-bubble-open="true"]) .resource-strip {
-  background-color: var(--ground);
 }
 
 .centre-stack[data-gpu-bubble-cutout="true"] .project-center-area,

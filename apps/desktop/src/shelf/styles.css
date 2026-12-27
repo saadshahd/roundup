@@ -156,10 +156,10 @@
 .shelf-controls { top: var(--space-1); }
 .shelf-bar { box-sizing: border-box; }
 .shelf:has(.shelf-controls button):not(:has(.shelf-bar)) { padding-top: var(--space-6); }
-:is(.window[data-shelf-maximised="true"]:not(:has(.drawer[data-open="true"])) .shelf, .drawer[data-maximised="true"]:not([data-fill="true"])) { width: calc(100% - var(--rail-width)); }
-:is(.window[data-shelf-maximised="true"][data-shelf="open"]:not(:has(.drawer[data-open="true"])), .window:has(.drawer[data-open="true"][data-maximised="true"]:not([data-fill="true"]))) .centre { content-visibility: hidden; }
+:is(.window[data-shelf-maximised="true"]:not([data-drawer~="open"]) .shelf, .drawer[data-maximised="true"]:not([data-fill="true"])) { width: calc(100% - var(--rail-width)); }
+:is(.window[data-shelf-maximised="true"][data-shelf="open"]:not([data-drawer~="open"]), .window[data-drawer~="open"][data-drawer~="maximised"]:not([data-drawer~="fill"])) .centre { content-visibility: hidden; }
 
-.window:has(.drawer[data-open="true"][data-fill="true"]) :is(.project-center-area, .bubbles, .resource-strip, .resource-inspection, .settings-view) { content-visibility: hidden; }
+.window[data-drawer~="open"][data-drawer~="fill"] :is(.project-center-area, .bubbles, .resource-strip, .resource-inspection, .settings-view) { content-visibility: hidden; }
 
 .triage-hints {
   position: sticky;

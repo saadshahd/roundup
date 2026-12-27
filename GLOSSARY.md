@@ -358,6 +358,8 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Actor | same | — |
 | Start attribution (`StartAttribution`, `start_attribution`, `touch_creation`) | started by | — |
 | Output stream (`Output`, `OutputStream`, `Terminals::subscribe_output`, `terminal.output`, `OutputStarted`, `OutputEvent`, `OutputGap`, `terminal.gap`) | same | — |
+| Terminal view (`view`, `OutputSelect.view`, `OutputSelect.line`, `ViewStart`, `terminal.scroll`, `ViewScroll`, `terminal.text`, `TextParams`, `TextPlace`, `TextRead`, `terminal.turns`, `phone.setViews`: the rows of a Terminal a Pane or a phone can see, sent as paint bytes; `scenarios/one-engine.md`) | same | — |
+| Page stream (`page_stream`, `PageStreams`, `PageSender`, `stream_read`, `readStream`: the messages of one subscription on their way from the App to one window, read in batches; `scenarios/one-engine.md` OE14) | none | — |
 | Output window (`output_window::Window`, `TERMINAL_BYTES`, `APP_BYTES`, `terminal_output_consumed`, `OutputSubscription.consumed`: the selected output the App sent the webview that xterm has not yet parsed, bounded per Terminal and for all Terminals together) | none | — |
 | Terminal scheme (`terminal.scheme`, `SchemeParams`, `Scheme`) | same | — |
 | Restart core (`terminal.restartCore`, `restart_core`, `registry_unsaved`) | Restart core | — |

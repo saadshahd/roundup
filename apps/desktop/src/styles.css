@@ -37,7 +37,7 @@ p {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
-  background: var(--ground);
+  background: var(--behind-gpu-terminal, var(--ground));
   overflow: clip;
 }
 
@@ -305,7 +305,7 @@ p {
 }
 
 .centre {
-  background-color: var(--ground);
+  background-color: var(--behind-gpu-terminal, var(--ground));
   isolation: isolate;
 }
 
@@ -390,26 +390,26 @@ p {
 .drawer[data-fill="true"][data-open="false"] { display: none; }
 .window[data-main-area] .centre { visibility: hidden; }
 
-.window[data-shelf-mode]:has(.drawer[data-reserve="true"]:not([data-fill="true"])) .columns,
-.window[data-shelf-mode][data-shelf-maximised="true"]:has(.drawer[data-reserve="true"]) .columns {
+.window[data-shelf-mode][data-drawer~="reserve"]:not([data-drawer~="fill"]) .columns,
+.window[data-shelf-mode][data-shelf-maximised="true"][data-drawer~="reserve"] .columns {
   width: calc(100% - var(--drawer-span));
 }
 
-.window:has(.drawer[data-open="true"]) .shelf-scrim {
+.window[data-drawer~="open"] .shelf-scrim {
   display: none;
 }
 
-.window[data-rail="open"]:has(.drawer[data-mounted="true"]) .columns {
+.window[data-rail="open"][data-drawer~="mounted"] .columns {
   grid-template-columns: var(--rail-width) minmax(0, 1fr);
 }
 
-.window:has(.drawer[data-open="true"]:not([data-fill="true"])) .shelf,
-.window[data-shelf-maximised="true"]:has(.drawer[data-open="true"], .pad-centre[data-open="true"], .board-centre[data-open="true"]) .shelf {
+.window[data-drawer~="open"]:not([data-drawer~="fill"]) .shelf,
+.window[data-shelf-maximised="true"]:is([data-drawer~="open"], [data-pad-centre], [data-board-centre]) .shelf {
   visibility: hidden;
   transition: transform var(--slide-duration) var(--easing-out), visibility var(--slide-duration) linear;
 }
 
-.window:has(.drawer[data-settling="true"]) :is(.columns, .shelf, .shelf-scrim) {
+.window[data-drawer~="settling"] :is(.columns, .shelf, .shelf-scrim) {
   transition: none;
 }
 
@@ -503,10 +503,10 @@ code {
 
 .choose-project { padding-inline: var(--space-4); }
 
-.window:has(.drawer[data-open="true"][data-maximised="true"]:not([data-fill="true"])) .shelf,
-.window[data-shelf-maximised="true"]:has(.drawer[data-open="true"][data-maximised="true"]) .shelf { content-visibility: hidden; }
-.window:has(.drawer[data-open="true"][data-maximised="true"]:not([data-fill="true"])) .shelf-edge-slot,
-.window[data-shelf-maximised="true"]:has(.drawer[data-open="true"][data-maximised="true"]) .shelf-edge-slot { visibility: hidden; }
+.window[data-drawer~="open"][data-drawer~="maximised"]:not([data-drawer~="fill"]) .shelf,
+.window[data-shelf-maximised="true"][data-drawer~="open"][data-drawer~="maximised"] .shelf { content-visibility: hidden; }
+.window[data-drawer~="open"][data-drawer~="maximised"]:not([data-drawer~="fill"]) .shelf-edge-slot,
+.window[data-shelf-maximised="true"][data-drawer~="open"][data-drawer~="maximised"] .shelf-edge-slot { visibility: hidden; }
 
 ::view-transition-group(root),
 ::view-transition-old(root),

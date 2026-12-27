@@ -36,6 +36,7 @@ export const createCropFit = (terminal: Terminal, element: HTMLElement) => {
 
   return {
     propose,
+    crop: () => `${crop.cols}x${crop.rows}`,
     fit: (): void => {
       const grid = propose();
 

@@ -2,4 +2,6 @@
 export type OutputSelect = {
 	id: string,
 	binary?: boolean,
+	view?: boolean,
+	line?: number,
 };

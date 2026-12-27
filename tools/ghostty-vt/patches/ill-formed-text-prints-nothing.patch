@@ -1,0 +1,344 @@
+diff --git a/src/simd/vt.cpp b/src/simd/vt.cpp
+index d03b6eb..1ed6283 100644
+--- a/src/simd/vt.cpp
++++ b/src/simd/vt.cpp
+@@ -17,6 +17,9 @@ namespace hn = hwy::HWY_NAMESPACE;
+ 
+ using T = uint8_t;
+ 
++// Stands for bytes that are not UTF-8. Must match ill_formed in vt.zig.
++static constexpr char32_t kIllFormed = 0x110000;
++
+ // Compute the length of the maximal subpart of an ill-formed UTF-8
+ // subsequence starting at p[0], per Unicode Table 3-7 and the W3C
+ // "U+FFFD Substitution of Maximal Subparts" algorithm.
+@@ -192,7 +195,7 @@ size_t DecodeUTF8(const uint8_t* HWY_RESTRICT input,
+     size_t err_remaining = remaining - r.count;
+     size_t skip = r.count + MaximalSubpart(err_pos, err_remaining);
+ 
+-    *out++ = 0xFFFD;
++    *out++ = kIllFormed;
+ 
+     in += skip;
+     remaining -= skip;
+diff --git a/src/simd/vt.zig b/src/simd/vt.zig
+index be7933d..5b504f2 100644
+--- a/src/simd/vt.zig
++++ b/src/simd/vt.zig
+@@ -3,6 +3,11 @@ const options = @import("build_options");
+ const assert = @import("../quirks.zig").inlineAssert;
+ const indexOf = @import("index_of.zig").indexOf;
+ 
++/// The codepoint that stands for bytes that are not UTF-8. It lies outside
++/// Unicode, so that a U+FFFD the program wrote stays a character. Must match
++/// kIllFormed in vt.cpp.
++pub const ill_formed: u32 = 0x110000;
++
+ // vt.cpp
+ extern "c" fn ghostty_simd_decode_utf8_until_control_seq(
+     input: [*]const u8,
+@@ -97,7 +102,7 @@ fn utf8DecodeUntilControlSeqScalar(
+         // Continuation byte (80-BF) or invalid byte (C0-C1, F5-FF)
+         // as lead: each is its own maximal subpart → one FFFD per byte.
+         if (b0 < 0xC2 or b0 > 0xF4) {
+-            output[decode_count] = 0xFFFD;
++            output[decode_count] = ill_formed;
+             decode_count += 1;
+             decode_offset += 1;
+             continue;
+@@ -154,7 +159,7 @@ fn utf8DecodeUntilControlSeqScalar(
+         } else {
+             // Incomplete/ill-formed: the maximal subpart (valid bytes)
+             // maps to a single FFFD.
+-            output[decode_count] = 0xFFFD;
++            output[decode_count] = ill_formed;
+             decode_count += 1;
+             decode_offset += valid;
+         }
+@@ -292,7 +297,7 @@ test "decode ASCII ends at ESC and non-ASCII" {
+             .ascii = false,
+         }, res);
+         for (input[0..end], output[0..end], 0..) |b, cp, i| {
+-            try testing.expectEqual(if (i == offset) 0xFFFD else @as(u32, b), cp);
++            try testing.expectEqual(if (i == offset) ill_formed else @as(u32, b), cp);
+         }
+     }
+ }
+@@ -331,7 +336,7 @@ test "decode incomplete UTF-8" {
+         const result = utf8DecodeUntilControlSeq(str, &output);
+         try testing.expectEqual(@as(usize, 7), result.consumed);
+         try testing.expectEqual(@as(usize, 7), result.decoded);
+-        try testing.expectEqual(@as(u32, 0xFFFD), output[5]);
++        try testing.expectEqual(ill_formed, output[5]);
+         try testing.expectEqual(@as(u32, 0x00), output[6]);
+     }
+ 
+@@ -362,7 +367,7 @@ test "decode invalid UTF-8" {
+     }
+ 
+     // Replacement will only replace the invalid leading byte.
+-    try testing.expectEqual(@as(u32, 0xFFFD), output[5]);
++    try testing.expectEqual(ill_formed, output[5]);
+     try testing.expectEqual(@as(u32, 0x01), output[6]);
+ }
+ 
+@@ -377,7 +382,7 @@ test "decode invalid leading byte is replaced" {
+         const result = utf8DecodeUntilControlSeq(str, &output);
+         try testing.expectEqual(@as(usize, 6), result.consumed);
+         try testing.expectEqual(@as(usize, 6), result.decoded);
+-        try testing.expectEqual(@as(u32, 0xFFFD), output[5]);
++        try testing.expectEqual(ill_formed, output[5]);
+     }
+ }
+ 
+@@ -392,7 +397,7 @@ test "decode invalid continuation in 3-byte sequence" {
+         const result = utf8DecodeUntilControlSeq(str, &output);
+         // "hello" + replacement + "(" + "world" = 12 codepoints
+         try testing.expectEqual(@as(usize, 12), result.decoded);
+-        try testing.expectEqual(@as(u32, 0xFFFD), output[5]);
++        try testing.expectEqual(ill_formed, output[5]);
+         try testing.expectEqual(@as(u32, '('), output[6]);
+         try testing.expectEqual(@as(u32, 'w'), output[7]);
+     }
+@@ -410,7 +415,7 @@ test "decode invalid continuation in 4-byte sequence" {
+         const result = utf8DecodeUntilControlSeq(str, &output);
+         // "hello" + FFFD + "(" + "world" = 12 codepoints
+         try testing.expectEqual(@as(usize, 12), result.decoded);
+-        try testing.expectEqual(@as(u32, 0xFFFD), output[5]);
++        try testing.expectEqual(ill_formed, output[5]);
+         try testing.expectEqual(@as(u32, '('), output[6]);
+         try testing.expectEqual(@as(u32, 'w'), output[7]);
+     }
+@@ -428,8 +433,8 @@ test "decode multiple consecutive invalid bytes" {
+         // "a" + FFFD + FFFD + "b" = 4 codepoints
+         try testing.expectEqual(@as(usize, 4), result.decoded);
+         try testing.expectEqual(@as(u32, 'a'), output[0]);
+-        try testing.expectEqual(@as(u32, 0xFFFD), output[1]);
+-        try testing.expectEqual(@as(u32, 0xFFFD), output[2]);
++        try testing.expectEqual(ill_formed, output[1]);
++        try testing.expectEqual(ill_formed, output[2]);
+         try testing.expectEqual(@as(u32, 'b'), output[3]);
+     }
+ 
+@@ -440,8 +445,8 @@ test "decode multiple consecutive invalid bytes" {
+         // "a" + FFFD + FFFD + "b" = 4 codepoints
+         try testing.expectEqual(@as(usize, 4), result.decoded);
+         try testing.expectEqual(@as(u32, 'a'), output[0]);
+-        try testing.expectEqual(@as(u32, 0xFFFD), output[1]);
+-        try testing.expectEqual(@as(u32, 0xFFFD), output[2]);
++        try testing.expectEqual(ill_formed, output[1]);
++        try testing.expectEqual(ill_formed, output[2]);
+         try testing.expectEqual(@as(u32, 'b'), output[3]);
+     }
+ }
+@@ -458,7 +463,7 @@ test "decode unexpected continuation byte as lead" {
+         // "a" + replacement + "b" = 3 codepoints
+         try testing.expectEqual(@as(usize, 3), result.decoded);
+         try testing.expectEqual(@as(u32, 'a'), output[0]);
+-        try testing.expectEqual(@as(u32, 0xFFFD), output[1]);
++        try testing.expectEqual(ill_formed, output[1]);
+         try testing.expectEqual(@as(u32, 'b'), output[2]);
+     }
+ }
+@@ -476,8 +481,8 @@ test "decode overlong 2-byte encoding" {
+         // "a" + FFFD + FFFD + "b" = 4 codepoints
+         try testing.expectEqual(@as(usize, 4), result.decoded);
+         try testing.expectEqual(@as(u32, 'a'), output[0]);
+-        try testing.expectEqual(@as(u32, 0xFFFD), output[1]);
+-        try testing.expectEqual(@as(u32, 0xFFFD), output[2]);
++        try testing.expectEqual(ill_formed, output[1]);
++        try testing.expectEqual(ill_formed, output[2]);
+         try testing.expectEqual(@as(u32, 'b'), output[3]);
+     }
+ }
+@@ -497,9 +502,9 @@ test "decode surrogate half" {
+         // "a" + FFFD + FFFD + FFFD + "b" = 5 codepoints
+         try testing.expectEqual(@as(usize, 5), result.decoded);
+         try testing.expectEqual(@as(u32, 'a'), output[0]);
+-        try testing.expectEqual(@as(u32, 0xFFFD), output[1]);
+-        try testing.expectEqual(@as(u32, 0xFFFD), output[2]);
+-        try testing.expectEqual(@as(u32, 0xFFFD), output[3]);
++        try testing.expectEqual(ill_formed, output[1]);
++        try testing.expectEqual(ill_formed, output[2]);
++        try testing.expectEqual(ill_formed, output[3]);
+         try testing.expectEqual(@as(u32, 'b'), output[4]);
+     }
+ }
+@@ -515,9 +520,9 @@ test "decode valid multibyte surrounded by invalid" {
+         const result = utf8DecodeUntilControlSeq(str, &output);
+         // replacement + é + replacement = 3 codepoints
+         try testing.expectEqual(@as(usize, 3), result.decoded);
+-        try testing.expectEqual(@as(u32, 0xFFFD), output[0]);
++        try testing.expectEqual(ill_formed, output[0]);
+         try testing.expectEqual(@as(u32, 0x00E9), output[1]);
+-        try testing.expectEqual(@as(u32, 0xFFFD), output[2]);
++        try testing.expectEqual(ill_formed, output[2]);
+     }
+ }
+ 
+@@ -536,7 +541,7 @@ test "decode partial UTF-8 before escape" {
+         const result = utf8DecodeUntilControlSeq(str, &output);
+         try testing.expectEqual(@as(usize, 3), result.consumed);
+         try testing.expectEqual(@as(usize, 3), result.decoded);
+-        try testing.expectEqual(@as(u32, 0xFFFD), output[2]);
++        try testing.expectEqual(ill_formed, output[2]);
+     }
+ 
+     // 3-byte lead plus one valid continuation cut off by ESC:
+@@ -546,7 +551,7 @@ test "decode partial UTF-8 before escape" {
+         const result = utf8DecodeUntilControlSeq(str, &output);
+         try testing.expectEqual(@as(usize, 2), result.consumed);
+         try testing.expectEqual(@as(usize, 1), result.decoded);
+-        try testing.expectEqual(@as(u32, 0xFFFD), output[0]);
++        try testing.expectEqual(ill_formed, output[0]);
+     }
+ }
+ 
+@@ -563,7 +568,7 @@ test "decode invalid byte before escape" {
+         try testing.expectEqual(@as(usize, 3), result.decoded);
+         try testing.expectEqual(@as(u32, 'h'), output[0]);
+         try testing.expectEqual(@as(u32, 'i'), output[1]);
+-        try testing.expectEqual(@as(u32, 0xFFFD), output[2]);
++        try testing.expectEqual(ill_formed, output[2]);
+     }
+ }
+ 
+@@ -579,7 +584,7 @@ test "Table 3-8: non-shortest form sequences" {
+     try testing.expectEqual(@as(usize, 9), result.consumed);
+     try testing.expectEqual(@as(usize, 9), result.decoded);
+     for (0..8) |i| {
+-        try testing.expectEqual(@as(u32, 0xFFFD), output[i]);
++        try testing.expectEqual(ill_formed, output[i]);
+     }
+     try testing.expectEqual(@as(u32, 0x41), output[8]);
+ }
+@@ -596,7 +601,7 @@ test "Table 3-9: surrogate sequences" {
+     try testing.expectEqual(@as(usize, 9), result.consumed);
+     try testing.expectEqual(@as(usize, 9), result.decoded);
+     for (0..8) |i| {
+-        try testing.expectEqual(@as(u32, 0xFFFD), output[i]);
++        try testing.expectEqual(ill_formed, output[i]);
+     }
+     try testing.expectEqual(@as(u32, 0x41), output[8]);
+ }
+@@ -612,14 +617,14 @@ test "Table 3-10: other ill-formed sequences" {
+     const result = utf8DecodeUntilControlSeq(str, &output);
+     try testing.expectEqual(@as(usize, 9), result.consumed);
+     try testing.expectEqual(@as(usize, 9), result.decoded);
+-    try testing.expectEqual(@as(u32, 0xFFFD), output[0]); // F4
+-    try testing.expectEqual(@as(u32, 0xFFFD), output[1]); // 91
+-    try testing.expectEqual(@as(u32, 0xFFFD), output[2]); // 92
+-    try testing.expectEqual(@as(u32, 0xFFFD), output[3]); // 93
+-    try testing.expectEqual(@as(u32, 0xFFFD), output[4]); // FF
++    try testing.expectEqual(ill_formed, output[0]); // F4
++    try testing.expectEqual(ill_formed, output[1]); // 91
++    try testing.expectEqual(ill_formed, output[2]); // 92
++    try testing.expectEqual(ill_formed, output[3]); // 93
++    try testing.expectEqual(ill_formed, output[4]); // FF
+     try testing.expectEqual(@as(u32, 0x0041), output[5]); // 41
+-    try testing.expectEqual(@as(u32, 0xFFFD), output[6]); // 80
+-    try testing.expectEqual(@as(u32, 0xFFFD), output[7]); // BF
++    try testing.expectEqual(ill_formed, output[6]); // 80
++    try testing.expectEqual(ill_formed, output[7]); // BF
+     try testing.expectEqual(@as(u32, 0x0042), output[8]); // 42
+ }
+ 
+@@ -634,9 +639,9 @@ test "Table 3-11: truncated sequences" {
+     const result = utf8DecodeUntilControlSeq(str, &output);
+     try testing.expectEqual(@as(usize, 9), result.consumed);
+     try testing.expectEqual(@as(usize, 5), result.decoded);
+-    try testing.expectEqual(@as(u32, 0xFFFD), output[0]); // E1 80 (truncated 3-byte)
+-    try testing.expectEqual(@as(u32, 0xFFFD), output[1]); // E2 (truncated 3-byte, next byte F0 not continuation)
+-    try testing.expectEqual(@as(u32, 0xFFFD), output[2]); // F0 91 92 (truncated 4-byte)
+-    try testing.expectEqual(@as(u32, 0xFFFD), output[3]); // F1 BF (truncated 4-byte, next byte 41 not continuation)
++    try testing.expectEqual(ill_formed, output[0]); // E1 80 (truncated 3-byte)
++    try testing.expectEqual(ill_formed, output[1]); // E2 (truncated 3-byte, next byte F0 not continuation)
++    try testing.expectEqual(ill_formed, output[2]); // F0 91 92 (truncated 4-byte)
++    try testing.expectEqual(ill_formed, output[3]); // F1 BF (truncated 4-byte, next byte 41 not continuation)
+     try testing.expectEqual(@as(u32, 0x0041), output[4]); // 41
+ }
+diff --git a/src/terminal/UTF8Decoder.zig b/src/terminal/UTF8Decoder.zig
+index 716dac4..5eaae8d 100644
+--- a/src/terminal/UTF8Decoder.zig
++++ b/src/terminal/UTF8Decoder.zig
+@@ -8,6 +8,8 @@
+ //! http://bjoern.hoehrmann.de/utf-8/decoder/dfa (MIT licensed)
+ const UTF8Decoder = @This();
+ 
++const ill_formed = @import("../simd/vt.zig").ill_formed;
++
+ const std = @import("std");
+ const testing = std.testing;
+ 
+@@ -75,9 +77,9 @@ pub inline fn next(self: *UTF8Decoder, byte: u8) struct { ?u21, bool } {
+     } else if (self.state == REJECT_STATE) {
+         self.accumulator = 0;
+         self.state = ACCEPT_STATE;
+-        // Emit a replacement character. If we rejected the first byte
++        // Emit the mark for ill-formed bytes. If we rejected the first byte
+         // in a sequence, then it was consumed, otherwise it was not.
+-        return .{ 0xFFFD, initial_state == ACCEPT_STATE };
++        return .{ ill_formed, initial_state == ACCEPT_STATE };
+     } else {
+         // Emit nothing, we're in the middle of a sequence.
+         return .{ null, true };
+@@ -138,5 +140,5 @@ test "Partially invalid utf-8" {
+         }
+     }
+ 
+-    try testing.expect(std.mem.eql(u21, &out, &[_]u21{ 0xFFFD, 0x1F604, 0xFFFD, 0xFFFD, 0xFFFD }));
++    try testing.expect(std.mem.eql(u21, &out, &[_]u21{ ill_formed, 0x1F604, ill_formed, ill_formed, ill_formed }));
+ }
+diff --git a/src/terminal/stream.zig b/src/terminal/stream.zig
+index 474afa1..d9b0fe5 100644
+--- a/src/terminal/stream.zig
++++ b/src/terminal/stream.zig
+@@ -1004,7 +1004,8 @@ pub fn Stream(comptime H: type) type {
+                                 (v < @as(V, @splat(0x20))) | del
+                             else
+                                 ((v & @as(V, @splat(~@as(u32, 0x9F)))) == @as(V, @splat(0))) |
+-                                    (v == @as(V, @splat(0xAD))) | del;
++                                    (v == @as(V, @splat(0xAD))) |
++                                    (v == @as(V, @splat(simd.vt.ill_formed))) | del;
+                             if (@reduce(.Or, stop)) {
+                                 const bits: @Int(.unsigned, lanes) = @bitCast(stop);
+                                 end += @ctz(bits);
+@@ -1028,10 +1029,10 @@ pub fn Stream(comptime H: type) type {
+             }
+         }
+ 
+-        /// DEL and the soft hyphen are not printed, as in xterm. They take
+-        /// no cell and leave the cursor alone.
++        /// DEL, the soft hyphen and bytes that are not UTF-8 are not printed,
++        /// as in xterm.js. They take no cell and leave the cursor alone.
+         inline fn unprinted(cp: u32) bool {
+-            return cp == 0x7F or cp == 0xAD;
++            return cp == 0x7F or cp == 0xAD or cp == simd.vt.ill_formed;
+         }
+ 
+         /// Parses back-to-back escape sequences until none are left.
+@@ -3869,7 +3870,7 @@ test "simd: print invalid utf-8" {
+ 
+     var s: Stream(H) = .init(.{ .handler = .{} });
+     s.nextSlice(&.{0xFF});
+-    try testing.expectEqual(@as(u21, 0xFFFD), s.handler.c.?);
++    try testing.expectEqual(null, s.handler.c);
+ }
+ 
+ test "simd: complete incomplete utf-8" {
+@@ -4048,11 +4049,13 @@ test "stream: ground state UTF-8-decoded C1 controls are ignored" {
+         try testing.expectEqual(@as(u21, 0xDC), s.handler.buf[0]);
+     }
+ 
+-    // A raw C1 byte is ill-formed UTF-8, not a decoded C1: it must
+-    // still produce a U+FFFD replacement.
++    // A raw C1 byte is ill-formed UTF-8, not a decoded C1: it prints
++    // nothing. A U+FFFD the program wrote is a character.
+     {
+         var s: Stream(H) = .init(.{ .handler = .{} });
+         s.nextSlice(&.{0x9B});
++        try testing.expectEqual(@as(usize, 0), s.handler.len);
++        s.nextSlice("\u{FFFD}");
+         try testing.expectEqual(@as(usize, 1), s.handler.len);
+         try testing.expectEqual(@as(u21, 0xFFFD), s.handler.buf[0]);
+     }

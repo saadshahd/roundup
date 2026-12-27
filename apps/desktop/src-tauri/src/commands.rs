@@ -2,17 +2,16 @@
 
 use std::path::Path;
 
-use contracts::Event;
 use rpc::RpcError;
 use serde_json::Value;
-use tauri::ipc::{Channel, InvokeResponseBody};
-use tauri::{AppHandle, Emitter, Runtime, State};
+use tauri::ipc::Response;
+use tauri::{AppHandle, Emitter, Manager, Runtime, State, Webview};
 
 #[cfg(feature = "idle-perf")]
 use crate::idle;
 use crate::{
     AppState, Listed, Project, alert, core_update, facts, feedback, fork_app, launch, menu,
-    menu_bar, open, paste, updater, updates::Updates,
+    menu_bar, open, page_stream::PageStreams, paste, updater, updates::Updates,
 };
 
 pub(crate) fn invoke_handler<R: Runtime>()
@@ -43,10 +42,12 @@ pub(crate) fn invoke_handler<R: Runtime>()
         rpc,
         link_read,
         subscribe,
+        stream_read,
         action_serve,
         action_answer,
         terminal_output,
         terminal_output_consumed,
+        terminal_scroll,
         terminal_output_stop,
         open_target,
         path_home,
@@ -253,24 +254,50 @@ async fn rpc(
 }
 
 #[tauri::command]
-async fn subscribe(
+async fn subscribe<R: Runtime>(
+    webview: Webview<R>,
+    streams: State<'_, PageStreams>,
     state: State<'_, AppState>,
     path: String,
-    channel: Channel<Event>,
+    stream: String,
     params: Option<contracts::SubscribeParams>,
 ) -> Result<u64, RpcError> {
-    state.subscribe(&path, channel, params).await
+    streams
+        .serve(webview.label(), &stream, |page| {
+            state.subscribe(&path, page, params)
+        })
+        .await
+}
+
+/// OE14: waits for messages, then answers with every one that waits.
+#[tauri::command]
+async fn stream_read<R: Runtime>(
+    webview: Webview<R>,
+    streams: State<'_, PageStreams>,
+    stream: String,
+    batch: u64,
+) -> Result<Response, RpcError> {
+    streams
+        .read(webview.label(), &stream, batch)
+        .await
+        .map(Response::new)
 }
 
 /// NA6: the webview answers the Daemon's relayed `action.list` and `action.run`.
 #[tauri::command]
-async fn action_serve(
+async fn action_serve<R: Runtime>(
+    webview: Webview<R>,
+    streams: State<'_, PageStreams>,
     state: State<'_, AppState>,
     path: String,
-    channel: Channel<serde_json::Value>,
+    stream: String,
     registration: String,
 ) -> Result<(), RpcError> {
-    state.action_serve(&path, channel, registration).await
+    streams
+        .serve(webview.label(), &stream, |page| {
+            state.action_serve(&path, page, registration)
+        })
+        .await
 }
 
 #[tauri::command]
@@ -283,15 +310,33 @@ async fn action_answer(
     state.action_answer(&path, &registration, line).await
 }
 
-/// X14: raw `ArrayBuffer` bodies of one Terminal's bytes, and JSON gaps, on one ordered channel.
 #[tauri::command]
-async fn terminal_output(
+async fn terminal_output<R: Runtime>(
+    webview: Webview<R>,
     state: State<'_, AppState>,
     path: String,
     id: String,
-    channel: Channel<InvokeResponseBody>,
+    stream: String,
+    view: Option<bool>,
+    line: Option<u64>,
 ) -> Result<u64, RpcError> {
-    state.terminal_output(&path, &id, channel).await
+    let view = view.unwrap_or_default();
+    webview
+        .state::<PageStreams>()
+        .serve(webview.label(), &stream, |page| {
+            state.terminal_output(&path, &id, page, view, line)
+        })
+        .await
+}
+
+#[tauri::command]
+async fn terminal_scroll(
+    state: State<'_, AppState>,
+    path: String,
+    id: String,
+    line: Option<u64>,
+) -> Result<(), RpcError> {
+    state.terminal_scroll(&path, &id, line).await
 }
 
 #[tauri::command]

@@ -331,6 +331,8 @@ export const copy = {
   editorAutomatic: sharedCopy.automatic,
   gpuTerminal: "Experimental GPU terminal",
   gpuTerminalHint: "Use the native GPU renderer for new Terminals. Restart roundup after you change it.",
+  oneEngine: "Experimental Terminal views",
+  oneEngineHint: "Draw only the Terminal rows you see, to use less memory. Restart roundup after you change it.",
   settingsShortcuts: "Shortcuts",
   settingsAppearance: "Appearance",
   settingsAlerts: sharedCopy.alerts,

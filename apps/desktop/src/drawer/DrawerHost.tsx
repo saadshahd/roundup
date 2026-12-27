@@ -16,6 +16,7 @@ import { useContext, createContext, createEffect, createMemo, createSignal, onCl
 import { Portal } from "@solidjs/web";
 import { Icon } from "../ink/Icon";
 import { DRAWER_EASING, fillsCentre } from "./drawer";
+import { createWindowAttribute } from "../ui/windowAttribute";
 import { createMaximiseSlide, createSlideLifetime } from "../ui/slideLifetime";
 import { setDrawerSliding } from "./sliding";
 import type { ActivationSource } from "../keys/registry";
@@ -56,6 +57,8 @@ const focusCloseWhenPainted = (host: HTMLElement | undefined, isOpen: () => bool
 
 const idle = { stayed: (host: HTMLElement | undefined) => host?.contains(document.activeElement) ?? false, release: () => {} };
 
+const namesOf = (states: Record<string, boolean>): string => Object.keys(states).filter(name => states[name]).join(" ");
+
 export const DrawerHost = (props: { drawer: DrawerState; reducedMotion: Accessor<boolean> }) => {
   const connected = useContext(ConnectedProjectContext);
   let openingSelection: string | null | undefined;
@@ -77,13 +80,7 @@ export const DrawerHost = (props: { drawer: DrawerState; reducedMotion: Accessor
 
   const size = () => ({ maximised: shownMaximised(), toggle: toggleMaximise });
 
-  createEffect(() => [panel(), mainArea() && props.drawer.content() !== null] as const, ([element, covered]) => {
-    const window = element?.closest<HTMLElement>(".window");
-
-    if (covered) window?.setAttribute("data-main-area", "true");
-
-    return () => window?.removeAttribute("data-main-area");
-  });
+  createWindowAttribute("data-main-area", panel, () => mainArea() && props.drawer.content() !== null ? "true" : null);
 
   createEffect(() => props.drawer, drawer => drawer.bindSize(size));
 
@@ -172,6 +169,8 @@ export const DrawerHost = (props: { drawer: DrawerState; reducedMotion: Accessor
   const reserve = createMemo<boolean>(prev => mainArea() ? false : lifetime.sliding() ? (prev ?? untrack(isOpen)) : isOpen());
 
   onCleanup(() => { revision++; cancelAnimationFrame(settleFrame ?? 0); });
+
+  createWindowAttribute("data-drawer", panel, () => namesOf({ open: isOpen(), maximised: shownMaximised(), fill: mainArea(), mounted: mounted() !== null, reserve: reserve(), settling: settling() }));
 
   const canMaximise = (focus: Element | null) => isOpen() && !mainArea() && !!focus && !!panel()?.contains(focus) && !focus.closest('input, textarea, select, [contenteditable], .xterm, .pane-screen, [role=dialog], [role=menu]');
 

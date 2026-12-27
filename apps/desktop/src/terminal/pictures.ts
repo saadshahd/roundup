@@ -9,7 +9,7 @@ type Known = { path: string; cols?: number; rows?: number };
 
 type Slice = { key: string; element: string; line: number; x: number; width: number; height: number; path: string; spill?: number; part: { col: number; row: number; cols: number; rows: number } };
 
-type Direct = { seq: number; id: string; place: string; marker: IMarker; x: number; width: number; height: number; path: string };
+type Direct = { seq: number; id: string; place: string; marker: IMarker; x: number; width: number; from: number; to: number; rows: number; path: string };
 
 type Run = { line: number; x: number; width: number; id: string; row: number; col: number };
 
@@ -248,7 +248,7 @@ const extentReach = (terminal: Terminal) => {
   };
 };
 
-const streamScheduler = (reconcile: (streaming: boolean) => void) => {
+const streamScheduler = (reconcile: (streaming: boolean) => void, everyFrame: boolean) => {
   let frame: number | null = null;
   let timer = false;
   let busy = 0;
@@ -269,7 +269,7 @@ const streamScheduler = (reconcile: (streaming: boolean) => void) => {
 
   const schedule = () => {
     if (frame !== null) return;
-    timer = busy > BUSY_FRAMES;
+    timer = !everyFrame && busy > BUSY_FRAMES;
     frame = timer ? window.setTimeout(run, STREAM_MS) : requestAnimationFrame(run);
   };
 
@@ -293,16 +293,24 @@ const streamScheduler = (reconcile: (streaming: boolean) => void) => {
 
 const runSlice = (run: Run, path: string, spill: number, whole: { cols: number; rows: number }): Slice => ({ element: `${run.id}:${run.row}:${run.col}:${run.width}:${path}`, key: `${run.line}:${run.x}:${run.width}:${run.id}:${run.row}:${run.col}:${spill}`, line: run.line, x: run.x, width: run.width, height: 1, path, spill, part: { col: run.col, row: run.row, ...whole } });
 
-const directSlice = (direct: Direct): Slice => ({ element: `direct:${direct.seq}`, key: `direct:${direct.seq}`, line: direct.marker.line, x: direct.x, width: direct.width, height: direct.height, path: direct.path, part: { col: 0, row: 0, cols: direct.width, rows: direct.height } });
+const directSlice = (direct: Direct): Slice => ({ element: `direct:${direct.id}:${direct.place}:${direct.path}`, key: `direct:${direct.seq}`, line: direct.marker.line, x: direct.x, width: direct.width, height: direct.to - direct.from, path: direct.path, part: { col: 0, row: direct.from, cols: direct.width, rows: direct.rows } });
 
-export const attachPictures = (terminal: Terminal) => {
+const sizeIn = (keys: Map<string, string>): { cols: number; rows: number } | null => {
+  const cols = Number(keys.get("c"));
+  const rows = Number(keys.get("r"));
+
+  return cols > 0 && rows > 0 ? { cols, rows } : null;
+};
+
+const isVirtual = (keys: Map<string, string>): boolean => keys.get("U") === "1";
+
+const isPutAtCursor = (keys: Map<string, string>): boolean => !isVirtual(keys) && (keys.get("a") === "T" || keys.get("a") === "p");
+
+const createPlacements = (terminal: Terminal) => {
   let known = new Map<string, Known>();
   let directs: Direct[] = [];
   let sequence = 0;
-  const blobs = blobStore();
   const reach = extentReach(terminal);
-  const cellSize = cellSizer(terminal);
-  const shown = new Map<string, { decoration: IDecoration; marker: IMarker; cover: IDecoration | undefined }>();
 
   const slices: Slice[] = [];
 
@@ -324,113 +332,18 @@ export const attachPictures = (terminal: Terminal) => {
 
     directs = directs.filter(direct => !direct.marker.isDisposed);
 
-    for (const direct of directs) if (direct.marker.line + direct.height > top && direct.marker.line < top + terminal.rows) slices.push(directSlice(direct));
+    for (const direct of directs) if (direct.marker.line + direct.to - direct.from > top && direct.marker.line < top + terminal.rows) slices.push(directSlice(direct));
 
     return slices;
   };
 
-  const draw = (slice: Slice) => {
-    const buffer = terminal.buffer.active;
-    const marker = terminal.registerMarker(slice.line - (buffer.baseY + buffer.cursorY));
-
-    if (!marker) return;
-
-    const decoration = terminal.registerDecoration({ marker, x: slice.x, width: slice.width, height: slice.height, layer: "top" });
-
-    if (!decoration) {
-      marker.dispose();
-
-      return;
-    }
-
-    decoration.onRender((element) => {
-      showInAlternate(terminal, element, marker, slice, cellSize);
-
-      if (element.firstChild) return;
-
-      element.classList.add("terminal-picture-cells");
-      element.append(pictureElement(slice, blobs));
-    });
-
-    const cover = slice.spill ? terminal.registerDecoration({ marker, x: slice.x + slice.width, width: slice.spill, height: slice.height, layer: "top" }) : undefined;
-
-    cover?.onRender((element) => {
-      element.classList.add("terminal-picture-spill");
-      showInAlternate(terminal, element, marker, { x: slice.x + slice.width, width: slice.spill ?? 0, height: slice.height }, cellSize);
-    });
-    shown.set(slice.key, { decoration, marker, cover });
-  };
-
-  const release = (key: string) => {
-    const entry = shown.get(key);
-
-    entry?.decoration.element?.querySelector("img")?.removeAttribute("src");
-    entry?.decoration.dispose();
-    entry?.cover?.dispose();
-    entry?.marker.dispose();
-    shown.delete(key);
-  };
-
-  let inView = new Set<string>();
-  let seen = new Set<string>();
-  const current = new Set<string>();
-  const liveElements = new Set<string>();
-
-  const reconcile = (streaming: boolean) => {
-    const wantedNow = wanted();
-
-    [seen, inView] = [inView, seen];
-    inView.clear();
-    current.clear();
-    liveElements.clear();
-
-    for (const slice of wantedNow) {
-      current.add(slice.key);
-      liveElements.add(slice.element);
-
-      if (streaming) inView.add(slice.key);
-    }
-
-    for (const key of shown.keys()) if (!current.has(key)) release(key);
-
-    for (const slice of wantedNow) if (!shown.has(slice.key) && (!streaming || seen.has(slice.key))) draw(slice);
-
-    blobs.retain(liveElements);
-  };
-
-  const scheduler = streamScheduler(reconcile);
-  const { schedule } = scheduler;
-
   const forget = (keep: (direct: Direct) => boolean) => {
-    for (const direct of directs) if (!keep(direct)) { release(`direct:${direct.seq}`); direct.marker.dispose(); }
+    for (const direct of directs) if (!keep(direct)) direct.marker.dispose();
 
     directs = directs.filter(keep);
   };
 
-  const place = (parts: string[]) => {
-    const keys = fields(parts);
-    const id = keys.get("i") ?? "0";
-    const path = keys.get("path");
-    const cols = Number(keys.get("c"));
-    const rows = Number(keys.get("r"));
-
-    if (path !== undefined) {
-      const entry: Known = { path };
-
-      if (cols > 0 && rows > 0 && keys.get("U") === "1") {
-        entry.cols = cols;
-        entry.rows = rows;
-      }
-
-      known.set(id, entry);
-    }
-
-    const entry = known.get(id);
-    const action = keys.get("a");
-
-    if (!entry || keys.get("U") === "1" || (action !== "T" && action !== "p") || !(cols > 0 && rows > 0)) return schedule();
-
-    const buffer = terminal.buffer.active;
+  const put = (id: string, path: string, { cols, rows }: { cols: number; rows: number }, keys: Map<string, string>) => {
     const marker = terminal.registerMarker(0);
     const placement = keys.get("p") ?? "0";
 
@@ -438,11 +351,22 @@ export const attachPictures = (terminal: Terminal) => {
 
     forget(direct => direct.id !== id || direct.place !== placement);
     sequence += 1;
-    directs.push({ seq: sequence, id, place: placement, marker, x: buffer.cursorX, width: cols, height: rows, path: entry.path });
+    directs.push({ seq: sequence, id, place: placement, marker, x: terminal.buffer.active.cursorX, width: cols, from: Number(keys.get("from") ?? 0), to: Number(keys.get("to") ?? rows), rows, path });
 
     if (keys.get("C") !== "1") advance(terminal, cols, rows);
+  };
 
-    schedule();
+  const place = (parts: string[]) => {
+    const keys = fields(parts);
+    const id = keys.get("i") ?? "0";
+    const path = keys.get("path");
+    const size = sizeIn(keys);
+
+    if (path !== undefined) known.set(id, { path, ...(isVirtual(keys) ? size : null) });
+
+    const entry = known.get(id);
+
+    if (entry && size && isPutAtCursor(keys)) put(id, entry.path, size, keys);
   };
 
   const remove = (parts: string[]) => {
@@ -466,15 +390,133 @@ export const attachPictures = (terminal: Terminal) => {
         break;
       default:
     }
-
-    schedule();
   };
+
+  return {
+    wanted,
+    place,
+    remove,
+    restart: (pictures: Record<string, string> | null | undefined) => {
+      forget(() => false);
+      known = new Map(Object.entries(pictures ?? {}).map(([id, path]) => [id, { path }]));
+      reach.restart();
+    },
+  };
+};
+
+const createDrawn = (terminal: Terminal) => {
+  const blobs = blobStore();
+  const cellSize = cellSizer(terminal);
+  const shown = new Map<string, { decoration: IDecoration; marker: IMarker; cover: IDecoration | undefined; element: string }>();
+
+  const draw = (slice: Slice, movedFrom: string | undefined) => {
+    const buffer = terminal.buffer.active;
+    const marker = terminal.registerMarker(slice.line - (buffer.baseY + buffer.cursorY));
+
+    if (!marker) return;
+
+    const decoration = terminal.registerDecoration({ marker, x: slice.x, width: slice.width, height: slice.height, layer: "top" });
+
+    if (!decoration) {
+      marker.dispose();
+
+      return;
+    }
+
+    if (movedFrom !== undefined) shown.get(movedFrom)?.cover?.dispose();
+
+    decoration.onRender((element) => {
+      showInAlternate(terminal, element, marker, slice, cellSize);
+
+      if (element.firstChild) return;
+
+      element.classList.add("terminal-picture-cells");
+
+      const moved = movedFrom === undefined ? null : shown.get(movedFrom)?.decoration.element?.querySelector("img");
+      const image = moved ?? pictureElement(slice, blobs);
+
+      sizeElement(image, slice);
+      element.append(image);
+
+      if (movedFrom !== undefined) release(movedFrom);
+    });
+
+    const cover = slice.spill ? terminal.registerDecoration({ marker, x: slice.x + slice.width, width: slice.spill, height: slice.height, layer: "top" }) : undefined;
+
+    cover?.onRender((element) => {
+      element.classList.add("terminal-picture-spill");
+      showInAlternate(terminal, element, marker, { x: slice.x + slice.width, width: slice.spill ?? 0, height: slice.height }, cellSize);
+    });
+    shown.set(slice.key, { decoration, marker, cover, element: slice.element });
+  };
+
+  const release = (key: string) => {
+    const entry = shown.get(key);
+
+    entry?.decoration.element?.querySelector("img")?.removeAttribute("src");
+    entry?.decoration.dispose();
+    entry?.cover?.dispose();
+    entry?.marker.dispose();
+    shown.delete(key);
+  };
+
+  let inView = new Set<string>();
+  let seen = new Set<string>();
+  const current = new Set<string>();
+  const liveElements = new Set<string>();
+
+  const reconcile = (wantedNow: readonly Slice[], streaming: boolean) => {
+    [seen, inView] = [inView, seen];
+    inView.clear();
+    current.clear();
+    liveElements.clear();
+
+    for (const slice of wantedNow) {
+      current.add(slice.key);
+      liveElements.add(slice.element);
+      inView.add(slice.element);
+    }
+
+    const moved = new Map<string, string>();
+
+    for (const [key, { element }] of shown) {
+      if (current.has(key)) continue;
+
+      if (liveElements.has(element) && !moved.has(element)) moved.set(element, key);
+      else release(key);
+    }
+
+    for (const slice of wantedNow) {
+      const from = moved.get(slice.element);
+
+      if (shown.has(slice.key) || (streaming && !seen.has(slice.element))) continue;
+
+      moved.delete(slice.element);
+      draw(slice, from);
+    }
+
+    moved.forEach(release);
+
+    blobs.retain(liveElements);
+  };
+
+  return { reconcile, clear: () => reconcile([], false) };
+};
+
+export const attachPictures = (terminal: Terminal) => {
+  const placements = createPlacements(terminal);
+  const drawn = createDrawn(terminal);
+  const scheduler = streamScheduler((streaming) => drawn.reconcile(placements.wanted(), streaming), terminal.options.scrollback === 0);
+  const { schedule } = scheduler;
 
   const handler = terminal.parser.registerOscHandler(7503, (data) => {
     const [verb, ...parts] = data.split(";");
 
-    if (verb === "picture") place(parts);
-    else if (verb === "delete") remove(parts);
+    if (verb === "picture") placements.place(parts);
+    else if (verb === "delete") placements.remove(parts);
+    else return true;
+
+    schedule();
 
     return true;
   });
@@ -483,21 +525,15 @@ export const attachPictures = (terminal: Terminal) => {
 
   return {
     setKnown: (pictures: Record<string, string> | null | undefined) => {
-      forget(() => false);
-      known = new Map(Object.entries(pictures ?? {}).map(([id, path]) => [id, { path }]));
-      reach.restart();
+      placements.restart(pictures);
       schedule();
     },
     dispose: () => {
       scheduler.cancel();
       handler.dispose();
       listeners.forEach(listener => listener.dispose());
-      forget(() => false);
-
-      for (const key of shown.keys()) release(key);
-
-      blobs.retain(new Set());
-      reach.restart();
+      placements.restart(null);
+      drawn.clear();
     },
   };
 };

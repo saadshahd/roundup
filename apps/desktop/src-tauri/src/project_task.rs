@@ -3,7 +3,7 @@ use std::future::Future;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use rpc::{Client, RpcError, code};
 use rupd::data::LockHolder;
@@ -20,6 +20,7 @@ use tokio::time::{
 use crate::config::Config;
 use crate::daemon::{self, OwnedSocket, Started};
 use crate::output_window::Window;
+use crate::page_stream::PageSender;
 use crate::projects::{Project, named_after};
 use crate::reopen::GIVE_UP;
 use crate::store::Store;
@@ -45,7 +46,18 @@ pub(crate) struct Access {
     pub run: u64,
 }
 
-pub(crate) struct Pump(pub JoinHandle<()>);
+pub(crate) struct Pump(JoinHandle<()>);
+
+impl Pump {
+    pub fn to(page: PageSender, work: impl Future<Output = ()> + Send + 'static) -> Self {
+        Self(tauri::async_runtime::spawn(async move {
+            tokio::select! {
+                () = page.closed() => {}
+                () = work => {}
+            }
+        }))
+    }
+}
 
 impl Drop for Pump {
     fn drop(&mut self) {
@@ -54,14 +66,15 @@ impl Drop for Pump {
 }
 
 pub(crate) struct Output {
-    pub window: Arc<Window>,
+    pub client: Weak<Client>,
+    pub window: Weak<Window>,
     pub _relay: Pump,
 }
 
 pub(crate) enum Attachment {
     Subscription(Pump),
     Output(String, Output),
-    Actions(Arc<Client>, Pump, String),
+    Actions(Weak<Client>, Pump, String),
 }
 
 pub(crate) enum Command {
@@ -83,6 +96,10 @@ pub(crate) enum Command {
     OutputConsumed {
         id: String,
         offset: u64,
+    },
+    Viewer {
+        id: String,
+        reply: Reply<Option<Arc<Client>>>,
     },
     Answerer {
         registration: String,
@@ -241,7 +258,7 @@ struct Open {
     run: u64,
     subscription: Option<Pump>,
     outputs: HashMap<String, Output>,
-    actions: Option<(Arc<Client>, Pump, String)>,
+    actions: Option<(Weak<Client>, Pump, String)>,
     connected: Option<oneshot::Sender<Result<(), RpcError>>>,
 }
 
@@ -333,10 +350,22 @@ impl<R: Runtime> Supervisor<R> {
             }
             Command::OutputConsumed { id, offset } => {
                 if let Phase::Open(open) = &self.phase
-                    && let Some(output) = open.outputs.get(&id)
+                    && let Some(window) = open
+                        .outputs
+                        .get(&id)
+                        .and_then(|output| output.window.upgrade())
                 {
-                    output.window.consumed(offset);
+                    window.consumed(offset);
                 }
+            }
+            Command::Viewer { id, reply } => {
+                let _ = reply.send(match &self.phase {
+                    Phase::Open(open) => Ok(open
+                        .outputs
+                        .get(&id)
+                        .and_then(|output| output.client.upgrade())),
+                    Phase::Exited => Err(exited()),
+                });
             }
             Command::Answerer {
                 registration,
@@ -347,7 +376,7 @@ impl<R: Runtime> Supervisor<R> {
                         .actions
                         .as_ref()
                         .filter(|(_, _, token)| *token == registration)
-                        .map(|(client, _, _)| Arc::clone(client))),
+                        .and_then(|(client, _, _)| client.upgrade())),
                     Phase::Exited => Err(exited()),
                 });
             }

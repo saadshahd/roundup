@@ -56,7 +56,8 @@ const keystrokes = !import.meta.env.VITE_ROUNDUP_IDLE_PERF && import.meta.env.VI
 
 if (!import.meta.env.VITE_ROUNDUP_IDLE_PERF && import.meta.env.VITE_ROUNDUP_PERF) {
   const { createSwitchProbe, SWITCH_PROBE } = await import("./perf/switch");
-  const probe = createSwitchProbe(() => performance.now());
+  const { isOneEngineEnabled, SHOWN_FRAME } = await import("./terminal/lazyEmulator");
+  const probe = createSwitchProbe(() => performance.now(), undefined, undefined, undefined, isOneEngineEnabled() ? SHOWN_FRAME : undefined);
 
   probe.start();
   Object.assign(window, { [SWITCH_PROBE]: probe });

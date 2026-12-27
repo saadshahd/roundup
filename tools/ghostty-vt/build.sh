@@ -71,7 +71,28 @@ resolve_source() {
     echo "$src"
 }
 
+apply_patches() {
+    from=$1
+    patched=$cache/ghostty-$short-patched
+    rm -rf "$patched"
+    git clone -q --no-checkout "$from" "$patched"
+    git -C "$patched" checkout -q --detach "$commit" || exit 1
+    # shellcheck disable=SC2154
+    (cd "$ghostty_vt_dir/patches" && gvt_patches | shasum -a 256 -c - 1>&2) || {
+        echo "patches/ does not match manifest.json" >&2
+        exit 1
+    }
+    gvt_patches | while read -r _ patch; do
+        git -C "$patched" apply "$ghostty_vt_dir/patches/$patch" || {
+            echo "$patch does not apply to ghostty $short" >&2
+            exit 1
+        }
+    done || exit 1
+    echo "$patched"
+}
+
 src=$(resolve_source)
+src=$(apply_patches "$src")
 zig=$(resolve_zig)
 [ "$("$zig" version)" = "$zig_version" ] || { echo "zig $("$zig" version) is not $zig_version" >&2; exit 1; }
 echo "building libghostty-vt $short from $src with $zig" >&2
@@ -120,6 +141,7 @@ mkdir -p "$staging/lib"
 cp -R "$prefix/include" "$staging/include"
 cp -R "$prefix/lib/." "$staging/lib/"
 rm -rf "$staging/lib/pkgconfig" "$staging/lib/cmake"
+gvt_patches > "$staging/PATCHES"
 cp "$src/LICENSE" "$staging/LICENSE"
 (cd "$staging" && gvt_write_shasums "$staging" > SHA256SUMS)
 

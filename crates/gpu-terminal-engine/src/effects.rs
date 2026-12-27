@@ -59,7 +59,7 @@ impl SchemeFlag {
 
 fn location_name(location: ClipboardLocation) -> &'static str {
     match location {
-        ClipboardLocation::Standard => "standard",
+        ClipboardLocation::Standard | ClipboardLocation::Unnamed => "standard",
         ClipboardLocation::Selection => "selection",
         ClipboardLocation::Primary => "primary",
     }

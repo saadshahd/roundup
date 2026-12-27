@@ -43,6 +43,8 @@ mod m2219_mcp_setting;
 mod m8_project;
 mod mc73_ssh_hosts;
 mod mc86_install;
+#[cfg(feature = "ghostty-vt")]
+mod oe5_terminal_view;
 mod pa14_made_records;
 mod pd12537_pad_restore;
 mod pu3_no_note;

@@ -628,8 +628,7 @@ button, diffs-container {
 
 .columns:has(> .rail:focus-within)::after,
 .pane:focus-within::after,
-.shelf:focus-within::after,
-.window:has(.shelf-tabs:focus-within) .shelf::after {
+.shelf:focus-within::after {
   content: var(--region-marker);
   position: absolute;
   inset: 0;

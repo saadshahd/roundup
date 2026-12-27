@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createFakeApp } from "../testing/fakeApp";
 import { connectProject } from "../state/connectedProject";
 import { createXtermEmulators } from "./emulator";
+import { schemeOf } from "./scheme";
 import { terminalThemeFor } from "./theme";
 
 afterEach(() => { vi.unstubAllGlobals(); delete document.documentElement.dataset.mode; });
@@ -30,8 +31,8 @@ it("x17_connecting_tells_the_daemon_the_scheme_and_each_switch_tells_it_again", 
   const dark = terminalThemeFor();
 
   expect(schemeCalls(app)).toEqual([
-    { scheme: "light", background: light.background, foreground: light.foreground },
-    { scheme: "dark", background: dark.background, foreground: dark.foreground },
+    schemeOf(false, light),
+    schemeOf(true, dark),
   ]);
 });
 

@@ -1,0 +1,58 @@
+diff --git a/src/terminal/dcs.zig b/src/terminal/dcs.zig
+index 61af585..e93b450 100644
+--- a/src/terminal/dcs.zig
++++ b/src/terminal/dcs.zig
+@@ -192,6 +192,11 @@ pub const Handler = struct {
+                             'q' => .decscusr,
+                             else => .none,
+                         },
++                        '"' => switch (buffer.data[1]) {
++                            'p' => .decscl,
++                            'q' => .decsca,
++                            else => .none,
++                        },
+                         else => .none,
+                     },
+                     // XTQMODKEYS: `> Pp m`. We only report modifyOtherKeys
+@@ -264,6 +269,8 @@ pub const Command = union(enum) {
+         decscusr,
+         decstbm,
+         decslrm,
++        decscl,
++        decsca,
+         modify_other_keys,
+ 
+         /// Fixed upper bound for an encoded DECRPSS response. The comptime
+@@ -311,6 +318,10 @@ pub const Command = union(enum) {
+                         t.scrolling_region.right + 1,
+                     });
+                 },
++                .decscl => try writer.writeAll("61;1\"p"),
++                .decsca => try writer.print("{d}\"q", .{
++                    @intFromBool(t.screens.active.cursor.protected),
++                }),
+                 .modify_other_keys => {
+                     const report = try t.modifyOtherKeysReport(
+                         writer.buffer[writer.end..],
+@@ -457,6 +468,21 @@ test "DECRQSS command" {
+     try testing.expect(cmd.decrqss == .sgr);
+ }
+ 
++test "DECRQSS conformance level and character protection" {
++    const testing = std.testing;
++    const alloc = testing.allocator;
++
++    var t: terminal.Terminal = try .init(testing.io, alloc, .{ .cols = 5, .rows = 2 });
++    defer t.deinit(alloc);
++    var buf: [Command.DECRQSS.max_response_bytes]u8 = undefined;
++    const scl: Command.DECRQSS = .decscl;
++    const sca: Command.DECRQSS = .decsca;
++    try testing.expectEqualStrings("\x1bP1$r61;1\"p\x1b\\", try scl.encode(&t, &buf));
++    try testing.expectEqualStrings("\x1bP1$r0\"q\x1b\\", try sca.encode(&t, &buf));
++    t.screens.active.cursor.protected = true;
++    try testing.expectEqualStrings("\x1bP1$r1\"q\x1b\\", try sca.encode(&t, &buf));
++}
++
+ test "DECRQSS invalid command" {
+     const testing = std.testing;
+     const alloc = testing.allocator;

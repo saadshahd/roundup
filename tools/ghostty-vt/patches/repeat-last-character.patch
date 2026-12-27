@@ -1,0 +1,16 @@
+diff --git a/src/terminal/stream_terminal.zig b/src/terminal/stream_terminal.zig
+index 9037df1..1abca19 100644
+--- a/src/terminal/stream_terminal.zig
++++ b/src/terminal/stream_terminal.zig
+@@ -638,6 +638,11 @@ pub const Handler = struct {
+         value: Action.Value(action),
+     ) void {
+         self.vtFallible(action, value) catch |err| self.vtFailed(action, err);
++        switch (action) {
++            .print, .print_slice => {},
++            // Only the character right before CSI b repeats.
++            else => self.terminal.previous_char = null,
++        }
+     }
+ 
+     /// The stream's hook for runs it knows are printable ASCII.

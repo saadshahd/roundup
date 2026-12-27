@@ -7,7 +7,7 @@ import { createReducedMotion } from "../app/reducedMotion";
 import { buildReport } from "./frames";
 import { expandFixtureTodos, createPreferenceObserver, domLayers, fixtureTodos, everyTwoSeconds, glyphsCycle, layersCycle, pointerReorder, todosCycle } from "./frame_run";
 import type { Layers } from "./frame_run";
-import { bounded, writeInChunks } from "./run";
+import { bounded, SETUP_BOUND_MS, writeInChunks } from "./run";
 import { prepareFixture } from "./fixture";
 import { createFakeApp } from "../testing/fakeApp";
 import { todoHandlers, padHandlers } from "../testing/stores";
@@ -251,8 +251,8 @@ describe("u3010g the frame recorder drives every workload", () => {
         vi.useFakeTimers();
         const outcome = expandFixtureTodos(fixture).catch((failure: Error) => failure.message);
 
-        await vi.advanceTimersByTimeAsync(10_000);
-        expect(await outcome).toBe("all eight unfolded fixture Todos did not appear within 10000 ms");
+        await vi.advanceTimersByTimeAsync(SETUP_BOUND_MS);
+        expect(await outcome).toBe(`all eight unfolded fixture Todos did not appear within ${SETUP_BOUND_MS} ms`);
       } else await expandFixtureTodos(fixture);
 
       expect(document.querySelector('[data-group-toggle="6"]')?.getAttribute("aria-expanded")).toBe("true");

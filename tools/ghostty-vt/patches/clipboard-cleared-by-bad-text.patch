@@ -1,0 +1,143 @@
+diff --git a/src/terminal/c/terminal.zig b/src/terminal/c/terminal.zig
+index b62180f..933b525 100644
+--- a/src/terminal/c/terminal.zig
++++ b/src/terminal/c/terminal.zig
+@@ -6520,11 +6520,9 @@ test "set clipboard_write callback" {
+     try testing.expect(S.last_contents_null);
+     try testing.expectEqual(@as(usize, 0), S.last_contents_len);
+ 
+-    // Read requests and malformed base64 must never reach the callback.
++    // Read requests must never reach the callback.
+     const read = "\x1B]52;c;?\x1B\\";
+     vt_write(t, read, read.len);
+-    const malformed = "\x1B]52;c;%%%\x1B\\";
+-    vt_write(t, malformed, malformed.len);
+     try testing.expectEqual(@as(usize, 5), S.count);
+ 
+     // iTerm2 Copy reaches the same normalized callback.
+diff --git a/src/terminal/stream_terminal.zig b/src/terminal/stream_terminal.zig
+index f521552..40000ab 100644
+--- a/src/terminal/stream_terminal.zig
++++ b/src/terminal/stream_terminal.zig
+@@ -1066,35 +1066,15 @@ pub const Handler = struct {
+ 
+         const func = self.effects.clipboard_write orelse return;
+ 
+-        // OSC 52 uses an empty payload to clear the selected clipboard.
+-        if (data.len == 0) {
+-            func(self, .{
+-                .location = location,
+-                .contents = &.{},
+-                .name = "",
+-                .granted = false,
+-                .can_remember = false,
+-                .reply_ctx = self,
+-                .reply_fn = &ignoreWriteReply,
+-            });
+-            return;
+-        }
+-
+-        // Decode the base64 payload with the SIMD decoder (the same one
+-        // used for Kitty clipboard payloads) rather than the scalar std
+-        // implementation; clipboard payloads can be megabytes. The
+-        // Kitty clipboard spec governs OSC 52 base64 handling too: a
+-        // request with characters outside the base64 alphabet is
+-        // discarded entirely (never partially decoded), while a
+-        // missing-padding tail is tolerated since OSC 52 has no way
+-        // to report errors to the client.
++        // Decode the base64 payload with the SIMD decoder rather than the
++        // scalar std implementation; clipboard payloads can be megabytes.
++        // Whitespace and missing padding are tolerated. An empty payload
++        // clears the clipboard, and so does one that is not base64, as
++        // xterm specifies. It is never partially decoded.
+         const alloc = self.terminal.gpa();
+         const buf = try alloc.alloc(u8, simd.base64.maxLen(data));
+         defer alloc.free(buf);
+-        const decoded = simd.base64.decodeStrict(data, buf, .optional) catch {
+-            log.warn("OSC 52 clipboard write is not valid base64, ignoring", .{});
+-            return;
+-        };
++        const decoded = simd.base64.decode(data, buf) catch "";
+ 
+         const contents = [_]clipboard.Content{.{
+             .mime = "text/plain",
+@@ -1102,7 +1082,7 @@ pub const Handler = struct {
+         }};
+         func(self, .{
+             .location = location,
+-            .contents = &contents,
++            .contents = if (decoded.len == 0) &.{} else &contents,
+             .name = "",
+             .granted = false,
+             .can_remember = false,
+@@ -4522,12 +4502,13 @@ test "clipboard_write effect callback" {
+         .{ .sequence = "\x1B]52;c;aGVsbG8=\x1B\\", .location = .standard, .data = "hello" },
+         .{ .sequence = "\x1B]52;s;d29ybGQ=\x07", .location = .selection, .data = "world" },
+         .{ .sequence = "\x1B]52;p;cHJpbWFyeQ==\x1B\\", .location = .primary, .data = "primary" },
+-        .{ .sequence = "\x1B]52;0;Y3V0\x1B\\", .location = .standard, .data = "cut" },
+-        .{ .sequence = "\x1B]52;x;ZmFsbGJhY2s=\x1B\\", .location = .standard, .data = "fallback" },
++        .{ .sequence = "\x1B]52;0;Y3V0\x1B\\", .location = .unnamed, .data = "cut" },
++        .{ .sequence = "\x1B]52;x;ZmFsbGJhY2s=\x1B\\", .location = .unnamed, .data = "fallback" },
+         .{ .sequence = "\x1B]52;c;YQBi\x1B\\", .location = .standard, .data = "a\x00b" },
+         // Missing padding is tolerated for OSC 52 since it has no way
+         // to report errors to the client, matching kitty.
+         .{ .sequence = "\x1B]52;c;dW5wYWRkZWQ\x1B\\", .location = .standard, .data = "unpadded" },
++        .{ .sequence = "\x1B]52;c;aGVs bG8=\x1B\\", .location = .standard, .data = "hello" },
+     };
+ 
+     for (cases, 1..) |case, expected_count| {
+@@ -4539,27 +4520,28 @@ test "clipboard_write effect callback" {
+         try testing.expectEqualSlices(u8, case.data, S.last_data.?);
+     }
+ 
+-    // Empty data is a clear, represented by an empty contents slice.
+-    s.nextSlice("\x1B]52;s;\x1B\\");
+-    try testing.expectEqual(@as(usize, cases.len + 1), S.count);
+-    try testing.expectEqual(clipboard.Location.selection, S.last_location);
+-    try testing.expectEqual(@as(usize, 0), S.last_contents_len);
+-    try testing.expect(S.last_mime == null);
+-    try testing.expect(S.last_data == null);
+-
+-    // Reads and malformed base64 are ignored. The whole request is
+-    // discarded on invalid characters (including whitespace) rather
+-    // than decoding around them, per the Kitty clipboard spec that
+-    // governs OSC 52 base64 handling.
++    // Empty data is a clear, represented by an empty contents slice, and so
++    // is data that is not base64.
++    for ([_][]const u8{
++        "\x1B]52;s;\x1B\\",
++        "\x1B]52;s;***\x1B\\",
++        "\x1B]52;s;SGVs!!!bG8=\x1B\\",
++    }, 1..) |clear, more| {
++        s.nextSlice(clear);
++        try testing.expectEqual(cases.len + more, S.count);
++        try testing.expectEqual(clipboard.Location.selection, S.last_location);
++        try testing.expectEqual(@as(usize, 0), S.last_contents_len);
++        try testing.expect(S.last_mime == null);
++        try testing.expect(S.last_data == null);
++    }
++
++    // Reads never reach the callback.
+     s.nextSlice("\x1B]52;c;?\x1B\\");
+-    s.nextSlice("\x1B]52;c;***\x1B\\");
+-    s.nextSlice("\x1B]52;c;SGVs!!!bG8=\x1B\\");
+-    s.nextSlice("\x1B]52;c;aGVs bG8=\x1B\\");
+-    try testing.expectEqual(@as(usize, cases.len + 1), S.count);
++    try testing.expectEqual(@as(usize, cases.len + 3), S.count);
+ 
+     // OSC 1337 Copy shares the normalized clipboard write path.
+     s.nextSlice("\x1B]1337;Copy=:aVRlcm0y\x1B\\");
+-    try testing.expectEqual(@as(usize, cases.len + 2), S.count);
++    try testing.expectEqual(@as(usize, cases.len + 4), S.count);
+     try testing.expectEqual(clipboard.Location.unnamed, S.last_location);
+     try testing.expectEqualStrings("text/plain", S.last_mime.?);
+     try testing.expectEqualStrings("iTerm2", S.last_data.?);
+@@ -4568,7 +4550,7 @@ test "clipboard_write effect callback" {
+     s.nextSlice("\x1B]52;p;ZnJh");
+     s.nextSlice("Z21lbnRlZA==\x1B");
+     s.nextSlice("\\");
+-    try testing.expectEqual(@as(usize, cases.len + 3), S.count);
++    try testing.expectEqual(@as(usize, cases.len + 5), S.count);
+     try testing.expectEqual(clipboard.Location.primary, S.last_location);
+     try testing.expectEqualStrings("text/plain", S.last_mime.?);
+     try testing.expectEqualStrings("fragmented", S.last_data.?);

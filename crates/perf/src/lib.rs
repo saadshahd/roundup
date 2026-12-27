@@ -10,6 +10,7 @@ mod launch;
 pub mod machine;
 pub mod measure;
 pub mod panel_click;
+pub mod soak;
 pub mod webview;
 
 pub mod idle;

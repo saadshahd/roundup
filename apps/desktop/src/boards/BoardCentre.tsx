@@ -4,6 +4,7 @@ import { actorColours } from "./excalidraw";
 import { Icon } from "../ink/Icon";
 import { IconButton } from "../ui/IconButton";
 import { durationMs } from "../ui/reorderMotion";
+import { createWindowAttribute } from "../ui/windowAttribute";
 import {
   bounded,
   DRAG_START_PX,
@@ -581,6 +582,8 @@ export const BoardCentre = () => {
           ?.removeAttribute("data-main-area");
     },
   );
+
+  createWindowAttribute("data-board-centre", host, () => shown() === null ? null : "open");
 
   onCleanup(() => {
     queueMicrotask(() => {

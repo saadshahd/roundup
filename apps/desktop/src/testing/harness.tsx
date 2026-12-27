@@ -10,6 +10,8 @@ import { mountTodoWorstCase } from "./todoWorstCase";
 import { captureActions } from "../keys/registry";
 import { App } from "../App";
 import { createXtermEmulators } from "../terminal/emulator";
+import { createViewEmulators } from "../terminal/viewPainters";
+import { isOneEngineEnabled } from "../terminal/lazyEmulator";
 import type { Emulator } from "../terminal/emulator";
 import { railStorage } from "../state/railStorage";
 import { createReducedMotion } from "../app/reducedMotion";
@@ -105,9 +107,11 @@ const mount = (app: AppSeam) => {
 
   const reducedMotion = createRoot(() => createReducedMotion((media) => window.matchMedia(media)));
 
+  const createEmulators = isOneEngineEnabled() ? createViewEmulators : createXtermEmulators;
+
   const createEmulator = query.get("renderer") === "dom"
-    ? createXtermEmulators(undefined, () => { throw new Error("DOM renderer requested by observer"); })
-    : createXtermEmulators();
+    ? createEmulators(undefined, () => { throw new Error("DOM renderer requested by observer"); })
+    : createEmulators();
 
   window.__terminals = new Map();
   const requested = new Set<string>();

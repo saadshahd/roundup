@@ -1,0 +1,78 @@
+diff --git a/src/unicode/props_uucode.zig b/src/unicode/props_uucode.zig
+index a236040..452602d 100644
+--- a/src/unicode/props_uucode.zig
++++ b/src/unicode/props_uucode.zig
+@@ -15,7 +15,72 @@ pub fn get(cp: u21) Properties {
+ 
+     const grapheme_break = uucode.get(.grapheme_break_no_control, cp);
+     return .{
+-        .width = if (grapheme_break == .regional_indicator) 1 else uucode.get(.width, cp),
++        .width = switch (cp) {
++            // Unicode 16 made these signs wide, and uucode counts the long
++            // dashes by their looks. Programs and xterm take 1 cell.
++            0x2630...0x2637,
++            0x268A...0x268F,
++            0x2E3A...0x2E3B,
++            0x1D300...0x1D356,
++            0x1D360...0x1D376,
++            // Unicode made these wide after version 11, whose widths xterm.js
++            // uses.
++            0x2FFC...0x2FFF,
++            0x31BB...0x31BF,
++            0x31E4...0x31E5,
++            0x31EF,
++            0x4DC0...0x4DFF,
++            0x16FF0...0x16FF6,
++            0x187F8...0x187FF,
++            0x18AF3...0x18CDA,
++            0x18CFF...0x18D20,
++            0x18D80...0x18DF2,
++            0x18E00...0x19191,
++            0x191A0...0x191D2,
++            0x1AFF0...0x1AFF3,
++            0x1AFF5...0x1AFFB,
++            0x1AFFD...0x1AFFE,
++            0x1B11F...0x1B128,
++            0x1B132,
++            0x1B155,
++            0x1B168,
++            0x1F1AE,
++            0x1F6D6...0x1F6D9,
++            0x1F6DC...0x1F6DF,
++            0x1F6FB...0x1F6FC,
++            0x1F7DA,
++            0x1F7F0,
++            0x1F90C,
++            0x1F972,
++            0x1F977...0x1F979,
++            0x1F9A3...0x1F9A4,
++            0x1F9AB...0x1F9AD,
++            0x1F9CB...0x1F9CC,
++            0x1FA74...0x1FA77,
++            0x1FA7B...0x1FA7C,
++            0x1FA83...0x1FA8F,
++            0x1FA96...0x1FAC6,
++            0x1FAC8,
++            0x1FACC...0x1FADD,
++            0x1FADF...0x1FAEB,
++            0x1FAEF...0x1FAFA,
++            // Not drawn, but xterm gives them a cell.
++            0x2028...0x2029,
++            0xFFA0,
++            => 1,
++
++            // Interlinear annotation marks and the Ahom medial ra.
++            0xFFF9...0xFFFB,
++            0x1171E,
++            => 0,
++
++            // Not emoji by themselves, but xterm.js counts the whole block.
++            0x1F93B,
++            0x1F946,
++            => 2,
++
++            else => if (grapheme_break == .regional_indicator) 1 else uucode.get(.width, cp),
++        },
+         // uucode marks the skin tone modifiers (U+1F3FB through U+1F3FF)
+         // as zero width inside a cluster because its own width function
+         // handles them separately. Ghostty's does not, so we clear the

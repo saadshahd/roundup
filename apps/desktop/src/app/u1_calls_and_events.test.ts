@@ -1,4 +1,3 @@
-import { Channel } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -6,6 +5,7 @@ import type { Event as DaemonEvent } from "@contracts/Event";
 import type { Todo } from "@contracts/todo/Todo";
 import { createFakeApp } from "../testing/fakeApp";
 import { message } from "../testing/centreFixture";
+import { heldReads } from "../testing/pageStreams";
 import { connectEvents, REPLAYED_EVENTS } from "./events";
 import { RpcError } from "./seam";
 import { createTauriApp } from "./tauri";
@@ -77,21 +77,13 @@ describe("u1 calls and events", () => {
 
   it("u1_the_daemons_events_reach_the_subscription_in_order", async () => {
     const received: DaemonEvent[] = [];
-    let sent: (event: DaemonEvent) => void = () => {};
+    const { send, read } = heldReads();
 
-    mockIPC((command, args) => {
-      if (command === "subscribe" && args && "channel" in args && args.channel instanceof Channel) {
-        sent = args.channel.onmessage;
-
-        return 0;
-      }
-
-      return null;
-    });
+    mockIPC(command => command === "stream_read" ? read() : 0);
 
     await createTauriApp().forProject("/p").subscribe((event) => received.push(event));
 
-    for (const id of [1, 2, 3]) sent(created(id));
+    for (const id of [1, 2, 3]) await send(created(id));
 
     expect(received).toEqual([created(1), created(2), created(3)]);
   });
@@ -115,13 +107,12 @@ describe("u1 calls and events", () => {
     const dropped: DaemonEvent = { actor: { kind: "user", id: "you", parent: null }, name: "message.dropped", data: message(7, { to: "a", status: "dropped", reason: "merged" }), seq: 5 };
     const retained = [dropped, { ...created(6), seq: 6 }];
     const requested: unknown[] = [];
-    let sent: (event: DaemonEvent) => void = () => {};
+    const { send, read } = heldReads();
 
     mockIPC((command, args) => {
-      if (command !== "subscribe" || !args || !("channel" in args) || !(args.channel instanceof Channel)) return null;
+      if (command === "stream_read") return read();
       requested.push(args);
-      sent = args.channel.onmessage;
-      retained.forEach(sent);
+      void send(...retained);
 
       return 6;
     });
@@ -131,9 +122,9 @@ describe("u1 calls and events", () => {
     const live: DaemonEvent[] = [];
     events.subscribe(event => live.push(event));
     events.subscribe(event => replay.push(event), { replay: ["message.dropped"] });
-    sent({ ...created(7), seq: 7 });
+    await send({ ...created(7), seq: 7 });
 
-    expect(requested).toEqual([{ path: "/p", channel: expect.any(Channel), params: { kept: true, names: [...REPLAYED_EVENTS] } }]);
+    expect(requested).toEqual([{ path: "/p", stream: expect.any(String), params: { kept: true, names: [...REPLAYED_EVENTS] } }]);
     expect(replay).toEqual([dropped, { ...created(7), seq: 7 }]);
     expect(live).toEqual([{ ...created(7), seq: 7 }]);
   });

@@ -1,0 +1,80 @@
+diff --git a/src/terminal/stream.zig b/src/terminal/stream.zig
+index d9b0fe5..b007c32 100644
+--- a/src/terminal/stream.zig
++++ b/src/terminal/stream.zig
+@@ -2199,7 +2199,8 @@ pub fn Stream(comptime H: type) type {
+ 
+                 // c - Device Attributes (DA1)
+                 'c' => {
+-                    const req: ?device_attributes.Req = switch (input.intermediates.len) {
++                    const other = input.params.len > 0 and input.params[0] > 0;
++                    const req: ?device_attributes.Req = if (other) null else switch (input.intermediates.len) {
+                         0 => .primary,
+                         1 => switch (input.intermediates[0]) {
+                             '>' => .secondary,
+diff --git a/src/terminal/stream_terminal.zig b/src/terminal/stream_terminal.zig
+index ef02ff2..516b6cc 100644
+--- a/src/terminal/stream_terminal.zig
++++ b/src/terminal/stream_terminal.zig
+@@ -1770,13 +1770,10 @@ pub const Handler = struct {
+         self.writePty(written);
+     }
+ 
+-    /// The cursor position for a CPR/DECXCPR report, honoring origin mode
+-    /// (relative to the scrolling region when DECOM is set).
++    /// The cursor position for a CPR/DECXCPR report. As in xterm.js, it is
++    /// counted from the top left of the screen in origin mode too.
+     fn cursorReportPos(self: *Handler) struct { x: usize, y: usize } {
+-        return if (self.terminal.modes.get(.origin)) .{
+-            .x = self.terminal.screens.active.cursor.x -| self.terminal.scrolling_region.left,
+-            .y = self.terminal.screens.active.cursor.y -| self.terminal.scrolling_region.top,
+-        } else .{
++        return .{
+             .x = self.terminal.screens.active.cursor.x,
+             .y = self.terminal.screens.active.cursor.y,
+         };
+@@ -2047,6 +2044,15 @@ pub const Handler = struct {
+             report.state = .not_recognized;
+         }
+ 
++        // The three modes name one state: which screen is shown.
++        switch (mode) {
++            .alt_screen_legacy,
++            .alt_screen,
++            .alt_screen_save_cursor_clear_enter,
++            => report.state = if (self.terminal.screens.active_key == .alternate) .set else .reset,
++            else => {},
++        }
++
+         self.sendModeReport(report);
+     }
+ 
+@@ -6579,8 +6585,8 @@ test "device status: cursor position with origin mode" {
+     s.nextSlice("\x1B[3;5H");
+     // Query cursor position
+     s.nextSlice("\x1B[6n");
+-    // Should report position relative to the scroll region
+-    try testing.expectEqualStrings("\x1B[3;5R", S.written.?);
++    // Counted from the top left of the screen
++    try testing.expectEqualStrings("\x1B[7;5R", S.written.?);
+ }
+ 
+ test "device status: extended cursor position" {
+@@ -6636,9 +6642,15 @@ test "device status: extended cursor position with origin mode" {
+     s.nextSlice("\x1B[?6h");
+     // Move to row 3, col 5 within the region
+     s.nextSlice("\x1B[3;5H");
+-    // DECXCPR reports position relative to the scroll region, plus page 1
++    // DECXCPR counts from the top left of the screen, plus page 1
+     s.nextSlice("\x1B[?6n");
+-    try testing.expectEqualStrings("\x1B[?3;5;1R", S.written.?);
++    try testing.expectEqualStrings("\x1B[?7;5;1R", S.written.?);
++
++    // The three alternate screen modes report the screen shown.
++    s.nextSlice("\x1B[?1047h\x1B[?1049$p");
++    try testing.expectEqualStrings("\x1B[?1049;1$y", S.written.?);
++    s.nextSlice("\x1B[?1047l\x1B[?47$p");
++    try testing.expectEqualStrings("\x1B[?47;2$y", S.written.?);
+ }
+ 
+ test "device status: hardware Ghostty doesn't have" {

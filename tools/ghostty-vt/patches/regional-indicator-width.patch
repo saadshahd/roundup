@@ -1,0 +1,13 @@
+diff --git a/src/unicode/props_uucode.zig b/src/unicode/props_uucode.zig
+index 202b8ef..a236040 100644
+--- a/src/unicode/props_uucode.zig
++++ b/src/unicode/props_uucode.zig
+@@ -15,7 +15,7 @@ pub fn get(cp: u21) Properties {
+ 
+     const grapheme_break = uucode.get(.grapheme_break_no_control, cp);
+     return .{
+-        .width = uucode.get(.width, cp),
++        .width = if (grapheme_break == .regional_indicator) 1 else uucode.get(.width, cp),
+         // uucode marks the skin tone modifiers (U+1F3FB through U+1F3FF)
+         // as zero width inside a cluster because its own width function
+         // handles them separately. Ghostty's does not, so we clear the

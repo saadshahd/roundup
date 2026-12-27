@@ -6,7 +6,7 @@ use ghostty_vt_sys as ffi;
 
 use crate::effects::{EffectState, Effects};
 use crate::grid_ref::read_grid_ref_cell;
-use crate::types::{Error, PointCoord, PointTag, Screen, result, string};
+use crate::types::{Error, PointCoord, PointTag, Rgb, Screen, result, string};
 use crate::{GridRefCell, KittyGraphicsRef, Mode, Paste, Selection, TrackedGridRef};
 
 macro_rules! hook_ptr {
@@ -39,6 +39,29 @@ fn get_bool(t: &Terminal, data: ffi::GhosttyTerminalData) -> Result<bool, Error>
     // SAFETY: `out` points to a bool, the documented output type.
     result(unsafe { ffi::ghostty_terminal_get(t.handle, data, (&mut v as *mut bool).cast()) })?;
     Ok(v)
+}
+
+fn get_rgb(t: &Terminal, data: ffi::GhosttyTerminalData) -> Result<Option<Rgb>, Error> {
+    let mut raw = ffi::GhosttyColorRgb { r: 0, g: 0, b: 0 };
+    // SAFETY: `out` points to a GhosttyColorRgb, the documented output type.
+    match result(unsafe {
+        ffi::ghostty_terminal_get(
+            t.handle,
+            data,
+            (&mut raw as *mut ffi::GhosttyColorRgb).cast(),
+        )
+    }) {
+        Ok(()) => Ok(Some(raw.into())),
+        Err(Error::NoValue) => Ok(None),
+        Err(err) => Err(err),
+    }
+}
+
+fn get_palette(t: &Terminal, data: ffi::GhosttyTerminalData) -> Result<[Rgb; 256], Error> {
+    let mut raw = [ffi::GhosttyColorRgb { r: 0, g: 0, b: 0 }; 256];
+    // SAFETY: `out` points to 256 GhosttyColorRgb values, the documented output type.
+    result(unsafe { ffi::ghostty_terminal_get(t.handle, data, raw.as_mut_ptr().cast()) })?;
+    Ok(raw.map(Rgb::from))
 }
 
 fn get_string(t: &Terminal, data: ffi::GhosttyTerminalData) -> Result<String, Error> {
@@ -325,11 +348,11 @@ impl Terminal {
             b: cursor.b,
         };
         let mut palette = [ffi::GhosttyColorRgb { r: 0, g: 0, b: 0 }; 256];
-        // SAFETY: `palette` is a 256-entry GhosttyColorRgb array as required by DATA_COLOR_PALETTE.
+        // SAFETY: `palette` is a 256-entry GhosttyColorRgb array as required by DATA_COLOR_PALETTE_DEFAULT.
         result(unsafe {
             ffi::ghostty_terminal_get(
                 self.handle,
-                ffi::GHOSTTY_TERMINAL_DATA_COLOR_PALETTE,
+                ffi::GHOSTTY_TERMINAL_DATA_COLOR_PALETTE_DEFAULT,
                 palette.as_mut_ptr().cast(),
             )
         })?;
@@ -469,6 +492,51 @@ impl Terminal {
         get_bool(self, ffi::GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING)
     }
 
+    pub fn kitty_keyboard_flags(&self) -> Result<u8, Error> {
+        let mut flags: u8 = 0;
+        // SAFETY: `out` points to a u8, the documented output type.
+        result(unsafe {
+            ffi::ghostty_terminal_get(
+                self.handle,
+                ffi::GHOSTTY_TERMINAL_DATA_KITTY_KEYBOARD_FLAGS,
+                (&mut flags as *mut u8).cast(),
+            )
+        })?;
+        Ok(flags)
+    }
+
+    pub fn modify_other_keys(&self) -> Result<bool, Error> {
+        get_bool(self, ffi::GHOSTTY_TERMINAL_DATA_MODIFY_OTHER_KEYS_STATE_2)
+    }
+
+    pub fn color_overrides(&self) -> Result<ColorOverrides, Error> {
+        let changed = |now, default| {
+            let now = get_rgb(self, now)?;
+            Ok(now.filter(|_| Ok(now) != get_rgb(self, default)))
+        };
+        let now = get_palette(self, ffi::GHOSTTY_TERMINAL_DATA_COLOR_PALETTE)?;
+        let default = get_palette(self, ffi::GHOSTTY_TERMINAL_DATA_COLOR_PALETTE_DEFAULT)?;
+        Ok(ColorOverrides {
+            foreground: changed(
+                ffi::GHOSTTY_TERMINAL_DATA_COLOR_FOREGROUND,
+                ffi::GHOSTTY_TERMINAL_DATA_COLOR_FOREGROUND_DEFAULT,
+            )?,
+            background: changed(
+                ffi::GHOSTTY_TERMINAL_DATA_COLOR_BACKGROUND,
+                ffi::GHOSTTY_TERMINAL_DATA_COLOR_BACKGROUND_DEFAULT,
+            )?,
+            cursor: changed(
+                ffi::GHOSTTY_TERMINAL_DATA_COLOR_CURSOR,
+                ffi::GHOSTTY_TERMINAL_DATA_COLOR_CURSOR_DEFAULT,
+            )?,
+            palette: (0..=u8::MAX)
+                .zip(now.into_iter().zip(default))
+                .filter(|(_, (now, default))| now != default)
+                .map(|(index, (now, _))| (index, now))
+                .collect(),
+        })
+    }
+
     pub fn mode(&self, mode: Mode) -> Result<bool, Error> {
         let mut config = ffi::GhosttyTerminalModeConfig {
             mode: mode.packed(),
@@ -583,20 +651,45 @@ impl Terminal {
     }
 
     pub fn row_wrapped_continuation(&self, tag: PointTag, y: u32) -> Result<bool, Error> {
-        let g = self.grid_ref(tag, PointCoord { x: 0, y })?;
-        let mut raw_row: ffi::GhosttyRow = 0;
-        // SAFETY: `g` is a valid snapshot ref and `raw_row` is a valid output slot.
-        result(unsafe { ffi::ghostty_grid_ref_row(&g, &mut raw_row) })?;
-        let mut wrapped = false;
-        // SAFETY: `wrapped` is a bool output slot for WRAP_CONTINUATION.
+        self.row_bool(tag, y, ffi::GHOSTTY_ROW_DATA_WRAP_CONTINUATION)
+    }
+
+    pub fn row_wrapped(&self, tag: PointTag, y: u32) -> Result<bool, Error> {
+        self.row_bool(tag, y, ffi::GHOSTTY_ROW_DATA_WRAP)
+    }
+
+    pub fn row_may_have_hyperlinks(&self, tag: PointTag, y: u32) -> Result<bool, Error> {
+        self.row_bool(tag, y, ffi::GHOSTTY_ROW_DATA_HYPERLINK)
+    }
+
+    pub fn row_in_prompt(&self, tag: PointTag, y: u32) -> Result<bool, Error> {
+        let row = self.row(tag, y)?;
+        let mut value = ffi::GHOSTTY_ROW_SEMANTIC_NONE;
+        // SAFETY: `value` is a GhosttyRowSemanticPrompt, the output type of this key.
         result(unsafe {
             ffi::ghostty_row_get(
-                raw_row,
-                ffi::GHOSTTY_ROW_DATA_WRAP_CONTINUATION,
-                (&mut wrapped as *mut bool).cast(),
+                row,
+                ffi::GHOSTTY_ROW_DATA_SEMANTIC_PROMPT,
+                (&raw mut value).cast(),
             )
         })?;
-        Ok(wrapped)
+        Ok(value != ffi::GHOSTTY_ROW_SEMANTIC_NONE)
+    }
+
+    fn row(&self, tag: PointTag, y: u32) -> Result<ffi::GhosttyRow, Error> {
+        let g = self.grid_ref(tag, PointCoord { x: 0, y })?;
+        let mut row: ffi::GhosttyRow = 0;
+        // SAFETY: `g` is a valid snapshot ref and `row` is a valid output slot.
+        result(unsafe { ffi::ghostty_grid_ref_row(&g, &mut row) })?;
+        Ok(row)
+    }
+
+    fn row_bool(&self, tag: PointTag, y: u32, data: ffi::GhosttyRowData) -> Result<bool, Error> {
+        let row = self.row(tag, y)?;
+        let mut value = false;
+        // SAFETY: `value` is a bool, the output type of every key passed here.
+        result(unsafe { ffi::ghostty_row_get(row, data, (&mut value as *mut bool).cast()) })?;
+        Ok(value)
     }
 
     pub fn hyperlink_at(&self, tag: PointTag, coord: PointCoord) -> Result<Option<String>, Error> {
@@ -815,6 +908,14 @@ impl Drop for Terminal {
         // SAFETY: the handle is live exactly once here.
         unsafe { ffi::ghostty_terminal_free(self.handle) };
     }
+}
+
+#[derive(Clone, Default, PartialEq, Eq, Debug)]
+pub struct ColorOverrides {
+    pub foreground: Option<Rgb>,
+    pub background: Option<Rgb>,
+    pub cursor: Option<Rgb>,
+    pub palette: Vec<(u8, Rgb)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

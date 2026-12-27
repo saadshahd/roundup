@@ -39,7 +39,7 @@ fn s8_rpc_reaches_only_that_projects_daemon() {
 }
 
 #[test]
-fn s8_events_reach_only_that_projects_channel() {
+fn s8_events_reach_only_that_projects_stream() {
     let fx = Fixture::new(TWO_DAEMONS);
     let other = fx.second_project("other-project");
     fx.serve_real_daemon_named("my-project");
@@ -47,8 +47,8 @@ fn s8_events_reach_only_that_projects_channel() {
     let (app, webview) = app(fx.config.clone(), None);
     open(&webview, &fx.project);
     open(&webview, &other);
-    let (mine, mine_received) = event_channel();
-    let (theirs, theirs_received) = event_channel();
+    let (mine, mine_received) = event_page();
+    let (theirs, theirs_received) = event_page();
     let state = app.state::<AppState>();
     tauri::async_runtime::block_on(state.subscribe(&fx.project.display().to_string(), mine, None))
         .unwrap();
@@ -78,7 +78,6 @@ fn s8_a_path_that_is_not_open_is_conflict_for_every_call() {
     let (_app, webview) = app(fx.config.clone(), None);
     open(&webview, &fx.project);
     let stranger = fx.dir.path().join("stranger").display().to_string();
-    let (channel, _received) = event_channel();
 
     let calls = [
         invoke(
@@ -89,7 +88,7 @@ fn s8_a_path_that_is_not_open_is_conflict_for_every_call() {
         invoke(
             &webview,
             "subscribe",
-            json!({ "path": stranger, "channel": channel }),
+            json!({ "path": stranger, "stream": "s" }),
         ),
         invoke(&webview, "close_project", json!({ "path": stranger })),
         invoke(

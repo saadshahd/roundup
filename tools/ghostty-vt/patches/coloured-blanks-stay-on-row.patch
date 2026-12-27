@@ -1,0 +1,42 @@
+diff --git a/src/terminal/PageList.zig b/src/terminal/PageList.zig
+index e10a273..80a1059 100644
+--- a/src/terminal/PageList.zig
++++ b/src/terminal/PageList.zig
+@@ -1774,6 +1774,13 @@ const ReflowCursor = struct {
+             if (cols_len == 0 and src_row.semantic_prompt != .none) cols_len = 1;
+         }
+ 
++        // Blanks after this column have only a background color. They fill
++        // the row the text ends on and never start another one.
++        var text_len = cols_len;
++        if (!src_row.wrap) {
++            while (text_len > 0 and cells[text_len - 1].isBlank()) text_len -= 1;
++        }
++
+         // Handle tracked pin adjustments. We also note whether any
+         // tracked pin is on this row at all so that the per-cell loop
+         // below can skip pin scans entirely for the overwhelmingly
+@@ -1807,6 +1814,7 @@ const ReflowCursor = struct {
+                 // This ensures that blank rows with pins are processed,
+                 // so that the pins can be properly remapped.
+                 cols_len = @max(cols_len, p.x + 1);
++                text_len = @max(text_len, p.x + 1);
+             }
+         }
+ 
+@@ -1815,6 +1823,7 @@ const ReflowCursor = struct {
+         if (cursor_pin) |p| {
+             if (p.node == row.node and p.y == src_y) {
+                 cols_len = @max(cols_len, p.x + 1);
++                text_len = @max(text_len, p.x + 1);
+             }
+         }
+ 
+@@ -1870,6 +1879,7 @@ const ReflowCursor = struct {
+         var x: usize = 0;
+         while (x < cols_len) {
+             if (self.pending_wrap) {
++                if (x > 0 and x >= text_len) break;
+                 self.page_row.wrap = true;
+                 try self.cursorScrollOrNewPage(list, cap);
+                 self.copyRowMetadata(src_row);

@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 #![allow(clippy::panic, clippy::indexing_slicing)]
 #![allow(clippy::disallowed_methods)]
-use desktop::{AppState, Config, build};
+use desktop::{AppState, Config, PageSender, WAITING_MESSAGES, build};
 use rpc::code;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -12,7 +12,7 @@ use std::process::Command;
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
-use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody};
+use tauri::ipc::{InvokeBody, InvokeResponseBody};
 use tauri::menu::MenuItemKind;
 use tauri::test::{
     INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context, noop_assets,
@@ -185,24 +185,37 @@ fn real_context_app(config: Config) -> (App<MockRuntime>, WebviewWindow<MockRunt
     (app, webview)
 }
 
-fn event_channel() -> (Channel<contracts::Event>, mpsc::Receiver<Value>) {
+fn page(mut hear: impl FnMut(InvokeResponseBody) + Send + 'static) -> PageSender {
+    let (page, mut waiting) = tokio::sync::mpsc::channel(WAITING_MESSAGES);
+    std::thread::spawn(move || {
+        while let Some(body) = waiting.blocking_recv() {
+            hear(body);
+        }
+    });
+    page
+}
+
+fn event_page() -> (PageSender, mpsc::Receiver<Value>) {
     let (tx, received) = mpsc::channel();
-    let channel = Channel::new(move |body| {
+    let page = page(move |body| {
         let InvokeResponseBody::Json(json) = body else {
             panic!("events are JSON")
         };
         tx.send(serde_json::from_str::<Value>(&json).unwrap())
             .unwrap();
-        Ok(())
     });
-    (channel, received)
+    (page, received)
 }
 
 fn pong(reply: Result<Value, Value>) -> Result<Value, Value> {
     reply.map(|answer| answer["pong"].clone())
 }
 
-fn invoke(webview: &WebviewWindow<MockRuntime>, cmd: &str, args: Value) -> Result<Value, Value> {
+fn respond(
+    webview: &WebviewWindow<MockRuntime>,
+    cmd: &str,
+    args: Value,
+) -> Result<InvokeResponseBody, Value> {
     get_ipc_response(
         webview,
         InvokeRequest {
@@ -215,7 +228,10 @@ fn invoke(webview: &WebviewWindow<MockRuntime>, cmd: &str, args: Value) -> Resul
             invoke_key: INVOKE_KEY.to_string(),
         },
     )
-    .map(|body| body.deserialize().unwrap())
+}
+
+fn invoke(webview: &WebviewWindow<MockRuntime>, cmd: &str, args: Value) -> Result<Value, Value> {
+    respond(webview, cmd, args).map(|body| body.deserialize().unwrap())
 }
 
 fn path_arg(path: &Path) -> Value {
@@ -616,7 +632,7 @@ fn d1_pending_worktree_git_ends_with_its_attached_daemon() {
 const RAW_BYTES: &[u8] = b"a\0b\x1b[31m\xff\xfe\xe2\x82\xac!";
 
 #[test]
-fn x14_desktop_output_channel_uses_raw_bodies() {
+fn x14_desktop_output_stream_uses_raw_bodies() {
     let fx = Fixture::new(SERVE_AND_WAIT);
     fx.serve_real_daemon();
     let (app, webview) = app(fx.config.clone(), None);
@@ -645,13 +661,11 @@ fn x14_desktop_output_channel_uses_raw_bodies() {
         })
     });
     let (tx, received) = mpsc::channel();
-    let channel = Channel::<InvokeResponseBody>::new(move |body| {
-        tx.send(body).unwrap();
-        Ok(())
-    });
+    let page = page(move |body| tx.send(body).unwrap());
 
     let started = tauri::async_runtime::block_on(
-        app.state::<AppState>().terminal_output(&path, &id, channel),
+        app.state::<AppState>()
+            .terminal_output(&path, &id, page, false, None),
     );
     assert_eq!(started.unwrap(), 5);
     invoke(

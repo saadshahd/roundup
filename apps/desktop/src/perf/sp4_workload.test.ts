@@ -1,6 +1,7 @@
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { createSwitchProbe } from "./switch";
-import { openInit, runSwitchWorkload, summarize } from "./switch_run";
+import { listedTerminalNames, openInit, runSwitchWorkload, summarize } from "./switch_run";
+import { door, info } from "../testing/nodes";
 
 it("sp4_summary_discards_the_warm_up_and_ranks_by_nearest_rank", () => {
   const all = [...Array.from({ length: 10 }, () => 900), ...Array.from({ length: 100 }, (_, index) => index + 1)];
@@ -78,6 +79,27 @@ it("sp4_the_loops_press_the_chord_then_escape_and_enter_onto_alternating_kinds",
   expect(fake.picked.slice(0, 4).map((value) => value.split(":")[0])).toEqual(["agent", "terminal", "agent", "terminal"]);
   expect(report.switcher_open).toMatchObject({ n: 100, dropped: 0 });
   expect(report.switch).toMatchObject({ n: 100, dropped: 0 });
+});
+
+it("sp4_a_switch_step_never_looks_for_an_agents_own_terminal", () => {
+  const agent = door("w", "idle", "idle");
+  const terminals = [info("1", { program: "shell", owner: "w" }), info(agent.terminal_id ?? "", { program: "claude" }), info("3", { program: "zsh", owner: "w", running: false }), info("40", { program: "shell", owner: "w" })];
+
+  expect(listedTerminalNames([agent], terminals)).toEqual(["shell", "shell"]);
+});
+
+it("sp4_a_failed_switch_loop_still_hands_over_the_opens_it_took", async () => {
+  fakeSwitcher(["agent:a1"]);
+  const counts = counting();
+  const count = (event: KeyboardEvent) => { if (event.key === "Escape") counts.bump("open"); };
+
+  const opened = vi.fn();
+
+  document.addEventListener("keydown", count);
+  listeners.push(count);
+
+  await expect(runSwitchWorkload({ ...deps(counts), opened })).rejects.toThrow(/no terminal/);
+  expect(opened).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ n: 100, dropped: 0 }));
 });
 
 it("sp4_a_project_without_a_terminal_fails_the_run_instead_of_shortening_it", async () => {

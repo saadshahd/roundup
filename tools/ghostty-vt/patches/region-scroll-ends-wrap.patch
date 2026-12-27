@@ -1,0 +1,56 @@
+diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
+index 631f694..494dff5 100644
+--- a/src/terminal/Terminal.zig
++++ b/src/terminal/Terminal.zig
+@@ -2451,7 +2451,11 @@ fn printWrap(self: *Terminal) !void {
+     // middle due to a right margin.
+     const cursor: *Screen.Cursor = &self.screens.active.cursor;
+     const mark_wrap = cursor.x == self.cols - 1;
+-    if (mark_wrap) cursor.page_row.wrap = true;
++    if (mark_wrap) {
++        // The scroll in index() must not part the wrap marked here.
++        if (cursor.y == self.scrolling_region.bottom) self.scrollClearWrap();
++        cursor.page_row.wrap = true;
++    }
+ 
+     // Get the old semantic prompt so we can extend it to the next
+     // line. We need to do this before we index() because we may
+@@ -3079,6 +3083,8 @@ pub fn index(self: *Terminal) !void {
+             screen.kitty_images.markDirty();
+         }
+ 
++        self.scrollClearWrap();
++
+         // If our scrolling region is at the top, we create scrollback,
+         // but only if our screen retains scrollback. If our screen
+         // doesn't retain scrollback (e.g. the alternate screen) then
+@@ -3472,6 +3478,7 @@ pub fn scrollUp(self: *Terminal, count: usize) !void {
+         // Move our cursor to the bottom of the scroll region so we can
+         // use the cursorScrollAbove function to create scrollback
+         self.screens.active.cursorAbsolute(0, self.scrolling_region.bottom);
++        self.scrollClearWrap();
+         for (0..adjusted_count) |_| try self.screens.active.cursorScrollAbove();
+         return;
+     }
+@@ -3701,7 +3708,20 @@ inline fn rowClearWrapContinuation(pin: PageList.Pin) void {
+     row.dirty = true;
+ }
+ 
+-/// The row at `pin` was erased, so no row above it wraps onto it.
++/// Scrolling the region up from its bottom row, where the cursor is, parts
++/// the rows that wrap across its edges. deleteLines does the same itself.
++fn scrollClearWrap(self: *Terminal) void {
++    const region = self.scrolling_region;
++    const bottom = self.screens.active.cursor.page_pin;
++    if (region.bottom < self.rows - 1) if (bottom.down(1)) |below| {
++        if (below.rowAndCell().row.wrap_continuation) rowClearWrapAbove(below);
++    };
++    if (region.top > 0) if (bottom.up(region.bottom - region.top)) |top| {
++        rowClearWrapAbove(top);
++    };
++}
++
++/// The row at `pin` was erased or replaced, so no row above it wraps onto it.
+ fn rowClearWrapAbove(pin: PageList.Pin) void {
+     rowClearWrapContinuation(pin);
+     if (pin.up(1)) |above| rowClearWrap(above);

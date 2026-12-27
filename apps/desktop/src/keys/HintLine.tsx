@@ -13,6 +13,7 @@ import type { HintPlace } from "./chords";
 import { copy } from "./copy";
 import { layerHoldsKeys } from "./focus";
 import { captureActions, endLeader, leaderArmed, modalOpen } from "./registry";
+import { afterPaint } from "../ui/afterPaint";
 
 const placeAt = (focus: Element | null): HintPlace | null =>
   !focus || focus.closest(".help")
@@ -142,18 +143,19 @@ export const HintLine = () => {
   createEffect(
     () => [hints(), actions()],
     () => {
-      requestAnimationFrame(fit);
+      afterPaint(fit);
     },
   );
 
-  const sync = () =>
-    queueMicrotask(() => {
-      if (!line?.contains(document.activeElement))
-        setFocus(document.activeElement);
-    });
+  const sync = () => {
+    if (!line?.contains(document.activeElement))
+      setFocus(document.activeElement);
+  };
 
-  makeEventListener(document, "focusin", sync);
-  makeEventListener(document, "focusout", sync);
+  const syncAfterPaint = () => afterPaint(sync);
+
+  makeEventListener(document, "focusin", syncAfterPaint);
+  makeEventListener(document, "focusout", syncAfterPaint);
 
   onSettled(() => {
     const resize = new ResizeObserver(fit);

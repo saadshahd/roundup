@@ -5,11 +5,14 @@ import type { ProjectCalls } from "../app/seam";
 import type { WriteParams } from "@contracts/terminal/WriteParams";
 import { fromBase64 } from "../terminal/base64";
 import { createXtermEmulators } from "../terminal/emulator";
+import { createViewEmulators } from "../terminal/viewPainters";
 import type { EchoProbe, EmulatorFactory, RendererAddon } from "../terminal/emulator";
+import { isOneEngineEnabled } from "../terminal/lazyEmulator";
 import { createKeystrokeProbe } from "./keystrokes";
 
 export const createRecorder = (now: () => number, run: string, target: () => string | null, renderer?: () => RendererAddon, gpu?: (probe: EchoProbe) => EmulatorFactory) => {
-  const probe = createKeystrokeProbe(now, "a", target, run);
+  const viewing = isOneEngineEnabled();
+  const probe = createKeystrokeProbe(now, "a", target, run, viewing);
   let webgl: boolean | null = null;
 
   const echo: EchoProbe = {
@@ -23,7 +26,7 @@ export const createRecorder = (now: () => number, run: string, target: () => str
     renderer: used => { webgl = used; },
   };
 
-  const createEmulator = gpu ? gpu(echo) : createXtermEmulators(echo, renderer);
+  const createEmulator = gpu ? gpu(echo) : (viewing ? createViewEmulators : createXtermEmulators)(echo, renderer);
 
   const traced = <T extends Pick<ProjectCalls, "rpc">>(calls: T): T => ({
     ...calls,
@@ -46,7 +49,7 @@ export const createRecorder = (now: () => number, run: string, target: () => str
 
     probe.daemon(samples, calibration);
 
-    return { ...probe.summary(skip), hops: probe.hops(skip), calibration, hop_uncertainty_ms: calibration.uncertainty_ms };
+    return { ...probe.summary(skip), hops: probe.hops(skip), first_drop: probe.firstDrop(), calibration, hop_uncertainty_ms: calibration.uncertainty_ms };
   };
 
   return { probe, createEmulator, traced, report, webgl: () => webgl, gpu: gpu !== undefined };

@@ -1,6 +1,6 @@
 import type { IBuffer, IBufferLine } from "@xterm/xterm";
 
-const WRAP_ROWS = 64;
+export const WRAP_ROWS = 64;
 
 export const rowAt = (buffer: IBuffer, row: number): IBufferLine | undefined => (row >= 0 && row < buffer.length ? buffer.getLine(row) : undefined);
 

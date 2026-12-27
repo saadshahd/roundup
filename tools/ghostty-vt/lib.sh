@@ -43,6 +43,22 @@ else:
 PY
 }
 
+gvt_patches() {
+    python3 - "$ghostty_vt_dir/manifest.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    patches = json.load(f)["source"]["patches"]
+for name, digest in patches.items():
+    print(f"{digest}  {name}")
+PY
+}
+
+gvt_check_patches() {
+    dir=$1
+    diff "$dir/PATCHES" <(gvt_patches 2>/dev/null) >/dev/null 2>&1 \
+        || { echo "the library staged in $dir was not built with the patches manifest.json lists" >&2; return 1; }
+}
+
 gvt_write_shasums() {
     dir=$1
     python3 - "$dir" <<'PY'
@@ -89,6 +105,7 @@ gvt_verify_staging() {
     [ -e "$dylib" ] || { echo "missing $dylib" >&2; return 1; }
     [ -f "$static" ] || { echo "missing $static" >&2; return 1; }
 
+    gvt_check_patches "$dir" || return 1
     gvt_check_shasums "$dir" || return 1
 
     python3 - "$dir" "$target" "$ghostty_vt_dir/manifest.json" <<'PY' || return 1
@@ -128,6 +145,7 @@ gvt_verify_ci_staging() {
     [ -e "$dylib" ] || { echo "missing $dylib" >&2; return 1; }
     [ -f "$static" ] || { echo "missing $static" >&2; return 1; }
 
+    gvt_check_patches "$dir" || return 1
     gvt_check_shasums "$dir" || return 1
 
     python3 - "$dir" "$ghostty_vt_dir/manifest.json" <<'PY' || return 1

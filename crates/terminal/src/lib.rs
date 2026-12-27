@@ -1,3 +1,7 @@
+#[cfg(feature = "ghostty-vt")]
+mod answers;
+#[cfg(feature = "ghostty-vt")]
+mod boundaries;
 mod contract_handlers;
 mod core;
 use core::Core;
@@ -27,8 +31,16 @@ pub use stream::InputEnded;
 mod recorder;
 mod scheme;
 mod screen;
+#[cfg(feature = "ghostty-vt")]
+mod screen_ghostty;
 mod spawn;
 pub use spawn::Adopted;
+#[cfg(feature = "ghostty-vt")]
+mod view;
+#[cfg(not(feature = "ghostty-vt"))]
+#[path = "view_unavailable.rs"]
+mod view;
+pub use view::ViewStream;
 mod status;
 pub use status::{BlockedKind, Change, ProgramState, Record};
 
@@ -68,6 +80,8 @@ const TITLE_COLS: u16 = 80;
 const READ_CHUNK: usize = 8192;
 const UNREAD_BYTES: usize = 262_144;
 const OWNED_CAP: usize = 8;
+
+pub type ViewPlace = watch::Sender<Option<u64>>;
 
 pub struct Spawned {
     pub id: String,
@@ -571,17 +585,7 @@ impl Terminals {
         let screen = self.screen(id)?;
         let mut state = screen.locked("terminal screen lock")?;
         handle.link.locked("terminal link")?.tx.resize(cols, rows);
-        state.cols = cols;
-        state.rows = rows;
-        if state.snapshot_available && screen::snapshot_size_supported(cols, rows) {
-            let keep = SNAPSHOT_SCROLLBACK.min(SNAPSHOT_MAX_HISTORY_CELLS / usize::from(cols));
-            state.scrollback_rows = keep;
-            if let ScreenParser::Active(parser) = &mut state.parser {
-                parser.resize(rows, cols, keep);
-            }
-        } else {
-            state.snapshot_available = false;
-        }
+        state.resize(cols, rows);
         Ok(())
     }
 

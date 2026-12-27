@@ -109,7 +109,7 @@ it("r20_setup_failure_without_a_ready_target_reports_its_named_step", async () =
   const done = run.start();
   const outcome = done.catch(error => error);
 
-  await vi.advanceTimersByTimeAsync(SETUP_BOUND_MS);
+  await vi.advanceTimersByTimeAsync(SETUP_BOUND_MS + 2000);
   expect(written).toEqual([]);
   ready = true;
   await vi.advanceTimersByTimeAsync(50);
@@ -117,7 +117,7 @@ it("r20_setup_failure_without_a_ready_target_reports_its_named_step", async () =
   const line = new TextDecoder().decode(Uint8Array.from(written.flatMap(chunk => [...chunk])));
 
   expect(line.startsWith("PERF ")).toBe(true);
-  expect(JSON.parse(line.slice(5))).toMatchObject({ error: "the new Workstream button did not appear within 10000 ms" });
+  expect(JSON.parse(line.slice(5))).toMatchObject({ error: `the new Workstream button did not appear within ${SETUP_BOUND_MS} ms`, frame_ms: expect.any(Number) });
   expect(app.calls.filter(call => call.method === "terminal.open").map(call => call.params)).toEqual([{ workstream: null }]);
   expect(app.calls.filter(call => call.method === "rail.startDoor" || call.method === "terminal.measure")).toEqual([]);
 });
@@ -132,7 +132,7 @@ it.each(["silent", "pending"])("r20_a_diagnostic_shell_without_readiness_stops_w
     : { from: 0, next: 0, text: "", truncated: false };
   const outcome = createKeystrokeRun(app).start().catch(error => error);
 
-  await vi.advanceTimersByTimeAsync(SETUP_BOUND_MS * 2);
+  await vi.advanceTimersByTimeAsync(SETUP_BOUND_MS * 2 + 2000);
   expect(await outcome).toMatchObject({ message: expect.stringContaining("shell Terminal") });
   expect(app.calls.filter(call => call.method === "terminal.write" || call.method === "terminal.measure")).toEqual([]);
 });
@@ -357,10 +357,10 @@ it("r20_flood_counts_only_its_opened_terminal_over_the_typing_interval", async (
   document.querySelector<HTMLElement>("section")!.hidden = true;
   offset += 64000;
   await vi.advanceTimersByTimeAsync(1000);
-  await flood.poll();
+  await flood.sample();
   expect(flood.evidence).toMatchObject({ id: "flood", command: "/usr/bin/yes roundup-flood", bytes: 64000, interval_ms: 1000, bytes_per_second: 64000, samples: [{ bytes: 100, state: "visible" }, { bytes: 64100, state: "folded" }] });
   await vi.advanceTimersByTimeAsync(1000);
-  await expect(flood.poll()).rejects.toThrow("producer is silent");
+  await expect(flood.sample()).rejects.toThrow("producer is silent");
 });
 
 it("r20_flood_samples_a_few_ms_apart_are_not_a_silent_producer", async () => {
@@ -390,6 +390,70 @@ it("r20_flood_samples_a_few_ms_apart_are_not_a_silent_producer", async () => {
   await expect(flood.sample()).rejects.toThrow("producer is silent");
 });
 
+const floodedApp = (after: () => number | Promise<number>) => {
+  const app = createFakeApp();
+  let producing = false;
+
+  document.body.innerHTML = '<section data-bubble="flood"><textarea></textarea></section>';
+  app.handlers["terminal.read"] = () => ({ from: 0, next: 20, text: producing ? "roundup-flood\n" : "ready\n", truncated: false });
+  app.handlers["terminal.write"] = () => {
+    producing = true;
+
+    return null;
+  };
+
+  app.handlers["terminal.list"] = () => [info("flood")];
+  app.handlers["terminal.snapshot"] = async () => ({ cols: 80, rows: 24, after: await after(), data: "" });
+
+  return app;
+};
+
+it("r20_a_count_that_arrives_late_is_not_a_silent_producer", async () => {
+  vi.useFakeTimers();
+  let late = 0;
+  let bytes = 100;
+
+  const flood = await startFlood(floodedApp(async () => {
+    const read = bytes;
+
+    await vi.advanceTimersByTimeAsync(late);
+
+    return read;
+  }), document.querySelector("textarea")!);
+
+  await flood.sample();
+  late = 600;
+  await expect(flood.sample()).resolves.toBeUndefined();
+  bytes += 64000;
+  await flood.sample();
+  await vi.advanceTimersByTimeAsync(1000);
+  await expect(flood.sample()).rejects.toThrow("producer is silent");
+});
+
+it("r20_flood_samples_go_one_at_a_time_and_a_silent_producer_ends_the_typing", async () => {
+  vi.useFakeTimers();
+  let open = 0;
+  let most = 0;
+  let bytes = 100;
+
+  const flood = await startFlood(floodedApp(async () => {
+    most = Math.max(most, open += 1);
+    await new Promise(resolve => setTimeout(resolve, 3000));
+    open -= 1;
+
+    return bytes;
+  }), document.querySelector("textarea")!);
+
+  const typing = flood.during(async (over) => { while (!over()) { await new Promise(resolve => setTimeout(resolve, 10)); } });
+  const ended = expect(typing).rejects.toThrow("producer is silent");
+
+  await vi.advanceTimersByTimeAsync(3000);
+  bytes += 64000;
+  await vi.advanceTimersByTimeAsync(20_000);
+  await ended;
+  expect(most).toBe(1);
+});
+
 it.each(["missing", "exited", "pending", "silent"])("r20_inactive_flood_is_a_named_invalid_observation (%s)", async (kind) => {
   vi.useFakeTimers();
   const app = createFakeApp();
@@ -413,6 +477,35 @@ it.each(["missing", "exited", "pending", "silent"])("r20_inactive_flood_is_a_nam
   const reads = app.calls.length;
   await vi.advanceTimersByTimeAsync(SETUP_BOUND_MS);
   expect(app.calls).toHaveLength(reads);
+});
+
+it("sp4_a_failed_switch_loop_keeps_the_typing_reading_and_the_display_frames", async () => {
+  vi.useFakeTimers();
+  const now = performance.now.bind(performance);
+  let reads = 0;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => now() + reads++ / 1000);
+  const fixture = setup({ retained: "ready\n" });
+  const reports: Uint8Array[] = [];
+
+  fixture.app.handlers["terminal.write"] = ({ data }) => {
+    reports.push(fromBase64(data));
+
+    return null;
+  };
+
+  fixture.app.handlers["terminal.measure"] = () => ({ at: performance.now(), samples: [] });
+
+  try {
+    const done = createKeystrokeRun(fixture.app).start();
+
+    await vi.advanceTimersByTimeAsync(TYPING_BOUND_MS + SETUP_BOUND_MS);
+    await done;
+    const line = new TextDecoder().decode(Uint8Array.from(reports.flatMap(chunk => [...chunk])));
+
+    expect(JSON.parse(line.slice(5))).toMatchObject({ dropped: 1100, keys: 1000, frame_ms: expect.any(Number), agent_input_ms: expect.any(Number), error: expect.stringMatching(/^no key was echoed.*; the build has no Switcher probe$/) });
+  } finally {
+    clock.mockRestore();
+  }
 });
 
 it("r20_flood_reports_activity_and_drops_when_output_stops_display_frames", async () => {

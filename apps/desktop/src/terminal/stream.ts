@@ -18,7 +18,7 @@ const NOT_FOUND_CODE = -32001;
 
 const isNotFound = (thrown: Error): boolean => thrown instanceof RpcError && thrown.code === NOT_FOUND_CODE;
 
-const reportAttachFailure = (failures: Failures, id: string, thrown: Error, retry: () => void): void => {
+export const reportAttachFailure = (failures: Failures, id: string, thrown: Error, retry: () => void): void => {
   if (isNotFound(thrown)) {
     logFailure(appCopy.outputAttachLog, thrown);
 
@@ -86,7 +86,7 @@ export const createStream = (): Stream => ({
   ...createBacklog(), after: null, restoring: false, parsing: false, spent: 0, chunk: MAX_CHUNK_BYTES, lost: false, skipBacklog: false, reported: 0,
 });
 
-const isOpen = (stream: Stream): boolean => stream.phase.kind !== "released";
+export const isOpen = (stream: Stream): boolean => stream.phase.kind !== "released";
 
 const consumeJumpOnReturn = (holder: PumpHolder, stream: Stream): boolean => {
   if (!stream.skipBacklog || stream.restoring || waiting(stream) === 0 || document.visibilityState === "hidden") return false;
@@ -96,13 +96,13 @@ const consumeJumpOnReturn = (holder: PumpHolder, stream: Stream): boolean => {
   return holder.emulator.jumpOnReturn === true && holder.emulator.isAtBottom() && holder.scrollPlace() === null;
 };
 
-const reportConsumed = (stream: Stream, now: boolean): void => {
-  if (stream.phase.kind !== "placed" || stream.after === null || stream.after <= stream.reported) return;
+export const reportConsumed = (stream: Stream, parsed: number | null, now = false): void => {
+  if (stream.phase.kind !== "placed" || parsed === null || parsed <= stream.reported) return;
 
-  if (!now && stream.after < stream.position && stream.after - stream.reported < CONSUMED_STEP) return;
+  if (!now && parsed < stream.position && parsed - stream.reported < CONSUMED_STEP) return;
 
-  stream.reported = stream.after;
-  stream.phase.subscription.consumed(stream.after);
+  stream.reported = parsed;
+  stream.phase.subscription.consumed(parsed);
 };
 
 export const place = (stream: Stream, message: OutputMessage): void => {
@@ -159,17 +159,17 @@ const applySnapshot = <H extends PumpHolder>(
   }
 });
 
-const placeSubscription = (stream: Stream, subscription: OutputSubscription): void => {
+export const placeSubscription = (stream: Stream, subscription: OutputSubscription): OutputMessage[] => {
   const early = stream.phase.kind === "subscribing" ? stream.phase.early : [];
 
   stream.phase = { kind: "placed", subscription, start: subscription.offset };
   stream.position = subscription.offset;
   stream.reported = subscription.offset;
 
-  for (const message of early) place(stream, message);
+  return early;
 };
 
-const acknowledgeSelected = (rail: ConnectedProject["rail"], acknowledge: (agentId: string) => void, id: string): void => {
+export const acknowledgeSelected = (rail: ConnectedProject["rail"], acknowledge: (agentId: string) => void, id: string): void => {
   const agent = rail.nodes.find(node => isDoor(node) && node.terminal_id === id);
 
   if (agent && rail.shouldAcknowledgeAlerts() && rail.selected() === agent.id) acknowledge(agent.id);
@@ -209,7 +209,7 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
 
           if (took > 0) stream.chunk = Math.round(Math.min(MAX_CHUNK_BYTES, Math.max(MIN_CHUNK_BYTES, bytes.length * TARGET_PARSE_MS / took)));
 
-          reportConsumed(stream, false);
+          reportConsumed(stream, stream.after);
 
           stream.spent += took;
 
@@ -299,7 +299,7 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
       }
 
       holder.complete = true;
-      reportConsumed(stream, true);
+      reportConsumed(stream, stream.after, true);
       failures.set(id, "snapshot", null);
       acknowledgeSelected(rail, acknowledge, id);
     } catch (thrown) {
@@ -368,7 +368,7 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
           return;
         }
 
-        placeSubscription(stream, subscription);
+        for (const message of placeSubscription(stream, subscription)) place(stream, message);
       }
     } catch (thrown) {
       if (!(thrown instanceof Error)) throw thrown;

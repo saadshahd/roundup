@@ -18,12 +18,12 @@ not tests claimed to exist in this specification PR.
    in `crates/rup/tests/` (real Daemon, two clients with different selections).
 2. **Raw App transport.** Given bytes including NUL, ESC, invalid UTF-8 and a
    multibyte character split between chunks, when they cross the desktop output
-   subscription, then the Tauri `ipc::Channel` receives raw bodies and the webview
-   receives `ArrayBuffer` values whose concatenated bytes equal the original
+   subscription, then the Page stream (OE14) receives raw bodies and the webview
+   receives `Uint8Array` values whose concatenated bytes equal the original
    bytes. No base64 string, JSON byte array or text decoder carries this payload.
    Terminal identity and byte offsets belong to subscription/control metadata;
    each raw payload belongs to exactly one selected Terminal. Tests:
-   `x14_desktop_output_channel_uses_raw_bodies` in `apps/desktop/src-tauri/tests/` probes
+   `x14_desktop_output_stream_uses_raw_bodies` in `apps/desktop/src-tauri/tests/` probes
    the actual Tauri response body; `x14_app_writes_channel_bytes_to_xterm`
    in `apps/desktop/src/terminal/` asserts the exact `Uint8Array` passed to xterm.
 3. **Attach and recovery.** Given output arriving during attach, when the App
@@ -186,8 +186,7 @@ capabilities before adding machinery. [Tokio broadcast](https://docs.rs/tokio/1.
 provides bounded fan-out and explicit lag reporting; its
 [1.53.1 release](https://github.com/tokio-rs/tokio/releases/tag/tokio-1.53.1)
 was published 2026-07-20.
-[Tauri Channel](https://docs.rs/tauri/2.12.1/tauri/ipc/struct.Channel.html) with
-[Response](https://docs.rs/tauri/2.12.1/tauri/ipc/struct.Response.html) supplies raw
+[Tauri Response](https://docs.rs/tauri/2.12.1/tauri/ipc/struct.Response.html) supplies raw
 IPC bodies; its [2.12.1 release](https://github.com/tauri-apps/tauri/releases/tag/tauri-v2.12.1)
 was published 2026-09-30. These libraries cover different boundaries and are
 selected together. [vt100 0.16.2](https://docs.rs/vt100/0.16.2/vt100/struct.Screen.html)

@@ -70,7 +70,7 @@ pub use render::{
     KittyPlacementKind, LiveTerminal, RenderState, Row, RowCellsIter, RowId, RowMeta,
 };
 pub use selection::Selection;
-pub use terminal::{CursorPos, ScrollViewport, Scrollbar, Terminal};
+pub use terminal::{ColorOverrides, CursorPos, ScrollViewport, Scrollbar, Terminal};
 pub use types::{
     Error, Mode, PointCoord, PointTag, Rgb, Screen, Style, StyleColor, UnderlineStyle, Wide,
 };

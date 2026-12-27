@@ -1,0 +1,25 @@
+diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
+index 4fde01d..856fac9 100644
+--- a/src/terminal/Terminal.zig
++++ b/src/terminal/Terminal.zig
+@@ -5947,6 +5947,9 @@ pub fn softReset(self: *Terminal) void {
+         .cursor_keys,
+         .keypad_keys,
+         .enable_left_and_right_margin,
++        .bracketed_paste,
++        .focus_event,
++        .synchronized_output,
+     };
+     for (reset_modes) |mode| self.modes.set(mode, self.modes.getDefault(mode));
+ 
+@@ -18657,8 +18660,8 @@ test "Terminal: softReset modes" {
+     try testing.expect(!t.modes.get(.cursor_keys));
+     try testing.expect(!t.modes.get(.keypad_keys));
+ 
+-    // Modes DECSTR doesn't cover are left alone.
+-    try testing.expect(t.modes.get(.bracketed_paste));
++    // As in xterm.js, DECSTR ends bracketed paste too.
++    try testing.expect(!t.modes.get(.bracketed_paste));
+ }
+ 
+ test "Terminal: softReset margins" {

@@ -16,11 +16,13 @@ pub(crate) enum Request {
     Notices(bool),
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Palette {
     pub scheme: Scheme,
-    background: [u8; 3],
-    foreground: [u8; 3],
+    pub background: [u8; 3],
+    pub foreground: [u8; 3],
+    pub cursor: [u8; 3],
+    pub ansi: [[u8; 3]; 16],
 }
 
 impl Palette {
@@ -29,6 +31,8 @@ impl Palette {
             scheme: params.scheme,
             background: hex(&params.background)?,
             foreground: hex(&params.foreground)?,
+            cursor: hex(&params.cursor)?,
+            ansi: sixteen(&params.palette)?,
         })
     }
 
@@ -59,6 +63,15 @@ impl Palette {
     }
 }
 
+fn sixteen(palette: &[String]) -> Result<[[u8; 3]; 16], Error> {
+    palette
+        .iter()
+        .map(|colour| hex(colour))
+        .collect::<Result<Vec<_>, _>>()?
+        .try_into()
+        .map_err(|_| Error::InvalidParams("palette holds 16 colours".to_owned()))
+}
+
 fn osc_colour(code: u8, [r, g, b]: [u8; 3], out: &mut Keys) {
     let _ = write!(
         out,
@@ -86,6 +99,7 @@ fn hex(text: &str) -> Result<[u8; 3], Error> {
     }
 }
 
+#[cfg(not(feature = "ghostty-vt"))]
 pub(crate) fn from_osc(params: &[&[u8]]) -> Option<Request> {
     match params {
         [b"10", b"?"] => Some(Request::Ask(Query::Foreground)),
@@ -94,6 +108,7 @@ pub(crate) fn from_osc(params: &[&[u8]]) -> Option<Request> {
     }
 }
 
+#[cfg(not(feature = "ghostty-vt"))]
 pub(crate) fn from_csi(
     first: Option<u8>,
     second: Option<u8>,

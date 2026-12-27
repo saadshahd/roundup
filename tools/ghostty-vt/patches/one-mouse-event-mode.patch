@@ -1,0 +1,66 @@
+diff --git a/src/terminal/stream_terminal.zig b/src/terminal/stream_terminal.zig
+index 1abca19..216a526 100644
+--- a/src/terminal/stream_terminal.zig
++++ b/src/terminal/stream_terminal.zig
+@@ -2027,6 +2027,22 @@ pub const Handler = struct {
+         func(self);
+     }
+ 
++    /// At most one mouse event mode is on, as in xterm: setting one replaces
++    /// the one before, and resetting any of them turns mouse events off.
++    fn setMouseEvent(
++        self: *Handler,
++        mode: modes.Mode,
++        event: @FieldType(@FieldType(Terminal, "flags"), "mouse_event"),
++        enabled: bool,
++    ) void {
++        self.terminal.modes.set(.mouse_event_x10, false);
++        self.terminal.modes.set(.mouse_event_normal, false);
++        self.terminal.modes.set(.mouse_event_button, false);
++        self.terminal.modes.set(.mouse_event_any, false);
++        self.terminal.modes.set(mode, enabled);
++        self.terminal.flags.mouse_event = if (enabled) event else .none;
++    }
++
+     fn requestMode(self: *Handler, mode: modes.Mode) void {
+         var report = self.terminal.modes.getReport(.fromMode(mode));
+ 
+@@ -2166,34 +2182,10 @@ pub const Handler = struct {
+ 
+             .report_visibility => if (enabled) self.sendVisibilityReport(),
+ 
+-            .mouse_event_x10 => {
+-                if (enabled) {
+-                    self.terminal.flags.mouse_event = .x10;
+-                } else {
+-                    self.terminal.flags.mouse_event = .none;
+-                }
+-            },
+-            .mouse_event_normal => {
+-                if (enabled) {
+-                    self.terminal.flags.mouse_event = .normal;
+-                } else {
+-                    self.terminal.flags.mouse_event = .none;
+-                }
+-            },
+-            .mouse_event_button => {
+-                if (enabled) {
+-                    self.terminal.flags.mouse_event = .button;
+-                } else {
+-                    self.terminal.flags.mouse_event = .none;
+-                }
+-            },
+-            .mouse_event_any => {
+-                if (enabled) {
+-                    self.terminal.flags.mouse_event = .any;
+-                } else {
+-                    self.terminal.flags.mouse_event = .none;
+-                }
+-            },
++            .mouse_event_x10 => self.setMouseEvent(mode, .x10, enabled),
++            .mouse_event_normal => self.setMouseEvent(mode, .normal, enabled),
++            .mouse_event_button => self.setMouseEvent(mode, .button, enabled),
++            .mouse_event_any => self.setMouseEvent(mode, .any, enabled),
+ 
+             .mouse_format_utf8 => self.terminal.flags.mouse_format = if (enabled) .utf8 else .x10,
+             .mouse_format_sgr => self.terminal.flags.mouse_format = if (enabled) .sgr else .x10,

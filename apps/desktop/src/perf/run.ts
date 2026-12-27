@@ -1,22 +1,23 @@
 import type { App, AppSeam } from "../app/seam";
 import type { Calibration, Exchange } from "./calibration";
 import { toBase64 } from "../terminal/base64";
-import { nameOf } from "../bubbles/places";
 import { createRecorder } from "./recorder";
 import { createNativeGpuEmulators } from "../terminal/nativeEmulator";
 import type { Emulator } from "../terminal/emulator";
 import { PATIENCE_MS, WARMUP_KEYS, typeKeys } from "./keystrokes";
-import type { HopSummary, Summary } from "./keystrokes";
-import type { Series } from "./switch_run";
+import type { HopSummary, KeystrokeProbe, Summary } from "./keystrokes";
+import type { Series, SwitchStep } from "./switch_run";
 import { prepareFixture } from "./fixture";
 import { SWITCH_PROBE } from "./switch";
-import { runSwitchWorkload } from "./switch_run";
+import { listedTerminalNames, runSwitchWorkload } from "./switch_run";
 
 const KEYS = 1000;
 
 export const READY = "ready";
 
-export const SETUP_BOUND_MS = 10_000;
+export const SETUP_BOUND_MS = 60_000;
+
+const FRAMES_BOUND_MS = 10_000;
 
 export const TYPING_BOUND_MS = 150_000;
 
@@ -101,8 +102,8 @@ export const frameMs = (step: string): Promise<number> =>
 
     const timer = setTimeout(() => {
       done = true;
-      reject(new Error(`${step} did not finish within ${SETUP_BOUND_MS} ms: ${seen} of ${FRAMES} animation frames, document.visibilityState ${document.visibilityState}`));
-    }, SETUP_BOUND_MS);
+      reject(new Error(`${step} did not finish within ${FRAMES_BOUND_MS} ms: ${seen} of ${FRAMES} animation frames, document.visibilityState ${document.visibilityState}`));
+    }, FRAMES_BOUND_MS);
 
     requestAnimationFrame(tick);
   });
@@ -121,20 +122,27 @@ export const timerResolutionMs = (): number => {
   return smallest;
 };
 
-type PerfReport =
-  | { error: string }
-  | (Summary & {
-      hops: Record<string, HopSummary>;
-      hop_uncertainty_ms: number;
-      calibration: Calibration;
-      keys: number;
-      patience_ms: number;
-      renderer: "webgl" | "dom" | "gpu";
-      frame_ms: number;
-      timer_resolution_ms: number;
-      device_pixel_ratio: number;
-      user_agent: string;
-    } & Partial<{ switcher_open_p95_ms: number; switch_p95_ms: number; switcher_open: Series; switch: Series }>);
+type Readings = Summary & {
+  hops: Record<string, HopSummary>;
+  first_drop: ReturnType<KeystrokeProbe["firstDrop"]>;
+  hop_uncertainty_ms: number;
+  calibration: Calibration;
+  keys: number;
+  patience_ms: number;
+  renderer: "webgl" | "dom" | "gpu";
+  agent_input_ms: number;
+  frame_ms: number;
+  timer_resolution_ms: number;
+  device_pixel_ratio: number;
+  user_agent: string;
+  switcher_open_p95_ms: number;
+  switch_p95_ms: number;
+  switcher_open: Series;
+  switch: Series;
+  switch_steps: SwitchStep[];
+};
+
+type PerfReport = Partial<Readings> & { error?: string };
 
 export const INPUT = "textarea.xterm-helper-textarea, .gpu-terminal-sentinel";
 
@@ -242,11 +250,13 @@ const readyTerminal = async (app: Pick<AppSeam, "rpc">, terminal: ReturnType<typ
   }
 };
 
-export const terminalReady = async (app: Pick<AppSeam, "rpc">, terminal: ReturnType<typeof reportTerminal>, beforeMeasure?: (input: HTMLElement) => Promise<void>): Promise<HTMLElement> => {
+export const terminalReady = async (app: Pick<AppSeam, "rpc">, terminal: ReturnType<typeof reportTerminal>, beforeMeasure?: (input: HTMLElement) => Promise<void>, agentShown: (ms: number) => void = () => {}): Promise<HTMLElement> => {
   const create = await appears(
     () => [...document.querySelectorAll("button")].find((button) => ["Create", "New Workstream"].includes(button.getAttribute("aria-label") ?? "") && button.getAttribute("aria-disabled") !== "true") ?? null,
     "the new Workstream button",
   );
+
+  const asked = performance.now();
 
   create.click();
 
@@ -260,6 +270,7 @@ export const terminalReady = async (app: Pick<AppSeam, "rpc">, terminal: ReturnT
     () => [...document.querySelectorAll(INPUT)].find((input) => !input.closest(".bubble[data-bubble]")) ?? null,
     "the new Workstream's Agent input",
   );
+  agentShown(performance.now() - asked);
 
   const open = async () => {
     const existing = new Set([...document.querySelectorAll<HTMLElement>(".bubble[data-bubble]")].map((bubble) => bubble.dataset.bubble));
@@ -295,6 +306,8 @@ type FloodEvidence = { id: string; command: string; opened: boolean; samples: { 
 
 const SILENCE_WINDOW_MS = 500;
 
+const SAMPLE_EVERY_MS = 1000;
+
 export const startFlood = async (app: Pick<AppSeam, "rpc">, input: HTMLElement, retain: (evidence: FloodEvidence) => void = () => {}) => {
   const id = input.closest<HTMLElement>("[data-bubble]")!.dataset.bubble!;
   const evidence: FloodEvidence = { id, command: "/usr/bin/yes roundup-flood", opened: true, samples: [], bytes: 0, bytes_per_second: 0, interval_ms: 0 };
@@ -320,6 +333,7 @@ export const startFlood = async (app: Pick<AppSeam, "rpc">, input: HTMLElement, 
   }
 
   const sample = async () => {
+    const asked = performance.now();
     const terminals = await bounded(app.rpc("terminal.list", null), SETUP_BOUND_MS, "the flood Terminal's liveness");
 
     if (!terminals.find(terminal => terminal.id === id)?.running) throw new Error("the flood Terminal's producer is missing or exited");
@@ -330,7 +344,7 @@ export const startFlood = async (app: Pick<AppSeam, "rpc">, input: HTMLElement, 
     const at_ms = performance.now();
     evidence.samples.push({ at_ms, bytes: snapshot.after, state: bubble.hidden ? "folded" : "visible" });
 
-    const window = evidence.samples.findLast(sample => at_ms - sample.at_ms >= SILENCE_WINDOW_MS);
+    const window = evidence.samples.findLast(sample => asked - sample.at_ms >= SILENCE_WINDOW_MS);
 
     if (window && snapshot.after <= window.bytes) throw new Error("the flood Terminal's producer is silent");
     const first = evidence.samples[0]!;
@@ -340,11 +354,23 @@ export const startFlood = async (app: Pick<AppSeam, "rpc">, input: HTMLElement, 
     evidence.bytes_per_second = evidence.interval_ms > 0 ? evidence.bytes * 1000 / evidence.interval_ms : 0;
   };
 
-  return { evidence, sample, poll: async () => {
-    const last = evidence.samples.at(-1);
+  const during = async (typing: (over: () => boolean) => Promise<void>) => {
+    let over = false;
 
-    if (last && performance.now() - last.at_ms >= 1000) await sample();
-  } };
+    const watching = async () => {
+      while (!over) {
+        await sleep(SAMPLE_EVERY_MS);
+        await sample();
+      }
+    };
+
+    const both = [typing(() => over), watching()].map(work => work.finally(() => { over = true; }));
+
+    await Promise.allSettled(both);
+    await Promise.all(both);
+  };
+
+  return { evidence, sample, during };
 };
 
 export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "idle", cwd = "", gpu = false) => {
@@ -356,14 +382,24 @@ export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "i
   let floodEvidence: FloodEvidence | undefined;
   let flood: Awaited<ReturnType<typeof startFlood>> | undefined;
 
-  const report = async (body: PerfReport, id: string) => {
-    const line = `PERF ${JSON.stringify({ probe: "roundup-keystroke-probe", workload, terminal_id: id, flood: floodEvidence, ...body })}\n`;
+  const taken: PerfReport = {};
+  const keep = (readings: PerfReport) => { Object.assign(taken, readings); };
+
+  let framed = false;
+
+  const keepFrames = async (step: string) => {
+    framed = true;
+    keep({ frame_ms: await frameMs(step) });
+  };
+
+  const report = async (id: string) => {
+    const line = `PERF ${JSON.stringify({ probe: "roundup-keystroke-probe", workload, terminal_id: id, flood: floodEvidence, ...taken })}\n`;
 
     await writeInChunks(new TextEncoder().encode(line), async (data) => void (await bounded(app.rpc("terminal.write", { id, data: toBase64(data) }), SETUP_BOUND_MS, "the keystroke report write")));
   };
 
   const seedSwitcher = async (shell: string) => {
-    await bounded(prepareFixture(app, cwd, shell), SETUP_BOUND_MS * 3, "the tree-40 fixture setup");
+    await bounded(prepareFixture(app, cwd, shell), SETUP_BOUND_MS, "the tree-40 fixture setup");
 
     const before = (await app.rpc("terminal.list", null)).filter((row) => row.running).length;
 
@@ -385,7 +421,8 @@ export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "i
       probe,
       sleep,
       random: Math.random,
-      terminalNames: (await app.rpc("terminal.list", null)).filter((row) => row.running).map(nameOf),
+      terminalNames: listedTerminalNames(await app.rpc("rail.tree", null), await app.rpc("terminal.list", null)),
+      opened: (series) => keep({ switcher_open_p95_ms: series.p95, switcher_open: series }),
       target: () => document.querySelector<HTMLElement>(".gpu-terminal-sentinel:focus") ?? document.body,
       until: (find, ms) => new Promise<void>((resolve) => {
         const watch = new MutationObserver(() => find() && settle());
@@ -403,19 +440,17 @@ export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "i
       }),
     });
 
-    return { switcher_open_p95_ms: switcher_open.p95, switch_p95_ms: switched.p95, switcher_open, switch: switched, switch_steps };
+    keep({ switcher_open_p95_ms: switcher_open.p95, switch_p95_ms: switched.p95, switcher_open, switch: switched, switch_steps });
   };
 
   const measure = async () => {
-    let frame: number | undefined;
-
     const textarea = await terminalReady(app, terminal, workload === "flood" ? async (input) => {
-      frame = await frameMs("the display frames before flood");
+      await keepFrames("the display frames before flood");
       flood = await startFlood(app, input, (evidence) => { floodEvidence = evidence; });
       await flood.sample();
-    } : undefined);
+    } : undefined, (agent_input_ms) => keep({ agent_input_ms }));
 
-    frame ??= await frameMs("the display frames");
+    if (workload === "idle") await keepFrames("the display frames");
     const timerResolution = timerResolutionMs();
     const id = terminal.target();
 
@@ -436,24 +471,34 @@ export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "i
     await flood?.sample();
     const end = performance.now() + TYPING_BOUND_MS;
 
-    await typeKeys(probe, { press: () => press(textarea), sleep: async (ms) => { await sleep(ms); await flood?.poll(); }, random: Math.random, expired: () => performance.now() > end }, KEYS + WARMUP_KEYS);
+    const typing = (over: () => boolean) => typeKeys(probe, {
+      press: () => press(textarea),
+      sleep,
+      random: Math.random,
+      expired: () => over() || performance.now() > end,
+      input: () => ({ connected: textarea.isConnected, focused: document.activeElement === textarea }),
+    }, KEYS + WARMUP_KEYS);
+
+    await (flood ? flood.during(typing) : typing(() => false));
     await flood?.sample();
     const measured = await exchange();
-    const keystroke = recorder.report(measured.samples, exchanges, timerResolution, WARMUP_KEYS);
-    const switcher = workload === "idle" ? await switchReport(id) : {};
 
-    await report({
-      ...keystroke,
-      ...switcher,
+    keep({
+      ...recorder.report(measured.samples, exchanges, timerResolution, WARMUP_KEYS),
       keys: KEYS,
       patience_ms: PATIENCE_MS,
       renderer: recorder.gpu ? "gpu" : recorder.webgl() ? "webgl" : "dom",
-      frame_ms: frame,
       timer_resolution_ms: timerResolution,
       device_pixel_ratio: window.devicePixelRatio,
       user_agent: navigator.userAgent,
-    }, id);
+    });
+
+    if (workload === "idle") await switchReport(id);
+
+    await report(id);
   };
+
+  const failed = (message: string) => keep({ error: taken.error === undefined ? message : `${taken.error}; ${message}` });
 
   return {
     traced: (real: App): App => ({ ...real, forProject: (path) => recorder.traced(real.forProject(path)) }),
@@ -462,6 +507,10 @@ export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "i
       try {
         await measure();
       } catch (failure) {
+        failed(failure instanceof Error ? failure.message : String(failure));
+
+        if (!framed) await keepFrames("the display frames after the failure").catch((error: Error) => failed(error.message));
+
         let id = terminal.target();
 
         if (id === null) {
@@ -469,7 +518,7 @@ export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "i
           await readyTerminal(app, terminal, id);
         }
 
-        await report({ error: failure instanceof Error ? failure.message : String(failure) }, id);
+        await report(id);
       }
     },
   };

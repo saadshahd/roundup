@@ -1,0 +1,81 @@
+diff --git a/src/terminal/parse_table.zig b/src/terminal/parse_table.zig
+index fc19b13..8e1c81f 100644
+--- a/src/terminal/parse_table.zig
++++ b/src/terminal/parse_table.zig
+@@ -130,6 +130,10 @@ fn genTable() Table {
+         range(&result, 0, 0x17, source, source, .apc_put);
+         range(&result, 0x1C, 0x1F, source, source, .apc_put);
+         range(&result, 0x20, 0x7F, source, source, .apc_put);
++
++        // High bytes are payload data, overriding the "anywhere" C1
++        // transitions. See dcs_passthrough below for more.
++        range(&result, 0x80, 0xFF, source, source, .apc_put);
+     }
+ 
+     // escape
+diff --git a/src/terminal/stream.zig b/src/terminal/stream.zig
+index 324b5a8..bc28838 100644
+--- a/src/terminal/stream.zig
++++ b/src/terminal/stream.zig
+@@ -1140,18 +1140,6 @@ pub fn Stream(comptime H: type) type {
+                                 offset += 1;
+                                 continue;
+                             },
+-                            0x9C => {
+-                                self.parser.state = .ground;
+-                                self.handler.vt(.apc_end, .{ .terminated = true });
+-                                if (comptime until) {
+-                                    u.stringEnd(.apc, input[offset]);
+-                                    offset += 1;
+-                                    if (self.untilReached(u, input.ptr + offset)) return offset;
+-                                    continue;
+-                                }
+-                                offset += 1;
+-                                continue;
+-                            },
+                             else => {},
+                         }
+ 
+@@ -1329,9 +1317,8 @@ pub fn Stream(comptime H: type) type {
+         /// apc_put_slice action. Returns the number of bytes consumed.
+         /// Stops at the first byte that is not an apc_put byte in the
+         /// parse table, leaving it for the caller to process through
+-        /// the state machine. CAN, SUB, ESC, and most C1 bytes exit
+-        /// or abort the string state; 0xA0-0xFF are ignored by the
+-        /// table (not payload), so they can't be bulk-consumed either.
++        /// the state machine. CAN, SUB and ESC exit or abort the string
++        /// state.
+         ///
+         /// Must not be used by handlers with a vtRaw hook because it
+         /// dispatches the slice directly.
+@@ -1346,17 +1333,16 @@ pub fn Stream(comptime H: type) type {
+                     const bytes: ByteVector = input[end..][0..vector_len].*;
+                     const invalid = (bytes == @as(ByteVector, @splat(0x18))) |
+                         (bytes == @as(ByteVector, @splat(0x1A))) |
+-                        (bytes == @as(ByteVector, @splat(0x1B))) |
+-                        (bytes >= @as(ByteVector, @splat(0x80)));
++                        (bytes == @as(ByteVector, @splat(0x1B)));
+                     if (@reduce(.Or, invalid)) break;
+                     end += vector_len;
+                 }
+             }
+             while (end < input.len) {
+                 switch (input[end]) {
+-                    // Not apc_put bytes: CAN/SUB/ESC and most C1 exit
+-                    // or abort the state; 0xA0-0xFF are ignored by it.
+-                    0x18, 0x1A, 0x1B, 0x80...0xFF => break,
++                    // Not apc_put bytes: CAN/SUB/ESC exit or abort the
++                    // state.
++                    0x18, 0x1A, 0x1B => break,
+                     // Everything else is an apc_put byte.
+                     else => end += 1,
+                 }
+@@ -1634,7 +1620,7 @@ pub fn Stream(comptime H: type) type {
+                     .apc_start => self.handler.vt(.apc_start, {}),
+                     .apc_put => |code| self.handler.vt(.apc_put, code),
+                     .apc_end => self.handler.vt(.apc_end, .{
+-                        .terminated = c == std.ascii.control_code.esc or c == 0x9C,
++                        .terminated = c == std.ascii.control_code.esc,
+                     }),
+                 }
+             }

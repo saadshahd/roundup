@@ -3,14 +3,14 @@ import { isWorkstreamChild } from "../state/railTopology";
 import { retryRead } from "../app/seam";
 import { copy as appCopy } from "./copy";
 import { refusedForNoId } from "./callId";
-import type { OutputMessage, OutputSubscription } from "../app/seam";
+import type { OutputMessage, OutputSubscription, ViewStart } from "../app/seam";
 import type { ConnectedProject } from "../state/connectedProject";
 import { isDoor } from "../state/doorNode";
 
 type Watch = { open: boolean; subscription: OutputSubscription | null };
 
 export type Watches = {
-  subscribe(id: string, listener: (message: OutputMessage) => void, wanted: () => boolean): Promise<OutputSubscription | null>;
+  subscribe(id: string, listener: (message: OutputMessage) => void, wanted: () => boolean, view?: ViewStart): Promise<OutputSubscription | null>;
   stop(id: string): Promise<void>;
   watching(id: string): boolean;
   markUnseen(id: string, on: boolean, carried?: boolean): void;
@@ -60,13 +60,15 @@ export const createWatches = ({ connected, exited, streaming, shownTo, disposed 
     }
   };
 
-  const subscribe: Watches["subscribe"] = (id, listener, wanted) => {
+  const subscribe: Watches["subscribe"] = (id, listener, wanted, view) => {
+    const select = () => view ? app.selectOutput(id, listener, view) : app.selectOutput(id, listener);
+
     if (!wanted() || refusedForNoId("terminal.output", id)) return Promise.resolve(null);
 
-    let first: Promise<OutputSubscription> | null = app.selectOutput(id, listener);
+    let first: Promise<OutputSubscription> | null = select();
 
     return first.catch(() => retryRead(async () => {
-      const attempt = first ?? (wanted() ? app.selectOutput(id, listener) : null);
+      const attempt = first ?? (wanted() ? select() : null);
 
       first = null;
 

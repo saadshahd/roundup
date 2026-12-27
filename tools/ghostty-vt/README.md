@@ -18,6 +18,54 @@ and reads it; no script carries a second copy of a pin.
   verified local build; `x86_64-apple-darwin` and
   `x86_64-unknown-linux-gnu` are schema-ready with `status: "not-built"`.
 
+## Patches
+
+`build.sh` clones the pinned source to `ghostty-<commit>-patched` in the cache
+and applies each patch `manifest.json` lists under `source.patches`. It stops
+when a file's SHA-256 is not the listed one or a patch does not apply. The
+staged tree names its patches in `PATCHES`, so a tree built with others is
+rebuilt, and a changed manifest gives CI a new cache key.
+
+| Patch | Fault it repairs |
+| --- | --- |
+| `regional-indicator-width.patch` | A flag took 4 cells without mode 2027; xterm.js and `vt100` give each letter one. |
+| `keep-variation-selectors.patch` | U+FE0E and U+FE0F were dropped after some characters (`☝`, digits); xterm.js keeps them. |
+| `erase-ends-wrap-above.patch` | Erasing a row left the row above marked as wrapped onto it, so a wider window or a copy joined them. |
+| `repeat-last-character.patch` | `CSI b` repeated the last character even when another control came after it; xterm repeats nothing. |
+| `alternate-screen-colour.patch` | Mode 1049 with a background colour set left the alternate screen plain; xterm fills it. |
+| `symbol-width.patch` | U+2630 and other signs Unicode 16 made wide took 2 cells; xterm and xterm.js give them 1. Signs made wide after Unicode 11 (🫠, 🛖) take 1 too, as in xterm.js, and U+1F93B and U+1F946 take 2. |
+| `reverse-index-ends-wrap.patch` | `ESC M` on the top row at the right edge kept the pending wrap, so the next character landed a row lower. |
+| `zero-count-is-one.patch` | A count of 0 in `CSI I S Z L M P a e` did nothing; xterm takes it as 1. |
+| `one-mouse-event-mode.patch` | `CSI ? 1003 l` after `CSI ? 1002 h` left mouse events on; in xterm one event mode replaces another and any reset ends them. |
+| `region-scroll-ends-wrap.patch` | A line feed that scrolled a region left rows marked as wrapped across the region's edges. |
+| `coloured-blanks-stay-on-row.patch` | Cells with only a background colour at the end of a row made extra rows in a narrower window. |
+| `prompt-clear-keeps-no-rows.patch` | `CSI 2 J` at a prompt marked with OSC 133 moved the screen into scrollback; xterm only clears it. |
+| `prompt-mark-moves-nothing.patch` | OSC 133 A, N or L away from column 0 started a new line, and at column 0 it ended the wrap from the row above. |
+| `prompt-stays-on-resize.patch` | A resize erased a prompt marked with `redraw=1` or `redraw=last`. |
+| `prompt-blank-rows-reflow-as-blank.patch` | A new width kept blank rows that carry a prompt mark, so the screen got extra rows. |
+| `cut-colour-sets-nothing-else.patch` | `CSI 38;1 m` or `48;2;1 m` left its numbers to set bold or other styles; xterm.js spends them on the colour. |
+| `cursor-shape-follows-screens.patch` | The cursor shape went back to the older one when the alternate screen closed; xterm.js keeps one shape. |
+| `delete-and-soft-hyphen-print-nothing.patch` | DEL and U+00AD took part in a row; xterm.js drops them. |
+| `ill-formed-text-prints-nothing.patch` | A byte that is not UTF-8 printed U+FFFD; xterm.js drops it. |
+| `string-keeps-signs.patch` | A character beyond ASCII ended an APC string and the rest was printed. |
+| `sequence-ends-at-sign.patch` | A character beyond ASCII inside a cut sequence was lost with the text after it; xterm.js ends the sequence there. |
+| `clipboard-by-name.patch` | OSC 52 without a name, OSC 1337 Copy and OSC 5522 counted as the system clipboard, and a read answered with another name than asked. |
+| `clipboard-cleared-by-bad-text.patch` | OSC 52 with text that is not base64 did nothing; xterm.js clears the clipboard. |
+| `status-of-protection.patch` | `DCS $ q " p` and `" q` had no answer. |
+| `one-mouse-format.patch` | Modes 1006 and 1016 could both be on; in xterm.js one replaces the other. |
+| `soft-reset-ends-paste-mode.patch` | `CSI ! p` left bracketed paste, focus events and synchronized output on. |
+| `reports-of-shown-state.patch` | Modes 47, 1047 and 1049 reported three states, and `CSI 6 n` counted from the region in origin mode; xterm.js reports the screen shown and counts from its top. |
+| `grapheme-mode-changes-nothing.patch` | `CSI ?2027 h` joined emoji and skin tones into one cell; OpenCode sends it unasked, and xterm.js has no such mode. |
+| `resize-cuts-rows-below-cursor.patch` | Fewer rows moved text into history while rows below the cursor stayed; xterm.js cuts the rows below the cursor first, whatever they hold. A resize also ends a pending wrap. |
+| `resize-keeps-cursor-line.patch` | A new width wrapped the line the cursor is on again, which a program that redraws it does not expect; xterm.js leaves that line's rows and moves the cursor by the rows the other lines gain or lose. |
+
+Drop a patch when the pinned commit has the repair. To change one, edit a clone
+of the pinned source, save `git diff` to `patches/`, and update its SHA-256.
+
+The `aarch64-apple-darwin` library sums in the manifest are of the build without
+patches: `fetch.sh` and `audit.py` refuse a patched build on a Mac until someone
+records its sums. `ci-stage.sh` checks headers only and is not affected.
+
 Both library forms are built by one `-Demit-lib-vt` build: `build.zig`
 installs the shared library and `libghostty-vt.a` together (checked against
 `build.zig` at the pinned commit), so no separate static invocation exists.

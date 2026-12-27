@@ -1,0 +1,59 @@
+diff --git a/src/terminal/stream.zig b/src/terminal/stream.zig
+index 8d99cff..474afa1 100644
+--- a/src/terminal/stream.zig
++++ b/src/terminal/stream.zig
+@@ -965,6 +965,10 @@ pub fn Stream(comptime H: type) type {
+                 // bits 0-4 and bit 7 cover 0x00-0x1F and
+                 // 0x80-0x9F and nothing else, so a single
+                 // AND-test classifies both ranges. ASCII has no C1.
++                if (unprinted(cp)) {
++                    i += 1;
++                    continue;
++                }
+                 const control = if (ascii) cp < 0x20 else (cp & ~@as(u32, 0x9F)) == 0;
+                 if (control) {
+                     @branchHint(.unlikely);
+@@ -995,10 +999,12 @@ pub fn Stream(comptime H: type) type {
+                         const V = @Vector(lanes, Cp);
+                         while (end + lanes <= cps.len) {
+                             const v: V = cps[end..][0..lanes].*;
++                            const del = v == @as(V, @splat(0x7F));
+                             const stop = if (ascii)
+-                                v < @as(V, @splat(0x20))
++                                (v < @as(V, @splat(0x20))) | del
+                             else
+-                                (v & @as(V, @splat(~@as(u32, 0x9F)))) == @as(V, @splat(0));
++                                ((v & @as(V, @splat(~@as(u32, 0x9F)))) == @as(V, @splat(0))) |
++                                    (v == @as(V, @splat(0xAD))) | del;
+                             if (@reduce(.Or, stop)) {
+                                 const bits: @Int(.unsigned, lanes) = @bitCast(stop);
+                                 end += @ctz(bits);
+@@ -1010,6 +1016,7 @@ pub fn Stream(comptime H: type) type {
+                     while (end < cps.len) : (end += 1) {
+                         const c = cps[end];
+                         if (if (ascii) c < 0x20 else (c & ~@as(u32, 0x9F)) == 0) break;
++                        if (unprinted(c)) break;
+                     }
+                 }
+                 if (ascii) {
+@@ -1021,6 +1028,12 @@ pub fn Stream(comptime H: type) type {
+             }
+         }
+ 
++        /// DEL and the soft hyphen are not printed, as in xterm. They take
++        /// no cell and leave the cursor alone.
++        inline fn unprinted(cp: u32) bool {
++            return cp == 0x7F or cp == 0xAD;
++        }
++
+         /// Parses back-to-back escape sequences until none are left.
+         /// Returns the number of bytes consumed from the provided input.
+         ///
+@@ -1467,6 +1480,7 @@ pub fn Stream(comptime H: type) type {
+                 self.execute(@intCast(c));
+                 return;
+             }
++            if (unprinted(c)) return;
+             self.print(@intCast(c));
+         }
+ 

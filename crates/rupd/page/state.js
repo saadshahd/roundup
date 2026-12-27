@@ -65,6 +65,42 @@ export function createState() {
   };
 }
 
+const HEADER = 7502;
+
+const CELL = 7504;
+
+export function paintViews(term) {
+  const { _bufferService: screen, _inputHandler: input } = term._core;
+
+  term.parser.registerOscHandler(HEADER, data => {
+    const [cols, rows] = data.split(";").map(Number);
+
+    if (!cols || !rows || (cols === term.cols && rows === term.rows)) return true;
+    term.clearSelection();
+    screen.resize(cols, rows);
+    screen.buffer.clear();
+    screen.buffer.fillViewportRows();
+
+    return true;
+  });
+
+  term.parser.registerOscHandler(CELL, data => {
+    const width = data.startsWith("2;") ? 2 : 1;
+    const [first = 0, ...joined] = Array.from(data.slice(2), char => char.codePointAt(0));
+
+    input.print(Uint32Array.of(width === 2 ? 0x3000 : 0x20), 0, 1);
+
+    const { x, y, lines } = screen.buffer;
+    const line = lines.get(y);
+
+    line?.setCellFromCodepoint(x - width, first, width, input.getAttrData());
+
+    for (const code of joined) line?.addCodepointToCell(x - width, code, width);
+
+    return true;
+  });
+}
+
 export function createOutput(write) {
   let current = "";
   let pending = null;

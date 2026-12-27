@@ -1,0 +1,94 @@
+diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
+index 494dff5..d20defc 100644
+--- a/src/terminal/Terminal.zig
++++ b/src/terminal/Terminal.zig
+@@ -4513,33 +4513,6 @@ pub fn eraseLine(
+ ///
+ /// Protected cells are kept if `protected_req` is true, or if the most
+ /// recent protection mode was ISO (set by SPA, `ESC V`).
+-///
+-/// Clearing at a prompt: on the primary screen, a `complete` erase acts
+-/// like `scroll_complete` when the last non-blank row is a shell prompt.
+-/// This keeps the previous command output in scrollback when the user
+-/// presses Ctrl+L at a prompt. Shells usually send `CSI H CSI 2 J`, so
+-/// the cursor is already at the top and its position can't be used to
+-/// tell whether a prompt is showing. Instead, prompt rows are found
+-/// using semantic prompt marks (OSC 133). A screen that has never
+-/// received OSC 133 prompt or input marks has no prompt rows, so the
+-/// erase is a plain clear. See #905.
+-///
+-/// The erase is also a plain clear while a command is running, that is,
+-/// after OSC 133;C marks the start of its output. Then the erase comes
+-/// from the command, not from Ctrl+L at a prompt. For example, macOS
+-/// `clear` sends `CSI 3 J CSI H CSI 2 J`: it erases the scrollback and
+-/// then the screen. The prompt it was typed at is the last non-blank
+-/// row, so without this check the screen would be scrolled into the
+-/// scrollback that was just erased.
+-///
+-/// For example, with a shell that marks its prompts:
+-///
+-/// ```
+-/// ESC ] 133 ; A ESC \ $ ESC ] 133 ; B ESC \   (prompt, then input starts)
+-/// ESC [ H ESC [ 2 J                           (Ctrl+L: scrolls, then clears)
+-/// ```
+-///
+-/// Without the OSC 133 sequences, the same `CSI H CSI 2 J` just clears.
+ pub fn eraseDisplay(
+     self: *Terminal,
+     mode: csi.EraseDisplay,
+@@ -4573,55 +4546,6 @@ pub fn eraseDisplay(
+         },
+ 
+         .complete => {
+-            // Scroll first if the last non-blank row is a prompt and no
+-            // command is running. See "Clearing at a prompt" in the doc
+-            // comment.
+-            //
+-            // The `seen` check matters for speed. Without it, every erase
+-            // walks up from the bottom row and reads each cell of each
+-            // blank row looking for text. Programs that redraw by clearing
+-            // the screen often would pay that cost on every frame, even
+-            // though no row can be a prompt.
+-            if (self.screens.active_key == .primary and
+-                self.screens.active.semantic_prompt.seen and
+-                self.screens.active.cursor.semantic_content != .output)
+-            at_prompt: {
+-                // Go from the bottom of the active up and see if we're
+-                // at a prompt.
+-                const active_br = self.screens.active.pages.getBottomRight(
+-                    .active,
+-                ) orelse break :at_prompt;
+-                var it = active_br.rowIterator(
+-                    .left_up,
+-                    self.screens.active.pages.getTopLeft(.active),
+-                );
+-                while (it.next()) |p| {
+-                    const row = p.rowAndCell().row;
+-                    switch (row.semantic_prompt) {
+-                        // If we're at a prompt or input area, then we are at a prompt.
+-                        .prompt,
+-                        .prompt_continuation,
+-                        => break,
+-
+-                        .none => {
+-                            // Blank rows below the prompt tell us nothing,
+-                            // keep searching for the last non-empty row.
+-                            if (row.blank) continue;
+-                            if (!Cell.hasTextAny(p.cells(.all))) continue;
+-
+-                            // If we have command output, then we're most
+-                            // certainly not at a prompt.
+-                            break :at_prompt;
+-                        },
+-                    }
+-                } else break :at_prompt;
+-
+-                self.screens.active.scrollClear() catch {
+-                    // If we fail, we just fall back to doing a normal clear
+-                    // so we don't worry about the error.
+-                };
+-            }
+-
+             // All active area
+             self.screens.active.clearRows(
+                 .{ .active = .{} },

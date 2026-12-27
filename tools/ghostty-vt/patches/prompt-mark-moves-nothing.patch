@@ -1,0 +1,56 @@
+diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
+index d20defc..676083b 100644
+--- a/src/terminal/Terminal.zig
++++ b/src/terminal/Terminal.zig
+@@ -2787,22 +2787,12 @@ pub fn semanticPrompt(
+     cmd: osc.Command.SemanticPrompt,
+ ) !void {
+     switch (cmd.action) {
+-        .fresh_line => try self.semanticPromptFreshLine(),
++        // xterm and xterm.js do nothing for a mark, wherever the cursor is.
++        .fresh_line => {},
+ 
+         .fresh_line_new_prompt => {
+-            // "First do a fresh-line."
+-            try self.semanticPromptFreshLine();
+-
+             const screen: *Screen = self.screens.active;
+ 
+-            // A new prompt starts its own line, so it ends any wrap onto
+-            // this row. P doesn't: shells send it at column 0 to repaint
+-            // a row of their own wrapped prompt.
+-            if (screen.cursor.x == 0 and screen.cursor.page_row.wrap_continuation) {
+-                rowClearWrapContinuation(screen.cursor.page_pin.*);
+-                if (screen.cursor.page_pin.up(1)) |up| rowClearWrap(up);
+-            }
+-
+             // "Subsequent text (until a OSC "133;B" or OSC "133;I" command)
+             // is a prompt string (as if followed by OSC 133;P;k=i\007)."
+             screen.cursorSetSemanticContent(.{
+@@ -2910,26 +2900,6 @@ pub fn semanticPrompt(
+     }
+ }
+ 
+-// OSC 133;L
+-fn semanticPromptFreshLine(self: *Terminal) !void {
+-    const left_margin = if (self.screens.active.cursor.x < self.scrolling_region.left)
+-        0
+-    else
+-        self.scrolling_region.left;
+-
+-    // Spec: "If the cursor is the initial column (left, assuming
+-    // left-to-right writing), do nothing" This specification is very under
+-    // specified. We are taking the liberty to assume that in a left/right
+-    // margin context, if the cursor is outside of the left margin, we treat
+-    // it as being at the left margin for the purposes of this command.
+-    // This is arbitrary. If someone has a better reasonable idea we can
+-    // apply it.
+-    if (self.screens.active.cursor.x == left_margin) return;
+-
+-    self.carriageReturn();
+-    try self.index();
+-}
+-
+ /// The semantic prompt type. This is used when tracking a line type and
+ /// requires integration with the shell. By default, we mark a line as "none"
+ /// meaning we don't know what type it is.

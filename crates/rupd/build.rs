@@ -2,6 +2,10 @@
     clippy::disallowed_methods,
     reason = "a build script reads cargo's variables, not the Daemon's"
 )]
+#[cfg(feature = "ghostty-vt")]
+#[path = "../ghostty-vt-sys/build/libdir.rs"]
+mod libdir;
+
 use std::{env, error::Error, fs, io::Write, path::PathBuf};
 
 use flate2::{Compression, write::GzEncoder};
@@ -18,6 +22,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         described.push(b'\n');
     }
     pack("methods.gz", &described)?;
+    #[cfg(feature = "ghostty-vt")]
+    {
+        if env::var("CARGO_CFG_TARGET_VENDOR").as_deref() == Ok("apple") {
+            println!("cargo:rustc-link-arg=-Wl,-rpath,@executable_path/../Frameworks");
+        }
+        libdir::emit(false, true);
+    }
     Ok(())
 }
 

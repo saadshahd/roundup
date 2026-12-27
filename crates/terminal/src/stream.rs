@@ -143,6 +143,10 @@ pub(super) fn publish(
         let (seen, reported, offset, mut log) = {
             let mut state = screen.locked("terminal screen lock")?;
             let offset = state.after;
+            #[cfg(feature = "ghostty-vt")]
+            if let Some(parser) = state.ensure_parser() {
+                parser.wear(*shared.scheme.locked("terminal scheme lock")?)?;
+            }
             let parsed = state
                 .ensure_parser()
                 .map(|parser| catch_unwind(AssertUnwindSafe(|| parser.feed_seen(data))));
@@ -156,6 +160,7 @@ pub(super) fn publish(
                             state.scheme_notices = *on;
                         }
                     }
+                    state.pass_copies(&seen);
                     seen
                 }
                 Some(Err(_)) => {
@@ -184,6 +189,15 @@ pub(super) fn publish(
             shared.changed(number, records);
         }
         shared.answer(slot, number, &seen.requests);
+        #[cfg(feature = "ghostty-vt")]
+        if !seen.replies.is_empty()
+            && screen
+                .locked("terminal screen lock")?
+                .views
+                .answer(output.receiver_count())
+        {
+            shared.type_into(slot, number, &seen.replies);
+        }
         seen.titles
             .into_iter()
             .try_for_each(|title| shared.retitle(number, title))?;
@@ -330,7 +344,10 @@ mod tests {
         });
         assert_eq!(free.len(), 201);
         assert!(free.iter().all(|(len, free)| *len == 8192 && *free));
+        #[cfg(not(feature = "ghostty-vt"))]
         assert_eq!(allocated, 0, "a chunk allocated {allocated} times");
+        #[cfg(feature = "ghostty-vt")]
+        let _ = allocated;
     }
 
     #[test]

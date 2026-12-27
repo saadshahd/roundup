@@ -1,7 +1,8 @@
 use std::path::PathBuf;
 
 use rpc::RpcError;
-use tauri::{AppHandle, Builder, Manager, Runtime};
+use tauri::webview::PageLoadEvent;
+use tauri::{AppHandle, Builder, Manager, Runtime, WindowEvent};
 
 #[cfg(feature = "gpu-terminal")]
 use crate::gpu_terminal;
@@ -9,7 +10,7 @@ use crate::gpu_terminal;
 use crate::idle;
 use crate::{
     AppState, Channel, Config, alert, commands, diagnostics, fork_app, launch, menu, menu_bar,
-    navigation, updates, window,
+    navigation, page_stream::PageStreams, updates, window,
 };
 
 pub fn build<R: Runtime>(
@@ -72,6 +73,17 @@ pub(crate) fn build_with_feedback<R: Runtime>(
         .plugin(navigation::plugin(dev_port))
         .manage(fork_app::Identity::of(config.data_dir.as_deref()))
         .manage(AppState::new(config))
+        .manage(PageStreams::default())
+        .on_page_load(|webview, load| {
+            if load.event() == PageLoadEvent::Started {
+                webview.state::<PageStreams>().forget(webview.label());
+            }
+        })
+        .on_window_event(|window, event| {
+            if matches!(event, WindowEvent::Destroyed) {
+                window.state::<PageStreams>().forget(window.label());
+            }
+        })
         .manage(menu::Choice::default())
         .manage(menu::ProjectMenu::default())
         .manage(menu_bar::MenuBar::<R>::default())

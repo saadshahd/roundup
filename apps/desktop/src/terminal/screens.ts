@@ -2,6 +2,7 @@ import { copy as appCopy } from "./copy";
 import { makeEventListener } from "@solid-primitives/event-listener";
 import { createRelease, HIDDEN_RELEASE_MS } from "./release";
 import { createEffect, createRoot, createSignal, getOwner, runWithOwner, useContext, type Accessor, type Owner } from "solid-js";
+import { afterPaint } from "../ui/afterPaint";
 import { WritingContext } from "../state/writing";
 import type { ConnectedProject } from "../state/connectedProject";
 import { createClipboard } from "./clipboard";
@@ -17,6 +18,7 @@ import { IndexMap, PRESENT, VIEWED } from "./handles";
 import { createIncarnationGuard } from "./renumbered";
 import { createPump, createStream } from "./stream";
 import type { Stream } from "./stream";
+import { createViewPump } from "./viewStream";
 import type { Emulator, EmulatorFactory, ScrollPlace, Size, TerminalPreparation, ViewRows } from "./emulator";
 import { isDoor } from "../state/doorNode";
 import { logFailureAs } from "../app/log";
@@ -197,16 +199,25 @@ const bindHolderEvents = (
 };
 
 const canResizeHolder = (holder: Holder | undefined, size: Size, changedOnly: boolean): boolean => {
-  if (holder && (!holder.ready || holder.emulator.isFitted?.() === false)) return false;
+  if (holder && (!holder.ready || holder.emulator.isFitted?.() === false || (holder.emulator.view && !holder.complete))) return false;
 
   return !(changedOnly && holder?.resizeSize?.cols === size.cols && holder.resizeSize.rows === size.rows);
 };
 
 const canAcknowledge = (holder: Holder): boolean =>
-  !!holder.stream && holder.complete && holder.stream.after !== null && !holder.stream.lost;
+  !!holder.stream && holder.complete && (holder.emulator.view !== undefined || holder.stream.after !== null) && !holder.stream.lost;
 
 const evictOldestHidden = (holders: IndexMap<Holder>, except: string, discard: (id: string, forget: boolean) => void): void => {
   for (let oldest = oldestHidden(holders, except); holders.size > MAX_LIVE_EMULATORS && oldest; oldest = oldestHidden(holders, except)) discard(oldest, false);
+};
+
+const placeIn = (host: HTMLElement, holder: Holder, shownAt: number): void => {
+  if (holder.releaseTimer) clearTimeout(holder.releaseTimer);
+
+  holder.releaseTimer = null;
+  holder.shownAt = shownAt;
+  holder.stopClipboard?.();
+  holder.host = host;
 };
 
 export const createScreens = (connected: ConnectedProject, createEmulator: EmulatorFactory, openObject?: (url: string, surface: string) => void): Screens => {
@@ -251,6 +262,8 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
   };
 
   const pump = createPump({ connected, failures, watches, handles, shownTo, exited, acknowledge: (agentId) => connected.held.acknowledge(agentId), reflow });
+
+  const viewPump = createViewPump<Holder>({ connected, failures, watches, handles, acknowledge: (agentId) => connected.held.acknowledge(agentId), reflow: (id, holder) => afterPaint(() => { if (holders.get(id) === holder) resize(id, holder.emulator.fit()); }) });
 
   const { release, discard: discardHolder, scheduleRelease } = createRelease({ shownTo, exited, disposed: () => disposed, holders, reconcile: () => watches.reconcile(), forgetView: (id) => resetView(views.get(id)) });
 
@@ -324,12 +337,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
 
     const agent = rail.nodes.find(node => isDoor(node) && node.terminal_id === id);
 
-    if (holder.releaseTimer) clearTimeout(holder.releaseTimer);
-
-    holder.releaseTimer = null;
-    holder.shownAt = ++shows;
-    holder.stopClipboard?.();
-    holder.host = host;
+    placeIn(host, holder, ++shows);
     holder.stopClipboard = trackFocus(holder, host, id, emulatorOwner, clipboard.listen(id, host));
 
     if (!holder.stream) holder.emulator.setRestoring?.(true);
@@ -342,7 +350,9 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
       const stream = createStream();
 
       holder.stream = stream;
-      void pump.attach(id, holder, stream);
+
+      if (holder.emulator.view) void viewPump.attach(id, holder, stream, holder.emulator.view);
+      else void pump.attach(id, holder, stream);
     } else if (agent && rail.shouldAcknowledgeAlerts() && canAcknowledge(holder) && rail.selected() === agent.id) {
       connected.held.acknowledge(agent.id);
     }
@@ -360,7 +370,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
       holder.emulator.setRestoring?.(false);
       holder.host = null;
 
-      if (exited(id)) discard(id, true);
+      if (exited(id) || holder.emulator.view) discard(id, exited(id));
       else {
         holder.emulator.park?.();
         void release(id, holder).then(watches.reconcile);

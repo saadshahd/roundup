@@ -11,6 +11,20 @@
   border: var(--hairline-width) solid var(--hairline);
 }
 
+.switcher-backdrop {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: auto;
+}
+
+.switcher-leaving { display: none; }
+
 .centre-stack {
   position: relative;
 }

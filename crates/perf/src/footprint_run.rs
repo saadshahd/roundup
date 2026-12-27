@@ -2,13 +2,16 @@
 
 use std::collections::BTreeMap;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use clap::Parser;
 use perf::app::{self, Workload};
 use perf::footprint::{drive_guard, judge};
+use perf::soak::{self, KIB_EACH_SECOND, PRINTING, SHOWN_SECONDS, TICK};
 use rpc::Client;
 use serde_json::{Value, json};
 use sysinfo::{ProcessesToUpdate, System};
@@ -16,13 +19,10 @@ use sysinfo::{ProcessesToUpdate, System};
 /// Read the web view's footprint after 10 Agents and 10 Terminals were opened once.
 #[derive(Parser)]
 struct Args {
-    /// Agents the driver opened.
     #[arg(long, default_value_t = 10)]
     agents: usize,
-    /// Terminals the driver opened.
     #[arg(long, default_value_t = 10)]
     terminals: usize,
-    /// The WebKit content process; found by name when it is the only one.
     #[arg(long)]
     pid: Option<u32>,
     #[arg(long)]
@@ -31,6 +31,14 @@ struct Args {
     app: PathBuf,
     #[arg(long)]
     evidence: Option<PathBuf>,
+    #[arg(long, default_value_t = 0)]
+    traffic_kib: usize,
+    /// Only report; no limit is judged, so fewer than 10 of each is accepted.
+    #[arg(long, requires = "evidence")]
+    detail: bool,
+    /// Keep the App in use this many minutes before the last reading: Terminals print at a steady rate, the shown one changes, and `soak.json` in `--evidence` gets the footprint of the App, the web view and the Daemon each minute.
+    #[arg(long, default_value_t = 0, requires = "detail")]
+    soak_minutes: u64,
     #[arg(long, default_value = "target/perf-webview-footprint.txt")]
     out: PathBuf,
 }
@@ -82,6 +90,116 @@ fn app_content_pid(app_pid: u32) -> io::Result<u32> {
         .next()
         .ok_or_else(|| io::Error::other("no WebContent process owned by the launched App"))?;
     first.parse::<u32>().map_err(io::Error::other)
+}
+
+async fn print_through(client: &Client, id: &str, kib: usize) -> io::Result<()> {
+    let words = "roundup ".repeat(12);
+    // A shell reads typed text far slower than it prints, so the shell prints it.
+    let command = format!(
+        "yes \"$(printf '\\033[38;5;75m{words}\\033[0m')\" | head -c {}\r",
+        kib * 1024
+    );
+    client
+        .request(
+            "terminal.write",
+            json!({"id": id, "data": STANDARD.encode(command)}),
+        )
+        .await
+        .map(drop)
+        .map_err(io::Error::other)
+}
+
+fn footprint(pid: u32) -> io::Result<String> {
+    let output = Command::new("footprint").arg(pid.to_string()).output()?;
+
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+struct Pids {
+    app: u32,
+    web: u32,
+    daemon: u32,
+}
+
+fn listener_pid(socket: &Path) -> io::Result<u32> {
+    let output = Command::new("lsof").arg("-t").arg(socket).output()?;
+
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .next()
+        .and_then(|pid| pid.trim().parse().ok())
+        .ok_or_else(|| {
+            io::Error::other(format!(
+                "lsof names no process on {}: {}",
+                socket.display(),
+                String::from_utf8_lossy(&output.stderr)
+            ))
+        })
+}
+
+fn keep_detail(dir: &Path, at: &str, pids: &Pids) -> io::Result<()> {
+    for (name, pid) in [
+        ("app", pids.app),
+        ("web", pids.web),
+        ("daemon", pids.daemon),
+    ] {
+        for tool in ["footprint", "vmmap", "heap"] {
+            let mut command = Command::new("sudo");
+            command.args(["-n", tool]);
+            if tool == "vmmap" {
+                command.arg("--summary");
+            }
+            let output = command.arg(pid.to_string()).output()?;
+            std::fs::write(
+                dir.join(format!("{at}{name}.{tool}.txt")),
+                [output.stdout, output.stderr].concat(),
+            )?;
+        }
+    }
+    Ok(())
+}
+
+async fn soak(
+    client: &Client,
+    minutes: u64,
+    dir: &Path,
+    pids: &Pids,
+    printing: &[String],
+    shown: &[String],
+) -> io::Result<()> {
+    let started = Instant::now();
+    let mut samples: Vec<Value> = Vec::new();
+    let mut tick = tokio::time::interval(TICK);
+    for turn in soak::turns(minutes, shown.len()) {
+        tick.tick().await;
+        if let Some(minute) = turn.sampled_minute {
+            let taken = soak::sample(
+                minute,
+                started.elapsed(),
+                &footprint(pids.app)?,
+                &footprint(pids.web)?,
+                &footprint(pids.daemon)?,
+            )
+            .map_err(io::Error::other)?;
+            log::info!("{taken}");
+            samples.push(taken);
+            let kept = json!({
+                "minutes": minutes, "terminals": shown.len(), "printing": printing.len(),
+                "kib_each_second": KIB_EACH_SECOND, "shown_seconds": SHOWN_SECONDS, "samples": samples,
+            });
+            std::fs::write(dir.join("soak.json"), serde_json::to_vec_pretty(&kept)?)?;
+        }
+        if let Some(id) = turn.shows.and_then(|at| shown.get(at)) {
+            client
+                .request("terminal.show", json!({"id": id}))
+                .await
+                .map_err(io::Error::other)?;
+        }
+        for id in printing {
+            print_through(client, id, KIB_EACH_SECOND).await?;
+        }
+    }
+    Ok(())
 }
 
 async fn drive_and_measure(args: &Args) -> io::Result<(u32, String)> {
@@ -177,19 +295,32 @@ async fn drive_and_measure(args: &Args) -> io::Result<(u32, String)> {
                     .await
                     .map_err(io::Error::other)?;
                 show_tick.tick().await;
+                if args.traffic_kib > 0 && opened_terminals.contains(id) {
+                    print_through(&client, id, args.traffic_kib).await?;
+                }
             }
             let mut settle = tokio::time::interval(Duration::from_secs(2));
             settle.tick().await;
             settle.tick().await;
 
             let web_pid = app_content_pid(app_pid)?;
-            let output = Command::new("footprint")
-                .arg(web_pid.to_string())
-                .output()?;
-            Ok((
-                web_pid,
-                String::from_utf8_lossy(&output.stdout).into_owned(),
-            ))
+            if let (true, Some(dir)) = (args.detail, &args.evidence) {
+                let pids = Pids {
+                    app: app_pid,
+                    web: web_pid,
+                    daemon: listener_pid(socket)?,
+                };
+                if args.soak_minutes > 0 {
+                    keep_detail(dir, "start-", &pids)?;
+                    let printing = opened_terminals.get(..PRINTING).ok_or_else(|| {
+                        io::Error::other(format!("a soak needs {PRINTING} Terminals to print in"))
+                    })?;
+                    let shown = [agent_terminals, opened_terminals.clone()].concat();
+                    soak(&client, args.soak_minutes, dir, &pids, printing, &shown).await?;
+                }
+                keep_detail(dir, "", &pids)?;
+            }
+            Ok((web_pid, footprint(web_pid)?))
         },
     )
     .await
@@ -219,8 +350,8 @@ async fn main() -> ExitCode {
             log::warn!("no single WebKit content process found; pass --pid");
             return ExitCode::from(2);
         };
-        let printed = match Command::new("footprint").arg(pid.to_string()).output() {
-            Ok(output) => String::from_utf8_lossy(&output.stdout).into_owned(),
+        let printed = match footprint(pid) {
+            Ok(printed) => printed,
             Err(error) => {
                 log::warn!("footprint {pid} did not run: {error}");
                 return ExitCode::from(2);
@@ -231,6 +362,10 @@ async fn main() -> ExitCode {
     if let Err(error) = std::fs::write(&args.out, &printed) {
         log::warn!("cannot write {}: {error}", args.out.display());
         return ExitCode::from(2);
+    }
+    if args.detail {
+        println!("{printed}");
+        return ExitCode::SUCCESS;
     }
     let (code, line) = judge(&printed, pid, args.agents, args.terminals);
     if code == 2 {

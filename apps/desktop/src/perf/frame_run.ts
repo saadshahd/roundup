@@ -6,6 +6,8 @@ import { makeEventListener } from "@solid-primitives/event-listener";
 import type { App, AppSeam } from "../app/seam";
 import { toBase64 } from "../terminal/base64";
 import { createXtermEmulators } from "../terminal/emulator";
+import { createViewEmulators } from "../terminal/viewPainters";
+import { isOneEngineEnabled } from "../terminal/lazyEmulator";
 import { prepareFixture } from "./fixture";
 import type { Fixture } from "./fixture";
 import { recordFrames } from "./frames";
@@ -659,7 +661,7 @@ const prepare = async (app: AppSeam, workload: string, journal: LayerAction[], t
 };
 
 export const createFrameRun = (app: AppSeam, workload: string, cwd: string, reduced: Accessor<boolean>) => {
-  const terminal = reportTerminal(createXtermEmulators());
+  const terminal = reportTerminal((isOneEngineEnabled() ? createViewEmulators : createXtermEmulators)());
 
   const report = async (body: FrameReport | { error: string }) => {
     const id = terminal.target();

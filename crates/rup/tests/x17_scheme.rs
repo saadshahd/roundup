@@ -43,7 +43,10 @@ async fn set_scheme(client: &rpc::Client, scheme: &str, background: &str, foregr
     client
         .request(
             "terminal.scheme",
-            json!({"scheme": scheme, "background": background, "foreground": foreground}),
+            json!({
+                "scheme": scheme, "background": background, "foreground": foreground,
+                "cursor": foreground, "palette": vec![foreground; 16],
+            }),
         )
         .await
         .unwrap();

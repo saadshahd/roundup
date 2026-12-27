@@ -12,6 +12,7 @@ import { PadDrawer } from "./PadDrawer";
 import { usePadList } from "./padList";
 import type { PadCentreOpen } from "../drawer/padCentreState";
 import { createPull } from "../ui/pull";
+import { createWindowAttribute } from "../ui/windowAttribute";
 import { Icon } from "../ink/Icon";
 import { Tip } from "../ui/Tip";
 import "./centre.css";
@@ -117,20 +118,15 @@ export const PadCentre = () => {
 
   bindSurface({ id: "pad", element: frame, open: () => open() !== null });
 
-  createEffect(() => [host(), open() !== null && fraction() === 0] as const, ([element, covering]) => {
-    const window = element?.closest<HTMLElement>(".window");
-
-    if (covering) window?.setAttribute("data-main-area", "true");
-
-    return () => window?.removeAttribute("data-main-area");
-  });
+  createWindowAttribute("data-main-area", host, () => open() !== null && fraction() === 0 ? "true" : null);
+  createWindowAttribute("data-pad-centre", host, () => open() === null ? null : fraction() > 0 ? "moving" : "settled");
 
   createEffect(() => connected.rail.selected(), (id, previous) => {
     if (id != null && id !== previous) { pull.reset(); connected.padCentre.close(); }
   }, { defer: true });
 
   return (
-    <div class="pad-frame" ref={setFrame} data-shown={String(pad() !== null)} style={{ "--pull": fraction() }}>
+    <div class="pad-frame" ref={setFrame} data-shown={String(pad() !== null)} data-open={String(open() !== null)} style={{ "--pull": fraction() }}>
       <section class="pad-centre" ref={setHost} aria-label={open()?.name ?? ""} data-open={String(open() !== null)} data-moving={String(fraction() > 0)} inert={open() === null}>
         <Show when={open()} keyed>{current => <PadCentreBody open={current} host={host} frame={frame} shut={pull.reset} />}</Show>
       </section>

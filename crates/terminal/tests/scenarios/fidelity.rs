@@ -14,13 +14,23 @@ fn restore_into(dir: &tempfile::TempDir, cols: u16, rows: u16, data: &[u8]) -> S
 async fn gt1_a_wider_screen_rejoins_the_rows_vt100_left_wrapped() {
     let dir = tempfile::tempdir().unwrap();
     let (terminals, _) = open(&dir);
-    let mut params = sh(dir.path(), "printf '0123456789abcdefghijklmno'; sleep 30");
+    let mut params = sh(
+        dir.path(),
+        "printf '0123456789abcdefghijklmno\\n'; sleep 30",
+    );
     (params.cols, params.rows) = (20, 24);
     let mut spawned = terminals.spawn(params).await.unwrap();
     until_printed(&mut spawned.output, "klmno").await;
     terminals.resize(&spawned.id, 40, 24).await.unwrap();
     let screen = terminals.read_screen(&spawned.id, None).unwrap();
-    assert_eq!(screen.lines, ["0123456789abcdefghij", "klmno"]);
+    #[cfg(feature = "ghostty-vt")]
+    {
+        assert_eq!(screen.lines, ["0123456789abcdefghijklmno"]);
+    }
+    #[cfg(not(feature = "ghostty-vt"))]
+    {
+        assert_eq!(screen.lines, ["0123456789abcdefghij", "klmno"]);
+    }
     terminals.kill(&spawned.id).await.ok();
 }
 

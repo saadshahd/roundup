@@ -53,15 +53,15 @@ fn s2_a_call_that_fails_in_the_daemon_fails_with_the_daemons_code_and_message() 
 }
 
 #[test]
-fn s2_events_the_daemon_emits_in_one_burst_arrive_on_the_channel_in_order() {
+fn s2_events_the_daemon_emits_in_one_burst_arrive_on_the_stream_in_order() {
     let fx = Fixture::new(SERVE_AND_WAIT);
     fx.serve_real_daemon();
     let (app, webview) = app(fx.config.clone(), None);
     open(&webview, &fx.project);
-    let (channel, received) = event_channel();
+    let (page, received) = event_page();
     tauri::async_runtime::block_on(app.state::<AppState>().subscribe(
         &fx.project.display().to_string(),
-        channel,
+        page,
         None,
     ))
     .unwrap();
@@ -92,26 +92,58 @@ fn s2_events_the_daemon_emits_in_one_burst_arrive_on_the_channel_in_order() {
 }
 
 #[test]
-fn s2_subscribe_through_ipc_takes_a_channel_argument_and_answers_the_head() {
+fn s2_subscribe_through_ipc_takes_a_stream_argument_and_answers_the_head() {
     let fx = Fixture::new(SERVE_AND_WAIT);
     fx.serve_real_daemon();
     let (_app, webview) = app(fx.config.clone(), None);
     open(&webview, &fx.project);
-    let (channel, _received) = event_channel();
 
     let subscribed = invoke(
         &webview,
         "subscribe",
-        json!({ "path": fx.project.display().to_string(), "channel": channel }),
+        json!({ "path": fx.project.display().to_string(), "stream": "s" }),
     );
     let misnamed = invoke(
         &webview,
         "subscribe",
-        json!({ "path": fx.project.display().to_string(), "events": channel }),
+        json!({ "path": fx.project.display().to_string(), "events": "s" }),
     );
 
     assert_eq!(subscribed, Ok(json!(0)));
     assert!(misnamed.is_err());
+}
+
+#[test]
+fn oe14_only_the_window_that_subscribed_reads_the_stream() {
+    let fx = Fixture::new(SERVE_AND_WAIT);
+    fx.serve_real_daemon();
+    let (app, webview) = app(fx.config.clone(), None);
+    let other = WebviewWindowBuilder::new(&app, "other", WebviewUrl::default())
+        .build()
+        .unwrap();
+    open(&webview, &fx.project);
+    let path = fx.project.display().to_string();
+    invoke(
+        &webview,
+        "subscribe",
+        json!({ "path": path, "stream": "s" }),
+    )
+    .unwrap();
+    invoke(
+        &webview,
+        "rpc",
+        json!({ "path": path, "method": "todo.create", "params": { "title": "mine" } }),
+    )
+    .unwrap();
+
+    let read = json!({ "stream": "s", "batch": 0 });
+    let refused = invoke(&other, "stream_read", read.clone()).unwrap_err();
+    assert_eq!(refused["message"], "this window has no stream s");
+    let InvokeResponseBody::Raw(batch) = respond(&webview, "stream_read", read).unwrap() else {
+        panic!("a batch is raw bytes")
+    };
+    let event: Value = serde_json::from_slice(&batch[9..]).unwrap();
+    assert_eq!(event["data"]["title"], "mine");
 }
 
 #[test]
@@ -120,8 +152,8 @@ fn s2_a_second_subscribe_replaces_the_first() {
     fx.serve_real_daemon();
     let (app, webview) = app(fx.config.clone(), None);
     open(&webview, &fx.project);
-    let (first, first_received) = event_channel();
-    let (second, second_received) = event_channel();
+    let (first, first_received) = event_page();
+    let (second, second_received) = event_page();
     let state = app.state::<AppState>();
     tauri::async_runtime::block_on(state.subscribe(&fx.project.display().to_string(), first, None))
         .unwrap();
@@ -155,7 +187,7 @@ fn s2_before_a_project_is_open_rpc_and_subscribe_fail_at_once_with_conflict() {
     );
     let subscribe = tauri::async_runtime::block_on(app.state::<AppState>().subscribe(
         &fx.project.display().to_string(),
-        Channel::<contracts::Event>::new(|_| Ok(())),
+        page(drop),
         None,
     ));
 
@@ -332,33 +364,21 @@ fn cr11076a_a_refused_daemon_connection_names_project_and_operation() {
     drop(std::os::unix::net::UnixListener::bind(&socket).unwrap());
     let path = fx.project.display().to_string();
     let parent = fx.dir.path().display().to_string();
-    let (events, _received) = event_channel();
-    let (output, _frames) = {
-        let (tx, rx) = mpsc::channel();
-        (
-            Channel::<InvokeResponseBody>::new(move |body| {
-                tx.send(body).unwrap();
-                Ok(())
-            }),
-            rx,
-        )
-    };
-    let (requests, _asked) = event_channel();
     let calls = [
         (
             "subscribe",
             "subscribe to events",
-            json!({ "path": path, "channel": events }),
+            json!({ "path": path, "stream": "events" }),
         ),
         (
             "terminal_output",
             "stream Terminal output",
-            json!({ "path": path, "id": "1", "channel": output }),
+            json!({ "path": path, "id": "1", "stream": "output" }),
         ),
         (
             "action_serve",
             "take requests",
-            json!({ "path": path, "channel": requests, "registration": "r" }),
+            json!({ "path": path, "stream": "requests", "registration": "r" }),
         ),
         (
             "link_read",

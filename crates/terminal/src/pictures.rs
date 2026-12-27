@@ -1,7 +1,7 @@
 use crate::error::Locked as _;
 use base64::Engine as _;
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::VecDeque;
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 const MAX_BASE64: usize = 28 * 1024 * 1024;
 const MAX_FILE: u64 = 20 * 1024 * 1024;
+pub(crate) const MOST: usize = 1000;
 const PLACEMENT_KEYS: &[&str] = &["a", "U", "c", "r", "x", "y", "C", "z"];
 const APC_START: &[u8] = b"\x1b_G";
 const ST: &[u8] = b"\x1b\\";
@@ -49,9 +50,10 @@ pub(crate) struct Cutter {
     dir: PathBuf,
     pending: Vec<u8>,
     assembling: Option<Assembling>,
-    paths: HashMap<String, PathBuf>,
+    paths: VecDeque<(String, PathBuf)>,
     remote: Option<Fetch>,
     unwritten: Unpublished,
+    stored: u64,
 }
 
 pub(crate) type Unpublished = std::sync::Arc<std::sync::Mutex<Vec<PathBuf>>>;
@@ -73,9 +75,10 @@ impl Cutter {
             dir,
             remote,
             unwritten,
+            stored: 0,
             pending: Vec::new(),
             assembling: None,
-            paths: HashMap::new(),
+            paths: VecDeque::new(),
         }
     }
 
@@ -216,8 +219,17 @@ impl Cutter {
             log::warn!("terminal picture: {err}");
             return Vec::new();
         }
+        self.stored += png.len() as u64;
+        if self.stored > MAX_STORE {
+            self.stored = 0;
+            trim(&self.dir);
+        }
         let id = get("i").unwrap_or("0").to_owned();
-        self.paths.insert(id.clone(), path.clone());
+        self.paths.retain(|(known, _)| *known != id);
+        if self.paths.len() >= MOST {
+            self.paths.pop_front();
+        }
+        self.paths.push_back((id.clone(), path.clone()));
         picture(&id, &path, &open.keys)
     }
 
@@ -226,8 +238,8 @@ impl Cutter {
             .iter()
             .find(|(k, _)| k == "i")
             .map_or("0", |(_, v)| v.as_str());
-        match self.paths.get(id) {
-            Some(path) => picture(id, path, keys),
+        match self.paths.iter().find(|(known, _)| known == id) {
+            Some((_, path)) => picture(id, path, keys),
             None => Vec::new(),
         }
     }
@@ -371,19 +383,27 @@ pub(crate) fn sweep(dir: &std::path::Path, keep: &[PathBuf]) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
-    let mut files: Vec<(std::time::SystemTime, u64, PathBuf)> = Vec::new();
     for entry in entries.flatten() {
         let path = entry.path();
         if !keep.contains(&path) {
             let _ = std::fs::remove_file(&path);
-        } else if let Ok(meta) = entry.metadata() {
-            files.push((
-                meta.modified().unwrap_or(std::time::UNIX_EPOCH),
-                meta.len(),
-                path,
-            ));
         }
     }
+    trim(dir);
+}
+
+fn trim(dir: &std::path::Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut files: Vec<(std::time::SystemTime, u64, PathBuf)> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let meta = entry.metadata().ok()?;
+            let changed = meta.modified().unwrap_or(std::time::UNIX_EPOCH);
+            Some((changed, meta.len(), entry.path()))
+        })
+        .collect();
     files.sort();
     let mut total: u64 = files.iter().map(|(_, len, _)| len).sum();
     for (_, len, path) in files {
@@ -624,6 +644,37 @@ mod tests {
         assert_eq!(live.get("2"), Some(&new));
         sweep(dir.path(), std::slice::from_ref(&new));
         assert!(!old.exists() && new.exists());
+    }
+
+    #[tokio::test]
+    async fn oe9_a_store_no_snapshot_sweeps_stays_bounded() {
+        let dir = tempfile::tempdir().unwrap();
+        for old in 0..5 {
+            let old = std::fs::File::create(dir.path().join(format!("{old}.png"))).unwrap();
+            old.set_len(MAX_FILE).unwrap();
+        }
+        let mut cutter = Cutter::new(dir.path().to_path_buf(), None, Default::default());
+        cutter.stored = MAX_STORE;
+        let png = base64::engine::general_purpose::STANDARD.encode(b"\x89PNG\r\n\x1a\nnew");
+        let apc = format!("\x1b_Ga=T,f=100,i=1;{png}\x1b\\");
+        let new = referenced(&cutter.feed(apc.as_bytes()).await)
+            .into_values()
+            .next()
+            .unwrap();
+        assert!(new.exists());
+        let kept: u64 = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().metadata().unwrap().len())
+            .sum();
+        assert!((MAX_FILE..=MAX_STORE).contains(&kept), "{kept}");
+
+        for id in 0..MOST + 50 {
+            let apc = format!("\x1b_Ga=t,f=100,i={id};{png}\x1b\\");
+            cutter.feed(apc.as_bytes()).await;
+        }
+        assert_eq!(cutter.paths.len(), MOST);
+        assert_eq!(cutter.feed(b"\x1b_Ga=p,i=2;\x1b\\").await, b"");
+        assert_ne!(cutter.feed(b"\x1b_Ga=p,i=99;\x1b\\").await, b"");
     }
 
     #[tokio::test]

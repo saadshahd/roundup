@@ -132,7 +132,8 @@ impl ClipboardWrite<'_> {
         match self.raw.location {
             ffi::GHOSTTY_CLIPBOARD_LOCATION_SELECTION => ClipboardLocation::Selection,
             ffi::GHOSTTY_CLIPBOARD_LOCATION_PRIMARY => ClipboardLocation::Primary,
-            _ => ClipboardLocation::Standard,
+            ffi::GHOSTTY_CLIPBOARD_LOCATION_STANDARD => ClipboardLocation::Standard,
+            _ => ClipboardLocation::Unnamed,
         }
     }
 
@@ -186,7 +187,8 @@ impl ClipboardRead<'_> {
         match self.raw.location {
             ffi::GHOSTTY_CLIPBOARD_LOCATION_SELECTION => ClipboardLocation::Selection,
             ffi::GHOSTTY_CLIPBOARD_LOCATION_PRIMARY => ClipboardLocation::Primary,
-            _ => ClipboardLocation::Standard,
+            ffi::GHOSTTY_CLIPBOARD_LOCATION_STANDARD => ClipboardLocation::Standard,
+            _ => ClipboardLocation::Unnamed,
         }
     }
 
@@ -214,6 +216,7 @@ pub enum ClipboardLocation {
     Standard,
     Selection,
     Primary,
+    Unnamed,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

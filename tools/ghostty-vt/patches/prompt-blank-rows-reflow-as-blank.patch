@@ -1,0 +1,26 @@
+diff --git a/src/terminal/PageList.zig b/src/terminal/PageList.zig
+index 80a1059..5d02a0a 100644
+--- a/src/terminal/PageList.zig
++++ b/src/terminal/PageList.zig
+@@ -1768,10 +1768,6 @@ const ReflowCursor = struct {
+                 if (!cells[cols_len - 1].isEmpty()) break;
+                 cols_len -= 1;
+             }
+-
+-            // If the row has a semantic prompt then the blank row is meaningful
+-            // so we just consider pretend the first cell of the row isn't empty.
+-            if (cols_len == 0 and src_row.semantic_prompt != .none) cols_len = 1;
+         }
+ 
+         // Blanks after this column have only a background color. They fill
+@@ -3063,10 +3059,6 @@ const ReflowCursor = struct {
+             if (!cells[rev_i].isEmpty()) return i;
+         }
+ 
+-        // If the row has a semantic prompt then the blank row is meaningful
+-        // so we always return all but one so that the row is drawn.
+-        if (self.page_row.semantic_prompt != .none) return len - 1;
+-
+         return len;
+     }
+ 

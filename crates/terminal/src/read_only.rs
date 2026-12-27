@@ -59,14 +59,16 @@ impl Terminals {
         };
         let mut state = screen.locked("terminal screen lock")?;
         let offset = state.after;
-        let parsed = state.ensure_parser().map(|parser| {
-            catch_unwind(AssertUnwindSafe(|| {
-                parser.feed(bytes);
-            }))
-        });
-        if matches!(parsed, Some(Err(_))) {
-            log::error!("terminal {number}: screen parser panicked; snapshots are off");
-            state.parser = ScreenParser::Failed;
+        let parsed = state
+            .ensure_parser()
+            .map(|parser| catch_unwind(AssertUnwindSafe(|| parser.feed_seen(bytes))));
+        match parsed {
+            Some(Ok(seen)) => state.pass_copies(&seen),
+            Some(Err(_)) => {
+                log::error!("terminal {number}: screen parser panicked; snapshots are off");
+                state.parser = ScreenParser::Failed;
+            }
+            None => {}
         }
         state.after += bytes.len() as u64;
         let log = Arc::clone(&state.log);
@@ -81,6 +83,13 @@ impl Terminals {
                 len: bytes.len() as u32,
             });
         }
+        Ok(())
+    }
+
+    #[cfg(feature = "test-support")]
+    pub fn resize_read_only(&self, id: &str, cols: u16, rows: u16) -> Result<(), RpcError> {
+        let screen = self.screen(id)?;
+        screen.locked("terminal screen lock")?.resize(cols, rows);
         Ok(())
     }
 

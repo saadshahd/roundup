@@ -21,7 +21,7 @@ const noFocusRing = stylelint.createPlugin(focusRingRule, () => (root, result) =
 
     if (root.source?.input.file?.endsWith('/apps/desktop/src/tokens.css') &&
         declaration.parent?.type === 'rule' && ['.drawer:focus-within',
-          '.columns:has(> .rail:focus-within)::after,\n.pane:focus-within::after,\n.shelf:focus-within::after,\n.window:has(.shelf-tabs:focus-within) .shelf::after'].includes(declaration.parent.selector) &&
+          '.columns:has(> .rail:focus-within)::after,\n.pane:focus-within::after,\n.shelf:focus-within::after'].includes(declaration.parent.selector) &&
         ((declaration.prop === 'outline' && declaration.value === 'var(--hairline-width) solid var(--accent)') ||
          (declaration.prop === 'outline-offset' && declaration.value === 'calc(-1 * var(--hairline-width))'))) return;
     let focused = false;

@@ -335,18 +335,22 @@
 }
 
 .pane-screen[data-gpu-terminal="true"],
-.pane:has(.pane-screen[data-gpu-terminal="true"]),
-.pane-origin:has(.pane-screen[data-gpu-terminal="true"]),
-.pane-body:has(.pane-screen[data-gpu-terminal="true"]),
-.centre:has(.pane-screen[data-gpu-terminal="true"]),
-.centre-stack:has(.pane-screen[data-gpu-terminal="true"]),
-.columns:has(.pane-screen[data-gpu-terminal="true"]),
-.window:has(.pane-screen[data-gpu-terminal="true"]),
-:root:has(.pane-screen[data-gpu-terminal="true"]) {
+:is(.pane, .pane-origin, .pane-body):has([data-gpu-terminal="true"]) {
   background: var(--transparent);
 }
 
-.pane-body:has(.pane-screen[data-gpu-terminal="true"]) .pane-over {
+:root:has(.pane-screen[data-gpu-terminal="true"], .bubble-body[data-gpu-terminal="true"][data-bubble-open="true"]) {
+  background: var(--transparent);
+  --behind-gpu-terminal: var(--transparent);
+  --beside-gpu-terminal: var(--ground);
+}
+
+.project-center-area:not(:has([data-gpu-terminal="true"])),
+.resource-strip {
+  background-color: var(--beside-gpu-terminal, var(--transparent));
+}
+
+.pane-body:has([data-gpu-terminal="true"]) .pane-over {
   background-color: var(--terminal-background);
 }
 
@@ -373,11 +377,7 @@
   inset-inline-end: 0;
 }
 
-.pane-body:has(.pane-screen[data-gpu-terminal="true"]) :is(.empty-state, .pane-group) {
-  background-color: var(--ground);
-}
-
-.centre-stack:has(.pane-screen[data-gpu-terminal="true"]) .resource-strip {
+.pane-body:has([data-gpu-terminal="true"]) :is(.empty-state, .pane-group) {
   background-color: var(--ground);
 }
 

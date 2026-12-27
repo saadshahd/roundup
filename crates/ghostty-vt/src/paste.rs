@@ -38,6 +38,7 @@ impl Paste {
             ClipboardLocation::Standard => ffi::GHOSTTY_CLIPBOARD_LOCATION_STANDARD,
             ClipboardLocation::Selection => ffi::GHOSTTY_CLIPBOARD_LOCATION_SELECTION,
             ClipboardLocation::Primary => ffi::GHOSTTY_CLIPBOARD_LOCATION_PRIMARY,
+            ClipboardLocation::Unnamed => ffi::GHOSTTY_CLIPBOARD_LOCATION_UNNAMED,
         };
         let source = match self.source {
             PasteSource::Clipboard => ffi::GHOSTTY_PASTE_SOURCE_CLIPBOARD,

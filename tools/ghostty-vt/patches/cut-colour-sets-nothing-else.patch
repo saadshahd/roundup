@@ -1,0 +1,245 @@
+diff --git a/src/terminal/sgr.zig b/src/terminal/sgr.zig
+index f203ddf..2413ec0 100644
+--- a/src/terminal/sgr.zig
++++ b/src/terminal/sgr.zig
+@@ -329,33 +329,12 @@ pub const Parser = struct {
+                 .@"8_fg" = @fromBackingInt(@truncate(slice[0] - 30)),
+             },
+ 
+-            38 => if (slice.len >= 2) {
+-                // We are very likely to have enough parameters.
+-                @branchHint(.likely);
+-
+-                switch (slice[1]) {
+-                    // `2` indicates direct-color (r, g, b).
+-                    // We need at least 3 more params for this to make sense.
+-                    2 => if (self.parseDirectColor(
+-                        .direct_color_fg,
+-                        slice,
+-                        colon,
+-                    )) |v| return v,
+-
+-                    // `5` indicates indexed color.
+-                    5 => if (slice.len >= 3) {
+-                        // We are very likely to have enough parameters.
+-                        @branchHint(.likely);
+-
+-                        self.idx += 2;
+-                        return .{
+-                            .@"256_fg" = @truncate(slice[2]),
+-                        };
+-                    },
+-
+-                    else => {},
+-                }
+-            },
++            38 => if (self.parseColor(
++                .direct_color_fg,
++                .@"256_fg",
++                slice,
++                colon,
++            )) |v| return v,
+ 
+             39 => return .reset_fg,
+ 
+@@ -363,65 +342,24 @@ pub const Parser = struct {
+                 .@"8_bg" = @fromBackingInt(@truncate(slice[0] - 40)),
+             },
+ 
+-            48 => if (slice.len >= 2) {
+-                // We are very likely to have enough parameters.
+-                @branchHint(.likely);
+-
+-                switch (slice[1]) {
+-                    // `2` indicates direct-color (r, g, b).
+-                    // We need at least 3 more params for this to make sense.
+-                    2 => if (self.parseDirectColor(
+-                        .direct_color_bg,
+-                        slice,
+-                        colon,
+-                    )) |v| return v,
+-
+-                    // `5` indicates indexed color.
+-                    5 => if (slice.len >= 3) {
+-                        // We are very likely to have enough parameters.
+-                        @branchHint(.likely);
+-
+-                        self.idx += 2;
+-                        return .{
+-                            .@"256_bg" = @truncate(slice[2]),
+-                        };
+-                    },
+-
+-                    else => {},
+-                }
+-            },
++            48 => if (self.parseColor(
++                .direct_color_bg,
++                .@"256_bg",
++                slice,
++                colon,
++            )) |v| return v,
+ 
+             49 => return .reset_bg,
+ 
+             53 => return .overline,
+             55 => return .reset_overline,
+ 
+-            58 => if (slice.len >= 2) {
+-                // We are very likely to have enough parameters.
+-                @branchHint(.likely);
+-
+-                switch (slice[1]) {
+-                    // `2` indicates direct-color (r, g, b).
+-                    // We need at least 3 more params for this to make sense.
+-                    2 => if (self.parseDirectColor(
+-                        .underline_color,
+-                        slice,
+-                        colon,
+-                    )) |v| return v,
+-
+-                    // `5` indicates indexed color.
+-                    5 => if (slice.len >= 3) {
+-                        // We are very likely to have enough parameters.
+-                        @branchHint(.likely);
+-
+-                        self.idx += 2;
+-                        return .{
+-                            .@"256_underline_color" = @truncate(slice[2]),
+-                        };
+-                    },
+-                    else => {},
+-                }
+-            },
++            58 => if (self.parseColor(
++                .underline_color,
++                .@"256_underline_color",
++                slice,
++                colon,
++            )) |v| return v,
+ 
+             59 => return .reset_underline_color,
+ 
+@@ -440,11 +378,59 @@ pub const Parser = struct {
+         return .{ .unknown = .{ .full = self.params, .partial = slice } };
+     }
+ 
++    /// Parse the color that follows 38, 48 or 58. The numbers that belong to
++    /// the color are always consumed, so that a color that is cut short or of
++    /// an unknown kind never sets other attributes. In the semicolon form the
++    /// numbers that are missing are zero, as in xterm.
++    fn parseColor(
++        self: *Parser,
++        comptime direct: Attribute.Tag,
++        comptime indexed: Attribute.Tag,
++        slice: []const u16,
++        colon: bool,
++    ) ?Attribute {
++        const kind = if (slice.len > 1) slice[1] else 0;
++
++        if (colon) {
++            // Colons are fairly rare in the wild.
++            @branchHint(.unlikely);
++
++            if (kind == 2 and slice.len >= 5) {
++                return self.parseDirectColor(direct, slice);
++            }
++            if (kind == 5 and self.countColon() > 0) {
++                self.idx += 2;
++                return @unionInit(Attribute, @tagName(indexed), @truncate(slice[2]));
++            }
++            self.consumeUnknownColon();
++            return null;
++        }
++
++        var numbers: [3]u8 = @splat(0);
++        for (slice[@min(2, slice.len)..@min(5, slice.len)], 0..) |n, i| {
++            numbers[i] = @truncate(n);
++        }
++        self.idx += @min(slice.len - 1, @as(usize, switch (kind) {
++            0 => 6,
++            2 => 4,
++            5 => 2,
++            else => 5,
++        }));
++        return switch (kind) {
++            2 => @unionInit(Attribute, @tagName(direct), .{
++                .r = numbers[0],
++                .g = numbers[1],
++                .b = numbers[2],
++            }),
++            5 => @unionInit(Attribute, @tagName(indexed), numbers[0]),
++            else => null,
++        };
++    }
++
+     fn parseDirectColor(
+         self: *Parser,
+         comptime tag: Attribute.Tag,
+         slice: []const u16,
+-        colon: bool,
+     ) ?Attribute {
+         // Any direct color style must have at least 5 values.
+         if (slice.len < 5) return null;
+@@ -455,20 +441,6 @@ pub const Parser = struct {
+         // Note: We use @truncate because the value should be 0 to 255. If
+         // it isn't, the behavior is undefined so we just... truncate it.
+ 
+-        // If we don't have a colon, then we expect exactly 3 semicolon
+-        // separated values.
+-        if (!colon) {
+-            // Semicolons are much more common than colons.
+-            @branchHint(.likely);
+-
+-            self.idx += 4;
+-            return @unionInit(Attribute, @tagName(tag), .{
+-                .r = @truncate(slice[2]),
+-                .g = @truncate(slice[3]),
+-                .b = @truncate(slice[4]),
+-            });
+-        }
+-
+         // We have a colon, we might have either 5 or 6 values depending
+         // on if the colorspace is present.
+         const count = self.countColon();
+@@ -561,7 +533,7 @@ test "sgr: Parser" {
+         try testing.expectEqual(@as(u8, 52), v.direct_color_fg.b);
+     }
+ 
+-    try testing.expect(testParse(&[_]u16{ 38, 2, 44, 52 }) == .unknown);
++    try testing.expect(testParse(&[_]u16{ 38, 2, 44, 52 }) == .direct_color_fg);
+ 
+     {
+         const v = testParse(&[_]u16{ 48, 2, 40, 44, 52 });
+@@ -571,7 +543,7 @@ test "sgr: Parser" {
+         try testing.expectEqual(@as(u8, 52), v.direct_color_bg.b);
+     }
+ 
+-    try testing.expect(testParse(&[_]u16{ 48, 2, 44, 52 }) == .unknown);
++    try testing.expect(testParse(&[_]u16{ 48, 2, 44, 52 }) == .direct_color_bg);
+ }
+ 
+ test "sgr: Parser multiple" {
+@@ -880,6 +852,22 @@ test "sgr: direct color bg missing color" {
+     while (p.next()) |_| {}
+ }
+ 
++test "sgr: the numbers of a cut color set nothing else" {
++    {
++        var p: Parser = .{ .params = &[_]u16{ 48, 2, 1 } };
++        const v = p.next().?;
++        try testing.expect(v == .direct_color_bg);
++        try testing.expectEqual(color.RGB{ .r = 1, .g = 0, .b = 0 }, v.direct_color_bg);
++        try testing.expect(p.next() == null);
++    }
++    {
++        var p: Parser = .{ .params = &[_]u16{ 38, 1, 2, 3, 4, 7, 1 } };
++        try testing.expect(p.next().? == .unknown);
++        try testing.expect(p.next().? == .bold);
++        try testing.expect(p.next() == null);
++    }
++}
++
+ test "sgr: direct fg/bg/underline ignore optional color space" {
+     // These behaviors have been verified against xterm.
+ 

@@ -1,0 +1,37 @@
+diff --git a/src/terminal/stream_terminal.zig b/src/terminal/stream_terminal.zig
+index c4e3053..96070fc 100644
+--- a/src/terminal/stream_terminal.zig
++++ b/src/terminal/stream_terminal.zig
+@@ -2017,6 +2017,20 @@ pub const Handler = struct {
+         self.terminal.flags.mouse_event = if (enabled) event else .none;
+     }
+ 
++    /// At most one of the two SGR mouse formats is on, as in xterm.js: setting
++    /// one replaces the other, and resetting either turns both off.
++    fn setMouseFormat(
++        self: *Handler,
++        mode: modes.Mode,
++        format: @FieldType(@FieldType(Terminal, "flags"), "mouse_format"),
++        enabled: bool,
++    ) void {
++        self.terminal.modes.set(.mouse_format_sgr, false);
++        self.terminal.modes.set(.mouse_format_sgr_pixels, false);
++        self.terminal.modes.set(mode, enabled);
++        self.terminal.flags.mouse_format = if (enabled) format else .x10;
++    }
++
+     fn requestMode(self: *Handler, mode: modes.Mode) void {
+         var report = self.terminal.modes.getReport(.fromMode(mode));
+ 
+@@ -2162,9 +2176,9 @@ pub const Handler = struct {
+             .mouse_event_any => self.setMouseEvent(mode, .any, enabled),
+ 
+             .mouse_format_utf8 => self.terminal.flags.mouse_format = if (enabled) .utf8 else .x10,
+-            .mouse_format_sgr => self.terminal.flags.mouse_format = if (enabled) .sgr else .x10,
++            .mouse_format_sgr => self.setMouseFormat(mode, .sgr, enabled),
+             .mouse_format_urxvt => self.terminal.flags.mouse_format = if (enabled) .urxvt else .x10,
+-            .mouse_format_sgr_pixels => self.terminal.flags.mouse_format = if (enabled) .sgr_pixels else .x10,
++            .mouse_format_sgr_pixels => self.setMouseFormat(mode, .sgr_pixels, enabled),
+ 
+             else => {},
+         }

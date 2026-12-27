@@ -23,6 +23,9 @@ tempfile.workspace = true
 sha2 = "0.10"
 
 base64.workspace = true
+ghostty-vt = { path = "../ghostty-vt", optional = true }
+percent-encoding = { version = "2", optional = true }
+url = { version = "2", optional = true }
 portable-pty = { workspace = true, optional = true }
 vt100.workspace = true
 vte.workspace = true
@@ -38,12 +41,14 @@ stats_alloc = "0.1"
 fastrand = "2"
 jsonschema = { version = "0.60.2", default-features = false }
 terminal = { path = ".", features = ["test-support"] }
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true
 
 [features]
 test-support = ["dep:portable-pty", "herdr/test-support"]
+ghostty-vt = ["dep:ghostty-vt", "dep:percent-encoding", "dep:url"]
 
 [[bin]]
 name = "herdr-core-test"

@@ -26,7 +26,7 @@ import { registerKeys } from "../keys/registry";
 import { CHORDS } from "../keys/chords";
 import { captureActions, modalOpen } from "../keys/registry";
 import { PlayMarksHost } from "./PlayMarks";
-import { lazyXtermEmulators } from "./lazyEmulator";
+import { isOneEngineEnabled, lazyXtermEmulators } from "./lazyEmulator";
 import type { EmulatorFactory } from "./emulator";
 import { zoomText, type Zoom } from "./zoom";
 import { createFileDrop } from "./fileDrop";
@@ -113,6 +113,18 @@ const isPaneGpuCovered = (
   || viewOpening
   || (selected.kind === "agent" && !hidesEmptyOutput(selected, preparing) && terminalId === null && (notice === null || notice.kind === "command"));
 
+const hideLast = (hide: (id: string) => void) => {
+  let last: string | null = null;
+
+  return (id: string | null): void => {
+    const left = last;
+
+    last = id;
+
+    if (left !== null && left !== id) hide(left);
+  };
+};
+
 export const Pane = (props: { active?: () => boolean; notice?: string | null; retryNotice?: (() => void) | undefined; createEmulator?: EmulatorFactory | undefined; screensRef?: (screens: Screens) => void; observeTerminal?: ((id: string | null) => void) | undefined; openObject?: ((url: string, surface: string) => void) | undefined; over?: JSX.Element; /** LH6: the links header laid over the Terminal's top edge. */ header?: JSX.Element }) => {
   const connected = useConnectedProject();
   const { rail } = connected;
@@ -147,7 +159,8 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
     return workstream?.kind === "workstream" ? doorStateOf(workstream, rail.exitOf(workstream), rail.launching(workstream.id), rail.doorFailure(workstream.id) !== null, rail.doorFailure(workstream.id) !== null && !rail.doorRetryable(workstream.id)) : null;
   });
 
-  const terminalId = createMemo(() => doorTerminalId(selected()));
+  const viewing = untrack(isOneEngineEnabled);
+  const terminalId = createMemo(() => viewing && !active() ? null : doorTerminalId(selected()));
 
   createEffect(() => [terminalId(), props.observeTerminal] as const, ([id, observe]) => { observe?.(id); });
   onCleanup(() => props.observeTerminal?.(null));
@@ -214,7 +227,7 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
 
   createEffect(createMemo(() => layoutMoving() || connected.hasView("changes")), (now) => { if (!now) refitNextFrame(); }, { defer: true });
 
-  createEffect(terminalId, (_id, previous) => { if (previous != null) untrack(() => screens.hide(previous)); });
+  const leave = hideLast(screens.hide);
 
   createEffect(() => {
     const host = screen();
@@ -224,6 +237,8 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
 
     return { host, id, focusPermission, doorNotRunning, preparing: host !== undefined && preparing(), opening: viewOpening() };
   }, ({ host, id, focusPermission, doorNotRunning, preparing, opening }) => {
+    untrack(() => { leave(id); });
+
     if (!host || preparing || opening) return;
 
     if (id === null) {
@@ -254,10 +269,8 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
     return screens.isAtBottom(id) ? null : id;
   });
 
-  const inScreen = (target: Element | null): boolean => {
-    return target instanceof Element && screen()?.contains(target) === true
-      && !(target.closest('input, textarea, [contenteditable="true"]') && !target.closest(".xterm-helper-textarea"));
-  };
+  const inScreen = (target: Element | null): boolean => target instanceof Element && screen()?.contains(target) === true
+    && !(target.closest('input, textarea, [contenteditable="true"]') && !target.closest(".xterm-helper-textarea"));
 
   const resize = (key: Zoom) => (): void => {
     const next = zoomText(screens, fontSize ?? appSettings().fontSize, key);

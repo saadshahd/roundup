@@ -44,9 +44,11 @@ pub const NO_TOOL: &[&str] = &[
     "subscribe",
     "action_serve",
     "action_answer",
+    "stream_read",
     "terminal_output",
     "terminal_output_consumed",
     "terminal_output_stop",
+    "terminal_scroll",
 ];
 
 pub fn tool_name(method: &str) -> String {

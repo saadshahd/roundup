@@ -9,7 +9,7 @@ import type { Emulator } from "./emulator";
 import type { Failures } from "./failures";
 
 export type Clipboard = {
-  copy(id: string, text?: string): Promise<void>;
+  copy(id: string, text?: string | Promise<string>): Promise<void>;
   program(id: string, text: string): Promise<void>;
   paste(id: string, event: Pick<ClipboardEvent, "clipboardData">): Promise<void>;
   pastePaths(id: string, paths: string[]): void;
@@ -29,13 +29,15 @@ export const createClipboard = ({ connected, failures, emulatorFor, exited, isFo
   const { app, daemonExit } = connected;
   const owner = getOwner();
 
-  const copy: Clipboard["copy"] = async (id, text) => {
-    const selection = text ?? emulatorFor(id).selection();
+  const selected = (id: string) => emulatorFor(id).copyText?.() ?? emulatorFor(id).selection();
 
-    if (!selection && text === undefined) return;
+  const copy: Clipboard["copy"] = async (id, text) => {
+    const found = text ?? selected(id);
+
+    if (!found && text === undefined) return;
 
     try {
-      await app.writeClipboardText(selection);
+      await app.writeClipboardText(await found);
       failures.set(id, "clipboard", null);
     } catch (thrown) {
       if (!(thrown instanceof Error)) throw thrown;
@@ -144,10 +146,12 @@ export const createClipboard = ({ connected, failures, emulatorFor, exited, isFo
     };
 
     const onCopy = (event: ClipboardEvent) => {
-      if (editor(event.target) || !emulatorFor(id).selection()) return;
+      const found = editor(event.target) ? "" : selected(id);
+
+      if (!found) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      void copy(id);
+      void copy(id, found);
     };
 
     return runWithOwner(owner, () => createRoot(dispose => {

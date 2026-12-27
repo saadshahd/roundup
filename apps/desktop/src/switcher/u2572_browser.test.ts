@@ -58,6 +58,18 @@ it("u2572b_a_real_action_choice_reports_creation_failure_without_writing_to_a_Te
         await browser("press", "k");
         await browser("wait", "--fn", "!!document.querySelector('.switcher input')");
 
+        const behind = await read<{ x: number; y: number }>("(() => { window.__sp13=[]; for (const type of ['pointerdown','mousedown','click']) document.querySelector('[role=tree]').addEventListener(type,()=>window.__sp13.push(type),true); const r=document.querySelector('.rail-row').getBoundingClientRect(); return {x:Math.round(r.x+20),y:Math.round(r.y+r.height/2)}; })()");
+        const press = async () => { await browser("mouse", "move", String(behind.x), String(behind.y)); await browser("mouse", "down"); await browser("mouse", "up"); };
+
+        await press();
+        await browser("wait", "--fn", "!document.querySelector('.switcher')");
+        expect(await read("window.__sp13")).toEqual([]);
+        await press();
+        expect(await read("window.__sp13")).toEqual(["pointerdown", "mousedown", "click"]);
+        await browser("press", "Meta+k");
+        await browser("press", "k");
+        await browser("wait", "--fn", "!!document.querySelector('.switcher input')");
+
         if (spacingCaptures) {
           const directory = join(spacingCaptures, process.env.ROUNDUP_CAPTURE_PHASE ?? "head");
           mkdirSync(directory, { recursive: true });

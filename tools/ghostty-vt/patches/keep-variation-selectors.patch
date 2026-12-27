@@ -1,0 +1,18 @@
+diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
+index 695504f..6b3c036 100644
+--- a/src/terminal/Terminal.zig
++++ b/src/terminal/Terminal.zig
+@@ -2176,13 +2176,6 @@ pub fn print(self: *Terminal, c: u21) !void {
+             return;
+         }
+ 
+-        // If this is a emoji variation selector, prev must be an emoji
+-        if (c == 0xFE0F or c == 0xFE0E) {
+-            const prev_props = unicode.table.get(prev.content.codepoint.data);
+-            const emoji = prev_props.grapheme_break == .extended_pictographic;
+-            if (!emoji) return;
+-        }
+-
+         try self.screens.active.appendGrapheme(prev, c);
+         return;
+     }

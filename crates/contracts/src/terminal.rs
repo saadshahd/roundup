@@ -79,12 +79,14 @@ pub enum Scheme {
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(
-    description = "The scheme every Terminal's program is told it runs in (X17), with the two colours the Daemon\nreports for an OSC 10 or 11 query as `#rrggbb`."
+    description = "The scheme every Terminal's program is told it runs in (X17), with the colours the Daemon\nreports for an OSC 4, 10, 11 or 12 query as `#rrggbb`. `palette` holds the 16 ANSI colours."
 )]
 pub struct SchemeParams {
     pub scheme: Scheme,
     pub background: String,
     pub foreground: String,
+    pub cursor: String,
+    pub palette: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
@@ -132,6 +134,68 @@ pub struct OutputSelect {
     pub id: String,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub binary: bool,
+    #[schemars(
+        description = "OE1: send a Terminal view, the rows on screen as paint bytes, instead of the program's bytes."
+    )]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub view: bool,
+    #[schemars(
+        description = "OE4: the line a Terminal view starts at, counted from the Terminal's start; unset follows the output."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = specta_typescript::Number)]
+    pub line: Option<u64>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "OE5: the params of `terminal.scroll`: the place of this connection's Terminal view."
+)]
+pub struct ViewScroll {
+    pub id: String,
+    #[schemars(
+        description = "The line to show on the top row, counted from the Terminal's start; null follows the output."
+    )]
+    #[specta(type = Option<specta_typescript::Number>)]
+    pub line: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "OE6: a cell of a Terminal, by its line from the Terminal's start.")]
+pub struct TextPlace {
+    #[specta(type = specta_typescript::Number)]
+    pub line: u64,
+    pub col: u16,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "OE6: the params of `terminal.text`: the first and last cell to read.")]
+pub struct TextParams {
+    pub id: String,
+    pub from: TextPlace,
+    pub to: TextPlace,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "OE6: the text a copy of those cells gives, wrapped rows joined.")]
+pub struct TextRead {
+    pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "OE6, U514: the rows of one shell command: its prompt, its text and its output, by the shell's own marks."
+)]
+pub struct Turn {
+    #[schemars(description = "The row its prompt starts on.")]
+    #[specta(type = specta_typescript::Number)]
+    pub first: u64,
+    #[schemars(description = "The last row of its output; null while the command runs.")]
+    #[specta(type = Option<specta_typescript::Number>)]
+    pub last: Option<u64>,
+    pub exit: Option<i32>,
+    pub cwd: Option<String>,
+    pub command: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]

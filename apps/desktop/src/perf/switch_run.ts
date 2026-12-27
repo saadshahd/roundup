@@ -1,4 +1,7 @@
+import type { RailNode } from "@contracts/agent/RailNode";
+import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
 import { CHORDS } from "../keys/chords";
+import { terminalThings } from "../switcher/entries";
 import { percentile } from "./keystrokes";
 
 export const SWITCH_WARMUP = 10;
@@ -12,7 +15,7 @@ type Probe = {
   log: () => { value: string; outcome: "pending" | "sample" | "dropped" }[];
 };
 
-type SwitchStep = { step: number; value: string; outcome: "sample" | "dropped" | "unmarked" };
+export type SwitchStep = { step: number; value: string; outcome: "sample" | "dropped" | "unmarked" };
 
 export type Series = { n: number; dropped: number; p50: number; p95: number; p99: number; max: number };
 
@@ -30,8 +33,12 @@ type Deps = {
   random: () => number;
   target?: () => EventTarget;
   terminalNames: readonly string[];
+  opened?: (series: Series) => void;
   until: (find: () => boolean, ms: number) => Promise<void>;
 };
+
+export const listedTerminalNames = (nodes: readonly RailNode[], terminals: readonly TerminalInfo[]): string[] =>
+  terminalThings(nodes, terminals.filter((terminal) => terminal.running)).map((thing) => thing.label);
 
 const key = (target: EventTarget, init: KeyboardEventInit) => target.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
 
@@ -56,7 +63,7 @@ const chord = (target: EventTarget) => {
 
 const kindOf = (value: string) => (value.startsWith("action:") ? "action" : value.startsWith("terminal:") ? "terminal" : "agent");
 
-export const runSwitchWorkload = async ({ probe, sleep, random, until, terminalNames, target: chordTarget = () => document.body }: Deps) => {
+export const runSwitchWorkload = async ({ probe, sleep, random, until, terminalNames, opened, target: chordTarget = () => document.body }: Deps) => {
   const pause = () => sleep(150 + random() * 100);
   const total = SWITCH_WARMUP + SWITCH_STEPS;
 
@@ -75,6 +82,8 @@ export const runSwitchWorkload = async ({ probe, sleep, random, until, terminalN
       after.open = probe.dropped().open;
     }
   }
+
+  opened?.(summarize(probe.samples().open, discard.open, probe.dropped().open - after.open, "open"));
 
   let last = { agent: "", terminal: "" };
   const marked: { step: number; value: string; at: number | null }[] = [];

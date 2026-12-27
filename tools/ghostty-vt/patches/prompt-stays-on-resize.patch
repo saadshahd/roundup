@@ -1,0 +1,14 @@
+diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
+index 676083b..58f2496 100644
+--- a/src/terminal/Terminal.zig
++++ b/src/terminal/Terminal.zig
+@@ -4985,7 +4985,8 @@ pub fn resize(
+         .cols = opts.cols,
+         .rows = opts.rows,
+         .reflow = self.modes.get(.wraparound),
+-        .prompt_redraw = self.flags.shell_redraws_prompt,
++        // xterm and xterm.js keep a prompt that says it will be redrawn.
++        .prompt_redraw = .false,
+         .pull_scrollback = self.flags.resize_pull_scrollback,
+     });
+ 

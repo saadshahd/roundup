@@ -11,6 +11,7 @@ import type { Event as DaemonEvent } from "@contracts/Event";
 import { methodNotFoundMessage } from "./contractMatch";
 import { actionRequestSchema, appSettingsPageSchema, updateFactsSchema, earlierVersionsSchema, updateProgressSchema, stateAlertClickedSchema, daemonExitedSchema, INTERNAL_CODE, listedProjectSchema, projectSchema, retryRead, rpcFailureSchema, RpcError } from "./seam";
 import { copy } from "./copy";
+import { readStream } from "./pageStream";
 import type { App, CaptureAction, CaptureState, OutputMessage, Unsubscribe } from "./seam";
 
 const METHOD_NOT_FOUND = -32601;
@@ -71,6 +72,26 @@ const subscribe = (start: () => Promise<() => void>, fail: (cause: string) => vo
     stopped = true;
     void stop.then(release => release());
   };
+};
+
+const ERROR_LEVEL = 5;
+
+const streamFailed = (cause: unknown): void => {
+  const failure = `a stream to the window failed: ${cause instanceof Error ? cause.message : String(cause)}`;
+
+  writeAppLog(ERROR_LEVEL, failure).catch(() => console.warn(failure));
+};
+
+const streamed = async <Result, Message>(
+  start: (stream: string) => Promise<Result>,
+  onMessage: (message: Message) => void,
+): Promise<Result> => {
+  const stream = crypto.randomUUID();
+  const started = await start(stream);
+
+  void readStream(batch => command<ArrayBuffer>("stream_read", { stream, batch }), onMessage, streamFailed);
+
+  return started;
 };
 
 const captureOff = (cause: string) => console.warn(copy.captureOff(cause));
@@ -213,7 +234,10 @@ export const createTauriApp = (): App => {
             : failure;
         }
       },
-      subscribe: (onEvent, params) => parsedCommand(v.number(), "subscribe", { path, channel: new Channel<DaemonEvent>(onEvent), params: params ?? null }),
+      subscribe: (onEvent, params) => streamed(
+        stream => parsedCommand(v.number(), "subscribe", { path, stream, params: params ?? null }),
+        onEvent,
+      ),
       serveActions: async (answer, invalidated) => {
         answerers.get(path)?.invalidate();
         const registration = crypto.randomUUID();
@@ -221,7 +245,7 @@ export const createTauriApp = (): App => {
 
         answerers.set(path, { token: registration, invalidate });
 
-        const channel = new Channel<unknown>(message => {
+        await streamed(stream => command("action_serve", { path, registration, stream }), message => {
           if (v.is(v.object({ method: v.literal("action.closed") }), message)) {
             invalidate();
 
@@ -234,27 +258,23 @@ export const createTauriApp = (): App => {
             if (answerers.get(path)?.token === registration) await command("action_answer", { path, registration, line });
           });
         });
-
-        await command("action_serve", { path, registration, channel });
       },
-      selectOutput: async (id, listener) => {
+      selectOutput: async (id, listener, view) => {
         const key = JSON.stringify([path, id]);
         const token = {};
-
-        const channel = new Channel<ArrayBuffer | Extract<OutputMessage, { gap: unknown }>>((message) => {
-          if (selections.get(key) !== token) return;
-
-          listener("gap" in message ? message : new Uint8Array(message));
-        });
 
         selections.set(key, token);
 
         try {
-          const offset = await command<number>("terminal_output", { path, id, channel });
+          const offset = await streamed(
+            stream => command<number>("terminal_output", { path, id, stream, ...view && { view: true, line: view.line } }),
+            (message: OutputMessage) => { if (selections.get(key) === token) listener(message); },
+          );
 
           return {
             offset,
             consumed: (consumed) => { if (selections.get(key) === token) void command("terminal_output_consumed", { path, id, offset: consumed }); },
+            scroll: async (line) => { if (selections.get(key) === token) await command("terminal_scroll", { path, id, line }); },
             release: async () => {
               if (selections.get(key) !== token) return;
 

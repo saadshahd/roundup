@@ -1,0 +1,320 @@
+diff --git a/include/ghostty/vt/terminal.h b/include/ghostty/vt/terminal.h
+index 6a27446..8157d28 100644
+--- a/include/ghostty/vt/terminal.h
++++ b/include/ghostty/vt/terminal.h
+@@ -747,6 +747,9 @@ typedef enum GHOSTTY_ENUM_TYPED {
+ 
+   /** The primary selection clipboard. */
+   GHOSTTY_CLIPBOARD_LOCATION_PRIMARY = 2,
++
++  /** The program named none of the others. */
++  GHOSTTY_CLIPBOARD_LOCATION_UNNAMED = 3,
+   GHOSTTY_CLIPBOARD_LOCATION_MAX_VALUE = GHOSTTY_ENUM_MAX_VALUE,
+ } GhosttyClipboardLocation;
+ 
+diff --git a/src/terminal/c/terminal.zig b/src/terminal/c/terminal.zig
+index dc810f3..b62180f 100644
+--- a/src/terminal/c/terminal.zig
++++ b/src/terminal/c/terminal.zig
+@@ -6503,7 +6503,7 @@ test "set clipboard_write callback" {
+     }{
+         .{ .selector = 's', .expected = .selection },
+         .{ .selector = 'p', .expected = .primary },
+-        .{ .selector = 'q', .expected = .standard },
++        .{ .selector = 'q', .expected = .unnamed },
+     };
+     for (location_cases) |case| {
+         const seq = [_]u8{ '\x1B', ']', '5', '2', ';', case.selector, ';', 'e', 'A', '=', '=', '\x1B', '\\' };
+@@ -6531,7 +6531,7 @@ test "set clipboard_write callback" {
+     const iterm = "\x1B]1337;Copy=:aVRlcm0=\x1B\\";
+     vt_write(t, iterm, iterm.len);
+     try testing.expectEqual(@as(usize, 6), S.count);
+-    try testing.expectEqual(clipboard.Location.standard, S.last_location);
++    try testing.expectEqual(clipboard.Location.unnamed, S.last_location);
+     try testing.expectEqualStrings("text/plain", S.last_mimes[0][0..S.last_mime_lens[0]]);
+     try testing.expectEqualStrings("iTerm", S.last_data[0][0..S.last_data_lens[0]]);
+ 
+diff --git a/src/terminal/clipboard.zig b/src/terminal/clipboard.zig
+index 0a1c5a7..ee1d0b6 100644
+--- a/src/terminal/clipboard.zig
++++ b/src/terminal/clipboard.zig
+@@ -5,6 +5,9 @@ pub const Location = enum(c_int) {
+     standard = 0,
+     selection = 1,
+     primary = 2,
++
++    /// The program named none of the others.
++    unnamed = 3,
+     _,
+ };
+ 
+diff --git a/src/terminal/kitty/clipboard_command.zig b/src/terminal/kitty/clipboard_command.zig
+index 0c0b83c..01c1c43 100644
+--- a/src/terminal/kitty/clipboard_command.zig
++++ b/src/terminal/kitty/clipboard_command.zig
+@@ -43,9 +43,9 @@ pub const Metadata = struct {
+     /// The clipboard this operation targets. Per the spec: "To read
+     /// from the primary selection instead of the clipboard, add the
+     /// key `loc=primary` to the metadata section." Any other value
+-    /// means the clipboard, so only standard and primary are possible
++    /// names no clipboard, so only unnamed and primary are possible
+     /// here.
+-    loc: clipboard.Location = .standard,
++    loc: clipboard.Location = .unnamed,
+ 
+     /// Sanitized id: invalid characters stripped, truncated to
+     /// max_id_len. Empty means no id.
+@@ -85,7 +85,7 @@ pub const Metadata = struct {
+             .loc = if (std.mem.eql(u8, fields.loc, "primary"))
+                 .primary
+             else
+-                .standard,
++                .unnamed,
+             .id = try sanitizeId(alloc, fields.id),
+         };
+ 
+@@ -314,7 +314,7 @@ test "metadata: basic read" {
+     defer arena.deinit();
+     const meta = (try Metadata.parse(arena.allocator(), "type=read")).?;
+     try testing.expectEqual(Operation.read, meta.op);
+-    try testing.expect(meta.loc == .standard);
++    try testing.expect(meta.loc == .unnamed);
+     try testing.expectEqual(@as(usize, 0), meta.id.len);
+ }
+ 
+@@ -333,7 +333,7 @@ test "metadata: loc" {
+     try testing.expect((try Metadata.parse(arena.allocator(), "type=read:loc=primary")).?.loc == .primary);
+     // Anything other than "primary" means the clipboard; it is not an
+     // error.
+-    try testing.expect((try Metadata.parse(arena.allocator(), "type=read:loc=bobr")).?.loc == .standard);
++    try testing.expect((try Metadata.parse(arena.allocator(), "type=read:loc=bobr")).?.loc == .unnamed);
+ }
+ 
+ test "metadata: id sanitized" {
+diff --git a/src/terminal/osc.zig b/src/terminal/osc.zig
+index 1b4b0fe..659ca7b 100644
+--- a/src/terminal/osc.zig
++++ b/src/terminal/osc.zig
+@@ -52,7 +52,11 @@ pub const Command = union(Key) {
+     /// clipboard contents are sent to the pty. Otherwise, the contents
+     /// are set on the clipboard.
+     clipboard_contents: struct {
++        /// The clipboard named by a one-letter name, else zero.
+         kind: u8,
++
++        /// The name as the program wrote it, which the reply repeats.
++        name: []const u8 = "",
+         data: [:0]const u8,
+         terminator: Terminator = .st,
+     },
+diff --git a/src/terminal/osc/parsers/clipboard_operation.zig b/src/terminal/osc/parsers/clipboard_operation.zig
+index 0158877..795bc54 100644
+--- a/src/terminal/osc/parsers/clipboard_operation.zig
++++ b/src/terminal/osc/parsers/clipboard_operation.zig
+@@ -21,31 +21,19 @@ pub fn parse(parser: *Parser, terminator_ch: ?u8) ?*Command {
+         parser.state = .invalid;
+         return null;
+     }
+-    if (data[0] == ';') {
+-        parser.command = .{
+-            .clipboard_contents = .{
+-                .kind = 'c',
+-                .data = data[1 .. data.len - 1 :0],
+-                .terminator = .init(terminator_ch),
+-            },
+-        };
+-    } else {
+-        if (data.len < 2) {
+-            parser.state = .invalid;
+-            return null;
+-        }
+-        if (data[1] != ';') {
+-            parser.state = .invalid;
+-            return null;
+-        }
+-        parser.command = .{
+-            .clipboard_contents = .{
+-                .kind = data[0],
+-                .data = data[2 .. data.len - 1 :0],
+-                .terminator = .init(terminator_ch),
+-            },
+-        };
+-    }
++    const end = std.mem.findScalar(u8, data, ';') orelse {
++        parser.state = .invalid;
++        return null;
++    };
++    const name = data[0..end];
++    parser.command = .{
++        .clipboard_contents = .{
++            .kind = if (name.len == 1) name[0] else 0,
++            .name = name,
++            .data = data[end + 1 .. data.len - 1 :0],
++            .terminator = .init(terminator_ch),
++        },
++    };
+     return &parser.command;
+ }
+ 
+@@ -117,6 +105,22 @@ test "OSC 52: clear clipboard" {
+ 
+     const cmd = p.end(null).?.*;
+     try testing.expect(cmd == .clipboard_contents);
+-    try testing.expect(cmd.clipboard_contents.kind == 'c');
++    try testing.expect(cmd.clipboard_contents.kind == 0);
+     try testing.expectEqualStrings("", cmd.clipboard_contents.data);
+ }
++
++test "OSC 52: a name of several letters" {
++    const testing = std.testing;
++
++    var p: Parser = .init(null);
++    defer p.deinit();
++
++    const input = "52;pc;?";
++    for (input) |ch| p.next(ch);
++
++    const cmd = p.end(null).?.*;
++    try testing.expect(cmd == .clipboard_contents);
++    try testing.expectEqual(0, cmd.clipboard_contents.kind);
++    try testing.expectEqualStrings("pc", cmd.clipboard_contents.name);
++    try testing.expectEqualStrings("?", cmd.clipboard_contents.data);
++}
+diff --git a/src/terminal/osc/parsers/iterm2.zig b/src/terminal/osc/parsers/iterm2.zig
+index 3de5fb8..9fec262 100644
+--- a/src/terminal/osc/parsers/iterm2.zig
++++ b/src/terminal/osc/parsers/iterm2.zig
+@@ -131,7 +131,7 @@ pub fn parse(parser: *Parser, _: ?u8) ?*Command {
+ 
+             parser.command = .{
+                 .clipboard_contents = .{
+-                    .kind = 'c',
++                    .kind = 0,
+                     .data = value,
+                 },
+             };
+diff --git a/src/terminal/stream.zig b/src/terminal/stream.zig
+index ccce46b..8d99cff 100644
+--- a/src/terminal/stream.zig
++++ b/src/terminal/stream.zig
+@@ -524,6 +524,7 @@ pub const Action = union(Key) {
+ 
+     pub const ClipboardContents = struct {
+         kind: u8,
++        name: []const u8,
+         data: []const u8,
+         terminator: osc.Terminator,
+ 
+@@ -3042,6 +3043,7 @@ pub fn Stream(comptime H: type) type {
+                 .clipboard_contents => |clip| {
+                     self.handler.vt(.clipboard_contents, .{
+                         .kind = clip.kind,
++                        .name = clip.name,
+                         .data = clip.data,
+                         .terminator = clip.terminator,
+                     });
+diff --git a/src/terminal/stream_terminal.zig b/src/terminal/stream_terminal.zig
+index 9037df1..f521552 100644
+--- a/src/terminal/stream_terminal.zig
++++ b/src/terminal/stream_terminal.zig
+@@ -828,6 +828,7 @@ pub const Handler = struct {
+             .request_xt_checksum => self.reportXtChecksum(value),
+             .clipboard_contents => self.clipboardContents(
+                 value.kind,
++                value.name,
+                 value.data,
+                 value.terminator,
+             ) catch |err| {
+@@ -1046,18 +1047,20 @@ pub const Handler = struct {
+     fn clipboardContents(
+         self: *Handler,
+         kind: u8,
++        name: []const u8,
+         data: []const u8,
+         terminator: osc.Terminator,
+     ) !void {
+         const location: clipboard.Location = switch (kind) {
+             's' => .selection,
+             'p' => .primary,
+-            else => .standard,
++            'c' => .standard,
++            else => .unnamed,
+         };
+ 
+         // OSC 52 uses a "?" payload to request the clipboard contents.
+         if (data.len == 1 and data[0] == '?') {
+-            self.clipboardRead(location, terminator);
++            self.clipboardRead(location, name, terminator);
+             return;
+         }
+ 
+@@ -1116,13 +1119,14 @@ pub const Handler = struct {
+     fn clipboardRead(
+         self: *Handler,
+         location: clipboard.Location,
++        name: []const u8,
+         terminator: osc.Terminator,
+     ) void {
+         const func = self.effects.clipboard_read orelse return;
+ 
+         var state: ClipboardReadState = .{
+             .handler = self,
+-            .location = location,
++            .name = name,
+             .terminator = terminator,
+         };
+         func(self, .{
+@@ -1148,7 +1152,7 @@ pub const Handler = struct {
+     /// clipboardRead stack frame, so it is only valid during the callback.
+     const ClipboardReadState = struct {
+         handler: *Handler,
+-        location: clipboard.Location,
++        name: []const u8,
+         terminator: osc.Terminator,
+         replied: bool = false,
+ 
+@@ -1187,12 +1191,7 @@ pub const Handler = struct {
+ 
+             var aw: std.Io.Writer.Allocating = .init(alloc);
+             defer aw.deinit();
+-            const kind: u8 = switch (self.location) {
+-                .selection => 's',
+-                .primary => 'p',
+-                .standard, _ => 'c',
+-            };
+-            try aw.writer.print("\x1b]52;{c};", .{kind});
++            try aw.writer.print("\x1b]52;{s};", .{self.name});
+             try std.base64.standard.Encoder.encodeWriter(&aw.writer, data);
+             try aw.writer.writeAll(self.terminator.string());
+ 
+@@ -4561,7 +4560,7 @@ test "clipboard_write effect callback" {
+     // OSC 1337 Copy shares the normalized clipboard write path.
+     s.nextSlice("\x1B]1337;Copy=:aVRlcm0y\x1B\\");
+     try testing.expectEqual(@as(usize, cases.len + 2), S.count);
+-    try testing.expectEqual(clipboard.Location.standard, S.last_location);
++    try testing.expectEqual(clipboard.Location.unnamed, S.last_location);
+     try testing.expectEqualStrings("text/plain", S.last_mime.?);
+     try testing.expectEqualStrings("iTerm2", S.last_data.?);
+ 
+@@ -4636,7 +4635,7 @@ test "clipboard_read effect callback" {
+     var s: Stream = .init(.{ .allocator = testing.allocator, .handler = handler });
+     defer s.deinit();
+ 
+-    // Success echoes the normalized selector and request terminator.
++    // Success echoes the name as written and request terminator.
+     s.nextSlice("\x1B]52;c;?\x1B\\");
+     try testing.expectEqual(1, S.count);
+     try testing.expectEqual(clipboard.Location.standard, S.last_location);
+@@ -4653,6 +4652,12 @@ test "clipboard_read effect callback" {
+     try testing.expectEqual(clipboard.Location.primary, S.last_location);
+     try testing.expectEqualStrings("\x1B]52;p;aGVsbG8=\x07", S.written.items);
+ 
++    S.written.clearRetainingCapacity();
++    s.nextSlice("\x1B]52;;?\x07\x1B]52;pc;?\x07");
++    try testing.expectEqual(clipboard.Location.unnamed, S.last_location);
++    try testing.expectEqualStrings("\x1B]52;;aGVsbG8=\x07\x1B]52;pc;aGVsbG8=\x07", S.written.items);
++    S.count -= 2;
++
+     // Only the first text representation is used.
+     S.written.clearRetainingCapacity();
+     S.result = .{

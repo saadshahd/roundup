@@ -41,10 +41,10 @@ fn s5_subscribe_after_reopen_receives_the_new_daemons_events() {
     fx.release();
     exited.recv_timeout(WAIT).unwrap();
     invoke(&webview, "open_project", path_arg(&fx.project)).unwrap();
-    let (channel, received) = event_channel();
+    let (page, received) = event_page();
     tauri::async_runtime::block_on(app.state::<AppState>().subscribe(
         &fx.project.display().to_string(),
-        channel,
+        page,
         None,
     ))
     .unwrap();

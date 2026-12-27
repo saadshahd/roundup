@@ -277,6 +277,10 @@ import type { Snapshot as terminal_Snapshot } from "./terminal/Snapshot";
 import type { SpawnParams as terminal_SpawnParams } from "./terminal/SpawnParams";
 import type { TerminalId as terminal_TerminalId } from "./terminal/TerminalId";
 import type { TerminalInfo as terminal_TerminalInfo } from "./terminal/TerminalInfo";
+import type { TextParams as terminal_TextParams } from "./terminal/TextParams";
+import type { TextRead as terminal_TextRead } from "./terminal/TextRead";
+import type { Turn as terminal_Turn } from "./terminal/Turn";
+import type { ViewScroll as terminal_ViewScroll } from "./terminal/ViewScroll";
 import type { WriteParams as terminal_WriteParams } from "./terminal/WriteParams";
 import type { AnswerParams as todo_AnswerParams } from "./todo/AnswerParams";
 import type { AskParams as todo_AskParams } from "./todo/AskParams";
@@ -504,6 +508,7 @@ export type RpcMethods = {
   "guard.refused": { params: null; result: guard_Program[] };
   "phone.state": { params: null; result: phone_PhoneSwitch };
   "phone.setOn": { params: phone_PhoneSwitch; result: null };
+  "phone.setViews": { params: phone_PhoneSwitch; result: null };
   "phone.add": { params: null; result: phone_PhoneAdd };
   "phone.list": { params: null; result: phone_PhoneSession[] };
   "phone.signOut": { params: phone_PhoneId; result: null };
@@ -568,6 +573,9 @@ export type RpcMethods = {
   "provenance.history": { params: common_HistoryParams; result: common_Touch[] };
   "provenance.touched": { params: common_TouchedParams; result: common_Touch[] };
   "terminal.output": { params: terminal_OutputSelect; result: terminal_OutputStarted };
+  "terminal.scroll": { params: terminal_ViewScroll; result: null };
+  "terminal.text": { params: terminal_TextParams; result: terminal_TextRead };
+  "terminal.turns": { params: terminal_TerminalId; result: terminal_Turn[] };
   "search.find": { params: search_FindParams; result: search_Found };
   "search.removedAgent": { params: agent_NodeId; result: search_RemovedAgent };
   "todo.checkPr": { params: todo_TodoId; result: todo_PrCheck };

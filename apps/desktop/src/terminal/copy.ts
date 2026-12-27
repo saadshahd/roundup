@@ -85,6 +85,10 @@ export const copy = {
   /** @prose */
   clipboardWriteLog: "Terminal clipboard write failed",
   /** @prose */
+  rowsBeyondViewLog: "Terminal rows beyond the view could not be read",
+  /** @prose */
+  turnsLog: "Terminal commands could not be read",
+  /** @prose */
   unstartedLog: (kind: string) => `Terminal ${kind} failed without a user start`,
   openLinkLog: "open link failed",
   terminal: sharedCopy.terminal,

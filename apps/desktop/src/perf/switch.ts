@@ -18,6 +18,7 @@ export const createSwitchProbe = (
   root: Document = document,
   after: (ms: number, run: () => void) => number = (ms, run) => window.setTimeout(run, ms),
   cancel: (timer: number) => void = (timer) => window.clearTimeout(timer),
+  painted = "",
 ) => {
   const opens: number[] = [];
   const switches: number[] = [];
@@ -75,11 +76,11 @@ export const createSwitchProbe = (
     if (value.startsWith("terminal:")) {
       const id = value.slice("terminal:".length);
 
-      return root.querySelector(`.bubble:not([hidden])[data-bubble="${CSS.escape(id)}"] [data-terminal="${CSS.escape(id)}"]`) !== null;
+      return root.querySelector(`.bubble:not([hidden])[data-bubble="${CSS.escape(id)}"] [data-terminal="${CSS.escape(id)}"]${painted}`) !== null;
     }
 
     return root.querySelector(`[role=treeitem][data-id="${CSS.escape(value)}"]`)?.getAttribute("aria-selected") === "true"
-      && root.querySelector(".pane-screen [data-terminal]") !== null;
+      && root.querySelector(`.pane-screen [data-terminal]${painted}`) !== null;
   };
 
   const onKey = (event: KeyboardEvent): void => {
@@ -101,10 +102,11 @@ export const createSwitchProbe = (
 
     if (!value || value.startsWith("action:") || shown(value)) return;
 
-    const before = root.querySelector(".pane-screen [data-terminal]");
+    const inPane = () => root.querySelector<HTMLElement>(".pane-screen [data-terminal]")?.dataset.terminal;
+    const before = inPane();
     const terminal = value.startsWith("terminal:");
 
-    begin("switch", () => shown(value) && (terminal || root.querySelector(".pane-screen [data-terminal]") !== before), value);
+    begin("switch", () => shown(value) && (terminal || inPane() !== before), value);
   };
 
   const check = (): void => { if (watch?.done()) finish(); };

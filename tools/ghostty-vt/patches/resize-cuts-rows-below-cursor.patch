@@ -1,0 +1,163 @@
+diff --git a/src/terminal/PageList.zig b/src/terminal/PageList.zig
+index 5d02a0a..25cb44f 100644
+--- a/src/terminal/PageList.zig
++++ b/src/terminal/PageList.zig
+@@ -1290,6 +1290,14 @@ pub const Resize = struct {
+     /// ```
+     blank: ?Blank = null,
+ 
++    /// Place the rows and the cursor as xterm.js does: rows below the cursor
++    /// go before any row turns into history, whatever they hold. Needs
++    /// `cursor` with its pin.
++    like_xterm: bool = false,
++
++    /// The saved cursor, which `like_xterm` moves the way xterm.js does.
++    saved_cursor: ?*Pin = null,
++
+     pub const Cursor = struct {
+         x: size.CellCountInt,
+         y: size.CellCountInt,
+@@ -1363,7 +1371,10 @@ pub fn resize(self: *PageList, opts: Resize) Allocator.Error!void {
+     // only rows change, reflow is impossible. So we change our behavior based
+     // on the change of columns.
+     const cols = opts.cols orelse self.cols;
+-    switch (std.math.order(cols, self.cols)) {
++    const order = std.math.order(cols, self.cols);
++
++    // xterm.js changes the rows before the columns in both directions.
++    switch (if (opts.like_xterm and order == .gt) .lt else order) {
+         .eq => try self.resizeWithoutReflow(opts),
+ 
+         .gt => {
+@@ -3157,7 +3168,11 @@ fn resizeWithoutReflow(self: *PageList, opts: Resize) Allocator.Error!void {
+                 // behavior because it seemed fine in an ocean of differing behavior
+                 // between terminal apps. I'm completely open to changing it as long
+                 // as resize behavior isn't regressed in a user-hostile way.
+-                const trimmed = self.trimTrailingBlankRows(self.rows - rows);
++                const fewer = self.rows - rows;
++                const trimmed = if (opts.like_xterm)
++                    self.dropRows(@min(fewer, self.rows - 1 - opts.cursor.?.y))
++                else
++                    self.trimTrailingBlankRows(fewer);
+ 
+                 // Account for our trimmed rows in the total row cache
+                 self.total_rows -= trimmed;
+@@ -3529,6 +3544,39 @@ fn trailingBlankLines(
+     return count;
+ }
+ 
++/// Remove the last `count` rows with everything on them. Tracked pins on
++/// them move to the row above. Returns `count`, which the caller takes off
++/// `total_rows`.
++fn dropRows(
++    self: *PageList,
++    count: size.CellCountInt,
++) size.CellCountInt {
++    for (0..count) |_| {
++        const last = self.getBottomRight(.screen).?;
++        const above = last.up(1).?;
++        self.invalidateNodeLayout(last.node);
++        for (self.tracked_pins.keys()) |p| {
++            if (p.node != last.node or p.y != last.y) continue;
++            p.node = above.node;
++            p.y = above.y;
++            p.garbage = p != self.viewport_pin;
++        }
++
++        // The row above no longer goes on in another row.
++        const rac = above.rowAndCell();
++        rac.row.wrap = false;
++        const edge = &above.cells(.all)[above.node.cols() - 1];
++        if (edge.wide == .spacer_head) edge.wide = .narrow;
++
++        // Unused rows of a page have to be in the default state.
++        const page = last.node.page();
++        page.resetRow(last.rowAndCell().row);
++        page.size.rows -= 1;
++        if (page.size.rows == 0) self.erasePage(last.node, .reclaim);
++    }
++    return count;
++}
++
+ /// Trims up to max trailing blank rows from the pagelist and returns the
+ /// number of rows trimmed. A blank row is any row with no text (but may
+ /// have styling).
+diff --git a/src/terminal/Screen.zig b/src/terminal/Screen.zig
+index acf9273..01d1293 100644
+--- a/src/terminal/Screen.zig
++++ b/src/terminal/Screen.zig
+@@ -2126,6 +2126,9 @@ pub const Resize = struct {
+     /// Whether the resize may pull rows out of scrollback back into the
+     /// active area. See PageList.Resize for details.
+     pull_scrollback: bool = true,
++
++    /// Place the rows and the cursors as xterm.js does. See PageList.Resize.
++    like_xterm: bool = false,
+ };
+ 
+ const resize_tw = tripwire.module(enum {
+@@ -2183,6 +2186,7 @@ pub inline fn resize(
+     // or restore it unchanged if the resize fails. We also save the original
+     // node and serial so after a successful resize we can tell whether that
+     // page survived and still needs its temporary references released.
++    const cursor_next_x = self.cursor.x + @intFromBool(self.cursor.pending_wrap);
+     const cursor_node = self.cursor.page_pin.node;
+     const cursor_node_serial = cursor_node.serial;
+     const cursor_style = self.cursor.style;
+@@ -2240,6 +2244,8 @@ pub inline fn resize(
+             .pin = self.cursor.page_pin,
+         },
+         .pull_scrollback = opts.pull_scrollback,
++        .like_xterm = opts.like_xterm,
++        .saved_cursor = saved_cursor_pin,
+         .blank = if (prompt_pin) |p| .{
+             .start = p,
+             .extent = switch (opts.prompt_redraw) {
+@@ -2270,6 +2276,13 @@ pub inline fn resize(
+     // the cursor stays live wherever the pin moved to.
+     self.cursor.page_pin.garbage = false;
+ 
++    // xterm.js forgets a pending wrap and keeps the column of the next
++    // character.
++    if (opts.like_xterm) {
++        self.cursor.pending_wrap = false;
++        self.cursorHorizontalAbsolute(@min(cursor_next_x, opts.cols - 1));
++    }
++
+     // If resize moved a cursor with pending wrap away from the right edge,
+     // advance to the next cell instead of wrapping on the next print.
+     if (self.cursor.pending_wrap and self.cursor.x != opts.cols - 1) {
+@@ -2301,7 +2314,12 @@ pub inline fn resize(
+         // This should never fail because a non-null saved_cursor_pin
+         // implies a non-null saved_cursor.
+         const sc = &self.saved_cursor.?;
+-        if (self.pages.pointFromPin(.active, p.*)) |pt| {
++        if (opts.like_xterm) {
++            sc.x = @min(sc.x + @intFromBool(sc.pending_wrap), opts.cols - 1);
++            sc.pending_wrap = false;
++            const pt = self.pages.pointFromPin(.active, p.*);
++            sc.y = if (pt) |v| @intCast(v.active.y) else 0;
++        } else if (self.pages.pointFromPin(.active, p.*)) |pt| {
+             sc.x = @intCast(pt.active.x);
+             sc.y = @intCast(pt.active.y);
+ 
+diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
+index c6e4468..b8b5c30 100644
+--- a/src/terminal/Terminal.zig
++++ b/src/terminal/Terminal.zig
+@@ -4987,6 +4987,7 @@ pub fn resize(
+         // xterm and xterm.js keep a prompt that says it will be redrawn.
+         .prompt_redraw = .false,
+         .pull_scrollback = self.flags.resize_pull_scrollback,
++        .like_xterm = true,
+     });
+ 
+     // Alternate screen, if it exists, doesn't reflow. The primary resize
+@@ -5001,6 +5002,7 @@ pub fn resize(
+                 .rows = opts.rows,
+                 .reflow = false,
+                 .pull_scrollback = self.flags.resize_pull_scrollback,
++                .like_xterm = true,
+             }) catch |err| break :resize err;
+ 
+             // Resize succeeded.

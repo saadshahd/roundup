@@ -7,13 +7,14 @@ import { doorTerminalId } from "../state/doorNode";
 import { ConnectedProjectContext } from "../state/connectedProject";
 import type { ConnectedProject } from "../state/connectedProject";
 import type { EmulatorFactory } from "./emulator";
+import { isOneEngineEnabled, lazyXtermEmulators } from "./lazyEmulator";
 import type { Screens } from "./screens";
 
 type Options = {
   active: () => string | null;
   toasts: MessageQueue;
   connectionOf: (path: string) => ConnectedProject | undefined;
-  createEmulator: (path: string) => EmulatorFactory;
+  createEmulator: (path: string) => EmulatorFactory | undefined;
   observeTerminal: (path: string, id: string | null) => void;
   arrival: (path: string) => ((move: () => void) => boolean) | undefined;
   focusPane: () => void;
@@ -47,16 +48,29 @@ export const createProjectPanes = (options: Options) => {
     return next;
   });
 
+  const selectedTerminal = (open: ConnectedProject) => doorTerminalId(open.rail.nodes.find(node => node.id === open.rail.selected()));
+
+  createEffect(options.active, (_, left) => {
+    const open = left && isOneEngineEnabled() ? options.connectionOf(left) : undefined;
+    const id = open && selectedTerminal(open);
+
+    if (left && id) screens().get(left)?.hide(id);
+  });
+
   const focusSelected = (open: ConnectedProject, otherwise: () => void) => {
-    const id = doorTerminalId(open.rail.nodes.find(node => node.id === open.rail.selected()));
+    const id = selectedTerminal(open);
 
     if (id) screens().get(open.project.path)?.emulatorFor(id).focus();
     else otherwise();
   };
 
+  let views: EmulatorFactory | undefined;
+
+  const emulatorsOf = (path: string) => isOneEngineEnabled() ? views ??= lazyXtermEmulators() : lazyXtermEmulators(path);
+
   const pane = (open: ConnectedProject) => {
     const path = open.project.path;
-    const tracked = options.createEmulator(path);
+    const tracked = options.createEmulator(path) ?? emulatorsOf(path);
     const active = () => options.active() === path;
     const owner = getOwner();
 

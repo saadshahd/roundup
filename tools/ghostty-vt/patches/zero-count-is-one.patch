@@ -1,0 +1,76 @@
+diff --git a/src/terminal/stream.zig b/src/terminal/stream.zig
+index ccce46b..bbe11a4 100644
+--- a/src/terminal/stream.zig
++++ b/src/terminal/stream.zig
+@@ -1891,7 +1891,7 @@ pub fn Stream(comptime H: type) type {
+                 'I' => switch (input.intermediates.len) {
+                     0 => self.handler.vt(.horizontal_tab, switch (input.params.len) {
+                         0 => 1,
+-                        1 => input.params[0],
++                        1 => @max(1, input.params[0]),
+                         else => {
+                             log.warn("invalid horizontal tab command: {f}", .{input});
+                             return;
+@@ -1981,7 +1981,7 @@ pub fn Stream(comptime H: type) type {
+                 'L' => switch (input.intermediates.len) {
+                     0 => self.handler.vt(.insert_lines, switch (input.params.len) {
+                         0 => 1,
+-                        1 => input.params[0],
++                        1 => @max(1, input.params[0]),
+                         else => {
+                             log.warn("invalid IL command: {f}", .{input});
+                             return;
+@@ -1999,7 +1999,7 @@ pub fn Stream(comptime H: type) type {
+                 'M' => switch (input.intermediates.len) {
+                     0 => self.handler.vt(.delete_lines, switch (input.params.len) {
+                         0 => 1,
+-                        1 => input.params[0],
++                        1 => @max(1, input.params[0]),
+                         else => {
+                             log.warn("invalid DL command: {f}", .{input});
+                             return;
+@@ -2016,7 +2016,7 @@ pub fn Stream(comptime H: type) type {
+                 'P' => switch (input.intermediates.len) {
+                     0 => self.handler.vt(.delete_chars, switch (input.params.len) {
+                         0 => 1,
+-                        1 => input.params[0],
++                        1 => @max(1, input.params[0]),
+                         else => {
+                             log.warn("invalid delete characters command: {f}", .{input});
+                             return;
+@@ -2034,7 +2034,7 @@ pub fn Stream(comptime H: type) type {
+                 'S' => switch (input.intermediates.len) {
+                     0 => self.handler.vt(.scroll_up, switch (input.params.len) {
+                         0 => 1,
+-                        1 => input.params[0],
++                        1 => @max(1, input.params[0]),
+                         else => {
+                             log.warn("invalid scroll up command: {f}", .{input});
+                             return;
+@@ -2132,7 +2132,7 @@ pub fn Stream(comptime H: type) type {
+                 'Z' => switch (input.intermediates.len) {
+                     0 => self.handler.vt(.horizontal_tab_back, switch (input.params.len) {
+                         0 => 1,
+-                        1 => input.params[0],
++                        1 => @max(1, input.params[0]),
+                         else => {
+                             log.warn("invalid horizontal tab back command: {f}", .{input});
+                             return;
+@@ -2150,7 +2150,7 @@ pub fn Stream(comptime H: type) type {
+                     0 => self.handler.vt(.cursor_col_relative, .{
+                         .value = switch (input.params.len) {
+                             0 => 1,
+-                            1 => input.params[0],
++                            1 => @max(1, input.params[0]),
+                             else => {
+                                 log.warn("invalid HPR command: {f}", .{input});
+                                 return;
+@@ -2229,7 +2229,7 @@ pub fn Stream(comptime H: type) type {
+                     0 => self.handler.vt(.cursor_row_relative, .{
+                         .value = switch (input.params.len) {
+                             0 => 1,
+-                            1 => input.params[0],
++                            1 => @max(1, input.params[0]),
+                             else => {
+                                 log.warn("invalid VPR command: {f}", .{input});
+                                 return;

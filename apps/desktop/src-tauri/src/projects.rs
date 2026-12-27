@@ -6,12 +6,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use contracts::Event;
 use indexmap::IndexMap;
 use rpc::{BinaryFrame, RpcError, code};
 use serde::Serialize;
 use serde_json::{Value, json};
-use tauri::ipc::{Channel, InvokeResponseBody};
+use tauri::ipc::InvokeResponseBody;
 use tauri::{AppHandle, Runtime};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::{Duration, timeout};
@@ -19,6 +18,7 @@ use tokio::time::{Duration, timeout};
 use crate::config::Config;
 use crate::daemon;
 use crate::output_window::Window;
+use crate::page_stream::PageSender;
 use crate::project_task::{
     Access, Attachment, Command, Commands, OpenCause, Output, Pump, Reply, Shared, Supervisor,
     UPDATE_BOUND, supervise,
@@ -364,7 +364,7 @@ impl AppState {
     pub async fn subscribe(
         &self,
         path: &str,
-        channel: Channel<Event>,
+        page: PageSender,
         params: Option<contracts::SubscribeParams>,
     ) -> Result<u64, RpcError> {
         let Access {
@@ -374,7 +374,7 @@ impl AppState {
             ..
         } = self.access(path).await?;
         let result = self
-            .subscribe_run(path, channel, params, (socket, secret), run)
+            .subscribe_run(path, page, params, (socket, secret), run)
             .await;
         let connection = Command::Connection {
             run,
@@ -387,7 +387,7 @@ impl AppState {
     async fn subscribe_run(
         &self,
         path: &str,
-        channel: Channel<Event>,
+        page: PageSender,
         params: Option<contracts::SubscribeParams>,
         (socket, secret): (PathBuf, crate::daemon::Secret),
         run: u64,
@@ -406,13 +406,11 @@ impl AppState {
             )
             .await?;
         let head = answer.get("head").and_then(Value::as_u64).unwrap_or(0);
-        let pump = Pump(tauri::async_runtime::spawn(async move {
-            while let Some(event) = events.next_event().await {
-                if channel.send(event).is_err() {
-                    return;
-                }
-            }
-        }));
+        let pump = Pump::to(page.clone(), async move {
+            while let Some(event) = events.next_event().await
+                && hand_json(&page, &event).await
+            {}
+        });
         if self
             .attach(path, Some(run), Attachment::Subscription(pump))
             .await
@@ -427,7 +425,9 @@ impl AppState {
         &self,
         path: &str,
         id: &str,
-        channel: Channel<InvokeResponseBody>,
+        page: PageSender,
+        view: bool,
+        line: Option<u64>,
     ) -> Result<u64, RpcError> {
         let Access { socket, secret, .. } = self.access(path).await?;
         let mut client = secret
@@ -443,7 +443,10 @@ impl AppState {
         let started = self
             .bounded(
                 "terminal.output",
-                client.request("terminal.output", json!({ "id": id, "binary": true })),
+                client.request(
+                    "terminal.output",
+                    json!({ "id": id, "binary": true, "view": view, "line": line }),
+                ),
             )
             .await?;
         let first = started
@@ -456,26 +459,17 @@ impl AppState {
             .and_then(|handle| u32::try_from(handle).ok())
             .ok_or_else(|| RpcError::internal("terminal.output answered no handle"))?;
         let window = Arc::new(Window::new(Arc::clone(&self.output_window)));
-        let relayed = Arc::clone(&window);
-        let pump = Pump(tauri::async_runtime::spawn(async move {
-            let _client = client;
-            relay(frames, handle, first, &relayed, |body| {
-                channel.send(body).is_ok()
-            })
-            .await;
-        }));
+        let client = Arc::new(client);
+        let output = Output {
+            client: Arc::downgrade(&client),
+            window: Arc::downgrade(&window),
+            _relay: Pump::to(page.clone(), async move {
+                relay(frames, handle, first, &window, &page).await;
+                drop(client);
+            }),
+        };
         if self
-            .attach(
-                path,
-                None,
-                Attachment::Output(
-                    id.to_owned(),
-                    Output {
-                        window,
-                        _relay: pump,
-                    },
-                ),
-            )
+            .attach(path, None, Attachment::Output(id.to_owned(), output))
             .await
         {
             Ok(first)
@@ -484,10 +478,31 @@ impl AppState {
         }
     }
 
+    pub async fn terminal_scroll(
+        &self,
+        path: &str,
+        id: &str,
+        line: Option<u64>,
+    ) -> Result<(), RpcError> {
+        let client = self
+            .ask(path, |reply| Command::Viewer {
+                id: id.to_owned(),
+                reply,
+            })
+            .await?
+            .ok_or_else(|| RpcError::internal("this Terminal has no output stream"))?;
+        self.bounded(
+            "terminal.scroll",
+            client.request("terminal.scroll", json!({ "id": id, "line": line })),
+        )
+        .await?;
+        Ok(())
+    }
+
     pub async fn action_serve(
         &self,
         path: &str,
-        channel: Channel<Value>,
+        page: PageSender,
         registration: String,
     ) -> Result<(), RpcError> {
         let Access { socket, secret, .. } = self.access(path).await?;
@@ -500,16 +515,20 @@ impl AppState {
         self.bounded("action.serve", client.request("action.serve", Value::Null))
             .await?;
         let client = Arc::new(client);
-        let pump = Pump(tauri::async_runtime::spawn(async move {
+        let answerer = Arc::downgrade(&client);
+        let pump = Pump::to(page.clone(), async move {
             while let Some(request) = requests.recv().await {
-                if channel.send(request).is_err() {
-                    return;
-                }
+                hand_json(&page, &request).await;
             }
-            let _ = channel.send(serde_json::json!({"method":"action.closed"}));
-        }));
+            hand_json(&page, &json!({ "method": "action.closed" })).await;
+            drop(client);
+        });
         if self
-            .attach(path, None, Attachment::Actions(client, pump, registration))
+            .attach(
+                path,
+                None,
+                Attachment::Actions(answerer, pump, registration),
+            )
             .await
         {
             Ok(())
@@ -671,7 +690,7 @@ async fn relay(
     handle: u32,
     first: u64,
     window: &Window,
-    mut send: impl FnMut(InvokeResponseBody) -> bool,
+    page: &PageSender,
 ) {
     let mut next = first;
     while let Some(frame) = frames.recv().await {
@@ -679,8 +698,24 @@ async fn relay(
             let len = chunk.bytes.len();
             window.admit(chunk.offset + len as u64, len).await;
         }
-        if !hand_on(&mut next, handle, frame, &mut send) {
+        let Ok(mut room) = page.reserve_many(2).await else {
             return;
+        };
+        let sent = hand_on(&mut next, handle, frame, |body| {
+            room.next().map(|slot| slot.send(body)).is_some()
+        });
+        if !sent {
+            return;
+        }
+    }
+}
+
+async fn hand_json(page: &PageSender, message: &impl Serialize) -> bool {
+    match serde_json::to_string(message) {
+        Ok(json) => page.send(InvokeResponseBody::Json(json)).await.is_ok(),
+        Err(error) => {
+            crate::diagnostics::report("write a message for the window", &error.to_string());
+            true
         }
     }
 }
@@ -851,13 +886,13 @@ mod tests {
         let (relayed, counted) = (Arc::clone(&window), Arc::clone(&sent));
         let task = tokio::spawn(async move {
             let _open = tx;
-            relay(rx, 1, 0, &relayed, |body| {
-                if let InvokeResponseBody::Raw(raw) = body {
+            let (page, mut waiting) = mpsc::channel(crate::WAITING_MESSAGES);
+            let read = async {
+                while let Some(InvokeResponseBody::Raw(raw)) = waiting.recv().await {
                     *counted.lock().unpoisoned() += raw.len();
                 }
-                true
-            })
-            .await;
+            };
+            tokio::join!(relay(rx, 1, 0, &relayed, &page), read);
         });
         (window, sent, task)
     }
@@ -894,5 +929,24 @@ mod tests {
         drop(first);
         settled().await;
         assert_eq!(*ninth_sent.lock().unpoisoned(), TERMINAL_BYTES);
+    }
+
+    #[tokio::test]
+    async fn oe14_a_page_that_goes_ends_a_quiet_relay_and_frees_what_it_held() {
+        let (page, waiting) = mpsc::channel(crate::WAITING_MESSAGES);
+        let (_daemon, frames) = mpsc::channel(1);
+        let window = Arc::new(Window::new(crate::output_window::app_window()));
+        let held = Arc::downgrade(&window);
+        let _relay = Pump::to(page.clone(), async move {
+            relay(frames, 1, 0, &window, &page).await;
+        });
+        drop(waiting);
+        timeout(BOUND, async {
+            while held.strong_count() > 0 {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await
+        .unwrap();
     }
 }

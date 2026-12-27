@@ -40,6 +40,7 @@ impl Terminals {
         let number = parse_terminal_number(id)?;
         let mut keep: Vec<_> = live.values().cloned().collect();
         keep.extend(unpublished.iter().cloned());
+        keep.extend(state.picture_files());
         pictures::sweep(&self.shared.pictures.join(number.to_string()), &keep);
         drop(unpublished);
         Ok((!live.is_empty()).then(|| {

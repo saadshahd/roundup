@@ -4,7 +4,7 @@ use std::ptr;
 
 use ghostty_vt_sys as ffi;
 
-use crate::types::{Error, Rgb, Style, Wide, result};
+use crate::types::{Error, Rgb, Style, StyleColor, Wide, result};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Dirty {
@@ -143,6 +143,41 @@ pub struct CellRef<'a> {
     pub style: Style,
     pub wide: Wide,
     pub selected: bool,
+    raw: ffi::GhosttyCell,
+}
+
+impl CellRef<'_> {
+    pub fn has_hyperlink(&self) -> bool {
+        let mut linked = false;
+        cell_get(self.raw, ffi::GHOSTTY_CELL_DATA_HAS_HYPERLINK, &mut linked).is_ok_and(|()| linked)
+    }
+
+    pub fn fill(&self) -> Option<StyleColor> {
+        let mut tag: ffi::GhosttyCellContentTag = 0;
+        cell_get(self.raw, ffi::GHOSTTY_CELL_DATA_CONTENT_TAG, &mut tag).ok()?;
+        match tag {
+            ffi::GHOSTTY_CELL_CONTENT_BG_COLOR_PALETTE => {
+                let mut index = 0_u8;
+                cell_get(self.raw, ffi::GHOSTTY_CELL_DATA_COLOR_PALETTE, &mut index).ok()?;
+                Some(StyleColor::Palette(index))
+            }
+            ffi::GHOSTTY_CELL_CONTENT_BG_COLOR_RGB => {
+                let mut rgb = ffi::GhosttyColorRgb { r: 0, g: 0, b: 0 };
+                cell_get(self.raw, ffi::GHOSTTY_CELL_DATA_COLOR_RGB, &mut rgb).ok()?;
+                Some(StyleColor::Rgb(rgb.into()))
+            }
+            _ => None,
+        }
+    }
+}
+
+fn cell_get<T>(
+    cell: ffi::GhosttyCell,
+    data: ffi::GhosttyCellData,
+    out: &mut T,
+) -> Result<(), Error> {
+    // SAFETY: each caller passes the output type `data` documents.
+    result(unsafe { ffi::ghostty_cell_get(cell, data, (&raw mut *out).cast()) })
 }
 
 pub struct RowCellsIter {
@@ -175,6 +210,7 @@ impl RowCellsIter {
                     style: Style::default(),
                     wide: Wide::Narrow,
                     selected,
+                    raw: raw_cell,
                 });
                 continue;
             }
@@ -269,6 +305,7 @@ impl RowCellsIter {
                 style: Style::from_raw(style),
                 wide: Wide::from(wide),
                 selected,
+                raw: raw_cell,
             });
         }
     }

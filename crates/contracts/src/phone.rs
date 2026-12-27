@@ -4,7 +4,9 @@ use specta::Type;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(deny_unknown_fields)]
-#[schemars(description = "PH1: the switch \"Answer from your phone\".")]
+#[schemars(
+    description = "PH1, OE10: the switch \"Answer from your phone\", or Terminal views on a phone."
+)]
 pub struct PhoneSwitch {
     pub on: bool,
 }

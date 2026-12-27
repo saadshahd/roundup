@@ -54,12 +54,12 @@
 .pad-spine .icon { flex: none; transform: rotate(calc(var(--pull) * 180deg)); }
 .pad-spine-mark .icon { transform: none; }
 
-.pad-frame:has(.pad-centre[data-open="false"]) .pad-spine { border-radius: var(--radius-control) var(--length-zero) var(--length-zero) var(--radius-control); background: var(--surface); border: var(--hairline-width) solid var(--hairline); border-inline-end: 0; }
+.pad-frame[data-open="false"] .pad-spine { border-radius: var(--radius-control) var(--length-zero) var(--length-zero) var(--radius-control); background: var(--surface); border: var(--hairline-width) solid var(--hairline); border-inline-end: 0; }
 .pad-spine-mark { position: relative; display: inline-flex; }
 .pad-spine-need { position: absolute; inset-block-start: calc(var(--space-1) * -0.5); inset-inline-end: calc(var(--space-1) * -0.5); inline-size: var(--space-2); block-size: var(--space-2); border-radius: var(--radius-pill); background: var(--accent); }
 
-.window:has(.pad-centre[data-open="true"][data-moving="false"]) .app-toasts { top: auto; bottom: calc(var(--rail-actions-height) + var(--space-3)); }
-.window:has(.pad-centre[data-open="true"][data-moving="false"]) :is(.project-center-area, .bubbles, .resource-strip, .resource-inspection, .settings-view) { content-visibility: hidden; }
+.window[data-pad-centre="settled"] .app-toasts { top: auto; bottom: calc(var(--rail-actions-height) + var(--space-3)); }
+.window[data-pad-centre="settled"] :is(.project-center-area, .bubbles, .resource-strip, .resource-inspection, .settings-view) { content-visibility: hidden; }
 
 .pad-centre .pad-head-row::after { inline-size: 0; }
 .pad-centre .pad-head {

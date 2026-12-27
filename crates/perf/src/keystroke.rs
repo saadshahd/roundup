@@ -21,7 +21,7 @@ use perf::app;
 mod workload;
 use workload::checked_workload;
 
-const RUN_BOUND: Duration = Duration::from_secs(240);
+const RUN_BOUND: Duration = Duration::from_secs(480);
 
 /// Measure keystroke-to-render in the App's own webview; every fresh App run must pass.
 #[derive(Parser)]

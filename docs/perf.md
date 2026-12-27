@@ -10,7 +10,7 @@ Rule 7's budgets and what measures each. PRINCIPLES.md P17 holds the user-facing
 | 10 idle Agents < 150 MB extra RSS | `just perf` (`rss_extra_mb`: the Daemon's growth with ten login-shell Terminals) | any machine; the Agents' own processes are manual |
 | Keystroke echo p95 at most 2 ms above a plain terminal (FC8936d) | `just perf-keystroke --plain-p95-ms <p95 of probe.py N pty>`, only when the user asks ([native keystroke runbook](perf-keystroke.md)); the Daemon's figure is `probe.py N daemon` on the same Mac in one session | the macOS App only |
 | Web view memory under 400 MB with 10 Agents and 10 Terminals opened once (FC8936e) | `webview_footprint_mb`: `footprint <pid>` of the App's WebKit content process saved to a file and passed as `just perf --webview-footprint <file>`; a regression above 10% against a stored baseline fails as R16 says | the user's Mac only; no Linux run opens the App |
-| Web view memory observer (U8892e) | `just perf-footprint --agents 10 --terminals 10 [--pid <pid>]` after the 10 Agents and 10 Terminals were opened once: runs `footprint <pid>`, saves `target/perf-webview-footprint.txt` for `just perf --webview-footprint`, prints `footprint <pid>: <MB> MB`; exit 1 above 400, 2 for fewer than 10 of either or no single content process | the user's Mac only; the opening is the driver's, which passes its counts |
+| Web view memory observer (U8892e) | `just perf-footprint --agents 10 --terminals 10 [--pid <pid>]` after the 10 Agents and 10 Terminals were opened once: runs `footprint <pid>`, saves `target/perf-webview-footprint.txt` for `just perf --webview-footprint`, prints `footprint <pid>: <MB> MB`; exit 1 above 400, 2 for fewer than 10 of either or no single content process; `--drive --detail --evidence <dir> --soak-minutes N` samples N minutes of use into `<dir>/soak.json` and judges nothing | the user's Mac only; the opening is the driver's, which passes its counts |
 | Switcher open < 80 ms and switch < 32 ms p95 | `just perf-keystroke` idle run (SP4): after the typing, on the `tree-40` Project with a second shell Terminal, 110 opens and 110 switches, the first 10 of each discarded | the macOS App only |
 | Regression above 10% fails | `just perf`: stored class baseline, or R16 same-job merge-base/head pair on an uncalibrated supported Builder | same class; paired builds share one host/job |
 | 100-tool-use loop's hook-process cost stays within a fixed limit | `just perf` (`hook_loop_ms`: 200 `rup signal` calls against a fresh Daemon, H15) | any machine; limit-only on the stored path, paired regression on uncalibrated Builders |
@@ -65,6 +65,21 @@ Each report path must exist in the tested Git head and repeat its observation's 
 | [#10184](https://github.com/saadshahd/roundup/issues/10184) | `any` / `linux-9v45` | R28 climbs: counts (bytes, git runs, writes, RSS) run on `any`; clock metrics run `--paired` on one qualified 9V45 host, each area's child Issue naming its host before code work. |
 
 `any` means the result does not require a particular host; it never substitutes for unavailable hardware. Same-class and same-Mac requirements remain. Before code work whose acceptance needs an unavailable host, its Builder creates or reuses a scoped measurement Issue naming host, exact commands, reference commits and retained evidence, then a code Issue natively blocked by it. The measurement Issue owns observations; the code Issue consumes them. Reuse existing measurement prerequisites. Host qualification alone completes no observation, and a probe requiring a qualified host lifetime runs within it. The seven Issues above and their acceptance are unchanged here; their Builders own those splits, preserving dependencies and ownership. Unavailable hardware is an execution prerequisite. Only an observation the user's Mac alone can produce uses the Mac-request rule.
+
+### Readings on a hosted Mac
+
+`.github/ci/measure.sh <folder>` runs the words in `$MEASURE` and keeps every reading in the folder. A reading that fails hides no other, and the script still ends red. Start it from `check.yml` with the `measure` input.
+
+| Words | What they read |
+|---|---|
+| `keystroke`, `flood`, `footprint`, `soak` | The App on today's default engine; a soak is 20 minutes of use |
+| `gpu`, `footprint-gpu`, `soak-gpu` | The App with the GPU Terminal setting on |
+| `one`, `one-flood`, `footprint-one`, `soak-one` | The App on Terminal views |
+| `sessions` | herdr-core alone: one session for all Terminals against one each |
+| `screen` | A picture of the Mac's screen |
+| `bundle` | No reading; the App to download |
+
+A flood runs twice, because the profile taken in the second run slows what it reads. `rupd` and `rup` build apart: built together, a Daemon feature links `rup` to libghostty-vt too, and it cannot start.
 
 ## Layout rewrites: audit cases
 
@@ -459,6 +474,9 @@ beside the same 1000-key full-chain observer. The default remains idle typing.
 Reports retain the flood Terminal's visible/folded state, raw byte offsets,
 measured output rate and every run's diagnostics. Missing, exited or silent
 producers and build/runner workload mismatches invalidate the observation.
+One sample a second is taken beside the typing, never two at once and never
+between two keys. A producer is silent when a sample asked for 500 ms or more
+after an earlier one answered counts no new bytes.
 See [workload conditions and retained evidence](perf-keystroke-attribution.md#full-chain-output-flood-r20r21-recorder).
 
 The no-window implementation does not measure or repair #3550's 129–136 ms

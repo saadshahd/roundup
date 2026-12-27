@@ -71,7 +71,9 @@ export type PastedImage = { type: (typeof PASTED_IMAGE_TYPES)[number]; bytes: Ui
 
 export type OutputMessage = Uint8Array | { gap: { from: number; to: number } };
 
-export type OutputSubscription = { offset: number; release(): Promise<void>; consumed(offset: number): void };
+export type ViewStart = { line?: number | undefined };
+
+export type OutputSubscription = { offset: number; release(): Promise<void>; consumed(offset: number): void; scroll(line: number | null): Promise<void> };
 
 export const actionRequestSchema = v.variant("method", [
   v.object({ id: v.number(), method: v.literal("action.list"), params: v.optional(v.nullable(v.object({}))) }),
@@ -98,7 +100,7 @@ export type ProjectCalls = {
   ): Promise<RpcMethods[M]["result"]>;
   subscribe(onEvent: (event: DaemonEvent) => void, params?: SubscribeParams): Promise<number>;
   serveActions?(answer: (request: ActionRequest) => Promise<ActionReply>, invalidated?: () => void): Promise<void>;
-  selectOutput(id: string, listener: (message: OutputMessage) => void): Promise<OutputSubscription>;
+  selectOutput(id: string, listener: (message: OutputMessage) => void, view?: ViewStart): Promise<OutputSubscription>;
 };
 
 export const SEAM_COMMANDS = [
@@ -133,11 +135,13 @@ export const SEAM_COMMANDS = [
   "rpc",
   "link_read",
   "subscribe",
+  "stream_read",
   "action_serve",
   "action_answer",
   "terminal_output",
   "terminal_output_consumed",
   "terminal_output_stop",
+  "terminal_scroll",
   "open_target",
   "path_home",
   "open_in_editor",

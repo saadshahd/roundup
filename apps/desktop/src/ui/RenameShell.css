@@ -1,5 +1,5 @@
-:has(> .rename-shell) { position: relative; isolation: isolate; }
-:has(> .rename-mark) { position: relative; }
+[data-rename-shell] { position: relative; isolation: isolate; }
+[data-rename-mark] { position: relative; }
 
 .rename-shell {
   position: absolute;
@@ -16,7 +16,7 @@
   background: var(--form-ground);
 }
 .rename-shell:not([data-reduced], [data-leaving])::before { animation: rename-frame var(--duration-crossfade) var(--easing-out); }
-:has(.rename-field:focus-visible) .rename-shell::before { border-color: var(--accent); }
+[data-rename-shell]:has(.rename-field:focus-visible) .rename-shell::before { border-color: var(--accent); }
 
 .rename-field.rename-field {
   border: 0;

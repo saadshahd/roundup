@@ -1,6 +1,6 @@
 # Perf gate
 
-Module: `crates/perf`, the keystroke probe and activity-gated display clocks and polls in `apps/desktop`; C9 covers release build settings and artifacts. Ids: every `R`, `K`, `SP` (SP1 to SP10), `C9`, `U6283`, `U6368`, `U7517` and `U7960` heading in the file.
+Module: `crates/perf`, the keystroke probe and activity-gated display clocks and polls in `apps/desktop`; C9 covers release build settings and artifacts. Ids: every `R`, `K`, `SP` (SP1 to SP14), `C9`, `U6283`, `U6368`, `U7517` and `U7960` heading in the file.
 
 `just perf` measures a fresh Daemon `runs` times (default 11) and compares the median of each metric with `crates/perf/budgets.json`. A metric fails when it is above its `limit` (rule 7's absolute budget), or above its OS's `baseline` by more than 10% plus the metric's `noise` allowance (R13 qualifies this). A metric with neither is reported only. On Linux two metrics (`cold_start_ms`, `rail_tree_10_p95_ms`) vary too much between identical runs for a 10% test and carry a limit only; on macOS `cold_start_ms` is stable and gated, and `ping_p95_ms` and `rail_tree_10_p95_ms` have no baseline: a gross tripwire, not rule 7's regression test (`docs/perf.md`). The result, the per-run values and each run's load average are written to `target/perf.json` and printed, so a noisy machine is visible. The keystroke-to-render budget is measured by `just perf-keystroke` in the real App's webview (K1 to K3, R11); its budget file is `crates/perf/keystroke-budgets.json`, separate because `just perf` fails on a budget it did not measure (R7). `hook_loop_ms` (H15, `scenarios/control.md`) is limit-only the same way, on every OS: it has no committed baseline at all, so it names no `max_load_per_cpu` either (R13's threshold only ever qualifies a baseline's regression test) and its `limit` alone must hold under whatever load the run sees. R16's uncalibrated-Builder paired path additionally compares all budgeted metrics, including these otherwise limit-only metrics.
 
@@ -424,7 +424,7 @@ Outside evidence: Rex (Superlogical's Mac terminal multiplexer) opened its palet
 
 **SP3 a switch sample.** Observer: a vitest over the App with the probe on (`sp3_switch`). The time is from the `keydown` of `⏎` on a Switcher entry naming an Agent or a Terminal (U529) to the first render in which the target's pane holds that Agent's or Terminal's own content: for an Agent its header and Terminal body, for a Terminal its emulator element. The Switcher closing alone does not count. Target not in the DOM within 500 ms is dropped and counted. Switching to the Agent or Terminal already shown records no sample.
 
-**SP4 the workload.** Observer: the real run, `just perf-keystroke` on a Mac (R12 holds: `ROUNDUP_ALLOW_WINDOW=1`, a window over the user's screen, no agent, CI job or `just check` sets it). Given the App built with the probe on a Project seeded as `tree-40` holding Agents and Terminals, when the webview mounts and K3's setup is done, it runs two loops, each step 150 to 250 ms after the last. Open loop, 110 times: the chord, then `Esc`. Switch loop, 110 times: `⌘K`, then `⏎` onto an Agent and, on the next turn, onto a Terminal. The first 10 of each are discarded; the rest give `n`, `dropped`, p50, p95, p99 and max by nearest rank. The report line `PERF <json>` carries `switcher_open_p95_ms` and `switch_p95_ms` beside K3's fields.
+**SP4 the workload.** Observer: the real run, `just perf-keystroke` on a Mac (R12 holds: `ROUNDUP_ALLOW_WINDOW=1`, a window over the user's screen, no agent, CI job or `just check` sets it). Given the App built with the probe on a Project seeded as `tree-40` holding Agents and Terminals, when the webview mounts and K3's setup is done, it runs two loops, each step 150 to 250 ms after the last. Open loop, 110 times: the chord, then `Esc`. Switch loop, 110 times: `⌘K`, then `⏎` onto an Agent and, on the next turn, onto a Terminal. The first 10 of each are discarded; the rest give `n`, `dropped`, p50, p95, p99 and max by nearest rank. The report line `PERF <json>` carries `switcher_open_p95_ms` and `switch_p95_ms` beside K3's fields. A Terminal step goes only to a Terminal the Switcher lists, never an Agent's own. When a later step fails, the line keeps every reading already taken beside `error`, `frame_ms` among them, and the run still fails.
 
 **SP5 the budgets.** Observer: `crates/perf` tests over `keystroke-budgets.json` (`sp5_budgets`). Given the committed file, then `switcher_open_p95_ms` has limit 80 and `switch_p95_ms` limit 32, `keystroke_p95_ms` keeps its limit 16, and each new metric gains a macOS `baseline` only from a recorded Mac run (never from CI), after which the 10% regression test of R1 and R2 applies to it as to every baselined metric. A value exactly at a limit passes and the next above it fails (R9). `budgets.json` and every existing baseline are unchanged.
 
@@ -442,6 +442,23 @@ Outside evidence: Rex (Superlogical's Mac terminal multiplexer) opened its palet
 - the report carries `switch_steps`, one entry per step with its number, the target's `data-value` and its outcome (`sample`, `dropped`, `unmarked`), and a run with any drop prints the dropped steps on stderr, so a drop is named by step and target, never only counted (`sp11_dropped_step_is_named`, a target that never reaches the DOM within the patience);
 - the 6 steps that dropped in `/Users/atlas/perf-out/runt1.txt` and `runt2.txt` (Issue #11182) are found from that log, and the PR body names them with their cause;
 - policy: `ROUNDUP_ALLOW_WINDOW=1 ./target/release/perf-keystroke` in the Atlas helper exits 0 on three runs at load under 8, with no change to `keystroke-budgets.json` or `DROPPED_SHARE`.
+
+**SP12 the new Agent comes before the Switcher's closing work.** Observer: vitest `sp12_the_agent_and_its_keys_come_before_the_switchers_closing_work` over the App's Switcher, Rail and pane. Given the Switcher open with an Agent highlighted, when the user presses `⏎`, then in that same turn:
+- the Agent is selected, the Switcher is off the screen and is no longer a dialog, and focus is in the Agent's pane;
+- the next keys, `Esc` included, reach the pane and never the Switcher;
+- the Switcher's own closing work (removing its list, clearing its query) has not run yet. It runs 100 ms later, so it takes no time from the frame that shows the Agent's rows, and leaves focus and selection alone;
+- opening the Switcher again before that work has run gives an empty query (U2773b).
+
+**SP13 the App behind the open Switcher is out of reach without `inert`.** Observer: vitest `sp13_the_app_behind_the_open_switcher_takes_no_focus_and_no_press`, and `u2572_browser.test.ts` for a real press over a Rail row. `inert` on the App restyles every element on opening and on closing, so the Switcher does not use it. Given the open Switcher, then:
+- it carries `aria-modal="true"`, so a screen reader stays in it;
+- `Tab` and `⇧Tab` stay in it;
+- App code that moves focus out of it gets the focus put back, and the Switcher stays open;
+- a press outside it only closes it: the row under the pointer gets no pointer event and the selection does not change.
+
+**SP14 the owner of a state writes it on the window.** Observer: vitest `sp14_*` (`apps/desktop/src/ui/sp14_window_states.test.tsx`). A style rule that searches the whole page with `:has()` makes every switch restyle the page, so the module that owns a state writes it once, from the signal that already holds it, and the rules read that:
+- the Drawer writes `data-drawer` on the window, a list of the states that hold (`open`, `maximised`, `fill`, `mounted`, `reserve`, `settling`), and removes it when it unmounts;
+- an open Pad centre writes `data-pad-centre`, `moving` while it is pulled and `settled` otherwise; an open Board writes `data-board-centre`; each is absent when shut;
+- a name being renamed carries `data-rename-shell`, and `data-rename-mark` until its mark has played.
 
 ## Terminal scroll cost (`apps/desktop/src/terminal/`, `apps/desktop/src/scrollHover.ts`)
 

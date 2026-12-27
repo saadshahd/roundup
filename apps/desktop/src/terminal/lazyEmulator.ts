@@ -6,12 +6,15 @@ import type { Emulator, EmulatorFactory, Size } from "./emulator";
 
 type Loader = () => Promise<EmulatorFactory>;
 
-export const lazyEmulators = (load: Loader): EmulatorFactory => {
+export const SHOWN_FRAME = "[data-terminal-frame]";
+
+export const lazyEmulators = (load: Loader, view = false): EmulatorFactory => {
   let factory: Promise<EmulatorFactory> | undefined;
+  let loaded: EmulatorFactory | undefined;
   const hosts = new WeakMap<HTMLElement, symbol>();
 
   return (id, copy) => {
-    const created = (factory ??= load());
+    const created = (factory ??= load().then((create) => loaded = create));
     let real: Emulator | null = null;
     let disposed = false;
     let shownHost: HTMLElement | null = null;
@@ -24,15 +27,15 @@ export const lazyEmulators = (load: Loader): EmulatorFactory => {
       else queue.push(call);
     };
 
-    const ready = created.then((create) => {
-      if (disposed) return undefined;
+    const start = (create: EmulatorFactory): Emulator => {
+      const emulator = real ??= create(id, copy);
 
-      real = create(id, copy);
+      for (const call of queue.splice(0)) call(emulator);
 
-      for (const call of queue.splice(0)) call(real);
+      return emulator;
+    };
 
-      return real.ready;
-    });
+    const ready = created.then((create) => disposed ? undefined : start(create).ready);
 
     return {
       prepare: (host, settled, signal) => {
@@ -66,6 +69,8 @@ export const lazyEmulators = (load: Loader): EmulatorFactory => {
       onLink: (listener, probe) => run(emulator => emulator.onLink(listener, probe)),
       serialize: () => real?.serialize?.() ?? { ...size, data: "" },
       selection: () => real?.selection() ?? "",
+      copyText: () => real?.copyText?.() ?? null,
+      view: view ? { connect: calls => run(emulator => emulator.view?.connect(calls)), place: () => real?.view?.place() ?? null } : undefined,
       turns: () => real?.turns() ?? [],
       selectTurn: (index, extend) => run(emulator => emulator.selectTurn(index, extend)),
       playLines: printed => real?.playLines?.(printed) ?? [],
@@ -78,7 +83,9 @@ export const lazyEmulators = (load: Loader): EmulatorFactory => {
         hosts.set(host, request);
         showing = request;
 
-        if (real) return real.show(host, focus, crop);
+        const shown = real ?? (view && loaded && !disposed ? start(loaded) : null);
+
+        if (shown) return shown.show(host, focus, crop);
         const permission = captureFocus();
         run(emulator => {
           if (showing !== request || hosts.get(host) !== request) return;
@@ -113,6 +120,8 @@ export const lazyEmulators = (load: Loader): EmulatorFactory => {
       dispose: () => {
         disposed = true;
         real?.dispose();
+
+        if (view) real = null;
       },
     };
   };
@@ -121,32 +130,46 @@ export const lazyEmulators = (load: Loader): EmulatorFactory => {
 declare global {
   interface Window {
     __ROUNDUP_GPU_TERMINAL__?: boolean;
+    __ROUNDUP_ONE_ENGINE__?: boolean;
   }
 }
 
-export const isGpuTerminalEnabled = (): boolean => {
-  if (typeof window !== "undefined" && window.__ROUNDUP_GPU_TERMINAL__ === true) return true;
-
-  if (import.meta.env.VITE_ROUNDUP_GPU_TERMINAL === "1") return true;
-
-  if (untrack(appSettings).gpuTerminal) return true;
-
+const isStored = (key: string): boolean => {
   try {
-    return typeof localStorage !== "undefined" && localStorage.getItem("roundup.gpuTerminal") === "1";
+    return typeof localStorage !== "undefined" && localStorage.getItem(key) === "1";
   } catch {
     return false;
   }
 };
 
-export const clearLegacyGpuTerminalFlag = (): void => {
+const clearStored = (key: string): void => {
   try {
-    if (typeof localStorage !== "undefined") localStorage.removeItem("roundup.gpuTerminal");
+    if (typeof localStorage !== "undefined") localStorage.removeItem(key);
   } catch {
     return;
   }
 };
 
-export const lazyXtermEmulators = (scope?: string): EmulatorFactory =>
-  lazyEmulators(() => isGpuTerminalEnabled()
+export const isGpuTerminalEnabled = (): boolean =>
+  (typeof window !== "undefined" && window.__ROUNDUP_GPU_TERMINAL__ === true)
+  || import.meta.env.VITE_ROUNDUP_GPU_TERMINAL === "1"
+  || untrack(appSettings).gpuTerminal
+  || isStored("roundup.gpuTerminal");
+
+export const isOneEngineEnabled = (): boolean =>
+  (typeof window !== "undefined" && window.__ROUNDUP_ONE_ENGINE__ === true)
+  || import.meta.env.VITE_ROUNDUP_ONE_ENGINE === "1"
+  || untrack(appSettings).oneEngine
+  || isStored("roundup.oneEngine");
+
+export const clearLegacyGpuTerminalFlag = (): void => clearStored("roundup.gpuTerminal");
+
+export const clearOneEngineFlag = (): void => clearStored("roundup.oneEngine");
+
+export const lazyXtermEmulators = (scope?: string): EmulatorFactory => {
+  if (isOneEngineEnabled()) return lazyEmulators(() => import("./viewPainters").then(module => module.createViewEmulators()), true);
+
+  return lazyEmulators(() => isGpuTerminalEnabled()
     ? import("./nativeEmulator").then(module => module.createNativeGpuEmulators(undefined, scope))
     : import("./emulator").then(module => module.createXtermEmulators()));
+};

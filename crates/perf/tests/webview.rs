@@ -39,11 +39,17 @@ fn r11_a_throttled_window_is_refused_naming_the_frame_time() {
 
 #[test]
 fn r11_a_failure_the_webview_reported_is_refused_with_its_message() {
-    let err = checked(&json!({ "error": "the + terminal button did not appear" }))
-        .unwrap_err()
-        .to_string();
+    let mut kept = report(10.0, 0);
+    kept["error"] = json!("the + terminal button did not appear");
 
-    assert!(err.contains("+ terminal button"));
+    for failed in [
+        json!({ "error": "the + terminal button did not appear" }),
+        kept,
+    ] {
+        let err = checked(&failed).unwrap_err().to_string();
+
+        assert!(err.contains("+ terminal button"));
+    }
 }
 
 #[test]
