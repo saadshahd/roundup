@@ -4,6 +4,7 @@ mod launch;
 mod limit;
 mod models;
 mod sign_in;
+mod transcript;
 
 pub use approval::{Authority, Rules, Settlement, decision, deny};
 pub(crate) use hook::{cut, launch_ack, owns, read_stop, see, writes};
@@ -12,19 +13,31 @@ pub(crate) use limit::{group_of, read_limits};
 pub(crate) use models::{engine, is_family_level, is_tier, models, quota_headroom};
 pub(crate) use sign_in::{INSTALL_URL, SIGN_IN, signed_in};
 
-use crate::program_fold;
+use contracts::Kind;
+
+use crate::program_fold::starting_beside_hooks;
+use crate::program_turn::{Shown, TurnReader};
 use crate::{AgentAdapter, View};
+
+const READER: TurnReader = TurnReader {
+    read: hook::moved,
+    dialog: None,
+    broken: None,
+    stop_is_idle: false,
+};
 
 pub(crate) fn starting(
     clock: impl Fn() -> i64 + Send + 'static,
 ) -> (Box<dyn AgentAdapter + Send>, View) {
-    program_fold::hooked(clock, hook::moved, hook::program_moved)
+    let idle = Shown::plain(Kind::Idle, "idle");
+    starting_beside_hooks(clock, READER, hook::program_moved, idle)
 }
 
 pub(crate) fn starting_prompted(
     clock: impl Fn() -> i64 + Send + 'static,
 ) -> (Box<dyn AgentAdapter + Send>, View) {
-    program_fold::hooked_working(clock, hook::moved, hook::program_moved)
+    let working = Shown::plain(Kind::Working, "working");
+    starting_beside_hooks(clock, READER, hook::program_moved, working)
 }
 
 #[cfg(test)]
@@ -49,3 +62,5 @@ mod stop_tests;
 mod tests;
 #[cfg(test)]
 mod tool_hooks_tests;
+#[cfg(test)]
+mod turn_tests;

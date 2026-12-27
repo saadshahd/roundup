@@ -23,3 +23,10 @@ Payloads, plugin observations and OSC 7501 sequences of agy hooks and PTY output
   `invocationNum` 1 and the same `lastUserInput` (that run's Stops ended in `ERROR` as the
   account ran out of credits; an earlier clean run gave the same fields). Only local paths and
   the conversation id are replaced.
+- `turns.json`: recorded 2026-12-26 from real `agy` 1.6.3 inside roundup, against a pretend
+  model: every OSC 7501 body and every `SessionStart`, `PreInvocation` and `Stop` payload in
+  arrival order, and beside each `Stop` the last line its transcript held at that moment
+  (`last`). `esc_typed`: the user typed Escape during a command; no `Stop` follows.
+  `subagents_ask`: two subagents ask for permission, and their own hooks arrive too.
+  `closing_question`: a turn that ends in a question, then the answer. Local paths and ids are
+  replaced and the model's name is left out.

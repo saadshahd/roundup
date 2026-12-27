@@ -63,6 +63,7 @@ mod id;
 mod launch_files;
 mod limits;
 mod locks;
+mod log_tail;
 pub use locks::{LockUse, Locks};
 pub mod github_wait;
 pub mod keychain;
@@ -175,7 +176,6 @@ pub struct Folded {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum StatusSource {
-    Hooks,
     HooksAndProgram,
     HooksUntilPrompt,
     HooksAndAnswers,
@@ -194,7 +194,7 @@ impl StatusSource {
     pub(crate) fn is_hooked(self) -> bool {
         matches!(
             self,
-            Self::Hooks | Self::HooksAndProgram | Self::HooksUntilPrompt | Self::HooksAndAnswers
+            Self::HooksAndProgram | Self::HooksUntilPrompt | Self::HooksAndAnswers
         )
     }
 }
