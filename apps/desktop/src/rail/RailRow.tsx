@@ -125,6 +125,12 @@ const UnreadDot = (props: { unread: boolean; back: boolean }) =>
     </Show>
   </span></Show>;
 
+const stepOf = (topology: RailTopology, node: RailNode) => {
+  const parent = node.parent === null ? undefined : topology.nodes[topology.index.get(node.parent) ?? -1];
+
+  return parent !== undefined && isTodoGroup(parent) && node.kind === "agent" ? node.name.replace(/^#\d+\s+/, "") : null;
+};
+
 const AgentCount = (props: { topology: RailTopology; id: string }) => {
   const total = () => descendantsOf(props.topology, props.id).filter(node => node.kind === "agent").length;
 
@@ -202,13 +208,7 @@ export const RailRowView = (props: {
   const todoGroup = () => isTodoGroup(props.row.node);
   const fitted = createFitName(() => props.row.node.kind === "group" ? props.row.node.short_names : []);
 
-  const stepOf = () => {
-    const parent = props.row.node.parent === null ? undefined : props.topology.nodes[props.topology.index.get(props.row.node.parent) ?? -1];
-
-    return parent !== undefined && isTodoGroup(parent) && props.row.node.kind === "agent" ? props.row.node.name.replace(/^#\d+\s+/, "") : null;
-  };
-
-  const shownName = () => todoGroup() ? fitted.text() : stepOf() ?? props.row.node.name;
+  const shownName = () => todoGroup() ? fitted.text() : stepOf(props.topology, props.row.node) ?? props.row.node.name;
   const isContainer = () => workstream() || isGroup();
 
   const kind = createMemo((): Kind | null => rowKind(props.topology, props.row.node, node => connected.rail.dismissed(node), props.row.collapsed !== null));

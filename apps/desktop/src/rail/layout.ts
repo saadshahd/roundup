@@ -51,6 +51,8 @@ export const settledHead = (tree: RailTopology, at: number): boolean => tree.nod
 
 export const laterHead = (tree: RailTopology, at: number): boolean => tree.deferred[at] === true && (tree.parent[at] === -1 || tree.deferred[tree.parent[at]!] !== true);
 
+const finishedFoldId = (node: RailNode, parentId: string | null) => node.kind === "agent" && node.status?.kind === "done" ? parentId : null;
+
 export const layoutRail = (source: RailSource, view: RailView, section?: RailSection | "later"): RailRow[] => {
   const tree = indexed(source);
 
@@ -61,8 +63,14 @@ export const layoutRail = (source: RailSource, view: RailView, section?: RailSec
   const outOfSection = (parent: number, at: number): boolean => section !== undefined && (parent === -1 ? (tree.deferred[at] ? "later" : tree.section[at]) !== section : laterHead(tree, at));
 
   const split = (parent: number, parentId: string | null, depth: number) => {
-    const canFold = parent !== -1 && isWorkstream(tree.nodes[parent]!);
-    const todo = parent !== -1 && isTodoGroup(tree.nodes[parent]!);
+    const foldIdFor = (node: RailNode) => {
+      if (parent === -1) return null;
+
+      if (isTodoGroup(tree.nodes[parent]!)) return finishedFoldId(node, parentId);
+
+      return isWorkstream(tree.nodes[parent]!) ? foldIdOf(node, parentId, view) : null;
+    };
+
     const pool = pools[depth] ??= { shown: [], internal: [], folded: [], settled: [] };
     const { shown, internal, folded, settled } = pool;
 
@@ -79,7 +87,7 @@ export const layoutRail = (source: RailSource, view: RailView, section?: RailSec
         continue;
       }
 
-      const foldId = todo ? (node.kind === "agent" && node.status?.kind === "done" ? parentId : null) : canFold ? foldIdOf(node, parentId, view) : null;
+      const foldId = foldIdFor(node);
       const lifted = node.id === view.selected && !view.unfolded.has(foldId);
 
       (foldId === null || lifted ? shown : node.visibility === "internal" ? internal : folded).push(at);
