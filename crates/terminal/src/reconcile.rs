@@ -367,7 +367,7 @@ mod tests {
     fn m9949_a_listed_program_names_the_socket_it_inherited() {
         let socket = Path::new("/tmp/1-roundup-7.sock");
         let reply = json!({"terminals":[
-            {"address":"t1","state":"live","labels":labels("p","a","1",Some(socket))},
+            {"address":"t1","state":"live","labels":labels("p","a","1",Some(socket),None)},
             {"address":"t2","state":"live","labels":labels("p","b","1",None,None)},
         ]});
         let listed = parse("p", &reply);
