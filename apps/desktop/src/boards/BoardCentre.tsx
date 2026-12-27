@@ -565,23 +565,6 @@ export const BoardCentre = () => {
     height: () => host()?.offsetHeight ?? 1,
   });
 
-  createEffect(
-    () => [host(), shown() !== null] as const,
-    ([frame, open], previous) => {
-      if (previous !== undefined) return undefined;
-
-      if (open)
-        frame
-          ?.closest<HTMLElement>(".window")
-          ?.setAttribute("data-main-area", "true");
-
-      return () =>
-        frame
-          ?.closest<HTMLElement>(".window")
-          ?.removeAttribute("data-main-area");
-    },
-  );
-
   onCleanup(() => {
     queueMicrotask(() => {
       if (boardOpen()?.projectPath === connected.project.path) closeBoard();
@@ -601,6 +584,7 @@ export const BoardCentre = () => {
         tabindex={-1}
         aria-label={copy.board}
         data-open={String(shown() !== null)}
+        data-main-area={shown() !== null && progress() === 1 ? "true" : undefined}
         inert={shown() === null}
       >
         <Show when={shown()} keyed>
