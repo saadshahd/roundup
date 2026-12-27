@@ -640,14 +640,14 @@ class Served(unittest.TestCase):
         def parts(*changed):
             return affected.chromium(changed, self.root)
 
-        self.assertEqual(parts("apps/desktop/src/pad/Pad.tsx"), ["browser", "entry"])
-        self.assertEqual(parts("apps/desktop/src/testing/chromePage.ts"), ["browser", "entry"])
+        self.assertEqual(parts("apps/desktop/src/pad/Pad.tsx"), ["browser", "held", "entry"])
+        self.assertEqual(parts("apps/desktop/src/testing/chromePage.ts"), ["browser", "held", "entry"])
         self.assertEqual(parts("apps/desktop/src/pad/page.test.ts"), ["entry"])
-        self.assertEqual(parts("apps/desktop/src/pad/pad.css"), ["browser", "entry"])
-        self.assertEqual(parts("packages/contracts/generated/a.ts"), ["browser", "entry", "lint"])
-        self.assertEqual(parts("tools/chromium-faults/observe.py"), ["browser", "faults", "lint"])
+        self.assertEqual(parts("apps/desktop/src/pad/pad.css"), ["browser", "held", "entry"])
+        self.assertEqual(parts("packages/contracts/generated/a.ts"), ["browser", "held", "entry", "lint"])
+        self.assertEqual(parts("tools/chromium-faults/observe.py"), ["browser", "held", "faults", "lint"])
         self.assertEqual(parts("crates/rupd/src/lib.rs", "apps/desktop/src-tauri/src/lib.rs"), [])
-        self.assertEqual(parts("pnpm-lock.yaml"), ["browser", "faults", "entry", "lint"])
+        self.assertEqual(parts("pnpm-lock.yaml"), ["browser", "held", "faults", "entry", "lint"])
 
     def test_ci7295a_the_shard_count_adds_the_measured_seconds_of_every_test_the_diff_reaches(self):
         self.write({"apps/desktop/src/pad/plain.test.tsx": 'import "./Pad";\n',

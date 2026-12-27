@@ -1,10 +1,12 @@
 """U26: real Chromium startup held until the command has failed, never a timer release."""
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import fcntl
 import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -171,4 +173,7 @@ console.log(JSON.stringify({ status: 'warmed-after-release' }));
 
 
 if __name__ == "__main__":
-    unittest.main()
+    tests = list(unittest.defaultTestLoader.loadTestsFromTestCase(ColdTest))
+    with ThreadPoolExecutor(len(tests)) as pool:
+        results = list(pool.map(lambda test: unittest.TextTestRunner(verbosity=2).run(test), tests))
+    sys.exit(not all(result.wasSuccessful() for result in results))

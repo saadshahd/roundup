@@ -31,7 +31,7 @@ Status: Accepted
 - `rupd`, `rup` and the test core for web shards are built once per Rust source tree and cached, so a PR with no Rust change compiles nothing.
 - A shard that misses that cache starts beside `daemon` and waits for it after setup.
 - Only shard 1 installs WebKit, since the sequencer pins `*_webkit.test.*` there.
-- U26's concurrent cold Chromium run and its two real-time regression tests run once on their own runner, and it must be that runner's first browser command.
+- U26's concurrent cold Chromium run is its runner's first browser command. Its held-startup tests run once on a runner of their own (`chromium held`), side by side: each waits out a real 20 to 60 s deadline on its own browsers, so one after another they took 116 s of waiting, and beside `chromium faults` their tracer would lose events to its bursts.
 - Support tests run once there too, not about 10 s in every shard.
 - On a PR, Clippy for macOS runs inside `mac`, so one macOS runner and cache serve both; a push keeps `mac-clippy` beside it, which reuses the cache `mac` saves.
 - The cold desktop build (330 s) observes `main` pushes only; on a PR, `just clippy` in `mac` catches the deprecation warning it looks for.
@@ -42,6 +42,7 @@ Status: Accepted
 - macOS mounts neither squashfs nor an overlay, so there the state is an archive, unpacked as it downloads: a disk image with a write layer took as long to fetch, 206 s to pack against 52 s, and made the first build read through it 69 s.
 - A lane packs its state at most every 15 minutes: one an hour old was 172 files behind, and each lane compiled for 109 to 183 s.
 - Incremental builds stay on: a change to `contracts` compiled in 46 s with them and in 136 s without.
+- `apple` starts on such an artifact too, the lint's incremental state in it: that state doubles the artifact, and a change in `contracts`, which most crates read, checks in half the time.
 - `contracts` and `observers` start on such an artifact too; C4's two observers run beside each other, each in its own target folder.
 - The `rupd` and `rup` that ship hold no test-only feature, so `mac` builds them in their own folder beside the tests.
 - No test of `mac` starts before every build ends, since some wait for a set time. A `main` run that starts cold builds every target, so the state it uploads holds them all.

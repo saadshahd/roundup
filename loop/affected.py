@@ -13,7 +13,7 @@ runs from where HEAD forked from <base> to the working tree, untracked files inc
 counts. The `first` selector (CI7297b) prints the web test files the diff changes, existing ones only, and nothing else.
 The `spec` selector (SPL2) prints every changed path when all lie in `scenarios/`, and nothing otherwise.
 The `mac` selector (CI9193a) prints `true`, or nothing when no macOS test or ping reaches the diff. The `chromium`
-selector (CI7295h) prints the parts of the `chromium` job whose inputs the diff changes: `browser`, `faults`, `entry`, `lint`.
+selector (CI7295h) prints the parts of the `chromium` job whose inputs the diff changes: `browser`, `held`, `faults`, `entry`, `lint`.
 The `plan` command prints the outputs of `check`'s `plan` job (`name=value` lines) from one read of the diff, the crates and
 the App's files; the Rust outputs take their own base, empty when an experiment builds every crate; `rust_lanes` is the `rust` job's matrix.
 The `web-count` selector (CI7295a) prints the shards a web run of the diff needs, from a text scan that starts no node.
@@ -108,8 +108,8 @@ PING_READS = ('loop/ci-ping.sh', 'loop/app-data.py', 'loop/app-data.test.py', 'l
 MAC_READS = ('tools/ghostty-vt/',)
 
 FAULTS = 'tools/chromium-faults/'
-CHROMIUM_PARTS = {'browser': (FAULTS,), 'faults': (FAULTS,), 'entry': (APP, 'packages/contracts/', 'tools/release/', 'GLOSSARY.md'),
-                  'lint': ('packages/', 'tools/', 'extensions/')}
+CHROMIUM_PARTS = {'browser': (FAULTS,), 'held': (FAULTS,), 'faults': (FAULTS,),
+                  'entry': (APP, 'packages/contracts/', 'tools/release/', 'GLOSSARY.md'), 'lint': ('packages/', 'tools/', 'extensions/')}
 WARM = APP + 'src/testing/warmChrome.ts'
 
 # T7188: what a test target's source reads from a helper binary built beside the test binaries (`rupd`, `rup`, the `terminal`
@@ -331,7 +331,7 @@ def chromium(changed, root=ROOT):
         scan = served_scan(root)
         page = scan.page(HARNESS) | scan.closure(WARM)
         if any(not path.startswith(APP + 'src/') or path.endswith('.css') or path in page for path in app):
-            reached.add('browser')
+            reached |= {'browser', 'held'}
     return [part for part in CHROMIUM_PARTS if part in reached]
 
 
