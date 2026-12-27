@@ -2,7 +2,7 @@
 
 A library that `LD_PRELOAD` puts into every process of a simulated world. It answers the libc calls through which a program learns the time, waits, draws random bytes or has an effect outside itself. The world drives it through one shared page (`crates/sim-page`), whose path is in `SIM_SHM`. Linux on x86_64 only.
 
-Test: `cargo build -p sim-shim && cargo nextest run -p sim-shim`.
+Test: `cargo build -p sim-shim -p rupd && cargo nextest run -p sim`.
 
 - **Rules of the code.** The shim makes only raw system calls (`sim_page::sys!`), allocates nothing and takes no lock, since a replaced call may run in a signal handler or between `fork` and `exec`.
 - **Waits** (`wait.rs`). A timed wait writes its deadline into a slot of the page, then blocks in the kernel without a limit. The world moves the clock, marks the slot as fired and sends signal 62, which ends the wait. Condition variables (`cond.rs`) are replaced as a family, because glibc waits on them inside libc.
