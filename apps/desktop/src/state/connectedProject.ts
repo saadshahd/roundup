@@ -33,6 +33,7 @@ import type { Continuation } from "./continuation";
 import type { AsksState, AskRouting } from "./asks";
 import { syncTerminalScheme } from "../terminal/scheme";
 import { createRailState } from "./rail";
+import type { captureFocus } from "../keys/focus";
 import { createRemovalFailures } from "./removalFailures";
 import { createPanels, type Panels } from "./panels";
 import { dismissalStorage, resumptionStorage } from "./railStorage";
@@ -59,10 +60,19 @@ type Recovery = (draft: Draft, facts: {
   daemonExit: Accessor<DaemonExit | null>;
 }) => Availability;
 
+export type BubblesAtExit = {
+  order: readonly string[];
+  focused: { id: string; focus: ReturnType<typeof captureFocus> } | null;
+  fromRoot: readonly { id: string; listed: boolean }[];
+  openedHere: readonly string[];
+  lastFocused: string | null;
+};
+
 type ProjectDrafts = Drafts & {
   undo: ReturnType<typeof createTodoUndo>;
   importing: ReturnType<typeof createImport> | null;
   settingsView: SettingsViewState;
+  bubblesAtExit: BubblesAtExit | null;
   registerRecovery(surface: string, resolve: Recovery): void;
   availability(draft: Draft, facts: Parameters<Recovery>[1]): Availability;
 };
@@ -84,6 +94,7 @@ export const createProjectDrafts = (): ((path: string) => ProjectDrafts) & { pat
       undo: createTodoUndo(),
       importing: null,
       settingsView: createSettingsView(),
+      bubblesAtExit: null,
       editor: storage.editor,
       recoverable: storage.recoverable,
       registerRecovery: (surface, resolve) => setRecovery(all => ({ ...all, [surface]: resolve })),

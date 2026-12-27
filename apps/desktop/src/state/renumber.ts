@@ -3,17 +3,18 @@ import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
 
 export type Renumbering = ReadonlyMap<string, string | null>;
 
-export const renumbering = (prior: readonly TerminalInfo[], listed: readonly TerminalInfo[]): Renumbering => {
+export type Numbered = Pick<TerminalInfo, "id" | "incarnation">;
+
+export const renumbering = (prior: readonly Numbered[], listed: readonly Numbered[]): Renumbering => {
+  const byId = new Map(listed.map(terminal => [terminal.id, terminal.incarnation]));
   const byIncarnation = new Map(listed.map(terminal => [terminal.incarnation, terminal.id]));
   const moves = new Map<string, string | null>();
 
   for (const terminal of prior) {
-    const now = byIncarnation.get(terminal.incarnation) ?? null;
-
-    if (now !== terminal.id) moves.set(terminal.id, now);
+    if (byId.get(terminal.id) !== terminal.incarnation) moves.set(terminal.id, byIncarnation.get(terminal.incarnation) ?? null);
   }
 
-  const renamed = [...moves.values()].some(id => id !== null) || listed.some(terminal => moves.has(terminal.id));
+  const renamed = [...moves].some(([id, now]) => now !== null || byId.has(id));
 
   return renamed ? moves : new Map();
 };
@@ -25,12 +26,21 @@ export const withExits = (exited: Readonly<Record<string, number | null>>, moves
   ...Object.fromEntries(listed.flatMap(terminal => terminal.running ? [] : [[terminal.id, terminal.exit_code] as const])),
 });
 
+export type TerminalNumbering = {
+  terminalsRead(): boolean;
+  terminalsSettling(): boolean;
+  onRenumber(listener: (moves: Renumbering) => void): () => void;
+};
+
 export const createRenumberFeed = () => {
   const [settling, setSettling] = createSignal(false);
+  const [read, setRead] = createSignal(false);
   const listeners = new Set<(moves: Renumbering) => void>();
 
   return {
     settling,
+    read,
+    first: (work: Promise<void>): Promise<void> => work.finally(() => setRead(true)),
     track: (work: Promise<void>): Promise<void> => {
       setSettling(true);
 
