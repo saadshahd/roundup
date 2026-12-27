@@ -19,6 +19,7 @@ mod cleanup_completion {
 
     const BOUND: Duration = Duration::from_secs(15);
     const CONVERSATION: &str = "11111111-1111-4111-8111-111111111111";
+    const UNSAVED_CONVERSATION: &str = "22222222-2222-4222-8222-222222222222";
 
     struct Run {
         _daemon: rupd_harness::Rupd,
@@ -129,7 +130,7 @@ while True:
         }
 
         async fn ack(&self) -> Result<Value, rpc::RpcError> {
-            self.user.request("agent.signal", json!({"id":self.child,"attempt":"2","payload":{"hook_event_name":"SessionStart","source":"resume","session_id":CONVERSATION}})).await
+            self.user.request("agent.signal", json!({"id":self.child,"attempt":"2","payload":{"hook_event_name":"SessionStart","source":"resume","session_id":UNSAVED_CONVERSATION}})).await
         }
 
         async fn node(&self) -> Value {
