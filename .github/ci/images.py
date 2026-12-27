@@ -59,7 +59,7 @@ def disk_image(image, folders, *extra):
     for path in folders:
         made = Path(f'{root}{path}')
         made.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(['cp', '-cRHp', path, made], check=True)
+        subprocess.run(['/bin/cp', '-cRHp', path, made], check=True)
     for path in extra:
         shutil.copy2(path, root)
     subprocess.run(['hdiutil', 'create', '-srcfolder', root, '-fs', 'APFS', '-format', 'ULFO', '-volname', 'saved', '-quiet', image], check=True)
