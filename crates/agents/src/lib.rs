@@ -578,6 +578,10 @@ struct SteerSettings {
 use store::tests;
 
 impl Agents {
+    pub async fn group_names(&self, full: &str) -> Result<Vec<String>, String> {
+        self.launcher.group_names_call().names(full).await
+    }
+
     pub fn claude_program(&self) -> Option<PathBuf> {
         self.launcher.program()
     }

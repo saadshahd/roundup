@@ -21,6 +21,8 @@ file. What it does comes from the environment, so one script serves every scenar
                            file added, by a run whose settings do not / do allow `mcp__roundup__agent_spawn` (a Door); a process below `claude`
   FAKE_CLAUDE_NO_TRANSCRIPT  set: SessionStart saves no transcript, as for a session Claude Code ends before its first prompt
   FAKE_CLAUDE_HELD_START   a file path (A32): created when HOLD_START blocks before SessionStart
+  FAKE_CLAUDE_GROUP_NAMES  JSON list (HU151): the answer to a group's one-shot name call; unset, the call exits 1
+  FAKE_CLAUDE_ONE_SHOT_LOG a file path (HU151): each group name call appends its input
   FAKE_CLAUDE_LAUNCH_LOG   a file path (A36, A37): each start appends one JSON line {"argv", "env"}: the arguments it was
                            started with and the ANTHROPIC_MODEL and CLAUDE_CODE_EFFORT_LEVEL it saw. The run then plays
                            SessionStart (naming the conversation `--resume` gave, else a fixed one), idles, and appends
@@ -68,6 +70,16 @@ if sys.argv[1:3] == ["-p", "/usage"]:
             log.write(" ".join(sys.argv[1:]) + "\n")
     print(json.dumps({"type": "result", "is_error": False, "result": "Current week (all models): 10% used \u00b7 resets Dec 23 at 4pm (Europe/London)"}))
     sys.exit(0)
+
+
+if sys.argv[1:2] == ["-p"] and "--json-schema" in sys.argv and "names" in json.loads(sys.argv[sys.argv.index("--json-schema") + 1]).get("properties", {}):
+    if os.environ.get("FAKE_CLAUDE_ONE_SHOT_LOG"):
+        with open(os.environ["FAKE_CLAUDE_ONE_SHOT_LOG"], "a") as log:
+            log.write(sys.stdin.read() + "\n")
+    if os.environ.get("FAKE_CLAUDE_GROUP_NAMES"):
+        print(json.dumps({"structured_output": {"names": json.loads(os.environ["FAKE_CLAUDE_GROUP_NAMES"])}}))
+        sys.exit(0)
+    sys.exit(1)
 
 
 def flag(name):

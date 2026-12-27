@@ -271,12 +271,16 @@ pub enum Role {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(
-    description = "HU150: a group's facts. `owner` is the Extension folder whose Agents it holds; the user cannot rename or remove such a group."
+    description = "HU150, HU151: a group's facts. `owner` is the Extension folder whose Agents it holds; the user cannot rename or remove such a group. `short_names` are names that fit the Rail, first the one made at once, then up to three of different lengths; `full_name` is the name the owner passed."
 )]
 pub struct GroupNode {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = String)]
     pub owner: Option<String>,
+    #[serde(default)]
+    pub short_names: Vec<String>,
+    #[serde(default)]
+    pub full_name: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]

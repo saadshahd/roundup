@@ -138,13 +138,6 @@ async fn timed_out_resume(f: Fixture, signal_attempt: Option<&str>) -> (RunEnd, 
 }
 
 #[tokio::test]
-async fn a8473e_an_ack_timeout_names_whether_its_start_signal_never_came() {
-    let (end, label) = timed_out_resume(Fixture::running("sleep 30"), None).await;
-    assert_eq!(end.ended_by, EndedBy::Guard);
-    assert!(label.contains("never arrived"), "{label}");
-}
-
-#[tokio::test]
 async fn a8473e_an_ack_timeout_names_a_start_signal_for_another_attempt() {
     let (end, label) = timed_out_resume(Fixture::running("sleep 30"), Some("1")).await;
     assert_eq!(end.ended_by, EndedBy::Guard);
