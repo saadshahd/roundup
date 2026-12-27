@@ -38,6 +38,10 @@ export const InboxRow = (props: { rolled?: boolean; row: AgentRow; open: boolean
   const act = (label: string, click: () => void, primary = false) =>
     <button type="button" data-button={primary ? "primary" : "quiet"} class="word" aria-describedby={name} disabled={props.actions.busy(props.row)} onClick={click}>{label}</button>;
 
+  const actions = () => node()?.status?.kind === "error" && node()!.can_resume
+    ? act(copy.retry, () => props.actions.retry(props.row))
+    : <>{act(copy.inboxOpen, () => props.actions.open(props.row))}</>;
+
   return <li class="inbox-item" data-row={props.row.key} data-arrived={props.row.arrived ? "" : undefined}>
     <Collapsible.Root open={props.open} onOpenChange={props.toggle}>
       <div class="inbox-head">
@@ -46,11 +50,7 @@ export const InboxRow = (props: { rolled?: boolean; row: AgentRow; open: boolean
           <span id={name} class="inbox-row-name">{entryName()}</span>
           <Show when={props.rolled}><span class="inbox-row-line">{step()}</span></Show>
         </Collapsible.Trigger>
-        <div class="inbox-actions">
-          <Show when={node()?.status?.kind === "error" && node()!.can_resume} fallback={act(copy.inboxOpen, () => props.actions.open(props.row))}>
-            {act(copy.retry, () => props.actions.retry(props.row))}
-          </Show>
-        </div>
+        <div class="inbox-actions">{actions()}</div>
       </div>
       <FailureLine status={node()?.status} class="inbox-failure" dismiss={() => { const each = node();
 
