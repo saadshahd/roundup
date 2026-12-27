@@ -24,6 +24,14 @@ pub enum Hold {
     Relays,
 }
 
+const UNREACHED: &str = "can't reach ";
+const STOPPED: &str = " stopped · ";
+
+#[must_use]
+pub fn is_unreached_ask(kind: contracts::Kind, label: &str) -> bool {
+    kind == contracts::Kind::NeedsYou && (label.starts_with(UNREACHED) || label.contains(STOPPED))
+}
+
 pub fn shown(status: &contracts::Status, hold: Option<&Hold>) -> contracts::Status {
     use contracts::{Kind, Status, Weight};
     let own_ask = status.kind == Kind::NeedsYou
@@ -78,10 +86,10 @@ pub fn holders(asks: &[Ask], reach: impl Fn(&str) -> Reach) -> BTreeMap<String, 
                             .iter()
                             .filter(|other| matches!(&other.to, Addressee::Agent(n) if n == name))
                             .count();
-                        Hold::NeedsYou(format!("{role} stopped · {waiting} waiting"))
+                        Hold::NeedsYou(format!("{role}{STOPPED}{waiting} waiting"))
                     }
                     Reach::Unreachable(cause) => {
-                        Hold::NeedsYou(format!("can't reach {name}: {cause}"))
+                        Hold::NeedsYou(format!("{UNREACHED}{name}: {cause}"))
                     }
                 };
                 match holds.get(&ask.asker) {

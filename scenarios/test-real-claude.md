@@ -44,47 +44,22 @@ Cost observer (TC1): `e11_a_tool_result_matches_the_next_turn` also asserts D3â€
 ## Inventory for E10
 
 
-<details><summary><code>crates/rup/tests/a35.rs</code>: 8</summary>
-
-- `a35_a_missing_saved_conversation_is_a_recording_failure`
-- `a35_an_old_checkpoint_is_not_rewindable`
-- `a35_marks_do_not_follow_a_replaced_directory_symlink`
-- `a35_marks_keep_door_only_write_authorization`
-- `a35_marks_survive_a_restart`
-- `a35_the_original_conversation_is_untouched`
-- `a35_write_records_a_mark_per_agent`
-
-</details>
-
-<details><summary><code>crates/rup/tests/d9.rs</code>: 2</summary>
-
-
-</details>
-
-<details><summary><code>crates/rup/tests/e2e.rs</code>: 24</summary>
+<details><summary><code>crates/rup/tests/e2e.rs</code>: 10</summary>
 
 - `a16_removing_an_agent_leaves_its_pads_and_todos_untouched`
-- `a26_a_subagent_started_by_a_subagent_sits_three_deep_under_the_door_through_rup_mcp`
 - `a33_an_idle_agent_with_a_blocked_todo_reads_blocked`
 - `a33_completing_the_blocker_reads_idle`
 - `a33_deleting_the_todo_reads_idle`
 - `b24_a_door_reads_its_brief_then_creates_and_updates_a_todo_over_mcp`
-- `d2_status_follows_the_hooks_in_order`
 - `d2_the_first_prompt_names_the_agent`
-- `d3_provenance_names_the_agent_that_created_the_todo`
-- `d3_the_todo_the_agent_created_is_listed`
 - `d4_ten_idle_agents_cost_the_daemon_less_than_150_mb`
 - `d8_ten_idle_agents_with_sampling_stay_under_the_budget`
-- `e3_the_fake_claude_runs_both_session_start_commands_and_reads_the_context`
-- `e6_a_late_shim_goes_missing_then_up`
 - `e6_a_shim_started_at_once_goes_pending_to_up_and_never_missing`
-- `e6_no_shim_is_missing_with_the_status_unchanged_and_hooks_do_not_count`
-- `f3_a_door_spawns_into_a_worktree_when_the_setting_is_on`
-- `f3_a_door_starts_a_child_with_agent_spawn_and_the_child_is_the_doors_own`
 - `h15_every_hook_call_of_a_ten_tool_use_loop_is_answered_and_the_final_stop_leaves_the_agent_idle`
-- `m9_a_door_asked_for_a_workstream_makes_one`
 
 </details>
+
+
 
 <details><summary><code>crates/rup/tests/o12.rs</code>: 1</summary>
 
@@ -92,16 +67,15 @@ Cost observer (TC1): `e11_a_tool_result_matches_the_next_turn` also asserts D3â€
 
 </details>
 
-<details><summary><code>crates/rupd/tests/b21_stopped_door.rs</code>: 6</summary>
 
-- `b21_a_failed_start_keeps_the_entries_waiting`
-- `b21_a_refusal_other_than_a_stopped_door_is_logged_and_retried`
-- `b21_a_removed_door_gets_no_waiting_digest`
-- `b21_a_reopened_door_waits_until_explicit_start`
-- `b21_a_stopped_door_waits_silently_and_gets_the_newest_entry_on_start`
+
+<details><summary><code>crates/rupd/tests/b21_stopped_door.rs</code>: 1</summary>
+
 - `b21_start_releases_each_changed_child_under_b22s_caps`
 
 </details>
+
+
 
 <details><summary><code>apps/desktop (web test files)</code>: 20</summary>
 
@@ -123,6 +97,8 @@ Cost observer (TC1): `e11_a_tool_result_matches_the_next_turn` also asserts D3â€
 - `src/testing/u463_real_daemon.test.ts`
 
 </details>
+
+
 
 
 **E2704b retired.** B2704a's rename note is gone (UN1b): a renamed Agent reads its new name from `agent_context`, which `e2704a_destinations_follow_names_once` and `e9_the_context_text_starts_with_the_name_line` hold.

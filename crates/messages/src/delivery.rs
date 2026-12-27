@@ -301,7 +301,10 @@ fn stalled(kind: Kind, label: &str) -> bool {
 }
 
 fn at_prompt(kind: Kind, label: &str) -> bool {
-    stop_recorded(kind, label) || agents::stop_asks(kind, label) || stalled(kind, label)
+    stop_recorded(kind, label)
+        || agents::stop_asks(kind, label)
+        || agents::ask_holder::is_unreached_ask(kind, label)
+        || stalled(kind, label)
 }
 
 pub(super) fn ready(status: &contracts::Status) -> bool {

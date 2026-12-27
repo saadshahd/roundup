@@ -238,11 +238,12 @@ impl ProgramFold {
                     return None;
                 }
                 let entry = self.deferred.take()?;
-                self.settle(entry.kind, entry.label, false)
+                self.settle(entry.kind, entry.label, true)
             }
             Observation::Signal(payload) if self.ending == Ending::Running => {
                 self.active_at = (self.clock)();
                 self.count_tools(&payload);
+                self.deferred.take_if(|entry| entry.kind == Kind::Idle);
                 let current = self.status.as_ref().map(|s| s.kind);
                 let (kind, label) = self.reader.and_then(|read| read(current, &payload))?;
                 self.settle(kind, label, true)

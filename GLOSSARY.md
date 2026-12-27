@@ -10,6 +10,8 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Quota headroom (`QuotaHeadroom`, an Adapter's normalized remaining share, reset time and cost-tier weight; internal, P14) | none | — |
 | Auto route (`auto_route`, the pure selector of an `auto` launch's Engine, Model and Effort) | none | — |
 | Route reason (`route_reason`, the one-line why of an `auto` pick) | none | — |
+| Simulated world (`crates/sim-page`, `crates/sim-shim`, `SIM_SHM`: real programs whose clock, waits, random bytes and faults the test drives) | none | — |
+| Effect (`sim_page::Class`, `EffectRecord`: a numbered act of a program on the world's disk, sockets or processes) | none | — |
 | Handler (`rpc::Handler`, the typed function `dispatch_methods!` calls) | none | — |
 | With params (`rpc::WithParams`, marks a Handler that takes the decoded params) | none | — |
 | Context only (`rpc::CtxOnly`, marks a Handler of a method with no params) | none | — |

@@ -370,6 +370,21 @@ impl Rail {
         ).optional()?)
     }
 
+    pub(super) fn first_instruction_unreceived(
+        &self,
+        agent: AgentId,
+        attempt: &str,
+    ) -> Result<bool, StoreError> {
+        let Some(delivery) = self.first_instruction(agent, attempt)? else {
+            return Ok(false);
+        };
+        Ok(self.db.query_row(
+            "SELECT state IN ('prepared','uncertain') FROM instruction_deliveries WHERE id=?",
+            [delivery],
+            |row| row.get(0),
+        )?)
+    }
+
     pub(super) fn submit_first_note(
         &mut self,
         agent: AgentId,
@@ -478,13 +493,15 @@ impl Rail {
     /// text, for a reopen to write again.
     pub(super) fn retrying_first_instructions(
         &self,
-    ) -> Result<Vec<(String, String, String)>, StoreError> {
+    ) -> Result<Vec<(String, String, String, String)>, StoreError> {
         let mut query = self.db.prepare(
-            "SELECT r.agent,d.attempt,d.text FROM instruction_deliveries d JOIN instruction_revisions r ON r.revision=d.revision
-             WHERE d.first=1 AND d.state='prepared' AND d.message IS NULL AND d.tries>0 ORDER BY d.id",
+            "SELECT CAST(d.id AS TEXT),r.agent,d.attempt,d.text FROM instruction_deliveries d JOIN instruction_revisions r ON r.revision=d.revision
+             WHERE d.first=1 AND d.state='prepared' AND d.message IS NULL AND d.stored IS NULL ORDER BY d.id",
         )?;
         let rows = query
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+            .query_map([], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            })?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
     }
