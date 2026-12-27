@@ -66,7 +66,7 @@ Status: Accepted
 - One cache key per OS serves every workspace build; only a job that builds the whole workspace saves it, and experiment PRs use their own namespace.
 - On macOS a file holding the build plan's hash steers rust-cache's key and is removed after the restore, so `affected.py` does not count it.
 - rust-cache stores no path dependency, so `vendor/` builds have their own cache, and their sources take a fixed old mtime so cargo calls them fresh.
-- `node_modules`, `postinstall` output included, restores as one entry keyed by every install input; only `main` saves it, and only jobs it helps opt in.
+- `node_modules`, `postinstall` output included, is one image keyed by every install input, mounted on Linux and a cache entry on macOS; no pull request saves it, and only jobs it helps opt in.
 - `setup-node` v5 would turn on a pnpm store cache a hit never uses, so it is off.
 - `gh pr edit --attach` needs gh 2.102.0.
 - The prepared boxd image holds only agent-browser's Chrome, so it is linked onto the system path; `AGENT_BROWSER_EXECUTABLE_PATH` would relaunch profile sessions on a blank page.
