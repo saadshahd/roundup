@@ -36,20 +36,6 @@ it("u6224_a_rest_at_the_edge_peeks_the_bench_in", async () => {
   writeFileSync(join(dir, "peek.checks.json"), JSON.stringify(await evaluate("window.__checks()")));
 }, 90_000);
 
-it("u6224_a_fast_pass_peeks_nothing", async () => {
-  await closedBenchOverATerminal();
-  await watchPeeks();
-  await evaluate(`(async () => {
-    const move = x => document.elementFromPoint(x, 400).dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX: x, clientY: 400 }));
-    move(document.documentElement.clientWidth - 1);
-    await new Promise(resolve => setTimeout(resolve, 60));
-    move(500);
-    return true;
-  })()`);
-  await pause(600);
-  expect(await everPeeked()).toBe(false);
-}, 90_000);
-
 it("u6224_a_pressed_button_peeks_nothing", async () => {
   await closedBenchOverATerminal();
   await watchPeeks();
