@@ -44,11 +44,11 @@ def move(saved, own, path):
 
 
 def squash(image, folders, *extra):
-    """An image of the absolute `folders` at their whole paths, and of the files `extra` at its root."""
-    # `-no-strip` keeps each folder's whole path, so two folders of one name stay apart.
+    """An image of the absolute `folders` at their whole paths (`-no-strip`, so two folders of one name stay apart), and of
+    the files `extra`, which a second call adds at its root."""
     subprocess.run(['mksquashfs', *folders, image, '-no-strip', '-comp', 'zstd', '-Xcompression-level', '3', '-b', '256K',
                     '-no-xattrs', '-no-progress', '-quiet'], check=True)
-    if extra:  # added to the image just made, so they take its options and land at its root
+    if extra:
         subprocess.run(['mksquashfs', *extra, image, '-no-recovery', '-no-progress', '-quiet'], check=True)
 
 
@@ -77,13 +77,13 @@ def age(artifact):
 
 
 def pull(name, folder):
-    """The newest artifact `name`, opened in `folder`, or None, with the reason printed, when none could be had."""
+    """The newest artifact `name`, opened in `folder`, or None, with the reason printed, when none could be had. The API
+    answers with a signed address, which takes no `Authorization` header."""
     opened = Path(folder).absolute() / 'image'
     try:
         if not (last := newest(name)):
             print(f'no artifact {name}')
             return None
-        # The API answers with a signed address, which takes no `Authorization` header.
         address = subprocess.run(['curl', '-sSf', '--retry', '3', '-o', '/dev/null', '-w', '%{redirect_url}', '-H', '@-', last['archive_download_url']],
                                  check=True, stdout=subprocess.PIPE, text=True, input=f"Authorization: Bearer {os.environ['GH_TOKEN']}").stdout
         if MAC:

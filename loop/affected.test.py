@@ -64,7 +64,7 @@ def cargo_metadata(root):
         return dict(
             name=name,
             manifest_path=str(folder / "Cargo.toml"),
-            dependencies=[dict(name=dep) for dep in deps] + [dict(name="serde")],
+            dependencies=[dict(name=dep, target=None) for dep in deps] + [dict(name="serde", target=None)],
             targets=targets,
         )
 
@@ -117,7 +117,7 @@ class Manifests(unittest.TestCase):
             "optional": '[dependencies]\nbase = { path = "../base", optional = true }',
             "shared": "[dependencies]\nbase.workspace = true",
             "shared_renamed": "[dependencies]\nalias.workspace = true",
-            "nested": f"[dependencies.base]\npath = '../base'",
+            "nested": "[dependencies.base]\npath = '../base'",
         }
         files = {"Cargo.toml": '[workspace]\nmembers = ["crates/*"]\nexclude = ["vendor/out"]\n[workspace.dependencies]\n'
                                'base = { path = "crates/base" }\nalias = { package = "base", path = "crates/base" }\nserde = "1"\n'
@@ -286,7 +286,6 @@ class RustSelection(Fixture):
 class RustReads(unittest.TestCase):
     """L89: a file outside `crates/` that a Rust source names selects the crate of that source, on the repository itself."""
 
-    # Repository paths a source names and does not read: `approval.rs` lists the commands an Agent may run.
     NAMED_ONLY = {("agents", "packages/lint/scan.py")}
 
     def test_l89_a_file_a_rust_source_reads_outside_its_crate_selects_the_crate(self):
@@ -305,7 +304,6 @@ class RustReads(unittest.TestCase):
                         changed = path if path in files else path + "/any"
                         if (crate, path) not in self.NAMED_ONLY and crate not in affected.crates([changed], members):
                             missed.add((crate, file, path))
-        # `sweep_rupd_harness` reads the text of the App's tests alone: `TESTS_READERS` selects it.
         self.assertEqual(missed, {("rupd", "crates/rupd/tests/sweep_rupd_harness.rs", path) for path in
                                   ("apps/desktop/src-tauri/tests", "apps/desktop/src-tauri/tests/support/isolated_rupd.rs")})
 
@@ -431,6 +429,18 @@ class RustLanes(Fixture):
         self.assertEqual(sorted(self.binaries(self.lanes(["crates/plain/src/lib.rs"]))), ["plain", "plain::quiet"])
         self.assertEqual(self.lanes(["docs/n.md"]), [])
 
+    def test_ci7297c_a_lane_is_windowed_when_its_build_holds_a_crate_that_opens_windows(self):
+        packages = {package["name"]: package for package in self.meta["packages"]}
+        packages["gamma"]["dependencies"].append(dict(name="tauri", target=None))
+        packages["beta"]["dependencies"].append(dict(name="tauri", target='cfg(target_vendor = "apple")'))
+        def windowed(path):
+            return [lane["windowed"] for lane in self.lanes([path])]
+
+        self.assertEqual(windowed("crates/gamma/tests/leaf.rs"), [True])
+        self.assertEqual(windowed("crates/beta/tests/calm.rs"), [False])
+        self.assertEqual(windowed("crates/plain/tests/quiet.rs"), [False])
+        self.assertEqual(windowed("crates/plain/src/lib.rs"), [True], "`--workspace --lib` builds every library")
+
     def test_ci7297c_a_helper_build_brings_none_of_its_own_tests(self):
         with patch.object(affected, "HELPER_CRATES", ("beta",)):
             lanes = self.lanes(["crates/alpha/tests/solo.rs"])
@@ -535,7 +545,9 @@ class RustLane(Fixture):
         config = self.root / ".config/nextest.toml"
         config.parent.mkdir()
         config.write_text("[profile.mac]\ndefault-filter = 'binary_id(=gamma::leaf)'\n")
-        mac = lambda *changed: affected.mac(changed, self.meta, self.root, {})
+        def mac(*changed):
+            return affected.mac(changed, self.meta, self.root, {})
+
         self.assertTrue(mac("crates/alpha/src/util.rs"))
         self.assertTrue(mac("tools/ghostty-vt/manifest.json"))
         self.assertTrue(mac(".cargo/config.toml"))
@@ -565,7 +577,9 @@ class Plan(unittest.TestCase):
     """L89: the outputs of `check`'s `plan` job."""
 
     def plan(self, *changed, base="HEAD^1", rust_base="HEAD^1", **answers):
-        answer = lambda lane, since: answers.get(lane.replace("-", "_"), "") if since else "all"
+        def answer(lane, since):
+            return answers.get(lane.replace("-", "_"), "") if since else "all"
+
         with patch.object(affected, "answer", answer), patch.object(affected, "changed_since", return_value=list(changed)):
             return affected.plan(base, rust_base)
 
@@ -623,7 +637,9 @@ class Served(unittest.TestCase):
         self.write({"apps/desktop/harness.html": '<script src="/src/testing/harness.tsx"></script>',
                     "apps/desktop/src/testing/harness.tsx": 'import "../pad/Pad";\n',
                     "apps/desktop/src/testing/warmChrome.ts": 'import { openPage } from "./chromePage";\n'})
-        parts = lambda *changed: affected.chromium(changed, self.root)
+        def parts(*changed):
+            return affected.chromium(changed, self.root)
+
         self.assertEqual(parts("apps/desktop/src/pad/Pad.tsx"), ["browser", "entry"])
         self.assertEqual(parts("apps/desktop/src/testing/chromePage.ts"), ["browser", "entry"])
         self.assertEqual(parts("apps/desktop/src/pad/page.test.ts"), ["entry"])
@@ -637,7 +653,9 @@ class Served(unittest.TestCase):
         self.write({"apps/desktop/src/pad/plain.test.tsx": 'import "./Pad";\n',
                     "apps/desktop/src/testing/shardDurations.json":
                         '{"src/pad/page.test.ts": 398, "src/pad/plain.test.tsx": 1038, "src/other.test.ts": 9000}'})
-        count = lambda path: affected.web_count([path], self.root)
+        def count(path):
+            return affected.web_count([path], self.root)
+
         self.assertEqual(count("apps/desktop/src/pad/plain.test.tsx"), 1)
         self.assertEqual(count("apps/desktop/src/pad/Pad.tsx"), 2)
         self.assertEqual(count("apps/desktop/vite.config.ts"), "all")

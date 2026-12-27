@@ -11,7 +11,7 @@ case "${1:-}" in
   report)
     echo "::group::disk $2"
     df -h /
-    du -sh "$HOME/.cargo" "$HOME/.rustup" "$HOME/.agent-browser" "$HOME/.local/share/pnpm" "$HOME/.cache" "$HOME/.npm" \
+    [ "$(df --output=avail -BG / | tail -n 1 | tr -dc 0-9)" -ge 20 ] || du -sh "$HOME/.cargo" "$HOME/.rustup" "$HOME/.agent-browser" "$HOME/.local/share/pnpm" "$HOME/.cache" "$HOME/.npm" \
       "${GITHUB_WORKSPACE:-.}/target" "${GITHUB_WORKSPACE:-.}/node_modules" "${GITHUB_WORKSPACE:-.}/artifacts" \
       "${RUNNER_TEMP:-/tmp}" /tmp/chrome-page-* /tmp/vite-cache-* /tmp/roundup-real-* 2>/dev/null | sort -rh | head -15
     echo "::endgroup::" ;;

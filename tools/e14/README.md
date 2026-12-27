@@ -127,9 +127,10 @@ lanes and absent/incomplete evidence. They are not benchmark measurements.
   memory or combines both runners' evidence, so the helper only orchestrates
   these existing tools and validates their results.
 
-Rust report identities live in `rust-suites.json`: `real_test_prefixes` classifies
-concurrency and `required_test_prefix` requires B21 evidence. These are report
-references, not launch sites. The observer runs test lanes through
+The Rust tests counted for real-Claude concurrency are those in nextest's `real-claude`
+group: the run wrapper records the group nextest gives each test, and `start_real` fails a
+test that starts a real `claude` outside it. `required_test_prefix` in `rust-suites.json`
+requires B21 evidence; it is a report reference, not a launch site. The observer runs test lanes through
 `loop/app-data.py`, which owns their app-data isolation and cleanup. The manifest
 is included in the observer revision hashes so comparisons cannot mix classifications.
 

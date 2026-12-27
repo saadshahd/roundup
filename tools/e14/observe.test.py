@@ -105,7 +105,7 @@ class E14(unittest.TestCase):
             for i in range(5):
                 (traces / f"{i}.json").write_text(json.dumps(dict(
                     id=f"rup::real_daemon::e12_model_boundary::case{i}", start=start + i * 0.1,
-                    end=start + (i + 1) * 0.1, exit_code=0)))
+                    end=start + (i + 1) * 0.1, exit_code=0, real=True)))
             self.assertEqual(observer.overlap(observer.rust_rows(report)), 1)
             (traces / "4.json").unlink()
             with self.assertRaisesRegex(ValueError, "execution intervals"):
@@ -123,7 +123,7 @@ class E14(unittest.TestCase):
             events.mkdir()
             for name, start, code in (("steady", 1, 0), ("racy", 1, 1), ("racy", 2, 0)):
                 (events / f"{name}{start}.json").write_text(json.dumps(dict(
-                    id=f"rup::e2e::{name}", start=start, end=start + 0.5, exit_code=code)))
+                    id=f"rup::e2e::{name}", start=start, end=start + 0.5, exit_code=code, real=False)))
             self.assertEqual([r["start"] for r in observer.rust_rows(report)], [1, 2])
             self.assertEqual(observer.flaky_rust(report), ["rup::e2e::racy"])
 
@@ -138,7 +138,7 @@ class E14(unittest.TestCase):
             (directory / "tests" / f"{binary}.rs").write_text(f'#[test] fn {prefix}observer_fixture() {{ std::thread::sleep(std::time::Duration::from_millis(10)); }}')
             report = directory / "junit.xml"
             (directory / ".config").mkdir()
-            (directory / ".config/nextest.toml").write_text("")
+            (directory / ".config/nextest.toml").write_text('[test-groups.real-claude]\nmax-threads = 4\n[[profile.default.overrides]]\nfilter = "all()"\ntest-group = "real-claude"\n')
             config = observer.nextest_config(directory, directory)
             result = subprocess.run(["cargo", "nextest", "run", "--manifest-path", str(directory / "Cargo.toml"), "--config-file", str(config)], env=dict(os.environ, E14_RUST_EVENTS=str(directory / "rust-events")), capture_output=True, text=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

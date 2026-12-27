@@ -22,6 +22,8 @@ Status: Accepted
 - A Rust lane runs eight test threads on four vCPUs, since most tests wait; a test that starves at that names its `threads-required` in `.config/nextest.toml`.
 - Each Rust lane builds only its own binaries, under `--workspace`, so it restores what `main` built; a filter keeps a helper crate's anchor test out of the lane that only needs its program.
 - The Rust lanes share one saved build, which one job packs without its test programs: each lane links the few it runs, and five images of them did not fit the packing lanes' time.
+- A Rust lane whose build holds no crate that opens windows does not install the libraries of those crates: `apt-get` took 37 s of a 60 s setup. A lane that needs one and lacks it fails to build, so a wrong plan is never green.
+- The saved build starts to download before the toolchain is there, so its key names the pinned toolchain file, not what `rustc` prints. Cargo compares the compiler itself.
 - Web shards are the fewest that keep each within the time budget on measured durations, heavy files counted whole (16 shards and 5 Rust lanes once cut burst slots from 31 to 21).
 - The test sequencer gives each file, longest first, to the shard it makes finish soonest.
 - Rust and web jobs allow long timeouts because a cold cache under a full runner pool makes setup build `rupd` for up to 16 min.
@@ -42,6 +44,8 @@ Status: Accepted
 - Incremental builds stay on: a change to `contracts` compiled in 46 s with them and in 136 s without.
 - `contracts` and `observers` start on such an artifact too; C4's two observers run beside each other, each in its own target folder.
 - The `rupd` and `rup` that ship hold no test-only feature, so `mac` builds them in their own folder beside the tests.
+- No test of `mac` starts before every build ends, since some wait for a set time. A `main` run that starts cold builds every target, so the state it uploads holds them all.
+- `apple` lints the macOS cfgs on Linux: its C compiler (`apple-cc.sh`) writes empty objects, as a lint links nothing.
 - Sparse checkouts skip 2.3 GB of perf evidence that no command there reads.
 - `mac` installs no Node packages (44 s install, 50 s cache save); packaging installs them in `bundle-build`.
 - Main-only release builds run beside the full tests to keep each macOS job short; that job's 75 min allows C9b and S1 in a row.
@@ -52,11 +56,22 @@ Status: Accepted
 - A failed lane turns `check` red at once through a failed check run named `check` carrying the run's id, which `check` clears once every lane passes, in any attempt.
 - A draft run's skipped `check` takes another name: GitHub counts a skipped required check as passed, which once let a red head merge (#5430).
 - A PR, push or nightly accepts planned lane skips; failed or cancelled lanes never pass.
+- `check` runs under `always()`, not `!cancelled()`: a cancelled run must not skip it, since a skipped required check passes. A PR waits for one machine there, not two, as `check` reads every lane itself and `lanes` runs on `main`'s events only.
+- A dispatched run (`beside.sh`) puts this branch's check files on `main` and on the merge, with fixed dates, so `HEAD^1` differs by the PR's own change alone and every job sees the same commits.
 - A push run that skips a main-only job after its lanes passed fails, naming the job.
 - Only `cache-sweep` writes caches and reads PRs: it keeps `main`'s newest entry per family, fails over 9 GB and deletes nothing when it cannot read the open PRs.
 - A failed publish leaves `check` as it was, and `publish` uploads the Dev feed before the Stable artifact.
 - `publish` needs a status function in its condition because `first` is skipped on a push and the skip reaches every descendant.
 - The workflow's default token is read-only; only `publish` widens it.
+
+### What a diff reaches (`loop/affected.py`)
+
+- A crate test or build script that reads a file outside its crate and dependencies is in a table, and `RustReads` in `affected.test.py` fails when a Rust file names a path the table lacks.
+- A test binary that reads the text of every crate's `tests/` folder (`TESTS_READERS`) joins the diff of a test file.
+- The macOS build of libghostty-vt runs in no Linux job, so its inputs start `mac` (runs 49801156883 and 49825617875).
+- The `browser` part of `chromium` also reads the closure of the page it opens; `entry` builds the App and measures it.
+- `vendor/` reaches every crate. The App server compiles a page with the App's configuration, styles and contracts, which a text scan cannot follow, so those paths are listed.
+- `web_count` copies the time model of `shardSequencer.ts`, which places the files: the count only sizes the matrix.
 
 ### Runners and caches (`.github/actions/setup`)
 

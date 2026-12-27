@@ -1,5 +1,6 @@
 use super::*;
 use desktop::handle_run_event;
+use std::cell::RefCell;
 use tauri::RunEvent;
 
 pub(super) fn serve_one_answer(socket: PathBuf) {
@@ -189,7 +190,19 @@ fn s5981a_the_next_app_reattaches_the_same_agents() {
     let real = Real::start(true);
     let (id, program, owner) = real.spawn_agent();
     eventually("the fake claude's first launch", || real.launches() >= 1);
-    let before = real.rpc("rail.tree", Value::Null).unwrap();
+    let node = |nodes: &Value| {
+        nodes
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["id"] == id.as_str())
+            .cloned()
+    };
+    let was = RefCell::new(Value::Null);
+    eventually("the first launch's Conversation in the rail", || {
+        *was.borrow_mut() = node(&real.rpc("rail.tree", Value::Null).unwrap()).unwrap();
+        was.borrow()["conversation"].is_string()
+    });
     invoke(&real.webview, "exit_for_update", json!({})).unwrap();
     real.exited.recv_timeout(WAIT).unwrap();
 
@@ -204,17 +217,10 @@ fn s5981a_the_next_app_reattaches_the_same_agents() {
         )
         .unwrap()
     };
-    let after = rpc("rail.tree");
-
-    let node = |nodes: &Value| {
-        nodes
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|n| n["id"] == id.as_str())
-            .cloned()
-    };
-    let (was, now) = (node(&before).unwrap(), node(&after).expect("same Agent id"));
+    let (was, now) = (
+        was.into_inner(),
+        node(&rpc("rail.tree")).expect("same Agent id"),
+    );
     assert_eq!(now["parent"], was["parent"]);
     assert_eq!(now["name"], was["name"]);
     assert_eq!(now["conversation"], was["conversation"]);

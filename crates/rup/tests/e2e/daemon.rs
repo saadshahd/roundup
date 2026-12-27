@@ -549,6 +549,12 @@ pub async fn wait_until_idle(
 }
 
 pub fn start_real(fixture: &str, env: &[(&str, &str)]) -> Project {
+    if let Ok(group) = std::env::var("NEXTEST_TEST_GROUP") {
+        assert_eq!(
+            group, "real-claude",
+            "E14: `.config/nextest.toml` caps the tests that start a real claude"
+        );
+    }
     let model = aimock::Model::start(fixture);
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path().join("home");

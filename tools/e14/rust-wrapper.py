@@ -9,6 +9,7 @@ import time
 
 output = Path(os.environ["E14_RUST_EVENTS"]) / f"{os.getpid()}.json"
 row = dict(id=os.environ["NEXTEST_BINARY_ID"] + "::" + os.environ["NEXTEST_TEST_NAME"],
+           real=os.environ["NEXTEST_TEST_GROUP"] == "real-claude",
            start=time.time_ns() / 1_000_000)
 with output.open("x") as stream:
     json.dump(row, stream)

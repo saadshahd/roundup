@@ -12,6 +12,7 @@ ENV = {**os.environ, 'CARGO_TARGET_DIR': 'target', 'CARGO_NET_OFFLINE': 'true'}
 SUDO = ['sudo'] if os.geteuid() else []
 FILES = {
     '.gitignore': 'target\n',
+    'rust-toolchain.toml': Path(__file__).parents[2].joinpath('rust-toolchain.toml').read_text(),
     'Cargo.toml': '[package]\nname = "toy"\nversion = "0.1.0"\nedition = "2021"\n',
     'build.rs': '''fn main() {
     println!("cargo:rerun-if-changed=data");
@@ -29,7 +30,6 @@ class RustState(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
         self.repo = self.root / 'repo'
-        # An overlay leaves a folder of root's behind.
         self.addCleanup(subprocess.run, [*SUDO, 'rm', '-rf', self.root], check=True)
         for path, text in FILES.items():
             Path(self.repo, path).parent.mkdir(parents=True, exist_ok=True)
@@ -54,7 +54,7 @@ class RustState(unittest.TestCase):
         return folder, self.run_in('python3', str(SCRIPT), 'restore', str(self.image), str(folder), **env)
 
     def unmount(self):
-        if sys.platform == 'darwin':  # nothing is mounted there
+        if sys.platform == 'darwin':
             return
         mounts = [line.split()[1] for line in Path('/proc/mounts').read_text().splitlines() if line.split()[1].startswith(f'{self.root}/')]
         for path in reversed(mounts):

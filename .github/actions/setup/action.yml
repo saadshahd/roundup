@@ -4,6 +4,9 @@ inputs:
   rust:
     description: Install the Rust toolchain and native build tools; `build` installs only the toolchain and builds `rupd`, `rup` and the test core while Node installs.
     default: 'true'
+  windowing:
+    description: On Linux, install the libraries `desktop` and `native` link; `false` for a lane whose build holds neither.
+    default: 'true'
   browser:
     description: Install the browser used to inspect the rendered App.
     default: 'false'
@@ -78,14 +81,14 @@ runs:
         prefix="$HOME/.agent-browser-npm"
         echo "$prefix/bin" >>"$GITHUB_PATH"
         setsid bash -c 'npm install -g --prefix "$1" agent-browser@0.27.0 && PATH="$1/bin:$PATH" && agent-browser install && { [ "$(uname)" != Linux ] || ! ldd "$HOME"/.agent-browser/browsers/chrome-*/chrome | grep -q "not found" || agent-browser install --with-deps; }; echo $? >"$2"' _ "$prefix" "$RUNNER_TEMP/browser.status" >"$RUNNER_TEMP/browser.log" 2>&1 </dev/null &
-    - if: runner.environment != 'self-hosted' && inputs.rust == 'true' && runner.os == 'Linux'
+    - if: runner.environment != 'self-hosted' && inputs.rust == 'true' && inputs.windowing == 'true' && runner.os == 'Linux'
       id: apt-archives
       uses: actions/cache@v5
       with:
         path: ~/apt-archives/*.deb
         key: apt-tauri-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/actions/setup/action.yml') }}
         restore-keys: apt-tauri-${{ runner.os }}-${{ runner.arch }}-
-    - if: runner.environment != 'self-hosted' && inputs.rust == 'true' && runner.os == 'Linux'
+    - if: runner.environment != 'self-hosted' && inputs.rust == 'true' && inputs.windowing == 'true' && runner.os == 'Linux'
       name: Start Tauri packages
       shell: bash
       run: |
@@ -101,11 +104,6 @@ runs:
         echo CARGO_TARGET_DIR=target >>"$GITHUB_ENV"
         echo CARGO_PROFILE_DEV_DEBUG=0 >>"$GITHUB_ENV"
         echo CARGO_PROFILE_TEST_DEBUG=0 >>"$GITHUB_ENV"
-    - if: runner.environment != 'self-hosted' && inputs.rust != 'false'
-      uses: dtolnay/rust-toolchain@master
-      with:
-        toolchain: 1.99.0
-        components: clippy, rustfmt
     - if: inputs.rust-state != '' && github.event_name != 'schedule'
       name: Start Rust state
       shell: bash
@@ -114,6 +112,11 @@ runs:
         NAME: ${{ inputs.rust-state }}
       run: |
         nohup bash -c 'python3 .github/ci/rust_state.py fetch "$NAME" "$RUNNER_TEMP/rust-state"; echo $? >"$RUNNER_TEMP/rust-state.status"' >"$RUNNER_TEMP/rust-state.log" 2>&1 </dev/null &
+    - if: runner.environment != 'self-hosted' && inputs.rust != 'false'
+      uses: dtolnay/rust-toolchain@master
+      with:
+        toolchain: 1.99.0
+        components: clippy, rustfmt
     - if: runner.environment != 'self-hosted' && inputs.rust == 'true' && runner.os == 'Linux'
       name: Wait for runner disk
       shell: bash
@@ -301,7 +304,7 @@ runs:
         key: ${{ steps.vendored.outputs.key }}
     - uses: taiki-e/install-action@just
       if: runner.environment != 'self-hosted'
-    - if: runner.environment != 'self-hosted' && inputs.rust == 'true' && runner.os == 'Linux'
+    - if: runner.environment != 'self-hosted' && inputs.rust == 'true' && inputs.windowing == 'true' && runner.os == 'Linux'
       name: Wait for Tauri packages
       shell: bash
       run: |

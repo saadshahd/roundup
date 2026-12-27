@@ -57,8 +57,7 @@ def rust_rows(path):
         suite, name = case.attrib["classname"], case.attrib["name"]
         start = datetime.fromisoformat(case.attrib["timestamp"]).timestamp() * 1000
         test = f"{suite}::{name}"
-        real = test.startswith(tuple(RUST_SUITES["real_test_prefixes"]))
-        rows.append(dict(id=test, start=start, end=start + float(case.attrib["time"]) * 1000, real=real))
+        rows.append(dict(id=test, start=start, end=start + float(case.attrib["time"]) * 1000))
     if len(rows) != int(report.attrib["tests"]):
         raise ValueError("incomplete Rust lifecycle report")
     executions = [json.loads(p.read_text()) for p in (path.parent / "rust-events").glob("*.json")]
@@ -69,7 +68,7 @@ def rust_rows(path):
         execution = by_id[row["id"]]
         if execution["exit_code"] != 0:
             raise ValueError(f"failed Rust execution: {row['id']}")
-        row.update(start=execution["start"], end=execution["end"])
+        row.update(start=execution["start"], end=execution["end"], real=execution["real"])
     return rows
 
 

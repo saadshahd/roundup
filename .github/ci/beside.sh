@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Rebuilds a PR's merge commit ($1) as it would be with this branch's check files on main, on a first parent that has them too,
-# so `HEAD^1` still differs by the PR's own change alone. Fixed dates give every job of a run the same commits.
 set -euo pipefail
 export GIT_AUTHOR_NAME=check GIT_AUTHOR_EMAIL=check@localhost GIT_AUTHOR_DATE='2026-01-01T00:00:00Z'
 export GIT_COMMITTER_NAME=check GIT_COMMITTER_EMAIL=check@localhost GIT_COMMITTER_DATE='2026-01-01T00:00:00Z'

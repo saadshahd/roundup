@@ -23,10 +23,8 @@ import time
 from images import SUFFIX, age, newest, open_image, place, pull, save
 from workflow import output
 
-OLD = 946684800  # 2000-01-01, before any build
+OLD = 946684800
 KEYED = ('CARGO_', 'RUSTFLAGS', 'RUSTC', 'LIBSQLITE3_', 'CC', 'CFLAGS', 'CXX', 'PKG_CONFIG')
-# Cargo compares its profile, incremental or not, and the variables a build script names, `GHOSTTY_VT_*` and
-# `PKG_CONFIG_PATH` among them, itself; `setup-python` sets `PKG_CONFIG_PATH` between a job's `fetch` and its `pack`.
 UNKEYED = ('PKG_CONFIG_PATH', 'CARGO_HOME', 'CARGO_INCREMENTAL', 'CARGO_TERM_COLOR', 'CARGO_REGISTRIES_CRATES_IO_PROTOCOL')
 
 
@@ -43,9 +41,12 @@ def cargo_home():
 
 
 def key():
-    """What a build reads that no tracked file holds: the compilers, the runner image and the variables Cargo reads."""
+    """What a build reads that no tracked file holds: the C compiler, the runner image and the variables Cargo reads. The
+    Rust compiler is the one `rust-toolchain.toml` pins. Cargo compares the compiler, its profile, incremental or not, and the
+    variables a build script names, `GHOSTTY_VT_*` and `PKG_CONFIG_PATH` among them, itself; `setup-python` sets
+    `PKG_CONFIG_PATH` between a job's `fetch` and its `pack`."""
     env = {name: value for name, value in os.environ.items() if name.startswith(KEYED) and name not in UNKEYED}
-    return hashlib.sha256(json.dumps([run('rustc', '-vV'), run('cc', '--version'), os.environ.get('ImageVersion', ''),
+    return hashlib.sha256(json.dumps([Path('rust-toolchain.toml').read_text(), run('cc', '--version'), os.environ.get('ImageVersion', ''),
                                       str(Path.cwd()), env], sort_keys=True).encode()).hexdigest()
 
 
@@ -102,9 +103,10 @@ def date(tracked, changed):
 
 
 def use(opened, folder):
+    """Puts the opened state under the checkout, unless a changed link names another file: Cargo dates a link by the file it
+    names, so it would look old."""
     state, after = json.loads((opened / 'state.json').read_text()), tree()
     changed = differing(state['tree'], after)
-    # Cargo dates a link by the file it names, so a link that names another file would look old.
     links = [path for path in changed if '120000' in (state['tree'].get(path, [''])[0], after.get(path, [''])[0])]
     if state['key'] != key() or state['built'] >= time.time() or links:
         print('rust-state: another toolchain, image, clock or link: this build starts cold')

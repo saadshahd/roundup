@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
 """CI8179d: fails unless `plan` succeeded and every other job of NEEDS (`toJSON(needs)`), in a run of event EVENT, succeeded
-or was skipped as planned: a skipped lane that `plan` selected fails, and so does a skipped lane this table does not name."""
+or was skipped as planned: a skipped lane that `plan` selected fails, and so does a skipped lane this table does not name.
+
+`SELECTED_BY` holds the `plan` output that starts each lane; `tools/release/main_jobs.py` fails a push that skipped a job of
+`MAIN_ONLY`."""
 import json
 import os
 import sys
 
-# The `plan` output that starts each lane; a skip passes only where the output is empty.
 SELECTED_BY = {'rust': 'rust_lanes', 'contracts': 'rust', 'observers': 'rust', 'apple': 'rust', 'mac': 'mac', 'web': 'web',
                'chromium': 'chromium', 'first': 'first', 'install-line': 'install'}
-# `tools/release/main_jobs.py` fails a push that skipped one of these.
 MAIN_ONLY = ('cache', 'cache-sweep', 'bundle-build')
 
 
 def allowed(lane, outputs, event):
-    """Whether `lane` may be skipped in a run of `event` with these `plan` outputs."""
-    if event == 'workflow_dispatch':  # CI5915a: a dispatched run tests everything
+    """Whether `lane` may be skipped in a run of `event` with these `plan` outputs. A dispatched run
+    tests everything (CI5915a)."""
+    if event == 'workflow_dispatch':
         return lane in (*MAIN_ONLY, 'first', 'daemon')
     if lane == 'daemon':
         return not outputs.get('web') or outputs.get('daemon_hit') == 'true'

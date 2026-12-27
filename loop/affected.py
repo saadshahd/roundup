@@ -44,8 +44,6 @@ ROOT = Path(__file__).resolve().parent.parent
 EVERYTHING = ('Cargo.toml', 'Cargo.lock', 'rust-toolchain', 'rust-toolchain.toml', '.cargo/', '.config/nextest.toml',
               'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', 'tsconfig.json', 'justfile',
               '.github/actions/setup/', '.github/workflows/check.yml', 'loop/affected.py', 'loop/keep-going.sh')
-# Crate tests and build scripts that read a file outside their crate and its dependencies: a change under the path reaches
-# the crates. `RustReads` in `loop/affected.test.py` holds a path a Rust file outside `crates/` names to this table.
 CRATE_READS = {
     'packages/contracts/': ('contracts',), 'packages/sidecar/': ('agents', 'rupd', 'perf'),
     'tools/contracts/fixtures/': ('contracts',), 'tools/gpu-terminal-verify/fixtures.py': ('gpu-terminal-engine',),
@@ -61,8 +59,6 @@ CRATE_READS = {
     'apps/desktop/src-tauri/src/lib.rs': ('rup',), 'apps/desktop/src-tauri/tauri.conf.json': ('rupd',),
     'crates/rpc/src/error.rs': ('contracts',), 'crates/rup/src/mcp.rs': ('agents',),
     'crates/rup/tests/common/': ('desktop',), 'crates/rup/tests/e2e/': ('rupd',), 'crates/rupd/src/': ('agents',)}
-# Test binaries that read the text of every crate's `tests/` folder, the App's included, each with the file whose tests do:
-# a lane that can run one of those tests adds the binary to a diff of one.
 TESTS_READERS = {('rpc', ('--test', 'tp11049b')): 'crates/rpc/tests/tp11049b.rs',
                  ('rupd', ('--test', 'spawned_daemon')): 'crates/rupd/tests/sweep_rupd_harness.rs'}
 # CI7438a: browser tests serve App files through Vite, outside vitest's module graph, so `vitest related` cannot select
@@ -109,11 +105,8 @@ PING_CRATES = {'rupd', 'rup', 'desktop'}
 PING_READS = ('loop/ci-ping.sh', 'loop/app-data.py', 'loop/app-data.test.py', 'loop/launch-sites.test.py',
               'loop/launch-sites.json', 'loop/launch-references.json',
               'loop/launch-references-rupd.json', '.github/workflows/pre.yml')
-# CI9193a: the macOS build of libghostty-vt, which no Linux job runs (runs 49801156883 and 49825617875).
 MAC_READS = ('tools/ghostty-vt/',)
 
-# CI7295h: what each part of the `chromium` job reads. `browser` (both cold Chromium steps) also reads the closure of the
-# page they open. `lint`'s own tests walk `tools/`, `packages/` and the extensions; `entry` builds the App and measures it.
 FAULTS = 'tools/chromium-faults/'
 CHROMIUM_PARTS = {'browser': (FAULTS,), 'faults': (FAULTS,), 'entry': (APP, 'packages/contracts/', 'tools/release/', 'GLOSSARY.md'),
                   'lint': ('packages/', 'tools/', 'extensions/')}
@@ -127,8 +120,6 @@ MODULE = re.compile(r'((?:#\[[^\]]*\]\s*)*)(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\
 PATH_ATTRIBUTE = re.compile(r'\bpath\s*=\s*"([^"]+)"')
 INCLUDE = re.compile(r'\binclude!\(\s*"([^"]+)"')
 LIBRARIES = {'lib', 'rlib', 'dylib', 'cdylib', 'staticlib', 'proc-macro'}
-# CI: what each test binary keeps a lane of eight test threads busy for (`rust_seconds.py` writes it), what a binary costs
-# beside its tests, mostly its link, and what a lane may hold.
 RUST_SECONDS = '.github/ci/rust-seconds.json'
 BINARY_S = 1.5
 RUST_LANE_S = 75
@@ -165,7 +156,6 @@ def crates(changed, workspace):
     reached = set()
     for path in changed:
         holders = {name for name, (folder, _) in workspace.items() if path.startswith(folder + '/')}
-        # `vendor/` holds the patched dependencies the whole workspace compiles.
         if not holders and (path.startswith('vendor/') or path.startswith('crates/') and path.count('/') > 1):
             return 'all'
         reached |= holders | {name for prefix, names in CRATE_READS.items() if under(path, [prefix]) for name in names}
@@ -339,15 +329,12 @@ def chromium(changed, root=ROOT):
     app = {path for path in changed if path.startswith((APP, 'packages/contracts/')) and not path.startswith(TAURI)}
     if app and 'browser' not in reached:
         scan = served_scan(root)
-        # The App server compiles a page with the App's configuration, styles and contracts, which a text scan cannot follow.
         page = scan.page(HARNESS) | scan.closure(WARM)
         if any(not path.startswith(APP + 'src/') or path.endswith('.css') or path in page for path in app):
             reached.add('browser')
     return [part for part in CHROMIUM_PARTS if part in reached]
 
 
-# CI7295a: the time model of apps/desktop/src/testing/shardSequencer.ts, which places the files; the count only sizes the
-# matrix, and vitest selects each shard's tests.
 SHARD_BUDGET_S = 520
 FILE_SETUP_S = 2
 PARALLEL_FILES = 2
@@ -376,7 +363,7 @@ def dependencies(manifest, inherited):
     """Every dependency a crate's manifest names, as Cargo's metadata lists them: normal, build and dev ones, for every
     platform, optional ones included, under the package's own name when the manifest renames it (`key` is that name)."""
     found = []
-    for table in (manifest, *(table for _, table in sorted(manifest.get('target', {}).items()))):
+    for target, table in ((None, manifest), *sorted(manifest.get('target', {}).items())):
         for kind in ('dependencies', 'dev-dependencies', 'build-dependencies'):
             for key, own in sorted(table.get(kind, {}).items()):
                 own = own if isinstance(own, dict) else {}
@@ -384,7 +371,7 @@ def dependencies(manifest, inherited):
                 shared = shared if isinstance(shared, dict) else {}
                 found.append({'name': shared.get('package') or own.get('package') or key, 'key': key,
                               'dev': kind == 'dev-dependencies', 'path': shared.get('path') or own.get('path'), 'optional': own.get('optional', False),
-                              'features': [*shared.get('features', []), *own.get('features', [])],
+                              'target': target, 'features': [*shared.get('features', []), *own.get('features', [])],
                               'default': shared.get('default-features', own.get('default-features', True))
                               or own.get('default-features', False)})
     return found
@@ -790,15 +777,30 @@ def packed(seconds, budget):
     return [(lane['names'], max(1, math.ceil(1 - lane['left'] / budget))) for lane in lanes]
 
 
+APPLE = re.compile(r'target_vendor = "apple"|target_os = "macos"')
+
+
+def dependents(name, meta):
+    """The workspace crates that depend on the crate `name` on Linux, straight or through another workspace crate."""
+    found = {name}
+    while more := {package['name'] for package in meta['packages'] if package['name'] not in found
+                   and found & {dep['name'] for dep in package['dependencies'] if not APPLE.search(dep['target'] or '')}}:
+        found |= more
+    return found
+
+
 def rust_lanes(changed, meta, root, features):
     """CI: the `rust` matrix for the changed paths, or for the whole workspace when `changed` is None: each lane's number,
-    the `cargo nextest run` arguments that build its binaries, the filter that runs them alone and its slice of their
-    tests. Every binary the paths reach is in one lane, or in every slice of one."""
+    the `cargo nextest run` arguments that build its binaries, the filter that runs them alone, its slice of their tests and
+    whether the build links the windowing libraries. Every binary the paths reach is in one lane, or in every slice of one."""
     targets = testable(meta, root, features)
     chosen = narrowed({(crate, flags) for crate, flags, _ in targets}, set(TESTS_READERS), changed, meta, root)
     measured = json.loads((root / RUST_SECONDS).read_text())
     ids = {binary_id(*target): target for target in chosen}
-    lanes = [{'args': workspace_args({ids[name] for name in names}, targets, meta, root),
+    windows = dependents('tauri', meta)
+    windowed = {flags for crate, flags, _ in targets if crate in windows}
+    lanes = [{'args': (args := workspace_args({ids[name] for name in names}, targets, meta, root)),
+              'windowed': any(f' {" ".join(flags)} ' in f' {args} ' for flags in windowed),
               'filter': ' | '.join(f'binary_id(={name})' for name in sorted(names)), 'slice': f'{part}/{slices}'}
              for names, slices in packed({name: measured.get(name, 0) + BINARY_S for name in ids}, RUST_LANE_S)
              for part in range(1, slices + 1)]
@@ -835,6 +837,11 @@ CAPTURES = (APP + 'src/testing/captures.ts',)
 INSTALL_READS = re.compile(r'loop/install|install\.sh$|\.github/workflows/check\.yml$')
 
 
+def flag(value):
+    """A GitHub output an `if:` reads as true or empty."""
+    return 'true' if value else ''
+
+
 def plan(base, rust_base):
     """The `plan` job's outputs, name -> value, for a run that tests the diff since `base`, and the Rust
     lanes the one since `rust_base`. The contract tools reach every Rust test, and the captures every web test."""
@@ -842,7 +849,6 @@ def plan(base, rust_base):
     captures = 'all' if any(path in CAPTURES for path in changed) else ''
     count = captures or answer('web-count', base) or 1
     parts = answer('chromium', base).splitlines()
-    flag = lambda value: 'true' if value else ''
     meta = metadata()
     lanes = rust_lanes(rust_changed if rust_base else None, meta, ROOT, resolved_features(meta))
     return {'rust': flag(any(under(path, CONTRACT_TOOLS) for path in rust_changed) or answer('rust', rust_base)),

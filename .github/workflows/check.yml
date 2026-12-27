@@ -75,7 +75,6 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || env.HEAD_SHA }}
           RANGE: ${{ github.event.pull_request.base.sha || env.BASE_SHA }}...${{ github.event.pull_request.head.sha || env.HEAD_SHA }}
         run: |
-          # Each guard is a background subshell under `set -e`; the step ends with every guard's log and fails if one failed.
           names=() pids=()
           guard() { names+=("$1"); "$2" >"$RUNNER_TEMP/guard-${#pids[@]}" 2>&1 & pids+=($!); }
           unchanged() { [ -n "$BASE" ] && git diff --quiet "$BASE" -- "$@"; }
@@ -148,7 +147,6 @@ jobs:
     name: rust ${{ matrix.lane }}
     strategy:
       fail-fast: ${{ (github.event_name == 'pull_request' || inputs.merge != '') && !startsWith(github.head_ref, 'build/') }}
-      # `rust_lanes()` in `loop/affected.py` puts every test binary the diff reaches in one lane, or in each slice of one.
       matrix: { include: '${{ fromJSON(needs.plan.outputs.rust_lanes) }}' }
     runs-on: ${{ fromJSON((vars.BOXD_CHECK == '1' || contains(fromJSON(vars.BOXD_CHECK || '[]'), github.event.pull_request.number)) && format('["self-hosted","boxd","roundup-check-rust-{0}-{1}-{2}"]', github.run_id, github.run_attempt, matrix.lane) || '"ubuntu-24.04"') }}
     timeout-minutes: 35
@@ -171,7 +169,7 @@ jobs:
           setsid python3 tools/e14/observe.py memory --output "$RUNNER_TEMP/e14-memory.jsonl" >"$RUNNER_TEMP/e14-memory.log" 2>&1 </dev/null &
       - id: setup
         uses: ./.github/actions/setup
-        with: { machete: 'false', node-cache: 'true', experiment-cache: '${{ env.CI3781_CACHE }}', rust-state: "${{ env.CI3781_CACHE == '' && runner.environment != 'self-hosted' && 'rust-state-rust' || '' }}" }
+        with: { machete: 'false', windowing: '${{ matrix.windowed }}', node-cache: 'true', experiment-cache: '${{ env.CI3781_CACHE }}', rust-state: "${{ env.CI3781_CACHE == '' && runner.environment != 'self-hosted' && 'rust-state-rust' || '' }}" }
       - { uses: actions/cache@v5, with: { path: ~/.cache/roundup/ghostty-vt, key: "ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ghostty-vt/manifest.json') }}" } }
       - { name: Stage libghostty-vt, run: tools/ghostty-vt/ci-stage.sh }
       - name: Start E12 network observer dependencies
@@ -217,7 +215,6 @@ jobs:
       - { if: failure() && inputs.merge == '', continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'rust ${{ matrix.lane }}' } }
 
   rust-state:
-    # The build the next runs' `rust` lanes start from. It holds no test program: a lane builds only what its diff reaches, so it links each one again.
     needs: plan
     if: ${{ github.event_name != 'pull_request' && inputs.merge == '' && github.event_name != 'schedule' && needs.plan.outputs.rust == 'true' }}
     runs-on: ubuntu-24.04
@@ -260,7 +257,6 @@ jobs:
           save-node: ${{ inputs.merge == '' }}
       - name: C4 addition and freshness observers
         run: |
-          # Without a restored state, the longer observer starts on what rust-cache restored.
           if [ -d target/debug ]; then mkdir -p target/c4-addition; mv target/debug target/c4-addition/debug; fi
           just contracts-test
       - name: Pack this build for the next runs
@@ -292,7 +288,6 @@ jobs:
           experiment-cache: ${{ env.CI3781_CACHE }}
       - name: C9b native release size
         env:
-          # As a release is built: incremental and `lto = "fat"` exclude each other.
           CARGO_INCREMENTAL: 0
         run: cargo build --locked --release -p rupd && bash .github/ci/release-size.sh target/release/rupd
       - name: C9 native evidence
@@ -397,7 +392,6 @@ jobs:
       - { if: failure() && inputs.merge == '', continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'mac-clippy' } }
 
   apple:
-    # `just clippy` for macOS on Linux: the same lint of the same cfgs, linking nothing.
     needs: plan
     if: ${{ !github.event.pull_request.draft && needs.plan.outputs.rust == 'true' }}
     runs-on: ubuntu-24.04
@@ -418,9 +412,6 @@ jobs:
       - { if: failure() && inputs.merge == '', continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'apple' } }
 
   mac:
-    # The one Mac of a pull request, for the diffs that reach a macOS test, the ping or libghostty-vt; `apple` lints macOS.
-    # It builds on the state a `main` run of this job uploaded, and compiles what the diff changed. The artifact is free
-    # storage; the repository's cache space is not.
     needs: plan
     if: ${{ !github.event.pull_request.draft && needs.plan.outputs.mac != '' }}
     permissions: { contents: read, actions: read, checks: write, issues: read }
@@ -444,10 +435,7 @@ jobs:
         env:
           SHIPPED: ${{ (needs.plan.outputs.ping == 'true' || github.event_name == 'push') && 'true' || '' }}
         run: |
-          # A `main` run that starts cold builds every target, so the state it uploads holds them all.
           [ "$GITHUB_EVENT_NAME" != push ] || [ -n '${{ steps.setup.outputs.restored }}' ] || { BASE=''; echo BASE= >>"$GITHUB_ENV"; }
-          # The shipped `rupd` and `rup` have no test-only feature, so they build beside the tests in a folder of their own.
-          # No test starts before every build ends: some wait for a set time.
           [ -z "$SHIPPED" ] || cargo build --locked --workspace --bin rupd --bin rup --target-dir target/shipped &
           python3 loop/app-data.py just test-rust-lane mac "$BASE" --no-run || true
           python3 loop/app-data.py just test-rust-lane mac "$BASE" --no-run --features desktop/idle-perf || true
@@ -491,7 +479,6 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           python3 .github/ci/rust_state.py pack rust-state-mac "$RUNNER_TEMP/packed" debug shipped/debug
-          # rust-cache saves `target/` after a cold run; its entry stays the size it is today.
           rm -r target/shipped
       - { if: "!cancelled() && steps.pack.outputs.image != ''", continue-on-error: true, uses: actions/upload-artifact@v7, with: { path: '${{ steps.pack.outputs.image }}', archive: false, retention-days: 2, overwrite: true } }
       - { name: CI12056a red tests of this lane, if: "failure() && (github.event_name != 'pull_request' && inputs.merge == '')", uses: actions/upload-artifact@v6, with: { name: 'red-mac-${{ github.run_attempt }}', path: '${{ runner.temp }}/red/', if-no-files-found: ignore } }
@@ -503,7 +490,6 @@ jobs:
     timeout-minutes: 75
     strategy:
       fail-fast: false
-      # One Mac at a time: five serve the whole repository, and a pull request waits for the fifth.
       max-parallel: 1
       matrix:
         channel: [dev, stable]
@@ -831,9 +817,6 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
 
   check:
-    # A PR waits for one machine here, not two: `check` reads every lane itself and `lanes` runs on main's events only.
-    # `always()`, not `!cancelled()`: GitHub counts a skipped required check as passed, so a cancelled run must not skip `check`.
-    # `cache`, `cache-sweep` and `bundle-build` stay behind `lanes`, which is a need here for that reason.
     name: ${{ (github.event_name == 'pull_request' || inputs.merge != '') && github.event.pull_request.draft && 'check (draft)' || 'check' }}
     needs: [plan, first, rust, contracts, observers, apple, mac, daemon, web, chromium, install-line, lanes]
     if: ${{ always() && ((github.event_name != 'pull_request' && inputs.merge == '') || !github.event.pull_request.draft) }}
