@@ -16,6 +16,10 @@ fn rows() -> Value {
 }
 
 fn daemon(socket: &Path) -> mpsc::UnboundedReceiver<Value> {
+    serve(socket, true)
+}
+
+fn serve(socket: &Path, app_open: bool) -> mpsc::UnboundedReceiver<Value> {
     let listener = UnixListener::bind(socket).unwrap();
     let (ran, runs) = mpsc::unbounded_channel();
     tokio::spawn(async move {
@@ -27,6 +31,17 @@ fn daemon(socket: &Path) -> mpsc::UnboundedReceiver<Value> {
                 let mut lines = BufReader::new(read).lines();
                 while let Ok(Some(line)) = lines.next_line().await {
                     let request: Value = serde_json::from_str(&line).unwrap();
+                    let needs_app = !app_open
+                        && request["method"] == "action.list"
+                        && request["params"]["extensionsOnly"] != true;
+                    if needs_app {
+                        write_line(
+                            &mut write,
+                            &json!({"jsonrpc":"2.0","id":request["id"],"error":{"code":-32000,"message":"APP_CLOSED"}}),
+                        )
+                        .await;
+                        continue;
+                    }
                     let result = match request["method"].as_str() {
                         Some("action.list") => rows(),
                         Some("action.run") => {
@@ -136,4 +151,20 @@ async fn hu217_the_tool_runs_no_app_action() {
         "{refused}"
     );
     assert!(runs.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn hu217_the_tool_runs_with_no_app() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("fake.sock");
+    let mut runs = serve(&socket, false);
+    let shim = spawn_shim(&socket, "a1").await;
+    let result = shim
+        .call("extension_run", json!({"extension":"ci","command":"go"}))
+        .await;
+    assert_eq!(result.is_error, Some(false), "{result:?}");
+    assert_eq!(
+        runs.recv().await.unwrap(),
+        json!({"name":"ci.go","args":[]})
+    );
 }
