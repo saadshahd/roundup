@@ -100,7 +100,7 @@
         "include/ghostty/vt/snapshot.h": "06458be017740d0a3637f090b07097179bdf97fc4b12f7fe5e21690712f97790",
         "include/ghostty/vt/style.h": "6d7ddf28df06bfa2c8a60689928d02ebb0639b6161df9249cf224a0215a1f5c6",
         "include/ghostty/vt/sys.h": "075dfb3f05c5a96bec1e37beada45ee5c73d08ee52f88228dceb7798ede6114c",
-        "include/ghostty/vt/terminal.h": "c75dec238d8086bb06b96efe3f70fab4db41f72fac34e0b373121fc71df792af",
+        "include/ghostty/vt/terminal.h": "0deffd9b26a559d372b4e4b53584b30e985982a35d80a7ad323c517ae9a2bd6d",
         "include/ghostty/vt/types.h": "0839958c8d4c967d6d8a0f89b963e4623b89e9c2206dae8ed0bbd9b3bc1c5415",
         "include/ghostty/vt/unicode.h": "2bbffab612cc2deedd67d49dfce1661670aed3a8627bcf671b5cf38e33db850a",
         "include/ghostty/vt/version.h": "f71335eaf9e9c0722bf943c24e09daf566da4c1a7aac11a05654cfb876ed944c",
