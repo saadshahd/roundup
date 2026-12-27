@@ -913,6 +913,7 @@ impl ClaudeCode {
             reads_screen: false,
             waits: self.background.waits(),
             open_agents: Vec::new(),
+            open_commands: Vec::new(),
         }
     }
 }

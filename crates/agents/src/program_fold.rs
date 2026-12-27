@@ -421,6 +421,11 @@ impl ProgramFold {
                 .as_ref()
                 .map(Turn::open_agents)
                 .unwrap_or_default(),
+            open_commands: self
+                .turn
+                .as_ref()
+                .map(Turn::open_commands)
+                .unwrap_or_default(),
         }
     }
 }

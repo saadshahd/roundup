@@ -1,10 +1,11 @@
 use std::path::Path;
 
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::rollout;
 use crate::hooks::{LAUNCH_MARK, Writes, heads, resumed, text};
-use crate::program_turn::{AgentTurn, Subagent, TurnMove};
+use crate::program_turn::{AgentTurn, LoggedCommand, Subagent, TurnMove};
 use crate::{Seen, Source, StopRead, StopTurn};
 
 const SHORT: usize = 64;
@@ -18,6 +19,8 @@ const FOLLOW_UP: &str = "collaborationfollowup_task";
 const ROLLOUT: &str = "agent_rollout";
 const REACHED: &str = "reached_agent";
 const PLAN: &str = "proposes_plan";
+const RUNNING: &str = "running_commands";
+const COMMAND_OVER: &str = "CommandOver";
 const MESSAGE: &str = "last_assistant_message";
 const PATCH_HEADS: [&str; 4] = [
     "*** Add File: ",
@@ -84,8 +87,8 @@ pub(crate) fn cut(payload: &Value) -> Value {
     if let Some(path) = text(payload, "transcript_path").filter(|path| path.len() <= PATH) {
         if text(payload, "agent_id").is_some() {
             kept.insert(ROLLOUT.to_owned(), Value::from(path));
-        } else if let Some((key, found)) = found_in_rollout(payload, Path::new(path)) {
-            kept.insert(key.to_owned(), found);
+        } else {
+            kept.extend(found_in_rollout(payload, Path::new(path)));
         }
     }
     if let Some(question) = accepted_question(payload) {
@@ -98,18 +101,29 @@ pub(crate) fn cut(payload: &Value) -> Value {
     Value::Object(kept)
 }
 
-fn found_in_rollout(payload: &Value, log: &Path) -> Option<(&'static str, Value)> {
-    match text(payload, "hook_event_name")? {
-        "Stop" => {
-            let plan = rollout::proposes_plan(log, text(payload, "turn_id")?);
-            plan.then(|| (PLAN, Value::from(true)))
+fn found_in_rollout(payload: &Value, log: &Path) -> Vec<(String, Value)> {
+    let found = match text(payload, "hook_event_name") {
+        Some("Stop") => {
+            let turn = text(payload, "turn_id").unwrap_or_default();
+            let plan = rollout::proposes_plan(log, turn).then(|| (PLAN, Value::from(true)));
+            let running = rollout::running_commands(log);
+            let running =
+                running.and_then(|list| Some((RUNNING, serde_json::to_value(list).ok()?)));
+            [plan, running]
         }
-        "PostToolUse" if text(payload, "tool_name") == Some(FOLLOW_UP) => {
-            let agent = rollout::agent_reached(log, text(payload, "tool_use_id")?)?;
-            Some((REACHED, Value::from(agent)))
+        Some("PostToolUse") if text(payload, "tool_name") == Some(FOLLOW_UP) => {
+            let call = text(payload, "tool_use_id").unwrap_or_default();
+            let agent = rollout::agent_reached(log, call);
+            [agent.map(|agent| (REACHED, Value::from(agent))), None]
         }
-        _ => None,
-    }
+        _ => [None, None],
+    };
+    let found = found.into_iter().flatten();
+    found.map(|(key, value)| (key.to_owned(), value)).collect()
+}
+
+pub(crate) fn running(payload: &Value) -> Option<Vec<LoggedCommand>> {
+    Vec::deserialize(payload.get(RUNNING)?).ok()
 }
 
 fn accepted_question(payload: &Value) -> Option<&str> {
@@ -148,6 +162,9 @@ pub(crate) fn moved(payload: &Value) -> Option<TurnMove> {
                 None => TurnMove::Ended(message),
             })
         }
+        COMMAND_OVER => Some(TurnMove::CommandClosed(
+            text(payload, "command_id")?.to_owned(),
+        )),
         _ => None,
     }
 }
@@ -164,6 +181,12 @@ pub(crate) fn agent_over(agent: &Subagent) -> Option<Value> {
             "agent_id": agent.id,
         })
     })
+}
+
+pub(crate) fn command_over(command: &LoggedCommand) -> Option<Value> {
+    rollout::command_ended(command).then(
+        || json!({ "hook_event_name": COMMAND_OVER, "turn_id": "", "command_id": command.id }),
+    )
 }
 
 pub(crate) fn read_stop(payload: &Value) -> StopRead {

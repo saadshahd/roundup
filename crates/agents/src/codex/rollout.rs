@@ -1,13 +1,16 @@
+use std::collections::BTreeSet;
+use std::io::ErrorKind;
 use std::path::Path;
 
 use serde_json::Value;
 
 use crate::hooks::text;
 use crate::log_tail;
-use crate::program_turn::{AgentTurn, Subagent};
+use crate::program_turn::{AgentTurn, LoggedCommand, Subagent};
 
 const TAIL: u64 = 64 * 1024;
 const ITEMS: u64 = 256 * 1024;
+const SESSIONS: u64 = 64 * 1024 * 1024;
 
 pub(super) fn ended_turn(agent: &Subagent) -> Option<String> {
     let tail = log_tail::read(&agent.log, TAIL).ok()?;
@@ -30,6 +33,55 @@ pub(super) fn agent_reached(log: &Path, call: &str) -> Option<String> {
         event.get("item").and_then(|item| text(item, "id")) == Some(call)
     })?;
     text(&item, "agent_thread_id").map(str::to_owned)
+}
+
+pub(super) fn running_commands(log: &Path) -> Option<Vec<LoggedCommand>> {
+    let (lines, read_to) = log_tail::read_lines(log, SESSIONS).ok()?;
+    let running = still_running(BTreeSet::new(), &lines).into_iter();
+    let logged = |id| LoggedCommand {
+        id,
+        log: log.to_owned(),
+        read_to,
+    };
+    Some(running.map(logged).collect())
+}
+
+pub(super) fn command_ended(command: &LoggedCommand) -> bool {
+    match log_tail::read_from(&command.log, command.read_to) {
+        Ok(Some(lines)) => still_running([command.id.clone()].into(), &lines).is_empty(),
+        Ok(None) => true,
+        Err(err) => err.kind() == ErrorKind::NotFound,
+    }
+}
+
+fn still_running(mut running: BTreeSet<String>, lines: &str) -> BTreeSet<String> {
+    let told = |line: &&str| line.contains("world_state") || line.contains("process_id");
+    for line in lines.lines().filter(told) {
+        let Ok(line) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        let Some(event) = line.get("payload") else {
+            continue;
+        };
+        if text(&line, "type") == Some("world_state") {
+            if event.get("full").and_then(Value::as_bool) == Some(true) {
+                running.clear();
+            }
+            let sessions = event.pointer("/state/command_sessions/sessions");
+            for (id, session) in sessions.and_then(Value::as_object).into_iter().flatten() {
+                if text(session, "status") == Some("Running") {
+                    running.insert(id.clone());
+                } else {
+                    running.remove(id);
+                }
+            }
+        } else if text(event, "type") == Some("item_completed")
+            && let Some(id) = event.pointer("/item/process_id").and_then(Value::as_str)
+        {
+            running.remove(id);
+        }
+    }
+    running
 }
 
 fn completed(log: &Path, kind: &str, wanted: impl Fn(&Value) -> bool) -> Option<Value> {

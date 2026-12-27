@@ -45,8 +45,6 @@ REFUSED_SUBAGENT_ENDS = True
 # Codex starts no turn of its own when background work ends.
 WAKES = False
 CANNOT = {
-    "background-command": "Codex starts no turn when a background command ends, so no report follows",
-    "background-command-reopen": "Codex starts no turn when a background command ends, so no report follows",
     "background-then-question": "Codex starts no turn when a background command ends, so no question follows",
     **dict.fromkeys(
         ("subagent-asks-agent-ends", "subagent-background", "subagent-refused", "subagents-both-ask"),

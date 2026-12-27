@@ -21,6 +21,7 @@ use crate::{AgentAdapter, View};
 
 const READER: TurnReader = TurnReader {
     read: hook::moved,
+    running: None,
     dialog: None,
     broken: None,
     stop_is_idle: false,
