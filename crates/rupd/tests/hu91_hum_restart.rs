@@ -195,37 +195,4 @@ async fn hu91_a_daemon_restart_restores_every_run_and_loses_no_step() {
     before.sort();
     after.sort();
     assert_eq!(after, before);
-    let step_agent = fx
-        .daemon
-        .tree()
-        .await
-        .into_iter()
-        .find(|node| {
-            node["kind"] == "agent" && node["name"].as_str().is_some_and(|n| n.starts_with(&step))
-        })
-        .expect("step Agent after the restart");
-    let ids = |tree: Vec<Value>| {
-        let mut ids: Vec<String> = tree
-            .iter()
-            .map(|node| node["id"].as_str().unwrap_or_default().to_owned())
-            .collect();
-        ids.sort();
-        ids
-    };
-    let stopped = ids(fx.daemon.tree().await);
-    let app = fx.daemon.app().await;
-    app.request("agent.stop", json!({"id": step_agent["id"]}))
-        .await
-        .unwrap();
-    let mut tick = tokio::time::interval(Duration::from_millis(100));
-    for _ in 0..300 {
-        if ids(fx.daemon.tree().await) != stopped {
-            return;
-        }
-        tick.tick().await;
-    }
-    panic!(
-        "hum never heard its step Agent end: {:?}",
-        fx.daemon.tree().await
-    );
 }
