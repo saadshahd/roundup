@@ -177,6 +177,12 @@ pub(crate) fn unconfirm(inner: &Inner, agent: &str, at: store::Binding, id: u32)
     held
 }
 
+pub(crate) enum Restored {
+    Absent,
+    Typed,
+    Written,
+}
+
 pub(crate) fn restore(
     inner: &Inner,
     store: &store::Store,
@@ -184,15 +190,18 @@ pub(crate) fn restore(
     at: store::Binding,
     id: u32,
     restored: &mut crate::runtime::IdSet,
-) -> Result<bool, Error> {
+) -> Result<Restored, Error> {
     if lock(&inner.inbox_written).contains_key(&id) || !store.written_in_live(agent, id, at)? {
-        return Ok(false);
+        return Ok(Restored::Absent);
+    }
+    if store.typed_by_hand(id)? {
+        typed_unreceipted(inner, agent, at, &[id]);
+        return Ok(Restored::Typed);
     }
     restored.insert(id);
     lock(&inner.inbox_written).insert(id, at.0);
     wrote(inner, agent);
-    typed_unreceipted(inner, agent, at, &[id]);
-    Ok(true)
+    Ok(Restored::Written)
 }
 
 pub(crate) fn admitted(inner: &Inner, agent: &str, message: &Message) -> bool {
@@ -230,6 +239,14 @@ pub(crate) fn awaits_receipt(inner: &Inner, agent: &str, id: u32) -> bool {
         .typed
         .get(agent)
         .is_some_and(|typed| typed.ids.contains(&id) && now - typed.since < RECEIPT_GRACE_MS)
+}
+
+pub(crate) fn may_arrive(inner: &Inner, agent: &str, id: u32) -> bool {
+    let unsettled = matches!(
+        lock(&inner.failures).cause.get(agent),
+        Some(&(UNCONFIRMED | UNREADABLE))
+    );
+    !unsettled || awaits_receipt(inner, agent, id)
 }
 
 pub(crate) fn has_receipt_record(inner: &Inner, agent: &str, at: store::Binding, id: u32) -> bool {
@@ -486,7 +503,7 @@ impl Messages {
             at,
             &crate::pushes::Payload::Note,
         )?;
-        store.record_flight(message.id, message.id)?;
+        store.record_flight(message.id, store::TYPED_BY_HAND)?;
         typed_unreceipted(&self.inner, agent, at, &[message.id]);
         Ok(message.id)
     }

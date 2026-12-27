@@ -85,6 +85,7 @@ lint-rust-all base="": lint-repo
     just if-rust {{quote(base)}} bash -c 'python3 packages/lint/setup.py rust && python3 packages/lint/scan.py rust'
     just if-changed {{quote(base)}} "justfile loop packages/lint" python3 loop/lint-repo.test.py
     just if-changed {{quote(base)}} "loop/affected.py loop/affected.test.py loop/spec_only.py .config/nextest.toml" python3 loop/affected.test.py
+    just if-changed {{quote(base)}} "bench/status" python3 -m unittest discover -s bench/status -p 'test_*.py'
     just if-changed {{quote(base)}} "loop/cache-sweep.py loop/cache-sweep.test.py" python3 loop/cache-sweep.test.py
     just if-changed {{quote(base)}} "loop/carry.py loop/carry.test.py" python3 loop/carry.test.py
     just if-changed {{quote(base)}} "loop/checks.py loop/checks.test.py loop/builder.py loop/builder.test.py" python3 loop/checks.test.py

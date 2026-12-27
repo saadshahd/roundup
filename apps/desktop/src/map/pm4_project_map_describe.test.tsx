@@ -4,6 +4,7 @@ import type { ProjectMap } from "@contracts/project/ProjectMap";
 import { mountNavigation } from "../testing/navigationFixture";
 import { agent } from "../testing/nodes";
 import { railCallsTo } from "../rail/railFixture";
+import { mountMap, stage } from "./mapFixture";
 
 const file = (path: string, lines = 100) => ({ path, lines });
 
@@ -11,13 +12,6 @@ const read = (files: string[], described: Record<string, string> = {}): ProjectM
   files: files.map(path => file(path)),
   directories: [{ path: "", description: null }, ...Object.entries(described).map(([path, description]) => ({ path, description }))],
 });
-
-const stage = (width: number, height: number) => {
-  const own = (name: "clientWidth" | "clientHeight", value: number) => Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get() { return this instanceof HTMLElement && this.classList.contains("map-stage") ? value : 0; } });
-
-  own("clientWidth", width);
-  own("clientHeight", height);
-};
 
 beforeEach(() => stage(1000, 600));
 
@@ -53,22 +47,21 @@ const closeMap = () => fireEvent.click(within(screen.getByRole("region", { name:
 
 it("pm4a_the_describe_button_counts_the_bare_folders_in_view", async () => {
   const files = ["crates/rup/a.rs", "crates/contracts/a.rs", "crates/pads/a.rs", "apps/desktop/a.ts", "docs/a.md", "docs/b.md", "big/one.rs", ...Array.from({ length: 6 }, (_, n) => `tiny${n}/a.rs`)];
-  const view = await opened(() => ({ ...read(files, { "apps/desktop": "The App", docs: "Docs" }), files: files.map(path => file(path, path.startsWith("tiny") ? 1 : path === "big/one.rs" ? 5000 : 100)) }));
+  const view = await mountMap(() => ({ ...read(files, { "apps/desktop": "The App", docs: "Docs" }), files: files.map(path => file(path, path.startsWith("tiny") ? 1 : path === "big/one.rs" ? 5000 : 100)) }));
 
   expect(count()).toBe(2);
 
   open("crates");
   await waitFor(() => expect(count()).toBe(3));
 
-  closeMap();
   cleanup();
-  await opened(() => read(["only/a.rs", "kept/b.rs"], { kept: "Kept" }));
+  await mountMap(() => read(["only/a.rs", "kept/b.rs"], { kept: "Kept" }));
   expect(count()).toBe(1);
   expect(view.app.calls.filter(call => call.method === "agent.spawn")).toHaveLength(0);
 });
 
 it("pm4a_a_folded_tile_counts_once_and_files_and_kinds_count_none", async () => {
-  await opened(() => read(["apps/desktop/a.ts", "docs/a.md"], { docs: "Docs" }));
+  await mountMap(() => read(["apps/desktop/a.ts", "docs/a.md"], { docs: "Docs" }));
   expect(count()).toBe(1);
 
   open("apps/desktop");
@@ -80,7 +73,7 @@ it("pm4a_a_folded_tile_counts_once_and_files_and_kinds_count_none", async () => 
 });
 
 it("pm4a_cancel_closes_the_prompt_and_starts_nothing", async () => {
-  const view = await opened(() => read(["crates/rup/a.rs", "crates/pads/a.rs", "docs/a.md"], { docs: "Docs" }));
+  const view = await mountMap(() => read(["crates/rup/a.rs", "crates/pads/a.rs", "docs/a.md"], { docs: "Docs" }));
 
   open("crates");
   await waitFor(() => expect(count()).toBe(2));

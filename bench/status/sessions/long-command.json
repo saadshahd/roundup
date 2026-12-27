@@ -1,0 +1,31 @@
+{
+ "id": "long-command",
+ "source": "generated",
+ "about": "A command runs quietly for twenty seconds.",
+ "steps": [
+  {
+   "prompt": "Run the slow check",
+   "after": 1.0
+  },
+  {
+   "model": {
+    "seconds": 1,
+    "tools": [
+     {
+      "tool": "shell",
+      "seconds": 20
+     }
+    ]
+   }
+  },
+  {
+   "model": {
+    "seconds": 1,
+    "text": "The slow check passes."
+   }
+  },
+  {
+   "wait": 3
+  }
+ ]
+}

@@ -1,0 +1,60 @@
+{
+ "id": "background-two",
+ "source": "generated",
+ "about": "Two commands run on after the turn ended, and one ends before the other.",
+ "steps": [
+  {
+   "prompt": "Start the build and the tests in the background",
+   "after": 1.0
+  },
+  {
+   "model": {
+    "seconds": 1,
+    "tools": [
+     {
+      "tool": "shell",
+      "seconds": 7,
+      "name": "build",
+      "background": true
+     }
+    ]
+   }
+  },
+  {
+   "model": {
+    "seconds": 1,
+    "tools": [
+     {
+      "tool": "shell",
+      "seconds": 14,
+      "name": "tests",
+      "background": true
+     }
+    ]
+   }
+  },
+  {
+   "model": {
+    "seconds": 1,
+    "text": "The build and the tests are running."
+   }
+  },
+  {
+   "model": {
+    "seconds": 1.5,
+    "text": "The build passed. The tests are still running."
+   },
+   "woken": true
+  },
+  {
+   "model": {
+    "seconds": 1.5,
+    "text": "The tests passed."
+   },
+   "woken": true
+  },
+  {
+   "wait": 14
+  }
+ ]
+}

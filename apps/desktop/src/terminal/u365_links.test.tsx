@@ -9,6 +9,8 @@ import { createLinkProvider } from "./linkProvider";
 import { trackHyperlinks } from "./hyperlinks";
 import type { Core } from "./hyperlinks";
 import { absolutePath, findTargets, openPrinted, suffixesLoaded } from "./links";
+import { attachLinkGestures, LINK_CLICK_MS } from "./linkGestures";
+import type { Printed } from "./links";
 import { mountPane } from "./paneHarness";
 import { createOpener } from "./open";
 import { createFailures } from "./failures";
@@ -546,4 +548,66 @@ describe("u365h link provider guard", () => {
       expect(source, file).not.toMatch(/registerOscHandler\(8|options\.linkHandler\s*=/);
     }
   });
+});
+
+const pointed = async (cols: number) => {
+  const terminal = new Terminal({ cols, rows: 6, allowProposedApi: true });
+  const host = document.createElement("div");
+  const screen = document.createElement("div");
+  screen.className = "xterm-screen";
+  screen.getBoundingClientRect = () => new DOMRect(0, 0, terminal.cols * 10, terminal.rows * 20);
+  host.append(screen);
+  document.body.append(host);
+  const opened: Printed[] = [];
+  const stop = attachLinkGestures(terminal, host, printed => opened.push(printed));
+  const output = (text: string) => new Promise<void>(done => terminal.write(text, done));
+  const at = (column: number, row: number) => ({ bubbles: true, detail: 1, clientX: column * 10 + 5, clientY: row * 20 + 10 });
+  const move = (column: number, row: number) => host.dispatchEvent(new MouseEvent("mousemove", at(column, row)));
+
+  const click = (column: number, row: number) => {
+    host.dispatchEvent(new MouseEvent("mousedown", at(column, row)));
+    host.dispatchEvent(new MouseEvent("mouseup", at(column, row)));
+    vi.advanceTimersByTime(LINK_CLICK_MS);
+  };
+
+  return { terminal, opened, output, move, click, stop: () => { stop(); host.remove(); terminal.dispose(); } };
+};
+
+it("u365_stationary_hover_tracks_output_scroll_and_resize", async () => {
+  const view = await pointed(40);
+  await view.output("plain text");
+  view.move(0, 0);
+
+  const clicked = async (text: string) => {
+    await view.output(text);
+    vi.useFakeTimers();
+    view.click(0, 0);
+    vi.useRealTimers();
+  };
+
+  await clicked("\x1b[H/tmp/new.ts");
+  await clicked("\x1b[2;1H/tmp/scrolled.ts\x1b[S");
+  await view.output("\x1b[H\x1b[2K/tmp/next.ts");
+  view.terminal.resize(35, 6);
+  await clicked("");
+  await clicked("\x1b[Hplain words      ");
+
+  expect(view.opened).toEqual(["new", "scrolled", "next"].map(name => ({ kind: "path", path: `/tmp/${name}.ts`, line: null })));
+  view.stop();
+});
+
+it("u365_wrapped_targets_open_from_each_row_without_punctuation", async () => {
+  const cols = 40;
+  const path = "/tmp/" + "a".repeat(cols + 15) + ".ts";
+  const view = await pointed(cols);
+  await view.output(`see ${path}, next`);
+  vi.useFakeTimers();
+
+  view.click(6, 0);
+  view.click(2, 1);
+  view.click(4 + path.length - cols, 1);
+  vi.useRealTimers();
+
+  expect(view.opened).toEqual([{ kind: "path", path, line: null }, { kind: "path", path, line: null }]);
+  view.stop();
 });

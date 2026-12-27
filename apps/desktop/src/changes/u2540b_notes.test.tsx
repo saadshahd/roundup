@@ -2,13 +2,15 @@ import { isDoor } from "../state/doorNode";
 import { copy as recoveryCopy } from "../sharedCopy";
 import { parse } from "flatted";
 import { notesFor } from "./notes";
-import { copy } from "./copy";
-import { cleanup, fireEvent, screen, waitFor, within } from "@solidjs/testing-library";
-import { agent, event } from "../testing/nodes";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
+import { agent, event, NOW } from "../testing/nodes";
+import { createFakeApp } from "../testing/fakeApp";
+import { connectProject, ConnectedProjectContext } from "../state/connectedProject";
+import { NoteRecovery } from "./NoteBatch";
 import { WORKTREE } from "./harness";
 import { message } from "../testing/centreFixture";
 import { afterEach, expect, it, vi } from "vitest";
-import { COMPARISON, noteList, openDiff, openFile, saveNote, openChanges, beginNote, nextNote, startNote, openBatch, leaveNote } from "./noteHarness";
+import { COMPARISON, noteList, openDiff, openFile, saveNote, openChanges, beginNote, nextNote, openBatch, leaveNote } from "./noteHarness";
 
 import { VirtualizedFileDiff, processFile } from "@pierre/diffs";
 import { createTwoFilesPatch } from "diff";
@@ -443,30 +445,26 @@ it("u3474e_sending_the_batch_returns_to_a_live_control", async () => {
 });
 
 it.each(["dismiss", "copy same", "copy other", "discard", "failed discard"].map(action => ({ scope: "note", action })))("p3557c_failure_lifetime_note_recovery: $scope $action", async ({ action }) => {
-  const { app, connected } = await openDiff();
-  await saveNote("  copied note e\u0301\n🐝  ");
-  await saveNote("  other note 🐝  ");
-  await beginNote();
-  fireEvent.input(screen.getByRole("textbox", { name: "Note" }), { target: { value: "  unfinished e\u0301\n🐝  " } });
-  app.handlers["rail.tree"] = () => [agent("plain", "working", "building")];
-  app.emit(event({ name: "rail.changed" }));
-  await waitFor(() => expect(connected.rail.nodes.some(node => node.id === "a")).toBe(false));
-  fireEvent.click(screen.getByRole("button", { name: "Recover notes" }));
+  const app = createFakeApp();
+  const connected = await connectProject(app, { name: "p", path: "/p" }, () => false, () => NOW, () => null);
+  const notes = notesFor(app, "/p", connected.drafts);
+  const line = (text: string) => ({ comparison: COMPARISON, side: "new" as const, start: 1, end: 1, source: "after", text });
+  await notes.save("a", line("  copied note e\u0301\n🐝  "));
+  await notes.save("a", line("  other note 🐝  "));
+  render(() => <ConnectedProjectContext value={connected}><NoteRecovery notes={notes} open onOpenChange={() => {}} available={() => false} name={() => "a"} /></ConnectedProjectContext>);
   const recovery = await screen.findByRole("dialog", { name: "Recover notes" });
   const first = within(recovery).getByText("  copied note e\u0301\n🐝  ", { normalizer: value => value }).parentElement!;
   const other = within(recovery).getByText("  other note 🐝  ", { normalizer: value => value }).parentElement!;
-  const copied = vi.fn<(text: string) => Promise<void>>().mockRejectedValue(new Error("clipboard refused"));
-  vi.spyOn(app, "clipboardWrite").mockImplementation(copied);
+  const copied = vi.spyOn(app, "clipboardWrite").mockRejectedValue(new Error("clipboard refused"));
   const source = within(first).getByRole("button", { name: "Copy" });
 
   fireEvent.click(source);
   await within(recovery).findByRole("alert");
   copied.mockResolvedValue();
-  let blocked: ReturnType<typeof vi.spyOn> | undefined;
 
   if (action === "dismiss") fireEvent.click(within(recovery).getByRole("button", { name: "Dismiss" }));
   else if (action.includes("discard")) {
-    if (action === "failed discard") blocked = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("disk refused"); });
+    if (action === "failed discard") vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("disk refused"); });
     fireEvent.click(within(first).getByRole("button", { name: recoveryCopy.discardRevision }));
   } else {
     fireEvent.click(action === "copy same" ? source : within(other).getByRole("button", { name: "Copy" }));
@@ -476,7 +474,6 @@ it.each(["dismiss", "copy same", "copy other", "discard", "failed discard"].map(
   await waitFor(() => expect(within(recovery).queryAllByRole("alert").length > 0).toBe(action === "copy other" || action === "failed discard"));
   expect(JSON.parse(copied.mock.calls[0]![0])).toMatchObject({ project: "/p", recipient: "a", note: { text: "  copied note e\u0301\n🐝  " } });
   expect(app.calls.filter(call => call.method === "message.send")).toHaveLength(0);
-  blocked?.mockRestore();
 });
 
 it.each(["save", "cancel"])("p3557c_failure_lifetime_note_recovery_form: %s", async action => {
