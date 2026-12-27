@@ -124,7 +124,7 @@ impl Served {
                 .await
                 .is_err()
             {
-                tokio::task::yield_now().await;
+                tokio::time::sleep(Duration::from_millis(5)).await;
             }
         })
         .await

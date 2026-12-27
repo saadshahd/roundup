@@ -38,7 +38,7 @@ pub async fn order_child() -> (Run, Arc<Client>) {
     run.attempt = child["attempt"].clone();
     tokio::time::timeout(BOUND, async {
         while !run.screen().await.contains("READY") {
-            tokio::task::yield_now().await;
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         }
     })
     .await

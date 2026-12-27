@@ -199,7 +199,7 @@ while True:
                 if self.screen().await.contains("READY") {
                     break;
                 }
-                tokio::task::yield_now().await;
+                tokio::time::sleep(Duration::from_millis(5)).await;
             }
         })
         .await
@@ -242,7 +242,7 @@ while True:
                 if self.screen().await.contains("READY") {
                     break;
                 }
-                tokio::task::yield_now().await;
+                tokio::time::sleep(Duration::from_millis(5)).await;
             }
         })
         .await
@@ -256,7 +256,7 @@ while True:
                 if arrival.is_file() {
                     break;
                 }
-                tokio::task::yield_now().await;
+                tokio::time::sleep(Duration::from_millis(5)).await;
             }
         })
         .await
@@ -298,7 +298,7 @@ while True:
                 if recorded.matches("BARRIER").count() == before + 1 {
                     return recorded;
                 }
-                tokio::task::yield_now().await;
+                tokio::time::sleep(Duration::from_millis(5)).await;
             }
         })
         .await
