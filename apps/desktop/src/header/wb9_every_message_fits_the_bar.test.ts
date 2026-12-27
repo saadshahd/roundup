@@ -55,9 +55,11 @@ const CLEARED = {
 const raise = async (kind: Kind) => {
   if (kind === "deleted") {
     await page.focus(".shelf .todo-row-button");
-    await page.keyboard.press("Meta+Enter");
-    await page.waitForSelector(".shelf-bulk-line button");
-    await page.click(".shelf-bulk-line button:nth-of-type(1)");
+    await page.keyboard.press("d");
+  } else if (kind === "error") {
+    await page.evaluate(`window.__fake.failNext(-32001, "${LONG} ${LONG}", "todo.reorder")`);
+    await page.focus(".shelf .todo-row-button");
+    await page.keyboard.press("Alt+ArrowDown");
   } else if (kind === "clearedOne" || kind === "clearedMany" || kind === "clearedKept") {
     await page.evaluate(CLEARED[kind]);
     await page.click('[data-id="auth"] .name');
@@ -83,10 +85,10 @@ const raise = async (kind: Kind) => {
   const nodes = await f.app.rpc("rail.tree", null);
   const agent = nodes.find(node => node.kind === "agent" && node.status?.kind === "working");
   if ("${kind}" === "extension") f.emit({ actor: { kind: "user", id: "you", parent: null }, name: "extension.problem", data: { extension: "roundup.toml", cause: "line 12: ${LONG}" } });
-  else if ("${kind}" === "todo") {
+  else {
     const todo = (await f.app.rpc("todo.list", null)).find(todo => todo.creator.kind === "user");
     f.emit({ actor: { kind: "agent", id: agent.id, parent: null }, name: "todo.updated", data: todo });
-  } else f.setStatus(agent.id, "error", "${LONG} ${LONG}");
+  }
 })()`);
 };
 
@@ -96,7 +98,7 @@ run("wb9 the passing message beside the queue", () => {
       page = await browser.newPage({ viewport: { width, height: 820 }, colorScheme: "dark" });
 
       try {
-        await page.goto(new URL(`/harness.html?view=workstreams&seed=tree-40${kind === "deleted" ? "&items=1&tabs=1" : ""}`, server.resolvedUrls.local[0]).href);
+        await page.goto(new URL(`/harness.html?view=workstreams&seed=tree-40${kind === "deleted" || kind === "error" ? "&items=1&tabs=1" : ""}`, server.resolvedUrls.local[0]).href);
         await page.waitForFunction("Boolean(window.__fake) && document.querySelector('.next-slot') !== null");
         await raise(kind);
         await page.waitForSelector(".app-toast");
