@@ -12,7 +12,7 @@ pub async fn idle(run: &Run) {
             {
                 break;
             }
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            tokio::task::yield_now().await;
         }
     })
     .await

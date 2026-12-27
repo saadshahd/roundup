@@ -282,7 +282,7 @@ impl Run {
                 {
                     return message;
                 }
-                tokio::time::sleep(Duration::from_millis(5)).await;
+                tokio::task::yield_now().await;
             }
         })
         .await

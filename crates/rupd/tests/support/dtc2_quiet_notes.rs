@@ -65,7 +65,7 @@ impl Run {
                 if door["status"]["kind"] == "idle" {
                     break door["status_revision"].as_str().unwrap().parse().unwrap();
                 }
-                tokio::time::sleep(Duration::from_millis(5)).await;
+                tokio::task::yield_now().await;
             }
         })
         .await

@@ -78,7 +78,7 @@ async fn first_body(run: &Run, id: &str) -> String {
                     .map_or(inner, |(body, _)| body)
                     .to_owned();
             }
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            tokio::task::yield_now().await;
         }
     })
     .await

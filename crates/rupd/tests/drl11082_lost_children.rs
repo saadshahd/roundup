@@ -97,7 +97,7 @@ async fn received(folder: &Path) -> String {
             if text.contains("restart: programs not reattached") {
                 return text;
             }
-            tokio::time::sleep(Duration::from_millis(5)).await;
+            tokio::task::yield_now().await;
         }
     })
     .await
@@ -116,7 +116,7 @@ async fn note_received(folder: &Path) -> String {
             if text.contains("continue") {
                 return text;
             }
-            tokio::time::sleep(Duration::from_millis(5)).await;
+            tokio::task::yield_now().await;
         }
     })
     .await
@@ -170,7 +170,7 @@ async fn wait_launched(folder: &Path) {
                 .to_string_lossy()
                 .starts_with("launches-")
         }) {
-            tokio::time::sleep(Duration::from_millis(5)).await;
+            tokio::task::yield_now().await;
         }
     })
     .await
@@ -184,7 +184,7 @@ async fn wait_conversation(user: &Client, id: &str) {
             .iter()
             .any(|n| n["id"] == id && n["has_conversation"] == true)
         {
-            tokio::time::sleep(Duration::from_millis(5)).await;
+            tokio::task::yield_now().await;
         }
     })
     .await
@@ -247,7 +247,7 @@ async fn drl11082a_a_restart_keeps_an_unreattachable_child_row_worktree_and_resu
             if ready && saved {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(5)).await;
+            tokio::task::yield_now().await;
         }
     })
     .await

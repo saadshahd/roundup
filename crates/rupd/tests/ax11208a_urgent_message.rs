@@ -88,7 +88,7 @@ async fn received(run: &child_run::Run) -> String {
             {
                 return text;
             }
-            tokio::time::sleep(Duration::from_millis(5)).await;
+            tokio::task::yield_now().await;
         }
     })
     .await
@@ -151,7 +151,7 @@ async fn ax11208a_urgent_to_an_agent_without_context_hooks_is_queued_and_says_wa
             if status == "delivered" {
                 return status;
             }
-            tokio::time::sleep(Duration::from_millis(5)).await;
+            tokio::task::yield_now().await;
         }
     })
     .await

@@ -21,7 +21,7 @@ pub async fn door_terminal() -> (Run, Arc<Client>) {
     run.terminal = opened["id"].clone();
     tokio::time::timeout(BOUND, async {
         while !run.screen().await.contains("READY") {
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            tokio::task::yield_now().await;
         }
     })
     .await
