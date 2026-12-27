@@ -43,11 +43,11 @@ impl Run {
         Job { id, client }
     }
 
-    async fn hold_turn(&self, body: &str) {
+    async fn hold_turn(&self) {
         self.user
             .request(
                 "message.send",
-                json!({"to":self.door,"kind":"note","body":body}),
+                json!({"to":self.door,"kind":"note","body":"Do the slow thing"}),
             )
             .await
             .unwrap();
@@ -137,7 +137,7 @@ async fn dtc4_eight_reports_during_one_turn_cost_one_turn() {
     run.let_settled_passes(2).await;
     run.calm().await;
     let before = started(&run).len();
-    run.hold_turn("Do the slow thing").await;
+    run.hold_turn().await;
     for (n, job) in jobs.iter().enumerate() {
         run.report_and_end(job, &format!("report of job{n}")).await;
     }
@@ -242,7 +242,7 @@ async fn dtc5_a_report_and_its_end_note_in_one_catch_up_show_once() {
     run.open_todo(&job).await;
     run.let_settled_pass().await;
     run.calm().await;
-    run.hold_turn("Do the short thing").await;
+    run.hold_turn().await;
     run.report_and_end(&job, "report of job0").await;
     wait(|| written(&run.dir.path().join("config"), "report of job0")).await;
     tokio::time::sleep(Duration::from_secs(8)).await;
