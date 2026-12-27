@@ -1,3 +1,4 @@
+use crate::core::here;
 use std::sync::atomic::Ordering;
 
 use super::*;
@@ -24,15 +25,19 @@ impl Agents {
         }
     }
 
-    #[must_use]
-    pub fn silent_ms(&self, id: &str) -> Option<i64> {
+    pub async fn silent_ms(&self, id: &str) -> Option<i64> {
         let agent_id = AgentId::parse(id)?;
-        match self.shared.runs().get(&agent_id).map(|agent| &agent.slot) {
-            Some(Slot::Running(run)) if !run.ended() => {
-                run.view().last_signal.map(|at| self.quiet_ms(at))
-            }
-            _ => None,
-        }
+        self.shared
+            .on_core(here!(), move |shared| {
+                match shared.runs().get(&agent_id).map(|agent| &agent.slot) {
+                    Some(Slot::Running(run)) if !run.ended() => run
+                        .view()
+                        .last_signal
+                        .map(|at| shared.rail_view.sleeps.awake_ms((shared.clock)(), at)),
+                    _ => None,
+                }
+            })
+            .await
     }
 
     fn quiet_ms(&self, at: i64) -> i64 {

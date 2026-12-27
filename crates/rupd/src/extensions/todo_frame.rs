@@ -100,7 +100,8 @@ pub(super) async fn hear_agents_end(mut events: rpc::Live, daemon: Weak<Daemon>)
                 if !status.ended {
                     let host = &daemon.extensions;
                     if host.heard_agents.lock().contains_key(&status.id) {
-                        host.note_open_work(&daemon, &status.id, status.status.kind);
+                        host.note_open_work(&daemon, &status.id, status.status.kind)
+                            .await;
                     }
                     host.recheck_waited(&daemon, &status.id).await;
                     if status.status.kind == Kind::Idle {
@@ -201,11 +202,12 @@ impl Host {
         self.settling.lock().remove(agent);
     }
 
-    fn note_open_work(&self, daemon: &Arc<Daemon>, agent: &str, kind: Kind) {
+    async fn note_open_work(&self, daemon: &Arc<Daemon>, agent: &str, kind: Kind) {
         let stalled = self.stalled.lock().get(agent) == Some(&StallCause::Waiting);
         if stalled
             && self
                 .waiting_gap(daemon, agent)
+                .await
                 .is_some_and(|gap| gap < agents::STALL_MS)
         {
             self.stalled.lock().remove(agent);
@@ -300,13 +302,17 @@ impl Host {
         names
     }
 
-    fn waiting_gap(&self, daemon: &Daemon, agent: &str) -> Option<i64> {
-        daemon.agents.silent_ms(agent)?;
+    async fn waiting_gap(&self, daemon: &Daemon, agent: &str) -> Option<i64> {
+        daemon.agents.silent_ms(agent).await?;
         let mut ids = self.waits_on_ids(daemon, agent);
         ids.push(agent.to_owned());
-        ids.iter()
-            .filter_map(|id| daemon.agents.silent_ms(id))
-            .min()
+        let mut gap: Option<i64> = None;
+        for id in &ids {
+            if let Some(silent) = daemon.agents.silent_ms(id).await {
+                gap = Some(gap.map_or(silent, |least: i64| least.min(silent)));
+            }
+        }
+        gap
     }
 
     fn arm_waiting(&self, daemon: &Arc<Daemon>, agent: &str) {
@@ -320,7 +326,7 @@ impl Host {
                     return;
                 };
                 let host = &daemon.extensions;
-                let Some(gap) = host.waiting_gap(&daemon, &agent) else {
+                let Some(gap) = host.waiting_gap(&daemon, &agent).await else {
                     break;
                 };
                 if !host.open_work_of(&daemon, &agent) {
