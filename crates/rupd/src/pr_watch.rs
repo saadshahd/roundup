@@ -105,7 +105,7 @@ impl PrWatches {
         self.changed.notify_one();
     }
 
-    pub(crate) fn nudge(&self) {
+    pub(crate) fn recheck(&self) {
         self.changed.notify_one();
     }
 
