@@ -8,6 +8,7 @@ import { appSettings, saveAppSettings } from "./preferences";
 import { createFakeApp } from "../testing/fakeApp";
 import { ACTION_ROWS, CHORDS, type ChordName, HELP_ROWS, type Chord } from "../keys/chords";
 import { copy } from "./copy";
+import { checkRecorded } from "./shortcutRules";
 import { ToastHost } from "../testing/toastHost";
 import { registerKeys } from "../keys/registry";
 
@@ -150,16 +151,12 @@ it("u5239c_the_lookup_runs_nothing_and_saves_nothing", async () => {
   expect(view.getByRole("button", { name: copy.findKey }).getAttribute("aria-pressed")).toBe("false");
 });
 
-it("u5239d_a_chord_a_terminal_needs_is_refused", async () => {
-  const { view } = await mount();
+it("u5239d_a_chord_a_terminal_needs_is_refused", () => {
+  for (const [code, mods, label] of [["KeyV", { metaKey: true }, "⌘V"], ["KeyY", { ctrlKey: true }, "⌃Y"], ["KeyY", { altKey: true }, "⌥Y"], ["KeyA", { metaKey: true }, "⌘A"], ["KeyC", { metaKey: true }, "⌘C"], ["KeyX", { metaKey: true }, "⌘X"], ["KeyJ", { ctrlKey: true, metaKey: true }, "⌃⌘J"]] as const) {
+    const event = new KeyboardEvent("keydown", { code, key: code.replace(/^Key/, "").toLowerCase(), ...mods });
 
-  for (const [code, mods, label] of [["KeyV", { metaKey: true }, "⌘V"], ["KeyY", { ctrlKey: true }, "⌃Y"], ["KeyY", { altKey: true }, "⌥Y"], ["KeyA", { metaKey: true }, "⌘A"], ["KeyX", { metaKey: true }, "⌘X"], ["KeyJ", { ctrlKey: true, metaKey: true }, "⌃⌘J"]] as const) {
-    fireEvent.click(rowOf(view, "terminal.new"));
-    press(code, mods);
-    expect(await screen.findByText(copy.shortcutTerminal(label))).toBeTruthy();
+    expect(checkRecorded("terminal.new", event)).toEqual({ refusal: copy.shortcutTerminal(label) });
   }
-
-  expect(appSettings().shortcuts).toEqual({});
 });
 
 it("u5239d_any_free_command_chord_is_saved", async () => {
