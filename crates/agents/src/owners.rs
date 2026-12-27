@@ -153,8 +153,8 @@ impl Agents {
                 self.shared.keep_lost(id);
             }
         }
-        self.shared.rearm_first_prompt_bounds();
         self.shared.resume_order_retries();
+        self.shared.rearm_first_prompt_bounds();
         kept
     }
 
@@ -491,6 +491,9 @@ impl Agents {
         if let Some(inbox) = &stored.inbox {
             self.launcher.reattach_inbox(id, inbox);
         }
+        if stored.channel.is_none() {
+            self.shared.watch_channel(id, stored.attempt.as_str());
+        }
         if !saved_status {
             self.shared
                 .settle_quiet_reattach(id, stored.attempt.as_str());
@@ -537,7 +540,6 @@ impl Shared {
     }
 
     fn settle_reattached(&self, id: &str, attempt: &str) {
-        self.set_channel(Actor::daemon(), id, attempt, Channel::Missing);
         let mut runs = self.runs();
         let Some(agent) = runs.agent_mut(id) else {
             return;

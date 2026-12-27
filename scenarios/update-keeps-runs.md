@@ -17,6 +17,8 @@ Module: `crates/agents` (owner records, reattach, start, resume). Ids: UKR1–UK
 
 **UKR4 a reattach keeps the Channel state.** Given a reattached Agent whose Channel read connected before the exit, when the reopen completes and the Channel deadline passes with no new event, then the Channel still reads connected and no deadline was re-armed by the reattach; a Channel that read missing stays missing. Test: `ukr4_reattach_keeps_the_channel_state_and_arms_no_deadline` (`fork_open.rs`).
 
+**UKR4a a Channel nobody recorded still settles.** Given an Agent whose Channel read neither connected nor missing in the owner record when the Daemon stopped, whatever its Status read, when the Daemon reopens and the Channel deadline passes with no new event, then the Channel reads missing, and the Messages that waited for it are written at the next eligible time. Test: `ukr4a_a_channel_unread_at_the_exit_settles_after_the_reattach` (`fork_open.rs`).
+
 ## Observer
 
 Mac, only the user's Mac makes it: Restart to update with a working Door of an Auto Workstream and a Mode resumed once. Both keep their pids, the Door's turn continues, the Rail shows both running, and a new unassigned Todo reaches the Door after the update (S5981a).

@@ -781,6 +781,27 @@ mod update_keeps_runs {
     }
 
     #[tokio::test]
+    async fn ukr4a_a_channel_unread_at_the_exit_settles_after_the_reattach() {
+        let f = Fixture::running(LAUNCHES);
+        let id = f.spawn(None, None).await.unwrap().base.id;
+        ack(&f, &id, "startup").await;
+        let recorded = record(&f, &id);
+        assert_eq!(recorded["status"]["kind"], "idle");
+        assert_eq!(recorded["channel"], serde_json::Value::Null);
+
+        let f = f.reopen_over_core();
+        assert_eq!(f.agents.reattach_owners().await, vec![id.clone()]);
+
+        tokio::time::pause();
+        tokio::time::advance(agents::CHANNEL_DEADLINE + std::time::Duration::from_secs(1)).await;
+        tokio::task::yield_now().await;
+        f.core_turn(&id).await;
+
+        let node = f.tree().await.into_iter().find(|n| n.id == id).unwrap();
+        assert_eq!(node.channel(), Some(contracts::agent::Channel::Missing));
+    }
+
+    #[tokio::test]
     async fn a8473k_a_signal_before_the_owner_record_survives_a_reopen() {
         let (f, _ws, agent) = running_pair().await;
         let tree = f.tree().await;

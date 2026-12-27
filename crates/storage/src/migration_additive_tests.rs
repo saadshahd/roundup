@@ -406,3 +406,37 @@ fn rc8901a_an_old_store_is_filled_once() {
         .unwrap();
     assert_eq!(n, 2);
 }
+
+#[test]
+fn r8883d_an_order_already_stored_as_a_message_names_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let all = migrations();
+    let at = 10
+        + added::ADDED
+            .iter()
+            .position(|sql| sql.contains("R8883d"))
+            .unwrap();
+    let order = |agent: u32| {
+        format!(
+            "INSERT INTO instruction_revisions(revision, agent, work) VALUES ({agent}, '{agent}', '{{\"kind\":\"work\",\"title\":\"Row\",\"ask\":\"row\"}}');
+             INSERT INTO instruction_deliveries(revision, attempt, text, state, first) VALUES ({agent}, '1', 'row', 'prepared', 1);
+             INSERT INTO messages(id, from_actor, to_id, kind, body, status, at, receiver_attempt)
+                 VALUES ({agent}0, '{{\"kind\":\"ext\",\"id\":\"rupd\"}}', '{agent}', 'note', 'row faster', 'pending', 1, 1),
+                        ({agent}1, '{{\"kind\":\"ext\",\"id\":\"rupd\"}}', '{agent}', 'note', 'row' || char(10, 10) || '<roundup-context>' || char(10) || 'x', 'pending', 1, 1);"
+        )
+    };
+    let mut db = Connection::open(dir.path().join("project.db")).unwrap();
+    apply(&mut db, all[..at].to_vec()).unwrap();
+    db.execute_batch(&order(7)).unwrap();
+    drop(db);
+    let db = connect(dir.path()).unwrap();
+    db.execute_batch(&order(8)).unwrap();
+    let named: Vec<i64> = db
+        .prepare("SELECT message FROM instruction_deliveries ORDER BY id")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(named, [71, 81]);
+}
