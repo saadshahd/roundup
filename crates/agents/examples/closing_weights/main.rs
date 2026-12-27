@@ -27,7 +27,13 @@ fn main() {
         } else {
             let sentences: Vec<Value> = weigh::last_sentences(text)
                 .iter()
-                .map(|sentence| json!({"text": sentence.text, "buckets": sentence.buckets()}))
+                .map(|sentence| {
+                    json!({
+                        "text": sentence.text,
+                        "buckets": sentence.buckets(),
+                        "asks_from": sentence.asks_from(),
+                    })
+                })
                 .collect();
             json!({"id": row["id"], "rules": named(plain_rules(text)), "sentences": sentences})
         };
