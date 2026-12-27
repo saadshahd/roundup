@@ -146,6 +146,7 @@ impl World {
         page.shuffle_state
             .store(config.seed.wrapping_mul(2) + 1, Relaxed);
         page.journal.store(u32::from(config.power_loss), Relaxed);
+        std::os::unix::fs::symlink(&shim, root.join("../shim.so"))?;
         sim_page::put(&page.root, root.as_os_str().as_encoded_bytes());
         page.magic.store(sim_page::MAGIC, SeqCst);
 

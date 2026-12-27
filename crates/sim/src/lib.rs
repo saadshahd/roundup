@@ -1,6 +1,8 @@
 #![cfg(all(target_os = "linux", target_arch = "x86_64"))]
 
+pub mod app;
 pub mod clock;
+pub mod core;
 pub mod faults;
 pub mod isolate;
 pub mod judge;
@@ -13,6 +15,7 @@ mod quiet;
 mod resident;
 pub mod stage;
 pub mod stand_in;
+pub mod trace;
 mod world;
 
 pub use clock::Clock;
