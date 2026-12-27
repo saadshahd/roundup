@@ -883,9 +883,8 @@ mod update_keeps_runs {
     async fn ukr7_a_first_order_in_the_launch_is_matched_after_a_reopen() {
         let f = Fixture::running(LAUNCHES);
         let id = f.spawn(None, Some("build it")).await.unwrap().base.id;
-        rusqlite::Connection::open(f.dir.path().join("agents.db"))
-            .unwrap()
-            .execute("UPDATE nodes SET engine = 'opencode' WHERE id = ?1", [&id])
+        let db = rusqlite::Connection::open(f.dir.path().join("agents.db")).unwrap();
+        db.execute("UPDATE nodes SET engine = 'opencode' WHERE id = ?1", [&id])
             .unwrap();
         let state = async |f: &Fixture| {
             let read = f.call("agent.instructions", json!({"id": id})).await;
@@ -895,6 +894,17 @@ mod update_keeps_runs {
         let f = f.reopen_over_core();
         assert_eq!(f.agents.reattach_owners().await, vec![id.clone()]);
         assert_eq!(state(&f).await, "prepared");
+
+        db.execute_batch(
+            "CREATE TRIGGER held BEFORE UPDATE ON instruction_deliveries
+             BEGIN SELECT RAISE(ABORT, 'database is locked'); END",
+        )
+        .unwrap();
+        let unread =
+            json!({"id": id, "attempt": "1", "payload": {"hook_event_name": "PreToolUse"}});
+        f.call("agent.signal", unread).await.unwrap_err();
+        assert_eq!(state(&f).await, "prepared");
+        db.execute_batch("DROP TRIGGER held").unwrap();
 
         ack(&f, &id, "startup").await;
         assert_eq!(state(&f).await, "submitted");
