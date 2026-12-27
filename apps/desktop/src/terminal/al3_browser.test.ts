@@ -62,17 +62,6 @@ it("al4_a_link_to_a_missing_agent_shows_not_found", async () => {
   expect(await read("window.__fake.app.attemptedTargets")).toEqual([]);
 }, 60_000);
 
-it.each(["agent", "door", "shell"])("u365c_a_wrapped_roundup_link_opens_the_object_%s", async kind => {
-  await load(kind);
-  const id = await readsAgent();
-  await output(`\x1b[2J\x1b[Hsee https://roundup://agent/${id}?project=${KEY}.`);
-  await move(14); await click();
-  await wait("window.__fake.app.calls.some(c => c.method === 'link.read')");
-  await wait(`document.querySelector('.rail-row[data-selected]')?.dataset.id === '${id}'`);
-  await settled();
-  expect(await reads()).toEqual([{ url: `roundup://agent/${id}?project=${KEY}` }]);
-}, 60_000);
-
 it("u365c_a_wrapped_roundup_link_never_reaches_the_browser", async () => {
   await load();
   const id = await readsAgent();

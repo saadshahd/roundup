@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
 import { appServer } from "../testing/appServer";
 import { captureDir } from "../testing/captures";
 
@@ -21,9 +21,15 @@ type NameObserver = {
   capture: (name: string) => Promise<void>;
 };
 
+const session = `switcher-name-${process.pid}`;
+
+let server: Awaited<ReturnType<typeof appServer>>;
+
+beforeAll(async () => { server = await appServer(); }, 180_000);
+
+afterAll(async () => { await server.close(); });
+
 const observeName = async (run: (observer: NameObserver) => Promise<void>) => {
-  const server = await appServer();
-  const session = `switcher-name-${process.pid}`;
   const profile = mkdtempSync(join(tmpdir(), "switcher-name-"));
   const browser = async (...args: string[]) => (await exec(executable, ["--session", session, "--json", ...args], { maxBuffer: 8 * 1024 * 1024, timeout: 25_000 })).stdout;
 
@@ -90,7 +96,7 @@ const observeName = async (run: (observer: NameObserver) => Promise<void>) => {
     await run({ browser, batch, highlighted, read, active, options, open, capture });
   } finally {
     try { await browser("close"); }
-    finally { rmSync(profile, { recursive: true, force: true }); await server.close(); }
+    finally { rmSync(profile, { recursive: true, force: true }); }
   }
 };
 

@@ -339,71 +339,50 @@ it("u3787b_menu_and_key_share_one_action: Project Rename from key captures the f
   expect(screen.getAllByRole("textbox").filter(editor => editor.closest(".project-tab"))).toEqual([]);
 });
 
-it.each([
-  { chord: "⌘B", key: "b", code: "KeyB", label: "Bold", semantic: "strong" },
-  { chord: "⌘I", key: "i", code: "KeyI", label: "Italic", semantic: "em" },
-  { chord: "⌘E", key: "e", code: "KeyE", label: "Inline code", semantic: "code" },
-])("u3787b_menu_and_key_share_one_action: Pad $label from key captures the editor selection", async ({ chord, key, code, semantic }) => {
-  const { daemon } = await mountNavigation(true, 0);
-  const pads = [{ name: "Plan", incarnation: "fixture-Plan", text: "chosen untouched", updated_at: 0, revision: 1, home: null, creator: { kind: "user" as const, id: "you", parent: null }, visibility: "shown" as const }];
-  Object.assign(daemon.handlers, padHandlers({ pads, history: [] }, () => {}));
-  daemon.emit({ actor: USER, name: "pad.changed", data: { name: "Plan" } });
-  await showEverythingInApp(undefined, "Pads");
-  const field = await openPad("Plan");
-  field.setSelectionRange(1, 7, "forward");
-  const surface = screen.getByLabelText("Pad body", { selector: '[role="textbox"]' });
-  surface.focus();
-  const captured = captureActions(surface).find(action => action.keys === chord)!;
-  expect(document.activeElement).toBe(surface);
-  expect(field.querySelector(semantic)).toBeNull();
+const PAD_CHORDS = [
+  { chord: "⌘B", key: "b", code: "KeyB", shiftKey: false, altKey: false, semantic: "strong", source: "chosen untouched" },
+  { chord: "⌘I", key: "i", code: "KeyI", shiftKey: false, altKey: false, semantic: "em", source: "chosen untouched" },
+  { chord: "⌘E", key: "e", code: "KeyE", shiftKey: false, altKey: false, semantic: "code", source: "chosen untouched" },
+  { chord: "⇧⌘B", key: "B", code: "KeyB", shiftKey: true, altKey: false, semantic: "blockquote", source: "chosen" },
+  { chord: "⌥⌘8", key: "8", code: "Digit8", shiftKey: false, altKey: true, semantic: "ul", source: "chosen" },
+  { chord: "⌥⌘7", key: "7", code: "Digit7", shiftKey: false, altKey: true, semantic: "ol", source: "chosen" },
+  { chord: "⌥⌘C", key: "ç", code: "KeyC", shiftKey: false, altKey: true, semantic: "pre", source: "chosen" },
+];
 
-  fireEvent.keyDown(surface, { key, code, metaKey: true });
-  flush();
-
-  expect([...field.querySelectorAll(semantic)].map(node => node.textContent)).toEqual(["chosen"]);
-  expect(field.value).toContain(" untouched");
-  expect(document.activeElement).toBe(surface);
-  await openAsk();
-  const ask = screen.getByLabelText("Ask", { selector: '[role="textbox"]' });
-  ask.focus();
-  expect(captured.available()).toBe(false);
-  captured.run();
-  openProjectPage(`action:chord:${chord}`);
-  flush();
-  expect([...field.querySelectorAll(semantic)].map(node => node.textContent)).toEqual(["chosen"]);
-  expect(daemon.calls.filter(call => call.method === "terminal.write")).toEqual([]);
-});
-
-it.each([
-  { chord: "⇧⌘B", key: "B", code: "KeyB", shiftKey: true, altKey: false, semantic: "blockquote" },
-  { chord: "⌥⌘8", key: "8", code: "Digit8", shiftKey: false, altKey: true, semantic: "ul" },
-  { chord: "⌥⌘7", key: "7", code: "Digit7", shiftKey: false, altKey: true, semantic: "ol" },
-  { chord: "⌥⌘C", key: "ç", code: "KeyC", shiftKey: false, altKey: true, semantic: "pre" },
-])("u3787b_menu_and_key_share_one_action: Pad block $chord from key captures the editor", async ({ chord, key, code, shiftKey, altKey, semantic }) => {
+it("u3787b_menu_and_key_share_one_action: Pad format and block keys capture the editor", async () => {
   const { daemon } = await mountNavigation(true, 0);
   const pads = [{ name: "Plan", incarnation: "fixture-Plan", text: "chosen", updated_at: 0, revision: 1, home: null, creator: { kind: "user" as const, id: "you", parent: null }, visibility: "shown" as const }];
   Object.assign(daemon.handlers, padHandlers({ pads, history: [] }, () => {}));
   daemon.emit({ actor: USER, name: "pad.changed", data: { name: "Plan" } });
   await showEverythingInApp(undefined, "Pads");
   const field = await openPad("Plan");
-  field.setSelectionRange(1, 7, "forward");
   const surface = screen.getByLabelText("Pad body", { selector: '[role="textbox"]' });
-  surface.focus();
-  const captured = captureActions(surface).find(action => action.keys === chord)!;
-  expect(document.activeElement).toBe(surface);
-  expect(field.querySelector(semantic)).toBeNull();
 
-  fireEvent.keyDown(surface, { key, code, metaKey: true, shiftKey, altKey });
-  flush();
+  for (const { chord, key, code, shiftKey, altKey, semantic, source } of PAD_CHORDS) {
+    const marked = () => [...field.querySelectorAll(semantic)].map(node => node.querySelector("p")?.textContent ?? node.textContent);
+    field.value = source;
+    surface.focus();
+    field.setSelectionRange(1, 7, "forward");
+    const captured = captureActions(surface).find(action => action.keys === chord)!;
+    expect(document.activeElement, chord).toBe(surface);
+    expect(field.querySelector(semantic), chord).toBeNull();
 
-  expect([...field.querySelectorAll(semantic)].map(node => node.querySelector("p")?.textContent ?? node.textContent)).toEqual(["chosen"]);
-  expect(document.activeElement).toBe(surface);
-  await openAsk();
-  screen.getByLabelText("Ask", { selector: '[role="textbox"]' }).focus();
-  expect(captured.available()).toBe(false);
-  captured.run();
-  openProjectPage(`action:chord:${chord}`);
-  flush();
-  expect([...field.querySelectorAll(semantic)].map(node => node.querySelector("p")?.textContent ?? node.textContent)).toEqual(["chosen"]);
+    fireEvent.keyDown(surface, { key, code, metaKey: true, shiftKey, altKey });
+    flush();
+
+    expect(marked(), `${chord} marks the selection`).toEqual(["chosen"]);
+    expect(field.value, chord).toContain(source.slice("chosen".length));
+    expect(document.activeElement, chord).toBe(surface);
+    await openAsk();
+    screen.getByLabelText("Ask", { selector: '[role="textbox"]' }).focus();
+    expect(captured.available(), `${chord} stays available outside the editor`).toBe(false);
+    captured.run();
+    openProjectPage(`action:chord:${chord}`);
+    flush();
+    expect(marked(), `${chord} ran outside the editor`).toEqual(["chosen"]);
+    fireEvent.keyDown(screen.getByLabelText("Ask", { selector: '[role="textbox"]' }), { key: "Escape", code: "Escape" });
+    flush();
+  }
+
   expect(daemon.calls.filter(call => call.method === "terminal.write")).toEqual([]);
 });
