@@ -38,7 +38,9 @@ def overlay(saved, own, path):
 
 def link(saved, own, path):
     """`path` names `saved`: macOS has no bind mount."""
-    if Path(path).exists():
+    if Path(path).is_symlink():
+        Path(path).unlink()
+    elif Path(path).exists():
         shutil.rmtree(path)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).symlink_to(saved)
