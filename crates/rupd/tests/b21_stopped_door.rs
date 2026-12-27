@@ -352,12 +352,37 @@ async fn wait(ready: impl Fn() -> bool) {
     .await;
 }
 
+impl Run {
+    fn shutdown(&mut self, bound: Duration) {
+        drop(self.daemon.stdin.take());
+        let started = std::time::Instant::now();
+        while self.daemon.child.try_wait().unwrap().is_none() && started.elapsed() < bound {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        if self.daemon.child.try_wait().unwrap().is_none() {
+            self.daemon.child.kill().unwrap();
+        }
+        self.daemon.child.wait().unwrap();
+    }
+}
+
+impl Drop for Run {
+    fn drop(&mut self) {
+        self.shutdown(BOUND);
+    }
+}
+
 #[tokio::test]
-async fn b21_a_reopened_door_waits_until_explicit_start() {
+async fn dcl10_reopen_keeps_told_and_push_accounting() {
     let mut run = Run::start().await;
+    let before = run.digests().await.len();
+    run.change("first").await;
+    run.change("second").await;
+    run.assert_silent().await;
     drop(run.daemon.stdin.take());
     run.daemon.child.wait().unwrap();
     std::fs::write(run.dir.path().join("comparisons"), "").unwrap();
+    std::fs::write(run.dir.path().join("attempts"), "").unwrap();
     (run.daemon, run.log) = launch(run.dir.path(), run.data.path(), &run.model);
     run.user = Client::connect(&run.daemon.socket).await.unwrap();
     run.agent = Client::connect(&run.daemon.socket).await.unwrap();
@@ -382,82 +407,6 @@ async fn b21_a_reopened_door_waits_until_explicit_start() {
         })
     })
     .await;
-    std::fs::write(run.dir.path().join("attempts"), "").unwrap();
-    let before = run.digests().await.len();
-    run.change("first").await;
-    run.change("second").await;
-    run.assert_silent().await;
-    assert_eq!(run.digests().await.len(), before);
-    run.start_door().await;
-    let newest = run.newest().await;
-    assert!(newest["body"].as_str().unwrap().contains("review"));
-    assert_eq!(run.digests().await.len(), before + 1);
-    run.model.assert_matched();
-}
-
-impl Run {
-    fn shutdown(&mut self, bound: Duration) {
-        drop(self.daemon.stdin.take());
-        let started = std::time::Instant::now();
-        while self.daemon.child.try_wait().unwrap().is_none() && started.elapsed() < bound {
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        if self.daemon.child.try_wait().unwrap().is_none() {
-            self.daemon.child.kill().unwrap();
-        }
-        self.daemon.child.wait().unwrap();
-    }
-}
-
-impl Drop for Run {
-    fn drop(&mut self) {
-        self.shutdown(BOUND);
-    }
-}
-
-#[tokio::test]
-async fn b21_a_failed_start_keeps_the_entries_waiting() {
-    let run = Run::start().await;
-    let before = run.digests().await.len();
-    run.change("first").await;
-    let fake = run.dir.path().join("rup");
-    let saved = run.dir.path().join("saved-rup");
-    std::fs::rename(&fake, &saved).unwrap();
-    let started = run
-        .user
-        .request("rail.startDoor", json!({"id":run.door}))
-        .await;
-    assert!(started.is_err(), "{started:?}");
-    run.change("second").await;
-    run.assert_silent().await;
-    assert_eq!(run.digests().await.len(), before);
-    std::fs::rename(saved, fake).unwrap();
-    run.start_door().await;
-    let newest = run.newest().await;
-    assert!(
-        newest["body"]
-            .as_str()
-            .unwrap()
-            .contains("[2 updates kept back]"),
-        "{newest}"
-    );
-    assert_eq!(run.digests().await.len(), before + 1);
-    run.model.assert_matched();
-}
-
-#[tokio::test]
-async fn dcl10_reopen_keeps_told_and_push_accounting() {
-    let mut run = Run::start().await;
-    let before = run.digests().await.len();
-    run.change("first").await;
-    run.change("second").await;
-    run.assert_silent().await;
-    drop(run.daemon.stdin.take());
-    run.daemon.child.wait().unwrap();
-    std::fs::write(run.dir.path().join("comparisons"), "").unwrap();
-    std::fs::write(run.dir.path().join("attempts"), "").unwrap();
-    (run.daemon, run.log) = launch(run.dir.path(), run.data.path(), &run.model);
-    run.user = Client::connect(&run.daemon.socket).await.unwrap();
     run.assert_silent().await;
     assert_eq!(run.digests().await.len(), before);
     run.start_door().await;
@@ -909,7 +858,14 @@ async fn dcl10_failed_start_preserves_backlog_and_cause() {
     let after = run.thread().await;
     assert_eq!(identity(&after), identity(&stored));
     assert_eq!(after[1]["kind"], "question", "{after:?}");
-    run.newest().await;
+    let newest = run.newest().await;
+    assert!(
+        newest["body"]
+            .as_str()
+            .unwrap()
+            .contains("[2 updates kept back]"),
+        "{newest}"
+    );
     let digests = run.digests().await;
     let queued: Vec<&str> = digests
         .iter()

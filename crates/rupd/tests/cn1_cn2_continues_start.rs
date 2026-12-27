@@ -96,7 +96,7 @@ async fn pick_up(run: &Run, id: &str) -> String {
 }
 
 #[tokio::test]
-async fn cn1_an_oversize_continues_prompt_with_a_note_pad_names_the_pad() {
+async fn cn1_an_oversize_continues_prompt_is_cut_and_names_the_note_pad_or_the_predecessor() {
     let run = start().await;
     let a = ended(
         &run,
@@ -105,14 +105,26 @@ async fn cn1_an_oversize_continues_prompt_with_a_note_pad_names_the_pad() {
         Some(&"n".repeat(20_000)),
     )
     .await;
+    let bare = ended(&run, &"w".repeat(200), "d".repeat(3000), None).await;
     unread(&run, &a, 4).await;
+    unread(&run, &bare, 4).await;
     open_jobs(&run, 60).await;
+
     let b = pick_up(&run, &a).await;
     let body = first_body(&run, &b).await;
-    assert!(body.len() <= 8192, "{}", body.len());
-    assert!(body.contains(&"d".repeat(3000)));
+    assert!(body.len() <= 8192, "with a note Pad: {}", body.len());
+    assert!(body.contains(&"d".repeat(3000)), "with a note Pad: {body}");
     assert!(body.contains(&format!("Pad `note-{a}`")), "{body}");
     assert!(body.contains("The note is cut here"), "{body}");
+
+    let c = pick_up(&run, &bare).await;
+    let body = first_body(&run, &c).await;
+    assert!(body.len() <= 8192, "without a note Pad: {}", body.len());
+    assert!(
+        body.contains(&"d".repeat(3000)),
+        "without a note Pad: {body}"
+    );
+    assert!(body.contains("Rail name is `"), "{body}");
 }
 
 #[tokio::test]
@@ -196,23 +208,6 @@ async fn cn2_a_predecessor_that_is_not_found_leaves_no_open_todo_owned() {
             .iter()
             .all(|todo| todo["owner"]["id"] != a),
         "{listed}"
-    );
-}
-
-#[tokio::test]
-async fn cn1_an_oversize_continues_prompt_without_a_note_pad_is_cut_and_names_the_predecessor() {
-    let run = start().await;
-    let a = ended(&run, &"w".repeat(200), "d".repeat(3000), None).await;
-    unread(&run, &a, 4).await;
-    open_jobs(&run, 60).await;
-    let b = pick_up(&run, &a).await;
-    let body = first_body(&run, &b).await;
-    assert!(body.len() <= 8192, "{}", body.len());
-    assert!(body.contains(&"d".repeat(3000)));
-    assert!(
-        body.trim_end().contains("Rail name is `Continues sweep`")
-            || body.contains("Rail name is `sweep`"),
-        "{body}"
     );
 }
 

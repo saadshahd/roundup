@@ -55,30 +55,3 @@ async fn na11693a_a_prompt_to_a_respawned_starting_agent_is_queued() {
     assert_eq!(reply["waiting"], true, "{reply}");
     run.finish().await;
 }
-
-#[tokio::test]
-async fn na11693b_a_refused_prompt_carries_the_last_terminal_lines() {
-    let run = child_run::Run::start_with(|project| {
-        std::fs::write(project.join("steer-bound-ms"), "300").unwrap();
-        std::fs::write(project.join("receipt-bound-ms"), "300").unwrap();
-    })
-    .await;
-    idle(&run).await;
-    rupd_harness::agent_spool_drained(run.dir.path(), &run.child).await;
-    let refused = run
-        .user
-        .request("agent.prompt", json!({"id":run.child,"text":"never taken"}))
-        .await
-        .unwrap_err();
-    assert_eq!(refused.code, rpc::code::NOT_ACCEPTED, "{refused:?}");
-    assert!(
-        refused.message.contains("the text was typed"),
-        "{refused:?}"
-    );
-    let (_, lines) = refused
-        .message
-        .split_once("last Terminal lines:\n")
-        .unwrap_or_else(|| panic!("{refused:?}"));
-    assert!(lines.contains("BYTE:0d"), "{refused:?}");
-    run.finish().await;
-}

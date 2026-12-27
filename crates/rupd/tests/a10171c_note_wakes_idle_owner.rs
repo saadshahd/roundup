@@ -31,11 +31,6 @@ async fn a10171c_a_note_wakes_an_idle_owner() {
     a_note_wakes_an_idle_owner().await;
 }
 
-#[tokio::test]
-async fn a10240c_a_note_wakes_an_idle_owner() {
-    a_note_wakes_an_idle_owner().await;
-}
-
 async fn a_note_wakes_an_idle_owner() {
     let dir = tempfile::tempdir().unwrap();
     let data = tempfile::tempdir().unwrap();
