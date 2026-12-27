@@ -216,7 +216,7 @@ async fn a7180b_a_failure_is_written_to_the_stop_check_log() {
         text.contains(&fixture.id) && text.contains("no network"),
         "{text}"
     );
-    assert!(!text.contains("Take a look"), "{text}");
+    assert!(!text.contains("Ready when"), "{text}");
 }
 
 #[tokio::test]

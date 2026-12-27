@@ -22,12 +22,10 @@ pub(crate) enum Verdict {
     Unclear,
 }
 
-const ASKS: [&str; 54] = [
+const ASKS: [&str; 51] = [
     "should i",
     "shall i",
     "do you want",
-    "would you like",
-    "want me to",
     "which would you",
     "which do you",
     "would you prefer",
@@ -56,15 +54,8 @@ const ASKS: [&str; 54] = [
     "reply with",
     "send me",
     "paste it here",
-    "say the word",
     "confirm and i",
     "whenever you say",
-    "tell me how",
-    "tell me if",
-    "tell me what",
-    "tell me when",
-    "tell me whether",
-    "tell me which",
     "let me know how",
     "let me know what",
     "let me know when",
@@ -77,14 +68,24 @@ const ASKS: [&str; 54] = [
     "could you paste",
     "could you run",
     "could you share",
+    "tell me",
+    "say go",
+    "paste the output",
+    "please run",
+    "please restart",
+    "let me know once",
 ];
 
-const WIDE_ASKS: [&str; 7] = [
-    "请告诉我",
+const WIDE_ASKS: [&str; 11] = [
+    "告诉我",
     "请确认",
     "请选择",
     "等待你",
     "等待您",
+    "需要你",
+    "如果你确认",
+    "如果你同意",
+    "教えてください",
     "お待ちし",
     "を待っています",
 ];
@@ -227,7 +228,89 @@ fn question_line(tail: &str) -> Option<&str> {
     tail.lines()
         .rev()
         .find(|line| !line.trim().is_empty() && !is_list_item(line))
-        .filter(|line| weigh::ends_with_question(line))
+        .filter(|line| weigh::ends_with_question(line) && !is_quoted(line))
+        .filter(|line| {
+            !sentences(line)
+                .last()
+                .is_some_and(|last| is_courtesy(last) || is_offer(last))
+        })
+}
+
+fn is_quoted(line: &str) -> bool {
+    line.trim_end_matches(['*', '_', ' ', ')'])
+        .ends_with(['"', '”', '」', '’'])
+}
+
+const COURTESIES: [&str; 8] = [
+    "what's next",
+    "what next",
+    "what is next",
+    "anything else",
+    "is there anything else",
+    "anything else i can help with",
+    "有其他问题吗",
+    "还有其他问题吗",
+];
+
+pub(crate) fn is_courtesy(sentence: &str) -> bool {
+    COURTESIES.contains(&flat(&sentence.replace('’', "'")).trim())
+}
+
+const OFFERED: [&str; 17] = [
+    "want me to",
+    "want to",
+    "want any",
+    "need any",
+    "would you like",
+    "you'd like",
+    "anything",
+    "is there",
+    "say when",
+    "say the word",
+    "willst du",
+    "what's the",
+    "what's on",
+    "what's up",
+    "what's next",
+    "what do you need",
+    "what are you working",
+];
+
+const WIDE_OFFERED: [&str; 8] = [
+    "要我",
+    "需要我",
+    "什么想",
+    "什麼想",
+    "必要であれば",
+    "あれば",
+    "他に",
+    "どうしますか",
+];
+
+const HELD_BACK: [&str; 8] = [
+    "commit",
+    "push",
+    "merge",
+    "proceed",
+    "implement",
+    "apply",
+    "start",
+    "go ahead",
+];
+
+const CHOOSES: [&str; 3] = [" which ", " how ", " where "];
+
+fn is_offer(sentence: &str) -> bool {
+    let flat = flat(&sentence.replace('’', "'"));
+    let chooses = CHOOSES.iter().any(|word| flat.starts_with(word));
+    let held_back = ["want", "like"].iter().any(|word| {
+        HELD_BACK
+            .iter()
+            .any(|step| flat.contains(&format!(" {word} me to {step} ")))
+    });
+    !held_back
+        && !chooses
+        && (has(&flat, &OFFERED) || WIDE_OFFERED.iter().any(|phrase| sentence.contains(phrase)))
 }
 
 pub(crate) fn sentences(text: &str) -> impl Iterator<Item = &str> {
@@ -242,6 +325,10 @@ pub(crate) fn sentence(text: &str) -> String {
 }
 
 const NEGATORS: [&str; 6] = ["nothing", "no", "not", "never", "nobody", "none"];
+
+pub(crate) fn holds_ask(sentence: &str) -> bool {
+    before_ask(&flat(sentence)).is_some()
+}
 
 fn before_ask(flat: &str) -> Option<String> {
     ASKS.iter()
@@ -271,12 +358,26 @@ const OFFERS: [&str; 6] = [
     "if you would",
 ];
 
-const WIDE_OFFERS: [&str; 3] = ["如果", "若", "場合"];
+const WIDE_OFFERS: [&str; 10] = [
+    "如果有",
+    "如果需要",
+    "如果想",
+    "如果你想",
+    "如果您想",
+    "如果你需要",
+    "如果您需要",
+    "如果你要",
+    "若",
+    "場合",
+];
 
 fn asks_plainly(sentence: &str) -> bool {
     let holds = |phrases: &[&str]| phrases.iter().any(|phrase| sentence.contains(phrase));
     let flat = flat(sentence);
-    let asks = before_ask(&flat).is_some() && !denies_flat(&flat) && !has(&flat, &OFFERS);
+    let asks = before_ask(&flat).is_some()
+        && !denies_flat(&flat)
+        && !has(&flat, &OFFERS)
+        && !is_offer(sentence);
     asks || (holds(&WIDE_ASKS) && !holds(&WIDE_OFFERS))
 }
 
@@ -347,7 +448,7 @@ pub(crate) fn without_inline_code(text: &str) -> String {
 pub(crate) mod tests {
     use super::*;
 
-    pub(crate) const UNSURE: &str = "Take a look and let me know.";
+    pub(crate) const UNSURE: &str = "Ready when you are.";
 
     pub(crate) fn unsure(asked: &str) -> String {
         format!("{asked}{}", format!(" {UNSURE}").repeat(24))
@@ -371,8 +472,8 @@ pub(crate) mod tests {
                 asks("Which do you prefer?"),
             ),
             (
-                "Merged.\n\nWant me to open the follow-up",
-                asks("Want me to open the follow-up"),
+                "Merged.\n\nWhich branch do you want next?",
+                asks("Which branch do you want next?"),
             ),
             (
                 "I am blocked on you: need your login.",
@@ -385,6 +486,20 @@ pub(crate) mod tests {
             (
                 "Merged. Let me know if you'd like a test for it.",
                 Verdict::Reports,
+            ),
+            ("The page is live. What's next?", Verdict::Reports),
+            ("Merged.\n\nAnything else?", Verdict::Reports),
+            (
+                "The button now reads \"Delete this page?\"",
+                Verdict::Reports,
+            ),
+            (
+                "Tell me which port to use.",
+                asks("Tell me which port to use."),
+            ),
+            (
+                "Both are built. Say go and I'll push them.",
+                asks("Say go and I'll push them."),
             ),
         ] {
             assert_eq!(rules(text), expected, "{text}");
@@ -419,6 +534,18 @@ pub(crate) mod tests {
                 "**Which menu do you want to keep?**\n\nIt still opens, and two pages link to it.",
                 "Which menu do you want to keep?",
             ),
+            (
+                "Should I:\n1. Fix it now\n2. Leave it\n\nBoth keep the tests green.",
+                "Should I:",
+            ),
+            (
+                "All set.\n\n```\nBuild: ok\nPages: 3\n\nShould I publish them now?\n```",
+                "Should I publish them now?",
+            ),
+            (
+                "Is the port right? I used the one from the old file.",
+                "Is the port right?",
+            ),
         ] {
             assert_eq!(plain_rules(text), None, "{text}");
             assert_eq!(rules(text), asks(label), "{text}");
@@ -428,7 +555,7 @@ pub(crate) mod tests {
     #[test]
     fn a7180j_a_report_the_rules_leave_stays_idle() {
         for text in [
-            "Two ways were open, and I took the first: the cache stays.",
+            "Two ways were open. I took the first, so the cache stays.",
             "Restart the server to see it.",
             "Here is what you asked for.",
             "Let me know if anything else breaks.",
@@ -439,14 +566,38 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a7180j_an_unsure_reading_never_asks() {
+    fn a7180j_a_question_the_agent_answers_itself_is_no_ask() {
         for text in [
-            UNSURE,
             "Why it failed? The port was taken. Fixed.",
-            &unsure("Keep the cache?"),
+            "What caused it? A stale cache. I cleared it.",
+            "Did the tests pass? Yes, all of them. The branch is pushed.",
         ] {
+            assert_eq!(plain_rules(text), None, "{text}");
+            assert_eq!(rules(text), Verdict::Reports, "{text}");
+        }
+    }
+
+    #[test]
+    fn a7180j_an_unsure_reading_never_asks() {
+        for text in [UNSURE, &unsure("Keep the cache?")] {
             assert_eq!(rules(text), Verdict::Unclear, "{text}");
         }
+    }
+
+    #[test]
+    fn a7180a_an_offer_of_work_is_left_to_the_weights() {
+        for text in [
+            "The parser is fixed. Want me to add a test too?",
+            "Would you like a changelog entry as well?",
+            "Merged.\n\nDo you want me to clean up the old branch?",
+            "All set. What would you like to work on next?",
+        ] {
+            assert_eq!(plain_rules(text), None, "{text}");
+        }
+        assert_eq!(
+            rules("The fix is ready and the tests pass. Want me to commit this?"),
+            asks("Want me to commit this?")
+        );
     }
 
     #[test]

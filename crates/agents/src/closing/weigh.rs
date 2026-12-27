@@ -4,19 +4,25 @@ use fnv::FnvHasher;
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::{
-    Verdict, asks, denies, is_list_item, model_input, sentence, sentences, without_inline_code,
-    without_urls,
+    Verdict, asks, denies, holds_ask, is_courtesy, is_list_item, is_offer, is_quoted, model_input,
+    sentence, sentences, without_inline_code, without_urls,
 };
 
 const READ: usize = 24;
 
-const BUCKETS: usize = 1 << 13;
+const LETTERS: usize = 400;
+
+const BUCKETS: usize = 1 << 15;
 
 static WEIGHTS: &[u8; BUCKETS * 2] = include_bytes!("weights.bin");
 
 const UNIT: f32 = 1024.0;
 
-const SURE: f32 = 0.8;
+const ASKS_FROM: f32 = 0.8;
+
+const OFFER_ASKS_FROM: f32 = 0.95;
+
+const REPORTS_TO: f32 = 0.2;
 
 const CLOSERS: [char; 11] = ['"', '\'', ')', ']', '*', '_', '>', '”', '’', '）', '」'];
 
@@ -51,26 +57,89 @@ fn line_marks(line: &str) -> Vec<&'static str> {
 }
 
 fn sentence_marks(text: &str) -> Option<&'static str> {
-    if ends_with_question(text) && !text.trim_end().ends_with(['）', ')']) {
+    if ends_with_question(text) && !is_quoted(text) && !text.trim_end().ends_with(['）', ')']) {
         Some("asks")
     } else if text.contains(QUESTION) {
         Some("holds ?")
     } else if text.trim_end_matches(CLOSERS).ends_with([':', '：']) {
-        Some("opens")
+        Some(if opens_a_question(text) {
+            "asks"
+        } else {
+            "opens"
+        })
     } else {
         None
     }
 }
 
+const WHY: [&str; 7] = [
+    "why",
+    "warum",
+    "pourquoi",
+    "почему",
+    "为什么",
+    "為什麼",
+    "なぜ",
+];
+
+const PAST: [&str; 7] = [
+    "caused", "changed", "happened", "failed", "broke", "went", "was",
+];
+
+const ANSWERS: [&str; 7] = ["yes", "yep", "no", "nope", "not", "none", "because"];
+
+fn is_answered(question: &Sentence, next: &Sentence) -> bool {
+    let asked = question.text.to_lowercase();
+    if !question.marks.contains(&"asks")
+        || next.marks.contains(&"asks")
+        || asked
+            .unicode_words()
+            .any(|word| ["you", "your"].contains(&word))
+    {
+        return false;
+    }
+    let mut words = asked
+        .unicode_words()
+        .skip_while(|word| ["so", "and", "but"].contains(word));
+    let first = words.next().unwrap_or("");
+    let why = WHY
+        .iter()
+        .any(|why| first == *why || asked.starts_with(why));
+    let past = first == "what" && words.next().is_some_and(|word| PAST.contains(&word));
+    let answer = next.text.to_lowercase();
+    let answer = answer.unicode_words().next().unwrap_or("");
+    why || past || ANSWERS.contains(&answer)
+}
+
+fn opens_a_question(text: &str) -> bool {
+    let first = text.unicode_words().next().unwrap_or("").to_lowercase();
+    ["would", "should", "shall", "do", "can", "could"].contains(&first.as_str())
+        || holds_ask(text)
+        || is_offer(text)
+}
+
+fn question_in_last_block(text: &str) -> Option<&str> {
+    let (body, _) = text
+        .trim_end()
+        .rsplit_once('\n')
+        .filter(|(_, last)| last.trim() == "```")?;
+    let line = body.trim_end().lines().last()?;
+    ends_with_question(line).then_some(line)
+}
+
 pub(crate) fn last_sentences(text: &str) -> Vec<Sentence> {
     let mut found: Vec<Sentence> = Vec::new();
     let (mut fenced, mut gap, mut paragraph) = (false, false, 0);
-    for line in model_input(text).lines().map(str::trim) {
+    let text = model_input(text);
+    let asked = question_in_last_block(text);
+    for line in text.lines() {
+        let in_code = asked.is_some_and(|asked| std::ptr::eq(asked, line));
+        let line = line.trim();
         let fence = line.starts_with("```");
         if fence {
             fenced = !fenced;
         }
-        if fence || fenced {
+        if fence || (fenced && !in_code) {
             if let Some(before) = found.last_mut()
                 && !before.marks.contains(&"then code")
             {
@@ -91,7 +160,9 @@ pub(crate) fn last_sentences(text: &str) -> Vec<Sentence> {
             before.marks.push("then list");
         }
         let line = without_urls(&without_inline_code(line));
-        let parts: Vec<&str> = sentences(&line).filter(|part| !denies(part)).collect();
+        let parts: Vec<&str> = sentences(&line)
+            .filter(|part| !denies(part) && !is_courtesy(part))
+            .collect();
         let last = parts.len().saturating_sub(1);
         for (at, part) in parts.into_iter().enumerate() {
             let mut marks = marks.clone();
@@ -111,6 +182,12 @@ pub(crate) fn last_sentences(text: &str) -> Vec<Sentence> {
             });
         }
     }
+    let answered: Vec<bool> = found
+        .windows(2)
+        .map(|pair| matches!(pair, [question, next] if is_answered(question, next)))
+        .collect();
+    let mut answered = answered.into_iter();
+    found.retain(|_| !answered.next().unwrap_or(false));
     let mut kept = found.split_off(found.len().saturating_sub(READ));
     let mut asked_later = false;
     let mut asks_next = false;
@@ -167,6 +244,15 @@ fn hashed_run(kind: &str, run: &[String]) -> u64 {
     hasher.finish()
 }
 
+fn hashed_letters(run: &[char]) -> u64 {
+    let mut hasher = FnvHasher::default();
+    hasher.write(b"letters ");
+    for letter in run {
+        hasher.write(letter.encode_utf8(&mut [0; 4]).as_bytes());
+    }
+    hasher.finish()
+}
+
 impl Sentence {
     fn features(&self) -> Vec<u64> {
         let words = words(&self.text);
@@ -192,6 +278,12 @@ impl Sentence {
         }
         let last = words.len().saturating_sub(1);
         found.extend(words.get(last..).map(|run| hashed_run("last", run)));
+        let letters: Vec<char> = format!("^{}$", words.join(" ")).chars().collect();
+        let last = letters.len().saturating_sub(LETTERS);
+        let letters = letters.get(last..).unwrap_or_default();
+        for size in 3..=5 {
+            found.extend(letters.windows(size).map(hashed_letters));
+        }
         found.sort_unstable();
         found.dedup();
         found
@@ -220,6 +312,18 @@ impl Sentence {
             .sum::<f32>()
             + weight(0)
     }
+
+    pub(crate) fn asks_from(&self) -> f32 {
+        log_odds(if is_offer(&self.text) {
+            OFFER_ASKS_FROM
+        } else {
+            ASKS_FROM
+        })
+    }
+}
+
+fn log_odds(likely: f32) -> f32 {
+    (likely / (1.0 - likely)).ln()
 }
 
 fn weight(bucket: usize) -> f32 {
@@ -230,17 +334,20 @@ fn weight(bucket: usize) -> f32 {
 }
 
 pub(super) fn verdict(text: &str) -> Verdict {
-    let Some((odds, likeliest)) = last_sentences(text)
+    let read: Vec<(Sentence, f32)> = last_sentences(text)
         .into_iter()
-        .map(|sentence| (sentence.odds(), sentence.text))
-        .max_by(|(one, _), (other, _)| one.total_cmp(other))
-    else {
-        return Verdict::Reports;
-    };
-    let sure = (SURE / (1.0 - SURE)).ln();
-    if odds >= sure {
-        asks(sentence(&likeliest))
-    } else if odds <= -sure {
+        .map(|sentence| {
+            let odds = sentence.odds();
+            (sentence, odds)
+        })
+        .collect();
+    let asking = read
+        .iter()
+        .filter(|(sentence, odds)| *odds >= sentence.asks_from())
+        .max_by(|(_, one), (_, other)| one.total_cmp(other));
+    if let Some((likeliest, _)) = asking {
+        asks(sentence(&likeliest.text))
+    } else if read.iter().all(|(_, odds)| *odds <= log_odds(REPORTS_TO)) {
         Verdict::Reports
     } else {
         Verdict::Unclear
