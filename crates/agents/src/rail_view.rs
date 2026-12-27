@@ -818,8 +818,11 @@ impl Agents {
             .pin(id)?
             .ok_or_else(|| invalid(format!("{} has no pin", node.name)))?;
         if verdicts.is_empty() {
-            return Err(invalid(crate::pin_range::empty_check(
-                &node.name, &pin.facts,
+            return Err(invalid(format!(
+                "`verdicts` is missing or empty; {}'s pin holds {} facts; send one verdict per fact, such as [{{\"fact\":1,\"kind\":\"held\"}}]{}",
+                node.name,
+                pin.facts.len(),
+                crate::pin_range::fact_lines(&pin.facts)
             )));
         }
         if let Some(message) = crate::pin_range::refusal(&node.name, pin.facts.len(), &verdicts) {

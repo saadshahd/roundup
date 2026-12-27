@@ -26,11 +26,8 @@ pub(crate) fn refusal(name: &str, size: usize, verdicts: &[PinCheck]) -> Option<
 const LIST_BYTES: usize = 2000;
 const LINE_CHARS: usize = 80;
 
-pub(crate) fn empty_check(name: &str, facts: &[String]) -> String {
-    let mut message = format!(
-        "`verdicts` is missing or empty; {name}'s pin holds {} facts; send one verdict per fact, such as [{{\"fact\":1,\"kind\":\"held\"}}]",
-        facts.len()
-    );
+pub(crate) fn fact_lines(facts: &[String]) -> String {
+    let mut message = String::new();
     let mut used = 0;
     for (index, fact) in facts.iter().enumerate() {
         let first = fact.lines().next().unwrap_or("");
