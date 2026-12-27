@@ -48,8 +48,8 @@ it("gt71_weight_and_letter_spacing_from_settings_reach_the_native_terminal", asy
   const { emulator, fonts } = await showTerminal([]);
 
   await saveAppSettings({ fontWeight: 600 });
-  await expect.poll(() => fonts.at(-1)).toMatchObject({ weight: 600 });
+  await expect.poll(() => fonts.at(-1)).toMatchObject({ font: { weight: 600 } });
   await saveAppSettings({ letterSpacing: 1.5 });
-  await expect.poll(() => fonts.at(-1)).toMatchObject({ weight: 600, letterSpacing: 1.5 });
+  await expect.poll(() => fonts.at(-1)).toMatchObject({ font: { weight: 600, letterSpacing: 1.5 } });
   emulator.dispose();
 });

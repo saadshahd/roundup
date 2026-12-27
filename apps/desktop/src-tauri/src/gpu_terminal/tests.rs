@@ -202,7 +202,7 @@ fn gt3_gt4_gt8_all_twenty_one_gpu_terminal_commands_and_real_engine_roundtrip() 
         invoke(
             &window,
             "gpu_terminal_set_font",
-            json!({ "terminalId": "t1", "family": "Absent, 'Fira Code'", "size": 13.0, "lineHeight": 1.35, "weight": 600, "letterSpacing": 1.5 })
+            json!({ "terminalId": "t1", "font": { "family": "Absent, 'Fira Code'", "size": 13.0, "lineHeight": 1.35, "weight": 600, "letterSpacing": 1.5 } })
         ),
         Ok(json!(["Absent"]))
     );

@@ -389,7 +389,7 @@ const sendFont = (state: NativeState, force = false): void => {
   state.lastSentFont = next;
   state.cellHeight = Math.max(1, next.size * next.lineHeight);
   state.cellWidth = Math.max(1, next.size * 0.6);
-  void state.caller.call("gpu_terminal_set_font", { terminalId: state.surfaceId, ...next }).then((missing) => {
+  void state.caller.call("gpu_terminal_set_font", { terminalId: state.surfaceId, font: next }).then((missing) => {
     if (missing?.length) console.warn("Terminal font unavailable; using the fallback face", missing);
   }).catch(logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_set_font"), undefined));
 };

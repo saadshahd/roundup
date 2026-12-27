@@ -305,17 +305,30 @@ pub(crate) fn gpu_terminal_set_theme<R: Runtime>(
     Ok(())
 }
 
-#[tauri::command(async)]
-pub(crate) fn gpu_terminal_set_font<R: Runtime>(
-    window: WebviewWindow<R>,
-    state: State<'_, GpuTerminalState>,
-    terminal_id: String,
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct GpuFontPayload {
     family: String,
     size: f32,
     line_height: f32,
     weight: u16,
     letter_spacing: f32,
+}
+
+#[tauri::command(async)]
+pub(crate) fn gpu_terminal_set_font<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, GpuTerminalState>,
+    terminal_id: String,
+    font: GpuFontPayload,
 ) -> Result<Vec<String>, RpcError> {
+    let GpuFontPayload {
+        family,
+        size,
+        line_height,
+        weight,
+        letter_spacing,
+    } = font;
     if !size.is_finite()
         || size <= 0.0
         || !line_height.is_finite()

@@ -153,7 +153,7 @@ describe("NativeEmulator contract and events", () => {
 
     emulator.setFontSize(16);
     await settle();
-    expect(ipc.forCmd("gpu_terminal_set_font").at(-1)?.args).toMatchObject({ terminalId: "t-1", size: 16 });
+    expect(ipc.forCmd("gpu_terminal_set_font").at(-1)?.args).toMatchObject({ terminalId: "t-1", font: { size: 16 } });
 
     await saveAppSettings({ mode: "dark" });
     await waitFor(() => expect(ipc.forCmd("gpu_terminal_set_theme").length).toBeGreaterThanOrEqual(2));
