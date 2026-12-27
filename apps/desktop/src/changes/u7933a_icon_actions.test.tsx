@@ -83,20 +83,15 @@ const eachAction = async (check: (button: HTMLElement, name: string) => void | P
   }
 };
 
-it("u7933a_no_action_button_shows_text", async () => {
-  await eachAction(button => {
-    expect(button.textContent).toBe("");
-    expect(button.querySelector("svg.icon")).not.toBeNull();
-  });
-});
-
 it("u7933a_each_icon_button_keeps_its_name", async () => {
   await chooseIconNames("always");
   await eachAction(async (button, name) => {
+    expect(button.textContent, `${name} shows text`).toBe("");
+    expect(button.querySelector("svg.icon"), `${name} shows no icon`).not.toBeNull();
     fireEvent.keyDown(document, { key: "Tab" });
     button.focus();
 
-    await waitFor(() => expect(document.getElementById(button.getAttribute("aria-describedby") ?? "")?.textContent).toBe(name));
+    await waitFor(() => expect(document.getElementById(button.getAttribute("aria-describedby") ?? "")?.textContent, `${name} does not show its name`).toBe(name));
     button.blur();
   });
 });
