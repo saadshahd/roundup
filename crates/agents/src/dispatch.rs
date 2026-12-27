@@ -552,8 +552,6 @@ impl Agents {
             } = p;
             shared.follow_transcript(&id, &payload).await;
             let stop = payload.get("hook_event_name").and_then(|e| e.as_str()) == Some("Stop");
-            let agy_stop = crate::agy::owns(&payload)
-                && payload.get("hookEventName").and_then(|e| e.as_str()) == Some("Stop");
             let agent_event = crate::codex::agent_event(&payload);
             shared
                 .observe_in_lane(
@@ -565,9 +563,6 @@ impl Agents {
                 .await?;
             if stop || agent_event {
                 shared.wake_table_read(&id);
-            }
-            if agy_stop {
-                shared.ask_agy_stop(&id, &attempt);
             }
             Ok(None::<SignalOutcome>)
         }

@@ -28,6 +28,7 @@ pub(crate) enum TurnMove {
     Ended(String),
     Working,
     Rested(String),
+    RestedFailed(String),
     Failed(String),
     AskOpened(String, Shown),
     AskClosed(String),
@@ -190,6 +191,16 @@ impl Turn {
         self.report = report;
     }
 
+    pub(crate) fn follow(&mut self, shown: Shown, now: i64) {
+        self.go_on();
+        self.question = None;
+        self.report(shown, now);
+    }
+
+    pub(crate) fn closes(&self) -> bool {
+        self.closing.is_some()
+    }
+
     fn go_on(&mut self) {
         self.ended = false;
         self.failed = None;
@@ -215,7 +226,9 @@ impl Turn {
             Some(TurnMove::Continued) => self.go_on(),
             Some(TurnMove::Working) => {
                 self.go_on();
-                self.report(Shown::plain(Kind::Working, "working"), now);
+                if self.report.kind != Kind::NeedsYou {
+                    self.report(Shown::plain(Kind::Working, "working"), now);
+                }
             }
             Some(TurnMove::Asked(question)) => {
                 self.question = Some(Shown::question_in_terminal(&question));
@@ -232,6 +245,10 @@ impl Turn {
                 self.question = None;
                 self.finish(&message);
                 self.report(Shown::plain(Kind::Idle, "idle"), now);
+            }
+            Some(TurnMove::RestedFailed(label)) => {
+                self.follow(Shown::plain(Kind::Idle, "idle"), now);
+                self.failed = Some(label);
             }
             Some(TurnMove::Failed(label)) => self.failed = Some(label),
             Some(TurnMove::AgentOpened(agent)) => {
