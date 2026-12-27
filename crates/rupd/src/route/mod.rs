@@ -458,9 +458,21 @@ impl Daemon {
                 return rpc::reply(&());
             }
             Gate::RemoveSelection => {
-                return self
+                let outcome = self
                     .remove_selection(&conn.actor, rpc::params(params)?)
                     .await;
+                if let Ok(removal) = &outcome {
+                    for item in removal
+                        .get("removed")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|item| item.get("id").and_then(Value::as_str))
+                    {
+                        self.extensions.released(item);
+                    }
+                }
+                return outcome;
             }
             Gate::RailRemove => {
                 let removal: contracts::agent::RemoveParams = rpc::params(params.clone())?;
