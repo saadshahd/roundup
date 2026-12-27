@@ -28,8 +28,6 @@ mod channel_up;
 mod old_socket;
 #[path = "mcp/project_open.rs"]
 mod project_open;
-#[path = "mcp/prompt_timeout.rs"]
-mod prompt_timeout;
 #[path = "mcp/reconnect.rs"]
 mod reconnect;
 #[path = "mcp/removed_questions.rs"]
@@ -400,6 +398,7 @@ async fn m3_a_daemon_that_never_answers_exits_nonzero_with_one_line_naming_the_s
 async fn m5159a_a_slow_call_fails_alone_and_the_shim_stays_up() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("fake.sock");
+    std::fs::write(dir.path().join("hot-cpu"), "650").unwrap();
     let _requests = fake_daemon(
         &socket,
         &[
@@ -411,7 +410,14 @@ async fn m5159a_a_slow_call_fails_alone_and_the_shim_stays_up() {
     );
     let mut shim = spawn_shim(&socket, "a1").await;
 
-    let slow = shim.call("todo_create", json!({ "title": "x" })).await;
+    let (slow, prompted) = tokio::join!(
+        shim.call("todo_create", json!({ "title": "x" })),
+        shim.call("agent_prompt", json!({ "id": "a2", "text": "go" })),
+    );
+    let prompted = error_text(&prompted);
+    assert!(prompted.contains("Daemon is busy"), "{prompted}");
+    assert!(prompted.contains("message_list"), "{prompted}");
+    assert!(prompted.contains("650% CPU"), "{prompted}");
 
     assert_eq!(slow.is_error, Some(true));
     let message = error_text(&slow);

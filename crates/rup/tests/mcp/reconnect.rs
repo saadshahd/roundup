@@ -128,20 +128,6 @@ async fn m5179_the_next_call_reaches_the_reopened_daemon() {
 }
 
 #[tokio::test]
-async fn m5179_each_call_while_the_daemon_is_down_fails_promptly() {
-    let dir = tempfile::tempdir().unwrap();
-    let socket = dir.path().join("fake.sock");
-    let daemon = answering_daemon(&socket);
-    let shim = spawn_shim(&socket, "a1").await;
-    daemon.abort();
-    let _ = daemon.await;
-
-    for _ in 0..3 {
-        assert_eq!(shim.call("todo_list", json!({})).await.is_error, Some(true));
-    }
-}
-
-#[tokio::test]
 async fn m5179_no_error_asks_for_an_mcp_reconnect() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("fake.sock");

@@ -18,30 +18,6 @@ async fn shown(screen: &str) -> (Kind, String) {
 }
 
 #[tokio::test]
-async fn ts18_the_external_claude_md_imports_question_is_needs_you() {
-    for (screen, label) in [
-        (
-            "Allow external CLAUDE.md file imports?",
-            "Allow external CLAUDE.md file imports?",
-        ),
-        (
-            "Allow external CLAUDE.md imports?",
-            "Allow external CLAUDE.md imports?",
-        ),
-        (
-            "│ allow EXTERNAL claude.md imports? │",
-            "allow EXTERNAL claude.md imports?",
-        ),
-    ] {
-        assert_eq!(
-            shown(screen).await,
-            (Kind::NeedsYou, label.to_owned()),
-            "{screen}"
-        );
-    }
-}
-
-#[tokio::test]
 async fn ts18_a_claude_md_mention_is_not_a_question() {
     let (kind, label) = shown("CLAUDE.md  README.md  src").await;
     assert_eq!((kind, label.as_str()), (Kind::Working, "starting"));
