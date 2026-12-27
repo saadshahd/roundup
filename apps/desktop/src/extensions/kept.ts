@@ -8,7 +8,8 @@ const keeper = <T extends string | boolean>(start: Exclude<T, Function>) => {
 
     if (found) return found;
 
-    const made = createSignal<T>(start);
+    const [read, write] = createSignal<T>(start);
+    const made: Signal<T> = [read, write];
 
     kept.set(key, made);
 

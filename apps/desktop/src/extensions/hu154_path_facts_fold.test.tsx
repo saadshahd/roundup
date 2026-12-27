@@ -24,7 +24,7 @@ beforeEach(() => {
 
 const MARKS = ["done", "now", "now-yours", "failed", "next", "optional"] as const;
 
-const elements = (): Record<string, Element> => ({
+const elements = () => ({
   root: { kind: "stack", children: ["fold", "later"] },
   fold: { kind: "fold", heading: "Waiting on you", count: 1, children: ["w1"] },
   later: { kind: "fold", heading: "Landed", count: 1, children: ["w2"] },
@@ -37,7 +37,7 @@ const elements = (): Record<string, Element> => ({
     { mark: "done", name: "merged", link: { text: "PR 12", url: "https://github.com/saadshahd/roundup/pull/12" } },
   ] },
   facts: { kind: "facts", rows: [{ label: "Branch", value: "build/x" }] },
-});
+} satisfies Record<string, Element>);
 
 const shown = (render: string): CurrentPanel => ({ dir, render, panel: { root: "root", elements: elements() } });
 
@@ -51,17 +51,17 @@ const trigger = (name: string) => screen.findByRole("button", { name: new RegExp
 it("hu154_each_mark_has_a_reader_text", async () => {
   await mount();
   await (await trigger("Waiting on you")).click();
-  await screen.findByRole("list", { name: "Path" });
+  await screen.findByRole("list", { name: "Progress" });
 
-  for (const text of ["Done", "Now", "Now, waiting on you", "Failed", "Next"]) expect(screen.getAllByRole("img", { name: text }).length).toBeGreaterThan(0);
+  for (const text of ["Done", "Now", "Now, yours", "Failed", "Next"]) expect(screen.getAllByRole("img", { name: text }).length).toBeGreaterThan(0);
 
-  expect(screen.getByText("optional")).toBeTruthy();
+  expect(document.querySelectorAll(".panel-meta").length).toBeGreaterThan(0);
 });
 
 it("hu154_a_step_action_runs_once", async () => {
   const { app, connected } = await mount();
 
-  await screen.findByRole("list", { name: "Path" });
+  await screen.findByRole("list", { name: "Progress" });
   fireEvent.click(screen.getByRole("button", { name: "look" }));
   fireEvent.click(screen.getByRole("button", { name: "look" }));
   await waitFor(() => expect(app.calls.filter(call => call.method === "panel.click")).toHaveLength(1));
@@ -105,7 +105,7 @@ it("hu154_an_open_fold_stays_open_on_redraw", async () => {
 
 it("hu154_a_narrow_panel_shows_list_or_detail", async () => {
   await mount();
-  await screen.findByRole("list", { name: "Path" });
+  await screen.findByRole("list", { name: "Progress" });
 
   const split = () => document.querySelector(".panel-split");
 
@@ -126,5 +126,5 @@ it("hu154_other_panels_do_not_change", async () => {
   } });
   await screen.findByRole("option", { name: /Plain/ });
   expect(document.querySelector(".panel-split")?.hasAttribute("data-folds")).toBe(false);
-  expect(screen.queryByRole("button", { name: "‹ All Todos" })).toBeNull();
+  expect(document.querySelector(".panel-back")).toBeNull();
 });

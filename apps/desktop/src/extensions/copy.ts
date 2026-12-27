@@ -1,4 +1,5 @@
-import { copy as sharedCopy } from "../sharedCopy";
+import { copy as shelfCopy } from "../shelf/copy";
+import { copy as sharedCopy, word } from "../sharedCopy";
 
 export const copy = {
   beforeShow: "This Extension has not shown a panel yet.",
@@ -25,11 +26,11 @@ export const copy = {
   chart: "Workflow chart",
   chartFailed: "This Todo's chart did not draw.",
   back: "‹ All Todos",
-  path: "Path",
+  path: "Progress",
   facts: "Facts",
-  marks: { done: "Done", now: "Now", "now-yours": "Now, waiting on you", failed: "Failed", next: "Next", optional: "Next" } as const,
+  marks: { done: word.done, now: "Now", "now-yours": "Now, yours", failed: sharedCopy.draftStatus.failed, next: sharedCopy.next, optional: "Next, optional" } as const,
   optional: "optional",
-  now: "now",
+  now: shelfCopy.age.now,
   foldCount: (count: number) => String(count),
   age: (at: number, now: number) => {
     const minutes = Math.max(0, Math.floor((now - at) / 60_000));

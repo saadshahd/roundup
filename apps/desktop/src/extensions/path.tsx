@@ -1,5 +1,5 @@
 import { For, Show } from "solid-js";
-import type { JSX } from "@solidjs/web";
+import { Dynamic, type JSX } from "@solidjs/web";
 import type { Element } from "@contracts/extension/Element";
 import type { PathAt } from "@contracts/extension_board/PathAt";
 import type { PathMark } from "@contracts/extension_board/PathMark";
@@ -21,9 +21,7 @@ export const Age = (props: { at: number }): JSX.Element => {
 };
 
 export const MarkGlyph = (props: { mark: PathMark }): JSX.Element => {
-  const Drawn = icons[MARK_ICONS[props.mark]];
-
-  return <span class="panel-mark" data-mark={props.mark} role="img" aria-label={copy.marks[props.mark]}><Drawn size={16} aria-hidden="true" /></span>;
+  return <span class="panel-mark" data-mark={props.mark} role="img" aria-label={copy.marks[props.mark]}><Dynamic component={icons[MARK_ICONS[props.mark]]} size={16} aria-hidden="true" /></span>;
 };
 
 const when = (at: PathAt): JSX.Element =>

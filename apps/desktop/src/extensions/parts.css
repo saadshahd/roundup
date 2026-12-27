@@ -172,7 +172,7 @@
 
 .panel-stack:has(> .panel-split[data-folds]) { container-type: inline-size; }
 
-@container (max-width: 560px) {
+@container (width < env(--query-panel-narrow)) {
   .panel-split[data-folds] { grid-template-columns: minmax(0, 1fr); }
   .panel-split[data-folds][data-showing="list"] .panel-detail { display: none; }
   .panel-split[data-folds][data-showing="detail"] .panel-list { display: none; }

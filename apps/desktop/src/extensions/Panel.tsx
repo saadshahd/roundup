@@ -201,6 +201,14 @@ const drawTrackedWait = (element: Of<"wait-row">, id: string, track: Of<"step-tr
 
 const menued = (menu: readonly MenuItem[] | null | undefined): boolean => menu !== undefined && menu !== null && menu.length > 0;
 
+const saysAnything = (element: Of<"wait-row">): boolean => Boolean(element.sentence || element.holder || element.age !== undefined);
+
+const WaitSaid = (props: { element: Of<"wait-row"> }): JSX.Element => <span class="panel-wait-said">
+  <Show when={props.element.sentence}><span class="panel-wait-sentence" dir="auto">{props.element.sentence}</span></Show>
+  <Show when={props.element.holder}><span class="panel-meta">{props.element.holder}</span></Show>
+  <Show when={props.element.age !== undefined}><Age at={props.element.age ?? 0} /></Show>
+</span>;
+
 const drawWait = (element: Of<"wait-row">, id: string, context: Context, gap = false): JSX.Element => {
   const chip = chipOf(element.chip, context);
   const tracked = element.track ? context.panel.elements[element.track] : undefined;
@@ -209,17 +217,11 @@ const drawWait = (element: Of<"wait-row">, id: string, context: Context, gap = f
 
   const Icon = icons[element.icon];
 
-  const said = element.sentence || element.holder || element.age !== undefined;
-
-  return <ListboxItem class="panel-wait" value={id} data-said={said ? "" : undefined} data-mark={element.mark ?? undefined} data-gap={gap ? "" : undefined} data-menu={menued(element.menu) ? id : undefined}>
+  return <ListboxItem class="panel-wait" value={id} data-said={saysAnything(element) ? "" : undefined} data-mark={element.mark ?? undefined} data-gap={gap ? "" : undefined} data-menu={menued(element.menu) ? id : undefined}>
     {element.mark ? <MarkGlyph mark={element.mark} /> : <span class="panel-icon" data-tone={element.tone ?? undefined}><Icon size={16} aria-hidden="true" /></span>}
     <span class="panel-wait-title">{numbered(element.title)}</span>
     {chip ? <span class="panel-chip" data-tone={chip.tone}>{chip.text}</span> : null}
-    {said ? <span class="panel-wait-said">
-      <Show when={element.sentence}><span class="panel-wait-sentence" dir="auto">{element.sentence}</span></Show>
-      <Show when={element.holder}><span class="panel-meta">{element.holder}</span></Show>
-      <Show when={element.age !== undefined}><Age at={element.age ?? 0} /></Show>
-    </span> : null}
+    <Show when={saysAnything(element)}><WaitSaid element={element} /></Show>
   </ListboxItem>;
 };
 
