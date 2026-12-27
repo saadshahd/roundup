@@ -84,6 +84,25 @@ impl Model {
             .then(|| serde_json::from_slice(&output.stdout).unwrap())
     }
 
+    /// Holds every reply until `resume`, so a turn stays open for as long as the test needs.
+    #[allow(dead_code)]
+    pub fn pause(&self) {
+        self.signal("-STOP");
+    }
+
+    #[allow(dead_code)]
+    pub fn resume(&self) {
+        self.signal("-CONT");
+    }
+
+    fn signal(&self, signal: &str) {
+        let sent = Command::new("kill")
+            .args([signal, &self.child.id().to_string()])
+            .status()
+            .unwrap();
+        assert!(sent.success(), "kill {signal}: {sent}");
+    }
+
     pub fn journal(&self) -> Vec<Value> {
         serde_json::from_value(self.get("journal").expect("aimock journal answers")).unwrap()
     }

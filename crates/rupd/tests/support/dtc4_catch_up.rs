@@ -44,10 +44,11 @@ impl Run {
     }
 
     async fn hold_turn(&self) {
+        self.model.pause();
         self.user
             .request(
                 "message.send",
-                json!({"to":self.door,"kind":"note","body":"Do the slow thing"}),
+                json!({"to":self.door,"kind":"note","body":"Do the held thing"}),
             )
             .await
             .unwrap();
@@ -62,6 +63,23 @@ impl Run {
             })
         })
         .await;
+    }
+
+    /// Ends the held turn once `rupd` has compared the end of each of `jobs`.
+    async fn release_turn(&self, jobs: &[Job]) {
+        wait(|| {
+            latest_snapshot(self.dir.path()).is_some_and(|v| {
+                let nodes = v["nodes"].as_array().unwrap();
+                jobs.iter().all(|job| {
+                    nodes
+                        .iter()
+                        .any(|n| n["id"] == job.id && n["status"]["kind"] == "done")
+                })
+            })
+        })
+        .await;
+        self.compared().await;
+        self.model.resume();
     }
 
     async fn report_and_end(&self, job: &Job, report: &str) {
@@ -141,6 +159,7 @@ async fn dtc4_eight_reports_during_one_turn_cost_one_turn() {
     for (n, job) in jobs.iter().enumerate() {
         run.report_and_end(job, &format!("report of job{n}")).await;
     }
+    run.release_turn(&jobs).await;
     let turns = run.started_by_rupd(before, 1).await;
     assert_eq!(turns.len(), 1, "{turns:#?}");
     let notes = digests(&turns[0]);
@@ -244,6 +263,7 @@ async fn dtc5_a_report_and_its_end_note_in_one_catch_up_show_once() {
     run.calm().await;
     run.hold_turn().await;
     run.report_and_end(&job, "report of job0").await;
+    run.release_turn(std::slice::from_ref(&job)).await;
     wait(|| written(&run.dir.path().join("config"), "report of job0")).await;
     tokio::time::sleep(Duration::from_secs(8)).await;
     let seen = door_transcript(&run);
