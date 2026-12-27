@@ -1,7 +1,10 @@
+use std::path::Path;
+
 use serde_json::{Value, json};
 
+use super::rollout;
 use crate::hooks::{LAUNCH_MARK, Writes, heads, resumed, text};
-use crate::program_turn::{OpenAgent, TurnMove};
+use crate::program_turn::{AgentTurn, Subagent, TurnMove};
 use crate::{Seen, Source, StopRead, StopTurn};
 
 const SHORT: usize = 64;
@@ -11,7 +14,10 @@ const PATCH: usize = 64 * 1024;
 const APPLY_PATCH: &str = "apply_patch";
 const SHELL: &str = "Bash";
 const QUESTION: &str = "request_user_input_async";
+const FOLLOW_UP: &str = "collaborationfollowup_task";
 const ROLLOUT: &str = "agent_rollout";
+const REACHED: &str = "reached_agent";
+const PLAN: &str = "proposes_plan";
 const MESSAGE: &str = "last_assistant_message";
 const PATCH_HEADS: [&str; 4] = [
     "*** Add File: ",
@@ -75,10 +81,12 @@ pub(crate) fn cut(payload: &Value) -> Value {
         let tail = crate::closing::model_input(message);
         kept.insert(MESSAGE.to_owned(), Value::from(tail));
     }
-    if text(payload, "agent_id").is_some()
-        && let Some(path) = text(payload, "transcript_path").filter(|path| path.len() <= PATH)
-    {
-        kept.insert(ROLLOUT.to_owned(), Value::from(path));
+    if let Some(path) = text(payload, "transcript_path").filter(|path| path.len() <= PATH) {
+        if text(payload, "agent_id").is_some() {
+            kept.insert(ROLLOUT.to_owned(), Value::from(path));
+        } else if let Some((key, found)) = found_in_rollout(payload, Path::new(path)) {
+            kept.insert(key.to_owned(), found);
+        }
     }
     if let Some(question) = accepted_question(payload) {
         let question: String = question.chars().take(PROMPT).collect();
@@ -88,6 +96,20 @@ pub(crate) fn cut(payload: &Value) -> Value {
         );
     }
     Value::Object(kept)
+}
+
+fn found_in_rollout(payload: &Value, log: &Path) -> Option<(&'static str, Value)> {
+    match text(payload, "hook_event_name")? {
+        "Stop" => {
+            let plan = rollout::proposes_plan(log, text(payload, "turn_id")?);
+            plan.then(|| (PLAN, Value::from(true)))
+        }
+        "PostToolUse" if text(payload, "tool_name") == Some(FOLLOW_UP) => {
+            let agent = rollout::agent_reached(log, text(payload, "tool_use_id")?)?;
+            Some((REACHED, Value::from(agent)))
+        }
+        _ => None,
+    }
 }
 
 fn accepted_question(payload: &Value) -> Option<&str> {
@@ -101,22 +123,31 @@ pub(crate) fn moved(payload: &Value) -> Option<TurnMove> {
     let event = text(payload, "hook_event_name")?;
     if let Some(agent) = text(payload, "agent_id") {
         return match event {
-            "SubagentStart" | "PreToolUse" => Some(TurnMove::AgentOpened(OpenAgent {
+            "SubagentStart" | "PreToolUse" => Some(TurnMove::AgentOpened(Subagent {
                 id: agent.to_owned(),
-                turn: text(payload, "turn_id")?.to_owned(),
+                turn: AgentTurn::On(text(payload, "turn_id")?.to_owned()),
                 log: text(payload, ROLLOUT)?.into(),
             })),
-            "SubagentStop" => Some(TurnMove::AgentClosed(agent.to_owned())),
+            "SubagentStop" => Some(TurnMove::AgentClosed {
+                id: agent.to_owned(),
+                turn: text(payload, "turn_id")?.to_owned(),
+            }),
             _ => None,
         };
     }
     match event {
         "UserPromptSubmit" => Some(TurnMove::Prompted),
         "PreToolUse" => Some(TurnMove::Continued),
-        "PostToolUse" => accepted_question(payload).map(|ask| TurnMove::Asked(ask.to_owned())),
-        "Stop" => Some(TurnMove::Ended(
-            text(payload, MESSAGE).unwrap_or_default().to_owned(),
-        )),
+        "PostToolUse" => accepted_question(payload)
+            .map(|ask| TurnMove::Asked(ask.to_owned()))
+            .or_else(|| text(payload, REACHED).map(|id| TurnMove::AgentResumed(id.to_owned()))),
+        "Stop" => {
+            let message = text(payload, MESSAGE).unwrap_or_default().to_owned();
+            Some(match payload.get(PLAN) {
+                Some(_) => TurnMove::Planned(message),
+                None => TurnMove::Ended(message),
+            })
+        }
         _ => None,
     }
 }
@@ -125,11 +156,13 @@ pub(crate) fn agent_event(payload: &Value) -> bool {
     owns(payload) && text(payload, "agent_id").is_some()
 }
 
-pub(crate) fn agent_over(agent: &OpenAgent) -> Value {
-    json!({
-        "hook_event_name": "SubagentStop",
-        "turn_id": agent.turn,
-        "agent_id": agent.id,
+pub(crate) fn agent_over(agent: &Subagent) -> Option<Value> {
+    rollout::ended_turn(agent).map(|turn| {
+        json!({
+            "hook_event_name": "SubagentStop",
+            "turn_id": turn,
+            "agent_id": agent.id,
+        })
     })
 }
 

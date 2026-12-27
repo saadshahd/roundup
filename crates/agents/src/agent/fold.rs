@@ -67,7 +67,7 @@ pub(crate) enum Effect {
     SettleSteer,
     AckInterrupt(bool),
     Exit,
-    SaveBackground(Option<claude_code::background::Retained>),
+    SaveBackground(Option<crate::Retained>),
     SaveFinished(u64),
     Publish(Status),
     Name(Option<String>),

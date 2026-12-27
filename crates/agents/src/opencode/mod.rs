@@ -33,6 +33,7 @@ pub(crate) fn starting(
         dialog: None,
         broken: Some(lost_server),
         stop_is_idle: false,
+        retitled: None,
     };
     crate::program_fold::starting_reading_turns(clock, reader)
 }

@@ -1,9 +1,13 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
+
 use contracts::{Kind, Status};
 use serde_json::{Value, json};
 
 use super::launch::hook_hash;
 use super::starting;
-use crate::{AgentAdapter, Folded, Observation};
+use crate::program_turn::{AgentTurn, Subagent};
+use crate::{AgentAdapter, Folded, Observation, View};
 
 type Codex = Box<dyn AgentAdapter + Send>;
 
@@ -68,6 +72,43 @@ fn plan_screen() -> Vec<String> {
     ]
     .map(str::to_owned)
     .to_vec()
+}
+
+fn completed(item: Value) -> String {
+    json!({"type": "event_msg", "payload": {"type": "item_completed", "turn_id": "t", "item": item}})
+        .to_string()
+}
+
+fn beside_rollout(mut payload: Value, item: Value) -> Value {
+    let log = tempfile::NamedTempFile::new().unwrap();
+    let after = json!({"type": "response_item", "payload": {"type": "message"}}).to_string();
+    std::fs::write(log.path(), [completed(item), after].join("\n")).unwrap();
+    payload["transcript_path"] = json!(log.path());
+    crate::codex::cut(&payload)
+}
+
+fn follow_up() -> Value {
+    let reached = json!({
+        "type": "SubAgentActivity", "id": "call_1", "kind": "interacted",
+        "agent_thread_id": recorded("agent_stopped")["agent_id"], "agent_path": "/root/one",
+    });
+    let called = json!({
+        "hook_event_name": "PostToolUse", "turn_id": "t", "tool_use_id": "call_1",
+        "tool_name": "collaborationfollowup_task", "tool_input": {"target": "one"},
+    });
+    beside_rollout(called, reached)
+}
+
+fn plan_stop() -> Value {
+    let stop = json!({
+        "hook_event_name": "Stop", "turn_id": "t", "stop_hook_active": false,
+        "last_assistant_message": null,
+    });
+    beside_rollout(stop, json!({"type": "Plan", "text": "- Rename the timer"}))
+}
+
+fn title(codex: &mut Codex, title: &str) -> Folded {
+    codex.observe(Observation::Title(title.to_owned()))
 }
 
 const CLOSING: &str = "I renamed it.\n\nWhich name should the old file get?";
@@ -154,6 +195,44 @@ fn ca11_an_interrupted_turn_ends_its_question() {
 }
 
 #[test]
+fn ca11_a_dismissed_question_ends_while_codex_works() {
+    let mut codex = working();
+    title(&mut codex, "⠋ Rename | roundup");
+    hook(&mut codex, recorded("question_accepted"));
+    let asked = title(&mut codex, "[ ! ] Action Required | Rename | roundup");
+    assert_eq!(shown(&asked).0, Kind::NeedsYou);
+    let dismissed = title(&mut codex, "⠙ Rename | roundup");
+    assert_eq!(shown(&dismissed), (Kind::Working, "working"));
+}
+
+#[test]
+fn ca11_a_question_outlives_its_turn() {
+    for unanswered in [
+        "[ ! ] Action Required | roundup",
+        "[ ! ] Action Required | Rename | roundup",
+    ] {
+        let mut codex = working();
+        hook(&mut codex, recorded("question_accepted"));
+        title(&mut codex, unanswered);
+        hook(&mut codex, stop("I went on with the rest."));
+        report(&mut codex, Kind::Done);
+        let named = unanswered.split_once(" | ").unwrap().1;
+        assert_eq!(shown(&title(&mut codex, named)).0, Kind::NeedsYou);
+    }
+}
+
+#[test]
+fn ca11_a_new_conversation_ends_an_ask() {
+    for ask in [recorded("question_accepted"), stop(CLOSING)] {
+        let mut codex = working();
+        hook(&mut codex, ask);
+        title(&mut codex, "Rename | roundup");
+        assert_eq!(shown(&report(&mut codex, Kind::Done)).0, Kind::NeedsYou);
+        assert_eq!(shown(&title(&mut codex, "roundup")).0, Kind::Done);
+    }
+}
+
+#[test]
 fn ca12_an_open_subagent_holds_working_until_it_stops() {
     let mut codex = working();
     hook(&mut codex, recorded("agent_started"));
@@ -174,18 +253,17 @@ fn ca12_an_open_subagent_holds_working_until_it_stops() {
 
 #[test]
 fn ca12_a_follow_up_task_opens_its_subagent_again() {
-    let mut codex = working();
-    hook(&mut codex, recorded("agent_started"));
-    hook(&mut codex, recorded("agent_stopped"));
-    assert_eq!(shown(&report(&mut codex, Kind::Done)).0, Kind::Done);
-    assert_eq!(
-        shown(&hook(&mut codex, recorded("agent_tool"))).0,
-        Kind::Working
-    );
-    assert_eq!(
-        shown(&hook(&mut codex, recorded("agent_stopped"))).0,
-        Kind::Done
-    );
+    for again in [follow_up(), recorded("agent_tool")] {
+        let mut codex = working();
+        hook(&mut codex, recorded("agent_started"));
+        hook(&mut codex, recorded("agent_stopped"));
+        hook(&mut codex, again);
+        assert_eq!(shown(&report(&mut codex, Kind::Done)).0, Kind::Working);
+        assert_eq!(
+            shown(&hook(&mut codex, recorded("agent_stopped"))).0,
+            Kind::Done
+        );
+    }
 }
 
 #[test]
@@ -200,32 +278,34 @@ fn ca12_a_closing_question_shows_over_an_open_subagent() {
 #[test]
 fn ca12_a_rollout_whose_turn_is_over_closes_its_subagent() {
     let dir = tempfile::tempdir().unwrap();
-    let agent = crate::program_turn::OpenAgent {
+    let mut agent = Subagent {
         id: "a".into(),
-        turn: "t2".into(),
+        turn: AgentTurn::On("t2".into()),
         log: dir.path().join("rollout.jsonl"),
     };
     let event = |kind: &str, turn: &str| {
         json!({"type": "event_msg", "payload": {"type": kind, "turn_id": turn}}).to_string()
     };
-    let over = |events: &[String]| {
+    let ended = |agent: &Subagent, events: &[String]| {
         std::fs::write(&agent.log, events.join("\n")).unwrap();
-        crate::codex::over(&agent)
+        crate::codex::agent_over(agent).map(|stop| stop["turn_id"].as_str().unwrap().to_owned())
     };
     let before = event("task_complete", "t1");
     let started = event("task_started", "t2");
-    assert!(!crate::codex::over(&agent));
-    assert!(!over(std::slice::from_ref(&before)));
-    assert!(!over(&[before.clone(), started.clone()]));
+    assert!(crate::codex::agent_over(&agent).is_none());
+    assert_eq!(ended(&agent, std::slice::from_ref(&before)), None);
+    assert_eq!(ended(&agent, &[before.clone(), started.clone()]), None);
     for end in ["task_complete", "turn_aborted"] {
-        let ended = event(end, "t2");
-        assert!(over(&[before.clone(), started.clone(), ended.clone()]));
-        assert!(!over(&[
-            started.clone(),
-            ended,
-            event("task_started", "t3")
-        ]));
+        let over = event(end, "t2");
+        let events = [before.clone(), started.clone(), over.clone()];
+        assert_eq!(ended(&agent, &events).as_deref(), Some("t2"));
+        let next = event("task_started", "t3");
+        assert_eq!(ended(&agent, &[started.clone(), over, next]), None);
     }
+    agent.turn = AgentTurn::After("t1".into());
+    assert_eq!(ended(&agent, std::slice::from_ref(&before)), None);
+    let events = [before, started, event("task_complete", "t2")];
+    assert_eq!(ended(&agent, &events).as_deref(), Some("t2"));
 }
 
 #[test]
@@ -244,6 +324,32 @@ fn ca13_the_plan_dialog_is_needs_you_while_it_is_on_the_screen() {
     let approved = report(&mut codex, Kind::Working);
     assert_eq!(shown(&approved), (Kind::Working, "working"));
     assert!(!approved.view.reads_screen);
+}
+
+#[test]
+fn ca13_a_proposed_plan_is_needs_you_with_the_report() {
+    let now = Arc::new(AtomicI64::new(1));
+    let clock = Arc::clone(&now);
+    let (mut codex, _) = starting(move || clock.load(Ordering::SeqCst));
+    report(&mut codex, Kind::Working);
+    assert_eq!(shown(&hook(&mut codex, plan_stop())).0, Kind::Working);
+    let asked = report(&mut codex, Kind::Done);
+    assert_eq!(shown(&asked), (Kind::NeedsYou, "Implement this plan?"));
+    let undrawn = codex.observe(Observation::Screen(Vec::new()));
+    assert_eq!(shown(&undrawn).0, Kind::NeedsYou);
+    now.store(undrawn.view.next_due.unwrap(), Ordering::SeqCst);
+    assert_eq!(shown(&codex.observe(Observation::Tick)).0, Kind::Done);
+}
+
+#[test]
+fn ca13_a_turn_that_goes_on_after_its_plan_asks_nothing() {
+    let mut codex = working();
+    hook(&mut codex, plan_stop());
+    hook(
+        &mut codex,
+        json!({"hook_event_name": "PreToolUse", "turn_id": "t", "tool_name": "Bash"}),
+    );
+    assert_eq!(shown(&report(&mut codex, Kind::Done)).0, Kind::Done);
 }
 
 #[test]
@@ -266,8 +372,6 @@ fn ca13_a_message_about_the_dialog_is_not_the_dialog() {
 
 #[test]
 fn ca13_the_screen_is_read_only_after_a_turn() {
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicI64, Ordering};
     let now = Arc::new(AtomicI64::new(1));
     let clock = Arc::clone(&now);
     let (mut codex, view) = starting(move || clock.load(Ordering::SeqCst));
@@ -281,9 +385,13 @@ fn ca13_the_screen_is_read_only_after_a_turn() {
     assert!(!report(&mut codex, Kind::Idle).view.reads_screen);
 }
 
-fn reopened(saved: Status) -> Codex {
+fn reopened(view: &View) -> Codex {
     let (mut codex, _) = starting(|| 1);
-    codex.observe(Observation::Restored(saved));
+    if let Some(kept) = &view.retained {
+        let saved = serde_json::to_string(kept).unwrap();
+        codex.observe(Observation::Resumed(serde_json::from_str(&saved).unwrap()));
+    }
+    codex.observe(Observation::Restored(view.status.clone().unwrap()));
     codex
 }
 
@@ -296,30 +404,33 @@ fn ca14_a_reopen_holds_a_saved_ask() {
     };
     let question = hook(&mut working(), recorded("question_accepted"));
     for asked in [closing, question] {
-        let mut codex = reopened(asked.view.status.clone().unwrap());
+        let mut codex = reopened(&asked.view);
         assert_eq!(shown(&report(&mut codex, Kind::Idle)), shown(&asked));
         assert_ne!(shown(&hook(&mut codex, prompt())).0, Kind::NeedsYou);
     }
     let mut codex = working();
     report(&mut codex, Kind::Done);
     let plan = codex.observe(Observation::Screen(plan_screen()));
-    let mut codex = reopened(plan.view.status.unwrap());
+    let mut codex = reopened(&plan.view);
     assert_eq!(shown(&report(&mut codex, Kind::Idle)).0, Kind::NeedsYou);
     let gone = codex.observe(Observation::Screen(Vec::new()));
     assert_eq!(shown(&gone).0, Kind::Idle);
 }
 
 #[test]
-fn ca14_a_reopen_lets_a_saved_wait_go() {
+fn ca14_a_reopen_keeps_its_subagents() {
     let mut codex = working();
     hook(&mut codex, recorded("agent_started"));
-    let held = report(&mut codex, Kind::Done).view.status.unwrap();
-    let mut codex = reopened(held.clone());
-    let tool = hook(&mut codex, recorded("agent_tool"));
-    assert_eq!(shown(&tool).0, Kind::Working);
-    let mut codex = reopened(held);
+    let held = report(&mut codex, Kind::Done).view;
+    let mut codex = reopened(&held);
+    let waiting = report(&mut codex, Kind::Done);
+    assert_eq!(shown(&waiting).0, Kind::Working);
+    assert_eq!(waiting.view.open_agents, held.open_agents);
     let stopped = hook(&mut codex, recorded("agent_stopped"));
     assert_eq!(shown(&stopped).0, Kind::Done);
+    let mut codex = reopened(&stopped.view);
+    let resumed = hook(&mut codex, follow_up());
+    assert_eq!(shown(&resumed).0, Kind::Working);
 }
 
 #[test]
@@ -329,7 +440,7 @@ fn ca14_an_end_lists_no_subagent() {
     report(&mut codex, Kind::Done);
     let ended = codex.observe(Observation::Exit { code: Some(0) });
     assert_eq!(shown(&ended), (Kind::Idle, "stopped"));
-    assert!(ended.view.waits.is_empty() && ended.view.open_agents.is_empty());
+    assert!(ended.view.waits.is_empty() && ended.view.retained.is_none());
 }
 
 #[test]

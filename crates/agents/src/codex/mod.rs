@@ -5,12 +5,12 @@ mod models;
 mod rollout;
 mod screen;
 mod sign_in;
+mod title;
 
 pub(crate) use hook::{agent_event, agent_over, cut, launch_ack, owns, read_stop, see, writes};
 pub(crate) use launch::{BIN, Request, discard, launch};
 pub(crate) use limit::read_limits;
 pub(crate) use models::{efforts, engine, models, quota_headroom};
-pub(crate) use rollout::over;
 pub(crate) use sign_in::{INSTALL_URL, SIGN_IN, signed_in};
 
 pub(crate) fn starting(
@@ -18,6 +18,7 @@ pub(crate) fn starting(
 ) -> (Box<dyn crate::AgentAdapter + Send>, crate::View) {
     let reader = crate::program_turn::TurnReader {
         read: hook::moved,
+        retitled: Some(title::retitled),
         dialog: Some(screen::PLAN),
         broken: None,
         stop_is_idle: true,

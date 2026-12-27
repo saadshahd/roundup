@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use contracts::agent::Wait;
 use contracts::{Kind, Status, WaitingRecord, Weight};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use terminal::BlockedKind;
 
@@ -13,17 +14,36 @@ use crate::stop_judge;
 const LOOK_MS: i64 = 2_000;
 const WAITING_ON: &str = "waiting on ";
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct OpenAgent {
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum AgentTurn {
+    On(String),
+    After(String),
+    Over(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Subagent {
     pub(crate) id: String,
-    pub(crate) turn: String,
+    pub(crate) turn: AgentTurn,
     pub(crate) log: PathBuf,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+impl Subagent {
+    fn is_open(&self) -> bool {
+        !matches!(self.turn, AgentTurn::Over(_))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct OpenShell {
     pub(crate) id: String,
     pub(crate) command: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TurnWork {
+    subagents: BTreeMap<String, Subagent>,
+    shells: Vec<(OpenShell, i64)>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -31,15 +51,18 @@ pub(crate) enum TurnMove {
     Prompted,
     Continued,
     Asked(String),
+    AskDropped,
     Ended(String),
+    Planned(String),
     Working,
     Rested(String),
     RestedFailed(String),
     Failed(String),
     AskOpened(String, Shown),
     AskClosed(String),
-    AgentOpened(OpenAgent),
-    AgentClosed(String),
+    AgentOpened(Subagent),
+    AgentClosed { id: String, turn: String },
+    AgentResumed(String),
     ShellOpened(OpenShell),
     ShellClosed(String),
 }
@@ -50,11 +73,19 @@ pub(crate) struct Dialog {
     pub(crate) shown: fn(&[String]) -> bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DialogState {
+    Closed,
+    Expected,
+    Open,
+}
+
 type Broken = fn(&[String]) -> Option<&'static str>;
 
 #[derive(Clone, Copy)]
 pub(crate) struct TurnReader {
     pub(crate) read: fn(&Value) -> Option<TurnMove>,
+    pub(crate) retitled: Option<fn(&str, &str) -> Option<TurnMove>>,
     pub(crate) dialog: Option<Dialog>,
     pub(crate) broken: Option<Broken>,
     pub(crate) stop_is_idle: bool,
@@ -124,10 +155,10 @@ pub(crate) struct Turn {
     asks: Vec<(String, Shown)>,
     question: Option<Shown>,
     closing: Option<String>,
-    dialog: bool,
+    dialog: DialogState,
     look_until: Option<i64>,
-    agents: BTreeMap<String, OpenAgent>,
-    shells: Vec<(OpenShell, i64)>,
+    title: String,
+    work: TurnWork,
 }
 
 impl Turn {
@@ -140,10 +171,10 @@ impl Turn {
             asks: Vec::new(),
             question: None,
             closing: None,
-            dialog: false,
+            dialog: DialogState::Closed,
             look_until: None,
-            agents: BTreeMap::new(),
-            shells: Vec::new(),
+            title: String::new(),
+            work: TurnWork::default(),
         }
     }
 
@@ -161,7 +192,7 @@ impl Turn {
         if let Some(failure) = &self.failed {
             return Shown::plain(Kind::Error, failure.clone());
         }
-        if let Some(dialog) = self.reader.dialog.filter(|_| self.dialog) {
+        if let Some(dialog) = self.open_dialog() {
             return Shown::asks_in_terminal(dialog.label, Weight::Deep);
         }
         if let Some(question) = &self.closing {
@@ -183,15 +214,30 @@ impl Turn {
     }
 
     pub(crate) fn waits(&self) -> Vec<Wait> {
-        let shells = self.shells.iter().enumerate();
+        let shells = self.work.shells.iter().enumerate();
         shells
             .map(|(index, (shell, since))| crate::waits::shell(index, &shell.command, *since))
-            .chain(crate::waits::background_agents(self.agents.len()))
+            .chain(crate::waits::background_agents(self.open_agents().len()))
             .collect()
     }
 
-    pub(crate) fn open_agents(&self) -> Vec<OpenAgent> {
-        self.agents.values().cloned().collect()
+    pub(crate) fn open_agents(&self) -> Vec<Subagent> {
+        let subagents = self.work.subagents.values();
+        subagents.filter(|agent| agent.is_open()).cloned().collect()
+    }
+
+    pub(crate) fn work(&self) -> Option<TurnWork> {
+        (self.work != TurnWork::default()).then(|| self.work.clone())
+    }
+
+    pub(crate) fn resume(&mut self, work: TurnWork) {
+        self.work = work;
+    }
+
+    fn open_dialog(&self) -> Option<Dialog> {
+        self.reader
+            .dialog
+            .filter(|_| self.dialog != DialogState::Closed)
     }
 
     pub(crate) fn report(&mut self, report: Shown, now: i64) {
@@ -206,6 +252,7 @@ impl Turn {
                 self.look_until = Some(now + LOOK_MS)
             }
             Kind::Idle | Kind::Done => {}
+            Kind::Working if worked => {}
             _ => self.leave_dialog(),
         }
         self.report = report;
@@ -225,6 +272,9 @@ impl Turn {
         self.ended = false;
         self.failed = None;
         self.closing = None;
+        if self.dialog == DialogState::Expected {
+            self.dialog = DialogState::Closed;
+        }
     }
 
     fn finish(&mut self, message: &str) {
@@ -236,49 +286,82 @@ impl Turn {
     }
 
     pub(crate) fn hook(&mut self, payload: &Value, now: i64) {
-        match (self.reader.read)(payload) {
-            None => {}
-            Some(TurnMove::Prompted) => {
+        if let Some(step) = (self.reader.read)(payload) {
+            self.step(step, now);
+        }
+    }
+
+    pub(crate) fn title(&mut self, title: String, now: i64) {
+        let before = std::mem::replace(&mut self.title, title);
+        let retitled = self.reader.retitled;
+        if let Some(step) = retitled.and_then(|read| read(&before, &self.title)) {
+            self.step(step, now);
+        }
+    }
+
+    fn step(&mut self, step: TurnMove, now: i64) {
+        match step {
+            TurnMove::Prompted => {
                 self.go_on();
                 self.question = None;
                 self.leave_dialog();
             }
-            Some(TurnMove::Continued) => self.go_on(),
-            Some(TurnMove::Working) => {
+            TurnMove::Continued => self.go_on(),
+            TurnMove::Working => {
                 self.go_on();
                 if self.report.kind != Kind::NeedsYou {
                     self.report(Shown::plain(Kind::Working, "working"), now);
                 }
             }
-            Some(TurnMove::Asked(question)) => {
+            TurnMove::Asked(question) => {
                 self.question = Some(Shown::question_in_terminal(&question));
             }
-            Some(TurnMove::AskOpened(id, ask)) => self.asks.push((id, ask)),
-            Some(TurnMove::AskClosed(id)) => {
+            TurnMove::AskDropped => {
+                self.question = None;
+                self.closing = None;
+            }
+            TurnMove::AskOpened(id, ask) => self.asks.push((id, ask)),
+            TurnMove::AskClosed(id) => {
                 self.asks.retain(|(open, _)| *open != id);
                 self.question = None;
                 self.report(Shown::plain(Kind::Working, "working"), now);
             }
-            Some(TurnMove::Ended(message)) => self.finish(&message),
-            Some(TurnMove::Rested(message)) => {
+            TurnMove::Ended(message) => self.finish(&message),
+            TurnMove::Planned(message) => {
+                self.finish(&message);
+                if self.dialog == DialogState::Closed {
+                    self.dialog = DialogState::Expected;
+                    self.look_until = Some(now + LOOK_MS);
+                }
+            }
+            TurnMove::Rested(message) => {
                 self.asks.clear();
                 self.question = None;
                 self.finish(&message);
                 self.report(Shown::plain(Kind::Idle, "idle"), now);
             }
-            Some(TurnMove::RestedFailed(label)) => {
+            TurnMove::RestedFailed(label) => {
                 self.follow(Shown::plain(Kind::Idle, "idle"), now);
                 self.failed = Some(label);
             }
-            Some(TurnMove::Failed(label)) => self.failed = Some(label),
-            Some(TurnMove::AgentOpened(agent)) => {
-                self.agents.insert(agent.id.clone(), agent);
+            TurnMove::Failed(label) => self.failed = Some(label),
+            TurnMove::AgentOpened(agent) => {
+                self.work.subagents.insert(agent.id.clone(), agent);
             }
-            Some(TurnMove::AgentClosed(id)) => {
-                self.agents.remove(&id);
+            TurnMove::AgentClosed { id, turn } => {
+                if let Some(agent) = self.work.subagents.get_mut(&id) {
+                    agent.turn = AgentTurn::Over(turn);
+                }
             }
-            Some(TurnMove::ShellOpened(shell)) => self.shells.push((shell, now)),
-            Some(TurnMove::ShellClosed(id)) => self.shells.retain(|(shell, _)| shell.id != id),
+            TurnMove::AgentResumed(id) => {
+                if let Some(agent) = self.work.subagents.get_mut(&id)
+                    && let AgentTurn::Over(turn) = &agent.turn
+                {
+                    agent.turn = AgentTurn::After(turn.clone());
+                }
+            }
+            TurnMove::ShellOpened(shell) => self.work.shells.push((shell, now)),
+            TurnMove::ShellClosed(id) => self.work.shells.retain(|(shell, _)| shell.id != id),
         }
     }
 
@@ -290,14 +373,21 @@ impl Turn {
             .reader
             .dialog
             .is_some_and(|dialog| (dialog.shown)(lines));
-        if self.dialog && !shown {
-            self.look_until = Some(now + LOOK_MS);
-        }
-        self.dialog = shown;
+        self.dialog = match self.dialog {
+            _ if shown => DialogState::Open,
+            DialogState::Open => {
+                self.look_until = Some(now + LOOK_MS);
+                DialogState::Closed
+            }
+            unseen => unseen,
+        };
     }
 
     pub(crate) fn tick(&mut self, now: i64) {
         self.look_until = self.look_until.filter(|until| now < *until);
+        if self.look_until.is_none() && self.dialog == DialogState::Expected {
+            self.dialog = DialogState::Closed;
+        }
     }
 
     pub(crate) fn look_until(&self) -> Option<i64> {
@@ -305,17 +395,18 @@ impl Turn {
     }
 
     pub(crate) fn reads_screen(&self) -> bool {
-        self.reader.broken.is_some() || self.dialog || self.look_until.is_some()
+        self.reader.broken.is_some()
+            || self.dialog == DialogState::Open
+            || self.look_until.is_some()
     }
 
     fn leave_dialog(&mut self) {
-        self.dialog = false;
+        self.dialog = DialogState::Closed;
         self.look_until = None;
     }
 
     pub(crate) fn close(&mut self) {
-        self.agents.clear();
-        self.shells.clear();
+        self.work = TurnWork::default();
         self.leave_dialog();
     }
 
@@ -332,7 +423,7 @@ impl Turn {
                 .dialog
                 .is_some_and(|dialog| dialog.label == label)
         {
-            self.dialog = true;
+            self.dialog = DialogState::Open;
             self.report = idle;
         } else if status.kind == Kind::NeedsYou && status.waiting.as_deref().is_some_and(asks) {
             self.question = Some(Shown {

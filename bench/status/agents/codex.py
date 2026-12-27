@@ -32,11 +32,14 @@ KEYS = {
     "approve": b"\r",
     "deny": b"\x1b",
     "reject": b"3",
+    "dismiss": (b"\x1b[1;2D", b"\x1d"),
+    "clear": (b"/clear", b"\r"),
     "stop": b"\x1b",
     "plan mode": (b"/plan", b"\r"),
 }
 CANNOT = {
     "background-command": "Codex starts no turn when a background command ends, so no report follows",
+    "background-command-reopen": "Codex starts no turn when a background command ends, so no report follows",
     "background-then-question": "Codex starts no turn when a background command ends, so no question follows",
     **dict.fromkeys(
         ("subagent-asks-agent-ends", "subagent-background", "subagent-refused", "subagents-both-ask"),
@@ -94,8 +97,12 @@ def tool(step: dict) -> dict:
         return script(f"apply_patch({json.dumps(patch)})")
     if kind == "question":
         asked = {"questions": [{"title": step["question"], "options": step["options"]}]}
+        # The question does not hold Codex up: it may work on beside it.
+        after = {"text": "Waiting for your choice."}
+        if "works" in step:
+            after = {"tools": [tool({"tool": "shell", "seconds": step["works"]})]}
         return {"namespace": "functions", "name": "request_user_input_async",
-                "arguments": json.dumps(asked), "after": {"text": "Waiting for your choice."}}
+                "arguments": json.dumps(asked), "after": after}
     if kind == "subagent":
         # Codex takes only small letters, digits and underscores here; model.mjs reads the name back.
         order = {"task_name": step["conversation"].lower().replace("-", "_"), "message": step["conversation"], "fork_turns": "none"}
@@ -103,6 +110,9 @@ def tool(step: dict) -> dict:
                 "arguments": json.dumps({"timeout_ms": 600000})}
         spawn = {"namespace": "collaboration", "name": "spawn_agent", "arguments": json.dumps(order)}
         return spawn | ({"after": {"tools": [wait]}} if step.get("waits") else {})
+    if kind == "follow-up":
+        order = {"target": step["conversation"].lower().replace("-", "_"), "message": step["conversation"]}
+        return {"namespace": "collaboration", "name": "followup_task", "arguments": json.dumps(order)}
     raise ValueError(f"Codex has no tool for {kind!r}")
 
 

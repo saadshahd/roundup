@@ -335,6 +335,23 @@ fn oa18_a_background_command_keeps_the_agent_working() {
 }
 
 #[test]
+fn oa18_a_reopen_keeps_an_open_command() {
+    let (mut opencode, _) = starting(|| 1);
+    report(&mut opencode, Kind::Working);
+    hook(&mut opencode, shell("running"));
+    let held = report(&mut opencode, Kind::Idle).view;
+    let saved = serde_json::to_string(&held.retained).unwrap();
+    let (mut opencode, _) = starting(|| 1);
+    opencode.observe(Observation::Resumed(serde_json::from_str(&saved).unwrap()));
+    opencode.observe(Observation::Restored(held.status.unwrap()));
+    let waiting = report(&mut opencode, Kind::Idle);
+    assert_eq!(shown(&waiting), (Kind::Working, "waiting on `sleep 8`"));
+    assert_eq!(waiting.view.waits, held.waits);
+    let ended = hook(&mut opencode, shell("ended"));
+    assert_eq!(shown(&ended).0, Kind::Idle);
+}
+
+#[test]
 fn oa18_the_plugin_signals_only_background_commands() {
     let Some(sent) = signalled(
         r#"const job = (kind, id, status) => ["experimental.job.updated", { info: { kind, id, status, command: "sleep 8" } }];

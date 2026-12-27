@@ -85,6 +85,9 @@ class Truth(unittest.TestCase):
         self.assertEqual(
             self.states(("prompt", {}), reply("main", 0), reply("main", 1), reply("SUBAGENT-ONE", 1)),
             [(0, "working"), (3, "done")])
+        self.assertEqual(
+            self.states(("prompt", {}), reply("main", 0), reply("main", 1), reply("SUBAGENT-ONE", 1), ("prompt", {})),
+            [(0, "working"), (3, "done"), (4, "working")])
 
 
 if __name__ == "__main__":
