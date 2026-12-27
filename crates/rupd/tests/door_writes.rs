@@ -4,7 +4,7 @@ mod mode_engines;
 mod mode_prompt;
 use crate::{child_run, door_terminal, door_terminals, idle, rupd_harness, user_steer};
 use child_run::BOUND;
-use door_terminals::{order_child, recorded_bytes};
+use door_terminals::{order_child, order_child_with, recorded_bytes};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use rpc::Client;
