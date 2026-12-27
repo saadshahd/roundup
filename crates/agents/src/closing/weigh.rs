@@ -283,13 +283,123 @@ const DEPENDS: [&str; 7] = [
     "e g",
 ];
 
+const STEPS: [&str; 14] = [
+    "commit",
+    "push",
+    "merge",
+    "pr",
+    "deploy",
+    "release",
+    "publish",
+    "submit",
+    "implement",
+    "implementing",
+    "start",
+    "proceed",
+    "review",
+    "feedback",
+];
+
+const WHEN_TOLD: [&str; 3] = [" when you", " whenever ", " once you"];
+
+const BEFORE: [&str; 4] = [
+    " before i ",
+    " before we ",
+    " before starting ",
+    " before proceeding ",
+];
+
+const NEEDED: [&str; 9] = [
+    " please ",
+    " let me know ",
+    " tell me ",
+    " decide ",
+    " decision ",
+    " decisions ",
+    " question ",
+    " questions ",
+    " clarify ",
+];
+
+const THEN: [&str; 4] = [" then i'll ", " and i'll ", " then i can ", " so i can "];
+
+const LEAVE: [&str; 12] = [
+    " you agree ",
+    " you approve ",
+    " you've approved ",
+    " you confirm ",
+    " you've confirmed ",
+    " you're ok ",
+    " you're okay ",
+    " you're happy ",
+    " that works ",
+    " this looks good ",
+    " that looks good ",
+    " they are correct ",
+];
+
+const WIDE_LEAVE: [&str; 6] = ["认可", "認可", "同意", "批准", "没问题", "沒問題"];
+
+const WIDE_TELLS: [&str; 6] = [
+    "请告诉我",
+    "请先告诉我",
+    "請告訴我",
+    "請先告訴我",
+    "请回答",
+    "请先回答",
+];
+
+fn holds(text: &str, phrases: &[&str]) -> bool {
+    phrases.iter().any(|phrase| text.contains(phrase))
+}
+
+fn waits_ready(flat: &str) -> bool {
+    [" ready to ", " ready for "].iter().any(|ready| {
+        flat.split_once(ready).is_some_and(|(_, rest)| {
+            let step = rest.split(' ').take(3).any(|word| STEPS.contains(&word));
+            step && !rest.starts_with("you ") && (holds(rest, &WHEN_TOLD) || holds(rest, &BEFORE))
+        })
+    })
+}
+
+fn waits_before(flat: &str) -> bool {
+    let please = flat
+        .split_once(" please ")
+        .is_some_and(|(_, rest)| holds(rest, &THEN) && !rest.starts_with("feel free "));
+    please || (holds(flat, &[" before i ", " before we "]) && holds(flat, &NEEDED))
+}
+
+fn waits_for_leave(flat: &str) -> bool {
+    let goes_on = holds(flat, &[" i'll ", " i will "]);
+    let leave = [" if ", " once ", " as soon as "]
+        .iter()
+        .filter_map(|when| flat.split_once(when))
+        .any(|(_, rest)| {
+            LEAVE
+                .iter()
+                .any(|leave| rest.starts_with(leave.trim_start()))
+        });
+    let answers = [" answer ", " confirm "]
+        .iter()
+        .any(|word| flat.starts_with(word));
+    goes_on && leave || answers && (goes_on || flat.contains(" i "))
+}
+
+fn waits_wide(text: &str) -> bool {
+    let leave = text
+        .split_once(['你', '您'])
+        .and_then(|(_, rest)| WIDE_LEAVE.iter().find_map(|word| rest.split_once(word)))
+        .is_some_and(|(_, rest)| rest.contains('我'));
+    leave || (holds(text, &WIDE_TELLS) && !text.contains(['如', '若']))
+}
+
 const PARAGRAPHS_BELOW: usize = 4;
 
 pub(super) fn put_question(read: &[Sentence]) -> Option<String> {
     read.iter()
         .rev()
         .take_while(|sentence| sentence.paragraphs_after <= PARAGRAPHS_BELOW)
-        .find(|sentence| sentence.is_put())
+        .find(|sentence| sentence.is_put() || sentence.waits())
         .map(|sentence| super::sentence(&sentence.text))
 }
 
@@ -342,6 +452,21 @@ impl Sentence {
             && (choices_follow || (self.text.contains(QUESTION) && !is_offer(&self.text)))
             && (has(&flat, &PUTS) || starts("which") || starts("want to"))
             && !has(&flat, &DEPENDS)
+    }
+
+    fn waits(&self) -> bool {
+        let marked = |mark: &str| self.marks.contains(&mark);
+        if ["heading", "table", "quote"].into_iter().any(marked) || is_quoted(&self.text) {
+            return false;
+        }
+        let flat = flat_straight(&self.text);
+        let whole = flat.split(' ').count() > 4 || !self.text.is_ascii();
+        let quotes = self.text.contains(['」', '”', '“', '「']);
+        (marked("asks") && marked("asked before") && whole && !quotes && !is_offer(&self.text))
+            || waits_ready(&flat)
+            || waits_before(&flat)
+            || waits_for_leave(&flat)
+            || waits_wide(&self.text)
     }
 
     fn features(&self) -> Vec<u64> {
