@@ -164,6 +164,7 @@ impl Agents {
         let failed = match started {
             Ok(()) => None,
             Err(mut err) => {
+                self.shared.clear_launch_stop(&id);
                 let forgotten = self.forget_start(&id, &attempt).await?;
                 if forgotten == Some(false) && request.start_attribution.is_some() {
                     let path = self.project_dir().to_string_lossy().into_owned();

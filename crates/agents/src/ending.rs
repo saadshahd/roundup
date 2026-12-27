@@ -450,9 +450,7 @@ impl Shared {
                     return Ok(None);
                 }
                 match runs.slot_mut(id) {
-                    Some(Slot::Starting { .. })
-                        if ending == Ending::Stop && node.door_mut().is_none() =>
-                    {
+                    Some(Slot::Starting { .. }) if ending == Ending::Stop => {
                         if let Ok(mut stops) = shared.ending.launch_stops.lock() {
                             stops.insert(id.to_owned(), actor);
                         }

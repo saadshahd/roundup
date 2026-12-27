@@ -4,6 +4,7 @@ use contracts::Kind;
 use rpc::code;
 
 use crate::common::{Fixture, hold_starts, release, status_of};
+use crate::resume::{CONVERSATION, exited_with_conversation};
 
 async fn launching(
     f: &Arc<Fixture>,
@@ -66,27 +67,23 @@ async fn a12862a_a_launch_that_fails_after_the_stop_is_not_retried() {
     );
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn a12862a_a_stop_during_a_resume_is_still_refused() {
-    let f = Arc::new(Fixture::running("sleep 30"));
-    let agent = f.spawn(None, None).await.unwrap();
-    f.stop(&agent.id).await.unwrap();
-    let config = hold_starts(&f);
+    let f = Fixture::running("sleep 30");
+    let node = exited_with_conversation(&f, CONVERSATION).await;
+    let f = Arc::new(f);
+    let old_attempt = node.attempt().unwrap();
     let resuming = {
-        let (f, id) = (Arc::clone(&f), agent.id.clone());
+        let (f, id) = (Arc::clone(&f), node.id.clone());
         tokio::spawn(async move { f.resume(&id).await })
     };
-    f.until(|t| {
-        t.iter()
-            .any(|n| n.id == agent.id && n.attempt() != agent.attempt())
-    })
-    .await;
+    f.until_attempt_changed(&node.id, &old_attempt).await;
 
-    let stopped = f.stop(&agent.id).await;
+    let stopped = f.stop(&node.id).await;
 
-    if let Err(err) = stopped {
-        assert_eq!(err.code, code::CONFLICT);
-    }
-    release(config).await;
-    let _ = resuming.await;
+    assert_eq!(stopped.unwrap_err().code, code::CONFLICT);
+    f.session_start(&node.id, CONVERSATION, "resume")
+        .await
+        .unwrap();
+    resuming.await.unwrap().unwrap();
 }
