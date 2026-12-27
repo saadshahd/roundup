@@ -851,6 +851,58 @@ mod dcl1b_tests {
         crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
         assert!(lock(&typist.typed).is_empty());
     }
+
+    async fn typed_and_waiting() -> (Messages, Arc<super::ay19_tests::Typist>, Ctx, u32, u32) {
+        let (messages, rail, typist, ctx) = idle_agy(Channel::Up).await;
+        typist.late.store(true, std::sync::atomic::Ordering::SeqCst);
+        let typed = messages.send(&ctx, note("first")).await.unwrap();
+        lock(&rail.nodes)[0]
+            .door_mut()
+            .unwrap()
+            .status
+            .as_mut()
+            .unwrap()
+            .kind = Kind::Working;
+        let waiting = messages.send(&ctx, note("second")).await.unwrap();
+        assert_eq!(lock(&typist.typed).len(), 1);
+        (messages, typist, ctx, typed.id, waiting.id)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn dcl1g_discard_keeps_a_message_already_on_its_way() {
+        let (messages, _typist, ctx, typed, waiting) = typed_and_waiting().await;
+
+        let dropped = messages
+            .drop_unsent(&ctx, NodeId { id: "agy-1".into() })
+            .await
+            .unwrap();
+
+        assert_eq!(dropped.iter().map(|m| m.id).collect::<Vec<_>>(), [waiting]);
+        crate::delivery::on_status(&messages.inner, "agy-1", "1", "2", Kind::Working).await;
+        let got = lock(&messages.inner.store).get(typed).unwrap().unwrap();
+        assert_eq!(got.status, MessageStatus::Delivered);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn ax11208f_a_hook_leaves_an_urgent_message_already_on_its_way() {
+        let (messages, _typist, ctx, typed, waiting) = typed_and_waiting().await;
+        lock(&messages.inner.urgent).extend([typed, waiting]);
+        let agent = Ctx {
+            actor: Actor {
+                kind: ActorKind::Agent,
+                id: "agy-1".into(),
+                parent: None,
+            },
+            ..ctx
+        };
+
+        let taken = messages
+            .take_urgent(&agent, NodeId { id: "agy-1".into() })
+            .await
+            .unwrap();
+
+        assert!(taken.text.contains("second") && !taken.text.contains("first"));
+    }
 }
 
 #[cfg(test)]

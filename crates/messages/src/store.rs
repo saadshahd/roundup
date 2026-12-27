@@ -806,6 +806,7 @@ impl Store {
             .query_row(
                 "SELECT id FROM messages
                  WHERE to_id = ?1 AND from_actor = ?2 AND status = 'pending'
+                   AND id NOT IN (SELECT message_id FROM message_flight)
                    AND json_extract(payload, '$.Digest') IS NULL
                    AND json_extract(payload, '$.Wake') IS NULL
                  ORDER BY kind = 'question', id LIMIT 1",

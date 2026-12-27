@@ -1,4 +1,5 @@
 use super::*;
+use std::time::Duration;
 
 #[test]
 fn c6629b_a_bad_wake_ids_list_fails_to_parse() {
@@ -673,5 +674,46 @@ async fn ay19_a_wake_never_fires_idle_while_the_child_is_working() {
         "{notes:?}"
     );
 
+    task.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn b56e_a_deadline_that_passed_while_the_mac_slept_fires_on_waking() {
+    let dir = tempfile::tempdir().unwrap();
+    let origin = tokio::time::Instant::now();
+    let slept = Arc::new(std::sync::atomic::AtomicI64::new(0));
+    let clock: messages::Clock = {
+        let slept = Arc::clone(&slept);
+        Arc::new(move || {
+            origin.elapsed().as_millis() as i64 + slept.load(std::sync::atomic::Ordering::SeqCst)
+        })
+    };
+    let (daemon, _watchers, state, messages) =
+        crate::test_support::reply_daemon_with(dir.path(), false, clock, Arc::new(|_| Ok(())));
+    *state.nodes.lock() = vec![
+        working_node("1", "waiter", 0),
+        working_node("2", "alpha", 0),
+    ];
+    let waker = waker_of(&daemon, &messages);
+    let task = tokio::spawn(waker.clone().run(daemon.bus.subscribe()));
+    settle().await;
+    let waiter = Actor {
+        kind: ActorKind::Agent,
+        id: "1".into(),
+        parent: None,
+    };
+    let asked = WakeParams {
+        ids: vec!["2".into()],
+        any: None,
+        within: Some(20),
+    };
+    assert!(!waker.ask(&waiter, asked).await.unwrap().fired);
+    settle().await;
+
+    slept.store(8 * 3_600_000, std::sync::atomic::Ordering::SeqCst);
+    tokio::time::advance(Duration::from_secs(31)).await;
+    settle().await;
+
+    assert!(messages.wakes().unwrap().is_empty());
     task.abort();
 }

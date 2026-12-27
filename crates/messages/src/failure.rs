@@ -234,6 +234,14 @@ pub(crate) fn awaits_receipt(inner: &Inner, agent: &str, id: u32) -> bool {
         .is_some_and(|typed| typed.ids.contains(&id) && now - typed.since < RECEIPT_GRACE_MS)
 }
 
+pub(crate) fn may_arrive(inner: &Inner, agent: &str, id: u32) -> bool {
+    let unsettled = matches!(
+        lock(&inner.failures).cause.get(agent),
+        Some(&(UNCONFIRMED | UNREADABLE))
+    );
+    !unsettled || awaits_receipt(inner, agent, id)
+}
+
 pub(crate) fn has_receipt_record(inner: &Inner, agent: &str, at: store::Binding, id: u32) -> bool {
     lock(&inner.failures)
         .typed
