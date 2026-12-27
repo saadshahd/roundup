@@ -66,7 +66,6 @@ impl Drop for Pump {
 }
 
 pub(crate) struct Output {
-    pub client: Weak<Client>,
     pub window: Weak<Window>,
     pub _relay: Pump,
 }
@@ -96,10 +95,6 @@ pub(crate) enum Command {
     OutputConsumed {
         id: String,
         offset: u64,
-    },
-    Viewer {
-        id: String,
-        reply: Reply<Option<Arc<Client>>>,
     },
     Answerer {
         registration: String,
@@ -357,15 +352,6 @@ impl<R: Runtime> Supervisor<R> {
                 {
                     window.consumed(offset);
                 }
-            }
-            Command::Viewer { id, reply } => {
-                let _ = reply.send(match &self.phase {
-                    Phase::Open(open) => Ok(open
-                        .outputs
-                        .get(&id)
-                        .and_then(|output| output.client.upgrade())),
-                    Phase::Exited => Err(exited()),
-                });
             }
             Command::Answerer {
                 registration,

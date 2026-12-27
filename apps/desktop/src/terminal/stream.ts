@@ -1,5 +1,5 @@
 import { retryRead, RpcError } from "../app/seam";
-import type { OutputMessage, OutputSubscription, ViewStart } from "../app/seam";
+import type { OutputMessage, OutputSubscription } from "../app/seam";
 import { logFailure } from "../app/log";
 import { refusedForNoId } from "./callId";
 import type { ConnectedProject } from "../state/connectedProject";
@@ -17,7 +17,7 @@ const NOT_FOUND_CODE = -32001;
 
 const isNotFound = (thrown: Error): boolean => thrown instanceof RpcError && thrown.code === NOT_FOUND_CODE;
 
-export const reportAttachFailure = (failures: Failures, id: string, thrown: Error, retry: () => void): void => {
+const reportAttachFailure = (failures: Failures, id: string, thrown: Error, retry: () => void): void => {
   if (isNotFound(thrown)) {
     logFailure(appCopy.outputAttachLog, thrown);
 
@@ -84,17 +84,15 @@ export const createStream = (): Stream => ({
   ...createBacklog(), after: null, restoring: false, parsing: false, spent: 0, chunk: MAX_CHUNK_BYTES, lost: false, skipBacklog: false, reported: 0,
 });
 
-export const isOpen = (stream: Stream): boolean => stream.phase.kind !== "released";
+const isOpen = (stream: Stream): boolean => stream.phase.kind !== "released";
 
-export const subscribeOutput = (app: ConnectedProject["app"], id: string, listener: (message: OutputMessage) => void, wanted: () => boolean, view?: ViewStart): Promise<OutputSubscription | null> => {
-  const select = () => view ? app.selectOutput(id, listener, view) : app.selectOutput(id, listener);
-
+export const subscribeOutput = (app: ConnectedProject["app"], id: string, listener: (message: OutputMessage) => void, wanted: () => boolean): Promise<OutputSubscription | null> => {
   if (!wanted() || refusedForNoId("terminal.output", id)) return Promise.resolve(null);
 
-  let first: Promise<OutputSubscription> | null = select();
+  let first: Promise<OutputSubscription> | null = app.selectOutput(id, listener);
 
   return first.catch(() => retryRead(async () => {
-    const attempt = first ?? (wanted() ? select() : null);
+    const attempt = first ?? (wanted() ? app.selectOutput(id, listener) : null);
 
     first = null;
 
@@ -110,13 +108,13 @@ const consumeJumpOnReturn = (holder: PumpHolder, stream: Stream): boolean => {
   return holder.emulator.jumpOnReturn === true && holder.emulator.isAtBottom() && holder.scrollPlace() === null;
 };
 
-export const reportConsumed = (stream: Stream, parsed: number | null, now = false): void => {
-  if (stream.phase.kind !== "placed" || parsed === null || parsed <= stream.reported) return;
+const reportConsumed = (stream: Stream, now: boolean): void => {
+  if (stream.phase.kind !== "placed" || stream.after === null || stream.after <= stream.reported) return;
 
-  if (!now && parsed < stream.position && parsed - stream.reported < CONSUMED_STEP) return;
+  if (!now && stream.after < stream.position && stream.after - stream.reported < CONSUMED_STEP) return;
 
-  stream.reported = parsed;
-  stream.phase.subscription.consumed(parsed);
+  stream.reported = stream.after;
+  stream.phase.subscription.consumed(stream.after);
 };
 
 export const place = (stream: Stream, message: OutputMessage): void => {
@@ -175,17 +173,17 @@ const applySnapshot = <H extends PumpHolder>(
   }
 });
 
-export const placeSubscription = (stream: Stream, subscription: OutputSubscription): OutputMessage[] => {
+const placeSubscription = (stream: Stream, subscription: OutputSubscription): void => {
   const early = stream.phase.kind === "subscribing" ? stream.phase.early : [];
 
   stream.phase = { kind: "placed", subscription, start: subscription.offset };
   stream.position = subscription.offset;
   stream.reported = subscription.offset;
 
-  return early;
+  for (const message of early) place(stream, message);
 };
 
-export const acknowledgeSelected = (rail: ConnectedProject["rail"], acknowledge: (agentId: string) => void, id: string): void => {
+const acknowledgeSelected = (rail: ConnectedProject["rail"], acknowledge: (agentId: string) => void, id: string): void => {
   const agent = rail.nodes.find(node => isDoor(node) && node.terminal_id === id);
 
   if (agent && rail.shouldAcknowledgeAlerts() && rail.selected() === agent.id) acknowledge(agent.id);
@@ -225,7 +223,7 @@ export const createPump = <H extends PumpHolder>({ connected, failures, unread, 
 
           if (took > 0) stream.chunk = Math.round(Math.min(MAX_CHUNK_BYTES, Math.max(MIN_CHUNK_BYTES, bytes.length * TARGET_PARSE_MS / took)));
 
-          reportConsumed(stream, stream.after);
+          reportConsumed(stream, false);
 
           stream.spent += took;
 
@@ -318,7 +316,7 @@ export const createPump = <H extends PumpHolder>({ connected, failures, unread, 
       }
 
       holder.complete = true;
-      reportConsumed(stream, stream.after, true);
+      reportConsumed(stream, true);
       failures.set(id, "snapshot", null);
       acknowledgeSelected(rail, acknowledge, id);
     } catch (thrown) {
@@ -385,7 +383,7 @@ export const createPump = <H extends PumpHolder>({ connected, failures, unread, 
           return;
         }
 
-        for (const message of placeSubscription(stream, subscription)) place(stream, message);
+        placeSubscription(stream, subscription);
       }
     } catch (thrown) {
       if (!(thrown instanceof Error)) throw thrown;

@@ -15,7 +15,7 @@ afterEach(() => {
 const app = () => {
   const clock = { at: 0 };
   const layouts: (() => void)[] = [];
-  const probe = createSwitchProbe(() => clock.at, document, () => 0, () => {}, "[data-terminal-frame]", (run) => layouts.push(run), (run) => run());
+  const probe = createSwitchProbe(() => clock.at, document, () => 0, () => {}, (run) => layouts.push(run), (run) => run());
 
   document.body.innerHTML = `<section class="bubble" data-bubble="1" hidden></section><section class="bubble" data-bubble="2" hidden></section>`;
   stop = probe.start();
@@ -65,17 +65,16 @@ it("sp11_a_step_times_each_part_of_its_own_terminal_from_enter", async () => {
   await at(120, () => probe.mark("received", "1"));
   await at(121, () => probe.mark("parsed", "1"));
   await at(122, () => probe.mark("drawn", "1"));
-  await at(123, () => painter.toggleAttribute("data-terminal-frame", true));
   await at(130, frame);
   await at(140, () => probe.mark("drawn", "1"));
   await at(200, () => { enter("2"); show("2", drawing()); probe.mark("drawn", "2"); });
   await at(201, () => probe.mark("parsed", "2"));
   await at(202, frame);
 
-  expect(probe.log()[1]?.parts).toEqual({ selected: 0, committed: 0, laid_out: 2, shown: 0, parsed: 1 });
+  expect(probe.log()[1]?.parts).toEqual({ selected: 0, committed: 0, counted: 0, laid_out: 2, shown: 0, parsed: 1 });
   expect(probe.log()[0]).toEqual({
     value: "terminal:1", outcome: "sample", painter: "made", context: "new",
-    parts: { selected: 0, asked: 3, committed: 5, shown: 6, laid_out: 10, received: 20, parsed: 21, drawn: 22, counted: 23, presented: 30 },
+    parts: { selected: 0, asked: 3, committed: 5, shown: 6, laid_out: 10, counted: 5, received: 20, parsed: 21, drawn: 22, presented: 30 },
   });
 });
 
@@ -98,6 +97,7 @@ it("gt65_a_kept_screen_that_missed_nothing_is_drawn_at_its_first_frame", async (
     await at(30, () => probe.mark("drawn", "1"));
     await at(100, () => enter("2"));
     document.querySelector(".switcher")?.remove();
+    document.querySelector(`[data-bubble="1"]`)?.replaceChildren();
 
     return probe.log().at(-2)?.parts;
   };
@@ -121,10 +121,10 @@ it("sp11_a_step_names_a_painter_an_earlier_step_showed_and_keeps_a_frame_present
   await at(210, frame);
 
   expect(probe.log().map(({ painter: used, context }) => [used, context])).toEqual([["made", "new"], ["reused", "kept"], ["reused", "new"]]);
-  expect(probe.log()[1]?.parts).toEqual({ selected: 0, committed: 0, laid_out: 2, shown: 1, parsed: 50, drawn: 51, presented: 110 });
+  expect(probe.log()[1]?.parts).toEqual({ selected: 0, committed: 0, counted: 0, laid_out: 2, shown: 1, parsed: 50, drawn: 51, presented: 110 });
 });
 
-it("sp11_a_step_asks_and_hears_through_the_view_and_through_todays_restore", async () => {
+it("sp11_a_step_asks_and_hears_through_the_output_and_the_restore", async () => {
   const { app: fake, connected } = await connectFakeProject([node("a")], [info("t-a")]);
   const { probe, at, enter } = app();
   const calls = createRecorder(() => 0, "run", () => null).traced(connected.app);
@@ -134,7 +134,7 @@ it("sp11_a_step_asks_and_hears_through_the_view_and_through_todays_restore", asy
 
   const parts = vi.spyOn(probe, "mark");
 
-  await calls.selectOutput("t-a", () => {}, {});
+  await calls.selectOutput("t-a", () => {});
   fake.emitBytes("t-a", new Uint8Array([65]));
   await vi.waitFor(() => expect(parts.mock.calls).toEqual([["asked", "t-a"], ["received", "t-a"]]));
   await calls.rpc("terminal.snapshot", { id: "t-a" });

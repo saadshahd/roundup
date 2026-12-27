@@ -8,15 +8,11 @@ afterEach(clearMocks);
 
 const host = (offset = 7) => {
   const streams = new Map<unknown, ReturnType<typeof heldReads>>();
-  const started: unknown[] = [];
   const stopped: unknown[] = [];
 
   mockIPC((command, args) => {
     if (command === "terminal_output" && args && "stream" in args) {
-      const { stream, ...asked } = args;
-
-      streams.set(stream, heldReads());
-      started.push(asked);
+      streams.set(args.stream, heldReads());
 
       return offset;
     }
@@ -28,7 +24,7 @@ const host = (offset = 7) => {
     return null;
   });
 
-  return { started, stopped, send: async (index: number, ...messages: OutputMessage[]) => [...streams.values()][index]?.send(...messages) };
+  return { stopped, send: async (index: number, ...messages: OutputMessage[]) => [...streams.values()][index]?.send(...messages) };
 };
 
 describe("x14 the Tauri output stream", () => {
@@ -45,17 +41,6 @@ describe("x14 the Tauri output stream", () => {
 
     expect([subscription.offset, heard, stopped]).toEqual([7, [raw, { gap: { from: 5, to: 9 } }], [{ path: "/p", id: "t1" }]]);
     expect(heard[0]).toBeInstanceOf(Uint8Array);
-  });
-
-  it("oe4_app_adapter_asks_for_a_view_and_the_line_it_starts_at", async () => {
-    const { started } = host();
-    const app = createTauriApp().forProject("/p");
-
-    await app.selectOutput("t1", () => {}, { line: 42 });
-    await app.selectOutput("t1", () => {}, {});
-    await app.selectOutput("t1", () => {});
-
-    expect(started).toEqual([{ path: "/p", id: "t1", view: true, line: 42 }, { path: "/p", id: "t1", view: true }, { path: "/p", id: "t1" }]);
   });
 
   it("x14_app_adapter_replacement_silences_the_old_subscription_and_its_release_stops_nothing", async () => {

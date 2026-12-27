@@ -83,7 +83,7 @@ const emptyReads: Handlers = {
   "message.reconcileWork": ({ id }) => ({ agent: id, actions: [], blocked: [], context: [], pending_checks: [] }),
 };
 
-export type FakeOutputSubscription = { id: string; offset: number; listener: (message: OutputMessage) => void; released: boolean; consumed: number[]; view: boolean; line: number | null; scrolled: (number | null)[] };
+export type FakeOutputSubscription = { id: string; offset: number; listener: (message: OutputMessage) => void; released: boolean; consumed: number[] };
 
 type EditorCall = { path: string; line?: number; editor?: string };
 
@@ -108,7 +108,6 @@ export type FakeApp = AppSeam & {
   outputPositions: Map<string, number>;
   outputFailure: RpcError | null;
   emitBytes(id: string, bytes: Uint8Array): number;
-  views: Map<string, { frame(): string; scroll(line: number | null): void }>;
   emitOutput(id: string, text: string): number;
   emitGap(id: string, from: number, to: number): void;
   exitDaemon(exit: DaemonExit, path?: string): void;
@@ -343,7 +342,6 @@ export const createFakeApp = (): FakeApp => {
 
       return offset;
     },
-    views: new Map(),
     emitOutput: (id, text) => app.emitBytes(id, new TextEncoder().encode(text)),
     emitGap: (id, from, to) => {
       app.outputPositions.set(id, to);
@@ -528,31 +526,17 @@ export const createFakeApp = (): FakeApp => {
 
       return app.head;
     },
-    selectOutput: async (id, listener, view) => {
+    selectOutput: async (id, listener) => {
       if (app.outputFailure) throw app.outputFailure;
 
-      const subscription: FakeOutputSubscription = { id, offset: app.outputPositions.get(id) ?? 0, listener, released: false, consumed: [], view: view !== undefined, line: view?.line ?? null, scrolled: [] };
+      const subscription: FakeOutputSubscription = { id, offset: app.outputPositions.get(id) ?? 0, listener, released: false, consumed: [] };
 
       app.outputSubscriptions.push(subscription);
       live.set(id, subscription);
 
-      const shown = view ? app.views.get(id) : undefined;
-
-      if (view?.line !== undefined) shown?.scroll(view.line);
-
-      if (shown) queueMicrotask(() => { if (!subscription.released) app.emitOutput(id, shown.frame()); });
-
       return {
         offset: subscription.offset,
         consumed: (offset) => { subscription.consumed.push(offset); },
-        scroll: async (line) => {
-          subscription.scrolled.push(line);
-
-          if (!shown) return;
-
-          shown.scroll(line);
-          app.emitOutput(id, shown.frame());
-        },
         release: async () => {
           subscription.released = true;
 

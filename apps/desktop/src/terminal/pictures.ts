@@ -9,7 +9,7 @@ type Known = { path: string; cols?: number; rows?: number };
 
 type Slice = { key: string; element: string; line: number; x: number; width: number; height: number; path: string; spill?: number; part: { col: number; row: number; cols: number; rows: number } };
 
-type Direct = { seq: number; id: string; place: string; marker: IMarker; x: number; width: number; from: number; to: number; rows: number; path: string };
+type Direct = { seq: number; id: string; place: string; marker: IMarker; x: number; width: number; height: number; path: string };
 
 type Run = { line: number; x: number; width: number; id: string; row: number; col: number };
 
@@ -248,7 +248,7 @@ const extentReach = (terminal: Terminal) => {
   };
 };
 
-const streamScheduler = (reconcile: (streaming: boolean) => void, everyFrame: boolean) => {
+const streamScheduler = (reconcile: (streaming: boolean) => void) => {
   let frame: number | null = null;
   let timer = false;
   let busy = 0;
@@ -269,7 +269,7 @@ const streamScheduler = (reconcile: (streaming: boolean) => void, everyFrame: bo
 
   const schedule = () => {
     if (frame !== null) return;
-    timer = !everyFrame && busy > BUSY_FRAMES;
+    timer = busy > BUSY_FRAMES;
     frame = timer ? window.setTimeout(run, STREAM_MS) : requestAnimationFrame(run);
   };
 
@@ -293,7 +293,7 @@ const streamScheduler = (reconcile: (streaming: boolean) => void, everyFrame: bo
 
 const runSlice = (run: Run, path: string, spill: number, whole: { cols: number; rows: number }): Slice => ({ element: `${run.id}:${run.row}:${run.col}:${run.width}:${path}`, key: `${run.line}:${run.x}:${run.width}:${run.id}:${run.row}:${run.col}:${spill}`, line: run.line, x: run.x, width: run.width, height: 1, path, spill, part: { col: run.col, row: run.row, ...whole } });
 
-const directSlice = (direct: Direct): Slice => ({ element: `direct:${direct.id}:${direct.place}:${direct.path}`, key: `direct:${direct.seq}`, line: direct.marker.line, x: direct.x, width: direct.width, height: direct.to - direct.from, path: direct.path, part: { col: 0, row: direct.from, cols: direct.width, rows: direct.rows } });
+const directSlice = (direct: Direct): Slice => ({ element: `direct:${direct.id}:${direct.place}:${direct.path}`, key: `direct:${direct.seq}`, line: direct.marker.line, x: direct.x, width: direct.width, height: direct.height, path: direct.path, part: { col: 0, row: 0, cols: direct.width, rows: direct.height } });
 
 const sizeIn = (keys: Map<string, string>): { cols: number; rows: number } | null => {
   const cols = Number(keys.get("c"));
@@ -332,7 +332,7 @@ const createPlacements = (terminal: Terminal) => {
 
     directs = directs.filter(direct => !direct.marker.isDisposed);
 
-    for (const direct of directs) if (direct.marker.line + direct.to - direct.from > top && direct.marker.line < top + terminal.rows) slices.push(directSlice(direct));
+    for (const direct of directs) if (direct.marker.line + direct.height > top && direct.marker.line < top + terminal.rows) slices.push(directSlice(direct));
 
     return slices;
   };
@@ -351,7 +351,7 @@ const createPlacements = (terminal: Terminal) => {
 
     forget(direct => direct.id !== id || direct.place !== placement);
     sequence += 1;
-    directs.push({ seq: sequence, id, place: placement, marker, x: terminal.buffer.active.cursorX, width: cols, from: Number(keys.get("from") ?? 0), to: Number(keys.get("to") ?? rows), rows, path });
+    directs.push({ seq: sequence, id, place: placement, marker, x: terminal.buffer.active.cursorX, width: cols, height: rows, path });
 
     if (keys.get("C") !== "1") advance(terminal, cols, rows);
   };
@@ -506,7 +506,7 @@ const createDrawn = (terminal: Terminal) => {
 export const attachPictures = (terminal: Terminal) => {
   const placements = createPlacements(terminal);
   const drawn = createDrawn(terminal);
-  const scheduler = streamScheduler((streaming) => drawn.reconcile(placements.wanted(), streaming), terminal.options.scrollback === 0);
+  const scheduler = streamScheduler((streaming) => drawn.reconcile(placements.wanted(), streaming));
   const { schedule } = scheduler;
 
   const handler = terminal.parser.registerOscHandler(7503, (data) => {

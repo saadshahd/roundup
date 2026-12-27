@@ -426,8 +426,6 @@ impl AppState {
         path: &str,
         id: &str,
         page: PageSender,
-        view: bool,
-        line: Option<u64>,
     ) -> Result<u64, RpcError> {
         let Access { socket, secret, .. } = self.access(path).await?;
         let mut client = secret
@@ -443,10 +441,7 @@ impl AppState {
         let started = self
             .bounded(
                 "terminal.output",
-                client.request(
-                    "terminal.output",
-                    json!({ "id": id, "binary": true, "view": view, "line": line }),
-                ),
+                client.request("terminal.output", json!({ "id": id, "binary": true })),
             )
             .await?;
         let first = started
@@ -459,9 +454,7 @@ impl AppState {
             .and_then(|handle| u32::try_from(handle).ok())
             .ok_or_else(|| RpcError::internal("terminal.output answered no handle"))?;
         let window = Arc::new(Window::new(Arc::clone(&self.output_window)));
-        let client = Arc::new(client);
         let output = Output {
-            client: Arc::downgrade(&client),
             window: Arc::downgrade(&window),
             _relay: Pump::to(page.clone(), async move {
                 relay(frames, handle, first, &window, &page).await;
@@ -476,27 +469,6 @@ impl AppState {
         } else {
             Err(RpcError::internal("the Daemon went away while subscribing"))
         }
-    }
-
-    pub async fn terminal_scroll(
-        &self,
-        path: &str,
-        id: &str,
-        line: Option<u64>,
-    ) -> Result<(), RpcError> {
-        let client = self
-            .ask(path, |reply| Command::Viewer {
-                id: id.to_owned(),
-                reply,
-            })
-            .await?
-            .ok_or_else(|| RpcError::internal("this Terminal has no output stream"))?;
-        self.bounded(
-            "terminal.scroll",
-            client.request("terminal.scroll", json!({ "id": id, "line": line })),
-        )
-        .await?;
-        Ok(())
     }
 
     pub async fn action_serve(

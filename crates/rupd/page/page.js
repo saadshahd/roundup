@@ -1,6 +1,6 @@
 import { Terminal } from "./vendor/xterm.mjs";
 import { FitAddon } from "./vendor/addon-fit.mjs";
-import { createOutput, createState, paintViews } from "./state.js";
+import { createOutput, createState } from "./state.js";
 import { createInput, keyRow } from "./input.js";
 import { createDraft } from "./draft.js";
 import { createApi, SIGNED_OUT } from "./api.js";
@@ -16,8 +16,6 @@ let events;
 let reconnected = false;
 
 let term;
-
-let shown;
 
 const output = createOutput(bytes => term?.write(bytes));
 
@@ -86,7 +84,7 @@ async function resume() {
   output.begin();
 
   try {
-    output.attach((await call("/api/open", { id, ...shown })).terminal);
+    output.attach((await call("/api/open", { id, cols: term.cols, rows: term.rows })).terminal);
   } catch (error) {
     fail(error);
     await back();
@@ -146,17 +144,16 @@ function mount(container) {
   const fit = new FitAddon();
   term = new Terminal({ fontSize: 13, scrollback: 0, disableStdin: false });
   term.loadAddon(fit);
-  paintViews(term);
   term.open(container);
   container.addEventListener("pointerup", event => {
     if (event.pointerType === "touch") term.focus();
   });
 
   term.onData(data => input.text(data));
-  shown = fit.proposeDimensions() ?? { cols: 40, rows: 20 };
-  term.resize(shown.cols, shown.rows);
+  const size = fit.proposeDimensions() ?? { cols: 40, rows: 20 };
+  term.resize(size.cols, size.rows);
 
-  return shown;
+  return size;
 }
 
 async function openAgent(id) {

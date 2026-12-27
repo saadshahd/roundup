@@ -6,16 +6,13 @@ import type { CatchUpParams } from "@contracts/terminal/CatchUpParams";
 import type { WriteParams } from "@contracts/terminal/WriteParams";
 import { fromBase64 } from "../terminal/base64";
 import { createXtermEmulators } from "../terminal/emulator";
-import { createViewEmulators } from "../terminal/viewPainters";
 import type { EchoProbe, EmulatorFactory, RendererAddon } from "../terminal/emulator";
-import { isOneEngineEnabled } from "../terminal/lazyEmulator";
 import { createKeystrokeProbe } from "./keystrokes";
 import { SWITCH_PROBE } from "./switch";
 import type { createSwitchLines } from "./switch_line";
 
 export const createRecorder = (now: () => number, run: string, target: () => string | null, renderer?: () => RendererAddon, gpu?: (probe: EchoProbe) => EmulatorFactory) => {
-  const viewing = isOneEngineEnabled();
-  const probe = createKeystrokeProbe(now, "a", target, run, viewing);
+  const probe = createKeystrokeProbe(now, "a", target, run);
   const mark: ReturnType<typeof createSwitchLines>["mark"] = (part, id) => window[SWITCH_PROBE]?.mark(part, id);
   let webgl: boolean | null = null;
   let drawn = false;
@@ -39,17 +36,17 @@ export const createRecorder = (now: () => number, run: string, target: () => str
     renderer: used => { webgl = used; },
   };
 
-  const createEmulator = gpu ? gpu(echo) : (viewing ? createViewEmulators : createXtermEmulators)(echo, renderer);
+  const createEmulator = gpu ? gpu(echo) : createXtermEmulators(echo, renderer);
 
   const traced = <T extends Pick<ProjectCalls, "rpc" | "selectOutput">>(calls: T): T => ({
     ...calls,
-    selectOutput: (id, listener, view) => {
+    selectOutput: (id, listener) => {
       mark("asked", id);
 
       return calls.selectOutput(id, (message) => {
         mark("received", id);
         listener(message);
-      }, view);
+      });
     },
     rpc: (method, params) => {
       if (method === "terminal.snapshot" || method === "terminal.catchUp") {

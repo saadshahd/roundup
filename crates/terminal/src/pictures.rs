@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 const MAX_BASE64: usize = 28 * 1024 * 1024;
 const MAX_FILE: u64 = 20 * 1024 * 1024;
-pub(crate) const MOST: usize = 1000;
+const MOST: usize = 1000;
 const PLACEMENT_KEYS: &[&str] = &["a", "U", "c", "r", "x", "y", "C", "z"];
 const APC_START: &[u8] = b"\x1b_G";
 const ST: &[u8] = b"\x1b\\";
@@ -647,7 +647,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn oe9_a_store_no_snapshot_sweeps_stays_bounded() {
+    async fn u5984t_a_store_no_snapshot_sweeps_stays_bounded() {
         let dir = tempfile::tempdir().unwrap();
         for old in 0..5 {
             let old = std::fs::File::create(dir.path().join(format!("{old}.png"))).unwrap();

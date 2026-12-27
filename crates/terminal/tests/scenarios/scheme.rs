@@ -11,8 +11,6 @@ fn params(scheme: Scheme) -> SchemeParams {
         scheme,
         background: background.into(),
         foreground: foreground.into(),
-        cursor: foreground.into(),
-        palette: vec![foreground.into(); 16],
     }
 }
 

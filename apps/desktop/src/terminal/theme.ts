@@ -1,11 +1,7 @@
 import type { ITheme } from "@xterm/xterm";
 import "../tokens.css";
 
-type SentColour = "background" | "foreground" | "cursor"
-  | "black" | "red" | "green" | "yellow" | "blue" | "magenta" | "cyan" | "white"
-  | "brightBlack" | "brightRed" | "brightGreen" | "brightYellow" | "brightBlue" | "brightMagenta" | "brightCyan" | "brightWhite";
-
-export type TerminalTheme = ITheme & Required<Pick<ITheme, SentColour>>;
+export type TerminalTheme = ITheme & { background: string; foreground: string };
 
 export const terminalThemeFor = (): TerminalTheme => {
   const styles = getComputedStyle(document.documentElement);

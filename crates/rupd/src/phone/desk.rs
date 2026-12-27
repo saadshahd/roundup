@@ -22,9 +22,6 @@ pub(crate) trait Seam: Send + Sync {
     async fn resize(&self, terminal: &str, cols: u16, rows: u16) -> Result<(), RpcError>;
     async fn snapshot(&self, terminal: &str) -> Result<contracts::terminal::Snapshot, RpcError>;
     async fn start(&self, prompt: &str) -> Result<RailNode, RpcError>;
-    async fn view(&self, terminal: &str) -> Result<Box<dyn super::hub::View>, RpcError> {
-        Err(RpcError::not_found(format!("terminal {terminal}")))
-    }
 }
 
 pub(crate) struct Project {
@@ -311,7 +308,25 @@ impl Desk {
             Some(app) => app,
             None => seam.size(&terminal).await?,
         };
-        self.draw(phone, &terminal, &*seam, (cols, rows)).await?;
+        if !self.hub.open(phone, &terminal) {
+            return Err(Refusal::Gone);
+        }
+        if let Err(err) = seam.resize(&terminal, cols, rows).await {
+            self.hub.close(phone, &terminal);
+            return Err(err.into());
+        }
+        let screen = seam
+            .snapshot(&terminal)
+            .await
+            .ok()
+            .and_then(|snap| Some((snap.after, STANDARD.decode(snap.data).ok()?)));
+        self.hub.draw(
+            phone,
+            &terminal,
+            screen
+                .as_ref()
+                .map(|(after, data)| (*after, data.as_slice())),
+        );
         {
             let mut state = self.state.lock();
             let sizing = state.sizes.entry(terminal.clone()).or_insert(Sizing {
@@ -340,44 +355,6 @@ impl Desk {
             }),
         );
         Ok(terminal)
-    }
-
-    async fn draw(
-        &self,
-        phone: u32,
-        terminal: &str,
-        seam: &dyn Seam,
-        (cols, rows): (u16, u16),
-    ) -> Result<(), Refusal> {
-        if self.hub.has_views() {
-            if !self.hub.is_connected(phone) {
-                return Err(Refusal::Gone);
-            }
-            let view = seam.view(terminal).await?;
-            seam.resize(terminal, cols, rows).await?;
-            self.hub.show(phone, terminal, view);
-            return Ok(());
-        }
-        if !self.hub.open(phone, terminal) {
-            return Err(Refusal::Gone);
-        }
-        if let Err(err) = seam.resize(terminal, cols, rows).await {
-            self.hub.close(phone, terminal);
-            return Err(err.into());
-        }
-        let screen = seam
-            .snapshot(terminal)
-            .await
-            .ok()
-            .and_then(|snap| Some((snap.after, STANDARD.decode(snap.data).ok()?)));
-        self.hub.draw(
-            phone,
-            terminal,
-            screen
-                .as_ref()
-                .map(|(after, data)| (*after, data.as_slice())),
-        );
-        Ok(())
     }
 
     pub(crate) async fn close(&self, phone: u32) {

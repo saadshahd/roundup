@@ -438,16 +438,3 @@ async fn ph17_a_close_by_the_phone_has_no_grace() {
     s.phone.parts.desk.close(id).await;
     assert!(s.phone.looking().is_empty());
 }
-
-#[test]
-fn oe10_the_setting_for_views_holds_for_every_daemon_until_it_is_turned_off() {
-    let dir = tempfile::tempdir().unwrap();
-    let (one, other) = (seam(dir.path()), seam(dir.path()));
-    let shared = dir.path().join(super::VIEWS);
-    one.phone.set_views(false).unwrap();
-    assert!(!shared.exists());
-    one.phone.set_views(true).unwrap();
-    assert!(shared.exists());
-    other.phone.set_views(false).unwrap();
-    assert!(!shared.exists());
-}

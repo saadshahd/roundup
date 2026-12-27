@@ -126,49 +126,10 @@ impl Daemon {
             .ok_or_else(|| RpcError::internal("this call cannot receive Terminal output"))?;
         self.guard_terminal_read(&conn.actor, false, &serde_json::json!({ "id": id }))
             .await?;
-        if p.view {
-            let handle = port.show(id, self.terminals.subscribe_view(id, p.line)?, p.binary);
-            return Ok(contracts::terminal::OutputStarted { offset: 0, handle });
-        }
         let stream = self.terminals.subscribe_output(id)?;
         let offset = stream.start();
         let handle = port.select(id, stream, p.binary);
         Ok(contracts::terminal::OutputStarted { offset, handle })
-    }
-
-    pub(crate) async fn terminal_scroll(
-        &self,
-        conn: &mut Conn,
-        p: contracts::terminal::ViewScroll,
-    ) -> Result<(), RpcError> {
-        let port = conn
-            .output
-            .as_ref()
-            .ok_or_else(|| RpcError::internal("this call cannot receive Terminal output"))?;
-        self.guard_terminal_read(&conn.actor, false, &serde_json::json!({ "id": p.id }))
-            .await?;
-        port.scroll(&p.id, p.line)
-    }
-
-    pub(crate) async fn terminal_text(
-        &self,
-        conn: &mut Conn,
-        p: contracts::terminal::TextParams,
-    ) -> Result<contracts::terminal::TextRead, RpcError> {
-        self.guard_terminal_read(&conn.actor, false, &serde_json::json!({ "id": p.id }))
-            .await?;
-        let text = self.terminals.text(&p.id, p.from, p.to)?;
-        Ok(contracts::terminal::TextRead { text })
-    }
-
-    pub(crate) async fn terminal_turns(
-        &self,
-        conn: &mut Conn,
-        p: contracts::terminal::TerminalId,
-    ) -> Result<Vec<contracts::terminal::Turn>, RpcError> {
-        self.guard_terminal_read(&conn.actor, false, &serde_json::json!(p))
-            .await?;
-        self.terminals.turns(&p.id)
     }
 
     pub(crate) async fn guard_terminal_open(

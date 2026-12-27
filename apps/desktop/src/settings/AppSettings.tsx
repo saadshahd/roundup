@@ -23,7 +23,7 @@ import { draftStorage } from "../state/storage";
 import { createSettingsView, type SettingsViewState } from "../state/settingsView";
 import { setByFile } from "./configFile";
 import { appSettings, saveAppSettings, terminalRanges, terminalType } from "./preferences";
-import { clearLegacyGpuTerminalFlag, clearOneEngineFlag } from "../terminal/lazyEmulator";
+import { clearLegacyGpuTerminalFlag } from "../terminal/lazyEmulator";
 import { AlertSettings } from "./AlertSettings";
 import { chooseIconNames } from "../ui/Tip";
 import { AskAgain } from "./AskAgain";
@@ -61,10 +61,6 @@ const NeedsProject = (props: { project: string | null; children: (project: () =>
 
 const GpuTerminalSwitch = (props: { onSave: (gpuTerminal: boolean) => void }) => (
   <Switch description={copy.gpuTerminalHint} showDescription checked={appSettings().gpuTerminal} onCheckedChange={gpuTerminal => { if (!gpuTerminal) clearLegacyGpuTerminalFlag(); props.onSave(gpuTerminal); }}>{copy.gpuTerminal}</Switch>
-);
-
-const OneEngineSwitch = (props: { onSave: (oneEngine: boolean) => void }) => (
-  <Switch description={copy.oneEngineHint} showDescription checked={appSettings().oneEngine} onCheckedChange={oneEngine => { if (!oneEngine) clearOneEngineFlag(); props.onSave(oneEngine); }}>{copy.oneEngine}</Switch>
 );
 
 const closeOnOutsideChange = (props: { project: () => string | null; navigation?: () => string; onOpenChange?: (open: boolean) => void }, view: SettingsViewState, reset: () => void) => {
@@ -158,7 +154,9 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
   onCleanup(untrack(() => props.app.onProjectPage(({ path }) => {
     setForward(false);
 
-    if (path === props.project() && view.open()) close();
+    if (path !== props.project() || !view.open()) return;
+    props.onOpenChange?.(false);
+    view.close();
   })));
   registerKeys({ kind: "app" }, [
     { action: CHORDS["settings.open"], capture: () => ({ available: () => !view.open(), invoke: () => show() }) },
@@ -309,7 +307,6 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
         onValueChange={codeEditor => void save({ codeEditor })} />;
     },
     gpuTerminal: () => <GpuTerminalSwitch onSave={gpuTerminal => void save({ gpuTerminal })} />,
-    oneEngine: () => <OneEngineSwitch onSave={oneEngine => void save({ oneEngine })} />,
     fontFamily: () => <>
         <Select label={copy.fontFamily} description={setByFile("fontFamily") ? copy.setByFile("look.json") : copy.fontFamilyHint} disabled={setByFile("fontFamily")} value={appSettings().fontFamily}
           choices={[{ value: "", label: copy.fontDefault }, ...[...new Set(["Fira Code", "Menlo", "Monaco", "monospace", appSettings().fontFamily].filter(Boolean))].map(value => ({ value, label: value }))]}
@@ -423,7 +420,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
         {controls.fontFamily()}
         {controls.fontWeight()}{controls.fontSize()}{controls.lineHeight()}{controls.letterSpacing()}
         <Deferred load={() => import("./TerminalPreview")} label={copy.terminalPreview}>{module => <module.TerminalPreview type={preview()} />}</Deferred>
-        {controls.gpuTerminal()}{controls.oneEngine()}
+        {controls.gpuTerminal()}
       </SettingsGroup></Tabs.Content>
       <Tabs.Content value="Editor"><SettingsGroup hideHeading name={copy.settingsEditor}>{controls.codeEditor()}</SettingsGroup></Tabs.Content>
       <Tabs.Content value="Shortcuts"><SettingsGroup name={copy.settingsShortcuts}><Deferred load={() => import("./ShortcutSetting")} label={copy.settingsShortcuts}>{module => <module.ShortcutSettings capture={props.app.capture} app={props.app} project={props.project} onFailure={setFailure} />}</Deferred></SettingsGroup></Tabs.Content>

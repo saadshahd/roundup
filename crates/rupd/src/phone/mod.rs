@@ -6,8 +6,6 @@ mod desk_tests;
 mod hidden;
 mod hub;
 mod name;
-#[cfg(test)]
-mod oe10_tests;
 mod peers;
 #[cfg(test)]
 mod seam_tests;
@@ -32,7 +30,6 @@ use std::sync::Arc;
 
 const PORT: u16 = 443;
 const FALLBACK_PORT: u16 = 7443;
-const VIEWS: &str = "terminal-views";
 
 pub(crate) struct Aborting(pub(crate) tokio::task::JoinHandle<()>);
 
@@ -130,7 +127,6 @@ impl Phone {
             Arc::new(wire::Output14(
                 Arc::clone(&live.terminals),
                 Arc::clone(&peers),
-                dir.join(VIEWS),
             )),
         );
         let access = Arc::new(Access::new(Clock::new()));
@@ -207,17 +203,11 @@ impl Phone {
         std::fs::write(self.switch_file(), b"")
     }
 
-    pub(crate) fn set_views(&self, on: bool) -> io::Result<()> {
-        let file = self.parts.dir.join(VIEWS);
-        if !on {
-            return clear(&file);
-        }
-        std::fs::create_dir_all(&self.parts.dir)?;
-        std::fs::write(file, b"")
-    }
-
     pub(crate) fn turn_off(&self) -> io::Result<()> {
-        clear(&self.switch_file())?;
+        match std::fs::remove_file(self.switch_file()) {
+            Err(err) if err.kind() != io::ErrorKind::NotFound => return Err(err),
+            _ => {}
+        }
         self.watch.lock().take();
         self.serving.lock().take();
         self.parts.access.sign_out_all();
@@ -390,13 +380,6 @@ impl Phone {
 }
 
 const REOPEN_WITHIN: std::time::Duration = std::time::Duration::from_secs(15);
-
-fn clear(flag: &Path) -> io::Result<()> {
-    match std::fs::remove_file(flag) {
-        Err(err) if err.kind() != io::ErrorKind::NotFound => Err(err),
-        _ => Ok(()),
-    }
-}
 
 async fn acquire(parts: &Parts) -> io::Result<Option<Serving>> {
     std::fs::create_dir_all(&parts.dir)?;

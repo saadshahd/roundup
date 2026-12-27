@@ -7,14 +7,14 @@ use async_trait::async_trait;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use contracts::agent::RailNode;
-use rpc::{BinaryFrame, OutputFrame, RpcError};
+use rpc::{OutputFrame, RpcError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::Aborting;
 use super::desk::{Others, Project, Seam};
 use super::hidden::Flags;
-use super::hub::{Out, View};
+use super::hub::Out;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Entry {
@@ -112,22 +112,6 @@ impl Peers {
     }
 }
 
-struct ElsewhereView {
-    _client: rpc::Client,
-    frames: tokio::sync::mpsc::Receiver<BinaryFrame>,
-}
-
-#[async_trait]
-impl View for ElsewhereView {
-    async fn next(&mut self) -> Option<Arc<[u8]>> {
-        loop {
-            if let BinaryFrame::Bytes(chunk) = self.frames.recv().await? {
-                return Some(chunk.bytes.into());
-            }
-        }
-    }
-}
-
 impl Drop for Peers {
     fn drop(&mut self) {
         if let Some(own) = &self.own {
@@ -173,21 +157,6 @@ impl Elsewhere {
 
 #[async_trait]
 impl Seam for Elsewhere {
-    async fn view(&self, terminal: &str) -> Result<Box<dyn View>, RpcError> {
-        let mut client = rpc::Client::connect(&self.entry.socket)
-            .await
-            .map_err(RpcError::internal)?;
-        let frames = client
-            .take_binary_output()
-            .ok_or_else(|| RpcError::internal("the connection carries no output"))?;
-        let select = json!({"id": terminal, "binary": true, "view": true});
-        client.request("terminal.output", select).await?;
-        Ok(Box::new(ElsewhereView {
-            _client: client,
-            frames,
-        }))
-    }
-
     async fn tree(&self) -> Result<Vec<RailNode>, RpcError> {
         let tree: Vec<RailNode> = self.call("rail.tree", Value::Null).await?;
         let flags = Flags::open(&self.entry.hidden);

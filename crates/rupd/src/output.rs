@@ -8,7 +8,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde::Serialize;
 
 use crate::connection::Frame;
-use terminal::{Output, OutputStream, ViewPlace, ViewStream};
+use terminal::{Output, OutputStream};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
@@ -73,7 +73,6 @@ impl Pending {
 #[derive(Default)]
 struct Selected {
     tasks: Mutex<HashMap<String, JoinHandle<()>>>,
-    places: Mutex<HashMap<String, ViewPlace>>,
     next_handle: AtomicU32,
 }
 
@@ -105,22 +104,6 @@ impl Port {
         self.select_with(id, Stream::Terminal(stream), binary)
     }
 
-    pub(crate) fn show(&self, id: &str, stream: ViewStream, binary: bool) -> Option<u32> {
-        let place = stream.place();
-        let handle = self.select_with(id, Stream::View(Box::new(stream)), binary);
-        self.selected.places.lock().insert(id.to_owned(), place);
-        handle
-    }
-
-    pub(crate) fn scroll(&self, id: &str, line: Option<u64>) -> Result<(), rpc::RpcError> {
-        let places = self.selected.places.lock();
-        let place = places.get(id).ok_or_else(|| {
-            rpc::RpcError::conflict(format!("this connection has no view of terminal {id}"))
-        })?;
-        place.send_replace(line);
-        Ok(())
-    }
-
     fn select_with(&self, id: &str, stream: Stream, binary: bool) -> Option<u32> {
         self.select_queued(id, stream, binary).0
     }
@@ -132,10 +115,9 @@ impl Port {
         binary: bool,
     ) -> (Option<u32>, mpsc::Sender<Frame>) {
         let handle = binary.then(|| self.selected.next_handle.fetch_add(1, Ordering::Relaxed));
-        let (frames, queue) = mpsc::channel(stream.pending());
+        let (frames, queue) = mpsc::channel(PENDING_FRAMES);
         let _ = self.queues.send(queue);
         let task = tokio::spawn(forward(id.to_owned(), handle, stream, frames.clone()));
-        self.selected.places.lock().remove(id);
         let earlier = self.selected.tasks.lock().insert(id.to_owned(), task);
         if let Some(earlier) = earlier {
             earlier.abort();
@@ -146,22 +128,13 @@ impl Port {
 
 enum Stream {
     Terminal(OutputStream),
-    View(Box<ViewStream>),
     #[cfg(any(test, feature = "test-support"))]
     Memory(mpsc::Receiver<Output>),
 }
 impl Stream {
-    fn pending(&self) -> usize {
-        match self {
-            Self::View(_) => 1,
-            _ => PENDING_FRAMES,
-        }
-    }
-
     async fn next(&mut self) -> Option<Output> {
         match self {
             Self::Terminal(stream) => stream.next().await,
-            Self::View(stream) => stream.next().await,
             #[cfg(any(test, feature = "test-support"))]
             Self::Memory(stream) => stream.recv().await,
         }
@@ -635,34 +608,6 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "ghostty-vt")]
-    #[tokio::test]
-    async fn oe1_a_slow_reader_gets_fewer_and_later_frames() {
-        let dir = tempfile::tempdir().unwrap();
-        let terminals = terminal::Terminals::open(dir.path(), rpc::Bus::new()).unwrap();
-        let id = terminals.open_read_only("oe1", 80, 24).unwrap();
-        let (port, mut pending) = Port::new();
-        port.show(&id, terminals.subscribe_view(&id, None).unwrap(), true);
-        let mut printed = tokio::time::interval(std::time::Duration::from_millis(10));
-        for n in 0..40 {
-            terminals
-                .append(&id, format!("line {n}\r\n").as_bytes())
-                .unwrap();
-            printed.tick().await;
-        }
-        let mut frames = Vec::new();
-        while !frames
-            .last()
-            .is_some_and(|last: &String| last.contains("line 39"))
-        {
-            let Some(Frame::Output(_, body)) = pending.recv().await else {
-                panic!("a view sends bytes")
-            };
-            frames.push(String::from_utf8_lossy(&body).into_owned());
-        }
-        assert!(frames.len() <= 3, "{} frames were kept", frames.len());
-    }
-
     #[tokio::test]
     async fn tl8932a_the_daemon_keeps_no_second_log() {
         use contracts::terminal::{CatchUp, CatchUpParams};
@@ -673,7 +618,6 @@ mod tests {
         } = Port::new().0;
         let Selected {
             tasks: _,
-            places: _,
             next_handle: _,
         } = &*selected;
 

@@ -3,8 +3,6 @@ import type { Calibration } from "./calibration";
 
 export const PATIENCE_MS = 500;
 
-export const LATE_MS = 2000;
-
 export const WARMUP_KEYS = 100;
 
 export type Summary = { n: number; dropped: number } & (
@@ -31,28 +29,13 @@ export type HopSummary = { n: number; p50: number | null; p95: number | null };
 
 type Pending = { key: number; at: number; echoed: boolean; counted: () => void; marks: Marks };
 
-type Cursor = { cell: number; cols: number };
-
 export type InputState = { connected: boolean; focused: boolean };
 
-type Drop = { key: number; first: number | null; cols: number | null; cursor: number | null; input: InputState | null; marks: Marks };
+type Drop = { key: number; input: InputState | null; marks: Marks };
 
-const waitsToWrap = ({ cell, cols }: Cursor, place: number): boolean => cell === place - 1 && place % cols === 0;
-
-const cursorCell = (frame: string): Cursor | null => {
-  const header = /\x1b\]7502;(\d+);\d+;\d+;(\d+);/.exec(frame);
-  const cursor = [...frame.matchAll(/\x1b\[(\d+);(\d+)H/g)].at(-1);
-
-  if (!header || !cursor) return null;
-
-  const cols = Number(header[1]);
-
-  return { cell: (Number(header[2]) + Number(cursor[1]) - 1) * cols + Number(cursor[2]) - 1, cols };
-};
-
-export const createKeystrokeProbe = (now: () => number, typed: string, target: () => string | null, run?: string, viewing = false) => {
-  let latencies: { key: number; ms: number }[] = [];
-  let finished: { key: number; marks: Marks }[] = [];
+export const createKeystrokeProbe = (now: () => number, typed: string, target: () => string | null, run?: string) => {
+  const latencies: { key: number; ms: number }[] = [];
+  const finished: { key: number; marks: Marks }[] = [];
   let dispatched: Marks | null = null;
   const records = new Map<string, Pending>();
   const tails = { arrived: "", parsed: "" };
@@ -65,66 +48,9 @@ export const createKeystrokeProbe = (now: () => number, typed: string, target: (
     return record && text.startsWith(typed, match.index + match[0].length) ? [record] : [];
   });
 
-  const cursors = new Map<string, Cursor>();
-  let base: number | null = null;
-  let overdue: { record: Pending; came: () => void } | null = null;
-  let doubtful: number | null = null;
-
-  const cursor = (): Cursor | null => cursors.get(target() ?? "") ?? null;
-
-  const withdraw = (after: number) => {
-    droppedKeys.push(...latencies.flatMap(({ key }) => (key > after ? [key] : [])));
-    latencies = latencies.filter(({ key }) => key <= after);
-    finished = finished.filter(({ key }) => key <= after);
-    doubtful = keys - 1;
-  };
-
-  const passed = (at: Cursor, awaited: Pending | undefined) => {
-    if (doubtful === null || base === null || at.cell <= base + (awaited ? 1 : 0)) return;
-
-    withdraw(doubtful);
-
-    if (!awaited) base = at.cell;
-  };
-
-  const framed = (bytes: Uint8Array, id: string, boundary: "arrived" | "parsed") => {
-    const frame = new TextDecoder().decode(bytes);
-    const at = cursorCell(frame);
-
-    if (!at) return;
-
-    if (boundary === "parsed") cursors.set(id, at);
-
-    if (id !== target()) return;
-
-    const awaited = pending ?? overdue?.record;
-
-    if (boundary === "parsed") passed(at, awaited);
-
-    if (!awaited || base === null) return;
-
-    const echo = base + 1;
-
-    if (at.cell !== echo && !(waitsToWrap(at, echo) && frame.includes(typed))) return;
-
-    awaited.marks[boundary] ??= now();
-
-    if (boundary === "arrived") return;
-
-    awaited.echoed = true;
-
-    if (!overdue) return;
-
-    base = echo;
-    overdue.came();
-    overdue = null;
-  };
-
   const drop = (record: Pending, input: InputState | null) => {
-    const at = cursor();
-
     droppedKeys.push(record.key);
-    firstDrop ??= { key: record.key, first: base, cols: at?.cols ?? null, cursor: at?.cell ?? null, input, marks: record.marks };
+    firstDrop ??= { key: record.key, input, marks: record.marks };
     record.counted();
     pending = null;
   };
@@ -167,8 +93,6 @@ export const createKeystrokeProbe = (now: () => number, typed: string, target: (
       new Promise((resolve) => {
         if (pending) drop(pending, null);
 
-        base ??= cursor()?.cell ?? null;
-
         const at = now();
 
         pending = { key: keys, at, echoed: false, counted: resolve, marks: { keydown: at } };
@@ -178,12 +102,6 @@ export const createKeystrokeProbe = (now: () => number, typed: string, target: (
     frame: (text: string, id: string): string =>
       run !== undefined && id === target() && pending && text === typed ? marker(pending.key) : text,
     written: (bytes: Uint8Array, id: string) => {
-      if (viewing) {
-        framed(bytes, id, "parsed");
-
-        return;
-      }
-
       if (id !== target()) return;
 
       if (run !== undefined) {
@@ -248,12 +166,6 @@ export const createKeystrokeProbe = (now: () => number, typed: string, target: (
       }
     },
     arrived: (bytes: Uint8Array, id: string) => {
-      if (viewing) {
-        framed(bytes, id, "arrived");
-
-        return;
-      }
-
       if (id !== target()) return;
 
       if (run !== undefined) {
@@ -274,37 +186,9 @@ export const createKeystrokeProbe = (now: () => number, typed: string, target: (
       latencies.push({ key: pending.key, ms: pending.marks.rendered - pending.at });
       pending.counted();
       pending = null;
-
-      if (base !== null) base += 1;
     },
-    abandon: (input?: () => InputState): Promise<void> | null => {
-      if (!pending) return null;
-
-      const record = pending;
-
-      drop(record, input?.() ?? null);
-
-      if (!viewing) return null;
-
-      if (record.echoed) {
-        if (base !== null) base += 1;
-
-        return null;
-      }
-
-      return new Promise((came) => {
-        overdue = { record, came };
-      });
-    },
-    settle: () => {
-      if (!overdue) return;
-
-      const at = cursor();
-
-      doubtful ??= overdue.record.key;
-      overdue = null;
-
-      if (at && !(base !== null && waitsToWrap(at, base))) base = at.cell;
+    abandon: (input?: () => InputState): void => {
+      if (pending) drop(pending, input?.() ?? null);
     },
     firstDrop: () => {
       if (!firstDrop) return null;
@@ -400,14 +284,7 @@ export const typeKeys = async (
 
     surroundings.press();
     await Promise.race([echoed, surroundings.sleep(PATIENCE_MS)]);
-
-    const late = probe.abandon(surroundings.input);
-
-    if (late) {
-      await Promise.race([late, surroundings.sleep(LATE_MS)]);
-      probe.settle();
-    }
-
+    probe.abandon(surroundings.input);
     await surroundings.sleep(20 + surroundings.random() * 20);
   }
 };

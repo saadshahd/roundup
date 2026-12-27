@@ -19,7 +19,6 @@ export const createSwitchProbe = (
   root: Document = document,
   after: (ms: number, run: () => void) => number = (ms, run) => window.setTimeout(run, ms),
   cancel: (timer: number) => void = (timer) => window.clearTimeout(timer),
-  painted = "",
   layout: (run: () => void) => void = nextLayout,
   paint: (run: () => void) => void = paintOver,
 ) => {
@@ -82,19 +81,19 @@ export const createSwitchProbe = (
     return input !== null && root.activeElement === input && root.querySelector(".switcher .app-combobox-item") !== null;
   };
 
-  const terminalOf = (value: string, frame = ""): HTMLElement | null => {
+  const terminalOf = (value: string): HTMLElement | null => {
     if (value.startsWith("terminal:")) {
       const id = value.slice("terminal:".length);
 
-      return root.querySelector<HTMLElement>(`.bubble:not([hidden])[data-bubble="${CSS.escape(id)}"] [data-terminal="${CSS.escape(id)}"]${frame}`);
+      return root.querySelector<HTMLElement>(`.bubble:not([hidden])[data-bubble="${CSS.escape(id)}"] [data-terminal="${CSS.escape(id)}"]`);
     }
 
     return root.querySelector(`[role=treeitem][data-id="${CSS.escape(value)}"]`)?.getAttribute("aria-selected") === "true"
-      ? root.querySelector<HTMLElement>(`.pane-screen [data-terminal]${frame}`)
+      ? root.querySelector<HTMLElement>(".pane-screen [data-terminal]")
       : null;
   };
 
-  const shown = (value: string): boolean => terminalOf(value, painted) !== null;
+  const shown = (value: string): boolean => terminalOf(value) !== null;
 
   const onKey = (event: KeyboardEvent): void => {
     const leader = armed;

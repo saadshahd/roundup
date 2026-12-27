@@ -65,12 +65,7 @@ async fn ep1_no_secret_a_wrong_one_or_an_old_one_is_forbidden() {
 async fn x17_only_the_apps_connection_sets_the_scheme() {
     let (_dir, daemon) = started("aa11");
     let mut conn = conn();
-    let scheme = |scheme: &str, background: &str| {
-        json!({
-            "scheme": scheme, "background": background, "foreground": "#808080",
-            "cursor": "#808080", "palette": vec!["#808080"; 16],
-        })
-    };
+    let scheme = |scheme: &str, background: &str| json!({"scheme": scheme, "background": background, "foreground": "#808080"});
     let modes = [scheme("light", "#ffffff"), scheme("dark", "#1a1b1d")];
     for mode in &modes {
         let refused = daemon

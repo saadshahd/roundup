@@ -40,9 +40,9 @@ const PATH = "/data/pictures/1/3a1d5e8afcad516c567606a3b7beea9930aa5ef8c64d9b563
 
 type Drawn = { options: IDecorationOptions; line: number; paint: (element: HTMLElement) => void; dispose: ReturnType<typeof vi.fn>; element?: HTMLElement };
 
-const open = (viewing = false) => {
+const open = () => {
   const created = vi.spyOn(xtermModule, "Terminal");
-  const emulator = createXtermEmulators(undefined, () => ({ activate() {}, dispose() {}, onContextLoss() { return { dispose() {} }; } }), viewing)("t-a");
+  const emulator = createXtermEmulators(undefined, () => ({ activate() {}, dispose() {}, onContextLoss() { return { dispose() {} }; } }))("t-a");
   // SAFETY: the spy on the `Terminal` constructor records the xterm `Terminal` the emulator just built.
   const terminal = created.mock.instances[0] as Terminal | undefined;
 
@@ -376,7 +376,7 @@ it("dc9841f_the_extent_grows_with_the_scrollback_without_a_scan", async () => {
   expect(read.mock.calls.filter(([line]) => line < 300)).toHaveLength(0);
 });
 
-const viewPicture = (row: number, cut = "") => `\x1b[${row};3H\x1b]7503;picture;i=3;p=0;path=/data/pictures/1/a.png;a=T;c=9;r=5;C=1${cut}\x1b\\`;
+const pictureAt = (row: number) => `\x1b[${row};3H\x1b]7503;picture;i=3;p=0;path=/data/pictures/1/a.png;a=T;c=9;r=5;C=1\x1b\\`;
 
 const image = (entry: Drawn | undefined) => {
   const element = document.createElement("div");
@@ -386,44 +386,18 @@ const image = (entry: Drawn | undefined) => {
   return element.querySelector("img");
 };
 
-it("oe9_a_picture_partly_off_the_top_shows_its_remaining_rows_at_their_own_size", async () => {
+it("u5984u_a_picture_that_moves_a_row_keeps_its_loaded_element", async () => {
   const { live, write } = open();
 
-  await write(text(viewPicture(1, ";from=2;to=5")));
-
-  const [entry] = live();
-  const shown = image(entry);
-
-  expect([entry?.line, entry?.options.height]).toEqual([0, 3]);
-  expect(Number.parseFloat(shown?.style.top ?? "")).toBeCloseTo(-200 / 3, 3);
-  expect(Number.parseFloat(shown?.style.height ?? "")).toBeCloseTo(500 / 3, 3);
-});
-
-it("oe9_a_picture_that_moves_a_row_keeps_its_loaded_element", async () => {
-  const { live, write } = open();
-
-  await write(text(viewPicture(5)));
+  await write(text(pictureAt(5)));
 
   const before = image(live()[0]);
 
-  await write(text(viewPicture(4)));
+  await write(text(pictureAt(4)));
 
   const moved = live().at(-1);
 
   expect(moved?.line).toBe(3);
   expect(image(moved)).toBe(before);
   expect(live()).toHaveLength(1);
-});
-
-it("oe9_a_view_moves_its_picture_with_its_rows_on_every_frame_of_a_stream", async () => {
-  const { live, write } = open(true);
-
-  await write(text(viewPicture(20)));
-  live().forEach(image);
-
-  for (let row = 19; row > 9; row -= 1) {
-    await write(text(viewPicture(row)));
-    live().slice(-1).forEach(image);
-    expect(live().map(entry => entry.line)).toEqual([row - 1]);
-  }
 });

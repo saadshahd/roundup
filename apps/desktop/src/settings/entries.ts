@@ -143,13 +143,6 @@ export const settingsEntries = ({
       description: copy.gpuTerminalHint,
     },
     {
-      id: "oneEngine",
-      page: copy.settingsTerminal,
-      group: copy.groupExperimental,
-      label: copy.oneEngine,
-      description: copy.oneEngineHint,
-    },
-    {
       id: "codeEditor",
       page: copy.settingsEditor,
       group: copy.settingsEditor,

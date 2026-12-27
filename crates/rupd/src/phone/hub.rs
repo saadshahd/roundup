@@ -1,11 +1,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 
-use async_trait::async_trait;
 use parking_lot::Mutex;
 use tokio::sync::mpsc;
-
-use super::Aborting;
 
 const PENDING: usize = 64;
 
@@ -26,16 +23,8 @@ pub(crate) trait Encode: Send + Sync {
     }
 }
 
-#[async_trait]
-pub(crate) trait View: Send {
-    async fn next(&mut self) -> Option<Arc<[u8]>>;
-}
-
 pub(crate) trait Source: Send + Sync {
     fn open(&self, terminal: &str, out: Out) -> Option<Box<dyn Send>>;
-    fn has_views(&self) -> bool {
-        false
-    }
 }
 
 enum Gate {
@@ -48,28 +37,12 @@ struct Watched {
     phones: HashMap<u32, Gate>,
 }
 
-struct Line {
-    told: mpsc::Sender<Arc<[u8]>>,
-    drawn: mpsc::Sender<Arc<[u8]>>,
-}
-
 #[derive(Default)]
 struct Phones {
     #[cfg(test)]
     next: u32,
-    connected: HashMap<u32, Line>,
+    connected: HashMap<u32, mpsc::Sender<Arc<[u8]>>>,
     watched: HashMap<String, Watched>,
-    views: HashMap<u32, Aborting>,
-}
-
-impl Phones {
-    fn forget(&mut self, phone: u32) {
-        self.views.remove(&phone);
-        self.watched.retain(|_, watched| {
-            watched.phones.remove(&phone);
-            !watched.phones.is_empty()
-        });
-    }
 }
 
 pub(crate) struct Hub {
@@ -84,17 +57,9 @@ pub(crate) struct Link {
     id: u32,
     sender: mpsc::Sender<Arc<[u8]>>,
     pub(crate) frames: mpsc::Receiver<Arc<[u8]>>,
-    drawn: mpsc::Receiver<Arc<[u8]>>,
 }
 
 impl Link {
-    pub(crate) async fn next(&mut self) -> Option<Arc<[u8]>> {
-        tokio::select! {
-            Some(frame) = self.drawn.recv() => Some(frame),
-            frame = self.frames.recv() => frame,
-        }
-    }
-
     pub(crate) fn leave(self) -> bool {
         self.release()
     }
@@ -104,12 +69,15 @@ impl Link {
         if !state
             .connected
             .get(&self.id)
-            .is_some_and(|line| line.told.same_channel(&self.sender))
+            .is_some_and(|tx| tx.same_channel(&self.sender))
         {
             return false;
         }
         state.connected.remove(&self.id);
-        state.forget(self.id);
+        state.watched.retain(|_, watched| {
+            watched.phones.remove(&self.id);
+            !watched.phones.is_empty()
+        });
         true
     }
 }
@@ -144,22 +112,17 @@ impl Hub {
 
     pub(crate) fn connect_as(self: &Arc<Self>, id: u32) -> Link {
         let (tx, frames) = mpsc::channel(PENDING);
-        let (to_draw, drawn) = mpsc::channel(1);
         let mut state = self.state.lock();
-        state.connected.insert(
-            id,
-            Line {
-                told: tx.clone(),
-                drawn: to_draw,
-            },
-        );
-        state.forget(id);
+        state.connected.insert(id, tx.clone());
+        state.watched.retain(|_, watched| {
+            watched.phones.remove(&id);
+            !watched.phones.is_empty()
+        });
         Link {
             hub: Arc::clone(self),
             id,
             sender: tx,
             frames,
-            drawn,
         }
     }
 
@@ -206,30 +169,8 @@ impl Hub {
         true
     }
 
-    pub(crate) fn has_views(&self) -> bool {
-        self.source.has_views()
-    }
-
-    pub(crate) fn show(&self, phone: u32, terminal: &str, mut view: Box<dyn View>) {
-        let mut state = self.state.lock();
-        let Some(drawn) = state.connected.get(&phone).map(|line| line.drawn.clone()) else {
-            return;
-        };
-        let (encoder, terminal) = (Arc::clone(&self.encoder), terminal.to_owned());
-        let pump = Aborting(tokio::spawn(async move {
-            while let Ok(room) = drawn.reserve().await {
-                let Some(frame) = view.next().await else {
-                    return;
-                };
-                room.send(encoder.output(&terminal, &frame).into());
-            }
-        }));
-        state.views.insert(phone, pump);
-    }
-
     pub(crate) fn close(&self, phone: u32, terminal: &str) {
         let mut state = self.state.lock();
-        state.views.remove(&phone);
         if let Some(watched) = state.watched.get_mut(terminal) {
             watched.phones.remove(&phone);
             if watched.phones.is_empty() {
@@ -248,8 +189,8 @@ impl Hub {
 
     fn tell(&self, phone: u32, frame: Vec<u8>) {
         let state = self.state.lock();
-        if let Some(line) = state.connected.get(&phone) {
-            let _ = line.told.try_send(frame.into());
+        if let Some(tx) = state.connected.get(&phone) {
+            let _ = tx.try_send(frame.into());
         }
     }
 
@@ -262,8 +203,8 @@ impl Hub {
             return;
         }
         let frame: Arc<[u8]> = self.encoder.list(change).into();
-        for line in self.state.lock().connected.values() {
-            let _ = line.told.try_send(Arc::clone(&frame));
+        for tx in self.state.lock().connected.values() {
+            let _ = tx.try_send(Arc::clone(&frame));
         }
     }
 
@@ -280,7 +221,7 @@ impl Hub {
         let Gate::Waiting(waiting) = std::mem::replace(gate, Gate::Live) else {
             return;
         };
-        let Some(line) = state.connected.get(&phone) else {
+        let Some(tx) = state.connected.get(&phone) else {
             return;
         };
         let floor = screen.map_or(0, |(after, _)| after);
@@ -293,9 +234,7 @@ impl Hub {
                 bytes.get(skip..).filter(|rest| !rest.is_empty())
             }));
         for bytes in frames {
-            let _ = line
-                .told
-                .try_send(self.encoder.output(terminal, bytes).into());
+            let _ = tx.try_send(self.encoder.output(terminal, bytes).into());
         }
     }
 
@@ -312,8 +251,8 @@ impl Hub {
                 Gate::Live => {
                     let frame =
                         frame.get_or_insert_with(|| self.encoder.output(terminal, bytes).into());
-                    if let Some(line) = state.connected.get(id) {
-                        let _ = line.told.try_send(Arc::clone(frame));
+                    if let Some(tx) = state.connected.get(id) {
+                        let _ = tx.try_send(Arc::clone(frame));
                     }
                 }
             }

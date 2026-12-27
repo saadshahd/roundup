@@ -5,6 +5,4 @@ export type SchemeParams = {
 	scheme: terminal$Scheme.Scheme,
 	background: string,
 	foreground: string,
-	cursor: string,
-	palette: string[],
 };

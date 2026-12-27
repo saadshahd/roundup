@@ -1,18 +1,14 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use contracts::terminal::Turn;
 use ghostty_vt::{
-    ClipboardLocation, ClipboardWrite, ClipboardWriteResult, EXTRA_CHARSETS, EXTRA_CURSOR,
-    EXTRA_HYPERLINK, EXTRA_KEYBOARD, EXTRA_KITTY_KEYBOARD, EXTRA_MODES, EXTRA_PROTECTION,
-    EXTRA_PWD, EXTRA_SCROLLING_REGION, EXTRA_STYLE, Effects, Extras, Format, Formatter, Mode,
-    PointCoord, PointTag, Rgb, Screen, Terminal, TrackedGridRef,
+    EXTRA_CHARSETS, EXTRA_CURSOR, EXTRA_HYPERLINK, EXTRA_KEYBOARD, EXTRA_KITTY_KEYBOARD,
+    EXTRA_MODES, EXTRA_PROTECTION, EXTRA_PWD, EXTRA_SCROLLING_REGION, EXTRA_STYLE, Effects, Extras,
+    Format, Formatter, Mode, PointCoord, PointTag, Rgb, Screen, Terminal, TrackedGridRef,
 };
 
-use super::boundaries::{Boundary, BoundaryScan};
 use super::screen::Seen;
-use super::view::{Lines, Pictures, Turns, may_join};
-use super::{Error, READ_CHUNK, SNAPSHOT_MAX_BYTES, answers, scheme};
+use super::{Error, SNAPSHOT_MAX_BYTES, scheme};
 
 const GHOSTTY_SCROLLBACK_LINES: usize = 10_000;
 const GHOSTTY_SCROLLBACK_MAX_BYTES: usize = 64 * 1024 * 1024;
@@ -74,6 +70,84 @@ struct SavedPrimary {
     scrollback_rows: usize,
 }
 
+#[derive(Clone, Copy, Default)]
+enum AltEnterScan {
+    #[default]
+    Ground,
+    Esc,
+    CsiStart,
+    DecPriv {
+        param: u16,
+        has_alt: bool,
+    },
+}
+
+impl AltEnterScan {
+    fn step(&mut self, byte: u8) -> bool {
+        match *self {
+            Self::Ground => {
+                if byte == 0x1b {
+                    *self = Self::Esc;
+                }
+                false
+            }
+            Self::Esc => {
+                *self = match byte {
+                    b'[' => Self::CsiStart,
+                    0x1b => Self::Esc,
+                    _ => Self::Ground,
+                };
+                false
+            }
+            Self::CsiStart => {
+                *self = match byte {
+                    b'?' => Self::DecPriv {
+                        param: 0,
+                        has_alt: false,
+                    },
+                    0x1b => Self::Esc,
+                    _ => Self::Ground,
+                };
+                false
+            }
+            Self::DecPriv { param, has_alt } => match byte {
+                b'0'..=b'9' => {
+                    *self = Self::DecPriv {
+                        param: param
+                            .saturating_mul(10)
+                            .saturating_add(u16::from(byte - b'0')),
+                        has_alt,
+                    };
+                    false
+                }
+                b';' => {
+                    *self = Self::DecPriv {
+                        param: 0,
+                        has_alt: has_alt || is_alt_mode(param),
+                    };
+                    false
+                }
+                b'h' => {
+                    *self = Self::Ground;
+                    has_alt || is_alt_mode(param)
+                }
+                0x1b => {
+                    *self = Self::Esc;
+                    false
+                }
+                _ => {
+                    *self = Self::Ground;
+                    false
+                }
+            },
+        }
+    }
+}
+
+fn is_alt_mode(param: u16) -> bool {
+    matches!(param, 47 | 1047 | 1049)
+}
+
 pub(super) struct GhosttyScreen {
     terminal: Terminal,
     seen: Arc<Mutex<Seen>>,
@@ -82,16 +156,9 @@ pub(super) struct GhosttyScreen {
     cols: u16,
     scrollback_rows: usize,
     scheme_notices: bool,
-    palette: Option<scheme::Palette>,
-    boundaries: BoundaryScan,
+    alt_scan: AltEnterScan,
     saved_primary: Option<SavedPrimary>,
     history_floor: Option<TrackedGridRef>,
-    lines: Lines,
-    turns: Turns,
-    pictures: Pictures,
-    pictured: bool,
-    passing: Option<(u16, u16)>,
-    joined: bool,
 }
 
 impl GhosttyScreen {
@@ -99,8 +166,7 @@ impl GhosttyScreen {
         let mut terminal = new_configured_terminal(cols, rows, scrollback)?;
         let seen = Arc::new(Mutex::new(Seen::default()));
         let seen_dirty = Arc::new(AtomicBool::new(false));
-        let turns = Turns::default();
-        install_effects(&mut terminal, &seen, &seen_dirty, &turns)?;
+        install_effects(&mut terminal, &seen, &seen_dirty)?;
 
         Ok(Self {
             terminal,
@@ -110,38 +176,14 @@ impl GhosttyScreen {
             cols,
             scrollback_rows: scrollback,
             scheme_notices: false,
-            palette: None,
-            boundaries: BoundaryScan::Ground,
+            alt_scan: AltEnterScan::Ground,
             saved_primary: None,
             history_floor: None,
-            lines: Lines::default(),
-            turns,
-            pictures: Pictures::default(),
-            pictured: false,
-            passing: None,
-            joined: false,
         })
     }
 
     pub(super) fn size(&self) -> (u16, u16) {
         (self.rows, self.cols)
-    }
-
-    pub(super) fn wear(&mut self, palette: Option<scheme::Palette>) -> Result<(), Error> {
-        let Some(palette) = palette.filter(|&palette| self.palette != Some(palette)) else {
-            return Ok(());
-        };
-        let rgb = |[r, g, b]: [u8; 3]| Rgb::new(r, g, b);
-        self.terminal
-            .set_default_colors(
-                rgb(palette.foreground),
-                rgb(palette.background),
-                rgb(palette.cursor),
-                &palette.ansi.map(rgb),
-            )
-            .map_err(vt_err)?;
-        self.palette = Some(palette);
-        Ok(())
     }
 
     pub(super) fn feed_seen(&mut self, data: &[u8]) -> Seen {
@@ -166,22 +208,13 @@ impl GhosttyScreen {
     }
 
     fn feed_bytes(&mut self, data: &[u8]) {
-        self.joined |= may_join(data);
-        for part in data.chunks(READ_CHUNK) {
-            self.feed_part(part);
-            self.lines.settle(&self.terminal);
-            self.pictures.settle_part(&self.terminal);
+        if data.is_empty() {
+            return;
         }
-        if self.terminal.active_screen() == Ok(Screen::Primary) {
-            self.saved_primary = None;
-        }
-    }
-
-    fn feed_part(&mut self, data: &[u8]) {
         let mut pos = 0;
         let mut i = 0;
         while i < data.len() {
-            if matches!(self.boundaries, BoundaryScan::Ground) {
+            if matches!(self.alt_scan, AltEnterScan::Ground) {
                 match data
                     .get(i..)
                     .and_then(|rest| rest.iter().position(|&b| b == 0x1b))
@@ -193,28 +226,16 @@ impl GhosttyScreen {
             let Some(&byte) = data.get(i) else {
                 break;
             };
-            if let Some(boundary) = self
-                .boundaries
-                .step(byte)
-                .filter(|reached| !matches!(reached, Boundary::Rows(_)) || self.pictured)
-            {
+            if self.alt_scan.step(byte) {
                 if let Some(prefix) = data.get(pos..i)
                     && !prefix.is_empty()
                 {
-                    self.write_marked(prefix);
+                    self.terminal.vt_write(prefix);
                 }
-                self.lines.settle(&self.terminal);
-                self.pictured |= matches!(boundary, Boundary::Picture);
-                let before = self.pictures.settle(&self.terminal);
-                if matches!(boundary, Boundary::AltEnter)
-                    && self.terminal.active_screen() == Ok(Screen::Primary)
-                {
+                if self.terminal.active_screen() == Ok(Screen::Primary) {
                     self.saved_primary = self.capture_primary().ok();
                 }
-                self.write_marked(&[byte]);
-                if let (Boundary::Rows(by), Some(before)) = (boundary, before) {
-                    self.pictures.moved(&self.terminal, before, by);
-                }
+                self.terminal.vt_write(&[byte]);
                 pos = i + 1;
             }
             i += 1;
@@ -222,65 +243,11 @@ impl GhosttyScreen {
         if let Some(rest) = data.get(pos..)
             && !rest.is_empty()
         {
-            self.write_marked(rest);
+            self.terminal.vt_write(rest);
         }
-    }
-
-    fn write_marked(&mut self, mut data: &[u8]) {
-        while !data.is_empty() {
-            if let Some((cols, rows)) = self.passing.take()
-                && let Some(rest) = data.strip_prefix(b"\\")
-            {
-                self.terminal.vt_write(b"\\");
-                self.pass(cols, rows);
-                data = rest;
-                continue;
-            }
-            let Ok((written, ended)) = self.terminal.vt_write_until_osc_end(data) else {
-                return;
-            };
-            let (part, rest) = data.split_at(written.min(data.len()));
-            let heard = self.pictures.hear(part, ended);
-            if !ended {
-                return;
-            }
-            self.turns.settle(&self.terminal);
-            self.passing = heard.and_then(|text| self.pictures.take(&self.terminal, &text));
-            data = rest;
+        if self.terminal.active_screen() == Ok(Screen::Primary) {
+            self.saved_primary = None;
         }
-    }
-
-    fn pass(&mut self, cols: u16, rows: u16) {
-        for part in vec![b'\n'; usize::from(rows - 1)].chunks(READ_CHUNK) {
-            self.terminal.vt_write(part);
-            self.lines.settle(&self.terminal);
-        }
-        self.terminal.vt_write(format!("\x1b[{cols}C").as_bytes());
-    }
-
-    pub(super) fn take_joined(&mut self) -> bool {
-        std::mem::take(&mut self.joined)
-    }
-
-    pub(super) fn turns(&mut self) -> Vec<Turn> {
-        self.turns.read(&self.terminal, self.lines.first())
-    }
-
-    pub(super) fn turn_changes(&self) -> u64 {
-        self.turns.changes()
-    }
-
-    pub(super) fn pictures(&mut self) -> &Pictures {
-        self.pictures.settle(&self.terminal);
-        &self.pictures
-    }
-
-    pub(super) fn picture_files(&self) -> Vec<std::path::PathBuf> {
-        self.pictures.files()
-    }
-
-    pub(super) fn view_parts(&mut self) -> (&mut Terminal, &Lines) {
-        (&mut self.terminal, &self.lines)
     }
 
     pub(super) fn resize(&mut self, rows: u16, cols: u16, keep: usize) {
@@ -288,9 +255,6 @@ impl GhosttyScreen {
             log::warn!("terminal ghostty resize failed: {err}");
             return;
         }
-        self.lines.rewrapped();
-        self.turns.rewrapped();
-        self.pictures.rewrapped();
         self.rows = rows;
         self.cols = cols;
         self.scrollback_rows = keep;
@@ -320,8 +284,6 @@ impl GhosttyScreen {
                 }
             }
         }
-
-        self.lines.settle(&self.terminal);
 
         if let Some(saved) = self.saved_primary.take() {
             self.saved_primary = resize_saved_primary(saved, cols, rows, keep).ok();
@@ -520,24 +482,10 @@ fn new_configured_terminal(cols: u16, rows: u16, scrollback: usize) -> Result<Te
     Ok(terminal)
 }
 
-fn copied_text(write: &ClipboardWrite<'_>) -> Option<Vec<u8>> {
-    if write.location() != ClipboardLocation::Standard {
-        return None;
-    }
-    let contents = write.contents();
-    if contents.is_empty() {
-        return Some(Vec::new());
-    }
-    contents
-        .into_iter()
-        .find_map(|(mime, text)| mime.starts_with("text/plain").then_some(text))
-}
-
 fn install_effects(
     terminal: &mut Terminal,
     seen: &Arc<Mutex<Seen>>,
     seen_dirty: &Arc<AtomicBool>,
-    turns: &Turns,
 ) -> Result<(), Error> {
     let title_seen = Arc::clone(seen);
     let title_dirty = Arc::clone(seen_dirty);
@@ -546,53 +494,38 @@ fn install_effects(
     let scheme_seen = Arc::clone(seen);
     let scheme_dirty = Arc::clone(seen_dirty);
 
-    let copy_seen = Arc::clone(seen);
-    let copy_dirty = Arc::clone(seen_dirty);
-    let mut effects = Effects {
-        title_changed: Some(Box::new(move |title| {
-            if let Ok(mut guard) = title_seen.lock() {
-                guard.titles.push(title.to_owned());
-                title_dirty.store(true, Ordering::Release);
-            }
-        })),
-        write_pty: Some(Box::new(move |bytes| {
-            if let Ok(mut guard) = write_seen.lock() {
-                let before = guard.requests.len();
-                collect_scheme_queries(bytes, &mut guard.requests);
-                guard.replies.extend(
-                    answers::as_today(bytes)
-                        .into_iter()
-                        .flat_map(String::into_bytes),
-                );
-                if guard.requests.len() > before || !guard.replies.is_empty() {
-                    write_dirty.store(true, Ordering::Release);
-                }
-            }
-        })),
-        color_scheme: Some(Box::new(move || {
-            if let Ok(mut guard) = scheme_seen.lock() {
-                guard
-                    .requests
-                    .push(scheme::Request::Ask(scheme::Query::Scheme));
-                scheme_dirty.store(true, Ordering::Release);
-            }
-            None
-        })),
-        clipboard_write: Some(Box::new(move |write| {
-            let Some(text) = copied_text(write) else {
-                return (ClipboardWriteResult::Unsupported, false);
-            };
-            if let Ok(mut guard) = copy_seen.lock() {
-                guard.copies.push(text);
-                copy_dirty.store(true, Ordering::Release);
-            }
-            (ClipboardWriteResult::Success, false)
-        })),
-        clipboard_read: Some(Box::new(|_| None)),
-        ..Effects::default()
-    };
-    turns.listen(&mut effects);
-    terminal.set_effects(effects, 0).map_err(vt_err)
+    terminal
+        .set_effects(
+            Effects {
+                title_changed: Some(Box::new(move |title| {
+                    if let Ok(mut guard) = title_seen.lock() {
+                        guard.titles.push(title.to_owned());
+                        title_dirty.store(true, Ordering::Release);
+                    }
+                })),
+                write_pty: Some(Box::new(move |bytes| {
+                    if let Ok(mut guard) = write_seen.lock() {
+                        let before = guard.requests.len();
+                        collect_scheme_queries(bytes, &mut guard.requests);
+                        if guard.requests.len() > before {
+                            write_dirty.store(true, Ordering::Release);
+                        }
+                    }
+                })),
+                color_scheme: Some(Box::new(move || {
+                    if let Ok(mut guard) = scheme_seen.lock() {
+                        guard
+                            .requests
+                            .push(scheme::Request::Ask(scheme::Query::Scheme));
+                        scheme_dirty.store(true, Ordering::Release);
+                    }
+                    None
+                })),
+                ..Effects::default()
+            },
+            0,
+        )
+        .map_err(vt_err)
 }
 
 fn collect_scheme_queries(bytes: &[u8], out: &mut Vec<scheme::Request>) {

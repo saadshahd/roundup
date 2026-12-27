@@ -22,5 +22,3 @@ mod spawn;
 mod stream;
 mod stuck;
 mod title;
-#[cfg(feature = "ghostty-vt")]
-mod view;

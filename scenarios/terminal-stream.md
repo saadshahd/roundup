@@ -2,6 +2,7 @@
 
 Module: `crates/terminal`; the Terminal event path in `crates/rupd` and
 `apps/desktop/src-tauri`; the Terminal output contract and App output subscription.
+Ids: X14, OE3 and OE14.
 
 **X14 output belongs to one Terminal.** Given a Project with several Terminals,
 a client subscribes only to the output of the Terminals it displays. The following
@@ -214,6 +215,10 @@ failure with the actual exit code and repair. No observer failure proves accepta
 Policy: the specification Issue closes on this acceptance document and its
 validated dependent implementation work order. Only that dependent Issue owns
 implementation completion; this document alone proves no runtime acceptance.
+
+**OE3 a Terminal nobody reads says so once.** Given a Terminal nothing reads, when it prints, then the Daemon sends `terminal.printed {id}` once and `terminal.list` gives it `printed: true`, until anything reads its output. A hidden Terminal has no reader in the App, and its tab shows the unseen-output dot (`scenarios/ui-surfaces.md`). Tests: `oe3_a_terminal_nothing_reads_says_once_that_it_printed` (`crates/terminal/tests/scenarios/stream.rs`); `oe3_*` in `apps/desktop/src/bubbles/oe3_unread_output.test.tsx`.
+
+**OE14 a message costs the page no script.** A Page stream carries a Terminal's output, the Daemon's events and its action requests from the App to one window: the page asks for a batch and the App answers when messages wait, so nothing is evaluated as a script. One-off notices still use a Tauri `Channel` or event. Given a window subscribed to a Page stream, when messages arrive, then the page hears each one once and in order, however often it repeats a read; when it does not read, then the sender waits at 64 messages; when the subscription ends, the window closes or reloads, or the Daemon exits, then both sides free all they held for it; a read that fails is written to the App log; and no other window can read it. Observer: `oe14_*` in `apps/desktop/src-tauri` and `apps/desktop/src/app`; `footprint` of the web view before, during and 30 s after 80,000 messages of 800 bytes on a Mac.
 
 R2965 observer requirement for X14: `x14_flood_leaves_rail_events_unlagged_and_cleans_up`: ten real PTYs flood while Rail markers travel on the actual Bus, followed by process cleanup. In-memory chunks cannot reveal PTY reader starvation or surviving flood children.
 

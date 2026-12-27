@@ -663,10 +663,8 @@ fn x14_desktop_output_stream_uses_raw_bodies() {
     let (tx, received) = mpsc::channel();
     let page = page(move |body| tx.send(body).unwrap());
 
-    let started = tauri::async_runtime::block_on(
-        app.state::<AppState>()
-            .terminal_output(&path, &id, page, false, None),
-    );
+    let started =
+        tauri::async_runtime::block_on(app.state::<AppState>().terminal_output(&path, &id, page));
     assert_eq!(started.unwrap(), 5);
     invoke(
         &webview,

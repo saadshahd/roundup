@@ -1,8 +1,6 @@
 import { createEffect, createRoot, createSignal } from "solid-js";
 import type { ConnectedProject } from "../state/connectedProject";
 import { createXtermEmulators } from "../terminal/emulator";
-import { createViewEmulators } from "../terminal/viewPainters";
-import { isOneEngineEnabled } from "../terminal/lazyEmulator";
 import { createIdleEvidence } from "./idle";
 import type { IdleEvidence } from "./idle";
 
@@ -11,7 +9,7 @@ export const createIdleRun = (send: ((record: IdleEvidence) => Promise<void>) | 
 
   const evidence = createIdleEvidence(document, window, now, send);
 
-  const createEmulator = (isOneEngineEnabled() ? createViewEmulators : createXtermEmulators)({
+  const createEmulator = createXtermEmulators({
     input() {}, encoding() {}, encoded() {}, arrived() {}, written() {}, rendered() {},
     renderer: evidence.renderer,
   });

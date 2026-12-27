@@ -28,15 +28,13 @@ machine() {
 }
 
 build() {
-    local name=$1 app=${APP_FEATURES:-} daemon=${DAEMON_FEATURES:-} began=$SECONDS
+    local name=$1 app=${APP_FEATURES:-} began=$SECONDS
     shift
     local dist=$PWD/target/dist-$name
     env "$@" pnpm --filter desktop exec vite build --outDir "$dist" --emptyOutDir
     TAURI_CONFIG=$(jq -nc --arg dist "$dist" '{build: {frontendDist: $dist}, app: {windows: [{title: "roundup", alwaysOnTop: true, visibleOnAllWorkspaces: true}]}}') \
         cargo build --release -p desktop --features "custom-protocol$app" --target-dir target/measured
-    cargo build --release -p rupd ${daemon:+--features "$daemon"} --target-dir target/measured
-    cargo build --release -p rup --target-dir target/measured
-    [ -z "$daemon" ] || otool -L target/measured/release/rupd | grep libghostty-vt
+    cargo build --release -p rupd -p rup --target-dir target/measured
     [ -z "$app" ] || otool -L target/measured/release/roundup | grep libghostty-vt
     mkdir -p "target/apps/$name"
     cp target/measured/release/{roundup,rupd,rup} "target/apps/$name/"
@@ -137,24 +135,9 @@ if wants flood; then
 fi
 memory "" plain
 APP_FEATURES=,gpu-terminal memory -gpu plain-gpu VITE_ROUNDUP_GPU_TERMINAL=1
-if wants one; then
-    DAEMON_FEATURES=ghostty-vt build one VITE_ROUNDUP_PERF=1 VITE_ROUNDUP_ONE_ENGINE=1
-    for i in 1 2; do reading "one-$i" ./target/release/perf-keystroke --app target/apps/one/roundup --out "$out/one-$i.json"; done
-fi
-if wants one-flood; then
-    DAEMON_FEATURES=ghostty-vt build one-flood VITE_ROUNDUP_PERF=1 VITE_ROUNDUP_PERF_WORKLOAD=flood VITE_ROUNDUP_ONE_ENGINE=1
-    flood_of one-flood target/apps/one-flood/roundup
-fi
-DAEMON_FEATURES=ghostty-vt memory -one plain-one VITE_ROUNDUP_ONE_ENGINE=1
 if wants bundle; then
-    just app-bundle-web
-    triple=$(rustc -vV | sed -n 's/^host: //p')
-    cargo build --locked --release --target "$triple" -p rupd --features ghostty-vt
-    cargo build --locked --release --target "$triple" -p rup
-    otool -L "target/$triple/release/rupd" | grep libghostty-vt
-    "target/$triple/release/rup" --help >/dev/null
-    reading bundle env APP_BUNDLE_BUILT=1 just app-bundle source
-    ditto -c -k --keepParent target/*/release/bundle/macos/*.app "$out/roundup-one-engine.zip"
+    reading bundle just app-bundle source
+    ditto -c -k --keepParent target/*/release/bundle/macos/*.app "$out/roundup.zip"
 fi
 if wants sessions; then reading sessions python3 .github/ci/sessions.py 30; fi
 if wants screen; then screencapture -x "$out/screen.png" || true; fi

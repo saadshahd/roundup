@@ -32,7 +32,6 @@ import { createContinuation } from "./continuation";
 import type { Continuation } from "./continuation";
 import type { AsksState, AskRouting } from "./asks";
 import { syncTerminalScheme } from "../terminal/scheme";
-import { syncPhoneViews } from "./phoneViews";
 import { createRailState } from "./rail";
 import { createRemovalFailures } from "./removalFailures";
 import { createPanels, type Panels } from "./panels";
@@ -243,7 +242,6 @@ export const connectProject = async (
   }
 
   serveActions(app).catch(error => logFailure(copy.actionsUnregistered, error));
-  void syncPhoneViews(app);
 
   inChildren(() => { const stop = notesFor(app, project.path, drafts).follow(events);
 

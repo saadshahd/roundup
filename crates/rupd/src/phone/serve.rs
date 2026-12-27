@@ -545,7 +545,7 @@ pub(super) fn events(
             tokio::select! {
                 _ = out.closed() => break,
                 _ = ended.changed() => break,
-                frame = link.next() => {
+                frame = link.frames.recv() => {
                     let Some(frame) = frame else { break };
                     if out.send(Bytes::copy_from_slice(&frame)).await.is_err() {
                         break;

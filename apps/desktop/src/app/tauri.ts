@@ -259,7 +259,7 @@ export const createTauriApp = (): App => {
           });
         });
       },
-      selectOutput: async (id, listener, view) => {
+      selectOutput: async (id, listener) => {
         const key = JSON.stringify([path, id]);
         const token = {};
 
@@ -267,14 +267,13 @@ export const createTauriApp = (): App => {
 
         try {
           const offset = await streamed(
-            stream => command<number>("terminal_output", { path, id, stream, ...view && { view: true, line: view.line } }),
+            stream => command<number>("terminal_output", { path, id, stream }),
             (message: OutputMessage) => { if (selections.get(key) === token) listener(message); },
           );
 
           return {
             offset,
             consumed: (consumed) => { if (selections.get(key) === token) void command("terminal_output_consumed", { path, id, offset: consumed }); },
-            scroll: async (line) => { if (selections.get(key) === token) await command("terminal_scroll", { path, id, line }); },
             release: async () => {
               if (selections.get(key) !== token) return;
 

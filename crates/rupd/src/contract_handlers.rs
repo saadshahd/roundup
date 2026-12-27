@@ -305,14 +305,6 @@ impl Daemon {
             .map_err(RpcError::internal)
     }
 
-    pub(super) async fn phone_set_views(
-        &self,
-        _conn: &mut Conn,
-        views: contracts::phone::PhoneSwitch,
-    ) -> Result<(), RpcError> {
-        self.phone().set_views(views.on).map_err(RpcError::internal)
-    }
-
     pub(super) async fn phone_add(
         &self,
         _conn: &mut Conn,

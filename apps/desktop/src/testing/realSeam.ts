@@ -64,7 +64,7 @@ export const createServedApp = (base: string, choice?: () => "choose" | "cancel"
       return outcome.result as never;
     });
 
-  const selectOutput: AppSeam["selectOutput"] = (id, listener, view) =>
+  const selectOutput: AppSeam["selectOutput"] = (id, listener) =>
     reach(async () => {
       let released = false;
       let suspended = false;
@@ -90,12 +90,6 @@ export const createServedApp = (base: string, choice?: () => "choose" | "cancel"
         page?.removeEventListener("pageshow", show);
       };
 
-      const scroll = async (line: number | null) => {
-        const response = await fetch(`${base}/__daemon/scroll?terminal=${encodeURIComponent(id)}${line === null ? "" : `&line=${line}`}`, { method: "POST" });
-
-        if (!response.ok) throw new RpcError(INTERNAL_CODE, `terminal scroll answered ${response.status}`);
-      };
-
       let ready: (value: OutputSubscription) => void;
       let fail: (error: RpcError) => void;
 
@@ -110,7 +104,7 @@ export const createServedApp = (base: string, choice?: () => "choose" | "cancel"
         let streaming = false;
 
         try {
-          const response = await fetch(`${base}/__daemon/output?terminal=${encodeURIComponent(id)}${view ? "&view=1" : ""}${view?.line === undefined || position !== undefined ? "" : `&line=${view.line}`}`, { signal: current.signal });
+          const response = await fetch(`${base}/__daemon/output?terminal=${encodeURIComponent(id)}`, { signal: current.signal });
 
           if (!response.ok || !response.body) {
             const failure = v.safeParse(v.object({ error: rpcFailureSchema }), await response.json().catch(() => null));
@@ -125,7 +119,7 @@ export const createServedApp = (base: string, choice?: () => "choose" | "cancel"
 
           if (position !== undefined) listener({ gap: { from: position, to: offset } });
           position = offset;
-          ready({ offset, release, consumed: () => {}, scroll });
+          ready({ offset, release, consumed: () => {} });
           const reader = response.body.getReader();
 
           for (;;) {

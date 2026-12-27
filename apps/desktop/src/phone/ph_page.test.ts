@@ -1,8 +1,6 @@
 // @vitest-environment jsdom
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import type { Terminal as Painter } from "@xterm/xterm";
-import FRAMES from "./fixtures/oe10-frames.json";
 
 type Row = { id: string; name: string; label: string; waited_ms: number };
 
@@ -36,14 +34,10 @@ const page = resolve(
 );
 
 // SAFETY: state.js exports createState with this shape; ph3 and ph6 below call it.
-const { createState, createOutput, paintViews } = (await import(/* @vite-ignore */ `${page}/state.js`)) as {
+const { createState, createOutput } = (await import(/* @vite-ignore */ `${page}/state.js`)) as {
   createState(): Model;
   createOutput(write: (bytes: Uint8Array) => void): { begin(): void; attach(id: string): void; leave(): void; feed(id: string, bytes: Uint8Array): void };
-  paintViews(term: Painter): void;
 };
-
-// SAFETY: the page's vendored xterm.mjs is the App's @xterm/xterm, whose types these are.
-const { Terminal } = (await import(/* @vite-ignore */ `${page}/vendor/xterm.mjs`)) as { Terminal: typeof Painter };
 
 // SAFETY: input.js exports createInput and keyRow with these shapes; ph5 below calls them.
 const { createInput, keyRow } = (await import(
@@ -89,16 +83,6 @@ const row = (id: string, waited_ms: number): Row => ({
   waited_ms,
 });
 
-const cellsOf = (term: Painter): string[][] => {
-  const buffer = term.buffer.active;
-
-  return Array.from({ length: buffer.length }, (_, row) => {
-    const cells = Array.from({ length: term.cols }, (_, col) => buffer.getLine(row)?.getCell(col));
-
-    return cells.map((cell, col) => (cell?.getWidth() === 0 ? cells[col - 1] : cell)?.getChars().trimEnd() ?? "gone");
-  });
-};
-
 describe("the Phone page", () => {
   it("ph4_output_that_arrives_before_the_open_reply_is_drawn", () => {
     const drawn: number[][] = [];
@@ -113,25 +97,6 @@ describe("the Phone page", () => {
     output.leave();
     output.feed("t1", Uint8Array.of(3));
     expect(drawn).toEqual([[1], [2]]);
-  });
-
-  it.each(Object.entries(FRAMES))("oe10_the_page_holds_every_row_and_width_of_the_daemons_%s_frames", async (_name, steps) => {
-    const term = new Terminal({ scrollback: 0 });
-
-    paintViews(term);
-
-    for (const { frame, cells } of steps) {
-      await new Promise<void>(done => term.write(frame, done));
-      expect(cellsOf(term)).toEqual(cells);
-    }
-  });
-
-  it("oe10_the_page_paints_the_output_stream_as_it_comes", async () => {
-    const term = new Terminal({ scrollback: 0, cols: 6, rows: 2 });
-
-    paintViews(term);
-    await new Promise<void>(done => term.write("\x1b[?2026hls\r\n\x1b[?2026l$", done));
-    expect(cellsOf(term)).toEqual([["l", "s", "", "", "", ""], ["$", "", "", "", "", ""]]);
   });
 
   it("ph3_lists_needs_you_by_project_longest_wait_first", () => {

@@ -73,6 +73,7 @@ import { createProjectsState, type OpenTab } from "./state/projects";
 import { createProjectDrafts, ProjectDraftsContext } from "./state/connectedProject";
 import type { ConnectedProject } from "./state/connectedProject";
 import { connectedEntries, connectedOf, createConnections, failedOf } from "./state/connections";
+import { lazyXtermEmulators } from "./terminal/lazyEmulator";
 import type { EmulatorFactory } from "./terminal/emulator";
 import { webChime } from "./toasts/chime";
 import type { Chime } from "./toasts/chime";
@@ -421,7 +422,7 @@ export const App = (props: {
   createDockBadge({ app: untrack(() => props.app), paths: () => connectedEntries(connections()).map(([path]) => path), rail: railOf, alerts: path => projectAlerts.level(path), onFailure: hide });
 
   const panes = createProjectPanes({
-    toasts, active: projects.active, connectionOf, createEmulator: () => props.createEmulator, observeTerminal: (path, id) => props.observeTerminal?.(path, id),
+    toasts, active: projects.active, connectionOf, createEmulator: (path) => props.createEmulator ?? lazyXtermEmulators(path), observeTerminal: (path, id) => props.observeTerminal?.(path, id),
     arrival: projects.arrival, focusPane, notice: jumpFailure, openObject: (url, surface) => routeNativeOpen({ kind: "link", url, surface }), over: active => <ResumeBar notify={toasts.notify} active={active} projects={() => connectedEntries(connections()).map(([, connection]) => connection)} />, header: active => <LinkStrip active={active} />,
   });
 

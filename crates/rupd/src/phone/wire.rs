@@ -1,16 +1,14 @@
-use std::path::PathBuf;
 use std::sync::Arc;
 
-use async_trait::async_trait;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use contracts::EventData;
 use rpc::Bus;
 use serde_json::json;
-use terminal::{Output, Terminals, ViewStream};
+use terminal::{Output, Terminals};
 
 use super::desk::{Hidden, Seam};
-use super::hub::{Encode, Hub, Out, Source, View};
+use super::hub::{Encode, Hub, Out, Source};
 use super::peers::Peers;
 use super::{Aborting, Feed};
 
@@ -27,28 +25,9 @@ impl Encode for Frames {
     }
 }
 
-pub(super) struct Output14(
-    pub(super) Arc<Terminals>,
-    pub(super) Arc<Peers>,
-    pub(super) PathBuf,
-);
-
-#[async_trait]
-impl View for ViewStream {
-    async fn next(&mut self) -> Option<Arc<[u8]>> {
-        loop {
-            if let Output::Bytes { bytes, .. } = ViewStream::next(self).await? {
-                return Some(bytes);
-            }
-        }
-    }
-}
+pub(super) struct Output14(pub(super) Arc<Terminals>, pub(super) Arc<Peers>);
 
 impl Source for Output14 {
-    fn has_views(&self) -> bool {
-        self.2.exists()
-    }
-
     fn open(&self, terminal: &str, out: Out) -> Option<Box<dyn Send>> {
         let Ok(mut stream) = self.0.subscribe_output(terminal) else {
             return Some(Box::new(self.1.stream(terminal, out)));
@@ -86,15 +65,11 @@ pub(crate) struct Live {
     pub(crate) agents: Option<Arc<dyn rpc::Module>>,
     pub(crate) bus: Bus,
     pub(crate) touches: Arc<provenance::Touches>,
-    pub(crate) project: PathBuf,
+    pub(crate) project: std::path::PathBuf,
 }
 
-#[async_trait]
+#[async_trait::async_trait]
 impl Seam for Live {
-    async fn view(&self, terminal: &str) -> Result<Box<dyn View>, rpc::RpcError> {
-        Ok(Box::new(self.terminals.subscribe_view(terminal, None)?))
-    }
-
     async fn tree(&self) -> Result<Vec<contracts::agent::RailNode>, rpc::RpcError> {
         self.rail.tree()
     }

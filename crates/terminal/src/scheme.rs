@@ -16,13 +16,11 @@ pub(crate) enum Request {
     Notices(bool),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Palette {
     pub scheme: Scheme,
-    pub background: [u8; 3],
-    pub foreground: [u8; 3],
-    pub cursor: [u8; 3],
-    pub ansi: [[u8; 3]; 16],
+    background: [u8; 3],
+    foreground: [u8; 3],
 }
 
 impl Palette {
@@ -31,8 +29,6 @@ impl Palette {
             scheme: params.scheme,
             background: hex(&params.background)?,
             foreground: hex(&params.foreground)?,
-            cursor: hex(&params.cursor)?,
-            ansi: sixteen(&params.palette)?,
         })
     }
 
@@ -61,15 +57,6 @@ impl Palette {
         };
         let _ = write!(out, "\x1b[?997;{code}n");
     }
-}
-
-fn sixteen(palette: &[String]) -> Result<[[u8; 3]; 16], Error> {
-    palette
-        .iter()
-        .map(|colour| hex(colour))
-        .collect::<Result<Vec<_>, _>>()?
-        .try_into()
-        .map_err(|_| Error::InvalidParams("palette holds 16 colours".to_owned()))
 }
 
 fn osc_colour(code: u8, [r, g, b]: [u8; 3], out: &mut Keys) {

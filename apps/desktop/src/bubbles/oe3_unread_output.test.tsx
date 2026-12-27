@@ -1,9 +1,8 @@
-import { cleanup, fireEvent, waitFor } from "@solidjs/testing-library";
+import { cleanup, fireEvent, screen, waitFor } from "@solidjs/testing-library";
 import { flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
 import { agent, event, info, workstream } from "../testing/nodes";
-import { present, viewedTerminal } from "../testing/viewFrames";
 import { lazyXtermEmulators } from "../terminal/lazyEmulator";
 import { mountBubbles } from "./bubblesFixture";
 import { copy } from "./copy";
@@ -16,11 +15,17 @@ const tab = (id: string) => document.querySelector<HTMLElement>(`.terminal-tab[d
 
 const dots = () => [...document.querySelectorAll<HTMLElement>(".terminal-tab")].flatMap(each => each.querySelector(`[aria-label="${copy.unseenOutput}"]`) ? [each.dataset.bubble] : []);
 
-const toggle = (id: string) => { fireEvent.click(present(tab(id))); flush(); };
+const toggle = (id: string) => {
+  const target = tab(id);
+
+  if (!target) throw new Error(`no tab for ${id}`);
+
+  fireEvent.click(target);
+  flush();
+};
 
 const mount = async (selected: string, terminals: TerminalInfo[]) => {
-  const views = new Map(["1", "2", "9"].map(id => [id, viewedTerminal(id, { cols: 40, rows: 5, lines: ["one"] })]));
-  const mounted = await mountBubbles(selected, terminals, TREE, true, app => { for (const view of views.values()) view.serve(app); }, lazyXtermEmulators());
+  const mounted = await mountBubbles(selected, terminals, TREE, true, undefined, lazyXtermEmulators());
   const { app, connected } = mounted;
 
   return {
@@ -29,7 +34,6 @@ const mount = async (selected: string, terminals: TerminalInfo[]) => {
     list: async (next: TerminalInfo[]) => { mounted.setListed(next); await connected.rail.refresh({ terminals: true }); flush(); },
     select: async (id: string) => { connected.rail.select(id); flush(); await waitFor(() => expect(tab("1") !== null).toBe(id === "a")); },
     reading: (id: string) => app.outputSubscriptions.some(each => each.id === id && !each.released),
-    consumed: (id: string) => app.outputSubscriptions.some(each => each.id === id && each.consumed.length > 0),
   };
 };
 
@@ -41,12 +45,9 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   localStorage.clear();
-  delete window.__ROUNDUP_ONE_ENGINE__;
 });
 
-describe.each([true, false])("OE3 unread output, one engine %s", (on) => {
-  beforeEach(() => { window.__ROUNDUP_ONE_ENGINE__ = on; });
-
+describe("OE3 unread output", () => {
   it("oe3_a_hidden_terminal_has_no_reader_and_its_printed_event_marks_its_tab_until_viewed", async () => {
     const mounted = await mount("other", [run("1"), run("2")]);
 
@@ -111,10 +112,10 @@ describe.each([true, false])("OE3 unread output, one engine %s", (on) => {
     const mounted = await mount("a", [run("1"), run("2")]);
 
     await waitFor(() => expect(mounted.reading("1")).toBe(true));
-    await waitFor(() => expect(on ? mounted.consumed("1") : mounted.app.calls.some(call => call.method === "terminal.snapshot")).toBe(true));
+    await waitFor(() => expect(mounted.app.calls.some(call => call.method === "terminal.snapshot")).toBe(true));
     expect(dots()).toEqual([]);
 
-    mounted.app.emitOutput("1", on ? present(mounted.app.views.get("1")).frame() : "building");
+    mounted.app.emitOutput("1", "building");
     await waitFor(() => expect(dots()).toEqual(["1"]));
   });
 });
@@ -130,7 +131,7 @@ it("oe3_a_new_terminal_that_printed_is_marked_in_the_background_and_not_when_the
     return { terminal_id: "9" };
   };
 
-  fireEvent.click(present(document.querySelector(`button[aria-label="${copy.newTerminal}"]`)));
+  fireEvent.click(screen.getByRole("button", { name: copy.newTerminal }));
   await waitFor(() => expect(tab("9")?.getAttribute("aria-pressed")).toBe("true"));
   await waitFor(() => expect(dots()).toEqual(["2"]));
 });

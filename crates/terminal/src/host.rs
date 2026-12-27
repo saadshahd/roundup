@@ -748,8 +748,6 @@ pub(crate) mod tests {
                 scheme: Scheme::Light,
                 background: "#ffffff".into(),
                 foreground: "#4d4d4c".into(),
-                cursor: "#4d4d4c".into(),
-                palette: vec!["#4d4d4c".into(); 16],
             })
             .await
             .unwrap();

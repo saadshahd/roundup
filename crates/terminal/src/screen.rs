@@ -13,8 +13,6 @@ pub(super) struct ScreenState {
     pub(super) status: status::Mirror,
     pub(super) unpublished: pictures::Unpublished,
     pub(super) printed: Arc<AtomicBool>,
-    #[cfg(feature = "ghostty-vt")]
-    pub(super) views: view::Views,
 }
 
 #[cfg(feature = "ghostty-vt")]
@@ -90,46 +88,7 @@ impl ScreenState {
             printed: Arc::default(),
             scheme_notices: false,
             status: Default::default(),
-            #[cfg(feature = "ghostty-vt")]
-            views: Default::default(),
         }
-    }
-
-    pub(super) fn resize(&mut self, cols: u16, rows: u16) {
-        self.cols = cols;
-        self.rows = rows;
-        if self.snapshot_available && snapshot_size_supported(cols, rows) {
-            let keep = SNAPSHOT_SCROLLBACK.min(SNAPSHOT_MAX_HISTORY_CELLS / usize::from(cols));
-            self.scrollback_rows = keep;
-            if let ScreenParser::Active(parser) = &mut self.parser {
-                parser.resize(rows, cols, keep);
-            }
-        } else {
-            self.snapshot_available = false;
-        }
-        #[cfg(feature = "ghostty-vt")]
-        self.views.resized.send_replace(());
-    }
-
-    #[cfg(feature = "ghostty-vt")]
-    pub(super) fn pass_copies(&self, seen: &Seen) {
-        self.views.pass_copies(&seen.copies);
-    }
-
-    #[cfg(not(feature = "ghostty-vt"))]
-    pub(super) fn pass_copies(&self, _: &Seen) {}
-
-    #[cfg(feature = "ghostty-vt")]
-    pub(super) fn picture_files(&self) -> Vec<std::path::PathBuf> {
-        match &self.parser {
-            ScreenParser::Active(parser) => parser.picture_files(),
-            ScreenParser::Pending | ScreenParser::Failed => Vec::new(),
-        }
-    }
-
-    #[cfg(not(feature = "ghostty-vt"))]
-    pub(super) fn picture_files(&self) -> Vec<std::path::PathBuf> {
-        Vec::new()
     }
 
     pub(super) fn ensure_parser(&mut self) -> Option<&mut ScreenEngine> {
@@ -158,10 +117,6 @@ impl ScreenState {
 pub(super) struct Seen {
     pub(super) titles: Vec<String>,
     pub(super) requests: Vec<scheme::Request>,
-    #[cfg(feature = "ghostty-vt")]
-    pub(super) replies: Vec<u8>,
-    #[cfg(feature = "ghostty-vt")]
-    pub(super) copies: Vec<Vec<u8>>,
 }
 
 #[cfg(not(feature = "ghostty-vt"))]

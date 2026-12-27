@@ -5,7 +5,7 @@ use std::path::Path;
 use rpc::RpcError;
 use serde_json::Value;
 use tauri::ipc::Response;
-use tauri::{AppHandle, Emitter, Manager, Runtime, State, Webview};
+use tauri::{AppHandle, Emitter, Runtime, State, Webview};
 
 #[cfg(feature = "idle-perf")]
 use crate::idle;
@@ -47,7 +47,6 @@ pub(crate) fn invoke_handler<R: Runtime>()
         action_answer,
         terminal_output,
         terminal_output_consumed,
-        terminal_scroll,
         terminal_output_stop,
         open_target,
         path_home,
@@ -313,30 +312,17 @@ async fn action_answer(
 #[tauri::command]
 async fn terminal_output<R: Runtime>(
     webview: Webview<R>,
+    streams: State<'_, PageStreams>,
     state: State<'_, AppState>,
     path: String,
     id: String,
     stream: String,
-    view: Option<bool>,
-    line: Option<u64>,
 ) -> Result<u64, RpcError> {
-    let view = view.unwrap_or_default();
-    webview
-        .state::<PageStreams>()
+    streams
         .serve(webview.label(), &stream, |page| {
-            state.terminal_output(&path, &id, page, view, line)
+            state.terminal_output(&path, &id, page)
         })
         .await
-}
-
-#[tauri::command]
-async fn terminal_scroll(
-    state: State<'_, AppState>,
-    path: String,
-    id: String,
-    line: Option<u64>,
-) -> Result<(), RpcError> {
-    state.terminal_scroll(&path, &id, line).await
 }
 
 #[tauri::command]
