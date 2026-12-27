@@ -217,7 +217,7 @@ it("u3756b_a_select_list_takes_and_returns_focus", async () => {
 
 it.each(["Engine", "Model"])("u3756d_settings_picker_escape_returns_focus_%s", async label => {
   await saveAppSettings({ engine: "engine-one" });
-  onTestFinished(() => saveAppSettings({ engine: "" }));
+  onTestFinished(async () => { await saveAppSettings({ engine: "" }); });
   await mount();
   await section("Agents");
   const named = (button: Element) => button.getAttribute("aria-labelledby")?.split(" ").map(id => document.getElementById(id)?.textContent ?? "").join(" ").startsWith(label);
