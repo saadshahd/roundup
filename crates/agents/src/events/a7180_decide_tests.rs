@@ -198,7 +198,7 @@ async fn a7180f_an_unclear_stop_sends_one_decide_request_with_state_and_choice()
         other => panic!("expected Choice, got {other:?}"),
     }
     let serialized = serde_json::to_string(&req.questions).unwrap();
-    assert!(!serialized.contains("Take a look"));
+    assert!(!serialized.contains("Ready when"));
     assert!(!serialized.contains("earlier question"));
     assert!(!serialized.contains("/secret/worktree/file.rs"));
     let state: Value = serde_json::from_str(&req.state).unwrap();
@@ -212,8 +212,8 @@ async fn a7180f_an_unclear_stop_sends_one_decide_request_with_state_and_choice()
 async fn a7180f_a_stop_with_no_question_sentence_sends_no_choice() {
     for text in [
         UNSURE,
-        "See https://example.com/run?id=42 for your preview. Take a look and let me know.",
-        "Check `a ? b : c` if you want. Take a look and let me know.",
+        "See https://example.com/run?id=42 for your preview. Ready when you are.",
+        "Check `a ? b : c` if you want. Ready when you are.",
     ] {
         let fixture = fixture(Err("built-in must not run"), None);
         let provider = FakeProvider::new(stop_on(), vec![(None, Ok(vec![yes_no(0.1, 0.1)]))]);
@@ -295,7 +295,7 @@ async fn a7180f_the_closing_paragraph_is_read_from_the_last_4000_bytes() {
     let provider = FakeProvider::new(stop_on(), vec![(None, Ok(vec![yes_no(0.1, 0.1)]))]);
     fixture.shared.decide.publish(provider.toggles);
     fixture.shared.decide.bind(provider.clone());
-    let tail = format!("{}. {UNSURE}", "é".repeat(1985));
+    let tail = format!("{}s. {UNSURE}", "é".repeat(1989));
     fixture.turn(&format!("The first line is too old.\n{tail}"));
     provider.wait_requests(1).await;
     let state: Value = serde_json::from_str(&provider.recorded()[0].state).unwrap();
@@ -441,7 +441,7 @@ async fn ed11b_an_unsure_stop_the_built_in_cannot_read_shows_needs_you() {
         (
             Err("no network"),
             &unsure("The cache is old."),
-            "asks: Take a look and let me know.",
+            "asks: Ready when you are.",
         ),
         (
             Ok(Some("{}")),
@@ -784,7 +784,7 @@ async fn ed14_a_shadow_line_holds_no_message_text() {
     ]))
     .await;
     assert!(!log.contains("cache"), "{log}");
-    assert!(!log.contains("Take a look"), "{log}");
+    assert!(!log.contains("Ready when"), "{log}");
 }
 
 #[tokio::test]
