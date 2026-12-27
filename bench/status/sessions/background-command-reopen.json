@@ -1,0 +1,43 @@
+{
+ "id": "background-command-reopen",
+ "source": "generated",
+ "about": "The app closes and opens again while a command runs on after the turn ended.",
+ "steps": [
+  {
+   "prompt": "Start the build in the background",
+   "after": 1.0
+  },
+  {
+   "model": {
+    "seconds": 1,
+    "tools": [
+     {
+      "tool": "shell",
+      "seconds": 16,
+      "background": true
+     }
+    ]
+   }
+  },
+  {
+   "model": {
+    "seconds": 1,
+    "text": "The build is running. I will report when it ends."
+   }
+  },
+  {
+   "reopen": 1.0,
+   "after": 3.0
+  },
+  {
+   "model": {
+    "seconds": 1.5,
+    "text": "The build passed."
+   },
+   "woken": true
+  },
+  {
+   "wait": 15
+  }
+ ]
+}

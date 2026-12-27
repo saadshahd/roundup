@@ -117,3 +117,32 @@ impl ClaudeCode {
         self.settle(Kind::Working, "starting".into())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ts18_the_external_claude_md_imports_question_is_matched() {
+        for (screen, question) in [
+            (
+                "Allow external CLAUDE.md file imports?",
+                "Allow external CLAUDE.md file imports?",
+            ),
+            (
+                "Allow external CLAUDE.md imports?",
+                "Allow external CLAUDE.md imports?",
+            ),
+            (
+                "│ allow EXTERNAL claude.md imports? │",
+                "allow EXTERNAL claude.md imports?",
+            ),
+        ] {
+            assert_eq!(
+                pre_session_question(&[screen.to_owned()]).as_deref(),
+                Some(question),
+                "{screen}"
+            );
+        }
+    }
+}

@@ -654,12 +654,7 @@ impl AppState {
         method: &str,
         call: impl Future<Output = Result<T, RpcError>>,
     ) -> Result<T, RpcError> {
-        let config = &self.shared.config;
-        let bound = if method == "agent.restartMode" {
-            config.restart_mode_bound
-        } else {
-            config.call_bound
-        };
+        let bound = bound_of(&self.shared.config, method);
         timeout(bound, call)
             .await
             .map_err(|_| unanswered(method, bound))?
@@ -736,6 +731,13 @@ fn writes_nothing(method: &str) -> bool {
         .is_some_and(|(_, name)| READS.contains(&name))
 }
 
+fn bound_of(config: &Config, method: &str) -> Duration {
+    match method {
+        "agent.restartMode" | "agent.prompt" | "rail.startDoor" => config.receipt_call_bound,
+        _ => config.call_bound,
+    }
+}
+
 fn unanswered(method: &str, bound: Duration) -> RpcError {
     if writes_nothing(method) {
         RpcError::internal(format!("no reply to {method} within {bound:?}"))
@@ -774,6 +776,16 @@ mod tests {
             assert!(message.starts_with(&format!("no reply to {method} within")));
             assert!(!message.contains("unknown"), "{message}");
         }
+    }
+
+    #[test]
+    fn a7498b_a_call_that_waits_for_a_receipt_outlasts_the_daemon() {
+        let config = Config::locate(None, Path::new("/x/app"), Path::new("/tmp"), 1).unwrap();
+        let waits = agents::FIRST_PROMPT_BOUND + agents::STEER_BOUND + agents::RECEIPT_BOUND;
+        for method in ["agent.prompt", "agent.restartMode", "rail.startDoor"] {
+            assert!(bound_of(&config, method) > waits, "{method}");
+        }
+        assert_eq!(bound_of(&config, "rail.rename"), config.call_bound);
     }
 
     #[test]

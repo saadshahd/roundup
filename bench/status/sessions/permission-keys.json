@@ -1,0 +1,70 @@
+{
+ "id": "permission-keys",
+ "source": "generated",
+ "about": "The person moves, writes a note and resizes the window with the dialog open, then allows.",
+ "steps": [
+  {
+   "prompt": "Create it",
+   "after": 1.0
+  },
+  {
+   "model": {
+    "seconds": 1,
+    "tools": [
+     {
+      "tool": "shell",
+      "seconds": 6,
+      "dialog": "permission",
+      "name": "a"
+     }
+    ]
+   }
+  },
+  {
+   "dialog": "permission"
+  },
+  {
+   "press": "\u001b[B"
+  },
+  {
+   "press": "\u001b[A"
+  },
+  {
+   "press": "\t"
+  },
+  {
+   "press": "hello too"
+  },
+  {
+   "resize": [
+    90,
+    30
+   ]
+  },
+  {
+   "wait": 2
+  },
+  {
+   "resize": [
+    120,
+    40
+   ]
+  },
+  {
+   "wait": 2
+  },
+  {
+   "press": "\r",
+   "answer": "allow"
+  },
+  {
+   "model": {
+    "seconds": 1,
+    "text": "Done."
+   }
+  },
+  {
+   "wait": 3
+  }
+ ]
+}

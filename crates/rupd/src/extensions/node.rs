@@ -2,6 +2,7 @@ use contracts::agent::{
     ExtensionNode, ExtensionState, GroupNode, NodeBase, RailNode, RailVisibility, Role, SpawnGroup,
 };
 use contracts::extension::Capability;
+use contracts::{Actor, EventData};
 use rpc::RpcError;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -42,7 +43,15 @@ enum Item {
 }
 
 impl Host {
-    pub(super) fn grouped(&self, agent: String, dir: &str, group: SpawnGroup) {
+    pub(super) fn grouped(
+        &self,
+        daemon: &std::sync::Arc<crate::Daemon>,
+        agent: String,
+        dir: &str,
+        group: SpawnGroup,
+    ) {
+        let id = group_id(dir, &group.key);
+        let full = group.name.clone();
         let kept = Grouped {
             dir: dir.to_owned(),
             key: group.key,
@@ -50,6 +59,35 @@ impl Host {
         };
         self.groups.lock().insert(agent, kept);
         self.keep_groups();
+        let first = agents::claude_code::first_group_name(&full);
+        let new = {
+            let mut names = self.names.lock();
+            let new = !names.contains_key(&id);
+            names.entry(id.clone()).or_insert_with(|| vec![first]);
+            new
+        };
+        if new {
+            self.keep_names();
+            let daemon = std::sync::Arc::clone(daemon);
+            tokio::spawn(async move {
+                let Ok(better) = daemon.agents.group_names(&full).await else {
+                    return;
+                };
+                daemon.extensions.names.lock().insert(id, better);
+                daemon.extensions.keep_names();
+                daemon.bus.emit(Actor::daemon(), EventData::RailChanged);
+            });
+        }
+    }
+
+    fn keep_names(&self) {
+        if let Some(path) = &self.names_file {
+            let now = self.names.lock().clone();
+            let _ = super::record::update(path, |kept: &mut HashMap<String, Vec<String>>| {
+                *kept = now;
+                true
+            });
+        }
     }
 
     fn keep_groups(&self) {
@@ -257,17 +295,29 @@ impl Host {
                         segments,
                     } => {
                         let group_id = group_id(&id[4..], &key);
+                        let short_names = self
+                            .names
+                            .lock()
+                            .get(&group_id)
+                            .filter(|names| !names.is_empty())
+                            .cloned()
+                            .unwrap_or_else(|| vec![agents::claude_code::first_group_name(&name)]);
                         if shown {
                             out.push(RailNode {
                                 base: NodeBase {
                                     id: group_id.clone(),
-                                    name,
+                                    name: short_names
+                                        .first()
+                                        .cloned()
+                                        .unwrap_or_else(|| name.clone()),
                                     parent: Some(id.clone()),
                                     order,
                                     ..NodeBase::default()
                                 },
                                 role: Role::Group(GroupNode {
                                     owner: Some(id[4..].to_owned()),
+                                    short_names,
+                                    full_name: name,
                                 }),
                             });
                         }

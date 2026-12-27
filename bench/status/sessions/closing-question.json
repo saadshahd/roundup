@@ -1,0 +1,13 @@
+{
+  "id": "closing-question",
+  "source": "generated",
+  "about": "A clear question ends the first turn; a report ends the second.",
+  "steps": [
+    { "prompt": "Look at the login test" },
+    { "model": { "seconds": 1.5, "tools": [{ "tool": "shell", "seconds": 1 }] } },
+    { "model": { "seconds": 1, "text": "The login test fails because the clock is not mocked.\n\nShould I mock the clock or delete the test?", "asks": "Should I mock the clock or delete the test?" } },
+    { "prompt": "Mock it", "after": 6 },
+    { "model": { "seconds": 1.5, "text": "I mocked the clock and the login test passes now." } },
+    { "wait": 4 }
+  ]
+}

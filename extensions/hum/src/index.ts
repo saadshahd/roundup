@@ -222,12 +222,12 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 	repro: async (branch) => {
 		const cwd = worktreeOf(await project(), branch);
 		const git = (...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
-		const base = git("merge-base", "HEAD", "origin/HEAD");
+		const base = git("merge-base", "HEAD", baseBranch(await project()));
 		const paths = git("diff", "--name-only", base, "HEAD").split("\n").filter((path) => path !== "");
 
 		return { commit: git("rev-parse", "HEAD"), files: contentIds(cwd, paths) };
 	},
-	changes: async (branch) => readChange(worktreeOf(await project(), branch), shipped),
+	changes: async (branch) => readChange(worktreeOf(await project(), branch), shipped, baseBranch(await project())),
 	blobs: async (branch, paths) => contentIds(worktreeOf(await project(), branch), paths),
 	commit: async (branch, message) => commitAll(worktreeOf(await project(), branch), message),
 	spawn: async (params) => $.agents.spawn({ cwd: await project(), ...params }),
@@ -403,7 +403,7 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 	const setup = createSetup({
 		recorded: async () => (await $.store.get({ key: RECORD })) != null,
 		record: async () => void (await $.store.set({ key: RECORD, value: true })),
-		spawn: async ({ prompt, name }) => $.agents.spawn({ cwd: (await $.daemon.ping()).project, prompt, name, visibility: "shown" }),
+		spawn: async ({ prompt, name }) => $.agents.spawn({ cwd: (await $.daemon.ping()).project, prompt, name, model: "sonnet", visibility: "shown" }),
 	});
 
 	on("action", { name: "hum.setup", label: "Set hum up" }, async () => {

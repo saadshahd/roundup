@@ -2,6 +2,29 @@
   "fixtures": [
     {
       "match": {
+        "toolCallId": "toolu_dcr4_report"
+      },
+      "response": {
+        "content": "Finished."
+      }
+    },
+    {
+      "match": {
+        "userMessage": "Report the one thing.",
+        "hasToolResult": false
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "id": "toolu_dcr4_report",
+            "name": "Bash",
+            "arguments": "{\"command\": \"python3 report-job.py\", \"description\": \"Report\"}"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
         "userMessage": "<session>\nFollow this instruction: What is this Workstream for?"
       },
       "response": {
@@ -15,6 +38,15 @@
       },
       "response": {
         "content": "Resumed the open Job."
+      }
+    },
+    {
+      "match": {
+        "userMessage": "[digest]",
+        "hasToolResult": false
+      },
+      "response": {
+        "content": "Noted."
       }
     },
     {
@@ -35,24 +67,6 @@
     {
       "match": {
         "userMessage": "[stopped]",
-        "hasToolResult": false
-      },
-      "response": {
-        "content": "Noted."
-      }
-    },
-    {
-      "match": {
-        "userMessage": "Read the stop note.",
-        "hasToolResult": false
-      },
-      "response": {
-        "content": "Noted."
-      }
-    },
-    {
-      "match": {
-        "userMessage": "[digest]",
         "hasToolResult": false
       },
       "response": {

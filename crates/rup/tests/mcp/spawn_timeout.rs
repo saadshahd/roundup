@@ -17,7 +17,9 @@ fn daemon_listing(socket: &Path, reads: Vec<Value>) {
                     let request: Value = serde_json::from_str(&line).unwrap();
                     let result = match request["method"].as_str().unwrap() {
                         "agent.spawn" => {
-                            seen.store(1, Ordering::SeqCst);
+                            if request["params"]["name"] == "audit" {
+                                seen.store(1, Ordering::SeqCst);
+                            }
                             continue;
                         }
                         "rail.tree" => {
@@ -48,7 +50,7 @@ async fn spawn_named(shim: &Shim, name: &str) -> String {
 }
 
 #[tokio::test]
-async fn sa11346a_a_timed_out_spawn_names_the_child_it_started() {
+async fn sa11346a_a_timed_out_spawn_names_only_the_child_it_started() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("fake.sock");
     daemon_listing(
@@ -60,7 +62,10 @@ async fn sa11346a_a_timed_out_spawn_names_the_child_it_started() {
     );
     let shim = spawn_shim(&socket, "a1").await;
 
-    let message = spawn_named(&shim, "audit").await;
+    let (message, rowless) = tokio::join!(
+        spawn_named(&shim, "audit"),
+        spawn_named(&shim, "never-listed"),
+    );
 
     assert!(message.contains("started: 757"), "{message}");
     assert!(message.contains("a retry is not needed"), "{message}");
@@ -69,20 +74,12 @@ async fn sa11346a_a_timed_out_spawn_names_the_child_it_started() {
         message.contains("-32004") || message.contains("got no answer"),
         "{message}"
     );
-}
-
-#[tokio::test]
-async fn sa11346a_a_timeout_before_the_row_exists_names_no_child() {
-    let dir = tempfile::tempdir().unwrap();
-    let socket = dir.path().join("fake.sock");
-    daemon_listing(&socket, vec![json!([])]);
-    let shim = spawn_shim(&socket, "a1").await;
-
-    let message = spawn_named(&shim, "audit").await;
-
     assert!(
-        message.contains("the call may have been applied"),
-        "{message}"
+        rowless.contains("the call may have been applied"),
+        "a spawn with no row: {rowless}"
     );
-    assert!(!message.contains("started:"), "{message}");
+    assert!(
+        !rowless.contains("started:"),
+        "a spawn with no row names no child: {rowless}"
+    );
 }

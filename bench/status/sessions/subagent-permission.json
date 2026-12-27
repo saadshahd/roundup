@@ -1,0 +1,58 @@
+{
+ "id": "subagent-permission",
+ "source": "generated",
+ "about": "A subagent asks for permission while the main agent waits.",
+ "steps": [
+  {
+   "prompt": "Have a subagent create the file",
+   "after": 1.0
+  },
+  {
+   "model": {
+    "seconds": 1,
+    "tools": [
+     {
+      "tool": "subagent",
+      "conversation": "SUBAGENT-ONE"
+     }
+    ]
+   }
+  },
+  {
+   "dialog": "permission",
+   "answer": "allow",
+   "after": 4
+  },
+  {
+   "model": {
+    "seconds": 1,
+    "text": "The subagent created the file."
+   }
+  },
+  {
+   "wait": 3
+  }
+ ],
+ "subagents": {
+  "SUBAGENT-ONE": [
+   {
+    "model": {
+     "seconds": 1.5,
+     "tools": [
+      {
+       "tool": "shell",
+       "seconds": 3,
+       "dialog": "permission"
+      }
+     ]
+    }
+   },
+   {
+    "model": {
+     "seconds": 1,
+     "text": "Created."
+    }
+   }
+  ]
+ }
+}
