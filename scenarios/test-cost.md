@@ -426,5 +426,5 @@ Checks (on main; none retired):
 
 1. `justfile`, `test-rust` and `test-rust-since`: the helper build and whole-crate `-p` selection this changes.
 2. `loop/affected.py`, `crates()`, `CRATE_READS`: the selection a diff reaches.
-3. `.config/nextest.toml`, profiles `ci1`…`ci5`: the lanes keep their binaries.
+3. `loop/affected.py`, `rust_lanes`: every binary keeps a lane.
 4. `AGENTS.md`, Rules, rule 9 and rule 10: the cache's `Reuse:` evidence; the observers start no process.

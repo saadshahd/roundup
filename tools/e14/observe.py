@@ -19,10 +19,14 @@ RUST_SUITES = json.loads(Path(__file__).with_name("rust-suites.json").read_text(
 MEMORY_LIMIT_SECONDS = 40 * 60
 WEB_BUDGET_SECONDS = 720
 
-# How many lanes share each nextest profile `ci1` to `ci5`; lane N is row N of RUST_LANES, a profile and its slice.
-RUST_SLICES = {1: 3, 2: 5, 3: 2, 4: 2, 5: 3}
-RUST_LANES = [(profile, part) for part in range(1, max(RUST_SLICES.values()) + 1) for profile, parts in RUST_SLICES.items() if part <= parts]
-LANES = [f"rust{i}" for i in range(1, len(RUST_LANES) + 1)] + [f"web{i}" for i in range(1, 17)]
+RUST_THREADS = 8
+WEB_SHARDS = 16
+
+
+def lane_name(text):
+    if not re.fullmatch(r"(rust|web)[1-9]\d*", text):
+        raise argparse.ArgumentTypeError(f"{text} is no lane: rust<number> or web<number>")
+    return text
 
 
 def overlap(rows):
@@ -81,17 +85,17 @@ def flaky_web(path):
             if row["status"] == "passed" and row["retries"]]
 
 
-def nextest_config(root, output, profile):
+def nextest_config(root, output):
     config = output / "nextest.toml"
     events = output / "rust-events"
     events.mkdir()
     wrapper = str(Path(__file__).with_name("rust-wrapper.py").resolve())
     config.write_text('experimental = ["wrapper-scripts"]\n' +
         (root / ".config/nextest.toml").read_text() +
-        f'\n[profile.{profile}.junit]\npath = {json.dumps(str(output / "junit.xml"))}\n' +
+        f'\n[profile.default.junit]\npath = {json.dumps(str(output / "junit.xml"))}\n' +
         '[scripts.wrapper.e14]\ncommand = ' + json.dumps([sys.executable, wrapper]) +
         '\ntarget-runner = "within-wrapper"\n' +
-        f'[[profile.{profile}.scripts]]\nfilter = "all()"\nrun-wrapper = "e14"\n')
+        '[[profile.default.scripts]]\nfilter = "all()"\nrun-wrapper = "e14"\n')
     return config
 
 
@@ -242,11 +246,10 @@ def observe_lane(args):
     env["E14_RUST_EVENTS"] = str(output / "rust-events")
     env["E14_LIFECYCLE"] = str(output / "web.json")
     if args.lane.startswith("rust"):
-        # `rust6` runs the second half of what `rust1` runs the first half of.
-        number, part = RUST_LANES[int(args.lane[4:]) - 1]
-        profile = f"ci{number}"
-        config = nextest_config(root, output, profile)
-        command = ["python3", "loop/app-data.py", "just", "test-rust-lane", profile, args.base, "--partition", f"slice:{part}/{RUST_SLICES[number]}", "--test-threads", "4", "--config-file", str(config)]
+        selection = json.loads(args.rust_lane)
+        config = nextest_config(root, output)
+        command = ["python3", "loop/app-data.py", "cargo", "nextest", "run", *selection["args"].split(), "-E", selection["filter"], "--partition", f"slice:{selection['slice']}",
+                   "--test-threads", str(RUST_THREADS), "--config-file", str(config), *(["--no-tests", "pass"] if args.base else [])]
     else:
         reporter = output / "reporter.mjs"
         reporter.write_text(Path(__file__).with_name("reporter.mjs.in").read_text())
@@ -330,6 +333,9 @@ def job_name(lane):
 
 def compare(args):
     results = []
+    lanes, others = (sorted(path.name for path in side.iterdir() if path.is_dir()) for side in (args.baseline, args.head))
+    if lanes != others:
+        raise ValueError(f"the runs hold other lanes: {sorted(set(lanes) ^ set(others))}")
     cache_logs = {}
     jobs = {}
     for label, directory in (("baseline", args.baseline), ("head", args.head)):
@@ -339,7 +345,9 @@ def compare(args):
         jobs_path = args.baseline_jobs if label == "baseline" else args.head_jobs
         if jobs_path:
             jobs[label] = json.loads(jobs_path.read_text())["jobs"]
-        for lane in LANES:
+            if missing := {job["name"] for job in jobs[label] if re.fullmatch(r"(rust|web) \d+", job["name"])} - {job_name(lane) for lane in lanes}:
+                raise ValueError(f"{label}: no evidence of {sorted(missing)}")
+        for lane in lanes:
             row = evidence(directory / lane)
             if not row["full"] or row["lane"] != lane or not row["cache"]["description"].strip():
                 raise ValueError(f"{directory / lane}: missing full-run provenance")
@@ -366,12 +374,12 @@ def compare(args):
         commits = {r["commit"] for side, r in results if side == label}
         if len(commits) != 1:
             raise ValueError(f"{label}: mixed commits")
-        rust = [json.loads((directory / lane / "lifecycle.json").read_text()) for lane in LANES if lane.startswith("rust")]
+        rust = [json.loads((directory / lane / "lifecycle.json").read_text()) for lane in lanes if lane.startswith("rust")]
         if not any(r["id"].startswith(RUST_SUITES["required_test_prefix"]) for rows in rust for r in rows):
             raise ValueError(f"{label}: missing B21 lifecycle evidence")
-        if not any(r["real"] for lane in LANES if lane.startswith("web") for r in json.loads((directory / lane / "lifecycle.json").read_text())):
+        if not any(r["real"] for lane in lanes if lane.startswith("web") for r in json.loads((directory / lane / "lifecycle.json").read_text())):
             raise ValueError(f"{label}: missing real-Claude web lifecycle evidence")
-    for lane in LANES:
+    for lane in lanes:
         before, after = [r for _, r in results if r["lane"] == lane]
         if before["observer"] != after["observer"]:
             raise ValueError(f"{lane}: observer revisions differ")
@@ -396,9 +404,10 @@ def main():
     sub = parser.add_subparsers(dest="mode", required=True)
     lane = sub.add_parser("run")
     lane.add_argument("--install-dependencies", action="store_true", help="Include observer dependency installation in the web step budget")
-    lane.add_argument("--lane", choices=LANES, required=True)
+    lane.add_argument("--lane", type=lane_name, required=True)
+    lane.add_argument("--rust-lane", help="A rust lane's row of `loop/affected.py plan`'s `rust_lanes`, as JSON")
     lane.add_argument("--output", type=Path, required=True)
-    lane.add_argument("--shards", type=int, default=sum(name.startswith("web") for name in LANES), help="The web shard count the lane's number is one of")
+    lane.add_argument("--shards", type=int, default=WEB_SHARDS, help="The web shard count the lane's number is one of")
     lane.add_argument("--cache-state", required=True, help="Actual restore hits/misses and keys, or explicit cold-cache preparation")
     lane.add_argument("--build-observation", action="store_true", help="CI3781: opt-in hosted Linux Cargo timings and passive linker exec/exit evidence; full Rust lanes only")
     lane.add_argument("--memory-log", type=Path, help="Whole-job collector started before CI setup")

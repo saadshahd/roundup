@@ -15,7 +15,7 @@ The `spec` selector (SPL2) prints every changed path when all lie in `scenarios/
 The `mac` selector (CI9193a) prints `true`, or nothing when no macOS test or ping reaches the diff. The `chromium`
 selector (CI7295h) prints the parts of the `chromium` job whose inputs the diff changes: `browser`, `faults`, `entry`, `lint`.
 The `plan` command prints the outputs of `check`'s `plan` job (`name=value` lines) from one read of the diff, the crates and
-the App's files; the Rust outputs take their own base, empty when an experiment builds every crate.
+the App's files; the Rust outputs take their own base, empty when an experiment builds every crate; `rust_lanes` is the `rust` job's matrix.
 The `web-count` selector (CI7295a) prints the shards a web run of the diff needs, from a text scan that starts no node.
 No output: no test reaches the diff. Exit 2: bad usage; a failed git call or an unreadable manifest exits non-zero. The crates
 and their features come from the `Cargo.toml` files, so no command here needs a Rust toolchain.
@@ -127,6 +127,11 @@ MODULE = re.compile(r'((?:#\[[^\]]*\]\s*)*)(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\
 PATH_ATTRIBUTE = re.compile(r'\bpath\s*=\s*"([^"]+)"')
 INCLUDE = re.compile(r'\binclude!\(\s*"([^"]+)"')
 LIBRARIES = {'lib', 'rlib', 'dylib', 'cdylib', 'staticlib', 'proc-macro'}
+# CI: what each test binary keeps a lane of eight test threads busy for (`rust_seconds.py` writes it), what a binary costs
+# beside its tests, mostly its link, and what a lane may hold.
+RUST_SECONDS = '.github/ci/rust-seconds.json'
+BINARY_S = 1.5
+RUST_LANE_S = 75
 # L89: a lane's nextest profile names its test binaries: `binary_id(=<crate>)` a crate's library tests,
 # `binary_id(=<crate>::bin/<name>)` a binary's and `binary_id(=<crate>::<name>)` an integration test's; `package(<crate>)`
 # names every test binary of a crate.
@@ -454,6 +459,14 @@ def source(path):
     return path.read_text()
 
 
+@cache
+def declared_files(path):
+    """What rustc follows from the Rust file `path`: its `(attributes, name)` modules and its `include!` files."""
+    text = source(path)
+    return MODULE.findall(text), INCLUDE.findall(text)
+
+
+@cache
 def modules(root, entry):
     """The repository paths of the Rust files rustc reads for the crate root `entry`: the file, each `mod name;` as rustc
     resolves it (a `#[path]` is relative to the declaring file's folder; a file that is no crate root or `mod.rs` keeps its
@@ -464,15 +477,15 @@ def modules(root, entry):
         if path in seen or not (root / path).is_file():
             continue
         seen.add(path)
-        text = source(root / path)
+        named, included = declared_files(root / path)
         folder = path.parent if owns_folder else path.parent / path.stem
-        for attributes, name in MODULE.findall(text):
+        for attributes, name in named:
             if declared := PATH_ATTRIBUTE.search(attributes):
                 pending.append((Path(os.path.normpath(path.parent / declared[1])), True))
             else:
                 pending += [(folder / f'{name}.rs', False), (folder / name / 'mod.rs', True)]
-        pending += [(Path(os.path.normpath(path.parent / name)), True) for name in INCLUDE.findall(text)]
-    return {path.as_posix() for path in seen}
+        pending += [(Path(os.path.normpath(path.parent / name)), True) for name in included]
+    return frozenset(path.as_posix() for path in seen)
 
 
 def test_targets(meta, root):
@@ -720,36 +733,76 @@ def mac(changed, meta, root, features):
             or lane_args('mac', changed, meta, root, features) is not None)
 
 
-def lane_args(profile, changed, meta, root, features):
-    """L89: the `cargo nextest run` arguments for a CI lane: `--workspace` and the `--lib`, `--bin` and `--test` targets
-    of the profile's binaries that the changed paths reach (`rust()`; every one when `changed` is None), plus one integration
-    test of each helper crate whose binaries a target starts (`helpers()`); None when no binary is reached. `--workspace`
-    keeps every lane on one feature set, so each restores the dependencies the cache job built. A target whose
-    `required-features` `features` (each crate's enabled features) lacks builds in no lane, as in `cargo nextest run --workspace`."""
-    config = tomllib.loads((root / '.config/nextest.toml').read_text())
+def testable(meta, root, features):
+    """The `(crate, cargo flags, files)` targets `cargo nextest run --workspace` builds: one whose `required-features`
+    `features` (each crate's enabled features) lacks builds in no lane."""
     tested = {(package['name'], 'bin' in target['kind'], target['name']) for package in meta['packages']
               for target in package['targets']
               if target.get('test', True) and set(target.get('required-features', [])) <= features.get(package['name'], set())}
-    targets = [(crate, flags, files) for crate, flags, files in test_targets(meta, root)
-               if flags == ('--lib',) or (crate, flags[0] == '--bin', flags[-1]) in tested]
-    expression = config['profile'][profile]['default-filter']
-    chosen = lane_targets(expression, [(crate, flags) for crate, flags, _ in targets])
+    return [(crate, flags, files) for crate, flags, files in test_targets(meta, root)
+            if flags == ('--lib',) or (crate, flags[0] == '--bin', flags[-1]) in tested]
+
+
+def narrowed(chosen, readers, changed, meta, root):
+    """The `(crate, cargo flags)` of `chosen` that the changed paths reach (`rust()`; every one when `changed` is None), and
+    those of `readers` when a crate's test file changed."""
     reached = 'all' if changed is None else rust(changed, meta, root)
-    if reached != 'all':
-        lines = [line.split() for line in reached]
-        readers = {target for target, file in TESTS_READERS.items() if target in chosen and can_run(expression, target, file, root)
-                   } if any(path.endswith('.rs') and '/tests/' in path for path in changed) else set()
-        chosen &= readers | {(crate, flags) for crate, flags, _ in targets
-                             for line in lines if line[1] == crate and (len(line) == 2 or tuple(line[2:]) == flags)}
-    if not chosen:
-        return None
+    if reached == 'all':
+        return chosen
+    lines = [line.split() for line in reached]
+    read = any(path.endswith('.rs') and '/tests/' in path for path in changed)
+    return {(crate, flags) for crate, flags in chosen if read and (crate, flags) in readers
+            or any(line[1] == crate and (len(line) == 2 or tuple(line[2:]) == flags) for line in lines)}
 
-    def command():
-        return ['--workspace', *(word for flags in sorted({flags for _, flags in chosen}) for word in flags)]
 
-    if helpers(command(), meta, root):
-        chosen |= anchors(chosen, targets, root)
-    return ' '.join(command())
+def workspace_args(chosen, targets, meta, root):
+    """The `cargo nextest run` arguments that build the `(crate, cargo flags)` of `chosen`, and one integration test of each
+    helper crate whose binaries one of them starts (`helpers()`). `--workspace` keeps every lane on one feature set, so each
+    restores the dependencies the saved build holds."""
+    def command(targets):
+        return ['--workspace', *(word for flags in sorted({flags for _, flags in targets}) for word in flags)]
+
+    return ' '.join(command(chosen | anchors(chosen, targets, root) if helpers(command(chosen), meta, root) else chosen))
+
+
+def lane_args(profile, changed, meta, root, features):
+    """L89: the `cargo nextest run` arguments for a CI lane of one nextest profile: the profile's binaries that the changed
+    paths reach; None when no binary is reached."""
+    targets = testable(meta, root, features)
+    expression = tomllib.loads((root / '.config/nextest.toml').read_text())['profile'][profile]['default-filter']
+    chosen = lane_targets(expression, [(crate, flags) for crate, flags, _ in targets])
+    readers = {target for target, file in TESTS_READERS.items() if target in chosen and can_run(expression, target, file, root)}
+    chosen = narrowed(chosen, readers, changed, meta, root)
+    return workspace_args(chosen, targets, meta, root) if chosen else None
+
+
+def packed(seconds, budget):
+    """The lanes that run binaries of these seconds, as `(binaries, slices)`: a binary over the budget runs alone, in as many
+    slices as hold it; each other one, longest first, joins the first lane with room."""
+    lanes = []
+    for name in sorted(seconds, key=lambda name: (-seconds[name], name)):
+        room = next((lane for lane in lanes if lane['left'] >= seconds[name]), None)
+        if seconds[name] <= budget and room:
+            room['names'].append(name)
+            room['left'] -= seconds[name]
+        else:
+            lanes.append({'names': [name], 'left': budget - seconds[name]})
+    return [(lane['names'], max(1, math.ceil(1 - lane['left'] / budget))) for lane in lanes]
+
+
+def rust_lanes(changed, meta, root, features):
+    """CI: the `rust` matrix for the changed paths, or for the whole workspace when `changed` is None: each lane's number,
+    the `cargo nextest run` arguments that build its binaries, the filter that runs them alone and its slice of their
+    tests. Every binary the paths reach is in one lane, or in every slice of one."""
+    targets = testable(meta, root, features)
+    chosen = narrowed({(crate, flags) for crate, flags, _ in targets}, set(TESTS_READERS), changed, meta, root)
+    measured = json.loads((root / RUST_SECONDS).read_text())
+    ids = {binary_id(*target): target for target in chosen}
+    lanes = [{'args': workspace_args({ids[name] for name in names}, targets, meta, root),
+              'filter': ' | '.join(f'binary_id(={name})' for name in sorted(names)), 'slice': f'{part}/{slices}'}
+             for names, slices in packed({name: measured.get(name, 0) + BINARY_S for name in ids}, RUST_LANE_S)
+             for part in range(1, slices + 1)]
+    return [{'lane': number, **lane} for number, lane in enumerate(lanes, 1)]
 
 
 @cache
@@ -790,7 +843,10 @@ def plan(base, rust_base):
     count = captures or answer('web-count', base) or 1
     parts = answer('chromium', base).splitlines()
     flag = lambda value: 'true' if value else ''
+    meta = metadata()
+    lanes = rust_lanes(rust_changed if rust_base else None, meta, ROOT, resolved_features(meta))
     return {'rust': flag(any(under(path, CONTRACT_TOOLS) for path in rust_changed) or answer('rust', rust_base)),
+            'rust_lanes': json.dumps(lanes) if lanes else '',
             'mac': answer('mac', rust_base), 'ping': flag(answer('ping', rust_base)), 'web': flag(captures or answer('web', base)),
             'web_shards': json.dumps(shards(count if count == 'all' else int(count))),
             'chromium': json.dumps(parts, separators=(',', ':')) if parts else '',

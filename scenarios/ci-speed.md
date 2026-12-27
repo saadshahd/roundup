@@ -5,7 +5,7 @@ Owner direction: shorten Rust build and cache-restore time; retain a tool only w
 ## Checks on main
 
 1. Hosted-runner Rust cache and tool installation (`.github/actions/setup/action.yml`, `runs.steps`: `Swatinem/rust-cache@v2`, shared key `check-${{ runner.os }}`, main-only saving, `taiki-e/install-action` for nextest and cargo-machete).
-2. Full Rust lane workload, runner class and timeouts (`.github/workflows/check.yml`, `jobs.rust`; `tools/e14/observe.py`, `run` and `compare`). The ten partitions use `ubuntu-24.04`; full observations use an empty `BASE`, not PR-selected tests.
+2. Full Rust lane workload, runner class and timeouts (`.github/workflows/check.yml`, `jobs.rust`; `tools/e14/observe.py`, `run` and `compare`). The partitions use `ubuntu-24.04`; full observations use an empty `BASE`, not PR-selected tests.
 3. Spawn-to-first-ping measurement (`crates/perf/src/measure.rs`, `one_run` and `first_ping`; `justfile`, `perf`). The timer already starts before spawning `rupd` and stops after its first successful `daemon.ping` reply; it is not just RPC latency.
 4. Absolute and regression gates (`crates/perf/tests/budget.rs`, `r8_the_committed_limits_are_rule_sevens_budgets`, `r8_the_committed_baselines_are_the_recorded_values`, `r9_a_value_at_a_committed_limit_passes_and_the_next_one_fails`, `r9_the_regression_ceiling_is_inclusive_and_exact_at_the_float_edge`; `crates/perf/src/budget.rs`, `judge_all`).
 5. Valid performance comparisons and retained failures (`docs/perf.md`, Perf; `scenarios/perf.md`, R13 load-aware comparison and R16 Linux Builder regression observer).

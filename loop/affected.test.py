@@ -3,6 +3,7 @@
 import contextlib
 import importlib.util
 import io
+import json
 import os
 from pathlib import Path
 import re
@@ -313,8 +314,8 @@ class RustReads(unittest.TestCase):
 
     def test_l89_a_lane_adds_the_tests_that_read_every_crates_tests(self):
         meta = affected.metadata()
-        args = affected.lane_args("ci3", ["apps/desktop/src-tauri/tests/naming.rs"], meta, affected.ROOT, affected.resolved_features(meta))
-        self.assertIn("--test spawned_daemon", args)
+        lanes = affected.rust_lanes(["apps/desktop/src-tauri/tests/naming.rs"], meta, affected.ROOT, affected.resolved_features(meta))
+        self.assertIn("binary_id(=rupd::spawned_daemon)", " | ".join(lane["filter"] for lane in lanes))
 
 
 class RustHelpers(Fixture):
@@ -330,7 +331,7 @@ class RustHelpers(Fixture):
         return affected.helpers(args.split(), self.meta, self.root)
 
     def test_t7188c_a_run_that_builds_a_helper_crates_integration_tests_builds_it_no_second_time(self):
-        for args in ("--profile ci1 --test-threads 4", "--workspace", "-p beta", "-p beta --test spawn",
+        for args in ("--profile default --test-threads 4", "--workspace", "-p beta", "-p beta --test spawn",
                      "-p alpha -p beta"):
             with self.subTest(args=args):
                 self.assertEqual(self.helpers(args), [])
@@ -401,6 +402,40 @@ class First(Fixture):
         with patch.object(affected, "ROOT", self.root):
             self.assertEqual(affected.first(changed), [app + "a.test.ts", app + "b.test.tsx"])
             self.assertEqual(affected.first(["crates/alpha/src/lib.rs"]), [])
+
+
+class RustLanes(Fixture):
+    """CI7297c: `plan` puts each test binary the diff reaches in one lane, or in every slice of one."""
+
+    def lanes(self, changed=None, **seconds):
+        path = self.root / affected.RUST_SECONDS
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({name.replace("__", "::"): value for name, value in seconds.items()}))
+        return affected.rust_lanes(changed, self.meta, self.root, {})
+
+    def binaries(self, lanes):
+        return [name for lane in lanes for name in re.findall(r"binary_id\(=([^)]+)\)", lane["filter"])]
+
+    def test_ci7297c_a_binary_over_a_lane_is_sliced_and_the_others_share_what_is_left(self):
+        lanes = self.lanes(alpha__one=2 * affected.RUST_LANE_S, gamma__leaf=affected.RUST_LANE_S - 10)
+        self.assertEqual([(lane["lane"], lane["args"], lane["filter"], lane["slice"]) for lane in lanes[:3]],
+                         [(part, "--workspace --test one", "binary_id(=alpha::one)", f"{part}/3") for part in (1, 2, 3)])
+        self.assertEqual([lane["slice"] for lane in lanes[3:]], ["1/1", "1/1"])
+        self.assertIn("binary_id(=gamma::leaf)", lanes[3]["filter"])
+
+    def test_ci7297c_every_binary_the_diff_reaches_runs_in_one_lane(self):
+        everything = self.binaries(self.lanes())
+        self.assertEqual(sorted(everything), ["alpha", "alpha::one", "alpha::solo", "alpha::two", "beta::bin/beta", "beta::calm",
+                                              "beta::spawn", "gamma", "gamma::leaf", "plain", "plain::quiet"])
+        self.assertEqual(sorted(self.binaries(self.lanes(["justfile"]))), sorted(everything))
+        self.assertEqual(sorted(self.binaries(self.lanes(["crates/plain/src/lib.rs"]))), ["plain", "plain::quiet"])
+        self.assertEqual(self.lanes(["docs/n.md"]), [])
+
+    def test_ci7297c_a_helper_build_brings_none_of_its_own_tests(self):
+        with patch.object(affected, "HELPER_CRATES", ("beta",)):
+            lanes = self.lanes(["crates/alpha/tests/solo.rs"])
+        self.assertEqual([(lane["args"], lane["filter"]) for lane in lanes],
+                         [("--workspace --test calm --test solo", "binary_id(=alpha::solo)")])
 
 
 class Spec(unittest.TestCase):
@@ -535,13 +570,13 @@ class Plan(unittest.TestCase):
             return affected.plan(base, rust_base)
 
     def test_l89_a_diff_that_reaches_nothing_selects_no_lane_and_one_shard(self):
-        self.assertEqual(self.plan("docs/n.md"), {"rust": "", "mac": "", "ping": "", "web": "", "web_shards": "[1]",
+        self.assertEqual(self.plan("docs/n.md"), {"rust": "", "rust_lanes": "", "mac": "", "ping": "", "web": "", "web_shards": "[1]",
                                                   "chromium": "", "first": "", "install": ""})
 
     def test_l89_each_selection_reaches_its_output(self):
         found = self.plan(rust="-p a\n-p b", mac="true", ping="all", web="/x.ts", web_count="3", chromium="entry\nlint",
                           first="a.test.ts\nb.test.ts")
-        self.assertEqual(found, {"rust": "true", "mac": "true", "ping": "true", "web": "true", "web_shards": "[1, 2, 3]",
+        self.assertEqual(found, {"rust": "true", "rust_lanes": "", "mac": "true", "ping": "true", "web": "true", "web_shards": "[1, 2, 3]",
                                  "chromium": '["entry","lint"]', "first": "a.test.ts b.test.ts ", "install": ""})
 
     def test_l89_the_files_no_selector_reads_start_their_lanes(self):
@@ -555,6 +590,8 @@ class Plan(unittest.TestCase):
     def test_l89_an_experiment_builds_every_crate_and_keeps_the_web_selection(self):
         found = self.plan("docs/n.md", rust_base="")
         self.assertEqual((found["rust"], found["ping"], found["web"]), ("true", "true", ""))
+        self.assertEqual(found["rust_lanes"], self.plan(base="", rust_base="")["rust_lanes"])
+        self.assertIn("binary_id(=rupd::b21_stopped_door)", found["rust_lanes"])
 
     def test_l89_no_base_selects_every_lane_and_the_install_line(self):
         found = self.plan(base="", rust_base="", chromium="lint")

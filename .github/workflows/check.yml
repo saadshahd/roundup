@@ -39,6 +39,7 @@ jobs:
     runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-plan"]' || '["ubuntu-24.04"]') }}
     outputs:
       rust: ${{ steps.plan.outputs.rust }}
+      rust_lanes: ${{ steps.plan.outputs.rust_lanes }}
       mac: ${{ steps.plan.outputs.mac }}
       chromium: ${{ steps.plan.outputs.chromium }}
       ping: ${{ steps.plan.outputs.ping }}
@@ -138,20 +139,18 @@ jobs:
 
   rust:
     needs: plan
-    if: ${{ !github.event.pull_request.draft && needs.plan.outputs.rust == 'true' }}
+    if: ${{ !github.event.pull_request.draft && needs.plan.outputs.rust_lanes != '' }}
     permissions: { contents: read, actions: read, checks: write, issues: read }
     env:
       CARGO_TARGET_DIR: target
       BASE: >-
         ${{ (github.event_name == 'pull_request' || inputs.merge != '') && !startsWith(github.event.pull_request.title, 'CI3781 experiment: ') && 'HEAD^1' || needs.plan.outputs.base }}
-    name: rust ${{ matrix.partition }}
+    name: rust ${{ matrix.lane }}
     strategy:
       fail-fast: ${{ (github.event_name == 'pull_request' || inputs.merge != '') && !startsWith(github.head_ref, 'build/') }}
-      matrix:
-        # Two to five lanes share one nextest profile and the state its last `main` build left (`RUST_LANES` in `tools/e14/observe.py`).
-        partition: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
-        include: [{ partition: 1, profile: 1 }, { partition: 2, profile: 2 }, { partition: 3, profile: 3 }, { partition: 4, profile: 4 }, { partition: 5, profile: 5 }, { partition: 6, profile: 1 }, { partition: 7, profile: 2 }, { partition: 8, profile: 3 }, { partition: 9, profile: 4 }, { partition: 10, profile: 5 }, { partition: 11, profile: 1 }, { partition: 12, profile: 2 }, { partition: 13, profile: 5 }, { partition: 14, profile: 2 }, { partition: 15, profile: 2 }]
-    runs-on: ${{ fromJSON((vars.BOXD_CHECK == '1' || contains(fromJSON(vars.BOXD_CHECK || '[]'), github.event.pull_request.number)) && format('["self-hosted","boxd","roundup-check-rust-{0}-{1}-{2}"]', github.run_id, github.run_attempt, matrix.partition) || '"ubuntu-24.04"') }}
+      # `rust_lanes()` in `loop/affected.py` puts every test binary the diff reaches in one lane, or in each slice of one.
+      matrix: { include: '${{ fromJSON(needs.plan.outputs.rust_lanes) }}' }
+    runs-on: ${{ fromJSON((vars.BOXD_CHECK == '1' || contains(fromJSON(vars.BOXD_CHECK || '[]'), github.event.pull_request.number)) && format('["self-hosted","boxd","roundup-check-rust-{0}-{1}-{2}"]', github.run_id, github.run_attempt, matrix.lane) || '"ubuntu-24.04"') }}
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
@@ -172,7 +171,7 @@ jobs:
           setsid python3 tools/e14/observe.py memory --output "$RUNNER_TEMP/e14-memory.jsonl" >"$RUNNER_TEMP/e14-memory.log" 2>&1 </dev/null &
       - id: setup
         uses: ./.github/actions/setup
-        with: { machete: 'false', node-cache: 'true', experiment-cache: '${{ env.CI3781_CACHE }}', rust-state: "${{ env.CI3781_CACHE == '' && runner.environment != 'self-hosted' && format('rust-state-rust{0}', matrix.profile) || '' }}" }
+        with: { machete: 'false', node-cache: 'true', experiment-cache: '${{ env.CI3781_CACHE }}', rust-state: "${{ env.CI3781_CACHE == '' && runner.environment != 'self-hosted' && 'rust-state-rust' || '' }}" }
       - { uses: actions/cache@v5, with: { path: ~/.cache/roundup/ghostty-vt, key: "ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ghostty-vt/manifest.json') }}" } }
       - { name: Stage libghostty-vt, run: tools/ghostty-vt/ci-stage.sh }
       - name: Start E12 network observer dependencies
@@ -189,24 +188,18 @@ jobs:
         run: bash .github/actions/setup/disk.sh report before
       - name: test-rust
         timeout-minutes: 15
+        env: { RUST_LANE: '${{ toJSON(matrix) }}' }
         run: |
           observation=()
           if [ -n "$CI3781_CACHE" ]; then observation+=(--build-observation); fi
-          python3 tools/e14/observe.py run "${observation[@]}" --lane rust${{ matrix.partition }} --base "$BASE" --memory-log "$RUNNER_TEMP/e14-memory.jsonl" --output "$RUNNER_TEMP/e14/rust${{ matrix.partition }}" --cache-state "setup action; restore outcomes in the run's setup log" \
-            || GH_TOKEN='${{ github.token }}' GITHUB_EVENT_NAME='${{ inputs.merge && 'pull_request' || github.event_name }}' python3 -B .github/ci/red_tests.py verdict rust${{ matrix.partition }} "$RUNNER_TEMP/e14/rust${{ matrix.partition }}" $?
+          python3 tools/e14/observe.py run "${observation[@]}" --lane rust${{ matrix.lane }} --rust-lane "$RUST_LANE" --base "$BASE" --memory-log "$RUNNER_TEMP/e14-memory.jsonl" --output "$RUNNER_TEMP/e14/rust${{ matrix.lane }}" --cache-state "setup action; restore outcomes in the run's setup log" \
+            || GH_TOKEN='${{ github.token }}' GITHUB_EVENT_NAME='${{ inputs.merge && 'pull_request' || github.event_name }}' python3 -B .github/ci/red_tests.py verdict rust${{ matrix.lane }} "$RUNNER_TEMP/e14/rust${{ matrix.lane }}" $?
       - { name: TP11049d leftover processes, if: '${{ !cancelled() }}', run: python3 loop/leftovers.py }
-      - name: Pack this build for the next runs
-        id: pack
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.partition == matrix.profile && runner.environment != 'self-hosted' && github.event_name != 'pull_request' && inputs.merge == '' }}
-        continue-on-error: true
-        env: { GH_TOKEN: '${{ github.token }}' }
-        run: python3 .github/ci/rust_state.py pack rust-state-rust${{ matrix.profile }} "$RUNNER_TEMP/packed"
-      - { if: "!cancelled() && steps.pack.outputs.image != ''", continue-on-error: true, uses: actions/upload-artifact@v7, with: { path: '${{ steps.pack.outputs.image }}', archive: false, retention-days: 2, overwrite: true } }
       - name: CI7295b lane time budget
         if: github.event_name == 'push' && runner.environment != 'self-hosted'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 .github/actions/setup/lane-budget.py "rust ${{ matrix.partition }}" test-rust
+        run: python3 .github/actions/setup/lane-budget.py "rust ${{ matrix.lane }}" test-rust
       - name: CI5330f disk after tests
         if: always()
         run: bash .github/actions/setup/disk.sh report after
@@ -214,14 +207,36 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: e14-rust${{ matrix.partition }}-${{ github.run_attempt }}
+          name: e14-rust${{ matrix.lane }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/e14/
             ${{ runner.temp }}/e14-memory.*
           if-no-files-found: error
           retention-days: 30
-      - { name: CI12056a red tests of this lane, if: "failure() && (github.event_name != 'pull_request' && inputs.merge == '')", uses: actions/upload-artifact@v6, with: { name: 'red-rust${{ matrix.partition }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/red/', if-no-files-found: ignore } }
-      - { if: failure() && inputs.merge == '', continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'rust ${{ matrix.partition }}' } }
+      - { name: CI12056a red tests of this lane, if: "failure() && (github.event_name != 'pull_request' && inputs.merge == '')", uses: actions/upload-artifact@v6, with: { name: 'red-rust${{ matrix.lane }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/red/', if-no-files-found: ignore } }
+      - { if: failure() && inputs.merge == '', continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'rust ${{ matrix.lane }}' } }
+
+  rust-state:
+    # The build the next runs' `rust` lanes start from. It holds no test program: a lane builds only what its diff reaches, so it links each one again.
+    needs: plan
+    if: ${{ github.event_name != 'pull_request' && inputs.merge == '' && github.event_name != 'schedule' && needs.plan.outputs.rust == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    continue-on-error: true
+    permissions: { contents: read, actions: read }
+    env:
+      CARGO_TARGET_DIR: target
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - { uses: ./.github/actions/setup, with: { machete: 'false', node: 'false', rust-state: rust-state-rust } }
+      - { id: due, run: python3 .github/ci/rust_state.py due rust-state-rust }
+      - { uses: actions/cache@v5, with: { path: ~/.cache/roundup/ghostty-vt, key: "ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ghostty-vt/manifest.json') }}" } }
+      - { name: Stage libghostty-vt, run: tools/ghostty-vt/ci-stage.sh }
+      - { if: steps.due.outputs.due == 'true', run: python3 loop/app-data.py cargo nextest run --workspace --no-run }
+      - { if: steps.due.outputs.due == 'true', run: "find target/debug/deps -maxdepth 1 -type f -perm -u+x ! -name '*.*' -links 1 -delete" }
+      - { if: steps.due.outputs.due == 'true', id: pack, run: 'python3 .github/ci/rust_state.py pack rust-state-rust "$RUNNER_TEMP/packed"' }
+      - { if: steps.pack.outputs.image != '', uses: actions/upload-artifact@v7, with: { path: '${{ steps.pack.outputs.image }}', archive: false, retention-days: 2, overwrite: true } }
 
   contracts:
     needs: plan

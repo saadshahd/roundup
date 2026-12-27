@@ -20,7 +20,7 @@ Each executable edge below reaches CI or the human instructions below; none depe
 | `test-rust` | `justfile`, `test-rust-since` | `just test-rust <selection> <args>` |
 | `test-rust-ids` | This document, Human commands | `just test-rust-ids <test id>…` |
 | `test-rust-since` | `justfile`, `check-rust` | `just test-rust-since <base>` |
-| `test-rust-lane` | `check.yml`, `mac` (`test-rust`, R24); `tools/e14/observe.py`, Rust lane | `python3 loop/app-data.py just test-rust-lane mac "$BASE"`; `python3 loop/app-data.py just test-rust-lane mac "$BASE" --features desktop/idle-perf -E 'test(/^idle::tests::r24_/)'`; `python3 loop/app-data.py just test-rust-lane ci<N> <base> --test-threads 4 --config-file <generated-config>` |
+| `test-rust-lane` | `check.yml`, `mac` (`test-rust`, R24) | `python3 loop/app-data.py just test-rust-lane mac "$BASE"`; `python3 loop/app-data.py just test-rust-lane mac "$BASE" --features desktop/idle-perf -E 'test(/^idle::tests::r24_/)'` |
 | `lint-web` | `.github/workflows/pre.yml`, `lint-web` | `python3 loop/app-data.py just lint-web` |
 | `test-web-since` | `tools/e14/observe.py`, web lane in `check.yml` | `python3 loop/app-data.py python3 tools/chromium-faults/observe.py --log <log> -- just test-web-since <base> --shard=<N>/<total> --config <generated-config>` on a hosted lane; without the `chromium-faults` wrapper on boxd |
 | `web-durations` | This document, Human commands | `just web-durations <main-check-run-id>` |

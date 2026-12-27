@@ -131,7 +131,7 @@ Cost observer (TC1): `e11_a_tool_result_matches_the_next_turn` also asserts D3â€
 **E3206 the real-Claude tests live in concept files, each under 1000 lines.** Given `crates/rup/tests/real_claude.rs` at 5338 lines, when it is split, then:
 - `wc -l` prints under 1000 for every resulting file, and `crates/rup/tests/real_claude.rs` no longer exists (policy).
 - Every test keeps its name, its `#[ignore]` where it had one, and its assertions; a test moves and nothing else about it changes, so each commit is one followable move (policy).
-- Every caller that names the old test target (`.config/nextest.toml` filters and `ci4` shards, the `justfile`, `package.json`, workflows, `scenarios/` citations) names the new targets in the same PR, so the same tests run in the same groups and shards (policy).
+- Every caller that names the old test target (`.config/nextest.toml` filters, the `justfile`, `package.json`, workflows, `scenarios/` citations) names the new targets in the same PR, so the same tests run in the same groups and shards (policy).
 - The split lands as one PR or several, each leaving the tree green and citing `Refs #3206`; only the last cites `Closes #3206`.
 Observer: `wc -l crates/rup/tests/*.rs` and `cargo nextest list -p rup` before and after list the same test names; `cargo nextest run -p rup` passes.
 

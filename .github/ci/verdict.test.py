@@ -340,7 +340,7 @@ class Lanes(unittest.TestCase):
             self.assertEqual(self.problems(plan=result, rust='skipped', web='skipped'), [f'plan ended {result}'])
 
     def test_ci8179d_a_skip_passes_only_where_the_plan_selected_nothing(self):
-        lanes = {'rust': 'rust', 'contracts': 'rust', 'observers': 'rust', 'apple': 'rust', 'mac': 'mac', 'web': 'web',
+        lanes = {'rust': 'rust_lanes', 'contracts': 'rust', 'observers': 'rust', 'apple': 'rust', 'mac': 'mac', 'web': 'web',
                  'chromium': 'chromium', 'first': 'first', 'install-line': 'install'}
         self.assertEqual(self.problems(**dict.fromkeys(lanes, 'skipped')), [])
         for lane, output in lanes.items():

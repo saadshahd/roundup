@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import json
 import tempfile
 import subprocess
+import shutil
 import signal
 import os
 import time
@@ -138,8 +139,8 @@ class E14(unittest.TestCase):
             report = directory / "junit.xml"
             (directory / ".config").mkdir()
             (directory / ".config/nextest.toml").write_text("")
-            config = observer.nextest_config(directory, directory, "ci1")
-            result = subprocess.run(["cargo", "nextest", "run", "--manifest-path", str(directory / "Cargo.toml"), "--config-file", str(config), "--profile", "ci1"], env=dict(os.environ, E14_RUST_EVENTS=str(directory / "rust-events")), capture_output=True, text=True, timeout=60)
+            config = observer.nextest_config(directory, directory)
+            result = subprocess.run(["cargo", "nextest", "run", "--manifest-path", str(directory / "Cargo.toml"), "--config-file", str(config)], env=dict(os.environ, E14_RUST_EVENTS=str(directory / "rust-events")), capture_output=True, text=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             rows = observer.rust_rows(report)
             self.assertEqual(len(rows), 1)
@@ -149,7 +150,7 @@ class E14(unittest.TestCase):
             (directory / "tests" / f"{binary}.rs").write_text(f'#[test] fn {prefix}observer_fixture() {{ panic!("expected failure"); }}')
             for trace in (directory / "rust-events").iterdir():
                 trace.unlink()
-            failed = subprocess.run(["cargo", "nextest", "run", "--manifest-path", str(directory / "Cargo.toml"), "--config-file", str(config), "--profile", "ci1"], env=dict(os.environ, E14_RUST_EVENTS=str(directory / "rust-events")), capture_output=True, text=True, timeout=60)
+            failed = subprocess.run(["cargo", "nextest", "run", "--manifest-path", str(directory / "Cargo.toml"), "--config-file", str(config)], env=dict(os.environ, E14_RUST_EVENTS=str(directory / "rust-events")), capture_output=True, text=True, timeout=60)
             self.assertEqual(failed.returncode, 100, failed.stdout + failed.stderr)
             execution = json.loads(next((directory / "rust-events").iterdir()).read_text())
             self.assertNotEqual(execution["exit_code"], 0)
@@ -181,7 +182,7 @@ class E14(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             for side in ("baseline", "head"):
-                for lane in observer.LANES:
+                for lane in ("rust1", "rust2", "web1", "web9"):
                     output = directory / side / lane
                     output.mkdir(parents=True)
                     metadata = dict(exit_code=0, started=1000, ended=2000, elapsed_seconds=1, lane=lane, full=True,
@@ -200,6 +201,10 @@ class E14(unittest.TestCase):
             self.assertEqual(failed.returncode, 1)
             self.assertIn("E14 observation FAILED", failed.stderr)
             self.assertNotIn("| head |", failed.stdout)
+            shutil.rmtree(directory / "head/web9")
+            missing = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(missing.returncode, 1)
+            self.assertIn("other lanes: ['web9']", missing.stderr)
 
 
 class CI5527(unittest.TestCase):

@@ -18,8 +18,10 @@ Status: Accepted
 
 ### `check.yml`: lanes and time
 
-- Rust runs in 15 lanes, two to five per nextest profile by its measured seconds (`RUST_SLICES`), with one test thread per vCPU: more threads starve the timed waits of daemons, fake Claude and sqlite.
-- Each Rust lane builds only the binaries its `.config/nextest.toml` profile names, under `--workspace`, so it restores what `cache` built and a test stays in its lane across commits.
+- `plan` packs the test binaries a diff reaches into Rust lanes by measured seconds (`rust_lanes()`), up to 75 s of tests each: fixed nextest profiles gave a small diff 15 machines, some for one second of tests, while the queue held every run back.
+- A Rust lane runs eight test threads on four vCPUs, since most tests wait; a test that starves at that names its `threads-required` in `.config/nextest.toml`.
+- Each Rust lane builds only its own binaries, under `--workspace`, so it restores what `main` built; a filter keeps a helper crate's anchor test out of the lane that only needs its program.
+- The Rust lanes share one saved build, which one job packs without its test programs: each lane links the few it runs, and five images of them did not fit the packing lanes' time.
 - Web shards are the fewest that keep each within the time budget on measured durations, heavy files counted whole (16 shards and 5 Rust lanes once cut burst slots from 31 to 21).
 - The test sequencer gives each file, longest first, to the shard it makes finish soonest.
 - Rust and web jobs allow long timeouts because a cold cache under a full runner pool makes setup build `rupd` for up to 16 min.
@@ -80,7 +82,7 @@ Status: Accepted
 - A test that bounds real elapsed time runs alone and first, and is never retried: a slow run is what it exists to catch.
 - AppKit observers share one group because full screen on one changes the others' work area.
 - The `mac` profile holds the tests that take a macOS path and B6's cleanup tests, whose exit confirmation differs by host PTY, with DC12684c's caller tests, since a Mac hides Apple's programs' environments; Linux runs the whole suite.
-- CPU-heavy daemon tests sit in separate lanes; a test no lane names runs in `ci1`, or `ci5` for B21's.
+- `rust-seconds.json` holds the seconds each binary keeps a lane busy, its wide tests and full test groups counted; `rust_seconds.py` rewrites it from a green run.
 - Real-Claude tests are capped because each uses up to 370 MB, and B21 reserves the group so its 8 s bound holds.
 
 ### Chromium fault tracer (`tools/chromium-faults/observe.py`)

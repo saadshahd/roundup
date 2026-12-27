@@ -2,7 +2,7 @@
 """A `main` build's Cargo state, put under a later checkout and reused only where every input is the same bytes.
 
 Usage: rust_state.py pack <name> <folder> [<build folder under $CARGO_TARGET_DIR>...] | rust_state.py restore <image> <folder>
-| rust_state.py fetch <name> <folder>
+| rust_state.py fetch <name> <folder> | rust_state.py due <name>
 
 Cargo calls a unit fresh when no input is newer than its output, and a checkout makes every file new. `pack` writes one
 image (`images.py`), `<folder>/<name>-<key>.<suffix>`, and its path to `$GITHUB_OUTPUT` as `image`: the build folders (`debug` when none is
@@ -10,7 +10,8 @@ named), the crates Cargo unpacked, and the blob of every file of the commit they
 not hold. `restore` opens it, dates each file whose blob and mode are the same before every build, and every other file
 now, so Cargo rebuilds what reads a changed file, and leaves a file `restored` in the folder. A state with another key, or one newer than this machine's clock,
 is not used: the build is then cold, never stale. `fetch` restores the newest artifact of that name and key that `main`, or
-a dispatched run of this branch, uploaded; a push packs none while the newest is under 15 minutes old."""
+a dispatched run of this branch, uploaded; a push packs none while the newest is under 15 minutes old,
+and `due` writes `due=true` to `$GITHUB_OUTPUT` when it would pack one."""
 import hashlib
 import json
 import os
@@ -57,12 +58,23 @@ def tree():
     return files
 
 
+def packs(name):
+    """Whether this run packs the image `name`."""
+    if os.environ.get('GITHUB_EVENT_NAME') == 'push' and (last := newest(name)) and age(last) < 900:
+        print(f'rust-state: {name} is under 15 minutes old')
+        return False
+    return True
+
+
+def due(name):
+    output('due', str(packs(f'{name}-{key()}.{SUFFIX}')).lower())
+
+
 def pack(name, folder, *built):
     if dirty := run('git', 'status', '--porcelain', '--untracked-files=no'):
         raise SystemExit(f'rust-state: the build read files no commit holds:\n{dirty}')
     image = Path(folder).absolute() / f'{name}-{key()}.{SUFFIX}'
-    if os.environ.get('GITHUB_EVENT_NAME') == 'push' and (last := newest(image.name)) and age(last) < 900:
-        print(f'rust-state: {image.name} is under 15 minutes old')
+    if not packs(image.name):
         return
     folders = [(target() / path).absolute() for path in built or ['debug']]
     folders += [cargo_home().absolute() / path for path in ('registry', 'git') if (cargo_home() / path).exists()]
@@ -118,4 +130,4 @@ def fetch(name, folder):
 
 
 if __name__ == '__main__':
-    {'pack': pack, 'restore': restore, 'fetch': fetch}[sys.argv[1]](*sys.argv[2:])
+    {'due': due, 'pack': pack, 'restore': restore, 'fetch': fetch}[sys.argv[1]](*sys.argv[2:])
