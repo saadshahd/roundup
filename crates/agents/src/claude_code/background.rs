@@ -481,7 +481,7 @@ mod tests {
 
     #[test]
     fn a7180d_a_judged_ask_shows_needs_you_while_a_process_runs() {
-        let (mut a, _) = stop_behind_npm_test("Here is what you asked for.");
+        let (mut a, _) = stop_behind_npm_test(crate::closing::tests::UNSURE);
         assert_eq!(kind(&a), Kind::Working);
         let unclear = a.view().unclear.unwrap();
         a.observe_completion(crate::Observation::Judged {
