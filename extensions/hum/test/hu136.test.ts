@@ -78,7 +78,7 @@ describe("HU136", () => {
 		writeFileSync(join(cwd, "a.md"), "1\n4\n5\n6\n");
 		git("commit", "-qam", "change");
 
-		const change = readChange(cwd, { loosenedCheck: { added: [], removed: [] }, enginePackage: "x", lockfiles: [] });
+		const change = readChange(cwd, { loosenedCheck: { added: [], removed: [] }, enginePackage: "x", lockfiles: [] }, "origin/main");
 
 		expect(change.files).toEqual([{ path: "a.md", added: 3, removed: 2 }]);
 	});

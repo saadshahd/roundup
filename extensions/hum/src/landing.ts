@@ -63,8 +63,11 @@ export const createLanding = (host: Host, { branchOf, persist, advance, stick }:
 
 			await host.push(branch);
 
-			const { number, missingLabels = [] } = await host.openPr({ branch, base, title: todo.title, body: todo.body, todo: id });
+			const opened = run.pr === undefined ? await host.openPr({ branch, base, title: todo.title, body: todo.body, todo: id }) : { number: run.pr, missingLabels: [] };
+			const { number, missingLabels = [] } = opened;
 
+			run.pr = number;
+			await persist(id);
 			await host.armAutoMerge(number);
 			await host.linkPr(id, number);
 

@@ -5695,6 +5695,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim"
+version = "0.0.0"
+dependencies = [
+ "libc",
+ "sim-page",
+ "tempfile",
+]
+
+[[package]]
 name = "sim-page"
 version = "0.0.0"
 dependencies = [
@@ -5707,7 +5716,6 @@ version = "0.0.0"
 dependencies = [
  "libc",
  "sim-page",
- "tempfile",
 ]
 
 [[package]]

@@ -83,7 +83,7 @@ it("u7638a_a_todo_and_a_pad_open_in_the_main_area_by_every_route", () => {
 it("u7638a_a_todo_opened_by_its_row_key_shows_in_the_main_area", async () => {
   const { connected } = await mountTodos([todo(1)]);
   const row = await screen.findByRole("button", { name: /#1 / });
-  const covered = () => document.querySelector(".window")?.hasAttribute("data-main-area");
+  const covered = () => document.querySelector(".window [data-main-area]") !== null;
 
   row.focus();
   fireEvent.keyDown(row, { key: "Enter", code: "Enter" });
@@ -115,12 +115,12 @@ it("u7638a_esc_brings_the_terminal_back_with_focus", async () => {
   const { connected, field } = await mountTerminal();
   field.focus();
   connected.drawer.open(() => <p>item</p>, "key", { kind: "pad", project: "/p" });
-  await vi.waitFor(() => expect(document.querySelector(".window")?.hasAttribute("data-main-area")).toBe(true));
+  await vi.waitFor(() => expect(document.querySelector(".window [data-main-area]") !== null).toBe(true));
 
   fireEvent.keyDown(document.body, { key: "Escape" });
   flush();
   expect(connected.drawer.content()).toBeNull();
-  expect(document.querySelector(".window")?.hasAttribute("data-main-area")).toBe(false);
+  expect(document.querySelector(".window [data-main-area]") !== null).toBe(false);
   await vi.waitFor(() => expect(document.activeElement).toBe(field));
 
   connected.drawer.open(() => <p>item</p>, "key", { kind: "todo", project: "/p" });
@@ -155,14 +155,14 @@ it("u7638a_a_hidden_terminal_keeps_its_output_and_gets_no_resize", async () => {
   const window = () => document.querySelector(".window");
 
   connected.drawer.open(() => <p>item</p>, "pointer", { kind: "todo", project: "/p" });
-  await vi.waitFor(() => expect(window()?.hasAttribute("data-main-area")).toBe(true));
+  await vi.waitFor(() => expect(window()?.querySelector("[data-main-area]") !== null).toBe(true));
   expect(window()?.querySelector(".centre")?.contains(field)).toBe(true);
 
   app.emitOutput("t-a", "while hidden");
   await vi.waitFor(() => expect(written.join("")).toContain("while hidden"));
 
   connected.drawer.close("pointer");
-  await vi.waitFor(() => expect(window()?.hasAttribute("data-main-area")).toBe(false));
+  await vi.waitFor(() => expect(window()?.querySelector("[data-main-area]") !== null).toBe(false));
 
   expect(field.isConnected).toBe(true);
   expect(disposed).not.toHaveBeenCalled();
