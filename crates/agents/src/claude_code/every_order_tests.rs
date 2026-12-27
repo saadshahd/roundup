@@ -1,8 +1,3 @@
-//! Drives the real adapter through every order of events that `world` allows, and compares
-//! the Status it shows with who is really waited on (U8030a, U8030d, U8030h, U8030i, A7180d, DCL3).
-//! Each `Open` row is a known wrong Status with its shortest order. A fix makes its row
-//! fail here: take the row out. An order that goes wrong in a new way fails too.
-
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 mod explorer;
@@ -19,13 +14,12 @@ const NOW: Limits = Limits {
     shell: false,
     reopens: false,
     interrupt_hook: true,
-    reports: false,
+    reports_instead_of_titles: false,
 };
 
 type Open = (Wrong, &'static str, &'static str);
 
-/// A Claude Code with neither the `Interrupt` hook nor the report gives no sign of these.
-const NO_INTERRUPT_HOOK: &[Open] = &[
+const NO_SIGN_WITHOUT_INTERRUPT_HOOK: &[Open] = &[
     (
         Wrong::Over,
         "Denies(Main)",
@@ -38,8 +32,6 @@ const NO_INTERRUPT_HOOK: &[Open] = &[
     ),
 ];
 
-/// One hook is lost, comes one act late, or comes twice. No order goes wrong when it comes
-/// twice in a row.
 const FAULTS: &[Open] = &[
     (
         Wrong::HiddenDialog,
@@ -175,11 +167,9 @@ fn same(open: &[Open], wrong: BTreeMap<Class, String>) {
             failed.push(format!("now goes wrong: {class:?}\n    {order}"));
         }
     }
-    failed.extend(
-        named
-            .into_iter()
-            .map(|(class, order)| format!("no longer goes wrong so: {class:?}\n    {order}")),
-    );
+    failed.extend(named.into_iter().map(|(class, order)| {
+        format!("no longer goes wrong so, take the row out: {class:?}\n    {order}")
+    }));
     assert!(failed.is_empty(), "\n{}", failed.join("\n"));
 }
 
@@ -215,7 +205,7 @@ fn u8030a_every_order_of_a_program_without_the_interrupt_hook() {
         ..NOW
     };
     holds_but_for(
-        NO_INTERRUPT_HOOK,
+        NO_SIGN_WITHOUT_INTERRUPT_HOOK,
         explore(limits, 8, false, &BTreeSet::new()),
     );
 }
@@ -236,7 +226,7 @@ fn u8030e_every_order_in_a_terminal_that_takes_reports() {
         },
     ] {
         let limits = Limits {
-            reports: true,
+            reports_instead_of_titles: true,
             ..limits
         };
         holds_but_for(&[], explore(limits, 8, false, &BTreeSet::new()));
@@ -272,13 +262,13 @@ fn u8030a_every_order_of_any_length() {
         },
         Limits {
             helpers: 1,
-            reports: true,
+            reports_instead_of_titles: true,
             ..NOW
         },
     ] {
         let known: &[&[Open]] = match limits.interrupt_hook {
             true => &[],
-            false => &[NO_INTERRUPT_HOOK],
+            false => &[NO_SIGN_WITHOUT_INTERRUPT_HOOK],
         };
         let seen = explore(limits, usize::MAX, false, &classes(known));
         assert!(seen.closed);

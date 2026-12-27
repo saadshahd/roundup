@@ -1,18 +1,15 @@
-//! `recorded.txt` holds what Claude Code 2.1.357 sent in 38 played sessions, one a line,
-//! as event names only. The world must be able to send each of them, in that order.
-
 use std::collections::BTreeSet;
 
 use super::world::{Act, Limits, SPIN, Sent, World};
 
-const RECORDED: &str = include_str!("recorded.txt");
+const CLAUDE_CODE_2_1_357_SENT: &str = include_str!("recorded.txt");
 
 const LIMITS: Limits = Limits {
     helpers: 2,
     shell: true,
     reopens: false,
     interrupt_hook: true,
-    reports: false,
+    reports_instead_of_titles: false,
 };
 
 fn seen_as(sent: &Sent) -> Option<String> {
@@ -59,7 +56,7 @@ fn follows(world: &World, line: &[&str], tried: &mut BTreeSet<(usize, String)>) 
 
 #[test]
 fn u8030c_the_world_can_send_every_recorded_order() {
-    let stuck: Vec<String> = RECORDED
+    let stuck: Vec<String> = CLAUDE_CODE_2_1_357_SENT
         .lines()
         .filter_map(|line| {
             let (session, sent) = line.split_once(": ")?;

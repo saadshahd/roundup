@@ -20,8 +20,6 @@ const KINDS: [Kind; 5] = [
     Kind::Done,
 ];
 
-/// Everything in `ClaudeCode` that can decide a later Status, with times as ages.
-/// `freeze` names every field, so a new one does not compile until it is placed here.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct Frozen {
     status: Option<(usize, String)>,
@@ -75,7 +73,6 @@ fn freeze(adapter: &ClaudeCode, now: i64) -> Frozen {
         lapsed_start,
         hooked: _,
         clock: _,
-        // Counters, labels and the ten-minute stall: none of them decides a Kind here.
         completed: _,
         turn_started: _,
         completed_turn: _,
@@ -276,7 +273,6 @@ struct Node {
     world: World,
     owing: Option<String>,
     fault: Option<String>,
-    /// While the shown Status and the truth differ: the act they parted on.
     parted: Option<Act>,
     judged_wrong: bool,
 }
@@ -302,8 +298,6 @@ fn wrong(world: &World, shown: Option<Kind>) -> Option<Wrong> {
 
 pub type Class = (Wrong, String);
 
-/// Visits every order of acts up to `deepest`, or all of them when none is new sooner.
-/// `known` classes are left out of the result.
 pub fn explore(limits: Limits, deepest: usize, faults: bool, known: &BTreeSet<Class>) -> Seen {
     let mut live = Live::new();
     live.see(Sent::Hook(

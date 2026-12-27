@@ -1,14 +1,9 @@
-//! What a Claude Code run can really do, and whether it then waits for the person.
-//! Written from the scenarios (TS1, TS5, TS7, DCL3, A7180, U8030, QC6) and from what
-//! Claude Code 2.1.357 sent in recorded runs. It never reads the adapter.
-
 use contracts::Kind;
 use serde_json::{Value, json};
 
 pub const SPIN: &str = "◐ task";
 pub const STAR: &str = "✳ task";
 
-/// What Claude Code shows beside its screen: a title, or a report where the Terminal takes one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Drawn {
     Rests,
@@ -27,9 +22,7 @@ pub enum Who {
 pub enum Doing {
     Nothing,
     Thinking,
-    /// The tool call was announced; a dialog for it may still open.
-    Tool,
-    /// The person allowed the tool, so it runs.
+    Announced,
     Allowed,
     Asking,
 }
@@ -42,7 +35,6 @@ pub enum Dialog {
     Question,
 }
 
-/// When the resting title lands, next to the Stop hook and the process table read after it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Star {
     BeforeStop,
@@ -93,9 +85,7 @@ pub enum Sent {
     Reopened,
 }
 
-/// A subagent's dialog refused with another behind it leaves no sign until the last one is
-/// answered. Without this limit the refusals pile up and the orders never end.
-const REFUSED_BEFORE_ANOTHER: usize = 2;
+const MOST_REFUSED_UNSEEN_BEFORE_ANOTHER: usize = 2;
 
 #[derive(Clone, Copy)]
 pub struct Limits {
@@ -103,8 +93,7 @@ pub struct Limits {
     pub shell: bool,
     pub reopens: bool,
     pub interrupt_hook: bool,
-    /// Claude Code reports over OSC 7501 and draws no title.
-    pub reports: bool,
+    pub reports_instead_of_titles: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -121,9 +110,7 @@ pub struct World {
     reports: bool,
     denied: bool,
     refused_before_another: usize,
-    /// The turn was cut short; the scenarios do not say how background work then shows.
     cut_short: bool,
-    /// What roundup itself did while a dialog was open that is open still.
     upset: Option<Act>,
     reopened: bool,
 }
@@ -140,7 +127,7 @@ impl World {
             owed: false,
             closing: false,
             drawn: Drawn::Rests,
-            reports: limits.reports,
+            reports: limits.reports_instead_of_titles,
             denied: false,
             refused_before_another: 0,
             cut_short: false,
@@ -192,7 +179,7 @@ impl World {
     }
 
     pub fn shells(&self) -> bool {
-        let runs = |doing: &Doing| matches!(doing, Doing::Tool | Doing::Allowed);
+        let runs = |doing: &Doing| matches!(doing, Doing::Announced | Doing::Allowed);
         self.shell || runs(&self.main) || self.helpers.iter().any(runs)
     }
 
@@ -240,8 +227,8 @@ impl World {
                     acts.push(Act::Asks(Who::Main, Dialog::Question));
                 }
             }
-            Doing::Tool | Doing::Allowed => {
-                if self.main == Doing::Tool {
+            Doing::Announced | Doing::Allowed => {
+                if self.main == Doing::Announced {
                     self.may_ask(Who::Main, &mut acts);
                 }
                 acts.extend([Act::ToolEnds(Who::Main), Act::ToolFails(Who::Main)]);
@@ -254,7 +241,7 @@ impl World {
         if clear && self.main != Doing::Nothing {
             acts.push(Act::Escapes);
         }
-        let refusable = self.refused_before_another < REFUSED_BEFORE_ANOTHER;
+        let refusable = self.refused_before_another < MOST_REFUSED_UNSEEN_BEFORE_ANOTHER;
         if refusable && (self.main != Doing::Nothing || !clear) {
             acts.push(Act::RoundupStops);
         }
@@ -264,7 +251,7 @@ impl World {
                     acts.push(Act::ToolStarts(Who::Helper(at)));
                     acts.extend([false, true].map(|rests| Act::HelperEnds { at, rests }));
                 }
-                Doing::Tool => {
+                Doing::Announced => {
                     self.may_ask(Who::Helper(at), &mut acts);
                     acts.push(Act::ToolEnds(Who::Helper(at)));
                 }
@@ -322,7 +309,7 @@ impl World {
             Act::PromptMidTurn => sent.push(self.main_hook("UserPromptSubmit")),
             Act::ToolStarts(who) => {
                 sent.push(self.tool_hook("PreToolUse", who, "Bash"));
-                *self.doing(who) = Doing::Tool;
+                *self.doing(who) = Doing::Announced;
             }
             Act::ToolEnds(who) | Act::ToolFails(who) => {
                 let event = match act {
