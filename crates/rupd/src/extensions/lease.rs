@@ -121,6 +121,7 @@ impl Host {
                     event: TodoEvent::Lapsed,
                     answer: None,
                     ready: None,
+                    pr: None,
                 },
             )
             .await;

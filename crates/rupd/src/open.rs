@@ -390,6 +390,8 @@ impl Watchers {
             Arc::new(crate::pr_watch::Live {
                 reader: daemon.reader(),
                 agents: Arc::clone(&daemon.agents),
+                todos: Arc::clone(&daemon.todos),
+                me: Arc::clone(&daemon.me),
             }),
             daemon.project.clone(),
             crate::pr_watch::EVERY,

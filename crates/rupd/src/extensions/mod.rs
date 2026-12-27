@@ -153,7 +153,7 @@ impl Host {
             settles: std::sync::atomic::AtomicU64::new(0),
             waiting: Mutex::default(),
             stalled: Mutex::default(),
-            unheard: Mutex::default(),
+            unheard: Mutex::new(heard.ends),
             daemon: Mutex::new(Weak::new()),
             scanning: tokio::sync::Mutex::new(()),
             publishing: Mutex::new(()),

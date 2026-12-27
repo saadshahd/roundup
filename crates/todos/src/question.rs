@@ -16,6 +16,7 @@ pub struct Notice {
     pub event: TodoEvent,
     pub answer: Option<String>,
     pub ready: Option<contracts::extension::ReadyChange>,
+    pub pr: Option<contracts::extension::PrReport>,
 }
 
 pub(crate) struct Open {
@@ -211,6 +212,7 @@ impl Todos {
             event: TodoEvent::Answered,
             answer: Some(text.to_owned()),
             ready: None,
+            pr: None,
         })?;
         ctx.touch(Verb::Wrote, &item(id))?;
         ctx.emit(EventData::TodoUpdated(todo.into()));

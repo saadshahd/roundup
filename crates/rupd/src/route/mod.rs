@@ -524,6 +524,8 @@ impl Daemon {
         {
             return Self::typed_waiting(first);
         }
+        let links_pr = matches!(method, "todo.create" | "todo.update")
+            && params.get("pr").is_some_and(|pr| !pr.is_null());
         let reread = match row.after {
             After::MessageSend => note_run.is_some(),
             After::PromptQueue | After::Spawn | After::PadPick => true,
@@ -536,6 +538,9 @@ impl Daemon {
         };
         let outcome =
             agents::with_attestation(conn.attested, module.call(&ctx, method, sent)).await;
+        if links_pr && outcome.is_ok() {
+            self.pr_watches.nudge();
+        }
         if let (Some(run_key), Ok(_)) = (&note_run, &outcome) {
             let body = params
                 .get("body")

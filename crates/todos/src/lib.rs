@@ -171,6 +171,62 @@ impl Todos {
         Ok(())
     }
 
+    pub fn open_prs(&self) -> Vec<u32> {
+        self.store()
+            .and_then(|store| store.list())
+            .map(|todos| {
+                todos
+                    .into_iter()
+                    .filter(|todo| !todo.done)
+                    .filter_map(|todo| todo.pr)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn linked_open(&self, pr: u32) -> Vec<u32> {
+        self.store()
+            .and_then(|store| store.list())
+            .map(|todos| {
+                todos
+                    .into_iter()
+                    .filter(|todo| !todo.done && todo.pr == Some(pr))
+                    .map(|todo| todo.id)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn tell_pr(&self, id: u32, report: contracts::extension::PrReport) -> bool {
+        let Ok(store) = self.store() else {
+            return false;
+        };
+        let (holder, hold) = match store.get(id).map(|todo| todo.owner) {
+            Ok(Some(owner)) if owner.kind == contracts::ActorKind::Ext => {
+                match store.lease(id).ok().flatten() {
+                    Some(lease) => (lease.holder, lease.hold),
+                    None => return false,
+                }
+            }
+            _ => match store.open_question(id).ok().flatten() {
+                Some(open) if open.asker.kind == contracts::ActorKind::Ext => {
+                    (open.asker, open.hold)
+                }
+                _ => return false,
+            },
+        };
+        self.notify(Notice {
+            holder,
+            todo: id,
+            hold,
+            event: contracts::extension::TodoEvent::Pr,
+            answer: None,
+            ready: None,
+            pr: Some(report),
+        })
+        .is_ok()
+    }
+
     pub async fn complete_merged(
         &self,
         ctx: &Ctx,

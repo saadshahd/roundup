@@ -56,6 +56,8 @@ Each Extension is a child process of `rupd` running its `module` with the owner'
 
 The `agent` frame's `event` is `idle`, `ended` or `stalled` (HU140). `idle` waits until the Agent has no open work (a wake, a question, a Todo blocker, a background shell or Agent, a running child) and, if it had some, has stayed idle for 10 s; `ended` is never held. `stalled` is sent once per stall with a `cause`: `never-started`, `asking-at-startup`, `quiet`, or `waiting` (ten awake minutes with no signal from the Agent or any Agent it waits on; `waitingOn` names what it waits on). A signal from the Agent ends the stall.
 
+A Todo's `todo` frame also has the event `pr` (HU148, HU149), sent to the Extension that owns the Todo, or whose question on it is open, for the pull request linked with `todo.update {pr}`. It carries `pr`: `{number, head, state, approved, passed, failed: [{name, link}], running, changes, mergedAt?}`. `state` is the first that fits of `conflicts`, `behind`, `failed`, `changes`, `waiting` (a draft is `waiting`), or `merged` or `closed` when the pull request ended; `passed`, `failed` and `running` name the base's required checks (every check when it requires none); `changes` links each review that asked for changes and its reviewer has not replaced. A frame goes only when it differs from the last one for that Todo, and an end goes once and waits for an Extension that is down, across a restart of the Daemon. The same watch serves an Agent's own pull request notes, and no poll runs in the Extension.
+
 ## Provenance
 
 `rupd` records calls with `actor` (`{kind:"user"|"agent"|"ext", id, parent}`) in the append-only Touch log. An Extension's permitted calls retain its identity and authority.

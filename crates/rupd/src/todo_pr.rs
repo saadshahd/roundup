@@ -1,6 +1,7 @@
 use std::sync::Weak;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use contracts::extension::{PrReport, PrStanding};
 use contracts::github::State;
 use contracts::todo::{PrCheck, PrState, TodoId};
 use contracts::{Actor, EventData};
@@ -17,7 +18,41 @@ fn check(id: u32, pr: u32, state: PrState, cause: Option<String>) -> PrCheck {
     }
 }
 
+fn ended_report(number: u32, merged_at: String) -> PrReport {
+    PrReport {
+        number,
+        head: String::new(),
+        state: PrStanding::Merged,
+        approved: false,
+        passed: Vec::new(),
+        failed: Vec::new(),
+        running: Vec::new(),
+        changes: Vec::new(),
+        merged_at: Some(merged_at),
+    }
+}
+
 impl Daemon {
+    pub(crate) async fn hear_pr(&self, todo: u32, report: PrReport) {
+        if let Some(at) = &report.merged_at {
+            let ctx = self.ctx(Actor::daemon());
+            match self
+                .todos
+                .complete_merged(&ctx, todo, report.number, at)
+                .await
+            {
+                Ok(Some(_)) => {}
+                Ok(None) => return,
+                Err(err) => {
+                    log::warn!("todo {todo} not completed by its merge: {}", err.message);
+                    return;
+                }
+            }
+        }
+        self.todos.tell_pr(todo, report);
+        self.extensions.tell_notices(self).await;
+    }
+
     async fn read_todo_pr(&self, id: u32, pr: u32) -> (PrCheck, Option<String>) {
         let read = match i32::try_from(pr) {
             Ok(number) => self.pr_now(&number.to_string()).await,
@@ -42,7 +77,14 @@ impl Daemon {
         let (read, merged_at) = self.read_todo_pr(id, pr).await;
         let ctx = self.ctx(Actor::daemon());
         if let Some(at) = merged_at {
-            self.todos.complete_merged(&ctx, id, pr, &at).await?;
+            if self
+                .todos
+                .complete_merged(&ctx, id, pr, &at)
+                .await?
+                .is_some()
+            {
+                self.todos.tell_pr(id, ended_report(pr, at));
+            }
             self.extensions.tell_notices(self).await;
         }
         ctx.emit(EventData::TodoPrChecked(read.clone()));
