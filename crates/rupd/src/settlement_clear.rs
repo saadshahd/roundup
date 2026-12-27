@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use agents::ClearFacts;
-use contracts::agent::{NodeKind, RemoveSelectionParams};
+use contracts::agent::{NodeKind, RailNode, RemoveSelectionParams};
 use contracts::workstream::{
     ClearFinished, ClearFinishedParams, ClearItem, ClearKind, ClearRefusal,
 };
@@ -9,7 +9,6 @@ use contracts::{Actor, ActorKind};
 use rpc::RpcError;
 use serde_json::json;
 
-use crate::rewind::belongs;
 use crate::{Conn, Daemon};
 
 fn item(kind: ClearKind, id: impl ToString, name: &str, reason: Option<ClearRefusal>) -> ClearItem {
@@ -47,6 +46,12 @@ fn adopted_by_another(
                 && other.worktree().is_some_and(|w| w.path == mine.path)
         })
     })
+}
+
+pub(crate) fn belongs(nodes: &[RailNode], node: &RailNode, door: &str) -> bool {
+    node.ancestors(nodes)
+        .find(|above| above.id == door || above.kind() == NodeKind::Workstream)
+        .is_some_and(|above| above.id == door)
 }
 
 impl Daemon {

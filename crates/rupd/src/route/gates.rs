@@ -105,6 +105,7 @@ impl Daemon {
             Some(owner) => self
                 .agents
                 .guard_terminal_read(actor, id, owner.as_deref(), child_read)
+                .await
                 .map(|()| owner),
             None if id.parse::<u64>().is_ok_and(|n| n.to_string() == id) => {
                 Err(RpcError::not_found(format!("terminal {id}")))
@@ -131,22 +132,7 @@ impl Daemon {
         Ok(contracts::terminal::OutputStarted { offset, handle })
     }
 
-    pub(crate) async fn terminal_output_stop(
-        &self,
-        conn: &mut Conn,
-        p: contracts::terminal::TerminalId,
-    ) -> Result<(), RpcError> {
-        let port = conn
-            .output
-            .as_ref()
-            .ok_or_else(|| RpcError::internal("this call cannot receive Terminal output"))?;
-        self.guard_terminal_read(&conn.actor, false, &serde_json::json!(p))
-            .await?;
-        port.release(&p.id);
-        Ok(())
-    }
-
-    pub(crate) fn guard_terminal_open(
+    pub(crate) async fn guard_terminal_open(
         &self,
         actor: &Actor,
         params: &Value,
@@ -156,19 +142,13 @@ impl Daemon {
             Some(workstream) if actor.kind == ActorKind::Agent => {
                 self.agents
                     .guard_terminal_read(actor, workstream, Some(workstream), false)
+                    .await
             }
             None if !matches!(actor.kind, ActorKind::User | ActorKind::Agent) => Err(
                 RpcError::forbidden("only the user or an Agent may open a Project-owned Terminal"),
             ),
             _ => Ok(()),
         }
-    }
-
-    pub(crate) fn guard_route_set(&self, actor: &Actor, params: &Value) -> Result<(), RpcError> {
-        if actor.kind != ActorKind::Agent {
-            return Ok(());
-        }
-        self.agents.guard_route(actor, params)
     }
 
     pub(crate) async fn home_in_workstream(
@@ -274,7 +254,7 @@ impl Daemon {
     }
 
     pub(crate) async fn require_door(&self, actor: &Actor) -> Result<(), RpcError> {
-        let is_door = actor.kind == ActorKind::Agent && self.agents.is_door(&actor.id);
+        let is_door = actor.kind == ActorKind::Agent && self.agents.is_door(&actor.id).await;
         if is_door {
             return Ok(());
         }

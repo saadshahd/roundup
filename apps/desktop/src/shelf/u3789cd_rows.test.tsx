@@ -23,7 +23,7 @@ it.each([copy.todos, copy.pads])("u3789c_empty_groups_are_absent_%s", async tab 
  return panel; });
 
   await waitFor(() => expect(panel.querySelector(".empty-state")).not.toBeNull());
-  expect(panel.querySelectorAll('[data-shelf-group]')).toHaveLength(0);
+  expect(panel.querySelectorAll('[data-fold], .todo-row[data-todo]')).toHaveLength(0);
   expect(panel.querySelectorAll('.empty-state')).toHaveLength(1);
 });
 
@@ -32,7 +32,7 @@ it("u3789c_one_empty_line_or_add_field", async () => {
   fireEvent.click(document.querySelector('.shelf-add')!);
   const field = await screen.findByRole("textbox", { name: /new todo/i });
   expect(document.querySelector('.todos-tab .empty-state')).toBeNull();
-  expect(document.querySelectorAll('.todos-tab [data-shelf-group]')).toHaveLength(0);
+  expect(document.querySelectorAll('.todos-tab .todo-row[data-todo]')).toHaveLength(0);
   fireEvent.keyDown(field, { key: "Escape" });
   await waitFor(() => expect(document.querySelector('.todos-tab .empty-state')).not.toBeNull());
   expect(rpcCalls(app, "todo.create")).toEqual([]);
@@ -41,7 +41,7 @@ it("u3789c_one_empty_line_or_add_field", async () => {
   fireEvent.input(again, {target:{value:"first item"}});
   flush();
   fireEvent.keyDown(again, {key:"Enter"});
-  await waitFor(() => expect(document.querySelectorAll('.todos-tab [data-shelf-group]')).toHaveLength(1));
+  await waitFor(() => expect(document.querySelectorAll('.todos-tab .todo-row[data-todo]')).toHaveLength(1));
   expect(document.querySelector('.todos-tab .empty-state')).toBeNull();
   const [made] = await app.rpc("todo.list", null);
   await app.rpc("todo.complete", {id:made!.id});
@@ -91,7 +91,7 @@ it.each(["todo", "pad"].flatMap(kind => ["delete", "move"].map(action => ({kind,
   }
 
   const panel = () => document.querySelector(kind === "todo" ? '.todos-tab' : '.pads-tab')!;
-  const group = kind === "pad" ? '[data-pad="only item"]' : '[data-shelf-group]';
+  const group = kind === "pad" ? '[data-pad="only item"]' : '.todo-row[data-todo]';
   await waitFor(() => expect(panel().querySelectorAll(group)).toHaveLength(1));
 
   if ("id" in item) {

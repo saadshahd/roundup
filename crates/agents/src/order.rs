@@ -86,19 +86,56 @@ const ORDER_NEED: &str = "an `order` with the ask, the done condition and the li
 const KIND_NEED: &str = "`order.kind`, `work` or `clarification`, for example \
      `{\"kind\":\"work\",\"ask\":\"…\",\"limits\":[]}`";
 
+const WORK_KEYS: [&str; 5] = ["kind", "title", "ask", "done", "limits"];
+const CLARIFICATION_KEYS: [&str; 2] = ["kind", "question"];
+
 pub(crate) fn check_kind(value: &serde_json::Value, by_agent: bool) -> Result<(), RpcError> {
-    let kindless = value
-        .get("order")
-        .and_then(serde_json::Value::as_object)
-        .is_some_and(|order| !order.contains_key("kind"));
-    if !kindless {
+    let Some(order) = value.get("order").and_then(serde_json::Value::as_object) else {
+        return Ok(());
+    };
+    let kind = order.get("kind").and_then(serde_json::Value::as_str);
+    let takes: &[&str] = match kind {
+        Some("clarification") => &CLARIFICATION_KEYS,
+        Some("work") => &WORK_KEYS,
+        _ => &[],
+    };
+    let unknown: Vec<&str> = order
+        .keys()
+        .map(String::as_str)
+        .filter(|key| {
+            if kind.is_none() {
+                !WORK_KEYS.contains(key) && !CLARIFICATION_KEYS.contains(key)
+            } else {
+                !takes.is_empty() && !takes.contains(key)
+            }
+        })
+        .collect();
+    let kindless = !order.contains_key("kind");
+    if !kindless && unknown.is_empty() {
         return Ok(());
     }
     let mut needs = Vec::new();
-    if by_agent && value.get("role").is_none_or(serde_json::Value::is_null) {
-        needs.push(ROLE_NEED);
+    if kindless && by_agent && value.get("role").is_none_or(serde_json::Value::is_null) {
+        needs.push(ROLE_NEED.to_owned());
     }
-    needs.push(KIND_NEED);
+    if kindless {
+        needs.push(KIND_NEED.to_owned());
+    }
+    if !unknown.is_empty() {
+        let named: Vec<String> = unknown.iter().map(|key| format!("`{key}`")).collect();
+        let takes = if kind == Some("clarification") {
+            CLARIFICATION_KEYS.as_slice()
+        } else {
+            WORK_KEYS.as_slice()
+        };
+        let listed: Vec<String> = takes.iter().map(|key| format!("`{key}`")).collect();
+        let word = if unknown.len() == 1 { "key" } else { "keys" };
+        needs.push(format!(
+            "an `order` without the {word} {}; it takes {}",
+            named.join(", "),
+            listed.join(", ")
+        ));
+    }
     Err(RpcError::new(
         code::INVALID_PARAMS,
         format!("a spawn needs {}", needs.join("; and ")),

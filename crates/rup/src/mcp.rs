@@ -1,9 +1,10 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use crate::machine;
-use backon::{ConstantBuilder, Retryable};
+use backon::{ConstantBuilder, ExponentialBuilder, Retryable};
 use contracts::bubble_rule;
 use contracts::{Actor, ActorKind, agent, terminal, workstream};
 use rmcp::model::{
@@ -13,11 +14,10 @@ use rmcp::model::{
 };
 use rmcp::service::{NotificationContext, RequestContext, RoleServer};
 use rmcp::{ErrorData, ServerHandler, Service, ServiceExt};
+pub(crate) use rpc::CALL_TIMEOUT;
 use rpc::RpcError;
 use schemars::JsonSchema;
 use serde_json::Value;
-
-pub(crate) const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub(crate) const RECONNECT_WAIT: Duration = Duration::from_secs(3);
 const RECONNECT_STEP: Duration = Duration::from_millis(250);
@@ -29,7 +29,7 @@ pub(crate) mod todo_page;
 use agent_tools::{
     agent_check_report, agent_context, agent_digest, agent_extras, agent_extras_add,
     agent_set_order, agent_set_visibility, agent_spawn, agent_wait_end, agent_wake, message_report,
-    todo_list, workstream_clear_finished, workstream_rewind,
+    todo_list, workstream_clear_finished,
 };
 
 const TOOLS_TTL_MS: u64 = 3_600_000;
@@ -56,6 +56,7 @@ pub(crate) enum Delivery {
     Stream,
 }
 
+#[derive(Clone)]
 pub(crate) struct Offered {
     pub(crate) method: &'static str,
     pub(crate) tool: Tool,
@@ -409,14 +410,6 @@ pub(crate) fn success_text(method: &str, params: &Value, result: Value) -> Strin
     match method {
         "deliverable.remove" => format!("removed publication {id}"),
         "pad.export" => format!("exported Pad {} to {}", field("name"), field("path")),
-        "pad.setStorage" => format!(
-            "{} Pad files",
-            if params["files"] == true {
-                "enabled"
-            } else {
-                "disabled"
-            }
-        ),
         "agent.discard" => format!("discarded Worktree of Agent {id}"),
         "rail.move" => format!(
             "moved {id} to {}",
@@ -461,40 +454,9 @@ pub(crate) async fn is_door(client: &rpc::Client, id: &str) -> Result<bool, Stri
 struct Shim {
     socket: PathBuf,
     actor: Actor,
-    tools: Vec<Offered>,
-    channel: Option<std::sync::Arc<Channel>>,
-}
-
-struct Channel {
-    id: String,
-    start: rpc::Client,
+    tools: tokio::sync::OnceCell<Vec<Offered>>,
     reported: tokio::sync::OnceCell<()>,
-    listed: std::sync::atomic::AtomicBool,
-}
-
-impl Channel {
-    async fn report(&self) {
-        self.reported
-            .get_or_init(|| async {
-                let up = self.start.request(
-                    "agent.channelUp",
-                    contracts::agent::NodeId {
-                        id: self.id.clone(),
-                    },
-                );
-                match tokio::time::timeout(CALL_TIMEOUT, up).await {
-                    Ok(Ok(_)) => {}
-                    Ok(Err(err)) => {
-                        eprintln!("rup: the Daemon did not take the Channel report: {err}");
-                    }
-                    Err(_) => eprintln!(
-                        "rup: no answer to the Channel report within {}s",
-                        CALL_TIMEOUT.as_secs()
-                    ),
-                }
-            })
-            .await;
-    }
+    listed: AtomicBool,
 }
 
 impl Shim {
@@ -548,14 +510,72 @@ impl Shim {
             .await
     }
 
-    async fn is_door(&self, start: &rpc::Client) -> bool {
-        match is_door(start, &self.actor.id).await {
-            Ok(door) => door,
-            Err(why) => {
-                eprintln!("rup: {why}, so no digest tool");
-                false
-            }
+    async fn known_tools(&self) -> Result<&[Offered], Gone> {
+        self.tools
+            .get_or_try_init(|| async {
+                let client = self.connect().await?;
+                let door = is_door(&client, &self.actor.id)
+                    .await
+                    .map_err(|why| Gone::Unreachable(why, None))?;
+                Ok(offers(door))
+            })
+            .await
+            .map(Vec::as_slice)
+    }
+
+    async fn offered(&self) -> std::borrow::Cow<'_, [Offered]> {
+        match tokio::time::timeout(RECONNECT_WAIT, self.known_tools()).await {
+            Ok(Ok(tools)) => tools.into(),
+            _ => offers(false).into(),
         }
+    }
+
+    async fn report_channel(&self) -> Result<(), Gone> {
+        self.known_tools().await?;
+        if self.actor.kind != ActorKind::Agent || machine::active() {
+            return Ok(());
+        }
+        self.reported
+            .get_or_try_init(|| async {
+                let client = self.connect().await?;
+                let own = contracts::agent::NodeId {
+                    id: self.actor.id.clone(),
+                };
+                let up = client.request("agent.channelUp", own);
+                match tokio::time::timeout(CALL_TIMEOUT, up).await {
+                    Ok(Ok(_)) => {}
+                    Ok(Err(err)) if err.code == rpc::code::UNKNOWN_OUTCOME => {
+                        return Err(Gone::Unreachable(err.to_string(), None));
+                    }
+                    Ok(Err(err)) => {
+                        eprintln!("rup: the Daemon did not take the Channel report: {err}");
+                    }
+                    Err(_) => {
+                        return Err(Gone::Unreachable(
+                            "no answer to the Channel report".into(),
+                            None,
+                        ));
+                    }
+                }
+                Ok(())
+            })
+            .await
+            .copied()
+    }
+
+    async fn reach_the_daemon(&self, peer: rmcp::Peer<RoleServer>, offered: bool) {
+        let forever = || {
+            ExponentialBuilder::default()
+                .with_min_delay(RECONNECT_STEP)
+                .with_max_delay(RECONNECT_WAIT)
+                .without_max_times()
+        };
+        let known = (|| self.known_tools()).retry(forever()).await;
+        let stood_in = offers(false).len();
+        if !offered && known.is_ok_and(|tools| tools.len() != stood_in) {
+            let _ = peer.notify_tool_list_changed().await;
+        }
+        let _ = (|| self.report_channel()).retry(forever()).await;
     }
 
     async fn children_named(
@@ -661,7 +681,7 @@ impl Shim {
     }
 }
 
-struct CacheHinted(Shim);
+struct CacheHinted(std::sync::Arc<Shim>);
 
 impl Service<RoleServer> for CacheHinted {
     async fn handle_request(
@@ -669,9 +689,15 @@ impl Service<RoleServer> for CacheHinted {
         request: ClientRequest,
         context: RequestContext<RoleServer>,
     ) -> Result<ServerResult, ErrorData> {
+        let peer = context.peer.clone();
         let mut result = Service::handle_request(&self.0, request, context).await?;
         if let ServerResult::ListToolsResult(list) = &mut result {
-            list.ttl_ms = Some(TOOLS_TTL_MS);
+            let known = self.0.tools.initialized();
+            if !self.0.listed.swap(true, Ordering::SeqCst) {
+                let shim = std::sync::Arc::clone(&self.0);
+                tokio::spawn(async move { shim.reach_the_daemon(peer, known).await });
+            }
+            list.ttl_ms = Some(if known { TOOLS_TTL_MS } else { 0 });
             list.cache_scope = Some(CacheScope::Public);
         }
         Ok(result)
@@ -706,8 +732,13 @@ impl ServerHandler for Shim {
     }
 
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(Implementation::new("roundup", env!("CARGO_PKG_VERSION")))
+        ServerConfig::new(
+            ServerCapabilities::builder()
+                .enable_tools()
+                .enable_tool_list_changed()
+                .build(),
+        )
+        .with_server_info(Implementation::new("roundup", env!("CARGO_PKG_VERSION")))
     }
 
     async fn list_tools(
@@ -715,18 +746,11 @@ impl ServerHandler for Shim {
         request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
-        if let Some(channel) = &self.channel
-            && !channel
-                .listed
-                .swap(true, std::sync::atomic::Ordering::SeqCst)
-        {
-            let channel = channel.clone();
-            tokio::spawn(async move { channel.report().await });
-        }
         let tools = match request.and_then(|r| r.cursor) {
             Some(_) => Vec::new(),
             None => self
-                .tools
+                .offered()
+                .await
                 .iter()
                 .map(|offer| with_arguments(&offer.tool))
                 .collect(),
@@ -739,10 +763,8 @@ impl ServerHandler for Shim {
         request: CallToolRequestParams,
         _context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
-        if let Some(channel) = &self.channel
-            && channel.listed.load(std::sync::atomic::Ordering::SeqCst)
-        {
-            channel.report().await;
+        if self.listed.load(Ordering::SeqCst) {
+            let _ = tokio::time::timeout(RECONNECT_WAIT, self.report_channel()).await;
         }
         if matches!(request.name.as_ref(), "ask_send" | "ask_list" | "ask_pick") {
             return Err(ErrorData::new(
@@ -754,8 +776,8 @@ impl ServerHandler for Shim {
                 None,
             ));
         }
-        let offer = self
-            .tools
+        let offered = self.offered().await;
+        let offer = offered
             .iter()
             .find(|offer| offer.tool.name == request.name)
             .ok_or_else(|| {
@@ -801,60 +823,54 @@ async fn serve(actor: Actor) -> Result<(), String> {
     let mut shim = Shim {
         socket,
         actor,
-        tools: tools(false),
-        channel: None,
+        tools: tokio::sync::OnceCell::new(),
+        reported: tokio::sync::OnceCell::new(),
+        listed: AtomicBool::new(false),
     };
     if machine::active() {
-        shim.tools = tools(true);
-        shim.tools.retain(|offer| machine::offers(&offer.tool.name));
+        let mut remote = tools(true);
+        remote.retain(|offer| machine::offers(&offer.tool.name));
+        shim.tools = tokio::sync::OnceCell::new_with(Some(remote));
         let id = shim.actor.id.clone();
         if shim.actor.kind == ActorKind::Agent {
             let _ = machine::spool(&id, "agent.channelUp", |_| serde_json::json!({ "id": id }));
         }
-        return shim.run().await;
     }
-    let start = shim.connect().await.map_err(|gone| gone.to_string())?;
-    let meta = shim.is_door(&start).await;
-    if meta {
-        shim.tools = door_tools();
-    }
-    if let Ok(guide) = std::env::var("ROUNDUP_NAMING_GUIDE") {
-        for offer in &mut shim.tools {
-            if offer.method == "pad.create" {
-                let description = offer.tool.description.as_deref().unwrap_or_default();
-                offer.tool.description =
-                    Some(format!("{description} Naming guide: {guide}").into());
-            } else if offer.method == "agent.spawn" {
-                let description = offer.tool.description.as_deref().unwrap_or_default();
-                offer.tool.description = Some(format!(
-                    "{description} Naming guide: {guide} Supply an optional name, trimmed and at most 42 characters; sibling collisions receive a suffix. When name is omitted, the first prompt names the child if Automatic renaming is on, otherwise it keeps its current name."
-                ).into());
-            }
-        }
-    }
-    if shim.actor.kind == ActorKind::Agent {
-        shim.channel = Some(std::sync::Arc::new(Channel {
-            id: shim.actor.id.clone(),
-            start,
-            reported: tokio::sync::OnceCell::new(),
-            listed: std::sync::atomic::AtomicBool::new(false),
-        }));
-    }
-    shim.run().await
+    let shim = std::sync::Arc::new(shim);
+    let served = serve_stdio(std::sync::Arc::clone(&shim)).await;
+    shim.known_tools().await.map_err(|gone| gone.to_string())?;
+    served
 }
 
-impl Shim {
-    async fn run(self) -> Result<(), String> {
-        let running = CacheHinted(self)
-            .serve(rmcp::transport::stdio())
-            .await
-            .map_err(|err| err.to_string())?;
-        running
-            .waiting()
-            .await
-            .map(|_| ())
-            .map_err(|err| err.to_string())
+async fn serve_stdio(shim: std::sync::Arc<Shim>) -> Result<(), String> {
+    let running = CacheHinted(shim)
+        .serve(rmcp::transport::stdio())
+        .await
+        .map_err(|err| err.to_string())?;
+    running
+        .waiting()
+        .await
+        .map(|_| ())
+        .map_err(|err| err.to_string())
+}
+
+fn offers(door: bool) -> Vec<Offered> {
+    let mut offers = if door { door_tools() } else { tools(false) };
+    let Ok(guide) = std::env::var("ROUNDUP_NAMING_GUIDE") else {
+        return offers;
+    };
+    for offer in &mut offers {
+        let more = match offer.method {
+            "pad.create" => format!("Naming guide: {guide}"),
+            "agent.spawn" => format!(
+                "Naming guide: {guide} Supply an optional name, trimmed and at most 42 characters; sibling collisions receive a suffix. When name is omitted, the first prompt names the child if Automatic renaming is on, otherwise it keeps its current name."
+            ),
+            _ => continue,
+        };
+        let description = offer.tool.description.as_deref().unwrap_or_default();
+        offer.tool.description = Some(format!("{description} {more}").into());
     }
+    offers
 }
 
 #[cfg(test)]

@@ -36,12 +36,13 @@ const noSaveOrCancel = () => expect(screen.queryByRole("button", { name: /save|c
 it("u7641a_double_click_renames_a_todo_and_a_pad_in_place", async () => {
   const { app } = await mountTodos([item()], true);
   const row = async () => (await screen.findAllByRole("button", { name: /#5/ })).find(candidate => candidate.className !== "word") ?? fail("no row");
-  const name = async () => within(await row()).getByText("session store");
+  const rename = async () => { const target = await row(); target.focus(); fireEvent.keyDown(target, { key: "F2" }); };
+
   // SAFETY: the handler needs only the change list the Drawer reads; the other History fields are unused here.
   app.handlers["todo.getHistory"] = () => ({ changes: [{ seq: 2 }], unread: 0 }) as never;
   app.handlers["todo.update"] = () => item();
 
-  fireEvent.dblClick(await name());
+  await rename();
   const field = await screen.findByRole("textbox", { name: "Name" });
   noSaveOrCancel();
 
@@ -49,7 +50,7 @@ it("u7641a_double_click_renames_a_todo_and_a_pad_in_place", async () => {
   await waitFor(() => expect(field.isConnected).toBe(false));
   expect(callsTo(app, "todo.update")).toEqual([]);
 
-  fireEvent.dblClick(await name());
+  await rename();
   const again = await screen.findByRole("textbox", { name: "Name" });
   fireEvent.input(again, { target: { value: "session cache" } });
   fireEvent.keyDown(again, { key: "Enter" });
@@ -57,7 +58,7 @@ it("u7641a_double_click_renames_a_todo_and_a_pad_in_place", async () => {
   await waitFor(() => expect(callsTo(app, "todo.update")).toHaveLength(1));
   expect(callsTo(app, "todo.update")[0]?.params).toMatchObject({ title: "session cache" });
 
-  fireEvent.dblClick(await row());
+  fireEvent.click(await row(), { detail: 1 });
   await screen.findByRole("complementary", { name: "Drawer" });
   cleanup();
 

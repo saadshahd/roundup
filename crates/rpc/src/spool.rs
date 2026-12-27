@@ -115,10 +115,19 @@ pub fn append(queue: &Path, id: &str, line: &str) -> io::Result<()> {
     let temp = queue.join(format!(".{id}"));
     let mut file = fs::File::create(&temp)?;
     file.write_all(line.as_bytes())?;
-    fs::rename(&temp, queue.join(id))?;
+    let item = queue.join(id);
+    fs::rename(&temp, &item)?;
     ring(queue);
-    file.sync_data()?;
-    fs::File::open(queue)?.sync_all()
+    let Err(unsynced) = file
+        .sync_data()
+        .and_then(|()| fs::File::open(queue)?.sync_all())
+    else {
+        return Ok(());
+    };
+    match fs::remove_file(&item) {
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+        _ => Err(unsynced),
+    }
 }
 
 const DOORBELL: &str = ".doorbell";

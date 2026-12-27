@@ -4,8 +4,9 @@ pub use host::{
     CursorRect, GpuSurfaceHost, InputSink, KeyEvent, KeyModifiers, PointerButton, PointerEvent,
     PointerKind, Rgba, ScrollEvent, SurfaceError, SurfaceInputEvent, SurfaceMetrics, SurfaceRect,
     ThemePalette, attach_webview_surface_with_wgpu, copy_to_clipboard, detach_webview_surface,
-    resync_webview_window_surfaces, set_webview_surface_background, set_webview_surface_cursor,
-    set_webview_surface_focus, set_webview_surface_rect, set_webview_surface_reserved_keys,
+    recreate_webview_wgpu_surface, resync_webview_window_surfaces, set_webview_surface_background,
+    set_webview_surface_cursor, set_webview_surface_focus, set_webview_surface_rect,
+    set_webview_surface_reserved_keys,
 };
 
 #[cfg(test)]
@@ -46,6 +47,10 @@ pub(crate) mod tests {
             (
                 "gt3_window_focus_resync_keeps_an_opaque_terminal_layer_opaque",
                 super::host::opacity_tests::gt3_window_focus_resync_keeps_an_opaque_terminal_layer_opaque,
+            ),
+            (
+                "fp11555f_a_released_gpu_terminal_keeps_no_surface_of_its_size",
+                super::host::release_tests::fp11555f_a_released_gpu_terminal_keeps_no_surface_of_its_size,
             ),
             (
                 "gt3a_window_resync_scopes_to_target_window_and_preserves_hidden_surfaces",

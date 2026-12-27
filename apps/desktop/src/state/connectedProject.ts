@@ -157,7 +157,7 @@ const reads = new Set<RpcMethodName>([
   "agent.servers", "agent.instructions", "agent.context", "agent.brief", "agent.skills", "agent.digest", "agent.extras",
   "project.get", "project.resources", "mac.load", "agent.loads", "models.list", "import.list", "project.importDiscover",
   "message.get", "message.list", "message.reconcileWork",
-  "route.list", "ask.list",
+  "ask.list",
   "deliverable.list", "deliverable.get", "deliverable.resolve", "link.read",
   "provenance.history", "provenance.touched",
   "workstream.queue",
@@ -165,6 +165,7 @@ const reads = new Set<RpcMethodName>([
 
 const pendingUnseen = (settled: Accessor<UnseenState | null>): UnseenState => ({
   of: id => settled()?.of(id) ?? false,
+  back: id => settled()?.back(id) ?? false,
   finishAt: id => settled()?.finishAt(id) ?? 0,
   publicationAt: id => settled()?.publicationAt(id) ?? null,
   publicationFailure: () => settled()?.publicationFailure() ?? null,

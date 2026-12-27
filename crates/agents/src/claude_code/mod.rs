@@ -21,7 +21,6 @@ pub(crate) mod overview_cache;
 mod placement;
 mod printed;
 mod profiles;
-mod rewind;
 pub(crate) mod servers;
 pub mod start_settings;
 pub mod submit;
@@ -30,8 +29,10 @@ pub use decide::{DecideSlot, Decider, Point, Provider, Toggles, log_beside};
 pub use guess::Call as GuessCall;
 pub use note::{Call as NoteCall, Parts as NoteParts};
 pub use placement::Call as PlacementCall;
+pub use regenerate::{BOUND as REGENERATE_BOUND, Call as RegenerateCall};
 pub use stop::Call as StopCall;
 pub mod plugins;
+mod regenerate;
 mod skills;
 mod start_context;
 pub(crate) mod starting;
@@ -841,12 +842,17 @@ impl ClaudeCode {
                 None
             }
             Observation::QuietPrompt => {
-                let working = self
+                let ends = self
                     .status
                     .as_ref()
-                    .is_some_and(|status| status.kind == Kind::Working);
-                if self.interrupted && working && self.ending == Ending::Running {
+                    .is_some_and(|status| match status.kind {
+                        Kind::Working => true,
+                        Kind::NeedsYou => self.waits.is_only_a_closing_question(),
+                        _ => false,
+                    });
+                if self.interrupted && ends && self.ending == Ending::Running {
                     self.interrupted = false;
+                    self.waits.main_thread_closes_with(None);
                     self.settle(Kind::Idle, "idle".into())
                 } else {
                     None
@@ -907,6 +913,7 @@ impl ClaudeCode {
             next_due: self.tick_at(),
             needs_snapshot: self.ending == Ending::Running && self.background.stopped,
             quiet_since: self.quiet_since(),
+            last_signal: Some(self.active_at),
             unclear: self.unclear.clone(),
             commands: Arc::clone(&self.commands),
             commands_asked: self.commands_asked,

@@ -17,8 +17,8 @@ it.each(["todo-shelf", "pad-shelf"] as const)("u3789a_click_selects_without_open
   const { app, row } = await target(kind);
   const start = app.calls.length;
   const frame = row.closest(".shelf-row, .pad-row-head, .rail-row")!;
-  fireEvent.click(frame);
-  fireEvent.click(row, kind === "pad-shelf" ? { metaKey: true } : {});
+  fireEvent.click(frame, { metaKey: true });
+  fireEvent.click(row, { metaKey: true });
   await waitFor(() => expect(document.activeElement).toBe(row));
   expect(document.querySelector('.drawer[data-open="true"], .bubble:not([hidden])')).toBeNull();
   expect(app.calls.slice(start).filter(call => ["pad.read", "todo.getHistory", "todo.readHistory", "agent.spawn", "agent.resume", "todo.move", "pad.move", "todo.assign", "pad.setOwner"].includes(call.method))).toEqual([]);
@@ -26,9 +26,7 @@ it.each(["todo-shelf", "pad-shelf"] as const)("u3789a_click_selects_without_open
 
 it("u3789a_return_and_open_activate_once_todo_shelf", async () => {
   const { app, row } = await target("todo-shelf");
-  const arrow = row.closest('.shelf-row')!.querySelector<HTMLButtonElement>('.todo-open')!;
-  expect(arrow).not.toBeNull();
-  fireEvent.click(arrow);
+  fireEvent.click(row, { detail: 1 });
   await waitFor(() => expect(rpcCalls(app, "todo.getHistory")).toEqual([{ id: 1 }]));
   expect(document.querySelector('.drawer[data-open="true"]')).not.toBeNull();
   expect(rpcCalls(app, "todo.complete")).toEqual([]);
@@ -57,7 +55,7 @@ it.each(cases)("u3789a_return_activates_once_%s", async kind => {
 it.each(["todo-shelf", "pad-shelf", "workstream", "agent"] as const)("u3789a_rename_never_opens_%s", async kind => {
   const { app, row } = await target(kind, kind === "agent" ? ["backend", "auth", "tokens"] : ["payments"]);
   const start = app.calls.length;
-  const select = kind === "pad-shelf" ? { metaKey: true } : {};
+  const select = kind === "pad-shelf" || kind === "todo-shelf" ? { metaKey: true } : {};
   fireEvent.click(row, select);
   await settled();
   fireEvent.click(row, select);

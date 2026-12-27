@@ -247,7 +247,6 @@ Each line is a choice in `crates/agents` that the code cannot explain by itself.
 - A `comm` holding a space spills into `args` in the `ppid comm args` view, as `ps` itself printed it.
 - A command group is killed on drop (timeout, cancel, exit, or a dropped Agent), so hook descendants never outlive their phase.
 - A printed command runs only if the Agent printed it, and claiming and choosing its shell are one step, so two quick clicks never share a busy shell.
-- Rewind goes only through a provider's documented call: Codex `thread/rollback` needs its app-server and restores no files, and pi documents none.
 
 ### Rail store
 
@@ -319,7 +318,6 @@ Each line is a choice in `crates/agents` that the code cannot explain by itself.
 - The config lock's stale age is the `proper-lockfile` default (a live holder refreshes every 5 s), and its future mtimes are not stale. Claude Code refuses a messaging socket in a folder others can reach. Settings merge as Claude Code merges them: null is a value, lists concatenate and roundup's own values win.
 - The plugin probe reads no network or user configuration and runs outside the cold start path. It probes copies, because Claude imports relative modules only inside the plugin root and the pinned folders must stay clean; directory-development mode is off, because it writes into plugin roots and fails the next inventory check.
 - A slash command's write gate is held by the final write only, so paste settling never blocks Signals. Claude Code takes a return that arrives with the end of a paste as part of the paste, so the submit waits, and the whole write runs on the Terminal's input thread. `ESC` ends Claude Code's turn.
-- A rewind is a program of its own, so nothing is typed into the Agent's Terminal, and its budget is under the shim's call timeout so the Door is told the outcome.
 - A link lookup's bound is at least three times a real call's 3.8 s, and the call holds no lock.
 - One-shot calls drop schemars' `$schema` key, which Claude Code refuses before any model call, ignore a closed input pipe from a CLI that answers without reading it, and wait on `kill` so no live call races the result.
 - A settings error never quotes a value, since an `env` entry may be a secret.

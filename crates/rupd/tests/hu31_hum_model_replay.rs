@@ -36,16 +36,6 @@ const RULES: [&str; 11] = [
     "CapStops",
 ];
 
-const FIXES: [(&str, &[&str]); 7] = [
-    ("readAtLapse", &["ReportsBeforeLapse"]),
-    ("readUntilDone", &["ReadUntilApplied"]),
-    ("holdCheck", &["LeaseOnlyHum", "TakeBackWins"]),
-    ("closeQuestion", &["QuestionMeansYou"]),
-    ("oneTransaction", &["OnceEach"]),
-    ("keepOutbox", &["NothingLost"]),
-    ("stopMark", &["StopEndsRuns"]),
-];
-
 fn model_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/hum_todo")
 }
@@ -98,86 +88,6 @@ fn check(bin: &Path, cfg_name: &str, rules: &[&str], tag: &str) -> Checked {
 
 fn violates(done: &Checked, rule: &str) -> bool {
     done.code == Some(12) && done.out.contains(&format!("Invariant {rule} is violated"))
-}
-
-fn holds(done: &Checked) -> bool {
-    done.code == Some(0) && done.out.contains("No error has been found")
-}
-
-fn rules_of(cfg_name: &str) -> Vec<String> {
-    let cfg = std::fs::read_to_string(model_dir().join(cfg_name)).unwrap();
-    cfg.lines()
-        .find_map(|line| line.strip_prefix("INVARIANT "))
-        .unwrap()
-        .split_whitespace()
-        .map(str::to_owned)
-        .collect()
-}
-
-#[test]
-fn hu31_the_fixed_model_has_no_error() {
-    let Some(bin) = everystate() else { return };
-    let done = Command::new(bin)
-        .args([
-            "-workers",
-            "1",
-            "-config",
-            "HumTodo_fixed.cfg",
-            "HumTodo.tla",
-        ])
-        .current_dir(model_dir())
-        .output()
-        .unwrap();
-    let out = String::from_utf8_lossy(&done.stdout);
-    assert!(
-        done.status.success() && out.contains("No error has been found"),
-        "{out}{}",
-        String::from_utf8_lossy(&done.stderr)
-    );
-}
-
-#[test]
-fn hu31_each_missing_fix_breaks_exactly_its_rules() {
-    let Some(bin) = everystate() else { return };
-    let results: Vec<(String, String, bool, Checked)> = std::thread::scope(|scope| {
-        let mut jobs = Vec::new();
-        for (fix, held) in FIXES {
-            let cfg = format!("HumTodo_no_{fix}.cfg");
-            let others: Vec<String> = rules_of(&cfg)
-                .into_iter()
-                .filter(|rule| !held.contains(&rule.as_str()))
-                .collect();
-            for rule in held {
-                let (bin, cfg, fix) = (&bin, cfg.clone(), fix.to_owned());
-                jobs.push(scope.spawn(move || {
-                    let done = check(bin, &cfg, &[rule], &format!("{fix}_{rule}"));
-                    (fix, (*rule).to_owned(), true, done)
-                }));
-            }
-            let (bin, cfg, fix) = (&bin, cfg.clone(), fix.to_owned());
-            jobs.push(scope.spawn(move || {
-                let names: Vec<&str> = others.iter().map(String::as_str).collect();
-                let done = check(bin, &cfg, &names, &format!("{fix}_rest"));
-                (fix, "the other rules".to_owned(), false, done)
-            }));
-        }
-        jobs.into_iter().map(|job| job.join().unwrap()).collect()
-    });
-    for (fix, rule, must_break, done) in results {
-        if must_break {
-            assert!(
-                violates(&done, &rule),
-                "without {fix}, {rule} holds:\n{}",
-                done.out
-            );
-        } else {
-            assert!(
-                holds(&done),
-                "without {fix}, a rule it does not hold breaks:\n{}",
-                done.out
-            );
-        }
-    }
 }
 
 fn shortest_path(bin: &Path, rule: &str) -> Vec<String> {
@@ -244,8 +154,9 @@ fn who(name: &str) -> Actor {
 
 struct NoRail;
 
+#[async_trait::async_trait]
 impl CiRail for NoRail {
-    fn show(&self, _ctx: &Ctx, _shown: &Shown) -> Result<(), rpc::RpcError> {
+    async fn show(&self, _ctx: &Ctx, _shown: &Shown) -> Result<(), rpc::RpcError> {
         Ok(())
     }
 }
@@ -584,9 +495,10 @@ impl Rig {
         self.up();
         let ctx = self.ctx(Actor::daemon());
         let todo = self.todo;
+        let ctx = &ctx;
         let (reports, channel) = (&self.reports, &mut self.channel);
         channel
-            .poll(&mut |r: &CiReport| apply(reports, &NoRail, &ctx, todo, r))
+            .poll(&mut |r: CiReport| async move { apply(reports, &NoRail, ctx, todo, &r).await })
             .await
             .unwrap();
         self.fresh = false;

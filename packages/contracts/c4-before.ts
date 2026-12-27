@@ -9,9 +9,9 @@ export type ActorKind = "user" | "agent" | "ext";
 
 export type Event = { 
 
-seq?: number, actor: Actor, } & ({ "name": "workstream.updated", "data": workstream_AutoParams } | { "name": "ask.changed", "data": { ask: ask_Ask, } } | { "name": "terminal.title", "data": terminal_TitleEvent } | { "name": "terminal.status", "data": terminal_TerminalStatusEvent } | { "name": "terminal.exited", "data": terminal_ExitedEvent } | { "name": "terminal.changed" } | { "name": "terminal.shown", "data": terminal_TerminalId } | { "name": "todo.created", "data": todo_Todo } | { "name": "todo.updated", "data": todo_Todo } | { "name": "todo.restored", "data": todo_Todo } | { "name": "todo.unblocked", "data": todo_TodoId } | { "name": "todo.deleted", "data": todo_TodoId } | { "name": "todo.commented", "data": todo_TodoId } | { "name": "todo.commentsRead", "data": todo_TodoId } | { "name": "todo.refAdded", "data": todo_TodoId } | { "name": "todo.refRemoved", "data": todo_TodoId } | { "name": "pad.changed", "data": pad_PadName } | { "name": "pad.renamed", "data": { incarnation: string, name: string, previous_name: string, } } | { "name": "pad.deleted", "data": pad_PadName } | { "name": "message.sent", "data": message_Message } | { "name": "message.delivered", "data": message_Message } | { "name": "message.dropped", "data": message_Message } | { "name": "route.changed", "data": message_Route } | { "name": "agent.status", "data": agent_StatusEvent } | { "name": "agent.channel", "data": agent_ChannelEvent } | { "name": "agent.stray", "data": agent_StrayEvent } | { "name": "agent.toolCall", "data": agent_ToolCallEvent } | { "name": "rail.changed" } | { "name": "rail.renamed", "data": { id: string, name: string, } } | { "name": "project.requested", "data": project_Requested } | { "name": "workstream.queueChanged" } | { "name": "action.userChanged" } | { "name": "extension.problem", "data": action_ExtensionProblem });
+seq?: number, actor: Actor, } & ({ "name": "workstream.updated", "data": workstream_AutoParams } | { "name": "ask.changed", "data": { ask: ask_Ask, } } | { "name": "terminal.title", "data": terminal_TitleEvent } | { "name": "terminal.status", "data": terminal_TerminalStatusEvent } | { "name": "terminal.exited", "data": terminal_ExitedEvent } | { "name": "terminal.changed" } | { "name": "terminal.shown", "data": terminal_TerminalId } | { "name": "todo.created", "data": todo_Todo } | { "name": "todo.updated", "data": todo_Todo } | { "name": "todo.restored", "data": todo_Todo } | { "name": "todo.unblocked", "data": todo_TodoId } | { "name": "todo.deleted", "data": todo_TodoId } | { "name": "todo.commented", "data": todo_TodoId } | { "name": "todo.commentsRead", "data": todo_TodoId } | { "name": "todo.refAdded", "data": todo_TodoId } | { "name": "todo.refRemoved", "data": todo_TodoId } | { "name": "pad.changed", "data": pad_PadName } | { "name": "pad.renamed", "data": { incarnation: string, name: string, previous_name: string, } } | { "name": "pad.deleted", "data": pad_PadName } | { "name": "message.sent", "data": message_Message } | { "name": "message.delivered", "data": message_Message } | { "name": "message.dropped", "data": message_Message } | { "name": "agent.status", "data": agent_StatusEvent } | { "name": "agent.channel", "data": agent_ChannelEvent } | { "name": "agent.stray", "data": agent_StrayEvent } | { "name": "agent.toolCall", "data": agent_ToolCallEvent } | { "name": "rail.changed" } | { "name": "rail.renamed", "data": { id: string, name: string, } } | { "name": "project.requested", "data": project_Requested } | { "name": "workstream.queueChanged" } | { "name": "action.userChanged" } | { "name": "extension.problem", "data": action_ExtensionProblem });
 
-export type EventData = { "name": "workstream.updated", "data": workstream_AutoParams } | { "name": "ask.changed", "data": { ask: ask_Ask, } } | { "name": "terminal.title", "data": terminal_TitleEvent } | { "name": "terminal.status", "data": terminal_TerminalStatusEvent } | { "name": "terminal.exited", "data": terminal_ExitedEvent } | { "name": "terminal.changed" } | { "name": "terminal.shown", "data": terminal_TerminalId } | { "name": "todo.created", "data": todo_Todo } | { "name": "todo.updated", "data": todo_Todo } | { "name": "todo.restored", "data": todo_Todo } | { "name": "todo.unblocked", "data": todo_TodoId } | { "name": "todo.deleted", "data": todo_TodoId } | { "name": "todo.commented", "data": todo_TodoId } | { "name": "todo.commentsRead", "data": todo_TodoId } | { "name": "todo.refAdded", "data": todo_TodoId } | { "name": "todo.refRemoved", "data": todo_TodoId } | { "name": "pad.changed", "data": pad_PadName } | { "name": "pad.renamed", "data": { incarnation: string, name: string, previous_name: string, } } | { "name": "pad.deleted", "data": pad_PadName } | { "name": "message.sent", "data": message_Message } | { "name": "message.delivered", "data": message_Message } | { "name": "message.dropped", "data": message_Message } | { "name": "route.changed", "data": message_Route } | { "name": "agent.status", "data": agent_StatusEvent } | { "name": "agent.channel", "data": agent_ChannelEvent } | { "name": "agent.stray", "data": agent_StrayEvent } | { "name": "agent.toolCall", "data": agent_ToolCallEvent } | { "name": "rail.changed" } | { "name": "rail.renamed", "data": { id: string, name: string, } } | { "name": "project.requested", "data": project_Requested } | { "name": "workstream.queueChanged" } | { "name": "action.userChanged" } | { "name": "extension.problem", "data": action_ExtensionProblem };
+export type EventData = { "name": "workstream.updated", "data": workstream_AutoParams } | { "name": "ask.changed", "data": { ask: ask_Ask, } } | { "name": "terminal.title", "data": terminal_TitleEvent } | { "name": "terminal.status", "data": terminal_TerminalStatusEvent } | { "name": "terminal.exited", "data": terminal_ExitedEvent } | { "name": "terminal.changed" } | { "name": "terminal.shown", "data": terminal_TerminalId } | { "name": "todo.created", "data": todo_Todo } | { "name": "todo.updated", "data": todo_Todo } | { "name": "todo.restored", "data": todo_Todo } | { "name": "todo.unblocked", "data": todo_TodoId } | { "name": "todo.deleted", "data": todo_TodoId } | { "name": "todo.commented", "data": todo_TodoId } | { "name": "todo.commentsRead", "data": todo_TodoId } | { "name": "todo.refAdded", "data": todo_TodoId } | { "name": "todo.refRemoved", "data": todo_TodoId } | { "name": "pad.changed", "data": pad_PadName } | { "name": "pad.renamed", "data": { incarnation: string, name: string, previous_name: string, } } | { "name": "pad.deleted", "data": pad_PadName } | { "name": "message.sent", "data": message_Message } | { "name": "message.delivered", "data": message_Message } | { "name": "message.dropped", "data": message_Message } | { "name": "agent.status", "data": agent_StatusEvent } | { "name": "agent.channel", "data": agent_ChannelEvent } | { "name": "agent.stray", "data": agent_StrayEvent } | { "name": "agent.toolCall", "data": agent_ToolCallEvent } | { "name": "rail.changed" } | { "name": "rail.renamed", "data": { id: string, name: string, } } | { "name": "project.requested", "data": project_Requested } | { "name": "workstream.queueChanged" } | { "name": "action.userChanged" } | { "name": "extension.problem", "data": action_ExtensionProblem };
 
 export type HistoryParams = { item: string, };
 
@@ -200,12 +200,6 @@ permissionMode?: agent_PermissionMode, id: string, mode?: agent_ResumeMode, };
 
 export type agent_RunParams = { id: string, command: Array<string>, cwd?: string, };
 
-export type agent_SetModelParams = { id: string, 
-
-model: string | null, effort: string | null, 
-
-confirmed: boolean, };
-
 export type agent_SetOrderParams = { id: string, order: agent_Order, captured?: agent_CapturedOrder, };
 
 export type agent_SignalOutcome = { drop: boolean, };
@@ -341,8 +335,6 @@ export type link_LinkUrl = { url: string, };
 
 export type link_Section = { heading: string, text: string, };
 
-export type message_AcceptResultParams = { project: string, id: string, report: string, evidence: string, };
-
 export type message_ContinuationAction = { id: string, report: string, target: message_ResultTarget, output: string, instruction: string, next: string, 
 
 decision: string | null, };
@@ -352,8 +344,6 @@ export type message_ContinuationBlock = { report: string, target: message_Result
 export type message_ContinuationChoice = { id: string, request: string, actions: Array<string>, message: number, };
 
 export type message_ContinuationContext = { report: string, target: message_ResultTarget, current: boolean, confirmed: string, };
-
-export type message_Delivery = "auto" | "drop";
 
 export type message_ListParams = { to: string | null, 
 
@@ -380,25 +370,13 @@ export type message_Reconciliation = { agent: string, actions: Array<message_Con
 
 export type message_ReportParams = { project: string, id: string, key: string, delivery: string, target: message_ResultTarget, output?: deliverable_DeliverableId | null, result: string, next: string, state: message_ResultState, check: message_ResultCheck, };
 
-export type message_ResolveResultParams = { project: string, id: string, report: string, source: string, };
-
-export type message_ResultAcceptance = { actor: Actor, evidence: string, };
-
 export type message_ResultCheck = { "kind": "publication", sha256: string, } | { "kind": "pr-checks", repository: string, number: number, head: string, } | { "kind": "pad-pick", pad: string, block: string, } | { "kind": "unsupported", source: string, };
 
-export type message_ResultId = { project: string, id: string, report: string, };
+export type message_ResultObservation = { "verdict": "passed", revision: string, } | { "verdict": "unknown", cause: string, action: string, };
 
-export type message_ResultObservation = { "verdict": "passed", revision: string, } | { "verdict": "unknown", cause: string, action: string, } | { "verdict": "resolved", source: string, authorizer: Actor, evidence: message_ResultResolution, };
-
-export type message_ResultOutcome = { "kind": "completed" } | { "kind": "not-performed" } | { "kind": "inconclusive", cause: string, };
-
-export type message_ResultProgress = { report: message_ResultReport, current: boolean, acceptances: Array<message_ResultAcceptance>, observations: Array<message_ResultObservation>, availability: deliverable_Resolution, };
+export type message_ResultProgress = { report: message_ResultReport, current: boolean, observations: Array<message_ResultObservation>, availability: deliverable_Resolution, };
 
 export type message_ResultReport = { order_revision: string | null, report: string, author: Actor, attempt: string, home: string | null, request: message_ReportParams, instruction: agent_InstructionRevision, publication: deliverable_Deliverable | null, };
-
-export type message_ResultResolution = { target: message_ResultTarget, revision: string, 
-
-observed_at: number, outcome: message_ResultOutcome, };
 
 export type message_ResultState = "reported" | "unknown-effect";
 
@@ -408,11 +386,7 @@ export type message_ResumeWork = { decision: message_ContinuationChoice | null, 
 
 export type message_ResumeWorkParams = { project: string, id: string, request: string, action?: string, };
 
-export type message_Route = { from: string, to: string, delivery: message_Delivery, };
-
 export type message_SendParams = { to: string, kind: message_MessageKind, body: string, replyTo: number | null, };
-
-export type message_SetRouteParams = { from: string, to: string, delivery: message_Delivery, };
 
 export type pad_AppendParams = { name: string, text: string, };
 
@@ -444,8 +418,6 @@ export type pad_PadName = { name: string, };
 
 export type pad_RenameParams = { name: string, newName: string, expectedIncarnation: string, };
 
-
-export type pad_SetStorageParams = { files: boolean, };
 
 export type pad_WriteParams = { name: string, text: string, expectedRevision?: number | null, 
 
@@ -838,7 +810,6 @@ export type Before = {
   "agent/ResumeMode": agent_ResumeMode;
   "agent/ResumeParams": agent_ResumeParams;
   "agent/RunParams": agent_RunParams;
-  "agent/SetModelParams": agent_SetModelParams;
   "agent/SetOrderParams": agent_SetOrderParams;
   "agent/SignalOutcome": agent_SignalOutcome;
   "agent/SignalParams": agent_SignalParams;
@@ -892,12 +863,10 @@ export type Before = {
   "link/LinkUrl": link_LinkUrl;
   "link/RestoreItem": link_RestoreItem;
   "link/Section": link_Section;
-  "message/AcceptResultParams": message_AcceptResultParams;
   "message/ContinuationAction": message_ContinuationAction;
   "message/ContinuationBlock": message_ContinuationBlock;
   "message/ContinuationChoice": message_ContinuationChoice;
   "message/ContinuationContext": message_ContinuationContext;
-  "message/Delivery": message_Delivery;
   "message/ListParams": message_ListParams;
   "message/Message": message_Message;
   "message/MessageId": message_MessageId;
@@ -908,22 +877,15 @@ export type Before = {
   "message/Reason": message_Reason;
   "message/Reconciliation": message_Reconciliation;
   "message/ReportParams": message_ReportParams;
-  "message/ResolveResultParams": message_ResolveResultParams;
-  "message/ResultAcceptance": message_ResultAcceptance;
   "message/ResultCheck": message_ResultCheck;
-  "message/ResultId": message_ResultId;
   "message/ResultObservation": message_ResultObservation;
-  "message/ResultOutcome": message_ResultOutcome;
   "message/ResultProgress": message_ResultProgress;
   "message/ResultReport": message_ResultReport;
-  "message/ResultResolution": message_ResultResolution;
   "message/ResultState": message_ResultState;
   "message/ResultTarget": message_ResultTarget;
   "message/ResumeWork": message_ResumeWork;
   "message/ResumeWorkParams": message_ResumeWorkParams;
-  "message/Route": message_Route;
   "message/SendParams": message_SendParams;
-  "message/SetRouteParams": message_SetRouteParams;
   "pad/AppendParams": pad_AppendParams;
   "pad/AppendSectionParams": pad_AppendSectionParams;
   "pad/CreateParams": pad_CreateParams;
@@ -936,7 +898,6 @@ export type Before = {
   "pad/Pad": pad_Pad;
   "pad/PadName": pad_PadName;
   "pad/RenameParams": pad_RenameParams;
-  "pad/SetStorageParams": pad_SetStorageParams;
   "pad/WriteParams": pad_WriteParams;
   "project/AgentResources": project_AgentResources;
   "project/Choice": project_Choice;
@@ -1054,7 +1015,6 @@ export type BeforeRpcMethods = {
   "terminal.list": { params: null; result: terminal_TerminalInfo[] };
   "terminal.snapshot": { params: terminal_TerminalId; result: terminal_Snapshot };
   "terminal.output": { params: terminal_TerminalId; result: terminal_OutputStarted };
-  "terminal.outputStop": { params: terminal_TerminalId; result: null };
   "terminal.screen": { params: terminal_TerminalId; result: terminal_Screen };
   "terminal.read": { params: terminal_ReadParams; result: terminal_Read };
   "terminal.search": { params: terminal_SearchParams; result: terminal_Search };
@@ -1094,7 +1054,6 @@ export type BeforeRpcMethods = {
   "pad.getDeletion": { params: pad_GetDeletionParams; result: pad_Deletion };
   "pad.restore": { params: pad_DeletionId; result: pad_Deletion };
   "pad.export": { params: pad_ExportParams; result: null };
-  "pad.setStorage": { params: pad_SetStorageParams; result: null };
   "agent.spawn": { params: agent_SpawnParams; result: agent_RailNode };
   "agent.extras": { params: null; result: agent_Extras };
   "agent.extras_add": { params: agent_ExtrasAddParams; result: agent_RailNode };
@@ -1138,20 +1097,14 @@ export type BeforeRpcMethods = {
   "project.rename": { params: project_RenameParams; result: null };
   "message.progress": { params: message_ProgressParams; result: message_Progress };
   "message.report": { params: message_ReportParams; result: message_ResultReport };
-  "message.acceptResult": { params: message_AcceptResultParams; result: message_ResultAcceptance };
-  "message.verifyResult": { params: message_ResultId; result: message_ResultObservation };
-  "message.resolveResult": { params: message_ResolveResultParams; result: message_ResultObservation };
   "message.reconcileWork": { params: message_ProgressParams; result: message_Reconciliation };
   "message.resumeWork": { params: message_ResumeWorkParams; result: message_ResumeWork };
   "message.send": { params: message_SendParams; result: message_Message };
   "message.get": { params: message_MessageId; result: message_Message };
   "message.list": { params: message_ListParams; result: message_Message[] };
   "message.drop": { params: message_MessageId; result: message_Message };
-  "route.set": { params: message_SetRouteParams; result: message_Route };
-  "route.list": { params: null; result: message_Route[] };
   "rail.remove": { params: agent_NodeId; result: agent_Removal | null };
   "agent.resume": { params: agent_ResumeParams; result: agent_RailNode };
-  "agent.setModel": { params: agent_SetModelParams; result: agent_RailNode };
   "todo.startWorkstream": { params: workstream_StartWorkstreamParams; result: agent_RailNode };
   "workstream.queue": { params: null; result: workstream_QueueState };
   "workstream.dequeue": { params: workstream_QueuedWorkstream; result: null };

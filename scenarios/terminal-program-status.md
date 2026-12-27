@@ -27,7 +27,7 @@ Tests (`ps1_`, Rust, `crates/terminal/tests/`): `ps1_a_report_makes_its_record_a
 
 **PS7 records fold into one Terminal Status.** Given a Terminal's records (PS1–PS4), when `crates/rupd` folds them, then:
 
-1. **Kind.** `idle`, `working`, `done` and `error` map to the Kind of the same name; `blocked` maps to `needs-you`, whatever its `kind`. A report never yields Kind `blocked`: that Kind stays rupd's, from Todos and Routes (ADR 0006, A33). `clear` is no Kind: it removes records.
+1. **Kind.** `idle`, `working`, `done` and `error` map to the Kind of the same name; `blocked` maps to `needs-you`, whatever its `kind`. A report never yields Kind `blocked`: that Kind stays rupd's, from Todos (ADR 0006, A33). `clear` is no Kind: it removes records.
 2. **Roll-up.** The Terminal's Status takes the most urgent Kind among its records, in the order `error`, `needs-you`, `working`, `idle`, `done` (the Glyph's, `scenarios/agents.md` Kind); of equal Kinds the most recently applied record wins. A Terminal with no record has no program status.
 3. **Label.** The label is the winning record's `msg`, else its `title`, else empty (the App then shows the Kind's own word). It is one line, never longer than 200 characters (cut with `…`), and is held as text, not markup.
 4. **Since.** `since` is the time the rolled-up Kind last changed; a report that leaves the rolled-up Kind as it was leaves `since` as it was. `finished` is `"0"`.
@@ -47,7 +47,7 @@ Tests: `ps8_terminal_list_carries_a_terminals_program_status` in `crates/rupd/te
 **PS9 Agents keep their Kind.** Given a Terminal that backs an Agent, then:
 
 1. an Agent whose Adapter has a hook Signal keeps the Kind its Signals give: a report from inside its Terminal, of any state, changes neither its Kind, its label nor its `since`, whether sent before, during or after a hook (ADR 0006); the record is held and its roll-up is not shown for that Agent (amended by U8030e and U8030h: the first report other than `blocked` after a `blocked` one ends the open dialogs);
-2. an Agent whose Adapter has no hook Signal takes the Terminal's Status as an Observation: the Kind of PS7 becomes the Agent's Kind and the label its label, `blocked` from Todos and Routes (A33) still applying over it;
+2. an Agent whose Adapter has no hook Signal takes the Terminal's Status as an Observation: the Kind of PS7 becomes the Agent's Kind and the label its label, `blocked` from Todos (A33) still applying over it;
 3. an Agent Terminal's exit ends it as before (a stopped Agent is `done`, not `error`).
 
 Tests: `ps9_a_report_in_a_hooked_agents_terminal_never_changes_its_kind` and `ps9_an_agent_without_signals_takes_its_terminals_status` in `crates/agents/tests/scenarios/ps9.rs`, the second with a fake Adapter that has no Signal and so names no vendor (P4: no vendor string outside `crates/agents/<vendor>/`; `loop/rules.sh vocab` passes). Regression checks on main: `scenarios/agents.md`, A1 and A33, whose tests stay green.

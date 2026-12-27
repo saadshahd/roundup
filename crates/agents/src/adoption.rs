@@ -79,7 +79,8 @@ impl Agents {
         )
         .map_err(RpcError::internal)?;
         let request = self.spawn_request(ctx, spawn)?;
-        let (id, attempt) = self.insert_spawned(&request)?;
+        self.note_start(&request)?;
+        let (id, attempt) = self.insert_spawned(&mut self.shared.rail(), &request)?;
         let record = contracts::agent::Worktree {
             path: checked.path.to_string_lossy().into_owned(),
             branch: checked.branch.clone(),
@@ -137,6 +138,6 @@ impl Agents {
             return Err(err);
         }
         ctx.emit(EventData::RailChanged);
-        self.shared.node(&id)
+        self.shared.node_on_core(&id).await
     }
 }

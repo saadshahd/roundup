@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createRuns, type Host, type Library, type StepSpawn } from "../src/run.ts";
 import { Kind } from "../src/schema.ts";
+import { report } from "./report.ts";
 
 const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
 
@@ -48,7 +49,7 @@ describe("HU24a", () => {
 		expect(spawns[0]?.prompt).toContain("REPRO ROLE");
 		expect(spawns[0]?.prompt).toContain("pad plan");
 
-		await runs.ended("agent-1", "done");
+		await report(runs, "agent-1");
 
 		expect(spawns).toHaveLength(2);
 		expect(spawns[1]).toMatchObject({ todo: 7, worktree: { branch: "hum/7" } });

@@ -463,36 +463,6 @@ impl Daemon {
         Ok(self.extensions.waiting(&p.dir))
     }
 
-    pub(super) async fn extension_restart(
-        &self,
-        conn: &mut Conn,
-        p: contracts::extension::SupervisionParams,
-    ) -> Result<(), RpcError> {
-        self.ctx(conn.actor.clone())
-            .touch(Verb::Wrote, &format!("extension:{}", p.dir))?;
-        self.extensions.restart(&p.dir).await
-    }
-
-    pub(super) async fn extension_start(
-        &self,
-        conn: &mut Conn,
-        p: contracts::extension::SupervisionParams,
-    ) -> Result<(), RpcError> {
-        self.ctx(conn.actor.clone())
-            .touch(Verb::Wrote, &format!("extension:{}", p.dir))?;
-        self.extensions.start_stopped(&p.dir).await
-    }
-
-    pub(super) async fn extension_stop(
-        &self,
-        conn: &mut Conn,
-        p: contracts::extension::SupervisionParams,
-    ) -> Result<(), RpcError> {
-        self.ctx(conn.actor.clone())
-            .touch(Verb::Wrote, &format!("extension:{}", p.dir))?;
-        self.extensions.stop_stopped(&p.dir).await
-    }
-
     pub(super) async fn panel_click(
         &self,
         conn: &mut Conn,
@@ -531,7 +501,23 @@ impl Daemon {
         Ok(self.config.state())
     }
 
-    pub(super) async fn action_list(&self, conn: &mut Conn) -> Result<ListedRows, RpcError> {
+    pub(super) async fn action_list(
+        &self,
+        conn: &mut Conn,
+        p: Option<contracts::action::ListParams>,
+    ) -> Result<ListedRows, RpcError> {
+        if p.and_then(|p| p.extensions_only) == Some(true) {
+            self.ctx(conn.actor.clone())
+                .touch(Verb::Read, "action:list")?;
+            let rows = self
+                .extensions
+                .rows()
+                .into_iter()
+                .filter(|row| row.summary.is_some())
+                .map(|row| json!(row))
+                .collect();
+            return Ok(ListedRows(Value::Array(rows)));
+        }
         let mut rows = self.app_list().await?;
         self.ctx(conn.actor.clone())
             .touch(Verb::Read, "action:list")?;

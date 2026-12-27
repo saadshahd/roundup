@@ -147,6 +147,7 @@ impl Daemon {
             started_ms: provenance::now_ms(),
             rerouting: Default::default(),
             reports: Default::default(),
+            unspooled: Default::default(),
             guests: Default::default(),
             opened: Default::default(),
             share: std::sync::OnceLock::new(),
@@ -292,6 +293,11 @@ impl Daemon {
         tokio::spawn(async move { agents.keep_spares().await });
     }
 
+    pub fn end_snoozes(&self) {
+        let agents = Arc::clone(&self.agents);
+        tokio::spawn(async move { agents.end_snoozes().await });
+    }
+
     pub fn save_drafts(&self) {
         let agents = Arc::clone(&self.agents);
         tokio::spawn(async move { agents.save_drafts().await });
@@ -385,6 +391,8 @@ impl Watchers {
             Arc::new(crate::pr_watch::Live {
                 reader: daemon.reader(),
                 agents: Arc::clone(&daemon.agents),
+                todos: Arc::clone(&daemon.todos),
+                me: Arc::clone(&daemon.me),
             }),
             daemon.project.clone(),
             crate::pr_watch::EVERY,
@@ -608,6 +616,7 @@ mod digest_tests {
 #[cfg(test)]
 mod restore_tests {
     use super::*;
+    use crate::test_support::REPLY_BOUND;
     use contracts::agent::WaitKind;
     use serde_json::{Value, json};
     use std::os::unix::fs::PermissionsExt;
@@ -675,9 +684,16 @@ mod restore_tests {
 
         let _running = watchers.start(&daemon).await;
 
-        let tree = daemon.rail.tree().unwrap();
-        let listed = tree.iter().find(|node| node.id == door).unwrap().door();
-        let kinds: Vec<WaitKind> = listed.unwrap().waits.iter().map(|wait| wait.kind).collect();
+        let listed = || {
+            let tree = daemon.rail.tree().unwrap();
+            let node = tree.iter().find(|node| node.id == door).unwrap();
+            let waits = node.door().unwrap().waits.iter();
+            waits.map(|wait| wait.kind).collect::<Vec<WaitKind>>()
+        };
+        let kinds = crate::test_support::until(REPLY_BOUND, "both waits listed", || {
+            Some(listed()).filter(|kinds| kinds == &[WaitKind::Wake, WaitKind::TodoBlocker])
+        })
+        .await;
         assert_eq!(kinds, [WaitKind::Wake, WaitKind::TodoBlocker]);
     }
 }

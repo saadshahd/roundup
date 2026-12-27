@@ -224,6 +224,7 @@ async fn taken(daemon: &crate::Daemon) {
         event: contracts::extension::TodoEvent::Taken,
         answer: None,
         ready: None,
+        pr: None,
     };
     daemon.extensions.tell(daemon, notice).await;
 }

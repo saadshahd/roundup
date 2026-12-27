@@ -59,7 +59,8 @@ const todoRow = async (): Promise<Opened> => {
   mounted.app.handlers["todo.getHistory"] = () => ({ changes: [{ seq: 2 }], unread: 0 }) as never;
   mounted.app.handlers["todo.update"] = () => todo(5, { title: "session cache" });
   const row = (await screen.findAllByRole("button", { name: /#5/ })).find(candidate => candidate.className !== "word") ?? fail("no row");
-  fireEvent.dblClick(within(row).getByText("session store"));
+  row.focus();
+  fireEvent.keyDown(row, { key: "F2" });
 
   return { field: await screen.findByRole<HTMLInputElement>("textbox", { name: "Name" }), current: "session store", sends: () => todoCallsTo(mounted.app, "todo.update").length,
     refuse: () => { mounted.app.handlers["todo.update"] = () => { throw refusal; }; }, awayCancels: true, emptySends: false, pushed: todoPush(mounted.app) };

@@ -40,7 +40,7 @@ struct Child<'a> {
     detach: Option<Detach<'a>>,
 }
 
-enum Marks {
+pub(crate) enum Marks {
     Own,
     Named(&'static str),
     Removed,
@@ -337,13 +337,26 @@ async fn sd5_the_spool_line_is_applied_when_the_temporary_directory_is_spelled_t
 }
 
 async fn detached_spawn_with_settings(marks: Marks) -> (Value, usize) {
+    detached_call(
+        marks,
+        "agent.spawn",
+        |dir| json!({"cwd": dir, "settings": {"env": {"A": "1"}}}),
+    )
+    .await
+}
+
+pub(crate) async fn detached_call(
+    marks: Marks,
+    method: &'static str,
+    params: fn(&Path) -> Value,
+) -> (Value, usize) {
     let out = tempfile::tempdir().unwrap();
     let reply = out.path().join("child.json");
     let gate = out.path().join("go");
     let run = Run::start_with(Some(Child {
         out: &reply,
-        method: "agent.spawn",
-        params: Some(|dir| json!({"cwd": dir, "settings": {"env": {"A": "1"}}})),
+        method,
+        params: Some(params),
         detach: Some(Detach {
             marks,
             wait_for: &gate,

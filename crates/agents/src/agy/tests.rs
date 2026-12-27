@@ -562,12 +562,12 @@ fn ay2_discard_removes_the_launch_folder_and_nothing_beside_it() {
 }
 
 #[test]
-fn ay5_a_tier_name_starts_its_gemini_model_at_the_resolved_effort() {
+fn ay24_sonnet_and_opus_keep_ay5_levels() {
     let cases = [
         ("sonnet", Some("medium"), "gemini-4-hydrogen-medium"),
         ("sonnet", Some("xhigh"), "gemini-4-hydrogen-high"),
-        ("haiku", Some("low"), "gemini-3.8-flash-low"),
-        ("haiku", None, "gemini-3.8-flash-medium"),
+        ("haiku", Some("high"), "gemini-4-hydrogen-high"),
+        ("haiku", None, "gemini-4-hydrogen-low"),
         ("opus", Some("xhigh"), "gemini-4-neon-xhigh"),
         ("opus", Some("high"), "gemini-4-neon-high"),
     ];

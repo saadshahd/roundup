@@ -645,3 +645,57 @@ async fn dsg7_a_note_for_an_agent_still_ended_is_delivered_once() {
     assert_eq!(written, 1);
     assert_ne!(status, MessageStatus::Dropped);
 }
+
+#[tokio::test(start_paused = true)]
+async fn b39c_a_receipt_whose_store_write_fails_is_confirmed_by_a_later_pass() {
+    let dir = tempfile::tempdir().unwrap();
+    let (messages, _, inbox) = setup(dir.path());
+    let note = pending(&messages, &Actor::daemon(), "note");
+    send(
+        &messages.inner,
+        "m",
+        (1, 2),
+        Pick::Next,
+        vec![note.clone()],
+        Inbox::Ok,
+    )
+    .await
+    .unwrap();
+    let writes = |on: bool| {
+        lock(&messages.inner.store)
+            .db
+            .pragma_update(None, "query_only", on)
+            .unwrap();
+    };
+    let status = || {
+        lock(&messages.inner.store)
+            .get(note.id)
+            .unwrap()
+            .unwrap()
+            .status
+    };
+
+    writes(true);
+    messages.confirm_inbox("m", &[note.id]);
+    assert!(messages.clock_pass().await.is_some(), "a pass is owed");
+    assert_eq!(status(), MessageStatus::Pending);
+
+    writes(false);
+    let mut events = messages.inner.bus.subscribe();
+    messages.clock_pass().await;
+    assert_eq!(status(), MessageStatus::Delivered);
+    assert!(matches!(
+        events.try_recv().unwrap().data,
+        EventData::MessageDelivered(_)
+    ));
+    assert_eq!(lock(&inbox.batches).len(), 1, "written once");
+    assert_eq!(messages.clock_pass().await, None, "nothing more is owed");
+}
+
+#[test]
+fn drl11082b_a_restart_that_loses_no_child_writes_no_such_line() {
+    let job = ("7".to_owned(), "build".to_owned(), "1".to_owned());
+    let note = super::snapshot_sections(vec![job], Vec::new()).unwrap();
+    assert!(note.contains("- 7 build (attempt 1)"), "{note}");
+    assert!(!note.contains("programs not reattached"), "{note}");
+}

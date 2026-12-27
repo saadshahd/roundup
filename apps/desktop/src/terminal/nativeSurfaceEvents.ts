@@ -15,6 +15,7 @@ export type NativeSurfaceEventHandlers = {
   onRows: (rows: Omit<ViewRows, "cellWidth">, cellWidth: number | undefined) => void;
   onScroll: (atBottom: boolean, place: ScrollPlace | null, range: ScrollRange | null) => void;
   onFocus: (focused: boolean) => void;
+  onLost: () => void;
 };
 
 type Addressed = { terminalId?: string; terminal_id?: string };
@@ -92,6 +93,9 @@ const channels = [
     const range = visibleRows !== undefined && totalRows !== undefined ? { visibleRows, totalRows } : null;
 
     handlers.onScroll(nextAtBottom, place, range);
+  }),
+  channel<Addressed>("gpu-terminal:lost", (handlers) => {
+    handlers.onLost();
   }),
   channel<FocusPayload>("gpu-terminal:focus", (handlers, payload) => {
     handlers.onFocus(payload.focused);

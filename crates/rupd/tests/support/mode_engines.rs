@@ -136,48 +136,38 @@ async fn a10127_a_codex_mode_that_never_shows_its_prompt_fails_and_retries() {
     run.finish().await;
 }
 
-async fn starts_nested_on(engine: &str) {
+#[tokio::test]
+async fn a7494e_a_nested_codex_agy_or_opencode_mode_starts_on_its_saved_prompt() {
     let prompt = "  /compose /intent naming\nKeep spacing  ";
     let mut run = Run::start_with(|dir| {
         std::fs::write(dir.join("first-prompt-bound-ms"), "6000").unwrap();
     })
     .await;
-    install(run.dir.path(), engine);
-    let (starter, _agent) = nested_on(&mut run, prompt, Some(engine)).await;
-    let saved = row(&run, &run.child).await;
-    assert_eq!(saved["parent"], starter);
-    assert_eq!(saved["mode_prompt"], prompt);
-    assert_eq!(saved["engine"], engine);
-    assert_eq!(carried(&run, engine), [Some(prompt.to_owned())]);
-    assert_eq!(recorded_bytes(&run).await, b"");
-    let notes = run
-        .user
-        .request("message.list", json!({"to":run.child}))
-        .await
-        .unwrap();
-    let delivered = notes
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|note| note["kind"] == "note" && note["body"] == prompt)
-        .count();
-    assert_eq!(delivered, 1, "{notes}");
+    let starter_node = (run.child.clone(), run.terminal.clone(), run.attempt.clone());
+    for engine in ["codex", "agy", "opencode"] {
+        (run.child, run.terminal, run.attempt) = starter_node.clone();
+        install(run.dir.path(), engine);
+        let (starter, _agent) = nested_on(&mut run, prompt, Some(engine)).await;
+        let saved = row(&run, &run.child).await;
+        assert_eq!(saved["parent"], starter, "{engine}");
+        assert_eq!(saved["mode_prompt"], prompt, "{engine}");
+        assert_eq!(saved["engine"], engine, "{engine}");
+        assert_eq!(carried(&run, engine), [Some(prompt.to_owned())], "{engine}");
+        assert_eq!(recorded_bytes(&run).await, b"", "{engine}");
+        let notes = run
+            .user
+            .request("message.list", json!({"to":run.child}))
+            .await
+            .unwrap();
+        let delivered = notes
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|note| note["kind"] == "note" && note["body"] == prompt)
+            .count();
+        assert_eq!(delivered, 1, "{engine}: {notes}");
+    }
     run.finish().await;
-}
-
-#[tokio::test]
-async fn a7494e_a_nested_codex_mode_starts_on_its_saved_prompt() {
-    starts_nested_on("codex").await;
-}
-
-#[tokio::test]
-async fn a7494e_a_nested_agy_mode_starts_on_its_saved_prompt() {
-    starts_nested_on("agy").await;
-}
-
-#[tokio::test]
-async fn a7494e_a_nested_opencode_mode_starts_on_its_saved_prompt() {
-    starts_nested_on("opencode").await;
 }
 
 #[tokio::test]

@@ -6,6 +6,8 @@ export const EVENT_MEANINGS = new Map(Object.entries({
 	approve: "the change is right as it stands and can land",
 	"request-changes": "the change needs fixes, each citing a changed line",
 	"needs-owner": "you are unsure, and the owner should judge the change",
-	done: "the repro is written and its check fails; give the command that runs the check with --check",
+	done: "the step is finished and its change is in the working tree",
 	"run-cap": "the run reached its cap before the step was done",
 }));
+
+export const REPRO_DONE = "the repro is written and its check fails; give the command that runs the check with --check";

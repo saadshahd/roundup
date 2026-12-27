@@ -205,7 +205,7 @@ impl Shared {
             .is_ok_and(|mcp| models::mcp_on(self.mcp_env.as_deref(), mcp.on));
         // A Door's Messages already wait for its Channel (B51), so only an Agent's first prompt
         // waits here.
-        let waits = self.node(id).is_ok_and(|node| {
+        let waits = self.node_on_core(id).await.is_ok_and(|node| {
             node.kind() != NodeKind::Workstream
                 && models::adapter(node.engine().as_deref()).ok()
                     == Some(models::Adapter::ClaudeCode)

@@ -21,8 +21,8 @@ use async_trait::async_trait;
 use contracts::agent::{
     ChangedFiles, Channel, ChannelEvent, CreateWorkstreamParams, ExtrasAddParams, KeptItem,
     KeptReason, Landed, MoveParams, NodeId, NodeKind, Order, PromptParams, RailNode, Removal,
-    RemovalKind, RemoveScope, RemovedItem, RenameParams, RunParams, SetModelParams, SetOrderParams,
-    SignalOutcome, SignalParams, SpawnParams, StartDoorParams, Stray, StrayEvent, WorktreeState,
+    RemovalKind, RemoveScope, RemovedItem, RenameParams, RunParams, SetOrderParams, SignalOutcome,
+    SignalParams, SpawnParams, StartDoorParams, Stray, StrayEvent, WorktreeState,
 };
 use contracts::project::{Mcp, PrepareParams, ProjectModels, ProjectSettings, Worktrees};
 use contracts::terminal::{OpenParams, Opened, SpawnParams as TerminalSpawn};
@@ -97,7 +97,6 @@ mod queue;
 mod rail;
 pub use rail::{home_in, is_home_in, maker_in, registered_in};
 mod ps_table;
-pub mod rewind;
 mod scan;
 mod servers;
 mod sleep;
@@ -221,6 +220,7 @@ pub struct View {
     pub(crate) next_due: Option<i64>,
     pub(crate) needs_snapshot: bool,
     pub(crate) quiet_since: Option<i64>,
+    pub(crate) last_signal: Option<i64>,
     pub(crate) unclear: Option<Arc<stop_judge::UnclearStop>>,
     pub(crate) commands: Arc<Vec<contracts::agent::SessionCommand>>,
     pub(crate) commands_asked: bool,
@@ -480,7 +480,9 @@ mod dispatch;
 mod door;
 mod later;
 mod project_settings;
+mod regenerate;
 mod typed;
+mod wall_clock;
 pub use removal::{Deferred, EndFailure};
 pub use typed::RailRead;
 mod adoption;
@@ -552,6 +554,7 @@ use door::{Scan, scan_interval_from_env};
 use ending::{Ending, RailPublication};
 pub use events::InboxObserver;
 use events::{channel_deadline_from_env, channel_in, interrupt_bound_from_env, watch};
+pub use first_prompt::StallObserver;
 use rail_view::{agent_lock, cut_title, valid_explicit_order};
 use registration::{hold, save_signal_conversation};
 use resume::{Abandoned, Resumption};

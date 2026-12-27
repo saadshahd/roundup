@@ -206,7 +206,6 @@ mod reads {
             "payload grows by design: one row per Message returned",
         ),
         ("pad.list", "payload grows by design: one row per Pad"),
-        ("route.list", "payload grows by design: one row per Route"),
     ];
 
     const HELD: &[(&str, &str)] = &[

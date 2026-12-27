@@ -12,16 +12,16 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-struct Fx {
-    daemon: Attested,
-    project: PathBuf,
+pub(crate) struct Fx {
+    pub(crate) daemon: Attested,
+    pub(crate) project: PathBuf,
     extensions: PathBuf,
     base: PathBuf,
     _root: tempfile::TempDir,
 }
 
 impl Fx {
-    async fn start(folders: &[(&str, &[&str])]) -> Self {
+    pub(crate) async fn start(folders: &[(&str, &[&str])]) -> Self {
         let root = tempfile::tempdir().unwrap();
         let base = root.path().canonicalize().unwrap();
         let project = base.join("proj");
@@ -30,7 +30,7 @@ impl Fx {
         for (folder, uses) in folders {
             write_ext(&extensions, &project, folder, uses);
         }
-        let daemon = Attested::start(&base, "proj", |command| fake_claude(command, &base));
+        let daemon = Attested::start(&base, "proj", |command| stand_ins(command, &base));
         for (folder, _) in folders {
             daemon.capabilities(folder, |_| true).await;
             daemon
@@ -88,23 +88,23 @@ export function register(on, hello) {{
 }
 
 impl Fx {
-    async fn restart(&mut self) {
+    pub(crate) async fn restart(&mut self) {
         self.daemon.kill();
         let base = self.base.clone();
-        self.daemon = Attested::start(&base, "proj", |command| fake_claude(command, &base));
+        self.daemon = Attested::start(&base, "proj", |command| stand_ins(command, &base));
         self.daemon.capabilities("hum", |_| true).await;
     }
 
-    async fn hello_granted(&self, folder: &str, granted: &[&str]) -> Value {
+    pub(crate) async fn hello_granted(&self, folder: &str, granted: &[&str]) -> Value {
         let file = self.extensions.join(folder).join("hello.json");
         written(&file, |hello| same_set(&hello["granted"], granted)).await
     }
 
-    async fn granted(&self, folder: &str, uses: &[&str]) {
+    pub(crate) async fn granted(&self, folder: &str, uses: &[&str]) {
         self.hello_granted(folder, uses).await;
     }
 
-    async fn spawn_as(&self, folder: &str, named: &Value) -> Value {
+    pub(crate) async fn spawn_as(&self, folder: &str, named: &Value) -> Value {
         let dir = self.extensions.join(folder);
         let _ = std::fs::remove_file(dir.join("spawned.json"));
         std::fs::write(dir.join("spawn.json"), named.to_string()).unwrap();
@@ -317,4 +317,15 @@ async fn ep37_a_placement_without_its_grant_goes_to_the_project_root() {
     let tree = fx.daemon.tree().await;
     let placed = tree.iter().find(|n| n["id"] == named["id"]).unwrap();
     assert!(placed["parent"].is_null(), "{placed}");
+}
+
+fn stand_ins(command: &mut std::process::Command, base: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    fake_claude(command, base);
+    let agy = base.join("agy");
+    std::fs::write(&agy, "#!/bin/sh\nexec sleep 600\n").unwrap();
+    std::fs::set_permissions(&agy, std::fs::Permissions::from_mode(0o755)).unwrap();
+    command
+        .env("ROUNDUP_AGY_BIN", agy)
+        .env("ROUNDUP_AGY_DIR", std::env::temp_dir());
 }

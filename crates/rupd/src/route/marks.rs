@@ -5,6 +5,7 @@ use std::sync::Arc;
 #[derive(Default)]
 pub(crate) struct LiveMark {
     pub(crate) seq: Option<u64>,
+    pub(crate) unsaved: bool,
     db: Option<rusqlite::Connection>,
 }
 
@@ -61,7 +62,7 @@ impl Marks {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn a8473q_a_mark_commit_holds_no_write_lock_over_an_fsync() {
+    fn a8473r_a_mark_commit_holds_no_write_lock_over_an_fsync() {
         let dir = tempfile::tempdir().unwrap();
         let _project = storage::connect(dir.path()).unwrap();
         let db = super::open(&dir.path().join("project.db")).unwrap();

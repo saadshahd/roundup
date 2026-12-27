@@ -3,7 +3,7 @@ import { copy as sharedCopy } from "../sharedCopy";
 export const copy = {
   deleting: "Deleting…",
   age: {
-    now: "now",
+    now: sharedCopy.now,
     seconds: sharedCopy.ageSeconds,
     minutes: (value: number) => `${value}m`,
     hours: (value: number) => `${value}h`,
@@ -41,6 +41,5 @@ export const copy = {
   openShelfNeeds: (pads: number) => pads === 1 ? "Open the Bench: 1 Pad needs you" : `Open the Bench: ${pads} Pads need you`,
   closeShelf: sharedCopy.closeShelf,
   me: sharedCopy.me,
-  todoAutoHint: sharedCopy.todoAutoHint,
   comma: sharedCopy.comma,
 } as const;

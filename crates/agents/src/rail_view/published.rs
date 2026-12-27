@@ -56,7 +56,7 @@ impl Shared {
             (Some(&view.undelivered), view.undelivered_epoch)
         });
         let undelivered_epoch = epoch + u64::from(kept != Some(&undelivered));
-        let programs = runs
+        let programs: Vec<(String, u32)> = runs
             .iter()
             .filter_map(|(id, agent)| match &agent.slot {
                 Slot::Running(run) => self
@@ -66,6 +66,8 @@ impl Shared {
                 _ => None,
             })
             .collect();
+        let known: Vec<String> = runs.keys().map(ToString::to_string).collect();
+        crate::peer::remember_terminals(&programs, &self.terminals.program_pids(), &known);
         let before_first_turn = tree
             .iter()
             .flatten()
@@ -155,11 +157,26 @@ impl Shared {
         let state = &self.rail_view;
         let moved = state.moved.load(Ordering::SeqCst);
         let before = state.view.load_full();
+        let mut returned = false;
+        for id in state
+            .wakes
+            .take()
+            .iter()
+            .filter_map(|id| crate::rail::agent_id(id).ok())
+        {
+            match rail.unsettle_with_ancestors(id) {
+                Ok(changed) => returned |= changed,
+                Err(error) => log::warn!("agents: could not bring back a settled row: {error}"),
+            }
+        }
         let view = self.build_view(&rail, &runs, before.as_deref());
         state.view.store(Some(Arc::new(view)));
         drop((runs, rail));
         state.published.store(moved, Ordering::SeqCst);
         state.send_queued(&self.bus, moved);
+        if returned {
+            self.bus.send_now(Actor::daemon(), EventData::RailChanged);
+        }
     }
 
     pub(crate) fn refreshed_tree(&self) -> Result<Vec<RailNode>, RpcError> {

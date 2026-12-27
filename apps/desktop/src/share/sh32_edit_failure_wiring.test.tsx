@@ -17,7 +17,9 @@ const failingRename = async () => {
     "share.edit": () => { throw new RpcError(-32603, unreachable); },
   });
 
-  fireEvent.dblClick(await screen.findByText("plan", { selector: ".shelf-title" }));
+  const row = await screen.findByRole("button", { name: /plan/ });
+  row.focus();
+  fireEvent.keyDown(row, { key: "F2" });
   const field = await screen.findByLabelText<HTMLInputElement>("Name");
 
   await waitFor(() => expect(field.getAttribute("aria-busy")).not.toBe("true"));

@@ -116,6 +116,35 @@ async fn ay8_an_agy_child_that_never_starts_still_leaves_prepared_with_a_cause()
     );
 }
 
+#[tokio::test(start_paused = true)]
+async fn hu140_a_bound_that_passes_with_no_signal_tells_never_started() {
+    let (_dir, _bus, shared) = crate::tests::shared_over_temp_dir(Arc::new(|| 0));
+    let shared = Arc::new_cyclic(|me| {
+        let mut inner = Arc::try_unwrap(shared).ok().unwrap();
+        inner.me = me.clone();
+        inner
+    });
+    let told = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sink = Arc::clone(&told);
+    let _ = shared.events.stall.set(Arc::new(move |id, cause| {
+        sink.lock().unwrap().push((id.to_owned(), cause));
+    }));
+    let (id, attempt, _) = start_agy_with_order(&shared, "never started");
+    shared.bound_first_prompt(&id, &attempt, 0);
+    tokio::task::yield_now().await;
+    tokio::time::advance(crate::FIRST_PROMPT_BOUND + std::time::Duration::from_secs(1)).await;
+    tokio::task::yield_now().await;
+    settle_bound(&shared, &id).await;
+    for _ in 0..10 {
+        shared.on_core("test", |_| ()).await;
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(
+        *told.lock().unwrap(),
+        [(id, contracts::extension::StallCause::NeverStarted)]
+    );
+}
+
 fn delivery_state(shared: &crate::Shared, id: &str) -> InstructionState {
     let agent = crate::rail::agent_id(id).unwrap();
     shared.rail().instructions(agent, "/").unwrap().deliveries[0].state

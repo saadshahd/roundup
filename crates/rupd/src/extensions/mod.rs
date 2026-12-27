@@ -11,6 +11,7 @@ mod commands;
 pub(crate) mod decide;
 mod github;
 mod grants;
+mod idle_gate;
 mod install;
 #[cfg(target_os = "macos")]
 mod keychain;
@@ -53,7 +54,7 @@ use approvals::Approvals;
 use child::{Child, Ended, Exit, Started};
 use manifest::Manifest;
 use panels::Renders;
-use supervise::{Holds, Supervision};
+use supervise::Supervision;
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 const SETTLE: Duration = Duration::from_millis(150);
@@ -68,7 +69,6 @@ pub(crate) struct Host {
     started: AtomicBool,
     state: Mutex<State>,
     approvals: Approvals,
-    holds: Holds,
     app: scope::AppWide,
     bundled: Option<PathBuf>,
     store: Mutex<Option<store::Store>>,
@@ -77,9 +77,17 @@ pub(crate) struct Host {
     clicks: AtomicU64,
     placements: Mutex<HashMap<String, String>>,
     placed_file: Option<PathBuf>,
+    groups: Mutex<HashMap<String, node::Grouped>>,
+    groups_file: Option<PathBuf>,
+    heard_file: Option<PathBuf>,
     todo_agents: Mutex<Vec<(u32, String, String)>>,
     heard_agents: Mutex<HashMap<String, String>>,
     idled: Mutex<std::collections::HashSet<String>>,
+    waited: Mutex<std::collections::HashSet<String>>,
+    settling: Mutex<std::collections::HashMap<String, u64>>,
+    settles: std::sync::atomic::AtomicU64,
+    waiting: Mutex<std::collections::HashSet<String>>,
+    stalled: Mutex<std::collections::HashMap<String, contracts::extension::StallCause>>,
     unheard: Mutex<Vec<(String, contracts::extension::ToExtension)>>,
     daemon: Mutex<Weak<Daemon>>,
     scanning: tokio::sync::Mutex<()>,
@@ -121,9 +129,11 @@ impl Host {
                 .map(|parent| parent.join(name))
         };
         let placed_file = beside("extension-placements.json");
+        let heard_file = beside("extension-heard.json");
+        let groups_file = beside("extension-groups.json");
+        let heard: todo_frame::Heard = heard_file.as_deref().map(record::read).unwrap_or_default();
         Self {
             approvals: Approvals::load(beside("extension-approvals.json")),
-            holds: Holds::load(beside("extension-stopped.json")),
             app: scope::AppWide::load(beside("extension-app-settings.json")),
             dir,
             bundled: None,
@@ -137,10 +147,18 @@ impl Host {
             clicks: AtomicU64::new(0),
             placements: Mutex::new(placed_file.as_deref().map(record::read).unwrap_or_default()),
             placed_file,
-            todo_agents: Mutex::default(),
-            heard_agents: Mutex::default(),
-            idled: Mutex::default(),
-            unheard: Mutex::default(),
+            groups: Mutex::new(groups_file.as_deref().map(record::read).unwrap_or_default()),
+            groups_file,
+            heard_file,
+            todo_agents: Mutex::new(heard.todos),
+            heard_agents: Mutex::new(heard.agents),
+            idled: Mutex::new(heard.idled),
+            waited: Mutex::default(),
+            settling: Mutex::default(),
+            settles: std::sync::atomic::AtomicU64::new(0),
+            waiting: Mutex::default(),
+            stalled: Mutex::default(),
+            unheard: Mutex::new(heard.ends),
             daemon: Mutex::new(Weak::new()),
             scanning: tokio::sync::Mutex::new(()),
             publishing: Mutex::new(()),
@@ -190,6 +208,15 @@ impl Host {
         }
         Self::run_leases(Arc::clone(daemon));
         Self::run_owed_ci(Arc::clone(daemon));
+        let stalls = Arc::downgrade(daemon);
+        daemon.agents.observe_stall(Arc::new(move |agent, cause| {
+            let (stalls, agent) = (stalls.clone(), agent.to_owned());
+            tokio::spawn(async move {
+                if let Some(daemon) = stalls.upgrade() {
+                    daemon.extensions.tell_stalled(&agent, cause).await;
+                }
+            });
+        }));
         tokio::spawn(todo_frame::hear_agents_end(
             daemon.bus.subscribe(),
             Arc::downgrade(daemon),
@@ -201,6 +228,7 @@ impl Host {
             let _watcher = host.watch(changes.clone());
             let _app_watcher = host.watch_app_wide(&daemon, changes);
             host.scan(&daemon).await;
+            host.hear_again(&daemon).await;
             while let Some(mut touched) = changed.recv().await {
                 while let Ok(Some(more)) = tokio::time::timeout(SETTLE, changed.recv()).await {
                     touched.extend(more);
@@ -332,15 +360,6 @@ impl Host {
         }
         let service = manifest.granted.contains(&Capability::Service);
         if service {
-            if self.holds.holds(&folder_name) {
-                self.hold(&folder_name);
-                self.remember(&folder_name, print, Some(&manifest));
-                if let Some(old) = self.take_live(daemon, &folder_name) {
-                    old.end(StopReason::Reload).await;
-                }
-                daemon.bus.emit(Actor::daemon(), EventData::RailChanged);
-                return;
-            }
             self.begin(&folder_name);
             daemon.bus.emit(Actor::daemon(), EventData::RailChanged);
             if let Some(old) = self.take_live(daemon, &folder_name) {
@@ -395,6 +414,9 @@ impl Host {
         }
         self.save_answer(&folder_name);
         self.tell_unheard(&folder_name, &child).await;
+        daemon
+            .pr_watches
+            .unhear(&daemon.todos.open_pr_todos_of(&node::node_id(&folder_name)));
         self.problems_of_declaring(daemon, &name, causes);
         self.reconcile(daemon, true);
         self.publish(daemon);
@@ -604,9 +626,11 @@ impl Host {
                 let place = spawns && manifest.granted.contains(&Capability::AgentsPlace);
                 let mut params = params;
                 let mut for_todo = None;
+                let mut grouped = None;
                 if place {
                     Self::without_parent(&mut params);
                     for_todo = Self::without_todo(&mut params);
+                    grouped = Self::without_group(&mut params);
                 }
                 let result = Self::dispatch_as(daemon, manifest, &method, params).await?;
                 let started = result.get("id").and_then(Value::as_str);
@@ -615,10 +639,14 @@ impl Host {
                 }
                 if let Some(id) = started.filter(|_| place) {
                     self.placed(id.to_owned(), &manifest.dir);
+                    if let Some(group) = grouped {
+                        self.grouped(id.to_owned(), &manifest.dir, group);
+                    }
                     if let Some(todo) = for_todo {
                         self.todo_agents
                             .lock()
                             .push((todo, manifest.dir.clone(), id.to_owned()));
+                        self.keep_heard();
                     }
                     daemon.bus.emit(Actor::daemon(), EventData::RailChanged);
                 }

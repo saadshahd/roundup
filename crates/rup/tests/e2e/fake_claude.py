@@ -10,8 +10,6 @@ file. What it does comes from the environment, so one script serves every scenar
                            the Brief and the real MCP list stand together
   FAKE_CLAUDE_PROMPT_LOG   a file path (A32): each typed prompt is appended as
                            one JSON line {"resume": whether this run has `--resume`, "prompt": the text}
-  FAKE_CLAUDE_REWIND_LOG   a file path (M5159b): each `--rewind-files` run appends one JSON line {"argv", "cwd", "checkpointing"} and exits 0,
-                           or exits 1 with a reason when FAKE_CLAUDE_REWIND_FAILS is set
   FAKE_CLAUDE_HOLD_PROMPT  a file path (B40): a `[wake]` note taken from the inbox is logged, then its turn waits until the file
                            exists, as a Daemon that is killed meanwhile never gets the transcript receipt; the Door's own start
                            Message, which reaches the inbox or the Terminal by how soon the Channel is found, is never held
@@ -69,16 +67,6 @@ if sys.argv[1:3] == ["-p", "/usage"]:
         with open(os.environ["FAKE_CLAUDE_USAGE_LOG"], "a") as log:
             log.write(" ".join(sys.argv[1:]) + "\n")
     print(json.dumps({"type": "result", "is_error": False, "result": "Current week (all models): 10% used \u00b7 resets Dec 23 at 4pm (Europe/London)"}))
-    sys.exit(0)
-
-
-if "--rewind-files" in sys.argv:
-    if "FAKE_CLAUDE_REWIND_LOG" in os.environ:
-        with open(os.environ["FAKE_CLAUDE_REWIND_LOG"], "a") as log:
-            log.write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(), "checkpointing": os.environ.get("CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING")}) + "\n")
-    if "FAKE_CLAUDE_REWIND_FAILS" in os.environ:
-        print("No file checkpoint found for that message", file=sys.stderr)
-        sys.exit(1)
     sys.exit(0)
 
 

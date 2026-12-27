@@ -1,6 +1,7 @@
 use std::sync::Weak;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use contracts::extension::{PrReport, PrStanding};
 use contracts::github::State;
 use contracts::todo::{PrCheck, PrState, TodoId};
 use contracts::{Actor, EventData};
@@ -17,7 +18,42 @@ fn check(id: u32, pr: u32, state: PrState, cause: Option<String>) -> PrCheck {
     }
 }
 
+fn ended_report(number: u32, merged_at: String) -> PrReport {
+    PrReport {
+        number,
+        head: String::new(),
+        state: PrStanding::Merged,
+        approved: false,
+        passed: Vec::new(),
+        failed: Vec::new(),
+        running: Vec::new(),
+        changes: Vec::new(),
+        merged_at: Some(merged_at),
+    }
+}
+
 impl Daemon {
+    pub(crate) async fn hear_pr(&self, todo: u32, report: PrReport) {
+        let holder = self.todos.pr_holder(todo);
+        if let Some(at) = &report.merged_at {
+            let ctx = self.ctx(Actor::daemon());
+            match self
+                .todos
+                .complete_merged(&ctx, todo, report.number, at)
+                .await
+            {
+                Ok(Some(_)) => {}
+                Ok(None) => return,
+                Err(err) => {
+                    log::warn!("todo {todo} not completed by its merge: {}", err.message);
+                    return;
+                }
+            }
+        }
+        self.todos.tell_pr(todo, holder, report);
+        self.extensions.tell_notices(self).await;
+    }
+
     async fn read_todo_pr(&self, id: u32, pr: u32) -> (PrCheck, Option<String>) {
         let read = match i32::try_from(pr) {
             Ok(number) => self.pr_now(&number.to_string()).await,
@@ -41,8 +77,24 @@ impl Daemon {
     async fn check_todo_pr(&self, id: u32, pr: u32) -> Result<PrCheck, RpcError> {
         let (read, merged_at) = self.read_todo_pr(id, pr).await;
         let ctx = self.ctx(Actor::daemon());
+        let holder = self.todos.pr_holder(id);
         if let Some(at) = merged_at {
-            self.todos.complete_merged(&ctx, id, pr, &at).await?;
+            if self
+                .todos
+                .complete_merged(&ctx, id, pr, &at)
+                .await?
+                .is_some()
+            {
+                let said = match self
+                    .pr_watches
+                    .report_now(&self.project, self.agents.github_wait(), pr)
+                    .await
+                {
+                    Some(said) if said.merged_at.is_some() => said,
+                    _ => ended_report(pr, at),
+                };
+                self.todos.tell_pr(id, holder, said);
+            }
             self.extensions.tell_notices(self).await;
         }
         ctx.emit(EventData::TodoPrChecked(read.clone()));

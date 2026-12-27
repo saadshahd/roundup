@@ -40,14 +40,28 @@ pub(super) enum Shown {
     Problem { cause: String },
 }
 
+pub(super) struct Failed {
+    pub cause: String,
+    pub fixable: bool,
+}
+
+impl Failed {
+    fn unfixable(cause: impl Into<String>) -> Self {
+        Self {
+            cause: cause.into(),
+            fixable: false,
+        }
+    }
+}
+
 struct Deciding {
     questions: Vec<Question>,
-    reply: oneshot::Sender<Result<Vec<Answer>, String>>,
+    reply: oneshot::Sender<Result<Vec<Answer>, Failed>>,
 }
 
 pub(super) struct Child {
     pub id: u64,
-    stdin: tokio::sync::Mutex<ChildStdin>,
+    stdin: tokio::sync::Mutex<Option<ChildStdin>>,
     pending: Mutex<HashMap<u64, oneshot::Sender<Ran>>>,
     deciding: Mutex<HashMap<String, Deciding>>,
     next: AtomicU64,
@@ -134,7 +148,7 @@ impl Child {
             .ok_or_else(|| std::io::Error::other("stdout was not piped"))?;
         let child = std::sync::Arc::new(Self {
             id: IDS.fetch_add(1, Ordering::Relaxed),
-            stdin: tokio::sync::Mutex::new(stdin),
+            stdin: tokio::sync::Mutex::new(Some(stdin)),
             pending: Mutex::default(),
             deciding: Mutex::default(),
             next: AtomicU64::new(1),
@@ -256,8 +270,10 @@ impl Child {
                 id,
                 answers,
                 failure,
+                fixable,
             } => {
-                let problem = self.decided(&id, answers, failure);
+                let problem =
+                    self.decided(&id, answers, failure.map(|cause| Failed { cause, fixable }));
                 if let Some(cause) = problem {
                     let _ = shown.send(Shown::Problem { cause });
                 }
@@ -265,7 +281,7 @@ impl Child {
         }
     }
 
-    fn decided(&self, id: &str, answers: Vec<Value>, failure: Option<String>) -> Option<String> {
+    fn decided(&self, id: &str, answers: Vec<Value>, failure: Option<Failed>) -> Option<String> {
         let mut deciding = self.deciding.lock();
         let Some(asked) = deciding.get(id) else {
             return Some(format!("decided {id} answers no question the Daemon asked"));
@@ -283,9 +299,9 @@ impl Child {
             Err(err) => {
                 let cause = format!("decided {id} is not typed answers: {err}");
                 if let Some(asked) = deciding.remove(id) {
-                    let _ = asked.reply.send(Err(cause));
+                    let _ = asked.reply.send(Err(Failed::unfixable(cause.clone())));
                 }
-                return None;
+                return Some(cause);
             }
         };
         let fits = answers.len() == asked.questions.len()
@@ -296,9 +312,9 @@ impl Child {
         if !fits {
             let cause = format!("decided {id} does not answer its questions by type");
             if let Some(asked) = deciding.remove(id) {
-                let _ = asked.reply.send(Err(cause));
+                let _ = asked.reply.send(Err(Failed::unfixable(cause.clone())));
             }
-            return None;
+            return Some(cause);
         }
         if let Some(asked) = deciding.remove(id) {
             let _ = asked.reply.send(Ok(answers));
@@ -312,7 +328,7 @@ impl Child {
         state: String,
         questions: Vec<Question>,
         timeout: std::time::Duration,
-    ) -> Result<Vec<Answer>, String> {
+    ) -> Result<Vec<Answer>, Failed> {
         let id = format!("d{}", self.next.fetch_add(1, Ordering::Relaxed));
         let (reply, rx) = oneshot::channel();
         self.deciding.lock().insert(
@@ -332,14 +348,17 @@ impl Child {
             .await;
         if sent.is_err() {
             self.deciding.lock().remove(&id);
-            return Err("the Extension is not running".into());
+            return Err(Failed::unfixable("the Extension is not running"));
         }
         let outcome = tokio::time::timeout(timeout, rx).await;
         self.deciding.lock().remove(&id);
         match outcome {
             Ok(Ok(answers)) => answers,
-            Ok(Err(_)) => Err("the Extension ended before it answered".into()),
-            Err(_) => Err(format!("no answer in {} seconds", timeout.as_secs())),
+            Ok(Err(_)) => Err(Failed::unfixable("the Extension ended before it answered")),
+            Err(_) => Err(Failed::unfixable(format!(
+                "no answer in {} seconds",
+                timeout.as_secs()
+            ))),
         }
     }
 
@@ -372,7 +391,10 @@ impl Child {
     pub(super) async fn send(&self, message: &ToExtension) -> std::io::Result<()> {
         let mut line = serde_json::to_vec(message)?;
         line.push(b'\n');
-        self.stdin.lock().await.write_all(&line).await
+        match self.stdin.lock().await.as_mut() {
+            Some(stdin) => stdin.write_all(&line).await,
+            None => Err(std::io::ErrorKind::BrokenPipe.into()),
+        }
     }
 
     pub(super) async fn run(
@@ -440,7 +462,7 @@ impl Child {
 
     pub(super) async fn end(&self, reason: StopReason) {
         let _ = self.send(&ToExtension::Stop { reason }).await;
-        let _ = self.stdin.lock().await.shutdown().await;
+        drop(self.stdin.lock().await.take());
         let mut gone = self.gone.subscribe();
         if tokio::time::timeout(GRACE, gone.wait_for(Option::is_some))
             .await

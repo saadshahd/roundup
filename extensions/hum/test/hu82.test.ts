@@ -7,7 +7,7 @@ const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.ur
 
 const library: Library = { kinds: { fix: Kind.parse(JSON.parse(read("defaults/kinds/fix.json"))) }, roles: { repro: read("defaults/roles/repro.md") } };
 
-const nameFor = async (id: number, title: string): Promise<string | undefined> => {
+const nameFor = async (id: number, title: string): Promise<StepSpawn | undefined> => {
 	const spawns: StepSpawn[] = [];
 
 	const host: Host = {
@@ -31,14 +31,14 @@ const nameFor = async (id: number, title: string): Promise<string | undefined> =
 
 	await createRuns(host, library).owned(id);
 
-	return spawns[0]?.name;
+	return spawns[0];
 };
 
 describe("HU82", () => {
 	it("hu82_a_step_agents_name_holds_the_todo_number", async () => {
-		expect(await nameFor(243, "Fix the refresh race")).toBe("#243 Fix the refresh race");
+		expect((await nameFor(243, "Fix the refresh race"))?.group?.name).toBe("#243 Fix the refresh race");
 
-		const cut = await nameFor(243, "A very long title that runs well past the width of a Rail row");
+		const cut = (await nameFor(243, "A very long title that runs well past the width of a Rail row"))?.group?.name;
 
 		expect(cut).toHaveLength(42);
 		expect(cut?.startsWith("#243 A very long")).toBe(true);
@@ -46,7 +46,7 @@ describe("HU82", () => {
 
 	it("hu82_the_prompt_says_hum_commits_the_change", () => {
 		for (const role of ["build", "fix"]) {
-			expect(read(`defaults/roles/${role}.md`)).toContain("hum commits the change. Ask the user nothing about committing: end your turn once the change is in the working tree.");
+			expect(read(`defaults/roles/${role}.md`)).toContain("hum commits the change. Ask the user nothing about committing: report the step with `rup hum step-ended` once the change is in the working tree.");
 		}
 	});
 });

@@ -108,13 +108,8 @@ describe.each([[1512, "dark"], [1512, "light"]] as const)("u492a at %i %s", (wid
     })()`);
 
     await lane.until(`!!document.querySelector('.shelf [data-todo="${made}"]')`);
-    const owner = await lane.evaluate<string>(`document.querySelector('.shelf [data-todo="${made}"]').closest('[data-shelf-group]').dataset.shelfGroup`);
-
-    if (await lane.evaluate<boolean>(`document.querySelector('[data-shelf-group="${owner}"] .shelf-group-control').getAttribute('aria-expanded') !== 'true'`)) {
-      await lane.browser("click", `[data-shelf-group="${owner}"] .shelf-group-control`);
-    }
-
-    await lane.until(`document.querySelector('[data-shelf-group="${owner}"] .shelf-group-control').getAttribute('aria-expanded') === 'true'`);
+    await lane.evaluate(`(() => { for (const fold of document.querySelectorAll('.shelf [data-fold][aria-expanded=false]')) fold.click(); return true; })()`);
+    await lane.until(`!!document.querySelector('.shelf [data-todo="${made}"] .todo-row-button')`);
     await lane.browser("scrollintoview", `.shelf [data-todo="${made}"] .todo-row-button`);
     const point = await lane.evaluate<{x: number; y: number}>(`(() => {const box=document.querySelector('.shelf [data-todo="${made}"] .todo-row-button').getBoundingClientRect();return {x:Math.round(box.left+box.width/2),y:Math.round(box.top+box.height/2)};})()`);
 

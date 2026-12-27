@@ -2,8 +2,11 @@
 
 import type * as agent$AgentNode from "./AgentNode";
 import type * as agent$ExtensionNode from "./ExtensionNode";
+import type * as agent$GroupNode from "./GroupNode";
 import type * as agent$WorkstreamNode from "./WorkstreamNode";
-export type Role = { kind: "group" } | {
+export type Role = {
+	kind: "group",
+} & agent$GroupNode.GroupNode | {
 	kind: "workstream",
 } & agent$WorkstreamNode.WorkstreamNode | {
 	kind: "agent",

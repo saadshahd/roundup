@@ -14,6 +14,16 @@ pub enum AlertLevel {
 pub struct SetLaterParams {
     pub ids: Vec<String>,
     pub later: bool,
+    #[serde(default)]
+    #[specta(optional, type = Option<specta_typescript::Number>)]
+    pub until: Option<i64>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "RPA2: Agents and Workstreams to settle, or to bring back.")]
+pub struct SetSettledParams {
+    pub ids: Vec<String>,
+    pub settled: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]

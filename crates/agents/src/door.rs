@@ -137,7 +137,7 @@ pub(super) enum First {
 
 impl Agents {
     pub async fn mode_prompt(&self, id: &str, attempt: &str, text: &str) -> Result<(), RpcError> {
-        if self.adapter_of(id)?.delivers_prompt() {
+        if self.adapter_of(id).await?.delivers_prompt() {
             return Ok(());
         }
         let ready = async {
@@ -285,6 +285,7 @@ impl Agents {
             .unwrap_or_default();
         let carried = self
             .adapter_of(id)
+            .await
             .is_ok_and(models::Adapter::delivers_prompt);
         let started = async {
             loop {
@@ -496,7 +497,6 @@ impl Agents {
                         attempt: attempt.clone(),
                         since: (shared.clock)(),
                         named: false,
-                        branch: None,
                         parked: VecDeque::new(),
                     },
                 );

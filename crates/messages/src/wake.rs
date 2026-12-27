@@ -427,6 +427,36 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn b56b_the_deadline_note_is_outside_b22_and_b1s_32() {
+        let dir = tempfile::tempdir().unwrap();
+        let messages = open_messages(
+            dir.path(),
+            Arc::new(AtomicI64::new(1_000)),
+            Arc::new(AtomicBool::new(false)),
+        );
+        let user = rpc::Ctx {
+            actor: contracts::Actor::user(),
+            bus: Bus::new(),
+            touches: Arc::new(Touches::in_memory().unwrap()),
+        };
+        for i in 0..32 {
+            let note = serde_json::json!({"to": "w", "kind": "note", "body": format!("fill-{i}")});
+            messages.call(&user, "message.send", note).await.unwrap();
+        }
+        for seen in 0..10 {
+            let wake = messages
+                .save_wake("w", &[format!("c{seen}")], false, &[], seen, Some(1))
+                .unwrap();
+            let fired = messages
+                .fire_wake(wake.id, "w", wake.ids.clone(), "[wake] deadline\n".into())
+                .await
+                .unwrap();
+            assert!(fired, "wake {seen}");
+        }
+        assert_eq!(messages.store().unwrap().list().unwrap().len(), 42);
+    }
+
+    #[tokio::test]
     async fn b56b_the_deadline_firing_is_the_one_write_of_b42() {
         let dir = tempfile::tempdir().unwrap();
         let clock = Arc::new(AtomicI64::new(1_000));

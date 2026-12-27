@@ -46,7 +46,7 @@ impl RailNode {
 
     pub fn kind(&self) -> NodeKind {
         match self.role {
-            Role::Group => NodeKind::Group,
+            Role::Group(_) => NodeKind::Group,
             Role::Workstream(_) => NodeKind::Workstream,
             Role::Agent(_) => NodeKind::Agent,
             Role::Extension(_) => NodeKind::Extension,
@@ -146,7 +146,7 @@ impl RailNode {
     }
 
     pub fn overview(&self) -> Option<&ConversationOverview> {
-        self.door()?.overview.as_ref()
+        self.door()?.overview.as_deref()
     }
 
     pub fn yolo(&self) -> bool {
@@ -202,7 +202,7 @@ impl RailNode {
 impl Role {
     pub fn door(&self) -> Option<&DoorFacts> {
         match self {
-            Role::Group | Role::Extension(_) => None,
+            Role::Group(_) | Role::Extension(_) => None,
             Role::Workstream(w) => Some(&w.door),
             Role::Agent(a) => Some(&a.door),
         }
@@ -210,7 +210,7 @@ impl Role {
 
     pub fn door_mut(&mut self) -> Option<&mut DoorFacts> {
         match self {
-            Role::Group | Role::Extension(_) => None,
+            Role::Group(_) | Role::Extension(_) => None,
             Role::Workstream(w) => Some(&mut w.door),
             Role::Agent(a) => Some(&mut a.door),
         }
@@ -240,6 +240,18 @@ pub struct NodeBase {
     #[serde(default)]
     #[specta(optional)]
     pub later: bool,
+    #[schemars(description = "RPA6: when a snooze ends, in ms; `None` outside one with a time.")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = Option<specta_typescript::Number>)]
+    pub later_until: Option<i64>,
+    #[schemars(description = "RPA6: when the last timed snooze ended, in ms.")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = Option<specta_typescript::Number>)]
+    pub returned_at: Option<i64>,
+    #[schemars(description = "RPA2: the user put this row away until it works, asks or fails.")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[specta(optional)]
+    pub settled: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
@@ -248,13 +260,23 @@ pub struct NodeBase {
     description = "RO5: a node's kind and the facts only that kind has. A Terminal is `terminal_id` on an Agent or a\nDoor, so there is no Terminal variant."
 )]
 pub enum Role {
-    Group,
+    Group(GroupNode),
     Workstream(WorkstreamNode),
     Agent(AgentNode),
     #[schemars(
         description = "EP12: an Extension's Mode, whose centre is its panel; it has no Agent and no Terminal."
     )]
     Extension(ExtensionNode),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "HU150: a group's facts. `owner` is the Extension folder whose Agents it holds; the user cannot rename or remove such a group."
+)]
+pub struct GroupNode {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = String)]
+    pub owner: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -322,6 +344,10 @@ pub struct DoorFacts {
     )]
     #[serde(default)]
     pub has_conversation: bool,
+    #[schemars(description = "RRA7: the id of the Agent's conversation.")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub conversation: Option<String>,
     #[schemars(
         description = "AF14: how many Feedback drafts include a call or note of this Agent; the Rail row shows it with the mark."
     )]
@@ -397,7 +423,7 @@ pub struct DoorFacts {
     )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = ConversationOverview)]
-    pub overview: Option<ConversationOverview>,
+    pub overview: Option<Box<ConversationOverview>>,
     #[schemars(
         description = "A5765e: captured foreign source identity, descriptive only; absent for ordinary Add."
     )]

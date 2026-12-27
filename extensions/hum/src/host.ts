@@ -10,7 +10,9 @@ export type StepSpawn = {
 	readonly name: string;
 	readonly todo: number;
 	readonly worktree: { readonly branch: string };
+	readonly group?: { readonly key: string; readonly name: string };
 	model?: string;
+	engine?: string;
 };
 
 export type Host = {
@@ -22,17 +24,19 @@ export type Host = {
 	readonly ask: (params: { readonly id: number; readonly text: string; readonly choices: readonly string[] }) => Promise<void>;
 	readonly complete: (id: number) => Promise<void>;
 	readonly handToUser: (id: number) => Promise<void>;
+	readonly takeBack?: (id: number) => Promise<void>;
 	readonly send: (agent: string, body: string) => Promise<void>;
 	readonly comment?: (id: number, body: string) => Promise<void>;
 	readonly show?: (panel: Panel) => Promise<void>;
 	readonly stop?: (agent: string) => Promise<void>;
 	readonly worktree?: (branch: string) => Promise<void>;
-	readonly hide?: (agent: string) => Promise<void>;
+	readonly hideAll?: (group: string) => Promise<void>;
+	readonly gone?: (ids: readonly number[]) => Promise<readonly number[]>;
 	readonly has: (agent: string) => Promise<boolean>;
 	readonly ended?: (agent: string) => Promise<string | undefined>;
 	readonly startCi?: (params: CiStart) => Promise<{ readonly refused: boolean }>;
 	readonly agents?: () => Promise<readonly string[]>;
-	readonly started?: (name: string) => Promise<string | undefined>;
+	readonly started?: (group: string, name: string) => Promise<string | undefined>;
 	readonly checkCommand?: () => Promise<string | undefined>;
 	readonly runCheck?: (params: { readonly command: string; readonly branch: string; readonly onBase: boolean; readonly at?: string | undefined }) => Promise<CheckRan>;
 	readonly changes?: (branch: string) => Promise<Change>;
@@ -57,6 +61,7 @@ export type Host = {
 	readonly order?: () => Promise<readonly number[]>;
 	readonly owned?: () => Promise<readonly number[]>;
 	readonly landed?: () => Promise<readonly number[]>;
+	readonly asking?: () => Promise<readonly number[]>;
 	readonly stopped?: () => Promise<readonly number[]>;
 	readonly load?: (id: number) => Promise<Saved | undefined>;
 	readonly save?: (id: number, record: Saved | undefined) => Promise<void>;

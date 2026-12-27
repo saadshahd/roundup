@@ -147,7 +147,7 @@ pub(crate) fn decide(
     if run.view().retained != was.retained {
         effects.push(Effect::SaveBackground(run.view().retained.clone()));
     }
-    if run.view().finished != was.finished {
+    if run.finished_unsaved() {
         effects.push(Effect::SaveFinished(run.view().finished));
     }
     effects.extend(changed.filter(|_| !run.relaunching()).map(Effect::Publish));

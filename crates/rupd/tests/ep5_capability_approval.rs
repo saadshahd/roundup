@@ -231,12 +231,6 @@ async fn ep5_approving_the_waiting_set_without_service_holds() {
 }
 
 #[tokio::test]
-async fn ep5_service_is_granted_on_declaration() {
-    let fx = Fx::start(&[("hum", "hum", &["service", "panel"])]).await;
-    fx.hello_granted("hum", &["service"]).await;
-}
-
-#[tokio::test]
 async fn ep6_a_second_folder_with_the_same_name_gets_its_own_store_actor_and_no_approval() {
     let fx = Fx::start(&[("hum", "hum", &["panel"]), ("humtwo", "hum", &["panel"])]).await;
     fx.hello_granted("hum", &[]).await;

@@ -15,7 +15,7 @@ pub const AWAY: &str = r#"{"error":"away"}"#;
 
 pub const WAITS: [&str; 1] = ["message_send"];
 
-pub const FAIL_LOUD: [&str; 35] = [
+pub const FAIL_LOUD: [&str; 34] = [
     "message_get",
     "message_list",
     "todo_create",
@@ -49,7 +49,6 @@ pub const FAIL_LOUD: [&str; 35] = [
     "terminal_write",
     "terminal_resize",
     "terminal_kill",
-    "route_set",
     "agent_digest",
 ];
 
@@ -95,6 +94,11 @@ pub fn spool(agent: &str, method: &str, params: impl FnOnce(&str) -> Value) -> i
     let line = json!({ "id": id, "method": method, "params": params(&id) });
     rpc::spool::append(&queue, &id, &line.to_string())?;
     Ok(id)
+}
+
+pub fn last_spooled(agent: &str) -> io::Result<String> {
+    let last = rpc::spool::pending_of(&queue()?, |name| name == agent)?.pop();
+    Ok(last.map_or_else(|| format!("{agent}:0"), |entry| entry.id))
 }
 
 #[derive(Default)]

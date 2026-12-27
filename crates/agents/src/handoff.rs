@@ -26,7 +26,7 @@ impl Agents {
         settled: &[String],
     ) -> Result<RailNode, RpcError> {
         let order = crate::valid_explicit_order(order)?;
-        let caller = self.shared.node(&ctx.actor.id)?;
+        let caller = self.shared.node_on_core(&ctx.actor.id).await?;
         let mode = caller
             .mode_prompt()
             .is_some_and(|prompt| !prompt.trim().is_empty());
@@ -264,7 +264,7 @@ impl Agents {
     }
 
     pub fn live_agent(&self, id: &str) -> bool {
-        !self.is_door(id)
+        !self.is_door_now(id)
             && self
                 .shared
                 .node(id)
@@ -273,7 +273,7 @@ impl Agents {
     }
 
     pub fn live_door(&self, id: &str) -> bool {
-        self.is_door(id) && self.running(id)
+        self.is_door_now(id) && self.running(id)
     }
 
     fn running(&self, id: &str) -> bool {

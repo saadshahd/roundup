@@ -144,7 +144,6 @@ async fn hu4_the_todo_frame_says_owned_taken_lapsed_and_answered() {
     user.call("todo.assign", json!({"id": id, "owner": hum}))
         .await;
     assert_eq!(fx.frames(4).await[3]["event"], "owned");
-    fx.daemon.extensions.hold("hum");
     user.call("action.run", json!({"name": "user.quit"})).await;
     for _ in 0..200 {
         if !fx.daemon.extensions.is_live("ext:hum") {
@@ -156,7 +155,6 @@ async fn hu4_the_todo_frame_says_owned_taken_lapsed_and_answered() {
         .extensions
         .tick_leases(&fx.daemon, Duration::from_secs(11 * 60))
         .await;
-    fx.daemon.extensions.restart("hum").await.unwrap();
     fx.hum_owns_todos().await;
     let frames = fx.frames(5).await;
     assert_eq!(frames[4]["event"], "lapsed");
@@ -246,6 +244,7 @@ async fn hu4_taken_and_lapsed_end_only_the_holders_agents_for_that_todo() {
             event,
             answer: None,
             ready: None,
+            pr: None,
         };
         daemon.extensions.tell(&daemon, notice).await;
     }
@@ -370,7 +369,11 @@ async fn hu68_the_unblocked_frame_reaches_the_owning_extension() {
 }
 
 fn status(agent: &str, kind: &str) -> contracts::EventData {
-    let status = serde_json::from_value(json!({"id": agent, "attempt": "1", "status_revision": "1", "status": {"kind": kind, "label": "", "since": 0, "finished": "0"}})).unwrap();
+    labeled(agent, kind, "")
+}
+
+fn labeled(agent: &str, kind: &str, label: &str) -> contracts::EventData {
+    let status = serde_json::from_value(json!({"id": agent, "attempt": "1", "status_revision": "1", "status": {"kind": kind, "label": label, "since": 0, "finished": "0"}})).unwrap();
     contracts::EventData::AgentStatus(Box::new(status))
 }
 
@@ -517,4 +520,102 @@ async fn hu86_an_idle_step_agent_sends_one_idle_frame() {
         .bus
         .emit(Actor::daemon(), status("a", "idle"));
     assert!(without.frames(1).await.is_empty());
+}
+
+#[tokio::test]
+async fn hu140_quiet_sends_the_cause() {
+    let fx = with(|root| hum(root, &["service", "todos.own"])).await;
+    fx.hum_owns_todos().await;
+    fx.daemon
+        .extensions
+        .heard_agents
+        .lock()
+        .insert("a".into(), "hum".into());
+    fx.daemon
+        .bus
+        .emit(Actor::daemon(), labeled("a", "working", agents::STALLED));
+    fx.daemon
+        .bus
+        .emit(Actor::daemon(), labeled("a", "working", agents::STALLED));
+    assert_eq!(
+        fx.frames(1).await,
+        [
+            json!({"t": "agent", "event": "stalled", "agent": "a", "result": "done", "cause": "quiet"})
+        ]
+    );
+    fx.daemon.bus.emit(Actor::daemon(), status("a", "working"));
+    fx.daemon
+        .bus
+        .emit(Actor::daemon(), labeled("a", "working", agents::STALLED));
+    assert_eq!(fx.frames(2).await.len(), 2, "a signal ends the stall");
+    assert!(fx.frames(3).await.is_empty(), "no third frame");
+}
+
+#[tokio::test]
+async fn hu140_asking_at_startup_sends_the_cause() {
+    use contracts::extension::StallCause;
+    let fx = with(|root| hum(root, &["service", "todos.own"])).await;
+    fx.hum_owns_todos().await;
+    fx.daemon
+        .extensions
+        .heard_agents
+        .lock()
+        .insert("a".into(), "hum".into());
+    fx.daemon
+        .extensions
+        .tell_stalled("a", StallCause::AskingAtStartup)
+        .await;
+    assert_eq!(
+        fx.frames(1).await,
+        [
+            json!({"t": "agent", "event": "stalled", "agent": "a", "result": "done", "cause": "asking-at-startup"})
+        ]
+    );
+}
+
+#[tokio::test]
+async fn hu140_a_stall_frame_goes_only_to_an_extension_that_owns_todos() {
+    let without = with(|root| hum(root, &[])).await;
+    without
+        .daemon
+        .extensions
+        .heard_agents
+        .lock()
+        .insert("a".into(), "hum".into());
+    without
+        .daemon
+        .bus
+        .emit(Actor::daemon(), labeled("a", "working", agents::STALLED));
+    assert!(without.frames(1).await.is_empty());
+}
+
+#[tokio::test]
+async fn hu140_never_started_sends_the_stall_frame_and_no_idle() {
+    use contracts::extension::StallCause;
+    let fx = with(|root| hum(root, &["service", "todos.own"])).await;
+    fx.hum_owns_todos().await;
+    fx.daemon
+        .extensions
+        .heard_agents
+        .lock()
+        .insert("a".into(), "hum".into());
+    fx.daemon
+        .extensions
+        .tell_stalled("a", StallCause::NeverStarted)
+        .await;
+    fx.daemon.bus.emit(Actor::daemon(), status("a", "idle"));
+    assert_eq!(
+        fx.frames(1).await,
+        [
+            json!({"t": "agent", "event": "stalled", "agent": "a", "result": "done", "cause": "never-started"})
+        ]
+    );
+    assert!(fx.frames(2).await.is_empty(), "no idle in its place");
+    fx.daemon.bus.emit(Actor::daemon(), status("a", "working"));
+    fx.daemon.bus.emit(Actor::daemon(), status("a", "idle"));
+    let frames = fx.frames(2).await;
+    assert_eq!(
+        frames[1]["event"], "idle",
+        "an Agent that starts late sends idle"
+    );
 }

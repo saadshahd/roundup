@@ -244,4 +244,17 @@ mod tests {
         assert_eq!(load(&path), Some(list));
         std::fs::remove_dir_all(&dir).unwrap();
     }
+
+    #[test]
+    fn ay24_the_last_good_read_survives_a_restart() {
+        let dir = std::env::temp_dir().join(format!("ay24-{}", std::process::id()));
+        let path = dir.join("agy-models.tsv");
+        let list = vec![(
+            "gemini-4-neon-high".to_owned(),
+            "Gemini 4 Neon (High)".to_owned(),
+        )];
+        save(&path, &list);
+        assert_eq!(load(&path), Some(list));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

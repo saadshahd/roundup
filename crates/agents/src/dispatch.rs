@@ -451,20 +451,6 @@ impl Agents {
         }
     }
 
-    async fn agent_set_model(
-        &self,
-        ctx: &Ctx,
-        p: contracts::agent::SetModelParams,
-    ) -> Result<contracts::agent::RailNode, RpcError> {
-        {
-            let set: SetModelParams = p;
-            let id = set.id.clone();
-            let node = self.set_model(ctx, set).await?;
-            Self::touch_rail(ctx, &id)?;
-            Ok(node)
-        }
-    }
-
     async fn agent_set_visibility(
         &self,
         ctx: &Ctx,
@@ -506,7 +492,7 @@ impl Agents {
             ctx.touch(contracts::Verb::Wrote, &format!("agent:{}", p.id))?;
             ctx.emit(EventData::RailChanged);
         }
-        self.shared.node(&p.id)
+        self.shared.node_on_core(&p.id).await
     }
 
     async fn agent_channel_up(
@@ -778,7 +764,7 @@ impl Agents {
                 .await?;
             Self::touch_rail(ctx, &id)?;
             ctx.emit(EventData::RailChanged);
-            shared.node(&node.id)
+            shared.node_on_core(&node.id).await
         }
     }
 

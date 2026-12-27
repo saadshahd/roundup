@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { CheckRan } from "../src/checks.ts";
 import { createRuns, type Host, type Library, type StepSpawn } from "../src/run.ts";
 import { Kind } from "../src/schema.ts";
+import { report } from "./report.ts";
 
 const fix = Kind.parse(JSON.parse(readFileSync(new URL("../defaults/kinds/fix.json", import.meta.url), "utf8")));
 
@@ -98,7 +99,7 @@ describe("HU65", () => {
 		const here = await reported((call) => (call <= 2 ? fail : ran(call)), blobs);
 
 		await here.runs.answered(1, { choice: "Go on" });
-		await here.runs.ended("agent-2", "done");
+		await report(here.runs, "agent-2");
 
 		return here;
 	};

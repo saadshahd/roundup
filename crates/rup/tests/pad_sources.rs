@@ -108,78 +108,12 @@ async fn dv2_source_incarnation_survives_edits_home_and_restart() {
 }
 
 #[tokio::test]
-async fn dv3_rejected_file_deletion_restarts_without_denial_then_retry_commits() {
-    let mut project = daemon::start(&[]);
-    let client = project.client().await;
-    client
-        .request("pad.create", json!({"name":"notes", "text":"keep"}))
-        .await
-        .unwrap();
-    client
-        .request("pad.setStorage", json!({"files":true}))
-        .await
-        .unwrap();
-    let db = Connection::open(project.data_dir().join("project.db")).unwrap();
-    let first = source(&db, "notes").unwrap().unwrap();
-    let file = project.data_dir().join("pads/notes.md");
-    std::fs::remove_file(&file).unwrap();
-    std::fs::create_dir(&file).unwrap();
-    assert!(
-        client
-            .request(
-                "pad.delete",
-                json!({"name":"notes","operation":"del-notes"})
-            )
-            .await
-            .is_err()
-    );
-    project.restart(&[]);
-    assert_eq!(
-        source_state(&db, first.incarnation).unwrap(),
-        PadSourceState::Live(Box::new(first.clone()))
-    );
-    std::fs::remove_dir(&file).unwrap();
-    std::fs::write(&file, "keep").unwrap();
-    let client = project.client().await;
-    client
-        .request(
-            "pad.delete",
-            json!({"name":"notes","operation":"del-notes"}),
-        )
-        .await
-        .unwrap();
-    project.restart(&[]);
-    let client = project.client().await;
-    assert_eq!(
-        client
-            .request(
-                "pad.delete",
-                json!({"name":"notes","operation":"del-notes-again"})
-            )
-            .await
-            .unwrap_err()
-            .code,
-        rpc::code::NOT_FOUND
-    );
-    assert!(!file.exists());
-    assert_eq!(source(&db, "notes").unwrap(), None);
-    assert_eq!(
-        source_state(&db, first.incarnation).unwrap(),
-        PadSourceState::Deleted(PadDeletion::User)
-    );
-}
-
-#[tokio::test]
 async fn u2773c_pads_external_change_keeps_original() {
     for replacement_after_restart in [None, Some(false), Some(true)] {
         let mut project = daemon::start(&[]);
         let client = project.client().await;
         client
             .request("pad.create", json!({"name":"Notes", "text":"original"}))
-            .await
-            .unwrap();
-        client
-            .request("pad.setStorage", json!({"files":true}))
             .await
             .unwrap();
         let original = client
@@ -233,15 +167,6 @@ async fn u2773c_pads_external_change_keeps_original() {
             client.request("pad.list", json!(null)).await.unwrap(),
             before
         );
-        let mirror = project.data_dir().join("pads/notes.md");
-        if replacement_after_restart.is_some() {
-            assert_eq!(
-                std::fs::read_to_string(mirror).unwrap(),
-                "  replacement\n👋 é  "
-            );
-        } else {
-            assert!(!mirror.exists());
-        }
         assert_eq!(
             client
                 .request("provenance.history", json!({"item":"pad:notes"}))

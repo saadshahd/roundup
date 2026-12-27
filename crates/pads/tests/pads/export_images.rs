@@ -81,15 +81,6 @@ async fn p6_export_writes_one_file_and_never_creates_directories() {
         .await
         .unwrap();
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "hello");
-    rig.ok(&a, "pad.setStorage", json!({"files": true})).await;
-    let in_files_mode = out.path().join("files-mode.md");
-    rig.ok(
-        &a,
-        "pad.export",
-        json!({"name": "notes", "path": in_files_mode}),
-    )
-    .await;
-    assert_eq!(std::fs::read_to_string(&in_files_mode).unwrap(), "hello");
 
     let missing_dir = out.path().join("nope").join("notes.md");
     let err = rig

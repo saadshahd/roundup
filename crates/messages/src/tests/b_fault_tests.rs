@@ -133,39 +133,30 @@ async fn b28_a_panic_in_a_locked_operation_leaves_the_next_calls_working() {
     h.call("message.get", json!({"id": sent["id"]}))
         .await
         .unwrap();
-    h.call(
-        "route.set",
-        json!({"from": "user", "to": "a", "delivery": "auto"}),
-    )
-    .await
-    .unwrap();
+    h.call("message.drop", json!({"id": sent["id"]}))
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
 async fn b28_a_failed_operation_changes_nothing_listed() {
     let dir = tempfile::tempdir().unwrap();
     let h = Faulty::new(dir.path());
-    h.call("message.send", send()).await.unwrap();
+    let waiting = h.call("message.send", send()).await.unwrap();
     let mut events = h.bus.subscribe();
-    let before = (
-        h.call("message.list", json!({})).await.unwrap(),
-        h.call("route.list", json!({})).await.unwrap(),
-    );
+    let before = h.call("message.list", json!({})).await.unwrap();
 
-    for (op, fail) in [("message.send", Fail::Panic), ("route.set", Fail::Err)] {
+    for (op, fail) in [("message.send", Fail::Panic), ("message.drop", Fail::Err)] {
         h.arm(op, fail);
-        let params = if op == "route.set" {
-            json!({"from": "user", "to": "a", "delivery": "drop"})
+        let params = if op == "message.drop" {
+            json!({"id": waiting["id"]})
         } else {
             send()
         };
         assert_eq!(h.call(op, params).await.unwrap_err().code, code::INTERNAL);
     }
 
-    let after = (
-        h.call("message.list", json!({})).await.unwrap(),
-        h.call("route.list", json!({})).await.unwrap(),
-    );
+    let after = h.call("message.list", json!({})).await.unwrap();
     assert_eq!(before, after);
     assert!(events.try_recv().is_err());
 }
@@ -193,6 +184,55 @@ async fn b28_a_failure_in_on_status_does_not_stop_delivery() {
     h.completed("on_status", 1, 100).await;
     assert!(h.armed.lock().unwrap().is_none());
     assert!(h.inbox.typed().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn b28b_a_status_whose_store_write_fails_is_taken_in_without_another_event() {
+    let dir = tempfile::tempdir().unwrap();
+    let bus = Bus::new();
+    let rail = FakeRail::new(vec![agent_node("a", Kind::Working)]);
+    let messages = Messages::open(dir.path(), bus.clone(), rail.clone()).unwrap();
+    let ctx = Ctx {
+        actor: Actor::user(),
+        bus: bus.clone(),
+        touches: Arc::new(Touches::in_memory().unwrap()),
+    };
+    let mut completed = messages.inner.completed.subscribe();
+    while completed.recv().await.unwrap() != "initial" {}
+    messages.call(&ctx, "message.send", send()).await.unwrap();
+    let writes = |on: bool| {
+        lock(&messages.inner.store)
+            .db
+            .pragma_update(None, "query_only", on)
+            .unwrap();
+    };
+
+    writes(true);
+    let failed = agent_node("a", Kind::Error);
+    let status = failed.status().unwrap().clone();
+    *rail.0.lock().unwrap() = vec![failed];
+    bus.emit(
+        Actor::daemon(),
+        EventData::AgentStatus(Box::new(StatusEvent {
+            end: None,
+            ended: true,
+            id: "a".into(),
+            attempt: contracts::agent::Ordinal::parse("1").unwrap(),
+            status_revision: contracts::agent::Ordinal::parse("2").unwrap(),
+            status,
+        })),
+    );
+    while completed.recv().await.unwrap() != "on_status" {}
+    writes(false);
+
+    let mut events = bus.subscribe();
+    let dropped = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        while !matches!(
+            events.recv().await.unwrap().data,
+            EventData::MessageDropped(_)
+        ) {}
+    });
+    dropped.await.expect("the pending Message is closed");
 }
 
 #[tokio::test(start_paused = true)]

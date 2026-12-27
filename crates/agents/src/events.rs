@@ -40,6 +40,7 @@ pub(super) struct State {
     pub(super) retry_ends: Mutex<HashMap<String, String>>,
     pub(super) channel_deadline: Duration,
     pub(super) inbox: Arc<InboxState>,
+    pub(super) stall: std::sync::OnceLock<crate::StallObserver>,
     pub(super) stop_model: Arc<dyn crate::StopModel>,
     pub(super) servers: crate::servers::Servers,
 }
@@ -54,6 +55,7 @@ impl State {
             retry_ends: Default::default(),
             channel_deadline,
             inbox: Default::default(),
+            stall: Default::default(),
             stop_model,
             servers: Default::default(),
         }
@@ -420,7 +422,7 @@ impl Shared {
             &mut later,
         );
         self.events.later.push(later);
-        if applied.is_ok() && run.view().waits != waits {
+        if run.view().waits != waits {
             self.announce(Actor::daemon(), EventData::RailChanged);
         }
         applied
@@ -473,8 +475,9 @@ impl Shared {
             self.note_started_turn(rail, run, id);
         }
         let now = (self.clock)();
+        let mut failed = None;
         for effect in fold::decide(run, id, observation, &facts, now, first_prompt) {
-            self.perform(
+            if let Err(err) = self.perform(
                 rail.as_deref_mut(),
                 run,
                 agent_facts,
@@ -482,7 +485,9 @@ impl Shared {
                 actor,
                 effect,
                 later,
-            )?;
+            ) {
+                failed.get_or_insert(err);
+            }
         }
         if run.view().compactions != before_compactions {
             self.rail_view
@@ -496,6 +501,16 @@ impl Shared {
         };
         if after_quiet != before_quiet {
             self.rail_view.set_quiet(id, after_quiet);
+        }
+        if let Some(err) = failed {
+            if let Some(prompt) = run.release_prompt() {
+                let (id, attempt) = (id.to_owned(), run.attempt().to_owned());
+                later.push(Box::new(move |shared| {
+                    shared.steer_first_prompt(&id, &attempt, prompt);
+                    Ok(())
+                }));
+            }
+            return Err(err);
         }
         let prompt = run.release_prompt();
         Ok((prompt, run.view().next_due))
@@ -619,6 +634,7 @@ impl Shared {
                     && let Some(id) = crate::id::AgentId::parse(id)
                 {
                     rail.set_finished(id, finished)?;
+                    run.note_finished_saved(finished);
                 }
             }
             Effect::Publish(status) => {
@@ -918,6 +934,8 @@ fn tick_after(shared: &Shared, tick_at: Option<i64>) -> Option<Instant> {
 }
 
 #[cfg(test)]
+mod a21_tests;
+#[cfg(test)]
 mod a7180_decide_tests;
 #[cfg(test)]
 pub(crate) mod a7180_tests;
@@ -930,9 +948,13 @@ mod later;
 pub use inbox::InboxObserver;
 pub(crate) use inbox::InboxState;
 pub(crate) use later::{AfterGuards, Job, Later};
+#[cfg(test)]
+mod ph12787_tests;
 mod poll;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod ts23_tests;
 #[cfg(test)]
 mod u177_tests;
 

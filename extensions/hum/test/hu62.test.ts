@@ -11,12 +11,14 @@ const library: Library = {
 	skills: { plan: ["hope:intent", "hope:shape"] },
 };
 
-const fakeHost = () => {
+const CLEAR = "Kind: feature\n\n## Outcome\nA hum row says why it waits.\n\n## Done when\nThe row's chip names the cause.";
+
+const fakeHost = (body = "Kind: feature") => {
 	const spawns: StepSpawn[] = [];
 	const asks: { text: string; choices: readonly string[] }[] = [];
 
 	const host: Host = {
-		todo: async (id) => ({ id, title: `Todo ${id}`, body: "Kind: feature", refs: [] }),
+		todo: async (id) => ({ id, title: `Todo ${id}`, body, refs: [] }),
 		pad: async () => "",
 		comments: async () => [],
 		settings: async () => ({ todosAtOnce: 2, runCap: 8 }),
@@ -81,11 +83,14 @@ describe("HU62", () => {
 	});
 
 	it("hu62_an_unreported_end_asks_the_user", async () => {
-		const { runs, spawns, asks } = await planning();
+		const fake = fakeHost(CLEAR);
+		const runs = createRuns(fake.host, library);
+		const { spawns, asks } = fake;
 
+		await runs.owned(1);
 		await runs.ended("agent-1", "done");
 
-		expect(asks).toEqual([{ text: "Which way did the step go?", choices: ["plan-ready", "needs-split", "plan-blocked"] }]);
+		expect(asks).toEqual([{ text: "The Agent of planning stopped without reporting how the step went.", choices: ["plan-ready", "needs-split", "plan-blocked", "Run again", "Stop"] }]);
 
 		await runs.answered(1, { choice: "plan-ready" });
 

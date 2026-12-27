@@ -387,18 +387,6 @@ const bPaths = {
     creates: "todo.startWorkstream",
     todos: true,
     run: async () => {
-      const group = await waitFor(() => {
-        const found = document.querySelector<HTMLElement>(
-          '[data-shelf-group="unassigned"] [data-slot="tree-item"][data-branch]',
-        );
-
-        expect(found).not.toBeNull();
-
-        return required(found);
-      });
-
-      fireEvent.click(group);
-      group.blur();
       const row = await screen.findByRole("button", { name: /#1 Ship it/ });
       row.focus();
       fireEvent.keyDown(row, { key: "o", code: "KeyO" });

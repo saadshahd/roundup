@@ -29,6 +29,7 @@ mod guest_tests;
 pub(crate) mod marks;
 pub(crate) mod policy;
 mod prompt_queue;
+pub(crate) mod unspooled;
 
 use policy::{Actor as Caller, After, Entry, Gate, Policy, policy, refused_while_stopping};
 
@@ -270,42 +271,42 @@ impl Daemon {
         else {
             return Ok(Report::Applied(self.route(conn, method, params).await));
         };
-        let (agent, seq) = report
-            .rsplit_once(':')
-            .and_then(|(agent, seq)| Some((agent, seq.parse::<u64>().ok().filter(|n| *n > 0)?)))
-            .ok_or_else(|| {
-                RpcError::new(
-                    rpc::code::INVALID_PARAMS,
-                    "report must be <agent>:<seq>, seq from 1",
-                )
-            })?;
-        let live = self.reports.of(agent);
-        let mut mark = live.lock().await;
-        let path = self.data_dir.join("project.db");
-        let read = match mark.seq {
-            Some(read) => read,
-            None => {
-                let who = agent.to_owned();
-                let read = mark
-                    .with_db(path.clone(), move |db| crate::data::read_mark(db, &who))
-                    .await
-                    .map_err(RpcError::internal)?;
-                mark.seq = Some(read);
-                read
-            }
+        let malformed = || {
+            RpcError::new(
+                rpc::code::INVALID_PARAMS,
+                "report must be <agent>:<seq>, seq from 1",
+            )
         };
-        if seq <= read {
+        let (agent, seq) = report.rsplit_once(':').ok_or_else(malformed)?;
+        if let Some(after) = seq.strip_suffix('+') {
+            let after = after.parse().map_err(|_| malformed())?;
+            self.keep_unspooled(agent, after, conn.actor.clone(), params);
             return Ok(Report::Ack(serde_json::json!({ "ack": report })));
         }
-        let routed = self.route(conn, method, params).await;
-        if routed.is_ok() {
+        let seq = seq.parse().ok().filter(|n| *n > 0).ok_or_else(malformed)?;
+        let live = self.reports.of(agent);
+        let mut mark = live.lock().await;
+        let reply = if seq <= self.last_applied(&mut mark, agent).await? {
+            Report::Ack(serde_json::json!({ "ack": report }))
+        } else {
+            self.apply_unspooled(agent, seq).await?;
+            let routed = self.route(conn, method, params).await;
+            if routed.is_err() {
+                return Ok(Report::Applied(routed));
+            }
+            (mark.seq, mark.unsaved) = (Some(seq), true);
+            Report::Applied(routed)
+        };
+        if let (true, Some(last)) = (mark.unsaved, mark.seq) {
             let who = agent.to_owned();
-            mark.with_db(path, move |db| crate::data::write_mark(db, &who, seq))
-                .await
-                .map_err(RpcError::internal)?;
-            mark.seq = Some(seq);
+            mark.with_db(self.data_dir.join("project.db"), move |db| {
+                crate::data::write_mark(db, &who, last)
+            })
+            .await
+            .map_err(RpcError::internal)?;
+            mark.unsaved = false;
         }
-        Ok(Report::Applied(routed))
+        Ok(reply)
     }
 
     async fn rail_reply(&self) -> Result<rpc::Reply, RpcError> {
@@ -408,12 +409,12 @@ impl Daemon {
                     && let Some(id) = params.get("id").and_then(|v| v.as_str())
                     && self.terminals.owner(id).is_none()
                 {
-                    return Err(self.agents.not_a_terminal(&conn.actor, id));
+                    return Err(self.agents.not_a_terminal(&conn.actor, id).await);
                 }
                 if policy::closes_terminal(method)
                     && let Some(id) = params.get("id").and_then(|v| v.as_str())
                 {
-                    self.agents.guard_terminal_close(id)?;
+                    self.agents.guard_terminal_close(id).await?;
                 }
                 self.guard_terminal_read(&conn.actor, row.gate == Gate::ChildRead, &params)
                     .await?;
@@ -422,8 +423,7 @@ impl Daemon {
                 self.guard_terminal(&conn.actor, false, &params, true)
                     .await?;
             }
-            Gate::Open => self.guard_terminal_open(&conn.actor, &params)?,
-            Gate::RouteSet => self.guard_route_set(&conn.actor, &params)?,
+            Gate::Open => self.guard_terminal_open(&conn.actor, &params).await?,
             Gate::TerminalResize => {
                 self.guard_terminal(&conn.actor, false, &params, true)
                     .await?;
@@ -510,6 +510,7 @@ impl Daemon {
         if let Some(first) = self.resent_after_restart(conn, row.after, &params)? {
             return first;
         }
+        self.extensions.refuse_group_edit(method, &params)?;
         let ctx = self.ctx(conn.actor.clone());
         if row.after == After::PromptQueue
             && params.get("id").and_then(Value::as_str).is_some_and(|id| {
@@ -525,11 +526,15 @@ impl Daemon {
         {
             return Self::typed_waiting(first);
         }
+        let links_pr = policy::links_pr(method, &params);
         let reread = match row.after {
             After::MessageSend => note_run.is_some(),
             After::PromptQueue | After::Spawn | After::PadPick => true,
             _ => false,
         };
+        let moved = policy::moves_rail_node(method)
+            .then(|| params.get("id").and_then(Value::as_str).map(str::to_owned))
+            .flatten();
         let (sent, params) = if reread {
             (params.clone(), params)
         } else {
@@ -537,12 +542,18 @@ impl Daemon {
         };
         let outcome =
             agents::with_attestation(conn.attested, module.call(&ctx, method, sent)).await;
+        if links_pr && outcome.is_ok() {
+            self.pr_watches.recheck();
+        }
         if let (Some(run_key), Ok(_)) = (&note_run, &outcome) {
             let body = params
                 .get("body")
                 .and_then(Value::as_str)
                 .unwrap_or_default();
             crate::ci_notes::push(&self.project, run_key, body).await?;
+        }
+        if let (Some(id), Ok(_)) = (&moved, &outcome) {
+            self.extensions.released(id);
         }
         match row.after {
             After::PromptQueue

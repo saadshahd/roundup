@@ -52,6 +52,7 @@ type RailMenuDeps = {
   projects?: () => readonly { path: string; name: string; move: (node: RailNode) => void }[];
   machines?: () => readonly string[];
   tell?: (id: string, words: string) => void;
+  hold?: (id: string, words: string) => () => void;
 };
 
 const removeParams = ({ node: { id } }: Removing, scope: "this" | "all") => scope === "all" ? { id, scope } : { id };
@@ -134,15 +135,20 @@ const projectEntry = (node: RailNode, projects: RailMenuDeps["projects"]): Candi
 
 const CLAUDE_CODE = "claude-code";
 
-const machineEntries = ({ app, rail }: Pick<RailMenuDeps, "app" | "rail">, node: RailNode, machines: RailMenuDeps["machines"]): Candidate[] => {
+const machineEntries = ({ app, rail, tell, hold }: Pick<RailMenuDeps, "app" | "rail"> & { tell: NonNullable<RailMenuDeps["tell"]>; hold: NonNullable<RailMenuDeps["hold"]> }, node: RailNode, machines: RailMenuDeps["machines"]): Candidate[] => {
   if (node.kind !== "agent" || node.worktree === null || !node.has_conversation || (node.engine !== null && node.engine !== CLAUDE_CODE)) return [];
   const here = node.machine ?? null;
   const targets = [...(here === null ? [] : [null]), ...(machines?.() ?? []).filter(name => name !== here)];
 
-  return targets.map(machine => ({ id: `move-to-machine:${machine ?? ""}`, label: copy.moveToMachine(machine ?? copy.thisMac), run: async () => { await railCommand(rail, { item: node.id, call: () => app.rpc("agent.move", { id: node.id, machine }) }); } }));
+  return targets.map(machine => ({ id: `continue-on:${machine ?? ""}`, label: machine ?? copy.thisMac, run: async () => {
+    const lift = hold(node.id, copy.moving);
+    const outcome = await railCommand(rail, { item: node.id, call: () => app.rpc("agent.move", { id: node.id, machine }) }).finally(lift);
+
+    if (outcome.kind === "applied") tell(node.id, copy.onMachine(machine ?? copy.thisMac));
+  } }));
 };
 
-export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, rename, queue, phone, extra, known, projects, machines, tell = () => {} }: RailMenuDeps) => {
+export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, rename, queue, phone, extra, known, projects, machines, tell = () => {}, hold = () => () => {} }: RailMenuDeps) => {
   const [state, setState] = createSignal<Confirming | null>(null);
   let removingSelection = false;
   const { restart } = createAgentRestart(app, rail, onFailure);
@@ -370,7 +376,7 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
 
     return offered([
       ...lifecycleEntries(node, exit),
-      alertsEntry(node), projectEntry(node, projects), ...machineEntries({ app, rail }, node, machines),
+      alertsEntry(node), projectEntry(node, projects), ...machineEntries({ app, rail, tell, hold }, node, machines),
       ...phoneEntries({ app, rail, onFailure, acknowledge, tell }, phone, node),
       ...extra(node),
       ...linkEntries(app, { kind: node.kind, id: node.id }, rail.nodes, (candidate) => isRunning(candidate, rail.exitOf(candidate)), (message) => onFailure(message, node.id), () => { acknowledge(node.id); tell(node.id, copy.copied); }, undefined, () => tell(node.id, copy.sent)),

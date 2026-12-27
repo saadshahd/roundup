@@ -990,9 +990,9 @@
     "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
     "kind": "reference"
   },
-  "crates/rupd/tests/a8473p_doorbell.rs": {
-    "cleanup": "Launches no Daemon or executable; the test runtime owns the drain and the TempDir is removed with the test.",
-    "data": "Runs rupd::drain on a queue and a fake listener socket inside the test's TempDir; no fallback data resolver.",
-    "kind": "reference"
+  "crates/rupd/tests/ay25_agy_stalled_note.rs": {
+    "cleanup": "In-process Daemon; the test stops its terminals and aborts its server before its TempDir drops.",
+    "data": "daemon_with_awake_clock receives the test TempDir's absolute data path; no production fallback resolver.",
+    "kind": "in-process"
   }
 }

@@ -11,7 +11,7 @@ const NOTE: &str = "use the second fixture instead";
 
 async fn running() -> (Run, Value) {
     let mut run = started().await;
-    run.apply(&run.status(1, Kind::Working, "building"));
+    run.apply(&run.status(1, Kind::Working, "building")).await;
     let (nodes, _) = run.ci_nodes().await;
     let id = nodes[0]["id"].clone();
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;

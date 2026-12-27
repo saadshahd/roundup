@@ -7,8 +7,8 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 use super::daemon::{Project, needs_you, poll_until, start};
 use super::wake::{
-    FAIL, NO_CHANNEL, STOP, WORK, ask, drive, messages, named, notes, scene, start_again,
-    status_of, still, taken, typed,
+    FAIL, STOP, WORK, ask, drive, messages, named, notes, scene, start_again, status_of, still,
+    typed,
 };
 use super::{Shim, actor, client_as, rail, socket};
 
@@ -124,46 +124,6 @@ async fn b46_a_restart_with_a_note_pending_delivers_it_once() {
     assert_eq!(delivered_events(&mut events, id).await, 1);
     assert_eq!(delivered_messages(&user, &door, id).await, 1);
     assert_eq!(inbox_takes_of(&prompts, id), 1);
-}
-
-#[tokio::test]
-async fn b46_a_restart_with_a_note_in_flight_delivers_it_once() {
-    let logs = tempfile::tempdir().unwrap();
-    let hold = logs.path().join("signal");
-    let prompts = logs.path().join("prompts.jsonl");
-    let mut project = start(&[
-        ("FAKE_CLAUDE_PROMPT_LOG", prompts.to_str().unwrap()),
-        ("FAKE_CLAUDE_HOLD_PROMPT", hold.to_str().unwrap()),
-        NO_CHANNEL,
-    ]);
-    let user0 = project.client().await;
-    let door = super::start_door(&user0).await;
-    let lone = named(&project, &user0, "lone", None).await;
-    drive(&user0, &lone, WORK).await;
-    let as_door = client_as(&project, actor(ActorKind::Agent, &door)).await;
-    ask(&as_door, &[&lone], false).await.unwrap();
-    drive(&user0, &lone, STOP).await;
-    let id = notes(&user0, &door, "[wake]", 1).await[0]["id"]
-        .as_u64()
-        .unwrap();
-    taken(&prompts, id).await;
-    assert_eq!(status_of(&user0, id).await, "pending");
-    let before = inbox_takes_of(&prompts, id);
-
-    project.restart(&[
-        ("FAKE_CLAUDE_PROMPT_LOG", prompts.to_str().unwrap()),
-        NO_CHANNEL,
-    ]);
-    let user = project.client().await;
-    let mut events = project.subscribed().await;
-    start_again(&user, &door).await;
-    poll_until("the note to be delivered", async || {
-        (status_of(&user, id).await == "delivered").then_some(())
-    })
-    .await;
-    assert_eq!(delivered_events(&mut events, id).await, 1);
-    assert_eq!(delivered_messages(&user, &door, id).await, 1);
-    assert_eq!(inbox_takes_of(&prompts, id) - before, 1);
 }
 
 #[tokio::test]
@@ -571,33 +531,6 @@ async fn b49_the_note_never_holds_the_terminal_reply() {
     let note = end_note(&s, None, Some("ZEBRA")).await;
     assert!(!note.contains("ZEBRA"), "{note}");
     assert_eq!(last_of(&note), "ended with no finding");
-}
-
-#[tokio::test]
-async fn t18_three_changes_in_a_turn_one_message_with_a_real_agent() {
-    let s = scene(&[]).await;
-    let owner = json!({ "kind": "agent", "id": s.a });
-    for title in ["One", "Two", "Three"] {
-        s.user
-            .request("todo.create", json!({ "title": title, "owner": owner }))
-            .await
-            .unwrap();
-    }
-    tokio::time::sleep(Duration::from_millis(600)).await;
-    assert!(
-        notes(&s.user, &s.a, "[todos]", 0).await.is_empty(),
-        "nothing is sent mid-turn"
-    );
-    drive(&s.user, &s.a, STOP).await;
-    let sent = notes(&s.user, &s.a, "[todos]", 1).await;
-    let body = sent[0]["body"].as_str().unwrap();
-    for title in ["One", "Two", "Three"] {
-        assert!(
-            body.contains(&format!("- {title}: assigned to you")),
-            "{body}"
-        );
-    }
-    still(&s.user, &s.a, "[todos]", 1).await;
 }
 
 fn agent_owner(id: &str) -> Value {

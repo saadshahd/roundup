@@ -258,7 +258,7 @@ mod tests {
             ..Default::default()
         };
         let role = match kind {
-            NodeKind::Group | NodeKind::Extension => Role::Group,
+            NodeKind::Group | NodeKind::Extension => Role::Group(Default::default()),
             NodeKind::Workstream => Role::Workstream(WorkstreamNode {
                 door: facts,
                 ..Default::default()

@@ -1,3 +1,4 @@
+use crate::core::here;
 use contracts::Kind;
 use contracts::agent::{RailNode, Wait, WaitKind};
 
@@ -171,7 +172,9 @@ impl crate::Shared {
 }
 
 impl crate::Agents {
-    pub fn set_listed_waits(&self, next: std::collections::HashMap<String, Vec<Wait>>) {
-        self.shared.set_listed_waits(next);
+    pub async fn set_listed_waits(&self, next: std::collections::HashMap<String, Vec<Wait>>) {
+        self.shared
+            .on_core(here!(), move |shared| shared.set_listed_waits(next))
+            .await;
     }
 }

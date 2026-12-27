@@ -19,7 +19,7 @@ it("u6455a_backspace_keeps_deleting_the_next_row", async () => {
     return { operation: params.operation, deleted: params.ids, missing: [], state: "deleted" };
   };
 
-  fireEvent.click(await screen.findByRole("button", { name: /^(?:Idle|Blocked|Done) #1 / }));
+  fireEvent.click(await screen.findByRole("button", { name: /^(?:Idle|Blocked|Done) #1 / }), { metaKey: true });
   flush();
   fireEvent.keyDown(todoRow(1)!, { key: "Backspace" });
   await waitFor(() => expect(todoRow(2)?.getAttribute("aria-pressed")).toBe("true"));
@@ -56,7 +56,7 @@ it("u6455a_last_row_deleted_leaves_nothing_selected", async () => {
     return { operation: params.operation, deleted: params.ids, missing: [], state: "deleted" };
   };
 
-  fireEvent.click(await screen.findByRole("button", { name: /^(?:Idle|Blocked|Done) #1 / }));
+  fireEvent.click(await screen.findByRole("button", { name: /^(?:Idle|Blocked|Done) #1 / }), { metaKey: true });
   flush();
   fireEvent.keyDown(todoRow(1)!, { key: "Backspace" });
   await waitFor(() => expect(todoRow(1)).toBeNull());

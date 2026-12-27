@@ -116,18 +116,6 @@ it.each(renames.flatMap(kind => (kind === "Todo" || kind === "Pad" ? ["F2", "nat
   if (kind === "Todo" || kind === "Pad") {
     showShelfTab(kind === "Todo" ? "Todos" : "Pads");
 
-    if (kind === "Todo") {
-      const group = await waitFor(() => {
-        const found = document.querySelector<HTMLElement>('.todos-tab [data-shelf-group="unassigned"] .shelf-group-control');
-        expect(found).not.toBeNull();
-
-        return found!;
-      });
-
-      if (group.getAttribute("aria-expanded") !== "true") fireEvent.click(group);
-      await waitFor(() => expect(group.getAttribute("aria-expanded")).toBe("true"));
-    }
-
     await settled();
   }
 

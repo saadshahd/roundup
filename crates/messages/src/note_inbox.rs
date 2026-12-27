@@ -118,7 +118,7 @@ impl NoteInbox for agents::Agents {
         agent: &str,
         reported: &dyn Fn(&str) -> Result<Vec<String>, RpcError>,
     ) -> Vec<(String, String, String)> {
-        if !self.is_door(agent) {
+        if !self.is_door_now(agent) {
             return Vec::new();
         }
         agents::Agents::open_jobs(self, reported)
@@ -133,7 +133,7 @@ impl NoteInbox for agents::Agents {
     }
 
     fn lost_children(&self, agent: &str) -> Vec<(String, String, String)> {
-        if !self.is_door(agent) {
+        if !self.is_door_now(agent) {
             return Vec::new();
         }
         agents::Agents::lost_children(self)

@@ -34,9 +34,10 @@ it("u3789a_selection_keeps_ranges_and_disclosures_plain_click_replaces_selection
   const { connected } = await mountTodos([todo(1)]);
   const row = await screen.findByRole("button", { name: /^(?:Idle|Blocked|Done) #1 / });
   fireEvent.click(row, { metaKey: true });
-  fireEvent.click(row);
   expect(row.getAttribute("aria-pressed")).toBe("true");
-  expect(connected.drawer.content()).toBeNull();
+  fireEvent.click(row);
+  expect(row.getAttribute("aria-pressed")).toBe("false");
+  expect(connected.drawer.content()).not.toBeNull();
 });
 
 it("u460_multi_selection_cancel_clears_without_calls", async () => {

@@ -85,7 +85,6 @@ impl Daemon {
             let ids = p.ids;
             let apply = move |db: &rusqlite::Transaction, removal: &mut Removal| {
                 todos::Todos::retain_workstream_in(db, &caller, &retention, &homes)?;
-                let mut files = Vec::new();
                 let mut events = Vec::new();
                 for home in &homes {
                     db.execute("INSERT INTO rail_removal_items(operation,kind,id,home) SELECT ?1,'deliverable-home',id,home FROM deliverables WHERE home=?2 AND removed=0", params![retention,home]).map_err(RpcError::internal)?;
@@ -97,9 +96,7 @@ impl Daemon {
                         removal,
                         RemoveScope::This,
                     )?);
-                    let (guard, changes) = pads.remove_workstream(db, home, removal)?;
-                    files.push(guard);
-                    events.extend(changes);
+                    events.extend(pads.remove_workstream(db, home, removal)?);
                     if crate::deliverables::clear_home_in(db, home).map_err(RpcError::internal)? > 0
                     {
                         events.push(contracts::EventData::DeliverableChanged);
@@ -119,16 +116,13 @@ impl Daemon {
                     RpcError::new(rpc::code::INVALID_PARAMS, "empty Rail selection")
                 })?;
                 removal_touch(db, &caller, first, Some(&retention), removal)?;
-                Ok((files, events, owners))
+                Ok((events, owners))
             };
-            let (removal, (files, events, owners), deferred) = self
+            let (removal, (events, owners), deferred) = self
                 .agents
                 .remove_deferred_with(actor.clone(), ids, &operation, apply)
                 .await
                 .map(|(removal, out, deferred)| (removal, out, Some(deferred)))?;
-            for file in files {
-                file.commit();
-            }
             self.publish_removal(events, owners)?;
             if let Some(deferred) = deferred.filter(|_| ends) {
                 self.finish_deferred(actor, &operation, deferred).await;
@@ -224,27 +218,25 @@ impl Daemon {
                     |r| r.get(0),
                 )
                 .map_err(RpcError::internal)?;
-            let (files, events) = if workstream {
+            let events = if workstream {
                 let mut events = todos.remove_workstream(db, &home, &caller, removal, scope)?;
-                let (files, pad_events) = pads.remove_workstream(db, &home, removal)?;
-                events.extend(pad_events);
+                events.extend(pads.remove_workstream(db, &home, removal)?);
                 if crate::deliverables::clear_home_in(db, &home).map_err(RpcError::internal)? > 0 {
                     events.push(contracts::EventData::DeliverableChanged);
                 }
-                (files, events)
+                events
             } else {
-                (pads::RemovalFiles::default(), Vec::new())
+                Vec::new()
             };
             removal_touch(db, &caller, &home, None, removal)?;
             before("before_commit");
-            Ok((files, events))
+            Ok(events)
         };
-        let (removal, (files, events)) = self
+        let (removal, events) = self
             .agents
             .remove_workstream_with(actor.clone(), id, scope, apply)
             .await?;
         observe("after_commit");
-        files.commit();
         self.publish_removal(events, Vec::new())?;
         rpc::reply(&removal)
     }
@@ -319,11 +311,10 @@ impl Daemon {
         let after_touch = self.touches.sequence().map_err(RpcError::internal)?;
         let todos = Arc::clone(&self.todos);
         let pads = Arc::clone(&self.pads);
-        let (result, (files, events, moved)) = self
+        let (result, (events, moved)) = self
             .agents
             .restore_reversible_with(actor.clone(), move || {
                 let mut graph = None;
-                let mut files = Vec::new();
                 let mut events = Vec::new();
                 let mut moved = Vec::new();
                 let participant = todos.rail_operation(&actor, &p.operation)?;
@@ -342,12 +333,9 @@ impl Daemon {
                         )?);
                         moved.sort_unstable();
                         moved.dedup();
-                        let (mirrors, pad_events) =
-                            pads
-                                .restore_workstream_in(db, &actor, &p.operation)
-                                .map_err(RpcError::from)?;
-                        files = mirrors;
-                        events = pad_events;
+                        events = pads
+                            .restore_workstream_in(db, &actor, &p.operation)
+                            .map_err(RpcError::from)?;
                         let publications: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM rail_removal_items WHERE operation=? AND kind='deliverable-home')", [&p.operation], |r| r.get(0)).map_err(RpcError::internal)?;
                         if publications { events.push(contracts::EventData::DeliverableChanged); }
                         removal_touch(
@@ -367,13 +355,10 @@ impl Daemon {
                     graph.ok_or_else(|| {
                         RpcError::conflict("Todo operation was consumed separately")
                     })?,
-                    (files, events, moved),
+                    (events, moved),
                 ))
             })
             .await?;
-        for file in files {
-            file.keep().map_err(RpcError::internal)?;
-        }
         self.agents.remake_worktrees(&retained(&result)?.id).await?;
         self.publish_removal(events, moved)?;
         Ok(Some(result))
@@ -492,9 +477,7 @@ impl Daemon {
                 owners.extend(removal.removed.iter().filter(|item|item.kind==contracts::agent::RemovalKind::Agent).map(|item|item.id.clone()));
                 let mut events =
                     todos::Todos::redo_workstream_in(db, &caller, &source, &operation, &owners)?;
-                let (files, pad_events) =
-                    pads.redo_workstream_in(db, &caller, &source, &operation, &owners)?;
-                events.extend(pad_events);
+                events.extend(pads.redo_workstream_in(db, &caller, &source, &operation, &owners)?);
                 todos::Todos::remove_owners_in(db,&Actor::daemon(),&operation,&owners)?;
                 db.execute("INSERT INTO rail_removal_items(operation,kind,id,home) SELECT ?2,kind,id,home FROM rail_removal_items r WHERE operation=?1 AND kind='deliverable-home' AND EXISTS(SELECT 1 FROM deliverables d WHERE d.id=r.id AND d.home=r.home AND d.removed=0)",params![source,operation]).map_err(RpcError::internal)?;
                 db.execute("INSERT OR IGNORE INTO rail_removal_items(operation,kind,id,home) SELECT ?1,'deliverable-home',id,home FROM deliverables WHERE home=?2 AND removed=0",params![operation,id]).map_err(RpcError::internal)?;
@@ -502,11 +485,10 @@ impl Daemon {
                 let mut q=db.prepare("SELECT DISTINCT CAST(id AS INTEGER) FROM rail_removal_items WHERE operation=? AND kind IN ('todo-home','todo-owner')").map_err(RpcError::internal)?;
                 let moved=q.query_map([&operation],|r|r.get::<_,u32>(0)).map_err(RpcError::internal)?.collect::<Result<Vec<_>,_>>().map_err(RpcError::internal)?;
                 removal_touch(db, &caller, &id, Some(&operation), removal)?;
-                Ok((files, events, moved))
+                Ok((events, moved))
             })
             .await?;
-        if let Some((files, events, moved)) = out {
-            files.commit();
+        if let Some((events, moved)) = out {
             self.publish_removal(events, moved)?;
         }
         Ok(result)

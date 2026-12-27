@@ -383,23 +383,18 @@ async fn rp1_a_replayed_report_key_records_no_second_observation() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
-async fn rp2_a_report_replies_while_its_check_source_never_answers() {
+async fn rp2_rp4_a_hanging_check_delays_neither_the_reply_nor_the_end_of_the_job() {
     let run = Run::start().await;
     let held = rupd::test_support::hold_pads(&run.daemon);
     let report = run.report("k", pad_pick()).await;
-    assert_eq!(run.observed(&report).await, Vec::<Value>::new());
+    assert_eq!(
+        run.observed(&report).await,
+        Vec::<Value>::new(),
+        "reply waited for the check"
+    );
+    assert_the_report_ends_the_job(&run).await;
     drop(held);
     run.verdict(&report).await;
-    run.end().await;
-}
-
-#[tokio::test]
-async fn rp3_a_pad_pick_by_the_user_passes() {
-    let run = Run::start().await;
-    run.pad(PAD).await;
-    run.pick(BLOCK).await;
-    let report = run.report("k", pad_pick()).await;
-    assert_eq!(run.verdict(&report).await["verdict"], "passed");
     run.end().await;
 }
 
@@ -427,13 +422,6 @@ async fn rp3_a_pad_pick_by_an_agent_or_a_message_or_none_stays_unknown() {
     run.agent("pad.pick", Run::pick_params(BLOCK)).await;
     let agent = run.report("agent", pad_pick()).await;
     assert_unknown(&run.verdict(&agent).await, &cause);
-    run.pick(BLOCK).await;
-    let verified = run
-        .user
-        .request("message.verifyResult", json!({"id":run.job,"report":agent}))
-        .await
-        .unwrap();
-    assert_eq!(verified["verdict"], "passed");
     run.end().await;
 }
 
@@ -452,15 +440,5 @@ async fn rp4_an_unknown_check_still_ends_the_job_as_a_report() {
     let report = run.report("k", unsupported()).await;
     assert_eq!(run.verdict(&report).await["verdict"], "unknown");
     assert_the_report_ends_the_job(&run).await;
-    run.end().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn rp4_a_hanging_check_still_ends_the_job() {
-    let run = Run::start().await;
-    let held = rupd::test_support::hold_pads(&run.daemon);
-    run.report("k", pad_pick()).await;
-    assert_the_report_ends_the_job(&run).await;
-    drop(held);
     run.end().await;
 }

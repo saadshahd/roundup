@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{Conn, Daemon};
 
-const CHECK_RECEIPT: &str = "Read the authoritative receipt for this exact target and version (the user can authorize a source with `rup message resolve-result`); never issue the effect again to find out";
+const CHECK_RECEIPT: &str = "Read the authoritative receipt for this exact target and version; never issue the effect again to find out";
 
 fn action_id(agent: &str, report: &ResultReport) -> String {
     let identity = json!([
@@ -68,12 +68,6 @@ impl Daemon {
         for (index, result) in progress.results.iter().enumerate() {
             let report = &result.report;
             let target = report.request.target.clone();
-            let resolved = result.observations.iter().rev().find_map(|o| match o {
-                ResultObservation::Resolved {
-                    source, evidence, ..
-                } => Some((source, evidence)),
-                _ => None,
-            });
             let passed = result
                 .observations
                 .iter()
@@ -84,49 +78,21 @@ impl Daemon {
                 .iter()
                 .skip(index + 1)
                 .any(|later| later.report.request.target.id == target.id);
-            let confirmed = if let Some((_, evidence)) = resolved {
-                Some(format!("authoritative receipt {}", evidence.revision))
-            } else if let Some(accepted) = result.acceptances.first() {
-                Some(format!("accepted by the user: {}", accepted.evidence))
-            } else if passed {
-                Some("its declared check passed".to_string())
-            } else {
-                None
-            };
-            if let Some(confirmed) = confirmed
-                && !unavailable
-                && !(report.request.state == ResultState::UnknownEffect
-                    && !matches!(resolved, Some((_, e)) if matches!(e.outcome, ResultOutcome::Completed)))
-            {
+            let uncertain = report.request.state == ResultState::UnknownEffect;
+            if passed && !unavailable && !uncertain {
                 out.context.push(ContinuationContext {
                     report: report.report.clone(),
                     target: target.clone(),
                     current: result.current,
-                    confirmed,
+                    confirmed: "its declared check passed".into(),
                 });
             }
-            if report.request.state == ResultState::UnknownEffect {
-                match resolved.map(|(source, e)| (source, &e.outcome)) {
-                    None => out.blocked.push(block(
-                        report,
-                        "the effect was issued without an authoritative acknowledgement, so it may have happened",
-                        CHECK_RECEIPT,
-                    )),
-                    Some((_, ResultOutcome::Completed)) => {}
-                    Some((source, _)) if result.current => {
-                        let mut action = self.continuation_action(messages, &p.id, report)?;
-                        let seen = format!(
-                            "authoritative receipt {source} shows it was not performed; read it again before you issue it"
-                        );
-                        action.next = if report.request.next.trim().is_empty() {
-                            seen
-                        } else {
-                            format!("{seen}: {}", report.request.next)
-                        };
-                        out.actions.push(action);
-                    }
-                    Some(_) => {}
-                }
+            if uncertain {
+                out.blocked.push(block(
+                    report,
+                    "the effect was issued without an authoritative acknowledgement, so it may have happened",
+                    CHECK_RECEIPT,
+                ));
                 continue;
             }
             if unavailable {

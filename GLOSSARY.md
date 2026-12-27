@@ -78,7 +78,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Workstream | same | room, folder |
 | Clear done (`workstream.clear_finished`, the Rail icon and card that clear a Workstream's finished and opened Agents) | Clear done | — |
 | Workstream state (`WorkstreamState`, `RailNode.workstream_state`; apart from the Door's own Status Kind) | same | — |
-| Group (`NodeKind::Group`, `GroupParams`, `rail.group`, `Rail::group`) | same | — |
+| Group (`NodeKind::Group`, `GroupNode`, `GroupParams`, `SpawnGroup`, `rail.group`, `Rail::group`) | same | — |
 | Mode (`agent.createMode`, `agent.setModePrompt`, `agent.restartMode`, `RailNode.mode_prompt`, `CreateModeParams`, `ModePromptParams`, `ModeRestartParams`, `SpawnRole::Mode`: the `agent.spawn` role that starts a Mode beneath a root Agent; `Role::Extension`, `NodeKind::Extension`, `ExtensionNode`, `ExtensionState`: an Extension's Mode, EP12) | same | — |
 | Pick up (`agent.pickUp`, `agent_pick_up`, `PickUpParams`, `Daemon::pick_up`, `Agents::start_pickup`) | Pick up | — |
 | Call it a day (`agent.callItADay`, `agent_call_it_a_day`, `CallItADayParams`, `Daemon::call_it_a_day`) | Call it a day | — |
@@ -110,7 +110,6 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Wait (`Wait`, `WaitKind`, `DoorFacts.waits`, `agent.wait_end`: one thing an Agent waits for — a wake, an ask, a shell, background Agents or a Todo blocker) | wait | — |
 | GitHub tool (`github.prGet`, `github.issueGet`, `github.prSetBody`, `github.prReady`, `github.prAutoMerge`, `github.prCreate`, `github.branchRules`; the Door's tools `github_pr_get`, `github_issue_get`, `github_pr_set_body`, `github_pr_ready`, `github_pr_auto_merge`) | same | — |
 | Quiet Digest (`is_quiet_digest`) | same | — |
-| Rewind (`workstream.rewind`, `RewindTurn`; the provider's own rewind, M5159b) | same | roll back |
 | Block | same | — |
 | Rollup | same | — |
 | Attempt | same | — |
@@ -252,6 +251,8 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Call path (`CallPaths`, `agent.callPaths`) | Flow | — |
 | Language server | — | — |
 | Mark done (`markDone`) | — | — |
+| Settle (`settled`, `rail.setSettled`) | Settle, Bring back | — |
+| Snooze (`later_until`) | Snooze | — |
 | Waiting record (`WaitingRecord`; its `stop` field says a stop, else an ask or permission) | why waiting | — |
 | Weight (`Weight`: `quick`, `deep`) | Quick, Deep | — |
 | Set-aside item (`set-aside`, `Hand`) | — | — |
@@ -261,7 +262,11 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 
 **Set-aside item.** A Spool item that was in hand when two Daemons died, moved with its bytes unchanged to the queue's `set-aside` folder (`scenarios/spool-in-hand.md`). The Daemon logs it and puts a `needs-you` note on its Agent's row; no pass reads it as owed or deletes it, and the owner may replay the file by hand.
 
-**Mark done.** The owner clears a `needs-you` Status from the attention lists by choice (`scenarios/mark-done.md`): the same dismissal as U5151c, keyed by Agent id, Attempt and Status revision, so the Agent's next `needs-you` shows again. It sends nothing to the Agent.
+**Settle.** The user puts a Rail row away until it works, asks or fails (`settled`, `rail.setSettled`, `scenarios/rail-put-away.md`); on a row that cannot be put away it only clears the ask and the error. Not `WorkstreamState`'s value `settled`, which says a Workstream's work is finished.
+
+**Snooze.** The user moves a Rail row to Later until a time (`later_until`); only the time or `Bring back` returns it.
+
+**Mark done.** The words for clearing a `needs-you` on the Phone page and for unsent Messages; in the App the act is Settle (`scenarios/mark-done.md`): keyed by Agent id, Attempt and Status revision, so the Agent's next `needs-you` shows again. It sends nothing to the Agent.
 
 **Program status.** What a program in a Terminal reports about itself with OSC 7501 (`scenarios/terminal-program-status.md`): records of a state, a message and a title that the Daemon folds into the Terminal's Status. `blocked` in a report is Kind `needs-you`; Kind `blocked` stays the Daemon's.
 
@@ -341,7 +346,6 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | In-flight record (`message_flight`) | same | — |
 | Restart reservation | same | — |
 | Retirement reservation | same | — |
-| Route | same | — |
 | Browser data location (`webview_data_path`) | same | — |
 | Saved work (`storedValue`, `storageSchema`, `initializeStorage`, `storageProblems`, `useBrowserStorage`, `storageCopy`) | same | — |
 | Draft (`draftStorage`) | Unfinished work | — |
@@ -356,7 +360,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Owner selector (`Owner`) | owner | — |
 | Actor | same | — |
 | Start attribution (`StartAttribution`, `start_attribution`, `touch_creation`) | started by | — |
-| Output stream (`Output`, `OutputStream`, `Terminals::subscribe_output`, `terminal.output`, `terminal.outputStop`, `OutputStarted`, `OutputEvent`, `OutputGap`, `terminal.gap`) | same | — |
+| Output stream (`Output`, `OutputStream`, `Terminals::subscribe_output`, `terminal.output`, `OutputStarted`, `OutputEvent`, `OutputGap`, `terminal.gap`) | same | — |
 | Output window (`output_window::Window`, `TERMINAL_BYTES`, `APP_BYTES`, `terminal_output_consumed`, `OutputSubscription.consumed`: the selected output the App sent the webview that xterm has not yet parsed, bounded per Terminal and for all Terminals together) | none | — |
 | Terminal scheme (`terminal.scheme`, `SchemeParams`, `Scheme`) | same | — |
 | Restart core (`terminal.restartCore`, `restart_core`, `registry_unsaved`) | Restart core | — |
@@ -368,6 +372,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Kept Events (`SubscribeParams.kept`; `SubscribeParams.names` limits the replay to listed Event names) | same | — |
 | Rail visibility (`RailVisibility`, `SetVisibilityParams`, `agent.setVisibility`, `agent_set_visibility`) | shown, internal | — |
 | Rail rename (`rail.renamed`, `RailRenamed`) | same | — |
+| Regenerate name (`rail.regenerateName`, `RegenerateNameParams`; the Rail row item that asks one model call for a name from the conversation) | same | — |
 | Removal failure (`rail.removalFailed`, `RailRemovalFailed`, `causes`, `RemovalCause`, `RemovalStep`) | same | — |
 | Event number (`seq`) | same | — |
 | Event head (`head`) | same | — |
@@ -427,16 +432,16 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Hook | same | — |
 | Panel (`contracts::extension::Panel`, `Element`: an Extension's data, a root and elements by id, drawn by roundup's own components) | panel | — |
 | Extension capability (`Capability`: `panel`, `service`, `agents.place`, `agents.settings`, `asks`, `todos.own`; an Extension's `uses`, roundup's `hello.offers`) | none | — |
-| Panel catalogue (`contracts::extension::COMPONENTS`, `Element`: the twenty-six kinds a panel names, the first seven and `wait-row`, `step-track`, `decision-head`, `fact-row`, `value-chip`, `choice-row`, `error-excerpt`, `action-bar`, `history-fold`, `sentence`, `statechart`, `columns`, `card`, `sheet`, `header`, `segments`, `list`, `list-row`, `key-hints`; EP40–EP45's `Segment`, `Tally`, `Tick`, `Peek`, `PeekFact`, `KeyHint`, `Look`, `Stage`, `ItemMark`, `mark`, `count`, `start`, `end`, `aside`, `look`, `stage`, `tick`, `peek`, `key`, `keys` and the caps `MAX_CONTROLS`, `MAX_SEGMENTS`, `MAX_TALLIES`, `MAX_PEEK_FACTS`, `MAX_KEY_HINTS`; EP30–EP32's `Column`, `Slot`, `MenuItem`, `SheetSend`, a `menu`, a `sheet`, `slots`, `cards`, `fields`, `send`, an `input`'s `value` and the caps `MAX_COLUMNS`, `MAX_COLUMN_CARDS`, `MAX_SLOTS`, `MAX_MENU_ITEMS`, `MAX_MENU_DEPTH`, `MAX_SHEET_FIELDS`; EP33's `columns` `drop`; EP25's `states`, `arrows`, `visits`, `taken`, `current`, `ChartState`, `ChartArrow`, `ChartTone` and the caps `MAX_CHART_STATES`, `MAX_CHART_ARROWS`; EP26–EP29's `skipped`, a `wait-row`'s `track` and `Shade` `accent` and `green`; EP24's `parts`, `SentencePart`, `link` and a `wait-row`'s `chip` and `tone`; their fields `icon`, `selected`, `steps`, `at`, `passed`, `question`, `reason`, `glyph`, `mono`, `note`, `tone`, `pick`, `run`, `beat`, `first`, `hidden`, `full`, `default`, `outcomes`, `recent`, `earlier`; the closed enums `Icon`, `Glyph`, `Shade`, `Settling`; the caps `MAX_EXCERPT`, `MAX_STEPS`, `MAX_OUTCOMES`, `MAX_RECENT`) | none | — |
+| Panel catalogue (`contracts::extension::COMPONENTS`, `Element`: the twenty-nine kinds a panel names, the first seven and `wait-row`, `step-track`, `decision-head`, `fact-row`, `value-chip`, `choice-row`, `error-excerpt`, `action-bar`, `history-fold`, `sentence`, `statechart`, `columns`, `card`, `sheet`, `header`, `segments`, `list`, `list-row`, `key-hints`, `path`, `facts`, `fold`; HU154's `PathStep`, `PathMark`, `PathAt`, `PathLink`, `FactLine`, a `wait-row`'s `mark`, `sentence`, `holder` and `age`, and the caps `MAX_PATH_STEPS`, `MAX_FACTS`, `MAX_URL`; EP40–EP45's `Segment`, `Tally`, `Tick`, `Peek`, `PeekFact`, `KeyHint`, `Look`, `Stage`, `ItemMark`, `mark`, `count`, `start`, `end`, `aside`, `look`, `stage`, `tick`, `peek`, `key`, `keys` and the caps `MAX_CONTROLS`, `MAX_SEGMENTS`, `MAX_TALLIES`, `MAX_PEEK_FACTS`, `MAX_KEY_HINTS`; EP30–EP32's `Column`, `Slot`, `MenuItem`, `SheetSend`, a `menu`, a `sheet`, `slots`, `cards`, `fields`, `send`, an `input`'s `value` and the caps `MAX_COLUMNS`, `MAX_COLUMN_CARDS`, `MAX_SLOTS`, `MAX_MENU_ITEMS`, `MAX_MENU_DEPTH`, `MAX_SHEET_FIELDS`; EP33's `columns` `drop`; EP25's `states`, `arrows`, `visits`, `taken`, `current`, `ChartState`, `ChartArrow`, `ChartTone` and the caps `MAX_CHART_STATES`, `MAX_CHART_ARROWS`; EP26–EP29's `skipped`, a `wait-row`'s `track` and `Shade` `accent` and `green`; EP24's `parts`, `SentencePart`, `link` and a `wait-row`'s `chip` and `tone`; their fields `icon`, `selected`, `steps`, `at`, `passed`, `question`, `reason`, `glyph`, `mono`, `note`, `tone`, `pick`, `run`, `beat`, `first`, `hidden`, `full`, `default`, `outcomes`, `recent`, `earlier`; the closed enums `Icon`, `Glyph`, `Shade`, `Settling`; the caps `MAX_EXCERPT`, `MAX_STEPS`, `MAX_OUTCOMES`, `MAX_RECENT`) | none | — |
 | Render (`panel.click`, `panel.read`, `panel.changed`, `PanelClick`, `CurrentPanel`, `panel_render`: one drawing of an Extension's panel, numbered from a counter in `project.db` that never repeats; a click names the render it pressed) | none | — |
 | Ask frame (`ToExtension::Ask`, `Placement::Extension`, `asks`, `AskAction`: the `ask` frame rupd writes to an Extension for an Ask the attested App sent to its Mode; the capability `asks`; an `ask` field of a button's action that opens the Ask bar on an item) | none | — |
 | Answer action (`AnswerAction`, `{answer: {todo, choice}}`: an `answer` field of a button's action; the App's press answers the Todo's open question through `todo.answer` and sends no `click` frame; `Modes::answer_open`: an Ask naming a Todo with the Extension's question open answers it) | none | — |
 | Open action (`OpenAction`, `{open: {agent}}`: an `open` field of an action in a `step-track`'s `actions`, and of a `statechart`'s state; the App's press opens that Agent's view and sends no `click` frame) | none | — |
-| Lease and Hold (`todos::Lease`, `Judge`, `LEASE_MS`, `Todos::lease`, `Todos::advance`, `Lapsed`, `todo_lease`, `ToExtension::Todo`, `TodoEvent`, `ToExtension::Agent`, `AgentEvent`, `AgentResult` (HU4b: the `agent` frame that says an Agent the Extension started ended), `Capability::TodosOwn`: the lease an Extension granted `todos.own` holds on a Todo it owns, counted in roundup's running time and lapsing after `LEASE_MS` with no renewal; a hold is one stretch of ownership with its own id, and `handed_by` is who made the Extension owner) | none | — |
+| Lease and Hold (`todos::Lease`, `Judge`, `LEASE_MS`, `Todos::lease`, `Todos::advance`, `Lapsed`, `todo_lease`, `ToExtension::Todo`, `TodoEvent`, `ToExtension::Agent`, `AgentEvent`, `AgentResult` (HU4b: the `agent` frame that says an Agent the Extension started ended), `StallCause`, `AgentEvent::Stalled`, `Agents::observe_stall`, `StallObserver` (HU140: the `agent` frame that says an Agent the Extension started never started, sits on a startup question or has gone quiet, with its `cause`), `Capability::TodosOwn`: the lease an Extension granted `todos.own` holds on a Todo it owns, counted in roundup's running time and lapsing after `LEASE_MS` with no renewal; a hold is one stretch of ownership with its own id, and `handed_by` is who made the Extension owner) | none | — |
 | Ready change (HU27: `ReadyChange`, `TodoEvent::Ready`, `CiKind::Ready`, `Writer::tell_ready`, `Reports::take_told`: a CI step pushed its branch and could not open the pull request, so roundup tells the owning Extension, which opens it through the user's `gh`) | none | — |
+| PR report (HU148, HU149: `PrReport`, `PrStanding`, `FailedCheck`, `TodoEvent::Pr`, `Notice::pr`, `Todos::tell_pr`, `Watch::heard`: what the Daemon tells the owning Extension about the pull request linked to its Todo, once for each change and once at its end) | none | — |
 | Todo question (`todo.ask`, `todo.answer`, `AskParams`, `AnswerParams`, `Question`, `Fact`, `todo_question`, `Todos::take_notices`, `Notice`, `TodoEvent::Taken`, `TodoEvent::Answered`: the comment on a Todo's thread that its holder posted to ask the user, with its choices and at most four facts; it is open until the user's answer or an owner change closes it) | Question | — |
 | Extension approval (`extension.approve` behind `Gate::Attested`, `extension.capabilities`, `ExtensionCapabilities`, `ApproveParams`, `Conn::settings_granted`, `extensions::approvals`: the owner's attested grant of `panel`, `agents.place` and `agents.settings` to one Extension folder, name and set of capabilities asked) | none | — |
-| Extension supervision (`extension.restart`, `extension.stop`, `extension.start` behind `Gate::Attested`, `SupervisionParams`, `ExtensionNode.supervision`, `ExtensionState::{Starting, Restarting, Refused}`, `extensions::supervise`: rupd keeping a `service` Extension running, with the owner's Stop held across a Daemon restart) | none | — |
 | Extension setting (`extension.settings`, `extension.setSetting`, `extension.setOn` behind `Gate::Attested`, `SettingDecl`, `SettingKind`, `SettingValue`, `SettingsRead`, `ExtensionSettings`, `LastAnswer`, `DecideVerdict`, `extension.answered`, `SetSettingParams`, `SetOnParams`, `SetOnResult`, `extension_on`, `extension_setting`, `$.settings`, `$.settings.secret`, `settings_secret`, `extensions::settings`: what an Extension's manifest declares in `settings`, its values and its on or off kept per Project by Extension folder; an Extension that declares settings, or ships with roundup, runs only where it is on; `$.settings.secret` alone reads a secret's value, when the feature that needs it runs) | none | — |
 | Extension frame (`FromExtension`, `ToExtension`, `contracts::extension::schemas`: every JSON line between rupd and an Extension) | none | — |
 | User action (`UserAction`, `action.userList`, `action.userChanged`) | action | — |
@@ -514,7 +519,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Code term | User label | Avoid |
 |---|---|---|
 | Named action (`NamedAction`, `ActionName`, `ActionArg`, `runAction`) | action | — |
-| Action list (`action.list`, `rup actions`) | actions | — |
+| Action list (`action.list`, `rup actions`; `extensionsOnly` lists Extension commands without the App) | actions | — |
 | Action run (`action.run`, `rup do`) | do | — |
 | Action answerer (`action.serve`) | none | — |
 | App closed (`APP_CLOSED`) | none | — |
@@ -549,15 +554,13 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Resolution (`Resolution`, `UnavailableCause`) | same | — |
 | Result report (`ResultReport`, `ReportParams`, `message.report`) | same | — |
 | Result confidence (`ResultConfidence`, `ConfidenceLevel`) | same | — |
-| Result acceptance (`ResultAcceptance`, `AcceptResultParams`, `message.acceptResult`) | same | — |
-| Result check (`ResultCheck` with its Pad pick `pad-pick`, `ResultObservation`, `message.verifyResult`) | same | — |
+| Result check (`ResultCheck` with its Pad pick `pad-pick`, `ResultObservation`) | same | — |
 | Continuation (`ContinuationAction`, `ContinuationChoice`, `Reconciliation`, `ResumeWorkParams`, `message.reconcileWork`, `message.resumeWork`) | same | — |
 | Session command (`SessionCommand`, `SessionCommands`, `agent.commands`, `Observation::Commands`) | same | — |
 | Delivery retry (`message.retryDelivery`) | Retry | — |
 | Unsent Messages (`message.dropUnsent`, `UnsentNotes`) | unsent, Discard, It arrived | — |
 | Send now (`message.sendNow`, `UnsentMessage`) | Send now | — |
 | Resent (`Message.resent`) | Resent | — |
-| Result resolution (`ResultResolution`, `ResultOutcome`, `ResolveResultParams`, `message.resolveResult`) | same | — |
 | Progress (`Progress`, `ProgressParams`, `ResultProgress`, `message.progress`) | same | — |
 | Collapsible | same | — |
 | Canonical Project path (`canonicalProjectPath`, `canonical_project_path`, `ProjectsState.opened`) | same | — |

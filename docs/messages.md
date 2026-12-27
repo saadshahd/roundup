@@ -4,7 +4,7 @@ Design for `scenarios/messages.md` (B1–B18, B39/B40 and B50–B52) Serves `PRI
 
 ## Existing delivery seams
 
-`crates/messages` owns the durable Message store and Routes.
+`crates/messages` owns the durable Message store.
 `crates/rupd` wires delivery to Agents, and `crates/rup` exposes the existing RPC/MCP calls.
 The Adapter input seam supplies user prompt typing and cross-session inbox delivery;
 B50–B52 specify the sender-based selection and receipt rules. These changes reuse
@@ -20,7 +20,7 @@ those seams rather than adding a queue or another Adapter seam.
 
 TG15: `message.sendNow {id}` is the user's word that their draft is clear. It applies only to a `pending` Message waiting `waiting on your draft`, marks that Agent's typed draft `clear`, and runs the same in-order delivery, so the Message stays `pending` until acknowledged and M1 and M4 hold unchanged. TG16: a `pending` Message typed a second time under TG10 reads `resent: true`. Neither adds a status, a transition or a law.
 
-Default Route is `auto`. Pending Messages are delivered in B7 order. Delivery acknowledgement follows the selected transport (B39/B40, B50–B52): user prompts use `UserPromptSubmit`; non-user inbox Messages use the transcript receipt for `msg_id`. Successful writing alone is not delivery. B5763 explicitly closes an equal consecutive inbox entry as delivered with reason `repeat of last inbox entry`, without inventing a receipt. A prompt id line cannot acknowledge an inbox Message or block a prompt that names one. An unacknowledged id may be retried after restart, without another delivered transition. `blocked` is unchanged: this series gives Routes no say in Kind (`GLOSSARY.md`, "Who decides Kind").
+Pending Messages are delivered in B7 order. Delivery acknowledgement follows the selected transport (B39/B40, B50–B52): user prompts use `UserPromptSubmit`; non-user inbox Messages use the transcript receipt for `msg_id`. Successful writing alone is not delivery. B5763 explicitly closes an equal consecutive inbox entry as delivered with reason `repeat of last inbox entry`, without inventing a receipt. A prompt id line cannot acknowledge an inbox Message or block a prompt that names one. An unacknowledged id may be retried after restart, without another delivered transition.
 
 ## Restart before Status (B5551a)
 
@@ -90,13 +90,13 @@ For the current Attempt, a running Terminal at `idle` or at `error` after
 `StopFailure` is delivery-ready. Kind `error` alone is not evidence of ending.
 The Attempt identity and authoritative ending facts must be checked before
 projecting Status into model events; a Status observation cannot revive an ended
-Attempt. B9 applies to an ended Attempt or receiver removal; Kind `done` does not end the receiver (AP2): its Messages stay pending for its next turn.
+Attempt. B9 applies to an ended Attempt or receiver removal; Kind `done` does not end the receiver (AP2): its Messages stay pending for its next turn. An Agent that a reopen finds without a Terminal and without a conversation can have no next turn, so its Kind is `error` and B9 applies (AP12).
 
 | Current receiver fact or action | Existing model interpretation |
 |---|---|
 | Live current Attempt becomes `idle` or reports `StopFailure` / `error` | `Idle`: flush pending Messages in B7 order, with B30 batching in Rust; do not drop them or wait for another `idle` Signal. |
-| New Message while already delivery-ready | `Send` with the current Route and sender; the ready state permits delivery immediately. |
-| Route `auto` or `drop` | `Send` makes the Message pending or drops it respectively; readiness bypasses neither Route. `UserDrop` drops a `pending` Message the user sent that has no in-flight record: it leaves the queue as `dropped` (reason `removed`) and nothing is typed (U3782). |
+| New Message while already delivery-ready | `Send` with the sender; the ready state permits delivery immediately. |
+| `message.drop` | `UserDrop` drops a `pending` Message the user sent that has no in-flight record: it leaves the queue as `dropped` (reason `removed`) and nothing is typed (U3782). |
 | Current Attempt is not ready, or typing is refused as `Busy` | `Busy`: no Type effect; keep the batch pending. Rust undoes its pre-typing delivery record on refusal; the model's atomic record-and-Type step represents only accepted typing. A newer readiness revision supplies `Idle` again, including when its handler ran before the Busy completion: Rust re-reads authoritative readiness after rollback and retries only at a strictly newer revision of the same Attempt. An unchanged revision does not retry. |
 | Current Attempt actually ends, even with last Kind `error`; or receiver is removed (Kind `done` is no `ReceiverExit`, AP2) | `ReceiverExit`: drop pending Messages as receiver-gone in id order and refuse later sends. A later `Idle` cannot clear `gone`. Exception (DCL8): a Door still on the Rail ends only its Attempt; see below. |
 | Observation belongs to an older Attempt or a stale Status revision | No model event for the current receiver: neither `Idle` nor `ReceiverExit`. An older `StopFailure` cannot reopen an exited receiver or close a resumed Attempt. |
@@ -127,8 +127,8 @@ check the lifecycle projection against those seams.
 
 | Module | Change |
 |---|---|
-| `crates/contracts` | `Message`, `MessageKind`, `MessageStatus` (`pending`, `delivered`, `dropped`), `Route`, `Delivery`; methods `message.send`, `message.get`, `message.list`, `message.drop`, `route.set`, `route.list`; events `message.sent`, delivered and dropped events, `route.changed`; `generated/` is regenerated, never edited |
-| `crates/messages` (new) | stores Messages and Routes in `messages.db` of the Project data folder (N1, ADR 0004), listens to `agent.status` on the bus, and delivers through the existing Adapter inbox or `Agents::prompt` according to authenticated sender |
+| `crates/contracts` | `Message`, `MessageKind`, `MessageStatus` (`pending`, `delivered`, `dropped`); methods `message.send`, `message.get`, `message.list`, `message.drop`; events `message.sent`, delivered and dropped events; `generated/` is regenerated, never edited |
+| `crates/messages` (new) | stores Messages in `messages.db` of the Project data folder (N1, ADR 0004), listens to `agent.status` on the bus, and delivers through the existing Adapter inbox or `Agents::prompt` according to authenticated sender |
 | `crates/agents` | the existing Adapter input seam handles inbox delivery for non-user Messages and `Agents::prompt` for user text; no fourth seam (P4) |
 | `crates/rupd` | registers the module |
 | `crates/rup` | MCP tools `message_send`, `message_get`, `message_list` (B12) |
@@ -148,7 +148,7 @@ Serves P1, P3 and P4. P3: pushes go to a Door as `note` Messages, never to the u
 
 ## Contract timing
 
-The contract is not a separate PR: types and methods with no caller would be unused exports (`AGENTS.md` rule 2). It lands with the first Builder PR below, as A16's did, and rule 4 applies to that PR: the review run's approve covers it. `docs/extension-interface.md` now says `to: Actor`; Group fan-out and the `bus.route` Hook are not in this series.
+The contract is not a separate PR: types and methods with no caller would be unused exports (`AGENTS.md` rule 2). It lands with the first Builder PR below, as A16's did, and rule 4 applies to that PR: the review run's approve covers it. `docs/extension-interface.md` now says `to: Actor`; Group fan-out is not in this series.
 
 ## A35 retained-Agent restart
 
@@ -286,7 +286,7 @@ interval. The observer cannot authorize, deliver, drop or retry a Message.
 
 M1 and M4–M10 retain their transitions and laws: this adds no Type effect (M1), changes
 no queue or retained identity (M4/M5/M6), revives no receiver (M7), changes no
-replay (M9), and adds no progress requirement or await (M10). Routes are unchanged.
+replay (M9), and adds no progress requirement or await (M10).
 `proofs/messages` therefore needs no model or law change.
 
 
@@ -302,35 +302,8 @@ needs no change.
 ## External result reconciliation (U3078h)
 
 An unknown external effect remains current across later claims, instruction changes
-and reopen. A later report or acceptance cannot remove that guard, and retained-byte
-or PR checks cannot resolve it. `message.resolveResult` is user-only: the Daemon GETs
-the read-only receipt URL the user designates as authoritative, without credentials,
-redirects, Model calls or Messages. A response is a `ResultResolution`, for example:
-
-```json
-{"target":{"id":"payment","revision":"v1"},"revision":"provider-receipt-37","observed_at":1792540800,"outcome":{"kind":"completed"}}
-```
-
-`observed_at` is Unix seconds at the source observation, not an effect timestamp.
-The other outcomes are `{"kind":"not-performed"}` and
-`{"kind":"inconclusive","cause":"provider still reconciling"}`.
-The user command is `rup message resolve-result <project> <id> <report> <source> --json`;
-it needs no Agent flag. A vendor child remains an authenticated Agent and is refused,
-even when the CLI identifies as the user.
-
-The source must return this declared receipt contract; arbitrary provider responses
-are unsupported. Only a fresh, exact-target/version, revision-bearing conclusive
-receipt resolves the report. HTTP/parse/read failures, stale or future timestamps,
-wrong versions and inconclusive answers append unknown causes and checking actions.
-Conclusive observations retain the source, authorizer and receipt in the existing
-Message fact holder, readable after restart. Verification can read that retained
-resolution without contacting the source again. A later failed read preserves the
-historical conclusive evidence. Completion and confirmed non-performance are distinct;
-continuation eligibility remains outside this holder.
-
-M1, M4–M10, Message/Route transitions and `proofs/messages` stay unchanged:
-resolution reads and appends evidence; it neither creates nor delivers a Message.
-
+and reopen. No later report removes that guard, and no retained-byte or PR check
+resolves it. M1, M4–M10, Message transitions and `proofs/messages` stay unchanged.
 
 ## Resuming unfinished work (U3078d-h)
 
@@ -338,15 +311,12 @@ resolution reads and appends evidence; it neither creates nor delivers a Message
 accepts. Both read the retained Result reports; neither starts a program, restarts an Agent
 or calls a Model.
 
-An action is a current report whose `next` is not empty, or a resolved not-performed
-external effect. Its id hashes the Agent, instruction and order revisions, target and
-version, output and next step, so a retry, a fresh client request id, a restart and a
-concurrent observer name the same action. A report on an older instruction or version is
-history: its acceptance appears as context marked older and verifies nothing about the
-replacement. An unresolved unknown-effect report is never an action; the successor lists it
-under "never issue again, check the receipt first". Only a user-authorized receipt showing
-the exact target and version was not performed makes it an action, and its text tells the
-Agent to read the receipt again before issuing the effect.
+An action is a current report whose `next` is not empty. Its id hashes the Agent,
+instruction and order revisions, target and version, output and next step, so a retry, a
+fresh client request id, a restart and a concurrent observer name the same action. A
+report on an older instruction or version is history and verifies nothing about the
+replacement. An unknown-effect report is never an action; the successor lists it under
+"never issue again, check the receipt first".
 
 One decision accepts all its actions at most once ever. `continuation_decisions` and
 `continuation_actions` are written in the same transaction as the successor Message
@@ -359,8 +329,8 @@ and the ended-Agent refusal apply unchanged, so a stopped Agent
 refuses with the cause and only the separate `agent.resume` can start it. A successor
 delivered as an instruction revision continues the instruction: reports before it stay
 current. This guarantees one decision-to-Message identity, never exactly-once external
-effects. M1, M4–M10 and Routes are unchanged; `proofs/messages` needs no change.
+effects. M1 and M4–M10 are unchanged; `proofs/messages` needs no change.
 
 ### A4452c fresh Mode session
 
-`agent.restartMode {id, request}` is user-only; retries retain `request`. It reserves A35's immutable Mode prompt before stopping only that Agent's run. The Mode Agent, children, Todos and Pads remain. After matching SessionStart, the saved Mode prompt is typed verbatim once as the first user message. Context uses the inbox. Persisted Starting and Typing fences refuse uncertain effects instead of replaying them. An acknowledged prompt is recorded through `record_restart_prompt`; recording retries never type. Plain resume and Rewind type nothing. This extends the A35 reservation without changing M1–M10 or Route, Held and Takeover semantics.
+`agent.restartMode {id, request}` is user-only; retries retain `request`. It reserves A35's immutable Mode prompt before stopping only that Agent's run. The Mode Agent, children, Todos and Pads remain. After matching SessionStart, the saved Mode prompt is typed verbatim once as the first user message. Context uses the inbox. Persisted Starting and Typing fences refuse uncertain effects instead of replaying them. An acknowledged prompt is recorded through `record_restart_prompt`; recording retries never type. Plain resume and Rewind type nothing. This extends the A35 reservation without changing M1–M10.

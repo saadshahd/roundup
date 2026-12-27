@@ -63,7 +63,7 @@ it("u3730_add_files_into_the_scope_and_returns_focus", async () => {
 it("u3730_no_group_or_row_repeats_the_scope_name", async () => {
   await open();
   await select("backend");
-  const repeats = () => [...document.querySelectorAll(".shelf-panel [data-shelf-group] .shelf-group-control, .shelf-panel .shelf-row")].filter(element => element.textContent === "backend" || element.closest("[hidden]") === null && element.textContent!.trim().startsWith("backend"));
+  const repeats = () => [...document.querySelectorAll(".shelf-panel .todo-row, .shelf-panel .shelf-row")].filter(element => element.textContent === "backend" || element.closest("[hidden]") === null && element.textContent!.trim().startsWith("backend"));
   expect(repeats()).toEqual([]);
   fireEvent.click(within(screen.getByRole("tablist", { name: "Bench" })).getByRole("tab", { name: /^Pads/ }));
   await showEverythingInApp();

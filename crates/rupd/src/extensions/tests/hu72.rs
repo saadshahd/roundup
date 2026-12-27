@@ -29,19 +29,16 @@ async fn with_skill() -> super::Fx {
 }
 
 #[tokio::test]
-async fn hu72_an_extensions_skills_reach_agents_where_it_is_on() {
+async fn hu72_an_extensions_skills_reach_agents_only_where_it_is_on() {
     let fx = with_skill().await;
     set(&fx, true).await;
     let skills = crate::extensions::skills::on_skills(&fx.daemon);
     let names: Vec<_> = skills.iter().map(|(name, _)| name.as_str()).collect();
-    assert_eq!(names, ["hum:hum"]);
-    assert!(skills[0].1.is_dir());
-}
-
-#[tokio::test]
-async fn hu72_an_extension_that_is_off_gives_no_skills() {
-    let fx = with_skill().await;
-    set(&fx, true).await;
+    assert_eq!(names, ["hum:hum"], "on");
+    assert!(skills[0].1.is_dir(), "{}", skills[0].1.display());
     set(&fx, false).await;
-    assert!(crate::extensions::skills::on_skills(&fx.daemon).is_empty());
+    assert!(
+        crate::extensions::skills::on_skills(&fx.daemon).is_empty(),
+        "off"
+    );
 }

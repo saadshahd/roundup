@@ -1,43 +1,43 @@
+import { focusTarget } from "../keys/focus";
 import type { ConnectedProject } from "../state/connectedProject";
 import type { TodosState } from "./state";
-import { ownersOnRail, sameOwner } from "../shelf/scope";
+import { sameOwner } from "../shelf/scope";
+import type { Actor } from "@contracts/Actor";
 
-export const todoDropTargets = (connected: ConnectedProject, todos: TodosState, section: () => HTMLElement | undefined) => ({
-  home: (id: number, x: number, y: number) => {
-    const current = todos.byId().get(id)?.home;
-    const rail = document.querySelector(".rail");
-    const clip = rail?.getBoundingClientRect();
+const railRowAt = (x: number, y: number) => {
+  const within = (element: Element) => {
+    const box = element.getBoundingClientRect();
 
-    if (!clip || x < clip.left || x >= clip.right || y < clip.top || y >= clip.bottom) return null;
+    return x >= box.left && x < box.right && y >= box.top && y < box.bottom;
+  };
 
-    for (const element of rail!.querySelectorAll<HTMLElement>(".rail-row[data-id]")) {
-      const box = element.getBoundingClientRect();
+  const rail = focusTarget("rail.region");
 
-      if (x < box.left || x >= box.right || y < box.top || y >= box.bottom) continue;
-      const home = element.dataset.id!;
+  return rail && within(rail) ? [...rail.querySelectorAll<HTMLElement>(".rail-row[data-id]")].find(within) : undefined;
+};
 
-      if (home === current || !connected.rail.nodes.some((node) => node.id === home && node.kind === "workstream")) return null;
+export const todoDropTargets = (connected: ConnectedProject, todos: TodosState) => {
+  const nodeAt = (x: number, y: number) => {
+    const element = railRowAt(x, y);
+    const node = element && connected.rail.nodes.find(node => node.id === element.dataset.id);
 
-      return { element, home };
-    }
+    return element && node && { element, node };
+  };
 
-    return null;
-  },
-  owner: (id: number, x: number, y: number) => {
-    const own = todos.byId().get(id);
+  return {
+    home: (id: number, x: number, y: number) => {
+      const at = nodeAt(x, y);
 
-    for (const element of section()?.querySelectorAll<HTMLElement>("[data-shelf-group]") ?? []) {
-      const box = element.getBoundingClientRect();
+      return at?.node.kind === "workstream" && at.node.id !== todos.byId().get(id)?.home ? { element: at.element, home: at.node.id } : null;
+    },
+    owner: (id: number, x: number, y: number) => {
+      const at = nodeAt(x, y);
+      const own = todos.byId().get(id);
 
-      if (x < box.left || x >= box.right || y < box.top || y >= box.bottom) continue;
-      const group = element.dataset.shelfGroup!;
-      const owner = ownersOnRail(connected).find(each => each.id === group);
+      if (at?.node.kind !== "agent" || !own) return null;
+      const owner: Actor = { kind: "agent", id: at.node.id, parent: null };
 
-      if (!owner || !own || sameOwner(owner.actor, own.owner)) return null;
-
-      return { element, attribute: "data-drop-target", owner: owner.actor };
-    }
-
-    return null;
-  },
-});
+      return sameOwner(owner, own.owner) ? null : { element: at.element, attribute: "data-todo-drop", owner };
+    },
+  };
+};

@@ -176,7 +176,7 @@ it("u3800a_one_drag_fixture", async () => {
   await feed("leave");
   expect(await read<number>("document.querySelectorAll('.drop-over,[data-drop=hover]').length")).toBe(0);
   await feed("over");
-  await browser("click", ".rail-row[data-id=migrate] .row-state");
+  await read("(() => { window.__fake.setStatus('migrate', 'idle', 'idle'); return true; })()");
   await browser("wait", "--fn", "!document.querySelector('.rail-row[data-id=migrate] .row-mark')");
   await browser("click", ".rail-row[data-id=migrate] .row-state");
   await browser("wait", "--fn", "document.querySelector('.rail-row[data-selected]')?.dataset.id === 'migrate'");
