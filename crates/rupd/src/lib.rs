@@ -166,7 +166,7 @@ pub struct Daemon {
     sender: Arc<std::sync::OnceLock<Arc<messages::Messages>>>,
     restarting: tokio::sync::Mutex<()>,
     /// IA8643d: the Daemon itself, for the stops and deletions that run after a removal's reply.
-    me: std::sync::OnceLock<std::sync::Weak<Daemon>>,
+    me: Arc<std::sync::OnceLock<std::sync::Weak<Daemon>>>,
     /// EP1: the secret this start wrote to the App's stdout; unset when no App started it.
     attest_secret: std::sync::OnceLock<Vec<u8>>,
     /// H7200b: handoffs whose caller ends after its reply.

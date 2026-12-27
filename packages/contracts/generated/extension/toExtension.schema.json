@@ -226,6 +226,16 @@
             }
           ]
         },
+        "pr": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PrReport"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "t": {
           "type": "string",
           "const": "todo"
@@ -432,6 +442,10 @@
         {
           "type": "string",
           "const": "unblocked"
+        },
+        {
+          "type": "string",
+          "const": "pr"
         }
       ]
     },
@@ -456,6 +470,112 @@
         "base",
         "title",
         "body"
+      ]
+    },
+    "PrReport": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "head": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/PrStanding"
+        },
+        "approved": {
+          "type": "boolean"
+        },
+        "passed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FailedCheck"
+          }
+        },
+        "running": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mergedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "number",
+        "head",
+        "state",
+        "approved",
+        "passed",
+        "failed",
+        "running",
+        "changes"
+      ]
+    },
+    "PrStanding": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "waiting"
+        },
+        {
+          "type": "string",
+          "const": "failed"
+        },
+        {
+          "type": "string",
+          "const": "conflicts"
+        },
+        {
+          "type": "string",
+          "const": "behind"
+        },
+        {
+          "type": "string",
+          "const": "changes"
+        },
+        {
+          "type": "string",
+          "const": "merged"
+        },
+        {
+          "type": "string",
+          "const": "closed"
+        }
+      ]
+    },
+    "FailedCheck": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "link": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "link"
       ]
     },
     "AgentEvent": {

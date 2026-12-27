@@ -68,7 +68,7 @@ fn reports(runs: &[u8], statuses: &[u8]) -> Option<BTreeMap<String, Report>> {
     Some(out)
 }
 
-pub fn outcome(runs: &[u8], statuses: &[u8], rules: &[u8]) -> Option<Outcome> {
+fn classified(runs: &[u8], statuses: &[u8], rules: &[u8]) -> Option<Vec<(String, Report)>> {
     let mut required = pr_checks::required_names(rules)?;
     let mut seen = BTreeSet::new();
     required.retain(|name| seen.insert(name.clone()));
@@ -78,16 +78,29 @@ pub fn outcome(runs: &[u8], statuses: &[u8], rules: &[u8]) -> Option<Outcome> {
     } else {
         required
     };
-    if names.is_empty() {
+    Some(
+        names
+            .into_iter()
+            .map(|name| {
+                let report = reports.remove(&name).unwrap_or(Report::Pending);
+                (name, report)
+            })
+            .collect(),
+    )
+}
+
+pub fn outcome(runs: &[u8], statuses: &[u8], rules: &[u8]) -> Option<Outcome> {
+    let classified = classified(runs, statuses, rules)?;
+    if classified.is_empty() {
         return Some(Outcome::Pending);
     }
     let mut pending = false;
     let mut failed = Vec::new();
-    for name in names {
-        match reports.remove(&name) {
-            None | Some(Report::Pending) => pending = true,
-            Some(Report::Failed(check)) => failed.push(check),
-            Some(Report::Passed | Report::Ignored) => {}
+    for (_, report) in classified {
+        match report {
+            Report::Pending => pending = true,
+            Report::Failed(check) => failed.push(check),
+            Report::Passed | Report::Ignored => {}
         }
     }
     Some(if pending {
@@ -97,6 +110,63 @@ pub fn outcome(runs: &[u8], statuses: &[u8], rules: &[u8]) -> Option<Outcome> {
     } else {
         Outcome::Failed(failed)
     })
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Checks {
+    pub passed: Vec<String>,
+    pub failed: Vec<Failed>,
+    pub running: Vec<String>,
+}
+
+pub fn checks(runs: &[u8], statuses: &[u8], rules: &[u8]) -> Option<Checks> {
+    let mut out = Checks::default();
+    for (name, report) in classified(runs, statuses, rules)? {
+        match report {
+            Report::Passed => out.passed.push(name),
+            Report::Failed(check) => out.failed.push(check),
+            Report::Pending => out.running.push(name),
+            Report::Ignored => {}
+        }
+    }
+    Some(out)
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Reviews {
+    pub approved: bool,
+    pub changes: Vec<String>,
+    pub changes_on_head: bool,
+}
+
+pub fn reviews(body: &[u8], head: &str) -> Option<Reviews> {
+    let mut last: BTreeMap<String, pr_checks::Review> = BTreeMap::new();
+    for review in pr_checks::reviews(body)? {
+        if matches!(
+            review.state.as_str(),
+            "APPROVED" | "CHANGES_REQUESTED" | "DISMISSED"
+        ) {
+            let login = review
+                .user
+                .as_ref()
+                .map_or_else(String::new, |u| u.login.clone());
+            last.insert(login, review);
+        }
+    }
+    let mut out = Reviews::default();
+    let mut approvals = false;
+    for review in last.values() {
+        match review.state.as_str() {
+            "CHANGES_REQUESTED" => {
+                out.changes.push(review.html_url.clone());
+                out.changes_on_head |= review.commit_id == head;
+            }
+            "APPROVED" => approvals |= review.commit_id == head,
+            _ => {}
+        }
+    }
+    out.approved = approvals && out.changes.is_empty();
+    Some(out)
 }
 
 pub fn note(number: u64, head: &str, failed: &[Failed]) -> String {
@@ -168,12 +238,21 @@ impl Merge {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub enum End {
+    Merged(String),
+    Closed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Read {
     pub head: String,
     pub draft: bool,
     pub merge: Merge,
     pub pending: bool,
     pub outcome: Option<Outcome>,
+    pub checks: Checks,
+    pub reviews: Reviews,
+    pub end: Option<End>,
 }
 
 #[derive(Default)]
@@ -189,14 +268,15 @@ impl PrReader {
         dir: &Path,
         number: u64,
         now: u64,
+        reviews: bool,
     ) -> Result<Option<Read>, Gap> {
         let pass = wait.enter(now).ok_or(Gap::Waiting)?;
-        let read = self.pull(gh, dir, number);
+        let read = self.pull(gh, dir, number, reviews);
         pass.end(read.as_ref().err().copied());
         read
     }
 
-    fn pull(&self, gh: &Path, dir: &Path, number: u64) -> Result<Option<Read>, Gap> {
+    fn pull(&self, gh: &Path, dir: &Path, number: u64, reviews: bool) -> Result<Option<Read>, Gap> {
         let gh = gh.to_owned();
         let asker: Asker = Arc::new(move |dir, endpoint, etag| {
             pr_checks::ask(&gh, dir, endpoint, etag, Instant::now() + TIMEOUT)
@@ -210,15 +290,17 @@ impl PrReader {
         let Ok(pull) = serde_json::from_slice::<Pull>(&pull) else {
             return Ok(None);
         };
-        if pull.state != "open" {
-            return Ok(None);
-        }
+        let end = match (pull.state.as_str(), pull.merged_at.clone()) {
+            ("open", _) => None,
+            (_, Some(at)) => Some(End::Merged(at)),
+            _ => Some(End::Closed),
+        };
         let merge = Merge::of(pull.mergeable_state.as_deref().unwrap_or_default());
-        let draft = pull.draft == Some(true);
-        let outcome = if draft {
-            None
+        let draft = pull.draft == Some(true) && end.is_none();
+        let sha = &pull.head.sha;
+        let (outcome, checks) = if draft {
+            (None, Checks::default())
         } else {
-            let sha = &pull.head.sha;
             let runs = fetch(
                 format!("repos/{{owner}}/{{repo}}/commits/{sha}/check-runs?per_page=100"),
                 br#"{"check_runs":[]}"#,
@@ -231,14 +313,31 @@ impl PrReader {
                 format!("repos/{{owner}}/{{repo}}/rules/branches/{}", pull.base.name),
                 b"[]",
             )?;
-            outcome(&runs, &statuses, &rules)
+            (
+                outcome(&runs, &statuses, &rules),
+                self::checks(&runs, &statuses, &rules).unwrap_or_default(),
+            )
         };
+        let reviews = if reviews {
+            let body = fetch(
+                format!("repos/{{owner}}/{{repo}}/pulls/{number}/reviews?per_page=100"),
+                b"[]",
+            )?;
+            self::reviews(&body, sha).unwrap_or_default()
+        } else {
+            Reviews::default()
+        };
+        let pending = end.is_none()
+            && (merge == Merge::Unknown || pull.armed() || outcome == Some(Outcome::Pending));
         Ok(Some(Read {
             head: pull.head.sha.clone(),
             draft,
             merge,
-            pending: merge == Merge::Unknown || pull.armed() || outcome == Some(Outcome::Pending),
+            pending,
             outcome,
+            checks,
+            reviews,
+            end,
         }))
     }
 }

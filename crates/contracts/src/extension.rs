@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use crate::decide::Question;
 pub use crate::extension_board::*;
+pub use crate::extension_pr::*;
 pub use crate::extension_settings::*;
 pub use crate::extension_stall::*;
 
@@ -827,17 +828,10 @@ pub enum TodoEvent {
     Ready,
     #[schemars(description = "HU68: the last open blocker of a Todo the Extension owns is done.")]
     Unblocked,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(
-    description = "HU27: a pushed branch whose pull request roundup opens. `title` and `body` are the landing\nstep's own summary of the change and quote no Todo thread."
-)]
-pub struct ReadyChange {
-    pub branch: String,
-    pub base: String,
-    pub title: String,
-    pub body: String,
+    #[schemars(
+        description = "HU148: the pull request linked to the Todo changed or ended (HU149); the frame's `pr` holds its report."
+    )]
+    Pr,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -946,6 +940,10 @@ pub enum ToExtension {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional)]
         ready: Option<ReadyChange>,
+        #[schemars(description = "HU148: the linked pull request's report, on `pr` only.")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        pr: Option<PrReport>,
     },
     #[schemars(description = "HU4b: an Agent an Extension granted `todos.own` started ended.")]
     Agent {

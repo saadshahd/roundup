@@ -141,6 +141,11 @@ pub(crate) fn refused_while_stopping(method: &str, err: &rpc::RpcError) -> bool 
                 && err.message.ends_with(" has ended"))
 }
 
+pub(crate) fn links_pr(method: &str, params: &serde_json::Value) -> bool {
+    matches!(method, "todo.create" | "todo.update")
+        && params.get("pr").is_some_and(|pr| !pr.is_null())
+}
+
 pub(crate) fn read_pad_name(method: &str, params: &serde_json::Value) -> Option<String> {
     (method == "pad.read")
         .then(|| params.get("name").and_then(serde_json::Value::as_str))
