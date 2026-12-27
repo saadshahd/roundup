@@ -24,6 +24,7 @@ const READER: TurnReader = TurnReader {
     dialog: None,
     broken: None,
     stop_is_idle: false,
+    retitled: None,
 };
 
 pub(crate) fn starting(

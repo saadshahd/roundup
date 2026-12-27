@@ -862,7 +862,7 @@ impl ClaudeCode {
             Observation::Order(title) => self.source.set_order(title),
             Observation::Declared(weight) => self.source.declare(&mut self.status, weight),
             Observation::Failed(label) => self.fail(label),
-            Observation::Resumed(kept) => {
+            Observation::Resumed(crate::Retained::Claude(kept)) => {
                 self.resume_background(kept);
                 None
             }
@@ -874,7 +874,9 @@ impl ClaudeCode {
                 });
                 None
             }
-            Observation::ScreenAsked { .. } | Observation::Output => None,
+            Observation::Resumed(crate::Retained::Turn(_))
+            | Observation::ScreenAsked { .. }
+            | Observation::Output => None,
         };
         let status = status.or_else(|| self.show_the_open_wait());
         (status, completion_changed)
@@ -891,7 +893,7 @@ impl ClaudeCode {
             completed_turn: self.completed_turn.clone(),
             completed: self.completed.clone(),
             compactions: self.compactions,
-            retained: self.retained(),
+            retained: self.retained().map(crate::Retained::Claude),
             ended: self.ending != Ending::Running,
             status_source: if self.starting_unsignalled() {
                 crate::StatusSource::HooksUntilPrompt

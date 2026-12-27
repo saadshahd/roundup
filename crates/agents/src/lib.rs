@@ -128,6 +128,13 @@ pub(crate) struct Seen<'a> {
     pub(crate) transcript: Option<std::path::PathBuf>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
+pub enum Retained {
+    Claude(claude_code::background::Retained),
+    Turn(program_turn::TurnWork),
+}
+
 pub enum Observation {
     Signal(Value),
     Title(String),
@@ -146,7 +153,7 @@ pub enum Observation {
     },
     Finished(u64),
     Failed(String),
-    Resumed(claude_code::background::Retained),
+    Resumed(Retained),
     Restored(Status),
     Delivered,
     Silent,
@@ -208,7 +215,7 @@ pub struct View {
     pub(crate) completed_turn: Option<Box<str>>,
     pub(crate) completed: Option<Arc<(String, i64, i64, String)>>,
     pub(crate) compactions: u64,
-    pub(crate) retained: Option<claude_code::background::Retained>,
+    pub(crate) retained: Option<Retained>,
     pub(crate) ended: bool,
     pub(crate) status_source: StatusSource,
     pub(crate) next_due: Option<i64>,
@@ -219,7 +226,7 @@ pub struct View {
     pub(crate) commands_asked: bool,
     pub(crate) reads_screen: bool,
     pub(crate) waits: Vec<contracts::agent::Wait>,
-    pub(crate) open_agents: Vec<program_turn::OpenAgent>,
+    pub(crate) open_agents: Vec<program_turn::Subagent>,
 }
 
 pub trait AgentAdapter {

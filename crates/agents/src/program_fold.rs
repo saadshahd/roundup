@@ -3,7 +3,7 @@ use contracts::{Kind, Status, WaitingRecord, Weight};
 use std::sync::Arc;
 
 use crate::program_turn::{Shown, Turn, TurnReader};
-use crate::{AgentAdapter, Folded, Observation, View};
+use crate::{AgentAdapter, Folded, Observation, Retained, View};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Ending {
@@ -291,6 +291,15 @@ impl ProgramFold {
                 }
                 None
             }
+            Observation::Title(title) if self.ending == Ending::Running => {
+                self.settle_turn(|turn, now| turn.title(title, now))
+            }
+            Observation::Resumed(Retained::Turn(work)) => {
+                if let Some(turn) = &mut self.turn {
+                    turn.resume(work);
+                }
+                None
+            }
             Observation::Restored(status) => {
                 self.worked = true;
                 self.reported = Some(status.kind);
@@ -383,7 +392,7 @@ impl ProgramFold {
             completed_turn: None,
             completed: None,
             compactions: 0,
-            retained: None,
+            retained: self.turn.as_ref().and_then(Turn::work).map(Retained::Turn),
             ended: self.ending != Ending::Running,
             status_source: if self.program_reader.is_some() {
                 crate::StatusSource::HooksAndProgram
