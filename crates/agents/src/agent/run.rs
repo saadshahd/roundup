@@ -186,18 +186,6 @@ impl FirstSteer {
         }
     }
 
-    fn reattached() -> Self {
-        Self {
-            prompt: None,
-            pending: false,
-            completion: None,
-            lapsed: false,
-            turn_ended: false,
-            note: FirstNote::Off,
-            progress: Some(Progress::Acknowledged),
-        }
-    }
-
     #[cfg(test)]
     fn none() -> Self {
         Self {
@@ -448,13 +436,14 @@ impl Run {
         terminal_id: String,
         cwd: String,
         input_started: bool,
+        launch_unreceived: bool,
     ) -> Self {
         Self::new(
             fold,
             attempt,
             terminal_id,
             cwd,
-            FirstSteer::reattached(),
+            FirstSteer::delivered_at_launch(launch_unreceived),
             input_started,
             false,
             true,

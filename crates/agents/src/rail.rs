@@ -370,6 +370,21 @@ impl Rail {
         ).optional()?)
     }
 
+    pub(super) fn first_instruction_unreceived(
+        &self,
+        agent: AgentId,
+        attempt: &str,
+    ) -> Result<bool, StoreError> {
+        let Some(delivery) = self.first_instruction(agent, attempt)? else {
+            return Ok(false);
+        };
+        Ok(self.db.query_row(
+            "SELECT state IN ('prepared','uncertain') FROM instruction_deliveries WHERE id=?",
+            [delivery],
+            |row| row.get(0),
+        )?)
+    }
+
     pub(super) fn submit_first_note(
         &mut self,
         agent: AgentId,

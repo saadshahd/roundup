@@ -428,13 +428,27 @@ impl Agents {
         };
         let clock = Arc::clone(&self.shared.clock);
         let mut fold = Fold::new(adapter.starting(move || clock()));
-        let wire = id.to_owned();
-        let finished = self
+        let (wire, attempt) = (id.to_owned(), stored.attempt.clone());
+        let read = self
             .shared
             .on_core(here!(), move |shared| {
-                crate::rail_view::finished_of(&shared.rail(), &wire).unwrap_or_default()
+                let rail = shared.rail();
+                let unreceived = adapter.delivers_prompt()
+                    && rail.first_instruction_unreceived(
+                        crate::rail::agent_id(&wire)?,
+                        attempt.as_str(),
+                    )?;
+                let finished = crate::rail_view::finished_of(&rail, &wire).unwrap_or_default();
+                Ok::<_, crate::rail::error::StoreError>((finished, unreceived))
             })
             .await;
+        let (finished, launch_unreceived) = match read {
+            Ok(read) => read,
+            Err(error) => {
+                log::warn!("agents: {id} is not held again, its first order was not read: {error}");
+                return false;
+            }
+        };
         fold.observe(Observation::Finished(finished));
         if let Some(kept) = stored.background {
             fold.observe(Observation::Resumed(kept));
@@ -454,6 +468,7 @@ impl Agents {
             spawned.id.clone(),
             cwd,
             stored.input_started,
+            launch_unreceived,
         );
         let (wire, placed_attempt, terminal, channel) = (
             id.to_owned(),
