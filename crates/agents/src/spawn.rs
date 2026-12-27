@@ -148,7 +148,16 @@ impl Agents {
             Ok(()) => self.run_agent(launch(), None, true).await.map(drop),
             Err(err) => Err(err),
         };
-        if started.is_err() && request.branch.is_some() && self.shared.worktree_of(&id)?.is_some() {
+        if started.is_err()
+            && request.branch.is_some()
+            && !self
+                .shared
+                .ending
+                .launch_stops
+                .lock()
+                .is_ok_and(|stops| stops.contains_key(&id))
+            && self.shared.worktree_of(&id)?.is_some()
+        {
             tokio::time::sleep(START_RETRY).await;
             started = self.run_agent(launch(), None, true).await.map(drop);
         }
@@ -821,6 +830,13 @@ impl Agents {
                 return Err(err);
             }
         };
+        if let Some(actor) = self.shared.launch_stopped(id) {
+            let stopped = self.shared.stop(actor, id).await;
+            if let Err(err) = stopped {
+                log::warn!("agents: could not close {id} after a stop during its launch: {err}");
+            }
+            return Ok(spawned.id);
+        }
         if had_prompt && let Err(err) = self.shared.save_input_started(id, attempt) {
             log::warn!("agents: could not persist the first input of {id}: {err}");
         }

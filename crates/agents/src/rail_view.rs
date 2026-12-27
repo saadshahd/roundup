@@ -428,6 +428,7 @@ impl Shared {
 
     pub(super) fn mark_starting(&self, wire: &str, attempt: Ordinal) {
         let since = (self.clock)();
+        self.clear_launch_stop(wire);
         self.runs().put(
             wire,
             Slot::Starting {
