@@ -5,6 +5,8 @@ use crate::{AgentAdapter, Observation, StopRead};
 use contracts::Kind;
 use serde_json::{Value, json};
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 
 type Shown = (Kind, String);
 
@@ -89,6 +91,32 @@ fn ay24_agys_own_working_report_starts_the_turn_and_its_first_idle_does_not_end_
     for report in startup {
         assert!(prompted.observe(osc_observation(report)).changed.is_none());
     }
+}
+
+#[test]
+fn ay24_a_done_report_with_no_stop_ends_the_turn_and_a_late_stop_still_asks() {
+    let done_while_working = || {
+        let clock = Arc::new(AtomicI64::new(1));
+        let now = clock.clone();
+        let mut adapter = super::starting(move || now.load(Ordering::SeqCst)).0;
+        adapter.observe(osc("working"));
+        assert!(adapter.observe(osc("done")).changed.is_none());
+        (adapter, clock)
+    };
+    let (mut adapter, clock) = done_while_working();
+    clock.store(501, Ordering::SeqCst);
+    assert_eq!(kind(&adapter.observe(Observation::Tick)), Some(Kind::Idle));
+
+    let (mut adapter, clock) = done_while_working();
+    let dir = tempfile::tempdir().unwrap();
+    let asked = feed(
+        &mut adapter,
+        &closing("Should I push the branch?"),
+        dir.path(),
+    );
+    assert_eq!(asked.map(|shown| shown.0), Some(Kind::NeedsYou));
+    clock.store(501, Ordering::SeqCst);
+    assert!(adapter.observe(Observation::Tick).changed.is_none());
 }
 
 #[test]
