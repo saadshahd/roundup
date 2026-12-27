@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 
+use contracts::extension::StallCause;
 use contracts::{Kind, Status};
 
 use crate::common::{Fixture, status_of, until_holds};
@@ -100,6 +101,78 @@ async fn ts22_the_first_prompt_bound_does_not_run_while_the_question_stands() {
     f.agents
         .observe_program_status(&terminal, idle_report(), None);
     f.until_inbox(1).await;
+}
+
+fn stalls(f: &Fixture) -> Arc<std::sync::Mutex<Vec<(String, StallCause)>>> {
+    let told = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sink = Arc::clone(&told);
+    f.agents.observe_stall(Arc::new(move |id, cause| {
+        sink.lock().unwrap().push((id.to_owned(), cause));
+    }));
+    told
+}
+
+#[tokio::test]
+async fn hu147_a_startup_question_at_the_bound_sends_asking_at_startup() {
+    let answered = tempfile::tempdir().unwrap().keep().join("answered");
+    let now = Arc::new(AtomicI64::new(0));
+    let (f, id, _) = spawned(&answering(&answered), Arc::clone(&now)).await;
+    let told = stalls(&f);
+    f.until(|t| status_of(t, &id).kind == Kind::NeedsYou).await;
+
+    now.store(120_000, Ordering::SeqCst);
+    until_holds("asking-at-startup is told", || {
+        !told.lock().unwrap().is_empty()
+    })
+    .await;
+    assert_eq!(
+        *told.lock().unwrap(),
+        [(id.clone(), StallCause::AskingAtStartup)]
+    );
+
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert_eq!(told.lock().unwrap().len(), 1, "told once while it stands");
+    std::fs::write(&answered, "").unwrap();
+}
+
+#[tokio::test]
+async fn hu147_no_question_at_the_bound_sends_never_started() {
+    let now = Arc::new(AtomicI64::new(0));
+    let (f, id, _) = spawned("sleep 60", Arc::clone(&now)).await;
+    let told = stalls(&f);
+
+    now.store(120_000, Ordering::SeqCst);
+    until_holds("never-started is told", || !told.lock().unwrap().is_empty()).await;
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert_eq!(*told.lock().unwrap(), [(id, StallCause::NeverStarted)]);
+}
+
+#[tokio::test]
+async fn hu147_the_bound_tells_one_stall() {
+    let answered = tempfile::tempdir().unwrap().keep().join("answered");
+    let now = Arc::new(AtomicI64::new(0));
+    let (f, id, _) = spawned(&answering(&answered), Arc::clone(&now)).await;
+    let told = stalls(&f);
+    f.until(|t| status_of(t, &id).kind == Kind::NeedsYou).await;
+
+    now.store(120_000, Ordering::SeqCst);
+    until_holds("asking-at-startup is told", || {
+        !told.lock().unwrap().is_empty()
+    })
+    .await;
+    std::fs::write(&answered, "").unwrap();
+    f.until(|t| status_of(t, &id).kind == Kind::Working).await;
+    now.store(300_000, Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert_eq!(
+        told.lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, c)| *c == StallCause::AskingAtStartup)
+            .count(),
+        1,
+        "what the Agent shows after the bound sends nothing more"
+    );
 }
 
 #[tokio::test]
