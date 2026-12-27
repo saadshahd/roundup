@@ -34,7 +34,7 @@ const FILES = [
 
 const present = (expression: string) => "!!document.querySelector(" + JSON.stringify(expression) + ")";
 
-it("u8027d_the_tabs_are_captured_for_the_critic", async () => {
+it("u8027d_the_names_are_captured_for_the_critic", async () => {
   const directory = captureDir("U8027d");
 
   if (!directory) return;
@@ -88,25 +88,19 @@ it("u8027d_the_tabs_are_captured_for_the_critic", async () => {
     await serve();
     await until("!!document.querySelector('.changes-icon')");
     await browser("click", ".changes-icon");
-    await until("!!document.querySelector('.changes-view .changes-side [data-row=\"module\"]')");
+    await until("!!document.querySelector('.changes-view .changes-side [data-key]')");
 
     const view = await read<number>("document.querySelector('.changes-view').getBoundingClientRect().width");
 
     if (!wide) await browser("set", "viewport", String(SIZE.wide - Math.max(0, Math.floor(view) - SIZE.centre)), String(SIZE.height));
   };
 
-  const lens = async (name: string) => {
-    await browser("click", '.changes-side .app-segment[aria-label^="' + name + ' "]');
-    await until(present('.changes-side .app-segment[aria-label^="' + name + ' "][data-checked]'));
-  };
-
   const states = [
     { name: "modules", run: async () => {
-      await lens("Modules");
-      const key = await read<string>("document.querySelector('.changes-side [data-row=\"module\"][data-key*=\"core\"]').dataset.key");
+      const key = await read<string>("document.querySelector('.changes-side [data-key*=\"core\"]').dataset.key");
 
-      await browser("click", '.changes-side [data-row="module"][data-key="' + key + '"]');
-      await until(present('.changes-row[data-key="' + key + '"][data-open="true"]'));
+      await browser("click", '.changes-side [data-key="' + key + '"]');
+      await until(present('.changes-row[data-key="' + key + '"][aria-selected="true"]'));
       await shot("modules");
     } },
   ];

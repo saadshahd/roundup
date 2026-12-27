@@ -44,13 +44,11 @@ const NOTE = "Every caller of this module moves together";
 
 type Group = { repo: string; checkout: string; branch: string; base: string; base_commit: string; files: ChangedFile[] };
 
-const ITEM = (name: string) => '.changes-side [data-row="module"][data-key="m:' + name + '"]';
+const ITEM = (name: string) => '.changes-side [data-key="m:' + name + '"]';
 
 const present = (expression: string) => "!!document.querySelector(" + JSON.stringify(expression) + ")";
 
-const TAB = (lens: string, checked = "") => present('.changes-side .app-segment[aria-label^="' + lens + ' "]' + checked);
-
-it("u8009d_the_rows_and_tabs_are_captured_for_the_critic", async () => {
+it("u8009d_the_rows_are_captured_for_the_critic", async () => {
   const directory = captureDir("U8009d");
 
   if (!directory) return;
@@ -108,29 +106,19 @@ it("u8009d_the_rows_and_tabs_are_captured_for_the_critic", async () => {
     await serve(FILES);
     await until("!!document.querySelector('.changes-icon')");
     await browser("click", ".changes-icon");
-    await until("!!document.querySelector('.changes-view .changes-side [data-row=\"module\"]')");
+    await until("!!document.querySelector('.changes-view .changes-side [data-key]')");
 
     const view = await read<number>("document.querySelector('.changes-view').getBoundingClientRect().width");
 
     if (!wide) await browser("set", "viewport", String(SIZE.wide - Math.max(0, Math.floor(view) - SIZE.centre)), String(SIZE.height));
   };
 
-  const lens = async (name: string) => {
-    await browser("click", '.changes-side .app-segment[aria-label^="' + name + ' "]');
-    await until(TAB(name, "[data-checked]"));
-  };
-
-  const lensState = (name: string) => ({ name: name.toLowerCase(), run: async () => { await lens(name); await shot(name.toLowerCase(), present(".changes-bar")); } });
-
   const signals = async (wide: boolean) => {
     const first = wide ? "crates/module-01" : "apps/core";
 
-    await browser("click", '.changes-view .app-segment[aria-label="Tree"]');
-
-    await lens("Modules");
-    await until(present('.changes-row-icon[data-signal="' + "repeat" + '"]'));
+    await until(present('.changes-row-icon[data-signal="repeat"]'));
     await browser("click", ITEM(first));
-    await until(present('.changes-row[data-key="m:' + first + '"][data-open="true"]'));
+    await until(present('.changes-row[data-key="m:' + first + '"][aria-selected="true"]'));
 
     if (wide) {
       await click(copy.noteOn.module);
@@ -141,10 +129,10 @@ it("u8009d_the_rows_and_tabs_are_captured_for_the_critic", async () => {
     }
 
     await browser("mouse", "move", "400", "800");
-    await shot("modules-signals", present('.changes-row-icon[data-signal="repeat"]') + " && " + present(".changes-row-folder") + " && " + present('.changes-row[data-open="true"]'));
+    await shot("signals", present('.changes-row-icon[data-signal="repeat"]') + " && " + present(".path-end") + " && " + present('.changes-row[aria-selected="true"]'));
   };
 
-  const states: { name: string; run: (wide: boolean) => Promise<void> }[] = [...["Modules", "Logic", "Tests"].map(lensState), { name: "signals", run: signals }];
+  const states: { name: string; run: (wide: boolean) => Promise<void> }[] = [{ name: "signals", run: signals }];
 
   const lanes = [{ name: "dark-wide", scheme: "dark", wide: true }, { name: "dark-centre", scheme: "dark", wide: false }, { name: "light-wide", scheme: "light", wide: true }, { name: "light-centre", scheme: "light", wide: false }];
 

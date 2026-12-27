@@ -60,7 +60,7 @@ it("cvf1b_every_file_has_a_name_line_with_chevron_path_and_counts", async () => 
   const first = line(X);
 
   expect(first.getAttribute("aria-expanded")).toBe("true");
-  expect(first.textContent).toContain(`${copy.addedLines(2)} ${copy.removedLines(1)}`);
+  expect(first.textContent).toContain(`${copy.addedLines(2)}${copy.removedLines(1)}`);
   expect(first.querySelector("svg")).not.toBeNull();
 });
 

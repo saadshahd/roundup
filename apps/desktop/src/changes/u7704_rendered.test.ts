@@ -94,11 +94,10 @@ it("u7704h_the_spots_are_captured_for_the_critic", async () => {
     await serve(mode);
     await until("!!document.querySelector('.changes-icon')");
     await browser("click", ".changes-icon");
-    await until("!!document.querySelector('.changes-view .changes-side [data-row=\"module\"]')");
-    await browser("click", ".changes-view .app-segment[aria-label=\"Tree\"]");
+    await until("!!document.querySelector('.changes-view .changes-side [data-key]')");
   };
 
-  const open = async () => { await browser("click", '.changes-side [data-row="module"]'); await until("!!document.querySelector('.spot-mark')"); };
+  const open = async () => { await browser("click", '.changes-side [data-key]'); await until("!!document.querySelector('.spot-mark')"); };
 
   const states: { name: string; mode: "done" | "failed"; run: () => Promise<void> }[] = [
     { name: "marks", mode: "done", run: async () => { await open(); await shot("marks", said("2 from oxlint")); } },

@@ -4,12 +4,13 @@ import { activationSource } from "../keys/registry";
 import { useConnectedProject } from "../state/connectedProject";
 import { IconButton } from "../ui/IconButton";
 import { Icon } from "../ink/Icon";
+import { fileReadWhy } from "../app/refusalCopy";
 import { copy } from "./copy";
 import { ownedCount } from "./owned";
 import "./styles.css";
 
 export const ChangesIcon = (props: { id: string }) => {
-  const { owned, rail, showView } = useConnectedProject();
+  const { owned, rail, showView, hasView } = useConnectedProject();
 
   const id = untrack(() => props.id);
 
@@ -21,8 +22,12 @@ export const ChangesIcon = (props: { id: string }) => {
   provideFocusTarget(`changes.icon.${id}`, () => button);
   const title = () => `${copy.reviewChanges}: `;
 
+  const told = () => hasView("changes") && rail.selected() === id;
+
   createEffect(read, (next) => {
-    if (next?.failure) rail.commandFailure.show(`${title()}${next.failure}`, null, "rail", () => { void owned.refresh(id); });
+    if (next?.failure && untrack(told)) return;
+
+    if (next?.failure) rail.commandFailure.show(`${title()}${fileReadWhy(next.failure, copy.folderGone(rail.nodes.find(node => node.id === id)?.name ?? ""))?.words ?? next.failure}`, null, "rail", () => { void owned.refresh(id); });
     else if (next && untrack(() => rail.commandFailure.message())?.startsWith(title())) rail.commandFailure.clear();
   });
 
