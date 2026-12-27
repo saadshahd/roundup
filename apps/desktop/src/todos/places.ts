@@ -1,7 +1,25 @@
-import { createMemo, createSignal } from "solid-js";
+import { createEffect, createMemo, createSignal } from "solid-js";
+import { captureFocus } from "../keys/focus";
+import { focusRow, rowIdContaining } from "./listModel";
 import type { TodoRow } from "@contracts/todo/TodoRow";
 import type { Standing } from "./standing";
 import { treeRows, type NestedRow } from "./todoView";
+
+const keepFocusOnMove = (leading: () => ReadonlySet<number>) => {
+  createEffect(
+    () => ({ leading: leading(), focused: rowIdContaining(document.activeElement) }),
+    (now, before) => {
+      const id = now.focused;
+
+      if (id === undefined || !before || before.leading.has(id) === now.leading.has(id)) return;
+      const focus = captureFocus();
+
+      queueMicrotask(() => {
+        if (document.activeElement === document.body) focus(() => { focusRow(id); });
+      });
+    },
+  );
+};
 
 export const createPlaces = (input: { listed: () => readonly TodoRow[]; standings: () => ReadonlyMap<number, Standing>; loaded: () => boolean; key: () => string }) => {
   const [chosen, choose] = createSignal<{ key: string; open: boolean } | null>(null);
@@ -20,6 +38,8 @@ export const createPlaces = (input: { listed: () => readonly TodoRow[]; standing
 
     return { now, next: input.listed().filter(todo => !leading.has(todo.id)) };
   });
+
+  keepFocusOnMove(createMemo(() => new Set(placed().now.map(todo => todo.id))));
 
   const nowRows = createMemo(() => placed().now.map((todo): NestedRow => ({ todo, level: 1, parent: null })));
   const nextRows = createMemo(() => treeRows(placed().next));

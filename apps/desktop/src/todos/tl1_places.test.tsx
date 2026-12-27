@@ -112,3 +112,20 @@ it("tl1_the_order_follows_each_accepted_change", async () => {
   expect(lineOf(4)).toContain(copy.yours);
   expect(lineOf(4)).not.toContain(copy.agentFailed(NAME.b));
 });
+
+it("tl6_a_focused_row_keeps_focus_when_its_agents_status_moves_it", async () => {
+  const m = await mountTodos([todo(1, { owner: USER }), todo(7), todo(8, { owner: by("d") })], true, rail());
+  fireEvent.click(await screen.findByRole("button", { name: /^2 to come/ }));
+  await waitFor(() => expect(ids()).toEqual([1, 7, 8]));
+  const button = () => document.querySelector<HTMLElement>('.todo-row[data-todo="8"] .todo-row-button')!;
+  const status = (status_revision: string, kind: "working" | "idle") => m.app.emit(event({ name: "agent.status", data: { id: "d", status: { kind, label: "x", since: 0, finished: "0" }, status_revision, attempt: "1" } }));
+
+  button().focus();
+  status("2", "working");
+  await waitFor(() => expect(ids()).toEqual([1, 8, 7]));
+  await waitFor(() => expect(document.activeElement).toBe(button()));
+
+  status("3", "idle");
+  await waitFor(() => expect(ids()).toEqual([1, 7, 8]));
+  await waitFor(() => expect(document.activeElement).toBe(button()));
+});
