@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 pub use crate::extension_board::*;
 pub use crate::extension_frame::*;
+pub use crate::extension_pr::*;
 pub use crate::extension_settings::*;
 pub use crate::extension_stall::*;
 

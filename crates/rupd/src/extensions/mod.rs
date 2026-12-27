@@ -153,7 +153,7 @@ impl Host {
             settles: std::sync::atomic::AtomicU64::new(0),
             waiting: Mutex::default(),
             stalled: Mutex::default(),
-            unheard: Mutex::default(),
+            unheard: Mutex::new(heard.ends),
             daemon: Mutex::new(Weak::new()),
             scanning: tokio::sync::Mutex::new(()),
             publishing: Mutex::new(()),
@@ -409,6 +409,9 @@ impl Host {
         }
         self.save_answer(&folder_name);
         self.tell_unheard(&folder_name, &child).await;
+        daemon
+            .pr_watches
+            .unhear(&daemon.todos.open_pr_todos_of(&node::node_id(&folder_name)));
         self.problems_of_declaring(daemon, &name, causes);
         self.reconcile(daemon, true);
         self.publish(daemon);

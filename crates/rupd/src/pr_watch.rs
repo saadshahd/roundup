@@ -3,9 +3,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use agents::ci_loopback::{self, Attempts, Gap, Merge, Outcome, PrReader, Read, Step};
+use agents::ci_loopback::{self, Attempts, End, Gap, Merge, Outcome, PrReader, Read, Step};
 use agents::github_wait::GithubWait;
 use contracts::agent::PrNeed;
+use contracts::extension::{FailedCheck, PrReport, PrStanding};
 use contracts::{Actor, ActorKind, EventData, Kind};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -27,6 +28,8 @@ pub(crate) struct Watch {
     head: Option<String>,
     #[serde(default)]
     attempts: Attempts,
+    #[serde(default)]
+    heard: BTreeMap<u32, String>,
     #[serde(skip, default = "yes")]
     pending: bool,
 }
@@ -70,21 +73,69 @@ impl PrWatches {
     }
 
     pub(crate) fn watching(&self, number: u32, owner: &str, door: Option<String>) {
+        self.add(number, Some(owner.to_owned()), door);
+    }
+
+    pub(crate) fn watching_todo(&self, number: u32) {
+        self.add(number, None, None);
+    }
+
+    fn add(&self, number: u32, owner: Option<String>, door: Option<String>) {
         let mut rows = self.rows.lock();
-        if rows.iter().any(|row| row.number == number) {
+        if let Some(row) = rows.iter_mut().find(|row| row.number == number) {
+            if row.owner.is_none() && owner.is_some() {
+                row.owner = owner;
+                row.door = door;
+                self.save(&rows);
+            }
             return;
         }
         rows.push(Watch {
             number,
-            owner: Some(owner.to_owned()),
+            owner,
             door,
             state: None,
             head: None,
             attempts: Attempts::default(),
+            heard: BTreeMap::new(),
             pending: true,
         });
         self.save(&rows);
         drop(rows);
+        self.changed.notify_one();
+    }
+
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
+    pub(crate) async fn report_now(
+        &self,
+        project: &Path,
+        (wait, now): (Arc<GithubWait>, u64),
+        number: u32,
+    ) -> Option<PrReport> {
+        let (reader, gh, dir) = (
+            Arc::clone(&self.reader),
+            PathBuf::from(crate::github::program()),
+            project.to_owned(),
+        );
+        let read = tokio::task::spawn_blocking(move || {
+            reader.read(&wait, &gh, &dir, u64::from(number), now, true)
+        })
+        .await
+        .ok()?;
+        read.ok().flatten().map(|read| report(number, &read))
+    }
+
+    pub(crate) fn unhear(&self, todos: &[u32]) {
+        let mut rows = self.rows.lock();
+        for row in rows.iter_mut() {
+            row.heard.retain(|todo, _| !todos.contains(todo));
+        }
+        self.save(&rows);
+        drop(rows);
+        self.changed.notify_one();
+    }
+
+    pub(crate) fn recheck(&self) {
         self.changed.notify_one();
     }
 
@@ -151,9 +202,64 @@ struct Due {
 }
 
 type Reads = Vec<(u32, Result<Option<Read>, Gap>)>;
+type Linked = BTreeMap<u32, Vec<u32>>;
+
+pub(crate) struct Hear {
+    pub(crate) todo: u32,
+    pub(crate) report: PrReport,
+}
+
+fn standing(read: &Read) -> PrStanding {
+    match (&read.end, read.draft, read.merge, &read.checks.failed) {
+        (Some(End::Merged(_)), ..) => PrStanding::Merged,
+        (Some(End::Closed), ..) => PrStanding::Closed,
+        (_, true, ..) => PrStanding::Waiting,
+        (_, _, Merge::Conflicts, _) => PrStanding::Conflicts,
+        (_, _, Merge::Behind, _) => PrStanding::Behind,
+        (_, _, _, failed) if !failed.is_empty() => PrStanding::Failed,
+        _ if !read.reviews.changes.is_empty() => PrStanding::Changes,
+        _ => PrStanding::Waiting,
+    }
+}
+
+fn report(number: u32, read: &Read) -> PrReport {
+    PrReport {
+        number,
+        head: read.head.clone(),
+        state: standing(read),
+        approved: read.reviews.approved,
+        passed: read.checks.passed.clone(),
+        failed: read
+            .checks
+            .failed
+            .iter()
+            .map(|failed| FailedCheck {
+                name: failed.name.clone(),
+                link: failed.url.clone(),
+            })
+            .collect(),
+        running: read.checks.running.clone(),
+        changes: read.reviews.changes.clone(),
+        merged_at: match &read.end {
+            Some(End::Merged(at)) => Some(at.clone()),
+            _ => None,
+        },
+    }
+}
+
+fn heard_key(report: &PrReport) -> String {
+    let failed: Vec<&str> = report.failed.iter().map(|f| f.name.as_str()).collect();
+    format!(
+        "{:?}|{}|{}|{}",
+        report.state,
+        report.head,
+        report.approved,
+        failed.join(",")
+    )
+}
 
 impl PrWatches {
-    fn apply(&self, reads: &Reads) -> Vec<Due> {
+    fn apply(&self, reads: &Reads, linked: &Linked) -> (Vec<Due>, Vec<Hear>) {
         let mut rows = self.rows.lock();
         rows.retain(|row| {
             !reads
@@ -161,6 +267,7 @@ impl PrWatches {
                 .any(|(number, read)| *number == row.number && matches!(read, Ok(None)))
         });
         let mut due = Vec::new();
+        let mut hears = Vec::new();
         for row in rows.iter_mut() {
             let Some(Ok(Some(read))) = reads
                 .iter()
@@ -170,6 +277,23 @@ impl PrWatches {
                 continue;
             };
             row.pending = read.pending;
+            let todos = linked.get(&row.number).map_or(&[][..], Vec::as_slice);
+            let said = report(row.number, read);
+            let key = heard_key(&said);
+            row.heard.retain(|todo, _| todos.contains(todo));
+            for todo in todos {
+                if row.heard.get(todo) != Some(&key) {
+                    row.heard.insert(*todo, key.clone());
+                    hears.push(Hear {
+                        todo: *todo,
+                        report: said.clone(),
+                    });
+                }
+            }
+            if read.end.is_some() {
+                row.pending = false;
+                continue;
+            }
             if read.draft {
                 continue;
             }
@@ -237,8 +361,21 @@ impl PrWatches {
                 }
             }
         }
+        rows.retain(|row| {
+            let ended = reads.iter().any(|(number, read)| {
+                *number == row.number && matches!(read, Ok(Some(read)) if read.end.is_some())
+            });
+            let todos = linked
+                .get(&row.number)
+                .is_some_and(|todos| !todos.is_empty());
+            if ended {
+                todos && row.owner.is_none()
+            } else {
+                row.owner.is_some() || todos
+            }
+        });
         self.save(&rows);
-        due
+        (due, hears)
     }
 
     fn noted(&self, due: &Due) {
@@ -292,15 +429,16 @@ impl PrWatches {
 }
 
 #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
-async fn read(watches: &PrWatches, project: &Path, host: &dyn Host) -> Reads {
+async fn read(watches: &PrWatches, project: &Path, host: &dyn Host, linked: &Linked) -> Reads {
     let gh = PathBuf::from(crate::github::program());
     let mut reads = Vec::new();
     for row in watches.all() {
         let (reader, gh, dir) = (Arc::clone(&watches.reader), gh.clone(), project.to_owned());
         let number = row.number;
+        let reviews = linked.get(&number).is_some_and(|todos| !todos.is_empty());
         let (wait, now) = host.github_wait();
         let read = tokio::task::spawn_blocking(move || {
-            reader.read(&wait, &gh, &dir, u64::from(number), now)
+            reader.read(&wait, &gh, &dir, u64::from(number), now, reviews)
         })
         .await
         .unwrap_or(Err(Gap::ReadFailed));
@@ -322,11 +460,16 @@ pub(crate) trait Host: Send + Sync {
     fn worktree_prs(&self) -> Vec<(String, u64)>;
     fn door_of(&self, owner: &str) -> Option<String>;
     fn github_wait(&self) -> (Arc<GithubWait>, u64);
+    fn open_prs(&self) -> Vec<u32>;
+    fn linked(&self, number: u32) -> Vec<u32>;
+    async fn hear(&self, hear: &Hear);
 }
 
 pub(crate) struct Live {
     pub(crate) reader: Reader,
     pub(crate) agents: Arc<agents::Agents>,
+    pub(crate) todos: Arc<todos::Todos>,
+    pub(crate) me: Arc<std::sync::OnceLock<std::sync::Weak<crate::Daemon>>>,
 }
 
 #[async_trait::async_trait]
@@ -367,6 +510,21 @@ impl Host for Live {
             .and_then(|node| node.parent.clone())
             .filter(|parent| self.agents.is_door_now(parent))
     }
+
+    fn open_prs(&self) -> Vec<u32> {
+        self.todos.open_prs()
+    }
+
+    fn linked(&self, number: u32) -> Vec<u32> {
+        self.todos.linked_open(number)
+    }
+
+    async fn hear(&self, hear: &Hear) {
+        let Some(daemon) = self.me.get().and_then(std::sync::Weak::upgrade) else {
+            return;
+        };
+        daemon.hear_pr(hear.todo, hear.report.clone()).await;
+    }
 }
 
 struct Unread {
@@ -377,14 +535,23 @@ struct Unread {
 async fn round(watches: &PrWatches, project: &Path, host: &dyn Host) -> Unread {
     let _busy = rpc::busy::pass("pr_watch");
     register(watches, host);
-    let reads = read(watches, project, host).await;
+    let linked: Linked = watches
+        .all()
+        .iter()
+        .map(|row| (row.number, host.linked(row.number)))
+        .collect();
+    let reads = read(watches, project, host, &linked).await;
     let unread = Unread {
         paused: reads.iter().any(|(_, read)| *read == Err(Gap::Paused)),
         refused: reads
             .iter()
             .any(|(_, read)| matches!(read, Err(Gap::Waiting | Gap::Limited(_)))),
     };
-    for due in watches.apply(&reads) {
+    let (dues, hears) = watches.apply(&reads, &linked);
+    for hear in &hears {
+        host.hear(hear).await;
+    }
+    for due in dues {
         if let (Some(owner), Some(body)) = (&due.owner, &due.body)
             && let Err(err) = host.note(owner, body).await
         {
@@ -420,6 +587,9 @@ fn register(watches: &PrWatches, host: &dyn Host) -> bool {
         if let Ok(number) = u32::try_from(number) {
             watches.watching(number, &owner, host.door_of(&owner));
         }
+    }
+    for number in host.open_prs() {
+        watches.watching_todo(number);
     }
     watches.all().len() != before
 }
