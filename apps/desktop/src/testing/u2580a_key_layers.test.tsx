@@ -19,8 +19,8 @@ const load = async (reduced = false) => {
   const url = `${rig.server.resolvedUrls.local[0]}harness.html?view=workstreams&items=1&tabs=1&seed=selection`;
   await browser("open", url);
   await browser("wait", ".shelf-tabs");
-  await browser("wait", "--fn", `!!document.querySelector('.shelf [data-shelf-group="unassigned"] .shelf-group-control, .shelf [data-todo] button')`);
-  await evaluate(`(() => { document.querySelector('.shelf [data-shelf-group="unassigned"] .shelf-group-control[aria-expanded="false"]')?.click(); return true; })()`);
+  await browser("wait", "--fn", `!!document.querySelector('.shelf [data-fold], .shelf [data-todo] button')`);
+  await evaluate(`(() => { document.querySelector('.shelf [data-fold][aria-controls="todos-to-come"][aria-expanded="false"]')?.click(); return true; })()`);
   await browser("wait", "--fn", `!!document.querySelector('.shelf [data-todo] button')`);
   await settle();
 };

@@ -46,7 +46,7 @@ it("u4275a_state_updates_without_row_activation", async () => {
     });
   }
 
-  fireEvent.click(document.querySelector('.shelf-done-line .todo-row-button')!);
+  for (const fold of document.querySelectorAll('[data-fold][aria-expanded="false"]')) fireEvent.click(fold);
   await waitFor(() => expect(document.querySelector('.todos-tab [data-todo="7"]')).not.toBeNull());
   await app.rpc("todo.setBlockers", {id: 1, blockers: [2]});
   await waitFor(() => expect(document.querySelector('.todos-tab [data-todo="1"] [role=img]')?.getAttribute("aria-label")).toBe(copy.blocked));
@@ -156,10 +156,10 @@ it.each([{kind:"todos", expectedAge:"5m"}, {kind:"pads", expectedAge:"5m"}] as c
   const {app, emit} = await open("tree-40", [], false, kind === "todos" ? copy.todos : copy.pads, () => now, ageFixture);
   const existing = document.querySelector<HTMLElement>(kind === "todos" ? '.todos-tab [data-todo="2"]' : '.pads-tab [data-pad="pad-0"]')!;
   const nameButton = existing.querySelector<HTMLElement>(kind === "todos" ? ".todo-row-button" : ".pad-name")!;
-  fireEvent.click(nameButton, { metaKey: kind === "pads" });
+  fireEvent.click(nameButton, { metaKey: true });
   await settled();
   const selected = existing.getAttribute("data-selected");
-  const folds = () => [...document.querySelectorAll('[data-shelf-group]')].map(row => [row.getAttribute('data-shelf-group'), row.querySelector(':scope > .shelf-group-head .shelf-group-control')?.getAttribute('aria-expanded')]);
+  const folds = () => [...document.querySelectorAll('[data-fold]')].map(fold => [fold.getAttribute('aria-controls'), fold.getAttribute('aria-expanded')]);
   const beforeFolds = folds();
   const before = app.calls.length;
 
@@ -194,7 +194,6 @@ it.each([{expectedAge:"5m"}])("u4709a_rows_use_updated_at_after_pending_todo_is_
   const {todos, store} = await mountTodos([todo(1)], true, [], false, undefined, () => 600000);
   const hide = todos.show(todo(-1, {title:"Pending age"}));
   await screen.findByText("Pending age");
-  expect(document.querySelector('[data-pending=true] .item-age')).toBeNull();
   store.todos = [...store.todos, todo(99, {title:"Pending age", updated_at:300000})];
   await todos.reload();
   hide();

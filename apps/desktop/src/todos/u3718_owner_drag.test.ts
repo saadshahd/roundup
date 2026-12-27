@@ -6,8 +6,6 @@ type Point = { x: number; y: number };
 
 const ROW = (id: number) => `.shelf [data-id="${id}"] .todo-row-button`;
 
-const HEAD = `.shelf [data-shelf-group="me"] .shelf-group-head`;
-
 const centre = (lane: LaneBrowser, selector: string) => lane.evaluate<Point>(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); el.scrollIntoView({ block: "center" }); const b = el.getBoundingClientRect(); return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) }; })()`);
 
 const move = (lane: LaneBrowser, x: number, y: number) => lane.browser("mouse", "move", String(x), String(y));
@@ -23,39 +21,14 @@ const lift = async (lane: LaneBrowser, id: number) => {
   return from;
 };
 
-const SETTLED = "!document.querySelector('[data-dnd-dragging], [data-dnd-placeholder], [data-ending]') && document.querySelector('.shelf .todo-list').getAnimations({ subtree: true }).length === 0";
+const SETTLED = "!document.querySelector('[data-dnd-dragging], [data-dnd-placeholder], [data-ending]') && document.querySelector('.shelf #todos-to-come .todo-list').getAnimations({ subtree: true }).length === 0";
 
-const seedDestination = async (lane: LaneBrowser) => {
-  await lane.evaluate(`(async () => { await window.__fake.app.rpc('todo.create', {title:'destination', body:null, blockers:null, owner:{kind:'user',id:'you',parent:null}}); })()`);
-  await lane.until(`!!document.querySelector('.shelf [data-shelf-group="me"]')`);
-  await lane.resetCalls();
-};
-
-describe("u3718 a Todo dragged to another owner's group", () => {
+describe("u3718 a Todo dragged to the Rail", () => {
   let lane: LaneBrowser;
 
   beforeAll(async () => { lane = await openLane(1512, "dark", "u3718", false, null); }, 180_000);
 
   afterAll(async () => { await lane?.close(); });
-
-  it("u3718_nonempty_owner_is_a_drop_target_while_dragging", async () => {
-    await lane.seedTodos(["first", "second", "third"], true, "empty-project");
-
-    const [one] = await lane.order();
-
-    await seedDestination(lane);
-    await lift(lane, one!);
-    const to = await centre(lane, HEAD);
-
-    await move(lane, to.x, to.y);
-    await lane.until(`!!document.querySelector('[data-drop-target]')`);
-    await lane.capture("shelf-owner", "drag-over-group");
-    await lane.browser("mouse", "up");
-    await lane.until(`document.querySelector('.shelf [data-id="${one}"]')?.closest('[data-shelf-group]')?.dataset.shelfGroup === 'me'`);
-
-    expect((await lane.calls("todo.assign")).map(call => call.params)).toEqual([{ id: one, owner: { kind: "user", id: "you", parent: null } }]);
-    expect(await lane.calls("todo.reorder")).toEqual([]);
-  }, 120_000);
 
   it("u4710c_u3718_a_rail_drop_moves_home_and_keeps_the_owner", async () => {
     await lane.seedTodos(["first", "second", "third"]);
@@ -76,25 +49,6 @@ describe("u3718 a Todo dragged to another owner's group", () => {
     expect(await lane.calls("todo.assign")).toEqual([]);
     expect(await lane.calls("todo.setBlockers")).toEqual([]);
     expect(await lane.calls("todo.reorder")).toEqual([]);
-  }, 120_000);
-
-  it("u3718_the_row_moves_only_after_the_row_read", async () => {
-    await lane.seedTodos(["first", "second", "third"], true, "empty-project");
-
-    const [one] = await lane.order();
-
-    await seedDestination(lane);
-    await lane.evaluate(`(() => { const app = window.__fake.app; const real = app.handlers["todo.get"]; window.__gate = new Promise(open => { window.__open = open; }); app.handlers["todo.get"] = async (params) => { await window.__gate; return real(params); }; return true; })()`);
-    await lift(lane, one!);
-    const to = await centre(lane, HEAD);
-
-    await move(lane, to.x, to.y);
-    await lane.browser("mouse", "up");
-    await lane.until(`window.__fake.app.calls.some(call => call.method === 'todo.assign')`);
-
-    expect(await lane.evaluate<string>(`document.querySelector('.shelf [data-id="${one}"]').closest('[data-shelf-group]').dataset.shelfGroup`)).toBe("unassigned");
-    await lane.evaluate(`(() => { window.__open(); return true; })()`);
-    await lane.until(`document.querySelector('.shelf [data-id="${one}"]')?.closest('[data-shelf-group]')?.dataset.shelfGroup === 'me'`);
   }, 120_000);
 
   it("u3720_esc_and_click_outside_close_and_restore_focus", async () => {
@@ -136,7 +90,7 @@ it("u3515c_todo_nesting_excludes_self_descendants_and_unchanged_placement", asyn
     for (const target of [parent!, child!, grandchild!]) {
       const from = await centre(lane, ROW(parent!));
       const to = await centre(lane, ROW(target));
-      const right = await lane.evaluate<number>("document.querySelector('.shelf .todo-list').getBoundingClientRect().right - 24");
+      const right = await lane.evaluate<number>("document.querySelector('.shelf #todos-to-come .todo-list').getBoundingClientRect().right - 24");
       await move(lane, from.x, from.y);
       await lane.browser("mouse", "down");
       await move(lane, from.x + 6, from.y);

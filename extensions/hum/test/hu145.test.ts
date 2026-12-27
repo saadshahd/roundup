@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import shipped from "../defaults/hum.json" with { type: "json" };
 import { createRuns, type Host, type StepSpawn } from "../src/run.ts";
+import { fakeDollar, hostIn } from "./dollar.ts";
 import { HumConfig, Kind } from "../src/schema.ts";
 
 const feature = JSON.parse(readFileSync(new URL("../defaults/kinds/feature.json", import.meta.url), "utf8"));
@@ -107,6 +108,26 @@ describe("HU145", () => {
 		await t.runs.reported({ agent: "agent-1", event: "agreed" });
 
 		expect(t.spawns.map((spawn) => spawn.engine)).toEqual([undefined, "agy"]);
+	});
+});
+
+describe("HU103", () => {
+	it("hu145_hum_reads_no_models_roles_hu103_hum_reads_no_models_roles", async () => {
+		const roles = { models: { roles: { build: { engine: "agy", model: "gemini-4-neon-high" } } }, worktrees: { on: true, check: null } };
+		const spawned: object[] = [];
+
+		const $ = fakeDollar({
+			project: { get: async () => roles },
+			todos: { ...fakeDollar().todos, get: async (p) => ({ id: p.id, title: "Todo", body: "Kind: feature", refs: [] }) },
+			agents: { ...fakeDollar().agents, spawn: async (p) => (spawned.push(p), { id: "agent-1" }) },
+		});
+
+		const host = { ...hostIn("/project", $), worktree: async () => undefined };
+		await createRuns(host, { kinds: { feature: Kind.parse(feature) }, roles: {}, config: HumConfig.parse(shipped) }).owned(1);
+
+		expect(spawned).toHaveLength(1);
+		expect(spawned[0]).not.toMatchObject({ engine: "agy" });
+		expect(spawned[0]).not.toHaveProperty("model", "gemini-4-neon-high");
 	});
 });
 

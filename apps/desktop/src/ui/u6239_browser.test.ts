@@ -200,11 +200,7 @@ run("u6239 Project tab drag", () => {
 
   const todos = async () => {
     await shelfTab("todos");
-    await page.until(`() => Boolean(document.querySelector('.shelf .shelf-group-control'))`);
-    await page.call(`() => {
-      for (const branch of document.querySelectorAll('.shelf .shelf-group-control[aria-expanded="false"]')) branch.click();
-      return null;
-    }`);
+    await page.until(`() => Boolean(document.querySelector('.shelf .todo-row-button'))`);
   };
 
   const shelfUrl = "/harness.html?view=workstreams&items=1&tabs=1&seed=tree-40";

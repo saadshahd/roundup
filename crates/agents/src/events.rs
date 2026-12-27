@@ -503,6 +503,13 @@ impl Shared {
             self.rail_view.set_quiet(id, after_quiet);
         }
         if let Some(err) = failed {
+            if let Some(prompt) = run.release_prompt() {
+                let (id, attempt) = (id.to_owned(), run.attempt().to_owned());
+                later.push(Box::new(move |shared| {
+                    shared.steer_first_prompt(&id, &attempt, prompt);
+                    Ok(())
+                }));
+            }
             return Err(err);
         }
         let prompt = run.release_prompt();
@@ -917,6 +924,8 @@ mod later;
 pub use inbox::InboxObserver;
 pub(crate) use inbox::InboxState;
 pub(crate) use later::{AfterGuards, Job, Later};
+#[cfg(test)]
+mod ph12787_tests;
 mod poll;
 #[cfg(test)]
 mod tests;

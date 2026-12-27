@@ -240,9 +240,11 @@ describe("u3010g the frame recorder drives every workload", () => {
     const mounted = await mountTodos((setup === "missing" ? rows.slice(0, 7) : rows).map(row => ({ ...row, body: "" })), true, await app.rpc("rail.tree", null));
 
     try {
-      const target = document.querySelector<HTMLElement>('[data-group-toggle="1"]')!;
+      document.querySelector<HTMLElement>('[data-fold][aria-controls="todos-to-come"][aria-expanded="false"]')?.click();
+      const target = await vi.waitFor(() => document.querySelector<HTMLElement>('[data-group-toggle="6"]') ?? (() => { throw new Error("no group toggle"); })());
 
       if (target.getAttribute("aria-expanded") === "true") target.click();
+      await vi.waitFor(() => expect(target.getAttribute("aria-expanded")).toBe("false"));
       const callsBefore = mounted.app.calls.length;
 
       if (setup === "missing") {
@@ -253,7 +255,7 @@ describe("u3010g the frame recorder drives every workload", () => {
         expect(await outcome).toBe("all eight unfolded fixture Todos did not appear within 10000 ms");
       } else await expandFixtureTodos(fixture);
 
-      expect([1, 2, 5, 6].map(id => document.querySelector(`[data-group-toggle="${id}"]`)?.getAttribute("aria-expanded"))).toEqual(["true", "true", "true", "true"]);
+      expect(document.querySelector('[data-group-toggle="6"]')?.getAttribute("aria-expanded")).toBe("true");
       expect(mounted.app.calls.slice(callsBefore)).toEqual([]);
     } finally {
       mounted.unmount();

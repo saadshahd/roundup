@@ -167,7 +167,6 @@ const pressOf = (shortcut: string, target: Element) => {
 const owners: [string, ChordName, () => Promise<HTMLElement>, (app: Awaited<ReturnType<typeof mountOwners>>) => string][] = [
   ["Layout shelf.maximise", "shelf.maximise", () => shelfButton("Maximise"), () => String(screen.queryByLabelText("Restore", { selector: "button" }) !== null)],
   ["Layout shelf.close", "shelf.close", () => shelfButton("Close the Bench"), () => String(document.querySelector<HTMLElement>(".window")!.dataset["shelf"])],
-  ["Todos todo.triage-enter", "todo.triage-enter", () => shelfButton("Triage"), () => String(screen.getByLabelText("Triage", { selector: "button" }).getAttribute("aria-pressed"))],
 ];
 
 it.each(owners)("u5247a_every_named_icon_button_key_runs_its_action: %s", async (_owner, name, find, observe) => {

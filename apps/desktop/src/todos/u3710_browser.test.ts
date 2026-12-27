@@ -19,7 +19,7 @@ type Point = { x: number; y: number };
 
 const ALT = 1;
 
-const rows = '.shelf [data-shelf-group="unassigned"] .todo-list .todo-row-button';
+const rows = '.shelf #todos-to-come .todo-list .todo-row-button';
 
 const setup = async () => {
   await page.scheme("dark");
@@ -29,11 +29,11 @@ const setup = async () => {
     const tab = document.querySelector('#shelf-tab-todos');
     if (tab.getAttribute('aria-expanded') !== 'true') tab.click();
   }`);
-  await page.until(`() => Boolean(document.querySelector('.shelf [data-shelf-group="unassigned"] .shelf-group-control'))`);
+  await page.until(`() => Boolean(document.querySelector('.shelf [data-fold][aria-controls=todos-to-come]'))`);
   await page.call(`() => {
-    document.querySelector('.shelf [data-shelf-group="unassigned"] .shelf-group-control')?.click();
+    document.querySelector('.shelf [data-fold][aria-controls=todos-to-come][aria-expanded=false]')?.click();
   }`);
-  await page.until(`() => document.querySelectorAll(".shelf .todo-list .todo-row-button").length > 2`);
+  await page.until(`() => document.querySelectorAll("#todos-to-come .todo-list .todo-row-button").length > 2`);
   await page.call(`() => { window.__mark = window.__fake.app.calls.length; }`);
 };
 

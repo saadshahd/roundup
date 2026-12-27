@@ -42,7 +42,7 @@ it("u6829a_row_keys_work_when_a_click_leaves_focus_on_body (todo d asks, e is in
   const { app } = await mountTodos([todo(1), todo(2)]);
   press("d");
   expect(app.calls.filter(call => call.method === "todo.delete")).toEqual([]);
-  strand(await screen.findByRole("button", { name: /^(?:Idle|Blocked|Done) #1 / }));
+  strand(await screen.findByRole("button", { name: /^(?:Idle|Blocked|Done) #1 / }), { metaKey: true });
   press("e");
   expect(app.chooser.suggestedNames).toEqual([]);
   press("d");

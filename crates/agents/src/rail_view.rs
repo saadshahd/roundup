@@ -772,8 +772,10 @@ impl Agents {
     }
 
     /// A33: `waits` maps each Agent to the lowest open blocker of its blocked Todos.
-    pub fn set_waits(&self, waits: HashMap<String, u32>) {
-        self.shared.set_waits(waits);
+    pub async fn set_waits(&self, waits: HashMap<String, u32>) {
+        self.shared
+            .on_core(here!(), move |shared| shared.set_waits(waits))
+            .await;
     }
 
     pub fn set_acts(&self, acts: HashMap<String, (bool, bool)>) -> Vec<String> {
@@ -785,8 +787,11 @@ impl Agents {
     }
 
     /// RC8901h: update the named Agents' open blockers without touching unrelated Agents.
-    pub fn set_changed_waits(&self, changed: &[(String, Option<u32>)]) {
-        self.shared.set_changed_waits(changed);
+    pub async fn set_changed_waits(&self, changed: &[(String, Option<u32>)]) {
+        let changed = changed.to_vec();
+        self.shared
+            .on_core(here!(), move |shared| shared.set_changed_waits(&changed))
+            .await;
     }
 
     /// A8646a, A8646b: record a parent's verdicts on the pin facts of its child's report and
@@ -819,9 +824,10 @@ impl Agents {
             .ok_or_else(|| invalid(format!("{} has no pin", node.name)))?;
         if verdicts.is_empty() {
             return Err(invalid(format!(
-                "`verdicts` is missing or empty; {}'s pin holds {} facts; send one verdict per fact, such as [{{\"fact\":1,\"kind\":\"held\"}}]",
+                "`verdicts` is missing or empty; {}'s pin holds {} facts; send one verdict per fact, such as [{{\"fact\":1,\"kind\":\"held\"}}]{}",
                 node.name,
-                pin.facts.len()
+                pin.facts.len(),
+                crate::pin_range::fact_lines(&pin.facts)
             )));
         }
         if let Some(message) = crate::pin_range::refusal(&node.name, pin.facts.len(), &verdicts) {

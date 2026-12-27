@@ -63,7 +63,7 @@ it.each(cases)("u4463_space_requests_auto_once_from_the_head_%s_%s", async (seed
   await settle();
   await browser("wait", "--fn", `document.querySelector('.shelf-bar [role=switch]').getAttribute('aria-checked') === 'false'`);
 
-  if (seed === "tree-40") await browser("wait", "[data-todo-count]");
+  if (seed === "tree-40") await browser("wait", ".todo-row[data-todo]");
 
   await capture(`${seed}-${width}-todos`);
   await evaluate(`document.querySelector('.shelf-bar [role=switch]').focus()`);
@@ -107,7 +107,7 @@ it.each(cases)("u4463_space_requests_auto_once_from_the_head_%s_%s", async (seed
       window.__fake.app.handlers['todo.list'] = () => todos;
       window.__fake.emit({actor:{kind:'user',id:'you',parent:null},name:'todo.updated',data:todos[0]});
     })()`);
-    await browser("wait", "--fn", `document.querySelector('[data-todo-count]')?.textContent === '200/200'`);
+    await browser("wait", "--fn", `document.body.textContent.includes('200 done')`);
     await settle();
     await capture(`tree-40-${width}-long-200-todos`);
     await browser("click", "#shelf-tab-pads");

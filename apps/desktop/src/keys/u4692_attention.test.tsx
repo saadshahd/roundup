@@ -101,17 +101,9 @@ const notesRow = async () => {
 const shelf = async () => {
   showShelfTab("Todos");
 
-  const group = await waitFor(() => {
-    const group = document.querySelector('[data-shelf-group="unassigned"] .shelf-group-control');
-    expect(group).not.toBeNull();
-
- return group!;
-  });
-
-  fireEvent.click(group);
 };
 
-it.each(["rail", "centre", "shelf", "triage", "pad", "drawer", "watch", "door", "shell"])("nj2_a_click_selects_the_head_from_each_focus_place: %s", async place => {
+it.each(["rail", "centre", "shelf", "pad", "drawer", "watch", "door", "shell"])("nj2_a_click_selects_the_head_from_each_focus_place: %s", async place => {
   const { daemon, connected } = await open();
   connected().rail.select("home");
   flush();
@@ -132,7 +124,7 @@ it.each(["rail", "centre", "shelf", "triage", "pad", "drawer", "watch", "door", 
     target = await waitFor(() => { const screen = document.querySelector<HTMLElement>('[data-terminal="shell"]'); expect(screen).not.toBeNull();
 
  return screen!; });
-  } else if (["shelf", "triage", "pad", "drawer"].includes(place)) {
+  } else if (["shelf", "pad", "drawer"].includes(place)) {
     await shelf();
 
     if (place === "pad") {
@@ -142,7 +134,6 @@ it.each(["rail", "centre", "shelf", "triage", "pad", "drawer", "watch", "door", 
       await editShown();
       target = await screen.findByLabelText<HTMLElement>("Pad body", { selector: '[role="textbox"]' });
     } else {
-      if (place === "triage") fireEvent.click(await screen.findByRole("button", { name: "Triage" }));
       target = await waitFor(() => { const row = document.querySelector<HTMLElement>(".todo-row-button"); expect(row).not.toBeNull();
 
  return row!; });

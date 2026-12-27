@@ -110,12 +110,6 @@ it.each(inventory)("u3787d_each_field_keeps_literal_input %s", async opening => 
 
       field = await screen.findByRole("textbox", { name: opening === "New Todo" ? "New Todo title" : "Pad name" });
     } else {
-      const group = await waitFor(() => { const found = document.querySelector<HTMLElement>('.todos-tab [data-shelf-group="unassigned"] .shelf-group-control'); expect(found).not.toBeNull();
-
- return found!; });
-
-      if (group.getAttribute("aria-expanded") !== "true") fireEvent.click(group);
-
       const row = await waitFor(() => { const found = document.querySelector<HTMLElement>('.shelf [data-todo="1"] .todo-row-button'); expect(found).not.toBeNull();
 
  return found!; });
@@ -171,17 +165,6 @@ it.each(inventory)("u3787d_each_field_keeps_literal_input %s", async opening => 
   } else if (opening === "Todo rename" || opening === "Pad rename") {
     showShelfTab(opening === "Todo rename" ? "Todos" : "Pads");
     const selector = opening === "Todo rename" ? '.shelf [data-todo="1"] .todo-row-button' : '.shelf [data-pad="Original"] .pad-name';
-
-    if (opening === "Todo rename") {
-      const group = await waitFor(() => {
-        const found = document.querySelector<HTMLElement>('.todos-tab [data-shelf-group="unassigned"] .shelf-group-control');
-        expect(found).not.toBeNull();
-
-        return found!;
-      });
-
-      if (group.getAttribute("aria-expanded") !== "true") fireEvent.click(group);
-    }
 
     const row = await waitFor(() => { if (opening === "Pad rename") showPadsSearch(); const found = document.querySelector<HTMLElement>(selector); expect(found).not.toBeNull();
       expect(found!.closest("[hidden], [inert]")).toBeNull();

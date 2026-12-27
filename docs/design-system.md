@@ -93,7 +93,7 @@ Starting values. The thresholds in the checks are fixed; a value that fails a th
 | `--highlight-peak` | `0.12` | same | the opening opacity of a rename's highlight (U8132b) |
 | `--duration-strike` / `--delay-strike` | `620ms` / `220ms` | same | the label strike (U3771) |
 | `--strike-thickness` / `--strike-offset` / `--stroke-tick` | `1px` / `55%` / `1.5` | same | the label strike line's thickness and height in the label, and the tick mark's stroke width (U3769) |
-| `--duration-bar` / `--duration-count` | `1100ms` / `560ms` | same | the progress bar fill / the count roll (U3771) |
+| `--duration-bar` | `1100ms` | same | the progress bar fill (U3771) |
 | `--duration-crossfade` | `120ms` | same | a base interval (`docs/motion.md`, 120 ms); the working arc uses `--duration-working` (U446). U105 periphery dimming is retired |
 | `--duration-working` | `960ms` | same | Motion working arc; cancelled on Kind change, disposal or live reduced motion |
 | `--easing-working` | `cubic-bezier(0, 0, 1, 1)` | same | constant working turn |
@@ -252,7 +252,7 @@ This inventory records the U4898 implementation checkout, audited across all `Ic
 | `layout-dashboard` | Project — overview navigation | `rail/Rail.tsx`, overview tile |
 | `diamond` | Todo — open created content, not Mode | `rail/pads/AgentPads.tsx`, `PadsControl` |
 | `check` / `order` (`file-text`) | Todo / Pad — Shelf identity; Pad row identity | `shelf/Shelf.tsx`, `ShelfTabs` through `ink/SectionHead.tsx`; `shelf/frame.ts`, `SHELF_TABS` / `PAD_ICON`; `pads/Pads.tsx` |
-| `right` / `down` | Rail / Shelf / Todo / Draft — disclose content | `rail/RailRow.tsx`; `rail/Rail.tsx`, both recovery summaries; `ink/SectionHead.tsx`, branch indicator; `shelf/OwnerGroups.tsx`; `todos/Todos.tsx`, dependency trigger; `todos/TodoHistory.tsx`; `ui/Disclosure.tsx`; `ask/AskBar.tsx`, target summary; `todos/NewWorkstream.tsx`, picker trigger; `rail/RailHandle.tsx`, expand the Rail (`right`) and fold it (`left`) |
+| `right` / `down` | Rail / Shelf / Todo / Draft — disclose content | `rail/RailRow.tsx`; `rail/Rail.tsx`, both recovery summaries; `ink/SectionHead.tsx`, branch indicator; `shelf/FoldLine.tsx`; `todos/Todos.tsx`, dependency trigger; `todos/TodoHistory.tsx`; `ui/Disclosure.tsx`; `ask/AskBar.tsx`, target summary; `todos/NewWorkstream.tsx`, picker trigger; `rail/RailHandle.tsx`, expand the Rail (`right`) and fold it (`left`) |
 | `play` | Agent / Door / Terminal — start or resume | `rail/RowIcons.tsx`, resume; `rail/Rail.tsx`, Door action; `terminal/Pane.tsx`, preparation action |
 | `rotate-cw`; `stop`; `more`; `folder`; `editor` | Agent / Mode / Worktree — restart; stop; actions; open folder; open editor | `rail/RowIcons.tsx`, `RowIcon` alternatives |
 | `plus` | Agent / Todo / Pad / Terminal — add action | `rail/RowIcons.tsx`; `todos/Todos.tsx`; `todos/BlockerMenu.tsx`; `pads/Pads.tsx`; `bubbles/Bubbles.tsx` |
