@@ -1,0 +1,64 @@
+name: status-nightly
+
+on:
+  schedule:
+    - cron: '47 3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: status-nightly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  play:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          machete: 'false'
+          nextest: 'false'
+          cache-key: status-nightly
+          save-cache: 'true'
+      - name: Build roundup and fetch its terminal engine
+        run: |
+          cargo build --locked --release -p rupd -p rup
+          mkdir -p "$RUNNER_TEMP/roundup"
+          cp target/release/rup target/release/rupd "$RUNNER_TEMP/roundup"
+          curl -fsSL https://releases.herdr.dev/core/install.sh | HC_INSTALL_DIR="$RUNNER_TEMP/roundup" sh
+      - name: Last night's versions
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/nights/public
+          key: status-nightly-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: status-nightly-
+      - name: Play
+        run: |
+          python3 -I bench/status/nightly.py --out "$RUNNER_TEMP/nights" --vendors "$RUNNER_TEMP/vendors" \
+            --app "roundup=roundup:$RUNNER_TEMP/roundup" --at-once 2 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Encrypt the private counts, or throw them away without a certificate
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/kept"
+          cp "$RUNNER_TEMP"/nights/public/*.json "$RUNNER_TEMP/kept" || true
+          if [ -f bench/status/nightly.pem ]; then
+            cat "$RUNNER_TEMP"/nights/private/*.json |
+              openssl cms -encrypt -aes256 -binary -outform DER -out "$RUNNER_TEMP/kept/private.cms" bench/status/nightly.pem
+          fi
+          rm -rf "$RUNNER_TEMP/nights/private"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: status-nightly-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/kept/
+          if-no-files-found: error

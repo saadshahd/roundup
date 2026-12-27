@@ -1,0 +1,31 @@
+{
+ "id": "closing-question-then-statement",
+ "source": "generated",
+ "about": "A question, then the facts that help to answer it.",
+ "steps": [
+  {
+   "prompt": "Restyle the save button",
+   "after": 1.0
+  },
+  {
+   "model": {
+    "seconds": 1.5,
+    "text": "The button is ready but for its color. Which color should it have? Blue matches the header, and green is easier to see.",
+    "asks": "Which color should it have?"
+   }
+  },
+  {
+   "prompt": "Blue",
+   "after": 14
+  },
+  {
+   "model": {
+    "seconds": 1.5,
+    "text": "The button is blue now."
+   }
+  },
+  {
+   "wait": 3
+  }
+ ]
+}
