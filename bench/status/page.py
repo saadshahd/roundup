@@ -24,9 +24,9 @@ def card(run, about):
     near = lambda points, key: [{"t": round(p["t"] - zero, 2), "mark": p[key]} for p in points]
     return {
         "session": run["session"], "about": about[run["session"]], "program": run["program"],
-        "app": run["app"], "failure": run["failure"] or run.get("cannot"), "end": round(run["end"] - zero, 2),
+        "app": run["app"], "failure": run["failure"], "end": round(run["end"] - zero, 2),
         "truth": near(run["truth"], "state"), "marks": near(run["marks"], "mark"),
-        "mistakes": [] if run["failure"] or run.get("cannot") else score(run)["mistakes"],
+        "mistakes": [] if run["failure"] else score(run)["mistakes"],
         "frames": [{"t": round(f["t"] - zero, 2), "text": clean(f["text"])} for f in run["frames"]],
     }
 
@@ -48,7 +48,7 @@ def main(runs_dir, notes_path, out, *real_dirs):
     about = {s["id"]: s["about"] for s in map(json.loads, (p.read_text() for p in (HERE / "sessions").glob("*.json")))}
     rank = {name: i for i, name in enumerate(notes["apps"])}
     runs = sorted((r for r in runs if r["app"] in rank), key=lambda r: (r["session"], r["program"], rank[r["app"]]))
-    first = [r for r in runs if r["time"] == 0]
+    first = [r for r in runs if r["time"] == 0 and not r.get("cannot")]
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     shutil.copy(HERE / "page/index.html", out)
