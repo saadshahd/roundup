@@ -2,7 +2,7 @@ import { LADDER, type Row, type Turn, type Wait } from "./panel.ts";
 import type { Held } from "./chart.ts";
 import type { Kind } from "./schema.ts";
 import { interactionOf } from "./machine.ts";
-import { fixesSinceAnswer } from "./steps.ts";
+import { fixesSinceAnswer, NAME_OF_SOURCE } from "./steps.ts";
 
 export const brief = (text: string): string => {
 	const words = (text.split(/(?<=[.!?])\s/)[0] ?? text).replace(/\.$/, "").split(/\s+/);
@@ -33,8 +33,6 @@ const LINE = ["next", "2nd in line", "3rd in line"];
 const lineChip = (at: number): string => LINE[at] ?? `${at + 1}th in line`;
 
 const RUNG_OF_SOURCE = new Map<string, number>([["ideate", 0], ["shape", 0], ["plan", 1], ["plan-after-talk", 1], ["split", 1], ["checks", 3], ["bug-gone", 3], ["fix", 3], ["review", 4]]);
-
-const NAME_OF_SOURCE = new Map<string, string>([["ideate", "Talk"], ["shape", "Talk"], ["plan", "Plan"], ["plan-after-talk", "Plan"], ["split", "Plan"], ["build", "Build"], ["repro", "Build"], ["confirm", "Build"], ["fix", "Fix"], ["review", "Review"]]);
 
 const rungOf = (kind: Kind, state: string): number => {
 	const node = kind.machine.states[state];

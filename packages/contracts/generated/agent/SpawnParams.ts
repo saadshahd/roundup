@@ -4,6 +4,7 @@ import type * as agent$Extras from "./Extras";
 import type * as agent$LaunchParams from "./LaunchParams";
 import type * as agent$PermissionMode from "./PermissionMode";
 import type * as agent$Pin from "./Pin";
+import type * as agent$SpawnGroup from "./SpawnGroup";
 import type * as agent$SpawnRole from "./SpawnRole";
 import type * as agent$SpawnWorktree from "./SpawnWorktree";
 import type * as agent$StartAttribution from "./StartAttribution";
@@ -23,4 +24,5 @@ export type SpawnParams = {
 	scout?: boolean,
 	extras?: agent$Extras.Extras,
 	pin?: agent$Pin.Pin,
+	group?: agent$SpawnGroup.SpawnGroup,
 } & agent$LaunchParams.LaunchParams;

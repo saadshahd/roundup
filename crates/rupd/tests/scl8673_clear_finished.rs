@@ -5,8 +5,9 @@ use serde_json::{Value, json};
 use std::path::Path;
 
 #[tokio::test(flavor = "multi_thread")]
-async fn scl8673d_one_settlement_turn_clears_the_finished_items_and_keeps_the_rest() {
+async fn scl8673d_one_settlement_turn_clears_the_finished_items_and_restore_brings_them_back() {
     let run = Run::start().await;
+    let rail_project = run.removal_project().await;
     let s = scene(&run).await;
     let told = s.told;
 
@@ -34,14 +35,7 @@ async fn scl8673d_one_settlement_turn_clears_the_finished_items_and_keeps_the_re
 
     run.call("todo.create", json!({"title": "pass"})).await;
     assert_eq!(run.settled_notes().await, told);
-    run.finish().await;
-}
 
-#[tokio::test(flavor = "multi_thread")]
-async fn scl8673d_restore_brings_every_cleared_item_back() {
-    let run = Run::start().await;
-    let rail_project = run.removal_project().await;
-    let s = scene(&run).await;
     let operation = s.result["operation"].as_str().unwrap();
 
     run.call(
@@ -56,9 +50,15 @@ async fn scl8673d_restore_brings_every_cleared_item_back() {
     .await;
 
     let rail = run.rail_ids().await;
-    assert!(s.landed.iter().all(|id| rail.contains(id)));
+    assert!(
+        s.landed.iter().all(|id| rail.contains(id)),
+        "Agents not restored"
+    );
     let todos = run.todo_ids().await;
-    assert!(s.done.iter().all(|id| todos.contains(id)));
+    assert!(
+        s.done.iter().all(|id| todos.contains(id)),
+        "Todos not restored"
+    );
     run.finish().await;
 }
 

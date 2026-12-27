@@ -672,7 +672,7 @@ fn marks_in(bytes: &[u8]) -> Vec<u8> {
 }
 
 #[tokio::test]
-async fn hu16_raw_bytes_go_to_the_outbox_in_stamped_chunks() {
+async fn hu16_raw_bytes_go_to_the_outbox_in_stamped_chunks_and_not_to_the_job_log() {
     let mut run = start_with(false, true, None, false, Some(MARKS));
     let began = u64::try_from(provenance::now_ms()).unwrap();
     until("the step to run", || run.seen()).await;
@@ -697,18 +697,12 @@ async fn hu16_raw_bytes_go_to_the_outbox_in_stamped_chunks() {
         assert!((1..=4500).contains(&gap), "chunks {gap} ms apart");
     }
     assert!(chunks.iter().all(|(at, _)| *at >= began));
-}
-
-#[tokio::test]
-async fn hu16_the_job_log_holds_none_of_the_bytes() {
-    let mut run = start_with(false, true, None, false, Some(MARKS));
-    until("the step to run", || run.seen()).await;
-    tokio::time::sleep(Duration::from_secs(11)).await;
-    needs_you(&run).await;
-    until("the run to end", || run.child.try_wait().unwrap()).await;
     let (out, err) = run.child.wait_with_output_taken();
     let log = String::from_utf8_lossy(&out).into_owned() + &String::from_utf8_lossy(&err);
-    assert!(!log.contains("M000-") && !log.contains("M049-"), "{log}");
+    assert!(
+        !log.contains("M000-") && !log.contains("M049-"),
+        "the job log holds the bytes: {log}"
+    );
 }
 
 const BURST: &str = "case \"$1\" in plugin|--version) exec {FAKE} \"$@\";; esac; {FAKE} \"$@\" <&0 & sleep 1; head -c 3000000 /dev/zero | tr '\\0' x; printf 'END-'; sleep 3; wait";
@@ -739,7 +733,7 @@ async fn burst_reports() -> Vec<(Option<Vec<u8>>, Value)> {
 }
 
 #[tokio::test]
-async fn hu38_an_evicted_read_puts_a_stamped_gap_record_into_the_outbox() {
+async fn hu38_a_stamped_gap_record_and_the_chunks_cover_every_offset_once() {
     let began = u64::try_from(provenance::now_ms()).unwrap();
     let reports = burst_reports().await;
     let at = reports
@@ -747,7 +741,7 @@ async fn hu38_an_evicted_read_puts_a_stamped_gap_record_into_the_outbox() {
         .position(|(bytes, _)| bytes.is_none())
         .expect("a gap record");
     let gap = &reports[at].1;
-    assert!(gap["at"].as_u64().unwrap() >= began);
+    assert!(gap["at"].as_u64().unwrap() >= began, "unstamped gap: {gap}");
     assert!(gap["resumes"].as_u64().unwrap() > gap["from"].as_u64().unwrap());
     let after: Vec<u8> = reports[at + 1..]
         .iter()
@@ -755,11 +749,6 @@ async fn hu38_an_evicted_read_puts_a_stamped_gap_record_into_the_outbox() {
         .flatten()
         .collect();
     assert!(after.ends_with(b"END-") || after.windows(4).any(|w| w == b"END-"));
-}
-
-#[tokio::test]
-async fn hu38_chunks_and_gap_records_cover_every_offset_once() {
-    let reports = burst_reports().await;
     let mut covered = 0u64;
     let mut gaps = 0;
     for (bytes, kind) in &reports {
@@ -767,7 +756,7 @@ async fn hu38_chunks_and_gap_records_cover_every_offset_once() {
             Some(bytes) => covered += bytes.len() as u64,
             None => {
                 gaps += 1;
-                assert_eq!(kind["from"].as_u64().unwrap(), covered);
+                assert_eq!(kind["from"].as_u64().unwrap(), covered, "offsets: {kind}");
                 covered = kind["resumes"].as_u64().unwrap();
             }
         }
@@ -842,17 +831,12 @@ async fn listed_run() -> Run {
 }
 
 #[tokio::test]
-async fn hu35_the_list_goes_into_the_outbox_once_per_step_and_on_change() {
+async fn hu35_the_list_goes_out_once_per_step_and_on_change_and_the_users_own_skills_never_do() {
     let run = listed_run().await;
     let reports = commands_reports(&run);
     assert_eq!(reports.len(), 2, "{reports:?}");
     assert!(names(&reports[0]).contains(&"deploy".to_owned()));
     assert_eq!(names(&reports[1]), ["review"]);
-}
-
-#[tokio::test]
-async fn hu35_the_users_own_skills_never_go_to_ci() {
-    let run = listed_run().await;
     let origin = run.path("origin.git");
     for name in ["refs/roundup/inbox/k1"]
         .into_iter()

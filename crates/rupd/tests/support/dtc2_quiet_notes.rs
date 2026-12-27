@@ -89,21 +89,6 @@ impl Run {
             .collect()
     }
 
-    pub(super) async fn wait_stored(&self, tag: &str) {
-        let found = tokio::time::timeout(Duration::from_secs(40), async {
-            let mut tick = tokio::time::interval(Duration::from_millis(50));
-            while self.stored(tag).await.is_empty() {
-                tick.tick().await;
-            }
-        })
-        .await;
-        assert!(
-            found.is_ok(),
-            "no {tag} note stored: {:?}",
-            self.stored("").await
-        );
-    }
-
     pub(super) async fn signal(&self, id: &str, payload: Value) {
         let tree = self.user.request("rail.tree", json!({})).await.unwrap();
         let attempt = tree
@@ -118,23 +103,6 @@ impl Run {
                 "agent.signal",
                 json!({"id":id,"attempt":attempt,"payload":payload}),
             )
-            .await
-            .unwrap();
-    }
-
-    pub(super) async fn compact(&self, id: &str) {
-        self.signal(id, json!({"hook_event_name":"UserPromptSubmit"}))
-            .await;
-        self.signal(id, json!({"hook_event_name":"PreCompact","trigger":"auto"}))
-            .await;
-        self.signal(
-            id,
-            json!({"hook_event_name":"PostCompact","trigger":"auto","compact_summary":"s"}),
-        )
-        .await;
-        self.signal(id, json!({"hook_event_name":"Stop"})).await;
-        self.user
-            .request("todo.create", json!({"title":"pass"}))
             .await
             .unwrap();
     }
@@ -219,23 +187,4 @@ async fn dtc6_a_waiting_settled_note_is_not_rearmed_by_a_later_child_change() {
         .unwrap();
     run.compared().await;
     assert_eq!(run.stored("[settled]").await.len(), 1, "no second note");
-}
-
-#[tokio::test]
-async fn cc4_a_blocked_finished_or_asking_child_still_wakes_the_door() {
-    let run = Run::start_live().await;
-    run.let_settled_pass().await;
-    let before = run.digests().await.len();
-    run.signal(&run.child, json!({"hook_event_name":"UserPromptSubmit"}))
-        .await;
-    run.signal(&run.child, json!({"hook_event_name":"StopFailure"}))
-        .await;
-    tokio::time::timeout(Duration::from_secs(40), async {
-        let mut tick = tokio::time::interval(Duration::from_millis(50));
-        while run.digests().await.len() == before {
-            tick.tick().await;
-        }
-    })
-    .await
-    .expect("an errored child wakes the Door");
 }

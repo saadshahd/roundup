@@ -46,7 +46,7 @@ type Dollar = {
 		stop?(p: { id: string }): Promise<object>;
 	};
 	readonly store: { get(p: { key: string }): Promise<Saved | Intake | true | null>; set(p: { key: string; value: Saved | Intake | true | null }): Promise<object> };
-	readonly rail: { tree(): Promise<readonly { id: string; kind: string; name: string; status?: { kind: string } | null; ended_by?: string }[]> };
+	readonly rail: { tree(): Promise<readonly { id: string; kind: string; name: string; parent?: string | null; status?: { kind: string } | null; ended_by?: string }[]> };
 	readonly settings: { get(): Promise<{ todosAtOnce: number; runCap: number; runsOn?: string; githubIntake?: boolean }>; set(p: { name: "runsOn" | "defaultKind"; value: string }): Promise<object> };
 	readonly ci: { start(p: CiStart): Promise<object> };
 	readonly github: {
@@ -315,10 +315,17 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 		}
 	},
 	agents: async () => (await $.rail.tree()).filter((node) => node.kind === "agent").map((node) => node.id),
-	started: async (name) => (await $.rail.tree()).findLast((node) => node.kind === "agent" && node.name === name)?.id,
+	started: async (group, name) => (await $.rail.tree()).findLast((node) => node.kind === "agent" && node.name === name && node.parent?.endsWith(`/group/${group}`) === true)?.id,
 	stop: async (agent) => void (await $.agents.stop?.({ id: agent })),
 	worktree: async (branch) => makeWorktree(await project(), branch),
-	hide: async (agent) => void (await $.agents.setVisibility?.({ id: agent, visibility: "internal" })),
+	hideAll: async (group) => {
+		for (const node of (await $.rail.tree()).filter((own) => own.kind === "agent" && own.parent?.endsWith(`/group/${group}`) === true)) await $.agents.setVisibility?.({ id: node.id, visibility: "internal" });
+	},
+	gone: async (ids) => {
+		const listed = new Map((await $.todos.list()).map((todo) => [todo.id, todo.done]));
+
+		return ids.filter((id) => listed.get(id) !== false);
+	},
 	ended: async (agent) => {
 		const node = (await $.rail.tree()).find((own) => own.kind === "agent" && own.id === agent);
 
@@ -427,6 +434,7 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 		pollEvery(POLL_MS, async () => {
 			await restored();
 			reload();
+			await (await restored()).sweep();
 			await intake?.poll();
 			await intake?.read();
 		});

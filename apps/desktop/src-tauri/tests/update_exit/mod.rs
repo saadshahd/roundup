@@ -130,6 +130,7 @@ impl Real {
             scout: None,
             extras: None,
             pin: None,
+            group: None,
             machine: None,
             worktree: None,
         };

@@ -3,7 +3,7 @@ import shipped from "../defaults/hum.json" with { type: "json" };
 import { enter } from "./chart.ts";
 import { declaredKind, eventsOf, interactionOf, isClear, nextStep, takenKind, talksAt } from "./machine.ts";
 import { runCapAsk, runCapReached, runsSinceAnswer } from "./run-cap.ts";
-import { choiceOf, startedOn, finishing, FINISHED, fixesSinceAnswer, PROOF_MARK, promptOf, reads, reportsOf, settled, silence } from "./steps.ts";
+import { adoptable, agentName, choiceOf, groupOf, startedOn, finishing, FINISHED, fixesSinceAnswer, PROOF_MARK, promptOf, reads, reportsOf, settled, silence } from "./steps.ts";
 import { createEnding, UNREVIEWED } from "./ending.ts";
 import { answerTo, clearOf, commitStep as committed, revived, spawnOf, split as splitPlan } from "./closing.ts";
 import { panelOf, type Wait } from "./panel.ts";
@@ -101,13 +101,10 @@ export const createRuns = (host: Host, library: Library) => {
 	const continuing = new Map<number, Run>();
 
 	const savedRun = async (id: number): Promise<Run | undefined> => {
-		const saved = await host.load?.(id);
-		const kind = saved?.run === undefined ? undefined : library.kinds[saved.run.kind];
+		const run = (await host.load?.(id))?.run, kind = run === undefined ? undefined : library.kinds[run.kind];
 
-		return saved?.run === undefined || kind === undefined ? undefined : revived(saved.run, kind);
+		return run === undefined || kind === undefined ? undefined : revived(run, kind);
 	};
-
-	const stepName = (todo: TodoText): string => `#${todo.id} ${todo.title}`.slice(0, 42);
 
 	const startStep = async (id: number, run: Run, answer?: string): Promise<void> => {
 		unmoved.delete(id);
@@ -123,8 +120,7 @@ export const createRuns = (host: Host, library: Library) => {
 		const todo = await host.todo(id);
 		const role = node?.invoke?.src ?? run.state;
 		const choice = choiceOf(library.config ?? config, run, role);
-		const params = spawnOf(await promptOf(host, library, todo, role, reportsOf(run)), choice, { id, run, role, answer, name: stepName(todo), branch: run.branch ?? branchOf(id) });
-
+		const params = spawnOf(await promptOf(host, library, todo, role, reportsOf(run)), choice, { id, run, role, answer, name: agentName(todo, run), group: groupOf(todo), branch: run.branch ?? branchOf(id) });
 		const earlier = run.last;
 
 		await host.worktree?.(params.worktree.branch);
@@ -139,8 +135,6 @@ export const createRuns = (host: Host, library: Library) => {
 
 		Object.assign(run, { agent: agent.id, last: agent.id, agents: { ...run.agents, [run.state]: agent.id } });
 
-		if (earlier !== undefined) await host.hide?.(earlier);
-
 		if (role === "fix") run.fixRuns.push(run.log.length);
 		run.log.push("run");
 		await persist(id);
@@ -149,7 +143,7 @@ export const createRuns = (host: Host, library: Library) => {
 	const infer = async (id: number, todo: TodoText): Promise<void> => {
 		const names = Object.keys(library.kinds);
 		const prompt = `Pick the kind of work this Todo is. The kinds are: ${names.join(", ")}.\nAdd one line \`Kind: <name>\`, naming one of them, to the end of the Todo's body with \`rup todo update\`, then stop. Change nothing else.\n\n# ${todo.title}\n${todo.body}`;
-		const agent = await host.spawn({ prompt, name: stepName(todo), todo: id, worktree: { branch: branchOf(id) } });
+		const agent = await host.spawn({ prompt, name: `#${id} Kind`, group: groupOf(todo), todo: id, worktree: { branch: branchOf(id) } });
 
 		inferring.set(agent.id, id);
 		await redraw();
@@ -343,6 +337,7 @@ export const createRuns = (host: Host, library: Library) => {
 		parked.delete(id);
 		await persist(id);
 		await host.handToUser(id);
+		await host.hideAll?.(String(id));
 		stopped.add(id);
 		await persist(id);
 		await settle();
@@ -373,6 +368,7 @@ export const createRuns = (host: Host, library: Library) => {
 
 			through.set(id, run);
 			await host.complete(id);
+			await host.hideAll?.(String(id));
 
 			if (waiting.size > 0) await release();
 		}
@@ -500,11 +496,10 @@ export const createRuns = (host: Host, library: Library) => {
 
 		if (following) return true;
 
-		const adopted = saved.ask === undefined && run.agent === undefined ? await host.started?.(stepName(await host.todo(id))) : undefined;
+		const adopted = saved.ask === undefined && run.agent === undefined ? await adoptable(host, await host.todo(id), run) : undefined;
 
-		if (adopted !== undefined && adopted !== run.last) {
-			run.agent = adopted;
-			run.last = adopted;
+		if (adopted !== undefined) {
+			run.agent = run.last = adopted;
 			run.agents = { ...run.agents, [run.state]: adopted };
 			run.log.push("run");
 			await persist(id);
@@ -587,7 +582,7 @@ export const createRuns = (host: Host, library: Library) => {
 		return advance(id, run, next, waiting);
 	};
 
-	const dropped = async (id: number): Promise<void> => {
+	const dropped = async (id: number, user = false): Promise<void> => {
 		queue.splice(0, queue.length, ...queue.filter((queued) => queued !== id));
 
 		answered.delete(id);
@@ -599,6 +594,8 @@ export const createRuns = (host: Host, library: Library) => {
 		parked.delete(id);
 		through.delete(id);
 		unmoved.delete(id);
+
+		if (user || !open.has(id)) await host.hideAll?.(String(id));
 
 		await close(id);
 
@@ -971,7 +968,7 @@ export const createRuns = (host: Host, library: Library) => {
 
 			await openPr(id, held);
 
-			await dropped(id);
+			await dropped(id, true);
 			await host.handToUser(id);
 			stopped.add(id);
 			await persist(id);
@@ -992,6 +989,9 @@ export const createRuns = (host: Host, library: Library) => {
 		},
 
 		dropped,
+		sweep: async (): Promise<void> => {
+			for (const id of (await host.gone?.([...new Set([...runs.keys(), ...parked.keys(), ...unmoved.keys()])].filter((held) => !open.has(held)))) ?? []) await dropped(id);
+		},
 	};
 
 	applied.set("go", api.answered);

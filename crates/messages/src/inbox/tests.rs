@@ -691,3 +691,11 @@ async fn b39c_a_receipt_whose_store_write_fails_is_confirmed_by_a_later_pass() {
     assert_eq!(lock(&inbox.batches).len(), 1, "written once");
     assert_eq!(messages.clock_pass().await, None, "nothing more is owed");
 }
+
+#[test]
+fn drl11082b_a_restart_that_loses_no_child_writes_no_such_line() {
+    let job = ("7".to_owned(), "build".to_owned(), "1".to_owned());
+    let note = super::snapshot_sections(vec![job], Vec::new()).unwrap();
+    assert!(note.contains("- 7 build (attempt 1)"), "{note}");
+    assert!(!note.contains("programs not reattached"), "{note}");
+}

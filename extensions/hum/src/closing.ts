@@ -79,11 +79,13 @@ export const commitStep = async (host: Host, { branchOf, stick }: Committing, id
 
 export const clearOf = (kind: Kind): Pick<Run, "clear" | "skipped"> => ({ clear: true, skipped: Object.keys(kind.machine.states).filter((state) => talksAt(kind, state)) });
 
-type Spawning = { readonly id: number; readonly run: Run; readonly role: string; readonly answer: string | undefined; readonly name: string; readonly branch: string };
+type Spawning = { readonly id: number; readonly run: Run; readonly role: string; readonly answer: string | undefined; readonly name: string; readonly group: StepSpawn["group"]; readonly branch: string };
 
-export const spawnOf = (prompt: string, choice: Choice, { id, run, role, answer, name, branch }: Spawning): StepSpawn => {
+export const spawnOf = (prompt: string, choice: Choice, { id, run, role, answer, name, group, branch }: Spawning): StepSpawn => {
 	const failure = role === "fix" && run.failure !== undefined ? `\n\n## The failing check's output\n${run.failure}` : "";
 	const params: StepSpawn = { prompt: `${prompt}${failure}${answer === undefined ? "" : `\n\n## The user's answer\n${answer}`}`, name, todo: id, worktree: { branch } };
+
+	if (group !== undefined) Object.assign(params, { group });
 
 	if (choice.engine !== undefined) params.engine = choice.engine;
 

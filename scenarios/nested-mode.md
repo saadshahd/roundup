@@ -32,7 +32,7 @@ Module: `crates/contracts`, `crates/rup`, `crates/agents`, `crates/rupd`, `crate
 
 **A7494e a Mode starts the same on every Engine.** Given a Mode, at the root or nested as in A7494a, on the codex, agy or opencode Engine, when it starts or restarts without a saved conversation, then:
 
-- Its launch carries the exact saved first prompt, as an ordinary Agent's launch on that Engine does (OA2, CA2, AY2); nothing is typed into its Terminal, and one delivered user note records the prompt. A nested Mode sits under its starter. Tests, one per Engine: `a7494e_a_nested_codex_mode_starts_on_its_saved_prompt`, `a7494e_a_nested_agy_mode_starts_on_its_saved_prompt`, `a7494e_a_nested_opencode_mode_starts_on_its_saved_prompt` (real Daemon, fake Engines, `crates/rupd/tests/support/mode_engines.rs`).
+- Its launch carries the exact saved first prompt, as an ordinary Agent's launch on that Engine does (OA2, CA2, AY2); nothing is typed into its Terminal, and one delivered user note records the prompt. A nested Mode sits under its starter. Test, every Engine: `a7494e_a_nested_codex_agy_or_opencode_mode_starts_on_its_saved_prompt` (real Daemon, fake Engines, `crates/rupd/tests/support/mode_engines.rs`).
 - The start completes when the program shows it is up: the prompt's receipt, its idle prompt, or a question it asks first, such as an update or sign-in. A question leaves the Mode running and `needs-you`; the program takes the prompt once the user answers. Test: `a7494e_a_question_before_the_prompt_leaves_the_mode_running`.
 - A program that shows none of these within `FIRST_PROMPT_BOUND` fails with A4665's cleanup and retry (A10127's test).
 
