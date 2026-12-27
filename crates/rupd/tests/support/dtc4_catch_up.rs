@@ -65,7 +65,6 @@ impl Run {
         .await;
     }
 
-    /// Ends the held turn once `rupd` has compared the end of each of `jobs`.
     async fn release_turn(&self, jobs: &[Job]) {
         wait(|| {
             latest_snapshot(self.dir.path()).is_some_and(|v| {

@@ -140,8 +140,6 @@ fn tr8929d_a_thousand_appended_lines_equal_a_fresh_full_read() {
     }
 }
 
-/// Answers each `resolve` as `list.mjs` does, without a Node start per read; `fixture_over` keeps the
-/// real one, so both name the same file.
 fn shell_sidecar(f: &Fixture) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
     let dir = f.cwd.join("sidecar");

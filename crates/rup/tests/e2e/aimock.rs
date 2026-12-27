@@ -84,7 +84,6 @@ impl Model {
             .then(|| serde_json::from_slice(&output.stdout).unwrap())
     }
 
-    /// Holds every reply until `resume`, so a turn stays open for as long as the test needs.
     #[allow(dead_code)]
     pub fn pause(&self) {
         self.signal("-STOP");
