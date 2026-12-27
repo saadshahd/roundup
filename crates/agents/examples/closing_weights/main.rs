@@ -3,7 +3,7 @@
 #[path = "../../src/closing/mod.rs"]
 mod closing;
 
-use closing::{Verdict, plain_rules, rules, weigh};
+use closing::{Verdict, rules, settled, weigh};
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
 
@@ -31,11 +31,10 @@ fn main() {
                     json!({
                         "text": sentence.text,
                         "buckets": sentence.buckets().collect::<Vec<_>>(),
-                        "asks_from": sentence.asks_from(),
                     })
                 })
                 .collect();
-            json!({"id": row["id"], "rules": named(plain_rules(text)), "sentences": sentences})
+            json!({"id": row["id"], "rules": named(settled(text)), "sentences": sentences})
         };
         writeln!(out, "{read}").unwrap();
     }

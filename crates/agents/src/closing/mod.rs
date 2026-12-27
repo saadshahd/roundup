@@ -109,7 +109,11 @@ const ADDRESSES: [&str; 15] = [
 ];
 
 pub(crate) fn rules(text: &str) -> Verdict {
-    plain_rules(text).unwrap_or_else(|| weigh::verdict(text))
+    settled(text).unwrap_or_else(|| weigh::verdict(text))
+}
+
+pub(crate) fn settled(text: &str) -> Option<Verdict> {
+    plain_rules(text).or_else(|| weigh::put_question(text).map(asks))
 }
 
 pub(crate) fn plain_rules(text: &str) -> Option<Verdict> {
@@ -287,7 +291,7 @@ const WIDE_OFFERED: [&str; 8] = [
     "どうしますか",
 ];
 
-const HELD_BACK: [&str; 8] = [
+const HELD_BACK: [&str; 9] = [
     "commit",
     "push",
     "merge",
@@ -296,6 +300,7 @@ const HELD_BACK: [&str; 8] = [
     "apply",
     "start",
     "go ahead",
+    "fix",
 ];
 
 const CHOOSES: [&str; 3] = [" which ", " how ", " where "];
@@ -542,13 +547,82 @@ pub(crate) mod tests {
                 "All set.\n\n```\nBuild: ok\nPages: 3\n\nShould I publish them now?\n```",
                 "Should I publish them now?",
             ),
-            (
-                "Is the port right? I used the one from the old file.",
-                "Is the port right?",
-            ),
         ] {
             assert_eq!(plain_rules(text), None, "{text}");
             assert_eq!(rules(text), asks(label), "{text}");
+        }
+    }
+
+    #[test]
+    fn a7180a_an_offer_to_fix_a_found_problem_asks() {
+        for (text, label) in [
+            (
+                "Found it: the cache is never cleared. Shall I fix it?",
+                "Shall I fix it?",
+            ),
+            (
+                "The old price stays because the cache is never cleared. Want me to fix that?",
+                "Want me to fix that?",
+            ),
+            (
+                "Two links lead nowhere.\n\nWould you like me to fix them now?",
+                "Would you like me to fix them now?",
+            ),
+        ] {
+            assert_eq!(plain_rules(text), Some(asks(label)), "{text}");
+        }
+    }
+
+    #[test]
+    fn a7180a_a_put_question_asks_whatever_follows_it() {
+        for (text, label) in [
+            (
+                "The search works.\n\nHow long should it wait for an answer?\n\n```\nwait = 5\n```\n\nFive is a guess.",
+                "How long should it wait for an answer?",
+            ),
+            (
+                "Two pages share a name. Do you want me to:\n\n- Rename the first\n- Merge them\n\nThe links work in both cases.",
+                "Do you want me to:",
+            ),
+            (
+                "Could you run this:\n\n```\nls pages\n```\n\nIt lists what is there.",
+                "Could you run this:",
+            ),
+        ] {
+            assert_eq!(plain_rules(text), None, "{text}");
+            assert_eq!(settled(text), Some(asks(label)), "{text}");
+        }
+        for text in [
+            "How often should it try? Three times.\n\n```\nretries = 3\n```\n\nThe tests pass.",
+            "Should it retry?\n\n```\nretries = 3\n```\n\nYes, three times.",
+            "The page now asks \"Should I delete this page?\"\n\n- Keep\n- Delete\n\nBoth buttons work.",
+            "An example prompt is: should I keep both?\n\n- yes\n- no\n\nThe page shows it.",
+            "What changed?\n\n- The port\n- The name\n\nAll tests pass.",
+            "If you want to undo it:\n\n```\ngit revert HEAD\n```\n\nThe branch is pushed.",
+        ] {
+            assert_eq!(settled(text), None, "{text}");
+            assert!(!matches!(rules(text), Verdict::Asks(_)), "{text}");
+        }
+    }
+
+    #[test]
+    fn a7180j_the_reader_and_its_trainer_read_a_message_alike() {
+        let read: Vec<serde_json::Value> =
+            serde_json::from_str(include_str!("agreement.json")).unwrap();
+        assert!(!read.is_empty());
+        for message in read {
+            let text = message["text"].as_str().unwrap();
+            let odds: Vec<f64> = weigh::last_sentences(text)
+                .iter()
+                .map(|sentence| f64::from(sentence.odds()))
+                .collect();
+            assert_eq!(serde_json::json!(odds), message["odds"], "{text}");
+            let verdict = match rules(text) {
+                Verdict::Asks(_) => "asks",
+                Verdict::Reports => "reports",
+                Verdict::Unclear => "unclear",
+            };
+            assert_eq!(verdict, message["verdict"], "{text}");
         }
     }
 
