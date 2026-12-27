@@ -1,4 +1,4 @@
-use super::tests::{rail, sources, status};
+use super::tests::{rail, sent, sources, status};
 use super::*;
 use contracts::Kind;
 
@@ -73,4 +73,16 @@ fn dsg4_a_question_after_the_report_still_wins() {
         working_entry_last(&[("1:1", 10, "First report")], Some(30)),
         "working"
     );
+}
+
+#[test]
+fn dtc5_an_end_note_repeating_a_sent_report_is_not_written() {
+    let seen = Seen::default();
+    let mut nodes = rail();
+    nodes[1].door_mut().unwrap().attempt = Some(contracts::agent::Ordinal::parse("1").unwrap());
+    seen.baseline(&sources(&nodes, &[], &[], &[]));
+    nodes[1].door_mut().unwrap().status = Some(status(Kind::Done, "done"));
+    let report = [sent(1, "a", "m", "report of job0")];
+    let pushes = seen.changed(&sources(&nodes, &[], &[], &report));
+    assert!(pushes.is_empty(), "{}", pushes[0].entry.last);
 }
