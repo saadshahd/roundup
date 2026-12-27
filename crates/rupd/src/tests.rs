@@ -748,7 +748,7 @@ async fn a_watcher_that_ends_early_ends_serve_with_an_error() {
     }
 }
 
-fn daemon_with_agent(dir: &Path) -> Daemon {
+pub(crate) fn daemon_with_agent(dir: &Path) -> Daemon {
     let db = storage::connect(dir).unwrap();
     db.execute(
         "INSERT OR IGNORE INTO nodes(id,kind,name,parent,ord) VALUES(1,'agent','Direct',NULL,0)",
@@ -760,7 +760,7 @@ fn daemon_with_agent(dir: &Path) -> Daemon {
     daemon
 }
 
-async fn report_of(daemon: &Daemon, payload: Value, report: &str) -> Value {
+pub(crate) async fn report_of(daemon: &Daemon, payload: Value, report: &str) -> Value {
     ask(
         daemon,
         &json!({"jsonrpc":"2.0","id":1,"method":"agent.signal","params":{
@@ -774,7 +774,7 @@ async fn report(daemon: &Daemon, report: &str) -> Value {
     report_of(daemon, json!({"hook_event_name":"Stop"}), report).await
 }
 
-fn mark(daemon: &Daemon, agent: &str) -> u64 {
+pub(crate) fn mark(daemon: &Daemon, agent: &str) -> u64 {
     crate::data::read_mark(
         &rusqlite::Connection::open(daemon.data_dir.join("project.db")).unwrap(),
         agent,

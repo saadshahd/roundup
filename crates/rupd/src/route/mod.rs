@@ -26,6 +26,7 @@ fn explain_missing_terminal_id(method: &str, mut error: RpcError) -> RpcError {
 
 #[cfg(test)]
 mod guest_tests;
+pub(crate) mod held;
 pub(crate) mod marks;
 pub(crate) mod policy;
 mod prompt_queue;
@@ -270,42 +271,42 @@ impl Daemon {
         else {
             return Ok(Report::Applied(self.route(conn, method, params).await));
         };
-        let (agent, seq) = report
-            .rsplit_once(':')
-            .and_then(|(agent, seq)| Some((agent, seq.parse::<u64>().ok().filter(|n| *n > 0)?)))
-            .ok_or_else(|| {
-                RpcError::new(
-                    rpc::code::INVALID_PARAMS,
-                    "report must be <agent>:<seq>, seq from 1",
-                )
-            })?;
-        let live = self.reports.of(agent);
-        let mut mark = live.lock().await;
-        let path = self.data_dir.join("project.db");
-        let read = match mark.seq {
-            Some(read) => read,
-            None => {
-                let who = agent.to_owned();
-                let read = mark
-                    .with_db(path.clone(), move |db| crate::data::read_mark(db, &who))
-                    .await
-                    .map_err(RpcError::internal)?;
-                mark.seq = Some(read);
-                read
-            }
+        let malformed = || {
+            RpcError::new(
+                rpc::code::INVALID_PARAMS,
+                "report must be <agent>:<seq>, seq from 1",
+            )
         };
-        if seq <= read {
+        let (agent, seq) = report.rsplit_once(':').ok_or_else(malformed)?;
+        if let Some(after) = seq.strip_suffix('+') {
+            let after = after.parse().map_err(|_| malformed())?;
+            self.hold_signal(agent, after, conn.actor.clone(), params);
             return Ok(Report::Ack(serde_json::json!({ "ack": report })));
         }
-        let routed = self.route(conn, method, params).await;
-        if routed.is_ok() {
+        let seq = seq.parse().ok().filter(|n| *n > 0).ok_or_else(malformed)?;
+        let live = self.reports.of(agent);
+        let mut mark = live.lock().await;
+        let reply = if seq <= self.last_applied(&mut mark, agent).await? {
+            Report::Ack(serde_json::json!({ "ack": report }))
+        } else {
+            self.apply_held(agent, seq).await?;
+            let routed = self.route(conn, method, params).await;
+            if routed.is_err() {
+                return Ok(Report::Applied(routed));
+            }
+            (mark.seq, mark.unsaved) = (Some(seq), true);
+            Report::Applied(routed)
+        };
+        if let (true, Some(last)) = (mark.unsaved, mark.seq) {
             let who = agent.to_owned();
-            mark.with_db(path, move |db| crate::data::write_mark(db, &who, seq))
-                .await
-                .map_err(RpcError::internal)?;
-            mark.seq = Some(seq);
+            mark.with_db(self.data_dir.join("project.db"), move |db| {
+                crate::data::write_mark(db, &who, last)
+            })
+            .await
+            .map_err(RpcError::internal)?;
+            mark.unsaved = false;
         }
-        Ok(Report::Applied(routed))
+        Ok(reply)
     }
 
     async fn rail_reply(&self) -> Result<rpc::Reply, RpcError> {
