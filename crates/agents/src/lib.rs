@@ -55,7 +55,7 @@ pub mod guard;
 mod hooks;
 pub use agy::{
     Authority as AgyAuthority, Rules as AgyRules, Settlement as AgySettlement,
-    decision as agy_decision, deny as agy_deny,
+    decision as agy_decision, deny as agy_deny, permission_payload as agy_permission_payload,
 };
 pub use hooks::cut_payload;
 mod id;
