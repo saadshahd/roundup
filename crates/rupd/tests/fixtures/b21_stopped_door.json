@@ -1,9 +1,8 @@
 {
   "fixtures": [
     {
-      "match": {"userMessage": "Do the slow thing", "hasToolResult": false},
-      "response": {"content": "Done."},
-      "latency": 4000
+      "match": {"userMessage": "Do the held thing", "hasToolResult": false},
+      "response": {"content": "Done."}
     },
     {
       "match": {"userMessage": "release held digests", "hasToolResult": false},
