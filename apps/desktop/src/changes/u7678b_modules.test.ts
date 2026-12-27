@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { ChangedFile } from "@contracts/agent/ChangedFile";
-import { groupModules, hunkFunction, isTest, moduleOf, noiseOf, TOP_LEVEL } from "./modules";
+import { groupKey, groupModules, hunkFunction, isTest, moduleOf, noiseOf, TOP_LEVEL } from "./modules";
 
 const file = (path: string, counts: { added: number; removed: number } | null = null): ChangedFile => ({ path, status: "modified", line: 1, counts, blob: null });
 
@@ -26,19 +26,23 @@ it("u7678b_lockfiles_and_generated_files_are_noise", () => {
   expect(noiseOf("a/src/x.ts")).toBeUndefined();
 });
 
-it("u7678a_the_list_groups_files_by_module_with_summed_counts", () => {
-  const { modules, noise } = groupModules([
-    file("crates/x/tests/a.rs", { added: 1, removed: 1 }), file("crates/x/src/b.rs", { added: 4, removed: 2 }), file("crates/x/src/c.rs"),
-    file("README.md"), file("crates/x/generated/g.rs"), file("Cargo.lock"), file("pnpm-lock.yaml"),
+it("chv1_the_list_puts_code_first_then_deleted_tests_generated_and_lockfiles", () => {
+  const grouped = groupModules([
+    file("crates/x/tests/a.rs", { added: 1, removed: 1 }), file("crates/x/src/b10.rs", { added: 4, removed: 2 }), file("crates/x/src/b9.rs"),
+    file("README.md"), file("crates/x/generated/g.rs"), file("pnpm-lock.yaml"), file("Cargo.lock"),
+    { ...file("old/a.rs"), status: "deleted" }, { ...file("old/tests/t.rs"), status: "deleted" }, { ...file("crates/x/src/gone.rs"), status: "deleted" },
   ]);
 
-  expect(modules.map(each => each.name)).toEqual(["crates/x", "Top level"]);
-  const x = modules.find(each => each.name === "crates/x");
-
-  expect([x?.files.length, x?.added, x?.removed]).toEqual([3, 5, 3]);
-  expect(x?.files.map(each => each.path)).toEqual(["crates/x/src/b.rs", "crates/x/src/c.rs", "crates/x/tests/a.rs"]);
-  expect(modules.find(each => each.name === TOP_LEVEL)?.counted).toBe(false);
-  expect(noise.map(each => [each.kind, each.files.length])).toEqual([["generated", 1], ["lockfile", 2]]);
+  expect(grouped.map(each => [groupKey(each), each.files.map(item => item.path)])).toEqual([
+    ["m:crates/x", ["crates/x/src/b9.rs", "crates/x/src/b10.rs", "crates/x/src/gone.rs"]],
+    [`m:${TOP_LEVEL}`, ["README.md"]],
+    ["k:deleted", ["old/a.rs", "old/tests/t.rs"]],
+    ["k:tests", ["crates/x/tests/a.rs"]],
+    ["k:generated", ["crates/x/generated/g.rs"]],
+    ["k:lockfile", ["Cargo.lock", "pnpm-lock.yaml"]],
+  ]);
+  expect(grouped.map(each => [each.added, each.removed, each.counted])[0]).toEqual([4, 2, true]);
+  expect(grouped[1]?.counted).toBe(false);
 });
 
 it("u7678c_each_hunk_header_names_its_file_and_function", () => {

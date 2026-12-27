@@ -152,7 +152,7 @@ it.each([
   state.cause = cause;
   fireEvent.click(icon);
   take(await treeRow("own.ts"));
-  const line = (await screen.findByText(new RegExp(words.replace(/[.']/g, ".")))).closest(".mounted-line");
+  const line = (await screen.findByText(new RegExp(words.replace(/[.']/g, ".")))).closest(".pane-line");
 
   if (!(line instanceof HTMLElement)) throw new Error("no line");
 

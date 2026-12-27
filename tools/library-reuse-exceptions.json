@@ -172,5 +172,11 @@
     "file": "crates/agents/tests/transcript_reads.rs",
     "symbol": "tr8929e_a_copy_carries_the_time_of_its_read",
     "reason": "Test brackets the wall-clock instant of a read between two reference clocks."
+  },
+  {
+    "telltale": "system-time",
+    "file": "crates/sim/tests/world.rs",
+    "symbol": "wall_clock",
+    "reason": "Test program reads the wall clock that the simulated world must hold for it."
   }
 ]

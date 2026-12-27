@@ -42,6 +42,16 @@ const pointer = (type: "pointerdown" | "pointermove" | "pointerup" | "pointercan
   target.dispatchEvent(event);
 };
 
+it("chv9_the_board_tab_hides_while_changes_is_open", async () => {
+  const { connected } = await boardFixture(fakeBoard());
+
+  tab();
+  connected.showView("changes");
+  await waitFor(() => expect(document.querySelector(".board-tab")).toBeNull());
+  connected.hideView("changes");
+  await waitFor(() => { tab(); });
+});
+
 const shutFixture = () => boardFixture(fakeBoard());
 
 const openFixture = async () => {

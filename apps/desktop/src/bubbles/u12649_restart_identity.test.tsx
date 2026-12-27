@@ -196,6 +196,8 @@ it("u12649d_focus_follows_the_incarnation_or_leaves_with_it", async () => {
   await waitFor(() => expect(shown()).toEqual({ 1: "cargo test", 2: "zsh" }));
   const ended = mounted.emulators.made.get("1");
 
+  fireEvent.click(needTab("1"));
+  flush();
   ended?.focus();
   flush();
   await restart(mounted);
@@ -211,6 +213,8 @@ it("u12649b_input_before_and_during_a_restart_reaches_only_its_own_shell", async
   await waitFor(() => expect(shown()).toEqual({ 1: "cargo test", 2: "zsh" }));
   const first = mounted.emulators.made.get("1");
 
+  fireEvent.click(needTab("1"));
+  flush();
   await waitFor(() => {
     first?.focus();
     flush();

@@ -9,7 +9,7 @@ import { mountRail, rowOf } from "../rail/railFixture";
 import { agent, event } from "../testing/nodes";
 import { copy } from "./copy";
 import { mountControl } from "./harness";
-import { COMPARISON, openChanges, openFile, take, treeRow, openOverview } from "./noteHarness";
+import { COMPARISON, openChanges, openFile, take, treeRow } from "./noteHarness";
 import { calls, comparison, counted, drawnIn, fresh, moduleRow, setUpView, text } from "./viewHarness";
 
 setUpView();
@@ -49,7 +49,6 @@ const treeOpen = async (answer: (n: number) => Spots | Promise<Spots>, repeats: 
   mounted.app.handlers["agent.spots"] = () => answer(++asked);
   await openChanges();
   await screen.findByRole("region", { name: copy.changes });
-  await openOverview();
 
   return mounted;
 };
@@ -134,14 +133,13 @@ it("u7704e_a_spot_no_line_shows_is_listed_under_other_spots", async () => {
 
   await treeOpen(() => ({ spots: [past, gone] }));
 
-  const overview = within(await screen.findByRole("region", { name: copy.overview }));
-  const unlisted = await overview.findByRole("list", { name: copy.otherSpots });
+  const unlisted = await screen.findByRole("list", { name: copy.otherSpots });
 
   expect(unlisted.textContent).toContain(gone.message);
   expect(unlisted.textContent).not.toContain(past.message);
 
   await openFile(NEW);
-  const group = await screen.findByRole("list", { name: copy.otherSpots });
+  const group = await waitFor(() => screen.getAllByRole("list", { name: copy.otherSpots }).find(each => each.textContent?.includes(past.message)) ?? Promise.reject(new Error("not listed yet")));
 
   expect(group.textContent).toContain(past.source.name);
   expect(group.textContent).toContain(copy.repeatPlace(NEW, 41, 60));

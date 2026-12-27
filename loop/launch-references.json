@@ -655,6 +655,11 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
+  "crates/sim/tests/daemon.rs": {
+    "cleanup": "The world is process 1 of its own PID namespace, so the kernel kills every program of it when the test ends; its files are in a tmpfs of its own mount namespace.",
+    "data": "The Daemon runs only inside a simulated world: HOME, its data folder and its socket are in that world's tmpfs, with a pretend claude; no fallback data resolver.",
+    "kind": "fake"
+  },
   "tools/release/check.test.py": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Names rupd symbol-file assets; runs the release scripts against a fake gh, with no Daemon launch.",

@@ -608,7 +608,7 @@ export const BoardCentre = () => {
           )}
         </Show>
       </section>
-      <Show when={(shown() === null || drag.tabDragging()) && place().home !== null}>
+      <Show when={(shown() === null || drag.tabDragging()) && place().home !== null && !connected.hasView("changes")}>
         <BoardTabButton
           progress={progress}
           here={tab.here()}

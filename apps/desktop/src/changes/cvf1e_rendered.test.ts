@@ -95,7 +95,7 @@ it("cvf1e_the_read_line_holds_still_captured_for_the_critic", async () => {
     await serve(FILES);
     await until("!!document.querySelector('.changes-icon')");
     await browser("click", ".changes-icon");
-    await until("!!document.querySelector('.changes-view .changes-side [data-row=\"module\"]')");
+    await until("!!document.querySelector('.changes-view .changes-side [data-key]')");
 
     const view = await read<number>("document.querySelector('.changes-view').getBoundingClientRect().width");
 

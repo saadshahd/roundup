@@ -13,7 +13,6 @@ import {
   treeRow,
 } from "./noteHarness";
 import {
-  chooseLens,
   comparison,
   counted,
   fresh,
@@ -140,7 +139,7 @@ it("u7691a_the_rows_that_take_a_note_and_the_ones_that_do_not", async () => {
   await open();
 
   for (const row of [
-    present(region().querySelector<HTMLElement>('[data-row="noise"]')),
+    present(region().querySelector<HTMLElement>('[data-row="quiet"]')),
     await treeRow("a/y.ts"),
   ]) {
     row.focus();
@@ -337,15 +336,6 @@ it("u7691c_a_file_that_leaves_the_change_turns_a_sent_note_outdated", async () =
   blobs["a/y.ts"] = undefined;
   await written(mounted);
   await waitFor(() => expect(state()).toBe("outdated"));
-});
-
-it("u7691d_a_note_follows_its_module_across_lenses", async () => {
-  await open();
-  await noteRow(moduleRow("a"), "module");
-  await write("module", "by name");
-  await chooseLens(copy.lenses.logic);
-  take(await waitFor(() => moduleRow("a")));
-  await waitFor(() => expect(document.querySelectorAll(".note-view")).toHaveLength(1));
 });
 
 it("u7691d_the_row_counts_its_item_notes", async () => {

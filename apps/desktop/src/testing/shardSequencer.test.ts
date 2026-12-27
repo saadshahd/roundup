@@ -1,4 +1,4 @@
-import { globSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import measuredDurations from "./shardDurations.json" with { type: "json" };
 import { assignShards, isWebkitFile, longestFirst, shardCount, shardTime } from "./shardSequencer";
@@ -74,7 +74,10 @@ test("ci7297a_webkit_test_files_run_on_the_first_shard", () => {
     expect(shards.flat().sort()).toEqual([...all].sort());
   }
 
-  expect(files.filter(isWebkitFile)).toContain("src/terminal/u4649b_webkit.test.ts");
+  const launching = files.filter((file) => /\bimport\s*\{[^}]*\bwebkit\b[^}]*\}\s*from\s*["']playwright["']/.test(readFileSync(file, "utf8")));
+
+  expect(launching).toContain("src/terminal/u4649b_webkit.test.ts");
+  expect(launching.filter((file) => !isWebkitFile(file)), "only the first web shard installs WebKit: end the name in _webkit.test.ts").toEqual([]);
 });
 
 test("ci7297a_a_longer_test_file_does_not_share_the_webkit_shard", () => {

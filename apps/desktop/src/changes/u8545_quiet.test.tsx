@@ -6,7 +6,7 @@ import { copy } from "./copy";
 import { mountControl } from "./harness";
 import { RETRY_AFTER_MS } from "./retries";
 import { openChanges, openFile } from "./noteHarness";
-import { calls, comparison, counted, drawn, drawnIn, fresh, openPaths, press, region, setUpView, text } from "./viewHarness";
+import { calls, comparison, counted, drawn, drawnIn, fresh, openPaths, press, setUpView, text } from "./viewHarness";
 
 setUpView();
 
@@ -61,7 +61,6 @@ it("u8545a_a_failed_repeat_move_or_spot_check_draws_nothing", async () => {
   await tick();
   expect(screen.queryByText(/Couldn't (check|read)/)).toBeNull();
   expect(screen.queryByRole("button", { name: copy.retry })).toBeNull();
-  expect(region().textContent).not.toContain(copy.repeatsPartial);
 });
 
 it("u8545a_a_failed_check_is_asked_again_twice_then_waits", async () => {

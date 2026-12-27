@@ -109,8 +109,8 @@ it("u7675g_the_states_are_captured_for_the_critic", async () => {
     await until(`document.querySelector('.rail-row[data-id="agent-1"] .changes-icon ')?.getAttribute('aria-label')?.startsWith('${served.files.length} changed')`);
     await browser("click", ".changes-icon");
     await until("!!document.querySelector('.changes-view .changes-side')");
-    await until("!!document.querySelector('.changes-side [data-row=\"module\"]')");
-    await browser("click", '.changes-side [data-row="module"]');
+    await until("!!document.querySelector('.changes-side [data-key]')");
+    await browser("click", '.changes-side [data-key]');
   };
 
   const forever = "() => new Promise(() => {})";
@@ -118,7 +118,7 @@ it("u7675g_the_states_are_captured_for_the_critic", async () => {
   const states: { run: () => Promise<void> }[] = [
     { run: async () => { await opened({ files: TWO, listing: forever }); await shot("comparing", said(copy.comparing)); } },
     { run: async () => { await opened({ files: TWO }); await shot("loaded", READY); } },
-    { run: async () => { await opened({ files: TWO }); await until(READY); await owns([]); await shot("no-changes", said(copy.noChangesAgainst(copy.remoteMain))); } },
+    { run: async () => { await opened({ files: TWO }); await until(READY); await owns([]); await shot("no-changes", said(copy.noChangesLeft)); } },
     { run: async () => { await opened({ files: TWO, listing: "() => { throw new Error('fatal: bad revision origin/main...HEAD: unknown revision or path not in the working tree'); }" }); await shot("failed", said("Couldn't compare")); } },
     { run: async () => {
       await opened({ files: TWO, listing: `() => { throw new Error("worktree_missing: ${AGENT}"); }` });
@@ -145,7 +145,7 @@ it("u7675g_the_states_are_captured_for_the_critic", async () => {
     { run: async () => {
       await opened({ files: MANY });
       await until(READY);
-      await read("(() => { document.querySelector('.changes-side [data-row=\"module\"]').focus(); return true; })()");
+      await read("(() => { document.querySelector('.changes-side [data-key]').focus(); return true; })()");
       await browser("press", "ArrowRight");
       await read("(() => { document.querySelector('.changes-tree').scrollTop = 2400; return true; })()");
       await shot("tree-scrolled", READY);

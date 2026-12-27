@@ -283,3 +283,71 @@ async fn hu164_a_removed_entry_stays_removed_after_a_restart() {
     fx.restart().await;
     assert_eq!(entries(&fx), 1, "{}", fx.groups_record());
 }
+
+async fn remove_selection(fx: &Fx, ids: &[&Value]) -> Value {
+    fx.daemon
+        .user()
+        .await
+        .request("rail.removeSelection", json!({"ids": ids}))
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn hu165_a_deleted_selection_leaves_no_entries() {
+    let fx = Fx::start(&[("hum", USES)]).await;
+    fx.granted("hum", USES).await;
+    let a = spawn_grouped(&fx, "1").await;
+    let b = spawn_grouped(&fx, "1").await;
+    let c = spawn_grouped(&fx, "1").await;
+    remove_selection(&fx, &[&a["id"], &b["id"]]).await;
+    let record = fx.groups_record();
+    assert_eq!(entries(&fx), 1, "{record}");
+    assert!(record.get(c["id"].as_str().unwrap()).is_some());
+}
+
+#[tokio::test]
+async fn hu165_a_mixed_selection_removes_only_existing_entries() {
+    let fx = Fx::start(&[("hum", USES)]).await;
+    fx.granted("hum", USES).await;
+    let a = spawn_grouped(&fx, "1").await;
+    let b = spawn_grouped(&fx, "1").await;
+    let plain = fx.spawn_as("hum", &json!({})).await;
+    remove_selection(&fx, &[&a["id"], &plain["id"]]).await;
+    let record = fx.groups_record();
+    assert_eq!(entries(&fx), 1, "{record}");
+    assert!(record.get(b["id"].as_str().unwrap()).is_some());
+}
+
+#[tokio::test]
+async fn hu165_a_failed_deletion_keeps_its_entry() {
+    let fx = Fx::start(&[("hum", USES)]).await;
+    fx.granted("hum", USES).await;
+    let a = spawn_grouped(&fx, "1").await;
+    let b = spawn_grouped(&fx, "1").await;
+    let missing = json!("no-such-agent");
+    let _ = fx
+        .daemon
+        .user()
+        .await
+        .request("rail.removeSelection", json!({"ids": [a["id"], missing]}))
+        .await;
+    let tree = fx.daemon.tree().await;
+    let present = [&a, &b]
+        .iter()
+        .filter(|agent| tree.iter().any(|n| n["id"] == agent["id"]))
+        .count();
+    assert!(present >= 1);
+    assert_eq!(entries(&fx), present, "{}", fx.groups_record());
+}
+
+#[tokio::test]
+async fn hu165_a_removed_selection_stays_removed_after_a_restart() {
+    let mut fx = Fx::start(&[("hum", USES)]).await;
+    fx.granted("hum", USES).await;
+    let a = spawn_grouped(&fx, "1").await;
+    spawn_grouped(&fx, "1").await;
+    remove_selection(&fx, &[&a["id"]]).await;
+    fx.restart().await;
+    assert_eq!(entries(&fx), 1, "{}", fx.groups_record());
+}

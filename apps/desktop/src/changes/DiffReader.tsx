@@ -1,5 +1,3 @@
-import { Icon } from "../ink/Icon";
-import { IconButton } from "../ui/IconButton";
 import { copy } from "./copy";
 import { createUpdateOffer, type UpdateOffer } from "./updateOffer";
 import { createEffect, createMemo, createSignal, For, getOwner, onCleanup, runWithOwner, Show, untrack } from "solid-js";
@@ -12,17 +10,16 @@ import type { CompareFileParams } from "@contracts/agent/CompareFileParams";
 import type { OwnedGroupKey } from "@contracts/agent/OwnedGroupKey";
 import { appIsDark } from "../settings/preferences";
 import { useConnectedProject } from "../state/connectedProject";
-import { BlockedFailure } from "../ink/MountedLine";
-import { StateMark } from "../ink/StateMark";
+import { PaneLine } from "./PaneLine";
 import { failureOf } from "../app/failureOf";
-import { fileReadWhy } from "../app/refusalCopy";
+import { fileReadWhy, type FileWhy } from "../app/refusalCopy";
 import { groupsOf } from "./owned";
 import { reply } from "./notes";
 import { changeAt, changeStarts, placeOf, revealerOf, sideName } from "./lines";
 import type { ChangeStart, LineSelection, Places } from "./lines";
 import { isLine, notable } from "./notes";
 import type { LineNote, Notes } from "./notes";
-import { compareParams, firstLine, hiddenKind, noticeFor, revisionOf, sameRead } from "./fileState";
+import { compareParams, firstLine, hiddenKind, noticeFor, revisionOf, sameRead, unshownWhy } from "./fileState";
 import { annotate, drawDiff, gatheredNotes, lineAnnotations, renderedApart } from "./diffDraw";
 import { outdated } from "./diffDraw";
 import { isMark } from "./diffDraw";
@@ -120,15 +117,13 @@ const createComparisonRead = (props: ReadProps) => {
   const { app, worktrees, owned } = useConnectedProject();
   const [read, setRead] = createSignal<FileComparison>();
   const [failure, setFailure] = createSignal<string | null>(null);
-  const [why, setWhy] = createSignal<{ reason: string; cause: string; retry: boolean } | null>(null);
+  const [why, setWhy] = createSignal<FileWhy | null>(null);
   const [loading, setLoading] = createSignal(true);
   const [painted, setPainted] = createSignal<{ path: string; blob: string | null }>(untrack(() => ({ path: props.path, blob: props.blob ?? null })));
   let displayed: { id: string; path: string } | undefined;
   let stopLoading = () => {};
 
   const updated = () => !loading() && painted().path === props.path && painted().blob !== (props.blob ?? null);
-
-  const slow = createLate(() => loading() && !props.waiting ? props.path : undefined);
 
   let redraw = false;
 
@@ -154,12 +149,9 @@ const createComparisonRead = (props: ReadProps) => {
         redraw = false;
         setRead(previous => same && !again && previous && sameRead(previous, result.value) ? previous : result.value);
         setFailure(null);
-        setWhy(null);
       }
       else {
-        const reason = fileReadWhy(cause, copy.folderGone(untrack(() => props.name) ?? ""));
-
-        setWhy(reason === null ? null : { reason: reason.words, retry: reason.retry, cause });
+        setWhy(fileReadWhy(cause, copy.folderGone(untrack(() => props.name) ?? "")));
         setFailure(result.text);
       }
     });
@@ -183,7 +175,7 @@ const createComparisonRead = (props: ReadProps) => {
   });
   onCleanup(() => stopLoading());
 
-  const blocked = () => ({ message: failure() && `${copy.fileReadFailed(props.path)}: ${why()?.cause ?? failure()}`, content: why() ? `${copy.fileReadFailed(props.path)}: ${why()?.reason}` : copy.fileReadFailed(props.path) });
+  const line = () => failure() === null ? unshownWhy(read()) : why() ?? { words: copy.fileUnread, retry: true };
 
   const retry = async () => {
     if (props.group === undefined) return load(params());
@@ -195,10 +187,10 @@ const createComparisonRead = (props: ReadProps) => {
 
     if (!found) {
       setLoading(false);
-      const missing = fileReadWhy("file_missing", "")?.words ?? "";
+      const missing = fileReadWhy("file_missing", "");
 
-      setWhy({ reason: missing, cause: "file_missing", retry: true });
-      setFailure(missing);
+      setWhy(missing);
+      setFailure(missing?.words ?? "");
 
       return;
     }
@@ -206,15 +198,16 @@ const createComparisonRead = (props: ReadProps) => {
     load(compareParams(props.id, props.path, props.to ?? "tree", { repo: found.repo, branch: found.branch, checkout: found.checkout, base_commit: found.base_commit }, entry?.from));
   };
 
-  return { read, failure, blocked, setFailure, loading, slow, updated, retry, retryable: () => why()?.retry ?? true, reread: () => { redraw = true; load(params()); } };
+  return { read, failure, line, setFailure, loading, updated, retry, reread: () => { redraw = true; load(params()); } };
 };
 
 export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shared | undefined; updates?: UpdateOffer | undefined; batch?: boolean | undefined; onFocus?: (() => void) | undefined; onDrawn?: (() => void) | undefined; id: string; name: string; path: string; from?: string | undefined; blob?: string | null | undefined; places?: Places | undefined; keys?: ((keys: DiffKeys) => void) | undefined; target?: DiffTarget | undefined; arrived?: (() => void) | undefined; spots?: readonly Spot[] | undefined; openAt?: ((path: string, at: { side: "new"; line: number }) => void) | undefined; to?: CompareTarget | undefined; group?: OwnedGroupKey | undefined; notes: Notes; editing?: LineNote | undefined; onEdited: () => void; recover: () => void }) => {
   const [selection, setSelection] = createSignal<LineSelection>({ side: "new", start: 1, end: 1 });
   const [focused, setFocused] = createSignal(false, { ownedWrite: true });
+  const [placed, setPlaced] = createSignal(false);
   const owner = getOwner();
 
-  const { read, failure, blocked, setFailure, loading, slow, updated, retry, retryable, reread } = createComparisonRead(props);
+  const { read, failure, line, setFailure, loading, updated, retry, reread } = createComparisonRead(props);
   const { form, edit, open: openNote, composer, close: closeForm } = createNoteField(props, read, () => focusHost());
   const [renderer, setRenderer] = createSignal<VirtualizedFileDiff<Annotated>>();
   const [coarse, setCoarse] = createSignal(false); const dark = appIsDark();
@@ -227,6 +220,10 @@ export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shar
   let revealNearest = () => {}, moveTo = (_side: "old" | "new", _line: number) => {};
 
   const hidden = createMemo(() => hiddenKind(read(), shown()?.path === props.path ? shown()?.kind : undefined));
+
+  const undrawnYet = () => failure() === null && !props.waiting && (read() === undefined ? loading() : drawableOf(read(), hidden()) && renderer() === undefined);
+
+  const slow = createLate(() => undrawnYet() ? props.path : undefined);
 
   const notice = createMemo(() => noticeFor({ value: read(), hidden: hidden(), loading: loading(), slow: slow(), failed: failure() !== null, coarse: coarse(), path: props.path }));
 
@@ -262,7 +259,7 @@ export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shar
 
   createEffect(() => ({ view: renderer(), lines: lineAnnotations(read(), notes(), composer(), spotted()), active: focused() }), ({ view, lines, active }) => {
     if (!view) return;
-    annotate(view, lines, untrack(selection));
+    annotate(view, lines, untrack(placed) ? untrack(selection) : undefined);
     sweep(new Set(lines.map(line => line.metadata)));
     stamp({ noted: lines.flatMap(({ metadata }) => isMark(metadata) ? [] : [{ side: metadata.side, start: metadata.start, end: metadata.end, focused: "composing" in metadata && active }]) });
   });
@@ -285,7 +282,7 @@ export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shar
     let current = true;
     let dispose: (() => void) | undefined;
     void failureOf(async () => {
-      const drawn = await drawDiff(value, mount, { current: () => current, shared, selection, pick: range => { setSelection(range); bar.show(); changes.place(range); onFocus?.(); remember(); }, note: range => openNote(range), annotation, dark });
+      const drawn = await drawDiff(value, mount, { current: () => current, shared, selection, pick: range => { setPlaced(true); setSelection(range); bar.show(); changes.place(range); onFocus?.(); remember(); }, note: range => openNote(range), annotation, dark });
 
       if (!drawn) return;
       const { view, virtualizer, container, fileDiff, coarse } = drawn;
@@ -303,6 +300,7 @@ export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shar
       changes.set(changeStarts(fileDiff), place.selection);
       rendered = { path: value.newPath, revision };
       setSelection(place.selection);
+      setPlaced(kept !== undefined);
 
       if (!shared) virtualizer.setup(mount);
 
@@ -310,7 +308,7 @@ export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shar
 
       setRenderer(view);
 
-      view.setSelectedLines({ side: sideName(selection().side), start: selection().start, end: selection().end });
+      if (kept !== undefined) view.setSelectedLines({ side: sideName(selection().side), start: selection().start, end: selection().end });
       queueMicrotask(() => props.onDrawn?.());
 
       if (!shared) mount.scrollTop = place.scroll;
@@ -318,6 +316,7 @@ export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shar
       if (restarted && shared?.scroller) shared.scroller.scrollTop = mount.closest<HTMLElement>(".module-file")?.offsetTop ?? 0;
 
       moveTo = (side, line) => {
+        setPlaced(true);
         setSelection({ side, start: line, end: line });
         view.setSelectedLines({ side: sideName(side), start: line, end: line });
         const position = view.getLinePosition(line, sideName(side));
@@ -358,7 +357,7 @@ export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shar
   const remember = () => {
     const mount = host();
 
-    if (rendered !== undefined && mount) props.places?.set(rendered.path, { revision: rendered.revision, scroll: props.shared ? 0 : mount.scrollTop, selection: selection() });
+    if (rendered !== undefined && mount && placed()) props.places?.set(rendered.path, { revision: rendered.revision, scroll: props.shared ? 0 : mount.scrollTop, selection: selection() });
   };
 
   createEffect(() => ({ view: renderer(), target: props.target }), ({ view, target }) => {
@@ -408,9 +407,7 @@ export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shar
   (untrack(() => props.updates) ?? createUpdateOffer(() => props.name)).add({ key: updateKey, active: updated, reload });
 
   return <section class="diff-reader" aria-label={props.waiting ? undefined : copy.diff} data-waiting={props.waiting || undefined} onKeyDown={event => { if (event.key === "Escape" && bar.shown()) { bar.hide(); event.preventDefault(); } }}>
-    <BlockedFailure message={blocked().message} content={blocked().content} recover={loading() || !retryable() ? undefined : { run: () => void retry() }} />
-    <StateMark class="state-mark-float" text={failure() || props.waiting ? null : notice()} />
-    <Show when={hidden() === "whitespace" || hidden() === "large"}><div class="mounted-line"><IconButton aria-label={hidden() === "large" ? copy.showAnyway : copy.showWhitespace} onClick={() => setShown({ path: props.path, kind: hidden() === "large" ? "large" : "whitespace" })}><Icon name="down" /></IconButton></div></Show><Show when={props.waiting}><div class="diff-waiting" /></Show> <SelectionBar open={bar.shown() && renderer() !== undefined} host={host()} note={() => openNote(selection())} dismiss={bar.hide} />
+    <PaneLine text={line()?.words ?? (props.waiting ? null : notice())} action={line()?.retry ? { label: copy.retry, icon: "rotate-cw", busy: loading(), run: () => void retry() } : hidden() === "whitespace" || hidden() === "large" ? { label: hidden() === "large" ? copy.showAnyway : copy.showWhitespace, icon: "down", run: () => setShown({ path: props.path, kind: hidden() === "large" ? "large" : "whitespace" }) } : undefined} /><Show when={props.waiting}><div class="diff-waiting" /></Show> <SelectionBar open={bar.shown() && renderer() !== undefined} host={host()} note={() => openNote(selection())} dismiss={bar.hide} />
     <Show when={read()}>{value => <Show when={value().status !== null && drawsLines(value())}><div class="diff-content" tabindex="-1" ref={setHost} /></Show>}</Show>
     <Show when={read()}>{value => <Show when={value().status !== null && imageHidden(value()) === null ? imageSides(value()) : null} keyed>{sides => <ImagePane sides={sides} />}</Show>}</Show>
     <Unshown id={props.id} notes={props.notes} gathered={gathered()} read={read()} spots={props.spots ?? []} drawable={drawableOf(read(), hidden())} />
