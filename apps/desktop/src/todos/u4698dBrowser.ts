@@ -36,8 +36,8 @@ const openDocumentOn = ({ browser, evaluate, settle, rig }: ReturnType<typeof sh
     const tab = document.querySelector('#shelf-tab-todos'); if (tab.getAttribute('aria-expanded') !== 'true') tab.click();
     return true;
   })()`);
-  await browser("wait", "[data-shelf-group=unassigned]");
-  await evaluate(`(() => { const group = document.querySelector('[data-shelf-group=unassigned] .shelf-group-control'); if (group?.getAttribute('aria-expanded') === 'false') group.click(); return true; })()`);
+  await browser("wait", ".todo-row, [data-fold]");
+  await evaluate(`(() => { for (const fold of document.querySelectorAll('.shelf [data-fold][aria-expanded=false]')) fold.click(); return true; })()`);
   await browser("wait", '[data-todo="1"] .todo-row-button');
   await browser("focus", '[data-todo="1"] .todo-row-button');
   await browser("press", "Enter");

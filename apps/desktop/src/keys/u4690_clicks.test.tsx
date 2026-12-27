@@ -298,9 +298,6 @@ it.each(["owned", "done"])("u4690d_each_number_assigns_its_key_target_once: unav
   const { app, connected } = await mountTodos([todo(1, state === "done" ? { done: true } : { owner: { kind: "agent", id: "a1", parent: null } })], true, [agent("a1", "idle", "idle")]);
   renderLeaderHints(connected);
 
-  for (const control of document.querySelectorAll<HTMLElement>('.shelf .shelf-group-control')) fireEvent.click(control);
-  flush();
-
   if (state === "done") fireEvent.click(await screen.findByRole("button", { name: "1 done" }));
   const row = document.querySelector<HTMLElement>('[data-todo="1"] .todo-row-button')!;
   row.focus();

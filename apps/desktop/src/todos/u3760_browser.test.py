@@ -49,13 +49,13 @@ try:
     browser('press', 'Meta+k')
     browser('wait', '.hint-line.leader')
     browser('press', 'b')
-    browser('wait', '.shelf [data-shelf-group="unassigned"] .shelf-group-control')
-    browser('click', '.shelf [data-shelf-group="unassigned"] .shelf-group-control')
-    browser('wait', '.shelf [data-todo="5"] .todo-open')
+    browser('wait', '.shelf .todo-row, .shelf [data-fold]')
+    evaluate("document.querySelectorAll('.shelf [data-fold][aria-controls=todos-to-come][aria-expanded=false]').forEach(b=>b.click())")
+    browser('wait', '.shelf [data-todo="5"] .todo-row-button')
     if lifetime:
         directory = Path(target)
         directory.mkdir(parents=True, exist_ok=True)
-        browser('click', '.shelf [data-todo="5"] .todo-open')
+        browser('click', '.shelf [data-todo="5"] .todo-row-button')
         browser('wait', '--fn', 'Boolean(document.querySelector(".todo-comment-field"))')
         evaluate('(async()=>{await document.fonts.ready;await Promise.all(document.querySelector(".drawer").getAnimations().map(a=>a.finished))})()')
 
@@ -88,7 +88,7 @@ try:
         capture('drawer-saved')
     else:
         evaluate(setup)
-        browser('click', '.shelf [data-todo="5"] .todo-open')
+        browser('click', '.shelf [data-todo="5"] .todo-row-button')
         browser('wait', '--fn', 'document.querySelectorAll(".todo-ref").length===10')
         evaluate('(async()=>{await document.fonts.ready;await Promise.all(document.querySelector(".drawer").getAnimations().map(a=>a.finished));document.querySelector(".todo-refs").scrollIntoView({block:"start"})})()')
         directory = Path(target)

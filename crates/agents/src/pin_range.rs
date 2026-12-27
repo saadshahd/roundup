@@ -22,3 +22,27 @@ pub(crate) fn refusal(name: &str, size: usize, verdicts: &[PinCheck]) -> Option<
         format!("pin {noun} {list} {verb} outside 1 to {size}; {name}'s pin holds {size} facts")
     })
 }
+
+const LIST_BYTES: usize = 2000;
+const LINE_CHARS: usize = 80;
+
+pub(crate) fn fact_lines(facts: &[String]) -> String {
+    let mut message = String::new();
+    let mut used = 0;
+    for (index, fact) in facts.iter().enumerate() {
+        let first = fact.lines().next().unwrap_or("");
+        let mut line = format!("{}. ", index + 1);
+        line.extend(first.chars().take(LINE_CHARS));
+        if first.chars().count() > LINE_CHARS || first.len() < fact.trim_end().len() {
+            line.push('…');
+        }
+        if used + line.len() + 1 > LIST_BYTES {
+            message.push_str(&format!("\n… and {} more facts", facts.len() - index));
+            break;
+        }
+        used += line.len() + 1;
+        message.push('\n');
+        message.push_str(&line);
+    }
+    message
+}

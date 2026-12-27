@@ -15,9 +15,8 @@ export type OwnerTarget = { element: HTMLElement; attribute: string; owner: Acto
 
 const positionOf = (el: HTMLElement) => {
   const row = el.getBoundingClientRect();
-  const box = row.width > 0 && row.height > 0 ? row : el.closest("[data-shelf-group]")?.querySelector(".shelf-group-head")?.getBoundingClientRect();
 
-  return box && box.width > 0 && box.height > 0 ? { top: box.top, left: box.left } : undefined;
+  return row.width > 0 && row.height > 0 ? { top: row.top, left: row.left } : undefined;
 };
 
 const restoreScroll = (saved: { element: HTMLElement; top: number; left: number }) => {
@@ -177,8 +176,6 @@ export const createSortedList = (source: {
 
         request.focus(() => {
           row?.focus();
-
-          if (document.activeElement === document.body) request.element.querySelector<HTMLElement>(".shelf-group-control")?.focus();
         });
       }
     });

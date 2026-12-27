@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@solidjs/testing-library";
+import { cleanup, fireEvent, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Actor } from "@contracts/Actor";
 import { todo } from "../../todos/testHarness";
@@ -28,12 +28,8 @@ const mount = async (pads: Pad[], todos: Todo[] = [], tree = TREE) => {
 
 const control = (id: string) => document.querySelector<HTMLElement>(`[role=treeitem][data-id="${id}"] [data-pads-control]`);
 
-const group = (id: string) => document.querySelector<HTMLElement>(`[data-shelf-group="${id}"]`);
-
-const expanded = (root: HTMLElement | null) => root ? String(!root.querySelector(":scope > .shelf-group-body")!.hasAttribute("hidden")) : undefined;
-
 describe("u4457 the Pads control opens the Shelf", () => {
-  it("u4457_a_todo_only_control_reveals_the_todos_it_counts_in_their_owner_groups", async () => {
+  it("u4457_a_todo_only_control_reveals_the_todos_it_counts", async () => {
     await mount([], [
       todo(1, { title: "unassigned work", creator: by("a1") }),
       todo(2, { title: "delegated work", creator: by("a1"), owner: by("a2") }),
@@ -44,22 +40,10 @@ describe("u4457 the Pads control opens the Shelf", () => {
     await waitFor(() => expect(document.querySelector('[role=tree] [data-id="a2"]')?.getAttribute("aria-selected")).toBe("true"));
     fireEvent.click(control("a1")!);
     await waitFor(() => expect(screen.getByRole("tab", { name: /Todos/, selected: true })).toBeTruthy());
-    await waitFor(() => expect(within(group("unassigned")!).getByRole("button", { name: /^(?:Idle|Blocked|Done) #\d+ unassigned work/ })).toBe(document.activeElement));
-    expect(expanded(group("unassigned"))).toBe("true");
-    expect(expanded(group("a2"))).toBe("true");
+    await waitFor(() => expect(screen.getByRole("button", { name: /^(?:Idle|Blocked|Done) #\d+ unassigned work/ })).toBe(document.activeElement));
+    expect(screen.getByRole("button", { name: /^(?:Idle|Blocked|Done) #\d+ delegated work/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^(?:Idle|Blocked|Done) #\d+ finished work/ })).toBeTruthy();
     expect(document.querySelector('[role=tree] [data-id="a2"]')?.getAttribute("aria-selected")).toBe("true");
-  });
-
-  it("u4457_a_todo_only_control_reopens_the_folded_group", async () => {
-    await mount([], [todo(1, { title: "work", creator: by("a1") })]);
-    await waitFor(() => expect(control("a1")).not.toBeNull());
-    fireEvent.click(control("a1")!);
-    await waitFor(() => expect(within(group("unassigned")!).getByRole("button", { name: /Idle #1 work/ })).toBe(document.activeElement));
-    fireEvent.click(group("unassigned")!.querySelector(".shelf-group-control")!);
-    await waitFor(() => expect(expanded(group("unassigned"))).toBe("false"));
-    fireEvent.click(control("a1")!);
-    await waitFor(() => expect(within(group("unassigned")!).getByRole("button", { name: /Idle #1 work/ })).toBe(document.activeElement));
   });
 
   it("u4457_a_control_counting_only_finished_todos_opens_and_focuses_them", async () => {

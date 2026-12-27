@@ -573,13 +573,13 @@ export const pointerReorder = (id: number): Promise<boolean> => new Promise(reso
 });
 
 export const expandFixtureTodos = async (fixture: Pick<Fixture, "todos">): Promise<void> => {
-  for (const control of document.querySelectorAll<HTMLElement>('.shelf-groups [aria-expanded="false"] .shelf-group-control')) control.click();
+  for (let pass = 0; pass < 4; pass += 1) {
+    const closed = document.querySelectorAll<HTMLElement>('.shelf button[aria-controls][aria-expanded="false"]');
 
-  for (const id of new Set(fixture.todos.flatMap(row => row.blockers))) {
-    const control = await appears(() => document.querySelector<HTMLElement>(`.shelf [data-group-toggle="${id}"]`), `the fixture Todo ${id} disclosure`);
+    if (closed.length === 0) break;
 
-    if (control.getAttribute("aria-expanded") === "false") control.click();
-    await appears(() => control.isConnected && control.getAttribute("aria-expanded") === "true" ? true : null, `the expanded fixture Todo ${id}`);
+    for (const control of closed) control.click();
+    await sleep(0);
   }
 
   await appears(() => fixture.todos.every(({ id }) => {
@@ -591,15 +591,15 @@ export const expandFixtureTodos = async (fixture: Pick<Fixture, "todos">): Promi
 
 export const domTodos = (app: AppSeam, fixture: Fixture, journal: TodoAction[]): Todos => fixtureTodos(app, fixture, {
   toggleFold: async () => {
-    const fold = document.querySelector<HTMLElement>(".shelf-done-line button");
+    const fold = document.querySelector<HTMLElement>("[data-fold][aria-controls=todos-done]");
 
     if (!fold) return false;
-    const before = document.querySelector(".todo-done-fold") !== null;
+    const before = document.querySelector("#todos-done:not([hidden])") !== null;
 
     fold.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
 
     return Promise.race([
-      appears(() => (document.querySelector(".todo-done-fold") !== null) === !before ? true : null, "the changed done fold"),
+      appears(() => (document.querySelector("#todos-done:not([hidden])") !== null) === !before ? true : null, "the changed done fold"),
       sleep(SETTLE_MS).then(() => false),
     ]);
   },
@@ -632,12 +632,12 @@ const prepare = async (app: AppSeam, workload: string, journal: LayerAction[], t
     if (fixture && document.querySelector<HTMLElement>("[data-layout-root]")?.dataset.shelf !== "open") {
       document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "k", code: "KeyK", metaKey: true, bubbles: true, cancelable: true }));
       document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "b", code: "KeyB", bubbles: true, cancelable: true }));
-      await appears(() => document.querySelector(".shelf-groups"), "the scoped Shelf after the work-items command");
+      await appears(() => document.querySelector(".shelf .todo-row"), "the scoped Shelf after the work-items command");
     }
 
     if (fixture) await expandFixtureTodos(fixture);
 
-    if (workload === "drag") clickAt('.shelf-groups [aria-expanded="false"] .shelf-group-control');
+    if (workload === "drag") clickAt('.shelf [data-todo] .row-head button');
 
     await appears(() => document.querySelector(SHELF_ROW), "the Shelf's first Todo row");
 

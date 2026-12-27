@@ -7,7 +7,7 @@ import { USER } from "../testing/nodes";
 
 afterEach(cleanup);
 
-const rows = () => within(screen.getByRole("region", { name: "Todos" })).getAllByRole("button").filter((row) => row.classList.contains("shelf-add") || row.classList.contains("todo-row-button")).map((row) => row.textContent?.trim());
+const rows = () => within(screen.getByRole("region", { name: "Todos" })).getAllByRole("button").filter((row) => row.classList.contains("shelf-add") || row.getAttribute("aria-controls") === "todos-done" || row.classList.contains("todo-row-button")).map((row) => row.textContent?.trim());
 
 describe("u15 Todo list", () => {
   it("u15_open_todos_are_listed_in_id_order_as_glyph_hash_id_title", async () => {
@@ -15,8 +15,7 @@ describe("u15 Todo list", () => {
 
     await screen.findByText(/refresh tokens/);
 
-    expect(rows()).toEqual(["Todo", "refresh tokens", "split checkout flow"]);
-    expect(screen.getByRole("checkbox", { name: "Complete refresh tokens", checked: false })).toBeTruthy();
+    expect(rows()).toEqual(["", "refresh tokens", "split checkout flow"]);
   });
 
   it("u15_a_blocked_todo_nests_under_its_first_blocker_and_names_the_others_on_a_second_line", async () => {
@@ -48,8 +47,7 @@ describe("u15 Todo list", () => {
 
     await screen.findByRole("button", { name: "2 done" });
 
-
-    expect([rows(), screen.queryByText(/old one/)]).toEqual([["Todo", "todo 3", "2 done"], null]);
+    expect([rows(), screen.queryByText(/old one/)]).toEqual([["", "todo 3", "2 done"], null]);
   });
 
   it("u15_clicking_the_done_line_unfolds_the_done_todos", async () => {

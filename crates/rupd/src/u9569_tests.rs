@@ -80,6 +80,44 @@ async fn u9569b_a_project_key_names_the_project() {
     );
 }
 
+async fn instructions_error(daemon: &Daemon, id: &str) -> String {
+    let params = ProgressParams {
+        project: daemon.project_key.clone(),
+        id: id.into(),
+    };
+    daemon
+        .result_instructions(&conn(), &params)
+        .await
+        .unwrap_err()
+        .message
+}
+
+async fn send_three(daemon: &Daemon) -> String {
+    let mut last = Value::Null;
+    for _ in 0..3 {
+        last = call(
+            daemon,
+            "message.send",
+            json!({"to":"1","kind":"note","body":"hi"}),
+        )
+        .await;
+    }
+    last["id"].to_string()
+}
+
+fn remove_agent_holding(dir: &Path, id: &str) {
+    storage::connect(dir)
+        .unwrap()
+        .execute(
+            "INSERT INTO instruction_revisions(agent, work) VALUES (?1, ?2)",
+            [
+                id,
+                &json!({"kind":"work","title":"T","ask":"a","done":"d"}).to_string(),
+            ],
+        )
+        .unwrap();
+}
+
 #[tokio::test]
 async fn u9569c_a_message_id_in_the_agent_field_names_the_agent() {
     let dir = tempfile::tempdir().unwrap();
@@ -104,25 +142,8 @@ async fn u9569c_a_message_id_in_the_agent_field_names_the_agent() {
 async fn u12766_a_removed_agents_id_that_is_also_a_message_id_says_both() {
     let dir = tempfile::tempdir().unwrap();
     let daemon = fixture(dir.path());
-    let mut last = Value::Null;
-    for _ in 0..3 {
-        last = call(
-            &daemon,
-            "message.send",
-            json!({"to":"1","kind":"note","body":"hi"}),
-        )
-        .await;
-    }
-    let id = last["id"].to_string();
-    let db = storage::connect(dir.path()).unwrap();
-    db.execute(
-        "INSERT INTO instruction_revisions(agent, work) VALUES (?1, ?2)",
-        [
-            &id,
-            &json!({"kind":"work","title":"T","ask":"a","done":"d"}).to_string(),
-        ],
-    )
-    .unwrap();
+    let id = send_three(&daemon).await;
+    remove_agent_holding(dir.path(), &id);
     let said = refusal(&daemon, "message.progress", json!({"id":id})).await;
     assert!(
         said.contains(&format!("Agent `{id}` is no longer on the Rail")),
@@ -132,6 +153,34 @@ async fn u12766_a_removed_agents_id_that_is_also_a_message_id_says_both() {
     assert!(said.contains("`Direct`"), "{said}");
     let unknown = refusal(&daemon, "message.progress", json!({"id":"99999"})).await;
     assert!(!unknown.contains("no longer on the Rail"), "{unknown}");
+}
+
+#[tokio::test]
+async fn u12769_every_message_method_with_an_id_gives_the_same_message_answer() {
+    let dir = tempfile::tempdir().unwrap();
+    let daemon = fixture(dir.path());
+    let id = send_three(&daemon).await;
+    let messages = |dir: &Path| -> i64 {
+        storage::connect(dir)
+            .unwrap()
+            .query_row("SELECT count(*) FROM messages", [], |row| row.get(0))
+            .unwrap()
+    };
+    let before = messages(dir.path());
+    let report = refusal(&daemon, "message.report", json!({"id":id})).await;
+    let progress = refusal(&daemon, "message.progress", json!({"id":id})).await;
+    let read = instructions_error(&daemon, &id).await;
+    assert!(report.contains("is a Message"), "{report}");
+    assert_eq!(report, progress);
+    assert_eq!(report, read);
+    remove_agent_holding(dir.path(), &id);
+    let report = refusal(&daemon, "message.report", json!({"id":id})).await;
+    let progress = refusal(&daemon, "message.progress", json!({"id":id})).await;
+    let read = instructions_error(&daemon, &id).await;
+    assert!(report.contains("no longer on the Rail"), "{report}");
+    assert_eq!(report, progress);
+    assert_eq!(report, read);
+    assert_eq!(messages(dir.path()), before);
 }
 
 #[tokio::test]

@@ -114,9 +114,6 @@ describe("rra1 the Rail row menu", () => {
   it("rra1_other_surfaces_keep_their_items", async () => {
     const owner = { kind: "agent" as const, id: "a", parent: null };
     const todos = await mountTodos([1, 2, 3].map(id => todo(id, { owner, creator: owner })), true, [agent("a", "idle", "ready"), agent("b", "idle", "ready", { order: 1 })]);
-    const disclosure = document.querySelector<HTMLElement>('[data-shelf-group="a"] .shelf-group-control');
-
-    if (disclosure?.getAttribute("aria-expanded") === "false") fireEvent.click(disclosure);
     fireEvent.contextMenu((await within(screen.getByRole("region", { name: copy.todos })).findByText("todo 2")).closest("[data-todo]") ?? document.body, { clientX: 120, clientY: 80 });
     await waitFor(() => expect(todos.app.shownMenus).toHaveLength(1));
 

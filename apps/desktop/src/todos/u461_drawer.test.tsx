@@ -149,13 +149,13 @@ for (const { remaining, reopened, target } of [
     await waitFor(() => expect(todoCallsTo(mounted.app, "todo.reopen").map(call => call.params)).toEqual([{id:reopened}]));
     mounted.app.emit(todoEvent("todo.updated", mounted.store.todos.find(t => t.id === reopened)!));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: target })));
-    fireEvent.click(await screen.findByText("Unassigned"));
     expect(await screen.findByRole("checkbox", { name: `Complete todo ${reopened}` })).toBeTruthy();
   });
 }
 
 it("u461a_success_refetches_surfaces_and_keeps_focus_in_the_drawer", async () => {
   const mounted = await mountTodos([todo(1, { done: true }), todo(2, { blockers: [1] }), todo(3)]);
+  fireEvent.click(await screen.findByRole("button", { name: "1 done" }));
   { const row = await screen.findByRole("button", { name: "Done #1 todo 1" }); row.focus(); fireEvent.keyDown(row, { key: "Enter", code: "Enter" }); }
 
   const box = await within(panel()).findByRole<HTMLInputElement>("checkbox", { name: "Reopen todo 1" });

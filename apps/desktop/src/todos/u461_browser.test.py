@@ -244,9 +244,8 @@ def reopen_surfaces():
             if surface == 'rail':
                 evaluate("(()=>{const b=document.querySelector('.rail-row[data-id=\"tokens\"] [data-pads-control]');if(b.getAttribute('aria-expanded')!=='true')b.click()})()")
             else:
-                evaluate("[...document.querySelectorAll('.shelf-group-control')].filter(b=>b.closest('.shelf-groups')&&b.getAttribute('aria-expanded')==='false').forEach(b=>b.click())")
-                wait('Boolean(document.querySelector(".shelf-done-line .todo-row-button"))')
-                evaluate("if(!document.querySelector(`.shelf [data-todo=\"${window.__testId}\"] input`)) document.querySelector('.shelf-done-line .todo-row-button').click()")
+                wait('Boolean(document.querySelector(".shelf [data-fold][aria-controls=todos-done]"))')
+                evaluate("document.querySelectorAll('.shelf [data-fold][aria-expanded=false]').forEach(b=>b.click())")
             scope = '.rail-tree ' if surface == 'rail' else '.shelf '
             evaluate('window.__testScope='+json.dumps(scope)+';window.__testRow=()=>document.querySelector(window.__testScope+`[data-todo="${window.__testId}"]`)')
             wait('Boolean(window.__testRow()?.querySelector("input"))')

@@ -25,7 +25,7 @@ afterEach(() => { cleanup(); endLeader(); localStorage.clear(); });
 
 const chords = ["agent", "prompt", "terminal", "capture", "leader", "ask", "help"] as const;
 
-const places = ["rail", "centre", "agent-terminal", "bubble", "shelf", "triage", "first-control", "first-frame"] as const;
+const places = ["rail", "centre", "agent-terminal", "bubble", "shelf", "first-control", "first-frame"] as const;
 
 const rows = [
   ...chords.flatMap(chord => places.map(place => ({ chord, place, native: false, choose: false }))),
@@ -121,12 +121,8 @@ it.each(rows)("u4324b_app_chords_follow_focus: $chord / $place / native=$native 
       fireEvent.click(await screen.findByRole("button", { name: "existing" }));
       await waitFor(() => expect(document.activeElement?.getAttribute("data-terminal")).toBe("existing"));
       target = document.querySelector<HTMLElement>('[data-terminal="existing"]')!;
-    } else if (place === "shelf" || place === "triage" || place === "drawer") {
+    } else if (place === "shelf" || place === "drawer") {
       press("KeyK", { metaKey: true }); press("KeyB");
-      await waitFor(() => expect(document.querySelector('[data-shelf-group="unassigned"] .shelf-group-control')).not.toBeNull());
-      fireEvent.click(document.querySelector('[data-shelf-group="unassigned"] .shelf-group-control')!);
-
-      if (place === "triage") fireEvent.click(await screen.findByRole("button", { name: "Triage" }));
       await waitFor(() => expect(document.querySelector(".todo-row-button")).not.toBeNull());
       target = document.querySelector<HTMLElement>(".todo-row-button")!;
 

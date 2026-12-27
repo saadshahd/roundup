@@ -333,7 +333,6 @@
 
 .rail-row .name { flex: 1; }
 .rail-row .row-state { width: var(--space-4); flex: none; }
-.rail-row .row-controls { flex: none; }
 .rail-row .rail-chevron { opacity: 0; pointer-events: none; }
 .rail-row:has(.rail-chevron):is(:hover, :has(.rail-chevron:focus-visible)) .rail-chevron { opacity: 1; pointer-events: auto; }
 
@@ -345,7 +344,7 @@
 .rail-row .row-state { position: static; margin-inline-start: 0; }
 .rail-row .rail-chevron { left: 0; transform: none; z-index: 1; box-sizing: border-box; max-inline-size: var(--space-4); padding: 0; overflow: hidden; }
 .rail-row:has(.rail-chevron):is(:hover, :has(.rail-chevron:focus-visible)) .row-state { opacity: 0; }
-.rail-row[data-lifted="true"] :is(.row-icons, .row-controls, [data-slot="changes"]) { opacity: 0; pointer-events: none; }
+.rail-row[data-lifted="true"] :is(.row-icons, [data-slot="changes"]) { opacity: 0; pointer-events: none; }
 .rail-row[data-multiple="true"]:not(:hover, :focus-within) .rail-chevron { opacity: 0; pointer-events: none; }
 .rail-row .row-state { flex: none; }
 
