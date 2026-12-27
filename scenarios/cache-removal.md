@@ -23,7 +23,7 @@ A cache hides a slow read or a rebuild. Each row names why the uncached path is 
 
 **DC9841b no identity probe map.** Given a Terminal spawn, then `terminal.run` sends no separate probe, carries `TERM_PROGRAM=ghostty` and the marker `(roundup)` in `TERM_PROGRAM_VERSION`, and `Shared` holds no version map; herdr-core's `hello` and `terminal.run` reply name no Ghostty version, so the version is the core's own (`dc9841b_terminal_run_names_ghostty_marked_roundup_with_no_probe`).
 
-**DC9841c no lens memo map.** Given a changed file list, when `files()` changes, then each lens's grouping is derived from the change itself, not looked up in a rebuilt per-lens map (`dc9841c_a_files_change_regroups_without_a_lens_memo_map`).
+**DC9841c no lens memo map. (retired)** Retired by CHV1–CHV9 (`scenarios/ui-changes-view.md`, #12826): the tabs and their per-tab grouping went, so no lens map remains.
 
 **DC9841d no choices cache.** Given dependency rows, then a row's choice is read from one indexed store keyed by row, and no WeakMap of nested Maps or pruning effect remains (`dc9841d_a_row_reads_its_choice_from_the_index`).
 
