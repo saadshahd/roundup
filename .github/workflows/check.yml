@@ -148,9 +148,9 @@ jobs:
     strategy:
       fail-fast: ${{ (github.event_name == 'pull_request' || inputs.merge != '') && !startsWith(github.head_ref, 'build/') }}
       matrix:
-        # Two lanes share one nextest profile and the state its last `main` build left (`tools/e14/observe.py`).
-        partition: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-        include: [{ partition: 1, profile: 1 }, { partition: 2, profile: 2 }, { partition: 3, profile: 3 }, { partition: 4, profile: 4 }, { partition: 5, profile: 5 }, { partition: 6, profile: 1 }, { partition: 7, profile: 2 }, { partition: 8, profile: 3 }, { partition: 9, profile: 4 }, { partition: 10, profile: 5 }]
+        # Two to five lanes share one nextest profile and the state its last `main` build left (`RUST_LANES` in `tools/e14/observe.py`).
+        partition: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+        include: [{ partition: 1, profile: 1 }, { partition: 2, profile: 2 }, { partition: 3, profile: 3 }, { partition: 4, profile: 4 }, { partition: 5, profile: 5 }, { partition: 6, profile: 1 }, { partition: 7, profile: 2 }, { partition: 8, profile: 3 }, { partition: 9, profile: 4 }, { partition: 10, profile: 5 }, { partition: 11, profile: 1 }, { partition: 12, profile: 2 }, { partition: 13, profile: 5 }, { partition: 14, profile: 2 }, { partition: 15, profile: 2 }]
     runs-on: ${{ fromJSON((vars.BOXD_CHECK == '1' || contains(fromJSON(vars.BOXD_CHECK || '[]'), github.event.pull_request.number)) && format('["self-hosted","boxd","roundup-check-rust-{0}-{1}-{2}"]', github.run_id, github.run_attempt, matrix.partition) || '"ubuntu-24.04"') }}
     timeout-minutes: 35
     steps:

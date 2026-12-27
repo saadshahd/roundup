@@ -18,7 +18,7 @@ Status: Accepted
 
 ### `check.yml`: lanes and time
 
-- Rust runs in ten lanes, two per nextest profile (`slice:1/2`, `slice:2/2`), with one test thread per vCPU: more threads starve the timed waits of daemons, fake Claude and sqlite.
+- Rust runs in 15 lanes, two to five per nextest profile by its measured seconds (`RUST_SLICES`), with one test thread per vCPU: more threads starve the timed waits of daemons, fake Claude and sqlite.
 - Each Rust lane builds only the binaries its `.config/nextest.toml` profile names, under `--workspace`, so it restores what `cache` built and a test stays in its lane across commits.
 - Web shards are the fewest that keep each within the time budget on measured durations, heavy files counted whole (16 shards and 5 Rust lanes once cut burst slots from 31 to 21).
 - The test sequencer gives each file, longest first, to the shard it makes finish soonest.
