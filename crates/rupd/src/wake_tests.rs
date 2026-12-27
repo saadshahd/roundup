@@ -717,3 +717,17 @@ async fn b56e_a_deadline_that_passed_while_the_mac_slept_fires_on_waking() {
     assert!(messages.wakes().unwrap().is_empty());
     task.abort();
 }
+
+#[test]
+fn b56a_within_outside_1_to_1440_is_invalid_params_and_saves_nothing() {
+    let asked = |within: serde_json::Value| {
+        super::parse_request(serde_json::json!({"ids": ["a"], "within": within}))
+    };
+    for bad in [0.into(), 1441.into(), (-3).into(), 1.5.into()] {
+        let err = asked(bad).unwrap_err();
+        assert_eq!(err.code, rpc::code::INVALID_PARAMS, "{err}");
+    }
+    for good in [1, 1440] {
+        assert_eq!(asked(good.into()).unwrap().within, Some(good));
+    }
+}

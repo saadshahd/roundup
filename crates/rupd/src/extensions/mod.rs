@@ -77,6 +77,8 @@ pub(crate) struct Host {
     clicks: AtomicU64,
     placements: Mutex<HashMap<String, String>>,
     placed_file: Option<PathBuf>,
+    groups: Mutex<HashMap<String, node::Grouped>>,
+    groups_file: Option<PathBuf>,
     heard_file: Option<PathBuf>,
     todo_agents: Mutex<Vec<(u32, String, String)>>,
     heard_agents: Mutex<HashMap<String, String>>,
@@ -128,6 +130,7 @@ impl Host {
         };
         let placed_file = beside("extension-placements.json");
         let heard_file = beside("extension-heard.json");
+        let groups_file = beside("extension-groups.json");
         let heard: todo_frame::Heard = heard_file.as_deref().map(record::read).unwrap_or_default();
         Self {
             approvals: Approvals::load(beside("extension-approvals.json")),
@@ -144,6 +147,8 @@ impl Host {
             clicks: AtomicU64::new(0),
             placements: Mutex::new(placed_file.as_deref().map(record::read).unwrap_or_default()),
             placed_file,
+            groups: Mutex::new(groups_file.as_deref().map(record::read).unwrap_or_default()),
+            groups_file,
             heard_file,
             todo_agents: Mutex::new(heard.todos),
             heard_agents: Mutex::new(heard.agents),
@@ -621,9 +626,11 @@ impl Host {
                 let place = spawns && manifest.granted.contains(&Capability::AgentsPlace);
                 let mut params = params;
                 let mut for_todo = None;
+                let mut grouped = None;
                 if place {
                     Self::without_parent(&mut params);
                     for_todo = Self::without_todo(&mut params);
+                    grouped = Self::without_group(&mut params);
                 }
                 let result = Self::dispatch_as(daemon, manifest, &method, params).await?;
                 let started = result.get("id").and_then(Value::as_str);
@@ -632,6 +639,9 @@ impl Host {
                 }
                 if let Some(id) = started.filter(|_| place) {
                     self.placed(id.to_owned(), &manifest.dir);
+                    if let Some(group) = grouped {
+                        self.grouped(id.to_owned(), &manifest.dir, group);
+                    }
                     if let Some(todo) = for_todo {
                         self.todo_agents
                             .lock()

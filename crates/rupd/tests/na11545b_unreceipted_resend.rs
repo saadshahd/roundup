@@ -12,9 +12,10 @@ fn written(screen: &str, text: &str) -> usize {
 }
 
 #[tokio::test]
-async fn na11545b_a_resend_after_no_receipt_writes_the_text_once() {
+async fn na11545b_na11693b_a_refused_prompt_carries_the_last_lines_and_its_resend_writes_once() {
     let run = child_run::Run::start_with(|project| {
         std::fs::write(project.join("steer-bound-ms"), "300").unwrap();
+        std::fs::write(project.join("receipt-bound-ms"), "4000").unwrap();
     })
     .await;
     idle(&run).await;
@@ -29,6 +30,11 @@ async fn na11545b_a_resend_after_no_receipt_writes_the_text_once() {
         refused.message.contains("the text was typed"),
         "{refused:?}"
     );
+    let (_, lines) = refused
+        .message
+        .split_once("last Terminal lines:\n")
+        .unwrap_or_else(|| panic!("{refused:?}"));
+    assert!(lines.contains("BYTE:0d"), "{refused:?}");
     let again = prompt("the answer").await.unwrap();
     assert_eq!(again["waiting"], true, "{again}");
     let held = run

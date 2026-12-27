@@ -10,6 +10,7 @@ export type StepSpawn = {
 	readonly name: string;
 	readonly todo: number;
 	readonly worktree: { readonly branch: string };
+	readonly group?: { readonly key: string; readonly name: string };
 	model?: string;
 	engine?: string;
 };
@@ -29,12 +30,13 @@ export type Host = {
 	readonly show?: (panel: Panel) => Promise<void>;
 	readonly stop?: (agent: string) => Promise<void>;
 	readonly worktree?: (branch: string) => Promise<void>;
-	readonly hide?: (agent: string) => Promise<void>;
+	readonly hideAll?: (group: string) => Promise<void>;
+	readonly gone?: (ids: readonly number[]) => Promise<readonly number[]>;
 	readonly has: (agent: string) => Promise<boolean>;
 	readonly ended?: (agent: string) => Promise<string | undefined>;
 	readonly startCi?: (params: CiStart) => Promise<{ readonly refused: boolean }>;
 	readonly agents?: () => Promise<readonly string[]>;
-	readonly started?: (name: string) => Promise<string | undefined>;
+	readonly started?: (group: string, name: string) => Promise<string | undefined>;
 	readonly checkCommand?: () => Promise<string | undefined>;
 	readonly runCheck?: (params: { readonly command: string; readonly branch: string; readonly onBase: boolean; readonly at?: string | undefined }) => Promise<CheckRan>;
 	readonly changes?: (branch: string) => Promise<Change>;

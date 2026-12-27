@@ -51,6 +51,13 @@ fn open_job_snapshot(inner: &Arc<Inner>, agent: &str, at: store::Binding) -> Opt
         .filter(|(id, ..)| inbox.in_reach(agent, id))
         .collect();
     let lost = inbox.lost_children(agent);
+    snapshot_sections(jobs, lost)
+}
+
+fn snapshot_sections(
+    jobs: Vec<(String, String, String)>,
+    lost: Vec<(String, String, String)>,
+) -> Option<String> {
     let mut sections = Vec::new();
     if !jobs.is_empty() {
         let lines: Vec<String> = jobs
