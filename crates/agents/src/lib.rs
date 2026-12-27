@@ -77,6 +77,7 @@ pub use pr_checks::split_response;
 mod already_ended;
 mod core;
 mod program_fold;
+mod program_turn;
 mod reach;
 mod screen_ask;
 mod unacked;
@@ -218,6 +219,7 @@ pub struct View {
     pub(crate) commands_asked: bool,
     pub(crate) reads_screen: bool,
     pub(crate) waits: Vec<contracts::agent::Wait>,
+    pub(crate) open_agents: Vec<program_turn::OpenAgent>,
 }
 
 pub trait AgentAdapter {

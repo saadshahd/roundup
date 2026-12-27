@@ -21,6 +21,7 @@ pub(crate) const BIN: Bin = Bin {
 };
 const MANIFEST: &str = ".claude-plugin/plugin.json";
 const BRIEF: &str = "brief.md";
+const TURNS: (&str, &str) = ("turns.js", include_str!("turns.js"));
 
 #[derive(Clone, Copy)]
 pub(crate) struct Request<'a> {
@@ -126,6 +127,7 @@ pub(super) fn launch_with(
         request.attempt,
         request.model.filter(|_| request.resume.is_none()),
         socket.as_deref(),
+        request.prompt.is_none(),
     )?;
     let dir_path = dir
         .to_str()
@@ -168,6 +170,7 @@ pub(super) fn launch_with(
         &json!({"name": "roundup-signal", "type": "module", "main": "index.js"}),
     )
     .map_err(RpcError::internal)?;
+    replace_text(&dir.join(TURNS.0), TURNS.1).map_err(RpcError::internal)?;
     replace_text(&dir.join("index.js"), &plugin).map_err(RpcError::internal)?;
     if bundle_moo {
         let names: Vec<&str> = PLUGINS
@@ -247,6 +250,7 @@ fn plugin_script(
     attempt: &str,
     model: Option<&str>,
     socket: Option<&Path>,
+    idle_at_start: bool,
 ) -> Result<String, RpcError> {
     let socket = match socket {
         Some(path) => serde_json::to_string(
@@ -282,6 +286,7 @@ fn plugin_script(
         "import {{ spawnSync }} from \"node:child_process\";\n\
          import {{ chmodSync, rmSync }} from \"node:fs\";\n\
          import {{ createServer }} from \"node:net\";\n\
+         import {{ turns }} from \"./{turns}\";\n\
          \n\
          const SOCKET = {socket};\n\
          const OWN = \"{own}\";\n\
@@ -299,6 +304,7 @@ fn plugin_script(
          \x20 }} catch {{}}\n\
          }};\n\
          const send = (input, output) => signal({{ type: \"chat.message\", input, output }});\n\
+         const turn = turns(signal);\n\
          const WRITERS = [\"write\", \"edit\", \"patch\"];\n\
          const tool = (type, directory, event) => {{\n\
          \x20 if (event?.tool !== \"shell\" && !(type === \"tool.execute.after\" && WRITERS.includes(event?.tool))) return;\n\
@@ -351,17 +357,39 @@ fn plugin_script(
          \x20 server.unref?.();\n\
          }};\n\
          \n\
-         export const RoundupSignal = async () => ({{\n\
-         \x20 \"chat.message\": async (input, output) => send(input, output),\n\
-         }});\n\
+         export const RoundupSignal = async () => {{\n\
+         \x20 if ({idle_at_start}) turn.ready();\n\
+         \x20 return {{\n\
+         \x20   event: async ({{ event }}) => turn.oneX(event),\n\
+         \x20   \"chat.message\": async (input, output) => {{\n\
+         \x20     if (!input?.sessionID || turn.mine(input.sessionID)) send(input, output);\n\
+         \x20   }},\n\
+         \x20   \"experimental.text.complete\": async (input, output) => turn.text(input?.sessionID, output?.text),\n\
+         \x20 }};\n\
+         }};\n\
+         \n\
+         const watch = async (ctx) => {{\n\
+         \x20 try {{\n\
+         \x20   for await (const event of ctx.event.subscribe()) turn.twoX(event);\n\
+         \x20 }} catch {{}}\n\
+         }};\n\
+         const subagent = async (ctx, sessionID) => {{\n\
+         \x20 try {{\n\
+         \x20   turn.born(sessionID, (await ctx.session.get({{ sessionID }})).parentID);\n\
+         \x20 }} catch {{}}\n\
+         \x20 return !turn.mine(sessionID);\n\
+         }};\n\
          \n\
          export default {{\n\
          \x20 id: \"roundup\",\n\
+         \x20 server: RoundupSignal,\n\
          \x20 setup(ctx) {{\n\
          \x20   const pin = {pin};\n\
          {resolve}\
          \x20   ctx.session.hook(\"prompt\", async (event) => {{\n\
-         \x20     if (typeof event?.sessionID === \"string\" && event.sessionID.startsWith(\"ses_\")) session = event.sessionID;\n\
+         \x20     const named = typeof event?.sessionID === \"string\" && event.sessionID.startsWith(\"ses_\");\n\
+         \x20     if (named && (await subagent(ctx, event.sessionID))) return;\n\
+         \x20     if (named) session = event.sessionID;\n\
          \x20     if (typeof event?.messageID === \"string\" && event.messageID.startsWith(OWN)) return;\n\
          \x20     if (pin && event?.sessionID) {{\n\
          \x20       try {{ await ctx.session.switchModel({{ sessionID: event.sessionID, model: pin }}); }} catch {{}}\n\
@@ -375,9 +403,11 @@ fn plugin_script(
          \x20   ctx.tool?.hook(\"execute.before\", (event) => tool(\"tool.execute.before\", directory, event));\n\
          \x20   ctx.tool?.hook(\"execute.after\", (event) => tool(\"tool.execute.after\", directory, event));\n\
          \x20   listen(ctx);\n\
+         \x20   watch(ctx);\n\
          \x20 }},\n\
          }};\n",
         own = super::inbox::ID_PREFIX,
+        turns = TURNS.0,
     ))
 }
 

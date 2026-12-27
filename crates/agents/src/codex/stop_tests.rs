@@ -21,8 +21,7 @@ fn turn(read: StopRead) -> StopTurn {
     }
 }
 
-#[test]
-fn ch1_the_launch_wires_the_stop_hook_with_its_trust() {
+pub(super) fn launch_argv() -> Vec<String> {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().canonicalize().unwrap();
     let cwd = root.join("work");
@@ -58,10 +57,24 @@ fn ch1_the_launch_wires_the_stop_hook_with_its_trust() {
         "CODEX_HOME" => Some(home.clone().into()),
         _ => None,
     };
-    let (argv, _) = launch_with(var, &request).unwrap();
+    launch_with(var, &request).unwrap().0
+}
+
+#[test]
+fn ch1_the_launch_wires_the_stop_hook_with_its_trust() {
+    let argv = launch_argv();
+    let signal = argv
+        .iter()
+        .find_map(|arg| {
+            arg.strip_prefix("hooks.UserPromptSubmit=[{hooks=[{type=\"command\",command=")
+        })
+        .and_then(|rest| rest.split_once(",timeout"))
+        .map(|(command, _)| serde_json::from_str::<String>(command).unwrap())
+        .unwrap();
+    let rup = signal.split_once(" signal ").unwrap().0;
     let command = serde_json::to_string(&format!(
-        "{} stop-handover \"$ROUNDUP_AGENT_ID\"",
-        rup.display()
+        "p=$(cat); printf '%s' \"$p\" | {rup} signal \"$ROUNDUP_AGENT_ID\" >/dev/null 2>&1; \
+         printf '%s' \"$p\" | {rup} stop-handover \"$ROUNDUP_AGENT_ID\""
     ))
     .unwrap();
     assert!(

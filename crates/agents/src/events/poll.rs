@@ -1,4 +1,5 @@
 use super::*;
+use crate::program_turn::OpenAgent;
 
 impl Shared {
     pub(super) fn start_screen(&self, id: &str) -> Option<Vec<String>> {
@@ -16,6 +17,33 @@ impl Shared {
             .read_screen(&terminal, None)
             .ok()
             .map(|screen| screen.lines)
+    }
+
+    pub(super) fn open_agents(&self, id: &str) -> Vec<OpenAgent> {
+        match self.runs().slot(id) {
+            Some(Slot::Running(run)) if !run.ended() => run.view().open_agents.clone(),
+            _ => Vec::new(),
+        }
+    }
+
+    pub(super) async fn close_ended_agents(&self, id: &str, attempt: &str, open: Vec<OpenAgent>) {
+        let read = crate::lane::unlaned().joined(move || {
+            open.into_iter()
+                .filter(crate::codex::over)
+                .collect::<Vec<_>>()
+        });
+        let ended = match read.await {
+            Ok(ended) => ended,
+            Err(err) => return log::warn!("agents: {id}: its open Agents are unread: {err}"),
+        };
+        for agent in ended {
+            let closed = Observation::Signal(crate::codex::agent_over(&agent));
+            if let Err(err) = self.observe(Actor::daemon(), id, attempt, closed)
+                && !matches!(err.code, code::NOT_FOUND | code::CONFLICT)
+            {
+                log::warn!("agents: {id}: an ended Agent stays open: {err}");
+            }
+        }
     }
 
     pub(in crate::events) async fn poll_processes(

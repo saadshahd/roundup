@@ -966,6 +966,9 @@ fn oa2_the_model_is_pinned_at_each_prompt_admission() {
 #[path = "inbox_tests.rs"]
 mod inbox_tests;
 
+#[path = "turn_tests.rs"]
+mod turn_tests;
+
 #[test]
 fn qc1_opencode_marks_a_stop_apart_from_a_permission() {
     let (mut adapter, _) = fold();

@@ -908,6 +908,7 @@ impl ClaudeCode {
             commands_asked: self.commands_asked,
             reads_screen: false,
             waits: self.background.waits(),
+            open_agents: Vec::new(),
         }
     }
 }
