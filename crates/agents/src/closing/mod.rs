@@ -1,5 +1,7 @@
 pub(crate) mod weigh;
 
+use std::borrow::Cow;
+
 use unicode_segmentation::UnicodeSegmentation;
 
 const MAX_LABEL: usize = 120;
@@ -109,18 +111,22 @@ const ADDRESSES: [&str; 15] = [
 ];
 
 pub(crate) fn rules(text: &str) -> Verdict {
-    settled(text).unwrap_or_else(|| weigh::verdict(text))
+    plain_rules(text).unwrap_or_else(|| {
+        let read = weigh::last_sentences(text);
+        put(&read).unwrap_or_else(|| weigh::verdict(&read))
+    })
 }
 
-pub(crate) fn settled(text: &str) -> Option<Verdict> {
-    plain_rules(text).or_else(|| weigh::put_question(text).map(asks))
+pub(crate) fn put(read: &[weigh::Sentence]) -> Option<Verdict> {
+    weigh::put_question(read).map(asks)
 }
 
 pub(crate) fn plain_rules(text: &str) -> Option<Verdict> {
     if let Some(question) = card_question(model_input(text)) {
         return Some(Verdict::Asks(question));
     }
-    let tail = without_inline_code(&closing(model_input(text)));
+    let closing = closing(model_input(text));
+    let tail = without_inline_code(&closing);
     let lower = tail.to_lowercase();
     if POINTS_ELSEWHERE
         .iter()
@@ -146,14 +152,24 @@ pub(crate) fn plain_rules(text: &str) -> Option<Verdict> {
 }
 
 fn flat(text: &str) -> String {
-    let lower = text.to_lowercase();
-    let mut flat = String::with_capacity(lower.len() + 2);
+    flattened(text, |mark| mark)
+}
+
+fn flat_straight(text: &str) -> String {
+    flattened(text, |mark| if mark == '’' { '\'' } else { mark })
+}
+
+fn flattened(text: &str, read: impl Fn(char) -> char) -> String {
+    let mut flat = String::with_capacity(text.len() + 2);
     flat.push(' ');
-    for word in lower
-        .split(|mark: char| !mark.is_alphanumeric() && mark != '\'')
-        .filter(|word| !word.is_empty())
-    {
-        flat.push_str(word);
+    for mark in text.chars().map(read).flat_map(char::to_lowercase) {
+        if mark.is_alphanumeric() || mark == '\'' {
+            flat.push(mark);
+        } else if !flat.ends_with(' ') {
+            flat.push(' ');
+        }
+    }
+    if !flat.ends_with(' ') {
         flat.push(' ');
     }
     flat
@@ -257,7 +273,7 @@ const COURTESIES: [&str; 8] = [
 ];
 
 pub(crate) fn is_courtesy(sentence: &str) -> bool {
-    sentence.len() < 64 && COURTESIES.contains(&flat(&sentence.replace('’', "'")).trim())
+    sentence.len() < 64 && COURTESIES.contains(&flat_straight(sentence).trim())
 }
 
 const OFFERED: [&str; 17] = [
@@ -306,7 +322,7 @@ const HELD_BACK: [&str; 9] = [
 const CHOOSES: [&str; 3] = [" which ", " how ", " where "];
 
 fn is_offer(sentence: &str) -> bool {
-    let flat = flat(&sentence.replace('’', "'"));
+    let flat = flat_straight(sentence);
     let chooses = CHOOSES.iter().any(|word| flat.starts_with(word));
     let held_back = ["want", "like"].iter().any(|word| {
         HELD_BACK
@@ -427,15 +443,18 @@ fn is_list_item(line: &str) -> bool {
         || (digits > 0 && rest.starts_with(['.', ')']))
 }
 
-pub(crate) fn without_urls(line: &str) -> String {
+pub(crate) fn without_urls(line: &str) -> Cow<'_, str> {
+    if !line.contains("://") {
+        return Cow::Borrowed(line);
+    }
     line.split_inclusive(char::is_whitespace)
         .filter(|word| !word.contains("://"))
         .collect()
 }
 
-pub(crate) fn without_inline_code(text: &str) -> String {
+pub(crate) fn without_inline_code(text: &str) -> Cow<'_, str> {
     if !text.contains('`') {
-        return text.to_owned();
+        return Cow::Borrowed(text);
     }
     let mut code = false;
     text.chars()
@@ -457,6 +476,10 @@ pub(crate) mod tests {
 
     pub(crate) fn unsure(asked: &str) -> String {
         format!("{asked}{}", format!(" {UNSURE}").repeat(24))
+    }
+
+    fn settled(text: &str) -> Option<Verdict> {
+        plain_rules(text).or_else(|| put(&weigh::last_sentences(text)))
     }
 
     fn asks(label: &str) -> Verdict {

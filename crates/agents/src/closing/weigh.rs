@@ -5,8 +5,8 @@ use fnv::FnvHasher;
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::{
-    Verdict, asks, denies, flat, has, holds_ask, is_courtesy, is_list_item, is_offer, is_quoted,
-    model_input, sentence, sentences, without_inline_code, without_urls,
+    Verdict, asks, denies, flat_straight, has, holds_ask, is_courtesy, is_list_item, is_offer,
+    is_quoted, model_input, sentence, sentences, without_inline_code, without_urls,
 };
 
 const READ: usize = 24;
@@ -166,7 +166,8 @@ pub(crate) fn last_sentences(text: &str) -> Vec<Sentence> {
         {
             before.marks.push("then list");
         }
-        let line = without_urls(&without_inline_code(line));
+        let line = without_inline_code(line);
+        let line = without_urls(&line);
         let parts: Vec<&str> = sentences(&line)
             .filter(|part| !denies(part) && !is_courtesy(part))
             .collect();
@@ -284,9 +285,8 @@ const DEPENDS: [&str; 7] = [
 
 const PARAGRAPHS_BELOW: usize = 4;
 
-pub(super) fn put_question(text: &str) -> Option<String> {
-    last_sentences(text)
-        .iter()
+pub(super) fn put_question(read: &[Sentence]) -> Option<String> {
+    read.iter()
         .rev()
         .take_while(|sentence| sentence.paragraphs_after <= PARAGRAPHS_BELOW)
         .find(|sentence| sentence.is_put())
@@ -335,7 +335,7 @@ impl Sentence {
     fn is_put(&self) -> bool {
         let marked = |mark: &str| self.marks.contains(&mark);
         let choices_follow = marked("then list") || marked("then code");
-        let flat = flat(&self.text.replace('’', "'"));
+        let flat = flat_straight(&self.text);
         let starts = |word: &str| flat.starts_with(&format!(" {word} "));
         marked("asks")
             && !["heading", "table", "quote"].into_iter().any(marked)
@@ -417,9 +417,9 @@ fn weight(bucket: usize) -> f32 {
         .map_or(0.0, |bytes| f32::from(i16::from_le_bytes(*bytes)) / UNIT)
 }
 
-pub(super) fn verdict(text: &str) -> Verdict {
-    let read: Vec<(Sentence, f32)> = last_sentences(text)
-        .into_iter()
+pub(super) fn verdict(read: &[Sentence]) -> Verdict {
+    let read: Vec<(&Sentence, f32)> = read
+        .iter()
         .map(|sentence| {
             let odds = sentence.odds();
             (sentence, odds)

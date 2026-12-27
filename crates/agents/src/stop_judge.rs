@@ -96,7 +96,8 @@ fn build_decide_request(text: &str, facts: &StopFacts) -> DecideRequest {
 }
 
 fn question_sentences(text: &str) -> Vec<String> {
-    let tail = without_inline_code(&closing(model_input(text)));
+    let closing = closing(model_input(text));
+    let tail = without_inline_code(&closing);
     let mut found = Vec::new();
     let mut start = 0;
     let bytes = tail.as_bytes();

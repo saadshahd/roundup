@@ -86,6 +86,10 @@ impl Waits {
         self.closing_question.is_some()
     }
 
+    pub(super) fn is_only_a_closing_question(&self) -> bool {
+        self.dialogs.is_empty() && self.has_closing_question()
+    }
+
     pub(super) fn star(&mut self) {
         self.star_since_tool = true;
     }

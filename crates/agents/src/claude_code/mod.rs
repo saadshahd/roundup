@@ -664,11 +664,13 @@ impl ClaudeCode {
     }
 
     fn delivered(&mut self) -> Option<Status> {
-        if self.ending != Ending::Running
-            || self.status.as_ref().is_none_or(|s| s.kind != Kind::Idle)
-        {
+        let at_prompt = self.status.as_ref().is_some_and(|s| s.kind == Kind::Idle)
+            || self.waits.is_only_a_closing_question();
+        if self.ending != Ending::Running || !at_prompt {
             return None;
         }
+        self.waits.close();
+        self.prompt_id = None;
         self.delivered = true;
         self.background.stopped = false;
         self.after_pre_tool_use = false;

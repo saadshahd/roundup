@@ -266,6 +266,21 @@ fn u9571f_a_program_read_does_not_end_a_turn_opened_after_the_first_star() {
 }
 
 #[test]
+fn a7180c_a_delivered_message_moves_the_agent_on_from_its_closing_question() {
+    let mut a = Clocked::new();
+    let stop =
+        json!({"hook_event_name": "Stop", "last_assistant_message": "Which branch should I use?"});
+    a.at(
+        1,
+        Observation::Signal(json!({"hook_event_name": "UserPromptSubmit"})),
+    );
+    assert_eq!(a.at(2, Observation::Signal(stop)), Some(Kind::NeedsYou));
+    assert_eq!(a.at(3, Observation::Delivered), Some(Kind::Working));
+    let ends = json!({"hook_event_name": "Stop"});
+    assert_eq!(a.at(4, Observation::Signal(ends)), Some(Kind::Idle));
+}
+
+#[test]
 fn sw11629b_a_tool_run_with_no_post_event_keeps_a_star_working_until_it_ends() {
     let mut a = Clocked::new();
     let tool = |a: &mut Clocked, ms: i64, event: &str| {

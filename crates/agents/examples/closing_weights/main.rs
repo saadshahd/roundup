@@ -3,7 +3,7 @@
 #[path = "../../src/closing/mod.rs"]
 mod closing;
 
-use closing::{Verdict, rules, settled, weigh};
+use closing::{Verdict, plain_rules, put, rules, weigh};
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
 
@@ -25,7 +25,9 @@ fn main() {
         let read = if mode == "verdicts" {
             json!({"id": row["id"], "verdict": named(Some(rules(text)))})
         } else {
-            let sentences: Vec<Value> = weigh::last_sentences(text)
+            let read = weigh::last_sentences(text);
+            let settled = plain_rules(text).or_else(|| put(&read));
+            let sentences: Vec<Value> = read
                 .iter()
                 .map(|sentence| {
                     json!({
@@ -34,7 +36,7 @@ fn main() {
                     })
                 })
                 .collect();
-            json!({"id": row["id"], "rules": named(settled(text)), "sentences": sentences})
+            json!({"id": row["id"], "rules": named(settled), "sentences": sentences})
         };
         writeln!(out, "{read}").unwrap();
     }
