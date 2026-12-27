@@ -1,0 +1,44 @@
+diff --git a/lib/jsdom/browser/RenderingScheduler.js b/lib/jsdom/browser/RenderingScheduler.js
+index d23def453b92f71266afc9f76a7a3e1796de146b..82f010205b7ed3a157c4746d5d3aad227fc0e477 100644
+--- a/lib/jsdom/browser/RenderingScheduler.js
++++ b/lib/jsdom/browser/RenderingScheduler.js
+@@ -1,5 +1,7 @@
+ "use strict";
+ 
++const { setTimeout, clearTimeout } = require("node:timers");
++
+ // Each top-level window and its descendant frames share one rendering opportunity.
+ // https://html.spec.whatwg.org/multipage/webappapis.html#update-the-rendering
+ module.exports = class RenderingScheduler {
+diff --git a/lib/jsdom/living/css/match/selector.js b/lib/jsdom/living/css/match/selector.js
+index 028c6f1de9bd8f0f323da7040504df40c78a13ab..9b24e3246ec0c73350c0c6f7447ab98c46e63c4d 100644
+--- a/lib/jsdom/living/css/match/selector.js
++++ b/lib/jsdom/living/css/match/selector.js
+@@ -221,7 +221,7 @@ function hasFocus(element) {
+ 
+ // https://drafts.csswg.org/selectors-4/#focus-visible-pseudo
+ function hasFocusVisible(element) {
+-  return hasFocus(element);
++  return hasFocus(element) && (!element._ownerDocument._focusedByPointer || isReadWrite(element));
+ }
+ 
+ // https://drafts.csswg.org/selectors-4/#focus-within-pseudo
+diff --git a/lib/jsdom/living/helpers/focusing.js b/lib/jsdom/living/helpers/focusing.js
+index 07199f59031656f0cd5f17a9ad8fed87b082f25b..173c3839977fe36210c16f1b87594cd908192f57 100644
+--- a/lib/jsdom/living/helpers/focusing.js
++++ b/lib/jsdom/living/helpers/focusing.js
+@@ -1,5 +1,6 @@
+ "use strict";
+ const FocusEvent = require("../../../generated/idl/FocusEvent.js");
++const MouseEvent = require("../../../generated/idl/MouseEvent.js");
+ const webidl2js = require("../../../generated/idl/webidl2js-api.js");
+ const { getComputedStylePropertyValue } = require("../css/helpers/computed-style.js");
+ const { isDisabled } = require("./form-controls.js");
+@@ -332,6 +333,7 @@ function focusUpdateSteps(oldChain, newChain, newFocusTarget) {
+     const document = entry._ownerDocument;
+     if (isFocusableArea(entry) && document._lastFocusedElement !== entry) {
+       // TODO: Set the navigation API's "focus changed during ongoing navigation" flag.
++      document._focusedByPointer = MouseEvent.isImpl(document._defaultView._currentEvent);
+       document._lastFocusedElement = entry;
+     }
+     // Reflect child-document focus in the parent until navigables have their own focus state.

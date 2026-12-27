@@ -23,6 +23,7 @@ patchedDependencies:
   "@xterm/xterm@6.1.0-beta.338": patches/@xterm__xterm@6.1.0-beta.338.patch
   "@xterm/addon-fit@0.12.0-beta.334": patches/@xterm__addon-fit@0.12.0-beta.334.patch
   "@ui-sdk/core@0.1.0-beta.20": patches/@ui-sdk__core@0.1.0-beta.20.patch
+  jsdom@31.3.0: patches/jsdom@31.3.0.patch
 
 enableGlobalVirtualStore: true
 

@@ -101,7 +101,7 @@ it("u7638a_opening_and_closing_move_nothing_over_time", () => {
     drawer.open(() => <p>item</p>, "pointer", { kind: "todo", project: "/one" });
     flush();
     expect(panel().style.transition).toBe("none");
-    expect(panel().style.transform).toBe("translateX(0)");
+    expect(panel().style.transform).toBe("translateX(0px)");
     expect(panel().dataset.motion).toBe("none");
     drawer.close("pointer");
     flush();
