@@ -12,6 +12,7 @@ pub(crate) struct Facts {
     pub(crate) prompt: bool,
     pub(crate) user_submit: bool,
     pub(crate) session_start: bool,
+    pub(crate) title: bool,
     pub(crate) star: bool,
     pub(crate) exited: bool,
     pub(crate) over: bool,
@@ -39,6 +40,7 @@ impl Facts {
             prompt,
             user_submit,
             session_start,
+            title: matches!(observation, Observation::Title(_)),
             star: matches!(observation, Observation::Title(title) if title.starts_with('✳')),
             exited: matches!(observation, Observation::Exit { .. }),
             over: matches!(observation, Observation::Exit { .. } | Observation::Stopped),
@@ -128,7 +130,7 @@ pub(crate) fn decide(
     if facts.signal && (facts.session_start || moved) {
         effects.push(Effect::SettleSteer);
     }
-    let dismissed = (facts.signal || facts.program)
+    let dismissed = (facts.signal || facts.program || facts.title)
         && was_kind == Some(Kind::NeedsYou)
         && changed
             .as_ref()

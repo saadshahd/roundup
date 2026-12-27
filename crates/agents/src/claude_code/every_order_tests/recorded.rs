@@ -12,6 +12,7 @@ const LIMITS: Limits = Limits {
     shell: true,
     reopens: false,
     interrupt_hook: true,
+    reports: false,
 };
 
 fn seen_as(sent: &Sent) -> Option<String> {

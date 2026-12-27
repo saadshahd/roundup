@@ -16,6 +16,7 @@ mod launch_lean;
 mod models;
 mod note;
 mod one_shot;
+mod open_waits;
 pub(crate) mod overview_cache;
 mod placement;
 mod printed;
@@ -63,6 +64,7 @@ pub(crate) use models::quota_headroom;
 pub use models::{
     LaunchFacts, Lean, Permission, efforts, engines, is_full_id, models, quota_exhausted,
 };
+use open_waits::{HookReach, Shown, Waits};
 pub use profiles::{PROFILES, Profile, SCOUT_TOOLS, SCOUT_TOOLS_NO_MCP, profile};
 pub(crate) use sign_in::{INSTALL_URL, SIGN_IN, signed_in};
 pub use skills::{BANNED, skill_body, skills};
@@ -70,8 +72,8 @@ pub(crate) use start_context::{CONTEXT_START, verbatim_bytes};
 pub use start_context::{
     LEAD_IN, hook_context, permission_allow, read_start_context, session_start_context, steer_bytes,
 };
+use status_label::hook_status;
 pub use status_label::transient_cause;
-use status_label::{HookReach, Waits, hook_status};
 pub use vendor_list::{Listed, Listing, Live};
 
 pub fn programs() -> &'static [&'static str] {
@@ -135,7 +137,6 @@ pub struct ClaudeCode {
     compactions: u64,
     last_compaction: Option<Box<str>>,
     active_at: i64,
-    asking: Option<String>,
     unclear: Option<Arc<UnclearStop>>,
     commands: Arc<Vec<contracts::agent::SessionCommand>>,
     commands_asked: bool,
@@ -174,7 +175,6 @@ impl ClaudeCode {
             background: Box::default(),
             compactions: 0,
             last_compaction: None,
-            asking: None,
             unclear: None,
             commands: Arc::default(),
             commands_asked: false,
@@ -214,7 +214,39 @@ impl ClaudeCode {
         self.settle_counting(kind, label, finishes)
     }
 
+    fn open_wait(&mut self) -> Option<(Kind, String)> {
+        match self.waits.shown()? {
+            Shown::Dialog(opening) => {
+                let (kind, label) = hook_status(opening)?;
+                let event = opening["hook_event_name"].as_str();
+                self.source.raised(event, opening, &label);
+                Some((kind, label))
+            }
+            Shown::ClosingQuestion(label) => {
+                self.source.ask(label);
+                Some((Kind::NeedsYou, label.to_owned()))
+            }
+        }
+    }
+
+    fn show_the_open_wait(&mut self) -> Option<Status> {
+        (self.ending == Ending::Running && self.waits.is_open())
+            .then(|| self.settle(Kind::Working, "working".into()))
+            .flatten()
+    }
+
     fn settle_counting(&mut self, kind: Kind, label: String, finish: bool) -> Option<Status> {
+        let waiting = self.ending == Ending::Running && kind != Kind::NeedsYou;
+        let (kind, label) = match waiting.then(|| self.open_wait()).flatten() {
+            Some((kind, label)) => {
+                if self.shows(kind, &label) {
+                    self.source.pending = None;
+                    return None;
+                }
+                (kind, label)
+            }
+            None => (kind, label),
+        };
         if kind == Kind::Idle {
             self.delivered = false;
         }
@@ -298,6 +330,7 @@ impl ClaudeCode {
                 if kind == Some(Kind::NeedsYou) && !answered {
                     return None;
                 }
+                self.interrupted &= !answered;
                 self.lapsed_start = false;
                 if !self.sheltered() && (kind != Some(Kind::Working) || self.spinner_at.is_some()) {
                     self.spinner_at = Some((self.clock)());
@@ -319,6 +352,11 @@ impl ClaudeCode {
             }
             _ => None,
         }
+    }
+
+    fn shows(&self, kind: Kind, label: &str) -> bool {
+        let status = self.status.as_ref();
+        status.is_some_and(|s| s.kind == kind && s.label == label)
     }
 
     fn sheltered(&self) -> bool {
@@ -392,19 +430,10 @@ impl ClaudeCode {
         }
         self.background.hook(payload);
         self.track_tool(payload);
-        let open = self.waits.count();
         let reach = self.waits.hook(payload);
-        let one_ended = self.waits.count() < open;
         let from_helper = !payload["agent_id"].is_null();
         match (reach, event) {
-            (HookReach::HeldByAWait, _) if one_ended => self.show_the_open_wait(),
-            (HookReach::HeldByAWait, _) => None,
-            (HookReach::TurnBehindAWait, _) => {
-                let asking = self.status.clone();
-                self.turn_signal(payload, completion_changed);
-                self.status = asking;
-                one_ended.then(|| self.show_the_open_wait()).flatten()
-            }
+            (HookReach::BehindAWait, _) => None,
             (HookReach::EndsTheLastWait, Some("SubagentStop")) => {
                 let resumed = self.settle(Kind::Working, "working".into());
                 self.release_hold().or(resumed)
@@ -413,14 +442,6 @@ impl ClaudeCode {
             (HookReach::Passes, Some("Interrupt")) if from_helper => None,
             _ => self.turn_signal(payload, completion_changed),
         }
-    }
-
-    fn show_the_open_wait(&mut self) -> Option<Status> {
-        let opening = self.waits.last_opening()?;
-        let (kind, label) = hook_status(opening)?;
-        let event = opening["hook_event_name"].as_str();
-        self.source.raised(event, opening, &label);
-        self.settle(kind, label)
     }
 
     fn track_tool(&mut self, payload: &Value) {
@@ -446,8 +467,6 @@ impl ClaudeCode {
             self.interrupted = false;
             self.star_showing = false;
             self.final_text = FinalTextKind::Unknown;
-            self.asking = None;
-            self.unclear = None;
             self.source.remember_prompt(payload);
         }
         let mut reading = None;
@@ -484,11 +503,11 @@ impl ClaudeCode {
                 .as_str()
                 .filter(|text| !text.is_empty())
                 .map(|text| (text, closing::rules(text)));
-            self.asking = match &reading {
+            self.unclear = None;
+            self.waits.main_thread_closes_with(match &reading {
                 Some((_, Verdict::Asks(question))) => Some(stop_judge::label(question)),
                 _ => None,
-            };
-            self.unclear = None;
+            });
         }
         match event {
             Some("UserPromptSubmit" | "PreToolUse" | "PostToolUse" | "PostToolUseFailure") => {
@@ -507,6 +526,14 @@ impl ClaudeCode {
         ) {
             self.delivered = false;
             self.compacting = false;
+        }
+        let main_moves_on = matches!(
+            event,
+            Some("UserPromptSubmit" | "PreToolUse" | "StopFailure" | "Interrupt")
+        );
+        if main_moves_on && payload["agent_id"].is_null() {
+            self.waits.main_thread_closes_with(None);
+            self.unclear = None;
         }
         let (mut kind, mut label) = hook_status(payload)?;
         self.source.raised(event, payload, &label);
@@ -528,7 +555,8 @@ impl ClaudeCode {
         ) {
             self.open_tools.clear();
         }
-        if self.background.stopped && kind == Kind::Idle && self.background.holds() {
+        let rests_on_work = self.background.stopped && self.background.holds();
+        if rests_on_work && kind == Kind::Idle && !self.waits.has_closing_question() {
             (kind, label) = (Kind::Working, self.background.label());
         }
         self.after_pre_tool_use = event == Some("PreToolUse");
@@ -592,11 +620,12 @@ impl ClaudeCode {
     }
 
     fn retained(&self) -> Option<background::Retained> {
-        background::Retained::new(&self.background, self.turn_started)
+        background::Retained::new(&self.background, self.turn_started, &self.waits)
     }
 
     fn resume_background(&mut self, kept: background::Retained) {
         self.turn_started = kept.turn_started();
+        self.waits = kept.waits();
         *self.background = kept.reopen();
     }
 
@@ -648,7 +677,6 @@ impl ClaudeCode {
         self.spun_at = None;
         self.interrupted = false;
         self.star_showing = false;
-        self.asking = None;
         self.unclear = None;
         self.settle(Kind::Working, "working".into())
     }
@@ -658,26 +686,15 @@ impl ClaudeCode {
             .status
             .as_ref()
             .is_some_and(|s| s.kind == Kind::Working);
-        match self.asking.clone() {
-            Some(label) => {
-                self.source.ask(&label);
-                self.settle_counting(Kind::NeedsYou, label, finish)
-            }
-            None => self.settle_counting(Kind::Idle, "idle".into(), finish),
-        }
+        self.settle_counting(Kind::Idle, "idle".into(), finish)
     }
 
     fn judged(&mut self, turn: &str, started: i64, question: &str) -> Option<Status> {
         self.unclear
             .take_if(|stop| stop.turn == turn && stop.started == started)?;
         let label = stop_judge::label(&closing::readable(question)?);
-        self.asking = Some(label.clone());
-        let idle = self.status.as_ref().is_some_and(|s| s.kind == Kind::Idle);
-        if idle {
-            self.source.ask(&label);
-            return self.settle(Kind::NeedsYou, label);
-        }
-        None
+        self.waits.main_thread_closes_with(Some(label));
+        self.end_turn()
     }
 
     fn exit(&mut self, code: Option<i32>) -> Option<Status> {
@@ -701,6 +718,7 @@ impl ClaudeCode {
         }
         self.star_parked_since = None;
         self.spinner_at = None;
+        self.waits.close();
         self.settle(Kind::Error, "prompt not accepted".into())
     }
 
@@ -752,10 +770,13 @@ impl ClaudeCode {
             Observation::Program { status, .. }
                 if self.hooked && self.ending == Ending::Running =>
             {
-                self.waits
-                    .answered_by_report(status.kind)
-                    .then(|| self.settle(Kind::Working, "working".into()))
-                    .flatten()
+                let answered = self.waits.answered_by_report(status.kind);
+                self.interrupted &= !answered;
+                match (answered, status.kind) {
+                    (false, _) => None,
+                    (true, Kind::Working) => self.settle(Kind::Working, "working".into()),
+                    (true, _) => self.settle(Kind::Idle, "idle".into()),
+                }
             }
             Observation::Program { .. } if self.hooked => None,
             Observation::Signal(_)
@@ -809,7 +830,6 @@ impl ClaudeCode {
             Observation::Silent => None,
             Observation::Screen(lines) => self.read_start_screen(&lines),
             Observation::Interrupted => {
-                self.waits.close();
                 self.delivered = false;
                 self.compacting = false;
                 self.interrupted = true;
@@ -856,6 +876,7 @@ impl ClaudeCode {
             }
             Observation::ScreenAsked { .. } | Observation::Output => None,
         };
+        let status = status.or_else(|| self.show_the_open_wait());
         (status, completion_changed)
     }
 }

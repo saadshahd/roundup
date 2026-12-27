@@ -46,7 +46,7 @@ Tests: `ps8_terminal_list_carries_a_terminals_program_status` in `crates/rupd/te
 
 **PS9 Agents keep their Kind.** Given a Terminal that backs an Agent, then:
 
-1. an Agent whose Adapter has a hook Signal keeps the Kind its Signals give: a report from inside its Terminal, of any state, changes neither its Kind, its label nor its `since`, whether sent before, during or after a hook (ADR 0006); the record is held and its roll-up is not shown for that Agent (amended by U8030e: `working` after `blocked` ends an open wait);
+1. an Agent whose Adapter has a hook Signal keeps the Kind its Signals give: a report from inside its Terminal, of any state, changes neither its Kind, its label nor its `since`, whether sent before, during or after a hook (ADR 0006); the record is held and its roll-up is not shown for that Agent (amended by U8030e and U8030h: the first report other than `blocked` after a `blocked` one ends the open dialogs);
 2. an Agent whose Adapter has no hook Signal takes the Terminal's Status as an Observation: the Kind of PS7 becomes the Agent's Kind and the label its label, `blocked` from Todos and Routes (A33) still applying over it;
 3. an Agent Terminal's exit ends it as before (a stopped Agent is `done`, not `error`).
 
