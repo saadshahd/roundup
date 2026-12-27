@@ -15,6 +15,7 @@ fn written(screen: &str, text: &str) -> usize {
 async fn na11545b_a_resend_after_no_receipt_writes_the_text_once() {
     let run = child_run::Run::start_with(|project| {
         std::fs::write(project.join("steer-bound-ms"), "300").unwrap();
+        std::fs::write(project.join("receipt-bound-ms"), "300").unwrap();
     })
     .await;
     idle(&run).await;

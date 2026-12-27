@@ -60,6 +60,7 @@ async fn na11693a_a_prompt_to_a_respawned_starting_agent_is_queued() {
 async fn na11693b_a_refused_prompt_carries_the_last_terminal_lines() {
     let run = child_run::Run::start_with(|project| {
         std::fs::write(project.join("steer-bound-ms"), "300").unwrap();
+        std::fs::write(project.join("receipt-bound-ms"), "300").unwrap();
     })
     .await;
     idle(&run).await;
