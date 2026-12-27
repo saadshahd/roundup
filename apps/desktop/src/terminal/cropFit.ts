@@ -1,7 +1,7 @@
 import { FitAddon } from "@xterm/addon-fit";
 import type { Terminal } from "@xterm/xterm";
 
-type Size = { cols: number; rows: number };
+export type Size = { cols: number; rows: number };
 
 export const createCropFit = (terminal: Terminal, element: HTMLElement) => {
   const addon = new FitAddon();

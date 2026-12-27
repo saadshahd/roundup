@@ -132,7 +132,7 @@ export const Bubbles = (props: {
   });
   let before: Element | null = null;
 
-  const extent = (): Extent => extentOf(layer());
+  const extent = (): Extent => extentOf(origin());
 
   const [fromRoot, setFromRoot] = createSignal<readonly { id: string; listed: boolean }[]>([]);
   const [openedHere, setOpenedHere] = createRestartable<readonly string[]>(rail.selected, []);
@@ -245,7 +245,7 @@ export const Bubbles = (props: {
 
       if (corner.width <= 0 || corner.height <= 0) return;
       const prior = untrack(places);
-      const next = Object.fromEntries(Object.entries(prior).map(([id, place]) => [id, clamped(place, untrack(extent))]));
+      const next = Object.fromEntries(Object.entries(prior).map(([id, place]) => [id, clamped(place, extentOf(corner))]));
 
       if (!samePlaces(next, prior)) commitPlaces(next);
 

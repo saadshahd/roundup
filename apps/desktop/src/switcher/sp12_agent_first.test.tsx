@@ -58,6 +58,25 @@ it("sp12_the_agent_and_its_keys_come_before_the_switchers_closing_work", async (
   expect(connected.rail.selected()).toBe("dee");
 });
 
+it("sp12_a_terminal_and_its_keys_come_before_the_switchers_closing_work", async () => {
+  const { connected } = await opened();
+
+  await typeQuery("build");
+  await waitFor(() => expect(rows()).toEqual(["build shell ops"]));
+  switcherKey("Enter");
+
+  const bubble = document.querySelector('[data-bubble="7"] .bubble-body');
+
+  expect(connected.rail.selected()).toBe("ops");
+  expect(dialog()).toBeNull();
+  expect(list()).not.toBeNull();
+  expect(bubble?.contains(document.activeElement)).toBe(true);
+  expect(switcherKey("a").defaultPrevented).toBe(false);
+
+  await waitFor(() => expect(list()).toBeNull());
+  expect(bubble?.contains(document.activeElement)).toBe(true);
+});
+
 it("sp13_the_app_behind_the_open_switcher_takes_no_focus_and_no_press", async () => {
   const { connected } = await opened();
   const row = document.querySelector<HTMLElement>('[role="tree"] [tabindex="0"]');

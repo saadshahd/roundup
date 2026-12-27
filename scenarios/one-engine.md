@@ -20,7 +20,14 @@ Principles (policy): P17 rule 4 gates the per-chunk path and rule 5 the echo of 
 
 **OE3 a hidden Terminal costs the App nothing.** Given a Terminal no Pane shows, when it prints, then the Daemon sends the App no frame for it, and the App holds no rows of it. Given a Pane that goes from one Terminal to the next, then one painter serves both, Terminals shown together hand on all of theirs, a painter no Terminal takes for 2 s is freed, and the next shows no row, selection, mode, key or late frame of the last. Given a Terminal nothing reads, when it prints, then the Daemon sends `terminal.printed {id}` once and `terminal.list` gives it `printed: true`, until anything reads its output or view again. Observer: `oe3_*` over `screens.ts`, `Pane.tsx`, `view.rs` and `stream.rs`.
 
-**OE4 showing a Terminal takes one request and one frame.** Given a Terminal with 10,000 lines of scrollback, when a Pane shows it, then the first frame carries its whole screen and no scrollback, and typing, scrolling and links act on that Terminal from that frame on. A frame is on the painter in the turn it arrives, and a Pane that kept its size and type is not measured again. Observer: `oe4_*`.
+**OE4 showing a Terminal takes one request and one frame.** Given a Terminal with 10,000 lines of scrollback, when a Pane shows it, then the first frame carries its whole screen and no scrollback, and typing, scrolling and links act on that Terminal from that frame on. A frame is on the painter in the turn it arrives, a Pane or bubble that kept its size and type is not measured again, also when the painter was elsewhere in between, and the Terminal the user leaves is not drawn again. Observer: `oe4_*`.
+
+A Terminal shown lately shows its **kept frame** in the turn the user chooses it:
+- The App keeps the last frame it drew of a Terminal, with the stamp the Daemon gave that screen, and asks for the view `since` that stamp. The kept frames together stay under a fixed number of bytes; the one shown longest ago goes first.
+- If the screen is still the one stamped, the Daemon says so and sends no row: the kept frame is the screen. If not, its first frame is a whole one and replaces the kept frame at once. Old and new rows never show together.
+- A kept frame is dropped when the size, font, theme or Daemon connection it was drawn under is no longer the present one. The switch then waits for the live frame.
+- Keys go to the Terminal from the first moment. Copy, links, Find and selection wait until the Daemon has answered.
+- A stamp of one Daemon never matches in another, so a Daemon that restarted always sends a whole frame.
 
 **OE5 scrolling reaches every kept line.** Given a view, when the user scrolls by wheel, scrollbar, key or Find, then the rows are the Daemon's lines at that place; output that arrives meanwhile leaves them still; a program that reads the mouse gets the wheel instead. Observer: `oe5_*`.
 

@@ -170,6 +170,42 @@ it("oe4_a_pane_is_measured_once_for_all_the_terminals_it_shows", async () => {
   expect(screens.show("t-a", document.body.appendChild(document.createElement("div")))).toEqual({ cols: 20, rows: 3 });
 });
 
+it("oe4_a_pane_and_a_bubble_are_not_measured_again_when_the_user_goes_back", async () => {
+  const measured = vi.spyOn(FitAddon.prototype, "proposeDimensions").mockReturnValue({ cols: 40, rows: 5 });
+  const { app, painter, screens, show } = await open(["a", "b"]);
+  const bubble = document.body.appendChild(document.createElement("div"));
+
+  for (const id of ["a", "b"]) viewedTerminal(`t-${id}`, { cols: 40, rows: 5, lines: history(id, 5) }).serve(app);
+
+  show("a");
+  await vi.waitFor(() => expect(rowsOf(painter())).toEqual(history("a", 5)));
+  screens.hide("t-a");
+  measured.mockReturnValue({ cols: 20, rows: 3 });
+  screens.show("t-b", bubble);
+  screens.hide("t-b");
+  measured.mockClear();
+
+  expect(show("a")).toEqual({ cols: 40, rows: 5 });
+  screens.hide("t-a");
+  expect(screens.show("t-b", bubble)).toEqual({ cols: 20, rows: 3 });
+  expect(measured).not.toHaveBeenCalled();
+});
+
+it("oe4_the_terminal_the_user_leaves_is_not_drawn_again", async () => {
+  const { app, painter, screens, show } = await open(["a", "b"]);
+  const drawn = vi.fn();
+
+  for (const id of ["a", "b"]) viewedTerminal(`t-${id}`, { cols: 40, rows: 5, lines: history(id, 5) }).serve(app);
+
+  show("a");
+  await vi.waitFor(() => expect(rowsOf(painter())).toEqual(history("a", 5)));
+  painter().onRender(drawn);
+  screens.hide("t-a");
+  expect(drawn).not.toHaveBeenCalled();
+  show("b");
+  expect(drawn).toHaveBeenCalledOnce();
+});
+
 it("oe4_a_door_and_two_bubbles_shown_again_and_again_make_no_new_painter", async () => {
   const { app, screens, host, painters } = await open(["a", "b", "c", "d"]);
   const bubbles = ["c", "d"].map((id) => ({ id: `t-${id}`, host: document.body.appendChild(document.createElement("div")) }));

@@ -444,8 +444,8 @@ Outside evidence: Rex (Superlogical's Mac terminal multiplexer) opened its palet
 - the 6 steps that dropped in `/Users/atlas/perf-out/runt1.txt` and `runt2.txt` (Issue #11182) are found from that log, and the PR body names them with their cause;
 - policy: `ROUNDUP_ALLOW_WINDOW=1 ./target/release/perf-keystroke` in the Atlas helper exits 0 on three runs at load under 8, with no change to `keystroke-budgets.json` or `DROPPED_SHARE`.
 
-**SP12 the new Agent comes before the Switcher's closing work.** Observer: vitest `sp12_the_agent_and_its_keys_come_before_the_switchers_closing_work` over the App's Switcher, Rail and pane. Given the Switcher open with an Agent highlighted, when the user presses `⏎`, then in that same turn:
-- the Agent is selected, the Switcher is off the screen and is no longer a dialog, and focus is in the Agent's pane;
+**SP12 the new Agent or Terminal comes before the Switcher's closing work.** Observer: vitest `sp12_the_agent_and_its_keys_come_before_the_switchers_closing_work` and `sp12_a_terminal_and_its_keys_come_before_the_switchers_closing_work` over the App's Switcher, Rail and pane. Given the Switcher open with an Agent or a Terminal highlighted, when the user presses `⏎`, then in that same turn:
+- the Agent (or the Terminal's owner) is selected, the Switcher is off the screen and is no longer a dialog, and focus is in the Agent's pane or the Terminal's bubble;
 - the next keys, `Esc` included, reach the pane and never the Switcher;
 - the Switcher's own closing work (removing its list, clearing its query) has not run yet. It runs 100 ms later, so it takes no time from the frame that shows the Agent's rows, and leaves focus and selection alone;
 - opening the Switcher again before that work has run gives an empty query (U2773b).

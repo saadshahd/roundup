@@ -23,6 +23,7 @@ import type { PlayLine } from "./playLines";
 import type { TurnRows } from "./turns";
 import { SerializeAddon } from "@xterm/addon-serialize";
 import { createCropFit } from "./cropFit";
+import { createViewSize, differs } from "./viewSize";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { ClipboardAddon } from "@xterm/addon-clipboard";
 import { LigaturesAddon } from "@xterm/addon-ligatures";
@@ -297,6 +298,16 @@ const flushWrites = (terminal: Terminal): void => {
   (terminal as Terminal & { _core: { _writeBuffer: { flushSync(): void } } })._core._writeBuffer.flushSync();
 };
 
+const resetUnseen = (terminal: Terminal): void => {
+  // SAFETY: pinned xterm 6.1 skips drawing while `_core._renderService._isPaused`, as its own observer sets it for an unseen screen; `drawNow` resumes it when a painter is shown again.
+  const service = (terminal as RenderRows)._core._renderService;
+
+  if (service) service._isPaused = true;
+
+  flushWrites(terminal);
+  terminal.reset();
+};
+
 const hasContent = (terminal: Terminal, cell: IBufferCell): boolean => {
   const buffer = terminal.buffer.active;
 
@@ -490,44 +501,7 @@ const openWithoutSliderSheet = (terminal: Terminal, parent: HTMLElement): void =
   [...parent.querySelectorAll("style")].find((style) => style.textContent?.includes(".xterm-slider"))?.remove();
 };
 
-const differs = (a: Size, b: Size): boolean => a.cols !== b.cols || a.rows !== b.rows;
-
 const DRAWN = ["data-scrollback", "data-terminal-content", "data-terminal-frame"] as const;
-
-const TYPE = ["fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing"] as const;
-
-const createViewSize = (terminal: Terminal, element: HTMLElement, fitter: ReturnType<typeof createCropFit>, measurable: () => boolean, resized: (size: Size) => void) => {
-  let asked: Size = { cols: 0, rows: 0 };
-  let measured: { host: HTMLElement; by: string; size: Size } | null = null;
-
-  const by = () => [fitter.crop(), ...TYPE.map(key => terminal.options[key])].join("|");
-
-  const measure = (): Size | undefined => {
-    const host = element.parentElement;
-    const proposed = measurable() && !element.closest("[hidden]") ? fitter.propose() : undefined;
-
-    measured = proposed && host ? { host, by: by(), size: proposed } : null;
-
-    return proposed;
-  };
-
-  const ask = (proposed = measure()): Size => {
-    const size = proposed ?? { cols: terminal.cols, rows: terminal.rows };
-
-    if (differs(size, asked)) {
-      asked = size;
-      resized(size);
-    }
-
-    return size;
-  };
-
-  return {
-    ask: () => ask(),
-    known: (host: HTMLElement): Size => measured?.host === host && measured.by === by() ? ask(measured.size) : ask(),
-    forget: () => { asked = { cols: 0, rows: 0 }; },
-  };
-};
 
 const followTheme = (terminal: Terminal): void => {
   const follow = () => {
@@ -974,8 +948,7 @@ export const createXtermEmulators = (
       vacate: () => {
         terminal.blur();
         element.remove();
-        flushWrites(terminal);
-        terminal.reset();
+        resetUnseen(terminal);
         view?.forget();
         asking.forget();
         terminal.options.fontSize = DEFAULT_FONT_SIZE;

@@ -24,11 +24,7 @@ export type Extent = { width: number; height: number };
 
 const FALLBACK_EXTENT: Extent = { width: 800, height: 600 };
 
-export const extentOf = (host: HTMLElement | undefined): Extent => {
-  const box = host?.getBoundingClientRect();
-
-  return box && box.width > 0 && box.height > 0 ? { width: box.width, height: box.height } : FALLBACK_EXTENT;
-};
+export const extentOf = ({ width, height }: Extent): Extent => width > 0 && height > 0 ? { width, height } : FALLBACK_EXTENT;
 
 const between = (low: number, high: number, value: number): number => Math.max(low, Math.min(high, value));
 

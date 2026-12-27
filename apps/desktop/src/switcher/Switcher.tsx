@@ -278,7 +278,7 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
     props.onFailure(null);
   };
 
-  const leaveFor = (thing: Extract<Thing, { kind: "node" }>): void => {
+  const leaveFor = (thing: Extract<Thing, { kind: "node" | "terminal" }>): void => {
     closing = closingOn(thing);
     setOpen(false);
     leave.begin();
@@ -322,7 +322,7 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
 
     if (thing.kind === "action") return runAction(thing.action);
 
-    if (thing.kind === "node") return leaveFor(thing);
+    if (thing.kind === "node" || thing.kind === "terminal") return leaveFor(thing);
 
     finish(closingOn(thing));
 
