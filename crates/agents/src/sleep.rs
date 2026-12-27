@@ -8,12 +8,13 @@ const KEPT: usize = 64;
 const CLOCK_READ: Duration = Duration::from_secs(30);
 
 pub async fn wait_for_clock(now: impl Fn() -> i64, due: i64) {
+    let mut read = tokio::time::interval(CLOCK_READ);
     loop {
         let left = due.saturating_sub(now()).max(0) as u64;
         if left == 0 {
             return;
         }
-        tokio::time::sleep(Duration::from_millis(left).min(CLOCK_READ)).await;
+        let _ = tokio::time::timeout(Duration::from_millis(left), read.tick()).await;
     }
 }
 

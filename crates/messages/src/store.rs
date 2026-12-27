@@ -493,7 +493,7 @@ impl Store {
     ) -> Result<Option<Option<String>>, Error> {
         self.db
             .query_row(
-                "SELECT IIF(COALESCE(attempt, ?3) = ?3, content, NULL) FROM message_inbox_last WHERE receiver=?1 AND session=?2",
+                "SELECT CASE WHEN COALESCE(attempt, ?3) = ?3 THEN content END FROM message_inbox_last WHERE receiver=?1 AND session=?2",
                 params![receiver, session, attempt],
                 |r| r.get(0),
             )

@@ -106,13 +106,14 @@ async fn swb11068c_a_store_busy_past_its_own_wait_does_not_end_a_running_child()
         .unwrap()
     };
     let before = prepared();
+    let mut look = tokio::time::interval(Duration::from_millis(1));
     let hold = async {
         while prepared() == before {
-            tokio::time::sleep(Duration::from_millis(1)).await;
+            look.tick().await;
         }
         db.execute_batch("BEGIN IMMEDIATE").unwrap();
         while started(f.dir.path()) < 2 {
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            look.tick().await;
         }
         tokio::time::sleep(Duration::from_secs(6)).await;
         db.execute_batch("COMMIT").unwrap();
