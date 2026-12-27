@@ -58,8 +58,8 @@ async fn swb11068c_a_slow_disk_leaves_a_row_and_the_same_order_returns_it() {
     thaw.send(()).unwrap();
 
     let first = first.await.unwrap();
-    assert_eq!(shown, [first.clone()]);
     assert_eq!(again, first);
+    assert_eq!(shown, [first]);
 }
 
 #[tokio::test]
