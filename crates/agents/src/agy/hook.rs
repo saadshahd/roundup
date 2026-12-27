@@ -183,13 +183,14 @@ pub(crate) fn moved(payload: &Value) -> Option<TurnMove> {
 }
 
 const STARTUP_AUTH_DEFER_MS: i64 = 1_000;
+const STOP_WAIT_MS: i64 = 500;
 
 pub(crate) fn program_moved(
     before: &Before,
     report: Shown,
     blocked: Option<terminal::BlockedKind>,
 ) -> ProgramAction {
-    let idle = || ProgramAction::Follow(Shown::plain(Kind::Idle, "idle"));
+    let idle = || Shown::plain(Kind::Idle, "idle");
     let was_busy = matches!(before.reported, Some(Kind::Working | Kind::NeedsYou));
     match (before.shown, report.kind) {
         (_, Kind::NeedsYou) if blocked == Some(terminal::BlockedKind::Auth) && !before.worked => {
@@ -197,8 +198,15 @@ pub(crate) fn program_moved(
         }
         (_, Kind::NeedsYou) => ProgramAction::Follow(report),
         (_, Kind::Working) => ProgramAction::Follow(Shown::plain(Kind::Working, "working")),
-        (Some(Kind::Working), Kind::Idle) if was_busy || before.interrupted => idle(),
-        (Some(Kind::NeedsYou), Kind::Idle | Kind::Done) if was_busy => idle(),
+        (Some(Kind::Working), Kind::Idle) if was_busy || before.interrupted => {
+            ProgramAction::Follow(idle())
+        }
+        (Some(Kind::Working), Kind::Done) if before.reported == Some(Kind::Working) => {
+            ProgramAction::Defer(idle(), STOP_WAIT_MS)
+        }
+        (Some(Kind::NeedsYou), Kind::Idle | Kind::Done) if was_busy => {
+            ProgramAction::Follow(idle())
+        }
         _ => ProgramAction::Ignore,
     }
 }
