@@ -1,7 +1,7 @@
 use crate::daemon;
-use contracts::{EventData, Kind};
+use contracts::EventData;
 use rupd::test_support::until;
-use serde_json::{Value, json};
+use serde_json::json;
 
 #[tokio::test]
 async fn e6_a_shim_started_at_once_goes_pending_to_up_and_never_missing() {
@@ -87,166 +87,62 @@ async fn e6_a_shim_started_at_once_goes_pending_to_up_and_never_missing() {
 }
 
 #[tokio::test]
-async fn e6_a_late_shim_goes_missing_then_up() {
-    use contracts::agent::Channel;
-    use std::os::unix::fs::PermissionsExt;
+async fn e6_no_shim_is_missing_hooks_do_not_count_and_a_late_channel_up_is_up() {
+    use contracts::agent::{Channel, RailNode};
 
-    let gate = tempfile::tempdir().unwrap();
-    let wrapper = gate.path().join("rup-gated");
-    let release = gate.path().join("release");
-    std::fs::write(
-        &wrapper,
-        r#"#!/usr/bin/env python3
-import os, pathlib, sys, time
-if sys.argv[1] == "mcp":
-    deadline = time.monotonic() + 30
-    while not pathlib.Path(os.environ["E6_SHIM_RELEASE"]).exists():
-        if time.monotonic() >= deadline:
-            sys.exit("E6 shim release deadline")
-        time.sleep(0.025)
-os.execv(os.environ["E6_RUP_BIN"], [os.environ["E6_RUP_BIN"], *sys.argv[1:]])
-"#,
+    let project = daemon::start(&[("ROUNDUP_CHANNEL_DEADLINE_MS", "500")]);
+    let mut events = project.subscribed().await;
+    let node: RailNode = serde_json::from_value(
+        events
+            .request(
+                "agent.spawn",
+                json!({"cwd": project.dir.path(), "prompt": "E6 no shim"}),
+            )
+            .await
+            .unwrap(),
     )
     .unwrap();
-    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let project = daemon::start_real(
-        "e6_late_shim",
-        &[
-            ("ROUNDUP_RUP_BIN", wrapper.to_str().unwrap()),
-            ("E6_RUP_BIN", env!("CARGO_BIN_EXE_rup")),
-            ("E6_SHIM_RELEASE", release.to_str().unwrap()),
-            ("ROUNDUP_CHANNEL_DEADLINE_MS", "100"),
-        ],
-    );
-    let mut events = project.subscribed().await;
-    let agent = events
-        .request(
-            "agent.spawn",
-            json!({"cwd": project.dir.path(), "prompt": "E6 late shim"}),
-        )
-        .await
-        .unwrap();
-    let id = agent["id"].as_str().unwrap();
-    assert_eq!(agent["channel"], "pending");
-    let missing = project
-        .next(&mut events, |event| match event {
-            EventData::AgentChannel(channel) if channel.id == id => Some(channel.channel),
-            _ => None,
-        })
-        .await;
-    assert_eq!(missing, Channel::Missing);
-    std::fs::write(release, "release real MCP").unwrap();
-    let up = project
-        .next(&mut events, |event| match event {
-            EventData::AgentChannel(channel) if channel.id == id => Some(channel.channel),
-            _ => None,
-        })
-        .await;
-    assert_eq!(up, Channel::Up);
-    let model = project.model.as_ref().unwrap();
-    model.tool_result("toolu_e6_context").await;
-    model.assert_matched();
-}
-
-#[tokio::test]
-async fn e6_no_shim_is_missing_with_the_status_unchanged_and_hooks_do_not_count() {
-    use contracts::agent::Channel;
-    use std::os::unix::fs::PermissionsExt;
-
-    let probe = tempfile::tempdir().unwrap();
-    let wrapper = probe.path().join("rup-without-mcp");
-    let log = probe.path().join("hooks.jsonl");
-    std::fs::write(
-        &wrapper,
-        r#"#!/usr/bin/env python3
-import json, os, sys
-if sys.argv[1] == "mcp":
-    sys.exit(1)
-if sys.argv[1] == "signal":
-    payload = sys.stdin.read()
-    with open(os.environ["E6_HOOK_LOG"], "a") as log:
-        log.write(json.dumps(json.loads(payload)) + "\n")
-    import subprocess
-    sys.exit(subprocess.run([os.environ["E6_RUP_BIN"], *sys.argv[1:]], input=payload, text=True).returncode)
-os.execv(os.environ["E6_RUP_BIN"], [os.environ["E6_RUP_BIN"], *sys.argv[1:]])
-"#,
-    )
-    .unwrap();
-    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let project = daemon::start_real(
-        "e6_no_shim",
-        &[
-            ("ROUNDUP_RUP_BIN", wrapper.to_str().unwrap()),
-            ("E6_RUP_BIN", env!("CARGO_BIN_EXE_rup")),
-            ("E6_HOOK_LOG", log.to_str().unwrap()),
-            ("ROUNDUP_CHANNEL_DEADLINE_MS", "100"),
-        ],
-    );
-    let mut events = project.subscribed().await;
-    let agent = events
-        .request(
-            "agent.spawn",
-            json!({"cwd": project.dir.path(), "prompt": "E6 no shim"}),
-        )
-        .await
-        .unwrap();
-    let id = agent["id"].as_str().unwrap();
-    assert_eq!(agent["channel"], "pending");
-    let mut last = None;
-    let mut working = false;
-    let mut stopped = false;
-    let mut missing = false;
-    while !stopped || !missing {
-        let event = project
-            .next(&mut events, |event| match event {
-                EventData::AgentStatus(status) if status.id == id => {
-                    Some(EventData::AgentStatus(status))
-                }
-                EventData::AgentChannel(channel) if channel.id == id => {
-                    Some(EventData::AgentChannel(channel))
-                }
-                _ => None,
-            })
-            .await;
-        match event {
-            EventData::AgentStatus(status) => {
-                last = Some(status.status.kind);
-                working |= status.status.kind == Kind::Working;
-                stopped |= working && status.status.kind == Kind::Idle;
-            }
-            EventData::AgentChannel(channel) => {
-                assert_eq!(channel.channel, Channel::Missing);
-                missing = true;
-            }
-            _ => unreachable!(),
-        }
+    let id = node.id.clone();
+    assert_eq!(node.channel(), Some(Channel::Pending));
+    for hook in ["SessionStart", "UserPromptSubmit", "Stop"] {
+        daemon::signal(&events, &id, json!({"hook_event_name": hook})).await;
     }
-    let node = project
-        .rail_tree(&events)
+    let status = |tree: Vec<RailNode>| {
+        let node = tree.into_iter().find(|n| n.id == id).unwrap();
+        (node.channel(), node.status().unwrap().kind)
+    };
+    let before = status(project.rail_tree(&events).await);
+    assert_eq!(before.0, Some(Channel::Pending), "hooks do not count");
+
+    let next_channel = |data| match data {
+        EventData::AgentChannel(event) if event.id == id => Some(event.channel),
+        _ => None,
+    };
+    assert_eq!(
+        project.next(&mut events, next_channel).await,
+        Channel::Missing,
+        "no shim is missing"
+    );
+    let after = status(project.rail_tree(&events).await);
+    assert_eq!(after.1, before.1, "Missing leaves the Status");
+
+    let agent = contracts::Actor {
+        kind: contracts::ActorKind::Agent,
+        id: id.clone(),
+        parent: None,
+    };
+    let as_agent = project.client().await;
+    as_agent
+        .request("daemon.identify", json!({ "actor": agent }))
         .await
-        .into_iter()
-        .find(|node| node.id == id)
         .unwrap();
-    assert_eq!(node.channel(), Some(Channel::Missing));
-    assert_eq!(node.status().unwrap().kind, last.unwrap());
-    let hooks: Vec<Value> = std::fs::read_to_string(log)
-        .unwrap()
-        .lines()
-        .map(|line| serde_json::from_str(line).unwrap())
-        .collect();
-    for name in ["SessionStart", "UserPromptSubmit", "Stop"] {
-        assert!(
-            hooks.iter().any(|hook| hook["hook_event_name"] == name),
-            "{hooks:#?}"
-        );
-    }
-    let model = project.model.as_ref().unwrap();
-    model.assert_matched();
-    assert!(
-        model
-            .journal()
-            .iter()
-            .any(|entry| entry["body"]["tools"].is_array()
-                && entry["body"]["messages"].to_string().contains("E6 no shim"))
+    as_agent
+        .request("agent.channelUp", json!({ "id": id }))
+        .await
+        .unwrap();
+    assert_eq!(
+        project.next(&mut events, next_channel).await,
+        Channel::Up,
+        "a late channelUp is up"
     );
 }

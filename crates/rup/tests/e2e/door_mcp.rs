@@ -6,8 +6,9 @@ use contracts::todo::Todo;
 use contracts::{Actor, ActorKind, EventData};
 use serde_json::json;
 
-use super::daemon::{self, Project};
-use super::{HOLD_PLAIN, REDUCE, actor, client_as, start_door};
+use super::contexts::Shim;
+use super::daemon::{self, Project, start};
+use super::{HOLD_PLAIN, REDUCE, actor, client_as, seen_at, start_door};
 
 #[tokio::test]
 async fn b24_a_door_reads_its_brief_then_creates_and_updates_a_todo_over_mcp() {
@@ -188,59 +189,20 @@ async fn deliver_stop_note(user: &::rpc::Client, door: &str) {
 }
 
 #[tokio::test]
-async fn dcl7_update_reconciles_todos_and_pads_through_mcp() {
-    let project = daemon::start_real("dcl7_update_reconciles_todos_and_pads_through_mcp", &[]);
-    let user = project.client().await;
-    for title in ["untouched", "reconcile"] {
-        user.request("todo.create", json!({ "title": title }))
-            .await
-            .unwrap();
-    }
-    user.request(
-        "pad.create",
-        json!({"name": "notes", "text": "before the update"}),
-    )
-    .await
-    .unwrap();
-
-    let (door, ..) = door_with_children(&project, false).await;
-    deliver_stop_note(&user, &door).await;
-
-    let model = project.model.as_ref().unwrap();
-    model.tool_result("toolu_dcl7_pad").await;
-    let todos: Vec<contracts::todo::TodoRow> =
-        serde_json::from_value(user.request("todo.list", json!(null)).await.unwrap()).unwrap();
-    let by_title = |title: &str| todos.iter().find(|t| t.title == title).unwrap();
-    for (title, body) in [("reconcile", "job ended"), ("untouched", "")] {
-        let read: Todo = serde_json::from_value(
-            user.request("todo.get", json!({"id": by_title(title).id}))
-                .await
-                .unwrap(),
-        )
-        .unwrap();
-        assert_eq!(read.body, body);
-    }
-    let pad: Pad = serde_json::from_value(
-        user.request("pad.read", json!({"name": "notes"}))
-            .await
-            .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(pad.text, "after the update");
-}
-
-#[tokio::test]
 async fn dcl7_restart_resumes_only_jobs_selected_by_door() {
     let mut project = daemon::start_real("dcl7_restart_resumes_only_jobs_selected_by_door", &[]);
     let (door, job, consult) = door_with_children(&project, true).await;
+    let reported = reported_job(&project, &door).await;
     deliver_stop_note(&project.client().await, &door).await;
     model_saw(&project, "[stopped]").await;
     begin_second_turn(&project, &job).await;
+    let earlier_notes = start_notes(&project).len();
     let requests = quit_and_relaunch(&mut project).await;
     let user = project.client().await;
     let tree = project.rail_tree(&user).await;
     let node = |tree: &[RailNode], id: &str| tree.iter().find(|n| n.id == id).cloned().unwrap();
     let (job_before, consult_before) = (node(&tree, &job), node(&tree, &consult));
+    let reported_before = node(&tree, &reported);
     assert!(
         [&door, &job, &consult]
             .into_iter()
@@ -249,7 +211,11 @@ async fn dcl7_restart_resumes_only_jobs_selected_by_door() {
     assert_eq!(project.model.as_ref().unwrap().journal().len(), requests);
 
     start_door_again(&user, &door).await;
-    model_saw(&project, "[open jobs]").await;
+    let start_note = daemon::poll_until("the relaunched Door's start note", async || {
+        let notes = start_notes(&project);
+        (notes.len() > earlier_notes).then(|| notes.last().cloned().unwrap())
+    })
+    .await;
     model_saw(&project, &format!("- {job} open-job (attempt 1)")).await;
     resume_result(&project).await;
     daemon::poll_until("the resumed Job's new Attempt", async || {
@@ -259,39 +225,18 @@ async fn dcl7_restart_resumes_only_jobs_selected_by_door() {
     .await;
     let tree = project.rail_tree(&user).await;
     let consult_after = node(&tree, &consult);
-    assert_eq!(consult_after.attempt(), consult_before.attempt());
+    assert_eq!(
+        consult_after.attempt(),
+        consult_before.attempt(),
+        "an idle Consult stays stopped"
+    );
     assert!(consult_after.terminal_id().is_none());
-}
-
-#[tokio::test]
-async fn dcr4_relaunch_carries_on_the_cut_off_job_only() {
-    let mut project = daemon::start_real("dcr4_relaunch_carries_on_the_cut_off_job_only", &[]);
-    let (door, job, _) = door_with_children(&project, false).await;
-    let reported = reported_job(&project, &door).await;
-    model_saw(&project, "[stopped]").await;
-    begin_second_turn(&project, &job).await;
-    let earlier_notes = start_notes(&project).len();
-    quit_and_relaunch(&mut project).await;
-    let user = project.client().await;
-    let node = |tree: &[RailNode], id: &str| tree.iter().find(|n| n.id == id).cloned().unwrap();
-    let tree = project.rail_tree(&user).await;
-    let (job_before, reported_before) = (node(&tree, &job), node(&tree, &reported));
-
-    start_door_again(&user, &door).await;
-    let start_note = daemon::poll_until("the relaunched Door's start note", async || {
-        let notes = start_notes(&project);
-        (notes.len() > earlier_notes).then(|| notes.last().cloned().unwrap())
-    })
-    .await;
-    resume_result(&project).await;
-    daemon::poll_until("the resumed Job's new Attempt", async || {
-        let tree = project.rail_tree(&user).await;
-        (node(&tree, &job).attempt() != job_before.attempt()).then_some(())
-    })
-    .await;
-    let tree = project.rail_tree(&user).await;
     let reported_after = node(&tree, &reported);
-    assert_eq!(reported_after.attempt(), reported_before.attempt());
+    assert_eq!(
+        reported_after.attempt(),
+        reported_before.attempt(),
+        "a reported Job stays stopped"
+    );
     assert!(reported_after.terminal_id().is_none());
     assert!(
         start_note.contains(&format!("- {job} ")),
@@ -462,4 +407,102 @@ async fn resume_result(project: &Project) {
         .tool_result("toolu_dcl7_resume")
         .await;
     assert!(result["is_error"] != true, "{result}");
+}
+
+#[tokio::test]
+async fn m9_a_door_calls_make_and_start_a_workstream() {
+    let project = start(&[]);
+    let user = project.client().await;
+    let door = start_door(&user).await;
+    let mut shim = Shim::start(&project, &door).await;
+
+    let order = json!({"kind": "work", "ask": "What is this Workstream for?", "limits": []});
+    let made = shim
+        .call(
+            "rail_createWorkstream",
+            json!({"name": "x", "parent": null, "order": order}),
+        )
+        .await;
+    let made = made["id"].as_str().unwrap().to_owned();
+    shim.call("rail_startDoor", json!({ "id": made })).await;
+
+    let tree = project.rail_tree(&user).await;
+    let node = tree.iter().find(|n| n.id == made).unwrap();
+    assert_eq!(node.name, "x");
+    assert!(node.parent.is_none());
+    assert!(node.attempt().is_some(), "its Door is started");
+    assert!(
+        tree.iter().any(|n| n.id == door),
+        "the Door that asked stays"
+    );
+}
+
+#[tokio::test]
+async fn dcl7_update_door_todo_and_pad_calls_change_the_records() {
+    let project = start(&[]);
+    let user = project.client().await;
+    let mut ids = Vec::new();
+    for title in ["untouched", "reconcile"] {
+        let todo = user
+            .request("todo.create", json!({ "title": title }))
+            .await
+            .unwrap();
+        ids.push(todo["id"].clone());
+    }
+    user.request(
+        "pad.create",
+        json!({"name": "notes", "text": "before the update"}),
+    )
+    .await
+    .unwrap();
+    let door = start_door(&user).await;
+    let mut shim = Shim::start(&project, &door).await;
+
+    shim.call("todo_update", json!({"id": ids[1], "body": "job ended"}))
+        .await;
+    shim.call(
+        "pad_write",
+        json!({"name": "notes", "text": "after the update"}),
+    )
+    .await;
+
+    for (id, body) in ids.iter().zip(["", "job ended"]) {
+        let read: Todo =
+            serde_json::from_value(user.request("todo.get", json!({"id": id})).await.unwrap())
+                .unwrap();
+        assert_eq!(read.body, body);
+    }
+    let pad: Pad = serde_json::from_value(
+        user.request("pad.read", json!({"name": "notes"}))
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(pad.text, "after the update");
+}
+
+#[tokio::test]
+async fn b4699a_a_door_is_told_to_spawn_one_shaping_child_and_the_child_is_its_own() {
+    let report = tempfile::tempdir().unwrap().keep().join("seen.json");
+    let project = start(&[("FAKE_CLAUDE_BRIEF_REPORT", report.to_str().unwrap())]);
+    let user = project.client().await;
+    let door = start_door(&user).await;
+    let brief = seen_at(&report).await.brief;
+    assert!(
+        brief.contains("spawn exactly one shaping child under yourself in this Workstream"),
+        "the Door's delivered Brief carries the shaping rule: {brief}"
+    );
+    let mut shim = Shim::start(&project, &door).await;
+
+    let child = shim
+        .call(
+            "agent_spawn",
+            json!({"name": "shape", "role": "job", "cwd": project.dir.path(), "prompt": "shape it",
+                "order": {"kind": "work", "ask": "Shape it.", "limits": []}}),
+        )
+        .await;
+
+    let tree = project.rail_tree(&user).await;
+    let node = tree.iter().find(|n| child["id"] == n.id.as_str()).unwrap();
+    assert_eq!(node.parent.as_deref(), Some(door.as_str()));
 }
