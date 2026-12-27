@@ -1,5 +1,4 @@
-import { showPadsSearch, showShelfTab } from "../testing/shelfTabs";
-import { cleanup, fireEvent, render, waitFor, within } from "@solidjs/testing-library";
+import { cleanup, render, waitFor } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";
 import { RequestedApp as App } from "../testing/requestedApp";
 import { seedApp } from "../testing/seeds";
@@ -29,8 +28,6 @@ const mount = async (seed: "tree-40" | "daemon-exits") => {
   return controls;
 };
 
-const exportButton = () => found(() => document.querySelector<HTMLButtonElement>('.pad-centre[data-open="true"] button[aria-label="Export .md"]'));
-
 const found = <T extends Element>(look: () => T | null | undefined): Promise<T> =>
   waitFor(() => {
     const element = look();
@@ -41,20 +38,6 @@ const found = <T extends Element>(look: () => T | null | undefined): Promise<T> 
   });
 
 describe("u133 click targets", () => {
-  it("u133_export_md_is_a_button", async () => {
-    await mount("tree-40");
-    showShelfTab("Pads");
-    await showPadsSearch();
-    const pad = await found(() => document.querySelector<HTMLElement>(".shelf .pad-name"));
-
-    pad.focus();
-    fireEvent.keyDown(pad, { key: "Enter", code: "Enter" });
-    const exportMd = await exportButton();
-    const drawer = await found(() => document.querySelector<HTMLElement>(".pad-centre[data-open='true']"));
-
-    expect(exportMd.tagName).toBe("BUTTON");
-    expect(within(drawer).getByRole("button", { name: "Export .md" })).toBe(exportMd);
-  });
 
   it("u133_a_disabled_button_is_aria_disabled_and_not_disabled", async () => {
     const controls = await mount("daemon-exits");

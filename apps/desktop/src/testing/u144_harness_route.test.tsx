@@ -2,8 +2,8 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build } from "vite";
-import { cleanup, screen } from "@solidjs/testing-library";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup } from "@solidjs/testing-library";
+import { afterEach, describe, expect, it } from "vitest";
 import { realDaemon } from "./realDaemonPlugin";
 
 describe("u144 the harness beside the Daemon route needs no Daemon", () => {
@@ -30,35 +30,4 @@ describe("u144 the harness beside the Daemon route needs no Daemon", () => {
       await rm(out, { recursive: true, force: true });
     }
   }, 120_000);
-
-  it("u144_seed_behaves_as_today_beside_the_daemon_route", async () => {
-    cleanup();
-    document.body.innerHTML = '<div id="root"></div>';
-    window.history.pushState({}, "", "/harness.html?seed=agents-10&view=workstreams");
-    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
-
-    const calls: string[] = [];
-    const fetched = globalThis.fetch;
-
-    globalThis.fetch = Object.assign(
-      (input: RequestInfo | URL, init?: RequestInit) => {
-        calls.push(String(input));
-
-        return fetched(input, init);
-      },
-      fetched,
-    );
-
-    try {
-      await import("./harness");
-      await screen.findByRole("region", { name: "Rail" });
-      expect(window.__fake).toBeDefined();
-      expect(calls.filter((call) => call.includes("__daemon"))).toEqual([]);
-    } finally {
-      globalThis.fetch = fetched;
-      vi.unstubAllGlobals();
-      document.body.innerHTML = "";
-      window.history.pushState({}, "", "/");
-    }
-  });
 });

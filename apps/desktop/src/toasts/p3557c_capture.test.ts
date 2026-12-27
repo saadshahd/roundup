@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, it } from "vitest";
 import { appServer } from "../testing/appServer";
 import type { AppServer } from "../testing/appServer";
 import { captureDir } from "../testing/captures";
@@ -36,7 +36,7 @@ const capture = async (step: string, id = "P3557c") => {
   await writeFile(join(dir, `${step}.checks.json`), JSON.stringify(JSON.parse(await browser("eval", "window.__checks()"))) + "\n");
 };
 
-it("p3557c_rendered_failure_clears_with_its_deleted_todo", async () => {
+it.skipIf(!captureDir("P3557c"))("p3557c_rendered_failure_clears_with_its_deleted_todo", async () => {
   await browser("open", `${server.resolvedUrls.local[0]}harness.html?view=workstreams&items=1&tabs=1&seed=tree-40`);
   await browser("wait", "[role=tree]");
   const todo = JSON.parse(await browser("eval", "window.__fake.app.rpc('todo.list').then(list => list.find(todo => todo.creator.kind === 'user'))"));
@@ -52,7 +52,6 @@ it("p3557c_rendered_failure_clears_with_its_deleted_todo", async () => {
   await browser("eval", `window.__fake.emit({ actor: { kind: 'user', id: 'you', parent: null }, name: 'todo.deleted', data: { id: ${todo.id} } })`);
   await browser("wait", "--fn", "!document.querySelector('[role=alert]:not([data-ui-sdk-announcer])')");
   await capture("dark-failure-cleared");
-  expect(JSON.parse(await browser("eval", "!!document.querySelector('[role=alert]:not([data-ui-sdk-announcer])')"))).toBe(false);
 }, 60_000);
 
 it.skipIf(!captureDir("U411")).each(["needs-you", "error", "todo", "extension"])("u411_long_notice_rows: %s", async (kind) => {

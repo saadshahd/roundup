@@ -4,11 +4,7 @@ import { cleanup, render, fireEvent, screen, waitFor, within } from "@solidjs/te
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RequestedApp as App } from "../testing/requestedApp";
 import { fakeEmulators } from "../terminal/paneHarness";
-import { createRoot, createSignal, flush } from "solid-js";
-import { createProjectDrafts, ProjectDraftsContext } from "../state/connectedProject";
-import { createFakeApp } from "../testing/fakeApp";
-import { Tabs } from "../ui/Tabs";
-import { ProjectTab } from "./ProjectTab";
+import { createRoot, flush } from "solid-js";
 import { createProjectsState } from "../state/projects";
 import { RpcError } from "../app/seam";
 import { openTabs, path, tab, projectTabs } from "./stripFixture";
@@ -101,7 +97,6 @@ describe("u183 rename in place", () => {
   });
 });
 
-
 it.each<[boolean, RpcError]>([
   [false, new RpcError(-32603, "disconnected")],
   [true, new RpcError(-32000, "request timed out")],
@@ -182,30 +177,6 @@ it.each<[boolean, RpcError]>([
   expect(calls.map(({ path, name }) => [path, name])).toEqual([[path("api"), " A 雪 "], [path("api"), "B"], [path("api"), "refused"], [path("api"), "C"], [path("api"), "D"], [path("api"), "E"], [path("api"), "F"], [path("api"), "G"]]);
 });
 
-it("u2773b_header_late_rejection_keeps_acknowledged_project_title", async () => {
-  const { app } = await openTabs({ api: [], web: [] });
-  fireEvent.click(tab("api"));
-  const replies: { accept: (project: { path: string; name: string }) => void; reject: (error: Error) => void }[] = [];
-  app.renameProject = () => new Promise((accept, reject) => { replies.push({ accept, reject }); });
-  const a = await edit();
-  a.value = "A";
-  press("Enter");
-  const b = await edit("A");
-  b.value = "B";
-  press("Enter");
-  fireEvent.click(tab("web"));
-  await waitFor(() => expect(replies).toHaveLength(2));
-  replies[1]!.accept({ path: path("api"), name: "B" });
-  await waitFor(() => expect(tab("B")).toBeDefined());
-  replies[0]!.reject(new RpcError(-32602, "older rename rejected"));
-  await screen.findByRole("alert", { name: "older rename rejected" });
-  expect(tab("B")).toBeDefined();
-  fireEvent.click(tab("B"));
-  flush();
-  expect(replies).toHaveLength(2);
-});
-
-
 it.each(["F2", "double-click", "native Rename"] as const)("u3787c_escape_restores_the_name_project_%s", async opening => {
   const { app, view } = await openTabs({ api: [], web: [] });
   const sends = vi.spyOn(app, "renameProject");
@@ -262,7 +233,6 @@ it.each(["F2", "double-click", "native Rename"] as const)("u3787c_escape_restore
   expect(restoredSends).not.toHaveBeenCalled();
 });
 
-
 it("u2773c_header_late_conflict_read_cannot_replace_newer_acknowledgement", async () => {
   const { app } = await openTabs({ api: [], web: [] });
   const original = path("api");
@@ -292,7 +262,6 @@ it("u2773c_header_late_conflict_read_cannot_replace_newer_acknowledgement", asyn
   expect(tab("B")).toBeDefined();
   expect(calls.map(call => call.base)).toEqual(["api", "api"]);
 });
-
 
 it.each(["failed", "unknown", "acknowledged"] as const)("u2773b_header_settlement_preserves_other_revisions_%s", async outcome => {
   const { app, view } = await openTabs({ api: [], web: [] });

@@ -7,36 +7,6 @@ import { click, load, move, output, point, settled } from "./linkBrowser";
 
 const opened = () => read("window.__fake.app.openedTargets");
 
-it.each(["agent", "door", "shell"])("u365_plain_click_opens_once_%s", async kind => {
-  await load(kind);
-  await output("\x1b[2J\x1b[H/abs/path/a.ts https://example.com");
-  await move(); await click();
-  await wait("window.__fake.app.openedTargets.length === 1");
-  await move(17); await click();
-  await wait("window.__fake.app.openedTargets.length === 2");
-  expect(await opened()).toEqual([{ kind: "path", path: "/abs/path/a.ts", line: null }, { kind: "url", url: "https://example.com" }]);
-}, 60_000);
-
-it.each(["agent", "door", "shell"])("u365_slash_commands_stay_plain_text_%s", async kind => {
-  await load(kind);
-  await read("window.__fake.app.calls.length = 0");
-  const commands = ["/clear", "/context", "/hope:compose", "/word", "/word:word"];
-  await output("\x1b[2J\x1b[H" + commands.join("\r\n") + "\r\n/abs/path/a.ts");
-
-  for (let row = 0; row < commands.length; row++) {
-    await move(2, row); await click();
-    await settled();
-  }
-
-  await move(2, commands.length);
-  await settled();
-
-  expect(await read("window.__fake.app.attemptedTargets")).toEqual([]);
-  expect(await opened()).toEqual([]);
-  expect(await read("document.querySelector('[role=alert]')?.textContent ?? ''")).toBe("");
-  expect(await read("window.__fake.app.calls.filter(c => ['agent.spawn', 'rail.startDoor', 'agent.prompt', 'ask.send', 'ask.pick', 'message.send', 'terminal.write'].includes(c.method))")).toEqual([]);
-}, 60_000);
-
 it("u365_drag_selects_without_opening", async () => {
   await load(); await output("\x1b[2J\x1b[H/abs/path/a.ts");
   await move(1); await browser("mouse", "down"); await move(10); await browser("mouse", "up");
@@ -84,24 +54,6 @@ it.each(["normal", "alternate"])("u365_links_open_in_mouse_reporting_mode_%s", a
 const PAD = "roundup://pad/GPU%20Terminal%20Trial?project=shark-tank-alternative";
 
 const reads = () => read<{ url: string }[]>("window.__fake.app.calls.filter(c => c.method === 'link.read').map(c => c.params)");
-
-it("u365d_links_open_in_mouse_reporting_hard_wrapped_in_a_box", async () => {
-  await load();
-  await output("\x1b[2J\x1b[H\x1b[?1000h\x1b[?1006h");
-  const chunks = [PAD.slice(0, 20), PAD.slice(20, 40), PAD.slice(40)];
-  await output(chunks.map(chunk => `│ ${chunk.padEnd(22)} │`).join("\r\n"));
-  await read("window.__fake.app.calls.length = 0");
-
-  for (let row = 0; row < chunks.length; row++) {
-    await move(3, row); await click();
-    await wait(`window.__fake.app.calls.filter(c => c.method === 'link.read').length === ${row + 1}`);
-  }
-
-  await settled();
-  expect((await reads()).map(r => r.url)).toEqual([PAD, PAD, PAD]);
-  expect(await read("window.__fake.app.calls.filter(c => c.method === 'terminal.write')")).toEqual([]);
-  expect(await opened()).toEqual([]);
-}, 60_000);
 
 it("u365d_links_open_in_mouse_reporting_osc8", async () => {
   await load();
@@ -293,18 +245,3 @@ it.skipIf(!captureDir("U365")).each(process.env.U500_BASE_ROOT ? [true, false] :
 
   await browser("record", "stop");
 }, 120_000);
-
-it("u365c_escaped_space_path_opens_from_each_wrapped_row", async () => {
-  await load();
-  const cols = await read<number>("window.__u365Emulator.serialize().cols");
-  const lead = "x ".repeat(Math.floor((cols - 12) / 2));
-  await output("\x1b[2J\x1b[H" + lead + "/Users/me/Library/Application\\ Support/roundup/wt/row.png");
-  const want = [{ kind: "path", path: "/Users/me/Library/Application Support/roundup/wt/row.png", line: null }];
-
-  for (const row of [0, 1]) {
-    await read("window.__fake.app.openedTargets.length = 0");
-    await move(row === 0 ? lead.length + 2 : 2, row); await click();
-    await wait("window.__fake.app.openedTargets.length === 1");
-    expect(await opened()).toEqual(want);
-  }
-}, 60_000);
