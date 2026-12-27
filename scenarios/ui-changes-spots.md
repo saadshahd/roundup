@@ -24,7 +24,7 @@ Asserted in `u7704a_a_tools_spot_is_marked_at_its_lines_and_names_its_source`.
 
 **U7704d every turn end reads again.** Given the spots of U7704a, when an Agent's turn ends, with a file written or not, then `agent.spots` is asked once more; the marks of the last answer stay until the new one lands, and a tool's post that landed meanwhile shows. Asserted in `u7704d_a_turn_end_reads_again_and_keeps_the_marks_meanwhile`.
 
-**U7704e a spot no line shows is listed.** Given a spot on `pkg/src/new.ts` that ends past its last line and one on a file the listing lacks, then the file's diff ends with a group "Other spots" that holds the first (its source, lines and message), and the Overview holds the second in the same group, after the modules. Asserted in `u7704e_a_spot_no_line_shows_is_listed_under_other_spots`.
+**U7704e a spot no line shows is listed.** Given a spot on `pkg/src/new.ts` that ends past its last line and one on a file the listing lacks, then the file's diff ends with a group "Other spots" that holds the first (its source, lines and message), and the same group stands under the list and holds the second. Asserted in `u7704e_a_spot_no_line_shows_is_listed_under_other_spots`.
 
 **U7704f the read's states are drawn on purpose.** Given a read that fails, then the view says "Couldn't read spots" with its cause and Retry, which asks again; a read pending or finding none says nothing. Asserted in `u7704f_a_failed_read_says_its_cause_and_retry_asks_again`.
 
