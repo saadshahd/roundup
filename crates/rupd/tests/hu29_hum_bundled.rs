@@ -274,7 +274,7 @@ async fn hu95_a_real_daemon_draws_the_panel_and_one_answer_starts_the_kind() {
             .any(|n| {
                 n["kind"] == "agent"
                     && n["parent"] == group["id"]
-                    && n["name"] == format!("#{id} Talk")
+                    && n["name"] == format!("#{id} Build")
             })
             .then_some(())
     })
