@@ -1,6 +1,7 @@
 import { copy as appCopy } from "./copy";
 import type { Size } from "./emulator";
 import type { RectState, SurfaceRect } from "./nativeProtocol";
+import { createScrollbar } from "./nativeScrollbar";
 
 export const DEFAULT_SIZE: Size = { cols: 80, rows: 24 };
 
@@ -66,10 +67,12 @@ export const createNativeDom = (id: string, ariaLabel: string) => {
   sentinel.spellcheck = false;
   sentinel.setAttribute("aria-label", ariaLabel);
 
-  surface.append(sentinel);
+  const scrollbar = createScrollbar();
+
+  surface.append(sentinel, scrollbar);
   element.append(surface);
 
-  return { element, surface, sentinel };
+  return { element, surface, sentinel, scrollbar };
 };
 
 export const isBubbleHost = (host: HTMLElement | null): boolean =>

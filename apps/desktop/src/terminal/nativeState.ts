@@ -62,6 +62,7 @@ export type NativeState = {
   readonly element: HTMLDivElement;
   readonly surface: HTMLDivElement;
   readonly sentinel: HTMLDivElement;
+  readonly scrollbar: HTMLDivElement;
   readonly reservedKeys: ReservedKeysFeed;
   readonly caller: NativeCaller;
   readonly probe: EchoProbe | undefined;
@@ -78,7 +79,7 @@ export type NativeState = {
 
 export const createNativeState = (initialId: string, hideSurface: (state: NativeState) => void, probe?: EchoProbe, scope?: string): NativeState => {
   const fontSize = untrack(() => appSettings().fontSize) || DEFAULT_FONT_SIZE;
-  const { element, surface, sentinel } = createNativeDom(initialId, appCopy.terminal);
+  const { element, surface, sentinel, scrollbar } = createNativeDom(initialId, appCopy.terminal);
 
   const state: NativeState = {
     id: initialId,
@@ -129,6 +130,7 @@ export const createNativeState = (initialId: string, hideSurface: (state: Native
     element,
     surface,
     sentinel,
+    scrollbar,
     reservedKeys: createReservedKeysFeed(sentinel, (keys) => { if (!state.disposed && state.attached) state.caller.fire("gpu_terminal_set_reserved_keys", { terminalId: state.surfaceId, keys }); }),
     caller: createNativeCaller(),
     probe,

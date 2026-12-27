@@ -53,10 +53,30 @@
   border-radius: var(--radius-scrollbar);
 }
 
+.gpu-terminal-scrollbar {
+  position: absolute;
+  right: var(--stroke-width);
+  width: var(--scrollbar-thumb-width);
+  border-radius: var(--radius-scrollbar);
+  background: var(--scrollbar-thumb);
+  opacity: 0;
+  transition: opacity var(--duration-scrollbar) var(--easing-out);
+  pointer-events: none;
+}
+
+[data-scroll-active][data-scrollback] .gpu-terminal-scrollbar {
+  opacity: 1;
+}
+
+.bubble .gpu-terminal-scrollbar {
+  right: calc(var(--space-3) + var(--stroke-width));
+}
+
 @media (prefers-reduced-motion: reduce) {
  .scrollbar-slot,
  .app-scrollbar,
- .xterm .xterm-scrollbar {
+ .xterm .xterm-scrollbar,
+ .gpu-terminal-scrollbar {
     transition: none;
   }
 }

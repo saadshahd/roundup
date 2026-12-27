@@ -11,6 +11,7 @@ import { allocateSurfaceId, releaseSurfaceId, sameFontConfig, themeToPalette, ZE
 import { clearBubbleCutout, renameBubbleCutout, setBubbleCutoutFocused, setBubbleCutoutRect } from "./nativeBubbleCutout";
 import { centerRevealSettled, claimCenterSlot, completeCenterReveal, deferCenterPark, hasLiveCenterBacking, releaseCenterSurface } from "./nativeCenterHandoff";
 import { showAttachFailure } from "./nativeAttachFailure";
+import { drawScrollbar } from "./nativeScrollbar";
 import { subscribeNativeSurfaceEvents } from "./nativeSurfaceEvents";
 import { afterHoleCloses, currentDpr, DEFAULT_SIZE, FIT_SETTLE_MS, hasMeasuredRect, isBubbleHost, isElementHidden, isSurfaceHostVisible, measureSurfaceRect, observeSurfaceLayout, prepareNativeHost, sameRectState } from "./nativeSurfaceGeometry";
 import { attachNativeSurfaceInput, isExternalDomFocus, isExternalEditableFocus } from "./nativeSurfaceInput";
@@ -449,10 +450,15 @@ const wireNativeSubscriptions = (state: NativeState): Promise<void> =>
       for (const listener of state.rowsListeners) listener({ ...rows, cellWidth: state.cellWidth });
     },
     onScroll: (nextAtBottom, place, range) => {
+      const restored = place !== null && place.line === state.lastScrollPlace?.line;
+
       state.atBottom = nextAtBottom;
       state.lastScrollPlace = place;
 
-      if (range) state.lastScrollRange = range;
+      if (range) {
+        state.lastScrollRange = range;
+        drawScrollbar(state, range, place, restored);
+      }
 
       for (const listener of state.scrollListeners) listener();
     },
