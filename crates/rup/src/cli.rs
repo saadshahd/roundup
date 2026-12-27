@@ -15,7 +15,7 @@ mod data;
 mod describe;
 mod events;
 mod ext;
-mod extension;
+pub(crate) mod extension;
 mod help;
 mod models;
 mod plain;
@@ -440,8 +440,16 @@ pub async fn run(args: Vec<String>) -> ExitCode {
     {
         if rest.is_empty() {
             let code = help(&mut root, rest);
-            print!("{}", extension::listing().await);
-            return code;
+            return match extension::listing().await {
+                Ok(listing) => {
+                    print!("{listing}");
+                    code
+                }
+                Err(failure) => {
+                    actions::gone(failure);
+                    code
+                }
+            };
         }
         if rest == ["ext"] {
             print!("{}", ext::EXT_HELP);
@@ -449,18 +457,16 @@ pub async fn run(args: Vec<String>) -> ExitCode {
         }
         if let [word] = rest
             && extension::is_extension(word, |w| near_noun(&root, w))
-            && let Some(code) = extension::help(word).await
         {
-            return code;
+            return extension::help(word).await;
         }
         return help(&mut root, rest);
     }
     if let Some((first, rest)) = args.split_first()
         && !rest.is_empty()
         && extension::is_extension(first, |w| near_noun(&root, w))
-        && let Some(code) = extension::run(first, rest).await
     {
-        return code;
+        return extension::run(first, rest).await;
     }
     let matches = match root
         .try_get_matches_from_mut(std::iter::once("rup".to_owned()).chain(args.clone()))
