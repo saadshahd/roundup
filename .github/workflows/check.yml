@@ -172,7 +172,7 @@ jobs:
           setsid python3 tools/e14/observe.py memory --output "$RUNNER_TEMP/e14-memory.jsonl" >"$RUNNER_TEMP/e14-memory.log" 2>&1 </dev/null &
       - id: setup
         uses: ./.github/actions/setup
-        with: { machete: 'false', experiment-cache: '${{ env.CI3781_CACHE }}', rust-state: "${{ env.CI3781_CACHE == '' && runner.environment != 'self-hosted' && format('rust-state-rust{0}', matrix.profile) || '' }}" }
+        with: { machete: 'false', node-cache: 'true', experiment-cache: '${{ env.CI3781_CACHE }}', rust-state: "${{ env.CI3781_CACHE == '' && runner.environment != 'self-hosted' && format('rust-state-rust{0}', matrix.profile) || '' }}" }
       - { uses: actions/cache@v5, with: { path: ~/.cache/roundup/ghostty-vt, key: "ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ghostty-vt/manifest.json') }}" } }
       - { name: Stage libghostty-vt, run: tools/ghostty-vt/ci-stage.sh }
       - name: Start E12 network observer dependencies
@@ -242,7 +242,7 @@ jobs:
           nextest: 'false'
           experiment-cache: ${{ env.CI3781_CACHE }}
           node-cache: 'true'
-          save-node: 'true'
+          save-node: ${{ inputs.merge == '' }}
       - name: C4 addition and freshness observers
         run: |
           # Without a restored state, the longer observer starts on what rust-cache restored.
@@ -272,6 +272,7 @@ jobs:
         uses: ./.github/actions/setup
         with:
           rust-state: rust-state-observers
+          node-cache: 'true'
           machete: 'false'
           experiment-cache: ${{ env.CI3781_CACHE }}
       - name: C9b native release size
@@ -298,9 +299,12 @@ jobs:
             node --test .github/actions/setup/cache.test.mjs
             node --test .github/actions/setup/lane-budget.test.mjs
           fi
-      - name: Cargo state regression
+      - name: Mounted image regression
         if: ${{ !cancelled() }}
-        run: '[ -n "$BASE" ] && git diff --quiet "$BASE" -- .github/ci/ || python3 -B .github/ci/rust_state.test.py'
+        run: |
+          if [ -z "$BASE" ] || ! git diff --quiet "$BASE" -- .github/ci/; then
+            python3 -B .github/ci/rust_state.test.py && python3 -B .github/ci/node_modules.test.py
+          fi
       - name: E14 observer regression
         if: ${{ !cancelled() }}
         run: |
@@ -590,6 +594,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           rust: 'false'
+          node-cache: 'true'
       - name: CI7297b changed tests
         env:
           FILES: ${{ needs.plan.outputs.first }}
@@ -663,6 +668,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           rust: 'false'
+          node-cache: 'true'
           browser: 'true'
           tracer: 'true'
       - name: Refresh prepared runtime for this checkout
@@ -741,13 +747,14 @@ jobs:
         part: ${{ fromJSON(needs.plan.outputs.chromium || '["none"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    permissions: { contents: read, checks: write }
+    permissions: { contents: read, actions: read, checks: write }
     steps:
       - uses: actions/checkout@v5
       - { uses: ./.github/actions/beside, with: { merge: '${{ inputs.merge }}', token: '${{ github.token }}' } }
       - uses: ./.github/actions/setup
         with:
           rust: 'false'
+          node-cache: 'true'
           browser: ${{ matrix.part == 'browser' }}
           tracer: ${{ matrix.part == 'browser' || matrix.part == 'faults' }}
       - name: U26 concurrent cold Chromium

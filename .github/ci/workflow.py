@@ -20,3 +20,9 @@ def summarize(title, rows):
     if 'GITHUB_STEP_SUMMARY' in os.environ:
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
             summary.write(text)
+
+
+def output(name, value):
+    if 'GITHUB_OUTPUT' in os.environ:
+        with open(os.environ['GITHUB_OUTPUT'], 'a') as file:
+            file.write(f'{name}={value}\n')

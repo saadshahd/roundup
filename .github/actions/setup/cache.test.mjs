@@ -287,7 +287,7 @@ exit 0
 test('test_ci8179g_the_nightly_saves_the_caches_a_selected_push_skips', async () => {
   const runner = { os: 'Linux', environment: 'github-hosted' };
   const vendored = setup.runs.steps.find(step => step.if?.includes('inputs.save-vendored') && !step.if.includes('!('));
-  const node = setup.runs.steps.find(step => step.if?.includes('inputs.save-node'));
+  const node = setup.runs.steps.find(step => step.id === 'pack-node');
 
   for (const [event, ref, saves] of [['push', 'refs/heads/main', true], ['schedule', 'refs/heads/main', true],
     ['pull_request', 'refs/pull/4018/merge', false], ['workflow_dispatch', 'refs/heads/main', false]]) {
@@ -299,6 +299,6 @@ test('test_ci8179g_the_nightly_saves_the_caches_a_selected_push_skips', async ()
 
     assert.equal(inputs['save-if'] === 'true', saves, `${event}: Rust cache`);
     assert.equal(evaluate(vendored.if, context), String(saves), `${event}: vendored cache`);
-    assert.equal(evaluate(node.if, context), String(saves), `${event}: Node cache`);
+    assert.equal(evaluate(node.if, context), String(event !== 'pull_request'), `${event}: Node packages`);
   }
 });

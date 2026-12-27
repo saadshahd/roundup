@@ -12,7 +12,6 @@ now, so Cargo rebuilds what reads a changed file, and leaves a file `restored` i
 reads what it needs from the image and writes beside it. A state with another key, or one newer than this machine's clock,
 is not used: the build is then cold, never stale. `fetch` restores the newest artifact of that name and key that `main`, or
 a dispatched run of this branch, uploaded; a push packs none while the newest is under an hour old."""
-from datetime import datetime
 import hashlib
 import json
 import os
@@ -21,7 +20,8 @@ import subprocess
 import sys
 import time
 
-from workflow import gh, repository
+from images import age, mount_image, newest, overlay, pull, squash
+from workflow import output
 
 OLD = 946684800  # 2000-01-01, before any build
 KEYED = ('CARGO_', 'RUSTFLAGS', 'RUSTC', 'LIBSQLITE3_', 'CC', 'CFLAGS', 'CXX', 'PKG_CONFIG')
@@ -42,10 +42,6 @@ def cargo_home():
     return Path(os.environ.get('CARGO_HOME', Path.home() / '.cargo'))
 
 
-def mount(*args):
-    subprocess.run([*(['sudo'] if os.geteuid() else []), 'mount', *args], check=True)
-
-
 def key():
     """What a build reads that no tracked file holds: the compilers, the runner image and the variables Cargo reads."""
     env = {name: value for name, value in os.environ.items() if name.startswith(KEYED) and name not in UNKEYED}
@@ -62,36 +58,20 @@ def tree():
     return files
 
 
-def newest(name):
-    """A pull request's run can upload any artifact, so only one of this repository's `main` or of this very branch counts."""
-    found = json.loads(gh('api', f'{repository()}/actions/artifacts?name={name}&per_page=100'))['artifacts']
-    trusted = [artifact for artifact in found if not artifact['expired']
-               and artifact['workflow_run']['head_repository_id'] == artifact['workflow_run']['repository_id']
-               and artifact['workflow_run']['head_branch'] in ('main', os.environ['GITHUB_REF_NAME'])]
-    return max(trusted, key=lambda artifact: artifact['created_at'], default=None)
-
-
 def pack(name, folder, *built):
     if dirty := run('git', 'status', '--porcelain', '--untracked-files=no'):
         raise SystemExit(f'rust-state: the build read files no commit holds:\n{dirty}')
     image = Path(folder).absolute() / f'{name}-{key()}.sqfs'
-    if os.environ.get('GITHUB_EVENT_NAME') == 'push' and (last := newest(image.name)):
-        if time.time() - datetime.fromisoformat(last['created_at']).timestamp() < 3600:
-            print(f'rust-state: {image.name} is under an hour old')
-            return
+    if os.environ.get('GITHUB_EVENT_NAME') == 'push' and (last := newest(image.name)) and age(last) < 3600:
+        print(f'rust-state: {image.name} is under an hour old')
+        return
     folders = [(target() / path).absolute() for path in built or ['debug']]
     folders += [cargo_home().absolute() / path for path in ('registry', 'git') if (cargo_home() / path).exists()]
     state = image.with_name('state.json')
     image.parent.mkdir(parents=True)
     state.write_text(json.dumps({'key': key(), 'built': time.time(), 'tree': tree(), 'folders': [str(path) for path in folders]}))
-    # `-no-strip` keeps each folder's whole path, so two folders of one name stay apart.
-    subprocess.run(['mksquashfs', *folders, image, '-no-strip', '-comp', 'zstd', '-Xcompression-level', '3', '-b', '256K',
-                    '-no-xattrs', '-no-progress', '-quiet'], check=True)
-    # Added to the image just made, so it takes that image's options and lands at its root.
-    subprocess.run(['mksquashfs', state, image, '-no-recovery', '-no-progress', '-quiet'], check=True)
-    if 'GITHUB_OUTPUT' in os.environ:
-        with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
-            output.write(f'image={image}\n')
+    squash(image, folders, state)
+    output('image', image)
 
 
 def differing(before, after):
@@ -113,8 +93,7 @@ def date(tracked, changed):
 def restore(image, folder):
     folder = Path(folder).absolute()
     lower = folder / 'image'
-    lower.mkdir(parents=True)
-    mount('-t', 'squashfs', '-o', 'loop,ro', image, lower)
+    mount_image(image, lower)
     state, after = json.loads((lower / 'state.json').read_text()), tree()
     changed = differing(state['tree'], after)
     # Cargo dates a link by the file it names, so a link that names another file would look old.
@@ -123,29 +102,17 @@ def restore(image, folder):
         print('rust-state: another toolchain, image, clock or link: this build starts cold')
         return
     for number, path in enumerate(state['folders']):
-        written, work = folder / f'{number}/written', folder / f'{number}/work'
-        for made in (written, work, Path(path)):
-            made.mkdir(parents=True, exist_ok=True)
-        mount('-t', 'overlay', 'overlay', '-o', f'lowerdir={lower}{path},upperdir={written},workdir={work}', path)
+        overlay(f'{lower}{path}', folder / str(number), path)
     date(after, changed)
     (folder / 'restored').touch()
     print(f'rust-state: {len(changed)} files differ from the commit it was built from')
 
 
 def fetch(name, folder):
-    name = f'{name}-{key()}.sqfs'
-    try:
-        if not (last := newest(name)):
-            print(f'rust-state: no artifact {name}: this build starts cold')
-            return
-        # The API answers with a signed address, which takes no `Authorization` header.
-        address = subprocess.run(['curl', '-sSf', '--retry', '3', '-o', '/dev/null', '-w', '%{redirect_url}', '-H', '@-', last['archive_download_url']],
-                                 check=True, stdout=subprocess.PIPE, text=True, input=f"Authorization: Bearer {os.environ['GH_TOKEN']}").stdout
-        subprocess.run(['aria2c', '-q', '-x16', '-s16', '-k16M', '--file-allocation=none', '-d', folder, '-o', name, address], check=True)
-    except subprocess.CalledProcessError as error:
-        print(f'rust-state: {error.cmd[0]} failed with {error.returncode}: this build starts cold')
-        return
-    restore(Path(folder, name), folder)
+    if image := pull(f'{name}-{key()}.sqfs', folder):
+        restore(image, folder)
+    else:
+        print('rust-state: this build starts cold')
 
 
 if __name__ == '__main__':

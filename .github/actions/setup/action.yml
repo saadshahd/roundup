@@ -29,10 +29,10 @@ inputs:
     description: Install Node, pnpm and the workspace's packages; `false` for a job whose commands run none (the `mac` lane).
     default: 'true'
   node-cache:
-    description: Restore `node_modules` from the keyed cache (CI7325); only a lane whose restore beats today's setup-node store restore plus `pnpm install` by 5 s sets it (CI7325e).
+    description: On Linux, mount `node_modules` from the artifact of its key (`.github/ci/node_modules.py`), for which the job needs `actions` read; on macOS, restore it from the keyed cache (CI7325). Either way a miss installs.
     default: 'false'
   save-node:
-    description: On a push to main, save the `node_modules` cache after a miss installed it (CI7325c); one job per OS sets it, since every lane of a run misses together.
+    description: Outside a pull request, save `node_modules` for the lanes above, on macOS after a miss on a push to main (CI7325c); one job per OS sets it, since every lane of a run misses together.
     default: 'false'
   machete:
     description: Install cargo-machete, which only `just lint` runs; a `check` lane sets `false` (CI7297a).
@@ -144,7 +144,17 @@ runs:
         python-version: '3.12'
     - if: runner.environment != 'self-hosted' && inputs.node != 'false'
       uses: pnpm/action-setup@v5
-    - if: runner.environment != 'self-hosted' && inputs.node != 'false' && inputs.node-cache == 'true'
+    - if: runner.environment != 'self-hosted' && inputs.node != 'false' && inputs.node-cache == 'true' && runner.os == 'Linux'
+      id: node-image
+      name: Mount node_modules
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        NAME: node-modules-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**', 'package.json', 'apps/*/package.json', 'extensions/*/package.json', 'packages/*/package.json', 'loop/agent-runners/package.json') }}
+      run: |
+        echo "name=$NAME" >>"$GITHUB_OUTPUT"
+        python3 .github/ci/node_modules.py fetch "$NAME" "$RUNNER_TEMP/node-modules"
+    - if: runner.environment != 'self-hosted' && inputs.node != 'false' && inputs.node-cache == 'true' && runner.os != 'Linux'
       id: node-modules
       name: Restore node_modules
       uses: actions/cache/restore@v5
@@ -158,12 +168,12 @@ runs:
           packages/sidecar/node_modules
           loop/agent-runners/node_modules
         key: node-modules-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**', 'package.json', 'packages/lint/package.json', 'apps/*/package.json', 'apps/site/package.json', 'extensions/*/package.json', 'packages/sidecar/package.json', 'loop/agent-runners/package.json', '.npmrc') }}
-    - if: runner.environment != 'self-hosted' && inputs.node != 'false' && steps.node-modules.outputs.cache-hit == 'true'
+    - if: runner.environment != 'self-hosted' && inputs.node != 'false' && (steps.node-modules.outputs.cache-hit == 'true' || steps.node-image.outputs.hit == 'true')
       uses: actions/setup-node@v5
       with:
         node-version: 22
         package-manager-cache: false
-    - if: runner.environment != 'self-hosted' && inputs.node != 'false' && steps.node-modules.outputs.cache-hit != 'true'
+    - if: runner.environment != 'self-hosted' && inputs.node != 'false' && steps.node-modules.outputs.cache-hit != 'true' && steps.node-image.outputs.hit != 'true'
       uses: actions/setup-node@v5
       with:
         node-version: 22
@@ -171,10 +181,27 @@ runs:
     - if: inputs.node != 'false'
       shell: bash
       run: echo pnpm_config_enable_global_virtual_store=false >>"$GITHUB_ENV"
-    - if: inputs.node != 'false' && (runner.environment == 'self-hosted' || steps.node-modules.outputs.cache-hit != 'true')
+    - if: inputs.node != 'false' && (runner.environment == 'self-hosted' || steps.node-modules.outputs.cache-hit != 'true' && steps.node-image.outputs.hit != 'true')
       shell: bash
       run: pnpm install --frozen-lockfile
-    - if: runner.environment != 'self-hosted' && inputs.node != 'false' && steps.node-modules.outputs.cache-hit != 'true' && inputs.save-node == 'true' && (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main'
+    - if: runner.environment != 'self-hosted' && inputs.node != 'false' && inputs.save-node == 'true' && runner.os == 'Linux' && github.event_name != 'pull_request'
+      id: pack-node
+      name: Pack node_modules for the next runs
+      shell: bash
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+        NAME: ${{ steps.node-image.outputs.name }}
+      run: python3 .github/ci/node_modules.py pack "$NAME" "$RUNNER_TEMP/packed-node"
+    - if: steps.pack-node.outputs.image != ''
+      continue-on-error: true
+      uses: actions/upload-artifact@v7
+      with:
+        path: ${{ steps.pack-node.outputs.image }}
+        archive: false
+        retention-days: 3
+        overwrite: true
+    - if: runner.environment != 'self-hosted' && inputs.node != 'false' && steps.node-modules.outputs.cache-hit != 'true' && inputs.save-node == 'true' && runner.os != 'Linux' && (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main'
       name: Save node_modules
       uses: actions/cache/save@v5
       with:
