@@ -394,6 +394,7 @@ impl ProgramFold {
             next_due: self.deferred.as_ref().map(|entry| entry.at),
             needs_snapshot: false,
             quiet_since: self.quiet_since(),
+            last_signal: self.reader.is_some().then_some(self.active_at),
             unclear: None,
             commands: Arc::default(),
             commands_asked: true,

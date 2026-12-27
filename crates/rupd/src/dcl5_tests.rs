@@ -7,7 +7,7 @@ use crate::facts::STALL_MS;
 use crate::tests::ask;
 
 pub(crate) struct Run {
-    pub(crate) daemon: Daemon,
+    pub(crate) daemon: Arc<Daemon>,
     pub(crate) now: Arc<AtomicI64>,
     asleep: Arc<AtomicI64>,
     pub(crate) dir: tempfile::TempDir,
@@ -68,6 +68,7 @@ impl Run {
             .unwrap()
             .to_owned();
         call(&daemon, "rail.startDoor", json!({"id":door})).await;
+        let daemon = Arc::new(daemon);
         let run = Self {
             daemon,
             now,

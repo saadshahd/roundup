@@ -20,6 +20,7 @@ pub mod extension;
 pub mod extension_board;
 pub mod extension_install;
 pub mod extension_settings;
+pub mod extension_stall;
 pub mod feedback;
 pub mod github;
 pub mod guard;

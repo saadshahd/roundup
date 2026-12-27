@@ -52,6 +52,9 @@ Each Extension is a child process of `rupd` running its `module` with the owner'
 | Concern | Hook | Returns |
 |---|---|---|
 | User action | `action {name, label, args?}` | `{done}` / `{deny}`; `next(e)` continues the chain |
+| Agent the Extension started | `agent {agent, event, result, cause?, waitingOn?}`, only for an Extension that holds `todos.own` | nothing |
+
+The `agent` frame's `event` is `idle`, `ended` or `stalled` (HU140). `idle` waits until the Agent has no open work (a wake, a question, a Todo blocker, a background shell or Agent, a running child) and, if it had some, has stayed idle for 10 s; `ended` is never held. `stalled` is sent once per stall with a `cause`: `never-started`, `asking-at-startup`, `quiet`, or `waiting` (ten awake minutes with no signal from the Agent or any Agent it waits on; `waitingOn` names what it waits on). A signal from the Agent ends the stall.
 
 ## Provenance
 

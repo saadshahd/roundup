@@ -6,6 +6,7 @@ import type { Held } from "./chart.ts";
 import type { Change } from "./decide/risk.ts";
 import type { HumConfig, Kind } from "./schema.ts";
 import type { Run } from "./saved.ts";
+import type { StallCause } from "../../../packages/contracts/generated/extension_stall/StallCause";
 
 type Config = HumConfig;
 
@@ -87,3 +88,15 @@ export const promptOf = async (host: Host, library: { readonly roles: Readonly<R
 		...(thread.length === 0 ? [] : [`## Comments\n${thread.map((comment) => `- ${comment.author}: ${comment.body}`).join("\n")}`]),
 	].join("\n\n");
 };
+
+const SILENCE: Record<StallCause, string> = {
+	"never-started": "it has not started",
+	"asking-at-startup": "it asks a question at startup and waits for an answer in its Terminal",
+	quiet: "it has shown no activity for ten minutes",
+	waiting: "it has waited with no sign of life for ten minutes",
+};
+
+export const silence = (cause: StallCause, waitingOn: readonly string[]) => ({
+	why: cause === "waiting" && waitingOn.length > 0 ? `it waits on ${waitingOn.join(", ")} and has shown no sign of life for ten minutes` : SILENCE[cause],
+	late: cause === "quiet" || cause === "waiting",
+});

@@ -24,6 +24,17 @@ impl Agents {
         }
     }
 
+    #[must_use]
+    pub fn silent_ms(&self, id: &str) -> Option<i64> {
+        let agent_id = AgentId::parse(id)?;
+        match self.shared.runs().get(&agent_id).map(|agent| &agent.slot) {
+            Some(Slot::Running(run)) if !run.ended() => {
+                run.view().last_signal.map(|at| self.quiet_ms(at))
+            }
+            _ => None,
+        }
+    }
+
     fn quiet_ms(&self, at: i64) -> i64 {
         self.shared
             .rail_view
