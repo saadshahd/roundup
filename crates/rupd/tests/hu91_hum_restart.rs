@@ -227,17 +227,23 @@ async fn hu91_a_daemon_restart_restores_every_run_and_loses_no_step() {
             node["kind"] == "agent" && node["name"].as_str().is_some_and(|n| n.starts_with(&step))
         })
         .expect("step Agent after the restart");
-    let saved = fx.saved();
     let app = fx.daemon.app().await;
     app.request("agent.stop", json!({"id": step_agent["id"]}))
         .await
         .unwrap();
     let mut tick = tokio::time::interval(Duration::from_millis(100));
     for _ in 0..300 {
-        if fx.saved() != saved {
+        if fx
+            .saved()
+            .iter()
+            .any(|(_, value)| value.contains("the Agent ended"))
+        {
             return;
         }
         tick.tick().await;
     }
-    panic!("hum never saved a change after its step Agent ended: {saved:?}");
+    panic!(
+        "hum never saved a change after its step Agent ended: {:?}",
+        fx.saved()
+    );
 }
