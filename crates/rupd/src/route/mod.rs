@@ -525,6 +525,7 @@ impl Daemon {
         {
             return Self::typed_waiting(first);
         }
+        let links_pr = policy::links_pr(method, &params);
         let reread = match row.after {
             After::MessageSend => note_run.is_some(),
             After::PromptQueue | After::Spawn | After::PadPick => true,
@@ -540,6 +541,9 @@ impl Daemon {
         };
         let outcome =
             agents::with_attestation(conn.attested, module.call(&ctx, method, sent)).await;
+        if links_pr && outcome.is_ok() {
+            self.pr_watches.recheck();
+        }
         if let (Some(run_key), Ok(_)) = (&note_run, &outcome) {
             let body = params
                 .get("body")

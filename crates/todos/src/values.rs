@@ -38,6 +38,7 @@ impl Todos {
                 event: contracts::extension::TodoEvent::Owned,
                 answer: None,
                 ready: None,
+                pr: None,
             })?;
         }
         ctx.touch(Verb::Wrote, &item(todo.id))?;
@@ -254,6 +255,7 @@ impl Todos {
                     event: contracts::extension::TodoEvent::Unblocked,
                     answer: None,
                     ready: None,
+                    pr: None,
                 })?;
             }
         }

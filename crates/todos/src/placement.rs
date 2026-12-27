@@ -51,6 +51,7 @@ impl Todos {
                 event: contracts::extension::TodoEvent::Taken,
                 answer: None,
                 ready: None,
+                pr: None,
             })?;
         }
         if let Some(new) = now.filter(|new| Some(new.hold) != before_hold) {
@@ -61,6 +62,7 @@ impl Todos {
                 event: contracts::extension::TodoEvent::Owned,
                 answer: None,
                 ready: None,
+                pr: None,
             })?;
         }
         if let Some(asked) = asked.filter(|asked| Some(&asked.asker) != owner.as_ref()) {
@@ -71,6 +73,7 @@ impl Todos {
                 event: contracts::extension::TodoEvent::Taken,
                 answer: None,
                 ready: None,
+                pr: None,
             })?;
         }
         ctx.touch(Verb::Wrote, &item(p.id))?;

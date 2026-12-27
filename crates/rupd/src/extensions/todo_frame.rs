@@ -5,7 +5,7 @@ use std::sync::{Arc, Weak, atomic::Ordering};
 
 use contracts::agent::RailNode;
 use contracts::extension::{
-    AgentEvent, AgentResult, Capability, StallCause, ToExtension, TodoEvent,
+    AgentEvent, AgentResult, Capability, PrStanding, StallCause, ToExtension, TodoEvent,
 };
 use contracts::{EventData, Kind};
 use serde_json::json;
@@ -24,6 +24,16 @@ pub(super) struct Heard {
     pub agents: HashMap<String, String>,
     pub todos: Vec<(u32, String, String)>,
     pub idled: HashSet<String>,
+    #[serde(default)]
+    pub ends: Vec<(String, ToExtension)>,
+}
+
+fn is_end(frame: &ToExtension) -> bool {
+    matches!(
+        frame,
+        ToExtension::Todo { pr: Some(pr), .. }
+            if matches!(pr.state, PrStanding::Merged | PrStanding::Closed)
+    )
 }
 
 impl Host {
@@ -35,6 +45,13 @@ impl Host {
             agents: self.heard_agents.lock().clone(),
             todos: self.todo_agents.lock().clone(),
             idled: self.idled.lock().clone(),
+            ends: self
+                .unheard
+                .lock()
+                .iter()
+                .filter(|(_, frame)| is_end(frame))
+                .cloned()
+                .collect(),
         };
         let _ = super::record::update(path, |kept: &mut Heard| {
             *kept = now;
@@ -77,6 +94,7 @@ impl Host {
             event,
             answer,
             ready,
+            pr,
         } = notice;
         if self.may_own_todos(&holder.id) {
             let frame = ToExtension::Todo {
@@ -85,6 +103,7 @@ impl Host {
                 event,
                 answer,
                 ready,
+                pr,
             };
             let child = self.state.lock().loaded.iter().find_map(|(dir, loaded)| {
                 (node_id(dir) == holder.id)
@@ -93,7 +112,13 @@ impl Host {
             });
             match child {
                 Some(child) if child.send(&frame).await.is_ok() => {}
-                _ => self.unheard.lock().push((holder.id.clone(), frame)),
+                _ => {
+                    let end = is_end(&frame);
+                    self.unheard.lock().push((holder.id.clone(), frame));
+                    if end {
+                        self.keep_heard();
+                    }
+                }
             }
         }
         if event == TodoEvent::Taken {
@@ -112,8 +137,12 @@ impl Host {
             *unheard = rest;
             mine.into_iter().map(|(_, frame)| frame).collect()
         };
+        let ended = missed.iter().any(is_end);
         for frame in missed {
             let _ = child.send(&frame).await;
+        }
+        if ended {
+            self.keep_heard();
         }
     }
 
