@@ -109,10 +109,10 @@ pub(crate) fn gpu_terminal_set_rect<R: Runtime>(
     let safe_dpr = sanitize_dpr(dpr);
     let effective_visible = visible && has_non_empty_rect(rect);
     let handle = state.require_session(&terminal_id)?;
+    state.renders().set_visible(&terminal_id, effective_visible);
     handle
         .drawing()
         .set_crop(crop.unwrap_or(Size { cols: 0, rows: 0 }));
-    state.renders().set_visible(&terminal_id, effective_visible);
     #[cfg(target_os = "macos")]
     let layer_synced = is_wry_runtime::<R>() && effective_visible;
     #[cfg(target_os = "macos")]
@@ -195,6 +195,22 @@ pub(crate) fn gpu_terminal_set_rect<R: Runtime>(
         schedule_render(&window, state.manager(), state.renders(), &terminal_id);
     }
     Ok(fitted)
+}
+
+/// Compresses a hidden Terminal's history until it is shown again or none is left, and returns
+/// the bytes it still uses.
+#[tauri::command(async)]
+pub(crate) fn gpu_terminal_compact(
+    state: State<'_, GpuTerminalState>,
+    terminal_id: String,
+) -> Result<u64, RpcError> {
+    let handle = state.require_session(&terminal_id)?;
+    while state.renders().is_hidden(&terminal_id)
+        && handle.session().compress_step().map_err(map_engine_error)?
+    {}
+    let cached = handle.drawing().cached_bytes();
+    let bytes = handle.session().memory_bytes().map_err(map_engine_error)?;
+    Ok(bytes.saturating_add(cached))
 }
 
 #[tauri::command(async)]

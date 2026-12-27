@@ -54,6 +54,13 @@ impl KittyManager {
         }
     }
 
+    pub fn bytes(&self) -> u64 {
+        self.textures
+            .values()
+            .map(|image| u64::from(image.width) * u64::from(image.height) * 4)
+            .sum()
+    }
+
     pub fn prepare(
         &mut self,
         device: &wgpu::Device,

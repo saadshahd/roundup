@@ -107,6 +107,12 @@ impl Drawing<'_> {
         lock(self.session).reconfigure(&mut self.renderer);
     }
 
+    /// Bytes of the glyphs and pictures cached for drawing, which a hidden Terminal keeps.
+    #[must_use]
+    pub fn cached_bytes(&self) -> u64 {
+        self.renderer.cached_bytes()
+    }
+
     pub fn resize(&mut self, size: Size) -> Result<(), EngineError> {
         lock(self.session).resize(&mut self.renderer, size)
     }

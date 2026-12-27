@@ -4,6 +4,7 @@ macro_rules! gpu_terminal_commands {
             gpu_terminal_prepare,
             gpu_terminal_attach,
             gpu_terminal_set_rect,
+            gpu_terminal_compact,
             gpu_terminal_detach,
             gpu_terminal_write,
             gpu_terminal_resize,

@@ -284,6 +284,11 @@ impl GpuTerminalRenderer {
         offscreen + surface
     }
 
+    #[must_use]
+    pub fn cached_bytes(&self) -> u64 {
+        self.atlas.bytes() + self.kitty.bytes()
+    }
+
     pub fn reconfigure_surface(&mut self) {
         self.drawables_released = false;
         self.cache_invalidated = true;

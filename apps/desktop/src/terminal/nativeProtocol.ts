@@ -70,6 +70,7 @@ export type NativeCommandMap = {
   gpu_terminal_prepare: { args: Record<never, never>; result: void };
   gpu_terminal_attach: { args: { terminalId: string; rect: SurfaceRect; dpr: number }; result: void };
   gpu_terminal_set_rect: { args: { terminalId: string; rect: SurfaceRect; dpr: number; visible: boolean; crop?: Size | undefined }; result: Size };
+  gpu_terminal_compact: { args: { terminalId: string }; result: number };
   gpu_terminal_detach: { args: { terminalId: string }; result: void };
   gpu_terminal_write: { args: { terminalId: string; bytes: Uint8Array }; result: number };
   gpu_terminal_resize: { args: { terminalId: string; cols: number; rows: number }; result: void };

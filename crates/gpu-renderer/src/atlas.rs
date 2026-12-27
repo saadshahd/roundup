@@ -305,6 +305,13 @@ impl GlyphAtlas {
         self.color.size as f32
     }
 
+    pub fn bytes(&self) -> u64 {
+        [&self.alpha, &self.color]
+            .map(|plane| u64::from(plane.size).pow(2) * u64::from(plane.bytes_per_pixel))
+            .iter()
+            .sum()
+    }
+
     #[must_use]
     pub fn generation(&self) -> u64 {
         self.generation

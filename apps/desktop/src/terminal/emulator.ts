@@ -79,6 +79,7 @@ export type Emulator = {
   paste(text: string): void;
   show(host: HTMLElement, focus?: boolean, crop?: Size): Size;
   park?(): void;
+  readonly compact?: (() => Promise<number>) | undefined;
   focus(): void;
   blur?(): void;
   isFocused?(): boolean;

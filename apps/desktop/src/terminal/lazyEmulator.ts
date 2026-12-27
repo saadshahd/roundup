@@ -102,6 +102,7 @@ export const lazyEmulators = (load: Loader, view = false): EmulatorFactory => {
         });
       },
       park: () => run(emulator => emulator.park?.()),
+      get compact() { return real?.compact; },
       blur: () => run(emulator => emulator.blur?.()),
       isFocused: () => real?.isFocused?.() ?? false,
       onFocusChange: (listener) => run(emulator => emulator.onFocusChange?.(listener)),

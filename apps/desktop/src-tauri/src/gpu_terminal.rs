@@ -34,6 +34,8 @@ mod gt52_clipboard_tests;
 #[cfg(test)]
 mod gt54_cursor_keys_tests;
 #[cfg(test)]
+mod gt60_compact_tests;
+#[cfg(test)]
 mod gt7_link_tests;
 #[cfg(test)]
 mod gtc1_command_list_tests;

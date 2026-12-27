@@ -449,6 +449,41 @@ impl Terminal {
         Ok(v)
     }
 
+    /// Bytes of memory that the screens, their history and their pictures hold.
+    pub fn memory_bytes(&self) -> Result<u64, Error> {
+        let mut usage = ffi::GhosttyTerminalMemoryUsage {
+            size: size_of::<ffi::GhosttyTerminalMemoryUsage>(),
+            ..Default::default()
+        };
+        // SAFETY: `out` points to a sized MemoryUsage, the documented output type.
+        result(unsafe {
+            ffi::ghostty_terminal_get(
+                self.handle,
+                ffi::GHOSTTY_TERMINAL_DATA_MEMORY_USAGE,
+                (&mut usage as *mut ffi::GhosttyTerminalMemoryUsage).cast(),
+            )
+        })?;
+        Ok(usage.primary_resident_bytes
+            + usage.primary_image_bytes
+            + usage.alternate_resident_bytes
+            + usage.alternate_image_bytes)
+    }
+
+    /// Compresses a bounded part of the history, and returns true while more is left. Text that
+    /// is read again is restored by the engine.
+    pub fn compress_step(&mut self) -> Result<bool, Error> {
+        let mut left: ffi::GhosttyTerminalCompressionResult = 0;
+        // SAFETY: the handle is live and `out_result` is a valid slot.
+        result(unsafe {
+            ffi::ghostty_terminal_compress(
+                self.handle,
+                ffi::GHOSTTY_TERMINAL_COMPRESSION_MODE_INCREMENTAL,
+                &mut left,
+            )
+        })?;
+        Ok(left == ffi::GHOSTTY_TERMINAL_COMPRESSION_RESULT_PENDING)
+    }
+
     pub fn viewport_active(&self) -> Result<bool, Error> {
         get_bool(self, ffi::GHOSTTY_TERMINAL_DATA_VIEWPORT_ACTIVE)
     }

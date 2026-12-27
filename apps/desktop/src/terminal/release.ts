@@ -1,6 +1,7 @@
 import { copy as appCopy } from "./copy";
 import type { Emulator } from "./emulator";
 import { clearBacklog } from "./chunks";
+import { keepHidden, leaveHidden } from "./hiddenBudget";
 import type { Stream } from "./stream";
 import type { IndexMap } from "./handles";
 
@@ -47,6 +48,7 @@ export const createRelease = ({ shownTo, exited, disposed, holders, forgetView }
     if (holder.releaseTimer) clearTimeout(holder.releaseTimer);
 
     holders.delete(id);
+    leaveHidden(holder.emulator);
     void release(id, holder);
     holder.stopClipboard?.();
     holder.stopWatching?.();
@@ -59,9 +61,14 @@ export const createRelease = ({ shownTo, exited, disposed, holders, forgetView }
   };
 
   const scheduleRelease = (id: string, holder: Releasable & { releaseTimer: ReturnType<typeof setTimeout> | null }): void => {
+    const drop = (): void => { if (holders.get(id) === holder && !holder.host) discard(id, false); };
+
     if (holder.releaseTimer) clearTimeout(holder.releaseTimer);
 
-    holder.releaseTimer = setTimeout(() => { if (holders.get(id) === holder && !holder.host) discard(id, false); }, HIDDEN_RELEASE_MS);
+    holder.releaseTimer = null;
+
+    if (holder.emulator.compact) keepHidden(holder.emulator, drop);
+    else holder.releaseTimer = setTimeout(drop, HIDDEN_RELEASE_MS);
   };
 
   return { release, discard, scheduleRelease };

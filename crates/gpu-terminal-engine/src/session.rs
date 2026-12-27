@@ -302,6 +302,16 @@ impl GpuTerminalSession {
         self.backend.invalidate_bridge();
     }
 
+    /// Bytes that the screen, its history and its pictures hold.
+    pub fn memory_bytes(&self) -> Result<u64, EngineError> {
+        self.backend.memory_bytes()
+    }
+
+    /// Compresses a few pages of history, and returns true while more are left.
+    pub fn compress_step(&mut self) -> Result<bool, EngineError> {
+        self.backend.compress_step()
+    }
+
     pub fn set_clipboard_writer(&mut self, writer: ClipboardWriter) {
         self.backend.set_clipboard_writer(writer);
     }

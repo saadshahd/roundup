@@ -448,6 +448,14 @@ impl GhosttyBackend {
         self.set_hovered_link(next);
     }
 
+    pub(crate) fn memory_bytes(&self) -> Result<u64, EngineError> {
+        Ok(self.view.terminal().memory_bytes()?)
+    }
+
+    pub(crate) fn compress_step(&mut self) -> Result<bool, EngineError> {
+        Ok(self.view.terminal_mut().compress_step()?)
+    }
+
     pub(crate) fn clear_hover(&mut self) -> Vec<TerminalEngineEvent> {
         self.hover_px = None;
         self.set_hovered_link(None);

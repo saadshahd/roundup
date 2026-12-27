@@ -1,6 +1,7 @@
 import { copy as appCopy } from "./copy";
 import { makeEventListener } from "@solid-primitives/event-listener";
 import { createRelease, HIDDEN_RELEASE_MS } from "./release";
+import { leaveHidden } from "./hiddenBudget";
 import { createEffect, createRoot, createSignal, getOwner, runWithOwner, useContext, type Accessor, type Owner } from "solid-js";
 import { afterPaint } from "../ui/afterPaint";
 import { WritingContext } from "../state/writing";
@@ -123,7 +124,7 @@ const discardWhenGone = (present: (id: string) => boolean, exited: (id: string) 
 const oldestHidden = (holders: IndexMap<Holder>, except: string): string | null => {
   let oldest: [string, Holder] | null = null;
 
-  for (const entry of holders) if (!entry[1].host && entry[0] !== except && (!oldest || entry[1].shownAt < oldest[1].shownAt)) oldest = entry;
+  for (const entry of holders) if (!entry[1].emulator.compact && !entry[1].host && entry[0] !== except && (!oldest || entry[1].shownAt < oldest[1].shownAt)) oldest = entry;
 
   return oldest?.[0] ?? null;
 };
@@ -208,13 +209,16 @@ const canAcknowledge = (holder: Holder): boolean =>
   !!holder.stream && holder.complete && (holder.emulator.view !== undefined || holder.stream.after !== null) && !holder.stream.lost;
 
 const evictOldestHidden = (holders: IndexMap<Holder>, except: string, discard: (id: string, forget: boolean) => void): void => {
-  for (let oldest = oldestHidden(holders, except); holders.size > MAX_LIVE_EMULATORS && oldest; oldest = oldestHidden(holders, except)) discard(oldest, false);
+  const counted = (): number => [...holders.values()].filter(holder => !holder.emulator.compact).length;
+
+  for (let oldest = oldestHidden(holders, except); counted() > MAX_LIVE_EMULATORS && oldest; oldest = oldestHidden(holders, except)) discard(oldest, false);
 };
 
 const placeIn = (host: HTMLElement, holder: Holder, shownAt: number): void => {
   if (holder.releaseTimer) clearTimeout(holder.releaseTimer);
 
   holder.releaseTimer = null;
+  leaveHidden(holder.emulator);
   holder.shownAt = shownAt;
   holder.stopClipboard?.();
   holder.host = host;
@@ -411,6 +415,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
       guard.stop();
 
       for (const [id, holder] of holders) {
+        leaveHidden(holder.emulator);
         void release(id, holder);
         holder.stopClipboard?.();
         holder.emulator.dispose();

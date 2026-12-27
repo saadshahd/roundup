@@ -8,7 +8,7 @@ import type { EchoProbe, Emulator, EmulatorFactory, Size } from "./emulator";
 import { terminalTokens } from "./fonts";
 import { nativeThemeFor } from "./theme";
 import { attachNativeMenu } from "./nativeMenu";
-import { allocateSurfaceId, releaseSurfaceId, sameFontConfig, themeToPalette, ZERO_RECT, type FontConfig, type RectState } from "./nativeProtocol";
+import { allocateSurfaceId, callNativeNow, releaseSurfaceId, sameFontConfig, themeToPalette, ZERO_RECT, type FontConfig, type RectState } from "./nativeProtocol";
 import { clearBubbleCutout, renameBubbleCutout, setBubbleCutoutFocused, setBubbleCutoutRect } from "./nativeBubbleCutout";
 import { centerRevealSettled, claimCenterSlot, completeCenterReveal, deferCenterPark, hasLiveCenterBacking, releaseCenterSurface } from "./nativeCenterHandoff";
 import { showAttachFailure } from "./nativeAttachFailure";
@@ -874,6 +874,7 @@ const createNativeEmulatorInstance = (initialId: string, probe?: EchoProbe, scop
     ...buildNativeQueryMethods(state),
     show: (nextHost, focus, crop) => showNative(state, nextHost, focus, crop),
     park: () => parkNative(state),
+    compact: () => state.attached ? callNativeNow("gpu_terminal_compact", { terminalId: state.surfaceId }) : Promise.resolve(0),
     focus: () => focusTerminal(state),
     blur: () => {
       if (state.disposed) return;
