@@ -82,7 +82,7 @@ describe("u2694 the Rail's system menu", () => {
 
     open("w");
 
-    expect(app.menuLabels()).toEqual([...actions, copy.addMenu, copy.openInMenu, copy.copyLink, copy.shareWith, copy.rename, copy.settingsMenu, copy.remove]);
+    expect(app.menuLabels()).toEqual([...actions, copy.addMenu, copy.openInMenu, copy.copyLink, copy.shareWith, copy.rename, ...(can_resume ? [copy.regenerateName] : []), copy.settingsMenu, copy.remove]);
     expect(entry(app, copy.openInMenu).children?.map(child => child.label)).toEqual([copy.finder, copy.editorApp]);
     expect(entry(app, copy.shareWith).children?.map(child => child.label)).toEqual([copy.withSomeone]);
     expect(entry(app, copy.settingsMenu).children?.map(child => child.label)).toEqual([copy.alertsAt("All"), copy.alertsAt("Default"), copy.alertsAt("Quiet"), copy.phoneAccess, ...(offersYolo ? [copy.skipPermissions] : [])]);
