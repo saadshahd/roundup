@@ -191,7 +191,9 @@ pub(crate) fn restore(
     restored.insert(id);
     lock(&inner.inbox_written).insert(id, at.0);
     wrote(inner, agent);
-    typed_unreceipted(inner, agent, at, &[id]);
+    if store.typed_by_hand(id)? {
+        typed_unreceipted(inner, agent, at, &[id]);
+    }
     Ok(true)
 }
 
@@ -484,7 +486,7 @@ impl Messages {
             at,
             &crate::pushes::Payload::Note,
         )?;
-        store.record_flight(message.id, message.id)?;
+        store.record_flight(message.id, store::TYPED_BY_HAND)?;
         typed_unreceipted(&self.inner, agent, at, &[message.id]);
         Ok(message.id)
     }

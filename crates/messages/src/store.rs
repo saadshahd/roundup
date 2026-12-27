@@ -21,6 +21,8 @@ use tokio::sync::Notify;
 
 pub(crate) type Binding = (i64, i64);
 
+pub(crate) const TYPED_BY_HAND: u32 = 0;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ReceiverState {
     pub attempt: i64,
@@ -588,6 +590,16 @@ impl Store {
             .map_err(Error::internal)
     }
 
+    pub(crate) fn typed_by_hand(&self, id: u32) -> Result<bool, Error> {
+        self.db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM message_flight WHERE message_id = ?1 AND prompt = ?2)",
+                params![id, TYPED_BY_HAND],
+                |row| row.get(0),
+            )
+            .map_err(Error::internal)
+    }
+
     pub(crate) fn written_in_live(&self, agent: &str, id: u32, at: Binding) -> Result<bool, Error> {
         let live = self
             .generation(agent)?
@@ -696,9 +708,6 @@ impl Store {
                     continue;
                 }
                 repeated = false;
-                if !store.in_flight(id)? {
-                    continue;
-                }
                 let changed = store
                     .db
                     .execute(
