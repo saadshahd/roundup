@@ -115,9 +115,11 @@ fn sample_metrics(dpr: f32) -> CellMetrics {
         cell_width_px: 10.0 * dpr,
         cell_height_px: 20.0 * dpr,
         baseline_px: 15.0 * dpr,
+        glyph_left_px: 0.0,
         underline_offset_px: 17.0 * dpr,
         underline_thickness_px: 1.0 * dpr,
         strikethrough_offset_px: 10.0 * dpr,
+        strikethrough_thickness_px: 1.0 * dpr,
         dpr,
     }
 }

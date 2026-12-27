@@ -11,6 +11,7 @@ for normal text through xterm’s public fontWeight option; Light serves a saved
 the browser synthesizes italic and bold italic from these same local faces.
 No remote or installed font is needed for any of the four styles. The emulator
 loads normal and italic at the default weight and bold, and at a saved weight before its first authoritative fit.
+The native Terminal (`crates/gpu-renderer/src/font.rs`) builds the same three files into the App and draws them the same way.
 The retired JetBrains Mono notice remains in the adjacent `jetbrains-mono/`.
 
 SHA-256:

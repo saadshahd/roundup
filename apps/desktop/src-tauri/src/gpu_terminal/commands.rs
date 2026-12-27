@@ -313,7 +313,7 @@ pub(crate) fn gpu_terminal_set_font<R: Runtime>(
     family: String,
     size: f32,
     line_height: f32,
-) -> Result<(), RpcError> {
+) -> Result<Vec<String>, RpcError> {
     if !size.is_finite() || size <= 0.0 || !line_height.is_finite() || line_height <= 0.0 {
         return Err(RpcError::new(
             code::INVALID_PARAMS,
@@ -325,7 +325,11 @@ pub(crate) fn gpu_terminal_set_font<R: Runtime>(
     font.family = family;
     font.size_pt = size;
     font.line_height = line_height;
-    let _ = handle.drawing().set_font(font).map_err(map_engine_error)?;
+    let missing = {
+        let mut drawing = handle.drawing();
+        drawing.set_font(font).map_err(map_engine_error)?;
+        drawing.missing_families().to_vec()
+    };
     let (view_rows, snapshot) = {
         let session = handle.session();
         let view_rows = session.view_rows();
@@ -339,7 +343,7 @@ pub(crate) fn gpu_terminal_set_font<R: Runtime>(
         &snapshot,
     );
     schedule_render(&window, state.manager(), state.renders(), &terminal_id);
-    Ok(())
+    Ok(missing)
 }
 
 #[tauri::command(async)]

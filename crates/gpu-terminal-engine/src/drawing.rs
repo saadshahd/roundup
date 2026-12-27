@@ -100,6 +100,12 @@ impl Drawing<'_> {
         lock(self.session).set_font(&mut self.renderer, font)
     }
 
+    /// The families the font list names that this computer does not have.
+    #[must_use]
+    pub fn missing_families(&self) -> &[String] {
+        self.renderer.missing_families()
+    }
+
     pub fn attach_raw_surface(
         &mut self,
         instance: wgpu::Instance,

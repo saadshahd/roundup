@@ -308,6 +308,11 @@ impl GpuTerminalRenderer {
     }
 
     #[must_use]
+    pub fn missing_families(&self) -> &[String] {
+        self.shaper.missing_families()
+    }
+
+    #[must_use]
     pub fn cell_metrics(&self) -> CellMetrics {
         self.shaper.metrics()
     }

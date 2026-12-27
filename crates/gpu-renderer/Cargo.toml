@@ -13,6 +13,7 @@ pollster = "1"
 rustc-hash = "2"
 serde = { workspace = true, features = ["rc"] }
 thiserror.workspace = true
+wuff = { version = "0.2.10", default-features = false, features = ["brotli"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 wgpu = { version = "31", default-features = false, features = ["std", "wgsl", "metal"] }

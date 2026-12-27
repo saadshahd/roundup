@@ -157,7 +157,13 @@ pub(crate) fn emit_cell_decorations(
 
     if cell.flags.contains(CellFlags::STRIKETHROUGH) {
         let strike_y = y_px + metrics.strikethrough_offset_px;
-        out.push(solid_rect(x_px, strike_y, w_px, thick, fg));
+        out.push(solid_rect(
+            x_px,
+            strike_y,
+            w_px,
+            metrics.strikethrough_thickness_px,
+            fg,
+        ));
     }
 }
 

@@ -1,12 +1,16 @@
 use cosmic_text::{
-    Attrs, Buffer, CacheKey, Family, FontSystem, Metrics, Shaping, Style, Weight, Wrap,
+    Attrs, Buffer, CacheKey, CacheKeyFlags, Family, FeatureTag, FontFeatures, FontSystem, Metrics,
+    Shaping, Style, Weight, Wrap,
 };
 use rustc_hash::FxHashMap;
 
 use crate::atlas::{CachedGlyph, GlyphAtlas, GlyphInstance, glyph_instance};
 use crate::box_drawing::{draws_as_geometry, emit_geometric_cell};
 use crate::error::RenderError;
-use crate::font::{measure_metrics, resolve_font_family, validate_font};
+use crate::font::{
+    ResolvedFamily, face_weight, font_system, measure_metrics, resolve_font_family, validate_font,
+};
+use crate::ligatures::joined_cells;
 use crate::row_paint::{emit_cell_decorations, emit_row_backgrounds, resolve_cell_colors};
 use crate::types::{CellFlags, CellMetrics, FontConfig, RenderCell, RenderRow, Rgba, ThemePalette};
 
@@ -53,26 +57,62 @@ struct CachedShapedRun {
     glyphs: Vec<CachedRunGlyph>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct RunKey {
+    text: String,
+    style: FaceStyle,
+    joined: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct FaceStyle {
+    bold: bool,
+    italic: bool,
+}
+
+impl FaceStyle {
+    fn of(flags: CellFlags) -> Self {
+        Self {
+            bold: flags.contains(CellFlags::BOLD),
+            italic: flags.contains(CellFlags::ITALIC),
+        }
+    }
+
+    fn index(self) -> usize {
+        (usize::from(self.bold) << 1) | usize::from(self.italic)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RunKind {
+    /// One string of `ligatures.rs`, drawn whole.
+    Joined,
+    Separate,
+    RightToLeft,
+}
+
 const MAX_SHAPED_RUN_CACHE: usize = 1024;
 
 pub struct RowShaper {
     font_system: FontSystem,
     font_config: FontConfig,
-    resolved_family: Option<String>,
+    family: ResolvedFamily,
+    weights: [Weight; 4],
     metrics: CellMetrics,
     shape_buffer: Buffer,
     run_text: String,
     run_byte_cols: Vec<(usize, u16, Rgba)>,
     ascii_keys: [[Option<Option<CacheKey>>; 94]; 4],
-    run_cache: FxHashMap<(String, bool, bool), CachedShapedRun>,
+    run_cache: FxHashMap<RunKey, CachedShapedRun>,
 }
 
 impl RowShaper {
     pub fn new(font: FontConfig) -> Result<Self, RenderError> {
         validate_font(&font)?;
-        let mut font_system = FontSystem::new();
-        let resolved_family = resolve_font_family(&font_system, &font.family);
-        let metrics = measure_metrics(&mut font_system, &font, resolved_family.as_deref());
+        let mut font_system = font_system()?;
+        let family = resolve_font_family(font_system.db(), &font.family);
+        let weights = style_weights(&mut font_system, &family.name, font.weight);
+        let metrics = measure_metrics(&mut font_system, &font, &family.name);
         let font_size_px = (font.size_pt * font.dpr).max(1.0);
         let shape_buffer = Buffer::new(
             &mut font_system,
@@ -82,7 +122,8 @@ impl RowShaper {
         Ok(Self {
             font_system,
             font_config: font,
-            resolved_family,
+            family,
+            weights,
             metrics,
             shape_buffer,
             run_text: String::with_capacity(256),
@@ -102,15 +143,22 @@ impl RowShaper {
         &self.font_config
     }
 
+    #[must_use]
+    pub fn missing_families(&self) -> &[String] {
+        &self.family.missing
+    }
+
     pub fn set_font(&mut self, font: FontConfig) -> Result<(), RenderError> {
         validate_font(&font)?;
-        let resolved_family = resolve_font_family(&self.font_system, &font.family);
-        let metrics = measure_metrics(&mut self.font_system, &font, resolved_family.as_deref());
+        let family = resolve_font_family(self.font_system.db(), &font.family);
+        let weights = style_weights(&mut self.font_system, &family.name, font.weight);
+        let metrics = measure_metrics(&mut self.font_system, &font, &family.name);
         let font_size_px = (font.size_pt * font.dpr).max(1.0);
         self.shape_buffer
             .set_metrics(Metrics::new(font_size_px, metrics.cell_height_px));
         self.font_config = font;
-        self.resolved_family = resolved_family;
+        self.family = family;
+        self.weights = weights;
         self.metrics = metrics;
         self.ascii_keys = [[None; 94]; 4];
         self.run_cache.clear();
@@ -240,11 +288,28 @@ impl RowShaper {
                 continue;
             }
 
-            let run_bold = cell.flags.contains(CellFlags::BOLD);
-            let run_italic = cell.flags.contains(CellFlags::ITALIC);
+            let mut has_rtl = cell_has_rtl(cell);
+            let joined = joined_cells(row.cells.get(col_idx..limit).unwrap_or(&[]));
+            if joined > 1 {
+                let run_slice = row.cells.get(col_idx..col_idx + joined).unwrap_or(&[]);
+                self.shape_text_run(
+                    run_slice,
+                    col_u16,
+                    y_px,
+                    RunKind::Joined,
+                    theme,
+                    device,
+                    queue,
+                    atlas,
+                    &mut out.glyphs,
+                )?;
+                col_idx += joined;
+                continue;
+            }
+
+            let run_style = FaceStyle::of(cell.flags);
             let run_start_col = col_u16;
             let mut run_end_idx = col_idx + 1;
-            let mut has_rtl = cell_has_rtl(cell);
 
             while run_end_idx < limit {
                 let Some(c) = row.cells.get(run_end_idx) else {
@@ -253,9 +318,10 @@ impl RowShaper {
                 if c.flags.contains(CellFlags::WIDE) || c.flags.contains(CellFlags::WIDE_SPACER) {
                     break;
                 }
-                if c.flags.contains(CellFlags::BOLD) != run_bold
-                    || c.flags.contains(CellFlags::ITALIC) != run_italic
-                {
+                if FaceStyle::of(c.flags) != run_style {
+                    break;
+                }
+                if !has_rtl && joined_cells(row.cells.get(run_end_idx..limit).unwrap_or(&[])) > 1 {
                     break;
                 }
                 if let Some(ch) = c.text.single_char()
@@ -280,9 +346,11 @@ impl RowShaper {
                 run_slice,
                 run_start_col,
                 y_px,
-                run_bold,
-                run_italic,
-                has_rtl,
+                if has_rtl {
+                    RunKind::RightToLeft
+                } else {
+                    RunKind::Separate
+                },
                 theme,
                 device,
                 queue,
@@ -314,12 +382,7 @@ impl RowShaper {
         if text.is_empty() {
             return Ok(());
         }
-        let attrs = build_attrs(
-            self.resolved_family.as_deref(),
-            self.font_config.weight,
-            cell.flags.contains(CellFlags::BOLD),
-            cell.flags.contains(CellFlags::ITALIC),
-        );
+        let attrs = build_attrs(&self.family.name, self.weights, FaceStyle::of(cell.flags));
         self.shape_buffer.set_wrap(Wrap::None);
         self.shape_buffer
             .set_text(text, &attrs, Shaping::Advanced, None);
@@ -372,7 +435,7 @@ impl RowShaper {
                         let draw_x = if gw > box_w {
                             x_px
                         } else {
-                            x_px + (left as f32) + ((box_w - glyph.w).max(0.0) * 0.5).floor()
+                            x_px + self.metrics.glyph_left_px + (left as f32)
                         };
                         let draw_y = (baseline_y - (top as f32) * scale).round();
                         out.push(glyph_instance(
@@ -391,15 +454,17 @@ impl RowShaper {
         cells: &[RenderCell],
         run_start_col: u16,
         y_px: f32,
-        bold: bool,
-        italic: bool,
-        has_rtl: bool,
+        kind: RunKind,
         theme: &ThemePalette,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         atlas: &mut GlyphAtlas,
         out: &mut Vec<GlyphInstance>,
     ) -> Result<(), RenderError> {
+        let Some(style) = cells.first().map(|cell| FaceStyle::of(cell.flags)) else {
+            return Ok(());
+        };
+        let has_rtl = kind == RunKind::RightToLeft;
         self.run_text.clear();
         self.run_byte_cols.clear();
 
@@ -421,13 +486,12 @@ impl RowShaper {
             return Ok(());
         }
 
-        if !has_rtl && is_ascii_fast_path(self.run_text.as_bytes()) {
+        if kind == RunKind::Separate && self.run_text.bytes().all(|b| b.is_ascii_graphic()) {
             return self.emit_ascii_fast_run(
                 cells,
                 run_start_col,
                 y_px,
-                bold,
-                italic,
+                style,
                 theme,
                 device,
                 queue,
@@ -436,16 +500,18 @@ impl RowShaper {
             );
         }
 
-        let cache_key = (self.run_text.clone(), bold, italic);
+        let cache_key = RunKey {
+            text: self.run_text.clone(),
+            style,
+            joined: kind == RunKind::Joined,
+        };
         let shaped = if let Some(hit) = self.run_cache.get(&cache_key) {
             hit.clone()
         } else {
-            let attrs = build_attrs(
-                self.resolved_family.as_deref(),
-                self.font_config.weight,
-                bold,
-                italic,
-            );
+            let mut attrs = build_attrs(&self.family.name, self.weights, style);
+            if kind == RunKind::Separate {
+                attrs = attrs.font_features(separate_letters());
+            }
             self.shape_buffer.set_wrap(Wrap::None);
             self.shape_buffer
                 .set_text(&self.run_text, &attrs, Shaping::Advanced, None);
@@ -456,8 +522,14 @@ impl RowShaper {
             let mut glyphs = Vec::new();
             for layout_run in self.shape_buffer.layout_runs() {
                 line_w = line_w.max(layout_run.line_w);
+                let mut cell_start = None;
+                let mut cell_x = 0.0f32;
                 for glyph in layout_run.glyphs {
-                    let physical = glyph.physical((0.0, 0.0), 1.0);
+                    if kind == RunKind::Separate && cell_start != Some(glyph.start) {
+                        cell_start = Some(glyph.start);
+                        cell_x = glyph.x;
+                    }
+                    let physical = glyph.physical((-cell_x, 0.0), 1.0);
                     glyphs.push(CachedRunGlyph {
                         start: glyph.start,
                         x: glyph.x,
@@ -493,23 +565,16 @@ impl RowShaper {
             0.0
         };
 
-        let mut last_cluster_start: Option<usize> = None;
-        let mut cluster_anchor_x: f32 = run_origin_x;
-        let mut cluster_first_glyph_x: f32 = 0.0;
-
         for glyph in &shaped.glyphs {
             let (cell_col, fg) = lookup_cell_for_byte(&self.run_byte_cols, glyph.start);
             let fg_arr = fg.to_f32_array();
-
-            let draw_origin_x = if has_rtl {
-                run_origin_x + rtl_x_offset + glyph.x * rtl_x_scale
-            } else {
-                if last_cluster_start != Some(glyph.start) {
-                    last_cluster_start = Some(glyph.start);
-                    cluster_anchor_x = f32::from(cell_col) * cell_w;
-                    cluster_first_glyph_x = glyph.x;
+            let left_px = self.metrics.glyph_left_px;
+            let draw_origin_x = match kind {
+                RunKind::Joined => run_origin_x + left_px,
+                RunKind::Separate => f32::from(cell_col) * cell_w + left_px,
+                RunKind::RightToLeft => {
+                    run_origin_x + rtl_x_offset + glyph.x * rtl_x_scale - glyph.x.trunc()
                 }
-                cluster_anchor_x + (glyph.x - cluster_first_glyph_x)
             };
 
             let cached =
@@ -532,15 +597,18 @@ impl RowShaper {
                     let scale = (cell_w / gw).min(cell_h / gh).min(1.0);
                     let draw_w = (gw * scale).round().max(1.0);
                     let draw_h = (gh * scale).round().max(1.0);
-                    let gx = draw_origin_x + ((cell_w - draw_w) * 0.5).floor();
+                    let cell_x = if has_rtl {
+                        run_origin_x + rtl_x_offset + glyph.x * rtl_x_scale
+                    } else {
+                        f32::from(cell_col) * cell_w
+                    };
+                    let gx = cell_x + ((cell_w - draw_w) * 0.5).floor();
                     let gy = y_px + ((cell_h - draw_h) * 0.5).floor();
                     out.push(glyph_instance(
                         gx, gy, draw_w, draw_h, u0, v0, u1, v1, fg_arr, true,
                     ));
                 } else {
-                    let gx = (draw_origin_x + (glyph.phys_x as f32) - glyph.x.trunc()
-                        + (left as f32))
-                        .round();
+                    let gx = (draw_origin_x + (glyph.phys_x as f32) + (left as f32)).round();
                     let gy = (baseline_y - (top as f32) + (glyph.phys_y as f32)).round();
                     out.push(glyph_instance(
                         gx, gy, gw, gh, u0, v0, u1, v1, fg_arr, false,
@@ -558,15 +626,14 @@ impl RowShaper {
         cells: &[RenderCell],
         run_start_col: u16,
         y_px: f32,
-        bold: bool,
-        italic: bool,
+        style: FaceStyle,
         theme: &ThemePalette,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         atlas: &mut GlyphAtlas,
         out: &mut Vec<GlyphInstance>,
     ) -> Result<(), RenderError> {
-        let style_idx = (usize::from(bold) << 1) | usize::from(italic);
+        let style_idx = style.index();
         let cell_w = self.metrics.cell_width_px;
         let baseline_y = y_px + self.metrics.baseline_px;
 
@@ -589,7 +656,7 @@ impl RowShaper {
             let cache_key = match cached_key {
                 Some(entry) => entry,
                 None => {
-                    let resolved = self.resolve_ascii_cache_key(ch, bold, italic);
+                    let resolved = self.resolve_ascii_cache_key(ch, style);
                     if let Some(slot) = self
                         .ascii_keys
                         .get_mut(style_idx)
@@ -621,7 +688,8 @@ impl RowShaper {
                 let col = run_start_col.saturating_add(u16::try_from(offset).unwrap_or(0));
                 let (fg, _) = resolve_cell_colors(cell, theme);
                 let fg_arr = fg.to_f32_array();
-                let gx = (f32::from(col) * cell_w + (left as f32)).round();
+                let gx =
+                    (f32::from(col) * cell_w + self.metrics.glyph_left_px + (left as f32)).round();
                 let gy = (baseline_y - (top as f32)).round();
                 out.push(glyph_instance(
                     gx,
@@ -643,17 +711,11 @@ impl RowShaper {
     fn resolve_ascii_cache_key(
         &mut self,
         ch: char,
-        bold: bool,
-        italic: bool,
+        style: FaceStyle,
     ) -> Option<cosmic_text::CacheKey> {
         let mut buf = [0u8; 4];
         let s = ch.encode_utf8(&mut buf);
-        let attrs = build_attrs(
-            self.resolved_family.as_deref(),
-            self.font_config.weight,
-            bold,
-            italic,
-        );
+        let attrs = build_attrs(&self.family.name, self.weights, style);
         self.shape_buffer.set_wrap(Wrap::None);
         self.shape_buffer.set_text(s, &attrs, Shaping::Basic, None);
         self.shape_buffer
@@ -667,46 +729,40 @@ impl RowShaper {
     }
 }
 
-fn is_ligature_punct(b: u8) -> bool {
-    !b.is_ascii_alphanumeric()
-        && !matches!(
-            b,
-            b'_' | b',' | b';' | b'(' | b')' | b'[' | b']' | b'{' | b'}'
-        )
+fn style_weights(font_system: &mut FontSystem, family: &str, base: u16) -> [Weight; 4] {
+    let bold = base.saturating_add(300).clamp(600, 900);
+    [(base, false), (base, true), (bold, false), (bold, true)]
+        .map(|(weight, italic)| face_weight(font_system, family, Weight(weight), italic))
 }
 
-fn is_ascii_fast_path(bytes: &[u8]) -> bool {
-    let mut prev_punct = false;
-    for &b in bytes {
-        if !(0x21..=0x7e).contains(&b) {
-            return false;
-        }
-        let punct = is_ligature_punct(b);
-        if prev_punct && punct {
-            return false;
-        }
-        prev_punct = punct;
-    }
-    true
-}
-
-fn build_attrs(
-    resolved_family: Option<&str>,
-    base_weight: u16,
-    bold: bool,
-    italic: bool,
-) -> Attrs<'_> {
-    let family = match resolved_family {
-        Some(name) => Family::Name(name),
-        None => Family::Monospace,
-    };
-    let weight = if bold {
-        Weight(base_weight.saturating_add(300).clamp(600, 900))
+fn build_attrs(family: &str, weights: [Weight; 4], style: FaceStyle) -> Attrs<'_> {
+    let weight = weights
+        .get(style.index())
+        .copied()
+        .unwrap_or(Weight::NORMAL);
+    let slant = if style.italic {
+        Style::Italic
     } else {
-        Weight(base_weight.clamp(100, 900))
+        Style::Normal
     };
-    let style = if italic { Style::Italic } else { Style::Normal };
-    Attrs::new().family(family).weight(weight).style(style)
+    Attrs::new()
+        .family(Family::Name(family))
+        .weight(weight)
+        .style(slant)
+        .cache_key_flags(CacheKeyFlags::DISABLE_HINTING)
+}
+
+/// xterm.js draws each cell outside a joined string by itself, so no font joins its letters.
+fn separate_letters() -> FontFeatures {
+    let mut features = FontFeatures::new();
+    for tag in [
+        FeatureTag::CONTEXTUAL_ALTERNATES,
+        FeatureTag::STANDARD_LIGATURES,
+        FeatureTag::CONTEXTUAL_LIGATURES,
+    ] {
+        features.disable(tag);
+    }
+    features
 }
 
 fn lookup_cell_for_byte(map: &[(usize, u16, Rgba)], byte_offset: usize) -> (u16, Rgba) {
@@ -734,6 +790,6 @@ fn is_rtl_char(ch: char) -> bool {
 #[cfg(test)]
 impl RowShaper {
     pub(crate) fn has_cached_run(&self, text: &str) -> bool {
-        self.run_cache.keys().any(|(run, _, _)| run == text)
+        self.run_cache.keys().any(|run| run.text == text)
     }
 }

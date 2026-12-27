@@ -72,7 +72,7 @@ export type NativeCommandMap = {
   gpu_terminal_write: { args: { terminalId: string; bytes: Uint8Array }; result: number };
   gpu_terminal_resize: { args: { terminalId: string; cols: number; rows: number }; result: void };
   gpu_terminal_set_theme: { args: { terminalId: string; theme: ThemePalette }; result: void };
-  gpu_terminal_set_font: { args: { terminalId: string; family: string; size: number; lineHeight: number }; result: void };
+  gpu_terminal_set_font: { args: { terminalId: string; family: string; size: number; lineHeight: number }; result: string[] };
   gpu_terminal_focus: { args: { terminalId: string; focused: boolean }; result: void };
   gpu_terminal_mouse: { args: { mouse: GpuMousePayload }; result: void };
   gpu_terminal_scroll: { args: { terminalId: string; deltaLines: number }; result: void };

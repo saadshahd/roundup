@@ -202,9 +202,9 @@ fn gt3_gt4_gt8_all_twenty_one_gpu_terminal_commands_and_real_engine_roundtrip() 
         invoke(
             &window,
             "gpu_terminal_set_font",
-            json!({ "terminalId": "t1", "family": "Menlo", "size": 13.0, "lineHeight": 1.35 })
+            json!({ "terminalId": "t1", "family": "Absent, 'Fira Code'", "size": 13.0, "lineHeight": 1.35 })
         ),
-        Ok(Value::Null)
+        Ok(json!(["Absent"]))
     );
 
     let mut stream = String::new();

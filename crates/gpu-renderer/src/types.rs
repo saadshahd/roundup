@@ -103,9 +103,9 @@ pub struct FontConfig {
 impl Default for FontConfig {
     fn default() -> Self {
         Self {
-            family: "Menlo".to_owned(),
+            family: "\"Fira Code\", ui-monospace, \"SF Mono\", Menlo, monospace".to_owned(),
             size_pt: 13.0,
-            line_height: 1.35,
+            line_height: 1.3,
             letter_spacing: 0.0,
             weight: 400,
             dpr: 2.0,
@@ -118,9 +118,11 @@ pub struct CellMetrics {
     pub cell_width_px: f32,
     pub cell_height_px: f32,
     pub baseline_px: f32,
+    pub glyph_left_px: f32,
     pub underline_offset_px: f32,
     pub underline_thickness_px: f32,
     pub strikethrough_offset_px: f32,
+    pub strikethrough_thickness_px: f32,
     pub dpr: f32,
 }
 

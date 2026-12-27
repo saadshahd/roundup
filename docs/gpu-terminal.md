@@ -98,6 +98,16 @@ Every new dependency across the five crates, the surface host and packaging, wit
 | [`glyphon`](https://crates.io/crates/glyphon) 0.12.0 (2026-07-09; active; MIT OR Apache-2.0) | A complete text renderer with its own atlas and pipelines; adopting it would replace our row-dirty pipeline and conflict with the box-drawing, Kitty-image and cursor layers that must interleave per frame; its text-object API is not a terminal grid |
 | CoreText-only shaper (macOS-native) | macOS-only lane: the engine's headless rendering (CI PNG evidence, Linux builds) would need a second shaper; CoreText gives no BiDi run splitting for a grid and no cross-platform caching |
 
+**Selected: [`wuff`](https://crates.io/crates/wuff) 0.2.10** (2026-11-05; MIT; no default features, `brotli` only). A WOFF2 decoder in safe Rust, so the native Terminal reads the three Fira Code files the page loads (314 kB) and no second copy exists.
+
+| Considered | Why it lost |
+|---|---|
+| [`woff2-patched`](https://crates.io/crates/woff2-patched) 0.4.0 (2025-02-25; Apache-2.0) | A fork with no release for 22 months |
+| [`woff2`](https://crates.io/crates/woff2) 0.3.0 (2022) | No release since 2022 |
+| [`allsorts`](https://crates.io/crates/allsorts) 0.17.0 (2026-05-13; Apache-2.0) | A full shaper beside `cosmic-text`, for its table reader only |
+| [`woff`](https://crates.io/crates/woff) 0.6.4 (2026-10-28) | Wraps Google's C++ decoder, so it adds a C++ build and unsafe code |
+| The same faces as TTF | About 870 kB of files that can drift from the WOFF2 ones |
+
 **Selected: [`etagere`](https://crates.io/crates/etagere) 0.3.1** (2026-11-30; active; MIT OR Apache-2.0, [nical/etagere](https://github.com/nical/etagere)) for glyph-atlas rectangle packing.
 
 | Considered | Why it lost |

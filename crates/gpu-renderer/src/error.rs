@@ -33,6 +33,9 @@ pub enum RenderError {
         dpr: f32,
     },
 
+    #[error("a bundled font file cannot be read: {0}")]
+    BundledFont(String),
+
     #[error("GPU buffer readback failed: {0}")]
     Readback(String),
 

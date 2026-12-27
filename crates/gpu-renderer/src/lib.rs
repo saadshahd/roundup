@@ -5,6 +5,7 @@ mod font;
 #[cfg(test)]
 mod gt2_unit_tests;
 mod kitty;
+mod ligatures;
 mod pipeline;
 mod renderer;
 mod row_paint;
