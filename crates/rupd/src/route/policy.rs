@@ -363,6 +363,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("rail.redo", Policy { actor: Actor::Caller, serial: Serial::Yes, ..PLAIN }),
     ("rail.remove", Policy { actor: Actor::Caller, gate: Gate::RailRemove, after: After::RailRemove, observes: true, serial: Serial::Operation, ..PLAIN }),
     ("rail.removeSelection", Policy { actor: Actor::Caller, gate: Gate::RemoveSelection, ..PLAIN }),
+    ("rail.regenerateName", Policy { actor: Actor::Caller, observed: true, ..PLAIN }),
     ("rail.rename", Policy { actor: Actor::Caller, observed: true, ..PLAIN }),
     ("rail.restore", Policy { actor: Actor::Caller, serial: Serial::Yes, ..PLAIN }),
     ("rail.setAlertLevel", Policy { actor: Actor::Caller, ..PLAIN }),

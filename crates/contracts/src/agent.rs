@@ -773,6 +773,11 @@ pub struct RenameParams {
     pub name: String,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
+pub struct RegenerateNameParams {
+    pub id: String,
+}
+
 pub const IDLE_END_LABEL: &str = "exited by signal: ended by idleness";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]

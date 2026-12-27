@@ -46,6 +46,7 @@ import type { RailMove as agent_RailMove } from "./agent/RailMove";
 import type { RailMoved as agent_RailMoved } from "./agent/RailMoved";
 import type { RailNode as agent_RailNode } from "./agent/RailNode";
 import type { RedoParams as agent_RedoParams } from "./agent/RedoParams";
+import type { RegenerateNameParams as agent_RegenerateNameParams } from "./agent/RegenerateNameParams";
 import type { RemoteMain as agent_RemoteMain } from "./agent/RemoteMain";
 import type { Removal as agent_Removal } from "./agent/Removal";
 import type { RemoveParams as agent_RemoveParams } from "./agent/RemoveParams";
@@ -353,6 +354,7 @@ export type RpcMethods = {
   "rail.group": { params: agent_GroupParams; result: agent_RailNode };
   "rail.move": { params: agent_MoveParams; result: null };
   "rail.rename": { params: agent_RenameParams; result: agent_RailNode };
+  "rail.regenerateName": { params: agent_RegenerateNameParams; result: agent_RailNode };
   "rail.startDoor": { params: agent_StartDoorParams; result: agent_RailNode };
   "agent.printedCommands": { params: agent_NodeId; result: agent_PrintedCommands };
   "agent.runPrinted": { params: agent_RunPrintedParams; result: terminal_Opened };
