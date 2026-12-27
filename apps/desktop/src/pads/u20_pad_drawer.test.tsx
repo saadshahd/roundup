@@ -351,6 +351,8 @@ it("p2544b_blur_close_and_menu_focus", async () => {
   reply.resolve(padOf("notes", USER, "draft"));
 });
 
+const editorFocusSettled = () => new Promise(resolve => setTimeout(resolve, 20));
+
 it("p2544b_inflight_edits_are_not_lost", async () => {
   const { app, connected } = await openShelf([padOf("notes", USER, "old")]);
   const field = await openPad("notes");
@@ -358,6 +360,7 @@ it("p2544b_inflight_edits_are_not_lost", async () => {
   const later = deferred<Pad>();
   let writes = 0;
   app.handlers["pad.write"] = () => ++writes === 1 ? reply.promise : later.promise;
+  await editorFocusSettled();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   fireEvent.input(field, { target: { value: "first" } });
   await vi.advanceTimersByTimeAsync(500);

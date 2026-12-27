@@ -42,3 +42,14 @@ index 07199f59031656f0cd5f17a9ad8fed87b082f25b..173c3839977fe36210c16f1b87594cd9
        document._lastFocusedElement = entry;
      }
      // Reflect child-document focus in the parent until navigables have their own focus state.
+diff --git a/lib/jsdom/living/nodes/Document-impl.js b/lib/jsdom/living/nodes/Document-impl.js
+--- a/lib/jsdom/living/nodes/Document-impl.js
++++ b/lib/jsdom/living/nodes/Document-impl.js
+@@ -1,5 +1,7 @@
+ "use strict";
+ 
++const { setImmediate } = require("node:timers");
++
+ const { CookieJar } = require("tough-cookie");
+ 
+ const NodeImpl = require("./Node-impl").implementation;
