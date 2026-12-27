@@ -253,7 +253,7 @@ const COURTESIES: [&str; 8] = [
 ];
 
 pub(crate) fn is_courtesy(sentence: &str) -> bool {
-    COURTESIES.contains(&flat(&sentence.replace('’', "'")).trim())
+    sentence.len() < 64 && COURTESIES.contains(&flat(&sentence.replace('’', "'")).trim())
 }
 
 const OFFERED: [&str; 17] = [

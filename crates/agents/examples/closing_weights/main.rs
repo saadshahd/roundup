@@ -30,7 +30,7 @@ fn main() {
                 .map(|sentence| {
                     json!({
                         "text": sentence.text,
-                        "buckets": sentence.buckets(),
+                        "buckets": sentence.buckets().collect::<Vec<_>>(),
                         "asks_from": sentence.asks_from(),
                     })
                 })

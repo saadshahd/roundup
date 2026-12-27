@@ -278,9 +278,14 @@ impl Sentence {
         }
         let last = words.len().saturating_sub(1);
         found.extend(words.get(last..).map(|run| hashed_run("last", run)));
-        let letters: Vec<char> = format!("^{}$", words.join(" ")).chars().collect();
-        let last = letters.len().saturating_sub(LETTERS);
-        let letters = letters.get(last..).unwrap_or_default();
+        let spaced = words.iter().rev().flat_map(|word| [word, " "]);
+        let spelled = spaced.flat_map(|part| part.chars().rev());
+        let mut letters: Vec<char> = std::iter::once('$').chain(spelled).take(LETTERS).collect();
+        if let Some(first) = letters.last_mut().filter(|first| **first == ' ') {
+            *first = '^';
+        }
+        letters.reverse();
+        found.reserve_exact(3 * letters.len());
         for size in 3..=5 {
             found.extend(letters.windows(size).map(hashed_letters));
         }
@@ -289,19 +294,15 @@ impl Sentence {
         found
     }
 
-    pub(crate) fn buckets(&self) -> Vec<(usize, bool)> {
-        self.features()
-            .into_iter()
-            .map(|hash| {
-                let bucket = usize::try_from(hash >> 1).unwrap_or(0) % (BUCKETS - 1) + 1;
-                (bucket, hash & 1 == 0)
-            })
-            .collect()
+    pub(crate) fn buckets(&self) -> impl Iterator<Item = (usize, bool)> {
+        self.features().into_iter().map(|hash| {
+            let bucket = usize::try_from(hash >> 1).unwrap_or(0) % (BUCKETS - 1) + 1;
+            (bucket, hash & 1 == 0)
+        })
     }
 
     fn odds(&self) -> f32 {
         self.buckets()
-            .into_iter()
             .map(|(bucket, adds)| {
                 if adds {
                     weight(bucket)
@@ -343,7 +344,7 @@ pub(super) fn verdict(text: &str) -> Verdict {
         .collect();
     let asking = read
         .iter()
-        .filter(|(sentence, odds)| *odds >= sentence.asks_from())
+        .filter(|(sentence, odds)| *odds >= log_odds(ASKS_FROM) && *odds >= sentence.asks_from())
         .max_by(|(_, one), (_, other)| one.total_cmp(other));
     if let Some((likeliest, _)) = asking {
         asks(sentence(&likeliest.text))
