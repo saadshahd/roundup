@@ -202,6 +202,19 @@ it("sb14_dragging_the_tab_down_follows_the_pointer_and_settles_open_then_the_tab
   expect(centre()).not.toBeNull();
 });
 
+it("sb14_only_a_fully_open_board_claims_the_main_area", async () => {
+  const fixture = await shutFixture();
+  document.querySelector(".board-frame")?.parentElement?.classList.add("window");
+  fixture.open();
+  await waitForOpen();
+  const claimed = () => document.querySelector(".window [data-main-area], .window[data-main-area]") !== null;
+
+  await waitFor(() => expect(claimed()).toBe(true));
+  pointer("pointerdown", HEIGHT, 0);
+  pointer("pointermove", HEIGHT / 2, 100);
+  await waitFor(() => expect(claimed()).toBe(false));
+});
+
 it("sb14_the_tab_shows_a_dot_per_present_agent", async () => {
   const fixture = await shutFixture();
 
