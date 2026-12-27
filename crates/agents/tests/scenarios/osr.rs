@@ -1,13 +1,14 @@
 use std::sync::Arc;
 
 use agents::{IDLE_END_AFTER, IdleWatch};
+use contracts::Kind;
 use contracts::agent::EndedBy;
 use rpc::RpcError;
 use serde_json::json;
 use tokio::time::Instant;
 
 use crate::a8473e::end_of;
-use crate::common::{Fixture, until_file};
+use crate::common::{Fixture, star, status_of, until_file};
 use crate::ise8838::idle_job;
 use crate::resume::CONVERSATION;
 
@@ -15,8 +16,9 @@ const LINE: &str =
     "roundup quit and ended your last turn; the user did not interrupt you. Go on with your order.";
 
 const PROGRAM: &str = "echo $$ > pid; echo \"$@\" > argv.txt; stty raw -echo; \
+     trap 'exit 0' USR1; until [ -e star ]; do sleep 0.02; done; \
      printf '\\033]0;\\342\\234\\263 Claude Code\\007'; \
-     trap 'exit 0' USR1; exec 3<&0; cat >> typed <&3 & while :; do sleep 0.2; done";
+     exec 3<&0; cat >> typed <&3 & while :; do sleep 0.2; done";
 
 fn signal(sig: &str, pid: &str) {
     std::process::Command::new("kill")
@@ -27,6 +29,7 @@ fn signal(sig: &str, pid: &str) {
 
 async fn ended_by(f: &mut Fixture, by: EndedBy) -> String {
     if by == EndedBy::Idle {
+        star(f.dir.path());
         let (id, _) = idle_job(f, "job").await;
         let attempt = f.attempt(&id).await;
         let reported = move |_: &str| Ok::<_, RpcError>(vec![attempt.clone()]);
@@ -47,6 +50,9 @@ async fn ended_by(f: &mut Fixture, by: EndedBy) -> String {
         .await
         .trim()
         .to_owned();
+    star(f.dir.path());
+    f.until(|tree| status_of(tree, &id).kind == Kind::Idle)
+        .await;
     f.session_start(&id, CONVERSATION, "startup").await.unwrap();
     match by {
         EndedBy::AppQuit | EndedBy::DaemonRestart => {
