@@ -28,6 +28,8 @@ import { drawStatechart } from "./Statechart";
 import { Board } from "./Board";
 import { Header, KeyHints, List, PeekCard, Segments, Slots, tracksOf } from "./parts";
 import { PanelMenu, panelMenu } from "./PanelMenu";
+import { drawFacts, drawFold, drawPath, Age, MarkGlyph } from "./path";
+import { narrowShows } from "./kept";
 import { PanelSheet, createSheet, type Pane } from "./PanelSheet";
 import { itemWalk } from "./itemWalk";
 import type { Slot } from "@contracts/extension_board/Slot";
@@ -102,9 +104,11 @@ const drawOthers = (ids: readonly string[], context: Context): JSX.Element => id
 const EMPTY_KINDS = ["heading", "text"];
 
 const drawStack = (element: Of<"stack">, _id: string, context: Context): JSX.Element => {
-  const waits = element.children.filter(child => context.panel.elements[child]?.kind === "wait-row");
-  const others = element.children.filter(child => !waits.includes(child));
   const kindOf = (id: string) => context.panel.elements[id]?.kind;
+  const waits = element.children.filter(child => kindOf(child) === "wait-row" || kindOf(child) === "fold");
+  const others = element.children.filter(child => !waits.includes(child));
+  const folded = waits.some(id => kindOf(id) === "fold");
+  const [shows, setShows] = narrowShows(context.dir);
 
   const open = () => {
     const chosen = context.chosen === undefined ? undefined : context.panel.elements[context.chosen];
@@ -141,15 +145,15 @@ const drawStack = (element: Of<"stack">, _id: string, context: Context): JSX.Ele
   return <div class="panel-stack">
     {columns ? null : drawOthers(others, context)}
     <Show when={waits.length > 0 || empty}>
-      <div class="panel-split" data-columns={columns ? "" : undefined}>
+      <div class="panel-split" data-columns={columns ? "" : undefined} data-folds={folded ? "" : undefined} data-showing={folded ? shows() : undefined}>
         <div class="panel-list">
         {columns ? drawOthers(empty ? others.filter(id => !bare.includes(id)) : others, context) : null}
         {empty ? emptyState() : null}
-        <Show when={waits.length > 0}><Listbox class="panel-waits" label={copy.waits} disabled={context.down} value={context.chosen} onValueChange={context.choose}><For each={rows}>{({ id, gap }) => { const row = context.panel.elements[id];
+        <Show when={waits.length > 0}><Listbox class="panel-waits" label={copy.waits} disabled={context.down} value={context.chosen} onValueChange={context.choose} onPick={() => setShows("detail")}><For each={rows}>{({ id, gap }) => { const row = context.panel.elements[id];
 
- return row?.kind === "wait-row" ? drawWait(row, id, context, gap) : null; }}</For></Listbox></Show>
+ return row?.kind === "wait-row" ? drawWait(row, id, context, gap) : row?.kind === "fold" ? drawFoldOf(row, id, context) : null; }}</For></Listbox></Show>
         </div>
-        <div class="panel-detail" data-columns={columns ? "" : undefined}>{detail()}</div>
+        <div class="panel-detail" data-columns={columns ? "" : undefined}>{folded ? <button type="button" data-button="quiet" class="panel-back" onClick={() => setShows("list")}>{copy.back}</button> : null}{detail()}</div>
       </div>
     </Show>
   </div>;
@@ -205,11 +209,31 @@ const drawWait = (element: Of<"wait-row">, id: string, context: Context, gap = f
 
   const Icon = icons[element.icon];
 
-  return <ListboxItem class="panel-wait" value={id} data-gap={gap ? "" : undefined} data-menu={menued(element.menu) ? id : undefined}>
-    <span class="panel-icon" data-tone={element.tone ?? undefined}><Icon size={16} aria-hidden="true" /></span>
+  const said = element.sentence || element.holder || element.age !== undefined;
+
+  return <ListboxItem class="panel-wait" value={id} data-said={said ? "" : undefined} data-mark={element.mark ?? undefined} data-gap={gap ? "" : undefined} data-menu={menued(element.menu) ? id : undefined}>
+    {element.mark ? <MarkGlyph mark={element.mark} /> : <span class="panel-icon" data-tone={element.tone ?? undefined}><Icon size={16} aria-hidden="true" /></span>}
     <span class="panel-wait-title">{numbered(element.title)}</span>
     {chip ? <span class="panel-chip" data-tone={chip.tone}>{chip.text}</span> : null}
+    {said ? <span class="panel-wait-said">
+      <Show when={element.sentence}><span class="panel-wait-sentence" dir="auto">{element.sentence}</span></Show>
+      <Show when={element.holder}><span class="panel-meta">{element.holder}</span></Show>
+      <Show when={element.age !== undefined}><Age at={element.age ?? 0} /></Show>
+    </span> : null}
   </ListboxItem>;
+};
+
+const drawFoldOf = (element: Of<"fold">, id: string, context: Context): JSX.Element =>
+  drawFold(element, `${context.dir}/${id}`, () => <For each={element.children}>{child => {
+    const row = context.panel.elements[child];
+
+    return row?.kind === "wait-row" ? drawWait(row, child, context) : null;
+  }}</For>);
+
+const pressStep = (element: Of<"path">, context: Context) => (step: string): void => {
+  const action = element.steps[Number(step.slice(step.lastIndexOf("#") + 1))]?.action;
+
+  if (action) act(action, step, context);
 };
 
 const drawChip = (slot: Slot, context: Context): JSX.Element =>
@@ -505,6 +529,7 @@ const drawers: Drawers = {
   "step-track": drawStepTrack, statechart: (element, id, context) => drawStatechart(`${context.dir}/${id}`, element, context.open), "decision-head": drawDecision, "fact-row": drawFact, "choice-row": drawChoice, "error-excerpt": drawError, "action-bar": drawActions, "history-fold": drawHistory,
   "value-chip": element => <span class="panel-chip" data-tone={shadeTone(element.tone)}>{element.text}</span>,
   input: nothing, columns: drawColumns, card: drawCard, sheet: nothing,
+  path: (element, id, context) => drawPath(element, id, pressStep(element, context)), facts: drawFacts, fold: drawFoldOf,
   header: drawHeader, segments: drawSegments, list: drawList, "list-row": nothing, "key-hints": element => <KeyHints element={element} />,
 };
 

@@ -24,4 +24,18 @@ export const copy = {
   noInitial: sharedCopy.missing,
   chart: "Workflow chart",
   chartFailed: "This Todo's chart did not draw.",
+  back: "‹ All Todos",
+  path: "Path",
+  facts: "Facts",
+  marks: { done: "Done", now: "Now", "now-yours": "Now, waiting on you", failed: "Failed", next: "Next", optional: "Next" } as const,
+  optional: "optional",
+  now: "now",
+  foldCount: (count: number) => String(count),
+  age: (at: number, now: number) => {
+    const minutes = Math.max(0, Math.floor((now - at) / 60_000));
+    const unit = minutes < 60 ? "minute" : minutes < 1440 ? "hour" : "day";
+    const value = unit === "minute" ? minutes : Math.floor(minutes / (unit === "hour" ? 60 : 1440));
+
+    return new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(-value, unit);
+  },
 } as const;

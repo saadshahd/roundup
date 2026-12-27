@@ -342,7 +342,7 @@ pub struct PathStep {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(
-    description = "HU154: one row of `facts`: a label, a value, the time since the fact held (the App formats it) and a tone."
+    description = "HU154: one row of `facts`: a label, a value, the time since the fact began (the App formats it) and a tone."
 )]
 pub struct FactLine {
     #[schemars(length(max = 200))]
