@@ -369,6 +369,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Kept Events (`SubscribeParams.kept`; `SubscribeParams.names` limits the replay to listed Event names) | same | — |
 | Rail visibility (`RailVisibility`, `SetVisibilityParams`, `agent.setVisibility`, `agent_set_visibility`) | shown, internal | — |
 | Rail rename (`rail.renamed`, `RailRenamed`) | same | — |
+| Regenerate name (`rail.regenerateName`, `RegenerateNameParams`; the Rail row item that asks one model call for a name from the conversation) | same | — |
 | Removal failure (`rail.removalFailed`, `RailRemovalFailed`, `causes`, `RemovalCause`, `RemovalStep`) | same | — |
 | Event number (`seq`) | same | — |
 | Event head (`head`) | same | — |
