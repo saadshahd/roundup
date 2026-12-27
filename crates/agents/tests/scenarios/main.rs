@@ -60,6 +60,7 @@ mod rail_put_away;
 mod rb8811;
 mod rd10550d;
 mod rd11831;
+mod regenerate_name;
 mod remove;
 pub(crate) mod resume;
 mod resume_worktree_budget;

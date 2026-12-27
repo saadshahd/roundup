@@ -9,7 +9,9 @@ import type { RailState } from "../state/rail";
 import { CHORDS } from "../keys/chords";
 import { copyEntries } from "./copyEntries";
 import { snooze, snoozeEntry } from "./later";
+import { createRegenerate } from "./regenerate";
 import { createRowHistory } from "./rowHistory";
+import type { createNotes } from "./notes";
 import { keyedRowIdAt, rowIdAt } from "./rows";
 import { registerKeys } from "../keys/registry";
 import { settleEntries, settleOf } from "./settle";
@@ -25,10 +27,12 @@ type Rows = {
   focus: (id: string) => void;
   nodeIds: () => readonly string[];
   topology: () => RailTopology;
+  notes: Pick<ReturnType<typeof createNotes>, "tell" | "hold">;
 };
 
-export const createPutAway = ({ app, rail, drafts, chosen, gone, focused, focus, nodeIds, topology }: Rows) => {
+export const createPutAway = ({ app, rail, drafts, chosen, gone, focused, focus, nodeIds, topology, notes }: Rows) => {
   const history = createRowHistory(drafts);
+  const regenerate = createRegenerate(app, rail, notes, history);
 
   const focusAfterLeave = (nodes: readonly RailNode[]) => {
     const ids = new Set(nodes.map(node => node.id));
@@ -74,10 +78,11 @@ export const createPutAway = ({ app, rail, drafts, chosen, gone, focused, focus,
 
   const undoLately = (at: string) => <Show when={undoAt(at)}><UndoLately undo={undoLatest} /></Show>;
 
-  const rowEntries = (node: RailNode, connected: Parameters<typeof copyEntries>[0], notes: Parameters<typeof copyEntries>[2]) => [
+  const rowEntries = (node: RailNode, connected: Parameters<typeof copyEntries>[0], copyNotes: Parameters<typeof copyEntries>[2]) => [
     ...settleEntries(app, rail, history, [node]).map(entry => entry.id === "settle" ? { ...entry, run: () => settleRows([node]) } : entry),
     ...snoozeRows([node]),
-    ...copyEntries(connected, node, notes),
+    ...regenerate(node),
+    ...copyEntries(connected, node, copyNotes),
   ];
 
   const selectionEntries = (chosen: readonly RailNode[]) => [...settleEntries(app, rail, history, chosen), ...snoozeRows(chosen)];

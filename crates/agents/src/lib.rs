@@ -472,6 +472,7 @@ mod dispatch;
 mod door;
 mod later;
 mod project_settings;
+mod regenerate;
 mod typed;
 mod wall_clock;
 pub use removal::{Deferred, EndFailure};
