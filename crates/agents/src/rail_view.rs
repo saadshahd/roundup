@@ -248,9 +248,6 @@ impl State {
     }
 }
 
-/// U5151d: the Status label of an Agent whose Terminal is not running, as an action.
-pub(super) const TERMINAL_GONE: &str = "Terminal closed; resume or start it again";
-
 /// U5151d: the failed Resume's Status says what to do; the RPC error keeps the evidence.
 fn resume_cleanup_label(pending: bool) -> &'static str {
     match pending {
@@ -474,6 +471,10 @@ impl Shared {
             };
         }
         let workstream = node.kind() == NodeKind::Workstream;
+        let started_here = node.kind() == NodeKind::Agent
+            && node.machine().is_none()
+            && node.engine().as_deref() != Some(crate::opencode::engine().0)
+            && ci.is_none();
         let Some(door) = node.role.door_mut() else {
             return Ok(node);
         };
@@ -534,12 +535,12 @@ impl Shared {
             }
             None | Some(Slot::Closing | Slot::Gone) => None,
         };
-        door.status = Some(live.unwrap_or_else(|| Status {
-            kind: Kind::Done,
-            label: TERMINAL_GONE.into(),
-            since: self.rail_view.opened,
-            finished: finished.to_string(),
-            waiting: None,
+        let nothing_to_resume = started_here
+            && slot.is_none()
+            && !door.can_resume
+            && self.ending.terminals_known.load(Ordering::SeqCst);
+        door.status = Some(live.unwrap_or_else(|| {
+            crate::ending::without_terminal(nothing_to_resume, self.rail_view.opened, finished)
         }));
         if let Some(status) = self
             .rail_view
