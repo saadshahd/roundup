@@ -18,7 +18,7 @@ pub(crate) fn gt4a_dead_key_marks_then_commits_the_accented_character_once() {
         })
     };
 
-    let marked = key(14, NSEventModifierFlags::Option, "\u{b4}", "e");
+    let marked = key(14, NSEventModifierFlags::Option, "", "e");
     assert!(host.view.hasMarkedText());
     assert!(matches!(
         marked.as_slice(),

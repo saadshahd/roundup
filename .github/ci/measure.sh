@@ -110,9 +110,11 @@ command -v herdr-core || curl -fsSL https://releases.herdr.dev/core/install.sh |
 export PATH=$HOME/.local/bin:$PATH
 herdr-core --version
 
-began=$SECONDS
-cargo build --release -p perf
-took "build perf" "$began"
+if [ "$MEASURE" != gpu-tests ]; then
+    began=$SECONDS
+    cargo build --release -p perf
+    took "build perf" "$began"
+fi
 
 if wants gpu-tests; then
     eval "$(tools/ghostty-vt/ci-stage.sh | sed -n 's/^\(GHOSTTY[A-Z_]*=\)/export \1/p')"

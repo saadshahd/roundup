@@ -51,30 +51,31 @@ fn gn1_main_thread_input_dispatch_returns_while_another_thread_holds_the_session
     let sink = state.lanes().open(window.clone(), "t1".to_owned());
     let terminal = state.manager().get("t1").expect("attached session");
 
-    let (locked_tx, locked_rx) = mpsc::channel();
-    let (release_tx, release_rx) = mpsc::channel::<()>();
-    let holder = std::thread::spawn(move || {
-        let _engine = terminal.session();
-        let _ = locked_tx.send(());
-        let _ = release_rx.recv();
-    });
-    locked_rx.recv().expect("holder took the session lock");
-
-    let (returned_tx, returned_rx) = mpsc::channel();
-    let appkit = std::thread::spawn(move || {
-        let started = Instant::now();
-        sink(SurfaceInputEvent::FocusChanged { focused: true });
-        sink(key_down(0, "a"));
-        sink(key_down(11, "b"));
-        sink(SurfaceInputEvent::TextCommit {
-            text: "c".to_owned(),
+    let returned = std::thread::scope(|scope| {
+        let (locked_tx, locked_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel::<()>();
+        scope.spawn(move || {
+            let _engine = terminal.session();
+            let _ = locked_tx.send(());
+            let _ = release_rx.recv();
         });
-        let _ = returned_tx.send(started.elapsed());
+        locked_rx.recv().expect("holder took the session lock");
+
+        let (returned_tx, returned_rx) = mpsc::channel();
+        scope.spawn(move || {
+            let started = Instant::now();
+            sink(SurfaceInputEvent::FocusChanged { focused: true });
+            sink(key_down(0, "a"));
+            sink(key_down(11, "b"));
+            sink(SurfaceInputEvent::TextCommit {
+                text: "c".to_owned(),
+            });
+            let _ = returned_tx.send(started.elapsed());
+        });
+        let returned = returned_rx.recv_timeout(Duration::from_secs(2));
+        let _ = release_tx.send(());
+        returned
     });
-    let returned = returned_rx.recv_timeout(Duration::from_secs(2));
-    let _ = release_tx.send(());
-    holder.join().expect("holder thread");
-    appkit.join().expect("appkit thread");
     let elapsed = returned.expect("input dispatch waited on the session lock");
     assert!(
         elapsed < Duration::from_millis(100),
