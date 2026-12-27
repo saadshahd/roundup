@@ -81,7 +81,7 @@ it.skipIf(!captureDir("U4277a"))("u5621_u4277a_u4277b_u4277c_requested_screens_d
       await lane.browser("click", ".settings-back");
       await lane.until("!document.querySelector('.settings-view')");
       await lane.evaluate(`(() => {
-        window.__fake.app.handlers['models.list'] = () => { throw new Error('Models could not be loaded because the configured engine is unavailable. Check the engine installation and reopen Settings to retry.'); };
+        window.__fake.app.handlers['daemon.getNaming'] = () => { throw new Error('Naming settings could not be loaded. Retry after the daemon responds.'); };
         window.dispatchEvent(new Event('open-app-settings'));
         return true;
       })()`);
@@ -89,8 +89,8 @@ it.skipIf(!captureDir("U4277a"))("u5621_u4277a_u4277b_u4277c_requested_screens_d
       await lane.browser("click", '[role=tab][data-value="Agents"]');
 
       if (seed === "tree-40") {
-        await lane.until("document.querySelector('.settings-view').textContent.includes('Models could not be loaded')");
-        await capture("U4277a", "tree-40-models-failure");
+        await lane.until("document.body.textContent.includes('Naming settings could not be loaded')");
+        await capture("U4277a", "tree-40-naming-failure");
       }
 
       await lane.browser("press", "Escape");

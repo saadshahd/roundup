@@ -91,6 +91,14 @@ const MODAL_PRESSES = ["meta+shift+KeyF", "meta+shift+KeyM", "meta+KeyF", "alt+m
 const boundPresses = async (from: Element, modSets: readonly KeyboardEventInit[] = MODS, codes: string[] = CODES, skip: readonly string[] = []): Promise<string[]> => {
   const bound: string[] = [];
 
+  const close = (selector: string) => {
+    const element = document.querySelector(selector);
+
+    if (!element) return;
+    element.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    flush();
+  };
+
   for (const mods of modSets) {
     for (const code of codes) {
       if (Object.keys(mods).length === 0) continue;
@@ -105,15 +113,14 @@ const boundPresses = async (from: Element, modSets: readonly KeyboardEventInit[]
       flush();
 
       if (!help()) {
-        document.querySelector(".ask-input")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+        close(".ask-input");
 
         if (press.defaultPrevented && code === "KeyT" && mods.metaKey && mods.altKey) {
           await waitFor(() => expect(document.querySelector(".capture-field")).not.toBeNull());
         }
 
-        document.querySelector(".capture-field")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
-
-        document.querySelector('.settings-view[aria-label="Settings"]')?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+        close(".capture-field");
+        close('.settings-view[aria-label="Settings"]');
 
         if (press.defaultPrevented && code === "KeyM" && mods.metaKey && mods.shiftKey) {
           await waitFor(() => expect(document.querySelector(".mode-prompt-dialog")).not.toBeNull(), { timeout: 5000 }).then(async () => {
