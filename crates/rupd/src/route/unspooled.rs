@@ -14,22 +14,22 @@ struct Signal {
 }
 
 #[derive(Default)]
-pub(crate) struct Held(parking_lot::Mutex<HashMap<String, VecDeque<Signal>>>);
+pub(crate) struct Unspooled(parking_lot::Mutex<HashMap<String, VecDeque<Signal>>>);
 
 impl Daemon {
-    pub(super) fn hold_signal(&self, agent: &str, after: u64, actor: Actor, params: Value) {
+    pub(super) fn keep_unspooled(&self, agent: &str, after: u64, actor: Actor, params: Value) {
         let signal = Signal {
             after,
             actor,
             params,
         };
-        let mut held = self.held.0.lock();
-        if let Some(signals) = held.get_mut(agent) {
+        let mut waiting = self.unspooled.0.lock();
+        if let Some(signals) = waiting.get_mut(agent) {
             signals.push_back(signal);
             return;
         }
-        held.insert(agent.to_owned(), VecDeque::from([signal]));
-        drop(held);
+        waiting.insert(agent.to_owned(), VecDeque::from([signal]));
+        drop(waiting);
         let (Some(me), agent) = (self.me.get().cloned(), agent.to_owned()) else {
             return;
         };
@@ -38,8 +38,8 @@ impl Daemon {
                 let Some(daemon) = me.upgrade() else {
                     return Ok(());
                 };
-                let applied = daemon.retry_held(&agent).await;
-                if daemon.none_held(&agent) {
+                let applied = daemon.retry_unspooled(&agent).await;
+                if daemon.none_unspooled(&agent) {
                     return Ok(());
                 }
                 Err(applied.map_or_else(|err| err.to_string(), |()| "its report is awaited".into()))
@@ -50,31 +50,31 @@ impl Daemon {
             let _ = settle
                 .retry(retry)
                 .notify(|why: &String, _| {
-                    log::warn!("a held Signal of Agent {agent} is not applied yet: {why}");
+                    log::warn!("an unspooled Signal of Agent {agent} is not applied yet: {why}");
                 })
                 .await;
         });
     }
 
-    async fn retry_held(&self, agent: &str) -> Result<(), RpcError> {
+    async fn retry_unspooled(&self, agent: &str) -> Result<(), RpcError> {
         let live = self.reports.of(agent);
         let mut mark = live.lock().await;
         let applied = self.last_applied(&mut mark, agent).await?;
-        self.apply_held(agent, applied + 1).await
+        self.apply_unspooled(agent, applied + 1).await
     }
 
-    fn none_held(&self, agent: &str) -> bool {
-        let mut held = self.held.0.lock();
-        let none = held.get(agent).is_none_or(VecDeque::is_empty);
+    fn none_unspooled(&self, agent: &str) -> bool {
+        let mut waiting = self.unspooled.0.lock();
+        let none = waiting.get(agent).is_none_or(VecDeque::is_empty);
         if none {
-            held.remove(agent);
+            waiting.remove(agent);
         }
         none
     }
 
-    pub(super) async fn apply_held(&self, agent: &str, next: u64) -> Result<(), RpcError> {
+    pub(super) async fn apply_unspooled(&self, agent: &str, next: u64) -> Result<(), RpcError> {
         loop {
-            let first = self.held.0.lock().get(agent).and_then(|signals| {
+            let first = self.unspooled.0.lock().get(agent).and_then(|signals| {
                 let first = signals.front().filter(|signal| signal.after < next)?;
                 Some((first.actor.clone(), first.params.clone()))
             });
@@ -93,11 +93,11 @@ impl Daemon {
             };
             match self.route(&mut conn, "agent.signal", params).await {
                 Err(err) if matches!(err.code, code::NOT_FOUND | code::INVALID_PARAMS) => {
-                    log::warn!("a held Signal of Agent {agent} was refused: {err}");
+                    log::warn!("an unspooled Signal of Agent {agent} was refused: {err}");
                 }
                 applied => drop(applied?),
             }
-            if let Some(signals) = self.held.0.lock().get_mut(agent) {
+            if let Some(signals) = self.unspooled.0.lock().get_mut(agent) {
                 signals.pop_front();
             }
             self.rail_told.recheck.notify_one();
@@ -141,7 +141,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a8473p_a_held_signal_is_applied_between_the_reports_around_it() {
+    async fn a8473p_an_unspooled_signal_is_applied_between_the_reports_around_it() {
         let dir = tempfile::tempdir().unwrap();
         let daemon = daemon_with_agent(dir.path());
         let ask = json!({"hook_event_name":"UserPromptSubmit","prompt":"go"});
@@ -163,8 +163,8 @@ mod tests {
         assert_eq!(mark(&daemon, "1"), 3);
     }
 
-    #[tokio::test(start_paused = true)]
-    async fn a8473p_a_held_signal_is_applied_without_a_later_report() {
+    #[tokio::test]
+    async fn a8473p_an_unspooled_signal_is_applied_without_a_later_report() {
         let dir = tempfile::tempdir().unwrap();
         let daemon = Arc::new(daemon_with_agent(dir.path()));
         daemon.me.get_or_init(|| Arc::downgrade(&daemon));
@@ -179,6 +179,6 @@ mod tests {
             ) {}
         })
         .await
-        .expect("the held Stop is applied");
+        .expect("the unspooled Stop is applied");
     }
 }

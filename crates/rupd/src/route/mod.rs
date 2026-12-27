@@ -26,10 +26,10 @@ fn explain_missing_terminal_id(method: &str, mut error: RpcError) -> RpcError {
 
 #[cfg(test)]
 mod guest_tests;
-pub(crate) mod held;
 pub(crate) mod marks;
 pub(crate) mod policy;
 mod prompt_queue;
+pub(crate) mod unspooled;
 
 use policy::{Actor as Caller, After, Entry, Gate, Policy, policy, refused_while_stopping};
 
@@ -280,7 +280,7 @@ impl Daemon {
         let (agent, seq) = report.rsplit_once(':').ok_or_else(malformed)?;
         if let Some(after) = seq.strip_suffix('+') {
             let after = after.parse().map_err(|_| malformed())?;
-            self.hold_signal(agent, after, conn.actor.clone(), params);
+            self.keep_unspooled(agent, after, conn.actor.clone(), params);
             return Ok(Report::Ack(serde_json::json!({ "ack": report })));
         }
         let seq = seq.parse().ok().filter(|n| *n > 0).ok_or_else(malformed)?;
@@ -289,7 +289,7 @@ impl Daemon {
         let reply = if seq <= self.last_applied(&mut mark, agent).await? {
             Report::Ack(serde_json::json!({ "ack": report }))
         } else {
-            self.apply_held(agent, seq).await?;
+            self.apply_unspooled(agent, seq).await?;
             let routed = self.route(conn, method, params).await;
             if routed.is_err() {
                 return Ok(Report::Applied(routed));
