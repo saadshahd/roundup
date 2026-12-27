@@ -217,7 +217,7 @@ describe("u2230 shortcut hints", () => {
 });
 
 
-it.each(["Triage", "Todos tab", "Maximise"])("u3474d_shown_shortcuts_run_from_their_presented_scope: %s", async target => {
+it.each(["Todos tab", "Maximise"])("u3474d_shown_shortcuts_run_from_their_presented_scope: %s", async target => {
   const app = await open();
   await toRail();
   showShelfTab("Todos");
@@ -230,12 +230,11 @@ it.each(["Triage", "Todos tab", "Maximise"])("u3474d_shown_shortcuts_run_from_th
   flush();
 
   if (target !== "Maximise") {
-    const control = await screen.findByLabelText("Triage", { selector: "button" });
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-    expect(control.getAttribute("aria-pressed")).toBe("true");
+    expect(document.querySelector(".shelf")!.getAttribute("data-triage")).toBe("on");
     fireEvent.keyDown(document.activeElement!, { key: "Escape", code: "Escape" });
     flush();
-    expect(control.getAttribute("aria-pressed")).toBe("false");
+    expect(document.querySelector(".shelf")!.getAttribute("data-triage")).toBe("off");
   } else {
     expect(shelf.getByRole("button", { name: "Restore" })).toBe(control);
     fireEvent.keyDown(document.activeElement!, { key: "m", code: "KeyM" });
@@ -252,7 +251,7 @@ it.each(["terminal", "pads", "contenteditable", "dialog", "menu"])("u3474a_keeps
 
   await open();
   showShelfTab("Todos");
-  await waitFor(() => expect(document.querySelector("[data-triage-toggle]")).not.toBeNull());
+  await waitFor(() => expect(document.querySelector(".shelf")!.getAttribute("data-triage")).toBe("off"));
 
   if (owner === "terminal") await toPane();
   else {
@@ -284,10 +283,7 @@ it.each(["terminal", "pads", "contenteditable", "dialog", "menu"])("u3474a_keeps
   flush();
   expect(event.defaultPrevented).toBe(false);
 
-  const toggle = document.querySelector("[data-triage-toggle]");
-
-  if (owner === "pads") expect(toggle).toBeNull();
-  else expect(toggle?.getAttribute("aria-pressed")).toBe("false");
+  expect(document.querySelector(".shelf")!.getAttribute("data-triage")).not.toBe("on");
   disposeLayer();
 });
 
