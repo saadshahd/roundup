@@ -2,10 +2,14 @@
 
 pub mod app;
 pub mod claude;
+pub mod cli;
 pub mod clock;
 mod composer;
 pub mod core;
+mod deck;
+pub mod fate;
 pub mod faults;
+pub mod flow;
 pub mod isolate;
 pub mod judge;
 pub mod ledger;
@@ -16,10 +20,12 @@ pub mod proc;
 pub mod program;
 mod quiet;
 mod resident;
+pub mod run;
 pub mod stage;
 pub mod stand_in;
 pub mod town;
 pub mod trace;
+mod user;
 mod world;
 
 pub use clock::Clock;

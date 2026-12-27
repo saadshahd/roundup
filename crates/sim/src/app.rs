@@ -41,6 +41,7 @@ pub struct App {
     stage: Rc<Stage>,
     trace: Rc<RefCell<Trace>>,
     pub project: PathBuf,
+    up: Cell<u64>,
     running: RefCell<Option<Running>>,
     lifeline: RefCell<Option<ChildStdin>>,
     leaving: Cell<bool>,
@@ -83,6 +84,7 @@ impl App {
             stage: Rc::clone(stage),
             trace: Rc::clone(trace),
             project,
+            up: Cell::default(),
             running: RefCell::default(),
             lifeline: RefCell::default(),
             leaving: Cell::new(false),
@@ -187,6 +189,7 @@ impl App {
                     if start > 0 {
                         self.tell("roundup is back", Some("up"));
                     }
+                    self.up.set(self.stage.world.borrow().clock().now_wall_ms());
                     *self.running.borrow_mut() = Some(Running { pid, connection });
                 }
             }
@@ -254,6 +257,15 @@ impl App {
 
     pub fn gave_up(&self) -> bool {
         self.gave_up.get()
+    }
+
+    pub fn is_home_of(&self, hello: &Value) -> bool {
+        let socket = hello["env"]["RUPD_SOCKET"].as_str().unwrap_or_default();
+        socket.contains(self.project_name())
+    }
+
+    pub fn up(&self) -> u64 {
+        self.up.get()
     }
 
     pub async fn served(&self) -> bool {

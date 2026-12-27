@@ -52,4 +52,6 @@ An order is a text that the user or an Agent gives and that roundup takes. The l
 
 **SIM23 a pretend Claude Code takes a note as the real one did.** Given the notes of the recordings in `crates/agents/tests/fixtures/inbox/`, sent at the recorded times, it takes up the same ones and drops the same repeats. A note to an idle one is a turn, and a note during a turn is an attachment, in transcript lines of the recorded shape.
 
+**SIM24 a day of orders with one harm.** Given a pretend user, Agents on pretend Claude Codes, the real `rupd` and the real `rup`, a Story in which orders go to a Lead and its children plays to its end, and every order arrives once or roundup says that it did not. The same holds when `rupd` is killed, or the user quits the App, at a chosen effect of `rupd`. The same seed gives the same number of effects and the same finding on each order. A broken order ends the program with status 1 and the command that plays it again.
+
 **SIM29 a world takes a CPU that is free and serves it.** Given a machine whose CPUs are all taken by other worlds, `sim` waits for all of them and takes whichever comes free first, however long another one stays taken.
