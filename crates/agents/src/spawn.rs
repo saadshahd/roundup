@@ -946,6 +946,7 @@ impl Agents {
             rail.attach_terminal(agent, terminal_id)?;
             (attempt, prompt)
         };
+        self.shared.clear_launch_stop(id);
         self.shared.mark_starting(id, attempt.clone());
         let prompts = self.shared.finish_starting(id, &attempt, |named| {
             Run::starting(
