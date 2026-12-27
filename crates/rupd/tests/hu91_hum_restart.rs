@@ -108,6 +108,29 @@ impl Fx {
             .collect()
     }
 
+    fn saved(&self) -> Vec<(String, String)> {
+        let mut pending = vec![self.base.join("data-proj")];
+        let mut db = None;
+        while let Some(dir) = pending.pop() {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    pending.push(path);
+                } else if path.file_name().is_some_and(|name| name == "project.db") {
+                    db = Some(path);
+                }
+            }
+        }
+        let db = rusqlite::Connection::open(db.expect("project.db")).unwrap();
+        let mut rows = db
+            .prepare("SELECT key, value FROM extension_store WHERE dir LIKE '%hum' ORDER BY key")
+            .unwrap();
+        rows.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect()
+    }
+
     async fn settle(&self) {
         tokio::time::sleep(Duration::from_secs(2)).await;
     }
@@ -195,4 +218,26 @@ async fn hu91_a_daemon_restart_restores_every_run_and_loses_no_step() {
     before.sort();
     after.sort();
     assert_eq!(after, before);
+    let step_agent = fx
+        .daemon
+        .tree()
+        .await
+        .into_iter()
+        .find(|node| {
+            node["kind"] == "agent" && node["name"].as_str().is_some_and(|n| n.starts_with(&step))
+        })
+        .expect("step Agent after the restart");
+    let saved = fx.saved();
+    let app = fx.daemon.app().await;
+    app.request("agent.stop", json!({"id": step_agent["id"]}))
+        .await
+        .unwrap();
+    let mut tick = tokio::time::interval(Duration::from_millis(100));
+    for _ in 0..300 {
+        if fx.saved() != saved {
+            return;
+        }
+        tick.tick().await;
+    }
+    panic!("hum never saved a change after its step Agent ended: {saved:?}");
 }
