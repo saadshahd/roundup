@@ -13,11 +13,10 @@ use rmcp::model::{
 };
 use rmcp::service::{NotificationContext, RequestContext, RoleServer};
 use rmcp::{ErrorData, ServerHandler, Service, ServiceExt};
+pub(crate) use rpc::CALL_TIMEOUT;
 use rpc::RpcError;
 use schemars::JsonSchema;
 use serde_json::Value;
-
-pub(crate) const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub(crate) const RECONNECT_WAIT: Duration = Duration::from_secs(3);
 const RECONNECT_STEP: Duration = Duration::from_millis(250);

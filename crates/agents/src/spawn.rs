@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::core::here;
+use backon::{ConstantBuilder, Retryable};
 use claude_code::Permission;
 use handoff::Takes;
 use rail::NewAgent;
@@ -43,8 +44,8 @@ pub(super) struct SpawnRequest {
     pub(super) parent: Option<String>,
     visibility: contracts::agent::RailVisibility,
     role: Option<contracts::agent::SpawnRole>,
-    order: Option<Order>,
-    spawn_prompt: Option<String>,
+    pub(super) order: Option<Order>,
+    pub(super) spawn_prompt: Option<String>,
     pub(super) spawner: Option<String>,
     pair: models::Resolved,
     lean: Option<claude_code::Lean>,
@@ -79,6 +80,8 @@ fn check_pin(pin: Option<&contracts::agent::Pin>) -> Result<(), RpcError> {
 }
 
 const START_RETRY: std::time::Duration = std::time::Duration::from_millis(250);
+const ATTACH_RETRY: Duration = Duration::from_secs(1);
+const ATTACH_RETRIES: usize = 10;
 
 impl Agents {
     pub fn project_dir(&self) -> &Path {
@@ -95,6 +98,7 @@ impl Agents {
         params: SpawnParams,
         takes: Option<&Takes>,
     ) -> Result<RailNode, RpcError> {
+        let called = tokio::time::Instant::now();
         let named = params.machine.clone();
         let mut request = self.spawn_request(ctx, params)?;
         if let Some(takes) = takes {
@@ -110,12 +114,20 @@ impl Agents {
             self.shared.terminals.require_reachable(machine).await?;
         }
         if request.role == Some(contracts::agent::SpawnRole::Mode) {
+            self.note_start(&request)?;
             return self.insert_nested_mode(ctx, &request);
         }
-        if let Some(first) = self.repeated_spawn(&request, takes).await? {
-            return Ok(first);
-        }
-        let (id, attempt) = self.insert_spawned(&request)?;
+        let inserted = {
+            let mut rail = self.shared.rail();
+            match self.repeated_spawn(&rail, &request, takes)? {
+                Some(first) => Err(first),
+                None => Ok(self.insert_spawned(&mut rail, &request)?),
+            }
+        };
+        let (id, attempt) = match inserted {
+            Ok(inserted) => inserted,
+            Err(first) => return self.answer_spawn(&first, called),
+        };
         if let Some(from) = takes.and_then(|takes| takes.inherits.as_deref()) {
             self.move_todos(ctx, from, &id).await;
         }
@@ -132,7 +144,10 @@ impl Agents {
             base: request.base.as_deref(),
             prompt: None,
         };
-        let mut started = self.run_agent(launch(), None, true).await.map(drop);
+        let mut started = match self.note_start(&request) {
+            Ok(()) => self.run_agent(launch(), None, true).await.map(drop),
+            Err(err) => Err(err),
+        };
         if started.is_err() && request.branch.is_some() && self.shared.worktree_of(&id)?.is_some() {
             tokio::time::sleep(START_RETRY).await;
             started = self.run_agent(launch(), None, true).await.map(drop);
@@ -140,28 +155,7 @@ impl Agents {
         let failed = match started {
             Ok(()) => None,
             Err(mut err) => {
-                let forgotten = {
-                    let (id, attempt) = (id.clone(), attempt.clone());
-                    self.shared
-                        .on_core(here!(), move |shared| {
-                            let mut rail = shared.rail();
-                            let mut runs = shared.runs();
-                            if !runs.slot(&id).is_some_and(|slot| slot.attempt() == attempt) {
-                                return Ok(None);
-                            }
-                            runs.forget(&id);
-                            shared.events.observed.notify_waiters();
-                            let bare = rail.node(crate::rail::agent_id(&id)?)?.worktree().is_none();
-                            if bare {
-                                report_undo(
-                                    "remove the Agent from the Rail",
-                                    rail.remove(crate::rail::agent_id(&id)?),
-                                );
-                            }
-                            Ok::<_, RpcError>(Some(bare))
-                        })
-                        .await?
-                };
+                let forgotten = self.forget_start(&id, &attempt).await?;
                 if forgotten == Some(false) && request.start_attribution.is_some() {
                     let path = self.project_dir().to_string_lossy().into_owned();
                     let cause = err.message.clone();
@@ -189,7 +183,49 @@ impl Agents {
             Self::touch_creation(ctx, &id, request.start_attribution.as_ref())?;
         }
         ctx.emit(EventData::RailChanged);
-        self.shared.node(&id)
+        self.answer_spawn(&id, called)
+    }
+
+    async fn forget_start(&self, id: &str, attempt: &Ordinal) -> Result<Option<bool>, RpcError> {
+        let (id, attempt) = (id.to_owned(), attempt.clone());
+        self.shared
+            .on_core(here!(), move |shared| {
+                let mut rail = shared.rail();
+                let mut runs = shared.runs();
+                if !runs.slot(&id).is_some_and(|slot| slot.attempt() == attempt) {
+                    return Ok(None);
+                }
+                runs.forget(&id);
+                shared.events.observed.notify_waiters();
+                let bare = rail.node(crate::rail::agent_id(&id)?)?.worktree().is_none();
+                if bare {
+                    report_undo(
+                        "remove the Agent from the Rail",
+                        rail.remove(crate::rail::agent_id(&id)?),
+                    );
+                }
+                Ok::<_, RpcError>(Some(bare))
+            })
+            .await
+    }
+
+    fn answer_spawn(&self, id: &str, called: tokio::time::Instant) -> Result<RailNode, RpcError> {
+        if called.elapsed() < rpc::CALL_TIMEOUT
+            && let Some(call) = self
+                .shared
+                .runs()
+                .agent_mut(id)
+                .and_then(|agent| agent.facts.spawned.as_mut())
+        {
+            call.heard = true;
+        }
+        self.shared.node(id)
+    }
+
+    pub(super) fn note_start(&self, request: &SpawnRequest) -> Result<(), RpcError> {
+        self.shared
+            .wiring
+            .note_start(&request.pair.engine, self.now())
     }
 
     async fn move_todos(&self, ctx: &Ctx, from: &str, to: &str) {
@@ -254,7 +290,6 @@ impl Agents {
             .map(name::given)
             .transpose()
             .map_err(|reason| RpcError::new(code::INVALID_PARAMS, reason))?;
-        self.shared.wiring.note_start(&pair.engine, self.now())?;
         Ok(SpawnRequest {
             by_user_named: given.is_some()
                 && ctx.actor.kind == ActorKind::User
@@ -537,17 +572,26 @@ impl Agents {
 
     pub(super) fn insert_spawned(
         &self,
+        rail: &mut rail::Rail,
         request: &SpawnRequest,
     ) -> Result<(String, Ordinal), RpcError> {
-        let mut rail = self.shared.rail();
-        let node = self.insert_node(&mut rail, request)?;
+        let node = self.insert_node(rail, request)?;
         let attempt = rail.allocate_attempt(crate::rail::agent_id(&node.id)?)?;
         self.shared.mark_starting(&node.id, attempt.clone());
         if request.by_user_named {
             rail.set_user_named(crate::rail::agent_id(&node.id)?)?;
         }
-        if let Some(slot) = self.shared.runs().slot_mut(&node.id) {
-            slot.request_start(request.settle_name, request.branch.as_deref());
+        if let Some(agent) = self.shared.runs().agent_mut(&node.id) {
+            if request.settle_name {
+                agent.slot.settle_name();
+            }
+            agent.facts.spawned = Some(agent::SpawnCall {
+                name: request.given.clone(),
+                order: request.order.clone(),
+                prompt: request.spawn_prompt.clone(),
+                branch: request.branch.clone(),
+                heard: false,
+            });
         }
         Ok((node.base.id, attempt))
     }
@@ -824,16 +868,21 @@ impl Agents {
         );
         let spawned = self.shared.terminals.spawn_labelled(spawn, labels).await?;
         if attach == Attach::Now {
-            let attached = {
+            let attached = (|| {
                 let (target, terminal) = (id.to_owned(), spawned.id.clone());
-                self.shared
-                    .on_core(here!(), move |shared| {
-                        shared
-                            .rail()
-                            .attach_terminal(crate::rail::agent_id(&target)?, &terminal)
-                    })
-                    .await
-            };
+                self.shared.on_core(here!(), move |shared| {
+                    shared
+                        .rail()
+                        .attach_terminal(crate::rail::agent_id(&target)?, &terminal)
+                })
+            })
+            .retry(
+                ConstantBuilder::default()
+                    .with_delay(ATTACH_RETRY)
+                    .with_max_times(ATTACH_RETRIES),
+            )
+            .when(crate::rail::error::StoreError::busy)
+            .await;
             let attached = attached
                 .map_err(RpcError::from)
                 .and_then(|()| self.save_owner(id, &spawned.id, socket));

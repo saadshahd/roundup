@@ -48,6 +48,7 @@ pub struct Quiet {
     context: Option<Arc<dyn Fn() -> String + Send + Sync>>,
     inbox: Option<Arc<dyn Fn(String, String) + Send + Sync>>,
     todos: Option<Arc<dyn Fn(String, String) + Send + Sync>>,
+    noting: Option<Arc<dyn Fn() + Send + Sync>>,
     off: std::sync::Mutex<Vec<String>>,
     order: std::sync::Mutex<Vec<String>>,
     starts: std::sync::Mutex<Vec<(String, i64)>>,
@@ -76,6 +77,12 @@ impl Quiet {
     #[must_use]
     pub fn with_todos(mut self, todos: impl Fn(String, String) + Send + Sync + 'static) -> Self {
         self.todos = Some(Arc::new(todos));
+        self
+    }
+
+    #[must_use]
+    pub fn with_noting(mut self, noting: impl Fn() + Send + Sync + 'static) -> Self {
+        self.noting = Some(Arc::new(noting));
         self
     }
 
@@ -161,6 +168,9 @@ impl Wiring for Quiet {
     }
 
     fn note_start(&self, engine: &str, at: i64) -> Result<(), RpcError> {
+        if let Some(noting) = &self.noting {
+            noting();
+        }
         self.starts
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
