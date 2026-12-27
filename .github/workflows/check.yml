@@ -290,6 +290,22 @@ jobs:
           fi
       - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'observers' } }
 
+  sim:
+    needs: plan
+    if: ${{ !github.event.pull_request.draft && needs.plan.outputs.rust == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: { contents: read, checks: write }
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/setup
+        with: { machete: 'false', node: 'false' }
+      - run: cargo build --locked -p sim-shim
+      - run: cargo nextest run --locked -p sim-shim
+      - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'sim' } }
+
   cache:
     needs: plan
     if: >-
@@ -790,7 +806,7 @@ jobs:
       - run: python3 loop/cache-sweep.py
 
   lanes:
-    needs: [plan, first, rust, contracts, observers, cache, cache-sweep, mac-clippy, mac-detached-caller, mac, bundle-build, daemon, web, chromium]
+    needs: [plan, first, rust, contracts, observers, sim, cache, cache-sweep, mac-clippy, mac-detached-caller, mac, bundle-build, daemon, web, chromium]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     steps:
