@@ -43,6 +43,7 @@ jobs:
       mac: ${{ steps.plan.outputs.mac }}
       chromium: ${{ steps.plan.outputs.chromium }}
       ping: ${{ steps.plan.outputs.ping }}
+      release: ${{ steps.plan.outputs.release }}
       web: ${{ steps.plan.outputs.web }}
       spec: ${{ steps.spec.outputs.spec }}
       empty: ${{ steps.spec.outputs.empty }}
@@ -255,7 +256,7 @@ jobs:
         with:
           rust-state: rust-state-contracts-${{ matrix.part }}
           machete: 'false'
-          nextest: 'false'
+          nextest: ${{ matrix.part == 'fresh' }}
           experiment-cache: ${{ env.CI3781_CACHE }}
           node: ${{ matrix.part != 'removal' }}
           node-cache: 'true'
@@ -266,6 +267,13 @@ jobs:
         run: |
           if [ -d target/debug ]; then mkdir -p "target/c4-$PART"; mv target/debug "target/c4-$PART/debug"; fi
           just contracts-test "$PART"
+      - name: U4251 raw SDK storage capability
+        if: ${{ !cancelled() && matrix.part == 'fresh' }}
+        timeout-minutes: 1
+        run: node --test packages/sidecar/storage.test.mjs
+      - name: CI's own tools
+        if: ${{ !cancelled() && matrix.part == 'fresh' }}
+        run: bash .github/ci/own-tools.sh
       - name: Pack this build for the next runs
         id: pack
         if: ${{ github.event_name != 'pull_request' && inputs.merge == '' }}
@@ -277,7 +285,7 @@ jobs:
 
   observers:
     needs: plan
-    if: ${{ !github.event.pull_request.draft && needs.plan.outputs.rust == 'true' }}
+    if: ${{ !github.event.pull_request.draft && (needs.plan.outputs.release == 'true' || (github.event_name != 'pull_request' && inputs.merge == '') && needs.plan.outputs.rust == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions: { contents: read, actions: read, checks: write }
@@ -290,13 +298,16 @@ jobs:
         uses: ./.github/actions/setup
         with:
           rust-state: rust-state-observers
-          node-cache: 'true'
           machete: 'false'
+          nextest: 'false'
+          node: 'false'
           experiment-cache: ${{ env.CI3781_CACHE }}
       - name: C9b native release size
         env:
           CARGO_INCREMENTAL: 0
         run: cargo build --locked --release -p rupd && bash .github/ci/release-size.sh target/release/rupd
+      - name: C9b the selector covers what this build read
+        run: python3 loop/affected.py release-reads target/release/rupd.d
       - name: C9 native evidence
         if: always()
         uses: actions/upload-artifact@v6
@@ -305,13 +316,6 @@ jobs:
           path: target/release-evidence/
           if-no-files-found: error
           retention-days: 30
-      - name: U4251 raw SDK storage capability
-        if: ${{ !cancelled() }}
-        timeout-minutes: 1
-        run: node --test packages/sidecar/storage.test.mjs
-      - name: CI's own tools
-        if: ${{ !cancelled() }}
-        run: bash .github/ci/own-tools.sh
       - name: Pack this build for the next runs
         id: pack
         if: ${{ github.event_name != 'pull_request' && inputs.merge == '' }}

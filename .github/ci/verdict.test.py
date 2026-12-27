@@ -340,7 +340,7 @@ class Lanes(unittest.TestCase):
             self.assertEqual(self.problems(plan=result, rust='skipped', web='skipped'), [f'plan ended {result}'])
 
     def test_ci8179d_a_skip_passes_only_where_the_plan_selected_nothing(self):
-        lanes = {'rust': 'rust_lanes', 'contracts': 'rust', 'observers': 'rust', 'apple': 'rust', 'mac': 'mac', 'web': 'web',
+        lanes = {'rust': 'rust_lanes', 'contracts': 'rust', 'observers': 'release', 'apple': 'rust', 'mac': 'mac', 'web': 'web',
                  'chromium': 'chromium', 'first': 'first', 'install-line': 'install'}
         self.assertEqual(self.problems(**dict.fromkeys(lanes, 'skipped')), [])
         for lane, output in lanes.items():
@@ -348,6 +348,12 @@ class Lanes(unittest.TestCase):
                              [f'{lane} ended skipped, though plan selected it'])
             for result in ('failure', 'cancelled'):
                 self.assertEqual(self.problems(**{lane: result}), [f'{lane} ended {result}'])
+
+    def test_c9b_the_size_gate_may_skip_a_pull_request_that_cannot_move_rupd_and_no_rust_push(self):
+        self.assertEqual(self.problems(outputs={'rust': 'true'}, observers='skipped'), [])
+        self.assertEqual(len(self.problems('push', {'rust': 'true'}, observers='skipped')), 1)
+        self.assertEqual(len(self.problems('push', {'release': 'true'}, observers='skipped')), 1)
+        self.assertEqual(self.problems('push', observers='skipped'), [])
 
     def test_ci8179d_daemon_may_skip_without_web_or_with_its_build_cached(self):
         self.assertEqual(self.problems(outputs={'rust': 'true'}, daemon='skipped'), [])

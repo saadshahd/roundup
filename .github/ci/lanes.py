@@ -8,7 +8,7 @@ import json
 import os
 import sys
 
-SELECTED_BY = {'rust': 'rust_lanes', 'contracts': 'rust', 'observers': 'rust', 'apple': 'rust', 'mac': 'mac', 'web': 'web',
+SELECTED_BY = {'rust': 'rust_lanes', 'contracts': 'rust', 'observers': 'release', 'apple': 'rust', 'mac': 'mac', 'web': 'web',
                'chromium': 'chromium', 'first': 'first', 'install-line': 'install'}
 MAIN_ONLY = ('cache', 'cache-sweep', 'bundle-build')
 
@@ -24,6 +24,8 @@ def allowed(lane, outputs, event):
         return True
     if lane == 'mac-clippy':
         return not outputs.get('rust')
+    if lane == 'observers' and event != 'pull_request' and outputs.get('rust'):  # C9b measures every Rust push
+        return False
     if lane == 'first' and event != 'pull_request':
         return True
     return lane in MAIN_ONLY or lane in SELECTED_BY and not outputs.get(SELECTED_BY[lane], '').strip()

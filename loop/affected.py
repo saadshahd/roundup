@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""L89: the tests a diff reaches. Usage: loop/affected.py rust|web|boxd|ping|first|spec|mac|chromium|web-count [base]
-| plan <base> <rust base> | shards <count|all>
+"""L89: the tests a diff reaches. Usage: loop/affected.py rust|web|boxd|ping|first|spec|mac|chromium|web-count|release [base]
+| plan <base> <rust base> | shards <count|all> | release-reads <Cargo depfile>
 | rust-targets <test id>... | rust-helpers [nextest args] | rust-contracts [nextest args]
 | rust-lane <nextest profile> [base]
 
@@ -14,6 +14,8 @@ counts. The `first` selector (CI7297b) prints the web test files the diff change
 The `spec` selector (SPL2) prints every changed path when all lie in `scenarios/`, and nothing otherwise.
 The `mac` selector (CI9193a) prints `true`, or nothing when no macOS test or ping reaches the diff. The `chromium`
 selector (CI7295h) prints the parts of the `chromium` job whose inputs the diff changes: `browser`, `held`, `faults`, `entry`, `lint`.
+The `release` selector (C9b) prints the changed paths the release `rupd` can read;
+`release-reads` fails, naming each, when Cargo's depfile of that build names a file the selector leaves out.
 The `plan` command prints the outputs of `check`'s `plan` job (`name=value` lines) from one read of the diff, the crates and
 the App's files; the Rust outputs take their own base, empty when an experiment builds every crate; `rust_lanes` is the `rust` job's matrix.
 The `web-count` selector (CI7295a) prints the shards a web run of the diff needs, from a text scan that starts no node.
@@ -112,6 +114,12 @@ CHROMIUM_PARTS = {'browser': (FAULTS,), 'held': (FAULTS,), 'faults': (FAULTS,),
                   'entry': (APP, 'packages/contracts/', 'tools/release/', 'GLOSSARY.md'), 'lint': ('packages/', 'tools/', 'extensions/')}
 WARM = APP + 'src/testing/warmChrome.ts'
 
+# C9b: what the release `rupd` and its size check read beside the sources of its crates.
+RELEASE_READS = ('Cargo.toml', 'Cargo.lock', 'rust-toolchain', 'rust-toolchain.toml', '.cargo/', 'justfile', 'vendor/',
+                 'apps/desktop/src/boards/library/', 'packages/contracts/generated/', '.github/actions/setup/',
+                 '.github/workflows/check.yml', '.github/ci/release-size.sh',
+                 'tools/release/check.py', 'loop/affected.py')
+
 # T7188: what a test target's source reads from a helper binary built beside the test binaries (`rupd`, `rup`, the `terminal`
 # test core): one Cargo builds for it (`CARGO_BIN_EXE_`), a sibling of a binary (`with_file_name("rup")`) or a path to one.
 HELPERS = re.compile(r'CARGO_BIN_EXE_|with_file_name\("|join\("(?:rupd?|terminal)"\)|herdr-core-test')
@@ -119,6 +127,7 @@ HELPERS = re.compile(r'CARGO_BIN_EXE_|with_file_name\("|join\("(?:rupd?|terminal
 MODULE = re.compile(r'((?:#\[[^\]]*\]\s*)*)(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;')
 PATH_ATTRIBUTE = re.compile(r'\bpath\s*=\s*"([^"]+)"')
 INCLUDE = re.compile(r'\binclude!\(\s*"([^"]+)"')
+TEST_ONLY = re.compile(r'#\[cfg\(test\)\]')
 LIBRARIES = {'lib', 'rlib', 'dylib', 'cdylib', 'staticlib', 'proc-macro'}
 RUST_SECONDS = '.github/ci/rust-seconds.json'
 BINARY_S = 1.5
@@ -335,6 +344,39 @@ def chromium(changed, root=ROOT):
     return [part for part in CHROMIUM_PARTS if part in reached]
 
 
+def release(changed, meta, root):
+    """C9b: the changed paths the release `rupd` can read: those of `RELEASE_READS`, and every file of `rupd` or of a crate it
+    builds with, but one of the crate's `tests/` folder or a Rust file only a `#[cfg(test)] mod` declares. A file no crate
+    declares counts, so a deleted one does. The size step holds this to what Cargo read (`release_unselected()`)."""
+    packages, built = {package['name']: package for package in meta['packages']}, set()
+    pending = ['rupd']
+    while pending:
+        crate = pending.pop()
+        if crate not in built:
+            built.add(crate)
+            pending += [dep['name'] for dep in packages[crate]['dependencies'] if dep['name'] in packages and not dep['dev']]
+    unread = set()
+    for crate in built:
+        entries = [Path(target['src_path']).relative_to(root) for target in packages[crate]['targets'] if target['kind'] != ['test']]
+        with_tests, without = (set().union(*(modules(root, entry, tests) for entry in entries)) for tests in (True, False))
+        unread |= with_tests - without
+    folders = tuple(f'{workspace(meta)[crate][0]}/' for crate in built)
+    tests = tuple(f'{folder}tests/' for folder in folders)
+    return [path for path in changed if under(path, RELEASE_READS)
+            or path.startswith(folders) and not path.startswith(tests) and path not in unread]
+
+
+def release_unselected(depfile):
+    """C9b: the files that Cargo's `depfile` says the release build read, but did not make, and `release()` would not select."""
+    made = Path(depfile).resolve().parent
+    text = Path(depfile).read_text().split(': ', 1)[1].replace('\\ ', '\0')
+    paths = {Path(os.path.normpath(ROOT / name.replace('\0', ' '))) for name in text.split()}
+    read = {path.relative_to(ROOT).as_posix() + '/' * path.is_dir() for path in paths if made not in path.parents}
+    return sorted(read - set(release(read, metadata(), ROOT)))
+
+
+# CI7295a: the time model of apps/desktop/src/testing/shardSequencer.ts, which places the files; the count only sizes the
+# matrix, and vitest selects each shard's tests.
 SHARD_BUDGET_S = 520
 FILE_SETUP_S = 2
 PARALLEL_FILES = 2
@@ -454,10 +496,11 @@ def declared_files(path):
 
 
 @cache
-def modules(root, entry):
+def modules(root, entry, tests=True):
     """The repository paths of the Rust files rustc reads for the crate root `entry`: the file, each `mod name;` as rustc
     resolves it (a `#[path]` is relative to the declaring file's folder; a file that is no crate root or `mod.rs` keeps its
-    modules in the folder named for it) and each `include!("file")`. A file that does not exist is left out."""
+    modules in the folder named for it) and each `include!("file")`. A file that does not exist is left out, and so is a
+    `#[cfg(test)] mod` where `tests` is false."""
     seen, pending = set(), [(Path(entry), True)]
     while pending:
         path, owns_folder = pending.pop()
@@ -467,6 +510,8 @@ def modules(root, entry):
         named, included = declared_files(root / path)
         folder = path.parent if owns_folder else path.parent / path.stem
         for attributes, name in named:
+            if not tests and TEST_ONLY.search(attributes):
+                continue
             if declared := PATH_ATTRIBUTE.search(attributes):
                 pending.append((Path(os.path.normpath(path.parent / declared[1])), True))
             else:
@@ -817,7 +862,8 @@ def changed_since(base):
 
 SELECTORS = {'rust': lambda changed: rust(changed, metadata(), ROOT), 'web': web, 'boxd': boxd,
              'ping': lambda changed: ping(changed, metadata(), ROOT), 'first': first, 'spec': spec, 'chromium': chromium,
-             'mac': lambda changed: ['true'] * mac(changed, metadata(), ROOT, resolved_features(metadata())), 'web-count': web_count}
+             'mac': lambda changed: ['true'] * mac(changed, metadata(), ROOT, resolved_features(metadata())), 'web-count': web_count,
+             'release': lambda changed: release(changed, metadata(), ROOT)}
 
 
 def answer(lane, base):
@@ -853,7 +899,8 @@ def plan(base, rust_base):
     lanes = rust_lanes(rust_changed if rust_base else None, meta, ROOT, resolved_features(meta))
     return {'rust': flag(any(under(path, CONTRACT_TOOLS) for path in rust_changed) or answer('rust', rust_base)),
             'rust_lanes': json.dumps(lanes) if lanes else '',
-            'mac': answer('mac', rust_base), 'ping': flag(answer('ping', rust_base)), 'web': flag(captures or answer('web', base)),
+            'mac': answer('mac', rust_base), 'ping': flag(answer('ping', rust_base)), 'release': flag(answer('release', rust_base)),
+            'web': flag(captures or answer('web', base)),
             'web_shards': json.dumps(shards(count if count == 'all' else int(count))),
             'chromium': json.dumps(parts, separators=(',', ':')) if parts else '',
             'first': ''.join(f'{path} ' for path in answer('first', base).splitlines()) if base else ' ',
@@ -867,6 +914,11 @@ def main(argv):
     if len(argv) == 4 and argv[1] == 'plan':
         print('\n'.join(f'{name}={value}' for name, value in plan(argv[2], argv[3]).items()))
         return 0
+    if len(argv) == 3 and argv[1] == 'release-reads':
+        missed = release_unselected(argv[2])
+        for path in missed:
+            print(f'::error::rupd reads {path}, which the release selector of loop/affected.py leaves out')
+        return int(bool(missed))
     if argv[1:2] == ['rust-helpers']:
         print(' '.join(build_args(helpers(argv[2:], metadata(), ROOT))) or 'skip')
         return 0

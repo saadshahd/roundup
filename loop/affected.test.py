@@ -584,13 +584,13 @@ class Plan(unittest.TestCase):
             return affected.plan(base, rust_base)
 
     def test_l89_a_diff_that_reaches_nothing_selects_no_lane_and_one_shard(self):
-        self.assertEqual(self.plan("docs/n.md"), {"rust": "", "rust_lanes": "", "mac": "", "ping": "", "web": "", "web_shards": "[1]",
+        self.assertEqual(self.plan("docs/n.md"), {"rust": "", "rust_lanes": "", "mac": "", "ping": "", "release": "", "web": "", "web_shards": "[1]",
                                                   "chromium": "", "first": "", "install": ""})
 
     def test_l89_each_selection_reaches_its_output(self):
-        found = self.plan(rust="-p a\n-p b", mac="true", ping="all", web="/x.ts", web_count="3", chromium="entry\nlint",
+        found = self.plan(rust="-p a\n-p b", mac="true", ping="all", release="a.rs", web="/x.ts", web_count="3", chromium="entry\nlint",
                           first="a.test.ts\nb.test.ts")
-        self.assertEqual(found, {"rust": "true", "rust_lanes": "", "mac": "true", "ping": "true", "web": "true", "web_shards": "[1, 2, 3]",
+        self.assertEqual(found, {"rust": "true", "rust_lanes": "", "mac": "true", "ping": "true", "release": "true", "web": "true", "web_shards": "[1, 2, 3]",
                                  "chromium": '["entry","lint"]', "first": "a.test.ts b.test.ts ", "install": ""})
 
     def test_l89_the_files_no_selector_reads_start_their_lanes(self):
@@ -611,6 +611,47 @@ class Plan(unittest.TestCase):
         found = self.plan(base="", rust_base="", chromium="lint")
         self.assertEqual((found["rust"], found["web"], found["install"]), ("true", "true", "true"))
         self.assertEqual(found["web_shards"], str(affected.shards("all")))
+
+
+class Release(unittest.TestCase):
+    """C9b: the size gate runs where the release `rupd` can read the diff, on manifests and sources that start no cargo."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name).resolve()
+        needs = {"rupd": '[dependencies]\ncore = { path = "../core" }\n[build-dependencies]\nmaker = { path = "../maker" }\n'
+                         '[dev-dependencies]\nprobe = { path = "../probe" }\n', "core": "", "maker": "", "probe": "", "desktop": ""}
+        files = {"Cargo.toml": '[workspace]\nmembers = ["crates/*"]\n',
+                 "crates/rupd/src/main.rs": "mod run;\n#[cfg(test)]\nmod tests;\n#[cfg(any(test, unix))]\nmod both;\nfn main() {}\n",
+                 "crates/rupd/src/run.rs": '#[cfg(test)]\n#[path = "run_checks.rs"]\nmod checks;\n'}
+        files |= {f"crates/rupd/src/{name}.rs": "" for name in ("tests", "both", "run_checks")}
+        for name, body in needs.items():
+            files |= {f"crates/{name}/Cargo.toml": f'[package]\nname = "{name}"\n{body}', f"crates/{name}/src/lib.rs": ""}
+        for path, text in files.items():
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / path).write_text(text)
+        self.reads = lambda *changed: affected.release(changed, affected.metadata(self.root), self.root)
+
+    def test_c9b_a_file_the_release_daemon_can_read_starts_the_size_gate(self):
+        read = ["crates/rupd/src/run.rs", "crates/rupd/src/both.rs", "crates/rupd/build.rs", "crates/rupd/assets/page.html",
+                "crates/rupd/src/deleted_tests.rs", "crates/core/src/lib.rs", "crates/maker/src/lib.rs", "Cargo.lock",
+                "vendor/vte-0.15.0/src/lib.rs", "tools/release/check.py"]
+        self.assertEqual(self.reads(*read), read)
+
+    def test_c9b_tests_and_other_crates_leave_the_size_gate_out(self):
+        self.assertEqual(self.reads("crates/rupd/src/tests.rs", "crates/rupd/src/run_checks.rs", "crates/rupd/tests/e2e.rs",
+                                    "crates/probe/src/lib.rs", "crates/desktop/src/lib.rs", "apps/desktop/src/app/App.tsx"), [])
+
+    def test_c9b_a_file_the_build_read_and_the_selector_leaves_out_fails_the_size_gate(self):
+        depfile = self.root / "target/release/rupd.d"
+        depfile.parent.mkdir(parents=True)
+        read = lambda *paths: depfile.write_text(f"{self.root}/target/release/rupd: " + " ".join(f"{self.root}/{path}" for path in paths))
+        with patch.object(affected, "ROOT", self.root), patch.object(affected, "metadata", lambda known=affected.metadata(self.root): known):
+            read("crates/rupd/src/run.rs", "crates/rupd/a\\ b.txt", "target/release/build/core/out/made.gz")
+            self.assertEqual(affected.release_unselected(depfile), [])
+            read("crates/rupd/src/run.rs", "crates/rupd/src/tests.rs", "docs/n.md")
+            self.assertEqual(affected.release_unselected(depfile), ["crates/rupd/src/tests.rs", "docs/n.md"])
 
 
 class Served(unittest.TestCase):
