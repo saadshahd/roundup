@@ -150,7 +150,7 @@ it("u5742b_modifier_selection_and_arrows_keep_rail_focus", async () => {
 });
 
 it("u5742c_group_child_choice_focuses_terminal", async () => {
-  const group = { ...workstream("group"), kind: "group" as const, status: null, work: null };
+  const group = { ...workstream("group"), kind: "group" as const, short_names: [], full_name: "", status: null, work: null };
   const m = await mount([group, agent("ann", "idle", "ready", { parent: "group" })]);
   fireEvent.click(row("group"));
   fireEvent.click(await screen.findByRole("button", { name: "ann" }));

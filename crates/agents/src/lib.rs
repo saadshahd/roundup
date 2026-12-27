@@ -100,6 +100,7 @@ mod sleep;
 mod stop_judge;
 mod stop_log;
 pub use claude_code::{STALL_MS, STALLED};
+pub use sleep::wait_for_clock;
 pub use stop_judge::{StopModel, stop_asks};
 pub mod machine_move;
 pub mod worktree;
@@ -577,6 +578,10 @@ struct SteerSettings {
 use store::tests;
 
 impl Agents {
+    pub async fn group_names(&self, full: &str) -> Result<Vec<String>, String> {
+        self.launcher.group_names_call().names(full).await
+    }
+
     pub fn claude_program(&self) -> Option<PathBuf> {
         self.launcher.program()
     }

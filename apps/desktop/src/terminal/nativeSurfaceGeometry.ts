@@ -108,7 +108,7 @@ const hasHiddenComputedStyle = (element: HTMLElement): boolean => {
 export const isElementHidden = (element: HTMLElement): boolean => {
   if (!element.isConnected || element.closest("[hidden], [inert], [data-inactive]")) return true;
 
-  if (element.closest(".window[data-main-area]")) return true;
+  if (element.closest(".window:has([data-main-area])")) return true;
 
   return isHiddenByWindowChrome(element) || hasHiddenComputedStyle(element);
 };
@@ -133,7 +133,6 @@ const ANCESTOR_ATTRS = [
   "style",
   "class",
   "data-inactive",
-  "data-main-area",
   "data-rail",
   "data-shelf",
   "data-shelf-maximised",
@@ -142,7 +141,7 @@ const ANCESTOR_ATTRS = [
   "data-shelf-shown",
 ];
 
-const OVERLAY_ATTRS = ["data-open", "data-maximised", "data-fill", "hidden"];
+const OVERLAY_ATTRS = ["data-open", "data-maximised", "data-fill", "data-main-area", "hidden"];
 
 export const observeSurfaceLayout = (
   host: HTMLElement,
@@ -182,7 +181,7 @@ export const observeSurfaceLayout = (
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["hidden", "inert", "style", "class", "data-main-area"],
+      attributeFilter: ["hidden", "inert", "style", "class"],
     }, true);
   }
 

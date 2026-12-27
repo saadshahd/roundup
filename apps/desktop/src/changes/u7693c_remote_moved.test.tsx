@@ -44,7 +44,7 @@ it("u7693c_opening_reads_once_waits_for_no_key_and_a_late_answer_never_crosses_a
   const mounted = await open(() => first.promise);
 
   await waitFor(() => expect(mounted.calls("agent.remoteMain")).toBe(1));
-  const shown = () => document.querySelector(".diff-path")?.textContent;
+  const shown = () => document.querySelector<HTMLElement>(".module-file")?.dataset.path;
   const was = shown();
 
   const region = screen.getByRole("region", { name: copy.changes });

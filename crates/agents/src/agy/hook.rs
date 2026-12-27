@@ -173,6 +173,8 @@ pub(crate) fn screen_asks(lines: &[String]) -> Option<String> {
 
 const STARTUP_AUTH_DEFER_MS: i64 = 1_000;
 
+pub(super) const MISSED_STOP_MS: i64 = 10_000;
+
 pub(crate) fn program_moved(
     current: Option<Kind>,
     worked: bool,
@@ -194,6 +196,18 @@ pub(crate) fn program_moved(
         (Some(Kind::NeedsYou), Kind::Idle | Kind::Done, _) => {
             ProgramAction::Move(Kind::Idle, "idle".to_owned())
         }
+        (Some(Kind::Working), Kind::Error, _) => {
+            let why = status.label.trim();
+            ProgramAction::Move(
+                Kind::Error,
+                if why.is_empty() { "error" } else { why }.to_owned(),
+            )
+        }
+        (Some(Kind::Working), Kind::Done, _) => ProgramAction::Defer {
+            kind: Kind::Idle,
+            label: "idle".to_owned(),
+            defer_ms: MISSED_STOP_MS,
+        },
         _ => ProgramAction::Ignore,
     }
 }

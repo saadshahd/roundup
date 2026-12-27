@@ -2,10 +2,6 @@ import { clockTime, copy as sharedCopy } from "../sharedCopy";
 
 const noun = (count: number) => count === 1 ? sharedCopy.note.toLowerCase() : `${sharedCopy.note.toLowerCase()}s`;
 
-const fileNoun = (count: number) => count === 1 ? sharedCopy.fileOne : sharedCopy.fileMany;
-
-const filesOf = (count: number) => `${count} ${fileNoun(count)}`;
-
 const newWord = "New";
 
 export const copy = {
@@ -15,50 +11,30 @@ export const copy = {
   saving: sharedCopy.saving,
   changes: "Changes",
   topLevel: "Top level",
-  lens: "Lens",
-  lenses: { modules: "Modules", logic: "Logic", tests: sharedCopy.tests },
-  tabCount: (lens: string, count: number) => `${lens} ${count}`,
+  tests: sharedCopy.tests,
   rootFolder: "./",
-  callStatus: { added: "Added", removed: sharedCopy.removed, changed: "Changed" },
-  trace: "Trace",
   /** @prose */
-  tracing: (language: string) => `Tracing ${language} calls`,
-  /** @prose */
-  languageNotTraced: (language: string, files: number) => sharedCopy.dotted(`${language} not traced`, filesOf(files)),
-  /** @prose */
-  noServer: (language: string, files: number) => sharedCopy.dotted(`${language} has no language server`, filesOf(files)),
-  /** @prose */
-  traceFailed: (language: string | undefined) => language === undefined ? "Couldn't trace calls" : `Couldn't trace ${language} calls`,
-  /** @prose */
-  changedSinceTraced: "Changed since traced",
-  languageName: (language: string) => language === "typescript" ? sharedCopy.typescript : `${language.slice(0, 1).toUpperCase()}${language.slice(1)}`,
-  overview: sharedCopy.overview,
+  renamedFrom: (path: string) => `Renamed from ${path}`,
   fileLine: (path: string) => `File ${path}`,
   /** @prose */
   changedSinceFolded: "Changed since you folded it",
-  changeMap: "Change map",
-  /** @prose */
-  mapBlock: (name: string, size: string) => [name, size].filter(Boolean).join(", "),
   findFile: "Find a file",
   /** @prose */
-  noChangesIn: (lens: string) => `No changes in ${lens}`,
-  /** @prose */
-  noFileMatches: (letters: string, lens: string) => `No file matches ${letters} in ${lens}`,
+  noFileMatches: (letters: string) => `No file matches ${letters}`,
   generated: sharedCopy.generated,
   lockfiles: "Lockfiles",
-  filesCount: filesOf,
+  filesCount: (count: number) => sharedCopy.filesCount(count),
   rowLabel: sharedCopy.named,
-  noiseRow: (kind: string, count: number) => sharedCopy.dotted(kind, filesOf(count)),
   remoteMain: "remote main",
   baseStarted: "where it started",
   baseLocal: "local main",
   changeGroups: "Repositories and branches",
-  changedFiles: (count: number) => `${count} changed ${fileNoun(count)}`,
+  changedFiles: (count: number) => sharedCopy.filesCount(count).replace(" ", " changed "),
   reviewChanges: sharedCopy.reviewChanges,
   dismissFailure: sharedCopy.dismissFailure,
   comparisonRenderFailed: "Comparison failed · reopen the file to retry.",
-  addedLines: sharedCopy.plus,
-  removedLines: (count: number) => `-${count}`,
+  addedLines: (count: number) => `+${count.toLocaleString("en")}`,
+  removedLines: (count: number) => `−${count.toLocaleString("en")}`,
   groupLabel: sharedCopy.dotted,
   diff: sharedCopy.diff,
   comparing: "Comparing…",
@@ -72,21 +48,20 @@ export const copy = {
   /** @prose */
   remoteUnreachable: "Couldn't reach the remote",
   /** @prose */
-  noChangesAgainst: (from: string) => `No changes against ${from}`,
-  /** @prose */
+  noChangesLeft: "Nothing left to review: every change is on main or undone.",
   /** @prose */
   compareFailed: (from: string, to: string) => `Couldn't compare ${from} with ${to}`,
-  fileReadFailed: (path: string) => `Couldn't read ${path}`,
   /** @prose */
-  folderGone: (agent: string) => `${agent}'s folder no longer exists`,
+  fileUnread: "Couldn't read this file.",
   /** @prose */
-  stillMissing: "Checked again: it is still missing",
+  folderGone: (agent: string) => `${agent}'s folder no longer exists.`,
+  /** @prose */
+  stillMissing: "Checked again: the folder is still missing.",
   loadingFile: sharedCopy.surfaceLoading,
   /** @prose */
   modeOnly: "This file only has a mode change, so no lines show.",
   showWhitespace: "Show whitespace changes",
-  /** @prose */
-  tooLarge: "This file is too large to show.",
+  tooLarge: sharedCopy.tooLarge,
   showAnyway: "Show anyway",
   imageFailed: "Couldn't show this image",
   dimensions: (width: number, height: number) => `${width}×${height}`,
@@ -110,17 +85,13 @@ export const copy = {
     /** @prose */
     "Tab goes from the list to the diff.",
     /** @prose */
-    "J and K go to the next and the previous item.",
-    /** @prose */
-    "L opens the next lens, Shift-L the previous.",
+    "J and K go to the next and the previous file.",
     /** @prose */
     "/ finds a file by name.",
     /** @prose */
-    "H opens the overview.",
-    /** @prose */
     "Square brackets jump to the next or previous change.",
     /** @prose */
-    "Space reads on: scroll, then open the next item.",
+    "Space reads on: scroll, then open the next module.",
     /** @prose */
     "X shows more of the nearest hidden lines.",
     /** @prose */
@@ -130,7 +101,7 @@ export const copy = {
     /** @prose */
     "N adds a note at the focused line or selected range.",
     /** @prose */
-    "In the list, N notes the module, flow or file.",
+    "In the list, N notes the module.",
     /** @prose */
     "E edits and Delete removes the note on the focused line.",
     /** @prose */
@@ -140,8 +111,7 @@ export const copy = {
   ],
   noDifference: "No remaining difference",
   diffNotLoaded: "Diff not loaded",
-  unshown: { nested: "Nested repository · its files are not in this list.", permission: "This file cannot be read: permission denied.", oversize: "This file is over 4 MiB, so it is not shown." },
-  binaryDiff: "Binary file · choose a text file for notes.",
+  binaryDiff: "Binary file: no text to show.",
   replacementDiff: "This large comparison shows a complete replacement.",
   selectedLines: (side: string, range: string, single: boolean) => `${side === "old" ? copy.oldSide : copy.newSide} ${single ? sharedCopy.lineOne : sharedCopy.lineMany} ${range}`,
   submittingNotes: "Submitting notes…",
@@ -170,7 +140,7 @@ export const copy = {
   sendNotesTo: (name: string) => `Send notes: ${name}`,
   lineNote: "Line note",
   noteOn: { module: "Note on module", lines: "Note on lines" },
-  itemMeta: (kind: "module" | "flow" | "file", count: number) => kind === "file" ? "File" : sharedCopy.dotted(kind === "module" ? "Module" : "Flow", filesOf(count)),
+  itemMeta: (kind: "module" | "flow" | "file", count: number) => kind === "file" ? "File" : sharedCopy.dotted(kind === "module" ? "Module" : "Flow", sharedCopy.filesCount(count)),
   label: "Label",
   labels: { question: "Question", nit: "Nit", issue: "Issue" },
   suggestChange: "Suggest a change",
@@ -213,8 +183,6 @@ export const copy = {
   repeatPlace: (path: string, start: number, end: number) => `${path} ${copy.lineSpan(start, end)}`,
   openRepeat: sharedCopy.openEvidence,
   noTextToShow: "No text",
-  checkingRepeats: "Checking for repeats",
-  repeatsPartial: "Repeats partly checked",
   selectionBar: "Selected lines",
   jumpToNote: "Jump to note",
   jumpPlaceholder: "Find a note",

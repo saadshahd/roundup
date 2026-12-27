@@ -270,7 +270,7 @@ it("u7638a_a_hidden_terminal_keeps_its_output_and_gets_no_resize", { retry: 0 },
     return true;
   })()`);
   await browser("click", ".shelf [data-todo] .todo-row-button");
-  await browser("press", "Enter");
+  await browser("wait", ".drawer[data-open=true][data-fill=true]");
   await settle();
   expect(await evaluate("[document.querySelector('.drawer').dataset.fill, document.querySelector('.centre').checkVisibility({ visibilityProperty: true }), document.querySelector('.xterm-screen') === window.__terminal]")).toEqual(["true", false, true]);
   await browser("click", ".drawer .close");

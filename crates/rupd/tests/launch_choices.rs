@@ -772,3 +772,53 @@ async fn ar8_a_missing_command_reads_as_no_reading_and_starts_still_work() {
     let listed = run.user.request("models.list", Value::Null).await.unwrap();
     assert!(listed["engines"].as_array().is_some_and(|e| !e.is_empty()));
 }
+
+#[tokio::test]
+async fn r8883e_a_workstream_start_answers_once_its_program_took_the_prompt() {
+    use std::os::unix::fs::PermissionsExt;
+    let run = Run::start().await;
+    let codex = run.dir.path().join("codex");
+    std::fs::write(&codex, "#!/bin/sh\nsleep 30\n").unwrap();
+    std::fs::set_permissions(&codex, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let id = run
+        .user
+        .request(
+            "rail.createWorkstream",
+            json!({"name":"team","parent":null}),
+        )
+        .await
+        .unwrap()["id"]
+        .clone();
+    let start = run.user.request(
+        "rail.startDoor",
+        json!({"id":id,"engine":"codex","prompt":"port the parser"}),
+    );
+    tokio::pin!(start);
+    let running = until_async(Duration::from_secs(15), "a running Codex", async || {
+        let tree = run.user.request("rail.tree", json!({})).await.unwrap();
+        tree.as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["id"] == id && n["terminal_id"].is_string())
+            .cloned()
+    });
+    let node = tokio::select! {
+        answer = &mut start => panic!("answered before the program took it: {answer:?}"),
+        node = running => node,
+    };
+    tokio::time::timeout(Duration::from_secs(1), &mut start)
+        .await
+        .expect_err("answered before the program took it");
+    let taken: Value = serde_json::from_str(include_str!(
+        "../../agents/src/codex/recorded/user_prompt_submit.json"
+    ))
+    .unwrap();
+    run.user
+        .request(
+            "agent.signal",
+            json!({"id":id,"attempt":node["attempt"],"payload":agents::cut_payload(&taken)}),
+        )
+        .await
+        .unwrap();
+    start.await.unwrap();
+}

@@ -56,6 +56,32 @@ it.each(["Close", "Escape"])("u4590_preparing_shell_cancel_closes_pending_launch
   expect(bubbleCalls(app, "terminal.open")).toHaveLength(1);
 });
 
+it.each(["Close", "Minimise", "Escape"])("u4590_preparing_shell_cancels_with_%s", async cancel => {
+  const fonts = Promise.withResolvers<void>();
+  const { factory } = fakeEmulators();
+
+  const { app, container } = await mountBubbles("w", [], [workstream("w")], true, undefined, (id, copy) => {
+    const emulator = factory(id, copy);
+    emulator.prepare = async host => {
+      await fonts.promise;
+
+      return emulator.show(host, false);
+    };
+
+    return emulator;
+  });
+
+  bubbleChord("t");
+  const preparing = await waitFor(() => document.querySelector<HTMLElement>('.bubble:not([hidden])') ?? Promise.reject(new Error("no preparing Bubble")));
+
+  if (cancel === "Escape") fireEvent.keyDown(document.activeElement!, { key: "Escape", code: "Escape" });
+  else fireEvent.click(preparing.querySelector<HTMLElement>(`[aria-label="${cancel}"]`)!);
+  fonts.resolve();
+  await waitFor(() => expect(preparing.isConnected).toBe(false));
+  expect(bubbleCalls(app, "terminal.open")).toEqual([]);
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+});
+
 it("u4590_failed_shell_can_retry_opening", async () => {
   const { app, container } = await mountBubbles("w", [], [workstream("w")]);
   const open = app.handlers["terminal.open"]!;

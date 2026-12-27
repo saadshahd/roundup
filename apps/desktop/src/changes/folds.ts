@@ -1,6 +1,7 @@
 import { untrack } from "solid-js";
 import * as v from "valibot";
 import type { ChangedFile } from "@contracts/agent/ChangedFile";
+import { startsFolded } from "./modules";
 import { keptValue, storageSchema } from "../state/storage";
 
 const schema = storageSchema("roundup:changes-folds", v.record(v.string(), v.record(v.string(), v.nullable(v.string()))));
@@ -14,9 +15,11 @@ const all = (): Folds => kept.read() ?? {};
 export const createFolds = (agent: string, listed: () => readonly ChangedFile[]) => {
   const mine = () => all()[agent] ?? {};
 
-  const folded = (path: string) => Object.hasOwn(mine(), path);
+  const toggled = (path: string) => Object.hasOwn(mine(), path);
 
-  const changed = (file: ChangedFile) => folded(file.path) && mine()[file.path] !== file.blob;
+  const folded = (file: ChangedFile) => toggled(file.path) !== startsFolded(file);
+
+  const changed = (file: ChangedFile) => toggled(file.path) && !startsFolded(file) && mine()[file.path] !== file.blob;
 
   const toggle = (file: ChangedFile) => {
     const current = untrack(all);
@@ -31,7 +34,13 @@ export const createFolds = (agent: string, listed: () => readonly ChangedFile[])
     kept.write(Object.keys(left).length === 0 ? others : { ...others, [agent]: left });
   };
 
-  return { folded, changed, toggle };
+  const show = (path: string | undefined) => {
+    const file = untrack(listed).find(each => each.path === path);
+
+    if (file && startsFolded(file) && untrack(() => folded(file))) toggle(file);
+  };
+
+  return { folded, changed, toggle, show };
 };
 
 export type AgentFolds = ReturnType<typeof createFolds>;

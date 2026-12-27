@@ -79,6 +79,8 @@ pub(crate) struct Host {
     placed_file: Option<PathBuf>,
     groups: Mutex<HashMap<String, node::Grouped>>,
     groups_file: Option<PathBuf>,
+    names: Mutex<HashMap<String, Vec<String>>>,
+    names_file: Option<PathBuf>,
     heard_file: Option<PathBuf>,
     todo_agents: Mutex<Vec<(u32, String, String)>>,
     heard_agents: Mutex<HashMap<String, String>>,
@@ -131,6 +133,7 @@ impl Host {
         let placed_file = beside("extension-placements.json");
         let heard_file = beside("extension-heard.json");
         let groups_file = beside("extension-groups.json");
+        let names_file = beside("extension-group-names.json");
         let heard: todo_frame::Heard = heard_file.as_deref().map(record::read).unwrap_or_default();
         Self {
             approvals: Approvals::load(beside("extension-approvals.json")),
@@ -149,6 +152,8 @@ impl Host {
             placed_file,
             groups: Mutex::new(groups_file.as_deref().map(record::read).unwrap_or_default()),
             groups_file,
+            names: Mutex::new(names_file.as_deref().map(record::read).unwrap_or_default()),
+            names_file,
             heard_file,
             todo_agents: Mutex::new(heard.todos),
             heard_agents: Mutex::new(heard.agents),
@@ -640,7 +645,7 @@ impl Host {
                 if let Some(id) = started.filter(|_| place) {
                     self.placed(id.to_owned(), &manifest.dir);
                     if let Some(group) = grouped {
-                        self.grouped(id.to_owned(), &manifest.dir, group);
+                        self.grouped(daemon, id.to_owned(), &manifest.dir, group);
                     }
                     if let Some(todo) = for_todo {
                         self.todo_agents

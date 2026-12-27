@@ -165,6 +165,27 @@ async fn ukr4_reattach_keeps_the_channel_state_and_arms_no_deadline() {
 }
 
 #[tokio::test]
+async fn ukr4a_a_channel_unread_at_the_exit_settles_after_the_reattach() {
+    let f = Fixture::running(LAUNCHES);
+    let id = f.spawn(None, None).await.unwrap().base.id;
+    ack(&f, &id, "startup").await;
+    let recorded = record(&f, &id);
+    assert_eq!(recorded["status"]["kind"], "idle");
+    assert_eq!(recorded["channel"], serde_json::Value::Null);
+
+    let f = f.reopen_over_core();
+    assert_eq!(f.agents.reattach_owners().await, vec![id.clone()]);
+
+    tokio::time::pause();
+    tokio::time::advance(agents::CHANNEL_DEADLINE + std::time::Duration::from_secs(1)).await;
+    tokio::task::yield_now().await;
+    f.core_turn(&id).await;
+
+    let node = f.tree().await.into_iter().find(|n| n.id == id).unwrap();
+    assert_eq!(node.channel(), Some(contracts::agent::Channel::Missing));
+}
+
+#[tokio::test]
 async fn a8473k_a_signal_before_the_owner_record_survives_a_reopen() {
     let (f, _ws, agent) = running_pair().await;
     let tree = f.tree().await;
@@ -255,6 +276,36 @@ async fn ukr6_a_terminal_with_no_owner_record_keeps_its_inbox_over_a_reopen() {
     let after = record(&f, &id);
     assert_eq!(after["core_id"], before["core_id"]);
     assert_eq!(after["inbox"], before["inbox"]);
+}
+
+#[tokio::test]
+async fn ukr7_a_first_order_in_the_launch_is_matched_after_a_reopen() {
+    let f = Fixture::running(LAUNCHES);
+    let id = f.spawn(None, Some("build it")).await.unwrap().base.id;
+    let db = rusqlite::Connection::open(f.dir.path().join("agents.db")).unwrap();
+    db.execute("UPDATE nodes SET engine = 'opencode' WHERE id = ?1", [&id])
+        .unwrap();
+    let state = async |f: &Fixture| {
+        let read = f.call("agent.instructions", json!({"id": id})).await;
+        read.unwrap()["deliveries"][0]["state"].clone()
+    };
+
+    let f = f.reopen_over_core();
+    assert_eq!(f.agents.reattach_owners().await, vec![id.clone()]);
+    assert_eq!(state(&f).await, "prepared");
+
+    db.execute_batch(
+        "CREATE TRIGGER busy BEFORE UPDATE ON instruction_deliveries
+         BEGIN SELECT RAISE(ABORT, 'database is locked'); END",
+    )
+    .unwrap();
+    let unread = json!({"id": id, "attempt": "1", "payload": {"hook_event_name": "PreToolUse"}});
+    f.call("agent.signal", unread).await.unwrap_err();
+    assert_eq!(state(&f).await, "prepared", "the refused write moved it");
+    db.execute_batch("DROP TRIGGER busy").unwrap();
+
+    ack(&f, &id, "startup").await;
+    assert_eq!(state(&f).await, "submitted");
 }
 
 #[tokio::test]

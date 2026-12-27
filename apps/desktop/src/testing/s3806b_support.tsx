@@ -501,7 +501,7 @@ export const actionSurvivesSurfaceClose = async ({ row, how, outcome }: (typeof 
     await Promise.resolve();
 
     if (row.owner === "App" && row.label === "New Agent") await waitFor(() => expect(connected.rail.selected()).toBe("created"));
-    else expect(connected.rail.selected()).toBe(row.owner === "App" ? "ops" : "keep");
+    else await waitFor(() => expect(connected.rail.selected()).toBe(row.owner === "App" ? "ops" : "keep"));
 
     if (row.owner === "App" && row.label !== "New Agent") expect(document.querySelector('[data-id="created"]')).toBeNull();
 

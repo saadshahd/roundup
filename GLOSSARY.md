@@ -10,6 +10,8 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Quota headroom (`QuotaHeadroom`, an Adapter's normalized remaining share, reset time and cost-tier weight; internal, P14) | none | — |
 | Auto route (`auto_route`, the pure selector of an `auto` launch's Engine, Model and Effort) | none | — |
 | Route reason (`route_reason`, the one-line why of an `auto` pick) | none | — |
+| Simulated world (`sim::World`, `crates/sim-page`, `crates/sim-shim`, `SIM_SHM`: real programs whose clock, waits, random bytes and faults the test drives) | none | — |
+| Effect (`sim_page::Class`, `EffectRecord`: a numbered act of a program on the world's disk, sockets or processes) | none | — |
 | Handler (`rpc::Handler`, the typed function `dispatch_methods!` calls) | none | — |
 | With params (`rpc::WithParams`, marks a Handler that takes the decoded params) | none | — |
 | Context only (`rpc::CtxOnly`, marks a Handler of a method with no params) | none | — |
@@ -78,7 +80,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Workstream | same | room, folder |
 | Clear done (`workstream.clear_finished`, the Rail icon and card that clear a Workstream's finished and opened Agents) | Clear done | — |
 | Workstream state (`WorkstreamState`, `RailNode.workstream_state`; apart from the Door's own Status Kind) | same | — |
-| Group (`NodeKind::Group`, `GroupNode`, `GroupParams`, `SpawnGroup`, `rail.group`, `Rail::group`) | same | — |
+| Group (`NodeKind::Group`, `GroupNode` and its `short_names` and `full_name`, `GroupParams`, `SpawnGroup`, `rail.group`, `Rail::group`) | same | — |
 | Mode (`agent.createMode`, `agent.setModePrompt`, `agent.restartMode`, `RailNode.mode_prompt`, `CreateModeParams`, `ModePromptParams`, `ModeRestartParams`, `SpawnRole::Mode`: the `agent.spawn` role that starts a Mode beneath a root Agent; `Role::Extension`, `NodeKind::Extension`, `ExtensionNode`, `ExtensionState`: an Extension's Mode, EP12) | same | — |
 | Pick up (`agent.pickUp`, `agent_pick_up`, `PickUpParams`, `Daemon::pick_up`, `Agents::start_pickup`) | Pick up | — |
 | Call it a day (`agent.callItADay`, `agent_call_it_a_day`, `CallItADayParams`, `Daemon::call_it_a_day`) | Call it a day | — |
@@ -348,8 +350,6 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Draft (`draftStorage`) | Unfinished work | — |
 | Typed draft (`terminal::Draft`, `Wait`: whether a Terminal's input line holds the user's unsent text, `scenarios/typed-delivery-guard.md` TG2) | Your draft | — |
 | Module (`changes/modules.ts`: a changed file's directory without trailing source and test segments, read from its path) | Modules | — |
-| Lens (`changes/lens.ts`, `Lens`: what the Changes list shows: the flows, every module, the modules' logic only or their tests only) | Flows, Modules, Logic, Tests | — |
-| Changes overview (`changes/Overview.tsx`, `OVERVIEW`: the first row and pane of every lens, the lens's modules with their counts; not the Rail's `ConversationOverview`) | Overview | — |
 | Fold (`changes/folds.ts`: a file the user folded on its name line, kept by the App under the Agent, the file's path and its `blob` when folded, in the App family `roundup:changes-folds`; the Viewed mark it replaces is retired by CVF1a) | Fold, "Changed since you folded it" | — |
 | Reason (`InboxRepeat`: equal to the last entry in the receiving inbox session; `Replaced`: a sender's oldest pending Message, dropped by its newer one at a full inbox, B9999) | same | — |
 | Card | same | popup |

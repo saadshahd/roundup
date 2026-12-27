@@ -2,10 +2,9 @@ import { fireEvent, waitFor } from "@solidjs/testing-library";
 import { expect, it } from "vitest";
 import type { ChangedFile } from "@contracts/agent/ChangedFile";
 import type { Spot } from "@contracts/agent/Spot";
-import { copy } from "./copy";
 import { mountControl } from "./harness";
 import { openChanges } from "./noteHarness";
-import { at, counted, fresh, isOpen, landed, lensNow, marks, moduleKeys, moduleRow, multi, region, scroller, scrolledTo, setUpView, showing, there, treeFocus, written } from "./viewHarness";
+import { at, counted, drawn, fresh, isOpen, landed, marks, moduleKeys, moduleRow, multi, region, scroller, scrolledTo, setUpView, showing, there, treeFocus, written } from "./viewHarness";
 
 setUpView();
 
@@ -41,8 +40,8 @@ it("u8011a_space_mid_item_scrolls_and_opens_nothing", async () => {
   expect(app.calls.filter(call => call.method === "agent.compareFile").length).toBe(reads);
 });
 
-it("cvf1d_space_at_an_items_end_opens_the_next_item_and_past_the_list_the_next_lens", async () => {
-  await landed(() => ({ files: [...THREE, f("crates/c/tests/t.rs")] }));
+it("cvf1d_space_at_an_items_end_opens_the_next_item", async () => {
+  await landed(() => ({ files: THREE }));
   await showing("crates/a/src/x.rs");
   sized(300);
   space();
@@ -56,10 +55,6 @@ it("cvf1d_space_at_an_items_end_opens_the_next_item_and_past_the_list_the_next_l
   sized(100);
   space();
   await showing("crates/c/src/z.rs");
-  sized(100);
-  space();
-  await waitFor(() => expect(lensNow()).toBe(copy.lenses.logic));
-  await showing("crates/a/src/x.rs");
 });
 
 it("cvf1d_space_at_the_last_end_changes_nothing", async () => {
@@ -108,7 +103,7 @@ const withRepeat = async () => {
   return mounted;
 };
 
-const dot = () => there(moduleRow("crates/b").querySelector<HTMLElement>(".changes-row-slot"));
+const dot = () => there(moduleRow("crates/b").querySelector<HTMLElement>(".changes-row-icon"));
 
 it("u8011c_clicking_a_dot_focuses_the_first_flagged_line", async () => {
   await withRepeat();
@@ -117,11 +112,11 @@ it("u8011c_clicking_a_dot_focuses_the_first_flagged_line", async () => {
   await marks(at("new", 21), "crates/b/src/y.rs");
 });
 
-it("u8011c_clicking_the_row_focuses_the_items_top", async () => {
+it("u8011c_clicking_the_row_opens_the_item_at_its_top", async () => {
   await withRepeat();
   fireEvent.click(moduleRow("crates/b"));
   await showing("crates/b/src/y.rs");
-  await marks(at("new", 1), "crates/b/src/y.rs");
+  await drawn("crates/b/src/y.rs");
   await waitFor(() => expect(treeFocus()).toBe("m:crates/b"));
 });
 
@@ -129,7 +124,7 @@ it("u8011c_clicking_the_dot_of_the_open_item_moves_to_its_flagged_line", async (
   const { app } = await withRepeat();
 
   fireEvent.click(moduleRow("crates/b"));
-  await marks(at("new", 1), "crates/b/src/y.rs");
+  await drawn("crates/b/src/y.rs");
   const reads = app.calls.filter(call => call.method === "agent.compareFile").length;
 
   fireEvent.click(dot());

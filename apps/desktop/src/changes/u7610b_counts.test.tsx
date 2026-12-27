@@ -45,7 +45,7 @@ it("u7610b_rows_show_the_daemon_counts_and_a_binary_file_shows_none", async () =
 
   const row = await treeRow("a.ts");
 
-  await waitFor(() => expect(row.textContent).toMatch(/10000.*9998/));
+  await waitFor(() => expect(row.textContent).toMatch(/10,000.*9,998/));
   expect((await treeRow("logo.png")).textContent).not.toMatch(/\d{3}/);
 });
 

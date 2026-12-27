@@ -158,23 +158,26 @@ impl Shared {
                 "no receipt within {} s of the spawn",
                 shared.first_prompt_bound.as_secs_f64()
             );
-            let (key, mark, reason) = (id.clone(), attempt.clone(), cause.clone());
-            let expired = shared
-                .on_core(here!(), move |shared| {
-                    crate::rail::agent_id(&key).and_then(|agent| {
-                        shared
-                            .rail()
-                            .expire_first_instruction(agent, &mark, &reason)
+            let expired = loop {
+                let (key, mark, reason) = (id.clone(), attempt.clone(), cause.clone());
+                let expired = shared
+                    .on_core(here!(), move |shared| {
+                        crate::rail::agent_id(&key).and_then(|agent| {
+                            shared
+                                .rail()
+                                .expire_first_instruction(agent, &mark, &reason)
+                        })
                     })
-                })
-                .await;
-            match expired {
-                Ok(true) => {
-                    log::warn!("agents: prompt not delivered to {id}: {cause}");
-                    shared.lapse_unstarted(&id, &attempt).await;
+                    .await;
+                match expired {
+                    Ok(expired) => break expired,
+                    Err(err) => log::warn!("agents: delivery bound of {id}: {err}"),
                 }
-                Ok(false) => {}
-                Err(err) => log::warn!("agents: delivery bound of {id}: {err}"),
+                shared.pause_between_tries().await;
+            };
+            if expired {
+                log::warn!("agents: prompt not delivered to {id}: {cause}");
+                shared.lapse_unstarted(&id, &attempt).await;
             }
         });
     }

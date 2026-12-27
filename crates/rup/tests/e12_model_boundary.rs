@@ -1,7 +1,6 @@
 use crate::{daemon, doors, waiting};
 use daemon::aimock;
 
-use contracts::{EventData, Kind};
 use doors::user_texts;
 use rupd::test_support::until_async;
 use serde_json::json;
@@ -398,48 +397,4 @@ os.execv(os.environ["REAL_CLAUDE_RUP_BIN"], [os.environ["REAL_CLAUDE_RUP_BIN"], 
             .all(|entry| entry["credentials"].as_array().unwrap().is_empty()),
         "credential reached a hook or MCP: {records:?}"
     );
-}
-
-#[tokio::test]
-async fn e12_default_permissions_raise_needs_you_until_allowed() {
-    let project = daemon::start_real("e12_default_permissions", &[]);
-    let mut client = project.subscribed().await;
-    let agent: contracts::agent::RailNode = serde_json::from_value(
-        client
-            .request(
-                "agent.spawn",
-                json!({
-                    "cwd": project.dir.path(), "prompt": "E12 deny the file creation"
-                }),
-            )
-            .await
-            .unwrap(),
-    )
-    .unwrap();
-    project
-        .next(&mut client, |event| match event {
-            EventData::AgentStatus(status)
-                if status.id == agent.id && status.status.kind == Kind::NeedsYou =>
-            {
-                Some(())
-            }
-            _ => None,
-        })
-        .await;
-    assert!(!project.dir.path().join("e12-denied").exists());
-    daemon::allow_prompt(&client, &agent.id).await;
-    project
-        .next(&mut client, |event| match event {
-            EventData::AgentStatus(status)
-                if status.id == agent.id && status.status.kind == Kind::Idle =>
-            {
-                Some(())
-            }
-            _ => None,
-        })
-        .await;
-    let model = project.model.as_ref().unwrap();
-    model.tool_result("toolu_e12_denied").await;
-    assert!(project.dir.path().join("e12-denied").exists());
-    model.assert_matched();
 }

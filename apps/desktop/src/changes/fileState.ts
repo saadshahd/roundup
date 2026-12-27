@@ -4,6 +4,7 @@ import type { CompareFileParams } from "@contracts/agent/CompareFileParams";
 import type { CompareTarget } from "@contracts/agent/CompareTarget";
 import type { OwnedGroupKey } from "@contracts/agent/OwnedGroupKey";
 import type { LineSelection } from "./lines";
+import { fileReadWhy } from "../app/refusalCopy";
 import { drawsLines, imageHidden, imageSides, imageSizes } from "./images";
 
 export const compareParams = (id: string, path: string, to: CompareTarget, group: OwnedGroupKey | undefined, from?: string | undefined): CompareFileParams => {
@@ -13,6 +14,14 @@ export const compareParams = (id: string, path: string, to: CompareTarget, group
   if (from) params.from = from;
 
   return params;
+};
+
+const UNSHOWN = { nested: "nested_repository", permission: "no_permission", oversize: "too_large" } as const;
+
+export const unshownWhy = (value: FileComparison | undefined) => {
+  const side = value && [value.old, value.new].find(each => each.kind === "unshown");
+
+  return side ? fileReadWhy(UNSHOWN[side.why], "") : null;
 };
 
 export const revisionOfSide = (side: FileComparison["old"]) => side.kind === "unshown" ? `unshown:${side.why}` : side.revision;
@@ -60,7 +69,7 @@ const imageNotice = (value: FileComparison) => {
 export const noticeFor = (input: NoticeInput): string | null => {
   const { value } = input;
 
-  if (input.loading && input.slow) return copy.loadingFile(input.path);
+  if (input.slow) return copy.loadingFile(input.path);
 
   if (!value) return input.loading || input.failed ? null : copy.diffNotLoaded;
 
@@ -69,10 +78,6 @@ export const noticeFor = (input: NoticeInput): string | null => {
   if (input.hidden) return HIDDEN_NOTICE[input.hidden];
 
   if (imageSides(value)) return imageNotice(value);
-
-  const unshown = [value.old, value.new].find(side => side.kind === "unshown");
-
-  if (unshown) return copy.unshown[unshown.why];
 
   if (!drawsLines(value)) return copy.binaryDiff;
 

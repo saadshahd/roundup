@@ -186,7 +186,6 @@ async fn hu140_ended_is_never_held_back() {
 async fn waiter_stalled() -> crate::dcl5_tests::Run {
     use crate::dcl5_tests::Run;
     let run = Run::start().await;
-    tokio::time::pause();
     tokio::spawn(super::super::todo_frame::hear_agents_end(
         run.daemon.bus.subscribe(),
         Arc::downgrade(&run.daemon),
@@ -210,8 +209,10 @@ async fn waiter_stalled() -> crate::dcl5_tests::Run {
     settle().await;
     run.now
         .store(agents::STALL_MS + 1, std::sync::atomic::Ordering::SeqCst);
+    tokio::time::pause();
     tokio::time::advance(Duration::from_millis(agents::STALL_MS as u64 + 1)).await;
     settle().await;
+    tokio::time::resume();
     run
 }
 
@@ -309,4 +310,30 @@ async fn hu140_a_signal_ends_the_stall_and_allows_the_next() {
         .tell_stalled("1", StallCause::Quiet)
         .await;
     assert_eq!(stalled_frames(&w), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn ay27_a_running_agent_that_turns_error_is_heard_idle_once_per_turn() {
+    let w = world();
+    w.status("1", Kind::Working).await;
+    w.status("1", Kind::Error).await;
+    assert!(w.idled());
+    w.status("1", Kind::Error).await;
+    assert!(w.idled());
+    w.status("1", Kind::Working).await;
+    assert!(!w.idled(), "a new turn began");
+    w.status("1", Kind::Error).await;
+    assert!(w.idled(), "this turn's failure counts afresh");
+}
+
+#[tokio::test(start_paused = true)]
+async fn ay25_an_agy_agents_stalled_label_sends_one_quiet_frame() {
+    let w = world();
+    w.status("1", Kind::Working).await;
+    w.state.status_labelled("1", Kind::Working, agents::STALLED);
+    settle().await;
+    assert_eq!(stalled_frames(&w), 1);
+    w.state.status_labelled("1", Kind::Working, agents::STALLED);
+    settle().await;
+    assert_eq!(stalled_frames(&w), 1, "once per stall");
 }

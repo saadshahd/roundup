@@ -92,3 +92,16 @@ describe("HU73", () => {
 		expect(setting.choices).toEqual(["Infer", "Ask", "check", "docs", "feature", "fix", "hotfix"]);
 	});
 });
+
+describe("HU220", () => {
+	it("hu220_the_setup_agent_starts_on_sonnet", async () => {
+		const first = await start(false);
+		const again = await start(true);
+		await again.actions.get("hum.setup")?.(undefined);
+
+		for (const spawn of [first.spawned[0], again.spawned[0]]) {
+			expect(spawn).toMatchObject({ model: "sonnet" });
+			expect(spawn).not.toHaveProperty("engine");
+		}
+	});
+});

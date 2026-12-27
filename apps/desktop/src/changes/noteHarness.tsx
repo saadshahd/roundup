@@ -24,14 +24,6 @@ export const openChanges = async () => {
   await new Promise(resolve => setTimeout(resolve));
 };
 
-export const openOverview = async () => {
-  const view = await screen.findByRole("region", { name: copy.changes });
-
-  if (!view.contains(document.activeElement)) view.focus();
-  fireEvent.keyDown(view, { key: "h" });
-  await screen.findByRole("region", { name: copy.overview });
-};
-
 const visibleTrees = () => [...document.querySelectorAll<HTMLElement>(".changes-tree")].filter(tree => tree.closest('[aria-hidden="true"], [inert]') === null);
 
 export const take = (row: HTMLElement) => {
@@ -40,9 +32,9 @@ export const take = (row: HTMLElement) => {
 };
 
 export const openFirstModule = async () => take(await waitFor(() => {
-  const row = visibleTrees().at(-1)?.querySelector<HTMLElement>('[data-row="module"]');
+  const row = visibleTrees().at(-1)?.querySelector<HTMLElement>("[data-key]");
 
-  if (!row) throw new Error("No module row");
+  if (!row) throw new Error("No group row");
 
   return row;
 }));
@@ -50,7 +42,7 @@ export const openFirstModule = async () => take(await waitFor(() => {
 export const treeRow = async (path: string): Promise<HTMLElement> => waitFor(() => {
   const list = visibleTrees().at(-1);
 
-  for (const folded of list?.querySelectorAll<HTMLElement>('[data-row="module"][aria-expanded="false"]') ?? []) fireEvent.keyDown(folded, { key: "ArrowRight" });
+  for (const folded of list?.querySelectorAll<HTMLElement>('[data-key][aria-expanded="false"]') ?? []) fireEvent.keyDown(folded, { key: "ArrowRight" });
   const row = [...list?.querySelectorAll<HTMLElement>('[data-row="file"]') ?? []].find(each => each.dataset.path === path);
 
   if (!row) throw new Error(`No list row for ${path}`);

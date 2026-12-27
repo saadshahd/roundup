@@ -1,0 +1,80 @@
+{
+ "id": "agent-and-subagent-refused",
+ "source": "generated",
+ "about": "The person refuses the subagent while the dialog of the main agent waits behind it.",
+ "steps": [
+  {
+   "prompt": "Have a subagent create one file and create the other yourself",
+   "after": 1.0
+  },
+  {
+   "model": {
+    "seconds": 1,
+    "tools": [
+     {
+      "tool": "subagent",
+      "conversation": "SUBAGENT-ONE"
+     }
+    ]
+   }
+  },
+  {
+   "turns_to": "subagent"
+  },
+  {
+   "model": {
+    "seconds": 3,
+    "tools": [
+     {
+      "tool": "shell",
+      "seconds": 5,
+      "name": "mine",
+      "dialog": "permission"
+     }
+    ]
+   }
+  },
+  {
+   "dialog": "permission",
+   "answer": "deny",
+   "after": 4
+  },
+  {
+   "dialog": "permission",
+   "answer": "allow",
+   "after": 4
+  },
+  {
+   "model": {
+    "seconds": 1,
+    "text": "My file is there; the subagent made none."
+   }
+  },
+  {
+   "wait": 3
+  }
+ ],
+ "subagents": {
+  "SUBAGENT-ONE": [
+   {
+    "model": {
+     "seconds": 1,
+     "tools": [
+      {
+       "tool": "shell",
+       "seconds": 1,
+       "name": "one",
+       "dialog": "permission"
+      }
+     ]
+    }
+   },
+   {
+    "model": {
+     "seconds": 1,
+     "text": "The command was refused."
+    }
+   }
+  ]
+ }
+}

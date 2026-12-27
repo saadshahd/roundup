@@ -8,6 +8,7 @@ pub use holders::Holder;
 mod hook;
 pub(crate) use hook::see;
 pub(crate) mod decide;
+mod group_names;
 mod guess;
 pub mod inbox;
 mod launch;
@@ -25,6 +26,7 @@ pub mod start_settings;
 pub mod submit;
 pub mod toolcall;
 pub use decide::{DecideSlot, Decider, Point, Provider, Toggles, log_beside};
+pub use group_names::{Call as GroupNamesCall, first_name as first_group_name};
 pub use guess::Call as GuessCall;
 pub use note::{Call as NoteCall, Parts as NoteParts};
 pub use placement::Call as PlacementCall;
@@ -465,7 +467,9 @@ impl ClaudeCode {
                 self.prompted = true;
             }
             Some("SessionStart" | "Stop") => self.prompted = false,
-            Some("StopFailure") if !std::mem::take(&mut self.prompted) => return None,
+            Some("StopFailure") if !(std::mem::take(&mut self.prompted) || self.delivered) => {
+                return None;
+            }
             Some("SessionEnd") if self.prompted && payload["reason"].as_str() == Some("other") => {
                 return None;
             }
@@ -611,7 +615,10 @@ impl ClaudeCode {
 
     fn delivered(&mut self) -> Option<Status> {
         if self.ending != Ending::Running
-            || self.status.as_ref().is_none_or(|s| s.kind != Kind::Idle)
+            || !self
+                .status
+                .as_ref()
+                .is_some_and(|s| matches!(s.kind, Kind::Idle | Kind::Error))
         {
             return None;
         }

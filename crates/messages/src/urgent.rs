@@ -33,7 +33,7 @@ impl Messages {
                     lock(&self.inner.urgent).remove(&id);
                     continue;
                 }
-                if lock(&self.inner.typing).contains(&id) {
+                if lock(&self.inner.typing).contains(&id) || store.in_flight(id)? {
                     continue;
                 }
                 if let Some(delivered) = store.deliver_urgent(id)? {

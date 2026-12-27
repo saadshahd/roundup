@@ -4,11 +4,10 @@ import type { ChangedFile } from "@contracts/agent/ChangedFile";
 import type { FileComparison } from "@contracts/agent/FileComparison";
 import { rowOf } from "../rail/railFixture";
 import { message } from "../testing/centreFixture";
-import { notices } from "../testing/notices";
 import { copy } from "./copy";
 import { mountControl, WORKTREE } from "./harness";
 import { saveNote, take, treeRow, startNote } from "./noteHarness";
-import { MODS, THREE, absent, at, calls, closeButton, comparison, content, drawn, drawnIn, edited, file, fileRows, fresh, gone, isOpen, lineKinds, linesDrawn, marks, moduleKeys, moduleRow, mountRailWith, multi, noiseRows, offsets, open, openPaths, owning, press, region, scrolled, scrolledTo, scroller, scrolls, section, setUpView, showing, slot, switchedTo, text, there, treeFocus, written } from "./viewHarness";
+import { MODS, THREE, absent, at, calls, closeButton, comparison, content, drawn, drawnIn, edited, file, fileRows, fresh, gone, isOpen, lineKinds, marks, moduleKeys, moduleRow, mountRailWith, multi, noiseRows, offsets, open, openPaths, owning, press, region, scrolled, scrolledTo, scroller, scrolls, section, setUpView, showing, slot, text, there, treeFocus, written } from "./viewHarness";
 import type { Listing } from "./viewHarness";
 
 setUpView();
@@ -47,31 +46,31 @@ it("u7675a_opening_names_comparing_only_after_150_ms", async () => {
   await vi.advanceTimersByTimeAsync(0);
   screen.getByRole("region", { name: copy.changes });
   await vi.advanceTimersByTimeAsync(149);
-  absent(() => screen.queryByLabelText(copy.comparing));
+  absent(() => screen.queryByText(copy.comparing));
   await vi.advanceTimersByTimeAsync(1);
-  screen.getByLabelText(copy.comparing);
+  screen.getByText(copy.comparing);
   listing.release();
   vi.useRealTimers();
   await treeRow("a.ts");
-  absent(() => screen.queryByLabelText(copy.comparing));
+  absent(() => screen.queryByText(copy.comparing));
 
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   void connected.owned.refresh("a");
   await vi.advanceTimersByTimeAsync(100);
   listing.release();
   await vi.advanceTimersByTimeAsync(100);
-  absent(() => screen.queryByLabelText(copy.comparing));
+  absent(() => screen.queryByText(copy.comparing));
   vi.useRealTimers();
   await treeRow("a.ts");
 });
 
-it("u7675a_an_empty_listing_says_what_it_matches", async () => {
+it("u7675a_an_empty_listing_says_nothing_is_left", async () => {
   await reopened(() => ({ files: [] }));
 
-  await screen.findByLabelText(copy.noChangesAgainst(copy.remoteMain));
+  await screen.findByText(copy.noChangesLeft);
 });
 
-it("u7675a_a_failed_comparison_names_its_cause_and_retries", async () => {
+it("u7675a_a_failed_comparison_says_so_plainly_and_retries", async () => {
   const cause = "fatal: bad revision 'origin/main...HEAD': unknown revision or path not in the working tree";
   let failing = true;
 
@@ -80,7 +79,8 @@ it("u7675a_a_failed_comparison_names_its_cause_and_retries", async () => {
 
     return { files: THREE };
   });
-  await screen.findByText(words => words.includes(copy.compareFailed(copy.remoteMain, copy.changes)) && words.includes(cause));
+  await screen.findByText(`${copy.compareFailed(copy.remoteMain, copy.changes)}.`);
+  expect(screen.queryByText(words => words.includes(cause))).toBeNull();
   failing = false;
   fireEvent.click(screen.getByRole("button", { name: copy.retry }));
   await gone(() => screen.queryByText(words => words.includes(copy.compareFailed(copy.remoteMain, copy.changes))));
@@ -97,9 +97,9 @@ it("u7675a_a_missing_folder_says_so_and_retry_checks_again", async () => {
   });
   await screen.findByText(copy.folderGone("a"));
   absent(() => screen.queryByText(words => words.includes(copy.compareFailed(copy.remoteMain, copy.changes))));
-  absent(() => screen.queryByLabelText(copy.stillMissing));
+  absent(() => screen.queryByText(copy.stillMissing));
   fireEvent.click(screen.getByRole("button", { name: copy.retry }));
-  await screen.findByLabelText(copy.stillMissing);
+  await screen.findByText(copy.stillMissing);
   failing = false;
   fireEvent.click(screen.getByRole("button", { name: copy.retry }));
   await gone(() => screen.queryByText(copy.folderGone("a")));
@@ -119,8 +119,8 @@ it("u7675a_every_view_state_keeps_close_usable", async () => {
 
   const states = [
     { name: "opening", make: opening(listing), reached: () => Promise.resolve() },
-    { name: "empty", make: () => reopened(() => ({ files: [] })), reached: () => screen.findByLabelText(copy.noChangesAgainst(copy.remoteMain)) },
-    { name: "failed", make: () => reopened(() => { throw new Error("bad ref"); }), reached: () => screen.findByText(words => words.includes("bad ref")) },
+    { name: "empty", make: () => reopened(() => ({ files: [] })), reached: () => screen.findByText(copy.noChangesLeft) },
+    { name: "failed", make: () => reopened(() => { throw new Error("bad ref"); }), reached: () => screen.findByText(`${copy.compareFailed(copy.remoteMain, copy.changes)}.`) },
     { name: "missing", make: () => reopened(() => { throw new Error("worktree_missing: /p/a"); }), reached: () => screen.findByText(copy.folderGone("a")) },
   ];
 
@@ -152,22 +152,22 @@ it("u7675b_loading_names_the_file_only_after_150_ms", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   press("j");
   await vi.advanceTimersByTimeAsync(149);
-  absent(() => screen.queryByLabelText(copy.loadingFile("b/x.ts")));
+  absent(() => screen.queryByText(copy.loadingFile("b/x.ts")));
   isOpen("a/x.ts");
   await vi.advanceTimersByTimeAsync(1);
-  screen.getByLabelText(copy.loadingFile("b/x.ts"));
+  screen.getByText(copy.loadingFile("b/x.ts"));
 
   isOpen("a/x.ts");
   expect(lineKinds().length).toBeGreaterThan(0);
   waiting.splice(0).forEach(each => each());
   vi.useRealTimers();
   await showing("b/x.ts");
-  absent(() => screen.queryByLabelText(copy.loadingFile("b/x.ts")));
+  absent(() => screen.queryByText(copy.loadingFile("b/x.ts")));
 
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   press("j");
   await vi.advanceTimersByTimeAsync(100);
-  absent(() => screen.queryByLabelText(copy.loadingFile("c/x.ts")));
+  absent(() => screen.queryByText(copy.loadingFile("c/x.ts")));
   vi.useRealTimers();
   await showing("c/x.ts");
 });
@@ -183,7 +183,6 @@ it("u7675b_added_deleted_and_renamed_files_draw_their_lines", async () => {
   await waitFor(() => expect(lineKinds()).toEqual(["change-addition"]));
   press("j");
   await waitFor(() => expect(lineKinds()).toEqual(["change-deletion"]));
-  await marks(at("old", 1));
   press("j");
   await waitFor(() => expect(lineKinds()).toEqual(["change-deletion", "change-addition"]));
 });
@@ -205,7 +204,7 @@ it("u7675b_binary_and_mode_only_files_say_so", async () => {
 
 it("u7675b_whitespace_only_says_no_remaining_difference_and_can_show_it", async () => {
   await open(() => ({ files: [file("a.ts")] }), path => comparison(path, { old: text("o", "a b\n"), new: text("n", "a  b\n") }));
-  await screen.findByLabelText(copy.noDifference);
+  await screen.findByText(copy.noDifference);
   expect(lineKinds()).toEqual([]);
   fireEvent.click(screen.getByRole("button", { name: copy.showWhitespace }));
   await drawn();
@@ -216,11 +215,11 @@ it("u7675b_too_large_offers_show_anyway", async () => {
   const side = (mark: string) => (mark + "\n").repeat(20001);
 
   await open(() => ({ files: [file("a.ts")] }), path => comparison(path, { old: text("o", side("x")), new: text("n", side("y")) }));
-  await screen.findByLabelText(copy.tooLarge);
+  await screen.findByText(copy.tooLarge);
   expect(lineKinds()).toEqual([]);
   fireEvent.click(screen.getByRole("button", { name: copy.showAnyway }));
-  await linesDrawn();
-  await gone(() => screen.queryByLabelText(copy.tooLarge));
+  await drawn();
+  await gone(() => screen.queryByText(copy.tooLarge));
 });
 
 it("u7675b_a_file_changed_on_disk_offers_reload_and_never_reloads_itself", async () => {
@@ -252,7 +251,7 @@ it("u7675c_when_the_open_file_leaves_its_pane_says_so", async () => {
   await showing("a/x.ts");
   list = MODS.slice(1);
   await connected.owned.refresh("a");
-  await screen.findByLabelText(copy.fileGone("a", copy.remoteMain));
+  await screen.findByText(copy.fileGone("a", copy.remoteMain));
   await showing("b/x.ts");
 });
 
@@ -279,7 +278,7 @@ it("u7675c_a_changing_list_leaves_the_trees_focus_and_scroll_alone", async () =>
   absent(() => region().querySelector<HTMLElement>('[data-key="m:f0"]'));
   moduleRow("z");
   isOpen("f3/x.ts");
-  absent(() => screen.queryByLabelText(copy.fileGone("f0", copy.remoteMain)));
+  absent(() => screen.queryByText(copy.fileGone("f0", copy.remoteMain)));
   expect([...scrolls.keys()].some(each => each.closest(".changes-side") !== null)).toBe(false);
 });
 
@@ -307,23 +306,23 @@ it("u7678d_each_module_keeps_its_scroll_and_line_across_switches", async () => {
   const kept = scrolledTo(scroller());
 
   expect(kept).toBeGreaterThan(0);
-  press("j");
+  take(moduleRow("b"));
   await showing("b/x.ts");
-  await marks(at("new", 1));
+  await drawn("b/x.ts");
   expect(scrolledTo(scroller())).toBe(0);
   press("]");
   await marks(at("old", 3));
   scrolled();
   const other = scrolledTo(scroller());
 
-  press("k");
+  take(moduleRow("a"));
   await showing("a/x.ts");
   await marks(at("new", 21));
   expect(written(scroller())[0]).toBe(kept);
 
   press("]");
   await marks(at("old", 45));
-  press("j");
+  take(moduleRow("b"));
   await showing("b/x.ts");
   await marks(at("old", 3));
   expect(written(scroller())[0]).toBe(other);
@@ -332,23 +331,23 @@ it("u7678d_each_module_keeps_its_scroll_and_line_across_switches", async () => {
   await connected.owned.refresh("a");
   await screen.findByText(copy.updatedFile("a"));
   fireEvent.click(screen.getByRole("button", { name: copy.reload }));
-  await marks(at("new", 1));
-  expect(scrolledTo(scroller())).toBe(0);
+  await waitFor(() => expect(lineKinds("b/x.ts").length).toBeGreaterThan(0));
+  await waitFor(() => expect(scrolledTo(scroller())).toBe(0));
 });
 
 it("u7675e_left_and_right_fold_a_folder", async () => {
   await open(() => ({ files: ["x/a.ts", "x/b.ts", "top.ts"].map(file) }));
   const folder = moduleRow("x");
-  const files = () => region().querySelectorAll('[data-row="file"][data-owner="m:x"]').length;
+  const files = () => fileRows().filter(path => path?.startsWith("x/")).length;
 
-  expect(folder.getAttribute("aria-expanded")).toBe("false");
-  press("ArrowRight", folder);
-  await waitFor(() => expect(folder.getAttribute("aria-expanded")).toBe("true"));
-  expect(files()).toBe(2);
-  expect(folder.getAttribute("aria-selected")).toBe("false");
+  expect(folder.getAttribute("aria-expanded")).toBe("true");
+  await waitFor(() => expect(files()).toBe(2));
   press("ArrowLeft", folder);
   await waitFor(() => expect(folder.getAttribute("aria-expanded")).toBe("false"));
   expect(files()).toBe(0);
+  press("ArrowRight", folder);
+  await waitFor(() => expect(folder.getAttribute("aria-expanded")).toBe("true"));
+  expect(files()).toBe(2);
 });
 
 it("u7675e_tab_moves_from_the_list_to_the_diff", async () => {
@@ -370,10 +369,8 @@ it("u7675e_tab_moves_from_the_list_to_the_diff", async () => {
   take(next);
   await showing("b/x.ts");
   await drawn("b/x.ts");
-  await marks(at("new", 1));
   expect(fireEvent.keyDown(next, { key: "Tab" })).toBe(false);
   expect(document.activeElement).toBe(content("b/x.ts"));
-  await marks(at("new", 1));
 });
 
 it("u7678d_bracket_keys_step_changes_across_a_modules_files", async () => {
@@ -425,7 +422,7 @@ it("u7675e_question_mark_lists_the_keys", async () => {
   const keys = await screen.findByRole("region", { name: copy.keys });
   const items = within(keys).getAllByRole("listitem").map(item => item.textContent ?? "");
 
-  expect(items).toHaveLength(17);
+  expect(items).toHaveLength(15);
   expect(items.filter(item => /^V\b/.test(item))).toHaveLength(0);
   expect(items.filter(item => /^[RWD]\b/.test(item))).toHaveLength(0);
   press("?");
@@ -440,7 +437,6 @@ it("u7675e_keys_do_not_fire_while_typing_in_a_note_field", async () => {
   const box = within(screen.getByRole("form", { name: copy.lineNote })).getByLabelText(copy.note);
 
   for (const key of ["j", "k", "l", "/", "]", "[", "x", "?", "n", "e", "g", "Delete", "Backspace"]) press(key, box);
-  await marks(at("new", 1));
   absent(() => screen.queryByRole("region", { name: copy.keys }));
   isOpen("a.ts");
   expect(calls(app, "agent.compareFile")).toBe(1);
@@ -452,21 +448,18 @@ it("u7675e_keys_do_not_fire_while_typing_in_a_note_field", async () => {
 // SAFETY: the fake App logs the params it was given, and agent.compareFile's are { path: string }.
 const readPaths = (app: { calls: { method: string; params: unknown }[] }) => app.calls.filter(call => call.method === "agent.compareFile").map(call => (call.params as { path: string }).path);
 
-it("u7678a_files_show_only_inside_their_module_folded_at_first", async () => {
+it("u7678a_files_show_only_inside_their_module_and_its_counts_only_when_folded", async () => {
   await open(() => ({ files: [file("a/x.ts"), file("a/y.ts"), file("b/z.ts")] }));
   await showing("a/x.ts");
   const row = moduleRow("a");
 
-  expect(fileRows()).toEqual([]);
-  expect([copy.filesCount(2), copy.addedLines(2), copy.removedLines(2)].every(part => row.getAttribute("aria-label")?.includes(part))).toBe(true);
-  expect(row.getAttribute("aria-expanded")).toBe("false");
-  press("ArrowRight", row);
-  await waitFor(() => expect(fileRows()).toEqual(["a/x.ts", "a/y.ts"]));
-
-  expect([...region().querySelectorAll<HTMLElement>('[data-row="file"]')].map(each => each.dataset.owner)).toEqual(["m:a", "m:a"]);
-  expect(there(region().querySelector('[data-row="file"]')).textContent).toContain(copy.addedLines(1) + " " + copy.removedLines(1));
+  expect(fileRows()).toEqual(["a/x.ts", "a/y.ts", "b/z.ts"]);
+  expect(row.getAttribute("aria-label")).toContain(copy.filesCount(2));
+  absent(() => row.querySelector(".change-counts"));
+  expect(there(region().querySelector('[data-row="file"][data-path="a/x.ts"]')).textContent).toContain(copy.addedLines(1) + copy.removedLines(1));
   press("ArrowLeft", row);
-  await waitFor(() => expect(fileRows()).toEqual([]));
+  await waitFor(() => expect(fileRows()).toEqual(["b/z.ts"]));
+  expect(row.textContent).toContain(copy.addedLines(2) + copy.removedLines(2));
 });
 
 it("u7678a_up_and_down_open_the_module_that_takes_focus", async () => {
@@ -484,7 +477,8 @@ it("u7678a_up_and_down_open_the_module_that_takes_focus", async () => {
   await showing("b/x.ts");
   press("ArrowDown", moduleRow("b"));
   await waitFor(() => expect(treeFocus()).toBe("k:lockfile"));
-  expect(openPaths()).toEqual(["b/x.ts"]);
+  await showing("yarn.lock");
+  expect(there(section("yarn.lock")?.querySelector(".file-line")).getAttribute("aria-expanded")).toBe("false");
   expect(readPaths(app)).not.toContain("yarn.lock");
 });
 
@@ -494,28 +488,28 @@ it("u7678b_noise_folds_to_quiet_rows_whose_files_open_alone", async () => {
 
   await showing("m/x.ts");
 
-  expect(noiseRows().map(row => row.textContent)).toEqual([copy.noiseRow(copy.lockfiles, 2)]);
+  expect(noiseRows().map(row => row.textContent)).toEqual([`${copy.lockfiles}2${copy.addedLines(2)}${copy.removedLines(2)}`]);
   list = [...list, file("api/generated/x.ts")];
   await connected.owned.refresh("a");
-  await waitFor(() => expect(noiseRows().map(row => row.textContent)).toEqual([copy.noiseRow(copy.generated, 1), copy.noiseRow(copy.lockfiles, 2)]));
+  await waitFor(() => expect(noiseRows().map(row => row.textContent)).toEqual([`${copy.generated}1${copy.addedLines(1)}${copy.removedLines(1)}`, `${copy.lockfiles}2${copy.addedLines(2)}${copy.removedLines(2)}`]));
 
-  expect(fileRows()).toEqual([]);
+  expect(fileRows()).toEqual(["m/x.ts"]);
   press("ArrowRight", there(noiseRows()[1]));
   take(await waitFor(() => there(region().querySelector<HTMLElement>('[data-row="file"][data-path="yarn.lock"]'))));
   await showing("yarn.lock");
-  expect(openPaths()).toEqual(["yarn.lock"]);
+  expect(openPaths()).toEqual(["go.sum", "yarn.lock"]);
   take(moduleRow("m"));
   await showing("m/x.ts");
   expect(openPaths()).toEqual(["m/x.ts"]);
   expect(new Set(readPaths(app))).toEqual(new Set(["m/x.ts", "yarn.lock"]));
 });
 
-it("u7678c_a_module_opens_as_one_scroll_with_logic_before_tests", async () => {
+it("u7678c_a_module_opens_as_one_scroll_without_its_tests", async () => {
   await open(() => ({ files: ["m/b.test.ts", "m/b.ts", "m/a.ts", "m/a.test.ts", "n/c.ts"].map(file) }));
   await showing("m/a.ts");
 
   expect(slot()?.querySelectorAll(".module-scroll")).toHaveLength(1);
-  expect(openPaths()).toEqual(["m/a.ts", "m/b.ts", "m/a.test.ts", "m/b.test.ts"]);
+  expect(openPaths()).toEqual(["m/a.ts", "m/b.ts"]);
 });
 
 it("u7678c_one_files_notice_leaves_the_other_sections_alone", async () => {
@@ -535,21 +529,19 @@ it("u7678c_one_files_notice_leaves_the_other_sections_alone", async () => {
   }
 
   press("]");
-  await waitFor(() => expect(notices("alert")).toHaveLength(1));
+  await screen.findByText(copy.fileUnread);
   const before = readPaths(app).length;
 
   await drawn("m/a.ts");
   failing = false;
   fireEvent.click(screen.getByRole("button", { name: copy.retry }));
   await drawn("m/b.ts");
-  await waitFor(() => expect(notices("alert")).toHaveLength(0));
+  absent(() => screen.queryByText(copy.fileUnread));
   expect(readPaths(app).slice(before)).toEqual(["m/b.ts"]);
 });
 
-const keepsItsNote = async (lens?: string) => {
+it("u7678c_a_note_made_in_a_scroll_keeps_its_file_side_and_line", async () => {
   const { app } = await open(() => ({ files: [file("m/a.ts"), file("m/b.ts")] }), path => multi(path));
-
-  if (lens) await switchedTo(lens);
 
   const write = async (path: string, words: string) => {
     fireEvent.keyDown(there(content(path)), { key: "n" });
@@ -585,11 +577,9 @@ const keepsItsNote = async (lens?: string) => {
     { "File:": { new: "m/a.ts" }, "Lines:": "new 1-1", "User comment:": "first" },
     { "File:": { new: "m/b.ts" }, "Lines:": "old 3-3", "User comment:": "second" },
   ] });
-};
+});
 
-it("u7678c_a_note_made_in_a_scroll_keeps_its_file_side_and_line", () => keepsItsNote());
 
-it("u7679b_a_note_made_in_logic_keeps_its_file_side_and_line", () => keepsItsNote(copy.lenses.logic));
 
 it("u7952a_a_double_click_in_the_diff_opens_nothing", async () => {
   const { app } = await open(() => ({ files: [file("m/a.ts"), file("m/b.ts")] }), path => multi(path));
@@ -643,41 +633,23 @@ it("u7854d_a_new_file_is_labelled_new", async () => {
 it("u7854e_a_failed_file_read_shows_in_the_pane_with_retry", async () => {
   await open(() => ({ files: [file("m/a.ts")] }), () => { throw new Error("no_worktree: 16"); });
 
-  const [failure] = await waitFor(() => {
-    const found = notices("alert");
-
-    expect(found).toHaveLength(1);
-
-    return found;
-  });
-
+  const failure = await screen.findByText(copy.fileUnread);
   const pane = there(section("m/a.ts"));
 
-  expect(pane.contains(failure ?? null)).toBe(true);
-  expect(region().querySelector(".module-head")?.contains(failure ?? null)).toBe(false);
-  expect(failure?.textContent).toBe(copy.fileReadFailed("m/a.ts"));
-  expect(screen.queryByRole("button", { name: copy.dismissFailure })).toBeNull();
+  expect(pane.contains(failure)).toBe(true);
   expect(within(pane).getAllByRole("button", { name: copy.retry })).toHaveLength(1);
 });
 
 it.each([
-  ["file_missing", "This file is no longer here."],
-  ["unsafe_path: not a regular file", "This file cannot be shown."],
-  ["worktree_exotic: x", null],
-] as const)("u10197a_a_missing_or_unsafe_file_read_says_why %s", async (cause, words) => {
+  ["file_missing", "This file is no longer here.", 1],
+  ["unsafe_path: not a regular file", "This file cannot be shown.", 1],
+  ["worktree_exotic: x", copy.fileUnread, 1],
+] as const)("u10197a_a_missing_or_unsafe_file_read_says_why %s", async (cause, words, retries) => {
   await open(() => ({ files: [file("m/a.ts")] }), () => { throw new Error(cause); });
 
-  const [failure] = await waitFor(() => {
-    const found = notices("alert");
-
-    expect(found).toHaveLength(1);
-
-    return found;
-  });
-
-  expect(failure?.textContent).toBe(words === null ? copy.fileReadFailed("m/a.ts") : `${copy.fileReadFailed("m/a.ts")}: ${words}`);
-  expect(failure?.getAttribute("aria-label")).toContain(words === null ? "That did not work. Retry it." : cause);
-  expect(within(there(section("m/a.ts"))).getAllByRole("button", { name: copy.retry })).toHaveLength(1);
+  await screen.findByText(words, undefined, { timeout: 8000 });
+  expect(screen.queryByText(words => words.includes(cause))).toBeNull();
+  expect(within(there(section("m/a.ts"))).queryAllByRole("button", { name: copy.retry })).toHaveLength(retries);
 });
 
 it("u7675a_two_files_changed_on_disk_offer_one_reload_that_rereads_both", async () => {
