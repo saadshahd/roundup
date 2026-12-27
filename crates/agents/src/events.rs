@@ -810,6 +810,7 @@ pub(super) fn channel_deadline_from_env() -> Duration {
 const START_SCREEN_READ: Duration = Duration::from_millis(500);
 const SCREEN_SETTLE: Duration = Duration::from_millis(150);
 const OPEN_AGENT_READ: Duration = Duration::from_secs(2);
+const OPEN_COMMAND_READ: Duration = Duration::from_millis(500);
 
 pub(super) fn interrupt_bound_from_env() -> Duration {
     bound_from_env("ROUNDUP_INTERRUPT_BOUND_MS", INTERRUPT_BOUND)
@@ -834,6 +835,8 @@ pub(super) async fn watch(
     screen_read.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut agent_read = tokio::time::interval(OPEN_AGENT_READ);
     agent_read.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut command_read = tokio::time::interval(OPEN_COMMAND_READ);
+    command_read.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut quiet_read = crate::screen_ask::interval();
     let mut stretch = crate::screen_ask::Stretch::default();
     let mut was_reading = true;
@@ -844,6 +847,7 @@ pub(super) async fn watch(
         }
         was_reading = reading;
         let open_agents = shared.open_agents(&id);
+        let open_commands = shared.open_commands(&id);
         let observation = tokio::select! {
             _ = quiet_read.tick(), if shared.decide.screen_ask_wanted() => {
                 shared.screen_ask_step(&id, &attempt, &mut stretch).await;
@@ -854,7 +858,11 @@ pub(super) async fn watch(
                 None => continue,
             },
             _ = agent_read.tick(), if !open_agents.is_empty() => {
-                shared.close_ended_agents(&id, &attempt, open_agents).await;
+                shared.close_ended(&id, &attempt, open_agents, crate::codex::agent_over).await;
+                continue;
+            }
+            _ = command_read.tick(), if !open_commands.is_empty() => {
+                shared.close_ended(&id, &attempt, open_commands, crate::codex::command_over).await;
                 continue;
             }
             () = polled.notified() => {

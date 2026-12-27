@@ -30,6 +30,7 @@ pub(crate) fn starting(
 ) -> (Box<dyn crate::AgentAdapter + Send>, crate::View) {
     let reader = crate::program_turn::TurnReader {
         read: hook::moved,
+        running: None,
         dialog: None,
         broken: Some(lost_server),
         stop_is_idle: false,

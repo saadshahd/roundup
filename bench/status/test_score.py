@@ -112,6 +112,25 @@ class Truth(unittest.TestCase):
             self.states(("prompt", {}), reply("main", 0), reply("main", 1), reply("SUBAGENT-ONE", 1), ("prompt", {})),
             [(0, "working"), (3, "done"), (4, "working")])
 
+    def test_a_command_the_person_allows_runs_from_the_answer(self):
+        command = {"seconds": 10, "background": True, "dialog": "permission"}
+        session = {"steps": [{"model": {"tools": [command]}}, {"model": {"text": "It runs."}}]}
+        events = [{"t": 0, "ev": "prompt"}, {"t": 1, "ev": "reply_end", "conv": "main", "index": 0},
+                  {"t": 5, "ev": "answer", "answer": "allow"},
+                  {"t": 6, "ev": "reply_end", "conv": "main", "index": 1}]
+        self.assertEqual([(s["t"], s["state"]) for s in truth(session, events)],
+                         [(0, "working"), (1, "needs-you"), (5, "working"), (15, "done")])
+
+    def test_a_turn_over_a_background_command_ends_at_the_later_of_the_two(self):
+        session = {"steps": [{"model": {"tools": [{"seconds": 9, "background": True}]}},
+                             {"model": {"text": "It runs."}}, {"model": {"text": "Checked."}}]}
+        events = [{"t": 0, "ev": "prompt"}, {"t": 1, "ev": "reply_end", "conv": "main", "index": 0},
+                  {"t": 2, "ev": "reply_end", "conv": "main", "index": 1}, {"t": 4, "ev": "prompt"}]
+        for end in (6, 12):
+            ended = events + [{"t": end, "ev": "reply_end", "conv": "main", "index": 2}]
+            self.assertEqual([(s["t"], s["state"]) for s in truth(session, ended)],
+                             [(0, "working"), (max(end, 10), "done")])
+
 
 if __name__ == "__main__":
     unittest.main()

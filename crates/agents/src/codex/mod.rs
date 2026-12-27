@@ -7,7 +7,9 @@ mod screen;
 mod sign_in;
 mod title;
 
-pub(crate) use hook::{agent_event, agent_over, cut, launch_ack, owns, read_stop, see, writes};
+pub(crate) use hook::{
+    agent_event, agent_over, command_over, cut, launch_ack, owns, read_stop, see, writes,
+};
 pub(crate) use launch::{BIN, Request, discard, launch};
 pub(crate) use limit::read_limits;
 pub(crate) use models::{efforts, engine, models, quota_headroom};
@@ -18,6 +20,7 @@ pub(crate) fn starting(
 ) -> (Box<dyn crate::AgentAdapter + Send>, crate::View) {
     let reader = crate::program_turn::TurnReader {
         read: hook::moved,
+        running: Some(hook::running),
         retitled: Some(title::retitled),
         dialog: Some(screen::PLAN),
         broken: None,

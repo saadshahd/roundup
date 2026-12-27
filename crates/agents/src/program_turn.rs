@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use contracts::agent::Wait;
+use contracts::agent::{Wait, WaitKind};
 use contracts::{Kind, Status, WaitingRecord, Weight};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -40,10 +40,19 @@ pub(crate) struct OpenShell {
     pub(crate) command: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct LoggedCommand {
+    pub(crate) id: String,
+    pub(crate) log: PathBuf,
+    pub(crate) read_to: u64,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TurnWork {
     subagents: BTreeMap<String, Subagent>,
     shells: Vec<(OpenShell, i64)>,
+    #[serde(default)]
+    commands: Vec<LoggedCommand>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -66,6 +75,7 @@ pub(crate) enum TurnMove {
     AgentResumed(String),
     ShellOpened(OpenShell),
     ShellClosed(String),
+    CommandClosed(String),
 }
 
 #[derive(Clone, Copy)]
@@ -83,9 +93,12 @@ enum DialogState {
 
 type Broken = fn(&[String]) -> Option<&'static str>;
 
+type RunningCommands = fn(&Value) -> Option<Vec<LoggedCommand>>;
+
 #[derive(Clone, Copy)]
 pub(crate) struct TurnReader {
     pub(crate) read: fn(&Value) -> Option<TurnMove>,
+    pub(crate) running: Option<RunningCommands>,
     pub(crate) retitled: Option<fn(&str, &str) -> Option<TurnMove>>,
     pub(crate) dialog: Option<Dialog>,
     pub(crate) broken: Option<Broken>,
@@ -208,8 +221,11 @@ impl Turn {
         }
         match self.waits().first() {
             Some(wait) => {
-                let command = wait.command.as_ref().map(|command| format!("`{command}`"));
-                let name = command.unwrap_or_else(|| wait.name.clone());
+                let name = match (&wait.command, wait.kind) {
+                    (Some(command), _) => format!("`{command}`"),
+                    (None, WaitKind::Shell) => "a background command".to_owned(),
+                    (None, _) => wait.name.clone(),
+                };
                 Shown::plain(Kind::Working, format!("{WAITING_ON}{name}"))
             }
             None => self.report.clone(),
@@ -218,8 +234,10 @@ impl Turn {
 
     pub(crate) fn waits(&self) -> Vec<Wait> {
         let shells = self.work.shells.iter().enumerate();
+        let unnamed = self.work.shells.len()..self.work.shells.len() + self.work.commands.len();
         shells
             .map(|(index, (shell, since))| crate::waits::shell(index, &shell.command, *since))
+            .chain(unnamed.map(crate::waits::unnamed_shell))
             .chain(crate::waits::background_agents(self.open_agents().len()))
             .collect()
     }
@@ -227,6 +245,10 @@ impl Turn {
     pub(crate) fn open_agents(&self) -> Vec<Subagent> {
         let subagents = self.work.subagents.values();
         subagents.filter(|agent| agent.is_open()).cloned().collect()
+    }
+
+    pub(crate) fn open_commands(&self) -> Vec<LoggedCommand> {
+        self.work.commands.clone()
     }
 
     pub(crate) fn work(&self) -> Option<TurnWork> {
@@ -302,6 +324,9 @@ impl Turn {
     }
 
     pub(crate) fn hook(&mut self, payload: &Value, now: i64) {
+        if let Some(running) = self.reader.running.and_then(|read| read(payload)) {
+            self.work.commands = running;
+        }
         if let Some(step) = (self.reader.read)(payload) {
             self.step(step, now);
         }
@@ -387,6 +412,7 @@ impl Turn {
             }
             TurnMove::ShellOpened(shell) => self.work.shells.push((shell, now)),
             TurnMove::ShellClosed(id) => self.work.shells.retain(|(shell, _)| shell.id != id),
+            TurnMove::CommandClosed(id) => self.work.commands.retain(|command| command.id != id),
         }
     }
 

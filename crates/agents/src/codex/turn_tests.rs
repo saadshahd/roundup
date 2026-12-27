@@ -1,9 +1,12 @@
+use std::io::Write;
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
 use contracts::{Kind, Status};
 use serde_json::{Value, json};
 
+use super::command_over;
 use super::launch::hook_hash;
 use super::starting;
 use crate::program_turn::{AgentTurn, Subagent};
@@ -461,4 +464,126 @@ fn ca14_the_launch_hooks_and_trusts_the_subagent_events() {
             hook_hash(key, command)
         )));
     }
+}
+
+const RUNS: (Kind, &str) = (Kind::Working, "waiting on a background command");
+
+fn sessions(told: Value) -> String {
+    let state = json!({"command_sessions": {"sessions": told}});
+    json!({"type": "world_state", "payload": {"full": false, "state": state}}).to_string() + "\n"
+}
+
+fn running(id: &str) -> String {
+    sessions(json!({id: {"session_id": 1, "status": "Running", "in_use": false}}))
+}
+
+fn command_ended(id: &str) -> String {
+    completed(json!({"type": "CommandExecution", "id": "exec-1", "process_id": id})) + "\n"
+}
+
+fn stop_beside(log: &Path, message: &str) -> Value {
+    crate::codex::cut(&json!({
+        "hook_event_name": "Stop", "turn_id": "t", "stop_hook_active": false,
+        "last_assistant_message": message, "transcript_path": log,
+    }))
+}
+
+fn append(log: &Path, lines: &str) {
+    let mut file = std::fs::File::options().append(true).open(log).unwrap();
+    file.write_all(lines.as_bytes()).unwrap();
+}
+
+fn read_commands(codex: &mut Codex, view: &View) -> Option<Folded> {
+    let over = view.open_commands.iter().filter_map(command_over);
+    let over: Vec<Value> = over.collect();
+    over.into_iter().map(|over| hook(codex, over)).last()
+}
+
+#[test]
+fn ca15_a_background_command_holds_working_until_codex_logs_its_end() {
+    let log = tempfile::NamedTempFile::new().unwrap();
+    append(log.path(), &(running("1") + &running("2")));
+    let mut codex = working();
+    hook(&mut codex, stop_beside(log.path(), CLOSING));
+    assert_eq!(shown(&report(&mut codex, Kind::Done)), ASKS);
+    hook(&mut codex, prompt());
+    report(&mut codex, Kind::Working);
+    let end = command_ended("1");
+    let (half_written, rest) = end.split_at(20);
+    append(log.path(), half_written);
+    hook(&mut codex, stop_beside(log.path(), "I will."));
+    let held = report(&mut codex, Kind::Done);
+    assert_eq!(shown(&held), RUNS);
+    assert_eq!(held.view.waits.len(), 2);
+    assert!(read_commands(&mut codex, &held.view).is_none());
+
+    append(log.path(), rest);
+    let one = read_commands(&mut codex, &held.view).unwrap();
+    assert_eq!(shown(&one), RUNS);
+    append(log.path(), &command_ended("2"));
+    let over = read_commands(&mut codex, &one.view).unwrap();
+    assert_eq!(shown(&over), (Kind::Done, "done"));
+    assert_eq!(over.view.finished, held.view.finished + 1);
+}
+
+#[test]
+fn ca15_only_a_command_codex_calls_running_holds() {
+    let exited = json!({"1": {"session_id": 1, "status": "Exited", "in_use": false}});
+    let whole =
+        json!({"type": "world_state", "payload": {"full": true, "state": {}}}).to_string() + "\n";
+    for log in [
+        String::new(),
+        running("1") + &command_ended("1"),
+        running("1") + &sessions(exited),
+        running("1") + &sessions(json!({"1": null})),
+        running("1") + &whole,
+    ] {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        append(file.path(), &log);
+        let mut codex = working();
+        let announced = json!({"hook_event_name": "PreToolUse", "turn_id": "t",
+            "tool_name": "Bash", "tool_use_id": "exec-1", "tool_input": {"command": "sleep 9"}});
+        hook(&mut codex, announced);
+        hook(&mut codex, stop_beside(file.path(), "Done."));
+        assert_eq!(
+            shown(&report(&mut codex, Kind::Done)).0,
+            Kind::Done,
+            "{log}"
+        );
+    }
+}
+
+#[test]
+fn ca15_a_lost_command_ends_without_its_report() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("rollout.jsonl");
+    let dropped = running("1") + &sessions(json!({"1": null}));
+    for lost in [Some(dropped.as_str()), Some(""), None] {
+        std::fs::write(&log, running("1")).unwrap();
+        let mut codex = working();
+        hook(&mut codex, stop_beside(&log, "It runs."));
+        let held = report(&mut codex, Kind::Done);
+        assert_eq!(shown(&held), RUNS);
+        match lost {
+            Some(lines) => std::fs::write(&log, lines).unwrap(),
+            None => std::fs::remove_file(&log).unwrap(),
+        }
+        let over = read_commands(&mut codex, &held.view).unwrap();
+        assert_eq!(shown(&over).0, Kind::Done, "{lost:?}");
+    }
+}
+
+#[test]
+fn ca15_a_reopen_keeps_a_background_command() {
+    let log = tempfile::NamedTempFile::new().unwrap();
+    append(log.path(), &running("1"));
+    let mut codex = working();
+    hook(&mut codex, stop_beside(log.path(), "It runs."));
+    let held = report(&mut codex, Kind::Done).view;
+    append(log.path(), &command_ended("1"));
+    let mut codex = reopened(&held);
+    let kept = report(&mut codex, Kind::Done);
+    assert_eq!(shown(&kept), RUNS);
+    let over = read_commands(&mut codex, &kept.view).unwrap();
+    assert_eq!(shown(&over).0, Kind::Done);
 }

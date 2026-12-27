@@ -127,7 +127,9 @@ async fn ca12_a_failed_subagent_is_closed_without_its_stop_hook() {
     });
     let kind_after_a_read = || async {
         let open = shared.open_agents(&id);
-        shared.close_ended_agents(&id, "1", open).await;
+        shared
+            .close_ended(&id, "1", open, crate::codex::agent_over)
+            .await;
         shared.runs().slot(&id).and_then(|slot| match slot {
             Slot::Running(run) => run.view().status.as_ref().map(|status| status.kind),
             _ => None,

@@ -227,6 +227,7 @@ pub struct View {
     pub(crate) reads_screen: bool,
     pub(crate) waits: Vec<contracts::agent::Wait>,
     pub(crate) open_agents: Vec<program_turn::Subagent>,
+    pub(crate) open_commands: Vec<program_turn::LoggedCommand>,
 }
 
 pub trait AgentAdapter {

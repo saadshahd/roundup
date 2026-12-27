@@ -33,10 +33,11 @@
    "model": {
     "seconds": 1.5,
     "text": "The build passed."
-   }
+   },
+   "woken": true
   },
   {
-   "wait": 3
+   "wait": 15
   }
  ]
 }

@@ -243,10 +243,13 @@ def truth(session, events):
     replies = [s["model"] for s in session["steps"] if "model" in s]
     subagents = {n: [s["model"] for s in steps] for n, steps in session.get("subagents", {}).items()}
     states, working_until, asking, running, asked = [], 0.0, [], set(), False
+    not_started = []
 
     def move(t, state, why):
         if asking and state != "needs-you":
             return
+        while states and states[-1]["t"] > t:
+            states.pop()
         if not states or states[-1]["state"] != state or state == "needs-you":
             states.append({"t": t, "state": state, "why": why})
 
@@ -260,11 +263,14 @@ def truth(session, events):
         if event["ev"] in ("prompt", "stop") or (event["ev"], event.get("conv")) == ("reply_start", "main"):
             asked = False
         if event["ev"] == "prompt":
+            not_started.clear()
             move(t, "working", "prompt")
         elif event["ev"] == "dialog" and (not states or states[-1]["state"] != "needs-you"):
             move(t, "needs-you", f"next {event['dialog']}")
         elif event["ev"] == "answer":
             asked_by = asking.pop(0) if asking else "main"
+            if not_started and (seconds := not_started.pop(0)) and event["answer"] == "allow":
+                working_until = max(working_until, t + seconds)
             idle = event["answer"] in ("trust", "clear") or (event["answer"] in ("deny", "reject") and asked_by == "main")
             move(t, "done" if idle else "working", event["answer"])
             if event.get("ends"):
@@ -289,6 +295,8 @@ def truth(session, events):
             for tool in reply.get("tools", []):
                 if "conversation" in tool:
                     running.add(tool["conversation"])
+                elif tool.get("dialog"):
+                    not_started.append(tool.get("seconds", 0) if tool.get("background") else 0)
                 elif tool.get("background"):
                     working_until = max(working_until, t + tool.get("seconds", 0))
                 if tool.get("dialog"):

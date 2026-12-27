@@ -1,5 +1,5 @@
 use super::*;
-use crate::program_turn::Subagent;
+use crate::program_turn::{LoggedCommand, Subagent};
 
 impl Shared {
     pub(super) fn start_screen(&self, id: &str) -> Option<Vec<String>> {
@@ -26,21 +26,31 @@ impl Shared {
         }
     }
 
-    pub(super) async fn close_ended_agents(&self, id: &str, attempt: &str, open: Vec<Subagent>) {
-        let read = crate::lane::unlaned().joined(move || {
-            open.iter()
-                .filter_map(crate::codex::agent_over)
-                .collect::<Vec<_>>()
-        });
+    pub(super) fn open_commands(&self, id: &str) -> Vec<LoggedCommand> {
+        match self.runs().slot(id) {
+            Some(Slot::Running(run)) if !run.ended() => run.view().open_commands.clone(),
+            _ => Vec::new(),
+        }
+    }
+
+    pub(super) async fn close_ended<T: Send + 'static>(
+        &self,
+        id: &str,
+        attempt: &str,
+        open: Vec<T>,
+        over: fn(&T) -> Option<serde_json::Value>,
+    ) {
+        let read =
+            crate::lane::unlaned().joined(move || open.iter().filter_map(over).collect::<Vec<_>>());
         let ended = match read.await {
             Ok(ended) => ended,
-            Err(err) => return log::warn!("agents: {id}: its open Agents are unread: {err}"),
+            Err(err) => return log::warn!("agents: {id}: its open work is unread: {err}"),
         };
         for stop in ended {
             if let Err(err) = self.observe(Actor::daemon(), id, attempt, Observation::Signal(stop))
                 && !matches!(err.code, code::NOT_FOUND | code::CONFLICT)
             {
-                log::warn!("agents: {id}: an ended Agent stays open: {err}");
+                log::warn!("agents: {id}: ended work stays open: {err}");
             }
         }
     }
