@@ -1,0 +1,36 @@
+[package]
+name = "sim"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+default-run = "sim"
+
+[[bin]]
+name = "sim"
+path = "src/main.rs"
+
+[[bin]]
+name = "sim-stand-in"
+path = "src/bin/stand_in.rs"
+
+[dependencies]
+base64.workspace = true
+clap = { version = "4", features = ["derive"] }
+futures = { version = "0.3", default-features = false, features = ["async-await", "executor", "std"] }
+libc = "0.2"
+nix = { version = "0.28", features = ["fs", "socket", "uio"] }
+rand = "0.10"
+serde_json.workspace = true
+rusqlite.workspace = true
+sim-page = { path = "../sim-page" }
+time = { version = "0.3.55", features = ["formatting"] }
+toml = { version = "1.1", default-features = false, features = ["parse", "serde", "std"] }
+
+# System calls, a shared page and an LD_PRELOAD library need unsafe code; a broken simulator has to panic.
+[lints.rust]
+unsafe_code = "allow"
+unused = { level = "deny", priority = -1 }
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }

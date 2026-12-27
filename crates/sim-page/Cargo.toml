@@ -1,0 +1,17 @@
+[package]
+name = "sim-page"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+libc = "0.2"
+
+# System calls, a shared page and an LD_PRELOAD library need unsafe code; a broken simulator has to panic.
+[lints.rust]
+unsafe_code = "allow"
+unused = { level = "deny", priority = -1 }
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
