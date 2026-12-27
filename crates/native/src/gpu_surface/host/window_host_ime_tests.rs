@@ -92,18 +92,19 @@ pub(crate) fn gt11_gt19_cursor_rect_updates_off_main_thread_without_blocking() {
     let id = "cursor-bg-update";
     register_cursor_slot(id, Arc::clone(&host.view.ivars().cursor_rect));
 
-    let worker = std::thread::spawn(move || {
-        for step in 0..2_000u32 {
-            let next = CursorRect {
-                x: 16.0,
-                y: f64::from(step),
-                width: 8.0,
-                height: 18.0,
-            };
-            assert!(update_cursor_slot(id, next).is_ok());
-        }
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            for step in 0..2_000u32 {
+                let next = CursorRect {
+                    x: 16.0,
+                    y: f64::from(step),
+                    width: 8.0,
+                    height: 18.0,
+                };
+                assert!(update_cursor_slot(id, next).is_ok());
+            }
+        });
     });
-    assert!(worker.join().is_ok());
 
     let recorded = *host
         .view

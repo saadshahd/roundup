@@ -20,7 +20,7 @@ pub(crate) mod ime;
 pub(crate) mod keys;
 
 #[derive(Default)]
-struct KeyWebviewState {
+pub(super) struct KeyWebviewState {
     chords: Cell<usize>,
 }
 
@@ -30,7 +30,7 @@ define_class!(
     #[unsafe(super(NSView))]
     #[thread_kind = MainThreadOnly]
     #[ivars = KeyWebviewState]
-    struct KeyWebview;
+    pub(super) struct KeyWebview;
 
     unsafe impl NSObjectProtocol for KeyWebview {}
 

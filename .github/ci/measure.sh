@@ -119,7 +119,7 @@ if wants gpu-tests; then
     export DYLD_LIBRARY_PATH=$GHOSTTY_VT_LIB_DIR
     reading gpu-clippy cargo clippy --all-targets -p desktop -p native -p gpu-terminal-engine -p gpu-renderer --features desktop/gpu-terminal -- -D warnings
     reading gpu-tests cargo test --no-fail-fast -p desktop --lib --features gpu-terminal gpu_terminal
-    reading gpu-engine-tests cargo test --no-fail-fast -p native -p gpu-terminal-engine -p gpu-renderer
+    reading gpu-engine-tests cargo test --no-fail-fast -p native -p gpu-terminal-engine -p gpu-renderer --features native/gpu-terminal
 fi
 if wants keystroke; then
     build keystroke VITE_ROUNDUP_PERF=1
