@@ -2,16 +2,30 @@ mod hook;
 mod launch;
 mod limit;
 mod models;
+mod rollout;
+mod screen;
 mod sign_in;
 
-pub(crate) use crate::program_fold::starting_stop_idle as starting;
-pub(crate) use hook::{cut, launch_ack, owns, read_stop, see, writes};
+pub(crate) use hook::{agent_event, agent_over, cut, launch_ack, owns, read_stop, see, writes};
 pub(crate) use launch::{BIN, Request, discard, launch};
 pub(crate) use limit::read_limits;
 pub(crate) use models::{efforts, engine, models, quota_headroom};
+pub(crate) use rollout::over;
 pub(crate) use sign_in::{INSTALL_URL, SIGN_IN, signed_in};
+
+pub(crate) fn starting(
+    clock: impl Fn() -> i64 + Send + 'static,
+) -> (Box<dyn crate::AgentAdapter + Send>, crate::View) {
+    let reader = crate::program_turn::TurnReader {
+        read: hook::moved,
+        dialog: screen::PLAN,
+    };
+    crate::program_fold::starting_reading_turns(clock, reader)
+}
 
 #[cfg(test)]
 mod stop_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod turn_tests;

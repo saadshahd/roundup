@@ -652,6 +652,8 @@ fn ca2_a_start_without_moo_installed_carries_moos_hooks_once_and_discard_removes
             "PreToolUse",
             "SessionStart",
             "Stop",
+            "SubagentStart",
+            "SubagentStop",
             "UserPromptSubmit"
         ]
     );
@@ -679,7 +681,14 @@ fn ca2_a_moo_plugin_installed_in_codex_gets_no_hook_from_roundup() {
     let (argv, _) = launch_with(fx.var(), &fx.request()).unwrap();
     assert_eq!(
         hook_settings(&argv).keys().copied().collect::<Vec<_>>(),
-        ["PostToolUse", "PreToolUse", "Stop", "UserPromptSubmit"]
+        [
+            "PostToolUse",
+            "PreToolUse",
+            "Stop",
+            "SubagentStart",
+            "SubagentStop",
+            "UserPromptSubmit"
+        ]
     );
     assert!(!fx.data.join("agents/7.codex").exists());
     std::fs::remove_dir_all(fx.home.join("plugins/cache/moo-md/hold")).unwrap();
