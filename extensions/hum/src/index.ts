@@ -397,7 +397,7 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 	const setup = createSetup({
 		recorded: async () => (await $.store.get({ key: RECORD })) != null,
 		record: async () => void (await $.store.set({ key: RECORD, value: true })),
-		spawn: async ({ prompt, name }) => $.agents.spawn({ cwd: (await $.daemon.ping()).project, prompt, name, visibility: "shown" }),
+		spawn: async ({ prompt, name }) => $.agents.spawn({ cwd: (await $.daemon.ping()).project, prompt, name, model: "sonnet", visibility: "shown" }),
 	});
 
 	on("action", { name: "hum.setup", label: "Set hum up" }, async () => {
