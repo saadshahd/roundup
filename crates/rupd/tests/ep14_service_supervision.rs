@@ -30,7 +30,12 @@ export function register(on) {
   appendFileSync(at("starts"), "start\n");
   writeFileSync(at("pid"), String(process.pid));
   process.stdin.on("data", (bytes) => appendFileSync(at("stdin"), bytes));
-  if (existsSync(at("ignore-stop"))) setInterval(() => {}, 1000);
+  process.on("exit", () => writeFileSync(at("ended"), ""));
+  if (existsSync(at("busy"))) setInterval(() => {}, 1000);
+  if (existsSync(at("ignore-stop"))) {
+    process.exit = () => {};
+    setInterval(() => {}, 1000);
+  }
   if (existsSync(at("exit-code"))) {
     const code = Number(readFileSync(at("exit-code"), "utf8"));
     setTimeout(() => process.exit(code), 300);
@@ -209,6 +214,20 @@ async fn ep15_turning_off_sends_stop_and_kills_a_child_that_ignores_it_after_5_s
         heard.contains(r#""t":"stop""#) && heard.contains(r#""reason":"reload""#),
         "{heard}"
     );
+}
+
+#[tokio::test]
+async fn ep15_turning_off_closes_stdin_so_a_child_runs_its_exit_handler_before_the_kill() {
+    let fx = Fx::start(&["service"], &[("busy", "")]).await;
+    fx.until("its first start", |fx| fx.starts() == 1).await;
+    fx.reads("Running").await;
+    let pid = fx.pid();
+    let stopped = Instant::now();
+    fx.daemon().set_on("svc", false).await;
+    fx.until("its end", |_| !Fx::alive(&pid)).await;
+    let waited = stopped.elapsed().as_secs_f64();
+    assert!(waited < 4.0, "waited {waited} s");
+    assert!(fx.file("ended").exists(), "it was killed");
 }
 
 #[tokio::test]
