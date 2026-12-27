@@ -14,9 +14,6 @@ doctest = false
 libc = "0.2"
 sim-page = { path = "../sim-page" }
 
-[dev-dependencies]
-tempfile.workspace = true
-
 [lints.rust]
 unsafe_code = "allow"
 unused = { level = "deny", priority = -1 }
