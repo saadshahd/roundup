@@ -101,6 +101,26 @@ async fn u9569c_a_message_id_in_the_agent_field_names_the_agent() {
 }
 
 #[tokio::test]
+async fn u12769_every_message_method_with_an_id_gives_the_same_message_answer() {
+    let dir = tempfile::tempdir().unwrap();
+    let daemon = fixture(dir.path());
+    let mut last = Value::Null;
+    for _ in 0..3 {
+        last = call(
+            &daemon,
+            "message.send",
+            json!({"to":"1","kind":"note","body":"hi"}),
+        )
+        .await;
+    }
+    let id = last["id"].to_string();
+    let report = refusal(&daemon, "message.report", json!({"id":id})).await;
+    let progress = refusal(&daemon, "message.progress", json!({"id":id})).await;
+    assert!(report.contains("is a Message"), "{report}");
+    assert_eq!(report, progress);
+}
+
+#[tokio::test]
 async fn u9569d_a_pad_as_output_names_deliverable_publish() {
     let dir = tempfile::tempdir().unwrap();
     let daemon = fixture(dir.path());
