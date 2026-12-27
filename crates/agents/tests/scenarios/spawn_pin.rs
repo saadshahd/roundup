@@ -395,6 +395,78 @@ async fn a12554a_a_check_without_verdicts_names_the_field_and_the_pin_size() {
     assert_eq!(checks(&f, &child).await, Value::Null);
 }
 
+async fn empty_check_message(f: &Fixture, facts: &[&str], params: Value) -> String {
+    let parent = f.workstream("team", None).await;
+    let child = spawn_by(
+        f,
+        &parent,
+        json!({"order": full_order(), "pin": pin(facts, None)}),
+    )
+    .await
+    .unwrap()
+    .base
+    .id;
+    let ctx = rpc::Ctx {
+        actor: contracts::Actor {
+            kind: contracts::ActorKind::Agent,
+            id: parent,
+            parent: None,
+        },
+        ..f.ctx()
+    };
+    let mut params = params;
+    params["agent"] = json!(child);
+    let err = f
+        .agents
+        .check_report(&ctx, serde_json::from_value(params).unwrap())
+        .unwrap_err();
+    assert_eq!(err.code, code::INVALID_PARAMS);
+    assert_eq!(checks(f, &child).await, Value::Null);
+    err.message
+}
+
+#[tokio::test]
+async fn a12760a_an_empty_check_lists_every_fact_in_order() {
+    let f = Fixture::running("sleep 30");
+    let long = "x".repeat(100);
+    let facts: Vec<String> = (1..=9)
+        .map(|n| {
+            if n == 2 {
+                long.clone()
+            } else {
+                format!("fact {n}\nmore")
+            }
+        })
+        .collect();
+    let refs: Vec<&str> = facts.iter().map(String::as_str).collect();
+    for params in [json!({}), json!({"verdicts": []})] {
+        let message = empty_check_message(&f, &refs, params).await;
+        let mut lines = message.lines();
+        let head = lines.next().unwrap();
+        assert!(head.contains("holds 9 facts") && head.contains(r#"{"fact":1,"kind":"held"}"#));
+        let rest: Vec<&str> = lines.collect();
+        assert_eq!(rest.len(), 9, "{message}");
+        assert_eq!(rest[0], "1. fact 1…");
+        assert_eq!(rest[1], format!("2. {}…", "x".repeat(80)));
+        assert_eq!(rest[8], "9. fact 9…");
+        assert!(!message.contains("more facts"));
+    }
+}
+
+#[tokio::test]
+async fn a12760a_a_long_pin_lists_the_facts_that_fit() {
+    let f = Fixture::running("sleep 30");
+    let facts: Vec<String> = (0..100).map(|n| format!("{n}{}", "y".repeat(70))).collect();
+    let refs: Vec<&str> = facts.iter().map(String::as_str).collect();
+    let message = empty_check_message(&f, &refs, json!({"verdicts": []})).await;
+    let lines: Vec<&str> = message.lines().skip(1).collect();
+    let (last, listed) = lines.split_last().unwrap();
+    let k = 100 - listed.len();
+    assert!(k > 0 && *last == format!("… and {k} more facts"), "{last}");
+    assert!(listed.iter().map(|l| l.len() + 1).sum::<usize>() <= 2000);
+    assert!(message.len() < 2500);
+}
+
 #[tokio::test]
 async fn a8646e_an_out_of_range_call_names_every_number_and_the_size() {
     let f = Fixture::running("sleep 30");
