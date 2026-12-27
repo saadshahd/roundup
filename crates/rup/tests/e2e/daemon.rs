@@ -380,6 +380,7 @@ impl Project {
             scout: None,
             extras: None,
             pin: None,
+            group: None,
             machine: None,
             worktree: None,
         };

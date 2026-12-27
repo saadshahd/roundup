@@ -34,7 +34,7 @@ mod rail_move;
 pub use rail_move::*;
 mod rail_node;
 pub use rail_node::{
-    AgentNode, DoorFacts, ExtensionNode, ExtensionState, NodeBase, Place, PrNeed, RailNode, Role,
+    AgentNode, DoorFacts, ExtensionNode, ExtensionState, GroupNode, NodeBase, Place, PrNeed, RailNode, Role,
     WorkstreamNode,
 };
 mod waits;
@@ -50,7 +50,7 @@ pub use launch::{
     CallItADayParams, CalledItADay, CheckReportParams, CreateModeParams, CreateWorkstreamParams,
     DayEnded, DayKept, Extras, ExtrasAddParams, HandoffParams, LaunchParams, ModeRestartParams,
     PermissionMode, PickUpFailure, PickUpParams, PickUpResult, PickedUp, Pin, PinCheck,
-    PinCheckKind, SpawnParams, SpawnRole, StartAttribution, StartDoorParams,
+    PinCheckKind, SpawnGroup, SpawnParams, SpawnRole, StartAttribution, StartDoorParams,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]

@@ -63,7 +63,7 @@ impl Agents {
                         .is_some_and(|node| match &node.role {
                             Role::Workstream(_) => true,
                             Role::Agent(agent) => agent.mode_prompt.is_none(),
-                            Role::Group | Role::Extension(_) => false,
+                            Role::Group(_) | Role::Extension(_) => false,
                         });
                     if !takes {
                         return Err(refuse("it is neither an Agent nor a Workstream"));

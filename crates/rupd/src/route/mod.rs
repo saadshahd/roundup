@@ -509,6 +509,7 @@ impl Daemon {
         if let Some(first) = self.resent_after_restart(conn, row.after, &params)? {
             return first;
         }
+        self.extensions.refuse_group_edit(method, &params)?;
         let ctx = self.ctx(conn.actor.clone());
         if row.after == After::PromptQueue
             && params.get("id").and_then(Value::as_str).is_some_and(|id| {
@@ -529,6 +530,9 @@ impl Daemon {
             After::PromptQueue | After::Spawn | After::PadPick => true,
             _ => false,
         };
+        let moved = (method == "rail.move")
+            .then(|| params.get("id").and_then(Value::as_str).map(str::to_owned))
+            .flatten();
         let (sent, params) = if reread {
             (params.clone(), params)
         } else {
@@ -542,6 +546,9 @@ impl Daemon {
                 .and_then(Value::as_str)
                 .unwrap_or_default();
             crate::ci_notes::push(&self.project, run_key, body).await?;
+        }
+        if let (Some(id), Ok(_)) = (&moved, &outcome) {
+            self.extensions.released(id);
         }
         match row.after {
             After::PromptQueue
