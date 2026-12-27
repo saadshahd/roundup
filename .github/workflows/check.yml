@@ -309,26 +309,9 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 1
         run: node --test packages/sidecar/storage.test.mjs
-      - name: CI4018 experiment cache regression
+      - name: CI's own tools
         if: ${{ !cancelled() }}
-        run: |
-          if [ -z "$BASE" ] || ! git diff --quiet "$BASE" -- .github/actions/setup/; then
-            node --test .github/actions/setup/cache.test.mjs
-            node --test .github/actions/setup/lane-budget.test.mjs
-          fi
-      - name: Mounted image regression
-        if: ${{ !cancelled() }}
-        run: |
-          if [ -z "$BASE" ] || ! git diff --quiet "$BASE" -- .github/ci/; then
-            python3 -B .github/ci/rust_state.test.py && python3 -B .github/ci/node_modules.test.py
-          fi
-      - name: E14 observer regression
-        if: ${{ !cancelled() }}
-        run: |
-          if [ -z "$BASE" ] || ! git diff --quiet "$BASE" -- tools/e14/; then
-            python3 -m pip install -r tools/e14/requirements.txt
-            python3 tools/e14/observe.test.py
-          fi
+        run: bash .github/ci/own-tools.sh
       - name: Pack this build for the next runs
         id: pack
         if: ${{ github.event_name != 'pull_request' && inputs.merge == '' }}
