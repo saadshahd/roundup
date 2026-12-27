@@ -422,7 +422,7 @@ impl Shared {
             &mut later,
         );
         self.events.later.push(later);
-        if applied.is_ok() && run.view().waits != waits {
+        if run.view().waits != waits {
             self.announce(Actor::daemon(), EventData::RailChanged);
         }
         applied
@@ -475,6 +475,7 @@ impl Shared {
             self.note_started_turn(rail, run, id);
         }
         let now = (self.clock)();
+        let mut failed = None;
         for effect in fold::decide(run, id, observation, &facts, now, first_prompt) {
             if let Err(err) = self.perform(
                 rail.as_deref_mut(),
@@ -485,14 +486,7 @@ impl Shared {
                 effect,
                 later,
             ) {
-                if let Some(prompt) = run.release_prompt() {
-                    let (id, attempt) = (id.to_owned(), run.attempt().to_owned());
-                    later.push(Box::new(move |shared| {
-                        shared.steer_first_prompt(&id, &attempt, prompt);
-                        Ok(())
-                    }));
-                }
-                return Err(err);
+                failed.get_or_insert(err);
             }
         }
         if run.view().compactions != before_compactions {
@@ -507,6 +501,16 @@ impl Shared {
         };
         if after_quiet != before_quiet {
             self.rail_view.set_quiet(id, after_quiet);
+        }
+        if let Some(err) = failed {
+            if let Some(prompt) = run.release_prompt() {
+                let (id, attempt) = (id.to_owned(), run.attempt().to_owned());
+                later.push(Box::new(move |shared| {
+                    shared.steer_first_prompt(&id, &attempt, prompt);
+                    Ok(())
+                }));
+            }
+            return Err(err);
         }
         let prompt = run.release_prompt();
         Ok((prompt, run.view().next_due))
@@ -630,6 +634,7 @@ impl Shared {
                     && let Some(id) = crate::id::AgentId::parse(id)
                 {
                     rail.set_finished(id, finished)?;
+                    run.note_finished_saved(finished);
                 }
             }
             Effect::Publish(status) => {
@@ -924,6 +929,8 @@ mod ph12787_tests;
 mod poll;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod ts23_tests;
 #[cfg(test)]
 mod u177_tests;
 

@@ -224,13 +224,13 @@ impl Shared {
         run: &mut Run,
         id: &str,
     ) -> Result<(), RpcError> {
-        run.first_mut().acknowledge_launch();
         if let Some(rail) = rail
             && let Some(delivery) =
                 rail.first_instruction(crate::rail::agent_id(id)?, run.attempt())?
         {
             rail.instruction_state(&delivery, contracts::agent::InstructionState::Submitted)?;
         }
+        run.first_mut().acknowledge_launch();
         Ok(())
     }
 
