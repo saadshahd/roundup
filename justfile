@@ -109,7 +109,7 @@ lint-rust-all base="": lint-repo
 
 # Lints every workspace target; with <base>, only when the diff reaches a crate.
 clippy base="":
-    just if-rust {{quote(base)}} cargo clippy --all-targets -- -D warnings
+    just if-rust {{quote(base)}} -- cargo clippy --all-targets -- -D warnings
 
 # The Rust tests; <args> go to nextest.
 [script('loop/keep-going.sh')]
