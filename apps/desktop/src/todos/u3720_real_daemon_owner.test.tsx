@@ -77,7 +77,7 @@ it.skipIf(Boolean(captureDir("U4698e")) && !captureDir("U3311"))("u3311_real_dae
     expect((await app.rpc("todo.list", null)).find(todo => todo.id === id)).toMatchObject({ id, home: homeId, title: saved.get(id)?.title, owner: to === "me" ? me : actor(to) });
     expect((await app.rpc("todo.get", { id })).body).toBe(saved.get(id)?.body);
 
-    if (await lane.evaluate("document.activeElement === document.body")) lostFocus.push(id);
+    await lane.until("document.activeElement !== document.body").catch(() => lostFocus.push(id));
 
     expected.set(id, to);
   };
