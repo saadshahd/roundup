@@ -1,13 +1,7 @@
 import { makeEventListener } from "@solid-primitives/event-listener";
 import type { Terminal } from "@xterm/xterm";
 
-export const attachNativeMenu = (terminal: Terminal, root: HTMLElement): void => {
-  const menuText = document.createElement("span");
-
-  menuText.className = "terminal-menu-text";
-  menuText.setAttribute("aria-hidden", "true");
-  root.append(menuText);
-
+export const holdSelectionPress = (terminal: Terminal, root: HTMLElement): void => {
   makeEventListener(root, "mousedown", (event) => {
     if (event.button !== 2 || terminal.modes.mouseTrackingMode === "none") return;
 
@@ -28,10 +22,18 @@ export const attachNativeMenu = (terminal: Terminal, root: HTMLElement): void =>
 
     if (col >= 0 && col < terminal.cols && row >= 0 && row < terminal.rows && afterStart && beforeEnd) event.stopImmediatePropagation();
   }, true);
+};
+
+export const attachNativeMenu = (root: HTMLElement, selected: () => string): void => {
+  const menuText = document.createElement("span");
+
+  menuText.className = "terminal-menu-text";
+  menuText.setAttribute("aria-hidden", "true");
+  root.append(menuText);
 
   makeEventListener(root, "contextmenu", (event) => {
     event.stopPropagation();
-    menuText.textContent = terminal.getSelection();
+    menuText.textContent = selected();
     menuText.style.left = `${event.clientX}px`;
     menuText.style.top = `${event.clientY}px`;
     const range = document.createRange();

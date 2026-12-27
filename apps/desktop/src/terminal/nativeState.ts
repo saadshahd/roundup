@@ -6,6 +6,7 @@ import { appSettings } from "../settings/preferences";
 import type { EchoProbe, ScrollPlace, ScrollRange, Size, ViewRows } from "./emulator";
 import { DEFAULT_FONT_SIZE } from "./fontSize";
 import { terminalTokens } from "./fonts";
+import type { LinkProbe } from "./linkGestures";
 import type { Printed } from "./links";
 import type { PlayLine } from "./playLines";
 import type { TurnRows } from "./turns";
@@ -45,6 +46,7 @@ export type NativeState = {
   lastScrollPlace: ScrollPlace | null;
   lastScrollRange: ScrollRange;
   cachedSelection: string;
+  cursorKeys: boolean;
   cachedSerialized: SerializedScreen | null;
   cachedTurns: TurnRows[];
   cachedPlayLines: PlayLine[];
@@ -58,6 +60,7 @@ export type NativeState = {
   restoreTimer: ReturnType<typeof setTimeout> | null;
   stopObservers: (() => void) | null;
   surfaceInput: NativeSurfaceInput;
+  linkProbe: LinkProbe | null;
   readonly focusQueue: NativeFocusQueue;
   readonly element: HTMLDivElement;
   readonly surface: HTMLDivElement;
@@ -113,6 +116,7 @@ export const createNativeState = (initialId: string, hideSurface: (state: Native
     lastScrollPlace: null,
     lastScrollRange: { visibleRows: 0, totalRows: 0 },
     cachedSelection: "",
+    cursorKeys: false,
     cachedSerialized: null,
     cachedTurns: [],
     cachedPlayLines: [],
@@ -135,6 +139,7 @@ export const createNativeState = (initialId: string, hideSurface: (state: Native
     caller: createNativeCaller(),
     probe,
     inputListeners: [],
+    linkProbe: null,
     linkListeners: [],
     scrollListeners: [],
     frameListeners: [],

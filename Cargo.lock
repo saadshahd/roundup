@@ -2258,6 +2258,7 @@ dependencies = [
  "ghostty-vt",
  "gpu-renderer",
  "gpu-terminal-host",
+ "memchr",
  "parking_lot",
  "png 0.18.1",
  "serde",

@@ -18,6 +18,7 @@ pub(super) struct Selecting {
     anchor: Option<Anchor>,
     highlighted: Option<String>,
     recheck: bool,
+    menu_press: bool,
 }
 
 struct Anchor {
@@ -106,7 +107,8 @@ impl GhosttyBackend {
                 self.selecting.took_press = false;
                 let link = self.link_at_px(mods, at_px);
                 let shift = mods & ghostty_vt::GHOSTTY_MODS_SHIFT != 0;
-                if self.is_mouse_tracking() && link.is_none() && !shift {
+                let option = mods & ghostty_vt::GHOSTTY_MODS_ALT != 0;
+                if self.is_mouse_tracking() && link.is_none() && !shift && !option {
                     self.end_highlight();
                     return false;
                 }
@@ -117,6 +119,14 @@ impl GhosttyBackend {
             (MouseAction::Motion, Some(MouseButton::Left)) if self.selecting.press.is_some() => {
                 self.drag_to(at_px);
                 true
+            }
+            (MouseAction::Press, Some(MouseButton::Right)) => {
+                self.selecting.menu_press = self.is_highlighted_at(at_px);
+                self.selecting.menu_press
+            }
+            (MouseAction::Motion, Some(MouseButton::Right)) => self.selecting.menu_press,
+            (MouseAction::Release, Some(MouseButton::Right)) => {
+                std::mem::take(&mut self.selecting.menu_press)
             }
             (MouseAction::Motion, None) => {
                 self.let_go();
@@ -137,6 +147,16 @@ impl GhosttyBackend {
             }
             _ => false,
         }
+    }
+
+    fn is_highlighted_at(&self, (x_px, y_px): (f32, f32)) -> bool {
+        self.cell_at_px(x_px, y_px)
+            .is_some_and(|(col, row)| col < self.view.cols() && row < self.view.rows())
+            && self
+                .view
+                .terminal()
+                .is_selected(PointTag::Screen, self.nearest_cell((x_px, y_px)))
+                .unwrap_or(false)
     }
 
     fn link_at_px(&self, mods: Mods, (x_px, y_px): (f32, f32)) -> Option<PrintedLink> {

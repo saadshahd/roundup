@@ -6,9 +6,10 @@ import { debounce } from "@solid-primitives/scheduled";
 import { createRoot, createEffect, getOwner, onCleanup, runWithOwner, type Owner } from "solid-js";
 import { terminalType, followAppAppearance } from "../settings/preferences";
 import { DEFAULT_FONT_SIZE } from "./fontSize";
+import { editingKeyBytes } from "./keyBytes";
 import { attachLinkGestures, type LinkProbe } from "./linkGestures";
 import { terminalTokens, loadDefaultFaces, loadEffectiveFont, remeasureOnceIfFallback, remeasure } from "./fonts";
-import { attachNativeMenu } from "./nativeMenu";
+import { attachNativeMenu, holdSelectionPress } from "./nativeMenu";
 import { paintSelection } from "./selectionPaint";
 import { arabicRuns, atlasTrimmer, leaveWebgl, loadWebgl, releaseWebgl } from "./renderer";
 import type { Renderer, RendererAddon } from "./renderer";
@@ -379,27 +380,6 @@ const NO_RUNS: [number, number][] = [];
 
 const encoder = new TextEncoder();
 
-const NEWLINE = "\x1b\r";
-
-const isShiftEnter = (event: KeyboardEvent): boolean =>
-  event.key === "Enter" && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && !event.isComposing;
-
-const MAC_EDITING_KEYS = new Map(
-  Object.entries({
-    Backspace: { cmd: "\x15", alt: "\x1b\x7f" },
-    ArrowLeft: { cmd: "\x01", alt: "\x1bb" },
-    ArrowRight: { cmd: "\x05", alt: "\x1bf" },
-  }),
-);
-
-const macEditingBytes = (event: KeyboardEvent): string | null => {
-  if (event.isComposing || event.ctrlKey || event.shiftKey || event.metaKey === event.altKey) return null;
-
-  const bytes = MAC_EDITING_KEYS.get(event.key);
-
-  return bytes ? (event.metaKey ? bytes.cmd : bytes.alt) : null;
-};
-
 const SCROLLBACK_LINES = 10_000;
 
 export const xtermOptions: ITerminalOptions = {
@@ -653,7 +633,7 @@ export const createXtermEmulators = (
 
     terminal.attachCustomKeyEventHandler((event) => {
       wheel.active = false;
-      const bytes = isShiftEnter(event) ? NEWLINE : macEditingBytes(event);
+      const bytes = editingKeyBytes(event);
 
       if (bytes === null) return true;
 
@@ -803,7 +783,7 @@ export const createXtermEmulators = (
         view?.opened();
         const { element: terminalElement } = terminal;
 
-        if (terminalElement) within(() => { attachNativeMenu(screen, terminalElement); makeEventListener(terminalElement, "wheel", () => { wheel.active = false; }); });
+        if (terminalElement) within(() => { holdSelectionPress(screen, terminalElement); attachNativeMenu(terminalElement, () => screen.getSelection()); makeEventListener(terminalElement, "wheel", () => { wheel.active = false; }); });
         const ligatures = new LigaturesAddon();
         terminal.loadAddon(ligatures);
         disposers.push(() => ligatures.dispose());

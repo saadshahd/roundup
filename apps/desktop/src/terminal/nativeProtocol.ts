@@ -195,6 +195,7 @@ export type HoverPayload = {
   terminalId?: string;
   terminal_id?: string;
   segments?: HoverSegment[] | null;
+  printed?: Printed | null;
 };
 
 export type FramePayload = {
@@ -202,6 +203,7 @@ export type FramePayload = {
   terminal_id?: string;
   selection?: string;
   drawnWrites?: number;
+  cursorKeys?: boolean;
 };
 
 export type RowsPayload = {

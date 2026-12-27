@@ -36,6 +36,7 @@ pub(super) struct LinkEventPayload {
 pub(super) struct HoverEventPayload {
     pub(super) terminal_id: String,
     pub(super) segments: Option<Vec<HoverSegment>>,
+    pub(super) printed: Option<PrintedLink>,
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -46,6 +47,8 @@ pub(super) struct FrameEventPayload {
     pub(super) selection: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) drawn_writes: Option<u64>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(super) cursor_keys: bool,
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -130,11 +133,14 @@ pub(super) fn emit_engine_events<R: Runtime>(
                 }
             }
             TerminalEngineEvent::HoverLink(hover) => {
+                let (segments, printed) =
+                    hover.map(|hover| (hover.segments, hover.printed)).unzip();
                 if let Err(error) = window.emit(
                     EVENT_HOVER,
                     HoverEventPayload {
                         terminal_id: terminal_id.to_owned(),
-                        segments: hover.map(|h| h.segments),
+                        segments,
+                        printed,
                     },
                 ) {
                     diagnostics::failure("emit gpu-terminal hover", &error);
@@ -147,6 +153,7 @@ pub(super) fn emit_engine_events<R: Runtime>(
                         terminal_id: terminal_id.to_owned(),
                         selection: snapshot.selection.clone(),
                         drawn_writes: snapshot.drawn_writes,
+                        cursor_keys: snapshot.cursor_keys,
                     },
                 ) {
                     diagnostics::failure("emit gpu-terminal frame", &error);
@@ -192,8 +199,7 @@ pub(super) fn emit_engine_events<R: Runtime>(
             }
             TerminalEngineEvent::Title(_)
             | TerminalEngineEvent::Pwd(_)
-            | TerminalEngineEvent::ProgramStatus(_)
-            | TerminalEngineEvent::ClipboardWrite(_) => {}
+            | TerminalEngineEvent::ProgramStatus(_) => {}
         }
     }
 }
@@ -208,6 +214,7 @@ mod tests {
             terminal_id: "t".to_owned(),
             selection: String::new(),
             drawn_writes: None,
+            cursor_keys: false,
         };
         assert_eq!(
             serde_json::to_value(payload).ok(),

@@ -42,13 +42,6 @@ impl From<ProgramStatus> for ProgramStatusEvent {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ClipboardWriteEvent {
-    pub location: String,
-    pub mime: String,
-    pub data: Vec<u8>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HoverSegment {
     pub row: usize,
@@ -60,6 +53,7 @@ pub struct HoverSegment {
 #[serde(rename_all = "camelCase")]
 pub struct LinkHover {
     pub segments: Vec<HoverSegment>,
+    pub printed: PrintedLink,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -74,7 +68,6 @@ pub enum TerminalEngineEvent {
     Title(String),
     Pwd(String),
     ProgramStatus(ProgramStatusEvent),
-    ClipboardWrite(ClipboardWriteEvent),
 }
 
 impl TerminalEngineEvent {
@@ -92,11 +85,7 @@ impl TerminalEngineEvent {
             Self::Rows(rows) => Some(TerminalEvent::Rows(*rows)),
             Self::Scroll(_) => Some(TerminalEvent::Scroll),
             Self::Focus(focused) => Some(TerminalEvent::Focus(*focused)),
-            Self::HoverLink(_)
-            | Self::Title(_)
-            | Self::Pwd(_)
-            | Self::ProgramStatus(_)
-            | Self::ClipboardWrite(_) => None,
+            Self::HoverLink(_) | Self::Title(_) | Self::Pwd(_) | Self::ProgramStatus(_) => None,
         }
     }
 }

@@ -30,6 +30,10 @@ mod gt50_close_tests;
 #[cfg(test)]
 mod gt51_loss_tests;
 #[cfg(test)]
+mod gt52_clipboard_tests;
+#[cfg(test)]
+mod gt54_cursor_keys_tests;
+#[cfg(test)]
 mod gt7_link_tests;
 #[cfg(test)]
 mod gtc1_command_list_tests;
@@ -164,7 +168,7 @@ fn handler<R: Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync
 pub(crate) fn plugin<R: Runtime>() -> TauriPlugin<R> {
     tauri::plugin::Builder::new(PLUGIN_NAME)
         .setup(|app, _| {
-            app.manage(state::GpuTerminalState::default());
+            app.manage(state::GpuTerminalState::new(state::app_clipboard(app)));
             #[cfg(target_vendor = "apple")]
             {
                 let app = app.clone();

@@ -31,6 +31,7 @@ struct Pointer<'t> {
     terminal: &'t GpuTerminal,
     mods: Mods,
     clicks: isize,
+    button: MouseButton,
 }
 
 impl<'t> Pointer<'t> {
@@ -39,6 +40,7 @@ impl<'t> Pointer<'t> {
             terminal,
             mods: 0,
             clicks: 1,
+            button: MouseButton::Left,
         }
     }
 
@@ -52,8 +54,7 @@ impl<'t> Pointer<'t> {
         let dpr = metrics.dpr.max(1.0);
         let x = (6.0 * dpr).round() + (col + 0.5) * metrics.cell_width_px.round().max(1.0);
         let y = (3.0 * dpr).round() + (row + 0.5) * metrics.cell_height_px.round().max(1.0);
-        let left = Some(MouseButton::Left);
-        session.handle_mouse_event(action, left, self.mods, x, y, self.clicks)
+        session.handle_mouse_event(action, Some(self.button), self.mods, x, y, self.clicks)
     }
 
     fn click(&self, at: (f32, f32)) -> Result<Vec<TerminalEngineEvent>, EngineError> {
@@ -346,5 +347,45 @@ fn gt49_shift_drag_selects_under_mouse_reporting() -> TestResult {
     let reported = |event: &TerminalEngineEvent| matches!(event, TerminalEngineEvent::Input { .. });
     assert!(!events.iter().any(reported));
     assert_eq!(copied(&terminal), "alpha");
+    Ok(())
+}
+
+#[test]
+fn gt55_option_drag_starts_a_selection_under_mouse_reporting() -> TestResult {
+    let terminal = terminal(20, 4)?;
+    write(&terminal, MOUSE_REPORTING);
+    write(&terminal, b"alpha beta");
+    let mut pointer = Pointer::new(&terminal);
+    pointer.mods = keys::GHOSTTY_MODS_ALT;
+    let _ = terminal.session().drain_events();
+    let mut events = Vec::new();
+    for (from, to) in [(0.0, 4.0), (6.0, 9.0)] {
+        events.extend(pointer.send(MouseAction::Press, (from, 0.0))?);
+        events.extend(pointer.send(MouseAction::Motion, (to, 0.0))?);
+        events.extend(pointer.send(MouseAction::Release, (to, 0.0))?);
+    }
+    let reported = |event: &TerminalEngineEvent| matches!(event, TerminalEngineEvent::Input { .. });
+    assert!(!events.iter().any(reported));
+    assert_eq!(copied(&terminal), "beta");
+    Ok(())
+}
+
+#[test]
+fn gt56_a_right_click_on_the_highlight_stays_with_the_menu() -> TestResult {
+    let terminal = reporting_with_dragged_link()?;
+    let _ = terminal.session().drain_events();
+    let mut pointer = Pointer::new(&terminal);
+    pointer.button = MouseButton::Right;
+    let reported = |col: f32| -> Result<bool, EngineError> {
+        Ok(pointer
+            .click((col, 1.0))?
+            .iter()
+            .any(|event| matches!(event, TerminalEngineEvent::Input { .. })))
+    };
+    assert!(!reported(4.0)?);
+    assert!(!reported(24.0)?);
+    assert!(reported(3.0)?);
+    assert!(reported(25.0)?);
+    assert_eq!(copied(&terminal), "https://example.com/a");
     Ok(())
 }

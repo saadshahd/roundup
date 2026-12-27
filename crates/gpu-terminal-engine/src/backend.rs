@@ -16,10 +16,9 @@ use gpu_terminal_host::scroll_anchor;
 use gpu_terminal_host::turns::SelectRange;
 
 use crate::cursor_blink::{CursorBlink, Surroundings};
-use crate::effects::{self, SchemeFlag, Signal, SignalQueue};
+use crate::effects::{self, ClipboardWriter, ProgramCopies, SchemeFlag, Signal, SignalQueue};
 use crate::events::{LinkHover, TerminalEngineEvent};
 use crate::frame_bridge::FrameBridge;
-use crate::link_hit::LinkHit;
 use crate::link_hit::RowCache;
 use crate::screen_view::ScreenView;
 use crate::shift;
@@ -35,7 +34,7 @@ const UNKNOWN_MAX_BYTES: usize = 4096;
 const CELL_WIDTH_PX: u32 = 8;
 const CELL_HEIGHT_PX: u32 = 16;
 const SCROLLBACK_LINES: usize = 10_000;
-const SCROLLBACK_MAX_BYTES: usize = 8 * 1024 * 1024;
+const SCROLLBACK_MAX_BYTES: usize = 32 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MouseGeometry {
@@ -51,6 +50,7 @@ pub struct GhosttyBackend {
     tracker: SemanticTurnTracker,
     pictures: Pictures,
     queue: SignalQueue,
+    copies: ProgramCopies,
     scheme: SchemeFlag,
     encoder: KeyEncoder,
     mouse: MouseEncoder,
@@ -84,10 +84,11 @@ impl GhosttyBackend {
         terminal.set_scrollback_bytes(SCROLLBACK_MAX_BYTES)?;
         terminal.resize(size.cols, size.rows, CELL_WIDTH_PX, CELL_HEIGHT_PX)?;
         let queue = SignalQueue::default();
+        let copies = ProgramCopies::default();
         let scheme = SchemeFlag::new(theme::color_scheme(&theme));
         let bridge = FrameBridge::new()?;
         terminal.set_effects(
-            effects::build(&queue, &scheme, bridge.capture().clone()),
+            effects::build(&queue, &copies, &scheme, bridge.capture().clone()),
             UNKNOWN_MAX_BYTES,
         )?;
         theme::apply(&mut terminal, &theme)?;
@@ -98,6 +99,7 @@ impl GhosttyBackend {
             tracker: SemanticTurnTracker::new(),
             pictures: Pictures::new(),
             queue,
+            copies,
             scheme,
             encoder: KeyEncoder::new()?,
             mouse: MouseEncoder::new()?,
@@ -124,6 +126,10 @@ impl GhosttyBackend {
             events: Vec::new(),
             sink: None,
         })
+    }
+
+    pub fn set_clipboard_writer(&mut self, writer: ClipboardWriter) {
+        self.copies.set_writer(writer);
     }
 
     fn emit(&mut self, event: TerminalEngineEvent) {
@@ -171,7 +177,6 @@ impl GhosttyBackend {
                     self.tracker.record_program_status(&status);
                     self.emit(TerminalEngineEvent::ProgramStatus(status));
                 }
-                Signal::Clipboard(write) => self.emit(TerminalEngineEvent::ClipboardWrite(write)),
             }
         }
     }
@@ -331,6 +336,10 @@ impl GhosttyBackend {
         self.view.terminal().mode(mode).unwrap_or(false)
     }
 
+    pub(crate) fn cursor_keys(&self) -> bool {
+        self.mode(ghostty_vt::Mode::CursorKeys)
+    }
+
     pub(crate) fn wheel_target(&self) -> WheelTarget {
         if self.is_mouse_tracking() {
             WheelTarget::Mouse
@@ -344,7 +353,7 @@ impl GhosttyBackend {
     }
 
     pub(crate) fn wheel_arrows(&mut self, up: bool, count: usize) -> Vec<TerminalEngineEvent> {
-        let arrow: &[u8] = match (self.mode(ghostty_vt::Mode::CursorKeys), up) {
+        let arrow: &[u8] = match (self.cursor_keys(), up) {
             (false, true) => b"\x1b[A",
             (false, false) => b"\x1b[B",
             (true, true) => b"\x1bOA",
@@ -426,7 +435,6 @@ impl GhosttyBackend {
             .hover_px
             .and_then(|(x, y)| self.cell_at_px(x, y))
             .and_then(|(col, row)| self.link_hit_at(col, row))
-            .map(|hit| hit.hover)
             .filter(|hover| !hover.segments.is_empty());
         self.set_hovered_link(next);
     }
@@ -490,7 +498,7 @@ impl GhosttyBackend {
         Ok(self.drain_events())
     }
 
-    fn link_hit_at(&self, col: usize, row: usize) -> Option<LinkHit> {
+    fn link_hit_at(&self, col: usize, row: usize) -> Option<LinkHover> {
         crate::link_hit::link_hit_at(
             &self.view,
             col,
@@ -563,6 +571,7 @@ impl TerminalBackend for GhosttyBackend {
     fn write(&mut self, bytes: &[u8]) {
         self.content_changed();
         self.selecting.recheck();
+        self.copies.expect_from(bytes);
         let mut rest = bytes;
         while !rest.is_empty() {
             let (consumed, ended) = self

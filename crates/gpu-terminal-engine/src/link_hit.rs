@@ -20,11 +20,6 @@ pub(crate) struct ScannedRow {
 
 pub(crate) type RowCache = RefCell<HashMap<usize, Arc<ScannedRow>>>;
 
-pub(crate) struct LinkHit {
-    pub(crate) printed: PrintedLink,
-    pub(crate) hover: LinkHover,
-}
-
 enum Osc8Hit {
     Allowed {
         url: String,
@@ -311,7 +306,7 @@ pub(crate) fn link_hit_at(
     row: usize,
     suffixes: &dyn SuffixSource,
     cache: &RowCache,
-) -> Option<LinkHit> {
+) -> Option<LinkHover> {
     let cols = view.cols();
     let rows = view.rows();
     if col >= cols || row >= rows {
@@ -327,9 +322,9 @@ pub(crate) fn link_hit_at(
         Osc8Hit::Allowed { url, from, to } => {
             let to_width = cell_width_at(view, to.0, to.1);
             let segments = wrapped_segments(view, from, to, to_width, cols);
-            return Some(LinkHit {
+            return Some(LinkHover {
+                segments,
                 printed: PrintedLink::Url { url },
-                hover: LinkHover { segments },
             });
         }
         Osc8Hit::Disallowed => return None,
@@ -371,10 +366,7 @@ pub(crate) fn link_hit_at(
         let boxed = links::boxed_line(&rows, local_row)?;
         let (printed, cells) = links::boxed_link_at(&boxed, col, abs_row, suffixes)?;
         let segments = boxed_segments(view, cells);
-        return Some(LinkHit {
-            printed,
-            hover: LinkHover { segments },
-        });
+        return Some(LinkHover { segments, printed });
     }
 
     let min_row = abs_row.saturating_sub(MAX_LINK_SCAN_ROWS);
@@ -405,8 +397,5 @@ pub(crate) fn link_hit_at(
         usize::from(to.width).max(1),
         cols,
     );
-    Some(LinkHit {
-        printed,
-        hover: LinkHover { segments },
-    })
+    Some(LinkHover { segments, printed })
 }

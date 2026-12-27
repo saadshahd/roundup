@@ -20,9 +20,8 @@ use thiserror::Error;
 pub use backend::{GhosttyBackend, MouseGeometry, WheelTarget};
 pub use cursor_blink::Surroundings;
 pub use drawing::{Drawing, GpuTerminal};
-pub use events::{
-    ClipboardWriteEvent, HoverSegment, LinkHover, ProgramStatusEvent, TerminalEngineEvent,
-};
+pub use effects::ClipboardWriter;
+pub use events::{HoverSegment, LinkHover, ProgramStatusEvent, TerminalEngineEvent};
 pub use frame_bridge::FrameBridge;
 pub use manager::GpuTerminalManager;
 pub use screenshot::{ScreenshotOptions, ScreenshotResult, ScreenshotScope};

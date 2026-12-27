@@ -7,8 +7,7 @@ use ghostty_vt::{
 use gpu_terminal_engine::turns_ux::SemanticTurnTracker;
 use gpu_terminal_engine::turns_ux::projection::{VisualRow, resolve_visual_viewport_top};
 use gpu_terminal_engine::{
-    ClipboardWriteEvent, PrintedLink, ProgramStatusEvent, ScrollRange, TerminalEngineEvent,
-    TerminalEvent, ViewRows,
+    PrintedLink, ProgramStatusEvent, ScrollRange, TerminalEngineEvent, TerminalEvent, ViewRows,
 };
 
 fn prompt_event(kind: SemanticPromptKind, exit_code: Option<i32>) -> SemanticPromptEvent {
@@ -88,15 +87,6 @@ fn gt5_engine_event_maps_to_host_event_and_program_status() {
     );
     assert_eq!(
         TerminalEngineEvent::ProgramStatus(status).to_host_event(),
-        None
-    );
-    assert_eq!(
-        TerminalEngineEvent::ClipboardWrite(ClipboardWriteEvent {
-            location: "c".to_owned(),
-            mime: "text/plain".to_owned(),
-            data: b"hi".to_vec(),
-        })
-        .to_host_event(),
         None
     );
 }

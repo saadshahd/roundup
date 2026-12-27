@@ -10,8 +10,8 @@ export type NativeSurfaceEventHandlers = {
   unlisteners: UnlistenFn[];
   onInput: (bytes: Uint8Array, userInput: boolean) => void;
   onLink: (printed: Printed) => void;
-  onHover: (segments: HoverSegment[] | null) => void;
-  onFrame: (selection: string, drawnWrites: number | undefined) => void;
+  onHover: (segments: HoverSegment[] | null, printed: Printed | null) => void;
+  onFrame: (selection: string, drawnWrites: number | undefined, cursorKeys: boolean) => void;
   onRows: (rows: Omit<ViewRows, "cellWidth">, cellWidth: number | undefined) => void;
   onScroll: (atBottom: boolean, place: ScrollPlace | null, range: ScrollRange | null) => void;
   onFocus: (focused: boolean) => void;
@@ -75,10 +75,10 @@ const channels = [
     if (printed) handlers.onLink(printed);
   }),
   channel<HoverPayload>("gpu-terminal:hover", (handlers, payload) => {
-    handlers.onHover(payload.segments ?? null);
+    handlers.onHover(payload.segments ?? null, payload.printed ?? null);
   }),
   channel<FramePayload>("gpu-terminal:frame", (handlers, payload) => {
-    handlers.onFrame(payload.selection ?? "", payload.drawnWrites);
+    handlers.onFrame(payload.selection ?? "", payload.drawnWrites, payload.cursorKeys ?? false);
   }),
   channel<RowsPayload>("gpu-terminal:rows", (handlers, payload) => {
     const rows = { height: payload.height, count: payload.count, cursor: payload.cursor ?? null };

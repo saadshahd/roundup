@@ -123,8 +123,9 @@ fn u365_gpu_terminal_mouse_click_drag_cancel_and_hover_events() {
     {
         let seen = hovers.lock().unpoisoned();
         assert!(
-            seen.iter()
-                .any(|ev| ev["terminalId"] == json!("l1") && ev["segments"].is_array()),
+            seen.iter().any(|ev| ev["terminalId"] == json!("l1")
+                && ev["segments"].is_array()
+                && ev["printed"]["kind"] == json!("url")),
             "expected hover segments on link move, got {seen:?}"
         );
         assert!(

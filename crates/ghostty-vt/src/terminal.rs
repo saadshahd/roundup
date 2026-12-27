@@ -840,6 +840,24 @@ impl Terminal {
         })
     }
 
+    pub fn is_selected(&self, tag: PointTag, coord: PointCoord) -> Result<bool, Error> {
+        let Some(selection) = self.selection()? else {
+            return Ok(false);
+        };
+        let mut contains = false;
+        // SAFETY: the selection was read from this terminal just above, so its
+        // references are live, and `contains` is a valid output slot.
+        result(unsafe {
+            ffi::ghostty_terminal_selection_contains(
+                self.handle,
+                &selection.raw,
+                point(tag.raw(), coord),
+                &mut contains,
+            )
+        })?;
+        Ok(contains)
+    }
+
     pub fn selection(&self) -> Result<Option<Selection>, Error> {
         let mut raw = ffi::GhosttySelection {
             start: ffi::GhosttyGridRef {

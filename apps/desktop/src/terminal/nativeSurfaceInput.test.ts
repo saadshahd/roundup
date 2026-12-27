@@ -2,7 +2,7 @@ import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { waitFor } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";
 import { createNativeGpuEmulators } from "./nativeEmulator";
-import { sentinelKeyBytes } from "./nativeSurfaceInput";
+import { pageKeyBytes } from "./keyBytes";
 import { createNativeCaller, type GpuMousePayload } from "./nativeProtocol";
 
 const scrollPayload = (deltaY: number): GpuMousePayload => ({
@@ -61,7 +61,7 @@ describe("GT19a", () => {
 
 describe("GT21", () => {
   const press = (key: string, init: KeyboardEventInit = {}) =>
-    sentinelKeyBytes(new KeyboardEvent("keydown", { key, ctrlKey: true, ...init }));
+    pageKeyBytes(new KeyboardEvent("keydown", { key, ctrlKey: true, ...init }), false);
 
   it("gt21_ctrl_chords_send_the_xterm_control_byte", () => {
     expect(press("a")).toBe("\x01");
@@ -86,7 +86,7 @@ describe("GT21", () => {
 describe("GN3", () => {
   it("gn3_sentinel_shift_enter_and_arrows_keep_shift", () => {
     const press = (key: string, init: KeyboardEventInit = {}) =>
-      sentinelKeyBytes(new KeyboardEvent("keydown", { key, shiftKey: true, ...init }));
+      pageKeyBytes(new KeyboardEvent("keydown", { key, shiftKey: true, ...init }), false);
 
     expect(press("Enter")).toBe("\x1b\r");
     expect(press("ArrowUp")).toBe("\x1b[1;2A");

@@ -7,6 +7,7 @@ import { appSettings, followAppAppearance, terminalType } from "../settings/pref
 import type { EchoProbe, Emulator, EmulatorFactory, Size } from "./emulator";
 import { terminalTokens } from "./fonts";
 import { nativeThemeFor } from "./theme";
+import { attachNativeMenu } from "./nativeMenu";
 import { allocateSurfaceId, releaseSurfaceId, sameFontConfig, themeToPalette, ZERO_RECT, type FontConfig, type RectState } from "./nativeProtocol";
 import { clearBubbleCutout, renameBubbleCutout, setBubbleCutoutFocused, setBubbleCutoutRect } from "./nativeBubbleCutout";
 import { centerRevealSettled, claimCenterSlot, completeCenterReveal, deferCenterPark, hasLiveCenterBacking, releaseCenterSurface } from "./nativeCenterHandoff";
@@ -428,9 +429,10 @@ const wireNativeSubscriptions = (state: NativeState): Promise<void> =>
     unlisteners: state.unlisteners,
     onInput: (bytes, userInput) => { for (const listener of state.inputListeners) listener(bytes, userInput); },
     onLink: (printed) => state.surfaceInput.deliverLink(printed, (item) => { for (const listener of state.linkListeners) listener(item); }),
-    onHover: (segments) => state.surfaceInput.setHover(segments),
-    onFrame: (selection, drawnWrites) => {
+    onHover: (segments, printed) => state.surfaceInput.setHover(segments, printed),
+    onFrame: (selection, drawnWrites, cursorKeys) => {
       state.cachedSelection = selection;
+      state.cursorKeys = cursorKeys;
 
       state.lastPlayKey = "";
 
@@ -490,6 +492,7 @@ const wireNativeSubscriptions = (state: NativeState): Promise<void> =>
 
 const wireReactiveEffects = (state: NativeState, owner: Owner | null): void => {
   runWithOwner(owner, () => {
+    attachNativeMenu(state.surface, () => state.cachedSelection);
     state.surfaceInput = attachNativeSurfaceInput({
       element: state.element,
       surface: state.surface,
@@ -503,6 +506,8 @@ const wireReactiveEffects = (state: NativeState, owner: Owner | null): void => {
       isParked: () => state.parked,
       isVisible: () => !state.parked && state.lastSentRect?.visible === true,
       cellMetrics: () => ({ width: state.cellWidth, height: state.cellHeight }),
+      linkProbe: () => state.linkProbe,
+      cursorKeys: () => state.cursorKeys,
       shouldReleaseNativeFocus: () => shouldReleaseNativeFocus(state),
       isSyncingFocusFromNative: () => state.syncingFocusFromNative,
       scheduleRectSync: () => scheduleRectSync(state),
@@ -615,6 +620,7 @@ const showNative = (state: NativeState, nextHost: HTMLElement, focus = true, cro
   if (!state.attached) {
     state.attached = true;
     state.lost = false;
+    state.cursorKeys = false;
     state.engineSize = { ...DEFAULT_SIZE };
     state.lastProposal = null;
     state.hasFitted = false;
@@ -843,6 +849,7 @@ const createNativeEmulatorInstance = (initialId: string, probe?: EchoProbe, scop
       state.atBottom = true;
       state.lastScrollPlace = null;
       state.cachedSelection = "";
+      state.cursorKeys = false;
       state.cachedTurns = [];
       state.cachedPlayLines = [];
       state.lastPlayKey = "";
@@ -857,7 +864,12 @@ const createNativeEmulatorInstance = (initialId: string, probe?: EchoProbe, scop
     outputArrived: probe ? (bytes) => probe.arrived(bytes, state.id) : undefined,
     inputEncoding: probe ? (bytes) => probe.encoding(state.id, bytes) : undefined,
     inputEncoded: probe ? (bytes) => probe.encoded(state.id, bytes) : undefined,
-    onLink: (listener) => { state.linkListeners.push(listener); },
+    onLink: (listener, probe) => {
+      state.linkProbe = probe ?? null;
+      state.linkListeners.push(printed => {
+        if (printed.kind !== "path" || probe?.kept(printed) !== false) listener(printed);
+      });
+    },
     onFrame: (listener) => { state.frameListeners.push(listener); },
     ...buildNativeQueryMethods(state),
     show: (nextHost, focus, crop) => showNative(state, nextHost, focus, crop),

@@ -17,6 +17,7 @@ use gpu_terminal_host::turns::SelectRange;
 use crate::EngineError;
 use crate::backend::{GhosttyBackend, MouseGeometry, WheelTarget};
 use crate::cursor_blink::Surroundings;
+use crate::effects::ClipboardWriter;
 use crate::events::TerminalEngineEvent;
 
 const DEFAULT_PADDING_LEFT_CSS: f32 = 6.0;
@@ -294,6 +295,10 @@ impl GpuTerminalSession {
         Ok(proposed)
     }
 
+    pub fn set_clipboard_writer(&mut self, writer: ClipboardWriter) {
+        self.backend.set_clipboard_writer(writer);
+    }
+
     pub fn write(&mut self, bytes: &[u8]) {
         self.backend.write(bytes);
     }
@@ -457,6 +462,11 @@ impl GpuTerminalSession {
 
     pub fn reset_pointer(&mut self) -> Vec<TerminalEngineEvent> {
         self.backend.reset_pointer()
+    }
+
+    #[must_use]
+    pub fn cursor_keys(&self) -> bool {
+        self.backend.cursor_keys()
     }
 
     #[must_use]

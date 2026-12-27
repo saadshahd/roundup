@@ -11,7 +11,7 @@ use native::gpu_surface::{
     ThemePalette as NativeTheme, wgpu_instance,
 };
 use rpc::{RpcError, code};
-use tauri::Runtime;
+use tauri::{AppHandle, Manager, Runtime};
 
 use super::input::ScrollAccumulators;
 use super::native_events::NativeEventLanes;
@@ -93,25 +93,40 @@ pub(super) fn to_engine_theme(theme: NativeTheme) -> EngineTheme {
     }
 }
 
+type Clipboard = Arc<dyn Fn(&str) -> bool + Send + Sync>;
+
 pub struct GpuTerminalState {
+    clipboard: Clipboard,
     manager: Arc<GpuTerminalManager>,
     renders: Arc<RenderCoalescer>,
     scrolls: Arc<ScrollAccumulators>,
     lanes: NativeEventLanes,
 }
 
-impl Default for GpuTerminalState {
-    fn default() -> Self {
+pub(super) fn app_clipboard<R: Runtime>(app: &AppHandle<R>) -> Clipboard {
+    let app = app.clone();
+    Arc::new(move |text| {
+        let written = app
+            .try_state::<tauri_plugin_clipboard_manager::Clipboard<R>>()
+            .is_some_and(|clipboard| clipboard.write_text(text).is_ok());
+        if !written {
+            crate::diagnostics::report("copy a program's text", "the clipboard refused it");
+        }
+        written
+    })
+}
+
+impl GpuTerminalState {
+    pub(super) fn new(clipboard: Clipboard) -> Self {
         Self {
+            clipboard,
             manager: Arc::new(GpuTerminalManager::on_instance(wgpu_instance)),
             renders: Arc::new(RenderCoalescer::default()),
             scrolls: Arc::new(ScrollAccumulators::default()),
             lanes: NativeEventLanes::default(),
         }
     }
-}
 
-impl GpuTerminalState {
     pub(super) fn manager(&self) -> &Arc<GpuTerminalManager> {
         &self.manager
     }
@@ -146,7 +161,8 @@ impl GpuTerminalState {
         if dpr.is_finite() && dpr > 0.0 {
             font.dpr = dpr as f32;
         }
-        self.manager
+        let handle = self
+            .manager
             .create_headless(
                 terminal_id,
                 Size {
@@ -156,7 +172,12 @@ impl GpuTerminalState {
                 font,
                 default_theme_palette(),
             )
-            .map_err(map_engine_error)
+            .map_err(map_engine_error)?;
+        let clipboard = Arc::clone(&self.clipboard);
+        handle
+            .session()
+            .set_clipboard_writer(Box::new(move |text| clipboard(text)));
+        Ok(handle)
     }
 
     pub(super) fn require_session(&self, terminal_id: &str) -> Result<Arc<GpuTerminal>, RpcError> {
@@ -176,6 +197,7 @@ pub(super) struct SessionSnapshot {
     pub(super) cell_width_css: f64,
     pub(super) cursor_rect: CursorRect,
     pub(super) drawn_writes: Option<u64>,
+    pub(super) cursor_keys: bool,
 }
 
 pub(super) fn capture_snapshot_for_events(
@@ -211,6 +233,7 @@ pub(super) fn capture_snapshot_for_events(
             height: ch,
         },
         drawn_writes: None,
+        cursor_keys: session.cursor_keys(),
     }
 }
 
@@ -230,5 +253,6 @@ pub(super) fn capture_snapshot(session: &GpuTerminalSession) -> SessionSnapshot 
             height: ch,
         },
         drawn_writes: None,
+        cursor_keys: session.cursor_keys(),
     }
 }

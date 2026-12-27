@@ -29,6 +29,12 @@ use crate::point::*;
 use crate::types::*;
 
 unsafe extern "C" {
+    pub fn ghostty_terminal_selection_contains(
+        terminal: GhosttyTerminal,
+        selection: *const GhosttySelection,
+        point: GhosttyPoint,
+        out_contains: *mut bool,
+    ) -> GhosttyResult;
     pub fn ghostty_terminal_select_word(
         terminal: GhosttyTerminal,
         options: *const GhosttyTerminalSelectWordOptions,

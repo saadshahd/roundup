@@ -131,7 +131,7 @@ fn u365d_mouse_tracking_links_open_without_leaking_mouse_bytes() -> TestResult {
 
     let alt_click = click_cell(&mut session, 8, 2, keys::GHOSTTY_MODS_ALT)?;
     assert!(links_of(&alt_click).is_empty());
-    assert!(has_input(&alt_click));
+    assert!(!has_input(&alt_click));
 
     let outside = click_cell(&mut session, 12, 1, 0)?;
     assert!(links_of(&outside).is_empty());
@@ -189,6 +189,9 @@ fn u365_drag_double_click_cancel_and_hover_segments_track_output_and_scroll() ->
                 start_col: 6,
                 end_col: 30,
             }],
+            printed: PrintedLink::Url {
+                url: "https://example.com/drag".to_owned()
+            },
         })))
     );
     let hover_same = session.handle_mouse_event(MouseAction::Motion, None, 0, x1, y1, 0)?;

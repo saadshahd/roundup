@@ -5,7 +5,8 @@ import { logFailureAs } from "../app/log";
 import { deadKeyPressing } from "../keys/dead";
 import { copy as appCopy } from "./copy";
 import type { EchoProbe } from "./emulator";
-import { LINK_CLICK_MS } from "./linkGestures";
+import { pageKeyBytes } from "./keyBytes";
+import { LINK_CLICK_MS, type LinkProbe } from "./linkGestures";
 import type { Printed } from "./links";
 import type { GpuMousePayload, HoverSegment } from "./nativeProtocol";
 import { ENGINE_PADDING_X_CSS, ENGINE_PADDING_Y_CSS, mouseMods, moveButton, surfacePoint } from "./nativeSurfaceGeometry";
@@ -15,80 +16,6 @@ const CLICK_SLOP_CSS = 5;
 const MAX_PENDING_SCROLL_SLOTS = 4;
 
 const encoder = new TextEncoder();
-
-const SENTINEL_KEYS = new Map(Object.entries({
-  Backspace: "\x7f",
-  Enter: "\r",
-  Tab: "\t",
-  Escape: "\x1b",
-  Delete: "\x1b[3~",
-  ArrowUp: "\x1b[A",
-  ArrowDown: "\x1b[B",
-  ArrowRight: "\x1b[C",
-  ArrowLeft: "\x1b[D",
-  Home: "\x1b[H",
-  End: "\x1b[F",
-  PageUp: "\x1b[5~",
-  PageDown: "\x1b[6~",
-}));
-
-const SHIFT_TAB = "\x1b[Z";
-
-const SENTINEL_SHIFT_KEYS = new Map(Object.entries({
-  Enter: "\x1b\r",
-  ArrowUp: "\x1b[1;2A",
-  ArrowDown: "\x1b[1;2B",
-  ArrowRight: "\x1b[1;2C",
-  ArrowLeft: "\x1b[1;2D",
-}));
-
-const SENTINEL_ALT_KEYS = new Map(Object.entries({
-  Backspace: "\x1b\x7f",
-  Enter: "\x1b\r",
-  ArrowLeft: "\x1bb",
-  ArrowRight: "\x1bf",
-}));
-
-const CTRL_EXTRA_KEYS = new Map(Object.entries({
-  " ": "\x00",
-  "2": "\x00",
-  "3": "\x1b",
-  "4": "\x1c",
-  "5": "\x1d",
-  "6": "\x1e",
-  "7": "\x1f",
-  "8": "\x7f",
-  "/": "\x1f",
-  "?": "\x7f",
-}));
-
-const ctrlKeyByte = (key: string): string | null => {
-  if (key.length !== 1) return null;
-
-  const code = key.toUpperCase().charCodeAt(0);
-
-  if (code >= 0x40 && code <= 0x5f) return String.fromCharCode(code - 0x40);
-
-  return CTRL_EXTRA_KEYS.get(key) ?? null;
-};
-
-export const sentinelKeyBytes = (event: KeyboardEvent): string | null => {
-  if (event.isComposing || event.metaKey || event.key === "Dead") return null;
-
-  if (event.ctrlKey) return event.altKey ? null : ctrlKeyByte(event.key);
-
-  if (event.altKey) return SENTINEL_ALT_KEYS.get(event.key) ?? null;
-
-  if (event.shiftKey) {
-    if (event.key === "Tab") return SHIFT_TAB;
-
-    const shifted = SENTINEL_SHIFT_KEYS.get(event.key);
-
-    if (shifted) return shifted;
-  }
-
-  return SENTINEL_KEYS.get(event.key) ?? null;
-};
 
 const sameScrollSign = (a: number, b: number): boolean => (a === 0 && b === 0) || a * b > 0;
 
@@ -160,7 +87,7 @@ export type NativeSurfaceInput = {
   cancelScroll: () => void;
   clearWebviewBlur: () => void;
   holdForDeadKey: () => boolean;
-  setHover: (segments: HoverSegment[] | null) => void;
+  setHover: (segments: HoverSegment[] | null, printed?: Printed | null) => void;
   deliverLink: (printed: Printed, emit: (printed: Printed) => void) => void;
   clearInteractive: () => void;
 };
@@ -178,6 +105,8 @@ export type NativeSurfaceInputDeps = {
   isParked: () => boolean;
   isVisible: () => boolean;
   cellMetrics: () => { width: number; height: number };
+  cursorKeys: () => boolean;
+  linkProbe: () => LinkProbe | null;
   shouldReleaseNativeFocus: () => boolean;
   isSyncingFocusFromNative: () => boolean;
   scheduleRectSync: () => void;
@@ -191,15 +120,17 @@ export type NativeSurfaceInputDeps = {
 const createNativeLinkSurface = (
   surface: HTMLElement,
   cellMetrics: () => { width: number; height: number },
+  linkProbe: () => LinkProbe | null,
 ) => {
   let hoverMarks: HTMLElement[] = [];
+  let hovers = 0;
   let linkTimer: ReturnType<typeof setTimeout> | undefined;
   let pendingLink: (() => void) | null = null;
   let releaseMode: "none" | "defer" | "immediate" | "suppressed" = "none";
   let lastDown: { time: number; x: number; y: number; count: number } | null = null;
   let pressedClickCount = 0;
 
-  const setHover = (segments: HoverSegment[] | null): void => {
+  const markHover = (segments: HoverSegment[] | null): void => {
     for (const mark of hoverMarks) mark.remove();
     hoverMarks = [];
 
@@ -228,6 +159,21 @@ const createNativeLinkSurface = (
       surface.append(mark);
       hoverMarks.push(mark);
     }
+  };
+
+  const setHover = (segments: HoverSegment[] | null, printed: Printed | null = null): void => {
+    const hover = ++hovers;
+    const probe = linkProbe();
+
+    if (!segments || printed?.kind !== "path" || !probe) return markHover(segments);
+
+    const show = () => {
+      if (hover === hovers) markHover(probe.kept(printed) === true ? segments : null);
+    };
+
+    show();
+
+    if (probe.kept(printed) === undefined) void probe.ask(printed).then(show, show);
   };
 
   const cancelPendingLink = (suppressInFlight = false): void => {
@@ -380,7 +326,7 @@ const attachSentinelFocusListeners = (deps: NativeSurfaceInputDeps) => {
 
     deps.setNativeFocus(true, true);
   });
-  const printable = (event: KeyboardEvent): boolean => !deps.isDisposed() && !event.metaKey && !event.ctrlKey && !event.altKey && event.key.length === 1;
+  const printable = (event: KeyboardEvent): boolean => !deps.isDisposed() && !event.metaKey && !event.ctrlKey && event.key.length === 1;
 
   const send = (text: string): void => {
     const bytes = encoder.encode(text);
@@ -391,7 +337,7 @@ const attachSentinelFocusListeners = (deps: NativeSurfaceInputDeps) => {
   makeEventListener(deps.sentinel, "keydown", (event: KeyboardEvent) => {
     if (deps.isDisposed()) return;
 
-    if (!event.isTrusted && printable(event)) {
+    if (!event.isTrusted && !event.altKey && printable(event)) {
       event.preventDefault();
       const terminalId = deps.id();
 
@@ -401,7 +347,7 @@ const attachSentinelFocusListeners = (deps: NativeSurfaceInputDeps) => {
       return;
     }
 
-    const bytes = sentinelKeyBytes(event);
+    const bytes = pageKeyBytes(event, deps.cursorKeys());
 
     if (bytes === null) return;
 
@@ -606,7 +552,7 @@ export const attachNativeSurfaceInput = (deps: NativeSurfaceInputDeps): NativeSu
     });
   };
 
-  const links = createNativeLinkSurface(deps.surface, deps.cellMetrics);
+  const links = createNativeLinkSurface(deps.surface, deps.cellMetrics, deps.linkProbe);
 
   const losePointer = (): void => {
     links.clear();
