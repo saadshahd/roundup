@@ -56,6 +56,13 @@ export const leaveWebgl = (terminal: Pick<Terminal, "element">, renderer: Render
   return { kind: to };
 };
 
+type LinkLayers = RendererAddon & { _renderer?: { _renderLayers: { _refreshCharAtlas(): void }[] } };
+
+const keepOneAtlas = (addon: RendererAddon): void => {
+  // SAFETY: pinned addon-webgl 0.20 lets its link layer, which draws only lines, ask for an atlas of another texture size than the renderer's; each frees the other's on every resize and color change.
+  for (const layer of (addon as LinkLayers)._renderer?._renderLayers ?? []) layer._refreshCharAtlas = () => {};
+};
+
 export const attachRenderer = (
   terminal: Pick<Terminal, "loadAddon">,
   createWebgl: () => RendererAddon,
@@ -66,6 +73,7 @@ export const attachRenderer = (
     const webgl = createWebgl();
 
     terminal.loadAddon(webgl);
+    keepOneAtlas(webgl);
     webgl.onContextLoss(() => { webgl.dispose(); lost?.(); });
 
     return true;
