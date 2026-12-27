@@ -106,7 +106,7 @@ The statechart `crates/rupd/tests/hum_todo/HumTodo.tla` checked the rules below 
 
 **HU30 hum's skill is rewritten for roundup.** Policy: the skill tells an Agent to turn hum on, run `rup ci setup` and add the repo secret, and names no path only one Agent program has.
 
-**HU31 The statechart is tied to the code.** Given `crates/rupd/tests/hum_todo/`, when the check runs, then everystate finds no error in `HumTodo.tla` with `HumTodo_fixed.cfg` (`hu31_the_fixed_model_has_no_error`); each `HumTodo_no_<fix>.cfg` breaks exactly the rules its fix holds (`hu31_each_missing_fix_breaks_exactly_its_rules`); each shortest path the check of `HumTodo.cfg` prints replays against rupd with the fake GitHub (HU12a), and every rule holds on it (`hu31_every_counterexample_replays_and_every_rule_holds`).
+**HU31 The statechart is tied to the code.** Given `crates/rupd/tests/hum_todo/`, when the check runs, then everystate finds no error in `HumTodo.tla` with `HumTodo_fixed.cfg` (`hu31_the_fixed_model_has_no_error`); each `HumTodo_no_<fix>.cfg` breaks exactly the rules its fix holds (one `hu31_missing_<fix>_breaks_exactly_its_rules` per fix); each shortest path the check of `HumTodo.cfg` prints replays against rupd with the fake GitHub (HU12a), and every rule holds on it (`hu31_every_counterexample_replays_and_every_rule_holds`).
 
 **HU32 Opt-in, off by default: send a note to a running CI Agent.** Given the switch on, when the user sends a note, then it is pushed to the run's inbox ref and reaches the CI Agent as a Message when its turn ends (`hu32_a_note_reaches_the_agent_when_its_turn_ends`); with the switch off, roundup offers no note (`hu32_with_the_switch_off_no_note_is_offered`). It needs no new secret (policy).
 
