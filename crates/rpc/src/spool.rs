@@ -5,10 +5,12 @@
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
+use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use rustix::fs::{FlockOperation, flock};
+use tokio::net::unix::pipe::{Receiver, Sender};
 
 /// `$RUPQ_DIR`, else `~/.rupq`.
 pub fn root() -> io::Result<PathBuf> {
@@ -98,7 +100,7 @@ pub fn lock_within(file: &fs::File) -> io::Result<()> {
 
 const LOCK_BOUND: std::time::Duration = std::time::Duration::from_millis(700);
 
-/// Queue `line` as item `id`, fsynced before it is visible.
+/// Queue `line` as item `id` and ring the queue's Doorbell; durable once this returns.
 pub fn append(queue: &Path, id: &str, line: &str) -> io::Result<()> {
     if line.len() > ITEM_MAX {
         return Err(io::Error::new(
@@ -113,9 +115,56 @@ pub fn append(queue: &Path, id: &str, line: &str) -> io::Result<()> {
     let temp = queue.join(format!(".{id}"));
     let mut file = fs::File::create(&temp)?;
     file.write_all(line.as_bytes())?;
-    file.sync_data()?;
     fs::rename(&temp, queue.join(id))?;
+    ring(queue);
+    file.sync_data()?;
     fs::File::open(queue)?.sync_all()
+}
+
+const DOORBELL: &str = ".doorbell";
+
+fn ring(queue: &Path) {
+    let bell = OpenOptions::new()
+        .write(true)
+        .custom_flags(rustix::fs::OFlags::NONBLOCK.bits().cast_signed())
+        .open(queue.join(DOORBELL));
+    if let Ok(mut bell) = bell
+        && bell.metadata().is_ok_and(|it| it.file_type().is_fifo())
+    {
+        let _ = bell.write(b"!");
+    }
+}
+
+pub struct Doorbell {
+    receiver: Receiver,
+    _keeps_it_open: Sender,
+}
+
+impl Doorbell {
+    pub fn hang(queue: &Path) -> io::Result<Self> {
+        fs::create_dir_all(queue)?;
+        let path = queue.join(DOORBELL);
+        match nix::unistd::mkfifo(&path, nix::sys::stat::Mode::S_IRWXU) {
+            Ok(()) | Err(nix::errno::Errno::EEXIST) => {}
+            Err(err) => return Err(err.into()),
+        }
+        Ok(Self {
+            receiver: tokio::net::unix::pipe::OpenOptions::new().open_receiver(&path)?,
+            _keeps_it_open: tokio::net::unix::pipe::OpenOptions::new().open_sender(&path)?,
+        })
+    }
+
+    pub async fn rung(&self) {
+        if self.receiver.readable().await.is_err() {
+            return std::future::pending().await;
+        }
+        let mut rings = [0; 512];
+        while self
+            .receiver
+            .try_read(&mut rings)
+            .is_ok_and(|read| read > 0)
+        {}
+    }
 }
 
 /// The queue's items by Agent and `seq`: names only, no item is opened.
@@ -151,11 +200,10 @@ pub fn pending_of(queue: &Path, mut wanted: impl FnMut(&str) -> bool) -> io::Res
 pub fn remove(queue: &Path, id: &str) -> io::Result<()> {
     release(queue, id)?;
     match fs::remove_file(queue.join(id)) {
-        Ok(()) => {}
-        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(err) => return Err(err),
+        Ok(()) => Ok(()),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(err),
     }
-    fs::File::open(queue)?.sync_all()
 }
 
 pub const SET_ASIDE: &str = "set-aside";
@@ -187,10 +235,7 @@ pub fn hold(queue: &Path, id: &str) -> io::Result<Hand> {
         fs::File::open(queue)?.sync_all()?;
         return Ok(Hand::SetAside);
     }
-    let mut file = fs::File::create(&mark)?;
-    file.write_all((deaths + 1).to_string().as_bytes())?;
-    file.sync_data()?;
-    fs::File::open(queue)?.sync_all()?;
+    fs::write(&mark, (deaths + 1).to_string())?;
     Ok(Hand::Marked)
 }
 

@@ -21,11 +21,13 @@ fn next_in(root: &std::path::Path, agent: &str) -> io::Result<String> {
         .open(dir.join(agent))?;
     rpc::spool::lock_within(&file)?;
     let seq = last(&mut file)? + 1;
-    file.set_len(0)?;
+    let made = file.metadata()?.len() == 0;
     file.seek(SeekFrom::Start(0))?;
     file.write_all(seq.to_string().as_bytes())?;
-    file.sync_all()?;
-    File::open(&dir)?.sync_all()?;
+    file.sync_data()?;
+    if made {
+        File::open(&dir)?.sync_all()?;
+    }
     Ok(format!("{agent}:{seq}"))
 }
 

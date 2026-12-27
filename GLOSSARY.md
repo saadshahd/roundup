@@ -255,6 +255,9 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Waiting record (`WaitingRecord`; its `stop` field says a stop, else an ask or permission) | why waiting | — |
 | Weight (`Weight`: `quick`, `deep`) | Quick, Deep | — |
 | Set-aside item (`set-aside`, `Hand`) | — | — |
+| Doorbell (`Doorbell`, `.doorbell`) | — | — |
+
+**Doorbell.** The named pipe in a Daemon's Spool queue that a hook writes one byte to after queueing a report, so the Daemon drains without a file watch (`scenarios/hook-never-waits.md`, A8473p). It carries no data: the item is the report.
 
 **Set-aside item.** A Spool item that was in hand when two Daemons died, moved with its bytes unchanged to the queue's `set-aside` folder (`scenarios/spool-in-hand.md`). The Daemon logs it and puts a `needs-you` note on its Agent's row; no pass reads it as owed or deletes it, and the owner may replay the file by hand.
 
