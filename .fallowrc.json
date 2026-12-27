@@ -16,7 +16,6 @@
     "crates/rupd/page/page.js",
     "crates/rupd/page/page.css",
     "crates/agents/src/opencode/turns.js",
-    "bench/status/model.mjs",
     "crates/rupd/tests/extensions/*/index.mjs"
   ],
   "ignorePatterns": [

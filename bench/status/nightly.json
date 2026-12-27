@@ -1,9 +1,0 @@
-{
-  "rivals_in_public_data": false,
-  "skip": {
-    "claude": ["2.1.358+"],
-    "codex": ["0.180.0+"],
-    "opencode": ["1.19.6+"],
-    "opencode2": ["2.6.6+"]
-  }
-}
