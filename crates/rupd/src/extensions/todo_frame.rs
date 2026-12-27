@@ -1,4 +1,6 @@
 use contracts::Actor;
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Weak, atomic::Ordering};
 
 use contracts::agent::RailNode;
@@ -17,7 +19,56 @@ use super::manifest::Manifest;
 use super::node::node_id;
 use crate::Daemon;
 
+#[derive(Default, Serialize, Deserialize)]
+pub(super) struct Heard {
+    pub agents: HashMap<String, String>,
+    pub todos: Vec<(u32, String, String)>,
+    pub idled: HashSet<String>,
+}
+
 impl Host {
+    pub(super) fn keep_heard(&self) {
+        let Some(path) = &self.heard_file else {
+            return;
+        };
+        let now = Heard {
+            agents: self.heard_agents.lock().clone(),
+            todos: self.todo_agents.lock().clone(),
+            idled: self.idled.lock().clone(),
+        };
+        let _ = super::record::update(path, |kept: &mut Heard| {
+            *kept = now;
+            true
+        });
+    }
+
+    pub(super) async fn hear_again(&self, daemon: &Arc<Daemon>) {
+        let heard: Vec<String> = self.heard_agents.lock().keys().cloned().collect();
+        let Ok(nodes) = daemon.rail.tree() else {
+            return;
+        };
+        for agent in heard {
+            let kind = nodes
+                .iter()
+                .find(|node| node.id == agent)
+                .and_then(|node| node.status())
+                .map(|status| status.kind);
+            match kind {
+                None | Some(Kind::Done | Kind::Error) => {
+                    let result = if kind == Some(Kind::Error) {
+                        AgentResult::Error
+                    } else {
+                        AgentResult::Done
+                    };
+                    self.forget_idle(&agent);
+                    self.tell_ended(&agent, result).await;
+                }
+                Some(Kind::Idle) => self.tell_idle(daemon, &agent).await,
+                Some(_) => {}
+            }
+        }
+    }
+
     pub(super) async fn tell(&self, daemon: &Daemon, notice: Notice) {
         let Notice {
             holder,
@@ -75,6 +126,7 @@ impl Host {
             *runs = kept;
             gone.into_iter().map(|(_, _, agent)| agent).collect()
         };
+        self.keep_heard();
         let Some(agent) = daemon.modules.get("agent") else {
             return;
         };
@@ -107,7 +159,9 @@ pub(super) async fn hear_agents_end(mut events: rpc::Live, daemon: Weak<Daemon>)
                         host.tell_idle(&daemon, &status.id).await;
                         continue;
                     }
-                    host.idled.lock().remove(&status.id);
+                    if host.idled.lock().remove(&status.id) {
+                        host.keep_heard();
+                    }
                     if status.status.kind != Kind::Working {
                         continue;
                     }
@@ -139,6 +193,7 @@ impl Host {
             self.heard_agents
                 .lock()
                 .insert(agent.to_owned(), manifest.dir.clone());
+            self.keep_heard();
         }
     }
 
@@ -147,6 +202,7 @@ impl Host {
         let Some(dir) = self.heard_agents.lock().remove(agent) else {
             return;
         };
+        self.keep_heard();
         let frame = ToExtension::Agent {
             event: AgentEvent::Ended,
             agent: agent.to_owned(),
@@ -199,6 +255,7 @@ impl Host {
         self.idled.lock().remove(agent);
         self.waited.lock().remove(agent);
         self.settling.lock().remove(agent);
+        self.keep_heard();
     }
 
     fn note_open_work(&self, daemon: &Arc<Daemon>, agent: &str, kind: Kind) {
@@ -394,6 +451,7 @@ impl Host {
         if !self.idled.lock().insert(agent.to_owned()) {
             return;
         }
+        self.keep_heard();
         let frame = ToExtension::Agent {
             event: AgentEvent::Idle,
             agent: agent.to_owned(),
