@@ -301,7 +301,7 @@ async fn ukr7_a_first_order_in_the_launch_is_matched_after_a_reopen() {
     .unwrap();
     let unread = json!({"id": id, "attempt": "1", "payload": {"hook_event_name": "PreToolUse"}});
     f.call("agent.signal", unread).await.unwrap_err();
-    assert_eq!(state(&f).await, "prepared");
+    assert_eq!(state(&f).await, "prepared", "the refused write moved it");
     db.execute_batch("DROP TRIGGER busy").unwrap();
 
     ack(&f, &id, "startup").await;
