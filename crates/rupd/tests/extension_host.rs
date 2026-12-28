@@ -25,6 +25,7 @@ mod hu142_daemon_hears_again;
 mod hu150_extension_groups;
 mod hu151_group_names;
 mod hu154_path_facts_fold;
+mod hu202_panel_controls;
 mod hu29_hum_bundled;
 mod hu91_hum_restart;
 mod hu9_extension_settings;

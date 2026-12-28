@@ -16,7 +16,7 @@ pub const MAX_LABEL: u32 = 200;
 
 pub const MAX_INPUT: u32 = 4000;
 
-pub const COMPONENTS: [&str; 29] = [
+pub const COMPONENTS: [&str; 33] = [
     "stack",
     "heading",
     "text",
@@ -46,7 +46,13 @@ pub const COMPONENTS: [&str; 29] = [
     "path",
     "facts",
     "fold",
+    "select",
+    "toggle",
+    "text-area",
+    "progress",
 ];
+
+pub const MAX_TEXT_AREA: u32 = 8000;
 
 pub const MAX_EXCERPT: u32 = 4000;
 
@@ -369,6 +375,18 @@ pub enum Element {
     Text {
         #[schemars(length(max = 200))]
         text: String,
+        #[schemars(description = "HU202: drawn in the quiet ink.")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        quiet: Option<bool>,
+        #[schemars(description = "HU202: drawn in the colour of an error.")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        error: Option<bool>,
+        #[schemars(description = "HU202: one Issue or PR the text names, opened in the browser.")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        link: Option<PathLink>,
     },
     Row {
         #[schemars(length(max = 200))]
@@ -402,6 +420,14 @@ pub enum Element {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional)]
         key: Option<String>,
+        #[schemars(description = "HU202: the button is off and sends nothing.")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        off: Option<bool>,
+        #[schemars(description = "HU202: the button wears the main look.")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        main: Option<bool>,
     },
     Input {
         #[schemars(length(max = 200))]
@@ -498,9 +524,13 @@ pub enum Element {
     Segments {
         #[schemars(length(max = 200))]
         label: String,
-        #[schemars(description = "The id of the segment that is on.")]
+        #[schemars(description = "The id of the segment that is on; empty when none is (HU202).")]
         #[schemars(length(max = 200))]
         value: String,
+        #[schemars(description = "HU202: the whole is off and sends nothing.")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        off: Option<bool>,
         #[schemars(description = "EP43: the capital letter that turns the next segment on.")]
         #[schemars(length(max = 1))]
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -574,9 +604,21 @@ pub enum Element {
         description = "EPC8068a: one wait of the list; its children are the open wait's detail."
     )]
     WaitRow {
-        icon: Icon,
+        #[schemars(description = "HU202: left out, the row draws no icon.")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        icon: Option<Icon>,
         #[schemars(length(max = 200))]
         title: String,
+        #[schemars(description = "HU202: a second line under the title.")]
+        #[schemars(length(max = 200))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        second: Option<String>,
+        #[schemars(description = "HU202: a count at the row's end.")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        count: Option<u32>,
         #[serde(default)]
         children: Vec<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -745,6 +787,54 @@ pub enum Element {
         #[schemars(length(max = 3))]
         recent: Vec<String>,
         earlier: u32,
+    },
+    #[schemars(
+        description = "HU202: a choice from a list; a change sends one click with the option's id in `inputs` under `name`."
+    )]
+    Select {
+        #[schemars(length(max = 200))]
+        label: String,
+        #[schemars(length(max = 200))]
+        name: String,
+        #[schemars(length(max = 100))]
+        options: Vec<SelectOption>,
+        #[schemars(description = "The id of the option chosen.")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        value: Option<String>,
+        action: PanelAction,
+    },
+    #[schemars(
+        description = "HU202: a check box with its words; a change sends one click with `true` or `false` in `inputs` under `name`."
+    )]
+    Toggle {
+        #[schemars(length(max = 200))]
+        label: String,
+        #[schemars(length(max = 200))]
+        name: String,
+        on: bool,
+        action: PanelAction,
+    },
+    #[schemars(
+        description = "HU202: a long text of at most 8,000 characters; losing focus sends one click with the text in `inputs` under `name`."
+    )]
+    TextArea {
+        #[schemars(length(max = 200))]
+        label: String,
+        #[schemars(length(max = 200))]
+        name: String,
+        #[schemars(length(max = 8000))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        value: Option<String>,
+        action: PanelAction,
+    },
+    #[schemars(description = "HU202: a bar of `done` out of `total`, named for a screen reader.")]
+    Progress {
+        done: u32,
+        total: u32,
+        #[schemars(length(max = 200))]
+        label: String,
     },
 }
 
