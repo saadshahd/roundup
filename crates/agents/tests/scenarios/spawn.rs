@@ -657,3 +657,61 @@ async fn mi11680a_a_full_id_passes_to_the_launch_as_given() {
     let argv = until_file(&f.dir.path().join("argv")).await;
     assert!(argv.contains("--model claude-opus-5-6"), "{argv}");
 }
+
+fn slow_writes(threads: &std::sync::Arc<std::sync::Mutex<Vec<String>>>, fail: bool) {
+    let threads = std::sync::Arc::clone(threads);
+    agents::set_write_hook(Some(std::sync::Arc::new(move |_| {
+        let name = std::thread::current().name().unwrap_or("").to_owned();
+        threads.lock().unwrap().push(name);
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        if fail {
+            Err(std::io::Error::other("disk full"))
+        } else {
+            Ok(())
+        }
+    })));
+}
+
+async fn spawn_lean_with_dirs(f: &Fixture, parent: &str) -> Result<Value, rpc::RpcError> {
+    let mut ctx = f.ctx();
+    ctx.actor = contracts::Actor {
+        kind: contracts::ActorKind::Agent,
+        id: parent.to_owned(),
+        parent: None,
+    };
+    let cwd = f.dir.path().to_string_lossy().into_owned();
+    let params = json!({"cwd": cwd, "role": "job", "scout": true, "extra_dirs": ["/tmp"]});
+    f.agents.call(&ctx, "agent.spawn", params).await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn oc12898a_spawn_files_are_written_off_the_owner() {
+    let f = Fixture::running("sleep 30");
+    let parent = f.spawn(None, None).await.unwrap().base.id;
+    let threads = Default::default();
+    slow_writes(&threads, false);
+    let node = spawn_lean_with_dirs(&f, &parent).await;
+    agents::set_write_hook(None);
+    let id = node.unwrap()["id"].as_str().unwrap().to_owned();
+
+    let written = threads.lock().unwrap().clone();
+    assert!(written.len() >= 2, "lean and extra-dirs files: {written:?}");
+    assert!(
+        written.iter().all(|name| name != "rupd-core"),
+        "written on the owner: {written:?}"
+    );
+    let agents = f.dir.path().join("agents");
+    assert!(agents.join(format!("{id}.lean.json")).exists());
+
+    let failing = Default::default();
+    slow_writes(&failing, true);
+    let before = f.tree().await.len();
+    let err = spawn_lean_with_dirs(&f, &parent).await.unwrap_err();
+    agents::set_write_hook(None);
+    assert!(err.message.contains("disk full"), "{}", err.message);
+    assert_eq!(
+        f.tree().await.len(),
+        before,
+        "a failed write leaves no Agent row"
+    );
+}

@@ -60,6 +60,8 @@ pub use agy::{
 pub use hooks::cut_payload;
 mod id;
 mod launch_files;
+#[cfg(feature = "test-support")]
+pub use launch_files::set_write_hook;
 mod limits;
 mod locks;
 pub use locks::{LockUse, Locks};
@@ -523,6 +525,7 @@ mod retry_stop;
 mod session_commands;
 mod spare;
 mod spawn;
+mod spawn_files;
 mod spots;
 mod steer;
 pub use steer::DOOR_INTERRUPT_LINE;
