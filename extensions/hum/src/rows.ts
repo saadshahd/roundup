@@ -175,10 +175,12 @@ const rowOf = async (id: number, at: Places, todo: (id: number) => Promise<{ tit
 
 	const pick = at.types === undefined ? undefined : pickOf(at.types, { kindName, run, asked, kindAsked: at.kindAsked?.has(id) === true, partsAtWork: !done && run?.parts?.some((part) => part.answer === undefined && !at.landed.has(part.id) && !at.unreviewed.has(part.id)) === true });
 
+	const endedStuck = stuck && run?.agent === undefined && run?.issue?.waiting !== true;
+
 	return {
 		todo: id,
 		kindName,
-		pick: done && pick !== undefined ? { ...pick, off: true } : pick,
+		pick: (done || endedStuck) && pick !== undefined ? { ...pick, off: true } : pick,
 		made: run?.changed?.made,
 		partOf: parentOf?.parent,
 		now: sentence,

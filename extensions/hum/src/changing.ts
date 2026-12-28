@@ -83,6 +83,8 @@ export const createChanging = ({ host, library, runs, parked, unmoved, idle, lan
 
 		if (open.has(id) && run.partAsk !== undefined) return false;
 
+		if (run.held === "stuck" && run.agent === undefined && run.issue?.waiting !== true) return true;
+
 		const from = kindAndVersion(nameOf(run.kind)).kind;
 
 		if (from === to || !accounted(run.parts, landed, unreviewed)) return true;
