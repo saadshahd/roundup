@@ -2,6 +2,8 @@ import type { Wait } from "./panel.ts";
 import type { CapEntry } from "./run-cap.ts";
 import type { HumConfig as Config, Kind, Level } from "./schema.ts";
 
+export type PartRecord = { id: number; readonly title: string; readonly body: string; blockers: number[]; answer?: "without" };
+
 export type ReproFiles = { readonly commit: string; readonly files: Readonly<Record<string, string>> };
 
 export type Proof = ReproFiles & { readonly check: string };
@@ -34,6 +36,7 @@ export type Run = {
 	entered?: string;
 	left?: Record<string, number>;
 	since?: number;
+	endedAt?: number;
 	readonly log: CapEntry[];
 	readonly fixRuns: number[];
 	failure?: string | undefined;
@@ -42,6 +45,8 @@ export type Run = {
 	why?: string;
 	moving?: true | undefined;
 	pending?: Pending | undefined;
+	parts?: PartRecord[];
+	partAsk?: number | undefined;
 };
 
 export type Saved = {

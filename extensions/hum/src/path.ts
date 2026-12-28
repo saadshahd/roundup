@@ -6,7 +6,7 @@ import { alwaysStep, interactionOf, nextStep } from "./machine.ts";
 import type { Kind } from "./schema.ts";
 import { fixesSinceAnswer } from "./steps.ts";
 
-const STEP_OF_SOURCE = new Map<string, string>([["ideate", "Talk"], ["shape", "Talk"], ["plan", "Plan"], ["plan-after-talk", "Plan"], ["split", "Plan"], ["build", "Build"], ["repro", "Build"], ["confirm", "Build"], ["fix", "Build"], ["checks", "Checks"], ["bug-gone", "Checks"], ["shows-bug", "Checks"], ["review", "Review"]]);
+const STEP_OF_SOURCE = new Map<string, string>([["ideate", "Talk"], ["shape", "Talk"], ["plan", "Plan"], ["plan-after-talk", "Plan"], ["split", "Plan"], ["parts", "Parts"], ["build", "Build"], ["repro", "Build"], ["confirm", "Build"], ["fix", "Build"], ["checks", "Checks"], ["bug-gone", "Checks"], ["shows-bug", "Checks"], ["review", "Review"]]);
 
 const SUCCESS = ["agreed", "plan-ready", "approve", "owner-approved", "go-on", "window-passed", "answered", "merged"];
 
@@ -144,6 +144,8 @@ export const pathOf = ({ todo, kind, held, state, done, turn, question, link }: 
 		if (agent !== undefined && last.mark !== "next") step.action = open(agent);
 
 		if (name === "Build" && group.some((raw) => raw.state !== undefined && kind.machine.states[raw.state]?.invoke?.src === "fix") && fixes > 0) step.note = `Sent back ${fixes === 1 ? "once" : `${fixes} times`}${held.failure === undefined ? "" : `: ${held.failure}`}`;
+
+		if (held.parts !== undefined && (name === "Plan" || name === "Parts") && last.mark !== "next") step.note = `Split into ${held.parts.length} parts`;
 
 		if (name === "Merge" || name === "Merged") {
 			if (link !== undefined && held.pr !== undefined) step.link = { text: `#${held.pr.number}`, url: link };

@@ -41,10 +41,6 @@ export type QuestionKey = (typeof questionKeys)[number];
 
 const schema = storageSchema("roundup:app-settings", v.object({
   permissionMode: v.fallback(v.picklist(["", "default", "acceptEdits", "plan", "auto"]), ""),
-  engine: v.fallback(v.string(), ""),
-  model: v.fallback(v.string(), ""),
-  engineLabel: v.fallback(v.string(), ""),
-  modelLabel: v.fallback(v.string(), ""),
   fontFamily: v.fallback(v.string(), ""),
   fontSize: v.fallback(v.pipe(v.number(), v.minValue(MIN_FONT_SIZE), v.maxValue(MAX_FONT_SIZE)), DEFAULT_FONT_SIZE),
   lineHeight: v.fallback(v.pipe(v.number(), v.minValue(terminalRanges.lineHeight.min), v.maxValue(terminalRanges.lineHeight.max)), tokenNumber("line-terminal")),
@@ -177,13 +173,10 @@ export const applyAppAppearance = () => {
 
 const LAUNCHES: ReadonlySet<string> = new Set(["agent.spawn", "rail.startDoor", "agent.restartMode"]);
 
-const launchDefaults = (method: string, params: Parameters<AppSeam["rpc"]>[1], settings: { engine: string; model: string }) => {
+const launchDefaults = (method: string, params: Parameters<AppSeam["rpc"]>[1]) => {
   const named = params && "engine" in params && params.engine ? params.engine : takeStartEngine(method);
-  const own = named ?? settings.engine;
-  const savedModel = named === undefined || named === settings.engine ? settings.model : "";
-  const keepsModel = own && savedModel && !(params && "model" in params && params.model);
 
-  return Object.assign({}, own ? { engine: own } : undefined, keepsModel ? { model: savedModel } : undefined);
+  return named ? { engine: named } : {};
 };
 
 export const withAppSettings = (app: AppSeam, resumesDoor: (id: string | number | null) => boolean): AppSeam => {
@@ -198,7 +191,7 @@ export const withAppSettings = (app: AppSeam, resumesDoor: (id: string | number 
     }
 
     if (LAUNCHES.has(method)) {
-      return app.rpc(method, Object.assign({}, params, launchDefaults(method, params, settings), permission));
+      return app.rpc(method, Object.assign({}, params, launchDefaults(method, params), permission));
     }
 
     if (method === "agent.resume") {

@@ -97,6 +97,39 @@ fn text(value: &Value, key: &str) -> String {
         .to_owned()
 }
 
+fn core(args: &[String]) -> ! {
+    match args.first().map(String::as_str) {
+        Some("connect") => {
+            let world = World::join();
+            world.tell(&json!({"role": "core", "args": args}), &[0, 1]);
+            unsafe {
+                libc::close(0);
+                libc::close(1);
+            }
+            world.hear();
+            exit(0)
+        }
+        Some("--version") => {
+            println!("herdr-core 0.1.21");
+            exit(0)
+        }
+        _ => fail("herdr-core does not know", args.join(" ")),
+    }
+}
+
+fn answer(program: &str, words: &[&str]) -> Option<&'static str> {
+    Some(match (program, words) {
+        ("claude", ["--version"]) => "2.1.358 (Claude Code)",
+        ("claude", ["auth", "status", ..]) => r#"{"loggedIn": true}"#,
+        ("claude", ["plugin", "list", ..]) => "[]",
+        ("claude", ["plugin", "test", ..]) => "Q11 runtime hook closure: 1 pass",
+        ("claude", words) if words.contains(&"-p") => {
+            r#"{"type":"result","subtype":"success","is_error":false,"result":""}"#
+        }
+        _ => return None,
+    })
+}
+
 fn watch(child: &Child) -> OwnedFd {
     let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, child.id(), 0) };
     if fd < 0 {
@@ -134,6 +167,11 @@ fn bury(world: &World, children: &mut Vec<(Value, OwnedFd, Child)>) {
 }
 
 fn agent(program: &str, args: &[String]) -> ! {
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    if let Some(answer) = answer(program, &words) {
+        println!("{answer}");
+        exit(0);
+    }
     let world = World::join();
     let env: BTreeMap<String, String> = std::env::vars().collect();
     let cwd = std::env::current_dir().unwrap_or_else(|error| fail("cwd", error));
@@ -204,7 +242,23 @@ fn agent(program: &str, args: &[String]) -> ! {
     }
 }
 
+fn take_shim() {
+    if std::env::var_os("LD_PRELOAD").is_some() {
+        return;
+    }
+    let world = world_place();
+    let mut args = std::env::args();
+    let error = Command::new("/proc/self/exe")
+        .arg0(args.next().unwrap_or_default())
+        .args(args)
+        .env(sim_page::ENV_PAGE, world.join("page"))
+        .env("LD_PRELOAD", world.join("shim.so"))
+        .exec();
+    fail("the shim", error)
+}
+
 pub fn main() -> ! {
+    take_shim();
     let mut args = std::env::args();
     let name = args.next().unwrap_or_default();
     let args: Vec<String> = args.collect();
@@ -212,6 +266,7 @@ pub fn main() -> ! {
         .file_name()
         .and_then(|name| name.to_str())
     {
+        Some("herdr-core") => core(&args),
         Some(program @ "claude") => agent(program, &args),
         _ => fail("started as", Error::other(name)),
     }

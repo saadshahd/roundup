@@ -32,6 +32,7 @@ export const createEnding = (host: Host, { stoppedPr, parked, runs, through, lan
 		runs.delete(id);
 		const first = !through.has(id);
 
+		run.endedAt ??= Date.now();
 		through.set(id, run);
 
 		if (first) await count(run, reviewed);

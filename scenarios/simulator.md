@@ -1,6 +1,6 @@
 # Simulator
 
-Module: `crates/sim-page`, `crates/sim-shim`, `crates/sim`. Ids: every `SIM` heading in the file. Tests: `crates/sim/tests/world.rs`, `crates/sim/tests/daemon.rs` for SIM12 and SIM13, `crates/sim/src/isolate.rs` for SIM29, `crates/sim/src/program/tests.rs` for SIM14 and SIM15, and `crates/sim/src/judge.rs` for SIM16 to SIM20.
+Module: `crates/sim-page`, `crates/sim-shim`, `crates/sim`. Ids: every `SIM` heading in the file. Tests: `crates/sim/tests/world.rs`, `crates/sim/tests/daemon.rs` for SIM12 and SIM13, `crates/sim/src/isolate.rs` for SIM29, `crates/sim/src/program/tests.rs` for SIM14 and SIM15, `crates/sim/src/judge.rs` for SIM16 to SIM20, and `crates/sim/tests/app.rs` for SIM21.
 
 roundup's real programs run in a simulated world: its clock moves only when every program waits, and a fault can stand at any effect a program has on the machine. A shared library, loaded into every program of the world, answers for the clock, the timed waits and the random bytes, and counts the effects. `crates/sim` makes the world, drives its clock and sets its faults up. x86_64 Linux only; on any other system the crates are empty.
 
@@ -45,5 +45,7 @@ An order is a text that the user or an Agent gives and that roundup takes. The l
 **SIM19 a wake comes once and in time.** Given a request to be woken, one wake at or after its time is right, counted from the request; the same request made again is one wake, and one made after the first came is another. A wait whose time is not over at the end is open, not lost.
 
 **SIM20 a report reaches its parent.** Given a report that roundup took, no reading by the parent is a loss, and two are allowed. Given one that it refused, the parent must hear that the child ended without a report.
+
+**SIM21 the App opens roundup again.** Given a pretend App that opened a Project with the real `rupd`, and a pretend terminal core, `rupd` can start, read and end a Terminal there. When `rupd` is killed, the App starts it again, and the program in the Terminal lives on. When the user quits, `rupd` ends by itself and is not started again. The App gives up on a call after the same time as the real one.
 
 **SIM29 a world takes a CPU that is free and serves it.** Given a machine whose CPUs are all taken by other worlds, `sim` waits for all of them and takes whichever comes free first, however long another one stays taken.
