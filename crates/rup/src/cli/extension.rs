@@ -49,14 +49,68 @@ fn describe(extension: &str, command: &Command) -> String {
     )
 }
 
-async fn rows() -> Result<(rpc::Client, Vec<ActionRow>), Failure> {
-    let client = connect(&caller(None)).await?;
-    let rows = request(&client, "action.list", json!({"extensionsOnly": true}))
+pub(crate) async fn listed(client: &rpc::Client) -> Result<Vec<ActionRow>, Failure> {
+    let rows = request(client, "action.list", json!({"extensionsOnly": true}))
         .await
         .map_err(Failure::Rpc)?;
-    let rows = serde_json::from_value(rows)
-        .map_err(|err| Failure::Gone(format!("the App's list is not readable: {err}")))?;
+    serde_json::from_value(rows)
+        .map_err(|err| Failure::Gone(format!("the App's list is not readable: {err}")))
+}
+
+async fn rows() -> Result<(rpc::Client, Vec<ActionRow>), Failure> {
+    let client = connect(&caller(None)).await?;
+    let rows = listed(&client).await?;
     Ok((client, rows))
+}
+
+pub(crate) struct Refusal {
+    pub(crate) text: String,
+    pub(crate) code: u8,
+}
+
+fn lookup<'a>(
+    extension: &str,
+    name: &str,
+    listed: &'a [Command<'a>],
+) -> Result<&'a Command<'a>, Refusal> {
+    if listed.is_empty() {
+        return Err(Refusal {
+            text: format!(
+                "rup: the Extension \"{extension}\" is off in this Project or not loaded, so it has no command \"{name}\"\nturn it on in this Project's Extension settings, then run it again"
+            ),
+            code: FAILED,
+        });
+    }
+    listed
+        .iter()
+        .find(|command| command.name == name)
+        .ok_or_else(|| Refusal {
+            text: format!(
+                "rup: the Extension \"{extension}\" has no command \"{name}\"\nits commands:\n{}",
+                describe_all(extension, listed)
+            ),
+            code: BAD_USAGE,
+        })
+}
+
+fn fit(extension: &str, command: &Command, pairs: &[ActionPair]) -> Option<Refusal> {
+    misfit(command.row, pairs).map(|why| Refusal {
+        text: format!("rup: {why}\nusage: {}", usage(extension, command)),
+        code: BAD_USAGE,
+    })
+}
+
+pub(crate) fn refusal(
+    extension: &str,
+    name: &str,
+    pairs: &[ActionPair],
+    rows: &[ActionRow],
+) -> Option<Refusal> {
+    let listed = commands(rows, extension);
+    match lookup(extension, name, &listed) {
+        Ok(command) => fit(extension, command, pairs),
+        Err(refused) => Some(refused),
+    }
 }
 
 fn flags(words: &[String]) -> Result<Vec<ActionPair>, Usage> {
@@ -96,13 +150,11 @@ pub(super) fn is_extension(word: &str, known: impl Fn(&str) -> bool) -> bool {
     !word.starts_with('-') && !known(word) && !matches!(word, "help" | "actions" | "do" | "data")
 }
 
-pub(super) async fn run(extension: &str, args: &[String]) -> Option<ExitCode> {
-    let (client, rows) = match rows().await {
-        Ok(found) => found,
-        Err(Failure::Gone(_)) => return None,
-        Err(failure) => return Some(gone(failure)),
-    };
-    Some(act(extension, args, &client, &rows).await)
+pub(super) async fn run(extension: &str, args: &[String]) -> ExitCode {
+    match rows().await {
+        Ok((client, rows)) => act(extension, args, &client, &rows).await,
+        Err(failure) => gone(failure),
+    }
 }
 
 async fn act(
@@ -118,17 +170,12 @@ async fn act(
         return describe_listed(extension, rows);
     }
     let listed = commands(rows, extension);
-    if listed.is_empty() {
-        eprintln!(
-            "rup: the Extension \"{extension}\" is off in this Project or not loaded, so it has no command \"{name}\""
-        );
-        eprintln!("turn it on in this Project's Extension settings, then run it again");
-        return ExitCode::from(FAILED);
-    }
-    let Some(command) = listed.iter().find(|command| command.name == name) else {
-        eprintln!("rup: the Extension \"{extension}\" has no command \"{name}\"");
-        eprint!("its commands:\n{}", describe_all(extension, &listed));
-        return ExitCode::from(BAD_USAGE);
+    let command = match lookup(extension, name, &listed) {
+        Ok(command) => command,
+        Err(refused) => {
+            eprintln!("{}", refused.text.trim_end());
+            return ExitCode::from(refused.code);
+        }
     };
     if rest.iter().any(|word| word == "-h" || word == "--help") {
         print!("{}", describe(extension, command));
@@ -138,8 +185,9 @@ async fn act(
         Ok(pairs) => pairs,
         Err(Usage(why)) => return bad_argument(&why, extension, command),
     };
-    if let Some(why) = misfit(command.row, &pairs) {
-        return bad_argument(&why, extension, command);
+    if let Some(refused) = fit(extension, command, &pairs) {
+        eprintln!("{}", refused.text);
+        return ExitCode::from(refused.code);
     }
     run_named(client, command.row.name.clone(), pairs, false).await
 }
@@ -151,11 +199,10 @@ fn describe_all(extension: &str, listed: &[Command]) -> String {
         .collect()
 }
 
-pub(super) async fn help(extension: &str) -> Option<ExitCode> {
+pub(super) async fn help(extension: &str) -> ExitCode {
     match rows().await {
-        Ok((_, rows)) => Some(describe_listed(extension, &rows)),
-        Err(Failure::Gone(_)) => None,
-        Err(failure) => Some(gone(failure)),
+        Ok((_, rows)) => describe_listed(extension, &rows),
+        Err(failure) => gone(failure),
     }
 }
 
@@ -171,10 +218,8 @@ fn describe_listed(extension: &str, rows: &[ActionRow]) -> ExitCode {
     ExitCode::from(DONE)
 }
 
-pub(super) async fn listing() -> String {
-    let Ok((_, rows)) = rows().await else {
-        return String::new();
-    };
+pub(super) async fn listing() -> Result<String, Failure> {
+    let (_, rows) = rows().await?;
     let mut owners: Vec<&str> = Vec::new();
     for row in rows.iter().filter(|row| row.summary.is_some()) {
         if let Some((owner, _)) = row.name.split_once('.')
@@ -188,5 +233,5 @@ pub(super) async fn listing() -> String {
         text.push_str(&format!("\n  {owner} (Extension)\n"));
         text.push_str(&describe_all(owner, &commands(&rows, owner)));
     }
-    text
+    Ok(text)
 }

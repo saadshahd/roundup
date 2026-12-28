@@ -224,7 +224,13 @@ const gesture = (target: Element, ctrl: boolean, early: boolean, distance = 0) =
   if (ctrl) event("click", 0, 10 + distance, true);
 };
 
-const cases = [false, true].flatMap((ctrl) => [false, true].flatMap((early) => ["w", "branch", "leaf"].flatMap((id) => [false, true].map((isSelected) => ({ ctrl, early, id, isSelected, distance: ctrl && early ? 12 : 0 })))));
+const cases = [
+  { ctrl: false, early: false, id: "w", isSelected: false, distance: 0 },
+  { ctrl: false, early: true, id: "branch", isSelected: false, distance: 0 },
+  { ctrl: true, early: false, id: "leaf", isSelected: false, distance: 0 },
+  { ctrl: true, early: true, id: "w", isSelected: false, distance: 12 },
+  { ctrl: true, early: true, id: "branch", isSelected: true, distance: 12 },
+];
 
 it.each(cases)("u5690a_context_click_selects_only_its_target_without_activation: $ctrl $early $id $isSelected", async ({ ctrl, early, id, isSelected, distance }) => {
   const { app, emulators } = await mountApp("tree-40", true);

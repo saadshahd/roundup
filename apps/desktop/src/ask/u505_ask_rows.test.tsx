@@ -1,56 +1,14 @@
-import { createSignal, flush } from "solid-js";
+import { createSignal } from "solid-js";
 import { copy } from "./copy";
-import { execFile } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
-import { promisify } from "node:util";
-import { appServer } from "../testing/appServer";
-import { agentBrowserExecutable, chromePath } from "../testing/chromePage";
-import { cleanup, fireEvent, screen, waitFor, within } from "@solidjs/testing-library";
+import { cleanup, screen, waitFor, within } from "@solidjs/testing-library";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { event } from "../testing/nodes";
-import { ask, mountAskBar as mountQuietAskBar, openAsk, rowTexts } from "./askFixture";
+import { ask, input, mountAskBar as mountQuietAskBar, openAsk, rowTexts } from "./askFixture";
 
 afterEach(cleanup);
 
 const typed = ask("a1", 2, [{ text: "ship it", placement: { kind: "routed", workstream: "ops" }, state: "typed" }]);
-
-type Browser = (...args: string[]) => Promise<{ result?: unknown }>;
-
-const observe = async (run: (browser: Browser, origin: string) => Promise<void>) => {
-  const profile = await mkdtemp(join(tmpdir(), "u505-"));
-  const config = join(profile, "config.json");
-  await writeFile(config, "{}");
-  const server = await appServer();
-  const session = basename(profile);
-  const executable = chromePath();
-
-  if (!executable) throw new Error("U505 needs headless Chromium");
-
-  const browser = async (...args: string[]) => {
-    const { stdout } = await promisify(execFile)(agentBrowserExecutable, ["--executable-path", executable, "--args", "--no-sandbox", "--config", config, "--session", session, "--profile", profile, "--json", ...args], {
-      timeout: 60_000,
-      env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("AGENT_BROWSER_"))),
-    });
-
-    const reply = JSON.parse(stdout);
-
-    expect(reply.success, stdout).toBe(true);
-
-    return reply.data;
-  };
-
-  try {
-    await browser("set", "viewport", "1512", "950");
-    await browser("set", "media", "dark");
-    await run(browser, server.resolvedUrls.local[0]!);
-  } finally {
-    await browser("close");
-    await server.close();
-    await rm(profile, { recursive: true, force: true });
-  }
-};
 
 describe("u505 an Ask row shows progress from Agent state", () => {
   it("u505_a_row_follows_the_doors_status", async () => {
@@ -69,74 +27,40 @@ describe("u505 an Ask row shows progress from Agent state", () => {
   });
 
   it("u505_selecting_a_row_selects_its_workstream", async () => {
-    await observe(async (browser, origin) => {
-      for (const activation of ["click", "Enter"]) {
-        await browser("open", new URL("/harness.html?view=workstreams&seed=tree-40", origin).href);
-        await browser("wait", "--fn", "!!window.__fake && !!document.querySelector('.rail-row')");
-        await browser("eval", "window.__fake.app.projects().then(list => window.dispatchEvent(new CustomEvent('open-project-page', {detail:{path:list.at(-1).path,command:'view:workstreams'}})))");
-        await browser("eval", `(() => {
-          window.__fake.emit({actor: {kind: "user", id: "you", parent: null}, name: "ask.changed",
-            data: {ask: {id: "native", at: "1", text: "ship it", parts: [{text: "ship it",
-              placement: {kind: "routed", workstream: "payments"}, state: "typed"}]}}});
-        })()`);
-        await browser("eval", "document.body.dispatchEvent(new KeyboardEvent('keydown', {key: '/', code: 'Slash', metaKey: true, bubbles: true}))");
-        await browser("wait", "--fn", "!!document.querySelector('button.ask-line') && document.fonts.status === 'loaded'");
-        await browser("eval", `(() => {
-          window.__activations = 0;
-          document.querySelector('button.ask-line').addEventListener('click', () => window.__activations++);
-          window.__calls = window.__fake.app.calls.length;
-        })()`);
+    for (const activation of ["click", "Enter"]) {
+      const { app, connected } = await mountAskBar([typed], null, undefined, true);
+      const row = await screen.findByRole("button", { name: /ship it/ });
+      const before = app.calls.length;
 
-        if (activation === "click") await browser("click", "button.ask-line");
-        else {
-          await browser("focus", "button.ask-line");
-          await browser("press", activation);
-        }
-
-        await browser("wait", "--fn", `document.querySelector('.rail-row[data-id="payments"]')?.hasAttribute('data-selected')
-          && !!document.querySelector('.pane-screen') && document.querySelector('.pane-screen').contains(document.activeElement) && !document.querySelector('.ask-input')`);
-
-        const observed = await browser("eval", `({
-          clicks: window.__activations,
-          writes: window.__fake.app.calls.slice(window.__calls).filter(c =>
-            ["rail.startDoor", "terminal.write"].includes(c.method) || c.method.startsWith("ask.")).length
-        })`);
-
-        expect(observed.result).toEqual({ clicks: 1, writes: 0 });
-        await browser("eval", "localStorage.clear()");
+      if (activation === "click") await userEvent.click(row);
+      else {
+        row.focus();
+        await userEvent.keyboard("{Enter}");
       }
-    });
-  }, 60_000);
+
+      await waitFor(() => expect(connected.rail.selected()).toBe("ops"));
+      await waitFor(() => expect(document.querySelector(".pane-screen")?.contains(document.activeElement)).toBe(true));
+      expect(input()).toBeNull();
+      expect(app.calls.slice(before).filter(call => ["rail.startDoor", "terminal.write"].includes(call.method) || call.method.startsWith("ask."))).toEqual([]);
+      cleanup();
+    }
+  });
 
   it("u505_arrows_move_between_openable_rows", async () => {
-    await observe(async (browser, origin) => {
-      await browser("open", new URL("/harness.html?view=workstreams&seed=tree-40", origin).href);
-      await browser("wait", "--fn", "!!window.__fake && !!document.querySelector('.rail-row')");
-        await browser("eval", "window.__fake.app.projects().then(list => window.dispatchEvent(new CustomEvent('open-project-page', {detail:{path:list.at(-1).path,command:'view:workstreams'}})))");
-      await browser("eval", `(() => {
-        const parts = [
-          {text: "first", placement: {kind: "routed", workstream: "backend"}, state: "queued"},
-          {text: "plain", placement: {kind: "unclear", question: "Which?", candidates: ["payments"]}, state: "waiting"},
-          {text: "last", placement: {kind: "routed", workstream: "payments"}, state: "typed"}
-        ];
-        window.__fake.emit({actor: {kind: "user", id: "you", parent: null}, name: "ask.changed",
-          data: {ask: {id: "arrows", at: "1", text: "arrows", parts}}});
-      })()`);
-      await browser("eval", "document.body.dispatchEvent(new KeyboardEvent('keydown', {key: '/', code: 'Slash', metaKey: true, bubbles: true}))");
-      await browser("wait", "--fn", "document.querySelectorAll('button.ask-line').length === 2");
+    await mountAskBar([ask("arrows", 1, [
+      { text: "first", placement: { kind: "routed", workstream: "lead" }, state: "queued" },
+      { text: "plain", placement: { kind: "unclear", question: "Which?", candidates: ["ops"] }, state: "waiting" },
+      { text: "last", placement: { kind: "routed", workstream: "ops" }, state: "typed" },
+    ])]);
+    const first = await screen.findByRole("button", { name: /first/ });
+    const last = screen.getByRole("button", { name: /last/ });
+    first.focus();
 
-      await browser("focus", ".ask-row[data-state=queued] button.ask-line");
-
-      for (const [key, state] of [["ArrowUp", "queued"], ["ArrowDown", "typed"], ["ArrowDown", "typed"], ["ArrowUp", "queued"], ["ArrowDown", "typed"]] as const) {
-        await browser("press", key);
-        await browser("wait", "--fn", `document.activeElement === document.querySelector('.ask-row[data-state="${state}"] button.ask-line')`);
-      }
-
-      await browser("press", "Enter");
-      await browser("wait", "--fn", "document.querySelector('.rail-row[data-id=payments]')?.hasAttribute('data-selected') && !document.querySelector('.ask-input')");
-      expect((await browser("eval", "document.querySelector('.pane-screen').contains(document.activeElement)")).result).toBe(true);
-    });
-  }, 60_000);
+    for (const [key, row] of [["ArrowUp", first], ["ArrowDown", last], ["ArrowDown", last], ["ArrowUp", first]] as const) {
+      await userEvent.keyboard(`{${key}}`);
+      expect(document.activeElement).toBe(row);
+    }
+  });
 
   it("u505_a_row_is_a_button_named_by_its_cells", async () => {
     await mountAskBar([typed, ask("plain", 1, [{ text: "plain", placement: { kind: "new", title: "future" }, state: "placing" }])]);

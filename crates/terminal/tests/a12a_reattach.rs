@@ -52,6 +52,31 @@ async fn a12a_reattach_attaches_the_core_terminal_again() {
 }
 
 #[tokio::test]
+async fn u12649g_a_reattached_terminal_keeps_its_incarnation() {
+    let dir = tempfile::tempdir().unwrap();
+    let terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
+    let cwd = dir.path().to_string_lossy().into_owned();
+    let mut opened = Vec::new();
+    for _ in 0..2 {
+        opened.push(
+            terminals
+                .spawn_user_shell(&cwd, "/bin/sh", &cwd, &cwd, &cwd, (80, 24))
+                .await
+                .unwrap()
+                .id,
+        );
+    }
+    let incarnation = async |id: &str| {
+        let listed = terminals.list().await;
+        listed.into_iter().find(|t| t.id == id).unwrap().incarnation
+    };
+    let (core_id, adopted) = terminals.core_record(&opened[1]).unwrap().unwrap();
+    let again = terminals.reattach(&core_id, adopted, None).await.unwrap();
+    assert_eq!(incarnation(&again.id).await, incarnation(&opened[1]).await);
+    assert_ne!(incarnation(&again.id).await, incarnation(&opened[0]).await);
+}
+
+#[tokio::test]
 async fn a12a_reattach_of_a_terminal_the_core_lost_is_not_found() {
     let dir = tempfile::tempdir().unwrap();
     let terminals = Terminals::open(dir.path(), Bus::new()).unwrap();

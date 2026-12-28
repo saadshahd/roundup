@@ -58,6 +58,7 @@ const TOOLS: &[&str] = &[
     "api_list",
     "api_describe",
     "agent_wake",
+    "extension_run",
     "agent_wait_end",
     "agent_set_order",
     "message_send",
