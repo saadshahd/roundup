@@ -30,6 +30,7 @@ export type Held = {
 	readonly since?: number | undefined;
 	readonly failure?: string | undefined;
 	readonly own?: true | undefined;
+	readonly changed?: { readonly made: readonly string[] } | undefined;
 	readonly parts?: readonly { readonly id: number; readonly answer?: "without" | undefined }[] | undefined;
 };
 

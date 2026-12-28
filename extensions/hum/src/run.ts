@@ -21,6 +21,7 @@ import { createVerify } from "./verify.ts";
 import { holdsMerge, I_MERGED } from "./skip.ts";
 import { arrivedAt, createSkipping } from "./ruling.ts";
 import { createLanding, type PrFrame } from "./landing.ts";
+import { createChanging, readied } from "./changing.ts";
 import { createRestart } from "./restart.ts";
 import { createInfer } from "./infer-kind.ts";
 import { createPicking, typeNames } from "./pick.ts";
@@ -177,6 +178,8 @@ export const createRuns = (host: Host, library: Library) => {
 		let agent: string | undefined;
 		const src = run.kind.machine.states[run.state]?.invoke?.src;
 		const meta = run.kind.machine.states[run.state]?.meta;
+
+		if (src === "build") await readied(host, run);
 
 		if (meta?.github === true && run.issue !== undefined) return void (await guarded(id, run, () => issueWait.hold(id, run)));
 
@@ -374,7 +377,8 @@ export const createRuns = (host: Host, library: Library) => {
 		await settle();
 	};
 
-	const end = createRunEnd(host, { park, finish, release, partsCheck, branchOf, unmoved, waiting, landed, unreviewed, through, count: tally.ended, nameOf });
+	const end = createRunEnd(host, { park, finish, release, partsCheck, branchOf, unmoved, waiting, landed, unreviewed, through, count: tally.ended, nameOf, keep: (...a) => changing.keeping(...a) });
+	const changing = createChanging({ host, library, runs, parked, unmoved, idle, landed, unreviewed, open, nameOf, close, persist, finish, starts, startStep, heard: (...a) => landing.heard(...a), ask: (id, run, text, choices) => ask(id, run, text, choices), end });
 
 	const reaskDraft = (id: number, run: Run): Promise<boolean> => reaskIfMissing(host, { close, parked, runs, startStep }, id, run);
 
@@ -793,6 +797,8 @@ export const createRuns = (host: Host, library: Library) => {
 
 				return;
 			}
+
+			if (await changing.taken(id, answer)) return;
 
 			const run = runs.get(id) ?? parked.get(id);
 			const interaction = run && interactionOf(run.kind, run.state);

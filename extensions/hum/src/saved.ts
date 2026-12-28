@@ -5,6 +5,8 @@ import type { HumConfig as Config, Kind, Level } from "./schema.ts";
 
 export type Picked = { readonly by: "you" | "hum" | "part"; readonly why: string };
 
+export type Changed = { readonly from: string; readonly pr?: number | undefined; readonly drafted?: true | undefined; readonly made: readonly string[] };
+
 export type PartRecord = { id: number; readonly title: string; readonly body: string; blockers: number[]; answer?: "without" };
 
 export type ReproFiles = { readonly commit: string; readonly files: Readonly<Record<string, string>> };
@@ -69,6 +71,8 @@ export type Run = {
 	splitAt?: string | undefined;
 	own?: true | undefined;
 	pick?: Picked | undefined;
+	changed?: Changed | undefined;
+	keeping?: true | undefined;
 	version?: number | undefined;
 };
 

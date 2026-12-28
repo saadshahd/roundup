@@ -116,10 +116,12 @@ export const landOf = (at: Standing): string => {
 	return `${prefix} ${landed} of ${ended} ${at.name} Todos have landed.${at.usually === undefined ? "" : ` That step usually takes ${at.usually}.`}`;
 };
 
-const pickOf = (options: readonly string[], at: { readonly kindName: string | undefined; readonly run: Held | undefined; readonly asked: Wait | undefined; readonly kindAsked: boolean }): Row["pick"] => {
+const PARTS_AT_WORK = "Its parts are at work.";
+
+const pickOf = (options: readonly string[], at: { readonly kindName: string | undefined; readonly run: Held | undefined; readonly asked: Wait | undefined; readonly kindAsked: boolean; readonly partsAtWork: boolean }): Row["pick"] => {
 	if (at.kindAsked && at.run === undefined) return { options, value: undefined, why: at.asked?.text ?? "", off: false };
 
-	return at.run?.pick === undefined || at.kindName === undefined || at.kindName === "" ? undefined : { options, value: at.kindName, why: at.run.pick.why, off: true };
+	return at.run?.pick === undefined || at.kindName === undefined || at.kindName === "" ? undefined : { options, value: at.kindName, why: at.partsAtWork ? PARTS_AT_WORK : at.run.pick.why, off: at.partsAtWork };
 };
 
 const rowOf = async (id: number, at: Places, todo: (id: number) => Promise<{ title: string; blockers?: readonly number[] | undefined }>): Promise<Row> => {
@@ -171,12 +173,13 @@ const rowOf = async (id: number, at: Places, todo: (id: number) => Promise<{ tit
 	const land = landOf({ kind, name: kindName ?? "", done, unreviewed: at.unreviewed.has(id), finished, dropped: false, pr: false, stuck: stuck || gone, silent, asking: asked !== undefined, blocker, parts: !done && run?.parts !== undefined ? waitsOn(run.parts, at.landed) : undefined, base: at.unreviewed.has(id) ? await at.base?.() : undefined, review, needsPr: review === false && !done && kind !== undefined && merges(kind) && (await at.needsPr?.()) === true, tally: entry, usually: lateStep === undefined ? undefined : usualStep(entry, lateStep), reviewSkip: run?.reviewSkip, ghApproved: run?.ghApproved });
 	const sentence = done ? (at.unreviewed.has(id) ? "It merged without a review." : finished ? "It finished." : "It landed.") : stuck ? (held?.why ?? "It cannot go on.") : asked !== undefined ? asked.text : queued ? "It waits in hum's line." : at.waiting.has(id) ? (run?.parts === undefined ? `Waits for ${blocker ?? "another Todo"}. Hum starts it then.` : `Waits on ${waitsOn(run.parts, at.landed)} of ${run.parts.length} parts`) : run?.issue?.waiting === true ? `GitHub is building Issue #${run.issue.number}.` : turn === "hum" ? `hum is running the ${(step ?? "step").toLowerCase()}.` : `${step ?? "An"} Agent is working on it.`;
 
-	const pick = at.types === undefined ? undefined : pickOf(at.types, { kindName, run, asked, kindAsked: at.kindAsked?.has(id) === true });
+	const pick = at.types === undefined ? undefined : pickOf(at.types, { kindName, run, asked, kindAsked: at.kindAsked?.has(id) === true, partsAtWork: !done && run?.parts?.some((part) => part.answer === undefined && !at.landed.has(part.id) && !at.unreviewed.has(part.id)) === true });
 
 	return {
 		todo: id,
 		kindName,
-		pick,
+		pick: done && pick !== undefined ? { ...pick, off: true } : pick,
+		made: run?.changed?.made,
 		partOf: parentOf?.parent,
 		now: sentence,
 		path: route ?? [],
