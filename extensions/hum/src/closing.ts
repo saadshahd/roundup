@@ -1,5 +1,6 @@
 import type { Host, StepSpawn } from "./host.ts";
 import { declaredKind, KIND_LINE, nextStep, talksAt } from "./machine.ts";
+import { fileParts } from "./parting.ts";
 import { partsOf } from "./split.ts";
 import { reads, type Choice } from "./steps.ts";
 import { brief } from "./rows.ts";
@@ -10,7 +11,8 @@ type Answer = { readonly text?: string; readonly choice?: string };
 
 type Parting = {
 	readonly park: (id: number, run: Run, held: "stuck" | "cap", text: string, choices: readonly string[], cap?: undefined, why?: string) => Promise<void>;
-	readonly advance: (id: number, run: Run, to: string | undefined) => Promise<void>;
+	readonly persist: (id: number) => Promise<void>;
+	readonly wait: (id: number, run: Run) => Promise<void>;
 };
 
 type Committing = {
@@ -37,7 +39,7 @@ export const answerTo = async (host: Host, id: number, ask: NonNullable<Saved["a
 	return ask.choices.includes(reply.body) ? { choice: reply.body } : { text: reply.body };
 };
 
-export const split = async (host: Host, { park, advance }: Parting, id: number, run: Run): Promise<void> => {
+export const split = async (host: Host, { park, persist, wait }: Parting, id: number, run: Run): Promise<void> => {
 	const todo = await host.todo(id);
 	const listed = partsOf(await Promise.all(todo.refs.map((ref) => host.pad(ref))));
 
@@ -46,17 +48,21 @@ export const split = async (host: Host, { park, advance }: Parting, id: number, 
 	}
 
 	const kind = declaredKind(`${todo.title}\n${todo.body}`);
-	const made: number[] = [];
+	const parts = run.parts ?? [];
 
-	for (const part of listed.parts) {
-		const body = kind === undefined || KIND_LINE.test(part.body) ? part.body : `${part.body}\n\nKind: ${kind}`;
+	run.parts = parts;
 
-		made.push(await host.parts.create({ title: part.title, body, blockers: part.waitsOn.map((place) => made[place - 1] ?? 0) }));
-	}
+	await fileParts(host, parts, listed.parts.map((part) => (kind === undefined || KIND_LINE.test(part.body) ? part : { ...part, body: `${part.body}\n\nKind: ${kind}` })), () => persist(id));
 
-	for (const part of made) await host.parts.own(part);
+	for (const part of parts) await host.parts.own(part.id);
 
-	return advance(id, run, nextStep(run.kind, run.state, "done", reads(run)));
+	await host.parts.block(id, parts.map((part) => part.id));
+
+	const next = nextStep(run.kind, run.state, "done", reads(run));
+
+	if (next !== undefined) run.state = next;
+
+	return wait(id, run);
 };
 
 export const commitStep = async (host: Host, { branchOf, stick }: Committing, id: number, run: Run): Promise<boolean> => {

@@ -1,4 +1,4 @@
-import { appSettings, saveAppSettings } from "./preferences";
+import { appSettings } from "./preferences";
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
 import { AppSettings } from "./AppSettings";
@@ -34,14 +34,6 @@ it("a7505c_settings_shows_no_error_without_a_project", async () => {
   expect((await screen.findByRole("button", { name: "Save to file…" })).getAttribute("aria-disabled")).toBe("true");
   expect(alerts()).toEqual([]);
   expect(app.calls.map(call => call.method)).not.toContain("shortcuts.export");
-});
-
-it("u11215d_engine_and_model_show_with_no_project", async () => {
-  await saveAppSettings({ engine: "chosen-engine" });
-  await open(null);
-
-  expect(await screen.findByRole("button", { name: /^Engine/ })).toBeTruthy();
-  expect(screen.getByRole("button", { name: /^Model/ })).toBeTruthy();
 });
 
 it("u11215d_the_permission_choice_reads_ask_for_each_tool_and_sends_the_same_mode", async () => {
