@@ -45,7 +45,7 @@ fn pva5_agy_permission_payload_adapts_outward_calls_only() {
     use serde_json::json;
     let recorded: Vec<Value> =
         serde_json::from_str(include_str!("recorded/tool_hooks.json")).unwrap();
-    let adapted = crate::agy::permission_payload(&recorded[16]).unwrap();
+    let adapted = crate::agy::permission_payload(&Default::default(), &recorded[16]).unwrap();
     assert_eq!(
         adapted,
         json!({
@@ -68,9 +68,34 @@ fn pva5_agy_permission_payload_adapts_outward_calls_only() {
     assert_eq!(cwd, "/tmp/roundup-agy/repo");
     for at in [0, 4, 5, 7, 8, 9, 12, 13, 14, 15, 17, 18] {
         assert!(
-            crate::agy::permission_payload(&recorded[at]).is_none(),
+            crate::agy::permission_payload(&Default::default(), &recorded[at]).is_none(),
             "{at}"
         );
     }
-    assert!(crate::agy::permission_payload(&json!({})).is_none());
+    assert!(crate::agy::permission_payload(&Default::default(), &json!({})).is_none());
+}
+
+#[test]
+fn pva6_agy_permission_payload_judges_under_the_given_rules() {
+    use serde_json::json;
+    let call = json!({
+        "hookEventName": "PreToolUse",
+        "cwd": "/tmp/roundup-agy/repo",
+        "toolCall": {
+            "name": "run_command",
+            "args": {"CommandLine": "rm /tmp/extra/old.txt"}
+        }
+    });
+    let rules = crate::agy::Rules {
+        dirs: vec!["/tmp/extra".into()],
+        ..Default::default()
+    };
+    assert!(matches!(
+        crate::agy::decision(&rules, &call),
+        crate::agy::Settlement::AskDoor(_)
+    ));
+    assert_eq!(
+        crate::agy::permission_payload(&rules, &call).unwrap()["toolCall"]["args"],
+        call["toolCall"]["args"]
+    );
 }
