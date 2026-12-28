@@ -81,14 +81,15 @@ const partsOf = (text: string): Part[] => text.split("`").map((piece, index): Pa
 
 const trackOf = (row: Row): Element => {
 	const path = row.path ?? [];
+	const steps = path.length > 0 ? path.map((step) => step.name) : ["Asked"];
 	const landed = row.place === "landed" && row.unreviewed !== true;
 	const turn = row.turn;
 	const at = Math.max(0, path.findIndex((step) => step.mark === "now" || step.mark === "now-yours" || step.mark === "failed"));
 
 	const made: Extract<Element, { kind: "step-track" }> = {
 		kind: "step-track",
-		steps: path.map((step) => step.name),
-		at: landed || row.place === "landed" ? Math.max(0, path.length - 1) : at,
+		steps,
+		at: landed || row.place === "landed" ? steps.length - 1 : at,
 		passed: path.flatMap((step, index) => (step.mark === "done" ? [index] : [])),
 		actions: path.map((step) => step.action ?? null),
 		tone: landed ? "green" : turn === undefined ? "text" : TONE[turn],
