@@ -33,7 +33,7 @@ impl Agents {
         terminal_id: &str,
         ack_bound: Duration,
     ) -> Ended {
-        self.shared.promote_parked_resume_ack(id);
+        self.shared.promote_parked_resume_ack_on_core(id).await;
         self.apply_spooled_start(id, &reserved.attempt).await;
         if let Ok(ack) = reserved.done_rx.try_recv() {
             return Ended::Acked(ack);
