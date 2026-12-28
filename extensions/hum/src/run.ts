@@ -23,6 +23,7 @@ import { arrivedAt, createSkipping } from "./ruling.ts";
 import { createLanding, type PrFrame } from "./landing.ts";
 import { createRestart } from "./restart.ts";
 import { createInfer } from "./infer-kind.ts";
+import { createPicking, typeNames } from "./pick.ts";
 import { HumConfig as Config, type Kind } from "./schema.ts";
 import type { Library, Pending, Proof, Run, Saved } from "./saved.ts";
 
@@ -62,7 +63,7 @@ export const createRuns = (host: Host, library: Library) => {
 		if (kept !== undefined) for (const id of stopped) if (!kept.has(id)) stopped.delete(id);
 
 		const ids = new Set([...stopped, ...landed, ...unreviewed, ...through.keys(), ...runs.keys(), ...parked.keys(), ...unmoved.keys(), ...onCi.keys(), ...kindAsked, ...queue]);
-		await host.show(panelOf(await rowsOf(ids, { stopped, stoppedPr: tally.stoppedPr, base: host.base, fixCap: shipped.maxFixRuns, landed, unreviewed, runs, parked, unmoved, ended: through, waiting, onCi, queue, open, idle, skipping: skipping.asking, tally: await tally.joined(), late: await lateness.take(), nameOf, needsPr: tally.needsPr, link: host.prLink }, host, (id) => (parked.get(id) ?? runs.get(id))?.branch ?? branchOf(id))));
+		await host.show(panelOf(await rowsOf(ids, { stopped, stoppedPr: tally.stoppedPr, base: host.base, fixCap: shipped.maxFixRuns, landed, unreviewed, runs, parked, unmoved, ended: through, waiting, onCi, queue, open, idle, skipping: skipping.asking, tally: await tally.joined(), late: await lateness.take(), nameOf, types: accepted(library) ? typeNames(library) : undefined, kindAsked, needsPr: tally.needsPr, link: host.prLink }, host, (id) => (parked.get(id) ?? runs.get(id))?.branch ?? branchOf(id))));
 	};
 
 	const nameOf = (kind: Kind): string => nameIn(library, kind);
@@ -196,6 +197,7 @@ export const createRuns = (host: Host, library: Library) => {
 		await persist(id);
 	};
 
+	const { picking, picked, chose, kindAnswered } = createPicking({ host, library, chosen, kindAsked, queue, holders: [parked, runs], nameOf, ask: (...a) => ask(...a), settle: () => settle() });
 	const { infer, inferred } = createInfer(host, library, { inferring, kindAsked, chosen, queue, parked, runs, branchOf, ask: (...a) => ask(...a), redraw, settle: () => settle() });
 
 	const front = (id: number): void => {
@@ -252,6 +254,9 @@ export const createRuns = (host: Host, library: Library) => {
 			}
 
 			const todo = await host.todo(id);
+
+			if (await picking(id)) continue;
+
 			const setting = accepted(library) ? undefined : (await host.settings()).defaultKind;
 			const named = declaredKind(`${todo.title}\n${todo.body}`) ?? takenKind(setting);
 			const kind = chosen.get(id) ?? (named === undefined ? undefined : library.kinds[named]);
@@ -273,6 +278,8 @@ export const createRuns = (host: Host, library: Library) => {
 			}
 
 			const run: Run = { kind, state: kind.machine.initial, talks: true, log: [], fixRuns: [] };
+
+			Object.assign(run, picked(id));
 
 			if (isClear(todo.body)) Object.assign(run, clearOf(kind));
 
@@ -803,20 +810,7 @@ export const createRuns = (host: Host, library: Library) => {
 
 			await close(id);
 
-			if (run === undefined) {
-				if (!kindAsked.has(id)) return;
-
-				const said = answer.choice ?? answer.text ?? "";
-				const kind = library.kinds[said] ?? Object.entries(library.kinds).find(([name]) => said.split(/\W+/).includes(name))?.[1];
-
-				if (kind === undefined) return ask(id, undefined, "Which kind of work is this?", Object.keys(library.kinds));
-
-				kindAsked.delete(id);
-				chosen.set(id, kind);
-				queue.push(id);
-
-				return settle();
-			}
+			if (run === undefined) return kindAnswered(id, answer.choice ?? answer.text ?? "", asked?.text);
 
 			if (run.partAsk !== undefined) return partAnswered(id, run, answer.choice ?? answer.text ?? "");
 

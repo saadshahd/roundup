@@ -6,6 +6,7 @@ export type Held = {
 	readonly state: string;
 	readonly held?: "stuck" | "cap" | undefined;
 	readonly why?: string | undefined;
+	readonly pick?: { readonly why: string } | undefined;
 	readonly kind?: Kind;
 	readonly agents?: Readonly<Record<string, string>> | undefined;
 	readonly visits?: Readonly<Record<string, number>> | undefined;
