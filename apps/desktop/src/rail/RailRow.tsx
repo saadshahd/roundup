@@ -328,7 +328,9 @@ export const RailRowView = (props: {
     onContextMenu: (press: MouseEvent) => openOnRelease(press, (x, y) => props.onOpenMenu(x, y)),
   });
 
-  const name = () => <Show when={props.editing} fallback={<span id={`rail-name-${props.row.node.id}`} class="name" ref={cutName.ref}>{shownName()}</span>}>
+  const name = () => <Show when={props.editing} fallback={<span id={`rail-name-${props.row.node.id}`} class="name" ref={el => { cutName.ref(el);
+
+ if (todoGroup()) fitted.faceRef(el); }}>{shownName()}</span>}>
     <NameField node={props.row.node} onCommit={props.onRename} onFailure={props.onFailure} onCancel={closeName} />
   </Show>;
 
