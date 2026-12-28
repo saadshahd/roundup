@@ -283,6 +283,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("feedback.failed", PLAIN),
     ("feedback.send", PLAIN),
     ("github.branchRules", PLAIN),
+    ("history.read", PLAIN),
     ("github.issueGet", PLAIN),
     ("github.prAutoMerge", PLAIN),
     ("github.prCreate", PLAIN),
