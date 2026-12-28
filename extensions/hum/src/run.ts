@@ -3,7 +3,7 @@ import shipped from "../defaults/hum.json" with { type: "json" };
 import { enter } from "./chart.ts";
 import { declaredKind, eventsOf, interactionOf, isClear, nextStep, takenKind, talksAt } from "./machine.ts";
 import { runCapAsk, runCapReached, runsSinceAnswer } from "./run-cap.ts";
-import { refusal, handing, accepted, adoptable, agentName, choiceOf, groupOf, wholeOf, startedOn, finishing, FINISHED, fixesSinceAnswer, kindAndVersion, nameIn, PROOF_MARK, promptOf, reads, reportsOf, settled, silence } from "./steps.ts";
+import { noteReply, refusal, handing, accepted, adoptable, agentName, choiceOf, groupOf, wholeOf, startedOn, finishing, FINISHED, fixesSinceAnswer, kindAndVersion, nameIn, PROOF_MARK, promptOf, reads, reportsOf, settled, silence } from "./steps.ts";
 import { askTextOf, checksReady, clearFailureOnStart, extraFor, isPickGoOn, markTypedReport, reaskIfMissing, skipLateDone } from "./typed-steps.ts";
 import { filedMark, numberOf } from "./issue-end.ts";
 import { createStepPr } from "./step-pr.ts";
@@ -369,12 +369,12 @@ export const createRuns = (host: Host, library: Library) => {
 		await settle();
 	};
 
-	const end = createRunEnd(host, { park, finish, release, partsCheck, branchOf, unmoved, waiting, landed, unreviewed, through, count: tally.ended });
+	const end = createRunEnd(host, { park, finish, release, partsCheck, branchOf, unmoved, waiting, landed, unreviewed, through, count: tally.ended, nameOf });
 
 	const reaskDraft = (id: number, run: Run): Promise<boolean> => reaskIfMissing(host, { close, parked, runs, startStep }, id, run);
 
 	const moveOn = async (id: number, run: Run, arrived: string | undefined, agent?: string, answer?: string): Promise<void> => {
-		const to = await arrivedAt(host, id, run, arrived);
+		const to = (noteReply(run, answer), await arrivedAt(host, id, run, arrived));
 
 		const via: string[] = [];
 		const { next, skipped } = skipLateDone(run, to, via);

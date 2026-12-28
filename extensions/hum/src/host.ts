@@ -4,7 +4,7 @@ import type { Panel } from "../../../packages/contracts/generated/extension/Pane
 import type { Seen } from "./issue-end.ts";
 import type { CheckRan } from "./checks.ts";
 import type { Change } from "./decide/risk.ts";
-import type { ReproFiles, Saved, Tally } from "./saved.ts";
+import type { ReproFiles, Run, Saved, Tally } from "./saved.ts";
 
 export type TodoText = { readonly id: number; readonly title: string; readonly body: string; readonly refs: readonly string[]; readonly blocked?: boolean; readonly blockers?: readonly number[] };
 
@@ -84,6 +84,7 @@ export type Host = {
 	readonly issueFiled?: (todo: number) => Promise<number | undefined>;
 	readonly load?: (id: number) => Promise<Saved | undefined>;
 	readonly save?: (id: number, record: Saved | undefined) => Promise<void>;
+	readonly learn?: (id: number, run: Run, name: string) => Promise<void>;
 };
 
 export type CiStart = { readonly todo: number; readonly step: string; readonly branch: string; readonly answer?: string };

@@ -1,6 +1,7 @@
 import { type Accepted, createTypes } from "./types.ts";
 import type { Choose } from "../../../packages/contracts/generated/choose/Choose";
 import type { ChooseParams } from "../../../packages/contracts/generated/choose/ChooseParams";
+import type { HistoryAsk } from "../../../packages/contracts/generated/history/HistoryAsk";
 import type { HistoryRead } from "../../../packages/contracts/generated/history/HistoryRead";
 import { giveWay, type Reads } from "./audit/read.ts";
 import type { StallCause } from "../../../packages/contracts/generated/extension_stall/StallCause";
@@ -23,7 +24,9 @@ import { HumConfig, Kind } from "./schema.ts";
 import { watchLibrary } from "./library.ts";
 import { askIssues, filedMark } from "./issue-end.ts";
 import { createIntake, pollEvery, type Gh, type Intake } from "./intake.ts";
+import { createLearn, type Learn, type Looked } from "./learn.ts";
 import { createSetup, RECORD } from "./setup.ts";
+import { readGithub } from "./audit/github.ts";
 import { createPage } from "./setup-page.ts";
 import { audit } from "./audit/index.ts";
 import type { Audit } from "./audit/types.ts";
@@ -57,11 +60,11 @@ type Dollar = {
 		setVisibility?(p: { id: string; visibility: "internal" }): Promise<object>;
 		stop?(p: { id: string }): Promise<object>;
 	};
-	readonly store: { get(p: { key: string }): Promise<Saved | Intake | Accepted | Found | true | null>; set(p: { key: string; value: Saved | Intake | Accepted | Found | true | null }): Promise<object> };
+	readonly store: { get(p: { key: string }): Promise<Saved | Intake | Accepted | Found | LookedRecord | true | null>; set(p: { key: string; value: Saved | Intake | Accepted | Found | LookedRecord | true | null }): Promise<object> };
 	readonly rail: { tree(): Promise<readonly { id: string; kind: string; name: string; parent?: string | null; status?: { kind: string } | null; ended_by?: string }[]> };
 	readonly settings: { get(): Promise<{ todosAtOnce: number; runCap: number; runsOn?: string; githubIntake?: boolean }>; set(p: { name: "runsOn" | "defaultKind"; value: string }): Promise<object> };
 	readonly ci: { start(p: CiStart): Promise<object> };
-	readonly history?: { read(p: { before?: number; limit: number }): Promise<HistoryRead> };
+	readonly history?: { read(p: { before?: number | undefined; since?: number | undefined; todo?: number | undefined; limit: number }): Promise<HistoryRead> };
 	readonly models?: { choose(p: ChooseParams): Promise<Choose>; list?(): Promise<{ readonly engines: readonly { readonly id: string; readonly label: string; readonly models: readonly { readonly id: string; readonly label: string }[] }[] }> };
 	readonly github: {
 		prCreate(p: { head: string; base: string; title: string; body: string; labels: readonly string[] }): Promise<{ number: number; missingLabels: readonly string[] }>;
@@ -180,6 +183,10 @@ const HAD_TODO = "had-todo";
 
 const FOUND = "audit-result";
 
+const LOOKED = "looked";
+
+type LookedRecord = { readonly looked: Looked };
+
 const TALLY = "tally";
 
 const run = promisify(execFile);
@@ -206,13 +213,13 @@ export const auditReads = ($: Dollar): Reads => {
 	};
 };
 
-export const hostOf = (on: On, $: Dollar, mirror?: Mirror, over: (panel: Panel) => Promise<Panel> = async (panel) => panel): Host => {
+export const hostOf = (on: On, $: Dollar, mirror?: Mirror, over: (panel: Panel) => Promise<Panel> = async (panel) => panel, learn?: Learn): Host => {
 	const project = async (): Promise<string> => (await $.daemon.ping()).project;
 
 	const load = async (id: number): Promise<Saved | undefined> => {
 		const kept = await $.store.get({ key: runKey(id) });
 
-		return kept === true || kept === null || "links" in kept || "types" in kept || "examples" in kept || "found" in kept ? undefined : kept;
+		return kept === true || kept === null || "links" in kept || "types" in kept || "examples" in kept || "found" in kept || "looked" in kept ? undefined : kept;
 	};
 
 	const doneWith = async (keeps: (saved: Saved) => boolean): Promise<number[]> => {
@@ -261,6 +268,7 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror, over: (panel: Panel) 
 
 		return found === null ? undefined : `https://github.com/${found[1]}/pull/${number}`;
 	},
+	learn: learn === undefined ? undefined : async (id, run, name) => learn.ended(id, run, name, (await $.todos.get({ id })).title),
 	save: async (id, record) => {
 		await $.store.set({ key: runKey(id), value: record ?? null });
 	},
@@ -443,11 +451,60 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 
 	const types = createTypes($.store);
 
+	const learn = createLearn({
+		load: async () => {
+			const kept = await $.store.get({ key: LOOKED });
+
+			return kept !== null && kept !== true && "looked" in kept ? kept.looked : { cases: {}, out: {}, ended: 0 };
+		},
+		save: async (looked) => void (await $.store.set({ key: LOOKED, value: { looked } })),
+		types: async () => Promise.all((await types.all()).map(async (type) => ({ type, version: (await types.newest(type.name))?.version ?? 0 }))),
+		marks: async (todo) => (await $.history?.read({ limit: 1, todo }))?.asks[0],
+		outside: async (since) => {
+			const asks: HistoryAsk[] = [];
+			let before: number | undefined;
+
+			for (;;) {
+				const page = await $.history?.read({ limit: 200, since, before });
+
+				if (page === undefined || page.asks.length === 0) return asks;
+
+				asks.push(...page.asks);
+				before = page.asks[page.asks.length - 1]?.start;
+			}
+		},
+		github: async (prs, issues) => readGithub(ghIn((await $.daemon.ping()).project), shipped.reviewCheck, prs, issues),
+		add: async (type) => {
+			await types.save(type);
+			reload();
+		},
+		undo: async (name) => {
+			const done = await types.undo(name);
+
+			reload();
+
+			return done;
+		},
+		inFlight: async (name) => {
+			const mine = (await $.todos.list()).filter((todo) => todo.owner?.id === SELF && !todo.done);
+			const kept = await Promise.all(mine.map(async (todo) => ({ id: todo.id, saved: await $.store.get({ key: runKey(todo.id) }) })));
+
+			return kept.flatMap(({ id, saved }) => (saved !== null && saved !== true && "run" in saved && saved.run?.kind === name ? [`#${id}`] : []));
+		},
+		tooLittle: async () => {
+			const kept = await $.store.get({ key: FOUND });
+
+			return kept !== null && kept !== true && "found" in kept && kept.found.tooLittle;
+		},
+		now: Date.now,
+	});
+
 	const page = createPage({
 		allowed: $.history !== undefined && $.models !== undefined,
 		sorter: async () => ((await $.history?.read({ limit: 1 }))?.engines.some((one) => one.engine === "agy" && one.sessions > 0) === true ? "agy" : undefined),
 		read: (watch) => audit({ ...auditReads($), ...watch }),
-		keep: async (found) => void (await $.store.set({ key: FOUND, value: { found } })),
+		keep: async (found) => void (await $.store.set({ key: FOUND, value: { found } }), await learn.stamp()),
+		learn,
 		kept: async () => {
 			const kept = await $.store.get({ key: FOUND });
 
@@ -531,7 +588,7 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 			},
 		});
 
-		const runs = createRuns(hostOf(on, $, mirror, page.over), live);
+		const runs = createRuns(hostOf(on, $, mirror, page.over, learn), live);
 
 		await runs.restore().catch((error: Error) => console.error("hum restore:", error));
 
