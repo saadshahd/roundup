@@ -131,6 +131,8 @@ const stepOf = (topology: RailTopology, node: RailNode) => {
   return parent !== undefined && isTodoGroup(parent) && node.kind === "agent" ? node.name.replace(/^#\d+\s+/, "") : null;
 };
 
+const fullName = (node: RailNode) => node.kind === "group" && isTodoGroup(node) ? node.full_name : undefined;
+
 const AgentCount = (props: { topology: RailTopology; id: string }) => {
   const total = () => descendantsOf(props.topology, props.id).filter(node => node.kind === "agent").length;
 
@@ -207,7 +209,6 @@ export const RailRowView = (props: {
   const folds = () => workstream() || isMode(props.row.node) && props.branch;
   const todoGroup = () => isTodoGroup(props.row.node);
   const fitted = createFitName(() => props.row.node.kind === "group" ? props.row.node.short_names : []);
-
   const shownName = () => todoGroup() ? fitted.text() : stepOf(props.topology, props.row.node) ?? props.row.node.name;
   const isContainer = () => workstream() || isGroup();
 
@@ -306,7 +307,7 @@ export const RailRowView = (props: {
 
   const rowProps = () => ({
     class: props.rootDivider ? "rail-row row-wash rail-root-divider" : "rail-row row-wash", "data-id": props.row.node.id,
-    title: !props.editing ? todoGroup() && props.row.node.kind === "group" ? props.row.node.full_name : cutName.title() : undefined,
+    title: !props.editing ? fullName(props.row.node) ?? cutName.title() : undefined,
     "data-multiple": multiple() ? "true" : undefined,
     "data-mode": isMode(props.row.node) ? "true" : undefined,
     "data-finished": finished() ? "true" : undefined,
@@ -328,9 +329,7 @@ export const RailRowView = (props: {
     onContextMenu: (press: MouseEvent) => openOnRelease(press, (x, y) => props.onOpenMenu(x, y)),
   });
 
-  const name = () => <Show when={props.editing} fallback={<span id={`rail-name-${props.row.node.id}`} class="name" ref={el => { cutName.ref(el);
-
- if (todoGroup()) fitted.faceRef(el); }}>{shownName()}</span>}>
+  const name = () => <Show when={props.editing} fallback={<span id={`rail-name-${props.row.node.id}`} class="name" ref={el => { cutName.ref(el); fitted.faceRef(el); }}>{shownName()}</span>}>
     <NameField node={props.row.node} onCommit={props.onRename} onFailure={props.onFailure} onCancel={closeName} />
   </Show>;
 
@@ -345,7 +344,7 @@ export const RailRowView = (props: {
     props.onOpen();
   };
 
-  const label = () => [props.row.node.kind === "group" && todoGroup() ? props.row.node.full_name : props.row.node.name, ...(isMode(props.row.node) ? [copy.modeWord] : []), ...(!workstream() && doorStatus() ? [statusLabel()] : [])].join(copy.comma);
+  const label = () => [fullName(props.row.node) ?? props.row.node.name, ...(isMode(props.row.node) ? [copy.modeWord] : []), ...(!workstream() && doorStatus() ? [statusLabel()] : [])].join(copy.comma);
 
   return <TreeItem value={props.row.node.id} aria-label={label()} {...rowProps()} onClick={choose} ref={el => { element = el; props.sortRef(el); }} render={tabStop(tabbable)}>
     <Trunks depth={props.row.depth} trail={props.row.trail} stem={props.row.children} />
