@@ -211,3 +211,47 @@ async fn af9_engine_and_model_are_recorded_on_calls_notes_and_pending_calls() {
     assert_eq!(merged["notes"][0]["engine"], "codex");
     assert_eq!(merged["notes"][0]["model"], "gpt-5.4");
 }
+
+#[tokio::test]
+async fn af29_a_held_call_carries_the_engine_and_model_of_its_agent() {
+    let s = setup(&gh_of("2.103.3"));
+    let id = named_mode(&s, "worker").await;
+    {
+        let db = rusqlite::Connection::open(s.daemon.data_dir.join("project.db")).unwrap();
+        db.execute(
+            "UPDATE nodes SET engine = 'claude', model = 'claude-opus-4-7' WHERE id = ?1",
+            [&id],
+        )
+        .unwrap();
+    }
+    let handed = json!({"calls": [
+        {"time": 1, "agent": id, "tool": "agent_get", "error": "no Daemon", "input": "{}"},
+        {"time": 2, "agent": id, "tool": "agent_get", "error": "no Daemon", "input": "{}", "engine": "agy", "model": "gemini-3.0-pro"}
+    ]});
+    call_as(&s.daemon, agent_actor(&id), "feedback.failed", handed)
+        .await
+        .unwrap();
+    let all = drafts(&s).await;
+    let calls = all[0]["calls"].as_array().unwrap();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[0]["engine"], "claude");
+    assert_eq!(calls[0]["model"], "claude-opus-4-7");
+    assert_eq!(calls[1]["engine"], "agy");
+    assert_eq!(calls[1]["model"], "gemini-3.0-pro");
+}
+
+#[tokio::test]
+async fn af29_a_held_call_from_a_removed_agent_carries_neither() {
+    let s = setup(&gh_of("2.103.3"));
+    let id = named_mode(&s, "caller").await;
+    let handed = json!({"calls": [
+        {"time": 1, "agent": "agent-9999", "tool": "agent_get", "error": "no Daemon", "input": "{}"}
+    ]});
+    call_as(&s.daemon, agent_actor(&id), "feedback.failed", handed)
+        .await
+        .unwrap();
+    let all = drafts(&s).await;
+    let call = &all[0]["calls"][0];
+    assert!(call.get("engine").is_none_or(Value::is_null), "{call}");
+    assert!(call.get("model").is_none_or(Value::is_null), "{call}");
+}
