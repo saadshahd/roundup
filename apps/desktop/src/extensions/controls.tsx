@@ -46,7 +46,7 @@ export const TextArea = (props: { element: Of<"text-area">; id: string; sending:
         if (over() || props.sending.draft(props.id) === undefined) return;
         props.sending.send({ [props.element.name]: text() });
       }} />
-    <Show when={over()}><p class="panel-field-error" role="alert">{copy.tooLong(TEXT_AREA_MAX)}</p></Show>
+    <Show when={over()}><Field.ErrorText class="panel-field-error">{copy.tooLong(TEXT_AREA_MAX)}</Field.ErrorText></Show>
   </Field.Root>;
 };
 

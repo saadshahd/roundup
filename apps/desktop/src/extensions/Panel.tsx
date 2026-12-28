@@ -399,7 +399,21 @@ const keyed = (key: string, items: readonly MenuItem[], context: Context): (() =
   return item?.kind === "action" ? () => act(item.action, item.id, context) : undefined;
 };
 
-const press = (element: Of<"button">, id: string, context: Context, inputs?: Record<string, string>): void => act(element.action, id, context, inputs);
+const fieldsOf = (context: Context) => Object.fromEntries(Object.entries(context.panel.elements).flatMap(([id, element]) => {
+  if (element.kind === "select") return [[element.name, element.value ?? ""]];
+
+  if (element.kind === "toggle") return [[element.name, String(element.on)]];
+
+  if (element.kind === "text-area") return [[element.name, context.draft(id) ?? element.value ?? ""]];
+
+  return [];
+}));
+
+const press = (element: Of<"button">, id: string, context: Context, inputs?: Record<string, string>): void => {
+  const fields = fieldsOf(context);
+
+  act(element.action, id, context, Object.keys(fields).length === 0 && inputs === undefined ? undefined : { ...fields, ...inputs });
+};
 
 const off = (context: Context): boolean => context.down || context.spent;
 

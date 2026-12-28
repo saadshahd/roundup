@@ -75,6 +75,7 @@ it("hu202_button_text_and_wait_row_gain_their_fields", async () => {
   const { app } = await mount();
 
   fireEvent.click(await screen.findByRole("button", { name: "Go" }));
+  await new Promise(r => setTimeout(r, 300)); console.log("CLICKS", JSON.stringify(clicks(app)), document.querySelector(".extension-panel")?.getAttribute("data-spent"));
   expect(clicks(app)).toHaveLength(0);
   expect(document.querySelector(".panel-text")?.hasAttribute("data-error")).toBe(true);
   expect(document.querySelector(".panel-text")?.hasAttribute("data-quiet")).toBe(true);
@@ -177,4 +178,18 @@ it("hu202_other_panels_do_not_change", async () => {
   expect(document.querySelector(".panel-wait .panel-icon")).not.toBeNull();
   expect(document.querySelector(".panel-text")?.hasAttribute("data-error")).toBe(false);
   expect(document.querySelector(".panel-control")).toBeNull();
+});
+
+it("hu202_a_button_sends_all_fields", async () => {
+  const { app } = await mount();
+  const live = { ...elements(), go: { kind: "button", label: "Go", action: act("go") } } satisfies Record<string, Element>;
+
+  await screen.findByRole("button", { name: "Go" });
+  app.handlers["panel.read"] = () => ({ dir, render: "r2", panel: { root: "root", elements: live } });
+  app.emit(event({ name: "panel.changed", data: { dir, render: "r2" } }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Go" }).matches("[aria-disabled]")).toBe(false));
+  fireEvent.input(screen.getByRole("textbox", { name: "Notes" }), { target: { value: "typed" } });
+  fireEvent.click(screen.getByRole("button", { name: "Go" }));
+  await waitFor(() => expect(clicks(app)).toHaveLength(1));
+  expect(clicks(app)[0]).toMatchObject({ params: { element: "go", inputs: { mode: "a", ask: "false", notes: "typed" } } });
 });
