@@ -20,7 +20,7 @@ use schemars::JsonSchema;
 use serde_json::Value;
 
 pub(crate) const RECONNECT_WAIT: Duration = Duration::from_secs(3);
-pub(crate) const RESTART_WAIT: Duration = Duration::from_secs(20);
+pub(crate) const RESTART_WAIT: Duration = Duration::from_secs(45);
 const RECONNECT_STEP: Duration = Duration::from_millis(250);
 
 #[macro_use]
