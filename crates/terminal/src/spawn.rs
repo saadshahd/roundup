@@ -22,7 +22,7 @@ fn incarnation_of(terminal: &Value) -> Result<String, Error> {
 }
 
 impl Terminals {
-    fn allocate(&self) -> u64 {
+    pub(crate) fn allocate(&self) -> u64 {
         let number = self.next.fetch_add(1, Ordering::SeqCst);
         if let Err(err) = std::fs::write(&self.high_water, number.to_string()) {
             log::warn!("terminal {number}: high-water not saved: {err}");
