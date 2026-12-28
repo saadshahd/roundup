@@ -330,7 +330,12 @@ mod reads {
             .map(|id| {
                 (
                     id.clone(),
-                    contracts::extension::Element::Text { text: id.clone() },
+                    contracts::extension::Element::Text {
+                        text: id.clone(),
+                        quiet: None,
+                        error: None,
+                        link: None,
+                    },
                 )
             })
             .chain([(

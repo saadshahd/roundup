@@ -1,6 +1,7 @@
 import { copy as sharedCopy, word } from "../sharedCopy";
 
 export const copy = {
+  tooLong: (max: number) => `Keep it to ${max.toLocaleString()} characters or fewer. It is not sent.`,
   pickTodo: "Pick a Todo to see its path.",
   beforeShow: "This Extension has not shown a panel yet.",
   panel: (name: string) => `${name} panel`,

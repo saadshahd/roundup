@@ -7,6 +7,7 @@ import { useDisplayNow } from "../state/clock";
 import { Collapsible } from "../ui/Collapsible";
 import { Icon } from "../ink/Icon";
 import { copy } from "./copy";
+import { Linked } from "./controls";
 import { icons } from "./icons";
 import { foldOpen } from "./kept";
 
@@ -36,14 +37,14 @@ export const drawPath = (element: Of<"path">, id: string, press: (step: string) 
       </Show>
       <Show when={step.link}>{link => <a class="panel-path-link" href={link().url}>{link().text}</a>}</Show>
       <Show when={step.at}>{at => when(at())}</Show>
-      <Show when={step.mark === "optional" || step.note}><span class="panel-meta">{step.note ?? copy.optional}</span></Show>
+      <Show when={step.mark === "optional" || step.note}><span class="panel-meta">{step.note ?? copy.optional}<Show when={step.note_link}>{" "}<Linked link={step.note_link} /></Show></span></Show>
     </li>}</For>
   </ol>;
 
 export const drawFacts = (element: Of<"facts">): JSX.Element =>
   <dl class="panel-facts" aria-label={copy.facts}>
     <For each={element.rows}>{row => <div class="panel-facts-row" data-shade={row.tone ?? undefined}>
-      <dt class="panel-label">{row.label}</dt>
+      <dt class="panel-label">{row.label}<Show when={row.link}>{" "}<Linked link={row.link} /></Show></dt>
       <dd class="panel-value"><span class="panel-value-text">{row.value}</span><Show when={row.age !== undefined}><Age at={row.age ?? 0} /></Show></dd>
     </div>}</For>
   </dl>;
