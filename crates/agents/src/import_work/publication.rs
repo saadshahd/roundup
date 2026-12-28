@@ -153,16 +153,8 @@ impl Agents {
         let effective = match outcome {
             Ok(effective) => effective,
             Err(error) => {
-                let (shared, launcher, dir, source) = (
-                    Arc::clone(&self.shared),
-                    self.launcher.clone(),
-                    self.dir.clone(),
-                    source.to_owned(),
-                );
-                let recovery = crate::lane::unlaned()
-                    .joined(move || reconcile_closed_between(&shared, &dir, &launcher, &source))
-                    .await
-                    .map_err(RpcError::internal)?;
+                let recovery =
+                    reconcile_closed_between(&self.shared, &self.dir, &self.launcher, source).await;
                 if let Err(recovery) = recovery {
                     return Err(RpcError::internal(format!(
                         "{}; recovery refused: {}",

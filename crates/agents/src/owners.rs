@@ -163,7 +163,7 @@ impl Agents {
         for (id, path) in &records {
             if !kept.contains(id) {
                 let _ = std::fs::remove_file(path);
-                self.shared.keep_lost(id);
+                self.shared.keep_lost(id).await;
             }
         }
         if terminals_known {
