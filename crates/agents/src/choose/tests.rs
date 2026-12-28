@@ -229,3 +229,74 @@ async fn hu201_one_call_at_a_time_text_first() {
     }
     assert_eq!(*log.lock().unwrap(), ["text", "ask"]);
 }
+
+struct Yes;
+
+#[async_trait::async_trait]
+impl crate::claude_code::Provider for Yes {
+    async fn answer(
+        &self,
+        _: crate::claude_code::Point,
+        _: &str,
+        _: &str,
+        _: &[u8],
+        _: std::time::Duration,
+    ) -> Result<serde_json::Value, String> {
+        Ok(json!({"asks": true, "confidence": 0.99}))
+    }
+}
+
+#[tokio::test]
+async fn hu201_hu151_and_decide_never_wait() {
+    let slow_dir = tempfile::tempdir().unwrap();
+    let fast_dir = tempfile::tempdir().unwrap();
+    let slow = stand_in(slow_dir.path(), "cat > /dev/null\nsleep 30");
+    let fast = recording(
+        fast_dir.path(),
+        r#"printf '{"structured_output":{"answers":[{"item":1,"choice":"a"}]}}'"#,
+    );
+    let gate = Arc::new(Gate::default());
+    let held = {
+        let gate = Arc::clone(&gate);
+        tokio::spawn(async move {
+            choose_items(
+                &gate,
+                &slow,
+                "agy".as_ref(),
+                prepared(&[("x", false)]),
+                SIGNED,
+            )
+            .await
+        })
+    };
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(gate.state.lock().unwrap().busy);
+
+    let slot = crate::claude_code::DecideSlot::default();
+    slot.publish(crate::claude_code::Toggles {
+        screen_ask: true,
+        ..Default::default()
+    });
+    slot.bind(Arc::new(Yes));
+    let both = async {
+        let one = fast
+            .one_shot_without_project::<Wire>(
+                "s",
+                SCHEMA,
+                b"in",
+                std::time::Duration::from_secs(10),
+            )
+            .await;
+        let asked = slot
+            .screen_ask("working", b"screen", std::time::Duration::from_secs(10))
+            .await;
+        (one, asked)
+    };
+    let (one, asked) = tokio::time::timeout(std::time::Duration::from_secs(5), both)
+        .await
+        .unwrap();
+    assert!(one.is_ok());
+    assert_eq!(asked, Ok(true));
+    assert!(!held.is_finished());
+    held.abort();
+}
