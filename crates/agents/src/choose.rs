@@ -6,6 +6,8 @@ use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::Notify;
 
+use crate::agy::choose::Failure;
+
 const BOUND: Duration = Duration::from_secs(60);
 
 const SCHEMA: &str = r#"{"type":"object","properties":{"answers":{"type":"array","items":{"type":"object","properties":{"item":{"type":"integer"},"choice":{"type":["string","null"]},"reason":{"type":"string"}},"required":["item","choice"]}}},"required":["answers"]}"#;
@@ -212,17 +214,20 @@ async fn choose_items(
     let (system, input) = (system(&mark), input(&p, &mark));
     let mut calls = 0;
     while calls < 2 {
-        calls += 1;
         let given = match route {
-            Route::Claude => {
-                launcher
-                    .one_shot_without_project::<Wire>(&system, SCHEMA, input.as_bytes(), BOUND)
-                    .await
-            }
+            Route::Claude => launcher
+                .one_shot_without_project::<Wire>(&system, SCHEMA, input.as_bytes(), BOUND)
+                .await
+                .map_err(Failure::Call),
             Route::Agy => {
                 crate::agy::choose::run::<Wire>(agy, &system, SCHEMA, &input, BOUND).await
             }
         };
+        if let Err(cause @ Failure::Setup(_)) = &given {
+            log::warn!("models.choose: {engine}: {cause}");
+            break;
+        }
+        calls += 1;
         match given {
             Ok(wire) if !wire.answers.is_empty() => {
                 return Choose {

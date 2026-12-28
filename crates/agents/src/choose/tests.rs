@@ -300,3 +300,32 @@ async fn hu201_hu151_and_decide_never_wait() {
     assert!(!pending.is_finished());
     pending.abort();
 }
+
+#[tokio::test]
+async fn hu219_a_setup_failure_is_not_retried_or_counted() {
+    crate::agy::models::TEST_READ.with(|read| *read.borrow_mut() = Some(Vec::new()));
+    let dir = tempfile::tempdir().unwrap();
+    let launcher = recording(dir.path(), "exit 0");
+    let out = run(
+        &launcher,
+        prepared(&[("x", false)]),
+        Signs {
+            claude: Some(false),
+            agy: Some(true),
+        },
+    )
+    .await;
+    assert_eq!(
+        (out.status, out.calls, out.engine.as_deref()),
+        (ChooseStatus::Failed, 0, Some("agy"))
+    );
+    assert!(out.answers.iter().all(|a| a.choice.is_none()));
+}
+
+#[tokio::test]
+async fn hu219_a_failed_call_is_still_retried_and_counted() {
+    let dir = tempfile::tempdir().unwrap();
+    let launcher = recording(dir.path(), "exit 1");
+    let out = run(&launcher, prepared(&[("x", false)]), SIGNED).await;
+    assert_eq!((out.status, out.calls), (ChooseStatus::Failed, 2));
+}
