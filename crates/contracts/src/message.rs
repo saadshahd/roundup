@@ -179,6 +179,7 @@ pub enum ResultCheck {
         sha256: String,
     },
     PrChecks {
+        #[serde(alias = "repo")]
         repository: String,
         number: u32,
         head: String,
@@ -519,6 +520,33 @@ mod tests {
 
     fn parse(extra: Value) -> Result<ReportParams, serde_json::Error> {
         serde_json::from_value(stored(extra))
+    }
+
+    #[test]
+    fn rp7_a_pr_checks_check_naming_repo_parses_as_repository() {
+        let named = |key: &str| {
+            parse(
+                json!({"check": {"kind": "pr-checks", key: "saadshahd/roundup", "number": 12893, "head": "26ea6b7"}}),
+            )
+        };
+        let repo = named("repo").expect("repo is accepted");
+        assert_eq!(repo.check, named("repository").expect("repository").check);
+        let wire = serde_json::to_value(&repo).expect("serializes");
+        assert_eq!(wire["check"]["repository"], "saadshahd/roundup");
+        assert!(wire["check"].get("repo").is_none());
+    }
+
+    #[test]
+    fn rp7_a_pr_checks_check_with_both_names_or_an_unknown_field_is_refused() {
+        let both = parse(json!({"check": {"kind": "pr-checks", "repo": "a/b", "repository": "a/b", "number": 1, "head": "h"}}))
+            .expect_err("both names");
+        assert!(both.to_string().contains("duplicate field"), "{both}");
+        let unknown = parse(json!({"check": {"kind": "pr-checks", "repository": "a/b", "number": 1, "head": "h", "extra": 1}}))
+            .expect_err("unknown field");
+        assert!(
+            unknown.to_string().contains("unknown field `extra`"),
+            "{unknown}"
+        );
     }
 
     #[test]
