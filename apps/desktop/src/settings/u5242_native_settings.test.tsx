@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/te
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import axe from "axe-core";
+import userEvent from "@testing-library/user-event";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { AppSettings } from "./AppSettings";
@@ -200,4 +201,16 @@ it("u4277a_section_navigation_has_only_tabs_in_its_accessibility_tree", async ()
   const navigation = screen.getByRole("tablist", { name: "Settings" });
   const result = await axe.run(navigation, { runOnly: ["aria-required-children"] });
   expect(result.violations).toEqual([]);
+});
+
+it("u3756b_a_select_list_takes_and_returns_focus", async () => {
+  await mount();
+  await section("Agents");
+  const trigger = screen.getByRole("combobox", { name: "Permission mode" });
+  trigger.focus();
+  await userEvent.keyboard("{Enter}");
+  await waitFor(() => expect(document.activeElement?.closest(".app-select-list")).not.toBeNull());
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(trigger.getAttribute("aria-expanded")).toBe("false"));
+  await waitFor(() => expect(document.activeElement).toBe(trigger));
 });

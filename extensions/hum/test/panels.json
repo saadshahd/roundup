@@ -2,9 +2,13 @@
   {
     "root": "root",
     "elements": {
+      "head": {
+        "kind": "heading",
+        "text": "Nothing needs you"
+      },
       "add": {
         "kind": "input",
-        "label": "Give hum a Todo",
+        "label": "Give Hum a Todo",
         "name": "title"
       },
       "add-go": {
@@ -17,15 +21,16 @@
       },
       "empty": {
         "kind": "heading",
-        "text": "No Todos for hum yet"
+        "text": "Give Hum something to do"
       },
       "empty-line": {
         "kind": "text",
-        "text": "hum builds what you give it."
+        "text": "Hum picks the type of work and shows its path here."
       },
       "root": {
         "kind": "stack",
         "children": [
+          "head",
           "add",
           "add-go",
           "empty",
@@ -37,9 +42,13 @@
   {
     "root": "root",
     "elements": {
+      "head": {
+        "kind": "heading",
+        "text": "3 need you"
+      },
       "add": {
         "kind": "input",
-        "label": "Give hum a Todo",
+        "label": "Give Hum a Todo",
         "name": "title"
       },
       "add-go": {
@@ -57,45 +66,11 @@
       "wait-1-track": {
         "kind": "step-track",
         "steps": [
-          "Talk",
-          "Plan",
-          "Build",
-          "Check",
-          "Review",
-          "Land"
+          "Asked"
         ],
-        "at": 3,
-        "passed": [
-          0,
-          1,
-          2
-        ],
-        "actions": [
-          null,
-          {
-            "name": "open",
-            "args": {},
-            "open": {
-              "agent": "agent-1"
-            }
-          },
-          {
-            "name": "open",
-            "args": {},
-            "open": {
-              "agent": "agent-2"
-            }
-          },
-          {
-            "name": "open",
-            "args": {},
-            "open": {
-              "agent": "agent-3"
-            }
-          },
-          null,
-          null
-        ],
+        "at": 0,
+        "passed": [],
+        "actions": [],
         "tone": "red",
         "label": "stuck"
       },
@@ -122,7 +97,7 @@
       },
       "wait-1-terminal": {
         "kind": "button",
-        "label": "Check Agent",
+        "label": " Agent",
         "action": {
           "name": "open",
           "args": {},
@@ -165,10 +140,11 @@
         "track": "wait-1-track",
         "children": [
           "wait-1-title",
-          "wait-1-track",
           "wait-1-cause",
           "wait-1-actions"
-        ]
+        ],
+        "mark": "failed",
+        "holder": "You"
       },
       "wait-2-title": {
         "kind": "heading",
@@ -177,29 +153,11 @@
       "wait-2-track": {
         "kind": "step-track",
         "steps": [
-          "Talk",
-          "Plan",
-          "Build",
-          "Check",
-          "Review",
-          "Land"
+          "Asked"
         ],
         "at": 0,
         "passed": [],
-        "actions": [
-          {
-            "name": "open",
-            "args": {},
-            "open": {
-              "agent": "agent-1"
-            }
-          },
-          null,
-          null,
-          null,
-          null,
-          null
-        ],
+        "actions": [],
         "tone": "amber",
         "label": "you"
       },
@@ -255,9 +213,10 @@
         "track": "wait-2-track",
         "children": [
           "wait-2-title",
-          "wait-2-track",
           "wait-2-actions"
-        ]
+        ],
+        "mark": "now-yours",
+        "holder": "You"
       },
       "wait-3-title": {
         "kind": "heading",
@@ -266,46 +225,11 @@
       "wait-3-track": {
         "kind": "step-track",
         "steps": [
-          "Talk",
-          "Plan",
-          "Build",
-          "Check",
-          "Review",
-          "Land"
+          "Asked"
         ],
-        "at": 4,
-        "passed": [
-          0,
-          1,
-          2,
-          3
-        ],
-        "actions": [
-          null,
-          {
-            "name": "open",
-            "args": {},
-            "open": {
-              "agent": "agent-1"
-            }
-          },
-          {
-            "name": "open",
-            "args": {},
-            "open": {
-              "agent": "agent-2"
-            }
-          },
-          {
-            "name": "open",
-            "args": {},
-            "open": {
-              "agent": "agent-3"
-            }
-          },
-          null,
-          null
-        ],
+        "at": 0,
+        "passed": [],
+        "actions": [],
         "tone": "amber",
         "label": "you"
       },
@@ -399,11 +323,12 @@
         "track": "wait-3-track",
         "children": [
           "wait-3-title",
-          "wait-3-track",
           "wait-3-file-0",
           "wait-3-file-1",
           "wait-3-actions"
-        ]
+        ],
+        "mark": "now-yours",
+        "holder": "You"
       },
       "wait-4-title": {
         "kind": "heading",
@@ -412,31 +337,11 @@
       "wait-4-track": {
         "kind": "step-track",
         "steps": [
-          "Talk",
-          "Plan",
-          "Build",
-          "Check",
-          "Review",
-          "Land"
+          "Asked"
         ],
-        "at": 1,
-        "passed": [
-          0
-        ],
-        "actions": [
-          null,
-          {
-            "name": "open",
-            "args": {},
-            "open": {
-              "agent": "agent-1"
-            }
-          },
-          null,
-          null,
-          null,
-          null
-        ],
+        "at": 0,
+        "passed": [],
+        "actions": [],
         "tone": "accent",
         "label": "Agent"
       },
@@ -479,9 +384,10 @@
         "track": "wait-4-track",
         "children": [
           "wait-4-title",
-          "wait-4-track",
           "wait-4-actions"
-        ]
+        ],
+        "mark": "now",
+        "holder": "Plan Agent"
       },
       "wait-5-title": {
         "kind": "heading",
@@ -490,36 +396,13 @@
       "wait-5-track": {
         "kind": "step-track",
         "steps": [
-          "Talk",
-          "Plan",
-          "Build",
-          "Check",
-          "Review",
-          "Land"
+          "Asked"
         ],
-        "at": 2,
-        "passed": [
-          1
-        ],
-        "actions": [
-          null,
-          null,
-          {
-            "name": "open",
-            "args": {},
-            "open": {
-              "agent": "agent-2"
-            }
-          },
-          null,
-          null,
-          null
-        ],
+        "at": 0,
+        "passed": [],
+        "actions": [],
         "tone": "accent",
-        "label": "Agent",
-        "skipped": [
-          0
-        ]
+        "label": "Agent"
       },
       "wait-5-actions": {
         "kind": "action-bar",
@@ -560,9 +443,10 @@
         "track": "wait-5-track",
         "children": [
           "wait-5-title",
-          "wait-5-track",
           "wait-5-actions"
-        ]
+        ],
+        "mark": "now",
+        "holder": "Build Agent"
       },
       "wait-16-title": {
         "kind": "heading",
@@ -571,45 +455,11 @@
       "wait-16-track": {
         "kind": "step-track",
         "steps": [
-          "Talk",
-          "Plan",
-          "Build",
-          "Check 1/3",
-          "Review",
-          "Land"
+          "Asked"
         ],
-        "at": 3,
-        "passed": [
-          0,
-          1,
-          2
-        ],
-        "actions": [
-          null,
-          {
-            "name": "open",
-            "args": {},
-            "open": {
-              "agent": "agent-1"
-            }
-          },
-          {
-            "name": "open",
-            "args": {},
-            "open": {
-              "agent": "agent-2"
-            }
-          },
-          {
-            "name": "open",
-            "args": {},
-            "open": {
-              "agent": "agent-3"
-            }
-          },
-          null,
-          null
-        ],
+        "at": 0,
+        "passed": [],
+        "actions": [],
         "tone": "accent",
         "label": "Agent"
       },
@@ -652,9 +502,10 @@
         "track": "wait-16-track",
         "children": [
           "wait-16-title",
-          "wait-16-track",
           "wait-16-actions"
-        ]
+        ],
+        "mark": "now",
+        "holder": "Fix Agent"
       },
       "wait-6-title": {
         "kind": "heading",
@@ -663,45 +514,11 @@
       "wait-6-track": {
         "kind": "step-track",
         "steps": [
-          "Talk",
-          "Plan",
-          "Build",
-          "Check",
-          "Review",
-          "Land"
+          "Asked"
         ],
-        "at": 3,
-        "passed": [
-          0,
-          1,
-          2
-        ],
-        "actions": [
-          null,
-          {
-            "name": "open",
-            "args": {},
-            "open": {
-              "agent": "agent-1"
-            }
-          },
-          {
-            "name": "open",
-            "args": {},
-            "open": {
-              "agent": "agent-2"
-            }
-          },
-          {
-            "name": "open",
-            "args": {},
-            "open": {
-              "agent": "agent-3"
-            }
-          },
-          null,
-          null
-        ],
+        "at": 0,
+        "passed": [],
+        "actions": [],
         "tone": "text",
         "label": "hum"
       },
@@ -744,9 +561,10 @@
         "track": "wait-6-track",
         "children": [
           "wait-6-title",
-          "wait-6-track",
           "wait-6-actions"
-        ]
+        ],
+        "mark": "now",
+        "holder": "hum"
       },
       "wait-7-title": {
         "kind": "heading",
@@ -755,29 +573,11 @@
       "wait-7-track": {
         "kind": "step-track",
         "steps": [
-          "Talk",
-          "Plan",
-          "Build",
-          "Check",
-          "Review",
-          "Land"
+          "Asked"
         ],
-        "at": 5,
-        "passed": [
-          0,
-          1,
-          2,
-          3,
-          4
-        ],
-        "actions": [
-          null,
-          null,
-          null,
-          null,
-          null,
-          null
-        ],
+        "at": 0,
+        "passed": [],
+        "actions": [],
         "tone": "text",
         "label": "hum"
       },
@@ -788,8 +588,21 @@
         "title": "#7 Todo 7",
         "track": "wait-7-track",
         "children": [
-          "wait-7-title",
-          "wait-7-track"
+          "wait-7-title"
+        ],
+        "mark": "now",
+        "holder": "hum"
+      },
+      "fold-moving": {
+        "kind": "fold",
+        "heading": "moving",
+        "count": 5,
+        "children": [
+          "wait-4",
+          "wait-5",
+          "wait-16",
+          "wait-6",
+          "wait-7"
         ]
       },
       "wait-8-title": {
@@ -839,12 +652,7 @@
       "wait-8-line": {
         "kind": "step-track",
         "steps": [
-          "Talk",
-          "Plan",
-          "Build",
-          "Check",
-          "Review",
-          "Land"
+          "Asked"
         ],
         "at": 0,
         "passed": [],
@@ -861,6 +669,46 @@
           "wait-8-title",
           "wait-8-after",
           "wait-8-actions"
+        ],
+        "mark": "next"
+      },
+      "wait-9-title": {
+        "kind": "heading",
+        "text": "#9 Todo 9"
+      },
+      "wait-9-chip": {
+        "kind": "chip",
+        "text": "waits on #8",
+        "tone": "neutral"
+      },
+      "wait-9-line": {
+        "kind": "step-track",
+        "steps": [
+          "Asked"
+        ],
+        "at": 0,
+        "passed": [],
+        "label": ""
+      },
+      "wait-9": {
+        "kind": "wait-row",
+        "icon": "clock",
+        "tone": "neutral",
+        "title": "#9 Todo 9",
+        "chip": "wait-9-chip",
+        "track": "wait-9-line",
+        "children": [
+          "wait-9-title"
+        ],
+        "mark": "next"
+      },
+      "fold-queued": {
+        "kind": "fold",
+        "heading": "queued",
+        "count": 2,
+        "children": [
+          "wait-8",
+          "wait-9"
         ]
       },
       "wait-10-title": {
@@ -870,47 +718,11 @@
       "wait-10-track": {
         "kind": "step-track",
         "steps": [
-          "Talk",
-          "Plan",
-          "Build",
-          "Check",
-          "Review",
-          "Land"
+          "Asked"
         ],
-        "at": 5,
-        "passed": [
-          0,
-          1,
-          2,
-          3,
-          4
-        ],
-        "actions": [
-          null,
-          {
-            "name": "open",
-            "args": {},
-            "open": {
-              "agent": "agent-1"
-            }
-          },
-          {
-            "name": "open",
-            "args": {},
-            "open": {
-              "agent": "agent-2"
-            }
-          },
-          {
-            "name": "open",
-            "args": {},
-            "open": {
-              "agent": "agent-3"
-            }
-          },
-          null,
-          null
-        ],
+        "at": 0,
+        "passed": [],
+        "actions": [],
         "tone": "green",
         "label": ""
       },
@@ -940,9 +752,9 @@
         "track": "wait-10-track",
         "children": [
           "wait-10-title",
-          "wait-10-track",
           "wait-10-actions"
-        ]
+        ],
+        "mark": "done"
       },
       "wait-11-title": {
         "kind": "heading",
@@ -951,29 +763,11 @@
       "wait-11-track": {
         "kind": "step-track",
         "steps": [
-          "Talk",
-          "Plan",
-          "Build",
-          "Check",
-          "Review",
-          "Land"
+          "Asked"
         ],
-        "at": 5,
-        "passed": [
-          0,
-          1,
-          2,
-          3,
-          4
-        ],
-        "actions": [
-          null,
-          null,
-          null,
-          null,
-          null,
-          null
-        ],
+        "at": 0,
+        "passed": [],
+        "actions": [],
         "tone": "green",
         "label": ""
       },
@@ -1016,9 +810,18 @@
         "track": "wait-11-track",
         "children": [
           "wait-11-title",
-          "wait-11-track",
           "wait-11-unlanded",
           "wait-11-actions"
+        ],
+        "mark": "done"
+      },
+      "fold-landed since yesterday": {
+        "kind": "fold",
+        "heading": "landed since yesterday",
+        "count": 2,
+        "children": [
+          "wait-10",
+          "wait-11"
         ]
       },
       "wait-15-title": {
@@ -1055,12 +858,7 @@
       "wait-15-line": {
         "kind": "step-track",
         "steps": [
-          "Talk",
-          "Plan",
-          "Build",
-          "Check",
-          "Review",
-          "Land"
+          "Asked"
         ],
         "at": 0,
         "passed": [],
@@ -1077,25 +875,30 @@
           "wait-15-title",
           "wait-15-kept",
           "wait-15-actions"
+        ],
+        "mark": "next"
+      },
+      "fold-dropped": {
+        "kind": "fold",
+        "heading": "dropped",
+        "count": 1,
+        "children": [
+          "wait-15"
         ]
       },
       "root": {
         "kind": "stack",
         "children": [
+          "head",
           "add",
           "add-go",
           "wait-1",
           "wait-2",
           "wait-3",
-          "wait-4",
-          "wait-5",
-          "wait-16",
-          "wait-6",
-          "wait-7",
-          "wait-8",
-          "wait-10",
-          "wait-11",
-          "wait-15"
+          "fold-moving",
+          "fold-queued",
+          "fold-landed since yesterday",
+          "fold-dropped"
         ]
       }
     }
@@ -1103,9 +906,13 @@
   {
     "root": "root",
     "elements": {
+      "head": {
+        "kind": "heading",
+        "text": "Nothing needs you"
+      },
       "add": {
         "kind": "input",
-        "label": "Give hum a Todo",
+        "label": "Give Hum a Todo",
         "name": "title"
       },
       "add-go": {
@@ -1128,12 +935,7 @@
       "wait-12-line": {
         "kind": "step-track",
         "steps": [
-          "Talk",
-          "Plan",
-          "Build",
-          "Check",
-          "Review",
-          "Land"
+          "Asked"
         ],
         "at": 0,
         "passed": [],
@@ -1148,14 +950,24 @@
         "track": "wait-12-line",
         "children": [
           "wait-12-title"
+        ],
+        "mark": "next"
+      },
+      "fold-queued": {
+        "kind": "fold",
+        "heading": "queued",
+        "count": 1,
+        "children": [
+          "wait-12"
         ]
       },
       "root": {
         "kind": "stack",
         "children": [
+          "head",
           "add",
           "add-go",
-          "wait-12"
+          "fold-queued"
         ]
       }
     }
@@ -1163,9 +975,13 @@
   {
     "root": "root",
     "elements": {
+      "head": {
+        "kind": "heading",
+        "text": "1 need you"
+      },
       "add": {
         "kind": "input",
-        "label": "Give hum a Todo",
+        "label": "Give Hum a Todo",
         "name": "title"
       },
       "add-go": {
@@ -1183,29 +999,11 @@
       "wait-13-track": {
         "kind": "step-track",
         "steps": [
-          "Talk",
-          "Plan",
-          "Build",
-          "Check",
-          "Review",
-          "Land"
+          "Asked"
         ],
         "at": 0,
         "passed": [],
-        "actions": [
-          {
-            "name": "open",
-            "args": {},
-            "open": {
-              "agent": "agent-1"
-            }
-          },
-          null,
-          null,
-          null,
-          null,
-          null
-        ],
+        "actions": [],
         "tone": "amber",
         "label": "you"
       },
@@ -1249,13 +1047,15 @@
         "track": "wait-13-track",
         "children": [
           "wait-13-title",
-          "wait-13-track",
           "wait-13-actions"
-        ]
+        ],
+        "mark": "now-yours",
+        "holder": "You"
       },
       "root": {
         "kind": "stack",
         "children": [
+          "head",
           "add",
           "add-go",
           "wait-13"
@@ -1266,9 +1066,13 @@
   {
     "root": "root",
     "elements": {
+      "head": {
+        "kind": "heading",
+        "text": "Nothing needs you"
+      },
       "add": {
         "kind": "input",
-        "label": "Give hum a Todo",
+        "label": "Give Hum a Todo",
         "name": "title"
       },
       "add-go": {
@@ -1286,38 +1090,11 @@
       "wait-14-track": {
         "kind": "step-track",
         "steps": [
-          "Talk",
-          "Plan",
-          "Build",
-          "Check",
-          "Review",
-          "Land"
+          "Asked"
         ],
-        "at": 2,
-        "passed": [
-          0,
-          1
-        ],
-        "actions": [
-          null,
-          {
-            "name": "open",
-            "args": {},
-            "open": {
-              "agent": "agent-1"
-            }
-          },
-          {
-            "name": "open",
-            "args": {},
-            "open": {
-              "agent": "agent-2"
-            }
-          },
-          null,
-          null,
-          null
-        ],
+        "at": 0,
+        "passed": [],
+        "actions": [],
         "tone": "accent",
         "label": "Agent"
       },
@@ -1360,16 +1137,26 @@
         "track": "wait-14-track",
         "children": [
           "wait-14-title",
-          "wait-14-track",
           "wait-14-actions"
+        ],
+        "mark": "now",
+        "holder": "Check Agent"
+      },
+      "fold-moving": {
+        "kind": "fold",
+        "heading": "moving",
+        "count": 1,
+        "children": [
+          "wait-14"
         ]
       },
       "root": {
         "kind": "stack",
         "children": [
+          "head",
           "add",
           "add-go",
-          "wait-14"
+          "fold-moving"
         ]
       }
     }

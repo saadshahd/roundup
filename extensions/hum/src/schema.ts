@@ -68,6 +68,7 @@ const Shipped = z.object({
 	runBranchPrefix: branchPrefix.describe("Each run builds on the branch this prefix and its item id make."),
 	claimPrefix: branchPrefix.describe("A claim is the first push of the branch this prefix and its item id make."),
 	readyLabel: name.describe("The label that marks an issue ready for hum."),
+	reviewCheck: name.describe("The base's required check whose pass on a merged head counts as a review of that change."),
 	mergeMethod: z.enum(MERGE_METHODS).describe("How a released pull request merges."),
 	alwaysPullRequest: z
 		.boolean()

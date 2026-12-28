@@ -115,3 +115,24 @@ describe("HU138", () => {
 		expect(spawns).toHaveLength(2);
 	});
 });
+
+describe("HU217", () => {
+	it("hu217_a_report_through_the_tool_needs_no_agent_id", () => {
+		const manifest: { commands: { name: string; args: { key: string; required?: boolean }[] }[] } = JSON.parse(read("rup-extension.json"));
+		const args = manifest.commands.find((command) => command.name === "step-ended")?.args ?? [];
+
+		expect(args.find((arg) => arg.key === "agent")?.required).not.toBe(true);
+		expect(args.find((arg) => arg.key === "event")?.required).toBe(true);
+	});
+
+	it("hu217_a_step_prompt_names_the_tool_then_the_rup_command", async () => {
+		const { runs, spawns } = world("Kind: docs");
+
+		await runs.owned(1);
+
+		const prompt = spawns[0]?.prompt ?? "";
+
+		expect(prompt).toContain("`extension_run`");
+		expect(prompt.indexOf("extension_run")).toBeLessThan(prompt.indexOf("rup hum step-ended --event"));
+	});
+});

@@ -10,7 +10,7 @@
       "summary": "Report which way a step went",
       "args": [
         { "key": "event", "type": "string", "required": true },
-        { "key": "agent", "type": "string", "required": true },
+        { "key": "agent", "type": "string" },
         { "key": "check", "type": "string" }
       ]
     },

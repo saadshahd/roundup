@@ -4,12 +4,13 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createRuns, type Host, type Library, type ReadyChange, type Report, type StepSpawn, type TodoText, type CiStart } from "./run.ts";
 import type { Saved } from "./saved.ts";
+import type { PrReport } from "../../../packages/contracts/generated/extension_pr/PrReport";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import { labelsFor } from "./labels.ts";
 import { runCheck } from "./checks.ts";
-import { pushBase, syncBase } from "./base.ts";
+import { bringBase, pushBase, syncBase } from "./base.ts";
 import { readChange } from "./change.ts";
 import * as z from "zod";
 import { LandArgs, landOnRunner } from "./ci-land.ts";
@@ -55,13 +56,13 @@ type Dollar = {
 	};
 };
 
-type TodoFrame = { readonly id: number; readonly event: string; readonly answer?: string | null; readonly ready?: ReadyChange };
+type TodoFrame = { readonly id: number; readonly event: string; readonly answer?: string | null; readonly ready?: ReadyChange; readonly pr?: PrReport | null };
 
 type CiStepArgs = { readonly todo: { readonly id: number }; readonly step: string; readonly branch: string; readonly answer?: string };
 
 type Hello = { readonly granted: readonly string[] };
 
-type StepEndedArgs = { readonly event: string; readonly agent: string; readonly check?: string };
+type StepEndedArgs = { readonly event: string; readonly agent?: string; readonly check?: string };
 
 type ClickFrame = { readonly action: string; readonly args: { readonly todo?: number }; readonly inputs?: Readonly<Record<string, string>> };
 
@@ -161,6 +162,8 @@ const runAt = async (command: string, cwd: string, commit: string) => {
 
 const INTAKE = "intake";
 
+const TALLY = "tally";
+
 const run = promisify(execFile);
 
 const ghIn = (cwd: string): Gh => async (args) => (await run("gh", [...args], { cwd })).stdout;
@@ -180,17 +183,20 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 		return kept === true || kept === null || "links" in kept ? undefined : kept;
 	};
 
+	const doneWith = async (keeps: (saved: Saved) => boolean): Promise<number[]> => {
+		const done = (await $.todos.list()).filter((todo) => todo.owner?.id === SELF && todo.done);
+		const kept = await Promise.all(done.map(async (todo) => ({ id: todo.id, saved: await load(todo.id) })));
+
+		return kept.filter(({ saved }) => saved !== undefined && keeps(saved)).map(({ id }) => id);
+	};
+
 	return {
 	todo: (id) => $.todos.get({ id }),
 	order: async () => (await $.todos.list()).map((todo) => todo.id),
 	owned: async () => (await $.todos.list()).filter((todo) => todo.owner?.id === SELF && !todo.done).map((todo) => todo.id),
 	load,
-	landed: async () => {
-		const done = (await $.todos.list()).filter((todo) => todo.owner?.id === SELF && todo.done);
-		const kept = await Promise.all(done.map(async (todo) => ({ id: todo.id, saved: await load(todo.id) })));
-
-		return kept.filter(({ saved }) => saved?.landed === true).map(({ id }) => id);
-	},
+	landed: async () => doneWith((saved) => saved.landed === true),
+	unreviewed: async () => doneWith((saved) => saved.unreviewed === true),
 	asking: async () => {
 		const mine = (await $.todos.list()).filter((todo) => todo.owner?.id === "you" && !todo.done);
 		const kept = await Promise.all(mine.map(async (todo) => ({ id: todo.id, saved: await load(todo.id) })));
@@ -202,6 +208,26 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 		const kept = await Promise.all(mine.map(async (todo) => ({ id: todo.id, saved: await load(todo.id) })));
 
 		return kept.filter(({ saved }) => saved?.stopped === true).map(({ id }) => id);
+	},
+	tally: {
+		read: async () => {
+			const kept = await $.store.get({ key: TALLY });
+
+			return kept !== null && kept !== true && "tally" in kept && kept.tally !== undefined ? kept.tally : {};
+		},
+		write: async (tally) => void (await $.store.set({ key: TALLY, value: { tally } })),
+	},
+	prLink: async (number) => {
+		let found: RegExpExecArray | null = null;
+
+		try {
+			found = /github\.com[:/](.+?)(?:\.git)?$/.exec(git(["remote", "get-url", "origin"], await project()).trim());
+		} catch {
+			return undefined;
+		}
+
+
+		return found === null ? undefined : `https://github.com/${found[1]}/pull/${number}`;
 	},
 	save: async (id, record) => {
 		await $.store.set({ key: runKey(id), value: record ?? null });
@@ -283,8 +309,10 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 		return unlandedFiles(worktreeOf(await project(), branch));
 	},
 	push: async (branch) => {
-		git(["push", "--force-with-lease", "origin", `${branch}:refs/heads/${branch}`], worktreeOf(await project(), branch));
+		git(["push", "origin", `${branch}:refs/heads/${branch}`], worktreeOf(await project(), branch));
 	},
+	head: async (branch) => git(["rev-parse", branch], await project()) || undefined,
+	bring: async (branch, base) => bringBase(worktreeOf(await project(), branch), base),
 	linkPr: async (id, number) => {
 		await $.todos.update({ id, title: null, body: null, pr: number });
 	},
@@ -442,6 +470,7 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 			await (await restored()).answered(frame.id, { text: frame.answer });
 			await intake?.answered(frame.id, frame.answer);
 		}
+		else if (frame.event === "pr" && frame.pr != null) await (await restored()).pr(frame.id, frame.pr);
 		else if (frame.event === "taken" || frame.event === "lapsed") await (await restored()).dropped(frame.id);
 	});
 

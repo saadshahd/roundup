@@ -70,20 +70,20 @@ it("pl1_an_unknown_tab_fails_visibly_and_opens_nothing", async () => {
 });
 
 it("pl2_a_settings_link_opens_its_page_and_focuses_the_control", async () => {
-  await saveAppSettings({ engine: "chosen-engine" });
+  await saveAppSettings({ permissionMode: "plan" });
   const m = await mount();
 
-  m.receive({ kind: "link", url: `roundup://settings/agents?project=${KEY}#model` });
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Model")));
+  m.receive({ kind: "link", url: `roundup://settings/agents?project=${KEY}#permission` });
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Permission mode", { selector: "button" })));
 });
 
 it("pl2_opening_a_settings_link_changes_no_setting", async () => {
-  await saveAppSettings({ engine: "chosen-engine" });
+  await saveAppSettings({ permissionMode: "plan" });
   const m = await mount();
   const before = localStorage.getItem("roundup:app-settings");
 
-  m.receive({ kind: "link", url: `roundup://settings/agents?project=${KEY}#model` });
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Model")));
+  m.receive({ kind: "link", url: `roundup://settings/agents?project=${KEY}#permission` });
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Permission mode", { selector: "button" })));
   expect(localStorage.getItem("roundup:app-settings")).toBe(before);
   expect(m.app.calls.map(call => call.method).filter(method => /set|save|write/i.test(method))).toEqual([]);
 });

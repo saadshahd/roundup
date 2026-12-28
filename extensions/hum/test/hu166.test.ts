@@ -82,7 +82,7 @@ describe("HU166", () => {
 			const question = asked.at(-1);
 
 			expect(question?.text, call).toContain(`${call} broke`);
-			expect(question?.text, call).toMatch(/^The step \w+ stopped on an error/);
+			expect(question?.text, call).toMatch(/^The (step \w+ stopped on an error|pull request could not go on)/);
 			expect(question?.choices, call).toEqual(["Run again", "Stop"]);
 			expect(heard, call).toEqual({ done: true });
 		}
@@ -112,24 +112,29 @@ describe("HU166", () => {
 	it("hu166_run_again_reruns_the_current_step", async () => {
 		const w = await reported("requiresPr");
 
+		const before = w.asked.length;
+
 		w.failing.clear();
 		w.calls.length = 0;
 		await w.runs.answered(1, { choice: "Run again" });
 
 		expect(w.spawns).toHaveLength(1);
 		expect(w.calls).toContain("push");
-		expect(w.asked.at(-1)?.text).toContain("Pull request #1 is open");
+		expect(w.asked).toHaveLength(before);
 	});
 
 	it("hu166_run_again_opens_no_second_pr", async () => {
 		const w = await reported("armAutoMerge");
 
 		expect(w.opened()).toBe(1);
+
+		const before = w.asked.length;
+
 		w.failing.clear();
 		await w.runs.answered(1, { choice: "Run again" });
 
 		expect(w.opened()).toBe(1);
-		expect(w.asked.at(-1)?.text).toContain("Pull request #1 is open");
+		expect(w.asked).toHaveLength(before);
 	});
 
 	it("hu166_stop_ends_the_todo", async () => {

@@ -1,7 +1,7 @@
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 import type { CheckRan } from "./checks.ts";
 import type { Change } from "./decide/risk.ts";
-import type { ReproFiles, Saved } from "./saved.ts";
+import type { ReproFiles, Saved, Tally } from "./saved.ts";
 
 export type TodoText = { readonly id: number; readonly title: string; readonly body: string; readonly refs: readonly string[]; readonly blocked?: boolean; readonly blockers?: readonly number[] };
 
@@ -55,6 +55,9 @@ export type Host = {
 	readonly syncBase?: (base: string) => Promise<void>;
 	readonly pushBase?: (base: string) => Promise<void>;
 	readonly unlanded?: (branch: string) => Promise<readonly string[]>;
+	readonly head?: (branch: string) => Promise<string | undefined>;
+	readonly bring?: (branch: string, base: string) => Promise<{ readonly conflicts: readonly string[] }>;
+	readonly unreviewed?: () => Promise<readonly number[]>;
 	readonly push?: (branch: string) => Promise<void>;
 	readonly linkPr?: (id: number, number: number) => Promise<void>;
 	readonly patchId?: (branch: string) => Promise<string | undefined>;
@@ -63,6 +66,8 @@ export type Host = {
 	readonly landed?: () => Promise<readonly number[]>;
 	readonly asking?: () => Promise<readonly number[]>;
 	readonly stopped?: () => Promise<readonly number[]>;
+	readonly tally?: { readonly read: () => Promise<Tally>; readonly write: (tally: Tally) => Promise<void> };
+	readonly prLink?: (number: number) => Promise<string | undefined>;
 	readonly load?: (id: number) => Promise<Saved | undefined>;
 	readonly save?: (id: number, record: Saved | undefined) => Promise<void>;
 };

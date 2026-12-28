@@ -462,6 +462,7 @@ pub(crate) trait Host: Send + Sync {
     fn github_wait(&self) -> (Arc<GithubWait>, u64);
     fn open_prs(&self) -> Vec<u32>;
     fn linked(&self, number: u32) -> Vec<u32>;
+    fn extension_holds(&self, number: u32) -> bool;
     async fn hear(&self, hear: &Hear);
 }
 
@@ -519,6 +520,10 @@ impl Host for Live {
         self.todos.linked_open(number)
     }
 
+    fn extension_holds(&self, number: u32) -> bool {
+        self.todos.extension_holds_pr(number)
+    }
+
     async fn hear(&self, hear: &Hear) {
         let Some(daemon) = self.me.get().and_then(std::sync::Weak::upgrade) else {
             return;
@@ -552,6 +557,10 @@ async fn round(watches: &PrWatches, project: &Path, host: &dyn Host) -> Unread {
         host.hear(hear).await;
     }
     for due in dues {
+        if host.extension_holds(due.number) {
+            watches.noted(&due);
+            continue;
+        }
         if let (Some(owner), Some(body)) = (&due.owner, &due.body)
             && let Err(err) = host.note(owner, body).await
         {

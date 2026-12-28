@@ -146,6 +146,7 @@ impl World {
         page.shuffle_state
             .store(config.seed.wrapping_mul(2) + 1, Relaxed);
         page.journal.store(u32::from(config.power_loss), Relaxed);
+        std::os::unix::fs::symlink(&shim, root.join("../shim.so"))?;
         sim_page::put(&page.root, root.as_os_str().as_encoded_bytes());
         page.magic.store(sim_page::MAGIC, SeqCst);
 
@@ -286,6 +287,15 @@ impl World {
         };
         let (epoll, add) = (self.epoll.as_raw_fd(), libc::EPOLL_CTL_ADD);
         if unsafe { libc::epoll_ctl(epoll, add, fd, &raw mut event) } == 0 {
+            Ok(())
+        } else {
+            Err(Error::last_os_error())
+        }
+    }
+
+    pub fn unwatch(&self, fd: RawFd) -> io::Result<()> {
+        let (epoll, none) = (self.epoll.as_raw_fd(), std::ptr::null_mut());
+        if unsafe { libc::epoll_ctl(epoll, libc::EPOLL_CTL_DEL, fd, none) } == 0 {
             Ok(())
         } else {
             Err(Error::last_os_error())

@@ -152,6 +152,7 @@
 	"runBranchPrefix": "hum/run/",
 	"claimPrefix": "hum/claim/",
 	"readyLabel": "hum:ready",
+	"reviewCheck": "review",
 	"mergeMethod": "squash",
 	"alwaysPullRequest": false,
 	"models": {

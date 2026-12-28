@@ -128,7 +128,7 @@ export const createWatches = ({ connected, exited, streaming, shownTo, disposed 
     if (cleared.length) setUnseen(draft => { for (const id of cleared) delete draft[id]; });
   };
 
-  const reconcile = (): void => reconcileTo(plan());
+  const reconcile = (): void => { if (!disposed()) reconcileTo(plan()); };
 
   createEffect(plan, reconcileTo);
 
