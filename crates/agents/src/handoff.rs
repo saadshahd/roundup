@@ -255,7 +255,7 @@ pub fn brief_text(brief: &Brief<'_>) -> String {
     let mut section = "";
     let mut shown = items.len();
     let mut clipped = false;
-    for (at, (head, _, line)) in items.iter().enumerate() {
+    for (at, (head, kind, line)) in items.iter().enumerate() {
         let title = if *head == section {
             String::new()
         } else {
@@ -264,7 +264,7 @@ pub fn brief_text(brief: &Brief<'_>) -> String {
         let need = title.len() + line.len() + 1;
         if text.len() + need > budget {
             let room = budget.saturating_sub(text.len() + title.len() + 1);
-            if section.is_empty() || section != *head || matches!(items[at].1, Line::Plain) {
+            if section.is_empty() || section != *head || matches!(kind, Line::Plain) {
                 text.push_str(&title);
                 text.push_str(clip(line, room));
                 text.push('\n');
@@ -280,7 +280,7 @@ pub fn brief_text(brief: &Brief<'_>) -> String {
         text.push('\n');
         section = head;
     }
-    let left = &items[shown..];
+    let left = items.get(shown..).unwrap_or_default();
     if shown == items.len() && !clipped {
         return text;
     }
@@ -323,20 +323,21 @@ pub fn brief_text(brief: &Brief<'_>) -> String {
 impl Agents {
     pub async fn diff_stat(&self, id: &str) -> Option<String> {
         let worktree = self.shared.worktree_on_core(id).await.ok()??;
-        tokio::task::spawn_blocking(move || {
-            let mut command = rpc::busy::command("git");
-            command.arg("-C").arg(&worktree.path).args([
-                "--no-pager",
-                "diff",
-                "--stat",
-                "--no-color",
-            ]);
-            let out = rpc::busy::output(&mut command).ok()?;
-            let text = String::from_utf8(out.stdout).ok()?;
-            (out.status.success() && !text.trim().is_empty()).then_some(text)
-        })
-        .await
-        .ok()?
+        crate::lane::unlaned()
+            .joined(move || {
+                let mut command = rpc::busy::command("git");
+                command.arg("-C").arg(&worktree.path).args([
+                    "--no-pager",
+                    "diff",
+                    "--stat",
+                    "--no-color",
+                ]);
+                let out = rpc::busy::output(&mut command).ok()?;
+                let text = String::from_utf8(out.stdout).ok()?;
+                (out.status.success() && !text.trim().is_empty()).then_some(text)
+            })
+            .await
+            .ok()?
     }
 
     pub fn now(&self) -> i64 {
