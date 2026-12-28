@@ -886,12 +886,25 @@ fn inside(file: &str, roots: &[&Path]) -> bool {
 
 fn resolved(path: &Path) -> PathBuf {
     let mut rest = Vec::new();
-    let mut head = path;
+    let mut head = path.to_path_buf();
+    let mut hops = 0;
     loop {
         if let Ok(real) = head.canonicalize() {
             return rest.iter().rev().fold(real, |real, part| real.join(part));
         }
-        match (head.parent(), head.file_name()) {
+        if hops < 40
+            && let Ok(target) = std::fs::read_link(&head)
+        {
+            hops += 1;
+            head = match head.parent() {
+                Some(parent) => parent.join(target),
+                None => target,
+            };
+            continue;
+        }
+        let parent = head.parent().map(Path::to_path_buf);
+        let name = head.file_name().map(|name| name.to_owned());
+        match (parent, name) {
             (Some(parent), Some(name)) => {
                 rest.push(name);
                 head = parent;
