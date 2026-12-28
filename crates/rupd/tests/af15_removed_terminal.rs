@@ -21,8 +21,19 @@ struct World {
 
 impl World {
     async fn start() -> Self {
-        let dir = tempfile::tempdir().unwrap();
-        let data = tempfile::tempdir().unwrap();
+        Self::start_in(tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap()).await
+    }
+
+    async fn restart(self) -> Self {
+        let Self {
+            daemon, dir, _data, ..
+        } = self;
+        drop(daemon);
+        let _ = std::fs::remove_file(dir.path().join("rupd.sock"));
+        Self::start_in(dir, _data).await
+    }
+
+    async fn start_in(dir: tempfile::TempDir, data: tempfile::TempDir) -> Self {
         let rupd = PathBuf::from(env!("CARGO_BIN_EXE_rupd"));
         let rup = rupd.with_file_name("rup");
         assert!(rup.is_file(), "cargo build -p rup first");
@@ -178,4 +189,64 @@ async fn af15_a_read_of_a_terminal_never_held_and_other_failures_still_record() 
         .await
         .expect_err("missing id");
     assert_eq!(drafts(&w).await, 2);
+}
+
+#[tokio::test]
+async fn af28_a_read_of_a_terminal_removed_before_a_restart_records_no_call() {
+    let w = World::start().await;
+    let terminal = {
+        let parent = w.workstream("w1").await;
+        let opened = w
+            .user
+            .request("terminal.open", json!({"workstream": parent}))
+            .await
+            .unwrap();
+        let id = opened["terminal_id"].as_str().unwrap().to_owned();
+        w.user
+            .request("terminal.close", json!({"id": id}))
+            .await
+            .unwrap();
+        id
+    };
+    let w = w.restart().await;
+    w.user
+        .request("daemon.setReporting", json!({"automaticReports": true}))
+        .await
+        .unwrap();
+    let parent = w.workstream("w2").await;
+    let reader = w.spawn(&w.user, &parent).await;
+    let agent = w.as_agent(&reader).await;
+    for method in TOOLS {
+        let err = agent
+            .request(method, params(method, &terminal))
+            .await
+            .expect_err(method);
+        assert!(err.to_string().contains("-32001"), "{method}: {err}");
+        assert!(
+            err.to_string()
+                .contains(&format!("not found: terminal {terminal}")),
+            "{method}: {err}"
+        );
+    }
+    assert_eq!(drafts(&w).await, 0);
+}
+
+#[tokio::test]
+async fn af28_a_read_of_a_terminal_never_allocated_still_records_after_a_restart() {
+    let w = World::start().await;
+    removed_terminal(&w).await;
+    let w = w.restart().await;
+    w.user
+        .request("daemon.setReporting", json!({"automaticReports": true}))
+        .await
+        .unwrap();
+    let parent = w.workstream("w2").await;
+    let reader = w.spawn(&w.user, &parent).await;
+    let agent = w.as_agent(&reader).await;
+    let err = agent
+        .request("terminal.screen", params("terminal.screen", "99999"))
+        .await
+        .expect_err("never allocated");
+    assert!(err.to_string().contains("-32001"), "{err}");
+    assert_eq!(drafts(&w).await, 1);
 }
