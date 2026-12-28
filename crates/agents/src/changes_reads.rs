@@ -37,7 +37,10 @@ impl Agents {
         let git = self.shared.git.clone();
         let project = self.shared.project_dir.clone();
         let groups = crate::lane::git()
-            .blocking(move || git.bounded().read_owned_groups(&project, &edits, &starts))
+            .blocking(move || {
+                git.for_busy_read()
+                    .read_owned_groups(&project, &edits, &starts)
+            })
             .await?;
         Ok(contracts::agent::OwnedChanges { groups })
     }
