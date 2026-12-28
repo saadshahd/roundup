@@ -373,17 +373,17 @@ impl Pads {
             .iter()
             .find(|block| block.name == p.block)
             .ok_or_else(|| {
-                let held: Vec<String> = blocks.iter().map(|b| format!("“{}”", b.name)).collect();
+                let listed: Vec<String> = blocks.iter().map(|b| format!("“{}”", b.name)).collect();
                 Error::new(
                     rpc::code::NOT_FOUND,
                     format!(
                         "Pad {} holds no pick block named “{}”; it holds {}",
                         pad.name,
                         p.block,
-                        if held.is_empty() {
+                        if listed.is_empty() {
                             "none".to_owned()
                         } else {
-                            held.join(", ")
+                            listed.join(", ")
                         }
                     ),
                 )

@@ -574,10 +574,8 @@ fn pick_line(tail: &str) -> Option<&str> {
         .split(|c: char| !c.is_alphanumeric() && c != ',')
         .collect();
     let letters = words.windows(2).any(|pair| {
-        pair[0] == "pick"
-            && pair[1].len() == 2
-            && pair[1].ends_with(',')
-            && pair[1].as_bytes()[0].is_ascii_alphabetic()
+        matches!(pair, [first, second] if *first == "pick" && second.len() == 2
+            && second.ends_with(',') && second.starts_with(|c: char| c.is_ascii_alphabetic()))
     });
     (letters || PICK_PHRASES.iter().any(|phrase| lower.contains(phrase))).then_some(line)
 }
