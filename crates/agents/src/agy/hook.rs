@@ -95,7 +95,10 @@ pub(crate) fn permission_request(payload: &Value) -> Option<(&str, &Value, &Valu
 }
 
 pub fn permission_payload(rules: &super::Rules, payload: &Value) -> Option<Value> {
-    if !matches!(super::decision(rules, payload), super::Settlement::AskDoor(_)) {
+    if !matches!(
+        super::decision(rules, payload),
+        super::Settlement::AskDoor(_)
+    ) {
         return None;
     }
     let (tool, input, cwd) = permission_request(payload)?;
