@@ -297,7 +297,15 @@ pub fn check_listed(
     model: Option<&str>,
     effort: Option<&str>,
 ) -> Result<(), RpcError> {
-    let engines = list().engines;
+    check_in(&list().engines, engine, model, effort)
+}
+
+fn check_in(
+    engines: &[EngineOffer],
+    engine: Option<&str>,
+    model: Option<&str>,
+    effort: Option<&str>,
+) -> Result<(), RpcError> {
     let offer = match engine {
         None => engines.first(),
         Some(id) => engines.iter().find(|offer| offer.id == id),
@@ -327,10 +335,13 @@ pub fn check_listed(
             } else {
                 String::new()
             };
-            let why = if why.is_empty() {
-                why
-            } else {
+            let why = if !why.is_empty() {
                 format!("; {why}")
+            } else if what == "model" && offer.id == opencode::engine().0 {
+                opencode::unlisted_provider(id, &offered)
+                    .map_or_else(String::new, |line| format!("; {line}"))
+            } else {
+                why
             };
             return Err(invalid(format!(
                 "{what} {id:?} is not one the Engine lists: {}{why}",
@@ -782,6 +793,56 @@ mod tests {
         assert_eq!(pair.engine.as_str(), "claude-code");
         assert_eq!(pair.model, None);
         assert_eq!(pair.effort, None);
+    }
+
+    fn listed_opencode() -> Vec<EngineOffer> {
+        let ids = [
+            "google-ai-plan/gemini-4-neon",
+            "ollama/qwen4",
+            "opencode-go/glm-5.4",
+            "opencode/iceman-free",
+        ];
+        vec![EngineOffer {
+            id: "opencode".to_owned(),
+            label: "OpenCode".to_owned(),
+            models: choices(ids.map(|id| (id, id))),
+            efforts: Vec::new(),
+        }]
+    }
+
+    #[test]
+    fn up12911a_an_unlisted_provider_is_named_in_the_refusal() {
+        let id = "openrouter/z-ai/glm-5.3:free";
+        let err = check_in(&listed_opencode(), Some("opencode"), Some(id), None).unwrap_err();
+        assert_eq!(err.code, code::INVALID_PARAMS);
+        assert!(err.message.contains(id));
+        assert!(
+            err.message
+                .contains("opencode-go/glm-5.4, opencode/iceman-free")
+        );
+        assert!(err.message.contains(
+            "provider \"openrouter\" lists no Model; providers listed: google-ai-plan, ollama, opencode-go, opencode"
+        ));
+    }
+
+    #[test]
+    fn up12911b_a_listed_provider_or_a_bare_id_gets_no_provider_line() {
+        let engines = listed_opencode();
+        for id in ["opencode-go/glm-9", "glm-5.4"] {
+            let err = check_in(&engines, Some("opencode"), Some(id), None).unwrap_err();
+            assert_eq!(err.code, code::INVALID_PARAMS);
+            assert!(err.message.contains("is not one the Engine lists"));
+            assert!(!err.message.contains("lists no Model"), "{id}");
+        }
+        assert!(
+            check_in(
+                &engines,
+                Some("opencode"),
+                Some("opencode-go/glm-5.4"),
+                None
+            )
+            .is_ok()
+        );
     }
 
     #[test]
