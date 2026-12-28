@@ -117,13 +117,20 @@ impl Agents {
             self.note_start(&request)?;
             return self.insert_nested_mode(ctx, &request);
         }
-        let inserted = {
-            let mut rail = self.shared.rail();
-            match self.repeated_spawn(&rail, &request, takes)? {
-                Some(first) => Err(first),
-                None => Ok(self.insert_spawned(&mut rail, &request)?),
-            }
-        };
+        let (dir, retaking) = (self.dir.clone(), takes.is_some());
+        let (request, inserted) = self
+            .shared
+            .on_core(here!(), move |shared| {
+                let mut rail = shared.rail();
+                let inserted = match Self::repeated_spawn(shared, &rail, &request, retaking) {
+                    Ok(Some(first)) => Ok(Err(first)),
+                    Ok(None) => Self::insert_spawned(shared, &dir, &mut rail, &request).map(Ok),
+                    Err(err) => Err(err),
+                };
+                (request, inserted)
+            })
+            .await;
+        let inserted = inserted?;
         let (id, attempt) = match inserted {
             Ok(inserted) => inserted,
             Err(first) => return self.answer_spawn(&first, called),
@@ -167,17 +174,7 @@ impl Agents {
                 self.shared.clear_launch_stop(&id);
                 let forgotten = self.forget_start(&id, &attempt).await?;
                 if forgotten == Some(false) && request.start_attribution.is_some() {
-                    let path = self.project_dir().to_string_lossy().into_owned();
-                    let cause = err.message.clone();
-                    err.message = format!(
-                        "start failed for {path} row {id}: {cause}; inspect this row before retrying"
-                    );
-                    err.data = Some(contracts::RpcErrorData::StartFailed {
-                        path,
-                        id: id.clone(),
-                        cause,
-                    });
-                    Self::touch_creation(ctx, &id, request.start_attribution.as_ref())?;
+                    self.mark_start_failed(ctx, &id, &mut err, request.start_attribution.as_ref())?;
                 }
                 Some(err)
             }
@@ -194,6 +191,25 @@ impl Agents {
         }
         ctx.emit(EventData::RailChanged);
         self.answer_spawn(&id, called)
+    }
+
+    fn mark_start_failed(
+        &self,
+        ctx: &Ctx,
+        id: &str,
+        err: &mut RpcError,
+        attribution: Option<&contracts::agent::StartAttribution>,
+    ) -> Result<(), RpcError> {
+        let path = self.project_dir().to_string_lossy().into_owned();
+        let cause = err.message.clone();
+        err.message =
+            format!("start failed for {path} row {id}: {cause}; inspect this row before retrying");
+        err.data = Some(contracts::RpcErrorData::StartFailed {
+            path,
+            id: id.to_owned(),
+            cause,
+        });
+        Self::touch_creation(ctx, id, attribution)
     }
 
     async fn forget_start(&self, id: &str, attempt: &Ordinal) -> Result<Option<bool>, RpcError> {
@@ -362,7 +378,7 @@ impl Agents {
 
     fn insert_nested_mode(&self, ctx: &Ctx, request: &SpawnRequest) -> Result<RailNode, RpcError> {
         let mut rail = self.shared.rail();
-        let id = self.insert_node(&mut rail, request)?.base.id;
+        let id = Self::insert_node(&self.dir, &mut rail, request)?.base.id;
         if request.given.is_some() {
             rail.set_user_named(crate::rail::agent_id(&id)?)?;
         }
@@ -523,7 +539,7 @@ impl Agents {
     }
 
     fn insert_node(
-        &self,
+        dir: &Path,
         rail: &mut rail::Rail,
         request: &SpawnRequest,
     ) -> Result<RailNode, RpcError> {
@@ -559,13 +575,13 @@ impl Agents {
             machine: request.machine.as_deref(),
         })?;
         if let Some(lean) = &request.lean {
-            Launcher::save_lean(&self.dir, &node.id, lean)?;
+            Launcher::save_lean(dir, &node.id, lean)?;
         }
         if let Some(settings) = &request.start_settings {
-            Launcher::save_start_settings(&self.dir, &node.id, settings)?;
+            Launcher::save_start_settings(dir, &node.id, settings)?;
         }
         if !request.extra_dirs.is_empty() {
-            Launcher::save_extra_dirs(&self.dir, &node.id, &request.extra_dirs)?;
+            Launcher::save_extra_dirs(dir, &node.id, &request.extra_dirs)?;
         }
         if let Some(before) = &request.before {
             rail.take_place(
@@ -577,17 +593,18 @@ impl Agents {
     }
 
     pub(super) fn insert_spawned(
-        &self,
+        shared: &Shared,
+        dir: &Path,
         rail: &mut rail::Rail,
         request: &SpawnRequest,
     ) -> Result<(String, Ordinal), RpcError> {
-        let node = self.insert_node(rail, request)?;
+        let node = Self::insert_node(dir, rail, request)?;
         let attempt = rail.allocate_attempt(crate::rail::agent_id(&node.id)?)?;
-        self.shared.mark_starting(&node.id, attempt.clone());
+        shared.mark_starting(&node.id, attempt.clone());
         if request.by_user_named {
             rail.set_user_named(crate::rail::agent_id(&node.id)?)?;
         }
-        if let Some(agent) = self.shared.runs().agent_mut(&node.id) {
+        if let Some(agent) = shared.runs().agent_mut(&node.id) {
             if request.settle_name {
                 agent.slot.settle_name();
             }

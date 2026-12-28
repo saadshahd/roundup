@@ -4,6 +4,7 @@ import type { Kind } from "./schema.ts";
 import { interactionOf } from "./machine.ts";
 import { factsOf, hasStep, merges, pathOf, stepOf } from "./path.ts";
 import type { Tally } from "./saved.ts";
+import { waitsOn } from "./parts.ts";
 import { fixesSinceAnswer, NAME_OF_SOURCE } from "./steps.ts";
 
 export const brief = (text: string): string => {
@@ -67,6 +68,7 @@ export type Standing = {
 	readonly silent: boolean;
 	readonly asking: boolean;
 	readonly blocker: string | undefined;
+	readonly parts?: number | undefined;
 	readonly base: string | undefined;
 	readonly review: boolean | undefined;
 	readonly needsPr: boolean;
@@ -83,6 +85,8 @@ export const landOf = (at: Standing): string => {
 	if (at.stuck) return "No, not as it stands. No Agent is on it.";
 
 	if (at.silent) return "No, not as it stands. Its Agent is silent.";
+
+	if (at.parts !== undefined && at.parts > 0) return `Only after ${at.parts === 1 ? "its last part lands" : `its ${at.parts} remaining parts land`}.`;
 
 	if (at.blocker !== undefined) return `Only after ${at.blocker} does.`;
 
@@ -143,8 +147,8 @@ const rowOf = async (id: number, at: Places, todo: (id: number) => Promise<{ tit
 	const route = run === undefined || kind === undefined ? undefined : pathOf({ todo: id, kind, held: run, state, done, turn, question: asked?.text, link: run.pr === undefined ? undefined : await at.link?.(run.pr.number) });
 	const step = route?.find((each) => each.mark === "now" || each.mark === "now-yours" || each.mark === "failed")?.name;
 	const review = run === undefined || kind === undefined ? undefined : hasStep(kind, run, done ? undefined : state, "Review");
-	const land = landOf({ kind, name: kindName ?? "", done, unreviewed: at.unreviewed.has(id), finished, dropped: false, pr: false, stuck: stuck || gone, silent, asking: asked !== undefined, blocker, base: at.unreviewed.has(id) ? await at.base?.() : undefined, review, needsPr: review === false && !done && kind !== undefined && merges(kind) && (await at.needsPr?.()) === true, tally: kindName === undefined ? undefined : at.tally?.[kindName] });
-	const sentence = done ? (at.unreviewed.has(id) ? "It merged without a review." : finished ? "It finished." : "It landed.") : stuck ? (held?.why ?? "It cannot go on.") : asked !== undefined ? asked.text : queued ? "It waits in hum's line." : at.waiting.has(id) ? `It waits for ${blocker ?? "another Todo"}.` : turn === "hum" ? `hum is running the ${(step ?? "step").toLowerCase()}.` : `${step ?? "An"} Agent is working on it.`;
+	const land = landOf({ kind, name: kindName ?? "", done, unreviewed: at.unreviewed.has(id), finished, dropped: false, pr: false, stuck: stuck || gone, silent, asking: asked !== undefined, blocker, parts: !done && run?.parts !== undefined ? waitsOn(run.parts, at.landed) : undefined, base: at.unreviewed.has(id) ? await at.base?.() : undefined, review, needsPr: review === false && !done && kind !== undefined && merges(kind) && (await at.needsPr?.()) === true, tally: kindName === undefined ? undefined : at.tally?.[kindName] });
+	const sentence = done ? (at.unreviewed.has(id) ? "It merged without a review." : finished ? "It finished." : "It landed.") : stuck ? (held?.why ?? "It cannot go on.") : asked !== undefined ? asked.text : queued ? "It waits in hum's line." : at.waiting.has(id) ? (run?.parts === undefined ? `Waits for ${blocker ?? "another Todo"}. Hum starts it then.` : `Waits on ${waitsOn(run.parts, at.landed)} of ${run.parts.length} parts`) : turn === "hum" ? `hum is running the ${(step ?? "step").toLowerCase()}.` : `${step ?? "An"} Agent is working on it.`;
 
 	return {
 		todo: id,
@@ -166,6 +170,9 @@ const rowOf = async (id: number, at: Places, todo: (id: number) => Promise<{ tit
 		wait: asked,
 		review: kind !== undefined && state !== undefined && rung === 4 && interactionOf(kind, state) !== undefined && at.open.has(id),
 		unlanded: at.landed.has(id) ? (at.ended.get(id)?.unlanded ?? []) : [],
+		since: run?.since,
+		endedAt: done ? run?.endedAt : undefined,
+		finished,
 		pr: done ? undefined : run?.pr?.number,
 		unreviewed: at.unreviewed.has(id),
 		note: done ? run?.note : undefined,
@@ -174,7 +181,7 @@ const rowOf = async (id: number, at: Places, todo: (id: number) => Promise<{ tit
 };
 
 export const rowsOf = (ids: Iterable<number>, at: Places, host: { readonly todo: Parameters<typeof rowOf>[2]; readonly changes?: (branch: string) => Promise<{ readonly paths: readonly string[]; readonly files?: readonly { readonly path: string; readonly added: number; readonly removed: number }[] | undefined }> }, branchOf: (todo: number) => string): Promise<Row[]> =>
-	Promise.all([...ids].map(async (id) => {
+	Promise.all([...new Set([...ids, ...at.waiting])].map(async (id) => {
 		const row = await rowOf(id, at, host.todo);
 
 		return row.review ? { ...row, files: (await host.changes?.(branchOf(id)))?.files } : row;

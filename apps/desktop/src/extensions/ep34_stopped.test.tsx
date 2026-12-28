@@ -19,6 +19,7 @@ it("ep34_a_stopped_row_draws_dim_and_its_detail_keeps_the_work_and_gives_it_back
     { select: "ext:/hum", prepare: fake => { fake.handlers["panel.read"] = () => ({ dir: "/hum", render: "r1", panel }); fake.handlers["panel.click"] = () => null; } },
   );
 
+  fireEvent.click(await screen.findByRole("button", { name: /dropped/ }));
   const row = (await screen.findByText("Todo 15")).closest<HTMLElement>(".panel-wait");
 
   if (!row) throw new Error("no stopped row");

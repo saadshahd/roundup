@@ -71,20 +71,6 @@ export const settingsEntries = ({
       description: copy.permissionHint,
     },
     {
-      id: "engine",
-      page: copy.settingsAgents,
-      group: copy.groupEngine,
-      label: copy.engine,
-      description: copy.engineHint,
-    },
-    {
-      id: "model",
-      page: copy.settingsAgents,
-      group: copy.groupEngine,
-      label: copy.model,
-      description: copy.modelHint,
-    },
-    {
       id: "engines",
       page: copy.settingsEngines,
       group: copy.settingsEngines,

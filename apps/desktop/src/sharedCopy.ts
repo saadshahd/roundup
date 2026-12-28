@@ -51,7 +51,6 @@ export const copy = {
   editor: "Editor",
   share: "Share",
   defaultChoice: "Default",
-  engine: "Engine",
   padWidths: [{ value: "narrow", label: "Narrow" }, { value: "wide", label: "Wide" }, { value: "full", label: "Full" }] as const,
   alerts: "Alerts",
   allAlerts: "All",

@@ -5,10 +5,8 @@ import type { EngineRow } from "@contracts/engines/EngineRow";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { AppSettings } from "./AppSettings";
-import { appSettings } from "./preferences";
 import { createFakeApp } from "../testing/fakeApp";
 import { goToSetting } from "./place";
-import { copy } from "./copy";
 import { ToastHost } from "../testing/toastHost";
 
 afterEach(() => { cleanup(); localStorage.clear(); });
@@ -237,13 +235,12 @@ it("u11246g_the_project_page_has_no_models_group_and_reads_worktrees", async () 
 
 it("u11246g_the_agents_engine_defaults_to_automatic", async () => {
   const spawn = vi.fn();
-  await mount(() => status(), fake => { fake.handlers["agent.spawn"] = spawn; });
+  const { app } = await mount(() => status(), fake => { fake.handlers["agent.spawn"] = spawn; });
   fireEvent.click(screen.getByRole("tab", { name: "Agents" }));
   const panel = within(await screen.findByRole("tabpanel", { name: "Agents" }));
-  await panel.findByRole("button", { name: "Engine Automatic" });
-  panel.getByText(copy.engineHint);
-  expect(panel.queryByRole("button", { name: /^Model / })).toBeNull();
-  expect(appSettings().engine).toBe("");
+  expect(panel.queryByRole("button", { name: /^Engine/ })).toBeNull();
+  expect(panel.queryByRole("button", { name: /^Model/ })).toBeNull();
+  expect(callsTo(app, "models.list")).toEqual([]);
   expect(spawn).not.toHaveBeenCalled();
 });
 

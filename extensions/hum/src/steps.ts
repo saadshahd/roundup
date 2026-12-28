@@ -137,7 +137,7 @@ export const silence = (cause: StallCause, waitingOn: readonly string[]) => ({
 	late: cause === "quiet" || cause === "waiting",
 });
 
-export const NAME_OF_SOURCE = new Map<string, string>([["ideate", "Talk"], ["shape", "Talk"], ["plan", "Plan"], ["plan-after-talk", "Plan"], ["split", "Plan"], ["build", "Build"], ["repro", "Build"], ["confirm", "Build"], ["fix", "Fix"], ["review", "Review"]]);
+export const NAME_OF_SOURCE = new Map<string, string>([["ideate", "Talk"], ["shape", "Talk"], ["plan", "Plan"], ["plan-after-talk", "Plan"], ["split", "Plan"], ["parts", "Parts"], ["build", "Build"], ["repro", "Build"], ["confirm", "Build"], ["fix", "Fix"], ["review", "Review"]]);
 
 export const groupOf = (todo: TodoText) => ({ key: String(todo.id), name: `#${todo.id} ${todo.title}`.slice(0, 42) });
 

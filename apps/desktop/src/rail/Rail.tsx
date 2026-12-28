@@ -287,7 +287,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     }
 
     const branch = id.startsWith("fold:") ? undefined : current.find(row => row.kind === "fold" && row.parent === parent &&
-      row.group === (rail.nodes.find(node => node.id === id)?.visibility === "internal" ? "internal" : "idle"));
+      (rail.nodes.find(node => node.id === id)?.visibility === "internal" ? row.group === "internal" : row.group === "idle" || row.group === "finished"));
 
     const target = branch?.key ?? parent;
     setFocused(target);
