@@ -170,7 +170,7 @@ impl Agents {
             self.shared.know_terminals();
         }
         self.shared.resume_order_retries();
-        self.shared.rearm_first_prompt_bounds();
+        self.shared.rearm_first_prompt_bounds().await;
         kept
     }
 
