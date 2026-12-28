@@ -11,6 +11,7 @@ const Run = z.object({ name: z.string().nullish(), conclusion: z.string().nullis
 
 const Source = z.object({
 	number: z.number(),
+	title: z.string().nullish(),
 	createdAt: z.string(),
 	mergedAt: z.string().nullable(),
 	body: z.string(),
@@ -33,7 +34,7 @@ const Answer = z.object({
 	}),
 });
 
-const FIELDS = `number createdAt mergedAt body files(first: 100) { nodes { path } } reviews(first: 1, states: CHANGES_REQUESTED) { totalCount } latestOpinionatedReviews(first: 20) { nodes { state } } commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { ... on CheckRun { name conclusion } } } } } } }`;
+const FIELDS = `number title createdAt mergedAt body files(first: 100) { nodes { path } } reviews(first: 1, states: CHANGES_REQUESTED) { totalCount } latestOpinionatedReviews(first: 20) { nodes { state } } commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { ... on CheckRun { name conclusion } } } } } } }`;
 
 const queryOf = (prs: readonly number[], issues: readonly number[]): string =>
 	`query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${prs.map((number) => `p${number}: pullRequest(number: ${number}) { ${FIELDS} }`).join(" ")} ${issues
@@ -59,7 +60,7 @@ const prOf = (source: z.infer<typeof Source>, reviewCheck: string): Pr => {
 	const approved = source.latestOpinionatedReviews.nodes.some((review) => review.state === "APPROVED") || checks.some((check) => check.name === reviewCheck && check.conclusion === "SUCCESS");
 	const folders = new Set(source.files.nodes.map((file) => (file.path.includes("/") ? (file.path.split("/")[0] ?? ROOT) : ROOT)));
 
-	return { number: source.number, createdAt: Date.parse(source.createdAt), mergedAt: source.mergedAt === null ? undefined : Date.parse(source.mergedAt), approved, sentBack: source.reviews.totalCount, folders: [...folders] };
+	return { number: source.number, title: source.title?.trim() || undefined, createdAt: Date.parse(source.createdAt), mergedAt: source.mergedAt === null ? undefined : Date.parse(source.mergedAt), approved, sentBack: source.reviews.totalCount, folders: [...folders] };
 };
 
 const chunks = <T>(all: readonly T[]): T[][] => Array.from({ length: Math.ceil(all.length / PAGE) }, (_, i) => all.slice(i * PAGE, (i + 1) * PAGE));

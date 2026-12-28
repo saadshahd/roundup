@@ -3,7 +3,7 @@ import { groupsOf, littleOf } from "./group.ts";
 import { heldOut, tried } from "./trial.ts";
 import type { Audit, Github, Row } from "./types.ts";
 
-const count = (rows: readonly Row[], github: Github | undefined): Audit => {
+const count = (rows: readonly Row[], github: Github | undefined): Omit<Audit, "unreadable"> => {
 	const { held, kept } = heldOut(rows);
 	const { types, placed } = groupsOf(kept, github);
 	const tooLittle = types.length === 0;
@@ -14,7 +14,7 @@ const count = (rows: readonly Row[], github: Github | undefined): Audit => {
 };
 
 export const audit = async (reads: Reads): Promise<Audit> => {
-	const { rows, github } = await read(reads);
+	const { rows, github, engines } = await read(reads);
 
-	return count(rows, github);
+	return { ...count(rows, github), unreadable: engines.filter((one) => one.unreadable > 0).map((one) => ({ engine: one.engine, count: one.unreadable })) };
 };

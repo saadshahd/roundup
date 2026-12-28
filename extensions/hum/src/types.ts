@@ -133,14 +133,16 @@ export const createTypes = (store: Store) => {
 	};
 
 	return {
-		async save(type: Type, example?: Example): Promise<number> {
+		async save(type: Type, example?: Example | readonly Example[]): Promise<number> {
 			await load();
 
 			const version = write(own(Type.parse(type)));
 
 			follow(type.name);
 
-			if (example !== undefined) examples[type.name] = [...(examples[type.name] ?? []), example];
+			const added = example === undefined ? [] : [example].flat();
+
+			if (added.length > 0) examples[type.name] = [...(examples[type.name] ?? []), ...added];
 
 			await persist();
 
@@ -152,6 +154,11 @@ export const createTypes = (store: Store) => {
 			const type = newest(name);
 
 			return type === undefined ? undefined : { type, version: kept[name]?.newest ?? 0 };
+		},
+		async all(): Promise<Type[]> {
+			await load();
+
+			return Object.keys(kept).flatMap((name) => newest(name) ?? []);
 		},
 		async examples(name: string): Promise<Example[]> {
 			await load();

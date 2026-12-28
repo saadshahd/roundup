@@ -14,9 +14,13 @@ export type Reads = {
 	readonly gh: Gh | undefined;
 	readonly reviewCheck: string;
 	readonly giveWay: () => Promise<void>;
+	readonly progress?: (seen: Progress) => void;
+	readonly halted?: () => boolean;
 };
 
-export type Read = { readonly rows: readonly Row[]; readonly github: Github | undefined };
+export type Progress = { readonly done: number; readonly total: number; readonly prs: number; readonly issues: number };
+
+export type Read = { readonly rows: readonly Row[]; readonly github: Github | undefined; readonly engines: HistoryRead["engines"] };
 
 const ASKS = 200;
 
@@ -48,6 +52,7 @@ export const read = async (reads: Reads): Promise<Read> => {
 	let engineless = false;
 	let exhausted = false;
 	let before: number | undefined;
+	let engines: HistoryRead["engines"] = [];
 
 	const sort = async (): Promise<void> => {
 		const at = pending.splice(0, BATCH);
@@ -80,6 +85,12 @@ export const read = async (reads: Reads): Promise<Read> => {
 
 		before = page.asks[page.asks.length - 1]?.start;
 
+		if (engines.length === 0) engines = page.engines;
+
+		reads.progress?.({ done: rows.length, total: Math.max(rows.length, engines.reduce((sum, one) => sum + one.sessions, 0)), prs: numbersOf(rows, "pr").length, issues: numbersOf(rows, "issue").length });
+
+		if (reads.halted?.() === true) return { rows, github: undefined, engines };
+
 		while (room() && pending.length >= BATCH) await sort();
 
 		if (page.asks.length === 0) {
@@ -99,11 +110,11 @@ export const read = async (reads: Reads): Promise<Read> => {
 	const issues = numbersOf(rows, "issue");
 	const prs = numbersOf(rows, "pr");
 
-	if (reads.gh === undefined) return { rows, github: undefined };
+	if (reads.gh === undefined) return { rows, github: undefined, engines };
 
 	try {
-		return { rows, github: await readGithub(reads.gh, reads.reviewCheck, prs, issues) };
+		return { rows, github: await readGithub(reads.gh, reads.reviewCheck, prs, issues), engines };
 	} catch {
-		return { rows, github: undefined };
+		return { rows, github: undefined, engines };
 	}
 };
