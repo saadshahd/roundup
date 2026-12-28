@@ -10,11 +10,26 @@ pub struct Adopted {
     pub draft: Draft,
 }
 
+pub(super) fn resume_after(path: &Path) -> u64 {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| text.trim().parse::<u64>().ok())
+        .map_or(1, |last| last + 1)
+}
+
 fn incarnation_of(terminal: &Value) -> Result<String, Error> {
     identity::kept_incarnation(terminal).map_or_else(identity::fresh_incarnation, Ok)
 }
 
 impl Terminals {
+    fn allocate(&self) -> u64 {
+        let number = self.next.fetch_add(1, Ordering::SeqCst);
+        if let Err(err) = std::fs::write(&self.high_water, number.to_string()) {
+            log::warn!("terminal {number}: high-water not saved: {err}");
+        }
+        number
+    }
+
     pub fn was_removed(&self, id: &str) -> bool {
         let Ok(number) = parse_terminal_number(id) else {
             return false;
@@ -87,7 +102,7 @@ impl Terminals {
                 (self.core().await?, None)
             }
         };
-        let number = self.next.fetch_add(1, Ordering::Relaxed);
+        let number = self.allocate();
         let shared = self.shares_core.load(Ordering::Relaxed);
         if !shared
             && let Some(Listed { address, .. }) =
@@ -305,7 +320,7 @@ impl Terminals {
             .await
             .map_err(|err| Error::core(&err))?;
         let text = |key: &str| got.get(key).and_then(Value::as_str).map(str::to_owned);
-        let number = self.next.fetch_add(1, Ordering::Relaxed);
+        let number = self.allocate();
         let mut spawned = self
             .adopt(
                 Arc::clone(conn),
@@ -385,7 +400,7 @@ impl Terminals {
             .get("pid")
             .and_then(Value::as_u64)
             .and_then(|pid| u32::try_from(pid).ok());
-        let number = self.next.fetch_add(1, Ordering::Relaxed);
+        let number = self.allocate();
         let incarnation = incarnation_of(&got)?;
         self.adopt(
             conn,
