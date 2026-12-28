@@ -576,6 +576,15 @@ impl Host {
         if matches!(namespace, "github" | "ci") {
             return self.github_call(daemon, manifest, path, params).await;
         }
+        if path == "history.read" {
+            if !manifest.granted.contains(&Capability::History) {
+                return Err(RpcError::forbidden(format!(
+                    "{} is not granted the history capability",
+                    manifest.name
+                )));
+            }
+            return Self::dispatch_as(daemon, manifest, path, params).await;
+        }
         if path == "daemon.ping" {
             return Self::dispatch_as(daemon, manifest, path, params).await;
         }

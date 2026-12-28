@@ -211,6 +211,7 @@ const StateMeta = StateMetaFields;
 
 const StateNode = z.strictObject({
 	type: z.enum(["atomic", "final"]).optional(),
+	end: z.enum(["merged", "answer"]).optional(),
 	description: z.string().optional(),
 	tags: z.array(name).optional(),
 	meta: StateMeta.optional(),

@@ -26,6 +26,7 @@ pub mod extension_stall;
 pub mod feedback;
 pub mod github;
 pub mod guard;
+pub mod history;
 pub mod identity;
 mod inputs;
 pub mod link;

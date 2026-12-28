@@ -1,3 +1,4 @@
+import { type Accepted, createTypes } from "./types.ts";
 import type { StallCause } from "../../../packages/contracts/generated/extension_stall/StallCause";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -46,7 +47,7 @@ type Dollar = {
 		setVisibility?(p: { id: string; visibility: "internal" }): Promise<object>;
 		stop?(p: { id: string }): Promise<object>;
 	};
-	readonly store: { get(p: { key: string }): Promise<Saved | Intake | true | null>; set(p: { key: string; value: Saved | Intake | true | null }): Promise<object> };
+	readonly store: { get(p: { key: string }): Promise<Saved | Intake | Accepted | true | null>; set(p: { key: string; value: Saved | Intake | Accepted | true | null }): Promise<object> };
 	readonly rail: { tree(): Promise<readonly { id: string; kind: string; name: string; parent?: string | null; status?: { kind: string } | null; ended_by?: string }[]> };
 	readonly settings: { get(): Promise<{ todosAtOnce: number; runCap: number; runsOn?: string; githubIntake?: boolean }>; set(p: { name: "runsOn" | "defaultKind"; value: string }): Promise<object> };
 	readonly ci: { start(p: CiStart): Promise<object> };
@@ -63,7 +64,7 @@ type CiStepArgs = { readonly todo: { readonly id: number }; readonly step: strin
 
 type Hello = { readonly granted: readonly string[] };
 
-type StepEndedArgs = { readonly event: string; readonly agent?: string; readonly check?: string };
+type StepEndedArgs = { readonly event: string; readonly agent?: string; readonly check?: string; readonly note?: string; readonly issue?: string; readonly file?: string };
 
 type ClickFrame = { readonly action: string; readonly args: { readonly todo?: number }; readonly inputs?: Readonly<Record<string, string>> };
 
@@ -181,7 +182,7 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 	const load = async (id: number): Promise<Saved | undefined> => {
 		const kept = await $.store.get({ key: runKey(id) });
 
-		return kept === true || kept === null || "links" in kept ? undefined : kept;
+		return kept === true || kept === null || "links" in kept || "types" in kept || "examples" in kept ? undefined : kept;
 	};
 
 	const doneWith = async (keeps: (saved: Saved) => boolean): Promise<number[]> => {
@@ -374,7 +375,7 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 
 	const boot = async () => {
 		const project = (await $.daemon.ping()).project;
-		const watch = watchLibrary(project);
+		const watch = watchLibrary(project, await createTypes($.store).learned());
 
 		const live = { ...watch.read() };
 

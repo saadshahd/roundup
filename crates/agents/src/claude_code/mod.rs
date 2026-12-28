@@ -3,6 +3,7 @@ mod conversation;
 pub mod cut;
 mod discovery;
 pub mod extras;
+pub mod history;
 mod holders;
 pub use holders::Holder;
 mod hook;

@@ -393,29 +393,35 @@ impl Agents {
 }
 
 impl Agents {
-    pub fn claude_sessions_below(
+    pub async fn claude_sessions_below(
         &self,
         ids: &[String],
     ) -> Result<Vec<(String, String, std::path::PathBuf)>, RpcError> {
-        let tree = self.shared.tree()?;
-        let mut nodes = Vec::new();
-        for id in ids {
-            nodes.extend(tree.iter().filter(|node| &node.id == id).cloned());
-            collect_below(&tree, id, &mut nodes);
-        }
-        let rail = self.shared.rail();
-        let mut sessions = Vec::new();
-        for node in nodes {
-            let claude =
-                models::adapter(node.engine().as_deref()).ok() == Some(models::Adapter::ClaudeCode);
-            if node.kind() == NodeKind::Agent
-                && claude
-                && let Some((session, cwd)) = rail.conversation(rail::agent_id(&node.id)?)?
-            {
-                sessions.push((node.id.clone(), session, std::path::PathBuf::from(cwd)));
-            }
-        }
-        Ok(sessions)
+        let ids = ids.to_vec();
+        self.shared
+            .on_core(here!(), move |shared| {
+                let tree = shared.tree()?;
+                let mut nodes = Vec::new();
+                for id in &ids {
+                    nodes.extend(tree.iter().filter(|node| &node.id == id).cloned());
+                    collect_below(&tree, id, &mut nodes);
+                }
+                let rail = shared.rail();
+                let mut sessions = Vec::new();
+                for node in nodes {
+                    let claude = models::adapter(node.engine().as_deref()).ok()
+                        == Some(models::Adapter::ClaudeCode);
+                    if node.kind() == NodeKind::Agent
+                        && claude
+                        && let Some((session, cwd)) =
+                            rail.conversation(rail::agent_id(&node.id)?)?
+                    {
+                        sessions.push((node.id.clone(), session, std::path::PathBuf::from(cwd)));
+                    }
+                }
+                Ok(sessions)
+            })
+            .await
     }
 
     pub async fn release_shared_copies(&self, sessions: Vec<(String, String, std::path::PathBuf)>) {

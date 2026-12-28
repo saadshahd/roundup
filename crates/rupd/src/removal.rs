@@ -71,7 +71,7 @@ impl Daemon {
             }
         }
         if let Some(operation) = p.operation {
-            let sessions = self.agents.claude_sessions_below(&p.ids)?;
+            let sessions = self.agents.claude_sessions_below(&p.ids).await?;
             let homes: Vec<_> = tree
                 .iter()
                 .filter(|n| p.ids.contains(&n.id) && n.kind() == NodeKind::Workstream)

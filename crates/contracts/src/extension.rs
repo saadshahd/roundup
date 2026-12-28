@@ -114,6 +114,11 @@ pub enum Capability {
     #[serde(rename = "decide")]
     Decide,
     #[schemars(
+        description = "HU200: `history.read`, which lists the Project's past asks from Claude Code; no message text leaves the Daemon."
+    )]
+    #[serde(rename = "history")]
+    History,
+    #[schemars(
         description = "XM15: the Extension runs the `command` setting the user wrote; until granted, `$.settings` hands it no command."
     )]
     #[serde(rename = "run")]

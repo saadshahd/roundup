@@ -205,6 +205,10 @@ mod reads {
             "message.list",
             "payload grows by design: one row per Message returned",
         ),
+        (
+            "history.read",
+            "payload grows by design: one row per record up to the limit",
+        ),
         ("pad.list", "payload grows by design: one row per Pad"),
     ];
 

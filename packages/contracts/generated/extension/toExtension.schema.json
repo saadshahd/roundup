@@ -370,6 +370,10 @@
         },
         {
           "type": "string",
+          "const": "history"
+        },
+        {
+          "type": "string",
           "const": "run"
         }
       ]

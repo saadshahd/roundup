@@ -48,9 +48,9 @@ pub(super) struct SpawnRequest {
     pub(super) spawn_prompt: Option<String>,
     pub(super) spawner: Option<String>,
     pair: models::Resolved,
-    lean: Option<claude_code::Lean>,
-    start_settings: Option<serde_json::Value>,
-    extra_dirs: Vec<String>,
+    pub(super) lean: Option<claude_code::Lean>,
+    pub(super) start_settings: Option<serde_json::Value>,
+    pub(super) extra_dirs: Vec<String>,
     start_attribution: Option<contracts::agent::StartAttribution>,
     by_user_named: bool,
     settle_name: bool,
@@ -117,14 +117,14 @@ impl Agents {
             self.note_start(&request)?;
             return self.insert_nested_mode(ctx, &request);
         }
-        let (dir, retaking) = (self.dir.clone(), takes.is_some());
+        let retaking = takes.is_some();
         let (request, inserted) = self
             .shared
             .on_core(here!(), move |shared| {
                 let mut rail = shared.rail();
                 let inserted = match Self::repeated_spawn(shared, &rail, &request, retaking) {
                     Ok(Some(first)) => Ok(Err(first)),
-                    Ok(None) => Self::insert_spawned(shared, &dir, &mut rail, &request).map(Ok),
+                    Ok(None) => Self::insert_spawned(shared, &mut rail, &request).map(Ok),
                     Err(err) => Err(err),
                 };
                 (request, inserted)
@@ -135,6 +135,7 @@ impl Agents {
             Ok(inserted) => inserted,
             Err(first) => return self.answer_spawn(&first, called),
         };
+        let request = Box::pin(self.write_files(&id, &attempt, request)).await?;
         if let Some(from) = takes.and_then(|takes| takes.inherits.as_deref()) {
             self.move_todos(ctx, from, &id).await;
         }
@@ -212,7 +213,11 @@ impl Agents {
         Self::touch_creation(ctx, id, attribution)
     }
 
-    async fn forget_start(&self, id: &str, attempt: &Ordinal) -> Result<Option<bool>, RpcError> {
+    pub(super) async fn forget_start(
+        &self,
+        id: &str,
+        attempt: &Ordinal,
+    ) -> Result<Option<bool>, RpcError> {
         let (id, attempt) = (id.to_owned(), attempt.clone());
         self.shared
             .on_core(here!(), move |shared| {
@@ -378,7 +383,8 @@ impl Agents {
 
     fn insert_nested_mode(&self, ctx: &Ctx, request: &SpawnRequest) -> Result<RailNode, RpcError> {
         let mut rail = self.shared.rail();
-        let id = Self::insert_node(&self.dir, &mut rail, request)?.base.id;
+        let id = Self::insert_node(&mut rail, request)?.base.id;
+        Self::save_files(&self.dir, &id, request)?;
         if request.given.is_some() {
             rail.set_user_named(crate::rail::agent_id(&id)?)?;
         }
@@ -538,11 +544,7 @@ impl Agents {
         Ok(lean)
     }
 
-    fn insert_node(
-        dir: &Path,
-        rail: &mut rail::Rail,
-        request: &SpawnRequest,
-    ) -> Result<RailNode, RpcError> {
+    fn insert_node(rail: &mut rail::Rail, request: &SpawnRequest) -> Result<RailNode, RpcError> {
         let name = match &request.given {
             Some(given) => {
                 let taken = rail
@@ -574,15 +576,6 @@ impl Agents {
             pin: request.pin.as_ref(),
             machine: request.machine.as_deref(),
         })?;
-        if let Some(lean) = &request.lean {
-            Launcher::save_lean(dir, &node.id, lean)?;
-        }
-        if let Some(settings) = &request.start_settings {
-            Launcher::save_start_settings(dir, &node.id, settings)?;
-        }
-        if !request.extra_dirs.is_empty() {
-            Launcher::save_extra_dirs(dir, &node.id, &request.extra_dirs)?;
-        }
         if let Some(before) = &request.before {
             rail.take_place(
                 crate::rail::agent_id(&node.id)?,
@@ -594,11 +587,10 @@ impl Agents {
 
     pub(super) fn insert_spawned(
         shared: &Shared,
-        dir: &Path,
         rail: &mut rail::Rail,
         request: &SpawnRequest,
     ) -> Result<(String, Ordinal), RpcError> {
-        let node = Self::insert_node(dir, rail, request)?;
+        let node = Self::insert_node(rail, request)?;
         let attempt = rail.allocate_attempt(crate::rail::agent_id(&node.id)?)?;
         shared.mark_starting(&node.id, attempt.clone());
         if request.by_user_named {
