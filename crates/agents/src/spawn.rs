@@ -174,17 +174,7 @@ impl Agents {
                 self.shared.clear_launch_stop(&id);
                 let forgotten = self.forget_start(&id, &attempt).await?;
                 if forgotten == Some(false) && request.start_attribution.is_some() {
-                    let path = self.project_dir().to_string_lossy().into_owned();
-                    let cause = err.message.clone();
-                    err.message = format!(
-                        "start failed for {path} row {id}: {cause}; inspect this row before retrying"
-                    );
-                    err.data = Some(contracts::RpcErrorData::StartFailed {
-                        path,
-                        id: id.clone(),
-                        cause,
-                    });
-                    Self::touch_creation(ctx, &id, request.start_attribution.as_ref())?;
+                    self.mark_start_failed(ctx, &id, &mut err, request.start_attribution.as_ref())?;
                 }
                 Some(err)
             }
@@ -201,6 +191,25 @@ impl Agents {
         }
         ctx.emit(EventData::RailChanged);
         self.answer_spawn(&id, called)
+    }
+
+    fn mark_start_failed(
+        &self,
+        ctx: &Ctx,
+        id: &str,
+        err: &mut RpcError,
+        attribution: Option<&contracts::agent::StartAttribution>,
+    ) -> Result<(), RpcError> {
+        let path = self.project_dir().to_string_lossy().into_owned();
+        let cause = err.message.clone();
+        err.message =
+            format!("start failed for {path} row {id}: {cause}; inspect this row before retrying");
+        err.data = Some(contracts::RpcErrorData::StartFailed {
+            path,
+            id: id.to_owned(),
+            cause,
+        });
+        Self::touch_creation(ctx, id, attribution)
     }
 
     async fn forget_start(&self, id: &str, attempt: &Ordinal) -> Result<Option<bool>, RpcError> {
