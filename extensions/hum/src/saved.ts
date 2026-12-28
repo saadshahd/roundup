@@ -25,7 +25,7 @@ export type Run = {
 	last?: string;
 	agents?: Record<string, string>;
 	approved?: string;
-	pr?: { number: number; head?: string | undefined; acted?: string | undefined; again?: "fix" | "open" | undefined; standing?: "checks" | "review" | "merge" | undefined };
+	pr?: { number: number; head?: string | undefined; acted?: string | undefined; again?: "fix" | "open" | undefined; armed?: true | undefined; standing?: "checks" | "review" | "merge" | undefined };
 	merged?: true;
 	note?: string;
 	waiting?: string;

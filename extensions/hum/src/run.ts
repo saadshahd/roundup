@@ -163,7 +163,6 @@ export const createRuns = (host: Host, library: Library) => {
 
 	const startStep = async (id: number, run: Run, answer?: string): Promise<void> => {
 		let agent: string | undefined;
-
 		const src = run.kind.machine.states[run.state]?.invoke?.src;
 
 		if (src === "split" || src === "parts") return void (await guarded(id, run, () => (src === "split" ? splitPlan(host, { park, persist, wait }, id, run) : joined(host, { branchOf, moveOn }, id, run))));
@@ -402,6 +401,7 @@ export const createRuns = (host: Host, library: Library) => {
 
 	const moveOn = async (id: number, run: Run, to: string | undefined, agent?: string, answer?: string): Promise<void> => {
 		const via: string[] = [];
+
 		const next = to === undefined ? undefined : settled(run, to, via);
 
 		if (to === undefined || next === undefined) return end(id, run, undefined);
@@ -444,7 +444,7 @@ export const createRuns = (host: Host, library: Library) => {
 		await startStep(id, run, answer);
 	};
 
-	const advance = async (id: number, run: Run, to: string | undefined, agent?: string, answer?: string): Promise<void> => void (await guarded(id, run, () => moveOn(id, run, to, agent, answer)));
+	const advance = async (id: number, run: Run, to: string | undefined, agent?: string, answer?: string): Promise<void> => void (await guarded(id, run, async () => (await landing.built(id, run, to), moveOn(id, run, to, agent, answer))));
 
 	const rerun = async (id: number, run: Run): Promise<void> => {
 		const node = run.kind.machine.states[run.state];

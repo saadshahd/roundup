@@ -35,7 +35,7 @@ type Dollar = {
 		comment(p: { id: number; body: string }): Promise<object>;
 		assign(p: { id: number; owner: { kind: "user" | "ext"; id: string; parent: null } }): Promise<object>;
 		create(p: { title: string; body: string; blockers: number[] }): Promise<{ id: number }>;
-		update(p: { id: number; title: null; body: null; pr: number }): Promise<object>;
+		update(p: { id: number; title: null; body: null; pr: number; pr_closes?: boolean }): Promise<object>;
 	};
 	readonly daemon: { ping(): Promise<{ project: string }> };
 	readonly project: { get(): Promise<{ worktrees: { on: boolean; check: string | null } }> };
@@ -319,8 +319,9 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 	},
 	head: async (branch) => git(["rev-parse", branch], await project()) || undefined,
 	bring: async (branch, base) => bringBase(worktreeOf(await project(), branch), base),
-	linkPr: async (id, number) => {
-		await $.todos.update({ id, title: null, body: null, pr: number });
+	linkPr: async (id, number, closes = true) => {
+		if (closes) await $.todos.update({ id, title: null, body: null, pr: number });
+		else await $.todos.update({ id, title: null, body: null, pr: number, pr_closes: false });
 	},
 	patchId: async (branch) => {
 		const folder = await project();

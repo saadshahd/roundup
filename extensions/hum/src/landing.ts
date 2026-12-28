@@ -27,6 +27,8 @@ type Moves = {
 	readonly reviewCheck: string;
 };
 
+const typed = (kind: Kind): boolean => Object.values(kind.machine.states).some((node) => node.end !== undefined);
+
 const fixingOf = (kind: Kind): string | undefined => Object.entries(kind.machine.states).find(([, node]) => node.invoke?.src === "fix")?.[0];
 
 export const createLanding = (host: Host, { branchOf, persist, advance, stick, follow, place, asked, ended, reviewCheck }: Moves) => {
@@ -48,19 +50,74 @@ export const createLanding = (host: Host, { branchOf, persist, advance, stick, f
 		return advance(id, run, nextStep(run.kind, run.state, "merged", reads(run)));
 	};
 
-	const open = async (id: number, run: Run, branch: string, base: string): Promise<void> => {
+	const openPr = async (id: number, run: Run, branch: string, base: string, closes: boolean, arm: boolean): Promise<void> => {
 		const todo = await host.todo(id);
+
+		if (typed(run.kind)) await host.commit?.(branch, todo.title);
 
 		await host.push?.(branch);
 
 		const { number, missingLabels = [] } = await host.openPr({ branch, base, title: todo.title, body: todo.body, todo: id });
 
-		await host.armAutoMerge(number);
-		await host.linkPr?.(id, number);
-
 		run.pr = { number, head: await host.head?.(branch) };
+		await persist(id);
+
+		if (arm) await arms(id, run);
+
+		await host.linkPr?.(id, number, closes);
 
 		if (missingLabels.length > 0) await host.comment?.(id, `The pull request lacks the label ${missingLabels.join(", ")}, which the repository does not have.`);
+	};
+
+	const arms = async (id: number, run: Run): Promise<void> => {
+		const { pr } = run;
+
+		if (pr === undefined || pr.armed === true) return;
+
+		await host.armAutoMerge(pr.number);
+		pr.armed = true;
+		await persist(id);
+	};
+
+	const open = async (id: number, run: Run, branch: string, base: string): Promise<void> => {
+		await openPr(id, run, branch, base, true, true);
+
+		return follow(id, run);
+	};
+
+	const built = async (id: number, run: Run, to: string | undefined): Promise<void> => {
+		const states = run.kind.machine.states;
+
+		if (!run.talks || !typed(run.kind) || to === undefined || states[run.state]?.invoke?.src !== "build" || states[to]?.invoke?.src === "split") return;
+
+		const base = (await host.base?.()) ?? "";
+
+		if (host.requiresPr === undefined || host.push === undefined || host.linkPr === undefined || !(await host.requiresPr(base))) return;
+
+		const branch = branchOf(id, run);
+		const { pr } = run;
+
+		if (pr === undefined || pr.again === "open") return openPr(id, run, branch, base, false, false);
+
+		return pushed(id, run, branch, pr);
+	};
+
+	const pushed = async (id: number, run: Run, branch: string, pr: NonNullable<Run["pr"]>): Promise<void> => {
+		const head = await host.head?.(branch);
+
+		if (head === undefined || head === pr.head) return;
+
+		await host.commit?.(branch, (await host.todo(id)).title);
+		await host.push?.(branch);
+		pr.head = head;
+		await persist(id);
+	};
+
+	const armed = async (id: number, run: Run, branch: string, base: string): Promise<void> => {
+		if (run.pr === undefined || run.pr.again === "open") await openPr(id, run, branch, base, false, false);
+		else await pushed(id, run, branch, run.pr);
+
+		await arms(id, run);
 
 		return follow(id, run);
 	};
@@ -124,6 +181,8 @@ export const createLanding = (host: Host, { branchOf, persist, advance, stick, f
 			if (host.push === undefined || host.linkPr === undefined) return stuck(`${base} needs a pull request, and this Mac cannot open one.`, `landing refused: ${base} needs a pull request`);
 
 			const { pr } = run;
+
+			if (typed(run.kind)) return refused(() => armed(id, run, branch, base), stuck);
 
 			if (pr !== undefined && pr.again !== "open") return refused(() => update(id, run, branch, pr), stuck);
 
@@ -264,5 +323,5 @@ export const createLanding = (host: Host, { branchOf, persist, advance, stick, f
 		return picked === "Run again" && conflict !== undefined ? () => rebuild(id, run, conflict) : undefined;
 	};
 
-	return { merge, retryOf, heard };
+	return { merge, built, retryOf, heard };
 };
