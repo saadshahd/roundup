@@ -145,6 +145,8 @@ export const pathOf = ({ todo, kind, held, state, done, turn, question, link }: 
 
 		if (name === "Build" && group.some((raw) => raw.state !== undefined && kind.machine.states[raw.state]?.invoke?.src === "fix") && fixes > 0) step.note = `Sent back ${fixes === 1 ? "once" : `${fixes} times`}${held.failure === undefined ? "" : `: ${held.failure}`}`;
 
+		if (held.parts !== undefined && (name === "Plan" || name === "Parts") && last.mark !== "next") step.note = `Split into ${held.parts.length} parts`;
+
 		if (name === "Merge" || name === "Merged") {
 			if (link !== undefined && held.pr !== undefined) step.link = { text: `#${held.pr.number}`, url: link };
 
