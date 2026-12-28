@@ -234,6 +234,9 @@ impl Host {
             let Some(action) = pressed(&shown.panel, &p.element) else {
                 return Err(invalid(format!("element `{}` is no button", p.element)));
             };
+            if is_off(&shown.panel, &p.element) {
+                return Err(invalid(format!("element `{}` is off", p.element)));
+            }
             if action.sheet.is_some() {
                 return Err(invalid(format!(
                     "element `{}` opens a sheet and is never pressed",
@@ -315,6 +318,19 @@ impl Host {
             })
             .await
             .map_err(|_| RpcError::conflict("stale: the Extension's process ended"))
+    }
+}
+
+fn is_off(panel: &Panel, element: &str) -> bool {
+    match panel.elements.get(element) {
+        Some(Element::Button { off, .. }) => *off == Some(true),
+        Some(_) => false,
+        None => panel.elements.values().any(|each| match each {
+            Element::Segments { off, segments, .. } => {
+                *off == Some(true) && segments.iter().any(|segment| segment.id == element)
+            }
+            _ => false,
+        }),
     }
 }
 
