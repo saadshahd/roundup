@@ -17,7 +17,7 @@ mod launch_files;
 mod launch_lean;
 mod models;
 mod note;
-mod one_shot;
+pub(crate) mod one_shot;
 pub(crate) mod overview_cache;
 mod placement;
 mod printed;

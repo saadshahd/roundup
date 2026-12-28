@@ -48,6 +48,7 @@ pub mod waits;
 pub use ci_agent::{CiAgent, CiStopSlot, CiStops};
 pub use rail::CiLink;
 pub(crate) mod agy;
+pub mod choose;
 pub(crate) mod codex;
 mod convert;
 pub mod file_stream;
@@ -451,6 +452,7 @@ pub struct Agents {
     launcher: Launcher,
     forked: bool,
     misconfigured: bool,
+    choose_gate: choose::Gate,
 }
 
 impl Agents {

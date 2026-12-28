@@ -104,7 +104,30 @@ pub(super) async fn run<T: DeserializeOwned>(
         .prefix("roundup-one-shot-")
         .tempdir()
         .map_err(|e| format!("working folder: {e}"))?;
-    let (mut command, _settings) = command(launcher, project, dir.path(), system, schema)?;
+    let (command, _settings) = command(launcher, project, dir.path(), system, schema)?;
+    let bytes = drive(command, input, bound).await?;
+    serde_json::from_slice::<Envelope<T>>(&bytes)
+        .map(|answer| answer.structured_output)
+        .map_err(|e| format!("absent or invalid structured output: {e}"))
+}
+
+impl Launcher {
+    pub(crate) async fn one_shot_without_project<T: DeserializeOwned>(
+        &self,
+        system: &str,
+        schema: &str,
+        input: &[u8],
+        bound: Duration,
+    ) -> Result<T, String> {
+        run(self, None, system, schema, input, bound).await
+    }
+}
+
+pub(crate) async fn drive(
+    mut command: Command,
+    input: &[u8],
+    bound: Duration,
+) -> Result<Vec<u8>, String> {
     let mut child = command.spawn().map_err(|e| format!("start: {e}"))?;
     let _group = child
         .id()
@@ -150,9 +173,7 @@ pub(super) async fn run<T: DeserializeOwned>(
                 None => format!("exit: {status}"),
             });
         }
-        serde_json::from_slice::<Envelope<T>>(&bytes)
-            .map(|answer| answer.structured_output)
-            .map_err(|e| format!("absent or invalid structured output: {e}"))
+        Ok(bytes)
     })
     .await;
     let cause = match result {
