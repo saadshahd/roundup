@@ -48,11 +48,12 @@ describe("HU136", () => {
 		expect(row?.kind === "wait-row" ? row.children : []).not.toContain("wait-3-line");
 	});
 
-	it("hu136_blocked_todo_is_not_listed", () => {
+	it("hu159_a_blocked_todo_is_listed_under_queued", () => {
 		const panel = panelOf([fixture(1, { place: "waiting", turn: undefined, rung: 0, chip: "waits on #8" }), fixture(2, { turn: "agent", rung: 2 })]);
 		const root = panel.elements.root;
 
-		expect(root?.kind === "stack" ? root.children.filter((id) => id.startsWith("wait-")) : []).toEqual(["wait-2"]);
+		expect(root?.kind === "stack" ? root.children.filter((id) => id.startsWith("wait-")) : []).toEqual([]);
+		expect(panel.elements["fold-queued"]).toMatchObject({ kind: "fold", count: 1, children: ["wait-1"] });
 	});
 
 	it("hu136_files_carry_counts", () => {
@@ -141,7 +142,7 @@ describe("HU136", () => {
 		const root = panel.elements.root;
 		const kept = panel.elements["wait-1-kept"];
 
-		expect(root?.kind === "stack" ? root.children.slice(2) : []).toEqual(["wait-2", "wait-1"]);
+		expect(root?.kind === "stack" ? root.children.filter((id) => id.startsWith("fold-")) : []).toEqual(["fold-landed since yesterday", "fold-dropped"]);
 		expect(kept).toEqual({ kind: "text", text: "Its branch keeps the work" });
 		expect(panel.elements["wait-1"]).toMatchObject({ kind: "wait-row", tone: "quiet" });
 	});
@@ -176,7 +177,7 @@ const live = () => {
 		show: async (panel) => void shown.push(panel),
 		save: async (id, record) => void kept.set(id, record),
 		stopped: async () => holds,
-		parts: { create: async () => 0, own: async (id) => void owned.push(id) },
+		parts: { create: async () => 0, own: async (id) => void owned.push(id), block: async () => undefined, list: async () => new Map() },
 	};
 
 	return { runs: createRuns(host, library), shown, handed, owned, kept, holds: (ids: readonly number[]) => void (holds = ids) };

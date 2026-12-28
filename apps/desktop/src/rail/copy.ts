@@ -5,7 +5,7 @@ import type { AgentLoad } from "@contracts/project/AgentLoad";
 import type { FseventsdBlame } from "@contracts/project/FseventsdBlame";
 
 import { sizeText } from "../resources/format";
-import { clockTime, copy as sharedCopy, type CopyValue } from "../sharedCopy";
+import { clockTime, copy as sharedCopy, type CopyValue, word } from "../sharedCopy";
 
 const work = "Work";
 
@@ -236,7 +236,7 @@ export const copy = {
   agentsHead: "AGENTS",
   workstreamsHead: "WORKSTREAMS",
   rail: sharedCopy.rail,
-  foldLabel: (row: { count: number; group: "internal" | "idle" | "settled" }) => `${row.count} ${row.group}`,
+  foldLabel: (row: { count: number; group: "internal" | "idle" | "settled" | "finished" }) => `${row.count} ${row.group}`,
   askingTheDoor: "Asking…",
   addWorkstreamWord: sharedCopy.addWorkstreamWord,
   name: sharedCopy.name,
@@ -266,6 +266,7 @@ export const copy = {
   overloadEnds: (at: number) => clockTime.format(at),
   liftedChildren: (n: number) => `${n} moving rows`,
   liftedCount: sharedCopy.plus,
+  groupHolds: (n: number) => `${n} ${n === 1 ? word.agent : sharedCopy.agents}`,
   retryDoor: sharedCopy.retryDoor,
   startDoor: sharedCopy.startDoor,
   rowActions: "Row actions",

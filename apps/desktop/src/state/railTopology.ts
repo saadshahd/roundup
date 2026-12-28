@@ -85,6 +85,8 @@ export const isWorkstream = (node: RailNode): boolean => node.kind === "workstre
 
 export const isMode = (node: RailNode): boolean => node.kind === "agent" && !!node.mode_prompt?.trim();
 
+export const isTodoGroup = (node: RailNode): boolean => node.kind === "group" && (node.short_names?.length ?? 0) > 0;
+
 export const isFoldable = (node: RailNode): boolean => isWorkstream(node) || node.kind === "group" || isMode(node);
 
 export const isWorkstreamChild = (nodes: readonly RailNode[], node: RailNode): boolean =>

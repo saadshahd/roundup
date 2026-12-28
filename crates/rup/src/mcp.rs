@@ -20,6 +20,7 @@ use schemars::JsonSchema;
 use serde_json::Value;
 
 pub(crate) const RECONNECT_WAIT: Duration = Duration::from_secs(3);
+pub(crate) const RESTART_WAIT: Duration = Duration::from_secs(20);
 const RECONNECT_STEP: Duration = Duration::from_millis(250);
 
 #[macro_use]
@@ -503,7 +504,7 @@ impl Shim {
                 ConstantBuilder::default()
                     .with_delay(RECONNECT_STEP)
                     .with_max_times(
-                        (RECONNECT_WAIT.as_millis() / RECONNECT_STEP.as_millis()) as usize,
+                        (RESTART_WAIT.as_millis() / RECONNECT_STEP.as_millis()) as usize,
                     ),
             )
             .when(|gone| matches!(gone, Gone::Unreachable(_, _)))

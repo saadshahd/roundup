@@ -26,7 +26,7 @@ import { KindGlyph, LABELS } from "../ink/KindGlyph";
 import { errorCause } from "../ink/FailureLine";
 import { createMessageToast } from "../ink/messageToast";
 import { isMode } from "./layout";
-import { descendantsOf, isWorkstream } from "../state/railTopology";
+import { descendantsOf, isTodoGroup, isWorkstream } from "../state/railTopology";
 import { rowKind, rowUnread } from "./rollup";
 import { Trunks, tabStop } from "../ui/TreeView";
 import type { NodeRow } from "./layout";
@@ -39,6 +39,7 @@ import { UnsentNotes } from "./UnsentNotes";
 import { returnTime } from "./later";
 import { PrMark } from "./PrMark";
 import { createRowWaits } from "./rowWaits";
+import { createFitName } from "./fitName";
 
 const NameField = (props: { node: RailNode; onCommit: (name: string) => Promise<void>; onFailure: (message: string) => void; onCancel: (restore?: boolean) => void }) =>
   <NameFieldShared object={props.node.id} name={props.node.name} surface="rail-name" plain
@@ -124,6 +125,20 @@ const UnreadDot = (props: { unread: boolean; back: boolean }) =>
     </Show>
   </span></Show>;
 
+const stepOf = (topology: RailTopology, node: RailNode) => {
+  const parent = node.parent === null ? undefined : topology.nodes[topology.index.get(node.parent) ?? -1];
+
+  return parent !== undefined && isTodoGroup(parent) && node.kind === "agent" ? node.name.replace(/^#\d+\s+/, "") : null;
+};
+
+const fullName = (node: RailNode) => node.kind === "group" && isTodoGroup(node) ? node.full_name : undefined;
+
+const AgentCount = (props: { topology: RailTopology; id: string }) => {
+  const total = () => descendantsOf(props.topology, props.id).filter(node => node.kind === "agent").length;
+
+  return <span class="hidden-agents" data-state="count" role="img" aria-label={copy.groupHolds(total())}>{total()}</span>;
+};
+
 const LiftedCount = (props: { topology: RailTopology; id: string }) => {
   const lifted = () => descendantsOf(props.topology, props.id).length;
 
@@ -192,6 +207,9 @@ export const RailRowView = (props: {
   const cutName = createCutTitle(() => props.row.node.name);
   const isGroup = () => props.row.node.kind === "group";
   const folds = () => workstream() || isMode(props.row.node) && props.branch;
+  const todoGroup = () => isTodoGroup(props.row.node);
+  const fitted = createFitName(() => props.row.node.kind === "group" ? props.row.node.short_names : []);
+  const shownName = () => todoGroup() ? fitted.text() : stepOf(props.topology, props.row.node) ?? props.row.node.name;
   const isContainer = () => workstream() || isGroup();
 
   const kind = createMemo((): Kind | null => rowKind(props.topology, props.row.node, node => connected.rail.dismissed(node), props.row.collapsed !== null));
@@ -289,7 +307,7 @@ export const RailRowView = (props: {
 
   const rowProps = () => ({
     class: props.rootDivider ? "rail-row row-wash rail-root-divider" : "rail-row row-wash", "data-id": props.row.node.id,
-    title: !props.editing ? cutName.title() : undefined,
+    title: !props.editing ? fullName(props.row.node) ?? cutName.title() : undefined,
     "data-multiple": multiple() ? "true" : undefined,
     "data-mode": isMode(props.row.node) ? "true" : undefined,
     "data-finished": finished() ? "true" : undefined,
@@ -311,7 +329,7 @@ export const RailRowView = (props: {
     onContextMenu: (press: MouseEvent) => openOnRelease(press, (x, y) => props.onOpenMenu(x, y)),
   });
 
-  const name = () => <Show when={props.editing} fallback={<span id={`rail-name-${props.row.node.id}`} class="name" ref={cutName.ref}>{props.row.node.name}</span>}>
+  const name = () => <Show when={props.editing} fallback={<span id={`rail-name-${props.row.node.id}`} class="name" ref={el => { cutName.ref(el); fitted.faceRef(el); }}>{shownName()}</span>}>
     <NameField node={props.row.node} onCommit={props.onRename} onFailure={props.onFailure} onCancel={closeName} />
   </Show>;
 
@@ -326,14 +344,14 @@ export const RailRowView = (props: {
     props.onOpen();
   };
 
-  const label = () => [props.row.node.name, ...(isMode(props.row.node) ? [copy.modeWord] : []), ...(!workstream() && doorStatus() ? [statusLabel()] : [])].join(copy.comma);
+  const label = () => [fullName(props.row.node) ?? props.row.node.name, ...(isMode(props.row.node) ? [copy.modeWord] : []), ...(!workstream() && doorStatus() ? [statusLabel()] : [])].join(copy.comma);
 
   return <TreeItem value={props.row.node.id} aria-label={label()} {...rowProps()} onClick={choose} ref={el => { element = el; props.sortRef(el); }} render={tabStop(tabbable)}>
     <Trunks depth={props.row.depth} trail={props.row.trail} stem={props.row.children} />
     <p class="line">
       <Show when={folds()}><FoldControl class="rail-chevron row-control" collapsed={!!props.row.collapsed} hidden={props.row.collapsed?.agents.length} state={glyphText()} onToggle={props.onToggle} /></Show>
       <StateDot kind={kind() ?? "idle"} text={glyphText()} markable={markable()} onMark={markDone} onFocusHandlers={focus => { glyphFocus = focus; }} />
-      <span class="name-group">{name()}</span>
+      <span class="name-group" ref={el => { if (todoGroup()) fitted.ref(el); }}>{name()}</span>
       <span class="row-tail">
         <Show when={!isGroup()}><waits.Chip /><MachineIcon node={props.row.node} /></Show>
         <PhoneMark id={props.row.node.id} agent={props.row.node.kind === "agent"} />
@@ -347,6 +365,7 @@ export const RailRowView = (props: {
           <span class="action-slot" data-slot="changes"><Show when={!isContainer()}><ChangesIcon id={props.row.node.id} /></Show></span>
           <Show when={props.row.node.kind === "agent" && !isMode(props.row.node)}><span class="action-slot" data-slot="pr"><PrMark node={props.row.node} /></span></Show>
         </Show>
+        <Show when={isGroup() && todoGroup() && props.row.collapsed !== null}><span class="action-slot" data-slot="count"><AgentCount topology={props.topology} id={props.row.node.id} /></span></Show>
         <Show when={isGroup()}><FoldControl class="rail-group-chevron" collapsed={!!props.row.collapsed} onToggle={props.onToggle} /></Show>
       </span>
       <span class="row-end"><RowAge since={doorStatus()?.since} until={props.row.node.later ? props.row.node.later_until : null} /><RowIcons actions={props.actions} clearAction={props.clearAction}>{props.doorAction}</RowIcons><span class="row-note" role="status">{props.note}</span></span>
