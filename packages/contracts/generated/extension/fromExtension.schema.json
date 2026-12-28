@@ -200,6 +200,33 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "left": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "right": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "kind": {
+              "type": "string",
+              "const": "split"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
             "text": {
               "type": "string",
               "maxLength": 200
@@ -2155,6 +2182,48 @@
               "type": "null"
             }
           ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "show": {
+          "$ref": "#/$defs/StepShow"
+        },
+        "open": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "button": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StepButton"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "file": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PathFile"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -2170,7 +2239,10 @@
         "now-yours",
         "failed",
         "next",
-        "optional"
+        "optional",
+        "skipped",
+        "added",
+        "at-fault"
       ]
     },
     "PathAt": {
@@ -2237,6 +2309,56 @@
             "name"
           ]
         }
+      ]
+    },
+    "StepShow": {
+      "type": "string",
+      "enum": [
+        "always",
+        "open"
+      ]
+    },
+    "StepButton": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "action": {
+          "$ref": "#/$defs/PanelAction"
+        },
+        "after": {
+          "$ref": "#/$defs/ButtonAfter"
+        }
+      },
+      "required": [
+        "label",
+        "action"
+      ]
+    },
+    "ButtonAfter": {
+      "type": "string",
+      "enum": [
+        "text",
+        "note"
+      ]
+    },
+    "PathFile": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "text",
+        "path"
       ]
     },
     "FactLine": {

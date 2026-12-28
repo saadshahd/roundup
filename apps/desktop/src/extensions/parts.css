@@ -143,7 +143,13 @@
 .panel-path-step { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); min-width: 0; }
 .panel-path-step[data-mark="next"] .panel-path-name, .panel-path-step[data-mark="optional"] .panel-path-name { color: var(--meta); }
 .panel-path-step[data-mark="now"] .panel-path-name, .panel-path-step[data-mark="now-yours"] .panel-path-name { font-weight: 600; }
-.panel-path-press { padding: 0; text-align: start; }
+.panel-path-press, .panel-path-button { padding: 0; text-align: start; }
+.panel-path-button { margin-inline-start: auto; color: var(--accent); }
+.panel-path-under { flex-basis: 100%; display: flex; flex-direction: column; gap: var(--space-2); padding-inline-start: var(--space-5); }
+.panel-path-press .icon { width: var(--space-3); height: var(--space-3); }
+.panel-path-step[data-mark="skipped"] .panel-path-name { color: var(--meta); text-decoration: line-through; }
+.panel-mark[data-mark="added"] { color: var(--accent); }
+.panel-mark[data-mark="at-fault"] { color: var(--red); }
 .panel-path-link { color: var(--accent); }
 .panel-mark { display: inline-flex; flex: none; align-self: center; width: var(--space-4); height: var(--space-4); color: var(--meta); }
 .panel-mark[data-mark="done"] { color: var(--green); }

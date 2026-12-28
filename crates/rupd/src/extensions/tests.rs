@@ -16,6 +16,7 @@ mod hu140_idle;
 mod hu149;
 mod hu200;
 mod hu201;
+mod hu216;
 mod hu26;
 mod hu32;
 mod hu4;
