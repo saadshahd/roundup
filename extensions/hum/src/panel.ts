@@ -19,6 +19,7 @@ export type Turn = "stuck" | "you" | "agent" | "hum";
 
 export type Row = {
 	readonly todo: number;
+	readonly partOf?: number | undefined;
 	readonly title: string;
 	readonly place: "running" | "queued" | "waiting" | "landed" | "stopped";
 	readonly turn: Turn | undefined;
@@ -222,8 +223,8 @@ const addRow = (elements: Panel["elements"], row: Row): void => {
 	if (!tracked && row.chip !== undefined) {
 		elements[`${id}-chip`] = { kind: "chip", text: row.chip, tone: "neutral" };
 		elements[`${id}-line`] = { kind: "step-track", steps: ["Asked"], at: 0, passed: [], label: "" };
-		elements[id] = { kind: "wait-row", icon: "clock", tone, title: `#${row.todo} ${row.title}`, chip: `${id}-chip`, track: `${id}-line`, children };
-	} else elements[id] = { kind: "wait-row", icon: "clock", tone, title: `#${row.todo} ${row.title}`, track: `${id}-track`, children };
+		elements[id] = { kind: "wait-row", icon: "clock", tone, title: `#${row.todo} ${row.title}${row.partOf === undefined ? "" : `, part of #${row.partOf}`}`, chip: `${id}-chip`, track: `${id}-line`, children };
+	} else elements[id] = { kind: "wait-row", icon: "clock", tone, title: `#${row.todo} ${row.title}${row.partOf === undefined ? "" : `, part of #${row.partOf}`}`, track: `${id}-track`, children };
 };
 
 const DAY = 86_400_000;
