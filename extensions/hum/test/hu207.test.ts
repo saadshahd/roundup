@@ -178,6 +178,16 @@ describe("hu207_stops_at_15_calls", () => {
 	});
 });
 
+describe("hu207_no_engine_still_reads_every_page", () => {
+	it("450 asks are read in three pages and only the coded ones are placed", async () => {
+		const kept = stand(made([{ n: 100, kind: "change" }, { n: 350, kind: "idle" }]), { choose: async () => ({ status: "no-engine", calls: 0, answers: [] }) });
+		const { rows } = await read(kept.reads);
+
+		expect(kept.pages.filter((limit) => limit === 200).length).toBeGreaterThanOrEqual(3);
+		expect(rows.length).toBe(450);
+	});
+});
+
 describe("hu207_github_is_asked_100_at_a_time", () => {
 	it("150 PRs take two calls of at most 100", async () => {
 		const kept = stand(made([{ n: 150, kind: "change" }]));
