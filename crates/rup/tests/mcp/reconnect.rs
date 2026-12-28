@@ -291,14 +291,14 @@ async fn m12881_a_daemon_back_after_eight_seconds_answers_the_call() {
     let again = socket.clone();
     let revived = tokio::spawn(async move {
         tokio::time::sleep(Duration::from_secs(8)).await;
-        answering_daemon(&again)
+        (answering_daemon(&again),)
     });
 
     let result = shim.call("todo_list", json!({})).await;
 
     assert_eq!(result.is_error, Some(false));
     assert!(!socket.with_file_name("pending-calls.json").exists());
-    let _daemon = revived.await.unwrap();
+    let (_daemon,) = revived.await.unwrap();
 }
 
 #[tokio::test]
