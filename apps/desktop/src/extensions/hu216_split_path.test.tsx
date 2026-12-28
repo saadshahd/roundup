@@ -57,7 +57,7 @@ it("hu216_a_narrow_split_shows_one_side_with_a_way_back", async () => {
   expect(split()?.getAttribute("data-showing")).toBe("list");
   fireEvent.click(screen.getByText("Types of work"));
   expect(split()?.getAttribute("data-showing")).toBe("detail");
-  fireEvent.click(screen.getByRole("button", { name: /All Todos/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Back/ }));
   expect(split()?.getAttribute("data-showing")).toBe("list");
 });
 

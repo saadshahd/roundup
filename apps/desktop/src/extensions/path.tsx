@@ -57,22 +57,31 @@ const PathRow = (props: { step: PathStep; index: number; id: string; draw: PathD
   const open = () => state().said === (props.step.open ?? undefined) ? state().open : props.step.open ?? state().open;
   const shown = () => holds() && ((props.step.show ?? "open") === "always" || open());
   const element = () => `${props.id}#${props.index}`;
-  const toggle = () => setState({ said: props.step.open ?? undefined, open: !open() });
 
-  const button = (after: "text" | "note") => <Show when={(props.step.button?.after ?? "text") === after ? props.step.button : undefined}>{each => <button type="button" data-button="quiet" class="panel-path-button" onClick={() => props.draw.press(element())}>{each().label}</button>}</Show>;
+  const openable = () => holds() && (props.step.show ?? "open") !== "always" && !props.step.action;
+  const press = () => props.draw.press(element());
 
-  return <li class="panel-path-step" data-mark={props.step.mark} data-open={open() ? "" : undefined}>
+  const row = (): JSX.Element => <>
     <MarkGlyph mark={props.step.mark} />
-    <Show when={props.step.action || (holds() && (props.step.show ?? "open") !== "always")} fallback={<span class="panel-path-name">{props.step.name}</span>}>
-      <button type="button" data-button="quiet" class="panel-path-name panel-path-press" aria-expanded={holds() && (props.step.show ?? "open") !== "always" ? (open() ? "true" : "false") : undefined} onClick={() => { if (props.step.action) props.draw.press(element()); else toggle(); }}>{props.step.name}</button>
+    <Show when={openable()} fallback={<Show when={props.step.action || holds()} fallback={<span class="panel-path-name">{props.step.name}</span>}>
+      <button type="button" data-button="quiet" class="panel-path-name panel-path-press" aria-expanded={holds() && (props.step.show ?? "open") !== "always" ? (open() ? "true" : "false") : undefined} onClick={() => { if (props.step.action) press(); }}>{props.step.name}</button>
+    </Show>}>
+      <Collapsible.Trigger data-button="quiet" class="word disclosure-trigger panel-path-name panel-path-press"><Icon name="right" />{props.step.name}</Collapsible.Trigger>
     </Show>
-    {button("text")}
     <Show when={props.step.link}>{link => <a class="panel-path-link" href={link().url}>{link().text}</a>}</Show>
     <Show when={props.step.file}>{file => <button type="button" data-button="quiet" class="panel-path-link" onClick={() => props.draw.openFile(file().path)}>{file().text}</button>}</Show>
     <Show when={props.step.at}>{at => when(at())}</Show>
     <Show when={props.step.mark === "optional" || props.step.note}><span class="panel-meta">{props.step.note ?? copy.optional}<Show when={props.step.note_link}>{" "}<Linked link={props.step.note_link} /></Show></span></Show>
-    {button("note")}
-    <Show when={shown()}><div class="panel-path-under">{props.draw.children(props.step.children ?? [])}</div></Show>
+    <Show when={props.step.button}>{each => <button type="button" data-button="quiet" class="panel-path-button" onClick={press}>{each().label}</button>}</Show>
+  </>;
+
+  return <li data-open={open() ? "" : undefined}>
+    <Show when={openable()} fallback={<div class="panel-path-step" data-mark={props.step.mark}>{row()}<Show when={shown()}><div class="panel-path-under">{props.draw.children(props.step.children ?? [])}</div></Show></div>}>
+      <Collapsible.Root class="panel-path-step" data-mark={props.step.mark} open={open()} onOpenChange={next => setState({ said: props.step.open ?? undefined, open: next })}>
+        {row()}
+        <Collapsible.Content class="panel-path-under">{props.draw.children(props.step.children ?? [])}</Collapsible.Content>
+      </Collapsible.Root>
+    </Show>
   </li>;
 };
 

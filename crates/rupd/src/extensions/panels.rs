@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -57,7 +57,16 @@ impl Host {
                     daemon.extensions.problem_of(&daemon, &dir, cause);
                 }
                 FromChild::Panel { ask, panel } => {
-                    let outcome = daemon.extensions.show(&dir, &child, panel);
+                    let roots = todo_roots(
+                        daemon
+                            .rail()
+                            .await
+                            .unwrap_or_default()
+                            .iter()
+                            .filter_map(|node| node.worktree())
+                            .map(|worktree| PathBuf::from(worktree.path)),
+                    );
+                    let outcome = daemon.extensions.show(&dir, &child, &roots, panel);
                     let (render, refused) = match outcome {
                         Ok(render) => (Some(render.to_string()), None),
                         Err(refused) => (None, Some(refused)),
@@ -95,12 +104,19 @@ impl Host {
         }
     }
 
-    fn show(&self, dir: &str, child: &Child, panel: Panel) -> Result<u64, Refused> {
+    fn show(
+        &self,
+        dir: &str,
+        child: &Child,
+        roots: &[PathBuf],
+        panel: Panel,
+    ) -> Result<u64, Refused> {
         let refuse = |code: &str, cause: String| Refused {
             code: code.into(),
             cause,
         };
-        if let Some(cause) = invalid(&panel, &[Path::new(dir)]) {
+        let roots: Vec<&Path> = roots.iter().map(PathBuf::as_path).collect();
+        if let Some(cause) = invalid(&panel, &roots) {
             return Err(refuse("invalid", cause));
         }
         let mut state = self.state.lock();
@@ -819,6 +835,20 @@ fn path_cause(
                 })
         })
         .then_some("step")
+}
+
+pub(super) fn todo_roots(tops: impl Iterator<Item = PathBuf>) -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    for top in tops {
+        let dot = top.join(".git");
+        if let Ok(text) = std::fs::read_to_string(&dot)
+            && let Some(git) = text.strip_prefix("gitdir:")
+        {
+            roots.push(top.join(git.trim()));
+        }
+        roots.push(top);
+    }
+    roots
 }
 
 fn inside(file: &str, roots: &[&Path]) -> bool {

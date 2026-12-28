@@ -3,7 +3,7 @@ use std::path::Path;
 use contracts::extension::Panel;
 use serde_json::json;
 
-use super::super::panels::invalid;
+use super::super::panels::{invalid, todo_roots};
 
 fn panel(step: serde_json::Value) -> Panel {
     serde_json::from_value(json!({
@@ -56,4 +56,28 @@ fn hu216_a_step_with_children_needs_its_own_id_and_a_known_child() {
 fn hu216_other_panels_do_not_change() {
     let step = json!({ "mark": "done", "name": "x" });
     assert_eq!(invalid(&panel(step), &[]), None);
+}
+
+#[test]
+fn hu216_a_file_in_a_real_worktree_or_its_git_folder_is_accepted_and_the_extension_folder_is_not() {
+    let dir = tempfile::tempdir().unwrap();
+    let (top, git, ext) = (
+        dir.path().join("wt"),
+        dir.path().join("repo/.git/worktrees/wt"),
+        dir.path().join("ext"),
+    );
+    for folder in [&top, &git, &ext] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    std::fs::write(top.join(".git"), format!("gitdir: {}\n", git.display())).unwrap();
+    let roots = todo_roots([top.clone()].into_iter());
+    let roots: Vec<&Path> = roots.iter().map(|root| root.as_path()).collect();
+    for (path, ok) in [
+        (top.join("plan.md"), true),
+        (git.join("plan.md"), true),
+        (ext.join("plan.md"), false),
+    ] {
+        let step = json!({ "mark": "done", "name": "x", "file": { "text": "f", "path": path } });
+        assert_eq!(invalid(&panel(step), &roots).is_none(), ok, "{path:?}");
+    }
 }

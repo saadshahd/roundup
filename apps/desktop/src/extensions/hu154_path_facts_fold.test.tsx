@@ -113,7 +113,7 @@ it("hu154_a_narrow_panel_shows_list_or_detail", async () => {
   fireEvent.click(await trigger("Waiting on you"));
   fireEvent.click(await screen.findByRole("option", { name: /Ship it/ }));
   expect(split()?.getAttribute("data-showing")).toBe("detail");
-  fireEvent.click(screen.getByRole("button", { name: "‹ All Todos" }));
+  fireEvent.click(screen.getByRole("button", { name: "‹ Back" }));
   expect(split()?.getAttribute("data-showing")).toBe("list");
 });
 
