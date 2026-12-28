@@ -75,6 +75,15 @@
     },
     {
       "match": {
+        "userMessage": "Read the stop note.",
+        "hasToolResult": false
+      },
+      "response": {
+        "content": "Noted."
+      }
+    },
+    {
+      "match": {
         "userMessage": "What is this Workstream for?",
         "hasToolResult": false
       },
