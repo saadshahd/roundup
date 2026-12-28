@@ -26,9 +26,11 @@ impl Daemon {
             todo: p.todo,
         };
         let claude = self.agents.history_claude();
+        let agy = self.agents.history_agy();
         agents::lane::unlaned()
             .joined(move || {
-                let sources: [&dyn HistorySource; 1] = [&claude];
+                let mut sources: Vec<&dyn HistorySource> = vec![&claude];
+                sources.extend(agy.as_ref().map(|agy| agy as &dyn HistorySource));
                 read_history(&sources, &records, &query)
             })
             .await

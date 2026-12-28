@@ -10,5 +10,6 @@ export type PathStep = {
 	link?: extension_board$PathLink.PathLink | null,
 	at?: extension_board$PathAt.PathAt | null,
 	note?: string | null,
+	note_link?: extension_board$PathLink.PathLink | null,
 	action?: extension$PanelAction.PanelAction | null,
 };

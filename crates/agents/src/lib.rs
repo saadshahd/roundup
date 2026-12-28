@@ -55,6 +55,7 @@ pub mod file_stream;
 pub mod guard;
 pub mod history;
 mod hooks;
+pub use agy::history::AgyHistory;
 pub use agy::{
     Authority as AgyAuthority, Rules as AgyRules, Settlement as AgySettlement,
     decision as agy_decision, deny as agy_deny, permission_payload as agy_permission_payload,

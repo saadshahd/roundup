@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use contracts::extension::{
     Element, FactLine, KeyHint, MAX_CONTROLS, MAX_FACTS, MAX_KEY_HINTS, MAX_LABEL, MAX_PATH_STEPS,
-    MAX_PEEK_FACTS, MAX_SEGMENTS, MAX_SLOTS, MAX_URL, MenuItem, Panel, PathAt, PathStep, Peek,
-    Segment, Slot,
+    MAX_PEEK_FACTS, MAX_SEGMENTS, MAX_SLOTS, MAX_TEXT_AREA, MAX_URL, MenuItem, Panel, PathAt,
+    PathLink, PathStep, Peek, Segment, Slot,
 };
 
 use super::panels::{menu_cause, plain};
@@ -86,6 +86,66 @@ pub(super) fn cause(panel: &Panel, element: &Element) -> Option<String> {
             item_cause(panel, title, slots, menu.as_deref(), peek.as_ref())
         }
         Element::KeyHints { hints } => hints_cause(hints),
+        Element::Text {
+            link: Some(link), ..
+        } if !linked(link) => Some("its link has no text or no http(s) address".to_owned()),
+        Element::Select {
+            label,
+            name,
+            options,
+            value,
+            action,
+        } => {
+            if unnamed(label) || unnamed(name) || options.is_empty() || options.len() > 100 {
+                return Some("it has no label or name, or no options, or more than 100".to_owned());
+            }
+            if options.iter().enumerate().any(|(at, each)| {
+                unnamed(&each.id)
+                    || unnamed(&each.label)
+                    || options.iter().take(at).any(|earlier| earlier.id == each.id)
+            }) {
+                return Some("an option has no id or label, or its id is not unique".to_owned());
+            }
+            if value
+                .as_deref()
+                .is_some_and(|value| !options.iter().any(|each| each.id == value))
+            {
+                return Some("its value is no option".to_owned());
+            }
+            control_action(action)
+        }
+        Element::Toggle {
+            label,
+            name,
+            action,
+            ..
+        } => {
+            if unnamed(label) || unnamed(name) {
+                return Some("it has no label or name".to_owned());
+            }
+            control_action(action)
+        }
+        Element::TextArea {
+            label,
+            name,
+            value,
+            action,
+        } => {
+            if unnamed(label) || unnamed(name) {
+                return Some("it has no label or name".to_owned());
+            }
+            if value
+                .as_deref()
+                .is_some_and(|value| value.chars().count() > MAX_TEXT_AREA as usize)
+            {
+                return Some(format!(
+                    "its value is too long (at most {MAX_TEXT_AREA} characters)"
+                ));
+            }
+            control_action(action)
+        }
+        Element::Progress { done, total, label } => (unnamed(label) || done > total)
+            .then(|| "it has no label, or is done past its total".to_owned()),
         Element::Path { steps } => path_cause(steps),
         Element::Facts { rows } => facts_cause(rows),
         Element::Fold {
@@ -100,9 +160,15 @@ pub(super) fn cause(panel: &Panel, element: &Element) -> Option<String> {
             })
         }
         Element::WaitRow {
-            sentence, holder, ..
-        } if sentence.as_deref().is_some_and(long) || holder.as_deref().is_some_and(long) => {
-            Some("its sentence or holder is too long".to_owned())
+            sentence,
+            holder,
+            second,
+            ..
+        } if sentence.as_deref().is_some_and(long)
+            || holder.as_deref().is_some_and(long)
+            || second.as_deref().is_some_and(long) =>
+        {
+            Some("its sentence, holder or second line is too long".to_owned())
         }
         _ => None,
     }
@@ -114,7 +180,7 @@ fn segments_cause(panel: &Panel, label: &str, value: &str, segments: &[Segment])
             "it has no label, or more than {MAX_SEGMENTS} segments"
         ));
     }
-    if !segments.iter().any(|segment| segment.id == value) {
+    if !value.is_empty() && !segments.iter().any(|segment| segment.id == value) {
         return Some(format!("its value `{value}` is no segment"));
     }
     segments.iter().find_map(|segment| {
@@ -144,10 +210,8 @@ fn path_cause(steps: &[PathStep]) -> Option<String> {
                 "the step `{}` has no name, or a name or note too long",
                 step.name
             ))
-        } else if step
-            .link
-            .as_ref()
-            .is_some_and(|link| unnamed(&link.text) || !web(&link.url))
+        } else if step.link.as_ref().is_some_and(|link| !linked(link))
+            || step.note_link.as_ref().is_some_and(|link| !linked(link))
         {
             Some(format!(
                 "the link of `{}` has no text or no http(s) address",
@@ -173,6 +237,15 @@ fn path_cause(steps: &[PathStep]) -> Option<String> {
     })
 }
 
+fn linked(link: &PathLink) -> bool {
+    !unnamed(&link.text) && web(&link.url)
+}
+
+fn control_action(action: &contracts::extension::PanelAction) -> Option<String> {
+    (!plain(action) || action.sheet.is_some())
+        .then(|| "its action is not a plain action".to_owned())
+}
+
 fn web(url: &str) -> bool {
     url.chars().count() <= MAX_URL as usize
         && (url.starts_with("https://") || url.starts_with("http://"))
@@ -181,10 +254,14 @@ fn web(url: &str) -> bool {
 
 fn facts_cause(rows: &[FactLine]) -> Option<String> {
     (rows.len() > MAX_FACTS as usize
-        || rows
-            .iter()
-            .any(|row| unnamed(&row.label) || long(&row.value)))
-    .then(|| format!("it holds more than {MAX_FACTS} rows, or one unnamed or too long"))
+        || rows.iter().any(|row| {
+            unnamed(&row.label)
+                || long(&row.value)
+                || row.link.as_ref().is_some_and(|link| !linked(link))
+        }))
+    .then(|| {
+        format!("it holds more than {MAX_FACTS} rows, or one unnamed, too long or badly linked")
+    })
 }
 
 fn hints_cause(hints: &[KeyHint]) -> Option<String> {

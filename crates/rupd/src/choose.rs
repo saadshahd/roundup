@@ -87,11 +87,18 @@ impl Daemon {
                             read
                         }
                     };
-                    let (claude, wanted) = (self.agents.history_claude(), id.clone());
+                    let (claude, agy, wanted) = (
+                        self.agents.history_claude(),
+                        self.agents.history_agy(),
+                        id.clone(),
+                    );
                     let found = agents::lane::unlaned()
                         .joined(move || {
-                            let source: &dyn HistorySource = &claude;
-                            source.first_message(&shared, &wanted)
+                            let mut sources: Vec<&dyn HistorySource> = vec![&claude];
+                            sources.extend(agy.as_ref().map(|agy| agy as &dyn HistorySource));
+                            sources
+                                .iter()
+                                .find_map(|source| source.first_message(&shared, &wanted))
                         })
                         .await
                         .map_err(RpcError::internal)?;

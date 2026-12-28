@@ -334,6 +334,10 @@ pub struct PathStep {
     #[specta(optional)]
     #[schemars(length(max = 200))]
     pub note: Option<String>,
+    #[schemars(description = "HU202: one Issue or PR the note names, opened in the browser.")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub note_link: Option<PathLink>,
     #[schemars(description = "What a click on the step does; a step with none is not pressed.")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
@@ -347,6 +351,10 @@ pub struct PathStep {
 pub struct FactLine {
     #[schemars(length(max = 200))]
     pub label: String,
+    #[schemars(description = "HU202: one Issue or PR the label names, opened in the browser.")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub link: Option<PathLink>,
     #[schemars(length(max = 200))]
     pub value: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -355,4 +363,13 @@ pub struct FactLine {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub tone: Option<Shade>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "HU202: one option of a `select`; `id` is what a click sends.")]
+pub struct SelectOption {
+    #[schemars(length(max = 200))]
+    pub id: String,
+    #[schemars(length(max = 200))]
+    pub label: String,
 }

@@ -39,13 +39,13 @@ struct Head {
     start: i64,
 }
 
-enum Line {
+pub(crate) enum Line {
     Eof,
     Text(Vec<u8>),
     Huge(Vec<u8>),
 }
 
-fn next_line(reader: &mut impl BufRead) -> std::io::Result<Line> {
+pub(crate) fn next_line(reader: &mut impl BufRead) -> std::io::Result<Line> {
     let mut kept = Vec::new();
     let mut seen = 0usize;
     loop {
@@ -139,7 +139,7 @@ struct Fold {
     roots: Vec<PathBuf>,
 }
 
-fn nobody(record: &Value, text: &str) -> bool {
+pub(crate) fn nobody(record: &Value, text: &str) -> bool {
     let text = text.trim_start();
     *at(record, "isMeta") == true
         || text.is_empty()
@@ -148,19 +148,19 @@ fn nobody(record: &Value, text: &str) -> bool {
         || text.starts_with("[Request interrupted")
 }
 
-fn hash(text: &str) -> u64 {
+pub(crate) fn hash(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
         (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)
     })
 }
 
-fn picture() -> Option<&'static Regex> {
+pub(crate) fn picture() -> Option<&'static Regex> {
     static RE: OnceLock<Option<Regex>> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r"(?i)\.(png|jpe?g|gif|webp)\b").ok())
         .as_ref()
 }
 
-fn made() -> Option<&'static Regex> {
+pub(crate) fn made() -> Option<&'static Regex> {
     static RE: OnceLock<Option<Regex>> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r"/(pull|issues)/(\d+)").ok())
         .as_ref()
@@ -394,16 +394,16 @@ fn read_whole(path: &Path, roots: &[PathBuf]) -> std::io::Result<Fold> {
     Ok(fold)
 }
 
-struct Joined {
-    id: String,
-    start: i64,
-    end: i64,
-    first: Option<(i64, String)>,
-    title: Option<String>,
-    marks: Vec<HistoryMark>,
-    turns: Vec<(i64, u64)>,
-    words: HashSet<String>,
-    skills: Vec<(String, i64)>,
+pub(crate) struct Joined {
+    pub(crate) id: String,
+    pub(crate) start: i64,
+    pub(crate) end: i64,
+    pub(crate) first: Option<(i64, String)>,
+    pub(crate) title: Option<String>,
+    pub(crate) marks: Vec<HistoryMark>,
+    pub(crate) turns: Vec<(i64, u64)>,
+    pub(crate) words: HashSet<String>,
+    pub(crate) skills: Vec<(String, i64)>,
 }
 
 fn join(files: &[&Head], roots: &[PathBuf]) -> Result<Joined, ()> {
@@ -445,7 +445,8 @@ fn join(files: &[&Head], roots: &[PathBuf]) -> Result<Joined, ()> {
     Ok(joined)
 }
 
-fn finish_ask(
+pub(crate) fn finish_ask(
+    engine: &str,
     joined: Joined,
     step: Option<&AgentRecord>,
     sent: &[(String, String)],
@@ -500,7 +501,7 @@ fn finish_ask(
     marks.sort_by_key(|mark| mark.at);
     Some(HistoryAsk {
         id: joined.id,
-        engine: "claude-code".into(),
+        engine: engine.to_owned(),
         start: joined.start,
         end: joined.end.max(joined.start),
         title,
@@ -586,7 +587,7 @@ impl HistorySource for ClaudeHistory {
                 .and_then(|agent| records.agents.iter().find(|r| r.agent == agent));
             let joined = join(&files, &records.roots).ok()?;
             let text = joined.first.clone()?.1;
-            let ask = finish_ask(joined, record, &records.sent)?;
+            let ask = finish_ask("claude-code", joined, record, &records.sent)?;
             return Some(AskMessage {
                 text,
                 marks: ask.marks,
@@ -633,7 +634,7 @@ impl HistorySource for ClaudeHistory {
                 match join(&files, &records.roots) {
                     Ok(joined) => {
                         let record = mine.first().and_then(|(_, g)| record_of(g));
-                        asks.extend(finish_ask(joined, record, &records.sent));
+                        asks.extend(finish_ask("claude-code", joined, record, &records.sent));
                     }
                     Err(()) => unreadable += 1,
                 }
@@ -658,7 +659,7 @@ impl HistorySource for ClaudeHistory {
             let mut files = groups.get(&group).cloned().unwrap_or_default();
             files.sort_by_key(|head| head.start);
             match join(&files, &records.roots) {
-                Ok(joined) => asks.extend(finish_ask(joined, record, &records.sent)),
+                Ok(joined) => asks.extend(finish_ask("claude-code", joined, record, &records.sent)),
                 Err(()) => unreadable += 1,
             }
         }

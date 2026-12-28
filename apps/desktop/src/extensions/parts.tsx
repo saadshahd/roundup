@@ -102,8 +102,8 @@ export const Header = (props: { element: Of<"header">; draw: (id: string) => JSX
   </header>;
 };
 
-export const Segments = (props: { element: Of<"segments">; press: (id: string) => void }): JSX.Element =>
-  <ToggleChoices class="panel-segments" label={props.element.label} value={props.element.value} onValueChange={value => { if (value !== null && value !== props.element.value) props.press(value); }}
+export const Segments = (props: { element: Of<"segments">; off?: boolean; press: (id: string) => void }): JSX.Element =>
+  <ToggleChoices class="panel-segments" label={props.element.label} disabled={props.off ?? false} value={props.element.value === "" ? null : props.element.value} onValueChange={value => { if (value !== null && value !== props.element.value) props.press(value); }}
     choices={props.element.segments.map(segment => ({ value: segment.id, label: segment.label, class: "panel-segment", content: <>{segment.label}<Show when={segment.key}>{key => <span class="panel-segment-key"><KeyChip keys={shortcutLabel(key())} /></span>}</Show></> }))} />;
 
 export const List = (props: { element: Of<"list">; rows: readonly { id: string; row: Of<"list-row"> }[]; chosen: string | undefined; menued: (menu: Of<"list-row">["menu"]) => boolean; choose: (id: string) => void; tick: (id: string) => void; chip: (slot: Slot) => JSX.Element }): JSX.Element => {
