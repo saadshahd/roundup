@@ -6,7 +6,7 @@ import { alwaysStep, eventsOf, interactionOf } from "./machine.ts";
 import type { Held } from "./chart.ts";
 import type { Change } from "./decide/risk.ts";
 import type { HumConfig, Kind } from "./schema.ts";
-import type { Run } from "./saved.ts";
+import type { Library, Run } from "./saved.ts";
 import type { StallCause } from "../../../packages/contracts/generated/extension_stall/StallCause";
 
 type Config = HumConfig;
@@ -33,7 +33,7 @@ export const finishing = (run: Run): string[] => {
 	return invoke.src === "repro" ? [] : [FINISHED];
 };
 
-export const reads = (run: Run) => ({ touched: () => [], talks: run.talks, clear: run.clear, review: run.review, alone: run.parts !== undefined && run.fixRuns.length === 0 && run.own !== true });
+export const reads = (run: Run) => ({ touched: () => [], talks: run.talks, clear: run.clear, review: run.review, alone: run.parts !== undefined && run.fixRuns.length === 0 && run.own !== true, skipped: run.skipped, visits: run.visits });
 
 export const settled = (run: Run, from: string, via: string[] = []): string | undefined => {
 	let state: string | undefined = from;
@@ -153,4 +153,17 @@ export const adoptable = async (host: Host, todo: TodoText, run: Run): Promise<s
 	const found = await host.started?.(String(todo.id), agentName(todo, run));
 
 	return found === undefined || found === run.last || Object.values(run.agents ?? {}).includes(found) ? undefined : found;
+};
+
+const entryOf = (kinds: Readonly<Record<string, Kind>> | undefined, kind: Kind): string | undefined => Object.entries(kinds ?? {}).find(([, known]) => known === kind)?.[0];
+
+export const nameIn = (library: Library, kind: Kind): string => entryOf(library.versions, kind) ?? entryOf(library.kinds, kind) ?? "";
+
+export const accepted = (library: Library): boolean => Object.keys(library.versions ?? {}).length > 0;
+
+export const kindAndVersion = (key: string): { kind: string; version?: number } => {
+	const at = key.lastIndexOf("@");
+	const version = at < 0 ? Number.NaN : Number(key.slice(at + 1));
+
+	return Number.isInteger(version) ? { kind: key.slice(0, at), version } : { kind: key };
 };

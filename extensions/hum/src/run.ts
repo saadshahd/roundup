@@ -3,7 +3,7 @@ import shipped from "../defaults/hum.json" with { type: "json" };
 import { enter } from "./chart.ts";
 import { declaredKind, eventsOf, interactionOf, isClear, nextStep, takenKind, talksAt } from "./machine.ts";
 import { runCapAsk, runCapReached, runsSinceAnswer } from "./run-cap.ts";
-import { adoptable, agentName, choiceOf, groupOf, wholeOf, startedOn, finishing, FINISHED, fixesSinceAnswer, PROOF_MARK, promptOf, reads, reportsOf, settled, silence } from "./steps.ts";
+import { accepted, adoptable, agentName, choiceOf, groupOf, wholeOf, startedOn, finishing, FINISHED, fixesSinceAnswer, kindAndVersion, nameIn, PROOF_MARK, promptOf, reads, reportsOf, settled, silence } from "./steps.ts";
 import { createEnding, UNREVIEWED } from "./ending.ts";
 import { createTally } from "./tally.ts";
 import { createParting } from "./parting.ts";
@@ -62,7 +62,8 @@ export const createRuns = (host: Host, library: Library) => {
 		await host.show(panelOf(await rowsOf(ids, { stopped, stoppedPr: tally.stoppedPr, base: host.base, fixCap: shipped.maxFixRuns, landed, unreviewed, runs, parked, unmoved, ended: through, waiting, onCi, queue, open, idle, tally: await tally.read(), nameOf, needsPr: tally.needsPr, link: host.prLink }, host, (id) => (parked.get(id) ?? runs.get(id))?.branch ?? branchOf(id))));
 	};
 
-	const nameOf = (kind: Kind): string => Object.entries(library.kinds).find(([, known]) => known === kind)?.[0] ?? "";
+	const nameOf = (kind: Kind): string => nameIn(library, kind);
+
 	const tally = createTally(host, nameOf);
 
 	const hold = async (id: number, run: Run, pending: Pending): Promise<void> => {
@@ -81,7 +82,7 @@ export const createRuns = (host: Host, library: Library) => {
 
 		if (run?.talks === false) return;
 
-		if (run !== undefined) await host.save?.(id, { run: { ...run, kind: nameOf(run.kind) }, ask, landed: landed.has(id) ? true : undefined, unreviewed: unreviewed.has(id) ? true : undefined });
+		if (run !== undefined) await host.save?.(id, { run: { ...run, ...kindAndVersion(nameOf(run.kind)) }, ask, landed: landed.has(id) ? true : undefined, unreviewed: unreviewed.has(id) ? true : undefined });
 		else if (ci !== undefined) await host.save?.(id, { ci });
 		else if (kindAsked.has(id)) await host.save?.(id, { kindAsked: true, ask });
 		else await host.save?.(id, landed.has(id) ? { landed: true } : unreviewed.has(id) ? { unreviewed: true } : stopped.has(id) ? { stopped: true, counted: tally.stopped(id) } : undefined);
@@ -263,7 +264,7 @@ export const createRuns = (host: Host, library: Library) => {
 			}
 
 			const todo = await host.todo(id);
-			const setting = (await host.settings()).defaultKind;
+			const setting = accepted(library) ? undefined : (await host.settings()).defaultKind;
 			const named = declaredKind(`${todo.title}\n${todo.body}`) ?? takenKind(setting);
 			const kind = chosen.get(id) ?? (named === undefined ? undefined : library.kinds[named]);
 
@@ -672,7 +673,7 @@ export const createRuns = (host: Host, library: Library) => {
 
 		step: async ({ todo: id, step, branch, answer }: CiStart): Promise<void> => {
 			const todo = await host.todo(id);
-			const named = declaredKind(`${todo.title}\n${todo.body}`) ?? takenKind((await host.settings()).defaultKind);
+			const named = declaredKind(`${todo.title}\n${todo.body}`) ?? takenKind(accepted(library) ? undefined : (await host.settings()).defaultKind);
 			const kind = named === undefined ? undefined : library.kinds[named];
 
 			if (kind === undefined) return ask(id, undefined, "Which kind of work is this?", Object.keys(library.kinds));

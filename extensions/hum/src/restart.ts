@@ -1,3 +1,4 @@
+import { savedKind } from "./types.ts";
 import type { Host } from "./host.ts";
 import { nextStep, talksAt } from "./machine.ts";
 import { revived } from "./closing.ts";
@@ -64,7 +65,7 @@ export const createRestart = (host: Host, library: Library, { state, show, guard
 			return true;
 		}
 
-		const kind = saved?.run === undefined ? undefined : library.kinds[saved.run.kind];
+		const kind = saved?.run === undefined ? undefined : savedKind(library, saved.run);
 
 		if (saved?.run === undefined || kind === undefined) return false;
 
