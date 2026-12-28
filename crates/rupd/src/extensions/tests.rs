@@ -892,6 +892,7 @@ fn jr30_every_call_a_bundled_extension_makes_is_one_its_manifest_covers() {
         let manifest = std::fs::read_to_string(folder.join("rup-extension.json")).unwrap();
         let manifest: Value = serde_json::from_str(&manifest).unwrap();
         let declared = manifest["permissions"].as_array().unwrap();
+        let uses = manifest["uses"].as_array();
         let source = std::fs::read_to_string(folder.join("src/index.ts")).unwrap();
         let calls: std::collections::BTreeSet<_> = source
             .split("$.")
@@ -909,6 +910,13 @@ fn jr30_every_call_a_bundled_extension_makes_is_one_its_manifest_covers() {
             .collect();
         assert!(calls.contains("rail.tree"), "{name}: {calls:?}");
         for path in calls {
+            if path == "history" || path.starts_with("history.") {
+                assert!(
+                    uses.is_some_and(|list| list.iter().any(|own| own == "history")),
+                    "{name} calls $.{path}, which needs capability \"history\" in \"uses\""
+                );
+                continue;
+            }
             let permission = super::manifest::permission_of(path);
             assert!(
                 declared.iter().any(|own| own == permission),
