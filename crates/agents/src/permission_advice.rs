@@ -93,6 +93,12 @@ fn request(payload: &Value) -> Option<(PromptKind, &str, &Value, &Value)> {
             &payload["cwd"],
         ));
     }
+    if !matches!(
+        crate::agy::decision(&crate::agy::Rules::default(), payload),
+        crate::agy::Settlement::AskDoor(_)
+    ) {
+        return None;
+    }
     crate::agy::permission_request(payload)
         .map(|(tool, input, cwd)| (PromptKind::Direct, tool, input, cwd))
 }
