@@ -147,6 +147,7 @@ export const CONTRACT = {
     "message.sendNow": "b0a2c0ced6c737a3",
     "message.stopHandover": "c1fd3a78393170a3",
     "message.takeUrgent": "847f80ef8abb9700",
+    "models.choose": "eeeae07653810998",
     "models.list": "e135644577bcc30d",
     "pad.append": "aba8002d414d28b9",
     "pad.appendSection": "f52915bfc6906151",

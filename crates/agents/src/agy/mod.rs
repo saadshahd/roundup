@@ -1,4 +1,5 @@
 mod approval;
+pub(crate) mod choose;
 pub(crate) mod hook;
 mod launch;
 mod limit;
@@ -36,6 +37,8 @@ mod ax11230e_tests;
 mod blocked_tests;
 #[cfg(test)]
 mod channel_tests;
+#[cfg(test)]
+mod choose_tests;
 #[cfg(test)]
 mod error_tests;
 #[cfg(test)]

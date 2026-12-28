@@ -44,6 +44,7 @@ async fn u177_a_door_attempt_awaits_its_channel_until_it_is_up_or_missing() {
             ),
             forked: false,
             misconfigured: false,
+            choose_gate: Default::default(),
         };
         assert_eq!(
             agents.awaiting_channel(&id),

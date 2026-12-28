@@ -18,6 +18,24 @@ impl Daemon {
         if p.limit == 0 {
             return Err(RpcError::new(code::INVALID_PARAMS, "limit is at least 1"));
         }
+        let records = self.history_records().await?;
+        let query = HistoryQuery {
+            since: p.since,
+            before: p.before,
+            limit: p.limit.min(MAX_HISTORY_LIMIT) as usize,
+            todo: p.todo,
+        };
+        let claude = self.agents.history_claude();
+        agents::lane::unlaned()
+            .joined(move || {
+                let sources: [&dyn HistorySource; 1] = [&claude];
+                read_history(&sources, &records, &query)
+            })
+            .await
+            .map_err(RpcError::internal)?
+    }
+
+    pub(crate) async fn history_records(&self) -> Result<HistoryRecords, RpcError> {
         let (todos, owners, sent) = data::blocking(self.data_dir.join("project.db"), |db| {
             let todos = todos::Todos::list_through(db).map_err(to_sql)?;
             let owners = owners(db)?;
@@ -55,25 +73,11 @@ impl Daemon {
                 .or_else(|| served.get(record.agent.as_str()).copied());
             record.todo = id.and_then(todo_of);
         }
-        let records = HistoryRecords {
+        Ok(HistoryRecords {
             roots: owned.roots,
             agents,
             sent,
-        };
-        let query = HistoryQuery {
-            since: p.since,
-            before: p.before,
-            limit: p.limit.min(MAX_HISTORY_LIMIT) as usize,
-            todo: p.todo,
-        };
-        let claude = self.agents.history_claude();
-        agents::lane::unlaned()
-            .joined(move || {
-                let sources: [&dyn HistorySource; 1] = [&claude];
-                read_history(&sources, &records, &query)
-            })
-            .await
-            .map_err(RpcError::internal)?
+        })
     }
 }
 

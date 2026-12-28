@@ -4,6 +4,7 @@ pub mod action;
 pub mod agent;
 pub mod ask;
 pub mod board;
+pub mod choose;
 pub mod ci;
 pub mod common;
 pub mod config;
