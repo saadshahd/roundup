@@ -11,7 +11,10 @@
       "args": [
         { "key": "event", "type": "string", "required": true },
         { "key": "agent", "type": "string" },
-        { "key": "check", "type": "string" }
+        { "key": "check", "type": "string" },
+        { "key": "note", "type": "string" },
+        { "key": "issue", "type": "string" },
+        { "key": "file", "type": "string" }
       ]
     },
     { "name": "setup", "summary": "Start the setup Agent for this Project", "args": [] },
