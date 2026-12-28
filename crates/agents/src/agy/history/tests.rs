@@ -252,3 +252,16 @@ fn hu215_no_message_text_leaves() {
     assert_eq!(page.asks.len(), 1);
     assert!(!format!("{:?}", page.asks).contains("secret"));
 }
+
+#[test]
+fn hu215_the_reader_is_rooted_at_the_antigravity_cli_folder() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join(".gemini").join("antigravity-cli");
+    let db = setup(&root);
+    put(&root, &db, "mine", "", "/work/app", &[user(1, "go")]);
+    let page = AgyHistory::new(home.path())
+        .read(&records(vec![]), &query(10))
+        .unwrap();
+    let ids: Vec<&str> = page.asks.iter().map(|ask| ask.id.as_str()).collect();
+    assert_eq!(ids, ["mine"]);
+}

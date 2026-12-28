@@ -26,7 +26,7 @@ pub struct AgyHistory {
 impl AgyHistory {
     pub fn new(home: &Path) -> Self {
         Self {
-            root: home.join(".gemini").join("antigravity"),
+            root: home.join(".gemini").join("antigravity-cli"),
         }
     }
 }
