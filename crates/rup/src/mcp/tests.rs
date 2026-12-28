@@ -733,3 +733,21 @@ fn bd4_the_shim_marks_board_read_home_optional() {
     assert!(!required.is_some_and(|r| r.iter().any(|name| name == "home")));
     assert!(schema["properties"].get("home").is_some());
 }
+
+#[test]
+fn bd5_the_shim_describes_the_id_ops() {
+    let offered = tools(false)
+        .into_iter()
+        .find(|o| o.tool.name == "board_edit")
+        .expect("board_edit");
+    let schema = serde_json::to_string(&*offered.tool.input_schema).unwrap();
+    for op in ["delete", "lock", "unlock"] {
+        assert!(
+            schema.contains(&format!(
+                "{{\\\"op\\\":\\\"{op}\\\",\\\"id\\\":\\\"w1\\\"}}"
+            )),
+            "{op}: {schema}"
+        );
+    }
+    assert!(schema.contains("Add `item`"), "{schema}");
+}
