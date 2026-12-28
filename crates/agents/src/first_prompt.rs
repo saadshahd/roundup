@@ -242,8 +242,13 @@ impl Shared {
         self.events.observed.notify_waiters();
     }
 
-    pub(super) fn rearm_first_prompt_bounds(&self) {
-        let prepared = match self.rail().prepared_first_instructions() {
+    pub(super) async fn rearm_first_prompt_bounds(self: &Arc<Self>) {
+        let prepared = match self
+            .on_core(here!(), |shared| {
+                shared.rail().prepared_first_instructions()
+            })
+            .await
+        {
             Ok(prepared) => prepared,
             Err(err) => {
                 log::warn!("agents: delivery bounds not re-armed: {err}");
