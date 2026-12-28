@@ -861,11 +861,7 @@ export const createRuns = (host: Host, library: Library) => {
 
 				run.log.push("answered");
 
-				if (runs.size + starting >= (await host.settings()).todosAtOnce) {
-					await redo(id, run);
-
-					return;
-				}
+				if (runs.size + starting >= (await host.settings()).todosAtOnce) return redo(id, run);
 
 				runs.set(id, run);
 
@@ -936,19 +932,7 @@ export const createRuns = (host: Host, library: Library) => {
 
 			const go = () => advance(id, run, next, undefined, living ? undefined : said);
 
-			if (runs.size + starting >= (await host.settings()).todosAtOnce) {
-				await hold(id, run, living ? { event: event ?? "" } : { event: event ?? "", said });
-				answered.set(id, { run, go });
-				queue.push(id);
-				await redraw();
-
-				return;
-			}
-
-			parked.delete(id);
-			runs.set(id, run);
-
-			return go();
+			return resume(id, run, go, living ? { event: event ?? "" } : { event: event ?? "", said });
 		},
 
 		halted: async (id: number): Promise<void> => {
