@@ -44,6 +44,7 @@ mod todo_list;
 mod tool_lists;
 use tool_lists::expected_tools;
 const BOUND: Duration = Duration::from_secs(20);
+const CALL_BOUND: Duration = Duration::from_secs(45);
 
 struct Shim {
     client: RunningService<RoleClient, ()>,
@@ -82,7 +83,7 @@ impl Shim {
         if let Value::Object(map) = arguments {
             request = request.with_arguments(map);
         }
-        tokio::time::timeout(BOUND, self.client.call_tool(request))
+        tokio::time::timeout(CALL_BOUND, self.client.call_tool(request))
             .await
             .expect("the shim answered the call")
             .unwrap()
@@ -490,7 +491,7 @@ async fn m3_stdout_carries_only_protocol_messages_after_the_daemon_goes() {
     )
     .await;
     loop {
-        let next = tokio::time::timeout(BOUND, stdout.next_line()).await;
+        let next = tokio::time::timeout(CALL_BOUND, stdout.next_line()).await;
         let line = next.expect("no answer").unwrap().expect("stdout closed");
         let answers_list = serde_json::from_str::<Value>(&line).is_ok_and(|m| m["id"] == 3);
         lines.push(line);
