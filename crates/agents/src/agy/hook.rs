@@ -83,6 +83,35 @@ fn tool_path(payload: &Value) -> Option<&str> {
     text(payload.get("toolCall")?.get("args")?, "Path")
 }
 
+pub(crate) fn permission_request(payload: &Value) -> Option<(&str, &Value, &Value)> {
+    if text(payload, "hookEventName") != Some("PreToolUse") {
+        return None;
+    }
+    let call = payload.get("toolCall")?;
+    let tool = text(call, "name").filter(|name| !name.is_empty())?;
+    let input = call.get("args").filter(|args| args.is_object())?;
+    if !matches!(
+        super::decision(&super::Rules::default(), payload),
+        super::Settlement::AskDoor(_)
+    ) {
+        return None;
+    }
+    let cwd = payload.get("cwd").unwrap_or(&Value::Null);
+    Some((tool, input, cwd))
+}
+
+pub fn permission_payload(payload: &Value) -> Option<Value> {
+    let (tool, input, cwd) = permission_request(payload)?;
+    Some(json!({
+        "hookEventName": "PreToolUse",
+        "cwd": cwd,
+        "toolCall": {
+            "name": tool,
+            "args": input,
+        },
+    }))
+}
+
 pub(crate) fn writes(payload: &Value) -> Writes {
     let event = text(payload, "hookEventName");
     match tool_name(payload) {

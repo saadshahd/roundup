@@ -6,7 +6,8 @@ mod models;
 mod sign_in;
 
 pub use approval::{Authority, Rules, Settlement, decision, deny};
-pub(crate) use hook::{cut, launch_ack, owns, read_stop, see, writes};
+pub use hook::permission_payload;
+pub(crate) use hook::{cut, launch_ack, owns, permission_request, read_stop, see, writes};
 pub(crate) use launch::{BIN, Request, discard, launch};
 pub(crate) use limit::{group_of, read_limits};
 pub(crate) use models::{engine, is_tier, models, quota_headroom, refusal_exempt};
