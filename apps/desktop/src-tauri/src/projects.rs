@@ -333,7 +333,10 @@ impl AppState {
             return daemon::global_settings(root, method, params);
         }
         let Access { client, run, .. } = self.access(path).await?;
-        let result = self.bounded(method, client.request(method, params)).await;
+        let bound = bound_of(&self.shared.config, method, &params);
+        let result = self
+            .bounded_by(bound, method, client.request(method, params))
+            .await;
         if matches!(&result, Err(err) if err.code == code::NOT_SENT) {
             let _ = self.projects.send(path, Command::Closed { run });
         }
@@ -654,7 +657,16 @@ impl AppState {
         method: &str,
         call: impl Future<Output = Result<T, RpcError>>,
     ) -> Result<T, RpcError> {
-        let bound = bound_of(&self.shared.config, method);
+        let bound = bound_of(&self.shared.config, method, &Value::Null);
+        self.bounded_by(bound, method, call).await
+    }
+
+    async fn bounded_by<T>(
+        &self,
+        bound: Duration,
+        method: &str,
+        call: impl Future<Output = Result<T, RpcError>>,
+    ) -> Result<T, RpcError> {
         timeout(bound, call)
             .await
             .map_err(|_| unanswered(method, bound))?
@@ -731,9 +743,12 @@ fn writes_nothing(method: &str) -> bool {
         .is_some_and(|(_, name)| READS.contains(&name))
 }
 
-fn bound_of(config: &Config, method: &str) -> Duration {
+fn bound_of(config: &Config, method: &str, params: &Value) -> Duration {
     match method {
-        "agent.restartMode" | "agent.prompt" | "rail.startDoor" => config.receipt_call_bound,
+        "agent.restartMode" | "agent.prompt" => config.receipt_call_bound,
+        "rail.startDoor" if params.get("prompt").is_some_and(|prompt| !prompt.is_null()) => {
+            config.receipt_call_bound
+        }
         _ => config.call_bound,
     }
 }
@@ -782,10 +797,29 @@ mod tests {
     fn a7498b_a_call_that_waits_for_a_receipt_outlasts_the_daemon() {
         let config = Config::locate(None, Path::new("/x/app"), Path::new("/tmp"), 1).unwrap();
         let waits = agents::FIRST_PROMPT_BOUND + agents::STEER_BOUND + agents::RECEIPT_BOUND;
+        let with_prompt = json!({ "id": "a", "prompt": "go" });
         for method in ["agent.prompt", "agent.restartMode", "rail.startDoor"] {
-            assert!(bound_of(&config, method) > waits, "{method}");
+            assert!(bound_of(&config, method, &with_prompt) > waits, "{method}");
         }
-        assert_eq!(bound_of(&config, "rail.rename"), config.call_bound);
+        assert_eq!(
+            bound_of(&config, "rail.rename", &Value::Null),
+            config.call_bound
+        );
+    }
+
+    #[test]
+    fn a7498c_a_promptless_door_start_is_unanswered_after_the_call_bound() {
+        let config = Config::locate(None, Path::new("/x/app"), Path::new("/tmp"), 1).unwrap();
+        let bound = |params| bound_of(&config, "rail.startDoor", &params);
+        assert_eq!(bound(json!({ "id": "a" })), config.call_bound);
+        assert_eq!(
+            bound(json!({ "id": "a", "prompt": null })),
+            config.call_bound
+        );
+        assert_eq!(
+            bound(json!({ "id": "a", "prompt": "go" })),
+            config.receipt_call_bound
+        );
     }
 
     #[test]
