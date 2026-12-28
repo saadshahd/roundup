@@ -256,7 +256,7 @@ async fn hu201_hu151_and_decide_never_wait() {
         r#"printf '{"structured_output":{"answers":[{"item":1,"choice":"a"}]}}'"#,
     );
     let gate = Arc::new(Gate::default());
-    let held = {
+    let pending = {
         let gate = Arc::clone(&gate);
         tokio::spawn(async move {
             choose_items(
@@ -297,6 +297,6 @@ async fn hu201_hu151_and_decide_never_wait() {
         .unwrap();
     assert!(one.is_ok());
     assert_eq!(asked, Ok(true));
-    assert!(!held.is_finished());
-    held.abort();
+    assert!(!pending.is_finished());
+    pending.abort();
 }
