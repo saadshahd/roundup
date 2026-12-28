@@ -21,6 +21,7 @@ export type Held = {
 	readonly left?: Readonly<Record<string, number>> | undefined;
 	readonly since?: number | undefined;
 	readonly failure?: string | undefined;
+	readonly own?: true | undefined;
 	readonly parts?: readonly { readonly id: number; readonly answer?: "without" | undefined }[] | undefined;
 };
 

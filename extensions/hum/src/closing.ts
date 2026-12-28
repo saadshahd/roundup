@@ -5,7 +5,7 @@ import { partsOf } from "./split.ts";
 import { reads, type Choice } from "./steps.ts";
 import { brief } from "./rows.ts";
 import type { Kind } from "./schema.ts";
-import type { Run, Saved } from "./saved.ts";
+import type { Library, Run, Saved } from "./saved.ts";
 
 type Answer = { readonly text?: string; readonly choice?: string };
 
@@ -23,6 +23,12 @@ type Committing = {
 const COMMIT_TRIES = 3;
 
 export const revived = (saved: NonNullable<Saved["run"]>, kind: Kind): Run => ({ ...saved, kind, log: saved.log.slice(), fixRuns: saved.fixRuns.slice() });
+
+export const savedOf = async (host: Host, library: Library, id: number): Promise<Run | undefined> => {
+	const run = (await host.load?.(id))?.run, kind = run === undefined ? undefined : library.kinds[run.kind];
+
+	return run === undefined || kind === undefined ? undefined : revived(run, kind);
+};
 
 export const answerTo = async (host: Host, id: number, ask: NonNullable<Saved["ask"]>): Promise<Answer | undefined> => {
 	const thread = await host.comments(id);
@@ -51,6 +57,10 @@ export const split = async (host: Host, { park, persist, wait }: Parting, id: nu
 	const parts = run.parts ?? [];
 
 	run.parts = parts;
+
+	const base = await host.base?.();
+
+	if (run.splitAt === undefined && base !== undefined) run.splitAt = await host.head?.(base);
 
 	await fileParts(host, parts, listed.parts.map((part) => (kind === undefined || KIND_LINE.test(part.body) ? part : { ...part, body: `${part.body}\n\nKind: ${kind}` })), () => persist(id));
 
@@ -85,11 +95,15 @@ export const commitStep = async (host: Host, { branchOf, stick }: Committing, id
 
 export const clearOf = (kind: Kind): Pick<Run, "clear" | "skipped"> => ({ clear: true, skipped: Object.keys(kind.machine.states).filter((state) => talksAt(kind, state)) });
 
-type Spawning = { readonly id: number; readonly run: Run; readonly role: string; readonly answer: string | undefined; readonly name: string; readonly group: StepSpawn["group"]; readonly branch: string };
+export const partsLine = (run: Run, prOf: (id: number) => number | undefined): string =>
+	(run.parts ?? []).map((part) => `- #${part.id} ${part.title}${prOf(part.id) === undefined ? "" : ` (PR #${prOf(part.id)})`}${part.answer === undefined ? "" : ", went on without it"}`).join("\n");
 
-export const spawnOf = (prompt: string, choice: Choice, { id, run, role, answer, name, group, branch }: Spawning): StepSpawn => {
+type Spawning = { readonly id: number; readonly run: Run; readonly role: string; readonly answer: string | undefined; readonly name: string; readonly group: StepSpawn["group"]; readonly branch: string; readonly parts?: string };
+
+export const spawnOf = (prompt: string, choice: Choice, { id, run, role, answer, name, group, branch, parts }: Spawning): StepSpawn => {
 	const failure = role === "fix" && run.failure !== undefined ? `\n\n## The failing check's output\n${run.failure}` : "";
-	const params: StepSpawn = { prompt: `${prompt}${failure}${answer === undefined ? "" : `\n\n## The user's answer\n${answer}`}`, name, todo: id, worktree: { branch } };
+	const joined = role === "fix" && parts !== undefined && parts !== "" ? `\n\n## The parts checked together\n${parts}` : "";
+	const params: StepSpawn = { prompt: `${prompt}${failure}${joined}${answer === undefined ? "" : `\n\n## The user's answer\n${answer}`}`, name, todo: id, worktree: { branch } };
 
 	if (group !== undefined) Object.assign(params, { group });
 
@@ -98,4 +112,23 @@ export const spawnOf = (prompt: string, choice: Choice, { id, run, role, answer,
 	if (choice.model !== undefined) params.model = choice.model;
 
 	return params;
+};
+
+export const joined = async (host: Host, { branchOf, moveOn }: { readonly branchOf: (id: number) => string; readonly moveOn: (id: number, run: Run, to: string | undefined) => Promise<void> }, id: number, run: Run): Promise<void> => {
+	const base = await host.base?.();
+
+	if (base !== undefined && host.bring !== undefined) {
+		const { conflicts } = await host.bring(run.branch ?? branchOf(id), base);
+
+		if (conflicts.length > 0) {
+			const fix = Object.entries(run.kind.machine.states).find(([, node]) => node.invoke?.src === "fix")?.[0];
+
+			run.failure = `git stopped bringing ${base} into the branch; these files conflict: ${conflicts.join(", ")}. A merge is in progress in this Worktree: settle each conflict so the change still does its work on ${base}, and finish the merge.`;
+			run.own = true;
+
+			return moveOn(id, run, fix ?? run.kind.machine.initial);
+		}
+	}
+
+	return moveOn(id, run, nextStep(run.kind, run.state, "done", reads(run)));
 };

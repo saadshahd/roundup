@@ -7,7 +7,8 @@ import { adoptable, agentName, choiceOf, groupOf, wholeOf, startedOn, finishing,
 import { createEnding, UNREVIEWED } from "./ending.ts";
 import { createTally } from "./tally.ts";
 import { createParting } from "./parting.ts";
-import { answerTo, clearOf, commitStep as committed, revived, spawnOf, split as splitPlan } from "./closing.ts";
+import { accounted } from "./parts.ts";
+import { answerTo, clearOf, commitStep as committed, joined, partsLine, revived, savedOf, spawnOf, split as splitPlan } from "./closing.ts";
 import { panelOf, type Wait } from "./panel.ts";
 import { brief, rowsOf } from "./rows.ts";
 import { createVerify } from "./verify.ts";
@@ -107,16 +108,11 @@ export const createRuns = (host: Host, library: Library) => {
 	};
 
 	const config = library.config ?? Config.parse(shipped);
-
 	const { runChecks, runProof } = createVerify(host, library, { branchOf, nameOf, config, park: (...a) => park(...a), advance: (...a) => advance(...a), ask: (...a) => ask(...a) });
 
 	const continuing = new Map<number, Run>();
 
-	const savedRun = async (id: number): Promise<Run | undefined> => {
-		const run = (await host.load?.(id))?.run, kind = run === undefined ? undefined : library.kinds[run.kind];
-
-		return run === undefined || kind === undefined ? undefined : revived(run, kind);
-	};
+	const savedRun = (id: number): Promise<Run | undefined> => savedOf(host, library, id);
 
 	const begin = async (id: number, run: Run, answer?: string): Promise<string | undefined> => {
 		unmoved.delete(id);
@@ -132,7 +128,7 @@ export const createRuns = (host: Host, library: Library) => {
 		const todo = await host.todo(id);
 		const role = node?.invoke?.src ?? run.state;
 		const choice = choiceOf(library.config ?? config, run, role);
-		const params = spawnOf(await promptOf(host, library, todo, role, reportsOf(run)), choice, { id, run, role, answer, name: agentName(todo, run), group: groupOf(todo, wholeOf(id, parked, runs)), branch: run.branch ?? branchOf(id) });
+		const params = spawnOf(await promptOf(host, library, todo, role, reportsOf(run)), choice, { id, run, role, answer, name: agentName(todo, run), group: groupOf(todo, wholeOf(id, parked, runs)), branch: run.branch ?? branchOf(id), parts: partsLine(run, (part) => (through.get(part) ?? parked.get(part) ?? runs.get(part))?.pr?.number) });
 		const earlier = run.last;
 
 		await host.worktree?.(params.worktree.branch);
@@ -167,7 +163,9 @@ export const createRuns = (host: Host, library: Library) => {
 	const startStep = async (id: number, run: Run, answer?: string): Promise<void> => {
 		let agent: string | undefined;
 
-		if (run.kind.machine.states[run.state]?.invoke?.src === "parts") return void (await guarded(id, run, () => moveOn(id, run, nextStep(run.kind, run.state, "done", reads(run)))));
+		const src = run.kind.machine.states[run.state]?.invoke?.src;
+
+		if (src === "split" || src === "parts") return void (await guarded(id, run, () => (src === "split" ? splitPlan(host, { park, persist, wait }, id, run) : joined(host, { branchOf, moveOn }, id, run))));
 
 		if (!(await guarded(id, run, async () => void (agent = await begin(id, run, answer)))) || agent === undefined) return;
 
@@ -319,10 +317,9 @@ export const createRuns = (host: Host, library: Library) => {
 
 	const release = async (): Promise<void> => {
 		for (const id of [...waiting]) {
-			if (!open.has(id) && (await host.todo(id)).blocked !== true && waiting.delete(id)) parting.wake(id);
+			if (!open.has(id) && accounted(parked.get(id)?.parts, landed, unreviewed) && (await host.todo(id)).blocked !== true && waiting.delete(id)) parting.wake(id);
 		}
 	};
-
 
 	const finish = async (id: number): Promise<void> => {
 		runs.delete(id);
@@ -381,7 +378,7 @@ export const createRuns = (host: Host, library: Library) => {
 
 			run.unlanded = left.length === 0 ? undefined : left;
 
-			if (run.merged === true && run.approved === undefined) {
+			if ((run.merged === true && run.approved === undefined) || run.parts?.some((part) => part.answer === undefined && unreviewed.has(part.id)) === true) {
 				unreviewed.add(id);
 				await host.comment?.(id, UNREVIEWED);
 			} else {
@@ -494,7 +491,7 @@ export const createRuns = (host: Host, library: Library) => {
 	};
 
 	const { take } = createRestart(host, library, {
-		state: { runs, parked, answered, continuing, chosen, kindAsked, onCi, queue },
+		state: { runs, parked, answered, continuing, chosen, kindAsked, onCi, queue, waiting },
 		show,
 		guarded,
 		persist,
@@ -623,6 +620,9 @@ export const createRuns = (host: Host, library: Library) => {
 				if (!tracked(id) && saved?.ask !== undefined && saved.run !== undefined && !stopped.has(id)) await take(id, saved);
 			}
 
+			await partsCheck();
+			await release();
+
 			for (const [id, ask] of closed) {
 				const said = await answerTo(host, id, ask);
 
@@ -632,7 +632,6 @@ export const createRuns = (host: Host, library: Library) => {
 			for (const id of fresh) await own(id);
 
 			await settle();
-
 			await redraw();
 		},
 

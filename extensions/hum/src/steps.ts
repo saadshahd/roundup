@@ -33,7 +33,7 @@ export const finishing = (run: Run): string[] => {
 	return invoke.src === "repro" ? [] : [FINISHED];
 };
 
-export const reads = (run: Run) => ({ touched: () => [], talks: run.talks, clear: run.clear, review: run.review });
+export const reads = (run: Run) => ({ touched: () => [], talks: run.talks, clear: run.clear, review: run.review, alone: run.parts !== undefined && run.fixRuns.length === 0 && run.own !== true });
 
 export const settled = (run: Run, from: string, via: string[] = []): string | undefined => {
 	let state: string | undefined = from;

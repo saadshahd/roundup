@@ -37,6 +37,8 @@ const setup = () => {
 		has: async () => false,
 		complete: async (id) => void (completed.push(id), done.add(id)),
 		handToUser: async (id) => void handed.push(id),
+		checkCommand: async () => "check",
+		runCheck: async () => ({ ok: true, out: "" }),
 		openPr: async () => ({ number: 0 }),
 		armAutoMerge: async () => undefined,
 		show: async (next) => void (panel = next),
