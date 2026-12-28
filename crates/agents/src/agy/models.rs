@@ -10,7 +10,7 @@ static LISTING: crate::model_listing::Listing =
 
 #[cfg(test)]
 thread_local! {
-    pub(super) static TEST_READ: std::cell::RefCell<Option<Vec<(String, String)>>> =
+    pub(crate) static TEST_READ: std::cell::RefCell<Option<Vec<(String, String)>>> =
         const { std::cell::RefCell::new(None) };
 }
 
