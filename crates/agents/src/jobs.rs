@@ -80,11 +80,16 @@ impl Agents {
         self.shared.is_door(id)
     }
 
-    pub fn order_text(&self, id: &str) -> Option<String> {
-        let node = crate::rail::agent_id(id)
-            .ok()
-            .and_then(|id| self.shared.rail().node(id).ok())?;
-        node.work().map(|order| crate::order::steer(&order, None))
+    pub async fn order_text(&self, id: &str) -> Option<String> {
+        let id = id.to_owned();
+        self.shared
+            .on_core(here!(), move |shared| {
+                let node = crate::rail::agent_id(&id)
+                    .ok()
+                    .and_then(|id| shared.rail().node(id).ok())?;
+                node.work().map(|order| crate::order::steer(&order, None))
+            })
+            .await
     }
 
     pub fn in_reach(&self, door: &str, job: &str) -> bool {
@@ -111,20 +116,25 @@ impl Agents {
             .await
     }
 
-    pub fn is_open_job(
+    pub async fn is_open_job(
         &self,
         id: &str,
         attempt: &str,
         reported_attempts: impl Fn(&str) -> Result<Vec<String>, RpcError>,
     ) -> Result<bool, RpcError> {
-        let rail = self.shared.rail();
-        let Ok(agent_id) = crate::rail::agent_id(id) else {
-            return Ok(false);
-        };
-        if rail.role(agent_id)? != Some(SpawnRole::Job) {
+        let wire = id.to_owned();
+        let job = self
+            .shared
+            .on_core(here!(), move |shared| -> Result<bool, RpcError> {
+                let Ok(agent_id) = crate::rail::agent_id(&wire) else {
+                    return Ok(false);
+                };
+                Ok(shared.rail().role(agent_id)? == Some(SpawnRole::Job))
+            })
+            .await?;
+        if !job {
             return Ok(false);
         }
-        drop(rail);
         Ok(!reported_attempts(id)?
             .iter()
             .any(|reported| reported == attempt))
