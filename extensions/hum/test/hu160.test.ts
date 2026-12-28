@@ -162,3 +162,12 @@ describe("HU161", () => {
 		expect(fx.handed.sort()).toEqual([1, 10, 11, 12]);
 	});
 });
+
+describe("HU160 path and landing", () => {
+	it("hu160_the_split_path", async () => {
+		const fx = await split();
+
+		expect(fx.panel()).toContain("Split into 3 parts");
+		expect(fx.panel()).toContain("Only after its 3 remaining parts land.");
+	});
+});
