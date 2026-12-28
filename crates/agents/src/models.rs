@@ -141,20 +141,34 @@ pub(crate) fn auto_candidates(
             .unwrap_or_default();
         for model in &offer.models {
             let key = (offer.id.clone(), model.id.clone());
-            let group = if offer.id == agy::engine().0 {
-                agy::group_of(&model.id)
+            let is_claude = claude_code::engines()
+                .iter()
+                .any(|(own, _)| *own == offer.id);
+            let reading = if offer.id == agy::engine().0 {
+                limits.reading(&offer.id, agy::group_of(&model.id), none.clone())
+            } else if is_claude {
+                let group = claude_code::group_of(&model.id);
+                let own = limits.reading(&offer.id, group, none.clone());
+                if group == claude_code::OPUS && own.read_at.is_none() {
+                    limits.reading(&offer.id, "", none.clone())
+                } else {
+                    own
+                }
             } else {
-                ""
+                limits.reading(&offer.id, "", none.clone())
             };
-            let reading = limits.reading(&offer.id, group, none);
             let mut headroom = reading.headroom;
-            if let Some(until) = history.exhausted.get(&key) {
+            let exhausted_until = history.exhausted.get(&key).map(|until_ms| *until_ms / 1000);
+            if let Some(until) = exhausted_until {
                 headroom.remaining_pct = 0.0;
-                headroom.resets_at = *until / 1000;
+                headroom.resets_at = until;
             }
+            let is_opencode = offer.id == opencode::engine().0;
             let tier = if opencode::is_free(&model.id) {
                 auto_route::Tier::Free
-            } else if reading.read_at.is_none() && limits.reads(&offer.id) {
+            } else if !limits.reads(&offer.id) {
+                auto_route::Tier::PayAsYouGo
+            } else if reading.read_at.is_none() {
                 auto_route::Tier::Unread
             } else {
                 auto_route::Tier::Subscription
@@ -166,6 +180,9 @@ pub(crate) fn auto_candidates(
                 tier,
                 headroom,
                 burn_ratio: reading.burn_ratio,
+                windows: reading.windows,
+                exhausted_until,
+                last_resort: is_opencode,
                 outcomes: history.outcomes.get(&key).copied().unwrap_or_default(),
             });
         }
@@ -203,7 +220,7 @@ pub(crate) fn route_auto(
     limits: &crate::limits::Limits,
 ) -> Result<Resolved, RpcError> {
     let candidates = auto_candidates(only, history, limits);
-    match auto_route::auto_route(class, order, &candidates) {
+    match auto_route::auto_route(class, order, &candidates, limits.now()) {
         Ok(routed) => {
             let pick = candidates
                 .get(routed.index)
@@ -853,5 +870,62 @@ mod tests {
         let err = adapter(Some("pi")).unwrap_err();
         assert_eq!(err.code, code::INVALID_PARAMS);
         assert!(err.message.contains("pi"));
+    }
+
+    #[test]
+    fn ar9_opencode_big_pickle_is_not_classified_as_subscription() {
+        let limits = crate::limits::Limits::new(Vec::new());
+        let candidates = auto_candidates(|id| id == "opencode", &History::default(), &limits);
+        let big_pickle = candidates
+            .iter()
+            .find(|c| c.model == "opencode/big-pickle")
+            .unwrap();
+        assert_eq!(big_pickle.tier, auto_route::Tier::PayAsYouGo);
+        assert!(big_pickle.last_resort);
+        let readers: Vec<(&'static str, crate::limits::Reader)> =
+            vec![("claude-code", std::sync::Arc::new(|_| Ok(Vec::new())))];
+        let with_reader = crate::limits::Limits::new(readers);
+        let candidates = auto_candidates(
+            |id| id == "opencode" || id == "claude-code",
+            &History::default(),
+            &with_reader,
+        );
+        let opencode_non_free: Vec<_> = candidates
+            .iter()
+            .filter(|c| c.engine == "opencode" && !opencode::is_free(&c.model))
+            .collect();
+        assert!(!opencode_non_free.is_empty());
+        assert!(
+            opencode_non_free
+                .iter()
+                .all(|c| c.tier == auto_route::Tier::PayAsYouGo)
+        );
+        let claude = candidates
+            .iter()
+            .find(|c| c.engine == "claude-code")
+            .unwrap();
+        assert_eq!(claude.tier, auto_route::Tier::Unread);
+    }
+
+    #[test]
+    fn ar6_claude_opus_falls_back_to_all_models_when_unread() {
+        let readers: Vec<(&'static str, crate::limits::Reader)> =
+            vec![("claude-code", std::sync::Arc::new(|_| Ok(Vec::new())))];
+        let limits = crate::limits::Limits::new(readers);
+        limits.set_now(0);
+        let all = auto_route::Reading::from_windows(
+            &[auto_route::Window {
+                used_pct: 40.0,
+                resets_at: 7 * 24 * 60 * 60,
+                window_secs: 7 * 24 * 60 * 60,
+            }],
+            0,
+            3.0,
+        );
+        limits.settle("claude-code", Ok(vec![(String::new(), all)]), 0);
+        let candidates = auto_candidates(|id| id == "claude-code", &History::default(), &limits);
+        let opus = candidates.iter().find(|c| c.model == "opus").unwrap();
+        assert_eq!(opus.tier, auto_route::Tier::Subscription);
+        assert!((opus.headroom.remaining_pct - 60.0).abs() < 1e-9);
     }
 }

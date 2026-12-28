@@ -110,14 +110,8 @@ impl Agents {
         launch: &mut contracts::agent::LaunchParams,
         lean: Option<&claude_code::Lean>,
         engine: Option<String>,
-        parent: Option<String>,
     ) -> Result<models::Resolved, RpcError> {
         let scout = lean.is_some_and(|lean| lean.scout);
-        let engine = match engine {
-            Some(engine) => Some(engine),
-            None if scout => None,
-            None => parent.filter(|parent| self.check_on(Some(parent)).is_ok()),
-        };
         let startable = self.startable()?;
         let engine = engine.or_else(|| {
             (!models::list()
@@ -152,7 +146,6 @@ impl Agents {
             self.check_on(engine.as_deref())?;
             let startable = self.startable()?;
             let off = self.engines_off()?;
-            let named = engine.is_some();
             let builder = !scout && lean.is_some();
             return self.choose_auto(
                 class,
@@ -162,7 +155,7 @@ impl Agents {
                 |id| {
                     (!scout || claude_code::engines().iter().any(|(own, _)| *own == id))
                         && !off.iter().any(|own| own == id)
-                        && (named || startable(id))
+                        && startable(id)
                 },
             );
         }

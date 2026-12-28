@@ -72,7 +72,8 @@ fn limit_label(group: &str, window_secs: i64) -> String {
             label
         }
         own if own == agy::group_of("gemini") => format!("Gemini, {span}"),
-        _ => format!("Claude and GPT, {span}"),
+        own if own == agy::group_of("claude") => format!("Claude and GPT, {span}"),
+        _ => format!("{group}, {span}"),
     }
 }
 
@@ -104,11 +105,11 @@ fn pick_facts(
     order: &[String],
     candidates: &[auto_route::Candidate],
     pick: &auto_route::Candidate,
+    now: i64,
     failed: &dyn Fn(&str) -> bool,
     signed_out: &dyn Fn(&str) -> bool,
     label: &dyn Fn(&str) -> String,
 ) -> (EngineWhy, Option<String>) {
-    let floor = auto_route::WorkClass::Fix.reserve_floor();
     let skipped = order
         .iter()
         .take_while(|engine| **engine != pick.engine)
@@ -117,11 +118,17 @@ fn pick_facts(
             let spent = !own.is_empty()
                 && own
                     .iter()
-                    .all(|c| c.headroom.remaining_pct / 100.0 <= floor);
+                    .all(|c| !auto_route::has_headroom(auto_route::WorkClass::Fix, c, now));
             spent.then(|| EngineWhy::Skipped {
                 label: label(engine),
-                reserved: own.iter().any(|c| c.headroom.remaining_pct > 0.0),
-                until: own.iter().map(|c| c.headroom.resets_at).min().unwrap_or(0),
+                reserved: own.iter().any(|c| auto_route::is_reserved(c, now)),
+                until: own
+                    .iter()
+                    .filter_map(|c| {
+                        auto_route::blocking_resets_at(auto_route::WorkClass::Fix, c, now)
+                    })
+                    .min()
+                    .unwrap_or(0),
             })
         });
     let why = if pick.tier == auto_route::Tier::Free {
@@ -136,7 +143,9 @@ fn pick_facts(
         EngineWhy::Unread
     } else {
         EngineWhy::First {
-            remaining_pct: pick.headroom.remaining_pct.clamp(0.0, 100.0).round() as u8,
+            remaining_pct: auto_route::remaining_pct(pick, now)
+                .clamp(0.0, 100.0)
+                .round() as u8,
         }
     };
     let rest: Vec<_> = candidates
@@ -144,7 +153,7 @@ fn pick_facts(
         .filter(|c| c.engine != pick.engine)
         .cloned()
         .collect();
-    let next = auto_route::auto_route(auto_route::WorkClass::Fix, order, &rest)
+    let next = auto_route::auto_route(auto_route::WorkClass::Fix, order, &rest, now)
         .ok()
         .and_then(|routed| rest.get(routed.index))
         .map(|c| label(&c.engine));
@@ -218,7 +227,8 @@ impl Agents {
             .route_history(auto_route::WorkClass::Fix.name(), self.now())?;
         let candidates = models::auto_candidates(startable, &history, limits::global());
         let order = self.engine_order()?;
-        match auto_route::auto_route(auto_route::WorkClass::Fix, &order, &candidates) {
+        let now = limits::global().now();
+        match auto_route::auto_route(auto_route::WorkClass::Fix, &order, &candidates, now) {
             Ok(routed) => {
                 let Some(pick) = candidates.get(routed.index) else {
                     return Ok((None, None));
@@ -227,6 +237,7 @@ impl Agents {
                     &order,
                     &candidates,
                     pick,
+                    now,
                     &|engine| limits::global().failed(engine).is_some(),
                     &|engine| limits::global().signed_in(engine) == Some(false),
                     &|engine| self.engine_label(engine),
@@ -242,15 +253,17 @@ impl Agents {
                 ))
             }
             Err(_) => {
-                let wait = candidates
-                    .iter()
-                    .min_by_key(|candidate| candidate.headroom.resets_at)
-                    .filter(|candidate| candidate.headroom.resets_at != i64::MAX)
-                    .map(|candidate| EngineWait {
-                        engine: candidate.engine.clone(),
-                        label: self.engine_label(&candidate.engine),
-                        back: candidate.headroom.resets_at,
-                    });
+                let wait =
+                    auto_route::earliest_blocker(auto_route::WorkClass::Fix, &candidates, now)
+                        .filter(|(_, until)| *until != i64::MAX)
+                        .and_then(|(index, until)| {
+                            let candidate = candidates.get(index)?;
+                            Some(EngineWait {
+                                engine: candidate.engine.clone(),
+                                label: self.engine_label(&candidate.engine),
+                                back: until,
+                            })
+                        });
                 Ok((None, wait))
             }
         }
@@ -282,9 +295,10 @@ impl Agents {
             let due = global.check_due(&offer.id, STALE_SECS);
             let read_due = groups.is_empty()
                 || failed.is_some()
-                || groups
-                    .iter()
-                    .any(|(_, r)| r.read_at.is_some_and(|at| now - at > STALE_SECS));
+                || groups.iter().any(|(_, r)| {
+                    r.read_at.is_some_and(|at| now - at > STALE_SECS)
+                        || r.windows.iter().any(|w| w.resets_at <= now)
+                });
             if installed && global.reads(&offer.id) && (due || (!signed_out && read_due)) {
                 global.refresh(&offer.id);
             }
@@ -504,6 +518,9 @@ mod tests {
                 cost_weight: 1.0,
             },
             burn_ratio: 1.0,
+            windows: Vec::new(),
+            exhausted_until: None,
+            last_resort: false,
             outcomes: Outcomes::default(),
         }
     }
@@ -521,13 +538,14 @@ mod tests {
         failed: &[&str],
         signed_out: &[&str],
     ) -> (EngineWhy, Option<String>) {
-        let routed = auto_route::auto_route(auto_route::WorkClass::Fix, &order(), candidates)
+        let routed = auto_route::auto_route(auto_route::WorkClass::Fix, &order(), candidates, 0)
             .expect("a pick");
         let pick = candidates.get(routed.index).expect("the picked candidate");
         pick_facts(
             &order(),
             candidates,
             pick,
+            0,
             &|engine| failed.contains(&engine),
             &|engine| signed_out.contains(&engine),
             &|engine| engine.to_uppercase(),
@@ -803,7 +821,7 @@ mod tests {
             cand("b", Tier::Subscription, 95.0, 900),
         ];
         let route = || {
-            auto_route::auto_route(auto_route::WorkClass::Fix, &order, &pool)
+            auto_route::auto_route(auto_route::WorkClass::Fix, &order, &pool, 0)
                 .unwrap()
                 .index
         };
@@ -844,5 +862,62 @@ mod tests {
         );
         assert_eq!(install_url("agy"), "https://antigravity.google/download");
         assert_eq!(install_url("opencode"), "https://opencode.ai/docs");
+    }
+
+    #[test]
+    fn egp1_pick_why_uses_picked_group_and_burst_reset_and_opus_label() {
+        assert_eq!(
+            limit_label(claude_code::OPUS, 7 * 86_400),
+            "Opus, this week"
+        );
+        assert_eq!(STALE_SECS, 300);
+        assert_eq!(WEEK_MS, 7 * 24 * 60 * 60 * 1000);
+        let week = 7 * 24 * 60 * 60;
+        let burst_gated = Candidate {
+            windows: vec![
+                auto_route::Window {
+                    used_pct: 20.0,
+                    resets_at: 9_000,
+                    window_secs: week,
+                },
+                auto_route::Window {
+                    used_pct: 98.0,
+                    resets_at: 500,
+                    window_secs: 5 * 3600,
+                },
+            ],
+            ..cand("a", Tier::Subscription, 80.0, 9_000)
+        };
+        let pool = [
+            burst_gated,
+            Candidate {
+                windows: vec![auto_route::Window {
+                    used_pct: 85.0,
+                    resets_at: week / 2,
+                    window_secs: week,
+                }],
+                ..cand("b", Tier::Subscription, 15.0, week / 2)
+            },
+            Candidate {
+                windows: vec![auto_route::Window {
+                    used_pct: 15.0,
+                    resets_at: week / 2,
+                    window_secs: week,
+                }],
+                ..cand("b", Tier::Subscription, 85.0, week / 2)
+            },
+        ];
+        assert_eq!(
+            facts(&pool, &[]).0,
+            EngineWhy::Skipped {
+                label: "A".into(),
+                reserved: true,
+                until: 500,
+            }
+        );
+        assert_eq!(
+            facts(&pool[1..], &[]).0,
+            EngineWhy::First { remaining_pct: 85 }
+        );
     }
 }
