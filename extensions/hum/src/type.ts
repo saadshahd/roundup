@@ -105,7 +105,16 @@ type Node = Kind["machine"]["states"][string];
 
 type Moves = NonNullable<Node["always"]>;
 
-const buttonOf = (id: string): string => (id === "pick" ? "Use this draft" : id === "read" ? "Looks right" : "Done");
+const buttonOf = (step: Step): string => {
+	const id = step.id.toLowerCase();
+	const name = step.name.toLowerCase();
+
+	if (id === "pick" || name === "pick") return "Use this draft";
+
+	if (id === "look-app" || id === "look-at-it" || name === "look at it in the app") return "Looks right";
+
+	return "Done";
+};
 
 const move = (target: string): Moves[number] => ({ target });
 
@@ -149,13 +158,17 @@ export const kindOf = (type: Type): Kind => {
 		const reach = into(index + 1);
 
 		if (step.who === "You") {
-			const interaction = { label: step.name, choices: [{ label: buttonOf(step.id), event: { type: "go-on" } }], textEvent: "answered" };
+			const interaction = { label: step.name, choices: [{ label: buttonOf(step), event: { type: "go-on" } }], textEvent: "answered" };
 
 			states[step.id] = { on: { "go-on": reach, answered: sendBack(index) }, meta: { interaction } };
 		} else if (step.id === "review") {
 			states[step.id] = modelled(step, { invoke: { src: "review", onError: moves("stuck") }, on: { approve: reach, "request-changes": sendBack(index), "needs-owner": moves("stuck") } });
 		} else if (step.id === "merge") {
-			states[step.id] = { on: { merged: moves("done") } };
+			const on: NonNullable<Node["on"]> = { merged: moves("done") };
+
+			if (step.fails !== undefined && step.fails !== SENDS_BACK) on.failed = sendBack(index);
+
+			states[step.id] = { on };
 		} else {
 			const onError = step.fails === undefined ? moves("stuck") : sendBack(index);
 			const node: Node = { invoke: { src: step.id, onDone: reach, onError } };

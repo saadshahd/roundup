@@ -2,7 +2,7 @@ import type { PanelAction } from "../../../packages/contracts/generated/extensio
 import type { FactLine } from "../../../packages/contracts/generated/extension_board/FactLine";
 import type { PathStep } from "../../../packages/contracts/generated/extension_board/PathStep";
 import type { Held } from "./chart.ts";
-import { alwaysStep, interactionOf, nextStep } from "./machine.ts";
+import { alwaysStep, interactionOf, isTyped, nextStep } from "./machine.ts";
 import type { Kind } from "./schema.ts";
 import { fixesSinceAnswer } from "./steps.ts";
 
@@ -150,13 +150,17 @@ export const pathOf = ({ todo, kind, held, state, done, turn, question, link, pa
 
 		if (held.parts !== undefined && (name === "Plan" || name === "Parts") && last.mark !== "next") step.note = `Split into ${held.parts.length} parts`;
 
+		if (name === "Build" && isTyped(kind) && link !== undefined && held.pr !== undefined) step.link = { text: `#${held.pr.number}`, url: link };
+
 		if (name === "Merge" || name === "Merged") {
-			if (link !== undefined && held.pr !== undefined) step.link = { text: `#${held.pr.number}`, url: link };
+			if (!isTyped(kind) && link !== undefined && held.pr !== undefined) step.link = { text: `#${held.pr.number}`, url: link };
 
 			if (name === "Merge" && last.mark !== "done") step.note = mergeNote(held);
 		}
 
-		if (last.mark === "now-yours" && question !== undefined && stepOf(kind, state ?? "") === undefined) step.note = question;
+		if (isTyped(kind) && held.draft !== undefined && (last.state === "draft" || last.state === "pick") && step.note === undefined) step.note = held.draft;
+
+		if (last.mark === "now-yours" && question !== undefined && (stepOf(kind, state ?? "") === undefined || isTyped(kind))) step.note = question;
 
 		steps.push(step);
 	}

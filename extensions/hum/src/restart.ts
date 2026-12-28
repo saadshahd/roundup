@@ -1,6 +1,6 @@
 import { savedKind } from "./types.ts";
 import type { Host } from "./host.ts";
-import { nextStep, talksAt } from "./machine.ts";
+import { isTyped, nextStep, talksAt } from "./machine.ts";
 import { revived } from "./closing.ts";
 import type { Wait } from "./panel.ts";
 import type { Library, Pending, Run, Saved } from "./saved.ts";
@@ -27,11 +27,12 @@ export type Restart = {
 	readonly advance: (id: number, run: Run, to: string | undefined, agent?: string, answer?: string) => Promise<void>;
 	readonly unreportedStop: (id: number, run: Run) => Promise<void>;
 	readonly strand: (id: number, run: Run, cause: string) => Promise<void>;
+	readonly reaskDraft: (id: number, run: Run) => Promise<boolean>;
 	readonly startStep: (id: number, run: Run) => Promise<void>;
 	readonly starts: (go: () => Promise<void>) => Promise<void>;
 };
 
-export const createRestart = (host: Host, library: Library, { state, show, guarded, persist, rerun, retryOf, advance, unreportedStop, strand, startStep, starts }: Restart) => {
+export const createRestart = (host: Host, library: Library, { state, show, guarded, persist, rerun, retryOf, advance, unreportedStop, strand, reaskDraft, startStep, starts }: Restart) => {
 	const { runs, parked, answered, continuing, chosen, kindAsked, onCi, queue, waiting } = state;
 
 	const queueAgain = (id: number, run: Run, pending: Pending): void => {
@@ -87,11 +88,13 @@ export const createRestart = (host: Host, library: Library, { state, show, guard
 			return true;
 		}
 
-		const following = run.pr !== undefined && saved.ask === undefined && run.held === undefined && run.agent === undefined && run.kind.machine.states[run.state]?.on?.merged !== undefined;
+		const following = run.pr !== undefined && saved.ask === undefined && run.held === undefined && run.agent === undefined && (run.kind.machine.states[run.state]?.on?.merged !== undefined || run.waitingChecks === true);
 
 		(following || saved.ask !== undefined || run.held !== undefined || run.unreported !== undefined && run.talks && !talksAt(kind, run.state) ? parked : runs).set(id, run);
 
 		if (following) return true;
+
+		if (saved.ask !== undefined && isTyped(kind) && run.state === "pick" && (await reaskDraft(id, run))) return true;
 
 		await guarded(id, run, async () => {
 			const adopted = saved.ask === undefined && run.agent === undefined ? await adoptable(host, await host.todo(id), run) : undefined;
