@@ -14,6 +14,14 @@ pub(crate) type Groups = Vec<(String, Reading)>;
 pub(crate) type Reader = Arc<dyn Fn(i64) -> Result<Groups, String> + Send + Sync>;
 pub(crate) type Checker = Arc<dyn Fn() -> Option<bool> + Send + Sync>;
 
+fn is_current(reading: &Reading, now: i64) -> bool {
+    if reading.windows.is_empty() {
+        reading.headroom.resets_at > now
+    } else {
+        reading.windows.iter().any(|w| w.resets_at > now)
+    }
+}
+
 pub(crate) fn unix_now() -> i64 {
     time::OffsetDateTime::now_utc().unix_timestamp()
 }
@@ -171,7 +179,7 @@ impl Limits {
         self.clock.store(now, Ordering::Relaxed);
     }
 
-    fn now(&self) -> i64 {
+    pub(crate) fn now(&self) -> i64 {
         match self.clock.load(Ordering::Relaxed) {
             i64::MIN => unix_now(),
             fixed => fixed,
@@ -186,15 +194,25 @@ impl Limits {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         match cache
             .get(&(engine.to_owned(), group.to_owned()))
-            .filter(|kept| kept.headroom.resets_at > now)
+            .filter(|kept| is_current(kept, now))
         {
-            Some(kept) => Reading {
-                headroom: crate::auto_route::QuotaHeadroom {
-                    cost_weight: none.headroom.cost_weight,
-                    ..kept.headroom
-                },
-                ..*kept
-            },
+            Some(kept) => {
+                if !kept.windows.is_empty() {
+                    let mut out =
+                        Reading::from_windows(&kept.windows, now, none.headroom.cost_weight);
+                    out.read_at = kept.read_at;
+                    out
+                } else {
+                    Reading {
+                        headroom: crate::auto_route::QuotaHeadroom {
+                            cost_weight: none.headroom.cost_weight,
+                            ..kept.headroom
+                        },
+                        windows: kept.windows.clone(),
+                        ..*kept
+                    }
+                }
+            }
             None => none,
         }
     }
@@ -252,11 +270,13 @@ impl Limits {
                     .cache
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
+                cache.retain(|(own, _), _| own != engine);
+                let kept: Vec<String> = groups.iter().map(|(group, _)| group.clone()).collect();
                 for (group, reading) in groups {
                     cache.insert((engine.to_owned(), group), reading.read_at(now));
                 }
                 drop(cache);
-                self.save(engine);
+                self.save(engine, &kept);
             }
             Err(reason) => {
                 if self.reason_changed(engine, &reason) {
@@ -294,18 +314,29 @@ impl Limits {
             return;
         };
         let Ok(rows) = stmt.query_map([now], |row| {
+            let remaining_pct: f64 = row.get(2)?;
+            let resets_at: i64 = row.get(3)?;
+            let cost_weight: f64 = row.get(4)?;
+            let burn_ratio: f64 = row.get(5)?;
+            let window_secs: i64 = row.get(6)?;
+            let read_at: i64 = row.get(7)?;
             Ok((
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,
                 Reading {
                     headroom: crate::auto_route::QuotaHeadroom {
-                        remaining_pct: row.get(2)?,
-                        resets_at: row.get(3)?,
-                        cost_weight: row.get(4)?,
+                        remaining_pct,
+                        resets_at,
+                        cost_weight,
                     },
-                    burn_ratio: row.get(5)?,
-                    window_secs: row.get(6)?,
-                    read_at: Some(row.get(7)?),
+                    burn_ratio,
+                    window_secs,
+                    read_at: Some(read_at),
+                    windows: vec![crate::auto_route::Window {
+                        used_pct: (100.0 - remaining_pct).clamp(0.0, 100.0),
+                        resets_at,
+                        window_secs,
+                    }],
                 },
             ))
         }) else {
@@ -320,7 +351,7 @@ impl Limits {
         }
     }
 
-    fn save(&self, engine: &str) {
+    fn save(&self, engine: &str, kept: &[String]) {
         let Some(db) = self
             .kept_in
             .lock()
@@ -332,6 +363,20 @@ impl Limits {
         let Ok(conn) = rusqlite::Connection::open(db) else {
             return;
         };
+        if kept.is_empty() {
+            let _ = conn.execute("DELETE FROM engine_readings WHERE engine = ?1", [engine]);
+        } else {
+            let placeholders = vec!["?"; kept.len()].join(", ");
+            let sql = format!(
+                "DELETE FROM engine_readings WHERE engine = ? AND grp NOT IN ({placeholders})"
+            );
+            let mut params: Vec<&dyn rusqlite::ToSql> = Vec::with_capacity(1 + kept.len());
+            params.push(&engine);
+            for group in kept {
+                params.push(group);
+            }
+            let _ = conn.execute(&sql, params.as_slice());
+        }
         for (group, reading) in self.groups(engine) {
             let Some(read_at) = reading.read_at else {
                 continue;
@@ -362,8 +407,8 @@ impl Limits {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut kept: Vec<(String, Reading)> = cache
             .iter()
-            .filter(|((own, _), reading)| own == engine && reading.headroom.resets_at > now)
-            .map(|((_, group), reading)| (group.clone(), *reading))
+            .filter(|((own, _), reading)| own == engine && is_current(reading, now))
+            .map(|((_, group), reading)| (group.clone(), reading.clone()))
             .collect();
         kept.sort_by(|a, b| a.0.cmp(&b.0));
         kept
@@ -822,5 +867,25 @@ mod tests {
             later.kept_names("e"),
             vec![("Gemini Models".to_owned(), 500)]
         );
+    }
+
+    #[test]
+    fn ar8_settle_removes_stale_group_keys() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = kept(dir.path());
+        let limits = fresh(Vec::new());
+        limits.keep_in(&path, 0);
+        limits.settle(
+            "e",
+            Ok(vec![
+                ("old".to_owned(), reading(20.0)),
+                ("keep".to_owned(), reading(30.0)),
+            ]),
+            10,
+        );
+        limits.settle("e", one("keep", 10.0), 20);
+        assert_eq!(limits.groups("e").len(), 1);
+        assert_eq!(limits.groups("e")[0].0, "keep");
+        assert_eq!(limits.kept_names("e"), vec![("keep".to_owned(), 500)]);
     }
 }

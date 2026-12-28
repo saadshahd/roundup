@@ -50,10 +50,11 @@ async fn child(
 }
 
 #[tokio::test]
-async fn i19_a_non_scout_still_inherits_the_parent_engine() {
+async fn lc29_an_unnamed_child_routes_on_automatic_instead_of_inheriting_parent() {
     let (project, parent, _) = codex_parent().await;
     let node = child(&project, &parent, json!({})).await.unwrap();
-    assert_eq!(node.engine().as_deref(), Some("codex"));
+    assert_eq!(node.engine().as_deref(), Some("claude-code"));
+    assert!(node.route_reason().is_some());
 }
 
 async fn set_agent_engine(project: &Project, engine: &str) {

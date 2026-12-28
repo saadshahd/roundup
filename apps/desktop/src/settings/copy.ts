@@ -247,11 +247,11 @@ export const copy = {
     const { why, label } = pick;
 
     switch (why.kind) {
-      case "first": return `First in your order, with ${why.remaining_pct}% left.`;
-      case "unread": return "First in your order. Its limit is not read yet.";
-      case "failed": return "First in your order. roundup can't tell how much it has left right now.";
+      case "first": return `Most headroom ahead of its reset, with ${why.remaining_pct}% left.`;
+      case "unread": return "Its limit is not read yet, so it keeps its place in your order.";
+      case "failed": return "roundup can't tell how much it has left right now.";
       case "signedOut": return "First in your order, but not signed in.";
-      case "skipped": return `${why.label} ${why.reserved ? "has under 5%" : "is out"} until ${whenOf(why.until, now)}, so ${label} is next in your order.`;
+      case "skipped": return `${why.label} ${why.reserved ? "has under 5%" : "is out"} until ${whenOf(why.until, now)}, so ${label} is next.`;
       case "free": return "Every plan is out. Its free models have no limit.";
     }
   },
@@ -265,7 +265,7 @@ export const copy = {
   enginesTakesOver: (label: string) => `${label} takes over when it runs out.`,
   enginesOrder: "Your order",
   /** @prose */
-  enginesOrderHint: "The first one that can take work starts your next Agent. Drag to change it.",
+  enginesOrderHint: "Balances pools ahead of their reset; order breaks close ties. Drag to change it.",
   enginesRead: (at: number | null) => at === null ? copy.enginesNotRead : `Read ${clockOf(at)}`,
   enginesReadAgain: "Read limits again",
   enginesReadingNow: "Reading limits…",

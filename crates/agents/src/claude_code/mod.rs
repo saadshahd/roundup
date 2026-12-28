@@ -60,7 +60,7 @@ mod sign_in;
 pub use launch::{
     ExtensionSkills, Folders, INTENT_MISSING, Launcher, Request, STATE_EVENTS, settings_marker,
 };
-pub(crate) use limit::read_limits;
+pub(crate) use limit::{OPUS, group_of, read_limits};
 pub(crate) use models::quota_headroom;
 pub use models::{
     LaunchFacts, Lean, Permission, efforts, engines, is_full_id, models, quota_exhausted,
