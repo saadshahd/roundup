@@ -1,6 +1,6 @@
 import type { Host } from "./host.ts";
 import { typedEnd } from "./machine.ts";
-import { accepted } from "./steps.ts";
+import { accepted, kindAndVersion } from "./steps.ts";
 import type { Library, Picked, Run } from "./saved.ts";
 
 type Pick = { readonly type: string; readonly picked: Picked } | { readonly asks: string };
@@ -88,7 +88,7 @@ export const createPicking = ({ host, library, chosen, kindAsked, queue, settle,
 		if (!accepted(library) || chosen.has(id)) return false;
 
 		const owner = holders.flatMap((held) => [...held]).find(([, run]) => run.parts?.some((part) => part.id === id) === true);
-		const parent = owner === undefined ? undefined : { type: nameOf(owner[1].kind), title: (await host.todo(owner[0])).title };
+		const parent = owner === undefined ? undefined : { type: kindAndVersion(nameOf(owner[1].kind)).kind, title: (await host.todo(owner[0])).title };
 		const made = await pickType(host, library, await host.todo(id), parent);
 
 		if ("asks" in made) {

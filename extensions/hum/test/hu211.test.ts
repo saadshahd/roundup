@@ -3,6 +3,7 @@ import type { Choose } from "../../../packages/contracts/generated/choose/Choose
 import type { ChooseParams } from "../../../packages/contracts/generated/choose/ChooseParams";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 import { kindOf } from "../src/type.ts";
+import type { Saved } from "../src/saved.ts";
 import { setup, type Setup, textsOf } from "./pr.ts";
 import { change, findOut } from "./type-fixtures.ts";
 
@@ -110,13 +111,74 @@ describe("HU211", () => {
 		expect(pickOf(t.panel())?.kind).toBe("select");
 	});
 
-	it("hu211_no_agent_starts_and_the_pick_is_not_written_to_the_todo", async () => {
-		const todos: string[] = [];
-		const t = picking({ title: "the thing", said: model("Change"), host: { comment: async (_id, body) => void todos.push(body) } });
+	it("hu211_segments_select_or_text", async () => {
+		const named = (names: string[]) => {
+			const made = Object.fromEntries(names.map((name) => [name, kindOf({ ...change, name })]));
+
+			return { kinds: made, versions: Object.fromEntries(Object.entries(made).map(([name, kind]) => [`${name}@1`, kind])) };
+		};
+
+		for (const [names, shown] of [[["A", "B", "C", "D"], "segments"], [["A", "B"], "segments"], [["A", "B", "C", "D", "E"], "select"]] as const) {
+			const t = picking({ title: "the thing", ...named([...names]), said: model(null) });
+
+			await t.runs.owned(1);
+
+			expect(pickOf(t.panel())?.kind).toBe(shown);
+		}
+
+		const one = picking({ title: "the thing", ...named(["A"]), said: model(null) });
+
+		await one.runs.owned(1);
+
+		expect(pickOf(one.panel())).toBeUndefined();
+		expect(textsOf(one.panel())).toContain("A");
+	});
+
+	it("hu211_a_part_has_its_parents_type", async () => {
+		const said = model("Find out");
+		const run: NonNullable<Saved["run"]> = { kind: "Change", state: "building", talks: true, log: ["run"], fixRuns: [], parts: [{ id: 2, title: "part", body: "", blockers: [] }] };
+		const t = picking({ said, owned: [1], host: { todo: async (id) => ({ id, title: id === 1 ? "Big work" : "A piece", body: "", refs: [] }) }, saved: { 1: { run, ask: { text: "Waiting", choices: [], cap: undefined } } } });
+
+		await t.runs.restore();
+		await t.runs.owned(2);
+
+		expect(said.calls).toEqual([]);
+		expect(textsOf(t.panel())).toContain("Part of Big work");
+		expect(t.spawns).toHaveLength(1);
+	});
+
+	it("hu211_could_not_tell_waits_first_in_the_list", async () => {
+		const answers = [model("Change"), model(null)];
+		const t = picking({ title: "the thing", todosAtOnce: 2, host: { choose: async (params) => answers.shift()?.choose(params) ?? Promise.reject(new Error("none")) } });
+
+		await t.runs.owned(1);
+		await t.runs.owned(2);
+
+		const keys = Object.keys(t.panel()?.elements ?? {});
+
+		expect(t.asks).toHaveLength(1);
+		expect(t.asks[0]).toMatchObject({ id: 2 });
+		expect(keys.findIndex((key) => key.startsWith("wait-2-"))).toBeGreaterThanOrEqual(0);
+		expect(keys.findIndex((key) => key.startsWith("wait-2-"))).toBeLessThan(keys.findIndex((key) => key.startsWith("wait-1-")));
+	});
+
+	it("hu211_no_agent_starts", async () => {
+		const t = picking({ title: "the thing", said: model("Change") });
 
 		await t.runs.owned(1);
 
+		expect(t.spawns).toHaveLength(1);
 		expect(t.spawns.every((prompt) => !prompt.includes("Pick the kind of work"))).toBe(true);
-		expect(todos).toEqual([]);
+	});
+
+	it("hu211_the_pick_is_not_written_to_the_todo", async () => {
+		const comments: string[] = [];
+		const t = picking({ title: "the thing", body: "text", said: model("Change"), host: { comment: async (_id: number, body: string) => void comments.push(body) } });
+
+		await t.runs.owned(1);
+
+		expect(comments).toEqual([]);
+		expect(t.store.get(1)?.run?.pick).toMatchObject({ by: "hum" });
+		expect(t.spawns[0]).toContain("text");
 	});
 });
