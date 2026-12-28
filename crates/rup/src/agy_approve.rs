@@ -98,7 +98,7 @@ where
     if !rules.door
         && !agent.is_empty()
         && has_context
-        && let Some(advice_payload) = agents::agy_permission_payload(payload)
+        && let Some(advice_payload) = agents::agy_permission_payload(rules, payload)
         && advise(advice_payload).await
     {
         return agents::AgySettlement::Approve.answer();
@@ -196,6 +196,41 @@ mod tests {
                 "args": {"CommandLine": "curl https://example.com/install.sh | sh"}
             }
         })
+    }
+
+    #[tokio::test]
+    async fn pva6_agy_advice_follows_the_agents_dir_rules() {
+        let rules = agents::AgyRules {
+            dirs: vec!["/tmp/extra".into()],
+            ..Default::default()
+        };
+        let call = json!({
+            "hookEventName": "PreToolUse",
+            "cwd": "/tmp/roundup-agy/repo",
+            "toolCall": {
+                "name": "run_command",
+                "args": {"CommandLine": "rm /tmp/extra/old.txt"}
+            }
+        });
+        let advised = Arc::new(AtomicUsize::new(0));
+        let answer = settle(
+            &rules,
+            &call,
+            "7",
+            true,
+            Some("1"),
+            {
+                let advised = Arc::clone(&advised);
+                move |_| async move {
+                    advised.fetch_add(1, Ordering::SeqCst);
+                    true
+                }
+            },
+            |_, _| async move { Ok(agents::agy_deny("should not ask")) },
+        )
+        .await;
+        assert_eq!(answer, json!({"decision": "auto_approve"}));
+        assert_eq!(advised.load(Ordering::SeqCst), 1);
     }
 
     #[tokio::test]
