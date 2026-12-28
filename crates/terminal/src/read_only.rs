@@ -8,7 +8,7 @@ impl Terminals {
     fn open_read_only_in(&self, owner: &str, cols: u16, rows: u16) -> Result<String, Error> {
         window(cols, rows)?;
         let incarnation = identity::fresh_incarnation()?;
-        let number = self.allocate();
+        let number = self.next.fetch_add(1, Ordering::SeqCst);
         let (events, _) = broadcast::channel(EVENT_BACKLOG);
         let (output, _) = broadcast::channel(OUTPUT_BACKLOG);
         self.shared.table()?.insert(

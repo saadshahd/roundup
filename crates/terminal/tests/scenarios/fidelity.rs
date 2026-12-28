@@ -1,13 +1,14 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use terminal::Terminals;
 
 use crate::common::{open, sh, until_exit, until_printed};
 
-fn restore_into(dir: &tempfile::TempDir, cols: u16, rows: u16, data: &[u8]) -> String {
+fn restore_into(dir: &tempfile::TempDir, cols: u16, rows: u16, data: &[u8]) -> (Terminals, String) {
     let (terminals, _) = open(dir);
     let id = terminals.open_read_only("w3", cols, rows).unwrap();
     terminals.append(&id, data).unwrap();
-    id
+    (terminals, id)
 }
 
 #[tokio::test]
@@ -31,14 +32,14 @@ async fn gt1_a_zwj_emoji_cluster_survives_the_snapshot_restore() {
     let id = terminals.open_read_only("w3", 10, 4).unwrap();
     terminals.append(&id, "👨‍👩‍👧‍👦aaaa".as_bytes()).unwrap();
     let snapshot = terminals.snapshot(&id).unwrap();
-    let restored = restore_into(
+    let (reopened, restored) = restore_into(
         &dir,
         snapshot.cols,
         snapshot.rows,
         &STANDARD.decode(snapshot.data).unwrap(),
     );
     let live = terminals.read_screen(&id, None).unwrap();
-    let restored = terminals.read_screen(&restored, None).unwrap();
+    let restored = reopened.read_screen(&restored, None).unwrap();
     assert_eq!(
         (live.cols, live.rows, restored.cols, restored.rows),
         (10, 4, 10, 4)
@@ -92,14 +93,14 @@ async fn gt1_marks_status_and_pictures_reach_a_restored_screen_whole() {
 
     let snapshot = terminals.snapshot(&spawned.id).unwrap();
     assert!(snapshot.pictures.unwrap().contains_key("3"));
-    let restored = restore_into(
+    let (reopened, restored) = restore_into(
         &dir,
         snapshot.cols,
         snapshot.rows,
         &STANDARD.decode(snapshot.data).unwrap(),
     );
     let live = terminals.read_screen(&spawned.id, None).unwrap();
-    let screen = terminals.read_screen(&restored, None).unwrap();
+    let screen = reopened.read_screen(&restored, None).unwrap();
     assert_eq!(screen.lines, live.lines, "the restore changed the screen");
     assert_eq!(screen.lines, ["picture-ready"]);
 }
