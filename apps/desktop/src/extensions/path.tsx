@@ -6,6 +6,7 @@ import type { PathStep } from "@contracts/extension_board/PathStep";
 import type { PathMark } from "@contracts/extension_board/PathMark";
 import { useDisplayNow } from "../state/clock";
 import { Collapsible } from "../ui/Collapsible";
+import "../ui/Disclosure.css";
 import { Icon } from "../ink/Icon";
 import { copy } from "./copy";
 import { Linked } from "./controls";
@@ -63,8 +64,8 @@ const PathRow = (props: { step: PathStep; index: number; id: string; draw: PathD
 
   const row = (): JSX.Element => <>
     <MarkGlyph mark={props.step.mark} />
-    <Show when={openable()} fallback={<Show when={props.step.action || holds()} fallback={<span class="panel-path-name">{props.step.name}</span>}>
-      <button type="button" data-button="quiet" class="panel-path-name panel-path-press" aria-expanded={holds() && (props.step.show ?? "open") !== "always" ? (open() ? "true" : "false") : undefined} onClick={() => { if (props.step.action) press(); }}>{props.step.name}</button>
+    <Show when={openable()} fallback={<Show when={props.step.action} fallback={<span class="panel-path-name">{props.step.name}</span>}>
+      <button type="button" data-button="quiet" class="panel-path-name panel-path-press" onClick={press}>{props.step.name}</button>
     </Show>}>
       <Collapsible.Trigger data-button="quiet" class="word disclosure-trigger panel-path-name panel-path-press"><Icon name="right" />{props.step.name}</Collapsible.Trigger>
     </Show>
