@@ -14,11 +14,11 @@ let dir = "/hu216-0";
 
 let extension: RailNode;
 
-let hum: boolean | undefined;
+let hum: boolean | null = null;
 
 beforeEach(() => {
   seen += 1;
-  hum = undefined;
+  hum = null;
   dir = `/hu216-${seen}`;
   extension = { id: `ext:${dir}`, name: "hum", parent: null, order: 0, kind: "extension", state: "running", health: null, panel: true };
 });
