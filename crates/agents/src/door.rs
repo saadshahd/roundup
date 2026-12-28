@@ -499,6 +499,7 @@ impl Agents {
                 let attempt = rail.allocate_attempt(agent)?;
                 shared.wiring.note_start(&pair.engine, now)?;
                 shared.events.observed.notify_waiters();
+                shared.clear_launch_stop(id);
                 runs.put(
                     id,
                     Slot::Starting {

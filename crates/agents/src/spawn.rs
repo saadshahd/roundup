@@ -148,13 +148,23 @@ impl Agents {
             Ok(()) => self.run_agent(launch(), None, true).await.map(drop),
             Err(err) => Err(err),
         };
-        if started.is_err() && request.branch.is_some() && self.shared.worktree_of(&id)?.is_some() {
+        if started.is_err()
+            && request.branch.is_some()
+            && !self
+                .shared
+                .ending
+                .launch_stops
+                .lock()
+                .is_ok_and(|stops| stops.contains_key(&id))
+            && self.shared.worktree_of(&id)?.is_some()
+        {
             tokio::time::sleep(START_RETRY).await;
             started = self.run_agent(launch(), None, true).await.map(drop);
         }
         let failed = match started {
             Ok(()) => None,
             Err(mut err) => {
+                self.shared.clear_launch_stop(&id);
                 let forgotten = self.forget_start(&id, &attempt).await?;
                 if forgotten == Some(false) && request.start_attribution.is_some() {
                     let path = self.project_dir().to_string_lossy().into_owned();
@@ -821,6 +831,13 @@ impl Agents {
                 return Err(err);
             }
         };
+        if let Some(actor) = self.shared.launch_stopped(id) {
+            let stopped = self.shared.stop(actor, id).await;
+            if let Err(err) = stopped {
+                log::warn!("agents: could not close {id} after a stop during its launch: {err}");
+            }
+            return Ok(spawned.id);
+        }
         if had_prompt && let Err(err) = self.shared.save_input_started(id, attempt) {
             log::warn!("agents: could not persist the first input of {id}: {err}");
         }
@@ -930,6 +947,7 @@ impl Agents {
             rail.attach_terminal(agent, terminal_id)?;
             (attempt, prompt)
         };
+        self.shared.clear_launch_stop(id);
         self.shared.mark_starting(id, attempt.clone());
         let prompts = self.shared.finish_starting(id, &attempt, |named| {
             Run::starting(
