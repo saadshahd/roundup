@@ -2,7 +2,7 @@ import picomatch from "picomatch";
 import shippedConfig from "../defaults/hum.json" with { type: "json" };
 import { EVENT_MEANINGS, REPRO_DONE } from "./events.ts";
 import type { Host, StepSpawn, TodoText } from "./host.ts";
-import { alwaysStep, eventsOf, interactionOf } from "./machine.ts";
+import { alwaysStep, eventsOf, interactionOf, isTyped } from "./machine.ts";
 import type { Held } from "./chart.ts";
 import type { Change } from "./decide/risk.ts";
 import type { HumConfig, Kind } from "./schema.ts";
@@ -20,7 +20,11 @@ export const reportsOf = (run: Run): string[] => {
 
 	if (node?.invoke === undefined) return [];
 
-	if (node.invoke.onDone !== undefined) return run.talks || node.invoke.src === "repro" ? ["done"] : [];
+	if (node.invoke.onDone !== undefined) {
+		const base = run.talks || node.invoke.src === "repro" ? ["done"] : [];
+
+		return isTyped(run.kind) ? [...base, ...eventsOf(run.kind, run.state)] : base;
+	}
 
 	return eventsOf(run.kind, run.state);
 };
@@ -122,7 +126,12 @@ export const refusal = (state: string, takes: readonly string[], event: string, 
 export const handing = (run: Pick<Run, "state" | "handed">, report: Omit<Handed, "step">): Handed[] | undefined =>
 	Object.values(report).some((value) => value !== undefined) ? [...(run.handed ?? []), { step: run.state, ...report }] : run.handed;
 
-export const promptOf = async (host: Host, library: { readonly roles: Readonly<Record<string, string>>; readonly skills?: Readonly<Record<string, readonly string[]>> | undefined }, todo: TodoText, role: string, events: readonly string[], handed: readonly Handed[] = []): Promise<string> => {
+export type PromptExtra = {
+	readonly draftPath?: string | undefined;
+	readonly pr?: { readonly number: number; readonly head?: string | undefined } | undefined;
+};
+
+export const promptOf = async (host: Host, library: { readonly roles: Readonly<Record<string, string>>; readonly skills?: Readonly<Record<string, readonly string[]>> | undefined }, todo: TodoText, role: string, events: readonly string[], handed: readonly Handed[] = [], extra: PromptExtra = {}): Promise<string> => {
 	const pads = await Promise.all(todo.refs.map(async (ref) => `## ${ref}\n${await host.pad(ref)}`));
 	const thread = (await host.comments(todo.id)).filter((comment) => !comment.body.startsWith(PROOF_MARK));
 	const skills = library.skills?.[role] ?? [];
@@ -131,6 +140,8 @@ export const promptOf = async (host: Host, library: { readonly roles: Readonly<R
 	return [
 		library.roles[role] ?? `Step: ${role}`,
 		...(skills.length === 0 ? [] : [`## Skills\nReach for ${skills.map((skill) => `\`${skill}\``).join(", ")}.`]),
+		...(extra.draftPath === undefined ? [] : [`## Draft file\nWrite the draft to \`${extra.draftPath}\` (inside the Worktree's git folder, so no commit holds it).`]),
+		...(extra.pr === undefined ? [] : [`## Pull request\nReview pull request #${extra.pr.number}${extra.pr.head === undefined ? "" : ` at head ${extra.pr.head}`}.`]),
 		...(events.length > 0 ? [`## Report how the step went\nWhen the step ends, run exactly one of these. Add \`--check "<command>"\` to name the command that checks the change; add \`--note "<text>"\`, \`--issue <number>\` or \`--file <path>\` to hand on what the next steps need.\n${reports.join("\n")}`] : []),
 		...(handed.length === 0 ? [] : [`## Earlier steps reported\n${handed.map((one) => `- ${one.step}:${one.note === undefined ? "" : ` ${one.note}`}${one.issue === undefined ? "" : ` Issue ${one.issue}.`}${one.file === undefined ? "" : ` File ${one.file}.`}`).join("\n")}`]),
 		`# ${todo.title}\n${todo.body}`,
@@ -161,7 +172,11 @@ export const groupOf = (todo: TodoText, parent?: number) => {
 	return { key: String(todo.id), name: `${`#${todo.id} ${todo.title}`.slice(0, 42 - tail.length)}${tail}` };
 };
 
-export const agentName = (todo: TodoText, run: Run): string => `#${todo.id} ${NAME_OF_SOURCE.get(run.kind.machine.states[run.state]?.invoke?.src ?? "") ?? "Talk"}`;
+export const agentName = (todo: TodoText, run: Run): string => {
+	const src = run.kind.machine.states[run.state]?.invoke?.src ?? "";
+
+	return `#${todo.id} ${isTyped(run.kind) && src === "review" ? "Reviewer" : (NAME_OF_SOURCE.get(src) ?? "Talk")}`;
+};
 
 export const adoptable = async (host: Host, todo: TodoText, run: Run): Promise<string | undefined> => {
 	const found = await host.started?.(String(todo.id), agentName(todo, run));

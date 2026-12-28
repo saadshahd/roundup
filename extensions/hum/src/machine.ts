@@ -106,3 +106,7 @@ const DONE_LINE = /^[ \t]*(?:#+[ \t]*|\*\*)?(?:done when|done means|acceptance|d
 export const isClear = (body: string): boolean => BUILD_LINE.test(body) && DONE_LINE.test(body);
 
 export const talksAt = (kind: Kind, state: string): boolean => kind.machine.states[state]?.tags?.includes("talk") === true;
+
+export const typedEnd = (kind: Kind): "merged" | "answer" | undefined => Object.values(kind.machine.states).find((node) => node.end !== undefined)?.end;
+
+export const isTyped = (kind: Kind): boolean => typedEnd(kind) !== undefined;

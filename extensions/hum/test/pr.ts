@@ -4,6 +4,8 @@ import { createRuns, type Host, type Library } from "../src/run.ts";
 import type { PrFrame } from "../src/landing.ts";
 import type { Saved, Tally } from "../src/saved.ts";
 import { HumConfig as Config, Kind } from "../src/schema.ts";
+import { kindOf } from "../src/type.ts";
+import { change } from "./type-fixtures.ts";
 
 const feature = Kind.parse(JSON.parse(readFileSync(new URL("../defaults/kinds/feature.json", import.meta.url), "utf8")));
 
@@ -28,9 +30,11 @@ const chore = Kind.parse({ ...feature, machine: { id: "chore", version: "1", ini
 	done: { type: "final" },
 } } });
 
+const typed = kindOf({ ...change, steps: change.steps.filter((one) => one.id === "ask" || one.id === "build" || one.id === "merge") });
+
 type Kept = { tally: Tally };
 
-export type Setup = { kind?: string; requiresPr?: boolean; todosAtOnce?: number; labels?: string[]; patches?: string[]; reviewCheck?: string; refusePush?: boolean; saved?: Record<number, Saved>; owned?: number[]; tally?: Tally | undefined; body?: string | undefined };
+export type Setup = { kind?: "typed" | "chore" | "loop" | "plain"; requiresPr?: boolean; todosAtOnce?: number; labels?: string[]; patches?: string[]; reviewCheck?: string; refusePush?: boolean; saved?: Record<number, Saved>; owned?: number[]; tally?: Tally | undefined; body?: string | undefined };
 
 export const frame = (over: Partial<PrFrame> = {}): PrFrame => ({ number: 7, head: "h1", state: "waiting", approved: false, passed: [], failed: [], changes: [], ...over });
 
@@ -89,7 +93,7 @@ export const setup = (over: Setup = {}) => {
 		},
 		tally: { read: async () => kept.tally, write: async (next) => void (kept.tally = next) },
 		prLink: async (number) => `https://github.com/o/r/pull/${number}`,
-		linkPr: async (id, number) => void calls.push(`link ${id} #${number}`),
+		linkPr: async (id, number, closes) => void calls.push(`link ${id} #${number}${closes === false ? " no-close" : ""}`),
 		patchId: async () => (patches.length > 1 ? patches.shift() : patches[0]),
 		show: async (panel) => void panels.push(panel),
 		owned: async () => over.owned ?? [],
@@ -97,7 +101,7 @@ export const setup = (over: Setup = {}) => {
 		save: async (id, record) => void (record === undefined ? store.delete(id) : store.set(id, record)),
 	};
 
-	const base: Library = { kinds: over.kind === "chore" ? { loop, plain, chore } : { loop, plain }, roles: { review: "REVIEW", fix: "FIX", build: "BUILD" } };
+	const base: Library = { kinds: over.kind === "chore" ? { loop, plain, chore } : over.kind === "typed" ? { loop, plain, typed } : { loop, plain }, roles: { review: "REVIEW", fix: "FIX", build: "BUILD" } };
 	const config = over.reviewCheck === undefined ? undefined : Config.parse({ ...JSON.parse(readFileSync(new URL("../defaults/hum.json", import.meta.url), "utf8")), reviewCheck: over.reviewCheck });
 	const library: Library = config === undefined ? base : { ...base, config };
 

@@ -1,8 +1,8 @@
 import { type Accepted, createTypes } from "./types.ts";
 import type { StallCause } from "../../../packages/contracts/generated/extension_stall/StallCause";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import { createRuns, type Host, type Library, type ReadyChange, type Report, type StepSpawn, type TodoText, type CiStart } from "./run.ts";
 import type { Saved } from "./saved.ts";
 import type { PrReport } from "../../../packages/contracts/generated/extension_pr/PrReport";
@@ -35,7 +35,7 @@ type Dollar = {
 		comment(p: { id: number; body: string }): Promise<object>;
 		assign(p: { id: number; owner: { kind: "user" | "ext"; id: string; parent: null } }): Promise<object>;
 		create(p: { title: string; body: string; blockers: number[] }): Promise<{ id: number }>;
-		update(p: { id: number; title: null; body: null; pr: number }): Promise<object>;
+		update(p: { id: number; title: null; body: null; pr: number; pr_closes?: boolean }): Promise<object>;
 	};
 	readonly daemon: { ping(): Promise<{ project: string }> };
 	readonly project: { get(): Promise<{ worktrees: { on: boolean; check: string | null } }> };
@@ -53,7 +53,7 @@ type Dollar = {
 	readonly ci: { start(p: CiStart): Promise<object> };
 	readonly github: {
 		prCreate(p: { head: string; base: string; title: string; body: string; labels: readonly string[] }): Promise<{ number: number; missingLabels: readonly string[] }>;
-		branchRules(p: { branch: string }): Promise<{ requiresPr: boolean }>;
+		branchRules(p: { branch: string }): Promise<{ requiresPr: boolean; requiredChecks?: readonly string[] }>;
 		prAutoMerge(p: { number: number }): Promise<object>;
 	};
 };
@@ -309,6 +309,20 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 	},
 	base: async () => baseBranch(await project()),
 	requiresPr: async (base) => (await $.github.branchRules({ branch: base })).requiresPr,
+	requiredChecks: async (base) => (await $.github.branchRules({ branch: base })).requiredChecks ?? [],
+	draftPath: async (branch) => {
+		const cwd = worktreeOf(await project(), branch);
+		const rel = git(["rev-parse", "--git-path", "hum"], cwd);
+
+		if (rel === "") return undefined;
+
+		const dir = isAbsolute(rel) ? rel : join(cwd, rel);
+
+		mkdirSync(dir, { recursive: true });
+
+		return join(dir, "draft.html");
+	},
+	draftExists: async (path) => existsSync(path),
 	syncBase: async (base) => syncBase(await project(), base),
 	pushBase: async (base) => pushBase(await project(), base),
 	unlanded: async (branch) => {
@@ -319,8 +333,9 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 	},
 	head: async (branch) => git(["rev-parse", branch], await project()) || undefined,
 	bring: async (branch, base) => bringBase(worktreeOf(await project(), branch), base),
-	linkPr: async (id, number) => {
-		await $.todos.update({ id, title: null, body: null, pr: number });
+	linkPr: async (id, number, closes = true) => {
+		if (closes) await $.todos.update({ id, title: null, body: null, pr: number });
+		else await $.todos.update({ id, title: null, body: null, pr: number, pr_closes: false });
 	},
 	patchId: async (branch) => {
 		const folder = await project();

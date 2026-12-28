@@ -1,6 +1,6 @@
 import { savedKind } from "./types.ts";
 import type { Host, StepSpawn } from "./host.ts";
-import { declaredKind, KIND_LINE, nextStep, talksAt } from "./machine.ts";
+import { declaredKind, isTyped, KIND_LINE, nextStep, talksAt } from "./machine.ts";
 import { fileParts } from "./parting.ts";
 import { partsOf } from "./split.ts";
 import { reads, type Choice } from "./steps.ts";
@@ -102,7 +102,7 @@ export const partsLine = (run: Run, prOf: (id: number) => number | undefined): s
 type Spawning = { readonly id: number; readonly run: Run; readonly role: string; readonly answer: string | undefined; readonly name: string; readonly group: StepSpawn["group"]; readonly branch: string; readonly parts?: string };
 
 export const spawnOf = (prompt: string, choice: Choice, { id, run, role, answer, name, group, branch, parts }: Spawning): StepSpawn => {
-	const failure = role === "fix" && run.failure !== undefined ? `\n\n## The failing check's output\n${run.failure}` : "";
+	const failure = (role === "fix" || (isTyped(run.kind) && role !== "review")) && run.failure !== undefined ? `\n\n## The failing check's output\n${run.failure}` : "";
 	const joined = role === "fix" && parts !== undefined && parts !== "" ? `\n\n## The parts checked together\n${parts}` : "";
 	const params: StepSpawn = { prompt: `${prompt}${failure}${joined}${answer === undefined ? "" : `\n\n## The user's answer\n${answer}`}`, name, todo: id, worktree: { branch } };
 
@@ -122,7 +122,7 @@ export const joined = async (host: Host, { branchOf, moveOn }: { readonly branch
 		const { conflicts } = await host.bring(run.branch ?? branchOf(id), base);
 
 		if (conflicts.length > 0) {
-			const fix = Object.entries(run.kind.machine.states).find(([, node]) => node.invoke?.src === "fix")?.[0];
+			const fix = Object.entries(run.kind.machine.states).find(([, node]) => node.invoke?.src === "fix")?.[0] ?? (isTyped(run.kind) ? Object.entries(run.kind.machine.states).find(([, node]) => node.invoke?.src === "build")?.[0] : undefined);
 
 			run.failure = `git stopped bringing ${base} into the branch; these files conflict: ${conflicts.join(", ")}. A merge is in progress in this Worktree: settle each conflict so the change still does its work on ${base}, and finish the merge.`;
 			run.own = true;
