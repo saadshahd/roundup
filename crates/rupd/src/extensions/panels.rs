@@ -876,7 +876,29 @@ fn inside(file: &str, roots: &[&Path]) -> bool {
                 std::path::Component::ParentDir | std::path::Component::CurDir
             )
         })
-        && roots.iter().any(|root| file.starts_with(root))
+        && {
+            let file = resolved(file);
+            roots
+                .iter()
+                .any(|root| file.starts_with(root) || file.starts_with(resolved(root)))
+        }
+}
+
+fn resolved(path: &Path) -> PathBuf {
+    let mut rest = Vec::new();
+    let mut head = path;
+    loop {
+        if let Ok(real) = head.canonicalize() {
+            return rest.iter().rev().fold(real, |real, part| real.join(part));
+        }
+        match (head.parent(), head.file_name()) {
+            (Some(parent), Some(name)) => {
+                rest.push(name);
+                head = parent;
+            }
+            _ => return path.to_path_buf(),
+        }
+    }
 }
 
 fn children(element: &Element) -> Vec<&String> {
