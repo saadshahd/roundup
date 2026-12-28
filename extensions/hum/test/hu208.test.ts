@@ -42,6 +42,10 @@ const setup = (over: Partial<PageHost> & { todo?: boolean; audit?: Audit | Error
 		kept: async () => stored,
 		save: async (type: Type, examples) => void (await types.save(type, examples)),
 		types: () => types.all(),
+		offers: async () => [],
+		inFlight: async () => [],
+		own: async () => [],
+		undo: async (name) => types.undo(name),
 		hadTodo: async () => had,
 		runsOn: async () => undefined,
 		show: async (panel) => void shown.push(panel),
@@ -333,14 +337,14 @@ describe("hu208_stop_and_restart_keep_nothing", () => {
 });
 
 describe("hu208_the_last_result_is_kept_without_text", () => {
-	it("returns the kept result for Change these on the accepted page", async () => {
+	it("opens the editor for Change these on the accepted page without a new read", async () => {
 		const s = setup();
 
 		await s.page.over(listPanel());
 		await s.click("hum.read");
 		await s.click("hum.accept");
 		await s.click("hum.change-these");
-		expect(s.text()).toMatch(/types cover/);
+		expect(s.text()).toMatch(/Types of work/);
 		expect(JSON.stringify(s.stored())).not.toMatch(/Hum runs|Read this Project/);
 	});
 });

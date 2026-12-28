@@ -4,8 +4,8 @@ import type { PathStep } from "../../../packages/contracts/generated/extension_b
 import { RULES } from "./audit/steps.ts";
 import type { Progress } from "./audit/read.ts";
 import type { Audit, Found } from "./audit/types.ts";
-import type { Example } from "./types.ts";
-import { checkType, type Step, type Type } from "./type.ts";
+import { createEditor, type EditorHost } from "./editor-page.ts";
+import { checkType, MAX_PARTS, type Step, type Type } from "./type.ts";
 
 type Look = "never" | "asked" | "always";
 
@@ -17,34 +17,31 @@ type View =
 	| { readonly kind: "start"; readonly failed?: string }
 	| { readonly kind: "reading"; readonly seen: Progress }
 	| { readonly kind: "found"; readonly audit: Audit; readonly anyway: boolean }
-	| { readonly kind: "accepted"; readonly once: boolean };
+	| { readonly kind: "accepted"; readonly once: boolean }
+	| { readonly kind: "editing" };
 
 export type Watch = { readonly progress: (seen: Progress) => void; readonly halted: () => boolean };
 
-export type PageHost = {
+export type PageHost = EditorHost & {
 	readonly allowed: boolean;
 	readonly sorter: () => Promise<string | undefined>;
 	readonly read: (watch: Watch) => Promise<Audit>;
 	readonly keep: (found: Audit) => Promise<void>;
 	readonly kept: () => Promise<Audit | undefined>;
-	readonly save: (type: Type, examples: readonly Example[]) => Promise<void>;
-	readonly types: () => Promise<readonly Type[]>;
 	readonly hadTodo: () => Promise<boolean>;
 	readonly runsOn: () => Promise<string | undefined>;
 	readonly show: (panel: Panel) => Promise<void>;
 };
 
-type Args = { readonly type?: string; readonly value?: string };
+type Args = { readonly type?: string; readonly value?: string; readonly step?: string };
 
-type Click = { readonly action: string; readonly args: Args };
+type Click = { readonly action: string; readonly args: Args; readonly inputs?: Readonly<Record<string, string>> };
 
 const LOOKS = [["never", "Never"], ["asked", "When asked"], ["always", "Always"]] as const satisfies readonly (readonly [Look, string])[];
 
 const DONES = [["merged", "When its PR is merged"], ["filed", "When the Issue is filed"]] as const satisfies readonly (readonly [Done, string])[];
 
 const LOOK_ID = "look-app";
-
-const MAX_PARTS = 5;
 
 const WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
 
@@ -99,6 +96,8 @@ export const createPage = (host: PageHost) => {
 	let view: View | undefined;
 	let list: Panel | undefined;
 	let token = 0;
+	let readFrom: View | undefined;
+	const editor = createEditor(host);
 	let pending: Promise<void> = Promise.resolve();
 	const left = new Set<string>();
 	const picks = new Map<string, Choice>();
@@ -211,6 +210,12 @@ export const createPage = (host: PageHost) => {
 			else put("accept", button(`Use these ${kept.length} types`, "hum.accept", {}, true));
 
 			back();
+		} else if (current.kind === "editing") {
+			const { left: at, right } = await editor.draw((id, element) => ((elements[id] = element), id));
+
+			elements.editor = { kind: "split", left: at, right };
+			children.splice(0, children.length, "editor");
+			back();
 		} else {
 			const types = await host.types();
 
@@ -268,6 +273,7 @@ export const createPage = (host: PageHost) => {
 		const mine = ++token;
 		const stale = (): boolean => mine !== token;
 
+		readFrom = view?.kind === "editing" ? view : undefined;
 		view = { kind: "reading", seen: { done: 0, total: 0, prs: 0, issues: 0 } };
 		await draw();
 
@@ -313,15 +319,12 @@ export const createPage = (host: PageHost) => {
 			}
 		}
 
-		for (const { one, type } of chosen) await host.save(type, one.examples);
+		const had = await host.types();
+		const edited = (name: string): boolean => had.some((one) => one.name === name && one.steps.some((step) => step.edited === true));
+
+		for (const { one, type } of chosen) if (!edited(type.name)) await host.save(type, one.examples);
 
 		view = { kind: "accepted", once: true };
-	};
-
-	const found = async (): Promise<void> => {
-		const audit = await host.kept();
-
-		view = audit === undefined ? { kind: "start" } : { kind: "found", audit, anyway: true };
 	};
 
 	const named = (args: Args): string => args.type ?? "";
@@ -330,14 +333,21 @@ export const createPage = (host: PageHost) => {
 
 	const doned = (value: string | undefined): Done | undefined => DONES.find(([one]) => one === value)?.[0];
 
-	const click = async ({ action, args }: Click): Promise<boolean> => {
-		if (action === "hum.read") {
+	const click = async ({ action, args, inputs }: Click): Promise<boolean> => {
+		if (view?.kind === "editing" && (await editor.click(action, args, inputs))) {
+			await draw();
+
+			return true;
+		}
+
+		if (action === "hum.read" || action === "hum.read-again") {
 			pending = read();
 
 			return true;
 		} else if (action === "hum.stop-read") {
 			token++;
-			view = { kind: "start" };
+			view = readFrom ?? { kind: "start" };
+			readFrom = undefined;
 		} else if (action === "hum.use-anyway" && view?.kind === "found") view = { ...view, anyway: true };
 		else if (action === "hum.leave-out") left.add(named(args));
 		else if (action === "hum.put-back") left.delete(named(args));
@@ -345,8 +355,9 @@ export const createPage = (host: PageHost) => {
 		else if (action === "hum.done") pick(named(args), { done: doned(args.value) });
 		else if (action === "hum.accept") await accept();
 		else if (action === "hum.close") view = undefined;
-		else if (action === "hum.types-of-work") view = (await accepted()) ? { kind: "accepted", once: false } : { kind: "start" };
-		else if (action === "hum.change-these") await found();
+		else if (action === "hum.types-of-work") view = (await accepted()) ? { kind: "editing" } : { kind: "start" };
+		else if (action === "hum.change-these") view = { kind: "editing" };
+		else if (action === "hum.close-editor") view = { kind: "accepted", once: false };
 		else return false;
 
 		await draw();
