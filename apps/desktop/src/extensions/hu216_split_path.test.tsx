@@ -1,10 +1,11 @@
 import { cleanup, fireEvent, screen, waitFor } from "@solidjs/testing-library";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { RailNode } from "@contracts/agent/RailNode";
 import type { CurrentPanel } from "@contracts/extension/CurrentPanel";
 import type { Element } from "@contracts/extension/Element";
 import { mountCentre } from "../testing/centreFixture";
 import { agent, event } from "../testing/nodes";
+import { foldMotion, type FoldEngine } from "../ui/fold";
 
 afterEach(cleanup);
 
@@ -29,7 +30,7 @@ const elements = () => ({
   path: { kind: "path", steps: [
     { mark: "skipped", name: "Draft", id: "draft", children: ["why"], open: hum },
     { mark: "added", name: "Check", id: "check", children: ["why"], show: "always", button: { label: "Skip", action: { name: "skip", args: {} }, after: "note" }, note: "added" },
-    { mark: "at-fault", name: "Build", file: { text: "plan.md", path: "/repo/plan.md" } },
+    { mark: "at-fault", name: "Build", file: { text: "plan.md", path: "/repo/plan.md" }, link: { text: "PR 9", url: "https://github.com/saadshahd/roundup/pull/9" }, at: { kind: "now" }, note: "failed", button: { label: "Re-run", action: { name: "rerun", args: {} }, after: "text" } },
   ] },
   why: { kind: "text", text: "Because" },
 } satisfies Record<string, Element>);
@@ -62,15 +63,25 @@ it("hu216_a_narrow_split_shows_one_side_with_a_way_back", async () => {
 });
 
 it("hu216_a_step_holds_elements_and_opens_in_place", async () => {
-  await mount();
+  const animateLayout = vi.fn<FoldEngine["animateLayout"]>((_scope, update) => update().then(() => ({ finished: Promise.resolve() })));
+  const animate = vi.fn<FoldEngine["animate"]>();
+  const stop = foldMotion(document, () => false, { animateLayout, animate });
 
-  const step = await screen.findByRole("button", { name: "Draft" });
+  try {
+    await mount();
 
-  expect(step.getAttribute("aria-expanded")).toBe("false");
-  expect(document.querySelectorAll(".panel-path-under")).toHaveLength(1);
-  fireEvent.click(step);
-  expect(step.getAttribute("aria-expanded")).toBe("true");
-  expect(document.querySelectorAll(".panel-path-under")).toHaveLength(2);
+    const step = await screen.findByRole("button", { name: "Draft" });
+
+    expect(document.querySelectorAll(".panel-path-press")).toHaveLength(1);
+    expect(step.getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelectorAll(".panel-path-under")).toHaveLength(1);
+    fireEvent.click(step, { detail: 1 });
+    expect(animateLayout).toHaveBeenCalledOnce();
+    expect(step.getAttribute("aria-expanded")).toBe("true");
+    expect(document.querySelectorAll(".panel-path-under")).toHaveLength(2);
+  } finally {
+    stop();
+  }
 });
 
 it("hu216_a_press_and_hum_the_last_holds", async () => {
@@ -91,10 +102,12 @@ it("hu216_a_press_and_hum_the_last_holds", async () => {
 it("hu216_a_step_button_positions", async () => {
   const { app } = await mount();
 
-  const press = await screen.findByRole("button", { name: "Skip" });
+  const skip = await screen.findByRole("button", { name: "Skip" });
+  const rerun = screen.getByRole("button", { name: "Re-run" });
 
-  expect(press.previousElementSibling?.className).toContain("panel-meta");
-  fireEvent.click(press);
+  expect(skip.previousElementSibling?.className).toContain("panel-meta");
+  expect(rerun.previousElementSibling?.className).toContain("panel-meta");
+  fireEvent.click(skip);
   await waitFor(() => expect(app.calls.find(call => call.method === "panel.click")).toMatchObject({ params: { element: expect.stringMatching(/#1$/) } }));
 });
 
