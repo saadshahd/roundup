@@ -341,6 +341,10 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror, over: (panel: Panel) 
 	armAutoMerge: async (number) => {
 		await $.github.prAutoMerge({ number });
 	},
+	disarmAutoMerge: async (number) => void (await ghIn(await project())(["pr", "merge", String(number), "--disable-auto"])),
+	draftPr: async (number) => void (await ghIn(await project())(["pr", "ready", String(number), "--undo"])),
+	readyPr: async (number) => void (await ghIn(await project())(["pr", "ready", String(number)])),
+	closePr: async (number) => void (await ghIn(await project())(["pr", "close", String(number)])),
 	land: async (agent) => {
 		try {
 			await $.agents.land({ id: agent });
