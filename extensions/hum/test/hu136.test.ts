@@ -177,7 +177,7 @@ const live = () => {
 		show: async (panel) => void shown.push(panel),
 		save: async (id, record) => void kept.set(id, record),
 		stopped: async () => holds,
-		parts: { create: async () => 0, own: async (id) => void owned.push(id) },
+		parts: { create: async () => 0, own: async (id) => void owned.push(id), block: async () => undefined, list: async () => new Map() },
 	};
 
 	return { runs: createRuns(host, library), shown, handed, owned, kept, holds: (ids: readonly number[]) => void (holds = ids) };

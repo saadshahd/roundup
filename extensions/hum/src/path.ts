@@ -6,7 +6,7 @@ import { alwaysStep, interactionOf, nextStep } from "./machine.ts";
 import type { Kind } from "./schema.ts";
 import { fixesSinceAnswer } from "./steps.ts";
 
-const STEP_OF_SOURCE = new Map<string, string>([["ideate", "Talk"], ["shape", "Talk"], ["plan", "Plan"], ["plan-after-talk", "Plan"], ["split", "Plan"], ["build", "Build"], ["repro", "Build"], ["confirm", "Build"], ["fix", "Build"], ["checks", "Checks"], ["bug-gone", "Checks"], ["shows-bug", "Checks"], ["review", "Review"]]);
+const STEP_OF_SOURCE = new Map<string, string>([["ideate", "Talk"], ["shape", "Talk"], ["plan", "Plan"], ["plan-after-talk", "Plan"], ["split", "Plan"], ["parts", "Parts"], ["build", "Build"], ["repro", "Build"], ["confirm", "Build"], ["fix", "Build"], ["checks", "Checks"], ["bug-gone", "Checks"], ["shows-bug", "Checks"], ["review", "Review"]]);
 
 const SUCCESS = ["agreed", "plan-ready", "approve", "owner-approved", "go-on", "window-passed", "answered", "merged"];
 

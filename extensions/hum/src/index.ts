@@ -30,6 +30,7 @@ type Dollar = {
 		ask(p: { id: number; text: string; choices: readonly string[] }): Promise<object>;
 		answer(p: { id: number; text: string }): Promise<object>;
 		complete(p: { id: number }): Promise<object>;
+		setBlockers(p: { id: number; blockers: number[] }): Promise<object>;
 		comment(p: { id: number; body: string }): Promise<object>;
 		assign(p: { id: number; owner: { kind: "user" | "ext"; id: string; parent: null } }): Promise<object>;
 		create(p: { title: string; body: string; blockers: number[] }): Promise<{ id: number }>;
@@ -281,6 +282,10 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 		own: async (id) => {
 			await $.todos.assign({ id, owner: { kind: "ext", id: SELF, parent: null } });
 		},
+		block: async (id, blockers) => {
+			await $.todos.setBlockers({ id, blockers: [...blockers] });
+		},
+		list: async () => new Map((await $.todos.list()).map((todo) => [todo.id, { done: todo.done, mine: todo.owner?.id === SELF }])),
 	},
 	openPr: async (change) => {
 		const folder = await project();

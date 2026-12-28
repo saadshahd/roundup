@@ -217,9 +217,21 @@
 				}
 			},
 			"splitting": {
-				"description": "Files the plan's parts as Todos hum owns, then completes this Todo with no change of its own.",
+				"description": "Files the plan's parts as Todos hum owns and makes them this Todo's blockers.",
 				"invoke": {
 					"src": "split",
+					"onDone": {
+						"target": "parting"
+					},
+					"onError": {
+						"target": "stuck"
+					}
+				}
+			},
+			"parting": {
+				"description": "Waits, with no place and no Agent, until every part has landed or been answered for, then ends with no change of its own.",
+				"invoke": {
+					"src": "parts",
 					"onDone": {
 						"target": "done"
 					},

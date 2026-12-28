@@ -21,6 +21,7 @@ export type Held = {
 	readonly left?: Readonly<Record<string, number>> | undefined;
 	readonly since?: number | undefined;
 	readonly failure?: string | undefined;
+	readonly parts?: readonly { readonly id: number; readonly answer?: "without" | undefined }[] | undefined;
 };
 
 type Path = { visits?: Record<string, number> | undefined; taken?: [string, string][] | undefined; entered?: string | undefined; left?: Record<string, number> | undefined; since?: number | undefined };

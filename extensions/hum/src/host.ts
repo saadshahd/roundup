@@ -47,6 +47,8 @@ export type Host = {
 	readonly parts?: {
 		readonly create: (part: { readonly title: string; readonly body: string; readonly blockers: readonly number[] }) => Promise<number>;
 		readonly own: (id: number) => Promise<void>;
+		readonly block: (id: number, blockers: readonly number[]) => Promise<void>;
+		readonly list: () => Promise<ReadonlyMap<number, { readonly done: boolean; readonly mine: boolean }>>;
 	};
 	readonly commit?: (branch: string, message: string) => Promise<void>;
 	readonly land?: (agent: string) => Promise<{ readonly merged: true } | { readonly refused: string }>;
