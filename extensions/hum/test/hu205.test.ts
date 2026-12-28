@@ -430,6 +430,39 @@ describe("hu205_next_steps_get_the_report", () => {
 	});
 });
 
+describe("hu205_a_report_survives_a_restart", () => {
+	it("keeps the handed report in the saved run so a restarted hum's next prompt holds it", async () => {
+		const first = makeHarness({
+			kinds: { Change: kindOf(change) },
+			todos: { 1: { title: "Fix bug", body: "Kind: Change" } },
+		});
+
+		await first.runs.owned(1);
+		await first.runs.reported({ agent: first.lastAgent(), event: "done", issue: "42", note: "Filed the Issue.", file: "roundup://pad/7" });
+
+		const saved = first.store.get(1);
+
+		expect(saved?.run?.handed).toEqual([expect.objectContaining({ note: "Filed the Issue.", issue: "42", file: "roundup://pad/7" })]);
+
+		const second = makeHarness({
+			kinds: { Change: kindOf(change) },
+			owned: [1],
+			saved: saved === undefined ? {} : { 1: saved },
+			todos: { 1: { title: "Fix bug", body: "Kind: Change" } },
+		});
+
+		await second.runs.restore();
+		await second.runs.reported({ agent: first.lastAgent(), event: "done", note: "Built it." });
+
+		const prompt = second.spawns.at(-1)?.prompt ?? "";
+
+		expect(prompt).toContain("Earlier steps reported");
+		expect(prompt).toContain("Filed the Issue.");
+		expect(prompt).toContain("Issue 42.");
+		expect(prompt).toContain("File roundup://pad/7.");
+	});
+});
+
 describe("hu205_shipped_prompts_exist_under_new_names", () => {
 	it("ships the six role files with the exact section 4 wording", () => {
 		const library = loadLibrary();
