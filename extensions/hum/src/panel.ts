@@ -41,6 +41,7 @@ export type Row = {
 	readonly unreviewed?: boolean | undefined;
 	readonly note?: string | undefined;
 	readonly kindName?: string | undefined;
+	readonly pick?: { readonly options: readonly string[]; readonly value: string | undefined; readonly why: string; readonly off: boolean } | undefined;
 	readonly now?: string | undefined;
 	readonly path?: readonly PathStep[] | undefined;
 	readonly facts?: readonly FactLine[] | undefined;
@@ -119,6 +120,31 @@ const filesOf = (id: string, elements: Panel["elements"], files: NonNullable<Row
 		return `${id}-file-${index}`;
 	});
 
+const MOST_SEGMENTS = 4;
+
+const pickElements = (id: string, elements: Panel["elements"], todo: number, pick: NonNullable<Row["pick"]>, now: string | undefined): string[] => {
+	const made: string[] = [];
+	const [only] = pick.options;
+
+	if (pick.options.length === 1 && only !== undefined) elements[`${id}-pick`] = { kind: "text", text: only };
+	else if (pick.options.length > MOST_SEGMENTS) {
+		elements[`${id}-pick`] = { kind: "select", label: "Type", name: `pick-${todo}`, options: pick.options.map((option) => ({ id: option, label: option })), value: pick.value ?? null, action: { name: "hum.pick-type", args: { todo } } };
+	} else {
+		const segments = pick.options.map((option) => ({ id: option, label: option, action: { name: "answer", args: {}, answer: { todo, choice: option } } }));
+
+		elements[`${id}-pick`] = { kind: "segments", label: "Type", value: pick.value ?? "", off: pick.off, segments };
+	}
+
+	made.push(`${id}-pick`);
+
+	if (pick.why !== "" && pick.why !== now) {
+		elements[`${id}-pick-why`] = { kind: "text", text: pick.why, quiet: true };
+		made.push(`${id}-pick-why`);
+	}
+
+	return made;
+};
+
 const addRow = (elements: Panel["elements"], row: Row): void => {
 	const id = `wait-${row.todo}`;
 	const children: string[] = [];
@@ -129,7 +155,9 @@ const addRow = (elements: Panel["elements"], row: Row): void => {
 	const tone = stage === "stuck" ? "fault" : stage === "you" ? "waiting" : stage === "landed" && row.unreviewed !== true ? "pass" : stage === "stopped" ? "quiet" : "neutral";
 	let primary = "";
 
-	if (row.kindName !== undefined && row.kindName !== "") {
+	if (row.pick !== undefined) {
+		children.push(...pickElements(id, elements, row.todo, row.pick, row.now));
+	} else if (row.kindName !== undefined && row.kindName !== "") {
 		children.push(`${id}-kind`);
 		elements[`${id}-kind`] = { kind: "text", text: row.kindName };
 	}
