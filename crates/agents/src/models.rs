@@ -300,24 +300,6 @@ pub fn check_listed(
     check_in(&list().engines, engine, model, effort)
 }
 
-fn unlisted_provider(model: &str, offered: &[&str]) -> Option<String> {
-    let (provider, _) = model.split_once('/')?;
-    let mut providers: Vec<&str> = Vec::new();
-    for id in offered {
-        let listed = id.split_once('/').map_or(*id, |(listed, _)| listed);
-        if listed == provider {
-            return None;
-        }
-        if !providers.contains(&listed) {
-            providers.push(listed);
-        }
-    }
-    Some(format!(
-        "provider {provider:?} lists no Model; providers listed: {}",
-        providers.join(", ")
-    ))
-}
-
 fn check_in(
     engines: &[EngineOffer],
     engine: Option<&str>,
@@ -356,7 +338,8 @@ fn check_in(
             let why = if !why.is_empty() {
                 format!("; {why}")
             } else if what == "model" && offer.id == opencode::engine().0 {
-                unlisted_provider(id, &offered).map_or_else(String::new, |line| format!("; {line}"))
+                opencode::unlisted_provider(id, &offered)
+                    .map_or_else(String::new, |line| format!("; {line}"))
             } else {
                 why
             };
