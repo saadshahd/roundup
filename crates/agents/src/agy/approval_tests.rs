@@ -225,6 +225,17 @@ fn ay11_each_permission_makes_its_exact_argv_and_settings() {
     }
 }
 
+#[test]
+fn hu217_agy_preapproves_the_tool() {
+    assert_eq!(
+        decision(
+            &rules(false, false),
+            &tool("roundup_roundup", "extension_run")
+        ),
+        Settlement::Approve
+    );
+}
+
 fn cmd(cwd: &str, command: &str) -> Value {
     json!({"cwd": cwd, "toolCall": {"name": "run_command", "args": {"CommandLine": command}}})
 }
