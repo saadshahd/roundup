@@ -139,7 +139,13 @@ export const silence = (cause: StallCause, waitingOn: readonly string[]) => ({
 
 export const NAME_OF_SOURCE = new Map<string, string>([["ideate", "Talk"], ["shape", "Talk"], ["plan", "Plan"], ["plan-after-talk", "Plan"], ["split", "Plan"], ["parts", "Parts"], ["build", "Build"], ["repro", "Build"], ["confirm", "Build"], ["fix", "Fix"], ["review", "Review"]]);
 
-export const groupOf = (todo: TodoText) => ({ key: String(todo.id), name: `#${todo.id} ${todo.title}`.slice(0, 42) });
+export const wholeOf = (id: number, ...held: ReadonlyMap<number, Run>[]): number | undefined => held.flatMap((each) => [...each]).find(([, run]) => run.parts?.some((part) => part.id === id) === true)?.[0];
+
+export const groupOf = (todo: TodoText, parent?: number) => {
+	const tail = parent === undefined ? "" : `, part of #${parent}`;
+
+	return { key: String(todo.id), name: `${`#${todo.id} ${todo.title}`.slice(0, 42 - tail.length)}${tail}` };
+};
 
 export const agentName = (todo: TodoText, run: Run): string => `#${todo.id} ${NAME_OF_SOURCE.get(run.kind.machine.states[run.state]?.invoke?.src ?? "") ?? "Talk"}`;
 

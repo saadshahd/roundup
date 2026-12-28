@@ -178,5 +178,6 @@ describe("HU160 path and landing", () => {
 
 		expect(fx.panel()).toContain("Part 1 of 3 of #1");
 		expect(fx.panel()).toContain("part of #1");
+		expect(fx.spawns.at(-1)?.group?.name).toMatch(/part of #1$/);
 	});
 });

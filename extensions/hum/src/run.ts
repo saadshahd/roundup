@@ -3,7 +3,7 @@ import shipped from "../defaults/hum.json" with { type: "json" };
 import { enter } from "./chart.ts";
 import { declaredKind, eventsOf, interactionOf, isClear, nextStep, takenKind, talksAt } from "./machine.ts";
 import { runCapAsk, runCapReached, runsSinceAnswer } from "./run-cap.ts";
-import { adoptable, agentName, choiceOf, groupOf, startedOn, finishing, FINISHED, fixesSinceAnswer, PROOF_MARK, promptOf, reads, reportsOf, settled, silence } from "./steps.ts";
+import { adoptable, agentName, choiceOf, groupOf, wholeOf, startedOn, finishing, FINISHED, fixesSinceAnswer, PROOF_MARK, promptOf, reads, reportsOf, settled, silence } from "./steps.ts";
 import { createEnding, UNREVIEWED } from "./ending.ts";
 import { createTally } from "./tally.ts";
 import { createParting } from "./parting.ts";
@@ -132,7 +132,7 @@ export const createRuns = (host: Host, library: Library) => {
 		const todo = await host.todo(id);
 		const role = node?.invoke?.src ?? run.state;
 		const choice = choiceOf(library.config ?? config, run, role);
-		const params = spawnOf(await promptOf(host, library, todo, role, reportsOf(run)), choice, { id, run, role, answer, name: agentName(todo, run), group: groupOf(todo), branch: run.branch ?? branchOf(id) });
+		const params = spawnOf(await promptOf(host, library, todo, role, reportsOf(run)), choice, { id, run, role, answer, name: agentName(todo, run), group: groupOf(todo, wholeOf(id, parked, runs)), branch: run.branch ?? branchOf(id) });
 		const earlier = run.last;
 
 		await host.worktree?.(params.worktree.branch);
@@ -181,7 +181,7 @@ export const createRuns = (host: Host, library: Library) => {
 	const infer = async (id: number, todo: TodoText): Promise<void> => {
 		const names = Object.keys(library.kinds);
 		const prompt = `Pick the kind of work this Todo is. The kinds are: ${names.join(", ")}.\nAdd one line \`Kind: <name>\`, naming one of them, to the end of the Todo's body with \`rup todo update\`, then stop. Change nothing else.\n\n# ${todo.title}\n${todo.body}`;
-		const agent = await host.spawn({ prompt, name: `#${id} Kind`, group: groupOf(todo), todo: id, worktree: { branch: branchOf(id) } });
+		const agent = await host.spawn({ prompt, name: `#${id} Kind`, group: groupOf(todo, wholeOf(id, parked, runs)), todo: id, worktree: { branch: branchOf(id) } });
 
 		inferring.set(agent.id, id);
 		await redraw();

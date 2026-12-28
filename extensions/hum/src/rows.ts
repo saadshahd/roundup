@@ -144,7 +144,7 @@ const rowOf = async (id: number, at: Places, todo: (id: number) => Promise<{ tit
 	const silent = asked !== undefined && asked.text.includes(" is silent: ");
 	const gone = asked !== undefined && asked.text.includes("stopped without reporting");
 	const blocker = !done && (queued || at.waiting.has(id)) && by !== undefined && !at.landed.has(by) ? (await todo(by)).title : undefined;
-	const owner = [...at.parked].find(([, held]) => held.parts?.some((part) => part.id === id) === true);
+	const owner = [...at.parked, ...at.runs].find(([, held]) => held.parts?.some((part) => part.id === id) === true);
 	const parentOf = owner === undefined ? undefined : { at: (owner[1].parts?.findIndex((part) => part.id === id) ?? 0) + 1, of: owner[1].parts?.length ?? 0, parent: owner[0] };
 	const route = run === undefined || kind === undefined ? undefined : pathOf({ todo: id, kind, held: run, state, done, turn, question: asked?.text, link: run.pr === undefined ? undefined : await at.link?.(run.pr.number), partOf: parentOf });
 	const step = route?.find((each) => each.mark === "now" || each.mark === "now-yours" || each.mark === "failed")?.name;
