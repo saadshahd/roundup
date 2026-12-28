@@ -42,13 +42,13 @@ export const askTextOf = (run: Run, next: string, label: string): string => {
 	return [label, latestNote, latestFile].filter((one): one is string => one !== undefined && one !== "").join("\n");
 };
 
-export const draftMissing = async (host: Host, run: Run): Promise<boolean> => {
+const draftMissing = async (host: Host, run: Run): Promise<boolean> => {
 	if (!isTyped(run.kind) || run.state !== "pick" || run.draft === undefined || host.draftExists === undefined) return false;
 
 	return !(await host.draftExists(run.draft));
 };
 
-export const rewindDraft = (run: Run): void => {
+const rewindDraft = (run: Run): void => {
 	const target = nextStep(run.kind, run.state, "answered", reads(run)) ?? "draft";
 	const prev = run.visits?.[target];
 
