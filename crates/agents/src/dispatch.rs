@@ -146,7 +146,10 @@ impl Agents {
             };
             if ctx.actor.kind == ActorKind::Agent || idle_ended {
                 if ctx.actor.kind == ActorKind::Agent {
-                    self.shared.guard_not_waiting(&id)?;
+                    let waiting = id.clone();
+                    self.shared
+                        .on_core(here!(), move |shared| shared.guard_not_waiting(&waiting))
+                        .await?;
                 }
                 if idle_ended || (ctx.actor.kind == ActorKind::Agent && ended) || unslotted {
                     let tells_own_stop = ctx.actor.kind != ActorKind::User;
