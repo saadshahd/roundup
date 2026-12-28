@@ -194,16 +194,20 @@ impl Agents {
         self.shared
             .on_core(here!(), move |shared| -> Result<(), RpcError> {
                 let mut agents = BTreeSet::new();
+                let held: Vec<_> = pending
+                    .iter()
+                    .map(|pending| agent_engine_model(shared, &pending.agent))
+                    .collect();
                 {
                     let mut rail = shared.rail();
-                    for pending in &pending {
+                    for (pending, (engine, model)) in pending.iter().zip(held) {
                         let call = Call {
                             time: pending.time,
                             agent: pending.agent.clone(),
                             error: pending.error.clone(),
                             input: pending.input.clone(),
-                            engine: pending.engine.clone(),
-                            model: pending.model.clone(),
+                            engine: pending.engine.clone().or(engine),
+                            model: pending.model.clone().or(model),
                         };
                         let key = key_of(&pending.tool, "", &pending.error);
                         let text = composed(&pending.tool, &call);
