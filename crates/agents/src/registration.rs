@@ -1,6 +1,6 @@
 use super::*;
-use crate::id::AgentId;
 use crate::core::here;
+use crate::id::AgentId;
 
 impl Shared {
     pub(super) fn finish_starting(
