@@ -54,6 +54,7 @@ mod group_tests;
 mod handoff;
 #[cfg(test)]
 mod hd8493_tests;
+mod history;
 mod hot;
 mod idle_end;
 #[cfg(test)]

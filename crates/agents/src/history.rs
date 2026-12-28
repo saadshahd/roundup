@@ -1,6 +1,7 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use contracts::history::{HistoryAsk, HistoryTodo};
+use contracts::agent::NodeKind;
+use contracts::history::{HistoryAsk, HistoryEngineCount, HistoryRead, HistoryTodo};
 use rpc::RpcError;
 
 pub struct HistoryQuery {
@@ -33,4 +34,85 @@ pub struct EngineRead {
 pub trait HistorySource: Send + Sync {
     fn engine(&self) -> &'static str;
     fn read(&self, records: &HistoryRecords, query: &HistoryQuery) -> Result<EngineRead, RpcError>;
+}
+
+const MAX_ASKS: usize = 200;
+
+pub struct AgentSessions {
+    pub roots: Vec<PathBuf>,
+    pub agents: Vec<AgentRecord>,
+}
+
+impl crate::Agents {
+    pub fn history_sessions(&self, project: &Path) -> Result<AgentSessions, RpcError> {
+        let tree = self.shared.tree()?;
+        let mut roots = vec![
+            project.to_path_buf(),
+            project.join(".roundup").join("worktrees"),
+        ];
+        roots.extend(self.shared.git.worktree_parent(project));
+        let mut agents = Vec::new();
+        let rail = self.shared.rail();
+        for node in &tree {
+            if let Some(worktree) = node.worktree() {
+                roots.push(PathBuf::from(worktree.path));
+            }
+            if node.kind() != NodeKind::Agent {
+                continue;
+            }
+            let step = node
+                .ancestors(&tree)
+                .next()
+                .is_some_and(|parent| parent.kind() == NodeKind::Extension);
+            let sessions = rail
+                .conversation(crate::rail::agent_id(&node.id)?)?
+                .map(|(session, _)| session)
+                .into_iter()
+                .collect();
+            let todo = step
+                .then(|| node.name.strip_prefix('#'))
+                .flatten()
+                .and_then(|rest| rest.split(' ').next())
+                .and_then(|number| number.parse().ok())
+                .map(|id| HistoryTodo {
+                    id,
+                    pr: None,
+                    done: false,
+                });
+            agents.push(AgentRecord {
+                agent: node.id.clone(),
+                sessions,
+                step,
+                todo,
+            });
+        }
+        roots.sort();
+        roots.dedup();
+        Ok(AgentSessions { roots, agents })
+    }
+
+    pub fn history_claude(&self) -> crate::claude_code::history::ClaudeHistory {
+        self.launcher.history()
+    }
+}
+
+pub fn read_history(
+    sources: &[&dyn HistorySource],
+    records: &HistoryRecords,
+    query: &HistoryQuery,
+) -> Result<HistoryRead, RpcError> {
+    let mut asks = Vec::new();
+    let mut engines = Vec::new();
+    for source in sources {
+        let read = source.read(records, query)?;
+        asks.extend(read.asks);
+        engines.push(HistoryEngineCount {
+            engine: source.engine().to_owned(),
+            sessions: read.sessions,
+            unreadable: read.unreadable,
+        });
+    }
+    asks.sort_by(|a, b| b.start.cmp(&a.start).then_with(|| a.id.cmp(&b.id)));
+    asks.truncate(query.limit.min(MAX_ASKS));
+    Ok(HistoryRead { asks, engines })
 }

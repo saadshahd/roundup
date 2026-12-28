@@ -124,6 +124,7 @@ export const CONTRACT = {
     "github.prReady": "f40b52bc1035eb22",
     "github.prSetBody": "e724ea4dd71a6bae",
     "guard.refused": "78ebaa2139f08429",
+    "history.read": "4442c9996d7058af",
     "import.list": "c4650c9d3c737ffa",
     "link.read": "f2614e7b71299ebb",
     "mac.load": "9f791c93b3a44f05",

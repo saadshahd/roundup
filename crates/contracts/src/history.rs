@@ -80,7 +80,9 @@ pub struct HistoryAsk {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(description = "HU200: how many sessions the Project has in one engine, and how many could not be read.")]
+#[schemars(
+    description = "HU200: how many sessions the Project has in one engine, and how many could not be read."
+)]
 pub struct HistoryEngineCount {
     pub engine: String,
     pub sessions: u32,
@@ -88,7 +90,9 @@ pub struct HistoryEngineCount {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(description = "HU200: the asks, newest first, and the count by engine. No message text is in it.")]
+#[schemars(
+    description = "HU200: the asks, newest first, and the count by engine. No message text is in it."
+)]
 pub struct HistoryRead {
     pub asks: Vec<HistoryAsk>,
     pub engines: Vec<HistoryEngineCount>,

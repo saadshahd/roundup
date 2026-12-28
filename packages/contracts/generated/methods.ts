@@ -155,6 +155,8 @@ import type { PrCreateParams as github_PrCreateParams } from "./github/PrCreateP
 import type { PrCreated as github_PrCreated } from "./github/PrCreated";
 import type { SetBodyParams as github_SetBodyParams } from "./github/SetBodyParams";
 import type { Program as guard_Program } from "./guard/Program";
+import type { HistoryRead as history_HistoryRead } from "./history/HistoryRead";
+import type { HistoryReadParams as history_HistoryReadParams } from "./history/HistoryReadParams";
 import type { LinkContent as link_LinkContent } from "./link/LinkContent";
 import type { LinkUrl as link_LinkUrl } from "./link/LinkUrl";
 import type { ShortcutFileExport as link_ShortcutFileExport } from "./link/ShortcutFileExport";
@@ -535,6 +537,7 @@ export type RpcMethods = {
   "github.prReady": { params: github_Number; result: github_Pr };
   "github.prAutoMerge": { params: github_Number; result: github_Pr };
   "github.prCreate": { params: github_PrCreateParams; result: github_PrCreated };
+  "history.read": { params: history_HistoryReadParams; result: history_HistoryRead };
   "github.branchRules": { params: github_BranchParams; result: github_BranchRules };
   "feedback.send": { params: feedback_SendParams; result: feedback_Filed };
   "feedback.draft": { params: feedback_DraftParams; result: feedback_Drafted };
