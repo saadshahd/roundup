@@ -47,6 +47,10 @@ export type Host = {
 	readonly blobs?: (branch: string, paths: readonly string[]) => Promise<Readonly<Record<string, string>>>;
 	readonly openPr: (change: ReadyChange) => Promise<{ readonly number: number; readonly missingLabels?: readonly string[] }>;
 	readonly armAutoMerge: (number: number) => Promise<void>;
+	readonly disarmAutoMerge?: (number: number) => Promise<void>;
+	readonly draftPr?: (number: number) => Promise<void>;
+	readonly readyPr?: (number: number) => Promise<void>;
+	readonly closePr?: (number: number) => Promise<void>;
 	readonly parts?: {
 		readonly create: (part: { readonly title: string; readonly body: string; readonly blockers: readonly number[] }) => Promise<number>;
 		readonly own: (id: number) => Promise<void>;

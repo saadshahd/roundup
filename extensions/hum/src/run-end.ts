@@ -15,11 +15,12 @@ type RunEnd = {
 	readonly through: Map<number, Run>;
 	readonly count: (run: Run, landed: boolean) => Promise<void>;
 	readonly nameOf: (kind: Run["kind"]) => string;
+	readonly keep: (id: number, run: Run) => Promise<boolean>;
 };
 
 const NO_PR = "No pull request: main does not need one";
 
-export const createRunEnd = (host: Host, { park, finish, release, partsCheck, branchOf, unmoved, waiting, landed, unreviewed, through, count, nameOf }: RunEnd) => async (id: number, run: Run, state: string | undefined): Promise<void> => {
+export const createRunEnd = (host: Host, { park, finish, release, partsCheck, branchOf, unmoved, waiting, landed, unreviewed, through, count, nameOf, keep }: RunEnd) => async (id: number, run: Run, state: string | undefined): Promise<void> => {
 	const node = state === undefined ? undefined : run.kind.machine.states[state];
 
 	if (node?.tags?.includes("stuck")) {
@@ -27,6 +28,8 @@ export const createRunEnd = (host: Host, { park, finish, release, partsCheck, br
 	}
 
 	if (node?.type !== "final") unmoved.set(id, run);
+
+	if (node?.type === "final" && run.talks && (await keep(id, run))) return;
 
 	if (node?.type === "final" && run.talks) {
 		const left = (await host.unlanded?.(run.branch ?? branchOf(id))) ?? [];

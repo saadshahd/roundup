@@ -41,6 +41,7 @@ export type Row = {
 	readonly unreviewed?: boolean | undefined;
 	readonly note?: string | undefined;
 	readonly kindName?: string | undefined;
+	readonly made?: readonly string[] | undefined;
 	readonly pick?: { readonly options: readonly string[]; readonly value: string | undefined; readonly why: string; readonly off: boolean } | undefined;
 	readonly now?: string | undefined;
 	readonly path?: readonly PathStep[] | undefined;
@@ -170,6 +171,11 @@ const addRow = (elements: Panel["elements"], row: Row): void => {
 	if (row.now !== undefined) {
 		children.push(`${id}-now`);
 		elements[`${id}-now`] = { kind: "sentence", parts: partsOf(row.now) };
+	}
+
+	if (row.made !== undefined && row.made.length > 0) {
+		children.push(`${id}-made`);
+		elements[`${id}-made`] = { kind: "text", text: ["Work already made", ...row.made].join("\n"), quiet: true };
 	}
 
 	if (row.cause !== undefined) {
