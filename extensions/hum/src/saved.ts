@@ -50,6 +50,7 @@ export type Run = {
 	entered?: string;
 	left?: Record<string, number>;
 	since?: number;
+	replies?: number[];
 	endedAt?: number;
 	readonly log: CapEntry[];
 	readonly fixRuns: number[];

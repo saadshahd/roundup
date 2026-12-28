@@ -5,6 +5,7 @@ import { RULES } from "./audit/steps.ts";
 import type { Progress } from "./audit/read.ts";
 import type { Audit, Found } from "./audit/types.ts";
 import { createEditor, type EditorHost } from "./editor-page.ts";
+import type { Learn, Proposal } from "./learn.ts";
 import { checkType, MAX_PARTS, type Step, type Type } from "./type.ts";
 
 type Look = "never" | "asked" | "always";
@@ -18,7 +19,8 @@ type View =
 	| { readonly kind: "reading"; readonly seen: Progress }
 	| { readonly kind: "found"; readonly audit: Audit; readonly anyway: boolean }
 	| { readonly kind: "accepted"; readonly once: boolean }
-	| { readonly kind: "editing" };
+	| { readonly kind: "editing" }
+	| { readonly kind: "proposal"; readonly proposal: Proposal; readonly done?: "added" | "left" };
 
 export type Watch = { readonly progress: (seen: Progress) => void; readonly halted: () => boolean };
 
@@ -31,6 +33,7 @@ export type PageHost = EditorHost & {
 	readonly hadTodo: () => Promise<boolean>;
 	readonly runsOn: () => Promise<string | undefined>;
 	readonly show: (panel: Panel) => Promise<void>;
+	readonly learn?: Learn;
 };
 
 type Args = { readonly type?: string; readonly value?: string; readonly step?: string };
@@ -84,6 +87,17 @@ const pathOf = (type: Type): PathStep[] =>
 		return notes.length === 0 ? { mark: step.optional === undefined ? "next" : "optional", name: step.name } : { mark: step.optional === undefined ? "next" : "optional", name: step.name, note: notes.join(". ") };
 	});
 
+const pathWith = (type: Type, proposal: Proposal): PathStep[] => {
+	const plain = pathOf(type);
+	const later = proposal.order.slice(proposal.order.indexOf(proposal.step.id) + 1);
+	const before = type.steps.findIndex((one) => later.includes(one.id));
+	const at = before >= 0 ? before : plain.length - 1;
+
+	plain.splice(at, 0, { mark: "added", name: proposal.step.name });
+
+	return plain;
+};
+
 const doneLine = (found: Found): string => {
 	if (found.type.end === "answer") return "Done when: you have read the answer.";
 
@@ -97,7 +111,7 @@ export const createPage = (host: PageHost) => {
 	let list: Panel | undefined;
 	let token = 0;
 	let readFrom: View | undefined;
-	const editor = createEditor(host);
+	const editor = createEditor({ ...host, fit: host.learn?.line });
 	let pending: Promise<void> = Promise.resolve();
 	const left = new Set<string>();
 	const picks = new Map<string, Choice>();
@@ -210,6 +224,36 @@ export const createPage = (host: PageHost) => {
 			else put("accept", button(`Use these ${kept.length} types`, "hum.accept", {}, true));
 
 			back();
+		} else if (current.kind === "proposal") {
+			const { proposal, done } = current;
+			const path = (await host.types()).find((type) => type.name === proposal.type);
+
+			put("head", { kind: "heading", text: `Add a step to ${proposal.type}?` });
+
+			if (done === "added") {
+				put("did", { kind: "text", text: `${proposal.type} now has the step` });
+				put("did-note", { kind: "text", text: "New Todos take it from today.", quiet: true });
+				put("undo", button("Undo", "hum.undo-proposal"));
+			} else if (done === "left") {
+				put("did", { kind: "text", text: `${proposal.type} stays as it was` });
+				put("did-note", { kind: "text", text: "Hum will not propose this step again.", quiet: true });
+				put("undo", button("Undo", "hum.undo-proposal"));
+			} else {
+				put("why", { kind: "text", text: `${proposal.count} of ${proposal.of} ${proposal.type} Todos held the step “${proposal.step.name}”, which ${proposal.type} does not list.` });
+
+				for (const one of proposal.cases) elements[`case-${one.key}`] = { kind: "text", text: one.title, quiet: true };
+
+				put("cases", { kind: "fold", heading: `The ${proposal.cases.length} cases`, count: proposal.cases.length, children: proposal.cases.map((one) => `case-${one.key}`) });
+				put("flying", { kind: "text", text: proposal.flying.length === 0 ? "No Todos are in flight." : `In flight, finishing on the path they started: ${proposal.flying.join(", ")}`, quiet: true });
+
+				if (path !== undefined) put("path", { kind: "path", steps: pathWith(path, proposal) });
+
+				put("add-step", button("Add the step", "hum.add-proposal", {}, true));
+				put("leave-step", button("Leave it out", "hum.leave-proposal"));
+				put("look-again", button("Look again", "hum.look-again"));
+			}
+
+			put("back-list", button("Back to the list", "hum.close"));
 		} else if (current.kind === "editing") {
 			const { left: at, right } = await editor.draw((id, element) => ((elements[id] = element), id));
 
@@ -254,6 +298,7 @@ export const createPage = (host: PageHost) => {
 
 		if ((await host.runsOn()) === "GitHub CI") return drawing;
 
+		const proposed = view === undefined ? await host.learn?.proposal() : undefined;
 		const opened = view ?? ((await host.hadTodo()) || (await accepted()) ? undefined : ({ kind: "start" } as const));
 
 		if (opened !== undefined) return drawn(opened);
@@ -262,7 +307,10 @@ export const createPage = (host: PageHost) => {
 
 		if (root?.kind !== "stack") return drawing;
 
-		return { root: drawing.root, elements: { ...drawing.elements, "types-of-work": button("Types of work", "hum.types-of-work"), [drawing.root]: { ...root, children: [...root.children, "types-of-work"] } } };
+		const extra = { "types-of-work": button("Types of work", "hum.types-of-work"), proposal: button(`Add a step to ${proposed?.type}?`, "hum.open-proposal") };
+		const kept = proposed === undefined ? drawing.elements : { ...drawing.elements, proposal: extra.proposal };
+
+		return { root: drawing.root, elements: { ...kept, "types-of-work": extra["types-of-work"], [drawing.root]: { ...root, children: [...root.children, ...(proposed === undefined ? [] : ["proposal"]), "types-of-work"] } } };
 	};
 
 	const draw = async (): Promise<void> => {
@@ -354,7 +402,28 @@ export const createPage = (host: PageHost) => {
 		else if (action === "hum.look") pick(named(args), { look: looked(args.value) });
 		else if (action === "hum.done") pick(named(args), { done: doned(args.value) });
 		else if (action === "hum.accept") await accept();
-		else if (action === "hum.close") view = undefined;
+		else if (action === "hum.open-proposal") {
+			const proposal = await host.learn?.proposal();
+
+			if (proposal !== undefined) view = { kind: "proposal", proposal };
+		} else if (action === "hum.add-proposal" && view?.kind === "proposal") {
+			await host.learn?.add(view.proposal);
+			view = { kind: "proposal", proposal: view.proposal, done: "added" };
+		} else if (action === "hum.leave-proposal" && view?.kind === "proposal") {
+			await host.learn?.leave(view.proposal);
+			view = { kind: "proposal", proposal: view.proposal, done: "left" };
+		} else if (action === "hum.undo-proposal" && view?.kind === "proposal") {
+			if (view.done === "added") await host.learn?.undoAdd(view.proposal);
+			else await host.learn?.unleave(view.proposal);
+
+			view = { kind: "proposal", proposal: view.proposal };
+		} else if (action === "hum.look-again") {
+			await host.learn?.again();
+
+			const next = await host.learn?.proposal();
+
+			view = next === undefined ? (view?.kind === "proposal" ? undefined : view) : { kind: "proposal", proposal: next };
+		} else if (action === "hum.close") view = undefined;
 		else if (action === "hum.types-of-work") view = (await accepted()) ? { kind: "editing" } : { kind: "start" };
 		else if (action === "hum.change-these") view = { kind: "editing" };
 		else if (action === "hum.close-editor") view = { kind: "accepted", once: false };
