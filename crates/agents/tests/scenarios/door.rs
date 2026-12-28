@@ -183,7 +183,7 @@ async fn a7_a_stopped_agent_is_done_not_an_error() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a7_stopping_a_door_that_is_still_starting_is_a_conflict_and_moves_nothing() {
+async fn a7_stopping_a_door_that_is_still_starting_ends_it_and_moves_no_child() {
     let f = std::sync::Arc::new(Fixture::running("sleep 30"));
     let (team, agents) = team(&f).await;
     let config = hold_starts(&f);
@@ -194,13 +194,12 @@ async fn a7_stopping_a_door_that_is_still_starting_is_a_conflict_and_moves_nothi
     f.until(|t| t.iter().any(|n| n.id == team && n.attempt().is_some()))
         .await;
 
-    let stopped = f.stop(&team).await.unwrap_err();
+    f.stop(&team).await.unwrap();
 
-    assert_eq!(stopped.code, code::CONFLICT);
     release(config).await;
-    promoting.await.unwrap().unwrap();
-    let tree = f.tree().await;
-    assert_eq!(status_of(&tree, &team).kind, Kind::Working);
+    let _ = promoting.await.unwrap();
+    let tree = f.until(|t| status_of(t, &team).kind != Kind::Working).await;
+    assert_eq!(status_of(&tree, &team).kind, Kind::Done);
     assert!(agents.iter().all(|id| {
         tree.iter()
             .any(|n| &n.id == id && n.parent.as_deref() == Some(team.as_str()))
