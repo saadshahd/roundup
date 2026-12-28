@@ -179,7 +179,7 @@ pub struct Brief<'a> {
     pub unread: &'a [(u32, String)],
 }
 
-enum Held {
+enum Line {
     Plain,
     Todo(u32),
     Pad,
@@ -217,7 +217,7 @@ fn brief_cut(name: &str) -> String {
 
 pub fn brief_text(brief: &Brief<'_>) -> String {
     const ROOM: usize = 768;
-    let mut items: Vec<(&str, Held, String)> = Vec::new();
+    let mut items: Vec<(&str, Line, String)> = Vec::new();
     if let Some(Order::Work {
         title,
         ask,
@@ -226,29 +226,29 @@ pub fn brief_text(brief: &Brief<'_>) -> String {
     }) = brief.order
     {
         if let Some(title) = title {
-            items.push(("Work order", Held::Plain, format!("Title: {title}")));
+            items.push(("Work order", Line::Plain, format!("Title: {title}")));
         }
-        items.push(("Work order", Held::Plain, format!("Ask: {ask}")));
+        items.push(("Work order", Line::Plain, format!("Ask: {ask}")));
         if let Some(done) = done {
-            items.push(("Work order", Held::Plain, format!("Done: {done}")));
+            items.push(("Work order", Line::Plain, format!("Done: {done}")));
         }
         for limit in limits {
-            items.push(("Work order", Held::Plain, format!("Limit: {limit}")));
+            items.push(("Work order", Line::Plain, format!("Limit: {limit}")));
         }
     }
     for (id, title) in brief.todos {
-        items.push(("Todos", Held::Todo(*id), format!("- #{id} {title}")));
+        items.push(("Todos", Line::Todo(*id), format!("- #{id} {title}")));
     }
     for (name, home) in brief.pads {
-        items.push(("Pads", Held::Pad, format!("- `{name}` ({home})")));
+        items.push(("Pads", Line::Pad, format!("- `{name}` ({home})")));
     }
     if let Some(changed) = brief.changed {
         for line in changed.lines() {
-            items.push(("Changed files", Held::Changed, line.to_owned()));
+            items.push(("Changed files", Line::Changed, line.to_owned()));
         }
     }
     for (id, entry) in brief.unread {
-        items.push(("Unread Messages", Held::Message(*id), entry.clone()));
+        items.push(("Unread Messages", Line::Message(*id), entry.clone()));
     }
     let budget = NOTE_MAX - ROOM;
     let mut text = String::from(BRIEF_HEAD);
@@ -264,7 +264,7 @@ pub fn brief_text(brief: &Brief<'_>) -> String {
         let need = title.len() + line.len() + 1;
         if text.len() + need > budget {
             let room = budget.saturating_sub(text.len() + title.len() + 1);
-            if section.is_empty() || section != *head || matches!(items[at].1, Held::Plain) {
+            if section.is_empty() || section != *head || matches!(items[at].1, Line::Plain) {
                 text.push_str(&title);
                 text.push_str(clip(line, room));
                 text.push('\n');
@@ -284,8 +284,8 @@ pub fn brief_text(brief: &Brief<'_>) -> String {
     if shown == items.len() && !clipped {
         return text;
     }
-    let ids = |pick: fn(&Held) -> Option<u32>| -> Vec<u32> {
-        left.iter().filter_map(|(_, held, _)| pick(held)).collect()
+    let ids = |pick: fn(&Line) -> Option<u32>| -> Vec<u32> {
+        left.iter().filter_map(|(_, kind, _)| pick(kind)).collect()
     };
     let mut parts: Vec<String> = Vec::new();
     if clipped {
@@ -294,16 +294,16 @@ pub fn brief_text(brief: &Brief<'_>) -> String {
     parts.extend(named(
         "the Todo store holds Todos",
         &ids(|h| match h {
-            Held::Todo(id) => Some(*id),
+            Line::Todo(id) => Some(*id),
             _ => None,
         }),
     ));
-    if left.iter().any(|(_, held, _)| matches!(held, Held::Pad)) {
+    if left.iter().any(|(_, kind, _)| matches!(kind, Line::Pad)) {
         parts.push("`pad_list` names the rest of the Pads".to_owned());
     }
     if left
         .iter()
-        .any(|(_, held, _)| matches!(held, Held::Changed))
+        .any(|(_, kind, _)| matches!(kind, Line::Changed))
     {
         parts.push(
             "`git diff --stat` in its worktree lists the rest of the Changed files".to_owned(),
@@ -312,7 +312,7 @@ pub fn brief_text(brief: &Brief<'_>) -> String {
     parts.extend(named(
         "the Message store holds Messages",
         &ids(|h| match h {
-            Held::Message(id) => Some(*id),
+            Line::Message(id) => Some(*id),
             _ => None,
         }),
     ));
