@@ -249,6 +249,24 @@ fn assert_exit_1_with_one_line_naming(output: &Output, socket: &Path) {
 }
 
 #[tokio::test]
+async fn af31_a_denied_socket_holds_no_call_on_the_mcp_shim() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let shut = dir.path().join("shut");
+    std::fs::create_dir(&shut).unwrap();
+    let socket = shut.join("rupd.sock");
+    std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o0)).unwrap();
+    let shim = spawn_shim(&socket, "a1").await;
+    let result = shim.call("agent_context", json!({})).await;
+    std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let shown = format!("{:?}", result.content);
+    assert_eq!(result.is_error, Some(true), "{shown}");
+    assert!(shown.contains("the sandbox denied the socket"), "{shown}");
+    assert!(shown.contains(socket.to_str().unwrap()), "{shown}");
+    assert!(!shut.join("pending-calls.json").exists());
+}
+
+#[tokio::test]
 async fn m1_offers_one_tool_per_method_and_no_others() {
     let project = start_daemon();
     let shim = spawn_shim(&project.socket, "a1").await;

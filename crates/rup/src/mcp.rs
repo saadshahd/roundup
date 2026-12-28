@@ -104,13 +104,14 @@ impl Offered {
 #[derive(Debug)]
 enum Gone {
     Unreachable(String, Option<&'static str>),
+    Denied(String),
     Away,
 }
 
 impl std::fmt::Display for Gone {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Gone::Unreachable(why, _) => f.write_str(why),
+            Gone::Unreachable(why, _) | Gone::Denied(why) => f.write_str(why),
             Gone::Away => f.write_str(machine::AWAY),
         }
     }
@@ -468,6 +469,11 @@ impl Shim {
         let socket = self.socket.display();
         let handshake = async {
             let client = rpc::Client::connect(&self.socket).await.map_err(|err| {
+                if err.kind() == std::io::ErrorKind::PermissionDenied {
+                    return Gone::Denied(format!(
+                        "no Daemon at {socket}: the sandbox denied the socket ({err})"
+                    ));
+                }
                 let cause = if self.socket.exists() {
                     "Daemon not answering"
                 } else {
@@ -861,6 +867,7 @@ impl ServerHandler for Shim {
                         let line = cause.map_or(String::new(), |cause| format!("\n{cause}"));
                         format!("{}: {gone}; the call was not sent{line}", request.name)
                     }
+                    Gone::Denied(_) => format!("{}: {gone}; the call was not sent", request.name),
                     Gone::Away => gone.to_string(),
                 };
                 Ok(CallToolResult::error(vec![ContentBlock::text(body)]).into())
