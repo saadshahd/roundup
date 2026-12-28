@@ -75,6 +75,7 @@ export type PathInput = {
 	readonly question: string | undefined;
 	readonly link: string | undefined;
 	readonly skipAsk?: SkipAsk | undefined;
+	readonly usual?: string | undefined;
 };
 
 const open = (agent: string): PanelAction => ({ name: "open", args: {}, open: { agent } });
@@ -85,7 +86,7 @@ const mergeNote = (held: Held): string | undefined => {
 	return standing === "checks" ? "Waits for GitHub's checks" : standing === "review" ? "Waits for a review on GitHub" : standing === "merge" ? "Waits for GitHub to merge it" : undefined;
 };
 
-export const pathOf = ({ todo, kind, held, state, done, turn, question, link, partOf, skipAsk }: PathInput): PathStep[] => {
+export const pathOf = ({ todo, kind, held, state, done, turn, question, link, partOf, skipAsk, usual }: PathInput): PathStep[] => {
 	const chain = (held.taken ?? []).flatMap(([from, to], index) => (index === 0 ? [from, to] : [to]));
 	const cut = state === undefined ? -1 : chain.lastIndexOf(state);
 	const before = done ? chain : cut < 0 ? [] : chain.slice(0, cut);
@@ -135,7 +136,9 @@ export const pathOf = ({ todo, kind, held, state, done, turn, question, link, pa
 
 	if (asked !== undefined) first.at = { kind: "time", at: asked };
 
-	if (partOf !== undefined) first.note = `Part ${partOf.at} of ${partOf.of} of #${partOf.parent}`;
+	const notes = [...(partOf === undefined ? [] : [`Part ${partOf.at} of ${partOf.of} of #${partOf.parent}`]), ...(usual === undefined ? [] : [usual])];
+
+	if (notes.length > 0) first.note = notes.join(". ");
 
 	steps.push(first);
 
@@ -206,13 +209,15 @@ export type Facts = {
 	readonly since: number | undefined;
 	readonly ended: boolean;
 	readonly land: string;
+	readonly late?: boolean | undefined;
 };
 
-export const factsOf = ({ todo, turn, step, since, ended, land }: Facts): FactLine[] => {
+export const factsOf = ({ todo, turn, step, since, ended, land, late }: Facts): FactLine[] => {
 	const rows: FactLine[] = [];
 
 	if (!ended && turn !== undefined) {
-		const value = turn === "you" || turn === "stuck" ? "You" : turn === "hum" ? "hum" : `#${todo} ${step ?? "Talk"}`;
+		const who = turn === "you" || turn === "stuck" ? "You" : turn === "hum" ? "hum" : `#${todo} ${step ?? "Talk"}`;
+		const value = late === true ? `${who} · late` : who;
 
 		const held: FactLine = { label: "Holds it", value, tone: turn === "stuck" ? "red" : turn === "you" ? "amber" : null };
 

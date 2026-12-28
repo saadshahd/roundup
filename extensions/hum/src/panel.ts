@@ -47,6 +47,7 @@ export type Row = {
 	readonly since?: number | undefined;
 	readonly endedAt?: number | undefined;
 	readonly finished?: boolean | undefined;
+	readonly late?: boolean | undefined;
 	readonly skipAsk?: SkipAsk | undefined;
 };
 
@@ -312,7 +313,7 @@ export const panelOf = (rows: readonly Row[], now: number = Date.now()): Panel =
 
 			if (row.now !== undefined) wait.sentence = row.now;
 
-			if (holder !== undefined) wait.holder = holder;
+			if (holder !== undefined) wait.holder = row.late === true ? `${holder} · late` : holder;
 
 			if (row.since !== undefined) wait.age = row.since;
 		}
@@ -330,7 +331,9 @@ export const panelOf = (rows: readonly Row[], now: number = Date.now()): Panel =
 
 		members.forEach(place);
 
-		elements[`fold-${heading}`] = { kind: "fold", heading, count: members.length, children: members.map((row) => `wait-${row.todo}`) };
+		const late = heading === "moving" ? members.filter((row) => row.late === true).length : 0;
+
+		elements[`fold-${heading}`] = { kind: "fold", heading: late > 0 ? `${heading}, ${late} late` : heading, count: members.length, children: members.map((row) => `wait-${row.todo}`) };
 		children.push(`fold-${heading}`);
 	}
 

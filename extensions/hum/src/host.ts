@@ -1,3 +1,4 @@
+import type { Audit } from "./audit/types.ts";
 import type { Choose } from "../../../packages/contracts/generated/choose/Choose";
 import type { ChooseParams } from "../../../packages/contracts/generated/choose/ChooseParams";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
@@ -79,6 +80,7 @@ export type Host = {
 	readonly asking?: () => Promise<readonly number[]>;
 	readonly stopped?: () => Promise<readonly number[]>;
 	readonly tally?: { readonly read: () => Promise<Tally>; readonly write: (tally: Tally) => Promise<void> };
+	readonly past?: () => Promise<Audit | undefined>;
 	readonly prLink?: (number: number) => Promise<string | undefined>;
 	readonly issues?: (numbers: readonly number[]) => Promise<ReadonlyMap<number, Seen>>;
 	readonly issueFiled?: (todo: number) => Promise<number | undefined>;
