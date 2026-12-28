@@ -1,5 +1,4 @@
 import type { Kind } from "@contracts/Kind";
-import type { EngineWhy } from "@contracts/engines/EngineWhy";
 import { clockTime, copy as sharedCopy, word, wordsOf } from "../sharedCopy";
 import type { Capability } from "@contracts/extension/Capability";
 import type { DecideVerdict } from "@contracts/extension_settings/DecideVerdict";
@@ -143,7 +142,6 @@ export const copy = {
   settingsResults: "Search results",
   settingsPlace: (page: string, group: string) => page === group ? page : `${page} › ${group}`,
   groupPermissions: "Permissions",
-  groupEngine: "Engine and model",
   groupNaming: "Naming",
   groupReports: sharedCopy.reports,
   groupFont: "Font",
@@ -202,10 +200,6 @@ export const copy = {
   roundup: sharedCopy.roundup,
   herdrCore: sharedCopy.herdrCore,
   permissionHint: "Choose permissions for new Agents.",
-  /** @prose */
-  engineHint: "Automatic picks one for each start.",
-  /** @prose */
-  modelHint: "The engine's own default.",
   fontFamilyHint: "Choose Default to use the bundled font.",
   fontSizeHint: "Default text size for Terminals.",
   quickAddHint: "Open quick add while roundup is in front.",
@@ -214,7 +208,6 @@ export const copy = {
   none: "None",
   setByFile: (file: string) => `Set by ${file}; edit the file to change it.`,
   modeHint: "Use a light, dark or system appearance.",
-  model: "Model",
   reset: "Reset",
   dontAskAgain: sharedCopy.dontAskAgain,
   iconNamesHide: "Hide",
@@ -348,8 +341,6 @@ export const copy = {
   permissionEdits: "Accept edits",
   permissionPlan: "Plan",
   permissionAuto: "Auto",
-  engine: sharedCopy.engine,
-  modelDefault: "Use the default",
   fontFamily: "Font family",
   fontSize: "Font size",
   fontSizeRefusal: (min: number, max: number) => `Choose a font size from ${min} to ${max}.`,

@@ -111,8 +111,6 @@
 {"file":"apps/desktop/src/rail/u377_no_models.test.tsx","test":"u377 u378 the Rail offers no Model > u377_no_app_screen_offers_a_model","identity":"3ed3bf2ac5c11911cfeba3aa6b3e058b45fcab67415dcd4586675dcb192ca824"}
 {"file":"apps/desktop/src/rail/u403_chevron_row.test.tsx","test":"u403 a Workstream row leads with its chevron > u403_the_chevron_folds_and_selects_nothing","identity":"ad2345fb462d7bc918ba8b41f0f586c7b8d469e3adf92c74c8852cf47e55aae2"}
 {"file":"apps/desktop/src/rail/u521_controls.test.tsx","test":"u521_copy_preserves_content","identity":"c82d06875ae5dce9aedb5cffc81c772fa51639918e47697c5efb938c6902b67f"}
-{"file":"apps/desktop/src/settings/u3806_preferences.test.tsx","test":"u3802_a_failed_list_shows_the_message_and_keeps_the_choice","identity":"85ab15b551b2ab7e4896718f825f66be740e55b3d3f87b890f25b79ddaa5b8d2"}
-{"file":"apps/desktop/src/settings/u3806_preferences.test.tsx","test":"u3802_a_failed_list_shows_the_message_and_keeps_the_choice","identity":"867c09b7869223d7825e13b327a36098630100eedabe32959bbda83e1917ad84"}
 {"file":"apps/desktop/src/shelf/u3723_keys.test.tsx","test":"u3723_keys_are_shelf_scoped_and_leave_the_terminal_alone","identity":"41e60c2c30d5da55ecf8879c21d81514a2c2354c7952a4f2d83b16d797ce4cf3"}
 {"file":"apps/desktop/src/shelf/u3723_keys.test.tsx","test":"u3721_maximise_keeps_the_centre_mounted","identity":"940f5c502645d02487876973ae4c52f9aeaf2baec8a3b196cecf87eb5520390a"}
 {"file":"apps/desktop/src/switcher/u529_switcher.test.tsx","test":"u2773e_unreadable_query_offers_only_retry_until_there_is_text","identity":"5753b2a22b5756600a47e213d933fea689ef3286a3f5e4ba0bb9fdde6e1232a4"}

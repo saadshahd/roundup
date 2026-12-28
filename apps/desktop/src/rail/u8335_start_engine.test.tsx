@@ -2,7 +2,6 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@solidjs/testing-li
 import type { RailNode } from "@contracts/agent/RailNode";
 import { afterEach, expect, it } from "vitest";
 import { agent, door, event, mode, workstream } from "../testing/nodes";
-import { saveAppSettings } from "../settings/preferences";
 import { armStartEngine, takeStartEngine } from "../settings/startEngine";
 import { chord, mountRail, railCallsTo, settled } from "./railFixture";
 
@@ -77,11 +76,13 @@ it("u8335_a_picked_engine_does_not_outlive_its_start", async () => {
   expect(railCallsTo(m.app, "agent.spawn")).toEqual([{ ...spawn, engine: "second" }, spawn]);
 });
 
-it("u8335_each_open_starts_from_the_saved_engine", async () => {
-  await saveAppSettings({ engine: "second" });
-  await mount();
+it("u8335_each_open_starts_on_automatic", async () => {
+  localStorage.setItem("roundup:app-settings", JSON.stringify({ engine: "second", model: "legacy-model" }));
+  const m = await mount();
   const menu = await openMenu();
-  await waitFor(() => expect(within(menu).getByRole("menuitemradio", { name: "OpenCode" }).getAttribute("aria-checked")).toBe("true"));
+  await waitFor(() => expect(within(menu).getByRole("menuitemradio", { name: "Automatic" }).getAttribute("aria-checked")).toBe("true"));
+  fireEvent.click(within(menu).getByRole("menuitem", { name: /^Agent/ }));
+  await waitFor(() => expect(railCallsTo(m.app, "agent.spawn")).toEqual([spawn]));
 });
 
 it("u8335_the_created_workstream_starts_its_door_on_the_picked_engine", async () => {
