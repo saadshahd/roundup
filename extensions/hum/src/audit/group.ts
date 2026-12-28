@@ -9,6 +9,8 @@ const PERCENT = 20;
 
 const MAX_SKILLS = 2;
 
+const MAX_EXAMPLES = 3;
+
 const BASES: readonly Base[] = ["change", "draft", "find"];
 
 const bound = (placed: number): number => Math.max(MIN_ASKS, Math.ceil(placed / PERCENT));
@@ -22,7 +24,14 @@ const foundOf = (base: Base, name: string, rows: readonly Row[], github: Github 
 	const merged = all.filter((facts) => facts.prs.some((pr) => pr.mergedAt !== undefined));
 	const landed = merged.filter((facts) => facts.prs.filter((pr) => pr.mergedAt !== undefined).every((pr) => pr.approved));
 
-	return { type, asks: rows.length, times, withPr: github === undefined ? undefined : withPr, merged: github === undefined ? undefined : merged.length, landed: github === undefined ? undefined : landed.length };
+	const examples = all.flatMap((facts) => {
+		const title = facts.ask.title.trim() || facts.prs.find((pr) => pr.title !== undefined)?.title;
+		const pr = facts.prs[0]?.number;
+
+		return title === undefined ? [] : [pr === undefined ? { title } : { title, pr }];
+	}).slice(0, MAX_EXAMPLES);
+
+	return { type, asks: rows.length, times, issues: rows.filter((row) => row.ask.marks.some((mark) => mark.kind === "issue")).length, examples, withPr: github === undefined ? undefined : withPr, merged: github === undefined ? undefined : merged.length, landed: github === undefined ? undefined : landed.length };
 };
 
 const typeOfGroup = (base: Base, rows: readonly Row[], placed: number, github: Github | undefined): Found[] => {
@@ -71,5 +80,5 @@ export const groupsOf = (rows: readonly Row[], github: Github | undefined): Grou
 export const littleOf = (placed: number, github: Github | undefined): Found => {
 	const { type } = stepsOf("change", NAMES.change, [], github !== undefined);
 
-	return { type: { ...type, steps: type.steps.filter((step) => step.id !== "issue") }, asks: placed, times: {}, withPr: undefined, merged: undefined, landed: undefined };
+	return { type: { ...type, steps: type.steps.filter((step) => step.id !== "issue") }, asks: placed, times: {}, issues: 0, examples: [], withPr: undefined, merged: undefined, landed: undefined };
 };

@@ -85,7 +85,7 @@ export const createTypes = (store: Store) => {
 
 	const write = (type: Type): number => {
 		const entry = kept[type.name];
-		const version = (entry?.newest ?? 0) + 1;
+		const version = Math.max(0, ...Object.keys(entry?.versions ?? {}).map(Number)) + 1;
 
 		const versions = { ...entry?.versions, [String(version)]: structuredClone(type) };
 
@@ -133,18 +133,32 @@ export const createTypes = (store: Store) => {
 	};
 
 	return {
-		async save(type: Type, example?: Example): Promise<number> {
+		async save(type: Type, example?: Example | readonly Example[]): Promise<number> {
 			await load();
 
 			const version = write(own(Type.parse(type)));
 
 			follow(type.name);
 
-			if (example !== undefined) examples[type.name] = [...(examples[type.name] ?? []), example];
+			const added = example === undefined ? [] : [example].flat();
+
+			if (added.length > 0) examples[type.name] = [...(examples[type.name] ?? []), ...added];
 
 			await persist();
 
 			return version;
+		},
+		async undo(name: string): Promise<boolean> {
+			await load();
+
+			const entry = kept[name];
+
+			if (entry?.undo === undefined) return false;
+
+			kept[name] = { newest: entry.undo, versions: entry.versions };
+			await persist();
+
+			return true;
 		},
 		async newest(name: string): Promise<{ type: Type; version: number } | undefined> {
 			await load();
@@ -152,6 +166,11 @@ export const createTypes = (store: Store) => {
 			const type = newest(name);
 
 			return type === undefined ? undefined : { type, version: kept[name]?.newest ?? 0 };
+		},
+		async all(): Promise<Type[]> {
+			await load();
+
+			return Object.keys(kept).flatMap((name) => newest(name) ?? []);
 		},
 		async examples(name: string): Promise<Example[]> {
 			await load();

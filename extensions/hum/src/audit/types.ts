@@ -12,6 +12,7 @@ export type Pr = {
 	readonly approved: boolean;
 	readonly sentBack: number;
 	readonly folders: readonly string[];
+	readonly title: string | undefined;
 };
 
 export type Github = { readonly prs: ReadonlyMap<number, Pr>; readonly issues: ReadonlyMap<number, readonly number[]> };
@@ -23,6 +24,8 @@ export type Found = {
 	readonly merged: number | undefined;
 	readonly landed: number | undefined;
 	readonly times: Readonly<Record<string, readonly number[]>>;
+	readonly issues: number;
+	readonly examples: readonly { readonly title: string; readonly pr?: number }[];
 };
 
 export type Audit = {
@@ -31,5 +34,6 @@ export type Audit = {
 	readonly fitNone: number;
 	readonly tooLittle: boolean;
 	readonly github: boolean;
+	readonly unreadable: readonly { readonly engine: string; readonly count: number }[];
 	readonly held: { readonly tried: number; readonly fit: number };
 };
