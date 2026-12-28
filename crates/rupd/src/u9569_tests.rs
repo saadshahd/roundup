@@ -369,3 +369,28 @@ async fn pd11239a_default_project_fills_the_callers_key() {
     let reply = call(&daemon, "message.progress", json!({"id": "1"})).await;
     assert!(reply["instructions"].is_object(), "{reply}");
 }
+
+#[tokio::test]
+async fn u12992_a_report_key_in_the_agent_field_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let daemon = fixture(dir.path());
+    for method in ["message.progress", "message.report"] {
+        for key in ["report-8529", "report-8529-2"] {
+            let said = refusal(&daemon, method, json!({"id":key})).await;
+            assert!(
+                said.contains(&format!("`{key}` is a report key, not an Agent")),
+                "{said}"
+            );
+            assert!(
+                said.contains("`id` takes an Agent name, id or `me`"),
+                "{said}"
+            );
+            assert!(
+                !said.contains("not found") && !said.contains("Rail names"),
+                "{said}"
+            );
+        }
+    }
+    let other = refusal(&daemon, "message.progress", json!({"id":"report-x"})).await;
+    assert!(other.contains("available Agent Rail names"), "{other}");
+}
