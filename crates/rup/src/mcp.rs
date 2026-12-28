@@ -934,6 +934,8 @@ fn offers(door: bool) -> Vec<Offered> {
 }
 
 #[cfg(test)]
+mod reply_tests;
+#[cfg(test)]
 mod tests;
 
 #[cfg(test)]
