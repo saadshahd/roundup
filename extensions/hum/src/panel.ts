@@ -2,6 +2,7 @@ import type { Element } from "../../../packages/contracts/generated/extension/El
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 import type { FactLine } from "../../../packages/contracts/generated/extension_board/FactLine";
 import type { PathMark } from "../../../packages/contracts/generated/extension_board/PathMark";
+import { askIds, type SkipAsk } from "./skip.ts";
 import type { PathStep } from "../../../packages/contracts/generated/extension_board/PathStep";
 
 export type Wait = {
@@ -46,6 +47,7 @@ export type Row = {
 	readonly since?: number | undefined;
 	readonly endedAt?: number | undefined;
 	readonly finished?: boolean | undefined;
+	readonly skipAsk?: SkipAsk | undefined;
 };
 
 type Part = Extract<Element, { kind: "sentence" }>["parts"][number];
@@ -218,6 +220,17 @@ const addRow = (elements: Panel["elements"], row: Row): void => {
 	if (row.path !== undefined && row.path.length > 0) {
 		children.push(`${id}-path`);
 		elements[`${id}-path`] = { kind: "path", steps: [...row.path] };
+
+		if (row.skipAsk !== undefined) {
+			const ids = askIds(row.todo);
+			const args = { todo: row.todo, step: row.skipAsk.step };
+
+			if (row.skipAsk.warning !== undefined) elements[ids.warning] = { kind: "text", text: row.skipAsk.warning };
+
+			elements[ids.why] = { kind: "input", label: "Why? Shown on the path", name: "why" };
+			elements[ids.go] = button("Skip it", { name: "hum.skip-do", args });
+			elements[ids.cancel] = button("Keep it", { name: "hum.skip-cancel", args });
+		}
 	}
 
 	if (!tracked && row.chip !== undefined) {

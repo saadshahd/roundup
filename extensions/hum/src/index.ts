@@ -339,6 +339,17 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror, over: (panel: Panel) 
 	},
 	base: async () => baseBranch(await project()),
 	requiresPr: async (base) => (await $.github.branchRules({ branch: base })).requiresPr,
+	choose: $.models === undefined ? undefined : (params) => $.models?.choose(params) ?? Promise.reject(new Error("models are not granted")),
+	needsApproval: async (base) => {
+		const rules = z.array(z.object({ type: z.string(), parameters: z.object({ required_approving_review_count: z.number().optional() }).optional() })).parse(JSON.parse(await ghIn(await project())(["api", "repos/{owner}/{repo}/rules/branches/" + base])));
+
+		return rules.some((rule) => rule.type === "pull_request" && (rule.parameters?.required_approving_review_count ?? 0) > 0);
+	},
+	prState: async (number) => {
+		const seen = z.object({ state: z.string() }).parse(JSON.parse(await ghIn(await project())(["pr", "view", String(number), "--json", "state"])));
+
+		return seen.state === "MERGED" ? "merged" : seen.state === "CLOSED" ? "closed" : "open";
+	},
 	requiredChecks: async (base) => (await $.github.branchRules({ branch: base })).requiredChecks ?? [],
 	draftPath: async (branch) => {
 		const cwd = worktreeOf(await project(), branch);
@@ -609,6 +620,10 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 		if (frame.action === "hum.add") await give(frame.inputs?.title ?? "");
 		else if (frame.action === "hum.stop" && frame.args.todo !== undefined) await (await restored()).halted(frame.args.todo);
 		else if (frame.action === "hum.give-back" && frame.args.todo !== undefined) await (await restored()).returned(frame.args.todo);
+		else if (frame.action === "hum.skip" && frame.args.todo !== undefined && frame.args.step !== undefined) await (await restored()).skipAsk(frame.args.todo, frame.args.step);
+		else if (frame.action === "hum.skip-do" && frame.args.todo !== undefined && frame.args.step !== undefined) await (await restored()).skipDo(frame.args.todo, frame.args.step, frame.inputs?.why ?? "");
+		else if (frame.action === "hum.skip-cancel" && frame.args.todo !== undefined) await (await restored()).skipCancel(frame.args.todo);
+		else if (frame.action === "hum.put-back" && frame.args.todo !== undefined && frame.args.step !== undefined) await (await restored()).putBack(frame.args.todo, frame.args.step);
 		else if (frame.action === "hum.clear" && frame.args.todo !== undefined) await (await restored()).cleared(frame.args.todo);
 	});
 

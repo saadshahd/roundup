@@ -120,6 +120,10 @@ const buttonOf = (step: Step): string => {
 	return "Done";
 };
 
+const UNSKIPPABLE = new Set(["ask", "draft", "pick", "build", "checks", "look", "merge", "read"]);
+
+export const mayBeSkipped = (step: Step): boolean => step.who !== "GitHub" && (step.optional !== undefined || step.id === "issue" || step.id === "review" || (step.same === undefined && !UNSKIPPABLE.has(step.id)));
+
 const move = (target: string): Moves[number] => ({ target });
 
 const moves = (target: string): Moves => [move(target)];
@@ -128,6 +132,10 @@ const modelled = (step: Step, node: Node): Node => {
 	if (step.issue !== undefined) node.meta = { ...node.meta, issue: step.issue };
 
 	if (step.lands === true) node.meta = { ...node.meta, lands: true };
+
+	if (mayBeSkipped(step)) node.meta = { ...node.meta, skippable: true };
+
+	if (step.optional !== undefined) node.meta = { ...node.meta, rule: step.optional };
 
 	if (step.id === "build" && step.who === "GitHub") node.meta = { ...node.meta, github: true };
 
@@ -148,7 +156,7 @@ export const kindOf = (type: Type): Kind => {
 
 		if (step === undefined) return moves("done");
 
-		if (step.optional === undefined) return moves(step.id);
+		if (!mayBeSkipped(step)) return moves(step.id);
 
 		return [{ target: steps[index + 1]?.id ?? "done", guard: { type: "skipped", params: { step: step.id } } }, move(step.id)];
 	};
@@ -171,7 +179,7 @@ export const kindOf = (type: Type): Kind => {
 		if (step.who === "You") {
 			const interaction = { label: step.name, choices: [{ label: buttonOf(step), event: { type: "go-on" } }], textEvent: "answered" };
 
-			states[step.id] = { on: { "go-on": reach, answered: sendBack(index) }, meta: { interaction } };
+			states[step.id] = modelled(step, { on: { "go-on": reach, answered: sendBack(index) }, meta: { interaction } });
 		} else if (step.id === "review") {
 			states[step.id] = modelled(step, { invoke: { src: "review", onError: moves("stuck") }, on: { approve: reach, "request-changes": sendBack(index), "needs-owner": moves("stuck") } });
 		} else if (step.id === "merge") {
