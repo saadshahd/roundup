@@ -5,6 +5,7 @@ import { declaredKind, eventsOf, interactionOf, isClear, nextStep, takenKind, ta
 import { runCapAsk, runCapReached, runsSinceAnswer } from "./run-cap.ts";
 import { adoptable, agentName, choiceOf, groupOf, startedOn, finishing, FINISHED, fixesSinceAnswer, PROOF_MARK, promptOf, reads, reportsOf, settled, silence } from "./steps.ts";
 import { createEnding, UNREVIEWED } from "./ending.ts";
+import { createTally } from "./tally.ts";
 import { answerTo, clearOf, commitStep as committed, revived, spawnOf, split as splitPlan } from "./closing.ts";
 import { panelOf, type Wait } from "./panel.ts";
 import { brief, rowsOf } from "./rows.ts";
@@ -57,11 +58,12 @@ export const createRuns = (host: Host, library: Library) => {
 		if (kept !== undefined) for (const id of stopped) if (!kept.has(id)) stopped.delete(id);
 
 		const ids = new Set([...stopped, ...landed, ...unreviewed, ...through.keys(), ...runs.keys(), ...parked.keys(), ...unmoved.keys(), ...onCi.keys(), ...kindAsked, ...queue]);
-		const rows = await rowsOf(ids, { stopped, fixCap: shipped.maxFixRuns, landed, unreviewed, runs, parked, unmoved, ended: through, waiting, onCi, queue, open, idle }, host, (id) => (parked.get(id) ?? runs.get(id))?.branch ?? branchOf(id));
+		const rows = await rowsOf(ids, { stopped, fixCap: shipped.maxFixRuns, landed, unreviewed, runs, parked, unmoved, ended: through, waiting, onCi, queue, open, idle, tally: await tally.read(), nameOf, needsPr: tally.needsPr, link: host.prLink }, host, (id) => (parked.get(id) ?? runs.get(id))?.branch ?? branchOf(id));
 		await host.show(panelOf(rows));
 	};
 
 	const nameOf = (kind: Kind): string => Object.entries(library.kinds).find(([, known]) => known === kind)?.[0] ?? "";
+	const tally = createTally(host, nameOf);
 
 	const hold = async (id: number, run: Run, pending: Pending): Promise<void> => {
 		run.pending = pending;
@@ -82,7 +84,7 @@ export const createRuns = (host: Host, library: Library) => {
 		if (run !== undefined) await host.save?.(id, { run: { ...run, kind: nameOf(run.kind) }, ask, landed: landed.has(id) ? true : undefined, unreviewed: unreviewed.has(id) ? true : undefined });
 		else if (ci !== undefined) await host.save?.(id, { ci });
 		else if (kindAsked.has(id)) await host.save?.(id, { kindAsked: true, ask });
-		else await host.save?.(id, landed.has(id) ? { landed: true } : unreviewed.has(id) ? { unreviewed: true } : stopped.has(id) ? { stopped: true } : undefined);
+		else await host.save?.(id, landed.has(id) ? { landed: true } : unreviewed.has(id) ? { unreviewed: true } : stopped.has(id) ? { stopped: true, counted: tally.stopped(id) } : undefined);
 
 		await redraw();
 	};
@@ -335,7 +337,7 @@ export const createRuns = (host: Host, library: Library) => {
 		return finish(id);
 	};
 
-	const { follow, conclude, openPr } = createEnding(host, { parked, runs, through, landed, unreviewed, persist, settle, finish, release, hasWaiting: () => waiting.size > 0 });
+	const { follow, conclude, openPr } = createEnding(host, { parked, runs, through, landed, unreviewed, persist, settle, finish, release, hasWaiting: () => waiting.size > 0, count: tally.ended });
 
 	const landing = createLanding(host, {
 		follow,
@@ -382,6 +384,8 @@ export const createRuns = (host: Host, library: Library) => {
 
 				landed.add(id);
 			}
+
+			if (run.taken?.some(([, to]) => run.kind.machine.states[to]?.on?.merged !== undefined) === true) await tally.ended(run, !unreviewed.has(id));
 
 			through.set(id, run);
 			await host.complete(id);
@@ -653,7 +657,11 @@ export const createRuns = (host: Host, library: Library) => {
 				runs.delete(id);
 				queue.splice(0, queue.length, ...queue.filter((queued) => queued !== id));
 				answered.delete(id);
-			} else if (runs.has(id) || answered.has(id) || run.held !== undefined && !open.has(id)) return;
+			} else {
+				if (tally.stands(run.pr, frame)) await redraw();
+
+				if (runs.has(id) || answered.has(id) || run.held !== undefined && !open.has(id)) return;
+			}
 
 			await landing.heard(id, run, frame);
 		},
@@ -949,6 +957,8 @@ export const createRuns = (host: Host, library: Library) => {
 
 			await openPr(id, held);
 
+			if (held !== undefined) await tally.dropped(id, held);
+
 			await dropped(id, true);
 			await host.handToUser(id);
 			stopped.add(id);
@@ -956,6 +966,7 @@ export const createRuns = (host: Host, library: Library) => {
 		},
 
 		returned: async (id: number): Promise<void> => {
+			await tally.given(id);
 			stopped.delete(id);
 			await host.save?.(id, undefined);
 			await host.parts?.own(id);

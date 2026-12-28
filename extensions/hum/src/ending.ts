@@ -12,11 +12,12 @@ type Ending = {
 	readonly finish: (id: number) => Promise<void>;
 	readonly release: () => Promise<void>;
 	readonly hasWaiting: () => boolean;
+	readonly count: (run: Run, landed: boolean) => Promise<void>;
 };
 
 export const UNREVIEWED = "Merged, not reviewed: no reviewer approved this change before it merged.";
 
-export const createEnding = (host: Host, { parked, runs, through, landed, unreviewed, persist, settle, finish, release, hasWaiting }: Ending) => ({
+export const createEnding = (host: Host, { parked, runs, through, landed, unreviewed, persist, settle, finish, release, hasWaiting, count }: Ending) => ({
 	follow: async (id: number, run: Run): Promise<void> => {
 		run.held = undefined;
 		run.why = undefined;
@@ -28,7 +29,11 @@ export const createEnding = (host: Host, { parked, runs, through, landed, unrevi
 	conclude: async (id: number, run: Run, reviewed: boolean): Promise<void> => {
 		parked.delete(id);
 		runs.delete(id);
+		const first = !through.has(id);
+
 		through.set(id, run);
+
+		if (first) await count(run, reviewed);
 
 		if (reviewed) landed.add(id);
 		else {

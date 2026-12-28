@@ -21,7 +21,7 @@ export type Run = {
 	last?: string;
 	agents?: Record<string, string>;
 	approved?: string;
-	pr?: { number: number; head?: string | undefined; acted?: string | undefined; again?: "fix" | "open" | undefined };
+	pr?: { number: number; head?: string | undefined; acted?: string | undefined; again?: "fix" | "open" | undefined; standing?: "checks" | "review" | "merge" | undefined };
 	merged?: true;
 	note?: string;
 	waiting?: string;
@@ -32,6 +32,8 @@ export type Run = {
 	visits?: Record<string, number>;
 	taken?: [string, string][];
 	entered?: string;
+	left?: Record<string, number>;
+	since?: number;
 	readonly log: CapEntry[];
 	readonly fixRuns: number[];
 	failure?: string | undefined;
@@ -50,7 +52,11 @@ export type Saved = {
 	readonly landed?: true | undefined;
 	readonly unreviewed?: true | undefined;
 	readonly stopped?: true | undefined;
+	readonly counted?: { readonly kind: string; readonly landed: boolean } | undefined;
+	readonly tally?: Tally | undefined;
 };
+
+export type Tally = Readonly<Record<string, { readonly ended: number; readonly landed: number }>>;
 
 export type Library = {
 	readonly kinds: Readonly<Record<string, Kind>>;

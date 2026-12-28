@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 import { createRuns, type Host, type Library } from "../src/run.ts";
 import type { PrFrame } from "../src/landing.ts";
-import type { Saved } from "../src/saved.ts";
+import type { Saved, Tally } from "../src/saved.ts";
 import { HumConfig as Config, Kind } from "../src/schema.ts";
 
 const feature = Kind.parse(JSON.parse(readFileSync(new URL("../defaults/kinds/feature.json", import.meta.url), "utf8")));
@@ -22,7 +22,9 @@ const plain = Kind.parse({ ...feature, machine: { id: "loop", version: "1", init
 	done: { type: "final" },
 } } });
 
-export type Setup = { kind?: string; requiresPr?: boolean; todosAtOnce?: number; labels?: string[]; patches?: string[]; reviewCheck?: string; refusePush?: boolean; saved?: Record<number, Saved>; owned?: number[] };
+type Kept = { tally: Tally };
+
+export type Setup = { kind?: string; requiresPr?: boolean; todosAtOnce?: number; labels?: string[]; patches?: string[]; reviewCheck?: string; refusePush?: boolean; saved?: Record<number, Saved>; owned?: number[]; tally?: Tally | undefined; body?: string | undefined };
 
 export const frame = (over: Partial<PrFrame> = {}): PrFrame => ({ number: 7, head: "h1", state: "waiting", approved: false, passed: [], failed: [], changes: [], ...over });
 
@@ -38,10 +40,11 @@ export const setup = (over: Setup = {}) => {
 	const panels: Panel[] = [];
 	const patches = [...(over.patches ?? ["p"])];
 	const store = new Map<number, Saved>(Object.entries(over.saved ?? {}).map(([id, saved]) => [Number(id), saved]));
+	const kept: Kept = { tally: over.tally ?? {} };
 	const state = { head: "h1", conflicts: new Array<string>(), refusePush: over.refusePush ?? false };
 
 	const host: Host = {
-		todo: async (id) => ({ id, title: `Todo ${id}`, body: `Kind: ${over.kind ?? "loop"}`, refs: [] }),
+		todo: async (id) => ({ id, title: `Todo ${id}`, body: over.body ?? `Kind: ${over.kind ?? "loop"}`, refs: [] }),
 		pad: async () => "",
 		comments: async () => [],
 		settings: async () => ({ todosAtOnce: over.todosAtOnce ?? 1, runCap: 99 }),
@@ -78,6 +81,8 @@ export const setup = (over: Setup = {}) => {
 
 			return { conflicts: state.conflicts };
 		},
+		tally: { read: async () => kept.tally, write: async (next) => void (kept.tally = next) },
+		prLink: async (number) => `https://github.com/o/r/pull/${number}`,
 		linkPr: async (id, number) => void calls.push(`link ${id} #${number}`),
 		patchId: async () => (patches.length > 1 ? patches.shift() : patches[0]),
 		show: async (panel) => void panels.push(panel),
@@ -93,7 +98,7 @@ export const setup = (over: Setup = {}) => {
 	const runs = createRuns(host, library);
 
 	return {
-		runs, calls, asks, comments, spawns, panels, state, store,
+		runs, kept, calls, asks, comments, spawns, panels, state, store,
 		panel: () => panels.at(-1),
 		follow: async (id = 1) => {
 			await runs.owned(id);
