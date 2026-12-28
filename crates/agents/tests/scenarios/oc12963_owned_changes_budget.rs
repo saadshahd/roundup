@@ -51,7 +51,7 @@ async fn agent_editing(f: &Fixture, project: &std::path::Path, name: &str) -> St
 #[tokio::test]
 async fn oc12963a_a_slow_git_inside_the_spawn_bound_still_lists_the_changes() {
     let wrapper = tempfile::tempdir().unwrap();
-    let (f, project) = fixture(wrapper.path(), 1, true, 20).await;
+    let (f, project) = fixture(wrapper.path(), 2, true, 20).await;
     let id = slow_agent(&f, &project).await;
 
     let owned = f
