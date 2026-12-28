@@ -69,6 +69,31 @@ impl Trace {
     }
 }
 
+pub fn plain(why: &str) -> String {
+    const KNOWN: [(&str, &str); 10] = [
+        ("expected delivery", "it knows this work by another number"),
+        ("disk is full", "the disk is full"),
+        ("unable to open database", "it cannot open its files"),
+        ("stale or stopped", "the agent has stopped"),
+        ("is not running", "the agent is not running"),
+        (
+            "available Agent Rail names",
+            "it knows no agent of that name",
+        ),
+        (
+            "no instruction of this Work order",
+            "it does not know that this agent has started on its work",
+        ),
+        ("got no answer", "it was busy for 10 seconds"),
+        ("closed before the reply", "it went away before it answered"),
+        ("receiver gone", "the agent it was for had stopped"),
+    ];
+    KNOWN
+        .iter()
+        .find(|(sign, _)| why.contains(sign))
+        .map_or_else(|| why.to_owned(), |(_, words)| (*words).to_owned())
+}
+
 pub fn given(kind: Kind, to: &str, text: &str) -> String {
     match kind {
         Kind::First => format!("starts {to}: \"{text}\""),

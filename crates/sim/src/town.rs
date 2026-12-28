@@ -1,67 +1,289 @@
+use crate::app::App;
+use crate::claude;
 use crate::core::Core;
-use crate::ledger::{Kind, Ledger, OrderId};
+use crate::deck::Deck;
+use crate::ledger::{Answer, Kind, Ledger, Order, OrderId};
+use crate::link::joins;
 use crate::stage::Stage;
-use crate::trace::{Note, Trace, given};
-use std::cell::RefCell;
+use crate::trace;
+use crate::trace::{Note, Trace};
+use futures::StreamExt;
+use serde_json::Value;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
-
-pub const YOU: &str = "You";
+use std::time::Duration;
 
 #[derive(Clone, Debug)]
 pub enum Act {
     Work(u64, u64),
+    Spawn {
+        name: String,
+        text: String,
+        then: Vec<Act>,
+    },
+    Tell {
+        to: String,
+        kind: Kind,
+        text: String,
+        then: Vec<Act>,
+    },
+    Report(String),
+    ReadReports,
+    ReadWhole,
 }
 
+#[derive(Clone)]
 pub struct Town {
+    pub app: Rc<App>,
+    pub project: usize,
     pub stage: Rc<Stage>,
     pub core: Rc<Core>,
-    pub ledger: RefCell<Ledger>,
+    pub ledger: Rc<RefCell<Ledger>>,
     pub trace: Rc<RefCell<Trace>>,
-    plans: RefCell<BTreeMap<OrderId, Vec<Act>>>,
+    pub plans: Rc<RefCell<BTreeMap<OrderId, Vec<Act>>>>,
+    pub names: Rc<RefCell<BTreeMap<String, String>>>,
+    pub active: Rc<RefCell<BTreeMap<String, u64>>>,
+    pub woke: Rc<Cell<u64>>,
+    pub deck: Rc<Deck>,
+}
+
+pub const YOU: &str = "You";
+const LATE: u64 = 5 * 60_000;
+
+pub fn open(towns: &[Rc<Town>]) {
+    let towns = towns.to_vec();
+    let stage = Rc::clone(&towns[0].stage);
+    let mut joined = joins(&stage);
+    let player = Rc::clone(&stage);
+    stage.play(async move {
+        while let Some((link, mut said)) = joined.next().await {
+            let Some(hello) = said.next().await else {
+                continue;
+            };
+            match hello.body["role"].as_str() {
+                Some("core") => player.play(Rc::clone(&towns[0].core).serve(link, hello)),
+                Some("claude") => {
+                    let home = |town: &&Rc<Town>| town.app.is_home_of(&hello.body);
+                    let town = towns.iter().find(home);
+                    let town = town.expect("a program works in a Project");
+                    player.play(claude::live(Rc::clone(town), link, said, hello.body));
+                }
+                other => panic!("nobody plays {other:?}"),
+            }
+        }
+    });
 }
 
 impl Town {
-    pub fn new(stage: &Rc<Stage>, trace: &Rc<RefCell<Trace>>) -> Self {
+    pub fn new(stage: &Rc<Stage>, trace: Rc<RefCell<Trace>>, app: Rc<App>) -> Self {
         Self {
+            app,
+            project: 0,
             stage: Rc::clone(stage),
             core: Core::new(stage),
-            ledger: RefCell::default(),
-            trace: Rc::clone(trace),
-            plans: RefCell::default(),
+            ledger: Rc::default(),
+            trace,
+            plans: Rc::default(),
+            names: Rc::default(),
+            active: Rc::default(),
+            woke: Rc::default(),
+            deck: Rc::new(Deck::new(stage)),
         }
     }
 
-    fn tell(&self, note: Note) {
+    pub fn wall(&self) -> u64 {
+        self.stage.world.borrow().clock().now_wall_ms()
+    }
+
+    pub fn key(&self, id: &str) -> String {
+        format!("{}/{id}", self.project)
+    }
+
+    pub fn christen(&self, id: &str, name: &str) {
+        self.names
+            .borrow_mut()
+            .insert(self.key(id), name.to_owned());
+    }
+
+    pub fn id(&self, name: &str) -> String {
+        let names = self.names.borrow();
+        let here = self.key("");
+        let mut known = names.iter().filter(|(_, known)| *known == name);
+        let id = known.find_map(|(key, _)| key.strip_prefix(&here));
+        id.unwrap_or(name).to_owned()
+    }
+
+    pub fn is_active(&self, id: &str) {
+        self.active.borrow_mut().insert(self.key(id), self.wall());
+    }
+
+    pub fn tell(&self, note: Note) {
         self.trace.borrow_mut().add(self.stage.now(), note);
     }
 
+    pub fn name(&self, id: &str) -> String {
+        self.names
+            .borrow()
+            .get(&self.key(id))
+            .cloned()
+            .unwrap_or_else(|| id.to_owned())
+    }
+
+    pub fn learn(&self, tree: &Value) {
+        match tree {
+            Value::Object(fields) => {
+                if let (Some(id), Some(name)) = (tree["id"].as_str(), tree["name"].as_str())
+                    && name != "New Agent"
+                {
+                    self.christen(id, name);
+                }
+                fields.values().for_each(|value| self.learn(value));
+            }
+            Value::Array(items) => items.iter().for_each(|value| self.learn(value)),
+            _ => {}
+        }
+    }
+
+    pub fn parent(&self, agent: &str) -> Option<String> {
+        let ledger = self.ledger.borrow();
+        let mut order = ledger.first(&self.name(agent))?;
+        while order.takes_place {
+            order = ledger.first(&order.from)?;
+        }
+        (order.from != YOU).then(|| order.from.clone())
+    }
+
+    pub fn children(&self, name: &str) -> Vec<String> {
+        let ledger = self.ledger.borrow();
+        let firsts = ledger
+            .orders
+            .iter()
+            .filter(|order| order.kind == Kind::First && order.to != name);
+        let names = firsts.map(|order| order.to.clone());
+        names
+            .filter(|child| self.parent(child).as_deref() == Some(name))
+            .collect()
+    }
+
     pub fn give(&self, from: &str, to: &str, kind: Kind, text: &str, then: Vec<Act>) -> OrderId {
-        let id = self.ledger.borrow_mut().give(from, to, kind, text);
+        let id = {
+            let mut ledger = self.ledger.borrow_mut();
+            let id = ledger.give(from, to, kind, text);
+            ledger.orders[id].project = self.project;
+            id
+        };
         self.plans.borrow_mut().insert(id, then);
-        self.tell(Note::new(from, given(kind, to, text)).to(to).order(id));
+        self.tell(
+            Note::new(from, trace::given(kind, to, text))
+                .to(to)
+                .order(id),
+        );
         id
     }
 
-    pub fn reach(&self, agent: &str, via: &'static str, text: &str) -> Vec<Act> {
-        let reader = (agent, agent);
+    pub fn answer(&self, id: OrderId, answer: Answer) {
+        let (now, wall) = (self.stage.now(), self.wall());
+        self.ledger.borrow_mut().answer(id, answer, now, wall);
+    }
+
+    fn flaw(&self, order: &Order, agent: &str, text: &str) -> Option<String> {
+        let wall = self.wall();
+        let active = self.active.borrow();
+        let ready = [
+            order.since?,
+            self.woke.get(),
+            self.app.up(),
+            *active.get(agent)?,
+        ];
+        let mut ready = ready.into_iter().max()?;
+        if let Some(wait) = &order.wait {
+            let due = wait.due?;
+            if text.contains("[wake] deadline") {
+                if wall + 1000 < due {
+                    let early = (due - wall) / 1000;
+                    return Some(format!("it came {early} s before its time"));
+                }
+                ready = ready.max(due);
+            } else {
+                let names = self.names.borrow();
+                let rested = wait.names.iter().filter_map(|name| {
+                    let (key, _) = names.iter().find(|(_, known)| *known == name)?;
+                    active.get(key).copied()
+                });
+                let rested = if wait.any { rested.min() } else { rested.max() };
+                ready = ready.max(rested?);
+            }
+        } else if order.kind == Kind::Report {
+            return None;
+        }
+        let waited = wall.saturating_sub(ready);
+        (waited > LATE).then(|| format!("it came {} minutes after it could", waited / 60_000))
+    }
+
+    pub fn forget(&self, id: &str, since: Duration) {
+        let name = self.name(id);
+        for id in self.ledger.borrow_mut().forget(&self.key(id), since) {
+            self.tell(Note::new(&name, "dies before this is in its transcript").order(id));
+        }
+    }
+
+    pub fn hear(&self, id: &str, via: &'static str, text: &str) {
+        let name = self.name(id);
+        let reader = (&*self.key(id), &*name);
         let found = self
             .ledger
             .borrow_mut()
-            .reach(self.stage.now(), reader, via, text);
+            .hear(self.stage.now(), reader, via, text);
+        for id in found {
+            if self.ledger.borrow().orders[id].reached.len() == 1 {
+                self.tell(Note::new(&name, "reads the report").order(id));
+            }
+        }
+    }
+
+    pub fn reach(&self, id: &str, via: &'static str, text: &str) -> Vec<Act> {
+        let agent = self.key(id);
+        let found = {
+            let reader = (&*agent, &*self.name(id));
+            let mut ledger = self.ledger.borrow_mut();
+            let found = ledger.reach(self.stage.now(), reader, via, text);
+            for order in &found {
+                let flaw = self.flaw(&ledger.orders[*order], &agent, text);
+                let reach = ledger.orders[*order].reached.last_mut();
+                reach.expect("it was just noted").flaw = flaw;
+            }
+            found
+        };
+        if let Some(first) = found.first() {
+            let order = &self.ledger.borrow().orders[*first];
+            if order.kind == Kind::First {
+                let mut names = self.names.borrow_mut();
+                names.entry(agent).or_insert_with(|| order.to.clone());
+            }
+        }
+        let name = self.name(id);
         let mut acts = Vec::new();
         for id in found {
-            let times = self.ledger.borrow().orders[id].reached.len();
-            let words = if times == 1 {
-                acts.extend(self.plans.borrow().get(&id).cloned().unwrap_or_default());
-                "starts on it"
-            } else {
-                "gets it again and starts on it again"
+            let (kind, times) = {
+                let order = &self.ledger.borrow().orders[id];
+                (order.kind, order.reached.len())
+            };
+            let words = match (kind, times) {
+                (Kind::Report, 1) => "reads the report",
+                (Kind::Report, _) => continue,
+                (Kind::Wake, 1) => "is woken",
+                (Kind::Wake, _) => "is woken again",
+                (_, 1) => "starts on it",
+                (_, _) => "gets it again and starts on it again",
             };
             self.tell(Note {
                 bad: times > 1,
-                ..Note::new(agent, words).order(id)
+                ..Note::new(&name, words).order(id)
             });
+            if times == 1 {
+                acts.extend(self.plans.borrow().get(&id).cloned().unwrap_or_default());
+            }
         }
         acts
     }

@@ -17,6 +17,19 @@ pub enum Verdict {
 }
 
 impl Verdict {
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Told => "told",
+            Self::Undecided => "undecided",
+            Self::Lost => "lost",
+            Self::Repeated => "repeated",
+            Self::WrongAgent => "wrong agent",
+            Self::Unwanted => "unwanted",
+            Self::Late => "at the wrong time",
+        }
+    }
+
     pub const fn broken(self) -> bool {
         !matches!(self, Self::Ok | Self::Told | Self::Undecided)
     }

@@ -130,6 +130,29 @@ fn answer(program: &str, words: &[&str]) -> Option<&'static str> {
     })
 }
 
+fn node() -> ! {
+    let config = std::env::var("CLAUDE_CONFIG_DIR").unwrap_or_else(|error| fail("config", error));
+    let projects = std::path::Path::new(&config).join("projects");
+    for line in std::io::stdin().lines().map_while(Result::ok) {
+        let ask: Value = serde_json::from_str(&line).unwrap_or_else(|error| fail("ask", error));
+        let mut told = json!({"sdk": "pretend"});
+        if ask["op"] == "resolve" {
+            let name = format!("{}.jsonl", text(&ask, "sessionId"));
+            let folders = std::fs::read_dir(&projects).into_iter().flatten().flatten();
+            let mut found = folders.map(|folder| folder.path().join(&name));
+            match found.find(|path| path.exists()) {
+                Some(path) => told["path"] = json!(path),
+                None if ask["missingOk"] == true => {}
+                None => told["error"] = json!("Saved conversation not found"),
+            }
+        } else {
+            told["error"] = json!("the world has no such part of the SDK");
+        }
+        println!("{told}");
+    }
+    exit(0)
+}
+
 fn watch(child: &Child) -> OwnedFd {
     let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, child.id(), 0) };
     if fd < 0 {
@@ -267,6 +290,7 @@ pub fn main() -> ! {
         .and_then(|name| name.to_str())
     {
         Some("herdr-core") => core(&args),
+        Some("node") => node(),
         Some(program @ "claude") => agent(program, &args),
         _ => fail("started as", Error::other(name)),
     }

@@ -211,6 +211,7 @@ impl World {
             .env("LANG", "C.UTF-8")
             .env("TZ", "UTC")
             .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("ROUNDUP_SIDECAR_DIR", root.join("sidecar"))
             .env(sim_page::ENV_PAGE, Self::place().join("page"))
             .env("LD_PRELOAD", &self.shim)
             .current_dir(root.join("home"));

@@ -1,7 +1,7 @@
 use crate::composer::{Composer, Key};
 use crate::core::Terminal;
 use crate::link::{Link, Packet};
-use crate::model::{Hands, Model, Use};
+use crate::model::{Hands, Model, Tool, Turn, Use};
 use crate::program::{Program, flag, words};
 use crate::stage::Stage;
 use crate::town::{Act, Town};
@@ -10,7 +10,7 @@ use futures::channel::{mpsc, oneshot};
 use futures::future::{Either, join_all, select};
 use futures::stream::FuturesUnordered;
 use serde_json::{Value, json};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, VecDeque};
 use std::fs;
 use std::io::Write as _;
@@ -22,7 +22,6 @@ use std::rc::Rc;
 use std::time::Duration;
 
 const VERSION: &str = "2.1.358";
-const WORDS: &str = "Done.";
 const REPEAT: Duration = Duration::from_secs(30);
 const TRANSCRIPT_LAG: Range<u64> = 5..200;
 const EXIT: Range<u64> = 400..1900;
@@ -50,6 +49,7 @@ struct Claude {
     last_notes: RefCell<BTreeMap<String, (String, Duration)>>,
     last_line: RefCell<Value>,
     unwritten: RefCell<Vec<u8>>,
+    unwritten_since: Cell<Option<Duration>>,
     wake_writer: RefCell<Option<oneshot::Sender<()>>>,
 }
 
@@ -114,6 +114,7 @@ pub async fn live(town: Rc<Town>, link: Link, said: mpsc::UnboundedReceiver<Pack
         last_notes: RefCell::default(),
         last_line: RefCell::new(Value::Null),
         unwritten: RefCell::default(),
+        unwritten_since: Cell::default(),
         wake_writer: RefCell::default(),
     };
     let unknown = resume.filter(|id| !folder.join(format!("{id}.jsonl")).exists());
@@ -128,6 +129,9 @@ pub async fn live(town: Rc<Town>, link: Link, said: mpsc::UnboundedReceiver<Pack
         claude.run(&args, &config).await;
     };
     select(pin!(claude.model.program.hear(said)), pin!(lives)).await;
+    if let Some(since) = claude.unwritten_since.get() {
+        claude.town().forget(&claude.model.agent, since);
+    }
 }
 
 impl Claude {
@@ -178,6 +182,8 @@ impl Claude {
             Some(path) => Some(self.listen(&path, config).await),
             None => None,
         };
+        let servers = flag(args, "--mcp-config")
+            .map(|path| read_json(&path)["mcpServers"]["roundup"].clone());
         let life = async {
             let source = match (args.contains(&"--fork-session"), resumed) {
                 (true, true) => "fork",
@@ -185,6 +191,7 @@ impl Claude {
                 (_, false) => "startup",
             };
             self.title(false);
+            self.town().is_active(&self.model.agent);
             let context = self.hook("SessionStart", json!({"source": source})).await;
             self.take_context(&context);
             loop {
@@ -192,6 +199,7 @@ impl Claude {
                 match input {
                     Some(input) => {
                         self.turn(input).await;
+                        self.town().is_active(&self.model.agent);
                     }
                     None => {
                         let (tell, woken) = oneshot::channel();
@@ -207,7 +215,13 @@ impl Claude {
                 None => futures::future::pending().await,
             }
         };
-        let works = async { futures::join!(life, notes, self.write_transcript()) };
+        let server = async {
+            match servers {
+                Some(server) if !server.is_null() => self.serve_tools(server).await,
+                _ => futures::future::pending().await,
+            }
+        };
+        let works = async { futures::join!(life, notes, server, self.write_transcript()) };
         select(pin!(works), pin!(self.watch_keys())).await;
         self.stage().pause(EXIT).await;
         self.flush();
@@ -330,6 +344,8 @@ impl Claude {
         line["version"] = VERSION.into();
         line["isSidechain"] = false.into();
         line["timestamp"] = timestamp(self.stage().world.borrow().clock().now_wall_ms()).into();
+        let since = self.unwritten_since.get().unwrap_or(self.stage().now());
+        self.unwritten_since.set(Some(since));
         self.unwritten
             .borrow_mut()
             .extend(format!("{line}\n").into_bytes());
@@ -351,6 +367,7 @@ impl Claude {
     }
 
     fn flush(&self) {
+        self.unwritten_since.set(None);
         let lines = std::mem::take(&mut *self.unwritten.borrow_mut());
         if lines.is_empty() {
             return;
@@ -430,6 +447,7 @@ impl Claude {
 
     async fn work(&self, prompt: &str, mut acts: VecDeque<Act>) {
         let stage = self.stage();
+        let mut turn = Turn::new();
         let hands = Prompted {
             claude: self,
             prompt,
@@ -440,9 +458,10 @@ impl Claude {
             let Some(act) = acts.pop_front() else {
                 self.record(json!({
                     "type": "assistant",
-                    "message": {"role": "assistant", "content": [{"type": "text", "text": WORDS}], "stop_reason": "end_turn"},
+                    "message": {"role": "assistant", "content": [{"type": "text", "text": turn.words}], "stop_reason": "end_turn"},
                 }));
-                let said = json!({"prompt_id": prompt, "last_assistant_message": WORDS, "stop_hook_active": refused});
+                let said = json!({"prompt_id": prompt, "last_assistant_message": turn.words, "stop_hook_active": refused});
+                self.model.end(&mut turn);
                 let printed = self.hook("Stop", said).await;
                 let more = printed
                     .iter()
@@ -461,7 +480,7 @@ impl Claude {
                 }
                 continue;
             };
-            acts.extend(self.model.act(&hands, act).await);
+            acts.extend(self.model.act(&hands, &mut turn, act).await);
             self.take_queued(&mut acts);
         }
     }
@@ -484,6 +503,18 @@ impl Claude {
         }
         any
     }
+
+    async fn serve_tools(&self, server: Value) {
+        let mut argv = vec![server["command"].as_str().unwrap_or_default()];
+        argv.extend(words(&server["args"]));
+        let mut env = self.settings["env"]
+            .as_object()
+            .cloned()
+            .unwrap_or_default();
+        env.extend(server["env"].as_object().cloned().unwrap_or_default());
+        let client = json!({"name": "claude-code", "version": VERSION});
+        self.model.serve_tools(&argv, &env.into(), client).await;
+    }
 }
 
 struct Prompted<'a> {
@@ -493,8 +524,12 @@ struct Prompted<'a> {
 
 impl Prompted<'_> {
     fn about(&self, used: &Use) -> Value {
+        let name = match &used.tool {
+            Tool::Shell => "Bash".to_owned(),
+            Tool::Roundup(name) => format!("mcp__roundup__{name}"),
+        };
         json!({
-            "prompt_id": self.prompt, "tool_name": "Bash", "tool_use_id": format!("toolu_{}", used.id), "tool_input": used.input,
+            "prompt_id": self.prompt, "tool_name": name, "tool_use_id": format!("toolu_{}", used.id), "tool_input": used.input,
         })
     }
 }

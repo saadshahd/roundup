@@ -4,9 +4,11 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish = false
+default-run = "sim"
 
 [dependencies]
 base64.workspace = true
+clap = { version = "4", features = ["derive"] }
 futures = { version = "0.3", default-features = false, features = ["async-await", "executor", "std"] }
 libc = "0.2"
 nix = { version = "0.28", features = ["socket", "uio"] }

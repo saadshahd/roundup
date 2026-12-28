@@ -3,15 +3,14 @@
 mod common;
 
 use common::built;
-use futures::StreamExt as _;
 use futures::executor::LocalPool;
 use serde_json::{Value, json};
+use sim::app::App;
 use sim::core::Terminal;
 use sim::ledger::Kind;
-use sim::link::joins;
 use sim::stage::Stage;
-use sim::town::{Act, Town, YOU};
-use sim::{Config, World, claude, isolate};
+use sim::town::{self, Act, Town, YOU};
+use sim::{Config, World, isolate};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fs;
@@ -225,17 +224,10 @@ fn play<Story: Future<Output = ()> + 'static>(
     fs::copy(built("sim-stand-in"), world.root().join("bin/claude")).unwrap();
     let mut pool = LocalPool::new();
     let stage = Stage::new(world, &pool, 1);
-    let town = Rc::new(Town::new(&stage, &Rc::default()));
-    let mut joined = joins(&stage);
-    let host = Rc::clone(&town);
-    stage.play(async move {
-        while let Some((link, mut said)) = joined.next().await {
-            let hello = said.next().await.unwrap().body;
-            assert_eq!(hello["role"], "claude");
-            let life = claude::live(Rc::clone(&host), link, said, hello);
-            host.stage.play(life);
-        }
-    });
+    let trace = Rc::default();
+    let app = App::new(&stage, &trace, PathBuf::from("/shop"));
+    let town = Rc::new(Town::new(&stage, trace, app));
+    town::open(&[Rc::clone(&town)]);
     let ended = stage.run(&mut pool, Duration::from_hours(1), story(town));
     assert!(ended.is_ok(), "the story did not end");
 }
