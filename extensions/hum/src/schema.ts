@@ -205,6 +205,9 @@ type Interaction = z.infer<typeof Interaction>;
 const StateMetaFields = z.strictObject({
 	interaction: Interaction.optional(),
 	skip: z.strictObject({ target: name }).optional(),
+	issue: z.enum(["merged", "filed"]).optional(),
+	github: z.literal(true).optional(),
+	lands: z.literal(true).optional(),
 });
 
 const StateMeta = StateMetaFields;
