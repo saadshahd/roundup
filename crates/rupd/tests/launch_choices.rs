@@ -550,6 +550,29 @@ impl Auto {
             .unwrap();
     }
 
+    async fn exhaust_agy(&self, node: &Value) {
+        let recorded: Value = serde_json::from_str(include_str!(
+            "../../agents/src/agy/recorded/later_calls.json"
+        ))
+        .unwrap();
+        let stop = recorded
+            .as_object()
+            .unwrap()
+            .values()
+            .flat_map(|calls| calls.as_array().unwrap())
+            .find(|payload| payload["terminationReason"] == "ERROR")
+            .cloned()
+            .expect("a recorded quota stop");
+        self.run
+            .user
+            .request(
+                "agent.signal",
+                json!({"id":node["id"],"attempt":node["attempt"],"payload":stop}),
+            )
+            .await
+            .unwrap();
+    }
+
     async fn replacement(&self, old: &Value) -> Value {
         let mut watcher = Client::connect(&self.run._daemon.socket).await.unwrap();
         watcher
@@ -616,6 +639,33 @@ async fn ar3_an_explicit_agent_is_not_rerouted() {
     let auto = Auto::start().await;
     let named = auto.spawn("claude-code").await;
     auto.exhaust(&named, RESETS_AT).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let tree = auto.tree().await;
+    let still = tree.iter().find(|n| n["id"] == named["id"]).unwrap();
+    assert!(still["route_reason"].is_null());
+    assert_eq!(
+        tree.iter().filter(|n| n["kind"] == "agent").count(),
+        1,
+        "{tree:?}"
+    );
+}
+
+#[tokio::test]
+async fn ar14_an_antigravity_quota_stop_marks_the_pair_and_reroutes_an_auto_agent() {
+    let auto = Auto::start().await;
+    let first = auto.spawn("auto").await;
+    auto.exhaust_agy(&first).await;
+    let second = auto.replacement(&first).await;
+    assert_ne!(pair(&second), pair(&first));
+    let third = auto.spawn("auto").await;
+    assert_ne!(pair(&third), pair(&first));
+}
+
+#[tokio::test]
+async fn ar14_an_explicit_antigravity_agent_is_not_rerouted() {
+    let auto = Auto::start().await;
+    let named = auto.spawn("agy").await;
+    auto.exhaust_agy(&named).await;
     tokio::time::sleep(Duration::from_millis(500)).await;
     let tree = auto.tree().await;
     let still = tree.iter().find(|n| n["id"] == named["id"]).unwrap();
