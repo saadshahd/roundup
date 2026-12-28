@@ -32,8 +32,7 @@ export const createRuns = (host: Host, library: Library) => {
 	const parked = new Map<number, Run>();
 	const kindAsked = new Set<number>();
 	const inferring = new Map<string, number>();
-	const waiting = new Set<number>();
-	const fronted = new Set<number>();
+	const waiting = new Set<number>(), fronted = new Set<number>();
 	const answered = new Map<number, { run: Run; go: () => Promise<void> }>();
 	const chosen = new Map<number, Kind>();
 	const onCi = new Map<number, { step: string; branch: string }>();
@@ -58,8 +57,7 @@ export const createRuns = (host: Host, library: Library) => {
 		if (kept !== undefined) for (const id of stopped) if (!kept.has(id)) stopped.delete(id);
 
 		const ids = new Set([...stopped, ...landed, ...unreviewed, ...through.keys(), ...runs.keys(), ...parked.keys(), ...unmoved.keys(), ...onCi.keys(), ...kindAsked, ...queue]);
-		const rows = await rowsOf(ids, { stopped, stoppedPr: tally.stoppedPr, base: host.base, fixCap: shipped.maxFixRuns, landed, unreviewed, runs, parked, unmoved, ended: through, waiting, onCi, queue, open, idle, tally: await tally.read(), nameOf, needsPr: tally.needsPr, link: host.prLink }, host, (id) => (parked.get(id) ?? runs.get(id))?.branch ?? branchOf(id));
-		await host.show(panelOf(rows));
+		await host.show(panelOf(await rowsOf(ids, { stopped, stoppedPr: tally.stoppedPr, base: host.base, fixCap: shipped.maxFixRuns, landed, unreviewed, runs, parked, unmoved, ended: through, waiting, onCi, queue, open, idle, tally: await tally.read(), nameOf, needsPr: tally.needsPr, link: host.prLink }, host, (id) => (parked.get(id) ?? runs.get(id))?.branch ?? branchOf(id))));
 	};
 
 	const nameOf = (kind: Kind): string => Object.entries(library.kinds).find(([, known]) => known === kind)?.[0] ?? "";
@@ -861,11 +859,7 @@ export const createRuns = (host: Host, library: Library) => {
 
 				run.log.push("answered");
 
-				if (runs.size + starting >= (await host.settings()).todosAtOnce) {
-					await redo(id, run);
-
-					return;
-				}
+				if (runs.size + starting >= (await host.settings()).todosAtOnce) return redo(id, run);
 
 				runs.set(id, run);
 
@@ -936,19 +930,7 @@ export const createRuns = (host: Host, library: Library) => {
 
 			const go = () => advance(id, run, next, undefined, living ? undefined : said);
 
-			if (runs.size + starting >= (await host.settings()).todosAtOnce) {
-				await hold(id, run, living ? { event: event ?? "" } : { event: event ?? "", said });
-				answered.set(id, { run, go });
-				queue.push(id);
-				await redraw();
-
-				return;
-			}
-
-			parked.delete(id);
-			runs.set(id, run);
-
-			return go();
+			return resume(id, run, go, living ? { event: event ?? "" } : { event: event ?? "", said });
 		},
 
 		halted: async (id: number): Promise<void> => {

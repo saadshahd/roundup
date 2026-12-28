@@ -128,7 +128,7 @@ export const copy = {
   unsentDiscarding: sharedCopy.discarding,
   unsentCopy: (from: string) => `Copy the Message from ${from}`,
   create: sharedCopy.create,
-  engine: sharedCopy.engine,
+  engine: "Engine",
   engineDefault: sharedCopy.automatic,
   engineUnavailable: "Unavailable",
   alerts: sharedCopy.alerts,

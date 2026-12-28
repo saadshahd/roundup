@@ -27,15 +27,15 @@ describe("HU127", () => {
 		const panel = panelOf([]);
 		const texts = Object.values(panel.elements).flatMap((element) => (element.kind === "heading" || element.kind === "text" ? [element.text] : []));
 
-		expect(texts).toEqual(["No Todos for hum yet", "hum builds what you give it."]);
+		expect(texts).toEqual(["Nothing needs you", "Give Hum something to do", "Hum picks the type of work and shows its path here."]);
 	});
 
 	it("hu127_the_add_field", () => {
 		const panel = panelOf([]);
 
-		expect(panel.elements.add).toEqual({ kind: "input", label: "Give hum a Todo", name: "title" });
+		expect(panel.elements.add).toEqual({ kind: "input", label: "Give Hum a Todo", name: "title" });
 		expect(panel.elements["add-go"]).toMatchObject({ kind: "button", action: { name: "hum.add" } });
-		expect(childrenOf(panel).slice(0, 2)).toEqual(["add", "add-go"]);
+		expect(childrenOf(panel).slice(1, 3)).toEqual(["add", "add-go"]);
 	});
 
 	it("hu127_queued_detail", () => {

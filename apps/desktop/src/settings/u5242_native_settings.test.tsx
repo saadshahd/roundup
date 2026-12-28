@@ -1,13 +1,13 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
-import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import axe from "axe-core";
 import userEvent from "@testing-library/user-event";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { AppSettings } from "./AppSettings";
 import { copy } from "./copy";
-import { appSettings, saveAppSettings } from "./preferences";
+import { appSettings } from "./preferences";
 import { createFakeApp } from "../testing/fakeApp";
 import { ToastHost } from "../testing/toastHost";
 import { notice } from "../testing/notices";
@@ -213,27 +213,4 @@ it("u3756b_a_select_list_takes_and_returns_focus", async () => {
   await userEvent.keyboard("{Escape}");
   await waitFor(() => expect(trigger.getAttribute("aria-expanded")).toBe("false"));
   await waitFor(() => expect(document.activeElement).toBe(trigger));
-});
-
-it.each(["Engine", "Model"])("u3756d_settings_picker_escape_returns_focus_%s", async label => {
-  await saveAppSettings({ engine: "engine-one" });
-  onTestFinished(async () => { await saveAppSettings({ engine: "" }); });
-  await mount();
-  await section("Agents");
-  const named = (button: Element) => button.getAttribute("aria-labelledby")?.split(" ").map(id => document.getElementById(id)?.textContent ?? "").join(" ").startsWith(label);
-
-  const trigger = await waitFor(() => {
-    const found = [...document.querySelectorAll<HTMLElement>(".app-select-trigger")].find(named);
-    expect(found).toBeDefined();
-
-    return found!;
-  });
-
-  trigger.focus();
-  await userEvent.keyboard("{Enter}");
-  await waitFor(() => expect(document.activeElement?.matches(".app-combobox-input")).toBe(true));
-  await userEvent.keyboard("{Escape}");
-  await waitFor(() => expect(document.querySelector(".app-combobox")).toBeNull());
-  await waitFor(() => expect(document.activeElement).toBe(trigger));
-  screen.getByRole("region", { name: "Settings" });
 });

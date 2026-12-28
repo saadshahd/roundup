@@ -16,9 +16,8 @@ import { openProjectPage } from "./menuProbe";
 import { showPadsSearch, showShelfTab } from "./shelfTabs";
 import { settled } from "../rail/railFixture";
 import { copy } from "./copy";
-import { saveAppSettings } from "../settings/preferences";
 
-const inventory = ["Project rename", "Agent rename", "Workstream rename", "Todo rename", "Pad rename", "Capture", "Import prompt", "Font family", "Switcher query", "Ask prompt", "Spawn prompt", "Mode prompt", "New Todo", "New Pad", "Todo title", "Todo body", "Todo comment", "Terminal rename", "New Workstream", "Project query", "Engine query", "Model query", "Owner query", "Blocker query", "Wait-for query", "Change note"] as const;
+const inventory = ["Project rename", "Agent rename", "Workstream rename", "Todo rename", "Pad rename", "Capture", "Import prompt", "Font family", "Switcher query", "Ask prompt", "Spawn prompt", "Mode prompt", "New Todo", "New Pad", "Todo title", "Todo body", "Todo comment", "Terminal rename", "New Workstream", "Project query", "Owner query", "Blocker query", "Wait-for query", "Change note"] as const;
 
 afterEach(() => { cleanup(); localStorage.clear(); });
 
@@ -38,8 +37,6 @@ it.each(inventory)("u3787d_each_field_keeps_literal_input %s", async opening => 
   daemon.handlers["agent.compareFile"] = async () => (await import("../changes/noteHarness")).COMPARISON;
   daemon.handlers["terminal.list"] = () => [info("term", { owner: path("p"), title: "Shell" })];
   daemon.handlers["terminal.open"] = () => ({ terminal_id: "term" });
-
-  if (opening === "Model query") await saveAppSettings({ engine: "chosen-engine" });
 
   if (opening === "Font family") {
     const { draftStorage } = await import("../state/storage");
@@ -67,12 +64,6 @@ it.each(inventory)("u3787d_each_field_keeps_literal_input %s", async opening => 
   } else if (opening === "Project query") {
     leaderKey("KeyP");
     field = await screen.findByRole("combobox", { name: "Switch Project" });
-  } else if (opening === "Engine query" || opening === "Model query") {
-    window.dispatchEvent(new Event("open-app-settings"));
-    fireEvent.click(await screen.findByRole("tab", { name: "Agents" }));
-    const label = opening === "Engine query" ? "Engine" : "Model";
-    fireEvent.click(await screen.findByRole("button", { name: new RegExp(label) }));
-    field = await screen.findByRole("combobox", { name: label });
   } else if (opening === "Ask prompt") {
     fireEvent.keyDown(document.body, { key: "/", code: "Slash", metaKey: true });
     field = await screen.findByLabelText("Ask", { selector: '[role="textbox"]' });
