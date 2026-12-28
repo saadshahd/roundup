@@ -229,7 +229,7 @@
   margin: 0;
   padding: var(--space-3);
   overflow: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: contain auto;
   background: var(--sunken);
   border-radius: var(--radius-control);
   font-family: var(--font-mono);
@@ -513,7 +513,7 @@ li[aria-selected="true"] svg {
   flex: 1;
   min-width: 0;
   overflow-x: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: contain auto;
 }
 
 .pad-toolbar-expand {
