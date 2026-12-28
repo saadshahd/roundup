@@ -276,7 +276,7 @@ pub struct AskAction {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 #[schemars(
-    description = "HU154: how a step of a `path`, or a `wait-row`, stands: done, now, now and waiting on the user, failed, next or optional."
+    description = "HU154: how a step of a `path`, or a `wait-row`, stands: done, now, now and waiting on the user, failed, next or optional; HU216 adds skipped, added and at fault."
 )]
 pub enum PathMark {
     Done,
@@ -285,6 +285,53 @@ pub enum PathMark {
     Failed,
     Next,
     Optional,
+    Skipped,
+    Added,
+    AtFault,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+#[schemars(
+    description = "HU216: whether the elements under a step show always or while it is open."
+)]
+pub enum StepShow {
+    Always,
+    #[default]
+    Open,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+#[schemars(
+    description = "HU216: where a step's button stands at its right: after its text or after its note."
+)]
+pub enum ButtonAfter {
+    #[default]
+    Text,
+    Note,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "HU216: a button at the right of a step, with the action a press runs.")]
+pub struct StepButton {
+    #[schemars(length(max = 200))]
+    pub label: String,
+    pub action: PanelAction,
+    #[serde(default, skip_serializing_if = "is_default")]
+    #[specta(optional)]
+    pub after: ButtonAfter,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "HU216: a file a step names: its `text` and an absolute `path` inside the Todo's Worktree or its git folder, opened as the App opens files."
+)]
+pub struct PathFile {
+    #[schemars(length(max = 200))]
+    pub text: String,
+    #[schemars(length(max = 2000))]
+    pub path: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -342,6 +389,35 @@ pub struct PathStep {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub action: Option<PanelAction>,
+    #[schemars(
+        description = "HU216: the step's id; the App keeps which step is open by it. A step with children needs one."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    #[schemars(length(max = 200))]
+    pub id: Option<String>,
+    #[schemars(description = "HU216: the elements under the step.")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[specta(optional)]
+    pub children: Vec<String>,
+    #[schemars(description = "HU216: whether the children show always or while the step is open.")]
+    #[serde(default, skip_serializing_if = "is_default")]
+    #[specta(optional)]
+    pub show: StepShow,
+    #[schemars(
+        description = "HU216: hum's say on whether the step is open; the last of it and a press holds."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub open: Option<bool>,
+    #[schemars(description = "HU216: a button at the step's right.")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub button: Option<StepButton>,
+    #[schemars(description = "HU216: a file in the Todo's Worktree or its git folder.")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub file: Option<PathFile>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -372,4 +448,8 @@ pub struct SelectOption {
     pub id: String,
     #[schemars(length(max = 200))]
     pub label: String,
+}
+
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
 }

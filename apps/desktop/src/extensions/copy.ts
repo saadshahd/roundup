@@ -29,7 +29,7 @@ export const copy = {
   back: "‹ All Todos",
   path: "Progress",
   facts: "Facts",
-  marks: { done: word.done, now: "Now", "now-yours": "Now, yours", failed: sharedCopy.draftStatus.failed, next: sharedCopy.next, optional: "Next, optional" } as const,
+  marks: { done: word.done, now: "Now", "now-yours": "Now, yours", failed: sharedCopy.draftStatus.failed, next: sharedCopy.next, optional: "Next, optional", skipped: "Skipped", added: "Added", "at-fault": "At fault" } as const,
   optional: "optional",
   now: sharedCopy.now,
   foldCount: (count: number) => String(count),

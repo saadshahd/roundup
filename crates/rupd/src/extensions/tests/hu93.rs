@@ -9,7 +9,7 @@ fn hu93_the_daemon_accepts_every_panel_hum_builds() {
     let panels: Vec<Panel> = serde_json::from_str(KEPT).unwrap();
     assert!(panels.len() >= 4, "the kept panels hold every shape");
     for panel in &panels {
-        assert_eq!(invalid(panel), None, "{panel:?}");
+        assert_eq!(invalid(panel, &[]), None, "{panel:?}");
     }
 }
 

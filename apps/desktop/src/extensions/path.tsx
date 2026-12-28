@@ -1,7 +1,8 @@
-import { For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show, type Signal } from "solid-js";
 import { Dynamic, type JSX } from "@solidjs/web";
 import type { Element } from "@contracts/extension/Element";
 import type { PathAt } from "@contracts/extension_board/PathAt";
+import type { PathStep } from "@contracts/extension_board/PathStep";
 import type { PathMark } from "@contracts/extension_board/PathMark";
 import { useDisplayNow } from "../state/clock";
 import { Collapsible } from "../ui/Collapsible";
@@ -13,7 +14,7 @@ import { foldOpen } from "./kept";
 
 type Of<K extends Element["kind"]> = Extract<Element, { kind: K }>;
 
-const MARK_ICONS = { done: "circle-check", now: "loader-circle", "now-yours": "message-circle-question", failed: "circle-x", next: "arrow-right", optional: "arrow-right" } as const;
+const MARK_ICONS = { done: "circle-check", now: "loader-circle", "now-yours": "message-circle-question", failed: "circle-x", next: "arrow-right", optional: "arrow-right", skipped: "circle-stop", added: "diff", "at-fault": "triangle-alert" } as const;
 
 export const Age = (props: { at: number }): JSX.Element => {
   const now = useDisplayNow(() => true);
@@ -28,17 +29,56 @@ export const MarkGlyph = (props: { mark: PathMark }): JSX.Element => {
 const when = (at: PathAt): JSX.Element =>
   at.kind === "time" ? <Age at={at.at} /> : <span class="panel-at">{at.kind === "now" ? copy.now : at.kind === "you" ? copy.you : at.name}</span>;
 
-export const drawPath = (element: Of<"path">, id: string, press: (step: string) => void): JSX.Element =>
+type StepOpen = { said: boolean | undefined; open: boolean };
+
+const stepStates = new Map<string, Signal<StepOpen>>();
+
+const stepState = (key: string): Signal<StepOpen> => {
+  const found = stepStates.get(key);
+
+  if (found) return found;
+
+  const [read, write] = createSignal<StepOpen>({ said: undefined, open: false });
+  const made: Signal<StepOpen> = [read, write];
+
+  stepStates.set(key, made);
+
+  return made;
+};
+
+export type PathDraw = { key: string; press: (step: string) => void; children: (ids: readonly string[]) => JSX.Element; openFile: (path: string) => void };
+
+const PathRow = (props: { step: PathStep; index: number; id: string; draw: PathDraw }): JSX.Element => {
+  const slot = createMemo(() => stepState(`${props.draw.key}/${props.step.id ?? props.index}`));
+  const state = (): StepOpen => slot()[0]();
+  const setState = (next: StepOpen): void => { slot()[1](next); };
+
+  const holds = () => (props.step.children ?? []).length > 0;
+  const open = () => state().said === (props.step.open ?? undefined) ? state().open : props.step.open ?? state().open;
+  const shown = () => holds() && ((props.step.show ?? "open") === "always" || open());
+  const element = () => `${props.id}#${props.index}`;
+  const toggle = () => setState({ said: props.step.open ?? undefined, open: !open() });
+
+  const button = (after: "text" | "note") => <Show when={(props.step.button?.after ?? "text") === after ? props.step.button : undefined}>{each => <button type="button" data-button="quiet" class="panel-path-button" onClick={() => props.draw.press(element())}>{each().label}</button>}</Show>;
+
+  return <li class="panel-path-step" data-mark={props.step.mark} data-open={open() ? "" : undefined}>
+    <MarkGlyph mark={props.step.mark} />
+    <Show when={props.step.action || (holds() && (props.step.show ?? "open") !== "always")} fallback={<span class="panel-path-name">{props.step.name}</span>}>
+      <button type="button" data-button="quiet" class="panel-path-name panel-path-press" aria-expanded={holds() && (props.step.show ?? "open") !== "always" ? (open() ? "true" : "false") : undefined} onClick={() => { if (props.step.action) props.draw.press(element()); else toggle(); }}>{props.step.name}</button>
+    </Show>
+    {button("text")}
+    <Show when={props.step.link}>{link => <a class="panel-path-link" href={link().url}>{link().text}</a>}</Show>
+    <Show when={props.step.file}>{file => <button type="button" data-button="quiet" class="panel-path-link" onClick={() => props.draw.openFile(file().path)}>{file().text}</button>}</Show>
+    <Show when={props.step.at}>{at => when(at())}</Show>
+    <Show when={props.step.mark === "optional" || props.step.note}><span class="panel-meta">{props.step.note ?? copy.optional}<Show when={props.step.note_link}>{" "}<Linked link={props.step.note_link} /></Show></span></Show>
+    {button("note")}
+    <Show when={shown()}><div class="panel-path-under">{props.draw.children(props.step.children ?? [])}</div></Show>
+  </li>;
+};
+
+export const drawPath = (element: Of<"path">, id: string, draw: PathDraw): JSX.Element =>
   <ol class="panel-path" aria-label={copy.path}>
-    <For each={element.steps}>{(step, index) => <li class="panel-path-step" data-mark={step.mark}>
-      <MarkGlyph mark={step.mark} />
-      <Show when={step.action} fallback={<span class="panel-path-name">{step.name}</span>}>
-        <button type="button" data-button="quiet" class="panel-path-name panel-path-press" onClick={() => press(`${id}#${index()}`)}>{step.name}</button>
-      </Show>
-      <Show when={step.link}>{link => <a class="panel-path-link" href={link().url}>{link().text}</a>}</Show>
-      <Show when={step.at}>{at => when(at())}</Show>
-      <Show when={step.mark === "optional" || step.note}><span class="panel-meta">{step.note ?? copy.optional}<Show when={step.note_link}>{" "}<Linked link={step.note_link} /></Show></span></Show>
-    </li>}</For>
+    <For each={element.steps}>{(step, index) => <PathRow step={step} index={index()} id={id} draw={draw} />}</For>
   </ol>;
 
 export const drawFacts = (element: Of<"facts">): JSX.Element =>

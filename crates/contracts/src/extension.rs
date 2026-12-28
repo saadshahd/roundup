@@ -16,7 +16,7 @@ pub const MAX_LABEL: u32 = 200;
 
 pub const MAX_INPUT: u32 = 4000;
 
-pub const COMPONENTS: [&str; 33] = [
+pub const COMPONENTS: [&str; 34] = [
     "stack",
     "heading",
     "text",
@@ -44,6 +44,7 @@ pub const COMPONENTS: [&str; 33] = [
     "list-row",
     "key-hints",
     "path",
+    "split",
     "facts",
     "fold",
     "select",
@@ -361,6 +362,15 @@ pub enum Element {
     Stack {
         #[serde(default)]
         children: Vec<String>,
+    },
+    #[schemars(
+        description = "HU216: two sides at once, a left and a right; a narrow panel shows one with a way back, as a list and its detail."
+    )]
+    Split {
+        #[serde(default)]
+        left: Vec<String>,
+        #[serde(default)]
+        right: Vec<String>,
     },
     Heading {
         #[schemars(length(max = 200))]

@@ -7,8 +7,8 @@ use contracts::extension::{
     By, Capability, ChartArrow, ChartState, CurrentPanel, Element, MAX_CHART_ARROWS,
     MAX_CHART_STATES, MAX_COLUMN_CARDS, MAX_COLUMNS, MAX_EXCERPT, MAX_INPUT, MAX_LABEL,
     MAX_MENU_DEPTH, MAX_MENU_ITEMS, MAX_OUTCOMES, MAX_RECENT, MAX_SHEET_FIELDS, MAX_STEPS,
-    MAX_TALLIES, MAX_TEXT_AREA, MenuItem, Panel, PanelAction, PanelClick, Refused, ToExtension,
-    Via,
+    MAX_TALLIES, MAX_TEXT_AREA, MenuItem, Panel, PanelAction, PanelClick, PathStep, Refused,
+    ToExtension, Via,
 };
 use contracts::{Actor, EventData};
 use parking_lot::Mutex;
@@ -100,7 +100,7 @@ impl Host {
             code: code.into(),
             cause,
         };
-        if let Some(cause) = invalid(&panel) {
+        if let Some(cause) = invalid(&panel, &[Path::new(dir)]) {
             return Err(refuse("invalid", cause));
         }
         let mut state = self.state.lock();
@@ -373,7 +373,10 @@ fn step_action<'a>(panel: &'a Panel, element: &str) -> Option<&'a PanelAction> {
     let Some(Element::Path { steps }) = panel.elements.get(path) else {
         return None;
     };
-    steps.get(index.parse::<usize>().ok()?)?.action.as_ref()
+    let step = steps.get(index.parse::<usize>().ok()?)?;
+    step.action
+        .as_ref()
+        .or_else(|| step.button.as_ref().map(|button| &button.action))
 }
 
 pub(super) struct Shown {
@@ -382,7 +385,7 @@ pub(super) struct Shown {
     pub used: bool,
 }
 
-pub(super) fn invalid(panel: &Panel) -> Option<String> {
+pub(super) fn invalid(panel: &Panel, roots: &[&Path]) -> Option<String> {
     if panel.elements.len() > MAX_ELEMENTS {
         return Some(format!("a panel holds at most {MAX_ELEMENTS} elements"));
     }
@@ -500,6 +503,7 @@ pub(super) fn invalid(panel: &Panel) -> Option<String> {
             {
                 Some("history")
             }
+            Element::Path { steps } => path_cause(steps, roots, long),
             _ => None,
         };
         if let Element::Input {
@@ -789,8 +793,50 @@ fn chart_cause(
         .map(|state| format!("its current state `{state}` is not listed"))
 }
 
+fn path_cause(
+    steps: &[PathStep],
+    roots: &[&Path],
+    long: impl Fn(&str) -> bool,
+) -> Option<&'static str> {
+    let mut ids = BTreeSet::new();
+    steps
+        .iter()
+        .any(|step| {
+            let bad_id = match &step.id {
+                Some(id) => id.is_empty() || long(id) || !ids.insert(id.as_str()),
+                None => !step.children.is_empty(),
+            };
+            bad_id
+                || step.button.as_ref().is_some_and(|button| {
+                    button.label.is_empty()
+                        || long(&button.label)
+                        || button.action.name.is_empty()
+                        || long(&button.action.name)
+                        || step.action.is_some()
+                })
+                || step.file.as_ref().is_some_and(|file| {
+                    file.text.is_empty() || long(&file.text) || !inside(&file.path, roots)
+                })
+        })
+        .then_some("step")
+}
+
+fn inside(file: &str, roots: &[&Path]) -> bool {
+    let file = Path::new(file);
+    file.is_absolute()
+        && !file.components().any(|part| {
+            matches!(
+                part,
+                std::path::Component::ParentDir | std::path::Component::CurDir
+            )
+        })
+        && roots.iter().any(|root| file.starts_with(root))
+}
+
 fn children(element: &Element) -> Vec<&String> {
     match element {
+        Element::Split { left, right } => left.iter().chain(right).collect(),
+        Element::Path { steps } => steps.iter().flat_map(|step| &step.children).collect(),
         Element::Stack { children }
         | Element::Row { children, .. }
         | Element::WaitRow { children, .. }
