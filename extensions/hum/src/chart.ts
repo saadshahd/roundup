@@ -2,6 +2,7 @@ import type { Kind } from "./schema.ts";
 
 export type Held = {
 	readonly unlanded?: readonly string[] | undefined;
+	readonly endedAt?: number | undefined;
 	readonly state: string;
 	readonly held?: "stuck" | "cap" | undefined;
 	readonly why?: string | undefined;
