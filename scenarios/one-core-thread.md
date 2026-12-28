@@ -31,6 +31,8 @@ Policy: in-memory fixtures, no child process, PTY, browser or real vendor.
 
 | Command | Pass | Failure row, one per failure |
 |---|---|---|
-| `cargo nextest run -p agents -E 'test(oc11668) | test(oc12898)'` | exit 0, OC11668a, OC11668c and OC12898a selected | command, exit code, failed test or missing selection |
+| `cargo nextest run -p agents -E 'test(oc11668) \| test(oc12898)'` | exit 0, OC11668a, OC11668c and OC12898a selected | command, exit code, failed test or missing selection |
 | `cargo nextest run -p rupd -E 'test(oc11668b)'` | exit 0, OC11668b selected | command, exit code, failed test or missing selection |
 | `cargo clippy --workspace --all-targets` | exit 0 | command, exit code, the lint |
+
+The shell command for the first row uses a plain `|` (the table escapes pipes for Markdown).
