@@ -135,7 +135,7 @@ impl Agents {
             Ok(inserted) => inserted,
             Err(first) => return self.answer_spawn(&first, called),
         };
-        let request = self.write_files(&id, &attempt, request).await?;
+        let request = Box::pin(self.write_files(&id, &attempt, request)).await?;
         if let Some(from) = takes.and_then(|takes| takes.inherits.as_deref()) {
             self.move_todos(ctx, from, &id).await;
         }

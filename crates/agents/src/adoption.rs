@@ -88,7 +88,7 @@ impl Agents {
             })
             .await;
         let (id, attempt) = inserted?;
-        let request = self.write_files(&id, &attempt, request).await?;
+        let request = Box::pin(self.write_files(&id, &attempt, request)).await?;
         let record = contracts::agent::Worktree {
             path: checked.path.to_string_lossy().into_owned(),
             branch: checked.branch.clone(),
