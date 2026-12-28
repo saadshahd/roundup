@@ -215,7 +215,7 @@ async fn af9_engine_and_model_are_recorded_on_calls_notes_and_pending_calls() {
 #[tokio::test]
 async fn af29_a_held_call_carries_the_engine_and_model_of_its_agent() {
     let s = setup(&gh_of("2.103.3"));
-    let id = named_mode(&s, "held-worker").await;
+    let id = named_mode(&s, "worker").await;
     {
         let db = rusqlite::Connection::open(s.daemon.data_dir.join("project.db")).unwrap();
         db.execute(
