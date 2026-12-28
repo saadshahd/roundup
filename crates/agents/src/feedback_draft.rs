@@ -97,6 +97,16 @@ fn composed(tool: &str, call: &Call) -> String {
     )
 }
 
+fn agent_engine_model(shared: &Shared, agent: &str) -> (Option<String>, Option<String>) {
+    let Ok(id) = crate::rail::agent_id(agent) else {
+        return (None, None);
+    };
+    match shared.rail().node(id) {
+        Ok(node) => (node.engine(), node.model()),
+        Err(_) => (None, None),
+    }
+}
+
 impl Agents {
     fn stamp(&self) -> u64 {
         u64::try_from(self.now()).unwrap_or_default()
@@ -114,6 +124,8 @@ impl Agents {
             agent: agent.to_owned(),
             error: failure.to_string(),
             input: input.to_owned(),
+            engine: None,
+            model: None,
         };
         let key = key_of(tool, &failure.code.to_string(), &failure.message);
         let text = composed(tool, &call);
@@ -127,10 +139,13 @@ impl Agents {
         failure: &RpcError,
         input: &str,
     ) -> Result<bool, RpcError> {
-        let (key, call, text) = self.failed_call(agent, tool, failure, input);
+        let (key, mut call, text) = self.failed_call(agent, tool, failure, input);
         let (agent, tool) = (agent.to_owned(), tool.to_owned());
         self.shared
             .on_core(here!(), move |shared| -> Result<bool, RpcError> {
+                let (engine, model) = agent_engine_model(shared, &agent);
+                call.engine = engine;
+                call.model = model;
                 let recorded = shared
                     .rail()
                     .feedback_record_now(&key, &tool, &call, &text)?;
@@ -163,7 +178,10 @@ impl Agents {
         failure: &RpcError,
         input: &str,
     ) -> Result<(), RpcError> {
-        let (key, call, text) = self.failed_call(agent, tool, failure, input);
+        let (key, mut call, text) = self.failed_call(agent, tool, failure, input);
+        let (engine, model) = agent_engine_model(&self.shared, agent);
+        call.engine = engine;
+        call.model = model;
         self.shared
             .rail()
             .feedback_record(&key, tool, &call, &text)?;
@@ -184,6 +202,8 @@ impl Agents {
                             agent: pending.agent.clone(),
                             error: pending.error.clone(),
                             input: pending.input.clone(),
+                            engine: pending.engine.clone(),
+                            model: pending.model.clone(),
                         };
                         let key = key_of(&pending.tool, "", &pending.error);
                         let text = composed(&pending.tool, &call);
@@ -208,16 +228,20 @@ impl Agents {
                 "text must not be blank",
             ));
         }
-        let note = Note {
+        let mut note = Note {
             time: self.stamp(),
             agent: agent.to_owned(),
             text: params.text,
+            engine: None,
+            model: None,
         };
         let (tool, issue) = (params.tool, params.issue);
         let agent = agent.to_owned();
         self.shared
             .on_core(here!(), move |shared| -> Result<Drafted, RpcError> {
-                shared.node(&agent)?;
+                let node = shared.node(&agent)?;
+                note.engine = node.engine();
+                note.model = node.model();
                 let draft = shared.rail().feedback_note(tool.as_deref(), issue, &note)?;
                 shared.announce_drafts([agent].into());
                 Ok(Drafted { draft })

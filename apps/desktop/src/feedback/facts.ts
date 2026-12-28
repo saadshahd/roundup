@@ -1,5 +1,25 @@
+import type { Draft } from "@contracts/feedback/Draft";
 import { copy } from "./copy";
 import type { FeedbackFacts } from "../app/seam";
+
+const engineModel = (engine?: string, model?: string) => [engine, model].filter(Boolean).join(" / ");
+
+export const draftText = (text: string, draft: Pick<Draft, "calls" | "notes">): string => {
+  const lines = [
+    ...draft.calls.flatMap(call => {
+      const who = engineModel(call.engine, call.model);
+
+      return who ? [`- Call (${call.agent}): ${who}`] : [];
+    }),
+    ...draft.notes.flatMap(note => {
+      const who = engineModel(note.engine, note.model);
+
+      return who ? [`- Note (${note.agent}): ${who}`] : [];
+    }),
+  ];
+
+  return lines.length === 0 ? text : `${text.trimEnd()}\n\n### Engine & model\n${lines.join("\n")}`;
+};
 
 export const versionsText = (
   facts: FeedbackFacts | null,

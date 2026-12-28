@@ -4,4 +4,6 @@ export type Call = {
 	agent: string,
 	error: string,
 	input: string,
+	engine?: string,
+	model?: string,
 };

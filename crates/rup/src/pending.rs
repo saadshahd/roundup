@@ -32,6 +32,8 @@ pub fn hold(socket: &Path, actor: &Actor, tool: &str, input: &str) {
         tool: tool.to_owned(),
         error: "no Daemon".to_owned(),
         input: input.to_owned(),
+        engine: None,
+        model: None,
     });
     let excess = calls.len().saturating_sub(KEEP);
     calls.drain(..excess);
