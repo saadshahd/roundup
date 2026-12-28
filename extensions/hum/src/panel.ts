@@ -1,6 +1,7 @@
 import type { Element } from "../../../packages/contracts/generated/extension/Element";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 import type { FactLine } from "../../../packages/contracts/generated/extension_board/FactLine";
+import type { PathMark } from "../../../packages/contracts/generated/extension_board/PathMark";
 import type { PathStep } from "../../../packages/contracts/generated/extension_board/PathStep";
 
 export type Wait = {
@@ -41,6 +42,9 @@ export type Row = {
 	readonly now?: string | undefined;
 	readonly path?: readonly PathStep[] | undefined;
 	readonly facts?: readonly FactLine[] | undefined;
+	readonly since?: number | undefined;
+	readonly endedAt?: number | undefined;
+	readonly finished?: boolean | undefined;
 };
 
 type Part = Extract<Element, { kind: "sentence" }>["parts"][number];
@@ -221,23 +225,98 @@ const addRow = (elements: Panel["elements"], row: Row): void => {
 	} else elements[id] = { kind: "wait-row", icon: "clock", tone, title: `#${row.todo} ${row.title}`, track: `${id}-track`, children };
 };
 
-export const panelOf = (rows: readonly Row[]): Panel => {
+const DAY = 86_400_000;
+
+const startOfYesterday = (now: number): number => {
+	const day = new Date(now);
+
+	day.setHours(0, 0, 0, 0);
+
+	return day.getTime() - DAY;
+};
+
+const MARK = { stuck: "failed", you: "now-yours", agent: "now", hum: "now" } as const;
+
+const holderOf = (row: Row): string | undefined => {
+	const stage = stageOf(row);
+
+	return stage === "you" ? "You" : stage === "hum" ? "hum" : stage === "agent" ? `${row.step ?? ""} Agent`.trim() : stage === "stuck" ? "You" : undefined;
+};
+
+const markOf = (row: Row): PathMark => {
+	const stage = stageOf(row);
+
+	return stage === "stuck" || stage === "you" || stage === "agent" || stage === "hum" ? MARK[stage] : stage === "landed" && row.unreviewed !== true ? "done" : "next";
+};
+
+const FOLDS = ["moving", "queued", "landed since yesterday", "merged, not reviewed", "dropped", "finished"] as const;
+
+const foldOf = (row: Row): (typeof FOLDS)[number] | undefined => {
+	const stage = stageOf(row);
+
+	if (stage === "stuck" || stage === "you") return undefined;
+
+	if (stage === "agent" || stage === "hum") return "moving";
+
+	if (stage === "queued" || stage === "waiting") return "queued";
+
+	if (stage === "stopped") return "dropped";
+
+	return row.unreviewed === true ? "merged, not reviewed" : row.finished === true ? "finished" : "landed since yesterday";
+};
+
+const listed = (row: Row, now: number): boolean => row.place !== "landed" || row.unreviewed === true || row.endedAt === undefined || row.endedAt >= startOfYesterday(now);
+
+export const panelOf = (rows: readonly Row[], now: number = Date.now()): Panel => {
+	const shown = rows.filter((each) => listed(each, now)).toSorted((a, b) => ORDER.indexOf(stageOf(a)) - ORDER.indexOf(stageOf(b)) || (a.line ?? 0) - (b.line ?? 0) || a.todo - b.todo);
+	const needs = shown.filter((row) => foldOf(row) === undefined);
+
 	const elements: Panel["elements"] = {
-		add: { kind: "input", label: "Give hum a Todo", name: "title" },
+		head: { kind: "heading", text: needs.length === 0 ? "Nothing needs you" : `${needs.length} need you` },
+		add: { kind: "input", label: "Give Hum a Todo", name: "title" },
 		"add-go": button("Add", { name: "hum.add", args: {} }),
 	};
 
-	const children = ["add", "add-go"];
+	const children = ["head", "add", "add-go"];
 
 	if (rows.length === 0) {
-		elements.empty = { kind: "heading", text: "No Todos for hum yet" };
-		elements["empty-line"] = { kind: "text", text: "hum builds what you give it." };
+		elements.empty = { kind: "heading", text: "Give Hum something to do" };
+		elements["empty-line"] = { kind: "text", text: "Hum picks the type of work and shows its path here." };
 		children.push("empty", "empty-line");
 	}
 
-	for (const row of rows.filter((each) => each.place !== "waiting").toSorted((a, b) => ORDER.indexOf(stageOf(a)) - ORDER.indexOf(stageOf(b)) || (a.line ?? 0) - (b.line ?? 0) || a.todo - b.todo)) {
+	const place = (row: Row): void => {
 		addRow(elements, row);
+
+		const wait = elements[`wait-${row.todo}`];
+
+		if (wait?.kind === "wait-row") {
+			const holder = holderOf(row);
+
+			wait.mark = markOf(row);
+
+			if (row.now !== undefined) wait.sentence = row.now;
+
+			if (holder !== undefined) wait.holder = holder;
+
+			if (row.since !== undefined) wait.age = row.since;
+		}
+	};
+
+	for (const row of needs) {
+		place(row);
 		children.push(`wait-${row.todo}`);
+	}
+
+	for (const heading of FOLDS) {
+		const members = shown.filter((row) => foldOf(row) === heading);
+
+		if (members.length === 0) continue;
+
+		members.forEach(place);
+
+		elements[`fold-${heading}`] = { kind: "fold", heading, count: members.length, children: members.map((row) => `wait-${row.todo}`) };
+		children.push(`fold-${heading}`);
 	}
 
 	elements.root = { kind: "stack", children };
