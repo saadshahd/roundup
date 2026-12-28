@@ -1,6 +1,6 @@
 # One thread owns the Rail and the runs
 
-Modules: `crates/agents` (`src/lib.rs`, `src/locks.rs`, `src/rail_view.rs`, every caller of `.rail()` and `.runs()`), `crates/rupd` (callers), repo root (`clippy.toml`). Ids: OC11668a–OC11668e. Work order: [#11668](https://github.com/saadshahd/roundup/issues/11668). Terms: Daemon, Rail, Agent, Terminal, Extension (`GLOSSARY.md`). Principles: P17. No public RPC or contract changes.
+Modules: `crates/agents` (`src/lib.rs`, `src/locks.rs`, `src/rail_view.rs`, every caller of `.rail()` and `.runs()`), `crates/rupd` (callers), repo root (`clippy.toml`). Ids: OC11668a–OC11668e, OC12898a. Work order: [#11668](https://github.com/saadshahd/roundup/issues/11668). Terms: Daemon, Rail, Agent, Terminal, Extension (`GLOSSARY.md`). Principles: P17. No public RPC or contract changes.
 
 Measured by code read at ee1f577491b, nothing run: two mutexes, `Shared.rail` and `Shared.runs`, guard the Rail and the runs. Taking the Rail twice, or an Extension call that calls back, deadlocks the Daemon; each waiter that blocks in `agent_lock` adds a blocking thread (243 threads seen); the code has 452 `.rail()` and 197 `.runs()` call sites.
 
@@ -23,12 +23,14 @@ After this, `State { rail: Rail, runs: HashMap<AgentId, Agent> }` lives on one O
 
 **OC11668e behavior is unchanged.** Given the scenario tests of `crates/agents` and `crates/rupd` that pass on main, when a step of the swap lands, then every one still passes without edit other than the call syntax and `PV11667a`–`PV11667d` and `AE11666a`–`AE11666d` hold. The swap lands as one PR per module group, in the order of the step plan on #11668: the first adds `Core` and may move no caller, each later one moves its group's callers to `Core::call` and adds no `.rail()` or `.runs()` caller, and the old accessors stay only until the last step, after which no second API stays beside the first. Test: the existing suites; no new test. Policy: the user allowed the steps on 2026-12-23 ~12:40 UTC; asked "May it land in module-by-module PRs, with the old accessors shrinking each step and the 'no second API' check applied only to the last one?", they answered "Allow steps (Recommended)". OC11668a and OC11668d are checked only on the last step, and progress goes on the Issue.
 
+**OC12898a spawn writes no file on the owner.** Given a `spawn` request with `lean`, `start_settings` and `extra_dirs` set and a filesystem that takes 100 ms per write in a test build, when the Agent is started, then the `rupd-core` thread runs no write of the lean, start-settings or extra-dirs files, no closure trips the 50 ms timer of OC11668c, the files exist before the Agent's first launch reads them, and a failed write replies the same error as today and leaves no Agent row. Today `insert_node` calls `Launcher::save_lean`, `save_start_settings` and `save_extra_dirs` inside the closure (`crates/agents/src/spawn.rs`). Test: `oc12898a_spawn_files_are_written_off_the_owner` (`crates/agents/src/spawn.rs` tests), recording the writing thread's name through a delaying writer and asserting it is not `rupd-core`, the files exist on reply, and a failing writer leaves the Rail without the Agent.
+
 ## Verification
 
 Policy: in-memory fixtures, no child process, PTY, browser or real vendor.
 
 | Command | Pass | Failure row, one per failure |
 |---|---|---|
-| `cargo nextest run -p agents -E 'test(oc11668)'` | exit 0, OC11668a and OC11668c selected | command, exit code, failed test or missing selection |
+| `cargo nextest run -p agents -E 'test(oc11668) | test(oc12898)'` | exit 0, OC11668a, OC11668c and OC12898a selected | command, exit code, failed test or missing selection |
 | `cargo nextest run -p rupd -E 'test(oc11668b)'` | exit 0, OC11668b selected | command, exit code, failed test or missing selection |
 | `cargo clippy --workspace --all-targets` | exit 0 | command, exit code, the lint |
