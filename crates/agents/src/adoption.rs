@@ -80,7 +80,8 @@ impl Agents {
         .map_err(RpcError::internal)?;
         let request = self.spawn_request(ctx, spawn)?;
         self.note_start(&request)?;
-        let (id, attempt) = self.insert_spawned(&mut self.shared.rail(), &request)?;
+        let (id, attempt) =
+            Self::insert_spawned(&self.shared, &self.dir, &mut self.shared.rail(), &request)?;
         let record = contracts::agent::Worktree {
             path: checked.path.to_string_lossy().into_owned(),
             branch: checked.branch.clone(),
