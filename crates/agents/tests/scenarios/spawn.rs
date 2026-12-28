@@ -697,7 +697,7 @@ async fn oc12898a_spawn_files_are_written_off_the_owner() {
     let written = threads.lock().unwrap().clone();
     assert!(written.len() >= 2, "lean and extra-dirs files: {written:?}");
     assert!(
-        written.iter().all(|name| name != "rupd-core"),
+        written.iter().all(|name| !name.ends_with("-core")),
         "written on the owner: {written:?}"
     );
     let agents = f.dir.path().join("agents");
