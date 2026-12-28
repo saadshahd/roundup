@@ -27,6 +27,18 @@ pub struct Program {
     ears: RefCell<Vec<RawFd>>,
 }
 
+pub fn flag(args: &[&str], name: &str) -> Option<String> {
+    args.iter()
+        .position(|arg| *arg == name)
+        .and_then(|at| args.get(at + 1))
+        .map(|value| (*value).to_owned())
+}
+
+pub fn words(value: &Value) -> Vec<&str> {
+    let items = value.as_array().into_iter().flatten();
+    items.filter_map(Value::as_str).collect()
+}
+
 impl Program {
     pub fn new(stage: &Rc<Stage>, link: Link) -> Self {
         Self {
@@ -40,7 +52,7 @@ impl Program {
         }
     }
 
-    fn number(&self) -> u64 {
+    pub fn number(&self) -> u64 {
         self.next.replace(self.next.get() + 1)
     }
 

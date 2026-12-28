@@ -1,5 +1,8 @@
 #![cfg(all(target_os = "linux", target_arch = "x86_64"))]
 
+mod common;
+
+use common::built;
 use futures::StreamExt as _;
 use futures::executor::LocalPool;
 use serde_json::{Value, json};
@@ -18,14 +21,6 @@ use std::rc::Rc;
 use std::time::Duration;
 
 const LIMIT: Duration = Duration::from_hours(1);
-
-fn built(name: &str) -> PathBuf {
-    let own = std::env::current_exe().unwrap();
-    let mut above = own.ancestors().map(|above| above.join(name));
-    above
-        .find(|path| path.is_file())
-        .unwrap_or_else(|| panic!("build {name} first"))
-}
 
 fn world() -> (World, PathBuf) {
     let world = World::new(&Config::default());

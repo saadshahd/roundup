@@ -76,6 +76,19 @@ impl Stage {
             .expect("the pool lives as long as the stage");
     }
 
+    pub fn uuid(&self) -> String {
+        let bits: u128 = self.random.borrow_mut().random();
+        let hex = format!("{bits:032x}");
+        format!(
+            "{}-{}-4{}-8{}-{}",
+            &hex[..8],
+            &hex[8..12],
+            &hex[13..16],
+            &hex[17..20],
+            &hex[20..]
+        )
+    }
+
     pub fn after(&self, time: Duration) -> impl Future<Output = ()> + 'static {
         let (wake, woken) = oneshot::channel();
         let turn = self.turns.replace(self.turns.get() + 1);
