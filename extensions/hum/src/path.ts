@@ -4,6 +4,7 @@ import type { PathStep } from "../../../packages/contracts/generated/extension_b
 import type { Held } from "./chart.ts";
 import { alwaysStep, interactionOf, isTyped, nextStep } from "./machine.ts";
 import type { Kind } from "./schema.ts";
+import { askIds, orderOf, passed, type SkipAsk, skippableNow } from "./skip.ts";
 import { fixesSinceAnswer } from "./steps.ts";
 
 const STEP_OF_SOURCE = new Map<string, string>([["ideate", "Talk"], ["shape", "Talk"], ["plan", "Plan"], ["plan-after-talk", "Plan"], ["split", "Plan"], ["parts", "Parts"], ["build", "Build"], ["repro", "Build"], ["confirm", "Build"], ["fix", "Build"], ["checks", "Checks"], ["bug-gone", "Checks"], ["shows-bug", "Checks"], ["review", "Review"]]);
@@ -73,6 +74,7 @@ export type PathInput = {
 	readonly turn: "stuck" | "you" | "agent" | "hum" | undefined;
 	readonly question: string | undefined;
 	readonly link: string | undefined;
+	readonly skipAsk?: SkipAsk | undefined;
 };
 
 const open = (agent: string): PanelAction => ({ name: "open", args: {}, open: { agent } });
@@ -83,7 +85,7 @@ const mergeNote = (held: Held): string | undefined => {
 	return standing === "checks" ? "Waits for GitHub's checks" : standing === "review" ? "Waits for a review on GitHub" : standing === "merge" ? "Waits for GitHub to merge it" : undefined;
 };
 
-export const pathOf = ({ todo, kind, held, state, done, turn, question, link, partOf }: PathInput): PathStep[] => {
+export const pathOf = ({ todo, kind, held, state, done, turn, question, link, partOf, skipAsk }: PathInput): PathStep[] => {
 	const chain = (held.taken ?? []).flatMap(([from, to], index) => (index === 0 ? [from, to] : [to]));
 	const cut = state === undefined ? -1 : chain.lastIndexOf(state);
 	const before = done ? chain : cut < 0 ? [] : chain.slice(0, cut);
@@ -107,6 +109,13 @@ export const pathOf = ({ todo, kind, held, state, done, turn, question, link, pa
 		} else push(state, mark);
 
 		for (const at of aheadOf(kind, held, state)) push(at, "next");
+	}
+
+	for (const state of Object.keys(held.skips ?? {})) {
+		const name = stepOf(kind, state);
+		const later = raws.findIndex((raw) => orderOf(kind, raw.state) > orderOf(kind, state));
+
+		if (name !== undefined) raws.splice(later < 0 ? raws.length : later, 0, { state, name, mark: "skipped" });
 	}
 
 	const fixes = fixesSinceAnswer(held);
@@ -165,6 +174,24 @@ export const pathOf = ({ todo, kind, held, state, done, turn, question, link, pa
 		if (isTyped(kind) && held.draft !== undefined && (last.state === "draft" || last.state === "pick") && step.note === undefined) step.note = held.draft;
 
 		if (last.mark === "now-yours" && question !== undefined && (stepOf(kind, state ?? "") === undefined || isTyped(kind))) step.note = question;
+
+		const skip = held.skips?.[last.state];
+		const where = { kind, state: held.state, visits: held.visits };
+
+		if (last.mark === "skipped" && skip !== undefined) {
+			step.note = skip.by === "hum" ? `Skipped by Hum: ${skip.why}` : `Skipped by you: ${skip.why}`;
+
+			if (skip.by === "you" && !done && !passed(where, last.state)) step.button = { label: "Put it back", action: { name: "hum.put-back", args: { todo, step: last.state } } };
+		} else if (last.mark === "next" && skippableNow(where, last.state)) step.button = { label: "Skip", action: { name: "hum.skip", args: { todo, step: last.state } } };
+
+		if (skipAsk?.step === last.state && last.mark === "next") {
+			const ids = askIds(todo);
+
+			step.id = last.state;
+			step.children = [...(skipAsk.warning === undefined ? [] : [ids.warning]), ids.why, ids.go, ids.cancel];
+			step.show = "open";
+			step.open = true;
+		}
 
 		steps.push(step);
 	}

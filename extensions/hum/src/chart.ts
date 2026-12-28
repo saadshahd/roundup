@@ -12,6 +12,9 @@ export type Held = {
 	readonly taken?: readonly (readonly [string, string])[] | undefined;
 	readonly entered?: string | undefined;
 	readonly clear?: boolean | undefined;
+	readonly skips?: Readonly<Record<string, { readonly by: "hum" | "you"; readonly why: string }>> | undefined;
+	readonly reviewSkip?: "check" | "approval" | "plain" | undefined;
+	readonly ghApproved?: true | undefined;
 	readonly draft?: string | undefined;
 	readonly waitingChecks?: true | undefined;
 	readonly pr?: { readonly number: number; readonly standing?: "checks" | "review" | "merge" | undefined } | undefined;

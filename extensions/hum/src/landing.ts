@@ -1,3 +1,4 @@
+import { holdsMerge } from "./skip.ts";
 import shipped from "../defaults/hum.json" with { type: "json" };
 import { tailOf } from "./checks.ts";
 import type { Host } from "./host.ts";
@@ -25,6 +26,7 @@ type Moves = {
 	readonly asked: (id: number) => boolean;
 	readonly ended: (id: number, run: Run, reviewed: boolean) => Promise<void>;
 	readonly reviewCheck: string;
+	readonly hold: (id: number, run: Run, text: string) => Promise<void>;
 };
 
 const fixingOf = (kind: Kind): string | undefined => Object.entries(kind.machine.states).find(([, node]) => node.invoke?.src === "fix")?.[0];
@@ -52,7 +54,7 @@ const fixTargetOf = (kind: Kind, run: Run, source: "failed" | "changes" | "confl
 	return (checks === undefined ? undefined : nextStep(kind, checks, "error", readsNow)) ?? (review === undefined ? undefined : nextStep(kind, review, "request-changes", readsNow));
 };
 
-export const createLanding = (host: Host, { branchOf, persist, advance, stick, follow, place, asked, ended, reviewCheck }: Moves) => {
+export const createLanding = (host: Host, { branchOf, persist, advance, stick, follow, place, asked, ended, reviewCheck, hold }: Moves) => {
 	const push = async (id: number, run: Run): Promise<void> => {
 		const base = (await host.base?.()) ?? "";
 
@@ -168,6 +170,8 @@ export const createLanding = (host: Host, { branchOf, persist, advance, stick, f
 	const armed = async (id: number, run: Run, branch: string, base: string): Promise<void> => {
 		if (run.pr === undefined || run.pr.again === "open") await openPr(id, run, branch, base, false, false);
 		else await pushed(id, run, branch, run.pr);
+
+		if (holdsMerge(run) && run.pr !== undefined) return hold(id, run, `Merge PR #${run.pr.number} yourself: GitHub asks for an approving review, and the review step was skipped.`);
 
 		await arms(id, run);
 
@@ -410,5 +414,5 @@ export const createLanding = (host: Host, { branchOf, persist, advance, stick, f
 		return picked === "Run again" && conflict !== undefined ? () => rebuild(id, run, conflict) : undefined;
 	};
 
-	return { merge, built, recheck, retryOf, heard };
+	return { merge, built, recheck, retryOf, heard, arm: arms };
 };
