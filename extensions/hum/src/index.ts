@@ -1,4 +1,8 @@
 import { type Accepted, createTypes } from "./types.ts";
+import type { Choose } from "../../../packages/contracts/generated/choose/Choose";
+import type { ChooseParams } from "../../../packages/contracts/generated/choose/ChooseParams";
+import type { HistoryRead } from "../../../packages/contracts/generated/history/HistoryRead";
+import { giveWay, type Reads } from "./audit/read.ts";
 import type { StallCause } from "../../../packages/contracts/generated/extension_stall/StallCause";
 import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -52,6 +56,8 @@ type Dollar = {
 	readonly rail: { tree(): Promise<readonly { id: string; kind: string; name: string; parent?: string | null; status?: { kind: string } | null; ended_by?: string }[]> };
 	readonly settings: { get(): Promise<{ todosAtOnce: number; runCap: number; runsOn?: string; githubIntake?: boolean }>; set(p: { name: "runsOn" | "defaultKind"; value: string }): Promise<object> };
 	readonly ci: { start(p: CiStart): Promise<object> };
+	readonly history?: { read(p: { before?: number; limit: number }): Promise<HistoryRead> };
+	readonly models?: { choose(p: ChooseParams): Promise<Choose> };
 	readonly github: {
 		prCreate(p: { head: string; base: string; title: string; body: string; labels: readonly string[] }): Promise<{ number: number; missingLabels: readonly string[] }>;
 		branchRules(p: { branch: string }): Promise<{ requiresPr: boolean; requiredChecks?: readonly string[] }>;
@@ -176,6 +182,20 @@ const POLL_MS = 60_000;
 const runKey = (id: number): string => `run:${id}`;
 
 export type Mirror = { readonly asked: (id: number, text: string, choices: readonly string[]) => Promise<void>; readonly closes: (id: number) => Promise<string | undefined> };
+
+export const auditReads = ($: Dollar): Reads => {
+	const { history, models } = $;
+
+	if (history === undefined || models === undefined) throw new Error("history and models are not granted");
+
+	return {
+		asks: (params) => history.read(params),
+		choose: (params) => models.choose(params),
+		gh: async (args) => ghIn((await $.daemon.ping()).project)(args),
+		reviewCheck: shipped.reviewCheck,
+		giveWay,
+	};
+};
 
 export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 	const project = async (): Promise<string> => (await $.daemon.ping()).project;
