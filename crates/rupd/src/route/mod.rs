@@ -24,6 +24,20 @@ fn explain_missing_terminal_id(method: &str, mut error: RpcError) -> RpcError {
     error
 }
 
+fn is_bare_number(name: &str) -> bool {
+    !name.is_empty() && name.chars().all(|c| c.is_ascii_digit())
+}
+
+fn explain_numbered_pad(pad_read: Option<&str>, mut error: RpcError) -> RpcError {
+    if error.code == code::NOT_FOUND && pad_read.is_some_and(is_bare_number) {
+        error.message = format!(
+            "{}; a Pad is read by its name, a Todo by `todo_get`, a Terminal by `terminal_screen`",
+            error.message
+        );
+    }
+    error
+}
+
 #[cfg(test)]
 mod guest_tests;
 pub(crate) mod marks;
@@ -151,7 +165,9 @@ impl Daemon {
         } else {
             work.await
         };
-        let outcome = outcome.map_err(|err| explain_missing_terminal_id(method, err));
+        let outcome = outcome
+            .map_err(|err| explain_missing_terminal_id(method, err))
+            .map_err(|err| explain_numbered_pad(pad_read.as_deref(), err));
         let removed_agent = match &outcome {
             Err(err) if err.code == code::NOT_FOUND => {
                 let mut removed = false;
@@ -172,9 +188,9 @@ impl Daemon {
                     .as_deref()
                     .is_some_and(|id| self.terminals.was_removed(id)))
             && !(err.code == code::NOT_FOUND
-                && pad_read
-                    .as_deref()
-                    .is_some_and(|name| self.pads.was_deleted(name).unwrap_or(false)))
+                && pad_read.as_deref().is_some_and(|name| {
+                    is_bare_number(name) || self.pads.was_deleted(name).unwrap_or(false)
+                }))
         {
             let recorded = self
                 .agents
