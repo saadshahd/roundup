@@ -659,7 +659,9 @@ async fn connect_holding(
     let shown = socket.display().to_string();
     let handshake = async {
         let client = rpc::Client::connect(&socket).await.map_err(|err| {
-            if let Some((tool, arguments)) = call {
+            if let Some((tool, arguments)) = call
+                && err.kind() != std::io::ErrorKind::PermissionDenied
+            {
                 crate::pending::hold(
                     &socket,
                     actor,

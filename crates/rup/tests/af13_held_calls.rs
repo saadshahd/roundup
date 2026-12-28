@@ -139,3 +139,34 @@ fn af13_the_hold_keeps_the_newest_200() {
     assert!(calls[0]["input"].as_str().unwrap().contains("n5\""));
     assert!(calls[199]["input"].as_str().unwrap().contains("n204\""));
 }
+
+fn denied_socket(dir: &Path) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let shut = dir.join("shut");
+    std::fs::create_dir(&shut).unwrap();
+    let socket = shut.join("rupd.sock");
+    std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o0)).unwrap();
+    socket
+}
+
+fn reopen(socket: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(
+        socket.parent().unwrap(),
+        std::fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
+}
+
+#[test]
+fn af31_a_denied_socket_holds_no_call_on_the_cli() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = denied_socket(dir.path());
+    let agent = rup(&socket, Some("a1"), &["pad", "list"]);
+    reopen(&socket);
+    assert_eq!(agent.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&agent.stderr);
+    assert!(stderr.contains("the sandbox denied the socket"), "{stderr}");
+    assert!(stderr.contains(socket.to_str().unwrap()), "{stderr}");
+    assert!(!socket.with_file_name("pending-calls.json").exists());
+}
