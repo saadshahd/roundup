@@ -1,6 +1,7 @@
 import type { Host } from "./host.ts";
 import type { Kind } from "./schema.ts";
 import type { Run, Tally } from "./saved.ts";
+import { addTimes, joinPast } from "./usual.ts";
 
 type Counted = { readonly kind: string; readonly landed: boolean };
 
@@ -11,10 +12,12 @@ export const createTally = (host: Host, nameOf: (kind: Kind) => string) => {
 
 	const read = async (): Promise<Tally> => (kept ??= (await host.tally?.read()) ?? {});
 
-	const count = async (kind: string, landed: boolean, sign: 1 | -1): Promise<void> => {
+	const count = async (kind: string, landed: boolean, sign: 1 | -1, timed?: Run): Promise<void> => {
 		const was = (await read())[kind] ?? { ended: 0, landed: 0 };
 
-		kept = { ...(await read()), [kind]: { ended: Math.max(0, was.ended + sign), landed: Math.max(0, was.landed + (landed ? sign : 0)) } };
+		const times = timed === undefined ? was : addTimes(was, timed);
+
+		kept = { ...(await read()), [kind]: { ended: Math.max(0, was.ended + sign), landed: Math.max(0, was.landed + (landed ? sign : 0)), steps: times.steps, total: times.total } };
 		await host.tally?.write(kept);
 	};
 
@@ -28,11 +31,14 @@ export const createTally = (host: Host, nameOf: (kind: Kind) => string) => {
 		}
 	};
 
+	const joined = async (): Promise<Tally> => joinPast(await read(), await host.past?.());
+
 	return {
 		stoppedPr,
+		joined,
 		read,
 		needsPr,
-		ended: (run: Run, landed: boolean) => count(nameOf(run.kind), landed, 1),
+		ended: (run: Run, landed: boolean) => count(nameOf(run.kind), landed, 1, run),
 		stopped: (id: number) => stops.get(id),
 		dropped: async (id: number, run: Run): Promise<void> => {
 			stops.set(id, { kind: nameOf(run.kind), landed: false });

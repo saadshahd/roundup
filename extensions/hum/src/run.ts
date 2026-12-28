@@ -11,6 +11,7 @@ import { createIssueWait } from "./issue-wait.ts";
 import { createEnding } from "./ending.ts";
 import { createRunEnd } from "./run-end.ts";
 import { createTally } from "./tally.ts";
+import { createLate, resumed } from "./usual.ts";
 import { createParting } from "./parting.ts";
 import { accounted } from "./parts.ts";
 import { answerTo, clearOf, commitStep as committed, joined, partsLine, revived, savedOf, spawnOf, split as splitPlan } from "./closing.ts";
@@ -50,15 +51,9 @@ export const createRuns = (host: Host, library: Library) => {
 	const stopped = new Set<number>(), landed = new Set<number>(), unreviewed = new Set<number>(), through = new Map<number, Run>(), unmoved = new Map<number, Run>(), idle = new Set<number>();
 	let starting = 0;
 
-	const starts = async (go: () => Promise<void>): Promise<void> => {
-		starting += 1;
+	const starts = (go: () => Promise<void>): Promise<void> => ((starting += 1), go().finally(() => (starting -= 1)));
 
-		try {
-			await go();
-		} finally {
-			starting -= 1;
-		}
-	};
+	const lateness = createLate(runs, (id) => open.has(id) || idle.has(id) || waiting.has(id), () => tally.joined(), (kind) => nameOf(kind), () => redraw());
 
 	const redraw = async (): Promise<void> => {
 		if (host.show === undefined) return;
@@ -68,7 +63,7 @@ export const createRuns = (host: Host, library: Library) => {
 		if (kept !== undefined) for (const id of stopped) if (!kept.has(id)) stopped.delete(id);
 
 		const ids = new Set([...stopped, ...landed, ...unreviewed, ...through.keys(), ...runs.keys(), ...parked.keys(), ...unmoved.keys(), ...onCi.keys(), ...kindAsked, ...queue]);
-		await host.show(panelOf(await rowsOf(ids, { stopped, stoppedPr: tally.stoppedPr, base: host.base, fixCap: shipped.maxFixRuns, landed, unreviewed, runs, parked, unmoved, ended: through, waiting, onCi, queue, open, idle, skipping: skipping.asking, tally: await tally.read(), nameOf, types: accepted(library) ? typeNames(library) : undefined, kindAsked, needsPr: tally.needsPr, link: host.prLink }, host, (id) => (parked.get(id) ?? runs.get(id))?.branch ?? branchOf(id))));
+		await host.show(panelOf(await rowsOf(ids, { stopped, stoppedPr: tally.stoppedPr, base: host.base, fixCap: shipped.maxFixRuns, landed, unreviewed, runs, parked, unmoved, ended: through, waiting, onCi, queue, open, idle, skipping: skipping.asking, tally: await tally.joined(), late: await lateness.take(), nameOf, types: accepted(library) ? typeNames(library) : undefined, kindAsked, needsPr: tally.needsPr, link: host.prLink }, host, (id) => (parked.get(id) ?? runs.get(id))?.branch ?? branchOf(id))));
 	};
 
 	const nameOf = (kind: Kind): string => nameIn(library, kind);
@@ -103,6 +98,7 @@ export const createRuns = (host: Host, library: Library) => {
 		const todo = await host.todo(id);
 		const steps = run === undefined ? [] : Object.keys(run.kind.machine.states);
 
+		if (run !== undefined) run.askedAt ??= Date.now();
 		open.set(id, { todo: id, title: todo.title, text, choices, steps, at: Math.max(0, steps.indexOf(run?.state ?? "")), step: run?.state ?? "", cap });
 	};
 
@@ -114,6 +110,8 @@ export const createRuns = (host: Host, library: Library) => {
 	};
 
 	const close = async (id: number): Promise<void> => {
+		resumed(runs.get(id) ?? parked.get(id));
+
 		if (open.delete(id)) await redraw();
 	};
 
@@ -971,6 +969,7 @@ export const createRuns = (host: Host, library: Library) => {
 		},
 
 		dropped,
+		late: lateness.check,
 		sweep: async (): Promise<void> => {
 			for (const id of (await host.gone?.([...new Set([...runs.keys(), ...parked.keys(), ...unmoved.keys()])].filter((held) => !open.has(held)))) ?? []) await dropped(id);
 

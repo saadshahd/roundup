@@ -53,6 +53,8 @@ export type Run = {
 	left?: Record<string, number>;
 	since?: number;
 	replies?: number[];
+	waited?: Record<string, number>;
+	askedAt?: number | undefined;
 	endedAt?: number;
 	readonly log: CapEntry[];
 	readonly fixRuns: number[];
@@ -82,7 +84,7 @@ export type Saved = {
 	readonly tally?: Tally | undefined;
 };
 
-export type Tally = Readonly<Record<string, { readonly ended: number; readonly landed: number }>>;
+export type Tally = Readonly<Record<string, { readonly ended: number; readonly landed: number; readonly steps?: Readonly<Record<string, readonly number[]>> | undefined; readonly total?: readonly number[] | undefined }>>;
 
 export type Library = {
 	readonly kinds: Readonly<Record<string, Kind>>;

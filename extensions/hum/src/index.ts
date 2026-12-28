@@ -256,6 +256,11 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror, over: (panel: Panel) 
 		},
 		write: async (tally) => void (await $.store.set({ key: TALLY, value: { tally } })),
 	},
+	past: async () => {
+		const kept = await $.store.get({ key: FOUND });
+
+		return kept !== null && kept !== true && "found" in kept ? kept.found : undefined;
+	},
 	prLink: async (number) => {
 		let found: RegExpExecArray | null = null;
 
@@ -640,6 +645,7 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 			await restored();
 			reload();
 			await (await restored()).sweep();
+			await (await restored()).late();
 			await intake?.poll();
 			await intake?.read();
 		});

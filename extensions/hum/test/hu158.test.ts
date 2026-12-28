@@ -143,7 +143,7 @@ describe("HU158", () => {
 		await t.follow();
 		await t.runs.pr(1, frame({ state: "merged", approved: true }));
 
-		expect(t.kept.tally).toEqual({ loop: { ended: 4, landed: 3 } });
+		expect(t.kept.tally).toMatchObject({ loop: { ended: 4, landed: 3 } });
 	});
 
 	it("hu158_no_time_and_no_late", async () => {
@@ -173,7 +173,7 @@ describe("HU158", () => {
 		await t.runs.pr(1, frame({ state: "merged", approved: true }));
 		await t.runs.pr(1, frame({ state: "merged", approved: true }));
 
-		expect(t.kept.tally).toEqual({ loop: { ended: 1, landed: 1 } });
+		expect(t.kept.tally).toMatchObject({ loop: { ended: 1, landed: 1 } });
 	});
 
 	it("hu158_giving_back_removes_the_count", async () => {
