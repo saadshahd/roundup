@@ -7,7 +7,8 @@ use contracts::extension::{
     By, Capability, ChartArrow, ChartState, CurrentPanel, Element, MAX_CHART_ARROWS,
     MAX_CHART_STATES, MAX_COLUMN_CARDS, MAX_COLUMNS, MAX_EXCERPT, MAX_INPUT, MAX_LABEL,
     MAX_MENU_DEPTH, MAX_MENU_ITEMS, MAX_OUTCOMES, MAX_RECENT, MAX_SHEET_FIELDS, MAX_STEPS,
-    MAX_TALLIES, MenuItem, Panel, PanelAction, PanelClick, Refused, ToExtension, Via,
+    MAX_TALLIES, MAX_TEXT_AREA, MenuItem, Panel, PanelAction, PanelClick, Refused, ToExtension,
+    Via,
 };
 use contracts::{Actor, EventData};
 use parking_lot::Mutex;
@@ -273,6 +274,9 @@ impl Host {
                     map.insert("column".into(), json!(column));
                 }
             }
+            if let Some(cause) = control_cause(&shown.panel, &p.element, &inputs) {
+                return Err(invalid(cause));
+            }
             let action = action.name.clone();
             shown.used = true;
             (child, action, args)
@@ -329,6 +333,11 @@ fn pressed<'a>(panel: &'a Panel, element: &str) -> Option<&'a PanelAction> {
         Some(Element::Sheet { send, .. }) => Some(&send.action),
         Some(Element::Columns { drop, .. }) => drop.as_ref(),
         Some(Element::ListRow { tick, .. }) => tick.as_ref().map(|tick| &tick.action),
+        Some(
+            Element::Select { action, .. }
+            | Element::Toggle { action, .. }
+            | Element::TextArea { action, .. },
+        ) => Some(action),
         Some(_) => None,
         None => step_action(panel, element).or_else(|| {
             panel
@@ -337,6 +346,26 @@ fn pressed<'a>(panel: &'a Panel, element: &str) -> Option<&'a PanelAction> {
                 .find_map(|each| within(each, element))
         }),
     }
+}
+
+type Fits<'a> = Box<dyn Fn(&str) -> bool + 'a>;
+
+fn control_cause(panel: &Panel, element: &str, inputs: &Value) -> Option<String> {
+    let (name, fits): (&str, Fits) = match panel.elements.get(element)? {
+        Element::Select { name, options, .. } => (
+            name,
+            Box::new(|value| options.iter().any(|each| each.id == value)),
+        ),
+        Element::Toggle { name, .. } => (name, Box::new(|value| matches!(value, "true" | "false"))),
+        Element::TextArea { name, .. } => (
+            name,
+            Box::new(|value| value.chars().count() <= MAX_TEXT_AREA as usize),
+        ),
+        _ => return None,
+    };
+    let value = inputs.get(name).and_then(Value::as_str);
+    (!value.is_some_and(fits))
+        .then(|| format!("element `{element}` takes a fitting value in `inputs` under `{name}`"))
 }
 
 fn step_action<'a>(panel: &'a Panel, element: &str) -> Option<&'a PanelAction> {
@@ -364,7 +393,9 @@ pub(super) fn invalid(panel: &Panel) -> Option<String> {
     let long = |text: &str| text.chars().count() > cap;
     for (id, element) in &panel.elements {
         let cause = match element {
-            Element::Heading { text, .. } | Element::Text { text } | Element::Chip { text, .. }
+            Element::Heading { text, .. }
+            | Element::Text { text, .. }
+            | Element::Chip { text, .. }
                 if long(text) =>
             {
                 Some("text")
