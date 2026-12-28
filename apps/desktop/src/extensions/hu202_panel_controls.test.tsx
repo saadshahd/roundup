@@ -75,7 +75,6 @@ it("hu202_button_text_and_wait_row_gain_their_fields", async () => {
   const { app } = await mount();
 
   fireEvent.click(await screen.findByRole("button", { name: "Go" }));
-  await new Promise(r => setTimeout(r, 300)); console.log("CLICKS", JSON.stringify(clicks(app)), document.querySelector(".extension-panel")?.getAttribute("data-spent"));
   expect(clicks(app)).toHaveLength(0);
   expect(document.querySelector(".panel-text")?.hasAttribute("data-error")).toBe(true);
   expect(document.querySelector(".panel-text")?.hasAttribute("data-quiet")).toBe(true);
