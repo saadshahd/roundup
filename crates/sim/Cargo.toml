@@ -6,7 +6,11 @@ license.workspace = true
 publish = false
 
 [dependencies]
+futures = { version = "0.3", default-features = false, features = ["async-await", "executor", "std"] }
 libc = "0.2"
+nix = { version = "0.28", features = ["socket", "uio"] }
+rand = { version = "0.10", default-features = false }
+serde_json.workspace = true
 sim-page = { path = "../sim-page" }
 
 [dev-dependencies]

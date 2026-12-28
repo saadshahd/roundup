@@ -11,6 +11,8 @@ export type Held = {
 	readonly taken?: readonly (readonly [string, string])[] | undefined;
 	readonly entered?: string | undefined;
 	readonly clear?: boolean | undefined;
+	readonly pr?: { readonly number: number } | undefined;
+	readonly note?: string | undefined;
 	readonly log?: readonly string[] | undefined;
 	readonly fixRuns?: readonly number[] | undefined;
 };

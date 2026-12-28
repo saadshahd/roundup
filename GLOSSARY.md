@@ -11,6 +11,8 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Auto route (`auto_route`, the pure selector of an `auto` launch's Engine, Model and Effort) | none | — |
 | Route reason (`route_reason`, the one-line why of an `auto` pick) | none | — |
 | Simulated world (`sim::World`, `crates/sim-page`, `crates/sim-shim`, `SIM_SHM`: real programs whose clock, waits, random bytes and faults the test drives) | none | — |
+| Story (`sim::stage::Stage`: what a simulator test plays in the Simulated world; it starts programs, speaks to them and hears of faults) | none | — |
+| Order ledger (`sim::ledger::Ledger`, `sim::judge`: each order a Story gave, what roundup answered and which Agent read it, and the finding on each at the end) | none | — |
 | Effect (`sim_page::Class`, `EffectRecord`: a numbered act of a program on the world's disk, sockets or processes) | none | — |
 | Handler (`rpc::Handler`, the typed function `dispatch_methods!` calls) | none | — |
 | With params (`rpc::WithParams`, marks a Handler that takes the decoded params) | none | — |

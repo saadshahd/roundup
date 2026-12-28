@@ -3658,6 +3658,7 @@ dependencies = [
  "cfg-if",
  "cfg_aliases 0.1.1",
  "libc",
+ "memoffset",
 ]
 
 [[package]]
@@ -5698,7 +5699,11 @@ dependencies = [
 name = "sim"
 version = "0.0.0"
 dependencies = [
+ "futures",
  "libc",
+ "nix",
+ "rand",
+ "serde_json",
  "sim-page",
  "tempfile",
 ]
