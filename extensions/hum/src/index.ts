@@ -17,6 +17,7 @@ import * as z from "zod";
 import { LandArgs, landOnRunner } from "./ci-land.ts";
 import { HumConfig, Kind } from "./schema.ts";
 import { watchLibrary } from "./library.ts";
+import { askIssues, filedMark } from "./issue-end.ts";
 import { createIntake, pollEvery, type Gh, type Intake } from "./intake.ts";
 import { createSetup, RECORD } from "./setup.ts";
 import shipped from "../defaults/hum.json" with { type: "json" };
@@ -328,11 +329,23 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 	unlanded: async (branch) => {
 		return unlandedFiles(worktreeOf(await project(), branch));
 	},
+	publish: async (branch, as) => {
+		const folder = await project();
+
+		git(["branch", "-f", as, branch], folder);
+		git(["push", "origin", `${as}:refs/heads/${as}`], folder);
+	},
 	push: async (branch) => {
 		git(["push", "origin", `${branch}:refs/heads/${branch}`], worktreeOf(await project(), branch));
 	},
 	head: async (branch) => git(["rev-parse", branch], await project()) || undefined,
 	bring: async (branch, base) => bringBase(worktreeOf(await project(), branch), base),
+	issues: async (numbers) => askIssues(ghIn(await project()), numbers),
+	issueFiled: async (todo) => {
+		const listed = z.array(z.object({ number: z.number() })).parse(JSON.parse(await ghIn(await project())(["issue", "list", "--state", "all", "--search", `"${filedMark(todo)}" in:body`, "--json", "number", "--limit", "1"])));
+
+		return listed[0]?.number;
+	},
 	linkPr: async (id, number, closes = true) => {
 		if (closes) await $.todos.update({ id, title: null, body: null, pr: number });
 		else await $.todos.update({ id, title: null, body: null, pr: number, pr_closes: false });

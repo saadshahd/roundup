@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::here;
 use crate::id::AgentId;
 
 impl Shared {
@@ -139,7 +140,13 @@ impl Shared {
         )
     }
 
-    pub(super) fn promote_parked_resume_ack(&self, id: &str) {
+    pub(super) async fn promote_parked_resume_ack_on_core(self: &Arc<Self>, id: &str) {
+        let id = id.to_owned();
+        self.on_core(here!(), move |shared| shared.promote_parked_resume_ack(&id))
+            .await
+    }
+
+    fn promote_parked_resume_ack(&self, id: &str) {
         let adapter = self.resume_adapter(id);
         let mut rail = self.rail();
         let mut runs = self.runs();

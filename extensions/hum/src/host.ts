@@ -1,4 +1,5 @@
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
+import type { Seen } from "./issue-end.ts";
 import type { CheckRan } from "./checks.ts";
 import type { Change } from "./decide/risk.ts";
 import type { ReproFiles, Saved, Tally } from "./saved.ts";
@@ -63,6 +64,7 @@ export type Host = {
 	readonly head?: (branch: string) => Promise<string | undefined>;
 	readonly bring?: (branch: string, base: string) => Promise<{ readonly conflicts: readonly string[] }>;
 	readonly unreviewed?: () => Promise<readonly number[]>;
+	readonly publish?: (branch: string, as: string) => Promise<void>;
 	readonly push?: (branch: string) => Promise<void>;
 	readonly linkPr?: (id: number, number: number, closes?: boolean) => Promise<void>;
 	readonly patchId?: (branch: string) => Promise<string | undefined>;
@@ -73,6 +75,8 @@ export type Host = {
 	readonly stopped?: () => Promise<readonly number[]>;
 	readonly tally?: { readonly read: () => Promise<Tally>; readonly write: (tally: Tally) => Promise<void> };
 	readonly prLink?: (number: number) => Promise<string | undefined>;
+	readonly issues?: (numbers: readonly number[]) => Promise<ReadonlyMap<number, Seen>>;
+	readonly issueFiled?: (todo: number) => Promise<number | undefined>;
 	readonly load?: (id: number) => Promise<Saved | undefined>;
 	readonly save?: (id: number, record: Saved | undefined) => Promise<void>;
 };

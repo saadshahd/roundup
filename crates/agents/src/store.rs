@@ -212,6 +212,7 @@ impl Agents {
             launcher,
             forked,
             misconfigured: false,
+            choose_gate: Default::default(),
         };
         agents.shared.start_sweeping();
         Ok(agents)
@@ -681,6 +682,7 @@ pub(super) mod tests {
             ),
             forked: false,
             misconfigured: false,
+            choose_gate: Default::default(),
         }
     }
 
