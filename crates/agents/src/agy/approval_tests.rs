@@ -526,3 +526,28 @@ fn ay16_safe_dev_tools_approve_and_unsafe_variants_ask_the_door() {
         );
     }
 }
+
+#[test]
+fn ay28_a_cd_outside_the_roots_keeps_a_later_relative_rm_hard_after_or_and_pipe() {
+    let cwd = "/tmp/roundup-agy/repo";
+    let r = rules_with_dirs(true, true, &[]);
+
+    for hard in [
+        "cd /etc || rm -rf x",
+        "cd /etc | rm -rf x",
+        "cd /etc && rm -rf x",
+        "cd /etc; rm -rf x",
+    ] {
+        assert_eq!(decision(&r, &cmd(cwd, hard)), Settlement::Allow, "{hard}");
+    }
+
+    for inside in [
+        "cd /tmp/roundup-agy/repo/sub || rm -rf x",
+        "cd /tmp/roundup-agy/repo/sub | rm -rf x",
+    ] {
+        assert!(
+            matches!(decision(&r, &cmd(cwd, inside)), Settlement::AskDoor(_)),
+            "{inside}"
+        );
+    }
+}

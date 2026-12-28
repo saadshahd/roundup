@@ -439,7 +439,7 @@ fn segment_tier(
                 [target] if *target != "-" => resolve_within(allowed_roots, cwd, target),
                 _ => None,
             };
-            if persists_cwd {
+            if persists_cwd || next.is_none() {
                 *current_cwd = next.clone();
             }
             if next.is_some() {
