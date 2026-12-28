@@ -36,6 +36,8 @@ async fn fixture(
     let f = Fixture::in_git_project("sleep 30", git_double);
     let project = std::fs::canonicalize(f.dir.path()).unwrap();
     write(&project, "seed.txt", "a\n");
+    git(&project, &["config", "user.email", "t@t"]);
+    git(&project, &["config", "user.name", "t"]);
     git(&project, &["add", "-A"]);
     git(&project, &["commit", "-q", "-m", "seed"]);
     (f, project)
@@ -123,6 +125,8 @@ async fn slow_agent(f: &Fixture, project: &std::path::Path) -> String {
     std::fs::create_dir_all(&repo).unwrap();
     git(&repo, &["init", "-q", "-b", "main"]);
     write(&repo, "seed.txt", "a\n");
+    git(&repo, &["config", "user.email", "t@t"]);
+    git(&repo, &["config", "user.name", "t"]);
     git(&repo, &["add", "-A"]);
     git(&repo, &["commit", "-q", "-m", "seed"]);
     agent_editing(f, &repo, "edit.txt").await
