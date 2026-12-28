@@ -64,7 +64,7 @@ type CiStepArgs = { readonly todo: { readonly id: number }; readonly step: strin
 
 type Hello = { readonly granted: readonly string[] };
 
-type StepEndedArgs = { readonly event: string; readonly agent?: string; readonly check?: string };
+type StepEndedArgs = { readonly event: string; readonly agent?: string; readonly check?: string; readonly note?: string; readonly issue?: string; readonly file?: string };
 
 type ClickFrame = { readonly action: string; readonly args: { readonly todo?: number }; readonly inputs?: Readonly<Record<string, string>> };
 

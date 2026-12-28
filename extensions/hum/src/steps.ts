@@ -6,7 +6,7 @@ import { alwaysStep, eventsOf, interactionOf } from "./machine.ts";
 import type { Held } from "./chart.ts";
 import type { Change } from "./decide/risk.ts";
 import type { HumConfig, Kind } from "./schema.ts";
-import type { Library, Run } from "./saved.ts";
+import type { Handed, Library, Run } from "./saved.ts";
 import type { StallCause } from "../../../packages/contracts/generated/extension_stall/StallCause";
 
 type Config = HumConfig;
@@ -109,7 +109,20 @@ export const fixesSinceAnswer = (run: Pick<Held, "log" | "fixRuns">): number => 
 	return (run.fixRuns ?? []).filter((at) => at >= since).length;
 };
 
-export const promptOf = async (host: Host, library: { readonly roles: Readonly<Record<string, string>>; readonly skills?: Readonly<Record<string, readonly string[]>> | undefined }, todo: TodoText, role: string, events: readonly string[]): Promise<string> => {
+const NOTE_LIMIT = 1000;
+
+export const refusal = (state: string, takes: readonly string[], event: string, note: string | undefined): string | undefined => {
+	if (!takes.includes(event)) return `the step ${state} takes ${takes.length === 0 ? "no events" : `only ${takes.join(", ")}`}, not ${event}`;
+
+	if (note !== undefined && note.length > NOTE_LIMIT) return `the note is ${note.length} characters; it takes at most ${NOTE_LIMIT}`;
+
+	return undefined;
+};
+
+export const handing = (run: Pick<Run, "state" | "handed">, report: Omit<Handed, "step">): Handed[] | undefined =>
+	Object.values(report).some((value) => value !== undefined) ? [...(run.handed ?? []), { step: run.state, ...report }] : run.handed;
+
+export const promptOf = async (host: Host, library: { readonly roles: Readonly<Record<string, string>>; readonly skills?: Readonly<Record<string, readonly string[]>> | undefined }, todo: TodoText, role: string, events: readonly string[], handed: readonly Handed[] = []): Promise<string> => {
 	const pads = await Promise.all(todo.refs.map(async (ref) => `## ${ref}\n${await host.pad(ref)}`));
 	const thread = (await host.comments(todo.id)).filter((comment) => !comment.body.startsWith(PROOF_MARK));
 	const skills = library.skills?.[role] ?? [];
@@ -118,7 +131,8 @@ export const promptOf = async (host: Host, library: { readonly roles: Readonly<R
 	return [
 		library.roles[role] ?? `Step: ${role}`,
 		...(skills.length === 0 ? [] : [`## Skills\nReach for ${skills.map((skill) => `\`${skill}\``).join(", ")}.`]),
-		...(events.length > 0 ? [`## Report how the step went\nWhen the step ends, run exactly one of these. Add \`--check "<command>"\` to name the command that checks the change.\n${reports.join("\n")}`] : []),
+		...(events.length > 0 ? [`## Report how the step went\nWhen the step ends, run exactly one of these. Add \`--check "<command>"\` to name the command that checks the change; add \`--note "<text>"\`, \`--issue <number>\` or \`--file <path>\` to hand on what the next steps need.\n${reports.join("\n")}`] : []),
+		...(handed.length === 0 ? [] : [`## Earlier steps reported\n${handed.map((one) => `- ${one.step}:${one.note === undefined ? "" : ` ${one.note}`}${one.issue === undefined ? "" : ` Issue ${one.issue}.`}${one.file === undefined ? "" : ` File ${one.file}.`}`).join("\n")}`]),
 		`# ${todo.title}\n${todo.body}`,
 		...pads,
 		...(thread.length === 0 ? [] : [`## Comments\n${thread.map((comment) => `- ${comment.author}: ${comment.body}`).join("\n")}`]),

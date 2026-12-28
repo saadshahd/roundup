@@ -6,6 +6,8 @@ export type PartRecord = { id: number; readonly title: string; readonly body: st
 
 export type ReproFiles = { readonly commit: string; readonly files: Readonly<Record<string, string>> };
 
+export type Handed = { readonly step: string; readonly note?: string | undefined; readonly issue?: string | undefined; readonly file?: string | undefined };
+
 export type Proof = ReproFiles & { readonly check: string };
 
 export type Pending = { readonly event?: string; readonly said?: string; readonly retry?: string; readonly again?: "continue" | "fresh" | "step" };
@@ -30,6 +32,7 @@ export type Run = {
 	held?: "stuck" | "cap";
 	unreported?: readonly string[];
 	check?: string;
+	handed?: Handed[];
 	proof?: Proof;
 	visits?: Record<string, number>;
 	taken?: [string, string][];

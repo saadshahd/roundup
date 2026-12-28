@@ -3,7 +3,7 @@ import shipped from "../defaults/hum.json" with { type: "json" };
 import { enter } from "./chart.ts";
 import { declaredKind, eventsOf, interactionOf, isClear, nextStep, takenKind, talksAt } from "./machine.ts";
 import { runCapAsk, runCapReached, runsSinceAnswer } from "./run-cap.ts";
-import { accepted, adoptable, agentName, choiceOf, groupOf, wholeOf, startedOn, finishing, FINISHED, fixesSinceAnswer, kindAndVersion, nameIn, PROOF_MARK, promptOf, reads, reportsOf, settled, silence } from "./steps.ts";
+import { refusal, handing, accepted, adoptable, agentName, choiceOf, groupOf, wholeOf, startedOn, finishing, FINISHED, fixesSinceAnswer, kindAndVersion, nameIn, PROOF_MARK, promptOf, reads, reportsOf, settled, silence } from "./steps.ts";
 import { createEnding, UNREVIEWED } from "./ending.ts";
 import { createTally } from "./tally.ts";
 import { createParting } from "./parting.ts";
@@ -129,7 +129,7 @@ export const createRuns = (host: Host, library: Library) => {
 		const todo = await host.todo(id);
 		const role = node?.invoke?.src ?? run.state;
 		const choice = choiceOf(library.config ?? config, run, role);
-		const params = spawnOf(await promptOf(host, library, todo, role, reportsOf(run)), choice, { id, run, role, answer, name: agentName(todo, run), group: groupOf(todo, wholeOf(id, parked, runs)), branch: run.branch ?? branchOf(id), parts: partsLine(run, (part) => (through.get(part) ?? parked.get(part) ?? runs.get(part))?.pr?.number) });
+		const params = spawnOf(await promptOf(host, library, todo, role, reportsOf(run), run.handed), choice, { id, run, role, answer, name: agentName(todo, run), group: groupOf(todo, wholeOf(id, parked, runs)), branch: run.branch ?? branchOf(id), parts: partsLine(run, (part) => (through.get(part) ?? parked.get(part) ?? runs.get(part))?.pr?.number) });
 		const earlier = run.last;
 
 		await host.worktree?.(params.worktree.branch);
@@ -740,7 +740,7 @@ export const createRuns = (host: Host, library: Library) => {
 			if (found !== undefined) return unreportedStop(found[0], found[1], silence(cause, waitingOn));
 		},
 
-		reported: async ({ agent, event, check }: { agent?: string; event: string; check?: string }): Promise<Report> => {
+		reported: async ({ agent, event, check, note, issue, file }: { agent?: string; event: string; check?: string; note?: string; issue?: string; file?: string }): Promise<Report> => {
 			if (agent === undefined) return { deny: "the report names no Agent; the roundup tool names the caller, and `rup hum step-ended` needs --agent" };
 
 			const found = [...runs].find(([, run]) => run.agent === agent) ?? [...parked].find(([, run]) => run.agent === agent && run.unreported !== undefined && run.held === undefined);
@@ -748,9 +748,9 @@ export const createRuns = (host: Host, library: Library) => {
 			if (found === undefined) return { deny: "no Todo's current step is run by this Agent, so the report changes nothing" };
 
 			const [id, run] = found;
-			const takes = reportsOf(run);
+			const refused = refusal(run.state, reportsOf(run), event, note);
 
-			if (!takes.includes(event)) return { deny: `the step ${run.state} takes ${takes.length === 0 ? "no events" : `only ${takes.join(", ")}`}, not ${event}` };
+			if (refused !== undefined) return { deny: refused };
 
 			if (!(await commitStep(id, run))) return { done: true };
 
@@ -770,7 +770,7 @@ export const createRuns = (host: Host, library: Library) => {
 
 				const held = parked.get(id) === run;
 
-				run.agent = run.unreported = undefined;
+				Object.assign(run, { agent: undefined, unreported: undefined, handed: handing(run, { note, issue, file }) });
 
 				if (held) await Promise.all([close(id), host.takeBack?.(id)]);
 
