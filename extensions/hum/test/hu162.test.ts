@@ -20,8 +20,10 @@ const world = () => {
 	const store = new Map<number, Saved>();
 	const created: { id: number; title: string; body: string; blockers: readonly number[] }[] = [];
 	const done = new Set<number>();
+	const gone = new Set<number>();
 	const blocks = new Map<number, readonly number[]>();
 	const ran: Ran[] = [];
+	let panel = "";
 	const brought: string[] = [];
 	const asks: { id: number; text: string; choices: readonly string[] }[] = [];
 	const completed: number[] = [];
@@ -41,8 +43,14 @@ const world = () => {
 		has: async () => false,
 		complete: async (id) => void (completed.push(id), done.add(id)),
 		handToUser: async () => undefined,
-		openPr: async () => ({ number: 0 }),
+		openPr: async () => ({ number: 7 }),
 		armAutoMerge: async () => undefined,
+		land: async () => ({ merged: true }),
+		requiresPr: async () => true,
+		push: async () => undefined,
+		patchId: async () => "p",
+		linkPr: async () => undefined,
+		prLink: async () => "https://github.com/o/r/pull/7",
 		base: async () => "main",
 		head: async () => "split-sha",
 		bring: async (branch) => (brought.push(branch), { conflicts: control.conflicts }),
@@ -69,13 +77,15 @@ const world = () => {
 			},
 			own: async () => undefined,
 			block: async (id, list) => void blocks.set(id, list),
-			list: async () => new Map(created.map((part) => [part.id, { done: done.has(part.id), mine: true }] as const)),
+			list: async () => new Map(created.flatMap((part) => (gone.has(part.id) ? [] : [[part.id, { done: done.has(part.id), mine: true }] as const]))),
 		},
+		unreviewed: async () => [...store].flatMap(([id, saved]) => (saved.unreviewed === true ? [id] : [])),
+		show: async (next) => void (panel = JSON.stringify(next)),
 	};
 
 	const start = () => createRuns(host, { kinds: { feature: kind, quick }, roles: {} });
 
-	return { host, start, store, created, done, blocks, ran, brought, asks, completed, spawns, control };
+	return { host, panel: () => panel, gone, start, store, created, done, blocks, ran, brought, asks, completed, spawns, control };
 };
 
 const split = async (fx = world()) => {
@@ -147,6 +157,62 @@ describe("HU162", () => {
 
 		expect(fx.ran.map((each) => each.at)).toEqual([undefined, undefined, "split-sha"]);
 		expect(fx.asks.every((ask) => !ask.text.includes("also fails"))).toBe(true);
+	});
+
+	it("hu162_later_checks_compare_with_the_split_commit", async () => {
+		const { fx, runs } = await split();
+
+		fx.control.passes = ({ at }) => at !== undefined;
+		await landAll(runs, fx);
+
+		const before = fx.ran.length;
+
+		await report(runs, `agent-${fx.spawns.length}`);
+
+		const later = fx.ran.slice(before);
+
+		expect(later.length).toBeGreaterThan(0);
+		expect(later.at(-1)).toEqual({ branch: "hum/1", onBase: false, at: "split-sha" });
+	});
+
+	it("hu162_the_split_todos_end", async () => {
+		const finished = await split();
+
+		await landAll(finished.runs, finished.fx);
+		expect(finished.fx.store.get(1)?.landed).toBe(true);
+		expect(finished.fx.panel()).toContain("It finished.");
+
+		const dropped = await split();
+
+		await dropped.runs.owned(10);
+		await report(dropped.runs, "agent-2");
+		dropped.fx.gone.add(11);
+		await dropped.runs.sweep();
+		await dropped.runs.answered(1, { choice: "Stop" });
+		expect(dropped.fx.panel()).toContain('"heading":"dropped"');
+
+		const unreviewed = await split();
+
+		unreviewed.fx.store.set(10, { unreviewed: true });
+		unreviewed.fx.done.add(10);
+
+		const again = unreviewed.fx.start();
+
+		await again.restore();
+		await again.owned(11);
+		await report(again, `agent-${unreviewed.fx.spawns.length}`);
+		await again.answered(1, { choice: "Go on with it" });
+		expect(unreviewed.fx.store.get(1)?.unreviewed).toBe(true);
+		expect(unreviewed.fx.panel()).toContain("Merged, not reviewed");
+
+		const landed = await split();
+
+		landed.fx.control.paths = ["src/plan.ts"];
+		await landAll(landed.runs, landed.fx);
+		await report(landed.runs, `agent-${landed.fx.spawns.length}`, "approve");
+		await landed.runs.pr(1, { number: 7, head: "split-sha", state: "merged", approved: true, passed: [], failed: [], changes: [] });
+		expect(landed.fx.store.get(1)?.landed).toBe(true);
+		expect(landed.fx.panel()).toContain("It landed.");
 	});
 
 	it("hu162_a_plan_change_is_kept_and_reviewed", async () => {
@@ -242,5 +308,77 @@ describe("HU163", () => {
 
 		expect(fx.ran).toEqual([]);
 		expect(fx.brought).toEqual([]);
+	});
+
+	it("hu163_the_list_holds_title_text_and_answer", async () => {
+		const { fx, runs } = await split();
+
+		fx.gone.add(10);
+		await runs.sweep();
+		await runs.answered(1, { choice: "Go on without it" });
+
+		expect(fx.store.get(1)?.run?.parts?.map((part) => ({ title: part.title, body: part.body, answer: part.answer }))).toEqual([
+			{ title: "first", body: "a\nKind: quick", answer: "without" },
+			{ title: "second", body: "b\nKind: quick", answer: undefined },
+		]);
+	});
+
+	it("hu163_the_list_is_compared_at_each_moment", async () => {
+		const ticked = await split();
+
+		ticked.fx.gone.add(10);
+		await ticked.runs.sweep();
+		expect(ticked.fx.asks).toHaveLength(1);
+
+		const started = await split();
+
+		started.fx.gone.add(10);
+
+		const again = started.fx.start();
+
+		await again.restore();
+		expect(started.fx.asks).toHaveLength(1);
+
+		const answered = await split();
+
+		answered.fx.gone.add(10);
+		answered.fx.gone.add(11);
+		await answered.runs.sweep();
+		expect(answered.fx.asks).toHaveLength(1);
+		await answered.runs.answered(1, { choice: "Go on without it" });
+		expect(answered.fx.asks).toHaveLength(2);
+
+		const ended = await split();
+
+		await ended.runs.owned(10);
+		ended.fx.gone.add(11);
+		await report(ended.runs, "agent-2");
+		expect(ended.fx.asks).toHaveLength(1);
+		expect(ended.fx.asks[0]?.text).toContain('"second" (#11) was deleted');
+	});
+
+	it("hu163_a_deleted_part_is_found_without_a_frame", async () => {
+		const { fx, runs } = await split();
+
+		fx.gone.add(10);
+		await runs.sweep();
+
+		expect(fx.asks.map((ask) => ask.text)).toEqual([expect.stringContaining('"first" (#10) was deleted')]);
+	});
+
+	it("hu163_an_open_question_needs_no_unblocked_frame", async () => {
+		const { fx, runs } = await split();
+
+		await runs.owned(10);
+		await report(runs, "agent-2");
+		fx.gone.add(11);
+		await runs.sweep();
+		expect(fx.asks).toHaveLength(1);
+		expect(fx.ran).toEqual([]);
+
+		await runs.answered(1, { choice: "Go on without it" });
+
+		expect(fx.ran).toHaveLength(1);
+		expect(fx.completed).toContain(1);
 	});
 });

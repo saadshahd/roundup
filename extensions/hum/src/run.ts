@@ -378,7 +378,7 @@ export const createRuns = (host: Host, library: Library) => {
 
 			run.unlanded = left.length === 0 ? undefined : left;
 
-			if ((run.merged === true && run.approved === undefined) || run.parts?.some((part) => part.answer === undefined && unreviewed.has(part.id)) === true) {
+			if ((run.merged === true && run.approved === undefined) || run.parts?.some((part) => unreviewed.has(part.id)) === true) {
 				unreviewed.add(id);
 				await host.comment?.(id, UNREVIEWED);
 			} else {
@@ -393,7 +393,7 @@ export const createRuns = (host: Host, library: Library) => {
 			await host.complete(id);
 			await host.hideAll?.(String(id));
 
-			if (waiting.size > 0) await release();
+			if (waiting.size > 0) await (await partsCheck(), release());
 		}
 
 		return finish(id);
