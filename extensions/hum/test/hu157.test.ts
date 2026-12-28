@@ -109,7 +109,7 @@ describe("HU157", () => {
 		expect((await standing({ running: [], passed: ["build"], approved: true }))?.note).toBe("Waits for GitHub to merge it");
 	});
 
-	it("hu157_only_working_states_are_steps_and_ahead_follows_success", async () => {
+	it("hu157_only_working_states_are_steps", async () => {
 		const t = setup();
 
 		await t.follow();
@@ -119,6 +119,21 @@ describe("HU157", () => {
 		expect(names(steps)).toEqual(["Asked", "Review", "Merge"]);
 		expect(steps.map((step) => step.mark)).toEqual(["done", "done", "now"]);
 		expect(names(steps)).not.toContain("Stuck");
+	});
+
+	it("hu157_steps_ahead_follow_the_success_path", () => {
+		const kind = Kind.parse(json("docs"));
+		const steps = pathFor({ todo: 1, kind, held: { kind, state: "building" }, state: "building", done: false, turn: "agent", question: undefined, link: undefined });
+
+		expect(steps.map((step) => [step.name, step.mark])).toEqual([["Asked", "done"], ["Build", "now"], ["Checks", "next"], ["Merge", "next"]]);
+	});
+
+	it("hu157_neighbours_with_one_name_merge", () => {
+		const kind = Kind.parse(json("docs"));
+		const steps = pathFor({ todo: 1, kind, held: { kind, state: "fixing", taken: [["building", "fixing"]] }, state: "fixing", done: false, turn: "agent", question: undefined, link: undefined });
+
+		expect(names(steps).filter((name) => name === "Build")).toHaveLength(1);
+		expect(names(steps)).toEqual(["Asked", "Build", "Checks", "Merge"]);
 	});
 
 	it("hu157_a_question_shows_on_its_step", () => {

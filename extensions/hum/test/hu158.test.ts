@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 import type { Tally } from "../src/saved.ts";
+import { landOf, NONE, type Standing } from "../src/rows.ts";
 import { buttonsOf } from "./panel.ts";
 import { frame, setup } from "./pr.ts";
 
@@ -9,6 +10,8 @@ const facts = (panel: Panel | undefined, id = 1): Record<string, string> => {
 
 	return element?.kind === "facts" ? Object.fromEntries(element.rows.map((row) => [row.label, row.value])) : {};
 };
+
+const said = (over: Partial<Standing>): string => landOf({ ...NONE, ...over });
 
 const landing = async (tally?: Tally, body?: string) => {
 	const t = setup({ tally, body });
@@ -59,6 +62,98 @@ describe("HU158", () => {
 		await t.runs.owned(1);
 
 		expect(facts(t.panel())["Will it land?"]).toBe("Not certain. It has no review step, so only a review on GitHub makes it land.");
+	});
+
+	it("hu158_will_it_land_landed", () => {
+		expect(said({ done: true })).toBe("");
+	});
+
+	it("hu158_will_it_land_merged_not_reviewed", () => {
+		expect(said({ done: true, unreviewed: true, base: "trunk" })).toBe("No. It is on trunk without a review.");
+	});
+
+	it("hu158_will_it_land_finished", () => {
+		expect(said({ done: true, finished: true })).toBe("Nothing to land.");
+	});
+
+	it("hu158_will_it_land_dropped", () => {
+		expect(said({ dropped: true })).toBe("No, you dropped it.");
+		expect(said({ dropped: true, pr: true })).toBe("No, you dropped it. Its PR can still merge.");
+	});
+
+	it("hu158_will_it_land_dropped_with_an_open_pr_in_the_panel", async () => {
+		const t = setup();
+
+		await t.follow();
+		await t.runs.halted(1);
+
+		expect(facts(t.panel())["Will it land?"]).toBe("No, you dropped it. Its PR can still merge.");
+	});
+
+	it("hu158_will_it_land_dropped_with_no_pr_in_the_panel", async () => {
+		const t = setup();
+
+		await t.runs.owned(1);
+		await t.runs.halted(1);
+
+		expect(facts(t.panel())["Will it land?"]).toBe("No, you dropped it.");
+	});
+
+	it("hu158_will_it_land_stuck", () => {
+		expect(said({ stuck: true })).toBe("No, not as it stands. No Agent is on it.");
+	});
+
+	it("hu158_will_it_land_silent", () => {
+		expect(said({ silent: true })).toBe("No, not as it stands. Its Agent is silent.");
+	});
+
+	it("hu158_will_it_land_waits_on_another_todo", () => {
+		expect(said({ blocker: "Fix the login" })).toBe("Only after Fix the login does.");
+	});
+
+	it("hu158_will_it_land_kind_unknown", () => {
+		expect(said({})).toBe("Not certain. hum does not know yet what kind of work this is.");
+	});
+
+	it("hu158_will_it_land_merges_nothing", async () => {
+		const t = setup({ kind: "chore" });
+
+		await t.runs.owned(1);
+
+		expect(facts(t.panel())["Will it land?"]).toBe("Nothing to land.");
+	});
+
+	it("hu158_will_it_land_the_count", async () => {
+		expect((await landing({ loop: { ended: 18, landed: 14 } })).said).toBe("Likely. 14 of 18 loop Todos have landed.");
+	});
+
+	it("hu158_finished_is_not_counted", async () => {
+		const t = setup({ kind: "chore" });
+
+		await t.runs.owned(1);
+		await t.runs.reported({ agent: "agent-1", event: "done" });
+
+		expect(t.kept.tally).toEqual({});
+		expect(facts(t.panel())["Will it land?"]).toBe("Nothing to land.");
+	});
+
+	it("hu158_a_split_todo_counts_by_its_own_end", async () => {
+		const t = setup({ tally: { loop: { ended: 3, landed: 2 } } });
+
+		await t.follow();
+		await t.runs.pr(1, frame({ state: "merged", approved: true }));
+
+		expect(t.kept.tally).toEqual({ loop: { ended: 4, landed: 3 } });
+	});
+
+	it("hu158_no_time_and_no_late", async () => {
+		const t = setup({ tally: { loop: { ended: 10, landed: 9 } } });
+
+		await t.runs.owned(1);
+
+		const all = JSON.stringify(t.panel());
+
+		expect(all).not.toMatch(/usual|\blate\b|overdue/i);
 	});
 
 	it("hu158_the_count_prefix", async () => {

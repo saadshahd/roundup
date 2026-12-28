@@ -7,6 +7,7 @@ type Counted = { readonly kind: string; readonly landed: boolean };
 export const createTally = (host: Host, nameOf: (kind: Kind) => string) => {
 	let kept: Tally | undefined;
 	const stops = new Map<number, Counted>();
+	const stoppedPr = new Set<number>();
 
 	const read = async (): Promise<Tally> => (kept ??= (await host.tally?.read()) ?? {});
 
@@ -28,6 +29,7 @@ export const createTally = (host: Host, nameOf: (kind: Kind) => string) => {
 	};
 
 	return {
+		stoppedPr,
 		read,
 		needsPr,
 		ended: (run: Run, landed: boolean) => count(nameOf(run.kind), landed, 1),
@@ -40,6 +42,7 @@ export const createTally = (host: Host, nameOf: (kind: Kind) => string) => {
 			const counted = stops.get(id) ?? (await host.load?.(id))?.counted;
 
 			stops.delete(id);
+			stoppedPr.delete(id);
 
 			if (counted !== undefined) await count(counted.kind, counted.landed, -1);
 		},

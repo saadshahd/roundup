@@ -22,6 +22,12 @@ const plain = Kind.parse({ ...feature, machine: { id: "loop", version: "1", init
 	done: { type: "final" },
 } } });
 
+const chore = Kind.parse({ ...feature, machine: { id: "chore", version: "1", initial: "building", states: {
+	building: { invoke: { src: "build", onDone: { target: "done" }, onError: { target: "stuck" } } },
+	stuck: { tags: ["stuck"] },
+	done: { type: "final" },
+} } });
+
 type Kept = { tally: Tally };
 
 export type Setup = { kind?: string; requiresPr?: boolean; todosAtOnce?: number; labels?: string[]; patches?: string[]; reviewCheck?: string; refusePush?: boolean; saved?: Record<number, Saved>; owned?: number[]; tally?: Tally | undefined; body?: string | undefined };
@@ -91,7 +97,7 @@ export const setup = (over: Setup = {}) => {
 		save: async (id, record) => void (record === undefined ? store.delete(id) : store.set(id, record)),
 	};
 
-	const base: Library = { kinds: { loop, plain }, roles: { review: "REVIEW", fix: "FIX", build: "BUILD" } };
+	const base: Library = { kinds: over.kind === "chore" ? { loop, plain, chore } : { loop, plain }, roles: { review: "REVIEW", fix: "FIX", build: "BUILD" } };
 	const config = over.reviewCheck === undefined ? undefined : Config.parse({ ...JSON.parse(readFileSync(new URL("../defaults/hum.json", import.meta.url), "utf8")), reviewCheck: over.reviewCheck });
 	const library: Library = config === undefined ? base : { ...base, config };
 
