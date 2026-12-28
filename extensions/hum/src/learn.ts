@@ -191,7 +191,9 @@ export const createLearn = (host: LearnHost) => {
 		}
 
 		await write({ ...now, cases, read: host.now(), ended: now.ended });
-		await write({ ...(await state()), fit: (await proposal()) === undefined ? host.now() : undefined });
+		const settled = await state();
+
+		await write((await proposal()) === undefined ? { ...settled, ended: 0, fit: host.now() } : { ...settled, fit: undefined });
 	};
 
 	return {
