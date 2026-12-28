@@ -3,7 +3,7 @@
 use futures::StreamExt as _;
 use futures::executor::LocalPool;
 use serde_json::{Value, json};
-use sim::app::{App, Failure};
+use sim::app::{AGAIN, App, CALL, CLOSE, Failure, READY, RECEIPT_CALL};
 use sim::core::Core;
 use sim::link::joins;
 use sim::stage::Stage;
@@ -11,6 +11,7 @@ use sim::trace::Trace;
 use sim::{Config, World, isolate};
 use std::cell::RefCell;
 use std::os::unix::fs::symlink;
+use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::process::Command;
 use std::rc::Rc;
@@ -48,6 +49,61 @@ fn has_terminal(list: &Value, id: &Value) -> bool {
         .unwrap()
         .iter()
         .any(|terminal| terminal["id"] == *id && terminal["running"] == true)
+}
+
+fn secs_const(source: &str, name: &str) -> Duration {
+    let prefix = format!("pub const {name}: Duration = Duration::from_secs(");
+    let line = source
+        .lines()
+        .find_map(|line| line.trim().strip_prefix(&prefix))
+        .unwrap_or_else(|| panic!("missing {name}"));
+    let secs = line
+        .strip_suffix(");")
+        .unwrap_or_else(|| panic!("unexpected {name} syntax: {line}"))
+        .parse()
+        .unwrap_or_else(|_| panic!("non-integer {name}: {line}"));
+    Duration::from_secs(secs)
+}
+
+fn reopen_waits(source: &str) -> Vec<u64> {
+    let start = source
+        .find("pub const WAITS: [Duration; 3] = [")
+        .expect("missing WAITS");
+    let body = &source[start..];
+    let end = body.find("];").expect("unclosed WAITS");
+    body[..end]
+        .lines()
+        .filter_map(|line| {
+            line.trim()
+                .strip_prefix("Duration::from_secs(")?
+                .strip_suffix("),")
+        })
+        .map(|secs| secs.parse().expect("integer wait"))
+        .collect()
+}
+
+#[test]
+fn sim21_app_bounds_match_the_real_app() {
+    let config = include_str!("../../../apps/desktop/src-tauri/src/config.rs");
+    let reopen = include_str!("../../../apps/desktop/src-tauri/src/reopen.rs");
+    let projects = include_str!("../../../apps/desktop/src-tauri/src/projects.rs");
+    assert_eq!(READY, secs_const(config, "READY_BOUND"));
+    assert_eq!(CALL, secs_const(config, "CALL_BOUND"));
+    assert_eq!(RECEIPT_CALL, secs_const(config, "RECEIPT_CALL_BOUND"));
+    assert_eq!(CLOSE, secs_const(config, "CLOSE_BOUND"));
+    assert_eq!(reopen_waits(reopen), AGAIN);
+    let bound_of_rest = &projects[projects.find("fn bound_of(").expect("missing bound_of")..];
+    let bound_of_end = bound_of_rest.find("\n}\n").expect("unclosed bound_of");
+    let bound_of = &bound_of_rest[..bound_of_end];
+    let has_line = |expected: &str| bound_of.lines().any(|line| line.trim() == expected);
+    assert!(has_line(
+        "\"agent.restartMode\" | \"agent.prompt\" => config.receipt_call_bound,"
+    ));
+    assert!(has_line(
+        "\"rail.startDoor\" if params.get(\"prompt\").is_some_and(|prompt| !prompt.is_null()) => {"
+    ));
+    assert!(has_line("config.receipt_call_bound"));
+    assert!(has_line("_ => config.call_bound,"));
 }
 
 #[test]
@@ -111,10 +167,35 @@ fn sim21_the_app_opens_roundup_again_and_its_terminals_live_on() {
             assert_ne!(app.pid(), Some(first));
             assert!(stage.world.borrow().alive(terminal.pid));
 
+            let starts = app.starts();
             assert!(app.quit().await && !app.quit().await);
-            stage.after(Duration::from_millis(10)).await;
+            stage
+                .after(Duration::from_secs(AGAIN[0]) + Duration::from_secs(1))
+                .await;
             assert_eq!(app.pid(), None);
             assert!(!app.gave_up());
+            assert_eq!(app.starts(), starts);
+
+            let silent = stage.world.borrow().root().join("run/silent.sock");
+            let _listener = UnixListener::bind(&silent).unwrap();
+            let cases = [
+                ("daemon.ping", Value::Null, CALL),
+                ("rail.startDoor", Value::Null, CALL),
+                ("rail.startDoor", json!({"prompt": null}), CALL),
+                ("rail.startDoor", json!({"prompt": "go"}), RECEIPT_CALL),
+                ("agent.prompt", Value::Null, RECEIPT_CALL),
+                ("agent.restartMode", Value::Null, RECEIPT_CALL),
+            ];
+            for (method, params, bound) in cases {
+                let before = stage.now();
+                let reply = app.call_at(&silent, method, params).await;
+                assert_eq!(
+                    reply,
+                    Err(Failure::Cut(format!("no answer in {} s", bound.as_secs()))),
+                    "{method}"
+                );
+                assert_eq!(stage.now() - before, bound, "{method}");
+            }
         }
     };
     let ended = stage.run(&mut pool, LIMIT, story);

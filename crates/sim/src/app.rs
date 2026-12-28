@@ -10,12 +10,12 @@ use std::process::{ChildStdin, Stdio};
 use std::rc::Rc;
 use std::time::Duration;
 
-const AGAIN: [u64; 3] = [1, 3, 9];
-const READY: Duration = Duration::from_secs(10);
-const CALL: Duration = Duration::from_secs(30);
-const RECEIPT_CALL: Duration = Duration::from_secs(160);
+pub const AGAIN: [u64; 3] = [1, 3, 9];
+pub const READY: Duration = Duration::from_secs(10);
+pub const CALL: Duration = Duration::from_secs(30);
+pub const RECEIPT_CALL: Duration = Duration::from_secs(160);
 const PATIENCE: Duration = Duration::from_mins(10);
-const CLOSE: Duration = Duration::from_secs(9);
+pub const CLOSE: Duration = Duration::from_secs(9);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Failure {
@@ -49,6 +49,16 @@ pub struct App {
     gave_up: Cell<bool>,
 }
 
+fn bound_of(method: &str, params: &Value) -> Duration {
+    match method {
+        "agent.restartMode" | "agent.prompt" => RECEIPT_CALL,
+        "rail.startDoor" if params.get("prompt").is_some_and(|prompt| !prompt.is_null()) => {
+            RECEIPT_CALL
+        }
+        _ => CALL,
+    }
+}
+
 impl Connection {
     async fn call(&self, stage: &Stage, method: &str, params: Value) -> Reply {
         let id = self.next.replace(self.next.get() + 1);
@@ -56,10 +66,7 @@ impl Connection {
         self.calls.borrow_mut().insert(id, tell);
         let line = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
         drop(self.out.unbounded_send(format!("{line}\n").into_bytes()));
-        let limit = match method {
-            "agent.restartMode" | "agent.prompt" | "rail.startDoor" => RECEIPT_CALL,
-            _ => CALL,
-        };
+        let limit = bound_of(method, &params);
         match stage.within(limit, told).await {
             Some(Ok(reply)) => reply,
             Some(Err(_)) => Err(Failure::Cut(
@@ -261,6 +268,10 @@ impl App {
         true
     }
 
+    pub fn starts(&self) -> u32 {
+        self.starts.get()
+    }
+
     pub async fn call(&self, method: &str, params: Value) -> Reply {
         let connection = self
             .running
@@ -268,6 +279,18 @@ impl App {
             .as_ref()
             .map(|running| Rc::clone(&running.connection));
         match connection {
+            Some(connection) => connection.call(&self.stage, method, params).await,
+            None => Err(Failure::Away),
+        }
+    }
+
+    pub async fn call_at(
+        self: &Rc<Self>,
+        socket: &std::path::Path,
+        method: &str,
+        params: Value,
+    ) -> Reply {
+        match self.connect(socket) {
             Some(connection) => connection.call(&self.stage, method, params).await,
             None => Err(Failure::Away),
         }
