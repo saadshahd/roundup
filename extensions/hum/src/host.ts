@@ -1,3 +1,5 @@
+import type { Choose } from "../../../packages/contracts/generated/choose/Choose";
+import type { ChooseParams } from "../../../packages/contracts/generated/choose/ChooseParams";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 import type { Seen } from "./issue-end.ts";
 import type { CheckRan } from "./checks.ts";
@@ -55,6 +57,9 @@ export type Host = {
 	readonly land?: (agent: string) => Promise<{ readonly merged: true } | { readonly refused: string }>;
 	readonly base?: () => Promise<string>;
 	readonly requiresPr?: (base: string) => Promise<boolean>;
+	readonly needsApproval?: (base: string) => Promise<boolean>;
+	readonly prState?: (number: number) => Promise<"open" | "merged" | "closed">;
+	readonly choose?: (params: ChooseParams) => Promise<Choose>;
 	readonly requiredChecks?: (base: string) => Promise<readonly string[]>;
 	readonly draftPath?: (branch: string) => Promise<string | undefined>;
 	readonly draftExists?: (path: string) => Promise<boolean>;

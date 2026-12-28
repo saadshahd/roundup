@@ -1,5 +1,6 @@
 import type { Wait } from "./panel.ts";
 import type { CapEntry } from "./run-cap.ts";
+import type { ReviewSkip, Skip } from "./skip.ts";
 import type { HumConfig as Config, Kind, Level } from "./schema.ts";
 
 export type PartRecord = { id: number; readonly title: string; readonly body: string; blockers: number[]; answer?: "without" };
@@ -22,6 +23,9 @@ export type Run = {
 	agent?: string;
 	clear?: boolean;
 	skipped?: string[];
+	skips?: Record<string, Skip>;
+	reviewSkip?: ReviewSkip | undefined;
+	ghApproved?: true | undefined;
 	last?: string;
 	agents?: Record<string, string>;
 	approved?: string;

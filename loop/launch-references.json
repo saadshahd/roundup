@@ -730,5 +730,10 @@
     "cleanup": "Waits for each `--version` run and removes its temporary HOME; plays go through apps/roundup.py, which stops its own Daemon.",
     "data": "Hashes `rup`, `rupd` and `herdr-core` and asks the first one present its version under a temporary HOME; no Daemon launch here.",
     "kind": "reference"
+  },
+  "crates/rupd/tests/af30_numeric_pad_name.rs": {
+    "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir.",
+    "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
+    "kind": "reference"
   }
 }
