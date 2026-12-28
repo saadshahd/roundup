@@ -242,7 +242,7 @@
   }
   .milkdown .tableWrapper {
     overflow-x: auto;
-    overscroll-behavior: contain;
+    overscroll-behavior: contain auto;
   }
   .milkdown :is(td, th) {
     position: relative;
@@ -399,7 +399,7 @@
 
 .milkdown .table-wrapper:has(col) {
   overflow-x: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: contain auto;
 }
 .milkdown table.children:has(col) {
   display: table;
