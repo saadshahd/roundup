@@ -148,6 +148,10 @@ export const pathOf = ({ todo, kind, held, state, done, turn, question, link, pa
 
 		if (name === "Build" && group.some((raw) => raw.state !== undefined && kind.machine.states[raw.state]?.invoke?.src === "fix") && fixes > 0) step.note = `Sent back ${fixes === 1 ? "once" : `${fixes} times`}${held.failure === undefined ? "" : `: ${held.failure}`}`;
 
+		if (name === "Build" && held.issue !== undefined && last.mark !== "done") step.note = [`Waits for GitHub to build Issue #${held.issue.number}`, ...(held.issue.prs?.length ? [`Pull requests ${held.issue.prs.map((number) => `#${number}`).join(", ")}`] : [])].join(". ");
+
+		if (held.stepPr !== undefined && last.state === held.stepPr.step) step.note = [`Pull request #${held.stepPr.number}`, mergeNote({ ...held, pr: held.stepPr }) ?? "Waits for GitHub"].join(": ");
+
 		if (held.parts !== undefined && (name === "Plan" || name === "Parts") && last.mark !== "next") step.note = `Split into ${held.parts.length} parts`;
 
 		if (name === "Build" && isTyped(kind) && link !== undefined && held.pr !== undefined) step.link = { text: `#${held.pr.number}`, url: link };

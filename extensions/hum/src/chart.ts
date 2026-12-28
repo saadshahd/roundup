@@ -15,6 +15,8 @@ export type Held = {
 	readonly draft?: string | undefined;
 	readonly waitingChecks?: true | undefined;
 	readonly pr?: { readonly number: number; readonly standing?: "checks" | "review" | "merge" | undefined } | undefined;
+	readonly issue?: { readonly number: number; readonly prs?: readonly number[] | undefined; readonly waiting?: true | undefined } | undefined;
+	readonly stepPr?: { readonly number: number; readonly step: string; readonly standing?: "checks" | "review" | "merge" | undefined } | undefined;
 	readonly note?: string | undefined;
 	readonly log?: readonly string[] | undefined;
 	readonly fixRuns?: readonly number[] | undefined;

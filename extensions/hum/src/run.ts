@@ -5,7 +5,11 @@ import { declaredKind, eventsOf, interactionOf, isClear, nextStep, takenKind, ta
 import { runCapAsk, runCapReached, runsSinceAnswer } from "./run-cap.ts";
 import { refusal, handing, accepted, adoptable, agentName, choiceOf, groupOf, wholeOf, startedOn, finishing, FINISHED, fixesSinceAnswer, kindAndVersion, nameIn, PROOF_MARK, promptOf, reads, reportsOf, settled, silence } from "./steps.ts";
 import { askTextOf, checksReady, clearFailureOnStart, extraFor, isPickGoOn, markTypedReport, reaskIfMissing, skipLateDone } from "./typed-steps.ts";
-import { createEnding, UNREVIEWED } from "./ending.ts";
+import { filedMark, numberOf } from "./issue-end.ts";
+import { createStepPr } from "./step-pr.ts";
+import { createIssueWait } from "./issue-wait.ts";
+import { createEnding } from "./ending.ts";
+import { createRunEnd } from "./run-end.ts";
 import { createTally } from "./tally.ts";
 import { createParting } from "./parting.ts";
 import { accounted } from "./parts.ts";
@@ -27,7 +31,7 @@ type Answer = { readonly text?: string; readonly choice?: string };
 
 export type Report = { readonly deny: string } | { readonly done: true };
 
-const NO_PR = "No pull request: main does not need one", branchOf = (todo: number): string => `hum/${todo}`;
+const branchOf = (todo: number): string => `hum/${todo}`;
 
 export const createRuns = (host: Host, library: Library) => {
 	const runs = new Map<number, Run>();
@@ -133,7 +137,8 @@ export const createRuns = (host: Host, library: Library) => {
 		const role = node?.invoke?.src ?? run.state;
 		const branch = run.branch ?? branchOf(id);
 		const choice = choiceOf(library.config ?? config, run, role);
-		const params = spawnOf(await promptOf(host, library, todo, role, reportsOf(run), run.handed, await extraFor(host, run, role, branch)), choice, { id, run, role, answer, name: agentName(todo, run), group: groupOf(todo, wholeOf(id, parked, runs)), branch, parts: partsLine(run, (part) => (through.get(part) ?? parked.get(part) ?? runs.get(part))?.pr?.number) });
+		const marked = node?.meta?.issue === undefined ? "" : `\n\nPut the line "${filedMark(id)}" in the body of the Issue you file.`;
+		const params = spawnOf(`${await promptOf(host, library, todo, role, reportsOf(run), run.handed, await extraFor(host, run, role, branch))}${marked}`, choice, { id, run, role, answer, name: agentName(todo, run), group: groupOf(todo, wholeOf(id, parked, runs)), branch, parts: partsLine(run, (part) => (through.get(part) ?? parked.get(part) ?? runs.get(part))?.pr?.number) });
 		const earlier = run.last;
 
 		await host.worktree?.(params.worktree.branch);
@@ -170,6 +175,15 @@ export const createRuns = (host: Host, library: Library) => {
 	const startStep = async (id: number, run: Run, answer?: string): Promise<void> => {
 		let agent: string | undefined;
 		const src = run.kind.machine.states[run.state]?.invoke?.src;
+		const meta = run.kind.machine.states[run.state]?.meta;
+
+		if (meta?.github === true && run.issue !== undefined) return void (await guarded(id, run, () => issueWait.hold(id, run)));
+
+		if (meta?.issue !== undefined && run.issue === undefined) {
+			const filed = await host.issueFiled?.(id);
+
+			if (filed !== undefined) return void (await guarded(id, run, async () => ((await issueWait.recorded(id, run, filed)) ? undefined : advance(id, run, nextStep(run.kind, run.state, "done", reads(run))))));
+		}
 
 		if (src === "split" || src === "parts") return void (await guarded(id, run, () => (src === "split" ? splitPlan(host, { park, persist, wait }, id, run) : joined(host, { branchOf, moveOn }, id, run))));
 
@@ -314,6 +328,7 @@ export const createRuns = (host: Host, library: Library) => {
 	const parting = createParting(host, { parked, continuing, queue, waiting, open, stopped, landed, unreviewed, branchOf, persist, finish, release, settle, ask, stop: (id) => stop(id), halted: (id) => api.halted(id), returned: (id) => api.returned(id) });
 	const { wait, haltParts, partsCheck, partAnswered } = parting;
 
+	const issueWait = createIssueWait(host, { parked, persist, finish, ended: (...a) => conclude(...a), park: (...a) => park(...a) });
 	const { follow, conclude, openPr } = createEnding(host, { stoppedPr: tally.stoppedPr, parked, runs, through, landed, unreviewed, persist, settle, finish, release, hasWaiting: () => waiting.size > 0, count: tally.ended });
 
 	const landing = createLanding(host, {
@@ -328,6 +343,8 @@ export const createRuns = (host: Host, library: Library) => {
 		stick: (id, run, text, again, why) => park(id, run, "stuck", text, [again, "Stop"], undefined, why),
 	});
 
+	const stepPrs = createStepPr(host, { parked, persist, finish, branchOf: (id, run) => run.branch ?? branchOf(id), resume: (...a) => resume(...a), advance: (...a) => advance(...a), stands: tally.stands, redraw, reviewCheck: config.reviewCheck });
+
 	const stop = async (id: number): Promise<void> => {
 		await openPr(id, parked.get(id));
 		parked.delete(id);
@@ -339,40 +356,7 @@ export const createRuns = (host: Host, library: Library) => {
 		await settle();
 	};
 
-	const end = async (id: number, run: Run, state: string | undefined): Promise<void> => {
-		const node = state === undefined ? undefined : run.kind.machine.states[state];
-
-		if (node?.tags?.includes("stuck")) {
-			return park(id, run, "stuck", `The step ${run.state} ended stuck. Run again, or stop?`, ["Run again", "Stop"], undefined, `${run.state} ended stuck`);
-		}
-
-		if (node?.type !== "final") unmoved.set(id, run);
-
-		if (node?.type === "final" && run.talks) {
-			const left = (await host.unlanded?.(run.branch ?? branchOf(id))) ?? [];
-
-			run.unlanded = left.length === 0 ? undefined : left;
-
-			if ((run.merged === true && run.approved === undefined) || run.parts?.some((part) => unreviewed.has(part.id)) === true) {
-				unreviewed.add(id);
-				await host.comment?.(id, UNREVIEWED);
-			} else {
-				if (run.merged === true) run.note = NO_PR;
-
-				landed.add(id);
-			}
-
-			if (run.taken?.some(([, to]) => run.kind.machine.states[to]?.on?.merged !== undefined) === true) await tally.ended(run, !unreviewed.has(id));
-
-			through.set(id, run);
-			await host.complete(id);
-			await host.hideAll?.(String(id));
-
-			if (waiting.size > 0) await (await partsCheck(), release());
-		}
-
-		return finish(id);
-	};
+	const end = createRunEnd(host, { park, finish, release, partsCheck, branchOf, unmoved, waiting, landed, unreviewed, through, count: tally.ended });
 
 	const reaskDraft = (id: number, run: Run): Promise<boolean> => reaskIfMissing(host, { close, parked, runs, startStep }, id, run);
 
@@ -635,7 +619,11 @@ export const createRuns = (host: Host, library: Library) => {
 				run.why = undefined;
 			}
 
+			if (run.stepPr?.number === frame.number) return stepPrs.heard(id, run, frame);
+
 			if (run.pr === undefined || run.pr.number !== frame.number) return;
+
+			if (run.pr.foreign === true) return tally.stands(run.pr, frame) ? redraw() : undefined;
 
 			if (over) {
 				await close(id);
@@ -765,6 +753,12 @@ export const createRuns = (host: Host, library: Library) => {
 				Object.assign(run, { agent: undefined, unreported: undefined, handed: handing(run, { note, issue, file }) });
 
 				if (held) await Promise.all([close(id), host.takeBack?.(id)]);
+
+				const filed = numberOf(issue);
+
+				if (filed !== undefined && (await issueWait.recorded(id, run, filed))) return;
+
+				if (event === "done" && stepPrs.lands(run)) return stepPrs.open(id, run);
 
 				const go = () => advance(id, run, nextStep(run.kind, run.state, event, reads(run)), agent);
 
@@ -977,6 +971,7 @@ export const createRuns = (host: Host, library: Library) => {
 
 			await partsCheck();
 			await release();
+			await issueWait.tick();
 		},
 	};
 
