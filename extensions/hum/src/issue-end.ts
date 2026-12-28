@@ -29,7 +29,7 @@ const queryOf = (issues: readonly number[]): string =>
 		.map((issue) => `${alias(issue)}: issue(number: ${issue}) { state stateReason timelineItems(first: 100, itemTypes: [CROSS_REFERENCED_EVENT]) { nodes { ... on CrossReferencedEvent { source { ... on PullRequest { number state createdAt body reviewDecision } } } } } }`)
 		.join(" ")} } }`;
 
-const names = (body: string, issue: number): boolean => new RegExp(`\\b(?:closes|refs)\\s+#${issue}(?!\\d)`, "i").test(body);
+export const names = (body: string, issue: number): boolean => new RegExp(`\\b(?:closes|refs)\\s+#${issue}(?!\\d)`, "i").test(body);
 
 const STATES = { OPEN: "open", MERGED: "merged", CLOSED: "closed" } as const;
 
