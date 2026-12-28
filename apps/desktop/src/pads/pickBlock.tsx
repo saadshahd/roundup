@@ -88,7 +88,8 @@ export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, send: Bl
   if ("error" in parsed) return showUnreadable(host, text, parsed.error);
 
   const releases: (() => void)[] = [];
-  const earlier = record?.recorded(copy.pickBlockName(place?.() ?? { n: 1, heading: null })) ?? null;
+  const here = place?.();
+  const earlier = here ? record?.recorded(copy.pickBlockName(here)) ?? null : null;
   const [picked, setPicked] = createSignal<string | null>(earlier);
   const [delivery, show] = createSignal<Delivery>(earlier === null ? { kind: "idle" } : { kind: "earlier", lead: copy.pickLead(earlier, false) });
   let pending: string | null = null;
@@ -121,7 +122,14 @@ export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, send: Bl
 
     if (letter === null || letter === was || letter === pending) return;
     const option = parsed.options.find((candidate) => candidate.letter === letter);
-    const where = place?.() ?? { n: 1, heading: null };
+    const where = place?.();
+
+    if (!where) {
+      show({ kind: "failed", text: copy.pickBlockMissing, retry: () => { choose(letter); } });
+
+      return;
+    }
+
     const changed = was !== null;
     const lead = copy.pickLead(letter, changed);
 

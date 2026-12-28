@@ -372,7 +372,22 @@ impl Pads {
         let block = blocks
             .iter()
             .find(|block| block.name == p.block)
-            .ok_or_else(|| Error::not_found(format!("{} in pad {}", p.block, pad.name)))?;
+            .ok_or_else(|| {
+                let held: Vec<String> = blocks.iter().map(|b| format!("“{}”", b.name)).collect();
+                Error::new(
+                    rpc::code::NOT_FOUND,
+                    format!(
+                        "Pad {} holds no pick block named “{}”; it holds {}",
+                        pad.name,
+                        p.block,
+                        if held.is_empty() {
+                            "none".to_owned()
+                        } else {
+                            held.join(", ")
+                        }
+                    ),
+                )
+            })?;
         let index = match p.letter.as_bytes() {
             [letter @ b'A'..=b'Z'] => usize::from(letter - b'A'),
             _ => {

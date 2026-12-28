@@ -534,6 +534,9 @@ pub(crate) fn rules(text: &str) -> Verdict {
     if let Some(line) = question_line(&tail) {
         return asks(sentence(line));
     }
+    if let Some(line) = pick_line(&tail) {
+        return asks(sentence(line));
+    }
     let flat = format!(" {} ", without_denied(&tail).join(" "));
     let has = |list: &[&str]| {
         list.iter()
@@ -554,6 +557,29 @@ pub(crate) fn rules(text: &str) -> Verdict {
     } else {
         Verdict::Reports
     }
+}
+
+const PICK_PHRASES: [&str; 5] = [
+    "choose one of",
+    "pick one of",
+    "which of",
+    "let me know which",
+    "tell me which",
+];
+
+fn pick_line(tail: &str) -> Option<&str> {
+    let line = tail.lines().rev().find(|line| !line.trim().is_empty())?;
+    let lower = line.to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric() && c != ',')
+        .collect();
+    let letters = words.windows(2).any(|pair| {
+        pair[0] == "pick"
+            && pair[1].len() == 2
+            && pair[1].ends_with(',')
+            && pair[1].as_bytes()[0].is_ascii_alphabetic()
+    });
+    (letters || PICK_PHRASES.iter().any(|phrase| lower.contains(phrase))).then_some(line)
 }
 
 const POINTS_ELSEWHERE: [&str; 4] = ["that", "its", "another", "the child's"];
