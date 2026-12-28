@@ -19,6 +19,7 @@ mod hu201;
 mod hu216;
 mod hu221;
 mod hu224;
+mod hu225;
 mod hu26;
 mod hu32;
 mod hu4;

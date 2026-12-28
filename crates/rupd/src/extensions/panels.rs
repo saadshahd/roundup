@@ -902,6 +902,22 @@ fn resolved(path: &Path) -> PathBuf {
             };
             continue;
         }
+        if head.components().next_back() == Some(std::path::Component::ParentDir) {
+            let mut up = 0;
+            let mut base = head.clone();
+            while base.components().next_back() == Some(std::path::Component::ParentDir) {
+                up += 1;
+                base.pop();
+            }
+            for _ in 0..up {
+                if base.file_name().is_none() {
+                    return path.to_path_buf();
+                }
+                base.pop();
+            }
+            head = base;
+            continue;
+        }
         let parent = head.parent().map(Path::to_path_buf);
         let name = head.file_name().map(|name| name.to_owned());
         match (parent, name) {
