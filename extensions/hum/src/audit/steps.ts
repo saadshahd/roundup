@@ -45,7 +45,7 @@ const make = (id: string, name: string, who: Step["who"], extra: Partial<Step> =
 	return id === "ask" ? step : { fails: FAILS.get(id) ?? "you", ...step };
 };
 
-const RULES = { issue: "nobody asked for one", folder: "the Issue already has them", look: "nobody asked to look at it", pad: "the answer is short" } as const;
+export const RULES = { issue: "nobody asked for one", folder: "the Issue already has them", look: "nobody asked to look at it", pad: "the answer is short" } as const;
 
 export const draftSkill = (ask: HistoryAsk, mark: HistoryAsk["marks"][number]): boolean => {
 	const drafted = ask.marks.find((one) => one.kind === "draft");
