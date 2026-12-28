@@ -182,8 +182,8 @@ fn status_row(line: &str) -> bool {
             .starts_with("Context")
 }
 
-pub(crate) fn screen_asks(lines: &[String]) -> Option<String> {
-    let text = lines
+pub(crate) fn closing_text(lines: &[String]) -> String {
+    lines
         .iter()
         .map(|line| line.trim_end())
         .filter(|line| {
@@ -193,7 +193,11 @@ pub(crate) fn screen_asks(lines: &[String]) -> Option<String> {
                 && !status_row(line)
         })
         .collect::<Vec<_>>()
-        .join("\n");
+        .join("\n")
+}
+
+pub(crate) fn screen_asks(lines: &[String]) -> Option<String> {
+    let text = closing_text(lines);
     match crate::stop_judge::rules(&text) {
         crate::stop_judge::Verdict::Asks(question) => Some(crate::stop_judge::label(&question)),
         _ => None,

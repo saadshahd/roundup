@@ -296,7 +296,7 @@ async fn a7180f_the_closing_paragraph_is_read_from_the_last_4000_bytes() {
     let provider = FakeProvider::new(stop_on(), vec![(None, Ok(vec![yes_no(0.1, 0.1)]))]);
     fixture.shared.decide.publish(provider.toggles);
     fixture.shared.decide.bind(provider.clone());
-    let tail = format!("{}Tell me which one.", "é".repeat(1991));
+    let tail = format!("{}Ok, which one now.", "é".repeat(1991));
     fixture.turn(&format!("The first line is too old.\n{tail}"));
     provider.wait_requests(1).await;
     let state: Value = serde_json::from_str(&provider.recorded()[0].state).unwrap();

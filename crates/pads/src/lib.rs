@@ -42,6 +42,31 @@ impl Pads {
         Ok(self.store()?.get(name).map_err(Error::internal)?)
     }
 
+    pub fn waiting_in(&self, text: &str) -> Result<Option<String>, RpcError> {
+        let store = self.store()?;
+        let mut names: Vec<String> = Vec::new();
+        let mut open = 0;
+        for url in text.split("roundup://pad/").skip(1).map(|rest| {
+            rest.split(|c: char| c.is_whitespace() || ")]>\"'".contains(c))
+                .next()
+        }) {
+            let link = format!("roundup://pad/{}", url.unwrap_or_default());
+            let Ok(link) = reference::parse(&link) else {
+                continue;
+            };
+            if names.contains(&link.name) {
+                continue;
+            }
+            let Some(pad) = store.get(&link.name).map_err(Error::internal)? else {
+                continue;
+            };
+            let kept = pick::keep(store.picks(&pad.name).map_err(Error::internal)?, &pad.text);
+            open += pick::blocks(&pad.text).len().saturating_sub(kept.len());
+            names.push(link.name);
+        }
+        Ok((open > 0).then(|| pick::waiting(open)))
+    }
+
     pub fn was_deleted(&self, name: &str) -> Result<bool, RpcError> {
         let found = self
             .store()?

@@ -39,6 +39,8 @@ pub trait Wiring: Send + Sync {
     fn starts_since(&self, since: i64) -> Result<Vec<(String, u32)>, RpcError>;
 
     fn counting_since(&self) -> Result<Option<i64>, RpcError>;
+
+    fn pad_waits(&self, text: &str) -> Option<String>;
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -202,5 +204,9 @@ impl Wiring for Quiet {
 
     fn counting_since(&self) -> Result<Option<i64>, RpcError> {
         Ok(None)
+    }
+
+    fn pad_waits(&self, _: &str) -> Option<String> {
+        None
     }
 }

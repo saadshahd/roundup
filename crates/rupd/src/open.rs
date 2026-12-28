@@ -68,7 +68,9 @@ impl Daemon {
         let messages = Arc::new(std::sync::OnceLock::<Arc<messages::Messages>>::new());
         let touches = Arc::new(Touches::open(dir)?);
         let todos = Arc::new(todos::Todos::open(dir, bus.clone())?);
+        let wired_pads = Arc::new(std::sync::OnceLock::<Arc<pads::Pads>>::new());
         let wiring = Arc::new(DaemonWiring {
+            pads: Arc::clone(&wired_pads),
             naming: Arc::clone(&naming),
             todos: Arc::clone(&todos),
             messages: Arc::clone(&messages),
@@ -106,6 +108,7 @@ impl Daemon {
         let agents_at = begun.elapsed();
         let agents_module: Arc<dyn Module> = agents.clone();
         let pads = Arc::new(pads::Pads::open(dir, bus.clone())?);
+        let _ = wired_pads.set(Arc::clone(&pads));
         let boards = Arc::new(boards::Boards::open(dir, bus.clone())?);
         let rail = Arc::clone(&agents);
         pads.set_roster(move || {
@@ -480,6 +483,7 @@ struct DaemonWiring {
     messages: Arc<std::sync::OnceLock<Arc<messages::Messages>>>,
     bus: Bus,
     touches: Arc<Touches>,
+    pads: Arc<std::sync::OnceLock<Arc<pads::Pads>>>,
 }
 
 #[async_trait::async_trait]
@@ -514,6 +518,10 @@ impl agents::Wiring for DaemonWiring {
 
     fn starts_since(&self, since: i64) -> Result<Vec<(String, u32)>, RpcError> {
         data::read_engine_starts(&self.naming.lock(), since).map_err(RpcError::internal)
+    }
+
+    fn pad_waits(&self, text: &str) -> Option<String> {
+        self.pads.get()?.waiting_in(text).ok().flatten()
     }
 
     fn counting_since(&self) -> Result<Option<i64>, RpcError> {

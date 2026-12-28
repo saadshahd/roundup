@@ -129,7 +129,12 @@ impl Shared {
             let Ok(screen) = shared.terminals.read_screen(&terminal, None) else {
                 return;
             };
-            if let Some(label) = crate::agy::hook::screen_asks(&screen.lines) {
+            let asks = crate::agy::hook::screen_asks(&screen.lines).or_else(|| {
+                shared
+                    .wiring
+                    .pad_waits(&crate::agy::hook::closing_text(&screen.lines))
+            });
+            if let Some(label) = asks {
                 let asked = Observation::ScreenAsked {
                     from: Kind::Idle,
                     label,

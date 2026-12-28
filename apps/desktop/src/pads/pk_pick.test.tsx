@@ -8,7 +8,7 @@ import PadRichEditor from "./PadRichEditor";
 import type { PadEditorHandle } from "./PadRichEditor";
 import type { MermaidApi } from "./mermaidBlock";
 import { bundledRenderers, useRenderers } from "./visualKinds";
-import { readPick } from "./pickBlock";
+import { mountPick, readPick } from "./pickBlock";
 import { copy } from "./copy";
 import { AskBar } from "../ask/AskBar";
 import type { RailNode } from "@contracts/agent/RailNode";
@@ -526,4 +526,23 @@ it("pk17_three_options_holding_tables_draw_each_caption_across_its_cell", async 
     expect(each.querySelector(".pick-head")?.contains(each.querySelector(".pick-letter"))).toBe(true);
     expect(each.querySelector(".pick-head")?.contains(caption ?? null)).toBe(true);
   }
+});
+
+it("pk18_a_heading_with_inline_code_names_the_same_block_in_rupd_and_the_app", async () => {
+  const { app } = await mountPad(`## \`/break-ui\` report (\`origin/main\` code audit)\n\n${three()}`);
+
+  pickOption(0);
+  await waitFor(() => expect(sends(app)).toHaveLength(1));
+  expect(sends(app)[0]).toEqual(expect.objectContaining({ body: "picked A “Flow” in pick 1 under “/break-ui report (origin/main code audit)” of “Plan”" }));
+});
+
+it("pk18_a_block_with_no_place_sends_nothing_and_shows_one_error", async () => {
+  const send = vi.fn();
+  const host = document.createElement("div");
+
+  document.body.appendChild(host);
+  mountPick(() => new Map(), send)(host, { text: `agent: docs\n${option("One", code)}${option("Two", code)}`, readonly: true, replace: () => {} });
+  pickOption(0);
+  await waitFor(() => expect(host.textContent).toContain(copy.pickBlockMissing));
+  expect(send).not.toHaveBeenCalled();
 });
