@@ -1,7 +1,7 @@
 import shipped from "../defaults/hum.json" with { type: "json" };
 import { tailOf } from "./checks.ts";
 import type { Host } from "./host.ts";
-import { interactionOf, nextStep } from "./machine.ts";
+import { interactionOf, isTyped, nextStep } from "./machine.ts";
 import { brief, UNPUSHED } from "./rows.ts";
 import type { Run } from "./saved.ts";
 import type { Kind } from "./schema.ts";
@@ -27,9 +27,30 @@ type Moves = {
 	readonly reviewCheck: string;
 };
 
-const typed = (kind: Kind): boolean => Object.values(kind.machine.states).some((node) => node.end !== undefined);
-
 const fixingOf = (kind: Kind): string | undefined => Object.entries(kind.machine.states).find(([, node]) => node.invoke?.src === "fix")?.[0];
+
+const stateWith = (kind: Kind, src: string): string | undefined => Object.entries(kind.machine.states).find(([, node]) => node.invoke?.src === src)?.[0];
+
+const fixTargetOf = (kind: Kind, run: Run, source: "failed" | "changes" | "conflicts"): string | undefined => {
+	if (!isTyped(kind)) return fixingOf(kind);
+
+	const checks = stateWith(kind, "checks");
+	const review = stateWith(kind, "review");
+	const merge = Object.entries(kind.machine.states).find(([, node]) => node.on?.merged !== undefined)?.[0];
+	const readsNow = reads(run);
+
+	if (source === "failed" && checks !== undefined) return nextStep(kind, checks, "error", readsNow);
+
+	if (source === "changes" && review !== undefined) return nextStep(kind, review, "request-changes", readsNow);
+
+	if (source === "conflicts" && merge !== undefined) {
+		const fromMerge = nextStep(kind, merge, "failed", readsNow);
+
+		if (fromMerge !== undefined) return fromMerge;
+	}
+
+	return (checks === undefined ? undefined : nextStep(kind, checks, "error", readsNow)) ?? (review === undefined ? undefined : nextStep(kind, review, "request-changes", readsNow));
+};
 
 export const createLanding = (host: Host, { branchOf, persist, advance, stick, follow, place, asked, ended, reviewCheck }: Moves) => {
 	const push = async (id: number, run: Run): Promise<void> => {
@@ -53,7 +74,7 @@ export const createLanding = (host: Host, { branchOf, persist, advance, stick, f
 	const openPr = async (id: number, run: Run, branch: string, base: string, closes: boolean, arm: boolean): Promise<void> => {
 		const todo = await host.todo(id);
 
-		if (typed(run.kind)) await host.commit?.(branch, todo.title);
+		if (isTyped(run.kind)) await host.commit?.(branch, todo.title);
 
 		await host.push?.(branch);
 
@@ -88,7 +109,7 @@ export const createLanding = (host: Host, { branchOf, persist, advance, stick, f
 	const built = async (id: number, run: Run, to: string | undefined): Promise<void> => {
 		const states = run.kind.machine.states;
 
-		if (!run.talks || !typed(run.kind) || to === undefined || states[run.state]?.invoke?.src !== "build" || states[to]?.invoke?.src === "split") return;
+		if (!run.talks || !isTyped(run.kind) || to === undefined || states[run.state]?.invoke?.src !== "build" || states[to]?.invoke?.src === "split") return;
 
 		const base = (await host.base?.()) ?? "";
 
@@ -110,7 +131,38 @@ export const createLanding = (host: Host, { branchOf, persist, advance, stick, f
 		await host.commit?.(branch, (await host.todo(id)).title);
 		await host.push?.(branch);
 		pr.head = head;
+
+		if (isTyped(run.kind) && run.reviewedHead !== undefined && head !== run.reviewedHead) {
+			run.approved = undefined;
+			run.reviewedHead = undefined;
+		}
+
 		await persist(id);
+	};
+
+	const recheck = async (id: number, run: Run, to: string | undefined): Promise<string | undefined> => {
+		const { pr } = run;
+
+		if (!run.talks || !isTyped(run.kind) || pr === undefined || to === undefined) return to;
+
+		const src = run.kind.machine.states[run.state]?.invoke?.src;
+		const isMerge = run.kind.machine.states[run.state]?.on?.merged !== undefined;
+
+		if (src === undefined || src === "build" || src === "checks" || src === "review" || src === "fix" || src === "split" || src === "parts" || isMerge) return to;
+
+		const branch = branchOf(id, run);
+		const head = await host.head?.(branch);
+
+		if (head === undefined || head === pr.head) return to;
+
+		await host.push?.(branch);
+		pr.head = head;
+		run.approved = undefined;
+		run.reviewedHead = undefined;
+		run.lateDone = [...(run.lateDone ?? []).filter((step) => step !== run.state), run.state];
+		await persist(id);
+
+		return stateWith(run.kind, "checks") ?? stateWith(run.kind, "review") ?? to;
 	};
 
 	const armed = async (id: number, run: Run, branch: string, base: string): Promise<void> => {
@@ -173,7 +225,20 @@ export const createLanding = (host: Host, { branchOf, persist, advance, stick, f
 			if (review !== undefined) return advance(id, run, review);
 		}
 
-		if (run.last === undefined || host.land === undefined || host.base === undefined) return stuck("The step left no Worktree to land.", "landing refused: the step left no Worktree");
+		if (isTyped(run.kind) && run.reviewedHead !== undefined) {
+			const head = (await host.head?.(branch)) ?? run.pr?.head;
+
+			if (head !== undefined && head !== run.reviewedHead) {
+				const review = stateWith(run.kind, "review");
+
+				run.approved = undefined;
+				run.reviewedHead = undefined;
+
+				if (review !== undefined) return advance(id, run, review);
+			}
+		}
+
+		if (host.base === undefined) return stuck("The step left no Worktree to land.", "landing refused: the step left no Worktree");
 
 		const base = await host.base();
 
@@ -182,12 +247,14 @@ export const createLanding = (host: Host, { branchOf, persist, advance, stick, f
 
 			const { pr } = run;
 
-			if (typed(run.kind)) return refused(() => armed(id, run, branch, base), stuck);
+			if (isTyped(run.kind)) return refused(() => armed(id, run, branch, base), stuck);
 
 			if (pr !== undefined && pr.again !== "open") return refused(() => update(id, run, branch, pr), stuck);
 
 			return refused(() => open(id, run, branch, base), stuck);
 		}
+
+		if (run.last === undefined || host.land === undefined) return stuck("The step left no Worktree to land.", "landing refused: the step left no Worktree");
 
 		try {
 			await host.syncBase?.(base);
@@ -230,10 +297,10 @@ export const createLanding = (host: Host, { branchOf, persist, advance, stick, f
 		return advance(id, run, fixingOf(run.kind) ?? run.kind.machine.initial, undefined, `${conflict} Run \`git rebase ${base}\` in this Worktree, settle each conflict so the change still does its work on ${base}, and finish the rebase.`);
 	};
 
-	const fixOn = (id: number, run: Run): (() => Promise<void>) => () => advance(id, run, fixingOf(run.kind) ?? run.kind.machine.initial);
+	const fixOn = (id: number, run: Run, target?: string): (() => Promise<void>) => () => advance(id, run, target ?? fixingOf(run.kind) ?? run.kind.machine.initial);
 
-	const fixPr = async (id: number, run: Run, pr: NonNullable<Run["pr"]>, text: string): Promise<void> => {
-		const fixing = fixingOf(run.kind);
+	const fixPr = async (id: number, run: Run, pr: NonNullable<Run["pr"]>, text: string, source: "failed" | "changes" | "conflicts"): Promise<void> => {
+		const fixing = fixTargetOf(run.kind, run, source);
 
 		if (fixing === undefined) {
 			pr.again = undefined;
@@ -242,10 +309,11 @@ export const createLanding = (host: Host, { branchOf, persist, advance, stick, f
 		}
 
 		run.failure = text;
+		run.waitingChecks = undefined;
 		pr.head = await host.head?.(branchOf(id, run));
 		pr.again = "fix";
 
-		return place(id, run, fixOn(id, run), FIX_PR);
+		return place(id, run, fixOn(id, run, fixing), FIX_PR);
 	};
 
 	const bring = async (id: number, run: Run, pr: NonNullable<Run["pr"]>): Promise<void> => {
@@ -255,11 +323,20 @@ export const createLanding = (host: Host, { branchOf, persist, advance, stick, f
 		try {
 			const { conflicts } = (await host.bring?.(branch, base)) ?? { conflicts: ["the base could not be brought in on this Mac"] };
 
-			if (conflicts.length > 0) return fixPr(id, run, pr, `git stopped bringing ${base} into the branch; these files conflict: ${conflicts.join(", ")}. A merge is in progress in this Worktree: settle each conflict so the change still does its work on ${base}, and finish the merge.`);
+			if (conflicts.length > 0) return fixPr(id, run, pr, `git stopped bringing ${base} into the branch; these files conflict: ${conflicts.join(", ")}. A merge is in progress in this Worktree: settle each conflict so the change still does its work on ${base}, and finish the merge.`, "conflicts");
 
 			await host.push?.(branch);
 			pr.head = await host.head?.(branch);
 			pr.again = undefined;
+
+			if (isTyped(run.kind) && run.reviewedHead !== undefined && pr.head !== undefined && pr.head !== run.reviewedHead) {
+				const review = stateWith(run.kind, "review");
+
+				run.approved = undefined;
+				run.reviewedHead = undefined;
+
+				if (review !== undefined && run.kind.machine.states[run.state]?.on?.merged !== undefined) return place(id, run, () => advance(id, run, review), FIX_PR);
+			}
 
 			return persist(id);
 		} catch (error) {
@@ -290,15 +367,25 @@ export const createLanding = (host: Host, { branchOf, persist, advance, stick, f
 			return stick(id, run, `PR #${pr.number} was closed without a merge`, "Run again", `PR #${pr.number} was closed without a merge`);
 		}
 
+		if (isTyped(run.kind) && run.reviewedHead !== undefined && frame.head !== run.reviewedHead && !asked(id)) {
+			const review = stateWith(run.kind, "review");
+
+			run.approved = undefined;
+			run.reviewedHead = undefined;
+			pr.head = frame.head;
+
+			if (review !== undefined && run.kind.machine.states[run.state]?.on?.merged !== undefined) return place(id, run, () => advance(id, run, review), FIX_PR);
+		}
+
 		const key = `${frame.state}@${frame.head}`;
 
 		if (frame.state === "waiting" || asked(id) || pr.acted === key) return;
 
 		pr.acted = key;
 
-		if (frame.state === "failed") return fixPr(id, run, pr, `The required checks failed on pull request #${pr.number}:\n${frame.failed.map(({ name, link }) => `- ${name}: ${link}`).join("\n")}`);
+		if (frame.state === "failed") return fixPr(id, run, pr, `The required checks failed on pull request #${pr.number}:\n${frame.failed.map(({ name, link }) => `- ${name}: ${link}`).join("\n")}`, "failed");
 
-		if (frame.state === "changes") return fixPr(id, run, pr, `A reviewer asked for changes on pull request #${pr.number}:\n${frame.changes.map((link) => `- ${link}`).join("\n")}`);
+		if (frame.state === "changes") return fixPr(id, run, pr, `A reviewer asked for changes on pull request #${pr.number}:\n${frame.changes.map((link) => `- ${link}`).join("\n")}`, "changes");
 
 		return bring(id, run, pr);
 	};
@@ -323,5 +410,5 @@ export const createLanding = (host: Host, { branchOf, persist, advance, stick, f
 		return picked === "Run again" && conflict !== undefined ? () => rebuild(id, run, conflict) : undefined;
 	};
 
-	return { merge, built, retryOf, heard };
+	return { merge, built, recheck, retryOf, heard };
 };

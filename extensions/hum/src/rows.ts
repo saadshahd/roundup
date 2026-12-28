@@ -1,7 +1,7 @@
 import type { Row, Turn, Wait } from "./panel.ts";
 import type { Held } from "./chart.ts";
 import type { Kind } from "./schema.ts";
-import { interactionOf } from "./machine.ts";
+import { interactionOf, typedEnd } from "./machine.ts";
 import { factsOf, hasStep, merges, pathOf, stepOf } from "./path.ts";
 import type { Tally } from "./saved.ts";
 import { waitsOn } from "./parts.ts";
@@ -92,7 +92,7 @@ export const landOf = (at: Standing): string => {
 
 	if (at.kind === undefined) return "Not certain. hum does not know yet what kind of work this is.";
 
-	if (!merges(at.kind)) return "Nothing to land.";
+	if (!merges(at.kind)) return typedEnd(at.kind) === "answer" ? `Nothing to land. A ${at.name} Todo ends when you have the answer.` : "Nothing to land.";
 
 	if (at.review === false) return at.needsPr ? "Not certain. It has no review step, so only a review on GitHub makes it land." : "No. It will end as \"Merged, not reviewed\".";
 

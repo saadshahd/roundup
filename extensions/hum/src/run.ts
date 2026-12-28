@@ -4,6 +4,7 @@ import { enter } from "./chart.ts";
 import { declaredKind, eventsOf, interactionOf, isClear, nextStep, takenKind, talksAt } from "./machine.ts";
 import { runCapAsk, runCapReached, runsSinceAnswer } from "./run-cap.ts";
 import { refusal, handing, accepted, adoptable, agentName, choiceOf, groupOf, wholeOf, startedOn, finishing, FINISHED, fixesSinceAnswer, kindAndVersion, nameIn, PROOF_MARK, promptOf, reads, reportsOf, settled, silence } from "./steps.ts";
+import { askTextOf, checksReady, clearFailureOnStart, extraFor, isPickGoOn, markTypedReport, reaskIfMissing, skipLateDone } from "./typed-steps.ts";
 import { createEnding, UNREVIEWED } from "./ending.ts";
 import { createTally } from "./tally.ts";
 import { createParting } from "./parting.ts";
@@ -14,6 +15,7 @@ import { brief, rowsOf } from "./rows.ts";
 import { createVerify } from "./verify.ts";
 import { createLanding, type PrFrame } from "./landing.ts";
 import { createRestart } from "./restart.ts";
+import { createInfer } from "./infer-kind.ts";
 import { HumConfig as Config, type Kind } from "./schema.ts";
 import type { Library, Pending, Proof, Run, Saved } from "./saved.ts";
 
@@ -109,7 +111,8 @@ export const createRuns = (host: Host, library: Library) => {
 	};
 
 	const config = library.config ?? Config.parse(shipped);
-	const { runChecks, runProof } = createVerify(host, library, { branchOf, nameOf, config, park: (...a) => park(...a), advance: (...a) => advance(...a), ask: (...a) => ask(...a) });
+	const waitChecks = async (id: number, run: Run): Promise<void> => (Object.assign(run, { waitingChecks: true, agent: undefined }), parked.set(id, run), finish(id));
+	const { runChecks, runProof } = createVerify(host, library, { branchOf, nameOf, config, park: (...a) => park(...a), waitChecks, advance: (...a) => advance(...a), ask: (...a) => ask(...a) });
 
 	const continuing = new Map<number, Run>();
 
@@ -128,8 +131,9 @@ export const createRuns = (host: Host, library: Library) => {
 
 		const todo = await host.todo(id);
 		const role = node?.invoke?.src ?? run.state;
+		const branch = run.branch ?? branchOf(id);
 		const choice = choiceOf(library.config ?? config, run, role);
-		const params = spawnOf(await promptOf(host, library, todo, role, reportsOf(run), run.handed), choice, { id, run, role, answer, name: agentName(todo, run), group: groupOf(todo, wholeOf(id, parked, runs)), branch: run.branch ?? branchOf(id), parts: partsLine(run, (part) => (through.get(part) ?? parked.get(part) ?? runs.get(part))?.pr?.number) });
+		const params = spawnOf(await promptOf(host, library, todo, role, reportsOf(run), run.handed, await extraFor(host, run, role, branch)), choice, { id, run, role, answer, name: agentName(todo, run), group: groupOf(todo, wholeOf(id, parked, runs)), branch, parts: partsLine(run, (part) => (through.get(part) ?? parked.get(part) ?? runs.get(part))?.pr?.number) });
 		const earlier = run.last;
 
 		await host.worktree?.(params.worktree.branch);
@@ -139,6 +143,8 @@ export const createRuns = (host: Host, library: Library) => {
 		const started = await startedOn(host, id, choice, params);
 
 		if ("refused" in started) return void (await park(id, run, "stuck", `The Agent of ${run.state} did not start: ${started.refused} Run again, or stop?`, ["Run again", "Stop"], undefined, `the Agent did not start: ${started.refused}`));
+
+		clearFailureOnStart(run, role);
 
 		return started.id;
 	};
@@ -176,38 +182,7 @@ export const createRuns = (host: Host, library: Library) => {
 		await persist(id);
 	};
 
-	const infer = async (id: number, todo: TodoText): Promise<void> => {
-		const names = Object.keys(library.kinds);
-		const prompt = `Pick the kind of work this Todo is. The kinds are: ${names.join(", ")}.\nAdd one line \`Kind: <name>\`, naming one of them, to the end of the Todo's body with \`rup todo update\`, then stop. Change nothing else.\n\n# ${todo.title}\n${todo.body}`;
-		const agent = await host.spawn({ prompt, name: `#${id} Kind`, group: groupOf(todo, wholeOf(id, parked, runs)), todo: id, worktree: { branch: branchOf(id) } });
-
-		inferring.set(agent.id, id);
-		await redraw();
-	};
-
-	const inferred = async (agent: string): Promise<boolean> => {
-		const id = inferring.get(agent);
-
-		if (id === undefined) return false;
-
-		inferring.delete(agent);
-		const todo = await host.todo(id);
-		const named = declaredKind(`${todo.title}\n${todo.body}`);
-		const kind = named === undefined ? undefined : library.kinds[named];
-
-		if (kind === undefined) {
-			kindAsked.add(id);
-			await ask(id, undefined, "Which kind of work is this?", Object.keys(library.kinds));
-
-			return true;
-		}
-
-		chosen.set(id, kind);
-		queue.push(id);
-		await settle();
-
-		return true;
-	};
+	const { infer, inferred } = createInfer(host, library, { inferring, kindAsked, chosen, queue, parked, runs, branchOf, ask: (...a) => ask(...a), redraw, settle: () => settle() });
 
 	const front = (id: number): void => {
 		const at = queue.indexOf(id);
@@ -399,22 +374,26 @@ export const createRuns = (host: Host, library: Library) => {
 		return finish(id);
 	};
 
+	const reaskDraft = (id: number, run: Run): Promise<boolean> => reaskIfMissing(host, { close, parked, runs, startStep }, id, run);
+
 	const moveOn = async (id: number, run: Run, to: string | undefined, agent?: string, answer?: string): Promise<void> => {
 		const via: string[] = [];
-
-		const next = to === undefined ? undefined : settled(run, to, via);
+		const { next, skipped } = skipLateDone(run, to, via);
 
 		if (to === undefined || next === undefined) return end(id, run, undefined);
 
-		enter(run, run.state, [to, ...via]);
+		enter(run, run.state, skipped ? [next] : [to, ...via]);
 
 		const interaction = interactionOf(run.kind, next);
 
 		if (interaction !== undefined) {
 			run.state = next;
+
+			if (next === "pick" && (await reaskDraft(id, run))) return;
+
 			run.waiting = agent;
 			parked.set(id, run);
-			await ask(id, run, interaction.label, interaction.choices?.map((c) => c.label) ?? []);
+			await ask(id, run, askTextOf(run, next, interaction.label), interaction.choices?.map((c) => c.label) ?? []);
 
 			return finish(id);
 		}
@@ -444,7 +423,11 @@ export const createRuns = (host: Host, library: Library) => {
 		await startStep(id, run, answer);
 	};
 
-	const advance = async (id: number, run: Run, to: string | undefined, agent?: string, answer?: string): Promise<void> => void (await guarded(id, run, async () => (await landing.built(id, run, to), moveOn(id, run, to, agent, answer))));
+	const advance = async (id: number, run: Run, to: string | undefined, agent?: string, answer?: string): Promise<void> => void (await guarded(id, run, async () => {
+		const wasBuild = run.kind.machine.states[run.state]?.invoke?.src === "build";
+		await landing.built(id, run, to);
+		await moveOn(id, run, wasBuild ? to : await landing.recheck(id, run, to), agent, answer);
+	}));
 
 	const rerun = async (id: number, run: Run): Promise<void> => {
 		const node = run.kind.machine.states[run.state];
@@ -501,6 +484,7 @@ export const createRuns = (host: Host, library: Library) => {
 		advance,
 		unreportedStop: (...a) => unreportedStop(...a),
 		strand: (...a) => strand(...a),
+		reaskDraft,
 		startStep,
 		starts,
 	});
@@ -659,11 +643,18 @@ export const createRuns = (host: Host, library: Library) => {
 				if (run.agent !== undefined) await host.stop?.(run.agent);
 
 				run.agent = undefined;
+				run.waitingChecks = undefined;
 				runs.delete(id);
 				queue.splice(0, queue.length, ...queue.filter((queued) => queued !== id));
 				answered.delete(id);
 			} else {
 				if (tally.stands(run.pr, frame)) await redraw();
+
+				const checked = await checksReady(host, run, frame);
+
+				if (checked === "pass") return void (await resume(id, run, () => advance(id, run, nextStep(run.kind, run.state, "done", reads(run))), { event: "done" }));
+
+				if (checked === "wait") return;
 
 				if (runs.has(id) || answered.has(id) || run.held !== undefined && !open.has(id)) return;
 			}
@@ -757,6 +748,7 @@ export const createRuns = (host: Host, library: Library) => {
 			if (check !== undefined) run.check = check;
 
 			if (event === "approve" && run.kind.machine.states[run.state]?.invoke?.src === "review") run.approved = await host.patchId?.(run.branch ?? branchOf(id));
+			await markTypedReport(host, run, run.branch ?? branchOf(id), event, file);
 
 			await guarded(id, run, async () => {
 				if (check !== undefined && run.kind.machine.states[run.state]?.invoke?.src === "repro") {
@@ -928,6 +920,8 @@ export const createRuns = (host: Host, library: Library) => {
 			const next = event === undefined ? undefined : nextStep(run.kind, run.state, event, reads(run));
 
 			if (next === undefined) return;
+
+			if (isPickGoOn(run, event) && (await reaskDraft(id, run))) return;
 
 			if (event === "owner-approved") run.approved = await host.patchId?.(run.branch ?? branchOf(id));
 
