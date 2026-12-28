@@ -313,6 +313,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("message.sendNow", PLAIN),
     ("message.stopHandover", Policy { actor: Actor::Caller, ..PLAIN }),
     ("message.takeUrgent", Policy { actor: Actor::Caller, ..PLAIN }),
+    ("models.choose", PLAIN),
     ("models.list", PLAIN),
     ("pad.append", Policy { serial: Serial::Yes, ..PLAIN }),
     ("pad.appendSection", Policy { serial: Serial::Yes, ..PLAIN }),

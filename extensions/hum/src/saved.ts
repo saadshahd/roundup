@@ -29,8 +29,11 @@ export type Run = {
 	draft?: string | undefined;
 	waitingChecks?: true | undefined;
 	lateDone?: string[] | undefined;
-	pr?: { number: number; head?: string | undefined; acted?: string | undefined; again?: "fix" | "open" | undefined; armed?: true | undefined; standing?: "checks" | "review" | "merge" | undefined };
+	pr?: { number: number; foreign?: true | undefined; head?: string | undefined; acted?: string | undefined; again?: "fix" | "open" | undefined; armed?: true | undefined; standing?: "checks" | "review" | "merge" | undefined };
 	merged?: true;
+	stepPr?: { readonly number: number; readonly step: string; standing?: "checks" | "review" | "merge" | undefined } | undefined;
+	stepPrs?: { readonly number: number; readonly approved: boolean }[] | undefined;
+	issue?: { readonly number: number; prs?: readonly number[] | undefined; waiting?: true | undefined } | undefined;
 	note?: string;
 	waiting?: string;
 	held?: "stuck" | "cap";

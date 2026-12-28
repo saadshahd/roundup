@@ -22,6 +22,7 @@ const Step = z.strictObject({
 	source: z.string().optional(),
 	same: z.strictObject({ type: name, step: name }).optional(),
 	issue: z.enum(["merged", "filed"]).optional(),
+	lands: z.literal(true).optional(),
 });
 
 export type Step = z.infer<typeof Step>;
@@ -121,6 +122,12 @@ const move = (target: string): Moves[number] => ({ target });
 const moves = (target: string): Moves => [move(target)];
 
 const modelled = (step: Step, node: Node): Node => {
+	if (step.issue !== undefined) node.meta = { ...node.meta, issue: step.issue };
+
+	if (step.lands === true) node.meta = { ...node.meta, lands: true };
+
+	if (step.id === "build" && step.who === "GitHub") node.meta = { ...node.meta, github: true };
+
 	if (step.engine !== undefined) node.engine = step.engine;
 
 	if (step.model !== undefined) node.model = step.model;
@@ -131,6 +138,7 @@ const modelled = (step: Step, node: Node): Node => {
 export const kindOf = (type: Type): Kind => {
 	const steps = type.steps.filter((step) => step.id !== "ask");
 	const buildAt = steps.findIndex((step) => step.id === "build");
+	const githubBuild = steps.some((step) => step.id === "build" && step.who === "GitHub");
 
 	const into = (index: number): Moves => {
 		const step = steps[index];
@@ -176,6 +184,8 @@ export const kindOf = (type: Type): Kind => {
 			if (step.id === "build") node.on = { "needs-split": moves("splitting") };
 
 			states[step.id] = modelled(step, node);
+
+			if (step.lands === true && githubBuild) states[step.id] = { ...node, meta: { ...node.meta, github: true } };
 		}
 	}
 

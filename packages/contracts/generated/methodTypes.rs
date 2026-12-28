@@ -222,6 +222,7 @@
     Method { name: "github.prReady", params: "github_Number", result: "github_Pr" },
     Method { name: "github.prAutoMerge", params: "github_Number", result: "github_Pr" },
     Method { name: "github.prCreate", params: "github_PrCreateParams", result: "github_PrCreated" },
+    Method { name: "models.choose", params: "choose_ChooseParams", result: "choose_Choose" },
     Method { name: "history.read", params: "history_HistoryReadParams", result: "history_HistoryRead" },
     Method { name: "github.branchRules", params: "github_BranchParams", result: "github_BranchRules" },
     Method { name: "feedback.send", params: "feedback_SendParams", result: "feedback_Filed" },

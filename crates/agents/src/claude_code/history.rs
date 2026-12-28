@@ -11,7 +11,9 @@ use serde_json::Value;
 
 use super::Launcher;
 use super::conversation::at;
-use crate::history::{AgentRecord, EngineRead, HistoryQuery, HistoryRecords, HistorySource};
+use crate::history::{
+    AgentRecord, AskMessage, EngineRead, HistoryQuery, HistoryRecords, HistorySource,
+};
 
 const HEAD_LINES: usize = 40;
 const LONG_LINE: usize = 256 * 1024;
@@ -509,6 +511,23 @@ pub(crate) fn finish_ask(
     })
 }
 
+fn group_heads<'a>(heads: &'a [Head], records: &HistoryRecords) -> BTreeMap<String, Vec<&'a Head>> {
+    let mut groups: BTreeMap<String, Vec<&Head>> = BTreeMap::new();
+    for head in heads {
+        let own = stem(&head.path);
+        let owner = records
+            .agents
+            .iter()
+            .find(|agent| agent.sessions.iter().any(|s| *s == own || *s == head.key));
+        let group = owner.map_or_else(
+            || head.key.clone(),
+            |agent| format!("agent:{}", agent.agent),
+        );
+        groups.entry(group).or_default().push(head);
+    }
+    groups
+}
+
 impl ClaudeHistory {
     fn heads(&self, records: &HistoryRecords) -> (Vec<Head>, u32) {
         let mut heads = Vec::new();
@@ -555,21 +574,31 @@ impl HistorySource for ClaudeHistory {
         "claude-code"
     }
 
+    fn first_message(&self, records: &HistoryRecords, id: &str) -> Option<AskMessage> {
+        let (heads, _) = self.heads(records);
+        let groups = group_heads(&heads, records);
+        for (group, mut files) in groups {
+            files.sort_by_key(|head| head.start);
+            if files.first().is_none_or(|head| head.key != id) {
+                continue;
+            }
+            let record = group
+                .strip_prefix("agent:")
+                .and_then(|agent| records.agents.iter().find(|r| r.agent == agent));
+            let joined = join(&files, &records.roots).ok()?;
+            let text = joined.first.clone()?.1;
+            let ask = finish_ask("claude-code", joined, record, &records.sent)?;
+            return Some(AskMessage {
+                text,
+                marks: ask.marks,
+            });
+        }
+        None
+    }
+
     fn read(&self, records: &HistoryRecords, query: &HistoryQuery) -> Result<EngineRead, RpcError> {
         let (heads, mut unreadable) = self.heads(records);
-        let mut groups: BTreeMap<String, Vec<&Head>> = BTreeMap::new();
-        for head in &heads {
-            let own = stem(&head.path);
-            let owner = records
-                .agents
-                .iter()
-                .find(|agent| agent.sessions.iter().any(|s| *s == own || *s == head.key));
-            let group = owner.map_or_else(
-                || head.key.clone(),
-                |agent| format!("agent:{}", agent.agent),
-            );
-            groups.entry(group).or_default().push(head);
-        }
+        let groups = group_heads(&heads, records);
         let sessions = u32::try_from(groups.len()).unwrap_or(u32::MAX);
         let record_of = |group: &str| {
             group

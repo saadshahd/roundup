@@ -94,6 +94,8 @@ import type { LibraryParams as board_LibraryParams } from "./board/LibraryParams
 import type { Presence as board_Presence } from "./board/Presence";
 import type { PresenceParams as board_PresenceParams } from "./board/PresenceParams";
 import type { ReadParams as board_ReadParams } from "./board/ReadParams";
+import type { Choose as choose_Choose } from "./choose/Choose";
+import type { ChooseParams as choose_ChooseParams } from "./choose/ChooseParams";
 import type { AttestParams as common_AttestParams } from "./AttestParams";
 import type { BusyRow as common_BusyRow } from "./BusyRow";
 import type { HistoryParams as common_HistoryParams } from "./HistoryParams";
@@ -537,6 +539,7 @@ export type RpcMethods = {
   "github.prReady": { params: github_Number; result: github_Pr };
   "github.prAutoMerge": { params: github_Number; result: github_Pr };
   "github.prCreate": { params: github_PrCreateParams; result: github_PrCreated };
+  "models.choose": { params: choose_ChooseParams; result: choose_Choose };
   "history.read": { params: history_HistoryReadParams; result: history_HistoryRead };
   "github.branchRules": { params: github_BranchParams; result: github_BranchRules };
   "feedback.send": { params: feedback_SendParams; result: feedback_Filed };
