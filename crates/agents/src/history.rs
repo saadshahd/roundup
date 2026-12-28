@@ -91,6 +91,12 @@ impl crate::Agents {
         Ok(AgentSessions { roots, agents })
     }
 
+    pub fn history_agy(&self) -> Option<crate::AgyHistory> {
+        std::env::var_os("HOME")
+            .filter(|home| !home.is_empty())
+            .map(|home| crate::AgyHistory::new(Path::new(&home)))
+    }
+
     pub fn history_claude(&self) -> crate::claude_code::history::ClaudeHistory {
         self.launcher.history()
     }
