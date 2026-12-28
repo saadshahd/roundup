@@ -406,6 +406,25 @@ impl AgyHistory {
     }
 }
 
+fn group_heads<'a>(
+    heads: &'a [Head<'a>],
+    records: &HistoryRecords,
+) -> BTreeMap<String, Vec<&'a Head<'a>>> {
+    let mut groups: BTreeMap<String, Vec<&Head>> = BTreeMap::new();
+    for head in heads {
+        let owner = records
+            .agents
+            .iter()
+            .find(|agent| agent.sessions.contains(&head.conversation.id));
+        let group = owner.map_or_else(
+            || head.conversation.id.clone(),
+            |agent| format!("agent:{}", agent.agent),
+        );
+        groups.entry(group).or_default().push(head);
+    }
+    groups
+}
+
 impl HistorySource for AgyHistory {
     fn engine(&self) -> &'static str {
         "agy"
@@ -422,18 +441,7 @@ impl HistorySource for AgyHistory {
                 });
             }
         }
-        let mut groups: BTreeMap<String, Vec<&Head>> = BTreeMap::new();
-        for head in &heads {
-            let owner = records
-                .agents
-                .iter()
-                .find(|agent| agent.sessions.contains(&head.conversation.id));
-            let group = owner.map_or_else(
-                || head.conversation.id.clone(),
-                |agent| format!("agent:{}", agent.agent),
-            );
-            groups.entry(group).or_default().push(head);
-        }
+        let groups = group_heads(&heads, records);
         for (group, mut files) in groups {
             files.sort_by_key(|head| head.start);
             if files.first().is_none_or(|head| head.conversation.id != id) {
@@ -465,18 +473,7 @@ impl HistorySource for AgyHistory {
                 None => unreadable += 1,
             }
         }
-        let mut groups: BTreeMap<String, Vec<&Head>> = BTreeMap::new();
-        for head in &heads {
-            let owner = records
-                .agents
-                .iter()
-                .find(|agent| agent.sessions.contains(&head.conversation.id));
-            let group = owner.map_or_else(
-                || head.conversation.id.clone(),
-                |agent| format!("agent:{}", agent.agent),
-            );
-            groups.entry(group).or_default().push(head);
-        }
+        let groups = group_heads(&heads, records);
         let sessions = u32::try_from(groups.len() + unreadable as usize).unwrap_or(u32::MAX);
         let record_of = |group: &str| {
             group
