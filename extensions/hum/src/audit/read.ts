@@ -98,7 +98,7 @@ export const read = async (reads: Reads): Promise<Read> => {
 			break;
 		}
 
-		if (!room()) break;
+		if (calls >= MAX_CALLS) break;
 
 		await reads.giveWay();
 	}
