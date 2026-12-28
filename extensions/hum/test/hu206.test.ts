@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Host } from "../src/host.ts";
 import { askIssues } from "../src/issue-end.ts";
+import { nextStep } from "../src/machine.ts";
 import { kindOf, type Type } from "../src/type.ts";
 import { landedIn } from "./panel.ts";
 import { frame, setup, textsOf } from "./pr.ts";
@@ -84,6 +85,15 @@ const THREE: Pr[] = [
 ];
 
 describe("HU206", () => {
+	it("hu206_the_issue_step_runs_only_when_asked", () => {
+		const base = typeOf("merged");
+		const kind = kindOf({ ...base, steps: [step("ask", "Ask", "You"), step("plan", "Plan", "Agent"), ...base.steps.slice(1)] });
+		const reads = (skipped: string[]) => ({ touched: () => [], talks: false, skipped });
+
+		expect(nextStep(kind, "plan", "done", reads([]))).toBe("issue");
+		expect(nextStep(kind, "plan", "done", reads(["issue"]))).toBe("build");
+	});
+
 	it("hu206_one_gh_call_every_fifth_tick_for_all_waiting_todos", async () => {
 		const t = harness({ 50: { prs: [] }, 51: { prs: [] } });
 
