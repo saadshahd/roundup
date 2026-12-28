@@ -219,8 +219,9 @@ const drawTrackedWait = (element: Of<"wait-row">, id: string, track: Of<"step-tr
 
   return <ListboxItem class="panel-wait" value={id} data-tracked="" data-tone={element.tone ?? undefined} data-gap={gap ? "" : undefined} data-menu={menued(element.menu) ? id : undefined}>
     <span class="panel-wait-number">{split ? split[1]?.slice(1) : ""}</span>
-    <span class="panel-wait-title" dir="auto">{split ? split[2] : element.title}</span>
+    <span class="panel-wait-title" dir="auto">{element.mark ? <MarkGlyph mark={element.mark} /> : null}{split ? split[2] : element.title}</span>
     {chip ? <span class="panel-wait-words" data-tone={chip.tone}>{chip.text}</span> : <Ticks track={track} />}
+    <Show when={saysAnything(element)}><WaitSaid element={element} /></Show>
   </ListboxItem>;
 };
 
