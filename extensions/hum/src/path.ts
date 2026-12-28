@@ -32,7 +32,7 @@ export const stepOf = (kind: Kind, state: string): string | undefined => {
 
 const onward = (kind: Kind, held: Held, state: string): string | undefined => {
 	const node = kind.machine.states[state];
-	const guards = { touched: () => [], talks: held.talks === true, clear: held.clear, review: held.review };
+	const guards = { touched: () => [], talks: held.talks === true, clear: held.clear, review: held.review, alone: held.parts !== undefined && (held.fixRuns?.length ?? 0) === 0 && held.own !== true };
 
 	if (node?.invoke?.onDone !== undefined) return nextStep(kind, state, "done", guards);
 

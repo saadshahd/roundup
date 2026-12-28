@@ -45,7 +45,7 @@ const STEPS = {
 		["planning", "plan-ready", "building"],
 		["planning", "needs-split", "splitting"],
 		["splitting", "done", "parting"],
-		["parting", "done", "done"],
+		["parting", "done", "checking"],
 		["planning", "plan-blocked", "asking"],
 		["planning-after-talk", "error", "stuck"],
 		["planning-after-talk", "plan-ready", "building"],

@@ -34,6 +34,8 @@ export const createVerify = (host: Host, library: Library, { branchOf, nameOf, c
 		if (ran.ok) {
 			const change = await host.changes?.(branch);
 
+			if (run.parts !== undefined) run.own = change !== undefined && change.paths.length > 0 ? true : undefined;
+
 			if (change !== undefined) {
 				const moved = movesKind(config, library, nameOf, run, change);
 
@@ -55,7 +57,9 @@ export const createVerify = (host: Host, library: Library, { branchOf, nameOf, c
 			return advance(id, run, nextStep(run.kind, run.state, "done", reads(run)));
 		}
 
-		if (!(await host.runCheck({ command, branch, onBase: true })).ok) return stuck(`The check \`${command}\` also fails on the base.`, "the check fails on the base too");
+		const at = run.parts === undefined ? undefined : run.splitAt;
+
+		if (!(await host.runCheck({ command, branch, onBase: at === undefined, at })).ok) return stuck(`The check \`${command}\` also fails on the base${at === undefined ? "" : " at the commit the Todo was split"}.`, "the check fails on the base too");
 
 		run.failure = tailOf(ran.out, shipped.failureTail);
 

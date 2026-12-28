@@ -16,6 +16,7 @@ export type Restart = {
 		readonly kindAsked: Set<number>;
 		readonly onCi: Map<number, { step: string; branch: string }>;
 		readonly queue: number[];
+		readonly waiting: Set<number>;
 	};
 	readonly show: (id: number, run: Run | undefined, text: string, choices: readonly string[], cap?: Wait["cap"]) => Promise<void>;
 	readonly guarded: (id: number, run: Run, go: () => Promise<void>) => Promise<boolean>;
@@ -30,7 +31,7 @@ export type Restart = {
 };
 
 export const createRestart = (host: Host, library: Library, { state, show, guarded, persist, rerun, retryOf, advance, unreportedStop, strand, startStep, starts }: Restart) => {
-	const { runs, parked, answered, continuing, chosen, kindAsked, onCi, queue } = state;
+	const { runs, parked, answered, continuing, chosen, kindAsked, onCi, queue, waiting } = state;
 
 	const queueAgain = (id: number, run: Run, pending: Pending): void => {
 		if (pending.again === "step") answered.set(id, { run, go: () => rerun(id, run) });
@@ -77,6 +78,13 @@ export const createRestart = (host: Host, library: Library, { state, show, guard
 		}
 
 		if (saved.ask !== undefined) await show(id, run, saved.ask.text, saved.ask.choices, saved.ask.cap);
+
+		if (run.parts !== undefined && run.held === undefined && run.agent === undefined && run.kind.machine.states[run.state]?.invoke?.src === "parts") {
+			parked.set(id, run);
+			waiting.add(id);
+
+			return true;
+		}
 
 		const following = run.pr !== undefined && saved.ask === undefined && run.held === undefined && run.agent === undefined && run.kind.machine.states[run.state]?.on?.merged !== undefined;
 

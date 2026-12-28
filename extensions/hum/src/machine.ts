@@ -17,15 +17,16 @@ const GUARD_PARAMS = {
 	talks: z.undefined(),
 	clear: z.undefined(),
 	reviews: z.strictObject({ review: z.enum(REVIEWS) }),
+	alone: z.undefined(),
 } as const;
 
-type MachineReads = { readonly touched: Touched; readonly talks: boolean; readonly clear?: boolean | undefined; readonly review?: string | undefined };
+type MachineReads = { readonly touched: Touched; readonly talks: boolean; readonly clear?: boolean | undefined; readonly review?: string | undefined; readonly alone?: boolean | undefined };
 
 const NO_RUN: MachineReads = { touched: noChange, talks: false };
 
 type Guard = (args: { readonly event: { readonly type: string } }, params: Json) => boolean;
 
-const guardsOf = ({ touched, talks, clear, review }: MachineReads) => ({
+const guardsOf = ({ touched, talks, clear, review, alone }: MachineReads) => ({
 	touches: (_, params) => {
 		const { paths } = GUARD_PARAMS.touches.parse(params);
 
@@ -33,6 +34,7 @@ const guardsOf = ({ touched, talks, clear, review }: MachineReads) => ({
 	},
 	talks: () => talks,
 	clear: () => clear === true,
+	alone: () => alone === true,
 	reviews: (_, params) => review !== undefined && GUARD_PARAMS.reviews.parse(params).review === review,
 } satisfies Record<string, Guard>);
 

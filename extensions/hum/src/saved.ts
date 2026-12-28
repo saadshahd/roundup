@@ -47,6 +47,8 @@ export type Run = {
 	pending?: Pending | undefined;
 	parts?: PartRecord[];
 	partAsk?: number | undefined;
+	splitAt?: string | undefined;
+	own?: true | undefined;
 };
 
 export type Saved = {

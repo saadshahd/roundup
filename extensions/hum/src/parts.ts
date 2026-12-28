@@ -40,3 +40,6 @@ export const questionOf = (part: PartRecord, cause: string, onBase: boolean): { 
 
 	return onBase ? { text: `${text} Its change is on the base.`, choices: ["Go on with it", "Run it again", "Stop"] } : { text, choices: ["Go on without it", "Run it again", "Stop"] };
 };
+
+export const accounted = (parts: readonly PartRecord[] | undefined, landed: ReadonlySet<number>, unreviewed: ReadonlySet<number>): boolean =>
+	parts === undefined || parts.every((part) => part.answer !== undefined || landed.has(part.id) || unreviewed.has(part.id));

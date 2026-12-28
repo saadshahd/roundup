@@ -229,11 +229,11 @@
 				}
 			},
 			"parting": {
-				"description": "Waits, with no place and no Agent, until every part has landed or been answered for, then ends with no change of its own.",
+				"description": "Waits, with no place and no Agent, until every part has landed or been answered for, then brings the newest base into the branch and checks the parts together.",
 				"invoke": {
 					"src": "parts",
 					"onDone": {
-						"target": "done"
+						"target": "checking"
 					},
 					"onError": {
 						"target": "stuck"
@@ -260,6 +260,12 @@
 				"invoke": {
 					"src": "checks",
 					"onDone": [
+						{
+							"target": "done",
+							"guard": {
+								"type": "alone"
+							}
+						},
 						{
 							"target": "merging",
 							"guard": {
