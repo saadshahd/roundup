@@ -56,7 +56,9 @@
       },
       "wait-1-track": {
         "kind": "step-track",
-        "steps": [],
+        "steps": [
+          "Asked"
+        ],
         "at": 0,
         "passed": [],
         "actions": [],
@@ -139,7 +141,9 @@
       },
       "wait-2-track": {
         "kind": "step-track",
-        "steps": [],
+        "steps": [
+          "Asked"
+        ],
         "at": 0,
         "passed": [],
         "actions": [],
@@ -207,7 +211,9 @@
       },
       "wait-3-track": {
         "kind": "step-track",
-        "steps": [],
+        "steps": [
+          "Asked"
+        ],
         "at": 0,
         "passed": [],
         "actions": [],
@@ -315,7 +321,9 @@
       },
       "wait-4-track": {
         "kind": "step-track",
-        "steps": [],
+        "steps": [
+          "Asked"
+        ],
         "at": 0,
         "passed": [],
         "actions": [],
@@ -370,7 +378,9 @@
       },
       "wait-5-track": {
         "kind": "step-track",
-        "steps": [],
+        "steps": [
+          "Asked"
+        ],
         "at": 0,
         "passed": [],
         "actions": [],
@@ -425,7 +435,9 @@
       },
       "wait-16-track": {
         "kind": "step-track",
-        "steps": [],
+        "steps": [
+          "Asked"
+        ],
         "at": 0,
         "passed": [],
         "actions": [],
@@ -480,7 +492,9 @@
       },
       "wait-6-track": {
         "kind": "step-track",
-        "steps": [],
+        "steps": [
+          "Asked"
+        ],
         "at": 0,
         "passed": [],
         "actions": [],
@@ -535,7 +549,9 @@
       },
       "wait-7-track": {
         "kind": "step-track",
-        "steps": [],
+        "steps": [
+          "Asked"
+        ],
         "at": 0,
         "passed": [],
         "actions": [],
@@ -624,7 +640,9 @@
       },
       "wait-10-track": {
         "kind": "step-track",
-        "steps": [],
+        "steps": [
+          "Asked"
+        ],
         "at": 0,
         "passed": [],
         "actions": [],
@@ -666,7 +684,9 @@
       },
       "wait-11-track": {
         "kind": "step-track",
-        "steps": [],
+        "steps": [
+          "Asked"
+        ],
         "at": 0,
         "passed": [],
         "actions": [],
@@ -867,7 +887,9 @@
       },
       "wait-13-track": {
         "kind": "step-track",
-        "steps": [],
+        "steps": [
+          "Asked"
+        ],
         "at": 0,
         "passed": [],
         "actions": [],
@@ -949,7 +971,9 @@
       },
       "wait-14-track": {
         "kind": "step-track",
-        "steps": [],
+        "steps": [
+          "Asked"
+        ],
         "at": 0,
         "passed": [],
         "actions": [],
