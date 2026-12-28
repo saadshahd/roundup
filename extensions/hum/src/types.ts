@@ -85,7 +85,7 @@ export const createTypes = (store: Store) => {
 
 	const write = (type: Type): number => {
 		const entry = kept[type.name];
-		const version = (entry?.newest ?? 0) + 1;
+		const version = Math.max(0, ...Object.keys(entry?.versions ?? {}).map(Number)) + 1;
 
 		const versions = { ...entry?.versions, [String(version)]: structuredClone(type) };
 
@@ -147,6 +147,18 @@ export const createTypes = (store: Store) => {
 			await persist();
 
 			return version;
+		},
+		async undo(name: string): Promise<boolean> {
+			await load();
+
+			const entry = kept[name];
+
+			if (entry?.undo === undefined) return false;
+
+			kept[name] = { newest: entry.undo, versions: entry.versions };
+			await persist();
+
+			return true;
 		},
 		async newest(name: string): Promise<{ type: Type; version: number } | undefined> {
 			await load();

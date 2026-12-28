@@ -7,7 +7,9 @@ const WHO = ["You", "Agent", "hum", "GitHub"] as const;
 
 const ENDS = ["merged", "answer"] as const;
 
-const MAX_FIXES = 3;
+export const MAX_FIXES = 3;
+
+export const MAX_PARTS = 5;
 
 const Step = z.strictObject({
 	id: name,
@@ -23,6 +25,7 @@ const Step = z.strictObject({
 	same: z.strictObject({ type: name, step: name }).optional(),
 	issue: z.enum(["merged", "filed"]).optional(),
 	lands: z.literal(true).optional(),
+	edited: z.literal(true).optional(),
 });
 
 export type Step = z.infer<typeof Step>;

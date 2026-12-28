@@ -4,7 +4,7 @@ import type { ChooseParams } from "../../../packages/contracts/generated/choose/
 import type { HistoryRead } from "../../../packages/contracts/generated/history/HistoryRead";
 import { giveWay, type Reads } from "./audit/read.ts";
 import type { StallCause } from "../../../packages/contracts/generated/extension_stall/StallCause";
-import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { createRuns, type Host, type Library, type ReadyChange, type Report, type StepSpawn, type TodoText, type CiStart } from "./run.ts";
@@ -62,7 +62,7 @@ type Dollar = {
 	readonly settings: { get(): Promise<{ todosAtOnce: number; runCap: number; runsOn?: string; githubIntake?: boolean }>; set(p: { name: "runsOn" | "defaultKind"; value: string }): Promise<object> };
 	readonly ci: { start(p: CiStart): Promise<object> };
 	readonly history?: { read(p: { before?: number; limit: number }): Promise<HistoryRead> };
-	readonly models?: { choose(p: ChooseParams): Promise<Choose> };
+	readonly models?: { choose(p: ChooseParams): Promise<Choose>; list?(): Promise<{ readonly engines: readonly { readonly id: string; readonly label: string; readonly models: readonly { readonly id: string; readonly label: string }[] }[] }> };
 	readonly github: {
 		prCreate(p: { head: string; base: string; title: string; body: string; labels: readonly string[] }): Promise<{ number: number; missingLabels: readonly string[] }>;
 		branchRules(p: { branch: string }): Promise<{ requiresPr: boolean; requiredChecks?: readonly string[] }>;
@@ -78,7 +78,7 @@ type Hello = { readonly granted: readonly string[] };
 
 type StepEndedArgs = { readonly event: string; readonly agent?: string; readonly check?: string; readonly note?: string; readonly issue?: string; readonly file?: string };
 
-type ClickFrame = { readonly action: string; readonly args: { readonly todo?: number; readonly type?: string; readonly value?: string }; readonly inputs?: Readonly<Record<string, string>> };
+type ClickFrame = { readonly action: string; readonly args: { readonly todo?: number; readonly type?: string; readonly value?: string; readonly step?: string }; readonly inputs?: Readonly<Record<string, string>> };
 
 type AskFrame = { readonly text: string; readonly item?: string | null };
 
@@ -447,6 +447,25 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 			reload();
 		},
 		types: () => types.all(),
+		offers: async () => (await $.models?.list?.())?.engines ?? [],
+		inFlight: async (name) => {
+			const mine = (await $.todos.list()).filter((todo) => todo.owner?.id === SELF && !todo.done);
+			const kept = await Promise.all(mine.map(async (todo) => ({ id: todo.id, saved: await $.store.get({ key: runKey(todo.id) }) })));
+
+			return kept.flatMap(({ id, saved }) => (saved !== null && saved !== true && "run" in saved && saved.run?.kind === name ? [`#${id}`] : []));
+		},
+		own: async () => {
+			const dir = join((await $.daemon.ping()).project, ".hum", "kinds");
+
+			return existsSync(dir) ? readdirSync(dir).filter((file) => file.endsWith(".json")).map((file) => basename(file, ".json")) : [];
+		},
+		undo: async (name) => {
+			const done = await types.undo(name);
+
+			reload();
+
+			return done;
+		},
 		hadTodo: async () => (await $.store.get({ key: HAD_TODO })) === true || (await $.todos.list()).some((todo) => todo.owner?.id === SELF),
 		runsOn: async () => (await $.settings.get()).runsOn,
 		show: async (panel) => {
