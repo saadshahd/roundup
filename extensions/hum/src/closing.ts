@@ -1,3 +1,4 @@
+import { savedKind } from "./types.ts";
 import type { Host, StepSpawn } from "./host.ts";
 import { declaredKind, KIND_LINE, nextStep, talksAt } from "./machine.ts";
 import { fileParts } from "./parting.ts";
@@ -25,7 +26,7 @@ const COMMIT_TRIES = 3;
 export const revived = (saved: NonNullable<Saved["run"]>, kind: Kind): Run => ({ ...saved, kind, log: saved.log.slice(), fixRuns: saved.fixRuns.slice() });
 
 export const savedOf = async (host: Host, library: Library, id: number): Promise<Run | undefined> => {
-	const run = (await host.load?.(id))?.run, kind = run === undefined ? undefined : library.kinds[run.kind];
+	const run = (await host.load?.(id))?.run, kind = run === undefined ? undefined : savedKind(library, run);
 
 	return run === undefined || kind === undefined ? undefined : revived(run, kind);
 };
