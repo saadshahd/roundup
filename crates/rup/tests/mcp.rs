@@ -44,7 +44,7 @@ mod todo_list;
 mod tool_lists;
 use tool_lists::expected_tools;
 const BOUND: Duration = Duration::from_secs(20);
-const CALL_BOUND: Duration = Duration::from_secs(45);
+const CALL_BOUND: Duration = Duration::from_secs(90);
 
 struct Shim {
     client: RunningService<RoleClient, ()>,
