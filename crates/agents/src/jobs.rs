@@ -97,25 +97,18 @@ impl Agents {
         &self,
         reported_attempts: impl Fn(&str) -> Result<Vec<String>, RpcError>,
     ) -> Result<Vec<OpenJob>, RpcError> {
-        let rail = self.shared.rail();
-        let mut open = Vec::new();
-        for node in rail.tree()? {
-            if rail.role(crate::rail::agent_id(&node.id)?)? != Some(SpawnRole::Job) {
-                continue;
-            }
-            let attempt = node
-                .attempt()
-                .map(|attempt| attempt.to_string())
-                .unwrap_or_default();
-            if !reported_attempts(&node.id)?.contains(&attempt) {
-                open.push(OpenJob {
-                    id: node.base.id,
-                    name: node.base.name,
-                    attempt,
-                });
-            }
-        }
-        Ok(open)
+        open_jobs_in(&self.shared, reported_attempts)
+    }
+
+    pub async fn open_jobs_on_core(
+        &self,
+        reported_attempts: impl Fn(&str) -> Result<Vec<String>, RpcError> + Send + 'static,
+    ) -> Result<Vec<OpenJob>, RpcError> {
+        self.shared
+            .on_core(here!(), move |shared| {
+                open_jobs_in(shared, reported_attempts)
+            })
+            .await
     }
 
     pub fn is_open_job(
@@ -136,7 +129,34 @@ impl Agents {
             .iter()
             .any(|reported| reported == attempt))
     }
+}
 
+fn open_jobs_in(
+    shared: &Shared,
+    reported_attempts: impl Fn(&str) -> Result<Vec<String>, RpcError>,
+) -> Result<Vec<OpenJob>, RpcError> {
+    let rail = shared.rail();
+    let mut open = Vec::new();
+    for node in rail.tree()? {
+        if rail.role(crate::rail::agent_id(&node.id)?)? != Some(SpawnRole::Job) {
+            continue;
+        }
+        let attempt = node
+            .attempt()
+            .map(|attempt| attempt.to_string())
+            .unwrap_or_default();
+        if !reported_attempts(&node.id)?.contains(&attempt) {
+            open.push(OpenJob {
+                id: node.base.id,
+                name: node.base.name,
+                attempt,
+            });
+        }
+    }
+    Ok(open)
+}
+
+impl Agents {
     pub async fn mark_cut_off(
         &self,
         reported_attempts: impl Fn(&str) -> Result<Vec<String>, RpcError> + Send + 'static,
