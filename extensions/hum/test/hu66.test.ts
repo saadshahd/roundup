@@ -90,9 +90,7 @@ describe("HU66", () => {
 		await approvedReview(t);
 
 		expect(t.calls).toEqual(["push hum/1", "open hum/1->main", "arm 7", "link 1 #7"]);
-		expect(t.asks).toHaveLength(1);
-		expect(t.asks[0]?.text).toContain("#7");
-		expect(t.asks[0]?.choices).toEqual(["Run again", "Stop"]);
+		expect(t.asks).toEqual([]);
 	});
 
 	it("hu66_a_conflict_asks_the_user", async () => {

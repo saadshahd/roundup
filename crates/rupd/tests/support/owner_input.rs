@@ -162,7 +162,7 @@ impl Run {
             .collect();
         assert_eq!(live.len(), 1);
         assert_eq!(live[0]["id"], self.terminal);
-        assert_ne!(live[0]["incarnation"], before["terminal"]["incarnation"]);
+        assert_eq!(live[0]["incarnation"], before["terminal"]["incarnation"]);
         assert_eq!(live[0]["program_pid"], before["terminal"]["program_pid"]);
         assert_eq!(
             std::fs::read_to_string(self.dir.path().join("launches.jsonl"))

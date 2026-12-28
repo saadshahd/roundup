@@ -3,10 +3,16 @@
 pub mod clock;
 pub mod faults;
 pub mod isolate;
+pub mod judge;
+pub mod ledger;
+pub mod link;
 mod power;
 pub mod proc;
+pub mod program;
 mod quiet;
 mod resident;
+pub mod stage;
+pub mod stand_in;
 mod world;
 
 pub use clock::Clock;

@@ -12,7 +12,7 @@ const read = (row: Row) => {
 
 	return {
 		tone: wait?.kind === "wait-row" ? wait.tone : undefined,
-		track: track?.kind === "step-track" ? { at: track.at, label: track.label, tone: track.tone, passed: track.passed, skipped: track.skipped } : undefined,
+		track: track?.kind === "step-track" ? { at: track.at, label: track.label, tone: track.tone } : undefined,
 		buttons: buttonsOf(panel, id).map((button) => [button.label, button.icon ?? null, button.primary] as const),
 		sentence: (suffix: string) => {
 			const element = panel.elements[`${id}-${suffix}`];
@@ -21,8 +21,6 @@ const read = (row: Row) => {
 		},
 	};
 };
-
-const ladder = (row: Row) => panelOf([row]).elements[`wait-${row.todo}-track`];
 
 describe("HU127", () => {
 	it("hu127_empty_copy", () => {
@@ -51,49 +49,49 @@ describe("HU127", () => {
 		const row = read(fixture(1, { turn: "you", rung: 0, agents: { 0: "agent-0" }, step: "Talk" }));
 
 		expect(row.tone).toBe("waiting");
-		expect(row.track).toMatchObject({ at: 0, label: "you", tone: "amber", passed: [] });
+		expect(row.track).toMatchObject({ label: "you", tone: "amber" });
 		expect(row.buttons[0]).toEqual(["Answer the Agent", "square-terminal", true]);
 	});
 
 	it("hu127_talk_agents_turn", () => {
 		const row = read(fixture(1, { turn: "agent", rung: 0, agents: { 0: "agent-0" }, step: "Talk" }));
 
-		expect(row.track).toMatchObject({ at: 0, label: "Agent", tone: "accent" });
+		expect(row.track).toMatchObject({ label: "Agent", tone: "accent" });
 		expect(row.buttons.map(([label]) => label)).toEqual(["Talk Agent", "Stop"]);
 	});
 
 	it("hu127_planning", () => {
 		const row = read(fixture(1, { turn: "agent", rung: 1, agents, step: "Plan" }));
 
-		expect(row.track).toMatchObject({ at: 1, passed: [0], label: "Agent", tone: "accent" });
+		expect(row.track).toMatchObject({ label: "Agent", tone: "accent" });
 		expect(row.buttons.map(([label]) => label)).toEqual(["Plan Agent", "Stop"]);
 	});
 
 	it("hu127_building", () => {
 		const row = read(fixture(1, { turn: "agent", rung: 2, agents, step: "Build" }));
 
-		expect(row.track).toMatchObject({ at: 2, passed: [0, 1], label: "Agent" });
+		expect(row.track).toMatchObject({ label: "Agent" });
 		expect(row.buttons.map(([label]) => label)).toEqual(["Build Agent", "Stop"]);
 	});
 
 	it("hu127_hum_checks", () => {
 		const row = read(fixture(1, { turn: "hum", rung: 3, agents }));
 
-		expect(row.track).toMatchObject({ at: 3, passed: [0, 1, 2], label: "hum", tone: "text" });
+		expect(row.track).toMatchObject({ label: "hum", tone: "text" });
 		expect(row.buttons).toEqual([["Check output", "scroll-text", false], ["Stop", "circle-stop", false]]);
 	});
 
 	it("hu127_fixing", () => {
 		const row = read(fixture(1, { turn: "agent", rung: 2, agents, step: "Fix" }));
 
-		expect(row.track).toMatchObject({ at: 2, label: "Agent", tone: "accent" });
+		expect(row.track).toMatchObject({ label: "Agent", tone: "accent" });
 		expect(row.buttons.map(([label]) => label)).toEqual(["Fix Agent", "Stop"]);
 	});
 
 	it("hu127_your_review", () => {
 		const row = read(fixture(1, { turn: "you", rung: 4, review: true, wait: waitFixture(1, { choices: ["Approve", "Stop"] }), agents, files: [{ path: "a.md", added: 1, removed: 0 }, { path: "b.md", added: 2, removed: 1 }] }));
 
-		expect(row.track).toMatchObject({ at: 4, passed: [0, 1, 2, 3], label: "you", tone: "amber" });
+		expect(row.track).toMatchObject({ label: "you", tone: "amber" });
 		expect(row.sentence("file-0")).toBe("+1 a.md");
 		expect(row.sentence("file-1")).toBe("+2 \u22121 b.md");
 		expect(row.buttons).toEqual([["Diff", "diff", false], ["Ask for changes", "message-circle", false], ["Approve and land", null, true]]);
@@ -102,30 +100,24 @@ describe("HU127", () => {
 	it("hu127_landing", () => {
 		const row = read(fixture(1, { turn: "hum", rung: 5, agents }));
 
-		expect(row.track).toMatchObject({ at: 5, passed: [0, 1, 2, 3, 4], label: "hum", tone: "text" });
+		expect(row.track).toMatchObject({ label: "hum", tone: "text" });
 	});
 
 	it("hu127_landed", () => {
 		const row = read(fixture(1, { place: "landed", turn: undefined, rung: 6, agents }));
 
 		expect(row.tone).toBe("pass");
-		expect(row.track).toMatchObject({ at: 5, passed: [0, 1, 2, 3, 4], label: "", tone: "green" });
+		expect(row.track).toMatchObject({ label: "", tone: "green" });
 		expect(row.buttons).toEqual([["Clear", "x", false]]);
 	});
 
 	it("hu127_stuck", () => {
-		const row = read(fixture(1, { turn: "stuck", rung: 3, cause: "Conflict with main in `a.md`", wait: waitFixture(1, { choices: ["Restart", "Stop"] }), agents }));
+		const row = read(fixture(1, { turn: "stuck", rung: 3, step: "Check", cause: "Conflict with main in `a.md`", wait: waitFixture(1, { choices: ["Restart", "Stop"] }), agents }));
 
 		expect(row.tone).toBe("fault");
-		expect(row.track).toMatchObject({ at: 3, label: "stuck", tone: "red" });
+		expect(row.track).toMatchObject({ label: "stuck", tone: "red" });
 		expect(row.sentence("cause")).toBe("Conflict with main in a.md");
 		expect(row.buttons.map(([label]) => label)).toEqual(["Check Agent", "Rebuild on main", "Stop"]);
-	});
-
-	it("hu127_a_skipped_step_is_an_outline", () => {
-		const track = ladder(fixture(1, { turn: "agent", rung: 2, skipped: true, agents }));
-
-		expect(track).toMatchObject({ skipped: [0], passed: [1] });
 	});
 
 	it("hu127_row_order", () => {

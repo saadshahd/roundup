@@ -11,6 +11,7 @@ struct Fake {
     now: std::sync::atomic::AtomicU64,
     linked: Mutex<Vec<(u32, u32)>>,
     heard: Mutex<Vec<(u32, PrReport)>>,
+    kept: Mutex<Vec<u32>>,
 }
 
 #[async_trait::async_trait]
@@ -48,6 +49,9 @@ impl Host for Fake {
             .filter(|(pr, _)| *pr == number)
             .map(|(_, todo)| *todo)
             .collect()
+    }
+    fn extension_holds(&self, number: u32) -> bool {
+        self.kept.lock().contains(&number)
     }
     async fn hear(&self, hear: &Hear) {
         self.heard.lock().push((hear.todo, hear.report.clone()));

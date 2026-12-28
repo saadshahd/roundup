@@ -113,7 +113,7 @@ export const promptOf = async (host: Host, library: { readonly roles: Readonly<R
 	const pads = await Promise.all(todo.refs.map(async (ref) => `## ${ref}\n${await host.pad(ref)}`));
 	const thread = (await host.comments(todo.id)).filter((comment) => !comment.body.startsWith(PROOF_MARK));
 	const skills = library.skills?.[role] ?? [];
-	const reports = events.map((event) => `- \`rup hum step-ended --event ${event} --agent "$ROUNDUP_AGENT_ID"\`: ${event === "done" && role === "repro" ? REPRO_DONE : (EVENT_MEANINGS.get(event) ?? event)}`);
+	const reports = events.map((event) => `- \`extension_run\` with extension \`hum\`, command \`step-ended\` and args \`[{"key":"event","value":"${event}"}]\`; with no roundup tools, \`rup hum step-ended --event ${event} --agent "$ROUNDUP_AGENT_ID"\`: ${event === "done" && role === "repro" ? REPRO_DONE : (EVENT_MEANINGS.get(event) ?? event)}`);
 
 	return [
 		library.roles[role] ?? `Step: ${role}`,

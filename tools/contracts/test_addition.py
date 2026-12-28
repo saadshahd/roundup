@@ -43,7 +43,7 @@ class Addition(unittest.TestCase):
                 self.assertIn(ANCHOR, table)
                 policy.write_text(table.replace(ANCHOR, POLICY_ROW + ANCHOR, 1))
                 integration = checkout / "crates/rup/tests/mcp.rs"
-                integration.write_text(integration.read_text() + '\n#[allow(dead_code)]\n#[path = "../src/mcp/c4_adapter.rs"]\nmod c4_adapter;\n#[allow(dead_code)]\n#[path = "../src/machine.rs"]\nmod machine;\n#[allow(dead_code)]\n#[path = "../src/seq.rs"]\nmod seq;\n#[allow(dead_code)]\n#[path = "../src/pending.rs"]\nmod pending;\n')
+                integration.write_text(integration.read_text() + '\n#[allow(dead_code)]\n#[path = "../src/mcp/c4_adapter.rs"]\nmod c4_adapter;\n#[allow(dead_code)]\n#[path = "../src/machine.rs"]\nmod machine;\n#[allow(dead_code)]\n#[path = "../src/seq.rs"]\nmod seq;\n#[allow(dead_code)]\n#[path = "../src/pending.rs"]\nmod pending;\n#[allow(dead_code)]\nmod cli {\n    pub(crate) enum Failure { Usage(String), Rpc(rpc::RpcError), Gone(String) }\n    pub(crate) mod extension {\n        pub(crate) struct Refusal { pub(crate) text: String }\n        pub(crate) async fn listed(_: &rpc::Client) -> Result<Vec<contracts::action::ActionRow>, super::Failure> { Ok(Vec::new()) }\n        pub(crate) fn refusal(_: &str, _: &str, _: &[contracts::action::ActionPair], _: &[contracts::action::ActionRow]) -> Option<Refusal> { None }\n    }\n}\n')
                 adapter = checkout / "crates/rup/src/mcp.rs"
                 production = adapter.read_text().replace("#[cfg(test)]\nmod tests;", "")
                 (adapter.parent / "mcp/c4_adapter.rs").write_text(production + "\n#[cfg(test)]\nmod c4_addition;\n")

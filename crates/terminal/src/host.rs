@@ -424,10 +424,12 @@ pub(super) async fn run(
     params: &SpawnParams,
     number: u64,
     labels: Option<&Value>,
+    incarnation: &str,
 ) -> Result<Value, Error> {
     check_program(params)?;
     let mut request = run_params(shared, params, number, labels);
     identity::mark(&mut request);
+    identity::label_incarnation(&mut request, incarnation);
     match conn.call("terminal.run", request).await {
         Ok(ran) => Ok(ran),
         Err(herdr::Error::Rpc(err)) if err.kind == "spawn_failed" => {
@@ -758,7 +760,7 @@ pub(crate) mod tests {
         let dir = tempfile::tempdir().unwrap();
         let terminals = Terminals::open_with(dir.path(), Bus::new(), &["CLAUDECODE"]).unwrap();
         let (conn, mut seen) = run_core(json!({"state":"live"})).await;
-        run(&conn, &terminals.shared, &launch(), 4, None)
+        run(&conn, &terminals.shared, &launch(), 4, None, "i")
             .await
             .unwrap();
         let call = seen.recv().await.unwrap();
@@ -863,7 +865,7 @@ pub(crate) mod tests {
             json!({"code":-32000,"message":"no such directory","data":{"kind":"spawn_failed"}}),
         )
         .await;
-        let err = run(&conn, &terminals.shared, &launch(), 1, None)
+        let err = run(&conn, &terminals.shared, &launch(), 1, None, "i")
             .await
             .unwrap_err();
         assert!(err.to_string().contains("cannot run"), "{err}");

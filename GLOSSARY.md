@@ -11,6 +11,8 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Auto route (`auto_route`, the pure selector of an `auto` launch's Engine, Model and Effort) | none | — |
 | Route reason (`route_reason`, the one-line why of an `auto` pick) | none | — |
 | Simulated world (`sim::World`, `crates/sim-page`, `crates/sim-shim`, `SIM_SHM`: real programs whose clock, waits, random bytes and faults the test drives) | none | — |
+| Story (`sim::stage::Stage`: what a simulator test plays in the Simulated world; it starts programs, speaks to them and hears of faults) | none | — |
+| Order ledger (`sim::ledger::Ledger`, `sim::judge`: each order a Story gave, what roundup answered and which Agent read it, and the finding on each at the end) | none | — |
 | Effect (`sim_page::Class`, `EffectRecord`: a numbered act of a program on the world's disk, sockets or processes) | none | — |
 | Handler (`rpc::Handler`, the typed function `dispatch_methods!` calls) | none | — |
 | With params (`rpc::WithParams`, marks a Handler that takes the decoded params) | none | — |
@@ -517,7 +519,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 |---|---|---|
 | Named action (`NamedAction`, `ActionName`, `ActionArg`, `runAction`) | action | — |
 | Action list (`action.list`, `rup actions`; `extensionsOnly` lists Extension commands without the App) | actions | — |
-| Action run (`action.run`, `rup do`) | do | — |
+| Action run (`action.run`, `rup do`, the Extension-command tool `extension_run`) | do | — |
 | Action answerer (`action.serve`) | none | — |
 | App closed (`APP_CLOSED`) | none | — |
 | Not sent (`NOT_SENT`) | none | — |

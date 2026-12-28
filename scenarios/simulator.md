@@ -1,6 +1,6 @@
 # Simulator
 
-Module: `crates/sim-page`, `crates/sim-shim`, `crates/sim`. Ids: every `SIM` heading in the file. Tests: `crates/sim/tests/world.rs`, and `crates/sim/tests/daemon.rs` for SIM12 and SIM13, `crates/sim/src/isolate.rs` for SIM29.
+Module: `crates/sim-page`, `crates/sim-shim`, `crates/sim`. Ids: every `SIM` heading in the file. Tests: `crates/sim/tests/world.rs`, `crates/sim/tests/daemon.rs` for SIM12 and SIM13, `crates/sim/src/isolate.rs` for SIM29, `crates/sim/src/program/tests.rs` for SIM14 and SIM15, and `crates/sim/src/judge.rs` for SIM16 to SIM20.
 
 roundup's real programs run in a simulated world: its clock moves only when every program waits, and a fault can stand at any effect a program has on the machine. A shared library, loaded into every program of the world, answers for the clock, the timed waits and the random bytes, and counts the effects. `crates/sim` makes the world, drives its clock and sets its faults up. x86_64 Linux only; on any other system the crates are empty.
 
@@ -29,5 +29,21 @@ roundup's real programs run in a simulated world: its clock moves only when ever
 **SIM12 an idle Daemon does the same twice.** Given the real `rupd` on an empty Project, two runs of 1 hour with one seed have the same hash and the same number of effects. A run that had to read from the machine's disk does not count and is made again, at most four times.
 
 **SIM13 a Daemon starts again after a fault in its start.** Given a kill before or half way through an effect, a power loss after one, or a full disk from one on, at places spread over the start of the real `rupd`, the next start answers a call within 2 minutes.
+
+An order is a text that the user or an Agent gives and that roundup takes. The ledger notes what was given, what roundup answered and which Agent read it; the judge reads the ledger at the end of a run, and what the App shows then.
+
+**SIM14 a pretend program does as the story says.** Given a pretend Agent program that the world starts, when the story tells it to, it runs another program and returns what that prints, ends its wait for one that takes too long, listens on a socket, and ends with the given status.
+
+**SIM15 a story sees a stopped effect and has a limit.** Given a fault that stops a program at an effect, the story hears of it while the program stands there, and the program then goes on. Given a story that waits longer than its limit, the run ends at the limit and says so.
+
+**SIM16 an order that roundup took arrives once or is told.** Given such an order, the judge finds fault when it reaches its Agent twice, reaches the wrong one, or reaches none while the App shows nothing of it. A first order may also be told by the row of its Agent, or by the stop of an Agent that had not begun. What an Agent read and lost when it died must come again. The user must see each order for them once.
+
+**SIM17 equal texts are told apart.** Given equal texts for two Agents, each is an order of its own. Given the same prompt while the first waits, both are one order. Given an equal order that roundup never took, the arrival counts for the one it took.
+
+**SIM18 what was taken back must not come.** Given an order that roundup confirmed as taken back, an arrival is a fault; when no answer came to that request, one arrival or none is right.
+
+**SIM19 a wake comes once and in time.** Given a request to be woken, one wake at or after its time is right, counted from the request; the same request made again is one wake, and one made after the first came is another. A wait whose time is not over at the end is open, not lost.
+
+**SIM20 a report reaches its parent.** Given a report that roundup took, no reading by the parent is a loss, and two are allowed. Given one that it refused, the parent must hear that the child ended without a report.
 
 **SIM29 a world takes a CPU that is free and serves it.** Given a machine whose CPUs are all taken by other worlds, `sim` waits for all of them and takes whichever comes free first, however long another one stays taken.
