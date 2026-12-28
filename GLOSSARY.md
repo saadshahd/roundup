@@ -113,6 +113,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Wake request (`agent.wake`, `WakeParams.within`, `Wake.due_at`: due in 60 minutes unless `within` names 1 to 1440 minutes) | same | — |
 | Wait (`Wait`, `WaitKind`, `DoorFacts.waits`, `agent.wait_end`: one thing an Agent waits for — a wake, an ask, a shell, background Agents or a Todo blocker) | wait | — |
 | GitHub tool (`github.prGet`, `github.issueGet`, `github.prSetBody`, `github.prReady`, `github.prAutoMerge`, `github.prCreate`, `github.branchRules`; the Door's tools `github_pr_get`, `github_issue_get`, `github_pr_set_body`, `github_pr_ready`, `github_pr_auto_merge`) | same | — |
+| History read (`history.read`, `HistoryReadParams`, `HistoryRead`, `HistoryAsk`, `HistoryMark`, `HistoryMarkKind`, `HistoryEngineCount`, the capability `history`: a Project's past asks from Claude Code, newest first, with their marks and the count of sessions by engine; no message text leaves the Daemon) | same | — |
 | Quiet Digest (`is_quiet_digest`) | same | — |
 | Block | same | — |
 | Rollup | same | — |

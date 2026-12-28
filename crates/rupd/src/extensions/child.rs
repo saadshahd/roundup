@@ -174,6 +174,7 @@ impl Child {
                         Capability::Github,
                         Capability::Ci,
                         Capability::Decide,
+                        Capability::History,
                         Capability::Run,
                     ],
                     granted,

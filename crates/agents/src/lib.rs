@@ -52,6 +52,7 @@ pub(crate) mod codex;
 mod convert;
 pub mod file_stream;
 pub mod guard;
+pub mod history;
 mod hooks;
 pub use agy::{
     Authority as AgyAuthority, Rules as AgyRules, Settlement as AgySettlement,

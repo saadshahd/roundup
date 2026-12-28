@@ -3,7 +3,7 @@
   "description": "hum owns your Todos and runs them as Agents: it can run CI and use GitHub for you once it is on.",
   "module": "dist/index.js",
   "permissions": ["agents", "todos", "pads", "project", "models", "store"],
-  "uses": ["service", "todos.own", "ci", "github", "panel", "agents.place", "asks"],
+  "uses": ["service", "todos.own", "ci", "github", "panel", "agents.place", "asks", "history"],
   "commands": [
     {
       "name": "step-ended",
