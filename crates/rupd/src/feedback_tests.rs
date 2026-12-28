@@ -142,14 +142,14 @@ pub(crate) async fn drafts(s: &Setup) -> Vec<Value> {
         .clone()
 }
 
-fn reopened(s: &mut Setup) {
+pub(crate) fn reopened(s: &mut Setup) {
     let fresh = Daemon::open_project(s._project.path(), s._data.path())
         .unwrap()
         .0;
     s.daemon = fresh;
 }
 
-fn note(agent: &str, text: &str, tool: Option<&str>) -> Value {
+pub(crate) fn note(agent: &str, text: &str, tool: Option<&str>) -> Value {
     let mut p = json!({"text": text});
     if let Some(tool) = tool {
         p["tool"] = json!(tool);
@@ -158,7 +158,7 @@ fn note(agent: &str, text: &str, tool: Option<&str>) -> Value {
     p
 }
 
-async fn save(s: &Setup, agent: &str, params: Value) -> Value {
+pub(crate) async fn save(s: &Setup, agent: &str, params: Value) -> Value {
     call_as(&s.daemon, agent_actor(agent), "feedback.draft", params)
         .await
         .unwrap()
@@ -825,7 +825,7 @@ async fn af18_a_message_to_an_agent_never_held_and_other_failures_still_record()
     assert_eq!(count(&s, &sender).await, 2);
 }
 
-async fn named_mode(s: &Setup, name: &str) -> String {
+pub(crate) async fn named_mode(s: &Setup, name: &str) -> String {
     let node = call(
         &s.daemon,
         "agent.createMode",

@@ -10,7 +10,7 @@ import type { ToastQueue } from "../toasts/queue";
 import { applying } from "../app/pending";
 import { unknownOutcomeLine } from "../app/failureOf";
 import { copy } from "./copy";
-import { browserUrl, versionsText } from "./facts";
+import { browserUrl, draftText, versionsText } from "./facts";
 import { requested, takeRequest, type Seed } from "../feedbackRequest";
 
 type Opened = { facts: FeedbackFacts | null; engines: string[] };
@@ -66,7 +66,7 @@ const seeded = async (app: Pick<AppSeam, "rpc">, seed: Seed | undefined) => {
 
   const draft = await app.rpc("feedback.draftGet", { draft: seed.draft });
 
-  return draft && { text: seed.text, draft: seed.draft, issue: draft.issue };
+  return draft && { text: draftText(seed.text, draft), draft: seed.draft, issue: draft.issue };
 };
 
 export const createFeedbackSession = (props: {

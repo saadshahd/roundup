@@ -13,6 +13,8 @@ import { createFakeApp } from "../testing/fakeApp";
 import { agent } from "../testing/nodes";
 import { ToastHost } from "../testing/toastHost";
 import { Feedback } from "../feedback/Feedback";
+import { draftText } from "../feedback/facts";
+import { copy as reportsCopy } from "./copy";
 
 const ISSUE = "https://github.com/saadshahd/roundup/issues/7300";
 
@@ -236,4 +238,60 @@ it("af14_merge_keeps_every_call_and_note_once", async () => {
   expect(says(pane, "boom")).toBe(true);
   expect(says(pane, "bang")).toBe(true);
   expect(says(pane, "crash")).toBe(true);
+});
+
+it("af14_engine_and_model_show_in_reports_and_sent_issue_text", async () => {
+  const draft: Draft = base(
+    "d-em",
+    "tool failed",
+    [
+      { ...call(1000, "boom"), engine: "claude", model: "claude-opus-4-7" },
+      { ...call(2000, "bang"), engine: "codex" },
+      call(3000, "plain"),
+    ],
+    [{ ...note(1500, "seen on agy"), engine: "agy", model: "gemini-3.0-pro" }],
+  );
+
+  const { sends } = await mount([draft]);
+
+  fireEvent.click(await screen.findByRole("button", { name: "1 report drafted" }));
+
+  const pane = await waitFor(() => {
+    const found = document.querySelector<HTMLElement>(".reports-pane");
+
+    if (!found || found.querySelectorAll(".reports-row").length === 0) throw new Error("pane not listed");
+
+    return found;
+  });
+
+  await openDraft(pane, "tool failed");
+
+  const callMetas = [...pane.querySelectorAll(".reports-call .reports-meta")].map(el => el.textContent ?? "");
+
+  expect(callMetas).toEqual([
+    reportsCopy.stamp(1000, "alpha", "claude", "claude-opus-4-7"),
+    reportsCopy.stamp(2000, "alpha", "codex"),
+    reportsCopy.stamp(3000, "alpha"),
+  ]);
+
+  const noteMeta = pane.querySelector(".reports-note .reports-meta")?.textContent ?? "";
+
+  expect(noteMeta).toBe(reportsCopy.stamp(1500, "alpha", "agy", "gemini-3.0-pro"));
+
+  fireEvent.click(within(pane).getByRole("button", { name: "Send" }));
+
+  const field = await waitFor(() => {
+    const found = document.querySelector<HTMLTextAreaElement>(".feedback-form textarea");
+
+    if (!found || found.value === "") throw new Error("dialog not filled");
+
+    return found;
+  });
+
+  const expectedText = draftText("tool failed", draft);
+
+  expect(field.value).toBe(expectedText);
+  fireEvent.click(sendOf());
+  await waitFor(() => expect(sends).toHaveLength(1));
+  expect(sends[0]).toMatchObject({ text: expectedText });
 });

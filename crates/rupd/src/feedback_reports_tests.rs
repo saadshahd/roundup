@@ -1,5 +1,6 @@
 use super::tests::{
-    Setup, agent_actor, call, call_as, count, drafts, gh_of, missing_agent, mode, setup,
+    Setup, agent_actor, call, call_as, count, drafts, gh_of, missing_agent, mode, named_mode, note,
+    reopened, save, setup,
 };
 use super::*;
 use serde_json::{Value, json};
@@ -129,4 +130,84 @@ async fn af26_reports_on_a_missing_text_is_still_invalid_params() {
         .await
         .unwrap_err();
     assert_eq!(refused.code, code::INVALID_PARAMS);
+}
+
+#[tokio::test]
+async fn af9_engine_and_model_are_recorded_on_calls_notes_and_pending_calls() {
+    let mut s = setup(&gh_of("2.103.3"));
+    let claude = named_mode(&s, "claude-worker").await;
+    let codex = named_mode(&s, "codex-worker").await;
+    {
+        let db = rusqlite::Connection::open(s.daemon.data_dir.join("project.db")).unwrap();
+        db.execute(
+            "UPDATE nodes SET engine = 'claude', model = 'claude-opus-4-7' WHERE id = ?1",
+            [&claude],
+        )
+        .unwrap();
+        db.execute(
+            "UPDATE nodes SET engine = 'codex', model = 'gpt-5.4' WHERE id = ?1",
+            [&codex],
+        )
+        .unwrap();
+    }
+    missing_agent(&s, &claude, "zz1").await;
+    missing_agent(&s, &codex, "zz2").await;
+    save(
+        &s,
+        &codex,
+        note(&codex, "same failure on codex", Some("agent.servers")),
+    )
+    .await;
+    let handed = json!({"calls": [{
+        "time": 1000,
+        "agent": claude,
+        "tool": "agent_get",
+        "error": "no Daemon",
+        "input": "{}",
+        "engine": "agy",
+        "model": "gemini-3.0-pro"
+    }]});
+    call_as(&s.daemon, agent_actor(&claude), "feedback.failed", handed)
+        .await
+        .unwrap();
+
+    reopened(&mut s);
+    let all = drafts(&s).await;
+    assert_eq!(all.len(), 2);
+
+    let servers = all.iter().find(|d| d["tool"] == "agent.servers").unwrap();
+    let calls = servers["calls"].as_array().unwrap();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[0]["engine"], "claude");
+    assert_eq!(calls[0]["model"], "claude-opus-4-7");
+    assert_eq!(calls[1]["engine"], "codex");
+    assert_eq!(calls[1]["model"], "gpt-5.4");
+    assert_eq!(servers["notes"][0]["engine"], "codex");
+    assert_eq!(servers["notes"][0]["model"], "gpt-5.4");
+
+    let pending = all.iter().find(|d| d["tool"] == "agent_get").unwrap();
+    assert_eq!(pending["calls"][0]["engine"], "agy");
+    assert_eq!(pending["calls"][0]["model"], "gemini-3.0-pro");
+
+    let id = servers["id"].as_str().unwrap().to_owned();
+    let pending_id = pending["id"].as_str().unwrap().to_owned();
+    call(&s.daemon, "feedback.draftDrop", json!({"draft": id})).await;
+    call(&s.daemon, "feedback.draftRestore", json!({"draft": id})).await;
+    let merged = call(
+        &s.daemon,
+        "feedback.draftMerge",
+        json!({"drafts": [id, pending_id]}),
+    )
+    .await;
+    let engines: Vec<_> = merged["calls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| (c["engine"].as_str(), c["model"].as_str()))
+        .collect();
+    assert!(engines.contains(&(Some("claude"), Some("claude-opus-4-7"))));
+    assert!(engines.contains(&(Some("codex"), Some("gpt-5.4"))));
+    assert!(engines.contains(&(Some("agy"), Some("gemini-3.0-pro"))));
+    assert_eq!(merged["notes"][0]["engine"], "codex");
+    assert_eq!(merged["notes"][0]["model"], "gpt-5.4");
 }

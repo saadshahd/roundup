@@ -113,7 +113,7 @@ export const ReportsPane = (props: { agent: string }) => {
       <h3 class="reports-head">{copy.callsHead}</h3>
       <ul class="reports-calls">
         <For each={draft().calls}>{call => <li class="reports-call">
-          <span class="reports-meta">{copy.stamp(call.time, call.agent)}</span>
+          <span class="reports-meta">{copy.stamp(call.time, call.agent, call.engine, call.model)}</span>
           <span class="reports-error">{call.error}</span>
           <code class="reports-input">{call.input}</code>
         </li>}</For>
@@ -122,7 +122,7 @@ export const ReportsPane = (props: { agent: string }) => {
         <h3 class="reports-head">{copy.notesHead}</h3>
         <ul class="reports-notes">
           <For each={draft().notes}>{note => <li class="reports-note">
-            <span class="reports-meta">{copy.stamp(note.time, note.agent)}</span>
+            <span class="reports-meta">{copy.stamp(note.time, note.agent, note.engine, note.model)}</span>
             <span class="reports-text">{note.text}</span>
           </li>}</For>
         </ul>

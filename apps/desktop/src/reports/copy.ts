@@ -24,5 +24,6 @@ export const copy = {
   noDrafts: "No reports drafted.",
   calls,
   dotted: sharedCopy.dotted,
-  stamp: (at: number, agent: string) => sharedCopy.dotted(clockTime(at), agent),
+  stamp: (at: number, agent: string, engine?: string, model?: string) =>
+    sharedCopy.draftIdentity(clockTime(at), agent, ...[engine, model].filter((part): part is string => Boolean(part))),
 } as const;

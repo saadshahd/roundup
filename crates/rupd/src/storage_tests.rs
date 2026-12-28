@@ -168,6 +168,11 @@ async fn n16_all_stores_share_one_project_database() {
                     "../../storage/migrations/project/0068-drop-project-program.sql"
                 ))
                 .unwrap();
+            current
+                .execute_batch(include_str!(
+                    "../../storage/migrations/project/0122-feedback-engine-model.sql"
+                ))
+                .unwrap();
         }
         for (table, sql) in standalone::schema(&current) {
             let (table, sql) = if name == "pads" && table == "settings" {
