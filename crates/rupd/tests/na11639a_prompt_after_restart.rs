@@ -8,6 +8,15 @@ async fn restarted(run: &mut child_run::Run) {
     let _ = std::fs::remove_file(&run.daemon.socket);
     run.daemon = child_run::launch(run.dir.path(), run.data.path());
     run.user = std::sync::Arc::new(rpc::Client::connect(&run.daemon.socket).await.unwrap());
+    let tree = run.user.request("rail.tree", ()).await.unwrap();
+    let node = tree
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|node| node["id"] == run.child)
+        .unwrap();
+    run.terminal = node["terminal_id"].clone();
+    assert!(!run.terminal.is_null(), "{node}");
 }
 
 async fn survivor() -> child_run::Run {
