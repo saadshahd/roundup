@@ -117,7 +117,7 @@ describe("HU134", { timeout: 20_000 }, () => {
 
 		expect(h.asks).toEqual([]);
 		expect(h.done).toEqual([1]);
-		expect(landedIn(h.panels.at(-1))).toBe(1);
+		expect(landedIn(h.panels.at(-1))).toBe(0);
 		expect(git(remote, "log", "--format=%s", "main").split("\n")).toEqual(["ours", "theirs", "first"]);
 	});
 

@@ -1,0 +1,48 @@
+import type { Host } from "./host.ts";
+import type { Run } from "./saved.ts";
+
+type Ending = {
+	readonly parked: Map<number, Run>;
+	readonly runs: Map<number, Run>;
+	readonly through: Map<number, Run>;
+	readonly landed: Set<number>;
+	readonly unreviewed: Set<number>;
+	readonly persist: (id: number) => Promise<void>;
+	readonly settle: () => Promise<void>;
+	readonly finish: (id: number) => Promise<void>;
+	readonly release: () => Promise<void>;
+	readonly hasWaiting: () => boolean;
+};
+
+export const UNREVIEWED = "Merged, not reviewed: no reviewer approved this change before it merged.";
+
+export const createEnding = (host: Host, { parked, runs, through, landed, unreviewed, persist, settle, finish, release, hasWaiting }: Ending) => ({
+	follow: async (id: number, run: Run): Promise<void> => {
+		run.held = undefined;
+		run.why = undefined;
+		parked.set(id, run);
+
+		return finish(id);
+	},
+
+	conclude: async (id: number, run: Run, reviewed: boolean): Promise<void> => {
+		parked.delete(id);
+		runs.delete(id);
+		through.set(id, run);
+
+		if (reviewed) landed.add(id);
+		else {
+			unreviewed.add(id);
+			await host.comment?.(id, UNREVIEWED);
+		}
+
+		await persist(id);
+		await settle();
+
+		if (hasWaiting()) await release();
+	},
+
+	openPr: async (id: number, run: Run | undefined): Promise<void> => {
+		if (run?.pr !== undefined) await host.comment?.(id, `Pull request #${run.pr.number} is still open and can still merge.`);
+	},
+});
