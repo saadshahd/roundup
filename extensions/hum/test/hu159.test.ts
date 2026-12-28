@@ -35,7 +35,15 @@ describe("HU159", () => {
 		const panel = panelOf([fixture(2, { turn: "agent", step: "Build", now: "Build Agent is working on it.", since: NOON })], NOON);
 
 		expect(panel.elements["wait-2"]).toMatchObject({ kind: "wait-row", mark: "now", holder: "Build Agent", age: NOON, sentence: "Build Agent is working on it." });
-		expect(panelOf([], NOON).elements.head).toEqual({ kind: "heading", text: "Nothing needs you" });
+		expect(panelOf([fixture(2, { turn: "agent" })], NOON).elements.head).toEqual({ kind: "heading", text: "Nothing needs you" });
+	});
+
+	it("hu159_empty_and_unpicked_copy", () => {
+		const panel = panelOf([], NOON);
+
+		expect(panel.elements.head).toEqual({ kind: "heading", text: "Nothing needs you" });
+		expect(panel.elements.empty).toEqual({ kind: "heading", text: "Give Hum something to do" });
+		expect(panel.elements["empty-line"]).toEqual({ kind: "text", text: "Hum picks the type of work and shows its path here." });
 	});
 
 	it("hu159_how_long_a_todo_stays_listed", () => {
@@ -43,6 +51,9 @@ describe("HU159", () => {
 		const panel = panelOf([landed(1, { endedAt: NOON - DAY }), landed(2, { endedAt: NOON - 3 * DAY }), landed(3, { unreviewed: true, endedAt: NOON - 9 * DAY })], NOON);
 
 		expect(Object.keys(panel.elements).filter((id) => /^wait-\d$/.test(id))).toEqual(["wait-1", "wait-3"]);
+		const dropped = fixture(4, { place: "stopped", turn: undefined, endedAt: NOON - 3 * DAY });
+
+		expect(panelOf([dropped], NOON).elements["wait-4"]).toBeUndefined();
 		expect(panelOf([landed(1, { endedAt: NOON - DAY })], NOON + DAY).elements["wait-1"]).toBeUndefined();
 	});
 

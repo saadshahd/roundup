@@ -265,7 +265,7 @@ const foldOf = (row: Row): (typeof FOLDS)[number] | undefined => {
 	return row.unreviewed === true ? "merged, not reviewed" : row.finished === true ? "finished" : "landed since yesterday";
 };
 
-const listed = (row: Row, now: number): boolean => row.place !== "landed" || row.unreviewed === true || row.endedAt === undefined || row.endedAt >= startOfYesterday(now);
+const listed = (row: Row, now: number): boolean => (row.place !== "landed" && row.place !== "stopped") || row.unreviewed === true || row.endedAt === undefined || row.endedAt >= startOfYesterday(now);
 
 export const panelOf = (rows: readonly Row[], now: number = Date.now()): Panel => {
 	const shown = rows.filter((each) => listed(each, now)).toSorted((a, b) => ORDER.indexOf(stageOf(a)) - ORDER.indexOf(stageOf(b)) || (a.line ?? 0) - (b.line ?? 0) || a.todo - b.todo);

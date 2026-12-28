@@ -103,6 +103,14 @@ const drawOthers = (ids: readonly string[], context: Context): JSX.Element => id
 
 const EMPTY_KINDS = ["heading", "text"];
 
+const emptyHeading = (panel: Context["panel"], bare: readonly string[]) => {
+  const own = panel.elements.empty;
+
+  return own?.kind === "heading" ? own : bare.map(id => panel.elements[id]).find(each => each?.kind === "heading");
+};
+
+const unpicked = (drawn: JSX.Element, waits: number): JSX.Element => drawn ?? (waits > 0 ? <p class="panel-empty">{copy.pickTodo}</p> : null);
+
 const drawStack = (element: Of<"stack">, _id: string, context: Context): JSX.Element => {
   const kindOf = (id: string) => context.panel.elements[id]?.kind;
   const waits = element.children.filter(child => kindOf(child) === "wait-row" || kindOf(child) === "fold");
@@ -143,7 +151,7 @@ const drawStack = (element: Of<"stack">, _id: string, context: Context): JSX.Ele
     <Listbox class="panel-waits" label={label} disabled={context.down} value={context.chosen} onValueChange={context.choose} onPick={() => setShows("detail")}>{children()}</Listbox>;
 
   const emptyState = () => {
-    const heading = bare.map(id => context.panel.elements[id]).find(each => each?.kind === "heading");
+    const heading = emptyHeading(context.panel, bare);
     const line = bare.map(id => context.panel.elements[id]).find(each => each?.kind === "text");
 
     return <EmptyState art="sitting-reading" {...{ title: heading?.kind === "heading" ? heading.text : "" }} {...(line?.kind === "text" ? { line: line.text } : {})} />;
@@ -170,7 +178,7 @@ const drawStack = (element: Of<"stack">, _id: string, context: Context): JSX.Ele
 
  return row?.kind === "wait-row" ? drawWait(row, id, context, gap) : null; }}</For>)}</For></Show>
         </div>
-        <div class="panel-detail" data-columns={columns ? "" : undefined}>{folded ? <button type="button" data-button="quiet" class="panel-back" onClick={() => setShows("list")}>{copy.back}</button> : null}{detail()}</div>
+        <div class="panel-detail" data-columns={columns ? "" : undefined}>{folded ? <button type="button" data-button="quiet" class="panel-back" onClick={() => setShows("list")}>{copy.back}</button> : null}{unpicked(detail(), waits.length)}</div>
       </div>
     </Show>
   </div>;
