@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use contracts::history::HistoryTodo;
 
 use super::*;
+use crate::history::HistorySource;
 
 const PROJECT: &str = "/work/app";
 
@@ -442,6 +443,53 @@ fn hu200_a_line_over_a_megabyte_is_read_by_line() {
     assert_eq!(kinds(&page.asks[0]), [HistoryMarkKind::Edit]);
 }
 
+fn opened() -> Vec<(String, bool)> {
+    OPENED.with(|log| {
+        log.borrow()
+            .iter()
+            .map(|(path, whole)| (stem(path), *whole))
+            .collect()
+    })
+}
+
+#[test]
+fn hu200_only_returned_files_are_read_whole() {
+    let dir = tempfile::tempdir().unwrap();
+    for n in 0..5 {
+        plain(dir.path(), &format!("s{n}"), n, "go");
+    }
+    OPENED.with(|log| log.borrow_mut().clear());
+    let page = read(dir.path(), &records(vec![]), &query(2));
+    assert_eq!(page.asks.len(), 2);
+    let log = opened();
+    let mut whole: Vec<&str> = log
+        .iter()
+        .filter(|(_, whole)| *whole)
+        .map(|(id, _)| id.as_str())
+        .collect();
+    whole.sort_unstable();
+    assert_eq!(whole, ["s3", "s4"]);
+    for n in 0..5 {
+        let id = format!("s{n}");
+        assert!(log.contains(&(id, false)));
+    }
+}
+
+#[test]
+fn hu200_nothing_is_read_before_the_call() {
+    let dir = tempfile::tempdir().unwrap();
+    plain(dir.path(), "a", 1, "go");
+    OPENED.with(|log| log.borrow_mut().clear());
+    let source = ClaudeHistory {
+        projects: dir.path().join("projects"),
+    };
+    let records = records(vec![]);
+    let query = query(10);
+    assert!(opened().is_empty());
+    source.read(&records, &query).unwrap();
+    assert!(!opened().is_empty());
+}
+
 #[test]
 fn hu200_no_message_text_leaves() {
     let dir = tempfile::tempdir().unwrap();
@@ -451,11 +499,26 @@ fn hu200_no_message_text_leaves() {
         "a.jsonl",
         &[user(1, PROJECT, "a", "SECRET-TEXT-1f3a")],
     );
-    let page = read(dir.path(), &records(vec![]), &query(10));
-    let answer = serde_json::to_string(&contracts::history::HistoryRead {
-        asks: page.asks,
-        engines: vec![],
-    })
+    put(
+        dir.path(),
+        "-work-app",
+        "b.jsonl",
+        &[user(2, PROJECT, "b", "SECRET-TEXT-1f3a")],
+    );
+    fs::write(
+        dir.path().join("projects/-work-app/bad.jsonl"),
+        "SECRET-TEXT-1f3a\n",
+    )
     .unwrap();
-    assert!(!answer.contains("SECRET-TEXT-1f3a"));
+    let source = ClaudeHistory {
+        projects: dir.path().join("projects"),
+    };
+    let answer = crate::history::read_history(&[&source], &records(vec![]), &query(10)).unwrap();
+    let text = serde_json::to_string(&answer).unwrap();
+    assert!(!text.contains("SECRET-TEXT-1f3a"));
+    assert_eq!(answer.engines[0].unreadable, 1);
+    let failed = crate::history::read_history(&[&source], &records(vec![]), &query(0));
+    if let Err(err) = failed {
+        assert!(!err.message.contains("SECRET-TEXT-1f3a"));
+    }
 }

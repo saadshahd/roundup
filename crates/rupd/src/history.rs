@@ -26,8 +26,8 @@ impl Daemon {
         })
         .await
         .map_err(RpcError::internal)?;
-        let held = self.agents.history_sessions(&self.project)?;
-        let mut agents = held.agents;
+        let owned = self.agents.history_sessions(&self.project)?;
+        let mut agents = owned.agents;
         let todo_of = |id: u32| {
             todos
                 .iter()
@@ -56,7 +56,7 @@ impl Daemon {
             record.todo = id.and_then(todo_of);
         }
         let records = HistoryRecords {
-            roots: held.roots,
+            roots: owned.roots,
             agents,
             sent,
         };
@@ -67,12 +67,13 @@ impl Daemon {
             todo: p.todo,
         };
         let claude = self.agents.history_claude();
-        tokio::task::spawn_blocking(move || {
-            let sources: [&dyn HistorySource; 1] = [&claude];
-            read_history(&sources, &records, &query)
-        })
-        .await
-        .map_err(RpcError::internal)?
+        agents::lane::unlaned()
+            .joined(move || {
+                let sources: [&dyn HistorySource; 1] = [&claude];
+                read_history(&sources, &records, &query)
+            })
+            .await
+            .map_err(RpcError::internal)?
     }
 }
 

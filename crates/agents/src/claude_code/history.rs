@@ -56,9 +56,9 @@ fn next_line(reader: &mut impl BufRead) -> std::io::Result<Line> {
             });
         }
         let end = chunk.iter().position(|b| *b == b'\n');
-        let take = end.map_or(chunk.len(), |i| i);
+        let take = end.unwrap_or(chunk.len());
         let room = PARSE_LINE.saturating_sub(kept.len());
-        kept.extend_from_slice(&chunk[..take.min(room)]);
+        kept.extend_from_slice(chunk.get(..take.min(room)).unwrap_or_default());
         seen += take;
         reader.consume(end.map_or(take, |i| i + 1));
         if end.is_some() {
@@ -89,7 +89,14 @@ fn mangled(path: &Path) -> String {
         .collect()
 }
 
+#[cfg(test)]
+thread_local! {
+    static OPENED: std::cell::RefCell<Vec<(PathBuf, bool)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 fn head_of(path: &Path) -> Option<(String, i64, String, bool)> {
+    #[cfg(test)]
+    OPENED.with(|log| log.borrow_mut().push((path.to_path_buf(), false)));
     let mut reader = BufReader::new(File::open(path).ok()?);
     let (mut cwd, mut start, mut key, mut side) = (None, None, None, false);
     for _ in 0..HEAD_LINES {
@@ -145,14 +152,16 @@ fn hash(text: &str) -> u64 {
     })
 }
 
-fn picture() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"(?i)\.(png|jpe?g|gif|webp)\b").expect("picture pattern"))
+fn picture() -> Option<&'static Regex> {
+    static RE: OnceLock<Option<Regex>> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"(?i)\.(png|jpe?g|gif|webp)\b").ok())
+        .as_ref()
 }
 
-fn made() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"/(pull|issues)/(\d+)").expect("created pattern"))
+fn made() -> Option<&'static Regex> {
+    static RE: OnceLock<Option<Regex>> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"/(pull|issues)/(\d+)").ok())
+        .as_ref()
 }
 
 impl Fold {
@@ -274,7 +283,7 @@ impl Fold {
         if result || nobody(record, &text) {
             return;
         }
-        if picture().is_match(&text) {
+        if picture().is_some_and(|re| re.is_match(&text)) {
             self.mark(HistoryMarkKind::Image, when, None, None);
         }
         for word in text.split(|c: char| !(c.is_alphanumeric() || matches!(c, '-' | '_' | ':'))) {
@@ -306,7 +315,7 @@ impl Fold {
                 .join("\n"),
             _ => String::new(),
         };
-        for found in made().captures_iter(&out) {
+        for found in made().into_iter().flat_map(|re| re.captures_iter(&out)) {
             let number = found[2].parse().ok();
             let kind = if &found[1] == "pull" {
                 HistoryMarkKind::Pr
@@ -355,6 +364,8 @@ impl Fold {
 }
 
 fn read_whole(path: &Path, roots: &[PathBuf]) -> std::io::Result<Fold> {
+    #[cfg(test)]
+    OPENED.with(|log| log.borrow_mut().push((path.to_path_buf(), true)));
     let mut reader = BufReader::new(File::open(path)?);
     let mut fold = Fold {
         roots: roots.to_vec(),
@@ -394,9 +405,10 @@ struct Joined {
 }
 
 fn join(files: &[&Head], roots: &[PathBuf]) -> Result<Joined, ()> {
+    let first = files.first().ok_or(())?;
     let mut joined = Joined {
-        id: files[0].key.clone(),
-        start: files[0].start,
+        id: first.key.clone(),
+        start: first.start,
         end: 0,
         first: None,
         title: None,
@@ -585,7 +597,7 @@ impl HistorySource for ClaudeHistory {
                 .collect();
             let mut files: Vec<&Head> = Vec::new();
             for (_, group) in &mine {
-                files.extend(groups[group].iter().copied());
+                files.extend(groups.get(group).into_iter().flatten().copied());
             }
             files.sort_by_key(|head| head.start);
             if !files.is_empty() {
@@ -614,7 +626,7 @@ impl HistorySource for ClaudeHistory {
             {
                 continue;
             }
-            let mut files = groups[&group].clone();
+            let mut files = groups.get(&group).cloned().unwrap_or_default();
             files.sort_by_key(|head| head.start);
             match join(&files, &records.roots) {
                 Ok(joined) => asks.extend(finish_ask(joined, record, &records.sent)),
