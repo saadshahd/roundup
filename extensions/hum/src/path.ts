@@ -64,6 +64,7 @@ export const merges = (kind: Kind): boolean => Object.values(kind.machine.states
 type Raw = { state: string; name: string; mark: PathStep["mark"] };
 
 export type PathInput = {
+	readonly partOf?: { readonly at: number; readonly of: number; readonly parent: number } | undefined;
 	readonly todo: number;
 	readonly kind: Kind;
 	readonly held: Held;
@@ -82,7 +83,7 @@ const mergeNote = (held: Held): string | undefined => {
 	return standing === "checks" ? "Waits for GitHub's checks" : standing === "review" ? "Waits for a review on GitHub" : standing === "merge" ? "Waits for GitHub to merge it" : undefined;
 };
 
-export const pathOf = ({ todo, kind, held, state, done, turn, question, link }: PathInput): PathStep[] => {
+export const pathOf = ({ todo, kind, held, state, done, turn, question, link, partOf }: PathInput): PathStep[] => {
 	const chain = (held.taken ?? []).flatMap(([from, to], index) => (index === 0 ? [from, to] : [to]));
 	const cut = state === undefined ? -1 : chain.lastIndexOf(state);
 	const before = done ? chain : cut < 0 ? [] : chain.slice(0, cut);
@@ -124,6 +125,8 @@ export const pathOf = ({ todo, kind, held, state, done, turn, question, link }: 
 	const first: PathStep = { mark: "done", name: "Asked" };
 
 	if (asked !== undefined) first.at = { kind: "time", at: asked };
+
+	if (partOf !== undefined) first.note = `Part ${partOf.at} of ${partOf.of} of #${partOf.parent}`;
 
 	steps.push(first);
 

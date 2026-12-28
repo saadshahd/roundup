@@ -86,7 +86,7 @@ export const landOf = (at: Standing): string => {
 
 	if (at.silent) return "No, not as it stands. Its Agent is silent.";
 
-	if (at.parts !== undefined && at.parts > 0) return `Only after ${at.parts === 1 ? "its last part lands" : `its ${at.parts} remaining parts land`}.`;
+	if (at.parts !== undefined && at.parts > 0) return "Only after its parts do.";
 
 	if (at.blocker !== undefined) return `Only after ${at.blocker} does.`;
 
@@ -144,7 +144,9 @@ const rowOf = async (id: number, at: Places, todo: (id: number) => Promise<{ tit
 	const silent = asked !== undefined && asked.text.includes(" is silent: ");
 	const gone = asked !== undefined && asked.text.includes("stopped without reporting");
 	const blocker = !done && (queued || at.waiting.has(id)) && by !== undefined && !at.landed.has(by) ? (await todo(by)).title : undefined;
-	const route = run === undefined || kind === undefined ? undefined : pathOf({ todo: id, kind, held: run, state, done, turn, question: asked?.text, link: run.pr === undefined ? undefined : await at.link?.(run.pr.number) });
+	const owner = [...at.parked, ...at.runs].find(([, held]) => held.parts?.some((part) => part.id === id) === true);
+	const parentOf = owner === undefined ? undefined : { at: (owner[1].parts?.findIndex((part) => part.id === id) ?? 0) + 1, of: owner[1].parts?.length ?? 0, parent: owner[0] };
+	const route = run === undefined || kind === undefined ? undefined : pathOf({ todo: id, kind, held: run, state, done, turn, question: asked?.text, link: run.pr === undefined ? undefined : await at.link?.(run.pr.number), partOf: parentOf });
 	const step = route?.find((each) => each.mark === "now" || each.mark === "now-yours" || each.mark === "failed")?.name;
 	const review = run === undefined || kind === undefined ? undefined : hasStep(kind, run, done ? undefined : state, "Review");
 	const land = landOf({ kind, name: kindName ?? "", done, unreviewed: at.unreviewed.has(id), finished, dropped: false, pr: false, stuck: stuck || gone, silent, asking: asked !== undefined, blocker, parts: !done && run?.parts !== undefined ? waitsOn(run.parts, at.landed) : undefined, base: at.unreviewed.has(id) ? await at.base?.() : undefined, review, needsPr: review === false && !done && kind !== undefined && merges(kind) && (await at.needsPr?.()) === true, tally: kindName === undefined ? undefined : at.tally?.[kindName] });
@@ -153,6 +155,7 @@ const rowOf = async (id: number, at: Places, todo: (id: number) => Promise<{ tit
 	return {
 		todo: id,
 		kindName,
+		partOf: parentOf?.parent,
 		now: sentence,
 		path: route ?? [],
 		facts: factsOf({ todo: id, turn, step, since: run?.since, ended: done, land }),
