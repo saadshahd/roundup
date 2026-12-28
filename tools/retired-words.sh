@@ -22,6 +22,10 @@ alert_tokens = {
         "af18_a_message_to_an_agent_never_held_and_other_failures_still_record",
         "af16_held_calls_make_one_draft_per_tool_named_for_the_tool",
     },
+    "crates/rupd/src/feedback_reports_tests.rs": {
+        "af29_a_held_call_carries_the_engine_and_model_of_its_agent",
+        "af29_a_held_call_from_a_removed_agent_carries_neither",
+    },
     "crates/rupd/src/extensions/tests/hu140_idle.rs": {"hu140_ended_is_never_held_back"},
     "crates/rup/src/mcp/tests.rs": {"held"},
     "crates/rup/src/cli/help.rs": {"held"},
