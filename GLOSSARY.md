@@ -114,6 +114,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Wait (`Wait`, `WaitKind`, `DoorFacts.waits`, `agent.wait_end`: one thing an Agent waits for — a wake, an ask, a shell, background Agents or a Todo blocker) | wait | — |
 | GitHub tool (`github.prGet`, `github.issueGet`, `github.prSetBody`, `github.prReady`, `github.prAutoMerge`, `github.prCreate`, `github.branchRules`; the Door's tools `github_pr_get`, `github_issue_get`, `github_pr_set_body`, `github_pr_ready`, `github_pr_auto_merge`) | same | — |
 | History read (`history.read`, `HistoryReadParams`, `HistoryRead`, `HistoryAsk`, `HistoryMark`, `HistoryMarkKind`, `HistoryEngineCount`, the capability `history`: a Project's past asks from Claude Code, newest first, with their marks and the count of sessions by engine; no message text leaves the Daemon) | same | — |
+| Model choice (`models.choose`, `ChooseParams`, `ChooseItem`, `Choose`, `ChooseAnswer`, `ChooseStatus`: a small model of the user's own Claude Code or agy picks one of the given choices for each of up to 20 items, or none; one call at a time, no tool allowed) | same | — |
 | Quiet Digest (`is_quiet_digest`) | same | — |
 | Block | same | — |
 | Rollup | same | — |

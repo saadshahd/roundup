@@ -309,6 +309,7 @@ fn b56_the_idle_before_the_first_turn_reads_as_working_until_a_turn_ends() {
         launcher: shared.rail_view.launcher.clone(),
         forked: false,
         misconfigured: false,
+        choose_gate: Default::default(),
     };
     let kinds_after = |observations: Vec<crate::Observation>| {
         if let Some(Slot::Running(run)) = shared.runs().slot_mut(&id) {

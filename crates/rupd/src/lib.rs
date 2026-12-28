@@ -18,6 +18,7 @@ mod builtin;
 mod call_it_a_day;
 #[cfg(test)]
 mod cb8787_tests;
+mod choose;
 mod churn;
 pub mod ci;
 pub mod ci_notes;

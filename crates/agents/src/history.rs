@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use contracts::agent::NodeKind;
-use contracts::history::{HistoryAsk, HistoryEngineCount, HistoryRead, HistoryTodo};
+use contracts::history::{HistoryAsk, HistoryEngineCount, HistoryMark, HistoryRead, HistoryTodo};
 use rpc::RpcError;
 
 pub struct HistoryQuery {
@@ -31,8 +31,14 @@ pub struct EngineRead {
     pub unreadable: u32,
 }
 
+pub struct AskMessage {
+    pub text: String,
+    pub marks: Vec<HistoryMark>,
+}
+
 pub trait HistorySource: Send + Sync {
     fn engine(&self) -> &'static str;
+    fn first_message(&self, records: &HistoryRecords, id: &str) -> Option<AskMessage>;
     fn read(&self, records: &HistoryRecords, query: &HistoryQuery) -> Result<EngineRead, RpcError>;
 }
 

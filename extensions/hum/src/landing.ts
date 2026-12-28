@@ -357,7 +357,7 @@ export const createLanding = (host: Host, { branchOf, persist, advance, stick, f
 		if (frame.state === "merged") {
 			const own = run.approved !== undefined && (await host.patchId?.(branchOf(id, run))) === run.approved;
 
-			return ended(id, run, frame.approved || frame.passed.includes(reviewCheck) || own);
+			return ended(id, run, (frame.approved || frame.passed.includes(reviewCheck) || own) && run.stepPrs?.every((step) => step.approved) !== false);
 		}
 
 		if (frame.state === "closed") {

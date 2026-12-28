@@ -34,7 +34,7 @@ const typed = kindOf({ ...change, steps: change.steps.filter((one) => one.id ===
 
 type Kept = { tally: Tally };
 
-export type Setup = { kind?: "typed" | "chore" | "loop" | "plain"; requiresPr?: boolean; todosAtOnce?: number; labels?: string[]; patches?: string[]; reviewCheck?: string; refusePush?: boolean; saved?: Record<number, Saved>; owned?: number[]; tally?: Tally | undefined; body?: string | undefined };
+export type Setup = { kind?: "typed" | "chore" | "loop" | "plain"; requiresPr?: boolean; todosAtOnce?: number; labels?: string[]; patches?: string[]; reviewCheck?: string; refusePush?: boolean; saved?: Record<number, Saved>; owned?: number[]; tally?: Tally | undefined; body?: string | undefined; host?: Partial<Host>; kinds?: Record<string, Kind> };
 
 export const frame = (over: Partial<PrFrame> = {}): PrFrame => ({ number: 7, head: "h1", state: "waiting", approved: false, passed: [], failed: [], changes: [], ...over });
 
@@ -105,7 +105,7 @@ export const setup = (over: Setup = {}) => {
 	const config = over.reviewCheck === undefined ? undefined : Config.parse({ ...JSON.parse(readFileSync(new URL("../defaults/hum.json", import.meta.url), "utf8")), reviewCheck: over.reviewCheck });
 	const library: Library = config === undefined ? base : { ...base, config };
 
-	const runs = createRuns(host, library);
+	const runs = createRuns({ ...host, ...over.host }, { ...library, kinds: { ...library.kinds, ...over.kinds } });
 
 	return {
 		runs, kept, calls, asks, comments, spawns, panels, state, store,
