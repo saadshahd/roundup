@@ -267,6 +267,13 @@ impl Lines {
         }
     }
 
+    pub async fn exactly(&mut self, count: usize) -> Option<Vec<u8>> {
+        while self.rest.len() < count {
+            self.rest.extend(self.heard.next().await?);
+        }
+        Some(self.rest.drain(..count).collect())
+    }
+
     pub async fn all(mut self) -> Vec<u8> {
         while let Some(more) = self.heard.next().await {
             self.rest.extend(more);

@@ -655,6 +655,16 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
+  "crates/sim/src/app.rs": {
+    "cleanup": "The world is process 1 of its own PID namespace, so the kernel kills every program of it when the test ends; its files are in a tmpfs of its own mount namespace.",
+    "data": "The Daemon runs only inside a simulated world: HOME, its data folder and its socket are in that world's tmpfs, with a pretend claude; no fallback data resolver.",
+    "kind": "fake"
+  },
+  "crates/sim/tests/app.rs": {
+    "cleanup": "The world is process 1 of its own PID namespace, so the kernel kills every program of it when the test ends; its files are in a tmpfs of its own mount namespace.",
+    "data": "The Daemon runs only inside a simulated world: HOME, its data folder and its socket are in that world's tmpfs, with a pretend claude; no fallback data resolver.",
+    "kind": "fake"
+  },
   "crates/sim/tests/daemon.rs": {
     "cleanup": "The world is process 1 of its own PID namespace, so the kernel kills every program of it when the test ends; its files are in a tmpfs of its own mount namespace.",
     "data": "The Daemon runs only inside a simulated world: HOME, its data folder and its socket are in that world's tmpfs, with a pretend claude; no fallback data resolver.",
