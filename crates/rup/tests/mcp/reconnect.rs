@@ -260,7 +260,7 @@ async fn m11683_a_daemon_back_within_the_wait_answers_the_call() {
 }
 
 #[tokio::test]
-async fn m12881_a_daemon_gone_past_the_restart_wait_is_held_once() {
+async fn m12953_a_daemon_gone_past_the_restart_wait_is_held_once() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("fake.sock");
     let daemon = answering_daemon(&socket);
@@ -273,15 +273,15 @@ async fn m12881_a_daemon_gone_past_the_restart_wait_is_held_once() {
 
     assert_eq!(result.is_error, Some(true));
     assert!(error_text(&result).contains("not sent"));
-    assert!(started.elapsed() >= Duration::from_secs(20));
-    assert!(started.elapsed() < Duration::from_secs(40));
+    assert!(started.elapsed() >= Duration::from_secs(45));
+    assert!(started.elapsed() < Duration::from_secs(75));
     let bytes = std::fs::read(socket.with_file_name("pending-calls.json")).unwrap();
     let calls: Vec<serde_json::Value> = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(calls.len(), 1);
 }
 
 #[tokio::test]
-async fn m12881_a_daemon_back_after_eight_seconds_answers_the_call() {
+async fn m12953_a_daemon_back_after_thirty_seconds_answers_the_call() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("fake.sock");
     let daemon = answering_daemon(&socket);
@@ -290,7 +290,7 @@ async fn m12881_a_daemon_back_after_eight_seconds_answers_the_call() {
     let _ = daemon.await;
     let again = socket.clone();
     let revived = tokio::spawn(async move {
-        tokio::time::sleep(Duration::from_secs(8)).await;
+        tokio::time::sleep(Duration::from_secs(30)).await;
         (answering_daemon(&again),)
     });
 

@@ -1,8 +1,11 @@
+import type { Audit } from "./audit/types.ts";
+import type { Choose } from "../../../packages/contracts/generated/choose/Choose";
+import type { ChooseParams } from "../../../packages/contracts/generated/choose/ChooseParams";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 import type { Seen } from "./issue-end.ts";
 import type { CheckRan } from "./checks.ts";
 import type { Change } from "./decide/risk.ts";
-import type { ReproFiles, Saved, Tally } from "./saved.ts";
+import type { ReproFiles, Run, Saved, Tally } from "./saved.ts";
 
 export type TodoText = { readonly id: number; readonly title: string; readonly body: string; readonly refs: readonly string[]; readonly blocked?: boolean; readonly blockers?: readonly number[] };
 
@@ -55,6 +58,9 @@ export type Host = {
 	readonly land?: (agent: string) => Promise<{ readonly merged: true } | { readonly refused: string }>;
 	readonly base?: () => Promise<string>;
 	readonly requiresPr?: (base: string) => Promise<boolean>;
+	readonly needsApproval?: (base: string) => Promise<boolean>;
+	readonly prState?: (number: number) => Promise<"open" | "merged" | "closed">;
+	readonly choose?: (params: ChooseParams) => Promise<Choose>;
 	readonly requiredChecks?: (base: string) => Promise<readonly string[]>;
 	readonly draftPath?: (branch: string) => Promise<string | undefined>;
 	readonly draftExists?: (path: string) => Promise<boolean>;
@@ -74,11 +80,13 @@ export type Host = {
 	readonly asking?: () => Promise<readonly number[]>;
 	readonly stopped?: () => Promise<readonly number[]>;
 	readonly tally?: { readonly read: () => Promise<Tally>; readonly write: (tally: Tally) => Promise<void> };
+	readonly past?: () => Promise<Audit | undefined>;
 	readonly prLink?: (number: number) => Promise<string | undefined>;
 	readonly issues?: (numbers: readonly number[]) => Promise<ReadonlyMap<number, Seen>>;
 	readonly issueFiled?: (todo: number) => Promise<number | undefined>;
 	readonly load?: (id: number) => Promise<Saved | undefined>;
 	readonly save?: (id: number, record: Saved | undefined) => Promise<void>;
+	readonly learn?: (id: number, run: Run, name: string) => Promise<void>;
 };
 
 export type CiStart = { readonly todo: number; readonly step: string; readonly branch: string; readonly answer?: string };

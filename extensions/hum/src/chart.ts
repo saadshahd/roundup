@@ -6,12 +6,16 @@ export type Held = {
 	readonly state: string;
 	readonly held?: "stuck" | "cap" | undefined;
 	readonly why?: string | undefined;
+	readonly pick?: { readonly why: string } | undefined;
 	readonly kind?: Kind;
 	readonly agents?: Readonly<Record<string, string>> | undefined;
 	readonly visits?: Readonly<Record<string, number>> | undefined;
 	readonly taken?: readonly (readonly [string, string])[] | undefined;
 	readonly entered?: string | undefined;
 	readonly clear?: boolean | undefined;
+	readonly skips?: Readonly<Record<string, { readonly by: "hum" | "you"; readonly why: string }>> | undefined;
+	readonly reviewSkip?: "check" | "approval" | "plain" | undefined;
+	readonly ghApproved?: true | undefined;
 	readonly draft?: string | undefined;
 	readonly waitingChecks?: true | undefined;
 	readonly pr?: { readonly number: number; readonly standing?: "checks" | "review" | "merge" | undefined } | undefined;

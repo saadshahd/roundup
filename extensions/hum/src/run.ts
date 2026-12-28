@@ -3,7 +3,7 @@ import shipped from "../defaults/hum.json" with { type: "json" };
 import { enter } from "./chart.ts";
 import { declaredKind, eventsOf, interactionOf, isClear, nextStep, takenKind, talksAt } from "./machine.ts";
 import { runCapAsk, runCapReached, runsSinceAnswer } from "./run-cap.ts";
-import { refusal, handing, accepted, adoptable, agentName, choiceOf, groupOf, wholeOf, startedOn, finishing, FINISHED, fixesSinceAnswer, kindAndVersion, nameIn, PROOF_MARK, promptOf, reads, reportsOf, settled, silence } from "./steps.ts";
+import { noteReply, refusal, handing, accepted, adoptable, agentName, choiceOf, groupOf, wholeOf, startedOn, finishing, FINISHED, fixesSinceAnswer, kindAndVersion, nameIn, PROOF_MARK, promptOf, reads, reportsOf, settled, silence } from "./steps.ts";
 import { askTextOf, checksReady, clearFailureOnStart, extraFor, isPickGoOn, markTypedReport, reaskIfMissing, skipLateDone } from "./typed-steps.ts";
 import { filedMark, numberOf } from "./issue-end.ts";
 import { createStepPr } from "./step-pr.ts";
@@ -11,15 +11,19 @@ import { createIssueWait } from "./issue-wait.ts";
 import { createEnding } from "./ending.ts";
 import { createRunEnd } from "./run-end.ts";
 import { createTally } from "./tally.ts";
+import { createLate, resumed } from "./usual.ts";
 import { createParting } from "./parting.ts";
 import { accounted } from "./parts.ts";
 import { answerTo, clearOf, commitStep as committed, joined, partsLine, revived, savedOf, spawnOf, split as splitPlan } from "./closing.ts";
 import { panelOf, type Wait } from "./panel.ts";
 import { brief, rowsOf } from "./rows.ts";
 import { createVerify } from "./verify.ts";
+import { holdsMerge, I_MERGED } from "./skip.ts";
+import { arrivedAt, createSkipping } from "./ruling.ts";
 import { createLanding, type PrFrame } from "./landing.ts";
 import { createRestart } from "./restart.ts";
 import { createInfer } from "./infer-kind.ts";
+import { createPicking, typeNames } from "./pick.ts";
 import { HumConfig as Config, type Kind } from "./schema.ts";
 import type { Library, Pending, Proof, Run, Saved } from "./saved.ts";
 
@@ -47,15 +51,9 @@ export const createRuns = (host: Host, library: Library) => {
 	const stopped = new Set<number>(), landed = new Set<number>(), unreviewed = new Set<number>(), through = new Map<number, Run>(), unmoved = new Map<number, Run>(), idle = new Set<number>();
 	let starting = 0;
 
-	const starts = async (go: () => Promise<void>): Promise<void> => {
-		starting += 1;
+	const starts = (go: () => Promise<void>): Promise<void> => ((starting += 1), go().finally(() => (starting -= 1)));
 
-		try {
-			await go();
-		} finally {
-			starting -= 1;
-		}
-	};
+	const lateness = createLate(runs, (id) => open.has(id) || idle.has(id) || waiting.has(id), () => tally.joined(), (kind) => nameOf(kind), () => redraw());
 
 	const redraw = async (): Promise<void> => {
 		if (host.show === undefined) return;
@@ -65,7 +63,7 @@ export const createRuns = (host: Host, library: Library) => {
 		if (kept !== undefined) for (const id of stopped) if (!kept.has(id)) stopped.delete(id);
 
 		const ids = new Set([...stopped, ...landed, ...unreviewed, ...through.keys(), ...runs.keys(), ...parked.keys(), ...unmoved.keys(), ...onCi.keys(), ...kindAsked, ...queue]);
-		await host.show(panelOf(await rowsOf(ids, { stopped, stoppedPr: tally.stoppedPr, base: host.base, fixCap: shipped.maxFixRuns, landed, unreviewed, runs, parked, unmoved, ended: through, waiting, onCi, queue, open, idle, tally: await tally.read(), nameOf, needsPr: tally.needsPr, link: host.prLink }, host, (id) => (parked.get(id) ?? runs.get(id))?.branch ?? branchOf(id))));
+		await host.show(panelOf(await rowsOf(ids, { stopped, stoppedPr: tally.stoppedPr, base: host.base, fixCap: shipped.maxFixRuns, landed, unreviewed, runs, parked, unmoved, ended: through, waiting, onCi, queue, open, idle, skipping: skipping.asking, tally: await tally.joined(), late: await lateness.take(), nameOf, types: accepted(library) ? typeNames(library) : undefined, kindAsked, needsPr: tally.needsPr, link: host.prLink }, host, (id) => (parked.get(id) ?? runs.get(id))?.branch ?? branchOf(id))));
 	};
 
 	const nameOf = (kind: Kind): string => nameIn(library, kind);
@@ -100,6 +98,7 @@ export const createRuns = (host: Host, library: Library) => {
 		const todo = await host.todo(id);
 		const steps = run === undefined ? [] : Object.keys(run.kind.machine.states);
 
+		if (run !== undefined) run.askedAt ??= Date.now();
 		open.set(id, { todo: id, title: todo.title, text, choices, steps, at: Math.max(0, steps.indexOf(run?.state ?? "")), step: run?.state ?? "", cap });
 	};
 
@@ -111,6 +110,8 @@ export const createRuns = (host: Host, library: Library) => {
 	};
 
 	const close = async (id: number): Promise<void> => {
+		resumed(runs.get(id) ?? parked.get(id));
+
 		if (open.delete(id)) await redraw();
 	};
 
@@ -196,6 +197,7 @@ export const createRuns = (host: Host, library: Library) => {
 		await persist(id);
 	};
 
+	const { picking, picked, chose, kindAnswered } = createPicking({ host, library, chosen, kindAsked, queue, holders: [parked, runs], nameOf, ask: (...a) => ask(...a), settle: () => settle() });
 	const { infer, inferred } = createInfer(host, library, { inferring, kindAsked, chosen, queue, parked, runs, branchOf, ask: (...a) => ask(...a), redraw, settle: () => settle() });
 
 	const front = (id: number): void => {
@@ -252,6 +254,9 @@ export const createRuns = (host: Host, library: Library) => {
 			}
 
 			const todo = await host.todo(id);
+
+			if (await picking(id)) continue;
+
 			const setting = accepted(library) ? undefined : (await host.settings()).defaultKind;
 			const named = declaredKind(`${todo.title}\n${todo.body}`) ?? takenKind(setting);
 			const kind = chosen.get(id) ?? (named === undefined ? undefined : library.kinds[named]);
@@ -273,6 +278,8 @@ export const createRuns = (host: Host, library: Library) => {
 			}
 
 			const run: Run = { kind, state: kind.machine.initial, talks: true, log: [], fixRuns: [] };
+
+			Object.assign(run, picked(id));
 
 			if (isClear(todo.body)) Object.assign(run, clearOf(kind));
 
@@ -331,17 +338,28 @@ export const createRuns = (host: Host, library: Library) => {
 	const issueWait = createIssueWait(host, { parked, persist, finish, ended: (...a) => conclude(...a), park: (...a) => park(...a) });
 	const { follow, conclude, openPr } = createEnding(host, { stoppedPr: tally.stoppedPr, parked, runs, through, landed, unreviewed, persist, settle, finish, release, hasWaiting: () => waiting.size > 0, count: tally.ended });
 
+	const holdMerge = async (id: number, run: Run, text: string): Promise<void> => {
+		Object.assign(run, { held: undefined, why: undefined });
+		parked.set(id, run);
+		await ask(id, run, text, [I_MERGED]);
+
+		return finish(id);
+	};
+
 	const landing = createLanding(host, {
 		follow,
 		place: (id, run, go, retry) => resume(id, run, go, { retry }),
 		asked: (id) => open.has(id) || answered.has(id) || runs.has(id),
 		ended: conclude,
 		reviewCheck: config.reviewCheck,
+		hold: holdMerge,
 		branchOf: (id, run) => run.branch ?? branchOf(id),
 		persist,
 		advance: (...move) => advance(...move),
 		stick: (id, run, text, again, why) => park(id, run, "stuck", text, [again, "Stop"], undefined, why),
 	});
+
+	const skipping = createSkipping({ host, reviewCheck: config.reviewCheck, get: (id) => runs.get(id) ?? parked.get(id), persist, redraw, arm: (id, run) => landing.arm(id, run), stillOpen: holdMerge, merged: async (id, run, number, head) => (await close(id), landing.heard(id, run, { number, head, state: "merged", approved: false, passed: [], failed: [], changes: [] })) });
 
 	const stepPrs = createStepPr(host, { parked, persist, finish, branchOf: (id, run) => run.branch ?? branchOf(id), resume: (...a) => resume(...a), advance: (...a) => advance(...a), stands: tally.stands, redraw, reviewCheck: config.reviewCheck });
 
@@ -356,11 +374,13 @@ export const createRuns = (host: Host, library: Library) => {
 		await settle();
 	};
 
-	const end = createRunEnd(host, { park, finish, release, partsCheck, branchOf, unmoved, waiting, landed, unreviewed, through, count: tally.ended });
+	const end = createRunEnd(host, { park, finish, release, partsCheck, branchOf, unmoved, waiting, landed, unreviewed, through, count: tally.ended, nameOf });
 
 	const reaskDraft = (id: number, run: Run): Promise<boolean> => reaskIfMissing(host, { close, parked, runs, startStep }, id, run);
 
-	const moveOn = async (id: number, run: Run, to: string | undefined, agent?: string, answer?: string): Promise<void> => {
+	const moveOn = async (id: number, run: Run, arrived: string | undefined, agent?: string, answer?: string): Promise<void> => {
+		const to = (noteReply(run, answer), await arrivedAt(host, id, run, arrived));
+
 		const via: string[] = [];
 		const { next, skipped } = skipLateDone(run, to, via);
 
@@ -537,22 +557,12 @@ export const createRuns = (host: Host, library: Library) => {
 	const dropped = async (id: number, user = false): Promise<void> => {
 		queue.splice(0, queue.length, ...queue.filter((queued) => queued !== id));
 
-		answered.delete(id);
-		fronted.delete(id);
-		onCi.delete(id);
-		waiting.delete(id);
-		kindAsked.delete(id);
-		chosen.delete(id);
-		parked.delete(id);
-		through.delete(id);
-		unmoved.delete(id);
+		for (const held of [answered, fronted, onCi, waiting, kindAsked, chosen, parked, through, unmoved]) held.delete(id);
 
 		if (user || !open.has(id)) await host.hideAll?.(String(id));
 
 		await close(id);
-
-		if (runs.has(id)) await finish(id);
-		else await persist(id);
+		await (runs.has(id) ? finish(id) : persist(id));
 	};
 
 	const api = {
@@ -622,6 +632,8 @@ export const createRuns = (host: Host, library: Library) => {
 			if (run.stepPr?.number === frame.number) return stepPrs.heard(id, run, frame);
 
 			if (run.pr === undefined || run.pr.number !== frame.number) return;
+
+			if (frame.approved) await skipping.approved(id, run, over);
 
 			if (run.pr.foreign === true) return tally.stands(run.pr, frame) ? redraw() : undefined;
 
@@ -785,6 +797,8 @@ export const createRuns = (host: Host, library: Library) => {
 			const run = runs.get(id) ?? parked.get(id);
 			const interaction = run && interactionOf(run.kind, run.state);
 
+			if (run !== undefined && answer.choice === I_MERGED && holdsMerge(run)) return skipping.mergedByUser(id, run);
+
 			if (answer.choice === "Start next" && queue.includes(id)) {
 				front(id);
 				await settle();
@@ -796,20 +810,7 @@ export const createRuns = (host: Host, library: Library) => {
 
 			await close(id);
 
-			if (run === undefined) {
-				if (!kindAsked.has(id)) return;
-
-				const said = answer.choice ?? answer.text ?? "";
-				const kind = library.kinds[said] ?? Object.entries(library.kinds).find(([name]) => said.split(/\W+/).includes(name))?.[1];
-
-				if (kind === undefined) return ask(id, undefined, "Which kind of work is this?", Object.keys(library.kinds));
-
-				kindAsked.delete(id);
-				chosen.set(id, kind);
-				queue.push(id);
-
-				return settle();
-			}
+			if (run === undefined) return kindAnswered(id, answer.choice ?? answer.text ?? "", asked?.text);
 
 			if (run.partAsk !== undefined) return partAnswered(id, run, answer.choice ?? answer.text ?? "");
 
@@ -932,6 +933,8 @@ export const createRuns = (host: Host, library: Library) => {
 			return resume(id, run, go, living ? { event: event ?? "" } : { event: event ?? "", said });
 		},
 
+		...skipping,
+
 		halted: async (id: number): Promise<void> => {
 			const held = runs.get(id) ?? parked.get(id);
 			const agent = held?.agent;
@@ -966,6 +969,7 @@ export const createRuns = (host: Host, library: Library) => {
 		},
 
 		dropped,
+		late: lateness.check,
 		sweep: async (): Promise<void> => {
 			for (const id of (await host.gone?.([...new Set([...runs.keys(), ...parked.keys(), ...unmoved.keys()])].filter((held) => !open.has(held)))) ?? []) await dropped(id);
 

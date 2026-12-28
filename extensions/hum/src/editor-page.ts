@@ -1,6 +1,7 @@
 import type { Element } from "../../../packages/contracts/generated/extension/Element";
 import type { PathStep } from "../../../packages/contracts/generated/extension_board/PathStep";
 import { added, canBeOptional, canMove, changed, type Field, isEnd, moved, refusal, removed, set, tick } from "./editor.ts";
+import type { Line } from "./learn.ts";
 import type { Example } from "./types.ts";
 import { MAX_FIXES, MAX_PARTS, type Refusal, type Step, type Type } from "./type.ts";
 
@@ -13,6 +14,7 @@ export type EditorHost = {
 	readonly own: () => Promise<readonly string[]>;
 	readonly save: (type: Type, examples?: readonly Example[]) => Promise<void>;
 	readonly undo: (name: string) => Promise<boolean>;
+	readonly fit?: () => Promise<Line | undefined>;
 };
 
 type Args = { readonly type?: string; readonly value?: string; readonly step?: string };
@@ -151,6 +153,16 @@ export const createEditor = (host: EditorHost) => {
 		for (const own of await host.own()) {
 			left.push(put(`own-${own}`, { kind: "text", text: own }));
 			left.push(put(`own-${own}-note`, { kind: "text", text: `This type is in .hum/kinds/${own}.json. Edit it there.`, quiet: true }));
+		}
+
+		const fit = await host.fit?.();
+
+		if (fit !== undefined) {
+			left.push(put("fit", { kind: "text", text: fit.text }));
+
+			if (fit.day !== undefined) left.push(put("fit-day", { kind: "text", text: `Looked ${fit.day}`, quiet: true }));
+
+			left.push(put("look-again", fit.open === true ? button("Look again", "hum.read-again") : button("Look again", "hum.look-again")));
 		}
 
 		left.push(put("again", button("Read this Project again", "hum.read-again")));

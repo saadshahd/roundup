@@ -6,6 +6,19 @@ use std::time::Duration;
 
 const DENY: &str = "cat >/dev/null; printf '{\"decision\":\"deny\"}'";
 
+#[derive(Debug)]
+pub(crate) enum Failure {
+    Setup(String),
+    Call(String),
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (Self::Setup(cause) | Self::Call(cause)) = self;
+        f.write_str(cause)
+    }
+}
+
 fn write_denying_hook(dir: &Path) -> Result<(), String> {
     let root = dir.join(".agents");
     let hooks = json!({"roundup": {"PreToolUse": [{
@@ -40,15 +53,15 @@ pub(crate) async fn run<T: DeserializeOwned>(
     schema: &str,
     input: &str,
     bound: Duration,
-) -> Result<T, String> {
+) -> Result<T, Failure> {
     let (tier, effort) = crate::models::default_for(crate::models::Work::Housekeeping);
     let model = super::models::launch_model(tier, Some(effort), false)
-        .ok_or("agy's small model is not listed")?;
+        .ok_or_else(|| Failure::Setup("agy's small model is not listed".into()))?;
     let dir = tempfile::Builder::new()
         .prefix("roundup-agy-choose-")
         .tempdir()
-        .map_err(|e| format!("working folder: {e}"))?;
-    write_denying_hook(dir.path())?;
+        .map_err(|e| Failure::Setup(format!("working folder: {e}")))?;
+    write_denying_hook(dir.path()).map_err(Failure::Setup)?;
     let mut command = rpc::busy::async_command(bin);
     command
         .args([
@@ -69,6 +82,8 @@ pub(crate) async fn run<T: DeserializeOwned>(
         .process_group(0)
         .kill_on_drop(true);
     let prompt = format!("{system}\n\n{input}");
-    let bytes = crate::claude_code::one_shot::drive(command, prompt.as_bytes(), bound).await?;
-    unwrapped(&bytes)
+    let bytes = crate::claude_code::one_shot::drive(command, prompt.as_bytes(), bound)
+        .await
+        .map_err(Failure::Call)?;
+    unwrapped(&bytes).map_err(Failure::Call)
 }

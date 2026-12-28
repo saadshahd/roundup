@@ -1,6 +1,9 @@
 import type { Wait } from "./panel.ts";
 import type { CapEntry } from "./run-cap.ts";
+import type { ReviewSkip, Skip } from "./skip.ts";
 import type { HumConfig as Config, Kind, Level } from "./schema.ts";
+
+export type Picked = { readonly by: "you" | "hum" | "part"; readonly why: string };
 
 export type PartRecord = { id: number; readonly title: string; readonly body: string; blockers: number[]; answer?: "without" };
 
@@ -22,6 +25,9 @@ export type Run = {
 	agent?: string;
 	clear?: boolean;
 	skipped?: string[];
+	skips?: Record<string, Skip>;
+	reviewSkip?: ReviewSkip | undefined;
+	ghApproved?: true | undefined;
 	last?: string;
 	agents?: Record<string, string>;
 	approved?: string;
@@ -46,6 +52,9 @@ export type Run = {
 	entered?: string;
 	left?: Record<string, number>;
 	since?: number;
+	replies?: number[];
+	waited?: Record<string, number>;
+	askedAt?: number | undefined;
 	endedAt?: number;
 	readonly log: CapEntry[];
 	readonly fixRuns: number[];
@@ -59,6 +68,7 @@ export type Run = {
 	partAsk?: number | undefined;
 	splitAt?: string | undefined;
 	own?: true | undefined;
+	pick?: Picked | undefined;
 	version?: number | undefined;
 };
 
@@ -74,7 +84,7 @@ export type Saved = {
 	readonly tally?: Tally | undefined;
 };
 
-export type Tally = Readonly<Record<string, { readonly ended: number; readonly landed: number }>>;
+export type Tally = Readonly<Record<string, { readonly ended: number; readonly landed: number; readonly steps?: Readonly<Record<string, readonly number[]>> | undefined; readonly total?: readonly number[] | undefined }>>;
 
 export type Library = {
 	readonly kinds: Readonly<Record<string, Kind>>;

@@ -4,7 +4,7 @@ pub mod history;
 pub(crate) mod hook;
 mod launch;
 mod limit;
-mod models;
+pub(crate) mod models;
 mod sign_in;
 
 pub use approval::{Authority, Rules, Settlement, decision, deny};

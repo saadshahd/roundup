@@ -208,6 +208,8 @@ const StateMetaFields = z.strictObject({
 	issue: z.enum(["merged", "filed"]).optional(),
 	github: z.literal(true).optional(),
 	lands: z.literal(true).optional(),
+	skippable: z.literal(true).optional(),
+	rule: z.string().optional(),
 });
 
 const StateMeta = StateMetaFields;

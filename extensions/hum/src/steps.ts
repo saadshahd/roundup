@@ -188,6 +188,10 @@ const entryOf = (kinds: Readonly<Record<string, Kind>> | undefined, kind: Kind):
 
 export const nameIn = (library: Library, kind: Kind): string => entryOf(library.versions, kind) ?? entryOf(library.kinds, kind) ?? "";
 
+export const noteReply = (run: Run, answer: string | undefined): void => {
+	if (answer !== undefined && run.pr !== undefined && run.merged !== true) run.replies = [...(run.replies ?? []), Date.now()];
+};
+
 export const accepted = (library: Library): boolean => Object.keys(library.versions ?? {}).length > 0;
 
 export const kindAndVersion = (key: string): { kind: string; version?: number } => {

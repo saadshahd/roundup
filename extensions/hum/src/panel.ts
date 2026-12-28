@@ -2,6 +2,7 @@ import type { Element } from "../../../packages/contracts/generated/extension/El
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 import type { FactLine } from "../../../packages/contracts/generated/extension_board/FactLine";
 import type { PathMark } from "../../../packages/contracts/generated/extension_board/PathMark";
+import { askIds, type SkipAsk } from "./skip.ts";
 import type { PathStep } from "../../../packages/contracts/generated/extension_board/PathStep";
 
 export type Wait = {
@@ -40,12 +41,15 @@ export type Row = {
 	readonly unreviewed?: boolean | undefined;
 	readonly note?: string | undefined;
 	readonly kindName?: string | undefined;
+	readonly pick?: { readonly options: readonly string[]; readonly value: string | undefined; readonly why: string; readonly off: boolean } | undefined;
 	readonly now?: string | undefined;
 	readonly path?: readonly PathStep[] | undefined;
 	readonly facts?: readonly FactLine[] | undefined;
 	readonly since?: number | undefined;
 	readonly endedAt?: number | undefined;
 	readonly finished?: boolean | undefined;
+	readonly late?: boolean | undefined;
+	readonly skipAsk?: SkipAsk | undefined;
 };
 
 type Part = Extract<Element, { kind: "sentence" }>["parts"][number];
@@ -117,6 +121,31 @@ const filesOf = (id: string, elements: Panel["elements"], files: NonNullable<Row
 		return `${id}-file-${index}`;
 	});
 
+const MOST_SEGMENTS = 4;
+
+const pickElements = (id: string, elements: Panel["elements"], todo: number, pick: NonNullable<Row["pick"]>, now: string | undefined): string[] => {
+	const made: string[] = [];
+	const [only] = pick.options;
+
+	if (pick.options.length === 1 && only !== undefined) elements[`${id}-pick`] = { kind: "text", text: only };
+	else if (pick.options.length > MOST_SEGMENTS) {
+		elements[`${id}-pick`] = { kind: "select", label: "Type", name: `pick-${todo}`, options: pick.options.map((option) => ({ id: option, label: option })), value: pick.value ?? null, action: { name: "hum.pick-type", args: { todo } } };
+	} else {
+		const segments = pick.options.map((option) => ({ id: option, label: option, action: { name: "answer", args: {}, answer: { todo, choice: option } } }));
+
+		elements[`${id}-pick`] = { kind: "segments", label: "Type", value: pick.value ?? "", off: pick.off, segments };
+	}
+
+	made.push(`${id}-pick`);
+
+	if (pick.why !== "" && pick.why !== now) {
+		elements[`${id}-pick-why`] = { kind: "text", text: pick.why, quiet: true };
+		made.push(`${id}-pick-why`);
+	}
+
+	return made;
+};
+
 const addRow = (elements: Panel["elements"], row: Row): void => {
 	const id = `wait-${row.todo}`;
 	const children: string[] = [];
@@ -127,7 +156,9 @@ const addRow = (elements: Panel["elements"], row: Row): void => {
 	const tone = stage === "stuck" ? "fault" : stage === "you" ? "waiting" : stage === "landed" && row.unreviewed !== true ? "pass" : stage === "stopped" ? "quiet" : "neutral";
 	let primary = "";
 
-	if (row.kindName !== undefined && row.kindName !== "") {
+	if (row.pick !== undefined) {
+		children.push(...pickElements(id, elements, row.todo, row.pick, row.now));
+	} else if (row.kindName !== undefined && row.kindName !== "") {
 		children.push(`${id}-kind`);
 		elements[`${id}-kind`] = { kind: "text", text: row.kindName };
 	}
@@ -218,6 +249,17 @@ const addRow = (elements: Panel["elements"], row: Row): void => {
 	if (row.path !== undefined && row.path.length > 0) {
 		children.push(`${id}-path`);
 		elements[`${id}-path`] = { kind: "path", steps: [...row.path] };
+
+		if (row.skipAsk !== undefined) {
+			const ids = askIds(row.todo);
+			const args = { todo: row.todo, step: row.skipAsk.step };
+
+			if (row.skipAsk.warning !== undefined) elements[ids.warning] = { kind: "text", text: row.skipAsk.warning };
+
+			elements[ids.why] = { kind: "input", label: "Why? Shown on the path", name: "why" };
+			elements[ids.go] = button("Skip it", { name: "hum.skip-do", args });
+			elements[ids.cancel] = button("Keep it", { name: "hum.skip-cancel", args });
+		}
 	}
 
 	if (!tracked && row.chip !== undefined) {
@@ -299,7 +341,7 @@ export const panelOf = (rows: readonly Row[], now: number = Date.now()): Panel =
 
 			if (row.now !== undefined) wait.sentence = row.now;
 
-			if (holder !== undefined) wait.holder = holder;
+			if (holder !== undefined) wait.holder = row.late === true ? `${holder} · late` : holder;
 
 			if (row.since !== undefined) wait.age = row.since;
 		}
@@ -317,7 +359,9 @@ export const panelOf = (rows: readonly Row[], now: number = Date.now()): Panel =
 
 		members.forEach(place);
 
-		elements[`fold-${heading}`] = { kind: "fold", heading, count: members.length, children: members.map((row) => `wait-${row.todo}`) };
+		const late = heading === "moving" ? members.filter((row) => row.late === true).length : 0;
+
+		elements[`fold-${heading}`] = { kind: "fold", heading: late > 0 ? `${heading}, ${late} late` : heading, count: members.length, children: members.map((row) => `wait-${row.todo}`) };
 		children.push(`fold-${heading}`);
 	}
 

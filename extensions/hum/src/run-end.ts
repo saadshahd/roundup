@@ -14,11 +14,12 @@ type RunEnd = {
 	readonly unreviewed: Set<number>;
 	readonly through: Map<number, Run>;
 	readonly count: (run: Run, landed: boolean) => Promise<void>;
+	readonly nameOf: (kind: Run["kind"]) => string;
 };
 
 const NO_PR = "No pull request: main does not need one";
 
-export const createRunEnd = (host: Host, { park, finish, release, partsCheck, branchOf, unmoved, waiting, landed, unreviewed, through, count }: RunEnd) => async (id: number, run: Run, state: string | undefined): Promise<void> => {
+export const createRunEnd = (host: Host, { park, finish, release, partsCheck, branchOf, unmoved, waiting, landed, unreviewed, through, count, nameOf }: RunEnd) => async (id: number, run: Run, state: string | undefined): Promise<void> => {
 	const node = state === undefined ? undefined : run.kind.machine.states[state];
 
 	if (node?.tags?.includes("stuck")) {
@@ -42,6 +43,8 @@ export const createRunEnd = (host: Host, { park, finish, release, partsCheck, br
 		}
 
 		if (run.taken?.some(([, to]) => run.kind.machine.states[to]?.on?.merged !== undefined) === true) await count(run, !unreviewed.has(id));
+
+		await host.learn?.(id, run, nameOf(run.kind)).catch(() => undefined);
 
 		through.set(id, run);
 		await host.complete(id);
