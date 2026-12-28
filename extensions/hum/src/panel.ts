@@ -1,5 +1,7 @@
 import type { Element } from "../../../packages/contracts/generated/extension/Element";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
+import type { FactLine } from "../../../packages/contracts/generated/extension_board/FactLine";
+import type { PathStep } from "../../../packages/contracts/generated/extension_board/PathStep";
 
 export type Wait = {
 	readonly todo: number;
@@ -11,8 +13,6 @@ export type Wait = {
 	readonly step: string;
 	readonly cap: { readonly runs: number } | undefined;
 };
-
-export const LADDER = ["Talk", "Plan", "Build", "Check", "Review", "Land"] as const;
 
 export type Turn = "stuck" | "you" | "agent" | "hum";
 
@@ -37,6 +37,10 @@ export type Row = {
 	readonly pr?: number | undefined;
 	readonly unreviewed?: boolean | undefined;
 	readonly note?: string | undefined;
+	readonly kindName?: string | undefined;
+	readonly now?: string | undefined;
+	readonly path?: readonly PathStep[] | undefined;
+	readonly facts?: readonly FactLine[] | undefined;
 };
 
 type Part = Extract<Element, { kind: "sentence" }>["parts"][number];
@@ -76,25 +80,20 @@ const stop = (todo: number): Element => click("hum.stop", todo, "Stop", "circle-
 const partsOf = (text: string): Part[] => text.split("`").map((piece, index): Part => (index % 2 === 1 ? { text: piece, mono: true } : { text: piece })).filter((part) => part.text !== "");
 
 const trackOf = (row: Row): Element => {
+	const path = row.path ?? [];
 	const landed = row.place === "landed" && row.unreviewed !== true;
-	const at = Math.min(row.rung, LADDER.length - 1);
 	const turn = row.turn;
-
-	const steps: string[] = [...LADDER];
-
-	if (row.fixing !== undefined && at === 3) steps[3] = `Check ${row.fixing}`;
+	const at = Math.max(0, path.findIndex((step) => step.mark === "now" || step.mark === "now-yours" || step.mark === "failed"));
 
 	const made: Extract<Element, { kind: "step-track" }> = {
 		kind: "step-track",
-		steps,
-		at,
-		passed: LADDER.flatMap((_name, index) => (index < at && !(row.skipped && index === 0) ? [index] : [])),
-		actions: LADDER.map((_name, index) => (row.agents[index] === undefined || index > row.rung && !landed ? null : { name: "open", args: {}, open: { agent: row.agents[index] } })),
+		steps: path.map((step) => step.name),
+		at: landed || row.place === "landed" ? Math.max(0, path.length - 1) : at,
+		passed: path.flatMap((step, index) => (step.mark === "done" ? [index] : [])),
+		actions: path.map((step) => step.action ?? null),
 		tone: landed ? "green" : turn === undefined ? "text" : TONE[turn],
 		label: landed || turn === undefined ? "" : WORD[turn],
 	};
-
-	if (row.skipped) made.skipped = [0];
 
 	return made;
 };
@@ -114,7 +113,7 @@ const filesOf = (id: string, elements: Panel["elements"], files: NonNullable<Row
 
 const addRow = (elements: Panel["elements"], row: Row): void => {
 	const id = `wait-${row.todo}`;
-	const children: string[] = [`${id}-title`];
+	const children: string[] = [];
 	const buttons: [string, Element][] = [];
 	const tracked = row.place === "landed" || row.place === "running";
 	const stage = stageOf(row);
@@ -122,11 +121,19 @@ const addRow = (elements: Panel["elements"], row: Row): void => {
 	const tone = stage === "stuck" ? "fault" : stage === "you" ? "waiting" : stage === "landed" && row.unreviewed !== true ? "pass" : stage === "stopped" ? "quiet" : "neutral";
 	let primary = "";
 
+	if (row.kindName !== undefined && row.kindName !== "") {
+		children.push(`${id}-kind`);
+		elements[`${id}-kind`] = { kind: "text", text: row.kindName };
+	}
+
+	children.push(`${id}-title`);
 	elements[`${id}-title`] = { kind: "heading", text: `#${row.todo} ${row.title}` };
 
-	if (tracked) {
-		children.push(`${id}-track`);
-		elements[`${id}-track`] = trackOf(row);
+	if (tracked) elements[`${id}-track`] = trackOf(row);
+
+	if (row.now !== undefined) {
+		children.push(`${id}-now`);
+		elements[`${id}-now`] = { kind: "sentence", parts: partsOf(row.now) };
 	}
 
 	if (row.cause !== undefined) {
@@ -178,7 +185,7 @@ const addRow = (elements: Panel["elements"], row: Row): void => {
 		buttons.push([`${id}-answer`, open(now, "Answer the Agent")]);
 		primary = `${id}-answer`;
 	} else if (stage === "stuck" && row.wait !== undefined) {
-		if (now !== undefined) buttons.push([`${id}-terminal`, open(now, `${row.step ?? LADDER[row.rung] ?? ""} Agent`, "square-terminal")]);
+		if (now !== undefined) buttons.push([`${id}-terminal`, open(now, `${row.step ?? ""} Agent`, "square-terminal")]);
 
 		row.wait.choices.forEach((choice, index) => buttons.push(REBUILDS.includes(choice) ? [`${id}-choice-${index}`, answer(row.todo, choice, "Rebuild on main")] : [`${id}-choice-${index}`, answer(row.todo, choice, choice, choice === "Stop" ? "circle-stop" : undefined)]));
 		primary = buttons.find(([key]) => key.includes("-choice-") && REBUILDS.includes(row.wait?.choices[Number(key.split("-").at(-1))] ?? ""))?.[0] ?? "";
@@ -197,9 +204,19 @@ const addRow = (elements: Panel["elements"], row: Row): void => {
 		for (const [key, element] of buttons) elements[key] = element;
 	}
 
+	if (row.facts !== undefined && row.facts.length > 0) {
+		children.push(`${id}-facts`);
+		elements[`${id}-facts`] = { kind: "facts", rows: [...row.facts] };
+	}
+
+	if (row.path !== undefined && row.path.length > 0) {
+		children.push(`${id}-path`);
+		elements[`${id}-path`] = { kind: "path", steps: [...row.path] };
+	}
+
 	if (!tracked && row.chip !== undefined) {
 		elements[`${id}-chip`] = { kind: "chip", text: row.chip, tone: "neutral" };
-		elements[`${id}-line`] = { kind: "step-track", steps: [...LADDER], at: 0, passed: [], label: "" };
+		elements[`${id}-line`] = { kind: "step-track", steps: ["Asked"], at: 0, passed: [], label: "" };
 		elements[id] = { kind: "wait-row", icon: "clock", tone, title: `#${row.todo} ${row.title}`, chip: `${id}-chip`, track: `${id}-line`, children };
 	} else elements[id] = { kind: "wait-row", icon: "clock", tone, title: `#${row.todo} ${row.title}`, track: `${id}-track`, children };
 };

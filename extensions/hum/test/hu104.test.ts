@@ -46,7 +46,9 @@ describe("HU105", () => {
 
 		const [track] = tracks(panels.at(-1));
 
-		expect(track?.actions?.[2]?.open?.agent).toBe("agent-1");
-		expect(track?.actions?.[3]?.open?.agent).toBe("agent-2");
+		const opened = (track?.actions ?? []).flatMap((action) => (action?.open?.agent === undefined ? [] : [action.open.agent]));
+
+		expect(track?.steps).toEqual(["Asked", "Build"]);
+		expect(opened).toEqual(["agent-2"]);
 	});
 });

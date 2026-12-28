@@ -11,15 +11,21 @@ export type Held = {
 	readonly taken?: readonly (readonly [string, string])[] | undefined;
 	readonly entered?: string | undefined;
 	readonly clear?: boolean | undefined;
-	readonly pr?: { readonly number: number } | undefined;
+	readonly pr?: { readonly number: number; readonly standing?: "checks" | "review" | "merge" | undefined } | undefined;
 	readonly note?: string | undefined;
 	readonly log?: readonly string[] | undefined;
 	readonly fixRuns?: readonly number[] | undefined;
+	readonly review?: string | undefined;
+	readonly talks?: boolean | undefined;
+	readonly left?: Readonly<Record<string, number>> | undefined;
+	readonly since?: number | undefined;
+	readonly failure?: string | undefined;
 };
 
-type Path = { visits?: Record<string, number> | undefined; taken?: [string, string][] | undefined; entered?: string | undefined };
+type Path = { visits?: Record<string, number> | undefined; taken?: [string, string][] | undefined; entered?: string | undefined; left?: Record<string, number> | undefined; since?: number | undefined };
 
-export const enter = (run: Path, from: string, states: readonly string[]): void => {
+export const enter = (run: Path, from: string, states: readonly string[], now: number = Date.now()): void => {
+	const left = (run.left ??= {});
 	const visits = (run.visits ??= {});
 	const taken = (run.taken ??= []);
 	let before = from;
@@ -27,6 +33,7 @@ export const enter = (run: Path, from: string, states: readonly string[]): void 
 	if (from === "queued") visits.queued = (visits.queued ?? 0) + 1;
 
 	for (const state of states) {
+		left[before] = now;
 		visits[state] = (visits[state] ?? 0) + 1;
 
 		if (!taken.some(([a, b]) => a === before && b === state)) taken.push([before, state]);
@@ -34,4 +41,5 @@ export const enter = (run: Path, from: string, states: readonly string[]): void 
 	}
 
 	run.entered = before;
+	run.since = now;
 };

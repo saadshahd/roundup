@@ -162,6 +162,8 @@ const runAt = async (command: string, cwd: string, commit: string) => {
 
 const INTAKE = "intake";
 
+const TALLY = "tally";
+
 const run = promisify(execFile);
 
 const ghIn = (cwd: string): Gh => async (args) => (await run("gh", [...args], { cwd })).stdout;
@@ -206,6 +208,26 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 		const kept = await Promise.all(mine.map(async (todo) => ({ id: todo.id, saved: await load(todo.id) })));
 
 		return kept.filter(({ saved }) => saved?.stopped === true).map(({ id }) => id);
+	},
+	tally: {
+		read: async () => {
+			const kept = await $.store.get({ key: TALLY });
+
+			return kept !== null && kept !== true && "tally" in kept && kept.tally !== undefined ? kept.tally : {};
+		},
+		write: async (tally) => void (await $.store.set({ key: TALLY, value: { tally } })),
+	},
+	prLink: async (number) => {
+		let found: RegExpExecArray | null = null;
+
+		try {
+			found = /github\.com[:/](.+?)(?:\.git)?$/.exec(git(["remote", "get-url", "origin"], await project()).trim());
+		} catch {
+			return undefined;
+		}
+
+
+		return found === null ? undefined : `https://github.com/${found[1]}/pull/${number}`;
 	},
 	save: async (id, record) => {
 		await $.store.set({ key: runKey(id), value: record ?? null });

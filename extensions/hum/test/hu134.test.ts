@@ -183,7 +183,7 @@ describe("HU134", { timeout: 20_000 }, () => {
 
 		await h.runs.answered(1, { text: "Push again" });
 
-		expect(h.panels.slice(before).map((panel) => panel.elements["wait-1-track"])).toContainEqual(expect.objectContaining({ kind: "step-track", at: 5, label: "hum" }));
+		expect(h.panels.slice(before).map((panel) => panel.elements["wait-1-track"])).toContainEqual(expect.objectContaining({ kind: "step-track", at: 3, label: "hum" }));
 		expect(h.done).toEqual([1]);
 		expect(git(remote, "log", "-1", "--format=%s", "main")).toBe("ours");
 	});

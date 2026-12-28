@@ -13,7 +13,7 @@ const LAND_AGAIN = "Land again";
 
 const FIX_PR = "fix-pr";
 
-export type PrFrame = { readonly number: number; readonly head: string; readonly state: string; readonly approved: boolean; readonly passed: readonly string[]; readonly failed: readonly { readonly name: string; readonly link: string }[]; readonly changes: readonly string[] };
+export type PrFrame = { readonly number: number; readonly head: string; readonly state: string; readonly approved: boolean; readonly passed: readonly string[]; readonly failed: readonly { readonly name: string; readonly link: string }[]; readonly changes: readonly string[]; readonly running?: readonly string[] | undefined };
 
 type Moves = {
 	readonly branchOf: (id: number, run: Run) => string;

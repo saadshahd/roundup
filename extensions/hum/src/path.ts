@@ -1,0 +1,189 @@
+import type { PanelAction } from "../../../packages/contracts/generated/extension/PanelAction";
+import type { FactLine } from "../../../packages/contracts/generated/extension_board/FactLine";
+import type { PathStep } from "../../../packages/contracts/generated/extension_board/PathStep";
+import type { Held } from "./chart.ts";
+import { alwaysStep, interactionOf, nextStep } from "./machine.ts";
+import type { Kind } from "./schema.ts";
+import { fixesSinceAnswer } from "./steps.ts";
+
+const STEP_OF_SOURCE = new Map<string, string>([["ideate", "Talk"], ["shape", "Talk"], ["plan", "Plan"], ["plan-after-talk", "Plan"], ["split", "Plan"], ["build", "Build"], ["repro", "Build"], ["confirm", "Build"], ["fix", "Build"], ["checks", "Checks"], ["bug-gone", "Checks"], ["shows-bug", "Checks"], ["review", "Review"]]);
+
+const SUCCESS = ["agreed", "plan-ready", "approve", "owner-approved", "go-on", "window-passed", "answered", "merged"];
+
+const plain = (state: string): string => {
+	const words = state.replaceAll("-", " ");
+
+	return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+};
+
+export const stepOf = (kind: Kind, state: string): string | undefined => {
+	const node = kind.machine.states[state];
+
+	if (node === undefined || node.type === "final") return undefined;
+
+	if (node.invoke !== undefined) return STEP_OF_SOURCE.get(node.invoke.src) ?? plain(state);
+
+	const interaction = interactionOf(kind, state);
+
+	if (interaction !== undefined) return interaction.choices === undefined ? undefined : interaction.choices.some((choice) => choice.event.type === "owner-approved") ? "Review" : plain(state);
+
+	return node.on?.merged === undefined ? undefined : "Merge";
+};
+
+const onward = (kind: Kind, held: Held, state: string): string | undefined => {
+	const node = kind.machine.states[state];
+	const guards = { touched: () => [], talks: held.talks === true, clear: held.clear, review: held.review };
+
+	if (node?.invoke?.onDone !== undefined) return nextStep(kind, state, "done", guards);
+
+	const event = SUCCESS.find((name) => node?.on?.[name] !== undefined);
+
+	return event === undefined ? alwaysStep(kind, state, guards) : nextStep(kind, state, event, guards);
+};
+
+const aheadOf = (kind: Kind, held: Held, from: string): string[] => {
+	const seen = new Set<string>([from]);
+	const states: string[] = [];
+
+	for (let at = onward(kind, held, from); at !== undefined && !seen.has(at) && kind.machine.states[at]?.type !== "final"; at = onward(kind, held, at)) {
+		seen.add(at);
+		states.push(at);
+	}
+
+	return states;
+};
+
+export const hasStep = (kind: Kind, held: Held, state: string | undefined, name: string): boolean => {
+	const chain = (held.taken ?? []).flatMap(([from, to]) => [from, to]);
+
+	return [...chain, ...(state === undefined ? [] : [state, ...aheadOf(kind, held, state)])].some((each) => stepOf(kind, each) === name);
+};
+
+export const merges = (kind: Kind): boolean => Object.values(kind.machine.states).some((node) => node.on?.merged !== undefined);
+
+type Raw = { state: string; name: string; mark: PathStep["mark"] };
+
+export type PathInput = {
+	readonly todo: number;
+	readonly kind: Kind;
+	readonly held: Held;
+	readonly state: string | undefined;
+	readonly done: boolean;
+	readonly turn: "stuck" | "you" | "agent" | "hum" | undefined;
+	readonly question: string | undefined;
+	readonly link: string | undefined;
+};
+
+const open = (agent: string): PanelAction => ({ name: "open", args: {}, open: { agent } });
+
+const mergeNote = (held: Held): string | undefined => {
+	const standing = held.pr?.standing;
+
+	return standing === "checks" ? "Waits for GitHub's checks" : standing === "review" ? "Waits for a review on GitHub" : standing === "merge" ? "Waits for GitHub to merge it" : undefined;
+};
+
+export const pathOf = ({ todo, kind, held, state, done, turn, question, link }: PathInput): PathStep[] => {
+	const chain = (held.taken ?? []).flatMap(([from, to], index) => (index === 0 ? [from, to] : [to]));
+	const cut = state === undefined ? -1 : chain.lastIndexOf(state);
+	const before = done ? chain : cut < 0 ? [] : chain.slice(0, cut);
+	const raws: Raw[] = [];
+
+	const push = (at: string, mark: PathStep["mark"]): void => {
+		const name = stepOf(kind, at);
+
+		if (name !== undefined) raws.push({ state: at, name, mark });
+	};
+
+	for (const at of before) push(at, "done");
+
+	if (!done && state !== undefined) {
+		const mark = turn === "stuck" ? "failed" : turn === "you" ? "now-yours" : "now";
+
+		if (stepOf(kind, state) === undefined) {
+			const last = raws.at(-1);
+
+			if (last !== undefined) last.mark = turn === "stuck" ? "failed" : turn === "you" ? "now-yours" : "now";
+		} else push(state, mark);
+
+		for (const at of aheadOf(kind, held, state)) push(at, "next");
+	}
+
+	const fixes = fixesSinceAnswer(held);
+	const steps: PathStep[] = [];
+	const groups: Raw[][] = [];
+
+	for (const raw of raws) {
+		const last = groups.at(-1);
+
+		if (last?.at(-1)?.name === raw.name) last.push(raw);
+		else groups.push([raw]);
+	}
+
+	const asked = held.left?.queued;
+
+	const first: PathStep = { mark: "done", name: "Asked" };
+
+	if (asked !== undefined) first.at = { kind: "time", at: asked };
+
+	steps.push(first);
+
+	for (const group of groups) {
+		const last = group.findLast((raw) => raw.mark !== "next") ?? group.at(-1);
+
+		if (last === undefined) continue;
+
+		const name = done && last.name === "Merge" ? "Merged" : last.name;
+		const agent = [...group].reverse().map((raw) => held.agents?.[raw.state]).find((id) => id !== undefined);
+		const left = [...group].reverse().map((raw) => held.left?.[raw.state]).find((at) => at !== undefined);
+		const step: PathStep = { mark: last.mark, name };
+
+		if (last.mark === "done" && left !== undefined) step.at = { kind: "time", at: left };
+		else if (last.mark === "now") step.at = turn === "agent" ? { kind: "agent", name: `#${todo} ${name}` } : { kind: "now" };
+		else if (last.mark === "now-yours") step.at = { kind: "you" };
+
+		if (agent !== undefined && last.mark !== "next") step.action = open(agent);
+
+		if (name === "Build" && group.some((raw) => raw.state !== undefined && kind.machine.states[raw.state]?.invoke?.src === "fix") && fixes > 0) step.note = `Sent back ${fixes === 1 ? "once" : `${fixes} times`}${held.failure === undefined ? "" : `: ${held.failure}`}`;
+
+		if (name === "Merge" || name === "Merged") {
+			if (link !== undefined && held.pr !== undefined) step.link = { text: `#${held.pr.number}`, url: link };
+
+			if (name === "Merge" && last.mark !== "done") step.note = mergeNote(held);
+		}
+
+		if (last.mark === "now-yours" && question !== undefined && stepOf(kind, state ?? "") === undefined) step.note = question;
+
+		steps.push(step);
+	}
+
+	return steps;
+};
+
+export type Facts = {
+	readonly todo: number;
+	readonly turn: "stuck" | "you" | "agent" | "hum" | undefined;
+	readonly step: string | undefined;
+	readonly since: number | undefined;
+	readonly ended: boolean;
+	readonly land: string;
+};
+
+export const factsOf = ({ todo, turn, step, since, ended, land }: Facts): FactLine[] => {
+	const rows: FactLine[] = [];
+
+	if (!ended && turn !== undefined) {
+		const value = turn === "you" || turn === "stuck" ? "You" : turn === "hum" ? "hum" : `#${todo} ${step ?? "Talk"}`;
+
+		const held: FactLine = { label: "Holds it", value, tone: turn === "stuck" ? "red" : turn === "you" ? "amber" : null };
+
+		if (since !== undefined) held.age = since;
+
+		rows.push(held);
+	}
+
+	if (turn !== "you" && turn !== "stuck") rows.push({ label: "You", value: "Nothing for you to do." });
+
+	if (land !== "") rows.push({ label: "Will it land?", value: land });
+
+	return rows;
+};
