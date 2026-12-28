@@ -1,6 +1,7 @@
 import type { Kind } from "./schema.ts";
 
 export type Held = {
+	readonly agent?: string | undefined;
 	readonly unlanded?: readonly string[] | undefined;
 	readonly endedAt?: number | undefined;
 	readonly state: string;
