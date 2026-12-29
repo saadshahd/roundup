@@ -152,8 +152,7 @@ const machineEntries = ({ app, rail, tell, hold }: Pick<RailMenuDeps, "app" | "r
 export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, rename, queue, phone, extra, known, projects, machines, tell = () => {}, hold = () => () => {} }: RailMenuDeps) => {
   const [state, setState] = createSignal<Confirming | null>(null);
   let removingSelection = false;
-  const { restart } = createAgentRestart(app, rail, onFailure);
-  const refused = (error: Error, id: string) => onFailure(plainFailure(error), id, failureDetails(error));
+  const { restart } = createAgentRestart(app, rail, onFailure), refused = (error: Error, id: string) => onFailure(plainFailure(error), id, failureDetails(error));
   const { restartMode, restartRow, playRow, restartPending } = createModeRestart(app, rail, (node, exit) => requestRestart(node, exit));
   const engineEntries = createEngineEntries({ app, rail }, restartMode), close = () => setState(null);
 
