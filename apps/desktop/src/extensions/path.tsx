@@ -24,7 +24,7 @@ export const Age = (props: { at: number }): JSX.Element => {
 };
 
 export const MarkGlyph = (props: { mark: PathMark }): JSX.Element => {
-  return <span class="panel-mark" data-mark={props.mark} role="img" aria-label={copy.marks[props.mark]}><Dynamic component={icons[MARK_ICONS[props.mark]]} size={16} aria-hidden="true" /></span>;
+  return <span class="panel-path-mark" data-mark={props.mark} role="img" aria-label={copy.marks[props.mark]}><Dynamic component={icons[MARK_ICONS[props.mark]]} size={16} aria-hidden="true" /></span>;
 };
 
 const when = (at: PathAt): JSX.Element =>
