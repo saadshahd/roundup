@@ -154,10 +154,7 @@ impl Agents {
         let (prompt, machine) = (prompt.map(str::to_owned), node.machine());
         let (model, effort, rup) = (node.model(), node.effort(), self.launcher.rup().to_owned());
         let extra_dirs = Launcher::load_extra_dirs(&self.dir, id)?;
-        let role = match node.kind() {
-            NodeKind::Workstream => Role::Door,
-            _ => Role::Agent,
-        };
+        let role = role_of(node);
         let launching = unlaned().joined(move || {
             if adapter == models::Adapter::Agy {
                 return agy::launch(&agy::Request {
@@ -237,5 +234,12 @@ impl Agents {
         self.shared
             .watch_spawned(id, attempt.as_str(), agy.then_some(spawned.id.as_str()));
         Ok(spawned)
+    }
+}
+
+fn role_of(node: &RailNode) -> Role {
+    match node.kind() {
+        NodeKind::Workstream => Role::Door,
+        _ => Role::Agent,
     }
 }
