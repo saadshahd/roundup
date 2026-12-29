@@ -233,7 +233,9 @@ impl Agents {
         crate::worktree::spawn_trace(id, "exec", exec);
         self.shared.keep_spares_later();
         self.shared.refresh_remote_later();
-        self.shared.watch_channel(id, attempt.as_str());
+        let agy = adapter == models::Adapter::Agy;
+        self.shared
+            .watch_spawned(id, attempt.as_str(), agy.then_some(spawned.id.as_str()));
         Ok(spawned)
     }
 }
