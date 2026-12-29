@@ -177,3 +177,45 @@ async fn af35_other_conflicts_and_other_create_failures_still_record() {
         .expect_err("invalid name");
     assert_eq!(drafts(&w).await, 2);
 }
+
+struct Record(Vec<&'static str>);
+
+impl rupd::create_conflict::PadNames for Record {
+    fn holds_name(&self, name: &str) -> bool {
+        self.0.iter().any(|held| held.eq_ignore_ascii_case(name))
+    }
+}
+
+fn conflict(text: &str) -> rpc::RpcError {
+    rpc::RpcError::new(rpc::code::CONFLICT, text)
+}
+
+#[tokio::test]
+async fn af36_a_create_conflict_is_judged_by_the_pads_record_of_names() {
+    let w = World::start().await;
+    let agent = writer(&w).await;
+    w.user
+        .request("pad.create", json!({"name": "notes", "text": "kept"}))
+        .await
+        .unwrap();
+    let err = agent
+        .request("pad.create", json!({"name": "NOTES"}))
+        .await
+        .expect_err("pad exists");
+    assert!(err.to_string().contains("pad_append"), "{err}");
+    assert_eq!(drafts(&w).await, 0);
+
+    let empty = Record(vec![]);
+    for text in ["pad exists: fresh", "something else"] {
+        let (err, held) =
+            rupd::create_conflict::judge_create_conflict(&empty, "fresh", conflict(text));
+        assert!(!held, "{text}");
+        assert_eq!(err.message, text);
+    }
+    let (err, held) = rupd::create_conflict::judge_create_conflict(
+        &Record(vec!["Notes"]),
+        "notes",
+        conflict("x"),
+    );
+    assert!(held && err.message.contains("pad_write"));
+}
