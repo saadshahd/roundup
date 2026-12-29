@@ -14,3 +14,5 @@
 .reports-start, .reports-actions [data-busy-button] { justify-items: start; }
 .reports-actions { display: flex; gap: var(--space-4); }
 .reports-pane textarea { width: 100%; box-sizing: border-box; }
+.reports-bar { min-block-size: calc(var(--space-6) + var(--space-5)); display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-caption); }
+.reports-count { flex: 1; }

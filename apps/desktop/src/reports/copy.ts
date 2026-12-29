@@ -1,3 +1,4 @@
+import { copy as shelfCopy } from "../shelf/copy";
 import { copy as sharedCopy } from "../sharedCopy";
 
 const calls = (count: number) => `${count} ${count === 1 ? "call" : "calls"}`;
@@ -17,7 +18,11 @@ export const copy = {
   merge: "Merge",
   dropping: "Dropping…",
   merging: "Merging…",
-  dropped: "Report dropped",
+  bar: "Report selection",
+  clear: shelfCopy.clear,
+  selected: (count: number) => `${count} selected`,
+  dropN: (count: number) => `${sharedCopy.drop} ${count}`,
+  droppedN: (count: number) => count === 1 ? "1 report dropped" : `${count} reports dropped`,
   notes: sharedCopy.noteCount,
   callsHead: "Calls",
   notesHead: "Notes from Agents",

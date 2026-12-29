@@ -295,3 +295,102 @@ it("af14_engine_and_model_show_in_reports_and_sent_issue_text", async () => {
   await waitFor(() => expect(sends).toHaveLength(1));
   expect(sends[0]).toMatchObject({ text: expectedText });
 });
+
+const need = (scope: HTMLElement, name: string) => {
+  const found = buttonOf(scope, name);
+
+  if (!found) throw new Error(`no ${name}`);
+
+  return found;
+};
+
+const textareaOrPane = (pane: HTMLElement) => pane.appendChild(document.createElement("textarea"));
+
+const choose = (pane: HTMLElement, ...at: number[]) => at.forEach(index => fireEvent.click(within(rowsOf(pane)[index] ?? pane).getByRole("checkbox")));
+
+it("af32_the_bar_offers_drop_and_clear_at_one_and_merge_at_two", async () => {
+  await mount();
+
+  const pane = await openPane();
+
+  expect(buttonOf(pane, "Drop 1")).toBeNull();
+  choose(pane, 0);
+  expect(says(pane, "1 selected")).toBe(true);
+  expect(buttonOf(pane, "Drop 1")).not.toBeNull();
+  expect(buttonOf(pane, "Clear")).not.toBeNull();
+  expect(buttonOf(pane, "Merge")).toBeNull();
+  choose(pane, 1);
+  expect(says(pane, "2 selected")).toBe(true);
+  expect(buttonOf(pane, "Merge")).not.toBeNull();
+  expect(buttonOf(pane, "Drop 2")).not.toBeNull();
+  fireEvent.click(need(pane, "Clear"));
+  expect(buttonOf(pane, "Drop 2")).toBeNull();
+});
+
+it("af32_drop_removes_every_chosen_draft_and_undo_restores_all_with_calls_and_notes", async () => {
+  const { app } = await mount();
+  const pane = await openPane();
+
+  choose(pane, 0, 1);
+  fireEvent.click(need(pane, "Drop 2"));
+  await waitFor(() => expect(rowsOf(pane)).toHaveLength(1));
+  expect(says(pane, "2 reports dropped")).toBe(true);
+  fireEvent.click(await within(pane).findByRole("button", { name: "Undo" }));
+  await waitFor(() => expect(rowsOf(pane)).toHaveLength(3));
+  expect(app.calls.filter(each => each.method === "feedback.draftRestore")).toHaveLength(2);
+  expect(says(rowsOf(pane)[0], "2 calls")).toBe(true);
+  expect(says(rowsOf(pane)[0], "1 note")).toBe(true);
+});
+
+it("af32_the_dropped_line_lasts_eight_seconds_and_raises_no_toast", async () => {
+  await mount();
+
+  const pane = await openPane();
+
+  choose(pane, 0);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  fireEvent.click(need(pane, "Drop 1"));
+  await within(pane).findByRole("button", { name: "Undo" });
+  expect(says(pane, "1 report dropped")).toBe(true);
+  expect(pane.querySelector("[role=alert]")).toBeNull();
+  vi.advanceTimersByTime(7900);
+  expect(buttonOf(pane, "Undo")).not.toBeNull();
+  vi.advanceTimersByTime(200);
+  await waitFor(() => expect(buttonOf(pane, "Undo")).toBeNull());
+});
+
+it("af32_a_partial_failure_keeps_only_the_failed_rows_chosen_with_the_error", async () => {
+  const { app } = await mount();
+  const pane = await openPane();
+  const ok = app.handlers["feedback.draftDrop"];
+
+  app.handlers["feedback.draftDrop"] = (params: DraftId) => {
+    if (params.draft === "d1") throw new RpcError(-32000, "disk full");
+
+    return ok?.(params) ?? null;
+  };
+
+  choose(pane, 1, 2);
+  fireEvent.click(need(pane, "Drop 2"));
+  await waitFor(() => expect(rowsOf(pane)).toHaveLength(2));
+  expect(rowsOf(pane).filter(row => within(row).getByRole("checkbox").getAttribute("aria-checked") === "true" || within(row).getByRole<HTMLInputElement>("checkbox").checked).map(row => row.dataset.draft)).toEqual(["d1"]);
+  expect(says(pane, "1 selected")).toBe(true);
+  await waitFor(() => expect(says(document.body, "disk full")).toBe(true));
+});
+
+it("af32_backspace_drops_and_escape_clears_but_not_while_typing", async () => {
+  const { app } = await mount();
+  const pane = await openPane();
+
+  fireEvent.keyDown(pane, { key: "Backspace" });
+  expect(app.calls.some(each => each.method === "feedback.draftDrop")).toBe(false);
+  choose(pane, 0);
+  fireEvent.keyDown(pane, { key: "Escape" });
+  await waitFor(() => expect(buttonOf(pane, "Drop 1")).toBeNull());
+  choose(pane, 0);
+  fireEvent.keyDown(textareaOrPane(pane), { key: "Backspace" });
+  expect(app.calls.some(each => each.method === "feedback.draftDrop")).toBe(false);
+  fireEvent.keyDown(pane, { key: "Backspace" });
+  await waitFor(() => expect(rowsOf(pane)).toHaveLength(2));
+  expect(app.calls.filter(each => each.method === "feedback.draftDrop")).toHaveLength(1);
+});
