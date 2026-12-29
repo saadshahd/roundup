@@ -456,3 +456,25 @@ it("af33_a_drop_that_fails_for_every_draft_offers_no_undo", async () => {
   expect(buttonOf(pane, "Undo")).toBeNull();
   expect(rowsOf(pane)).toHaveLength(3);
 });
+
+it("af34_a_second_drop_replaces_the_undo_line_and_undo_restores_only_it", async () => {
+  const { app } = await mount();
+  const pane = await openPane();
+
+  choose(pane, 0);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  fireEvent.click(need(pane, "Drop 1"));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(says(pane, "1 report dropped")).toBe(true);
+  await vi.advanceTimersByTimeAsync(5000);
+  choose(pane, 0, 1);
+  fireEvent.click(need(pane, "Drop 2"));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(says(pane, "2 reports dropped")).toBe(true);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(buttonOf(pane, "Undo")).not.toBeNull();
+  fireEvent.click(need(pane, "Undo"));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(rowsOf(pane)).toHaveLength(2);
+  expect(app.calls.filter(each => each.method === "feedback.draftRestore")).toHaveLength(2);
+});
