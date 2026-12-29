@@ -39,6 +39,25 @@ fn rdt1_a_report_delivery_that_is_no_id_is_refused() {
 }
 
 #[test]
+fn ay34_a_target_revision_given_as_an_integer_is_recorded() {
+    for revision in [json!(1), json!("1")] {
+        let got = rpc::params::<ReportParams>(report(
+            json!({"delivery": 1, "target": {"id": "t", "revision": revision}}),
+        ))
+        .unwrap();
+        assert_eq!(got.target.revision, "1");
+    }
+}
+
+#[test]
+fn ay34_a_target_revision_that_is_no_number_is_refused() {
+    for revision in [json!(1.5), json!(-1), json!(true), Value::Null] {
+        let message = refused(json!({"delivery": 1, "target": {"id": "t", "revision": revision}}));
+        assert!(message.contains("revision"), "{message}");
+    }
+}
+
+#[test]
 fn rdt2_a_refused_confidence_names_its_object_shape() {
     for confidence in [json!("medium"), json!(3), json!(["medium"])] {
         assert_eq!(
