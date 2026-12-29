@@ -201,7 +201,7 @@ async fn af36_a_create_conflict_is_judged_by_the_pads_record_of_names() {
         .request("pad.create", json!({"name": "Ghost"}))
         .await
         .unwrap();
-    rusqlite::Connection::open(w.dir.path().join("project.db"))
+    rusqlite::Connection::open(w._data.path().join("project.db"))
         .unwrap()
         .execute("DELETE FROM pad_sources", [])
         .unwrap();
