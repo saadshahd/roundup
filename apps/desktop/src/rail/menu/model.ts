@@ -24,6 +24,7 @@ import { createModeRestart } from "./modeRestart";
 import { createAgentRestart } from "./agentRestart";
 import type { Candidate } from "./entries";
 import { arranged } from "./arrange";
+import { createEngineEntries } from "./engineEntries";
 
 export type Removed = () => (() => void) | void;
 
@@ -140,7 +141,7 @@ const machineEntries = ({ app, rail, tell, hold }: Pick<RailMenuDeps, "app" | "r
   const here = node.machine ?? null;
   const targets = [...(here === null ? [] : [null]), ...(machines?.() ?? []).filter(name => name !== here)];
 
-  return targets.map(machine => ({ id: `continue-on:${machine ?? ""}`, label: machine ?? copy.thisMac, run: async () => {
+  return targets.map(machine => ({ id: `continue-on:machine:${machine ?? ""}`, label: machine ?? copy.thisMac, run: async () => {
     const lift = hold(node.id, copy.moving);
     const outcome = await railCommand(rail, { item: node.id, call: () => app.rpc("agent.move", { id: node.id, machine }) }).finally(lift);
 
@@ -151,11 +152,9 @@ const machineEntries = ({ app, rail, tell, hold }: Pick<RailMenuDeps, "app" | "r
 export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, rename, queue, phone, extra, known, projects, machines, tell = () => {}, hold = () => () => {} }: RailMenuDeps) => {
   const [state, setState] = createSignal<Confirming | null>(null);
   let removingSelection = false;
-  const { restart } = createAgentRestart(app, rail, onFailure);
-  const refused = (error: Error, id: string) => onFailure(plainFailure(error), id, failureDetails(error));
+  const { restart } = createAgentRestart(app, rail, onFailure), refused = (error: Error, id: string) => onFailure(plainFailure(error), id, failureDetails(error));
   const { restartMode, restartRow, playRow, restartPending } = createModeRestart(app, rail, (node, exit) => requestRestart(node, exit));
-
-  const close = () => setState(null);
+  const engineEntries = createEngineEntries({ app, rail }, restartMode), close = () => setState(null);
 
   const open = (node: RailNode, exit: ExitState | null, x: number, y: number, removed?: Removed) => contextMenu(app, arranged(entries(node, exit, removed)), x, y);
 
@@ -362,6 +361,7 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
       renameEntry(node), ...dayEntries({ app, rail, onFailure, acknowledge, tell }, node),
       { when: (hasConversation(node) && (running || node.kind !== "workstream")) || isMode(node), id: "restart", label: running ? copy.restart : copy.resume, shortcut: isMode(node) ? "R" : undefined, run: () => { if (isMode(node)) restartRow(node.id); else requestRestart(node, exit); } },
       { when: isYolo(node) ? !isMode(node) && running : running ? (node.kind === "agent" ? node.can_switch_permissions : hasConversation(node)) : isDoor(node) && node.can_resume, id: "yolo", label: copy.skipPermissions, checked: isYolo(node), run: () => toggleYolo(restart, tell, node) },
+      ...engineEntries(node, run => reported({ app, rail, onFailure, acknowledge, tell }, node, run)),
       { when: canHandOff(node, exit), id: "hand-off", label: copy.handOff, run: () => handOff({ app, rail }, node) },
       { when: running, id: "stop", label: copy.stop, run: () => requestStop(node, exit) },
     ];

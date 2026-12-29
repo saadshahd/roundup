@@ -12,6 +12,7 @@ import { isYolo } from "../state/doorNode";
 import { useConnectedProject } from "../state/connectedProject";
 import { railAge } from "../shelf/Age";
 import { useDisplayNow } from "../state/clock";
+import { QuotaStop } from "./QuotaStop";
 import { copy } from "./copy";
 
 export const StoppedBar = (props: { selected: () => RailNode | null }) => {
@@ -24,7 +25,16 @@ export const StoppedBar = (props: { selected: () => RailNode | null }) => {
     return node && overview !== undefined && rail.exitOf(node) !== null ? { node, id: overview.id, readAt: overview.read_at } : null;
   });
 
-  return <Show when={stopped()}>{(s) => <Bar node={s().node} id={s().id} readAt={s().readAt} />}</Show>;
+  const quota = createMemo(() => {
+    const node = props.selected();
+
+    return node && (node.kind === "agent" || node.kind === "workstream") && rail.exitOf(node) !== null ? node : null;
+  });
+
+  return <>
+    <Show when={stopped()}>{(s) => <Bar node={s().node} id={s().id} readAt={s().readAt} />}</Show>
+    <Show when={quota()}>{(node) => <QuotaStop node={node()} />}</Show>
+  </>;
 };
 
 const Bar = (props: { node: RailNode; id: string; readAt: number | undefined }) => {
