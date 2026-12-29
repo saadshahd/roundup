@@ -55,9 +55,14 @@ impl Module for Agents {
 }
 
 impl Agents {
-    fn known_node(&self, id: &str) -> Result<(), RpcError> {
-        self.shared.rail().node(crate::rail::agent_id(id)?)?;
-        Ok(())
+    async fn known_node(&self, id: &str) -> Result<(), RpcError> {
+        let id = id.to_owned();
+        self.shared
+            .on_core(here!(), move |shared| -> Result<(), RpcError> {
+                shared.rail().node(crate::rail::agent_id(&id)?)?;
+                Ok(())
+            })
+            .await
     }
 
     async fn rail_set_alert_level(
@@ -265,7 +270,7 @@ impl Agents {
         _ctx: &Ctx,
         p: contracts::agent::CallPathsParams,
     ) -> Result<contracts::agent::CallPaths, RpcError> {
-        self.known_node(&p.id)?;
+        self.known_node(&p.id).await?;
         self.call_paths(&p.id, p.group, p.to, p.language).await
     }
 
@@ -292,7 +297,7 @@ impl Agents {
         _ctx: &Ctx,
         p: contracts::agent::ChangedFilesParams,
     ) -> Result<contracts::agent::ScanSpots, RpcError> {
-        self.known_node(&p.id)?;
+        self.known_node(&p.id).await?;
         self.repeat_scan(&p.id, p.group).await
     }
 
@@ -315,7 +320,7 @@ impl Agents {
         _ctx: &Ctx,
         p: contracts::agent::SpotsParams,
     ) -> Result<contracts::agent::Spots, RpcError> {
-        self.known_node(&p.id)?;
+        self.known_node(&p.id).await?;
         self.spots(&p.id, p.group).await
     }
 
@@ -355,7 +360,7 @@ impl Agents {
         _ctx: &Ctx,
         p: contracts::agent::NodeId,
     ) -> Result<contracts::agent::RemoteMain, RpcError> {
-        self.known_node(&p.id)?;
+        self.known_node(&p.id).await?;
         self.remote_main(&p.id).await
     }
 
@@ -364,7 +369,7 @@ impl Agents {
         _ctx: &Ctx,
         p: contracts::agent::NodeId,
     ) -> Result<contracts::agent::FetchedMain, RpcError> {
-        self.known_node(&p.id)?;
+        self.known_node(&p.id).await?;
         self.fetch_remote_main(&p.id).await
     }
 

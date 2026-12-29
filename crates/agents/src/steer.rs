@@ -642,10 +642,14 @@ impl Shared {
         }
     }
 
-    fn restore_door_interrupt(&self, id: &str) {
-        if let Some(Slot::Running(run)) = self.runs().slot_mut(id) {
-            run.set_door_interrupted(true);
-        }
+    async fn restore_door_interrupt(self: &Arc<Self>, id: &str) {
+        let id = id.to_owned();
+        self.on_core(here!(), move |shared| {
+            if let Some(Slot::Running(run)) = shared.runs().slot_mut(&id) {
+                run.set_door_interrupted(true);
+            }
+        })
+        .await;
     }
 
     fn refuses_typing(&self, id: &str) -> Option<Kind> {
@@ -898,7 +902,7 @@ impl Shared {
             }
         };
         if door_line && matches!(failure, SteerError::Refused(_)) {
-            self.restore_door_interrupt(id);
+            self.restore_door_interrupt(id).await;
         }
         let name = self.name_of(id).await.unwrap_or(name);
         let ended = {
