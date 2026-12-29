@@ -56,5 +56,5 @@ it("hu159_a_tracked_row_says_who_holds_it", async () => {
   await mountCentre([extension], { select: extension.id, prepare: app => { app.handlers["panel.read"] = () => said; } });
 
   await screen.findByText("Checks failed.");
-  expect(document.querySelector(".panel-wait[data-tracked] .panel-mark[data-mark='failed']")).not.toBeNull();
+  expect(document.querySelector(".panel-wait[data-tracked] .panel-path-mark[data-mark='failed']")).not.toBeNull();
 });
