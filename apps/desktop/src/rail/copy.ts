@@ -279,6 +279,7 @@ export const copy = {
   moveToMenu: "Move to",
   aWorkstream: "A Workstream…",
   settingsMenu: sharedCopy.settings,
+  extensionSettings: "Settings…",
   alertsAt: (level: string) => `Alerts: ${level}`,
   phoneAccess: "Phone access",
   skipPermissions: "Skip permissions (YOLO)",
