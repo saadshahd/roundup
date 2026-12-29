@@ -493,11 +493,7 @@ impl Shared {
             later.extend(self.advise_permission(&mut agent_facts.prompts, id, payload));
         }
         let before_compactions = run.view().compactions;
-        let before_quiet = if run.ended() {
-            None
-        } else {
-            run.view().quiet_since
-        };
+        let before_quiet = (!run.ended()).then(|| run.view().quiet_since).flatten();
         if facts.prompt
             && let Some(rail) = rail.as_deref_mut()
         {
@@ -523,11 +519,7 @@ impl Shared {
                 .compactions_rev
                 .fetch_add(1, std::sync::atomic::Ordering::Release);
         }
-        let after_quiet = if run.ended() {
-            None
-        } else {
-            run.view().quiet_since
-        };
+        let after_quiet = (!run.ended()).then(|| run.view().quiet_since).flatten();
         if after_quiet != before_quiet {
             self.rail_view.set_quiet(id, after_quiet);
         }
