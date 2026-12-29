@@ -15,12 +15,12 @@ pub fn judge_create_conflict(
     name: &str,
     mut error: RpcError,
 ) -> (RpcError, bool) {
-    let held = error.code == code::CONFLICT && names.holds_name(name);
-    if held {
+    let exists = error.code == code::CONFLICT && names.holds_name(name);
+    if exists {
         error.message = format!(
             "{}; a Pad that exists is changed by `pad_write` or `pad_append`",
             error.message
         );
     }
-    (error, held)
+    (error, exists)
 }

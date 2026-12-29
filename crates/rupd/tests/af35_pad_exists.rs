@@ -182,7 +182,9 @@ struct Record(Vec<&'static str>);
 
 impl rupd::create_conflict::PadNames for Record {
     fn holds_name(&self, name: &str) -> bool {
-        self.0.iter().any(|held| held.eq_ignore_ascii_case(name))
+        self.0
+            .iter()
+            .any(|exists| exists.eq_ignore_ascii_case(name))
     }
 }
 
@@ -207,15 +209,15 @@ async fn af36_a_create_conflict_is_judged_by_the_pads_record_of_names() {
 
     let empty = Record(vec![]);
     for text in ["pad exists: fresh", "something else"] {
-        let (err, held) =
+        let (err, exists) =
             rupd::create_conflict::judge_create_conflict(&empty, "fresh", conflict(text));
-        assert!(!held, "{text}");
+        assert!(!exists, "{text}");
         assert_eq!(err.message, text);
     }
-    let (err, held) = rupd::create_conflict::judge_create_conflict(
+    let (err, exists) = rupd::create_conflict::judge_create_conflict(
         &Record(vec!["Notes"]),
         "notes",
         conflict("x"),
     );
-    assert!(held && err.message.contains("pad_write"));
+    assert!(exists && err.message.contains("pad_write"));
 }

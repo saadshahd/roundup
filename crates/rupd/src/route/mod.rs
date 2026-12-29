@@ -171,9 +171,9 @@ impl Daemon {
             .map_err(|err| explain_numbered_pad(pad_read.as_deref(), err));
         let (outcome, existing_pad) = match (outcome, &create_pad) {
             (Err(err), Some(name)) => {
-                let (err, held) =
+                let (err, exists) =
                     crate::create_conflict::judge_create_conflict(&*self.pads, name, err);
-                (Err(err), held)
+                (Err(err), exists)
             }
             (outcome, _) => (outcome, false),
         };
