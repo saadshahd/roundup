@@ -535,6 +535,12 @@ pub(super) fn missing(db: &rusqlite::Connection, name: &str) -> Error {
                 .map(|n| (words(n).intersection(&wanted).count(), n))
                 .collect();
             ranked.sort_by_key(|(shared, _)| std::cmp::Reverse(*shared));
+            let leader = match (ranked.first(), ranked.get(1)) {
+                (Some((top, lead)), runner) if *top >= 2 && runner.is_none_or(|(n, _)| n < top) => {
+                    format!("; closest by words is {lead}")
+                }
+                _ => String::new(),
+            };
             let listed = ranked
                 .iter()
                 .take(5)
@@ -542,8 +548,8 @@ pub(super) fn missing(db: &rusqlite::Connection, name: &str) -> Error {
                 .collect::<Vec<_>>()
                 .join(", ");
             match names.len().saturating_sub(5) {
-                0 => format!("; Pads: {listed}"),
-                more => format!("; Pads: {listed}, and {more} more; pad.list shows all"),
+                0 => format!("{leader}; Pads: {listed}"),
+                more => format!("{leader}; Pads: {listed}, and {more} more; pad.list shows all"),
             }
         }
     };
