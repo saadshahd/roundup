@@ -153,6 +153,7 @@ impl Daemon {
                     .is_some_and(|who| who.kind == ActorKind::Agent)))
         .then(|| agents::call_input(&params));
         let pad_read = policy::read_pad_name(method, &params);
+        let pad_create = policy::created_pad_name(method, &params);
         let agent_refs = policy::agent_refs(method, &params);
         let read_terminal = TERMINAL_ID_METHODS
             .contains(&method)
@@ -168,6 +169,19 @@ impl Daemon {
         let outcome = outcome
             .map_err(|err| explain_missing_terminal_id(method, err))
             .map_err(|err| explain_numbered_pad(pad_read.as_deref(), err));
+        let pad_held = pad_create.as_deref().is_some_and(|name| {
+            matches!(&outcome, Err(err) if err.code == code::CONFLICT)
+                && self.pads.get(name).is_ok_and(|held| held.is_some())
+        });
+        let outcome = outcome.map_err(|mut err| {
+            if pad_held {
+                err.message = format!(
+                    "{}; a Pad that exists is changed by `pad_write` or `pad_append`",
+                    err.message
+                );
+            }
+            err
+        });
         let removed_agent = match &outcome {
             Err(err) if err.code == code::NOT_FOUND => {
                 let mut removed = false;
@@ -183,6 +197,7 @@ impl Daemon {
             && self.automatic_reports()
             && !refused_while_stopping(method, err)
             && !removed_agent
+            && !pad_held
             && !(err.code == code::NOT_FOUND
                 && read_terminal
                     .as_deref()
