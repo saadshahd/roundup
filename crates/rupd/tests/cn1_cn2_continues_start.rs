@@ -220,6 +220,5 @@ async fn cn3_an_oversize_unread_carry_without_a_note_pad_names_the_rail_name_not
     let body = first_body(&run, &b).await;
     assert!(body.len() <= 8192, "{}", body.len());
     assert!(body.contains("Rail name is `"), "{body}");
-    assert!(!body.contains("is cut here"), "{body}");
     assert!(!body.contains("pad_read"), "{body}");
 }

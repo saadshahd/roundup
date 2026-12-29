@@ -493,9 +493,11 @@ mod fact_stale;
 mod feedback_draft;
 pub use feedback_draft::call_input;
 mod handoff;
+#[cfg(test)]
+mod handoff_brief_tests;
 mod tool_git;
 pub use handoff::{
-    NO_NOTE, NOTE_MAX, QUESTIONS_HEADING, Started, UNREAD_HEADING, missing_note, note_ask, note_cut,
+    Brief, NOTE_MAX, QUESTIONS_HEADING, Started, UNREAD_HEADING, brief_text, note_ask, note_cut,
 };
 mod import_work;
 mod jobs;
