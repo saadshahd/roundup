@@ -70,7 +70,7 @@ impl NoteInbox for agents::Agents {
     }
 
     async fn check(&self, agent: &str) -> Inbox {
-        self.inbox_check(agent)
+        self.inbox_check(agent).await
     }
 
     fn fact_is_stale(&self, door: &str, body: &str) -> bool {
