@@ -260,7 +260,7 @@ describe("HU210", () => {
 		await built(t);
 		await t.runs.pr(1, frame({ passed: ["ci"] }));
 
-		expect(facts(t.panel())["Will it land?"]).toBe("No. It will end as “Merged, not reviewed”.");
+		expect(facts(t.panel()).Odds).toBe("Blocked");
 	});
 
 	it("hu210_a_github_approval_makes_it_land", async () => {

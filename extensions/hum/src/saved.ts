@@ -84,6 +84,7 @@ export type Saved = {
 	readonly landed?: true | undefined;
 	readonly unreviewed?: true | undefined;
 	readonly stopped?: true | undefined;
+	readonly endedAt?: number | undefined;
 	readonly counted?: { readonly kind: string; readonly landed: boolean } | undefined;
 	readonly tally?: Tally | undefined;
 };

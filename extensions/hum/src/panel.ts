@@ -51,6 +51,9 @@ export type Row = {
 	readonly finished?: boolean | undefined;
 	readonly late?: boolean | undefined;
 	readonly skipAsk?: SkipAsk | undefined;
+	readonly odds?: { readonly verdict: string; readonly tone: "text" | "amber" | "red" | "accent" | "green"; readonly bar?: { readonly done: number; readonly total: number }; readonly ratio?: string; readonly note?: string } | undefined;
+	readonly branch?: string | undefined;
+	readonly deleting?: boolean | undefined;
 };
 
 type Part = Extract<Element, { kind: "sentence" }>["parts"][number];
@@ -147,6 +150,65 @@ const pickElements = (id: string, elements: Panel["elements"], todo: number, pic
 	return made;
 };
 
+const CHUNK = 200;
+
+const detailsOf = (elements: Panel["elements"], children: string[], id: string, row: Row): void => {
+	const inside: string[] = [];
+	const facts = [...(row.facts ?? [])];
+	const odds = row.odds;
+
+	if (odds !== undefined) facts.push({ label: "Odds", value: [odds.verdict, odds.ratio].filter((part) => part !== undefined).join("  "), tone: odds.tone === "text" ? null : odds.tone });
+
+	if (facts.length > 0) {
+		inside.push(`${id}-facts`);
+		elements[`${id}-facts`] = { kind: "facts", rows: facts };
+	}
+
+	if (odds?.bar !== undefined) {
+		inside.push(`${id}-odds-bar`);
+		elements[`${id}-odds-bar`] = { kind: "progress", done: odds.bar.done, total: odds.bar.total, label: `${odds.bar.done} of ${odds.bar.total} landed` };
+	}
+
+	if (odds?.note !== undefined) {
+		inside.push(`${id}-odds-note`);
+		elements[`${id}-odds-note`] = { kind: "text", text: odds.note, quiet: true };
+	}
+
+	if (row.branch !== undefined) {
+		inside.push(`${id}-branch-label`, `${id}-branch`);
+		elements[`${id}-branch-label`] = { kind: "text", text: "Branch", quiet: true };
+		elements[`${id}-branch`] = { kind: "value-chip", text: row.branch, tone: "text", copy: true };
+	}
+
+	for (let at = 0; at * CHUNK < row.title.length && row.title.length > CHUNK; at++) {
+		inside.push(`${id}-full-${at}`);
+		elements[`${id}-full-${at}`] = { kind: "text", text: row.title.slice(at * CHUNK, (at + 1) * CHUNK) };
+	}
+
+	if (row.place === "stopped" || row.place === "landed") {
+		inside.push(`${id}-untouched`);
+		elements[`${id}-untouched`] = { kind: "text", text: "Branch stays untouched", quiet: true };
+
+		if (row.deleting === true) {
+			inside.push(`${id}-delete-ask`, `${id}-delete-bar`);
+			elements[`${id}-delete-ask`] = { kind: "text", text: `Delete Todo #${row.todo}? Branch stays.` };
+			elements[`${id}-delete-do`] = button("Delete", { name: "hum.delete-do", args: { todo: row.todo } });
+			elements[`${id}-delete-cancel`] = button("Keep", { name: "hum.delete-cancel", args: { todo: row.todo } });
+			elements[`${id}-delete-bar`] = { kind: "action-bar", default: "", children: [`${id}-delete-do`, `${id}-delete-cancel`] };
+		} else {
+			inside.push(`${id}-delete`);
+			elements[`${id}-delete`] = button(`Delete Todo #${row.todo}`, { name: "hum.delete-ask", args: { todo: row.todo } });
+		}
+	}
+
+	if (inside.length === 0) return;
+
+	const preview = [odds?.ratio, row.branch].filter((part) => part !== undefined).join(" · ");
+
+	children.push(`${id}-details`);
+	elements[`${id}-details`] = { kind: "details", summary: preview === "" ? "Details" : `Details · ${preview}`, children: inside };
+};
+
 const addRow = (elements: Panel["elements"], row: Row): void => {
 	const id = `wait-${row.todo}`;
 	const children: string[] = [];
@@ -212,9 +274,7 @@ const addRow = (elements: Panel["elements"], row: Row): void => {
 	}
 
 	if (stage === "stopped") {
-		children.push(`${id}-kept`);
-		elements[`${id}-kept`] = { kind: "text", text: "Its branch keeps the work" };
-		buttons.push([`${id}-give-back`, click("hum.give-back", row.todo, "Give it back to hum", "undo-2")]);
+		buttons.push([`${id}-give-back`, click("hum.give-back", row.todo, "Give it back to hum", "undo-2")], [`${id}-clear`, click("hum.clear", row.todo, "Clear", "x")]);
 	} else if (row.place === "queued" && row.after !== undefined) {
 		buttons.push([`${id}-leave`, click("hum.stop", row.todo, "Take it out of hum's line", "circle-stop")], [`${id}-start`, answer(row.todo, "Start next")]);
 		primary = `${id}-start`;
@@ -247,10 +307,7 @@ const addRow = (elements: Panel["elements"], row: Row): void => {
 		for (const [key, element] of buttons) elements[key] = element;
 	}
 
-	if (row.facts !== undefined && row.facts.length > 0) {
-		children.push(`${id}-facts`);
-		elements[`${id}-facts`] = { kind: "facts", rows: [...row.facts] };
-	}
+	detailsOf(elements, children, id, row);
 
 	if (row.path !== undefined && row.path.length > 0) {
 		children.push(`${id}-path`);
@@ -317,12 +374,33 @@ const foldOf = (row: Row): (typeof FOLDS)[number] | undefined => {
 
 const listed = (row: Row, now: number): boolean => (row.place !== "landed" && row.place !== "stopped") || row.unreviewed === true || row.endedAt === undefined || row.endedAt >= startOfYesterday(now);
 
-export const panelOf = (rows: readonly Row[], now: number = Date.now()): Panel => {
+const PAGE = 6;
+
+const MAX_LABEL = 200;
+
+const cut = (text: string): string => (text.length > MAX_LABEL ? `${text.slice(0, MAX_LABEL - 1)}…` : text);
+
+const fit = (elements: Panel["elements"]): void => {
+	for (const element of Object.values(elements)) {
+		if (element.kind === "heading" || element.kind === "text" || element.kind === "chip") element.text = cut(element.text);
+		else if (element.kind === "wait-row") {
+			element.title = cut(element.title);
+
+			if (element.sentence != null) element.sentence = cut(element.sentence);
+		} else if (element.kind === "details") element.summary = cut(element.summary);
+		else if (element.kind === "fold") element.heading = cut(element.heading);
+		else if (element.kind === "button") element.label = cut(element.label);
+		else if (element.kind === "sentence") for (const part of element.parts) part.text = cut(part.text);
+		else if (element.kind === "facts") element.rows = element.rows.map((fact) => ({ ...fact, value: cut(fact.value) }));
+	}
+};
+
+export const panelOf = (rows: readonly Row[], now: number = Date.now(), older = 0): Panel => {
 	const shown = rows.filter((each) => listed(each, now)).toSorted((a, b) => ORDER.indexOf(stageOf(a)) - ORDER.indexOf(stageOf(b)) || (a.line ?? 0) - (b.line ?? 0) || a.todo - b.todo);
 	const needs = shown.filter((row) => foldOf(row) === undefined);
 
 	const elements: Panel["elements"] = {
-		head: { kind: "heading", text: needs.length === 0 ? "Nothing needs you" : `${needs.length} need you` },
+		head: { kind: "heading", text: needs.length === 0 ? "Nothing needs you" : `${needs.length} ${needs.length === 1 ? "needs" : "need"} you` },
 		add: { kind: "input", label: "Give Hum a Todo", name: "title" },
 		"add-go": button("Add", { name: "hum.add", args: {} }),
 	};
@@ -353,9 +431,22 @@ export const panelOf = (rows: readonly Row[], now: number = Date.now()): Panel =
 		}
 	};
 
-	for (const row of needs) {
+	const pagedNeeds = needs.length > PAGE;
+	const seenNeeds = pagedNeeds ? needs.slice(older * PAGE, (older + 1) * PAGE) : needs;
+
+	for (const row of seenNeeds) {
 		place(row);
 		children.push(`wait-${row.todo}`);
+	}
+
+	if (pagedNeeds && older * PAGE + PAGE < needs.length) {
+		elements["needs-older"] = button("Show older", { name: "hum.older", args: {} });
+		children.push("needs-older");
+	}
+
+	if (pagedNeeds && older > 0) {
+		elements["needs-newest"] = button("Show newest", { name: "hum.newest", args: {} });
+		children.push("needs-newest");
 	}
 
 	for (const heading of FOLDS) {
@@ -363,15 +454,30 @@ export const panelOf = (rows: readonly Row[], now: number = Date.now()): Panel =
 
 		if (members.length === 0) continue;
 
-		members.forEach(place);
+		const paged = members.length > PAGE;
+		const seen = paged ? members.slice(older * PAGE, (older + 1) * PAGE) : members;
+
+		seen.forEach(place);
 
 		const late = heading === "moving" ? members.filter((row) => row.late === true).length : 0;
+		const inside = seen.map((row) => `wait-${row.todo}`);
 
-		elements[`fold-${heading}`] = { kind: "fold", heading: late > 0 ? `${heading}, ${late} late` : heading, count: members.length, children: members.map((row) => `wait-${row.todo}`) };
+		if (paged && older * PAGE + PAGE < members.length) {
+			elements[`fold-${heading}-older`] = button("Show older", { name: "hum.older", args: {} });
+			inside.push(`fold-${heading}-older`);
+		}
+
+		if (paged && older > 0) {
+			elements[`fold-${heading}-newest`] = button("Show newest", { name: "hum.newest", args: {} });
+			inside.push(`fold-${heading}-newest`);
+		}
+
+		elements[`fold-${heading}`] = { kind: "fold", heading: late > 0 ? `${heading}, ${late} late` : heading, count: members.length, children: inside };
 		children.push(`fold-${heading}`);
 	}
 
 	elements.root = { kind: "stack", children };
+	fit(elements);
 
 	return { root: "root", elements };
 };

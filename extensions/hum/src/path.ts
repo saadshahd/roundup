@@ -208,11 +208,10 @@ export type Facts = {
 	readonly step: string | undefined;
 	readonly since: number | undefined;
 	readonly ended: boolean;
-	readonly land: string;
 	readonly late?: boolean | undefined;
 };
 
-export const factsOf = ({ todo, turn, step, since, ended, land, late }: Facts): FactLine[] => {
+export const factsOf = ({ todo, turn, step, since, ended, late }: Facts): FactLine[] => {
 	const rows: FactLine[] = [];
 
 	if (!ended && turn !== undefined) {
@@ -225,10 +224,6 @@ export const factsOf = ({ todo, turn, step, since, ended, land, late }: Facts): 
 
 		rows.push(held);
 	}
-
-	if (turn !== "you" && turn !== "stuck") rows.push({ label: "You", value: "Nothing for you to do." });
-
-	if (land !== "") rows.push({ label: "Will it land?", value: land });
 
 	return rows;
 };

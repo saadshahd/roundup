@@ -37,11 +37,13 @@ export const createRunEnd = (host: Host, { park, finish, release, partsCheck, br
 		run.unlanded = left.length === 0 ? undefined : left;
 
 		if ((run.merged === true && run.approved === undefined) || run.stepPrs?.some((own) => !own.approved) === true || run.parts?.some((part) => unreviewed.has(part.id)) === true) {
+			run.endedAt ??= Date.now();
 			unreviewed.add(id);
 			await host.comment?.(id, UNREVIEWED);
 		} else {
 			if (run.merged === true) run.note = NO_PR;
 
+			run.endedAt ??= Date.now();
 			landed.add(id);
 		}
 

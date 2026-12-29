@@ -52,7 +52,7 @@ describe("HU214", () => {
 
 		await t.runs.owned(1);
 
-		expect(facts(t.panel())["Will it land?"]).toBe("Likely. 14 of 18 loop Todos have landed.");
+		expect(facts(t.panel()).Odds).toBe("Likely  14/18 loop");
 	});
 
 	it("hu214_a_changed_type_keeps_its_counts", () => {
@@ -107,7 +107,7 @@ describe("HU214", () => {
 		expect(row?.kind === "wait-row" ? row.holder : undefined).toBe("Review Agent · late");
 		expect(fold?.kind === "fold" ? `${fold.count} ${fold.heading}` : undefined).toBe("1 moving, 1 late");
 		expect(facts(panel)["Holds it"]).toBe("#1 Review · late");
-		expect(facts(panel)["Will it land?"]).toMatch(/ That step usually takes 10 min\.$/);
+		expect(JSON.stringify(panel)).toContain("usually 10 min");
 	});
 
 	it("hu214_the_tick_draws_only_when_a_todo_becomes_late", async () => {
