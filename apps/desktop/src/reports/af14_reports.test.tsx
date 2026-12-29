@@ -394,3 +394,17 @@ it("af32_backspace_drops_and_escape_clears_but_not_while_typing", async () => {
   await waitFor(() => expect(rowsOf(pane)).toHaveLength(2));
   expect(app.calls.filter(each => each.method === "feedback.draftDrop")).toHaveLength(1);
 });
+
+it("af32_after_a_drop_or_clear_focus_lands_on_a_remaining_row", async () => {
+  await mount();
+
+  const pane = await openPane();
+
+  choose(pane, 0);
+  fireEvent.click(need(pane, "Drop 1"));
+  await waitFor(() => expect(rowsOf(pane)).toHaveLength(2));
+  expect(document.activeElement).toBe(within(rowsOf(pane)[0] ?? pane).getByRole("checkbox"));
+  choose(pane, 1);
+  fireEvent.click(need(pane, "Clear"));
+  expect(document.activeElement).toBe(within(rowsOf(pane)[1] ?? pane).getByRole("checkbox"));
+});

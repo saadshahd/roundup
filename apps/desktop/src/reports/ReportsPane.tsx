@@ -16,6 +16,24 @@ const newest = (draft: Draft) => Math.max(0, ...draft.calls.map(call => call.tim
 
 const firstLine = (text: string) => text.trim().split("\n")[0] ?? "";
 
+const nextFocus = (section: HTMLElement | undefined, order: readonly string[], leaving: readonly string[], ids: readonly string[]) => {
+  const stay = order.filter(id => !leaving.includes(id));
+  const next = order.slice(order.findIndex(id => ids.includes(id))).find(id => stay.includes(id)) ?? stay[stay.length - 1];
+
+  return next === undefined ? section : section?.querySelector<HTMLElement>(`[data-draft="${next}"] button[role="checkbox"]`) ?? section;
+};
+
+const ReportsBar = (props: { count: number; busy: "drop" | "undo" | "merge" | null; merge: () => void; drop: () => void; clear: () => void }) => <div class="reports-bar" role="group" aria-label={copy.bar}>
+  <Show when={props.count > 0}>
+    <span class="reports-count">{copy.selected(props.count)}</span>
+    <Show when={props.count >= 2}>
+      <BusyButton kind="quiet" busy={props.busy === "merge"} busyLabel={copy.merging} onClick={props.merge}>{copy.merge}</BusyButton>
+    </Show>
+    <BusyButton kind="quiet" busy={props.busy === "drop"} busyLabel={copy.dropping} onClick={props.drop}>{copy.dropN(props.count)}</BusyButton>
+    <BusyButton kind="quiet" busyLabel={copy.clear} onClick={props.clear}>{copy.clear}</BusyButton>
+  </Show>
+</div>;
+
 export const ReportsPane = (props: { agent: string }) => {
   const { app, events } = useConnectedProject();
   const [drafts, setDrafts] = createSignal<readonly Draft[]>([]);
@@ -25,6 +43,8 @@ export const ReportsPane = (props: { agent: string }) => {
   const [edits, setEdits] = createSignal<Readonly<Record<string, string>>>({});
   const [dropped, setDropped] = createSignal<readonly string[]>([]);
   const [failure, setFailure] = createSignal<string | null>(null);
+  let section: HTMLElement | undefined;
+
   const [busy, setBusy] = createSignal<"drop" | "undo" | "merge" | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -79,12 +99,15 @@ export const ReportsPane = (props: { agent: string }) => {
     }
 
     if (gone.length > 0) {
+      const focus = nextFocus(section, untrack(listed).map(draft => draft.id), gone, gone);
+
       setOpened(null);
       setChosen(each => each.filter(id => !gone.includes(id)));
       setDropped(gone);
       clearTimeout(timer);
       timer = setTimeout(() => setDropped([]), UNDO_MS);
       await load();
+      focus?.focus();
     }
 
     if (failed) throw failed;
@@ -109,13 +132,16 @@ export const ReportsPane = (props: { agent: string }) => {
     await load();
   });
 
-  const clearChosen = () => setChosen([]);
+  const clearChosen = () => {
+    const focus = nextFocus(section, listed().map(draft => draft.id), [], chosen());
+
+    setChosen([]);
+    focus?.focus();
+  };
 
   const typing = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && target.type !== "checkbox"));
 
   const armed = (event: KeyboardEvent) => busy() === null && !typing(event.target);
-
-  let section: HTMLElement | undefined;
 
   registerKeys({ kind: "layer", element: () => section, active: () => opened() === null && chosen().length > 0, modal: false }, [
     { chords: ["Backspace"], when: armed, run: event => { event.preventDefault(); void dropMany([...chosen()]); } },
@@ -130,19 +156,10 @@ export const ReportsPane = (props: { agent: string }) => {
     setOpened(merged.id);
   });
 
-  return <section class="reports-pane" data-agent={props.agent} ref={element => { section = element; }}>
+  return <section class="reports-pane" tabindex="-1" data-agent={props.agent} ref={element => { section = element; }}>
     <Show when={current()} fallback={<>
       <h2 class="reports-title">{copy.reports}</h2>
-      <div class="reports-bar" role="group" aria-label={copy.bar}>
-        <Show when={chosen().length > 0}>
-          <span class="reports-count">{copy.selected(chosen().length)}</span>
-          <Show when={chosen().length >= 2}>
-            <BusyButton kind="quiet" busy={busy() === "merge"} busyLabel={copy.merging} onClick={() => void merge()}>{copy.merge}</BusyButton>
-          </Show>
-          <BusyButton kind="quiet" busy={busy() === "drop"} busyLabel={copy.dropping} onClick={() => void dropMany([...chosen()])}>{copy.dropN(chosen().length)}</BusyButton>
-          <button data-button="quiet" type="button" onClick={clearChosen}>{copy.clear}</button>
-        </Show>
-      </div>
+      <ReportsBar count={chosen().length} busy={busy()} merge={() => void merge()} drop={() => void dropMany([...chosen()])} clear={clearChosen} />
       <Show when={listed().length > 0} fallback={<Show when={read()}><p class="reports-empty">{copy.noDrafts}</p></Show>}>
         <ul class="reports-list">
           <For each={listed()}>{draft => <li class="reports-row" data-draft={draft.id}>
