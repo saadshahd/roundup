@@ -745,5 +745,10 @@
     "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
     "data": "Names a Daemon in a test title only; no built-Daemon launch.",
     "kind": "reference"
+  },
+  "extensions/hum/test/hu228.test.ts": {
+    "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
+    "data": "Uses audited desktop fixture or a fake/client reference; no separate built-Daemon launch.",
+    "kind": "reference"
   }
 }
