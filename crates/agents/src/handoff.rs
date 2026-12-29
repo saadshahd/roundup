@@ -320,6 +320,37 @@ pub fn brief_text(brief: &Brief<'_>) -> String {
     text
 }
 
+impl Shared {
+    fn mark_quota_exhausted(
+        &self,
+        id: &str,
+        until: i64,
+    ) -> Result<Option<(String, String)>, RpcError> {
+        let node = self.node(id)?;
+        let Some(engine) = node.engine() else {
+            return Ok(None);
+        };
+        let Some(model) = node.model().or_else(|| {
+            models::list()
+                .engines
+                .into_iter()
+                .find(|offer| offer.id == engine)
+                .and_then(|offer| offer.models.into_iter().next())
+                .map(|choice| choice.id)
+        }) else {
+            return Ok(None);
+        };
+        let class = auto_route::WorkClass::Fix.name();
+        let mut rail = self.rail();
+        rail.mark_exhausted(&engine, &model, until)?;
+        if node.route_reason().is_none() {
+            return Ok(None);
+        }
+        rail.record_outcome(&engine, &model, class, false)?;
+        Ok(Some((engine, model)))
+    }
+}
+
 impl Agents {
     pub async fn diff_stat(&self, id: &str) -> Option<String> {
         let worktree = self.shared.worktree_on_core(id).await.ok()??;
@@ -415,29 +446,8 @@ impl Agents {
     ) -> Result<Option<(String, String)>, RpcError> {
         let id = id.to_owned();
         self.shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                let node = shared.node(&id)?;
-                let Some(engine) = node.engine() else {
-                    return Ok(None);
-                };
-                let Some(model) = node.model().or_else(|| {
-                    models::list()
-                        .engines
-                        .into_iter()
-                        .find(|offer| offer.id == engine)
-                        .and_then(|offer| offer.models.into_iter().next())
-                        .map(|choice| choice.id)
-                }) else {
-                    return Ok(None);
-                };
-                let class = auto_route::WorkClass::Fix.name();
-                let mut rail = shared.rail();
-                rail.mark_exhausted(&engine, &model, until)?;
-                if node.route_reason().is_none() {
-                    return Ok(None);
-                }
-                rail.record_outcome(&engine, &model, class, false)?;
-                Ok(Some((engine, model)))
+            .on_core(here!(), move |shared| {
+                shared.mark_quota_exhausted(&id, until)
             })
             .await
     }
@@ -569,5 +579,71 @@ impl Agents {
         }
         self.shared.retire(Actor::user(), id).await?;
         Ok(fresh)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::tests::shared_over_temp_dir;
+    use std::sync::Arc;
+
+    const UNTIL: i64 = 4_102_444_800_000;
+
+    fn agent(shared: &Shared, engine: &str, model: Option<&str>, reason: Option<&str>) -> String {
+        shared
+            .rail()
+            .insert_agent(crate::rail::NewAgent {
+                name: "a",
+                engine: Some(engine),
+                model,
+                route_reason: reason,
+                ..Default::default()
+            })
+            .unwrap()
+            .base
+            .id
+    }
+
+    fn history(shared: &Shared) -> crate::models::History {
+        shared.rail().route_history("fix", 0).unwrap()
+    }
+
+    #[test]
+    fn ar15_a_door_that_hits_quota_marks_its_engine_and_starts_nothing() {
+        let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+        let door = agent(&shared, "claude-code", None, None);
+        assert_eq!(shared.mark_quota_exhausted(&door, UNTIL).unwrap(), None);
+        let first = models::list()
+            .engines
+            .into_iter()
+            .find(|offer| offer.id == "claude-code")
+            .unwrap()
+            .models[0]
+            .id
+            .clone();
+        let seen = history(&shared);
+        assert_eq!(
+            seen.exhausted.get(&("claude-code".to_owned(), first)),
+            Some(&UNTIL)
+        );
+        assert!(seen.outcomes.is_empty());
+    }
+
+    #[test]
+    fn ar15_a_marked_pair_is_skipped_by_the_next_automatic_start() {
+        let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+        let named = agent(&shared, "claude-code", Some("opus"), None);
+        assert_eq!(shared.mark_quota_exhausted(&named, UNTIL).unwrap(), None);
+        let seen = history(&shared);
+        let pair = ("claude-code".to_owned(), "opus".to_owned());
+        assert_eq!(seen.exhausted.get(&pair), Some(&UNTIL));
+        assert!(seen.outcomes.is_empty());
+        let routed = agent(&shared, "claude-code", Some("sonnet"), Some("why"));
+        assert_eq!(
+            shared.mark_quota_exhausted(&routed, UNTIL).unwrap(),
+            Some(("claude-code".to_owned(), "sonnet".to_owned()))
+        );
+        assert_eq!(history(&shared).outcomes.len(), 1);
     }
 }
