@@ -58,6 +58,7 @@ mod order_steering;
 mod pk15_pick_doors;
 mod pq11081_prompt_under_load;
 mod pu11_brief;
+mod pu13_door_switch;
 mod pu1_note;
 mod pu2_pickup;
 mod pu3_call_it_a_day;

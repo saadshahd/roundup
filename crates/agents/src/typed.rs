@@ -74,6 +74,39 @@ impl Agents {
         Ok(door)
     }
 
+    pub async fn door_switches(&self, id: &str, engine: Option<&str>) -> Result<bool, RpcError> {
+        let Some(named) = engine.filter(|named| *named != models::AUTO) else {
+            return Ok(false);
+        };
+        let agent = crate::rail::agent_id(id)?;
+        let named = named.to_owned();
+        self.shared
+            .on_core(here!(), move |shared| -> Result<bool, RpcError> {
+                let rail = shared.rail();
+                let parked = rail.node(agent)?;
+                let parked_engine = parked.engine().unwrap_or_else(models::current);
+                Ok(parked.kind() == NodeKind::Workstream
+                    && rail.has_conversation(agent)?
+                    && named != parked_engine)
+            })
+            .await
+    }
+
+    pub async fn start_switched_door(
+        &self,
+        ctx: &Ctx,
+        start: StartDoorParams,
+        prompt: String,
+    ) -> Result<RailNode, RpcError> {
+        let id = start.id.clone();
+        self.shared
+            .guard_reach_on_core(&ctx.actor, &id, false)
+            .await?;
+        let door = self.start_door_fresh(ctx, start, prompt).await?;
+        Self::touch_rail(ctx, &id)?;
+        Ok(door)
+    }
+
     pub async fn create_workstream(
         &self,
         ctx: &Ctx,

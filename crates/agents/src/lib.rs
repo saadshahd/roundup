@@ -499,6 +499,7 @@ mod handoff_brief_tests;
 mod tool_git;
 pub use handoff::{
     Brief, NOTE_MAX, QUESTIONS_HEADING, Started, UNREAD_HEADING, brief_text, note_ask, note_cut,
+    switch_prompt,
 };
 mod import_work;
 mod jobs;

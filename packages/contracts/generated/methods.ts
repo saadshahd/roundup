@@ -359,7 +359,6 @@ export type RpcMethods = {
   "rail.move": { params: agent_MoveParams; result: null };
   "rail.rename": { params: agent_RenameParams; result: agent_RailNode };
   "rail.regenerateName": { params: agent_RegenerateNameParams; result: agent_RailNode };
-  "rail.startDoor": { params: agent_StartDoorParams; result: agent_RailNode };
   "agent.printedCommands": { params: agent_NodeId; result: agent_PrintedCommands };
   "agent.runPrinted": { params: agent_RunPrintedParams; result: terminal_Opened };
   "agent.run": { params: agent_RunParams; result: terminal_Opened };
@@ -598,6 +597,7 @@ export type RpcMethods = {
   "agent.restartMode": { params: agent_ModeRestartParams; result: agent_RailNode };
   "agent.callItADay": { params: agent_CallItADayParams; result: agent_CalledItADay };
   "agent.pickUp": { params: agent_PickUpParams; result: agent_PickUpResult };
+  "rail.startDoor": { params: agent_StartDoorParams; result: agent_RailNode };
   "agent.handoff": { params: agent_HandoffParams; result: agent_RailNode };
   "todo.startWorkstream": { params: workstream_StartWorkstreamParams; result: agent_RailNode };
   "workstream.queue": { params: null; result: workstream_QueueState };

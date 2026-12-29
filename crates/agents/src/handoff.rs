@@ -103,6 +103,60 @@ fn with_settled(base: &str, pad: &str, entries: &[String], fits: impl Fn(&str) -
         .unwrap_or_else(|| base.to_owned())
 }
 
+fn frame_pickup(
+    pad: &str,
+    name: &str,
+    brief: bool,
+    briefing: &str,
+    text: &str,
+    cut: bool,
+) -> String {
+    let marker = if brief {
+        brief_cut(name)
+    } else {
+        note_cut(pad)
+    };
+    let text = if cut && !text.contains(&marker) {
+        let at = [UNREAD_HEADING, QUESTIONS_HEADING]
+            .iter()
+            .filter_map(|heading| text.find(heading))
+            .min()
+            .unwrap_or(text.len());
+        format!("{}{marker}{}", &text[..at], &text[at..])
+    } else {
+        text.to_owned()
+    };
+    let intro = if brief {
+        format!(
+            "You pick up work an earlier Agent stopped. It left no note, so roundup built \
+             the brief below from its state. Write your own note as Pad `{pad}` and keep it \
+             current, and begin with what the brief shows is still open.\n\n"
+        )
+    } else {
+        format!(
+            "You pick up work an earlier Agent stopped. Its note is Pad `{pad}`; keep it \
+             current by rewriting that Pad, and begin with the note's Next step.\n\n"
+        )
+    };
+    format!(
+        "{intro}Each decision in the note is marked `settled` or `working`. In your first reply, \
+         confirm every `working` decision, and every one with no mark, with the owner. \
+         Never raise a `settled` decision again unless the owner does.\n\n{briefing}{text}"
+    )
+}
+
+pub fn switch_prompt(pad: &str, name: &str, note: &str) -> String {
+    let brief = note.starts_with(BRIEF_HEAD);
+    let room = NOTE_MAX.saturating_sub(frame_pickup(pad, name, brief, "", "", true).len());
+    let cut = note.len() > room;
+    let text = if cut {
+        fit_note(note, room)
+    } else {
+        note.to_owned()
+    };
+    frame_pickup(pad, name, brief, "", &text, cut)
+}
+
 fn continues(name: &str) -> String {
     format!("Continues {name}")
         .chars()
@@ -484,39 +538,14 @@ impl Agents {
         } else {
             ""
         };
-        let brief = note.starts_with(BRIEF_HEAD);
         let frame = |text: &str, cut: bool| {
-            let marker = if brief {
-                brief_cut(&node.name)
-            } else {
-                note_cut(pad)
-            };
-            let text = if cut && !text.contains(&marker) {
-                let at = [UNREAD_HEADING, QUESTIONS_HEADING]
-                    .iter()
-                    .filter_map(|heading| text.find(heading))
-                    .min()
-                    .unwrap_or(text.len());
-                format!("{}{marker}{}", &text[..at], &text[at..])
-            } else {
-                text.to_owned()
-            };
-            let intro = if brief {
-                format!(
-                    "You pick up work an earlier Agent stopped. It left no note, so roundup built \
-                     the brief below from its state. Write your own note as Pad `{pad}` and keep it \
-                     current, and begin with what the brief shows is still open.\n\n"
-                )
-            } else {
-                format!(
-                    "You pick up work an earlier Agent stopped. Its note is Pad `{pad}`; keep it \
-                     current by rewriting that Pad, and begin with the note's Next step.\n\n"
-                )
-            };
-            format!(
-                "{intro}Each decision in the note is marked `settled` or `working`. In your first reply, \
-                 confirm every `working` decision, and every one with no mark, with the owner. \
-                 Never raise a `settled` decision again unless the owner does.\n\n{briefing}{text}"
+            frame_pickup(
+                pad,
+                &node.name,
+                note.starts_with(BRIEF_HEAD),
+                briefing,
+                text,
+                cut,
             )
         };
         let pin_len = pin

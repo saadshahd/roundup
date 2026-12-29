@@ -41,6 +41,12 @@ impl Module for Agents {
         if method == "agent.spawn" {
             crate::order::check_kind(&value, ctx.actor.kind == ActorKind::Agent)?;
         }
+        if method == "rail.startDoor" {
+            let start = rpc::params(value)?;
+            let door = self.start_door_node(ctx, start).await?;
+            self.shared.settle();
+            return serde_json::to_value(door).map_err(|err| RpcError::internal(err.to_string()));
+        }
         let reply =
             contracts::agents_methods!(rpc::dispatch_methods, Agents, self, ctx, method, value);
         self.shared.settle();

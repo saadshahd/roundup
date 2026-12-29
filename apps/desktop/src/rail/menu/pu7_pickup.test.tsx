@@ -53,6 +53,6 @@ it("pu7_choosing_an_item_sends_one_call", async () => {
   await waitFor(() => expect(railCallsTo(app, "agent.callItADay")).toEqual([{ scope: "w" }]));
   open("w");
   await app.pickMenu(copy.pickUpStopped(1));
-  await waitFor(() => expect(railCallsTo(app, "agent.pickUp")).toEqual([{ id: null, scope: "w" }]));
+  await waitFor(() => expect(railCallsTo(app, "agent.pickUp")).toEqual([{ id: null, scope: "w", engine: null }]));
   expect(railCallsTo(app, "agent.prompt")).toEqual([]);
 });
