@@ -11,7 +11,6 @@ fn e8570_both_harnesses_load_one_shared_set_for_every_one_shot() {
     let sources = [
         ("stop_judge", "crates/agents/src/claude_code/stop.rs"),
         ("placement", "crates/agents/src/claude_code/placement.rs"),
-        ("note", "crates/agents/src/claude_code/note.rs"),
     ];
     for (name, source) in sources {
         assert!(
@@ -51,7 +50,7 @@ fn e8570_both_harnesses_load_one_shared_set_for_every_one_shot() {
             }
         }
     }
-    assert_eq!(aimock::SHARED.len(), 3);
+    assert_eq!(aimock::SHARED.len(), 2);
 }
 
 #[test]

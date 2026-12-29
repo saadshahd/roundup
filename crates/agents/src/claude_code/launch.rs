@@ -183,13 +183,6 @@ impl Launcher {
         }
     }
 
-    pub fn note_call(&self) -> super::NoteCall {
-        super::NoteCall {
-            launcher: self.clone(),
-            decider: super::Decider::slotted(self.decide.clone()),
-        }
-    }
-
     pub fn skill_body(&self, cwd: &Path, root: &Path, name: &str) -> Option<String> {
         super::skill_body(
             self.home.as_deref().unwrap_or(Path::new("")),
