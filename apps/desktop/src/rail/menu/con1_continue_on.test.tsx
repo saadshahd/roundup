@@ -85,7 +85,7 @@ it("con1_no_other_engine_hides_the_submenu", async () => {
 
 it("con2_an_exhausted_engine_is_disabled_with_its_reset_time", async () => {
   const soon = Math.floor(Date.now() / 1000) + 60;
-  const rows = enginesStatus([engineRow("claude-code", "Claude Code"), engineRow("codex", "Codex", { limits: outLimit(soon) }), engineRow("opencode", "OpenCode", { limits: [{ ...outLimit(0)[0]!, resets_at: 0 }] })], "opencode");
+  const rows = enginesStatus([engineRow("claude-code", "Claude Code"), engineRow("codex", "Codex", { limits: outLimit(soon) }), engineRow("opencode", "OpenCode", { limits: outLimit(0).map(limit => ({ ...limit, resets_at: 0 })) })], "opencode");
   const { app } = await mountWith([stoppedAgent()], rows, [exitedTerminal("a", 0)]);
 
   open("a");
@@ -119,7 +119,7 @@ it("con2_a_disabled_entry_calls_nothing", async () => {
 });
 
 it("con5_the_continue_on_text_holds_no_cost_or_count", async () => {
-  const rows = enginesStatus([engineRow("claude-code", "Claude Code"), engineRow("codex", "Codex", { limits: outLimit(tomorrow()) }), engineRow("opencode", "OpenCode", { plan: "Pro $20", limits: [{ ...outLimit(0)[0]!, out: false, resets_at: 5, remaining_pct: 37 }] })], "opencode");
+  const rows = enginesStatus([engineRow("claude-code", "Claude Code"), engineRow("codex", "Codex", { limits: outLimit(tomorrow()) }), engineRow("opencode", "OpenCode", { plan: "Pro $20", limits: outLimit(0).map(limit => ({ ...limit, out: false, resets_at: 5, remaining_pct: 37 })) })], "opencode");
   const { app } = await mountWith([stoppedAgent()], rows, [exitedTerminal("a", 0)]);
 
   open("a");

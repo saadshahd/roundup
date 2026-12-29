@@ -31,11 +31,16 @@ export const QuotaStop = (props: { node: RailNode }) => {
   return (
     <Show when={isOut(row()) ? row() : undefined}>{(out) => {
       const pick = () => status()?.pick ?? null;
-      const back = () => status()?.wait?.back;
+
+      const wait = () => {
+        const back = status()?.wait?.back;
+
+        return back === undefined ? copy.limitReached(out().label) : copy.limitBack(out().label, whenText(back));
+      };
 
       return (
         <div class="quota-stop" role="status">
-          <Show when={pick()} fallback={<span>{back() === undefined ? copy.limitReached(out().label) : copy.limitBack(out().label, whenText(back()!))}</span>}>{(next) => <>
+          <Show when={pick()} fallback={<span>{wait()}</span>}>{(next) => <>
             <span>{copy.limitReached(out().label)}</span>
             <BusyButton kind="quiet" busyLabel={copy.continuing} onClick={() => go(next().engine)}>{copy.continueOnEngine(next().label)}</BusyButton>
           </>}</Show>
