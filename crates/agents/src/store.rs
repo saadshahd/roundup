@@ -383,29 +383,14 @@ impl Agents {
     /// B51: check Agent `id`'s Claude inbox and keep the outcome as its Rail fact `inbox`.
     pub async fn inbox_check(&self, id: &str) -> contracts::agent::Inbox {
         let key = id.to_owned();
-        let (awaiting, machine, folder_on) = self
+        let awaiting = self
             .shared
-            .on_core(here!(), move |shared| {
-                let awaiting = shared.awaiting_channel(&key);
-                let machine = crate::rail::agent_id(&key)
-                    .ok()
-                    .and_then(|node| shared.rail().machine(node));
-                let folder_on = shared.rail().get_machine().ok().flatten();
-                (awaiting, machine, folder_on)
-            })
+            .on_core(here!(), move |shared| shared.awaiting_channel(&key))
             .await;
         let state = if awaiting {
             contracts::agent::Inbox::Missing
         } else {
-            let launcher = match machine {
-                Some(machine) => std::borrow::Cow::Owned(self.launcher.on_machine(
-                    Some(&machine),
-                    Arc::clone(&self.shared.terminals),
-                    folder_on.as_deref(),
-                )),
-                None => std::borrow::Cow::Borrowed(&self.launcher),
-            };
-            launcher.inbox_check(id)
+            self.inbox_launcher(id).inbox_check(id)
         };
         self.shared.keep_inbox(id, state);
         state
