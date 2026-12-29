@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::here;
 use provenance::now_ms;
 
 impl Agents {
@@ -380,28 +381,19 @@ impl Agents {
     }
 
     /// B51: check Agent `id`'s Claude inbox and keep the outcome as its Rail fact `inbox`.
-    pub fn inbox_check(&self, id: &str) -> contracts::agent::Inbox {
-        let state = if self.awaiting_channel(id) {
+    pub async fn inbox_check(&self, id: &str) -> contracts::agent::Inbox {
+        let key = id.to_owned();
+        let awaiting = self
+            .shared
+            .on_core(here!(), move |shared| shared.awaiting_channel(&key))
+            .await;
+        let state = if awaiting {
             contracts::agent::Inbox::Missing
         } else {
             self.inbox_launcher(id).inbox_check(id)
         };
         self.shared.keep_inbox(id, state);
         state
-    }
-
-    /// E6, B51: a Door takes Messages once its `rup mcp` is up, or the Channel deadline passed;
-    /// a note it takes before then can ask for a tool Claude Code has not connected yet.
-    pub(crate) fn awaiting_channel(&self, id: &str) -> bool {
-        let mcp = self
-            .shared
-            .rail()
-            .get_mcp()
-            .is_ok_and(|mcp| models::mcp_on(self.shared.mcp_env.as_deref(), mcp.on));
-        if !mcp || !self.is_door_now(id) {
-            return false;
-        }
-        self.shared.channel_pending(id)
     }
 
     /// B5763b: the receiving peer session used for durable inbox comparison.

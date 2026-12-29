@@ -159,8 +159,12 @@ impl Shared {
         .await
     }
 
-    pub(super) fn channel_pending(&self, id: &str) -> bool {
-        channel_in(self.runs().agent(id)) == Some(Channel::Pending)
+    pub(crate) fn awaiting_channel(&self, id: &str) -> bool {
+        let mcp = self
+            .rail()
+            .get_mcp()
+            .is_ok_and(|mcp| crate::models::mcp_on(self.mcp_env.as_deref(), mcp.on));
+        mcp && self.is_door(id) && channel_in(self.runs().agent(id)) == Some(Channel::Pending)
     }
 
     pub(super) fn set_channel(&self, by: Actor, id: &str, attempt: &str, channel: Channel) {

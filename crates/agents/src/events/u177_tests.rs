@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use contracts::Actor;
 
 use crate::agent::Runs;
@@ -33,21 +31,8 @@ async fn u177_a_door_attempt_awaits_its_channel_until_it_is_up_or_missing() {
         if let Some(channel) = settled {
             shared.set_channel(Actor::daemon(), &id, "1", channel);
         }
-        let agents = crate::Agents {
-            shared: Arc::clone(shared),
-            dir: watched._dir.path().to_owned(),
-            launcher: crate::Launcher::new(
-                "claude",
-                watched._dir.path().join("claude.json"),
-                watched._dir.path().join("rup"),
-                None,
-            ),
-            forked: false,
-            misconfigured: false,
-            choose_gate: Default::default(),
-        };
         assert_eq!(
-            agents.awaiting_channel(&id),
+            shared.awaiting_channel(&id),
             awaiting,
             "{door} {mcp} {settled:?}"
         );
