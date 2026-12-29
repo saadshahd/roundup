@@ -91,3 +91,17 @@ fn ay32_a_read_after_the_refusal_lists_the_id_again() {
     listing.read_ended(Ok(ay32_list(&["y", "z"])));
     assert_eq!(listing.offered(), Some(ay32_list(&["y", "z"])));
 }
+
+#[test]
+fn ay33_a_refusal_as_a_read_ends_hides_the_id_for_one_read_only() {
+    let listing = ay32_listing();
+    listing.read_ended(Ok(ay32_list(&["x", "y"])));
+    listing.read_started();
+    listing.read_ended(Ok(ay32_list(&["x", "y"])));
+    listing.refuse("x");
+    assert_eq!(listing.offered(), Some(ay32_list(&["y"])));
+    assert!(listing.read_due());
+    listing.read_started();
+    listing.read_ended(Ok(ay32_list(&["x", "y"])));
+    assert_eq!(listing.offered(), Some(ay32_list(&["x", "y"])));
+}

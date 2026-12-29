@@ -77,7 +77,7 @@ export type RailState = TerminalNumbering & {
   doorPending(id: string): boolean;
   doorFailure(id: string): string | null;
   doorRetryable(id: string): boolean;
-  startDoor(id: string): Promise<void>;
+  startDoor(id: string, focus?: boolean, engine?: string): Promise<void>;
   retryDelivery(id: string): Promise<string | null>;
   dropUnsent(id: string): Promise<string | null>;
   resumeTurn(id: string): Promise<string | null>;
@@ -523,14 +523,14 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
     "terminal.exited": ({ data }) => setModel(draft => { draft.exited[data.id] = data.code; }),
   };
 
-  const boundedStart = (id: string, size?: Size): Promise<RailNode> => {
+  const boundedStart = (id: string, size?: Size, engine?: string): Promise<RailNode> => {
     const { promise: expiry, reject } = Promise.withResolvers<never>();
     const timer = setTimeout(() => reject(new Error(unknownOutcomeLine(new Error()))), DOOR_START_BOUND_MS);
 
-    return Promise.race([app.rpc("rail.startDoor", { id, ...size }), expiry]).finally(() => clearTimeout(timer));
+    return Promise.race([app.rpc("rail.startDoor", { id, ...size, ...engine !== undefined && { engine } }), expiry]).finally(() => clearTimeout(timer));
   };
 
-  const startDoor = async (id: string, focus = true): Promise<void> => {
+  const startDoor = async (id: string, focus = true, engine?: string): Promise<void> => {
     if (doors[id]?.pending) return;
 
     if (focus && selected() === id) {
@@ -545,7 +545,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
 
     try {
       if (selected() === id) prepared = await state.prepareTerminal?.();
-      const node = await boundedStart(id, prepared?.size);
+      const node = await boundedStart(id, prepared?.size, engine);
 
       if (doorTerminalId(node)) prepared?.bind(doorTerminalId(node)!);
       commandFailure.acknowledge(id);

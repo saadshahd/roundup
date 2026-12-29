@@ -1,4 +1,4 @@
-import { copy as sharedCopy } from "../sharedCopy";
+import { clockTime, copy as sharedCopy } from "../sharedCopy";
 
 export const storageCopy = {
   incompatible: sharedCopy.storageIncompatible,
@@ -12,6 +12,10 @@ export const storageCopy = {
 const pluralSuffix = (count: number) => count === 1 ? "" : "s";
 
 export const copy = {
+  engineNext: "next",
+  engineOut: "out",
+  engineOutUntil: (when: string) => `out until ${when}`,
+  clockTime: (at: Date) => clockTime.format(at),
   alertWriteLog: "Alert write failed",
   agentServersLog: "agent.servers failed",
   resumeNote: "Your last turn was cut off by a Claude service error. Please continue where you left off.",
