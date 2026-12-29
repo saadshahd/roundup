@@ -3,7 +3,7 @@ import type { RailNode } from "@contracts/agent/RailNode";
 import type { EngineRow } from "@contracts/engines/EngineRow";
 import type { EnginesStatus } from "@contracts/engines/EnginesStatus";
 import type { AppSeam } from "../app/seam";
-import { clockTime, copy } from "../sharedCopy";
+import { copy } from "./copy";
 import { isDoor } from "./doorNode";
 
 const CLAUDE_CODE = "claude-code";
@@ -24,7 +24,7 @@ export const rowOf = (status: EnginesStatus | null, engine: string) => status?.e
 
 export const whenText = (at: number, now = Date.now()) => {
   const date = new Date(at * 1000);
-  const time = clockTime.format(date);
+  const time = copy.clockTime(date);
 
   return date.toDateString() === new Date(now).toDateString() ? time : `${date.toLocaleDateString("en-GB", { weekday: "short" })} ${time}`;
 };
