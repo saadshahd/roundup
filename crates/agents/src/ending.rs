@@ -238,15 +238,21 @@ impl Shared {
         });
     }
 
-    pub(super) fn keep_lost(&self, id: &str) {
-        let Ok(Some(worktree)) = self.worktree_of(id) else {
+    pub(super) async fn keep_lost(self: &Arc<Self>, id: &str) {
+        let Ok(Some(worktree)) = self.worktree_on_core(id).await else {
             return;
         };
         if worktree.adopted {
             return;
         }
-        self.refresh_occupied(id);
-        if self.git.is_occupied(&worktree.path) {
+        let (read, path) = (id.to_owned(), worktree.path.clone());
+        let occupied = self
+            .on_core(here!(), move |shared| {
+                shared.refresh_occupied(&read);
+                shared.git.is_occupied(&path)
+            })
+            .await;
+        if occupied {
             return;
         }
         self.ending

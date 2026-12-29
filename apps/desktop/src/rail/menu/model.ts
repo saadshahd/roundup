@@ -19,7 +19,7 @@ import { isNotFound, railCommand } from "../railCommands";
 import type { Known, Removal } from "./removal";
 import { contextMenu, linkEntries } from "../../ui/contextMenu";
 import type { MenuEntry } from "../../ui/contextMenu";
-import { offered } from "./entries";
+import { extensionEntry, offered } from "./entries";
 import { createModeRestart } from "./modeRestart";
 import { createAgentRestart } from "./agentRestart";
 import type { Candidate } from "./entries";
@@ -368,7 +368,7 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
   };
 
   const entries = (node: RailNode, exit: ExitState | null, removed?: Removed): MenuEntry[] => {
-    if (node.kind === "extension" || node.kind === "group") return offered([renameEntry(node), ...(node.kind === "group" ? phoneEntries({ app, rail, onFailure, acknowledge, tell }, phone, node) : []), ...extra(node)]);
+    if (node.kind === "extension" || node.kind === "group") return node.kind === "extension" ? [extensionEntry(node)] : offered([renameEntry(node), ...phoneEntries({ app, rail, onFailure, acknowledge, tell }, phone, node), ...extra(node)]);
     const remove: MenuEntry = { id: "remove", label: copy.remove, shortcut: "⇧⌘⌫", run: () => requestRemove(node, exit, removed) };
     const queued = node.kind === "workstream" ? queue.entryOf(node.id) : null;
 

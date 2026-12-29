@@ -183,7 +183,7 @@ export const ExtensionPage = (props: { connection: ConnectedProject; dir: string
 
 const ALL = "extensions:all";
 
-const tabOf = (dir: string) => `extension:${dir}`;
+export const tabOf = (dir: string) => `extension:${dir}`;
 
 const Tab = (props: { entry: ExtensionEntry }) => <Tabs.Trigger value={tabOf(props.entry.dir)}>{props.entry.name}</Tabs.Trigger>;
 
