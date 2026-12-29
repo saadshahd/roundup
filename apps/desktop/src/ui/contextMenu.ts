@@ -17,6 +17,7 @@ export type MenuEntry = {
   group?: MenuItem["group"];
   checked?: boolean;
   enabled?: boolean;
+  listed?: boolean;
   run?: () => void | Promise<void>;
   children?: MenuEntry[];
 };
@@ -55,7 +56,7 @@ const groups = [
 ];
 
 const applicable = (entries: MenuEntry[]): MenuEntry[] => entries.flatMap(entry => {
-  if (entry.enabled === false) return [];
+  if (entry.enabled === false && entry.listed !== true) return [];
 
   if (!entry.children) return [entry];
   const children = applicable(entry.children);
@@ -84,7 +85,7 @@ export const contextMenu = async (app: Pick<App, "showContextMenu">, model: Menu
   const chosen = await app.showContextMenu(entries.map(wire), x, y);
   const entry = chosen === null ? undefined : find(entries, chosen);
 
-  if (entry && !entry.children) await entry.run?.();
+  if (entry && !entry.children && entry.enabled !== false) await entry.run?.();
 };
 
 type Link = { kind: "pad" | "todo" | "agent" | "workstream" | "terminal"; id: string | number }

@@ -32,7 +32,7 @@ export const arranged = (flat: MenuEntry[]): MenuEntry[] => {
 
   const submenus = SUBMENUS.map(({ id, label, bands }): MenuEntry => ({
     id, label,
-    children: bands.flatMap((band, at) => band.flatMap(pick => pool.flatMap(entry => entry.enabled !== false && matches(pick.take, entry.id) ? [{
+    children: bands.flatMap((band, at) => band.flatMap(pick => pool.flatMap(entry => (entry.enabled !== false || entry.listed === true) && matches(pick.take, entry.id) ? [{
       ...entry, group: String(at), label: pick.label === undefined ? entry.label : pick.label(entry),
     }] : []))),
   }));
@@ -40,7 +40,7 @@ export const arranged = (flat: MenuEntry[]): MenuEntry[] => {
   const taken = new Set(submenus.flatMap(entry => entry.children?.map(each => each.id) ?? []));
 
   const alone = ({ id, label, children: [only, ...more] = [] }: MenuEntry): MenuEntry[] =>
-    !only ? [] : more.length > 0 || !ONE_LINE.has(id) ? submenus.filter(entry => entry.id === id) : [{ ...only, id, label: id === "copy-menu" ? copy.copyLink : `${label} ${only.label}` }];
+    !only ? [] : more.length > 0 || !ONE_LINE.has(id) || only.id.startsWith("continue-on:engine:") ? submenus.filter(entry => entry.id === id) : [{ ...only, id, label: id === "copy-menu" ? copy.copyLink : `${label} ${only.label}` }];
 
   return [...pool.filter(entry => !taken.has(entry.id)), ...submenus.flatMap(alone)];
 };

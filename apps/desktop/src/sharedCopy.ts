@@ -30,6 +30,12 @@ export const labels = new Map([
  ]);
 
 export const copy = {
+  continueOnEngine: (label: string) => `Continue on ${label}`,
+  engineNext: "next",
+  engineOut: "out",
+  engineOutUntil: (when: string) => `out until ${when}`,
+  limitReached: (label: string) => `${label} limit reached`,
+  limitBack: (label: string, when: string) => `${label} limit reached · back ${when}`,
   off: "Off",
   next: "Next",
   quick: "Quick",
