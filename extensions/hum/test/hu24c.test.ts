@@ -12,7 +12,7 @@ const hum = (todosAtOnce = 2) => {
 	const spawns: { todo?: number }[] = [];
 
 	const $ = fakeDollar({
-		todos: { list: async () => [], get: async ({ id }: { id: number }) => ({ id, title: `Todo ${id}`, body: "Kind: fix", refs: ["plan"] }), comments: async () => [], ask: async () => ({}), answer: async () => ({}), complete: async () => ({}), setBlockers: async () => ({}), comment: async () => ({}), assign: async () => ({}), create: async () => ({ id: 0 }), update: async () => ({}) },
+		todos: { delete: async () => ({}), list: async () => [], get: async ({ id }: { id: number }) => ({ id, title: `Todo ${id}`, body: "Kind: fix", refs: ["plan"] }), comments: async () => [], ask: async () => ({}), answer: async () => ({}), complete: async () => ({}), setBlockers: async () => ({}), comment: async () => ({}), assign: async () => ({}), create: async () => ({ id: 0 }), update: async () => ({}) },
 		pads: { read: async () => ({ text: "pad" }) },
 		agents: {
 			spawn: async (params: { todo?: number }) => {

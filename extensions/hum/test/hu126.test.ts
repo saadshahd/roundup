@@ -10,7 +10,7 @@ const hum = () => {
 	const assigned: { id: number; owner: { kind: string; id: string } }[] = [];
 
 	const $ = fakeDollar({
-		todos: { list: async () => [], get: async ({ id }) => ({ id, title: "", body: "", refs: [] }), comments: async () => [], ask: async () => ({}), answer: async () => ({}), complete: async () => ({}), setBlockers: async () => ({}), comment: async () => ({}), assign: async (params) => (assigned.push(params), {}), create: async (params) => (made.push(params), { id: 40 + made.length }), update: async () => ({}) },
+		todos: { delete: async () => ({}), list: async () => [], get: async ({ id }) => ({ id, title: "", body: "", refs: [] }), comments: async () => [], ask: async () => ({}), answer: async () => ({}), complete: async () => ({}), setBlockers: async () => ({}), comment: async () => ({}), assign: async (params) => (assigned.push(params), {}), create: async (params) => (made.push(params), { id: 40 + made.length }), update: async () => ({}) },
 	});
 
 	// SAFETY: the fake keeps each hook by event name, and only "click" and "ask" are sent.

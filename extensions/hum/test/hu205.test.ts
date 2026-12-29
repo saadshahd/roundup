@@ -5,7 +5,7 @@ import type { PathStep } from "../../../packages/contracts/generated/extension_b
 import { createRuns, type Host, type Library } from "../src/run.ts";
 import { frame, failed, setup } from "./pr.ts";
 import { loadLibrary } from "../src/library.ts";
-import { landOf, NONE } from "../src/rows.ts";
+import { NONE, oddsOf } from "../src/rows.ts";
 import { kindOf, type Type } from "../src/type.ts";
 import type { Saved, Tally } from "../src/saved.ts";
 import { change, draftFirst, findOut, step } from "./type-fixtures.ts";
@@ -657,10 +657,8 @@ describe("hu205_read_it_ends_as_finished", () => {
 });
 
 describe("hu205_find_out_says_nothing_to_land", () => {
-	it("names the type when answering Will it land", () => {
-		const line = landOf({ ...NONE, kind: kindOf(findOut), name: "Find out" });
-
-		expect(line).toBe("Nothing to land. A Find out Todo ends when you have the answer.");
+	it("gives a Find out Todo no odds", () => {
+		expect(oddsOf({ ...NONE, kind: kindOf(findOut), name: "Find out" })).toBeUndefined();
 	});
 });
 

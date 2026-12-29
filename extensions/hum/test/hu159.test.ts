@@ -27,7 +27,7 @@ describe("HU159", () => {
 		], NOON);
 
 		expect(tree(panel)).toEqual(["head", "add", "add-go", "wait-3", "fold-moving", "fold-queued", "fold-landed since yesterday", "fold-merged, not reviewed", "fold-dropped", "fold-finished"]);
-		expect(panel.elements.head).toEqual({ kind: "heading", text: "1 need you" });
+		expect(panel.elements.head).toEqual({ kind: "heading", text: "1 needs you" });
 		expect(panel.elements["fold-queued"]).toMatchObject({ kind: "fold", heading: "queued", count: 2, children: ["wait-1", "wait-4"] });
 	});
 
