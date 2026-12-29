@@ -1,6 +1,7 @@
 import { createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import type { Draft } from "@contracts/feedback/Draft";
 import { plainFailure } from "../app/refusalCopy";
+import { registerKeys } from "../keys/registry";
 import { requestFeedback } from "../feedbackRequest";
 import { FloatingLine } from "../ink/FloatingLine";
 import { useConnectedProject } from "../state/connectedProject";
@@ -15,6 +16,24 @@ const newest = (draft: Draft) => Math.max(0, ...draft.calls.map(call => call.tim
 
 const firstLine = (text: string) => text.trim().split("\n")[0] ?? "";
 
+const nextFocus = (section: HTMLElement | undefined, order: readonly string[], leaving: readonly string[], ids: readonly string[]) => {
+  const stay = order.filter(id => !leaving.includes(id));
+  const next = order.slice(order.findIndex(id => ids.includes(id))).find(id => stay.includes(id)) ?? stay[stay.length - 1];
+
+  return next === undefined ? section : section?.querySelector<HTMLElement>(`[data-draft="${next}"] button[role="checkbox"]`) ?? section;
+};
+
+const ReportsBar = (props: { count: number; busy: "drop" | "undo" | "merge" | null; merge: () => void; drop: () => void; clear: () => void }) => <div class="reports-bar" role="group" aria-label={copy.bar}>
+  <Show when={props.count > 0}>
+    <span class="reports-count">{copy.selected(props.count)}</span>
+    <Show when={props.count >= 2}>
+      <BusyButton kind="quiet" busy={props.busy === "merge"} busyLabel={copy.merging} onClick={props.merge}>{copy.merge}</BusyButton>
+    </Show>
+    <BusyButton kind="quiet" busy={props.busy === "drop"} busyLabel={copy.dropping} onClick={props.drop}>{copy.dropN(props.count)}</BusyButton>
+    <BusyButton kind="quiet" busyLabel={copy.clear} onClick={props.clear}>{copy.clear}</BusyButton>
+  </Show>
+</div>;
+
 export const ReportsPane = (props: { agent: string }) => {
   const { app, events } = useConnectedProject();
   const [drafts, setDrafts] = createSignal<readonly Draft[]>([]);
@@ -22,8 +41,10 @@ export const ReportsPane = (props: { agent: string }) => {
   const [opened, setOpened] = createSignal<string | null>(null);
   const [chosen, setChosen] = createSignal<readonly string[]>([]);
   const [edits, setEdits] = createSignal<Readonly<Record<string, string>>>({});
-  const [dropped, setDropped] = createSignal<string | null>(null);
+  const [dropped, setDropped] = createSignal<readonly string[]>([]);
   const [failure, setFailure] = createSignal<string | null>(null);
+  let section: HTMLElement | undefined;
+
   const [busy, setBusy] = createSignal<"drop" | "undo" | "merge" | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -62,22 +83,70 @@ export const ReportsPane = (props: { agent: string }) => {
     }
   };
 
-  const drop = (draft: Draft) => attempt("drop", async () => {
-    await app.rpc("feedback.draftDrop", { draft: draft.id });
-    setOpened(null);
-    setChosen(each => each.filter(id => id !== draft.id));
-    setDropped(draft.id);
+  const dropMany = (ids: readonly string[]) => attempt("drop", async () => {
+    const gone: string[] = [];
+    let failed: Error | undefined;
+
+    for (const id of ids) {
+      try {
+        await app.rpc("feedback.draftDrop", { draft: id });
+        gone.push(id);
+      } catch (error) {
+        if (!(error instanceof Error)) throw error;
+
+        failed ??= error;
+      }
+    }
+
+    if (gone.length > 0) {
+      const focus = nextFocus(section, untrack(listed).map(draft => draft.id), gone, gone);
+
+      setOpened(null);
+      setChosen(each => each.filter(id => !gone.includes(id)));
+      setDropped(gone);
+      clearTimeout(timer);
+      timer = setTimeout(() => setDropped([]), UNDO_MS);
+      await load();
+      focus?.focus();
+    }
+
+    if (failed) throw failed;
+  });
+
+  const undo = (ids: readonly string[]) => attempt("undo", async () => {
+    const back: string[] = [];
+
+    try {
+      for (const id of ids) {
+        await app.rpc("feedback.draftRestore", { draft: id });
+        back.push(id);
+      }
+    } catch (error) {
+      for (const id of back) await app.rpc("feedback.draftDrop", { draft: id }).catch(() => null);
+
+      throw error;
+    }
+
     clearTimeout(timer);
-    timer = setTimeout(() => setDropped(null), UNDO_MS);
+    setDropped([]);
     await load();
   });
 
-  const undo = (id: string) => attempt("undo", async () => {
-    await app.rpc("feedback.draftRestore", { draft: id });
-    clearTimeout(timer);
-    setDropped(null);
-    await load();
-  });
+  const clearChosen = () => {
+    const focus = nextFocus(section, listed().map(draft => draft.id), [], chosen());
+
+    setChosen([]);
+    focus?.focus();
+  };
+
+  const typing = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && target.type !== "checkbox"));
+
+  const armed = (event: KeyboardEvent) => busy() === null && !typing(event.target);
+
+  registerKeys({ kind: "layer", element: () => section, active: () => opened() === null && chosen().length > 0, modal: false }, [
+    { chords: ["Backspace"], when: armed, run: event => { event.preventDefault(); void dropMany([...chosen()]); } },
+    { chords: ["Escape"], when: armed, run: event => { event.preventDefault(); clearChosen(); } },
+  ]);
 
   const merge = () => attempt("merge", async () => {
     const merged = await app.rpc("feedback.draftMerge", { drafts: [...untrack(chosen)] });
@@ -87,9 +156,10 @@ export const ReportsPane = (props: { agent: string }) => {
     setOpened(merged.id);
   });
 
-  return <section class="reports-pane" data-agent={props.agent}>
+  return <section class="reports-pane" tabindex="-1" data-agent={props.agent} ref={element => { section = element; }}>
     <Show when={current()} fallback={<>
       <h2 class="reports-title">{copy.reports}</h2>
+      <ReportsBar count={chosen().length} busy={busy()} merge={() => void merge()} drop={() => void dropMany([...chosen()])} clear={clearChosen} />
       <Show when={listed().length > 0} fallback={<Show when={read()}><p class="reports-empty">{copy.noDrafts}</p></Show>}>
         <ul class="reports-list">
           <For each={listed()}>{draft => <li class="reports-row" data-draft={draft.id}>
@@ -100,9 +170,6 @@ export const ReportsPane = (props: { agent: string }) => {
             <BusyButton kind="row-action" busyLabel={copy.open} onClick={() => setOpened(draft.id)}>{copy.open}</BusyButton>
           </li>}</For>
         </ul>
-      </Show>
-      <Show when={chosen().length >= 2}>
-        <BusyButton class="reports-start" kind="primary" busy={busy() === "merge"} busyLabel={copy.merging} onClick={() => void merge()}>{copy.merge}</BusyButton>
       </Show>
     </>}>{draft => <>
       <BusyButton class="reports-start" kind="quiet" busyLabel={copy.back} onClick={() => setOpened(null)}>{copy.back}</BusyButton>
@@ -129,12 +196,12 @@ export const ReportsPane = (props: { agent: string }) => {
       </Show>
       <div class="reports-actions">
         <BusyButton kind="primary" busyLabel={copy.sending} disabled={textOf(draft()).trim() === ""} onClick={() => requestFeedback({ kind: "draft", draft: draft().id, text: textOf(draft()) })}>{copy.send}</BusyButton>
-        <BusyButton kind="quiet" busy={busy() === "drop"} busyLabel={copy.dropping} onClick={() => void drop(draft())}>{copy.drop}</BusyButton>
+        <BusyButton kind="quiet" busy={busy() === "drop"} busyLabel={copy.dropping} onClick={() => void dropMany([draft().id])}>{copy.drop}</BusyButton>
       </div>
     </>}</Show>
     <FloatingLine message={failure()} dismiss={() => setFailure(null)} />
-    <Show when={failure() === null ? dropped() : null}>{id =>
-      <FloatingLine status={copy.dropped} action={<BusyButton kind="quiet" busy={busy() === "undo"} busyLabel={copy.undoing} onClick={() => void undo(id())}>{copy.undo}</BusyButton>} />}
+    <Show when={failure() === null && dropped().length > 0}>
+      <FloatingLine status={copy.droppedN(dropped().length)} action={<BusyButton kind="quiet" busy={busy() === "undo"} busyLabel={copy.undoing} onClick={() => void undo(dropped())}>{copy.undo}</BusyButton>} />
     </Show>
   </section>;
 };
