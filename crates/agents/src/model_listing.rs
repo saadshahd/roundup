@@ -107,6 +107,7 @@ struct Run {
     in_flight: bool,
     last: Option<Instant>,
     loaded: bool,
+    refused: Vec<String>,
 }
 
 pub(crate) struct Listing {
@@ -126,6 +127,7 @@ impl Listing {
                 in_flight: false,
                 last: None,
                 loaded: false,
+                refused: Vec::new(),
             }),
             file,
         }
@@ -167,17 +169,7 @@ impl Listing {
             run.last = Some(Instant::now());
             crate::lane::thread("model-listing", move || {
                 let read = run_read(&bin(), parse);
-                if let (Ok(models), Some(path)) = (&read, &saved) {
-                    save(path, models);
-                }
-                self.models
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .record(read);
-                self.run
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .in_flight = false;
+                self.finish(read, saved.as_deref());
             });
         }
         drop(run);
@@ -186,6 +178,73 @@ impl Listing {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .good
             .clone()
+    }
+
+    fn finish(&self, read: Result<Models, String>, saved: Option<&std::path::Path>) {
+        let refused = std::mem::take(
+            &mut self
+                .run
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .refused,
+        );
+        let read = read.and_then(|mut models| {
+            models.retain(|(id, _)| !refused.contains(id));
+            if models.is_empty() {
+                Err("it listed no Model".to_owned())
+            } else {
+                Ok(models)
+            }
+        });
+        if let (Ok(models), Some(path)) = (&read, saved) {
+            save(path, models);
+        }
+        self.models
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .record(read);
+        self.run
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .in_flight = false;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn read_started(&self) {
+        let mut run = self
+            .run
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        run.in_flight = true;
+        run.last = Some(Instant::now());
+    }
+
+    #[cfg(test)]
+    pub(crate) fn read_ended(&self, read: Result<Models, String>) {
+        self.finish(read, None);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn offered(&self) -> Option<Models> {
+        self.models
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .good
+            .clone()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn read_due(&self) -> bool {
+        let run = self
+            .run
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        due(
+            run.in_flight,
+            run.last.map(|at| at.elapsed()),
+            true,
+            (RETRY_GAP, REFRESH_GAP),
+        )
     }
 
     pub(crate) fn refuse(&self, id: &str) {
@@ -204,10 +263,14 @@ impl Listing {
                 .unwrap_or_default();
             save(&dir.join(self.file), &models);
         }
-        self.run
+        let mut run = self
+            .run
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .last = None;
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if run.in_flight {
+            run.refused.push(id.to_owned());
+        }
+        run.last = None;
     }
 
     pub(crate) fn why_short(&self) -> String {

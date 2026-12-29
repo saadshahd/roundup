@@ -54,3 +54,40 @@ fn ay31_a_dropped_id_launches_without_model_until_listed_again() {
     again.unwrap();
     assert_eq!(argv[5..], ["--model", "gemini-4-hydrogen-medium"]);
 }
+
+fn ay32_listing() -> crate::model_listing::Listing {
+    crate::model_listing::Listing::new("ay32")
+}
+
+fn ay32_list(ids: &[&str]) -> Vec<(String, String)> {
+    ids.iter()
+        .map(|id| ((*id).to_owned(), (*id).to_owned()))
+        .collect()
+}
+
+#[test]
+fn ay32_a_refusal_during_a_read_survives_that_read() {
+    let listing = ay32_listing();
+    listing.read_ended(Ok(ay32_list(&["x", "y"])));
+    listing.read_started();
+    listing.refuse("x");
+    assert!(!listing.read_due());
+    listing.read_ended(Ok(ay32_list(&["x", "y"])));
+    assert_eq!(listing.offered(), Some(ay32_list(&["y"])));
+    assert!(listing.read_due());
+}
+
+#[test]
+fn ay32_a_read_after_the_refusal_lists_the_id_again() {
+    let listing = ay32_listing();
+    listing.read_ended(Ok(ay32_list(&["x", "y"])));
+    listing.read_started();
+    listing.refuse("x");
+    listing.read_ended(Ok(ay32_list(&["x", "y"])));
+    listing.read_started();
+    listing.read_ended(Ok(ay32_list(&["x", "y"])));
+    assert_eq!(listing.offered(), Some(ay32_list(&["x", "y"])));
+    listing.read_started();
+    listing.read_ended(Ok(ay32_list(&["y", "z"])));
+    assert_eq!(listing.offered(), Some(ay32_list(&["y", "z"])));
+}
