@@ -82,7 +82,7 @@ type Hello = { readonly granted: readonly string[] };
 
 type StepEndedArgs = { readonly event: string; readonly agent?: string; readonly check?: string; readonly note?: string; readonly issue?: string; readonly file?: string };
 
-type ClickFrame = { readonly action: string; readonly args: { readonly todo?: number; readonly type?: string; readonly value?: string; readonly step?: string }; readonly inputs?: Readonly<Record<string, string>> };
+type ClickFrame = { readonly action: string; readonly args: { readonly todo?: number; readonly type?: string; readonly value?: string; readonly step?: string; readonly group?: string }; readonly inputs?: Readonly<Record<string, string>> };
 
 type AskFrame = { readonly text: string; readonly item?: string | null };
 
@@ -697,8 +697,8 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 		else if (frame.action === "hum.delete-ask" && frame.args.todo !== undefined) await (await restored()).deleteAsk(frame.args.todo);
 		else if (frame.action === "hum.delete-cancel" && frame.args.todo !== undefined) await (await restored()).deleteCancel(frame.args.todo);
 		else if (frame.action === "hum.delete-do" && frame.args.todo !== undefined) await (await restored()).deleteDo(frame.args.todo);
-		else if (frame.action === "hum.older") await (await restored()).older(1);
-		else if (frame.action === "hum.newest") await (await restored()).older(0);
+		else if (frame.action === "hum.older" && frame.args.group !== undefined) await (await restored()).older(frame.args.group, 1);
+		else if (frame.action === "hum.newest" && frame.args.group !== undefined) await (await restored()).older(frame.args.group, 0);
 		else if (frame.action === "hum.clear" && frame.args.todo !== undefined) await (await restored()).cleared(frame.args.todo);
 	});
 

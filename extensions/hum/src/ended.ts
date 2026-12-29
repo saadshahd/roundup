@@ -8,7 +8,7 @@ type Ended = {
 	readonly stopped: Set<number>;
 	readonly stoppedAt: Map<number, number>;
 	readonly deleting: Set<number>;
-	readonly paging: { older: number };
+	readonly paging: Map<string, number>;
 	readonly redraw: () => Promise<void>;
 };
 
@@ -52,8 +52,9 @@ export const createEnded = (host: Host, { landed, unreviewed, through, stopped, 
 			await cleared(id);
 		},
 
-		older: async (page: number): Promise<void> => {
-			paging.older = page;
+		older: async (group: string, page: number): Promise<void> => {
+			if (page === 0) paging.delete(group);
+			else paging.set(group, page);
 			await redraw();
 		},
 	};
