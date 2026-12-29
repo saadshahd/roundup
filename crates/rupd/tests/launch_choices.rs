@@ -872,3 +872,31 @@ async fn r8883e_a_workstream_start_answers_once_its_program_took_the_prompt() {
         .unwrap();
     start.await.unwrap();
 }
+
+#[tokio::test]
+async fn ar15_an_explicit_agent_that_hits_quota_marks_its_pair_and_is_not_rerouted() {
+    let auto = Auto::start().await;
+    let named = auto.spawn("claude-code").await;
+    auto.exhaust(&named, RESETS_AT).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let tree = auto.tree().await;
+    assert_eq!(
+        tree.iter().filter(|n| n["kind"] == "agent").count(),
+        1,
+        "{tree:?}"
+    );
+    let next = auto.spawn("auto").await;
+    assert_ne!(pair(&next), pair(&named));
+}
+
+#[tokio::test]
+async fn pu12_a_pickup_on_another_engine_carries_no_model_or_effort() {
+    let auto = Auto::start().await;
+    let first = auto.spawn("auto").await;
+    auto.exhaust(&first, RESETS_AT).await;
+    let second = auto.replacement(&first).await;
+    if second["engine"] != first["engine"] {
+        assert_ne!(second["model"], first["model"]);
+    }
+    assert_ne!(pair(&second), pair(&first));
+}

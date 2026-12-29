@@ -417,14 +417,25 @@ impl Agents {
         self.shared
             .on_core(here!(), move |shared| -> Result<_, RpcError> {
                 let node = shared.node(&id)?;
-                let (Some(engine), Some(model), Some(_)) =
-                    (node.engine(), node.model(), node.route_reason())
-                else {
+                let Some(engine) = node.engine() else {
+                    return Ok(None);
+                };
+                let Some(model) = node.model().or_else(|| {
+                    models::list()
+                        .engines
+                        .into_iter()
+                        .find(|offer| offer.id == engine)
+                        .and_then(|offer| offer.models.into_iter().next())
+                        .map(|choice| choice.id)
+                }) else {
                     return Ok(None);
                 };
                 let class = auto_route::WorkClass::Fix.name();
                 let mut rail = shared.rail();
                 rail.mark_exhausted(&engine, &model, until)?;
+                if node.route_reason().is_none() {
+                    return Ok(None);
+                }
                 rail.record_outcome(&engine, &model, class, false)?;
                 Ok(Some((engine, model)))
             })
