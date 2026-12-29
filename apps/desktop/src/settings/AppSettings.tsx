@@ -37,7 +37,8 @@ import { ProjectContent, ProjectTab } from "./ProjectPage";
 import { EnginesSettings } from "./EnginesSettings";
 import { createSettingsSearch } from "./search";
 import { createViewedProject } from "./viewedProject";
-import { ExtensionContents, ExtensionTabs } from "./ExtensionPage";
+import { ExtensionContents, ExtensionTabs, tabOf } from "./ExtensionPage";
+import { onExtensionSettingsRequest } from "../state/settingsRequest";
 import { createExtensionRows } from "./AllExtensions";
 
 const MachinesSettings = lazyOnIdle("settings.machines", () => import("./MachinesSettings").then(module => module.MachinesSettings));
@@ -147,6 +148,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
   };
 
   onCleanup(untrack(() => props.app.onAppSettings(show)));
+  onCleanup(untrack(() => onExtensionSettingsRequest(dir => { setQuery(""); setSection(tabOf(dir)); show(); })));
   onCleanup(untrack(() => updates.onShow(show)));
   onCleanup(untrack(() => props.app.onProjectPage(({ path }) => {
     setForward(false);

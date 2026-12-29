@@ -67,7 +67,7 @@ const cases: { name: string; mount: () => ReturnType<typeof mountRail>; expected
   { name: "mode running", mount: () => mountRail([mode("a", "p", { status: stoppedAt, has_conversation: true })]), expected: [["Snooze ›", "Stop", "Restart", "Hand off"], ...MODE_REST] },
   { name: "mode stopped", mount: () => mountRail([mode("a", "p", { status: stoppedAt, has_conversation: true })], stopped("a")), expected: [["Snooze ›", "Resume", "Pick up from its note"], ...MODE_REST] },
   { name: "group", mount: () => mountRail([group]), row: "g", expected: [["Snooze ›"], ["Open in ›"], ["Rename", "Settings ›"]] },
-  { name: "extension", mount: () => mountRail([extension]), row: "Hum", expected: [["Open in ›"], ["Rename"]] },
+  { name: "extension", mount: () => mountRail([extension]), row: "Hum", expected: [["Settings…"]] },
 ];
 
 
