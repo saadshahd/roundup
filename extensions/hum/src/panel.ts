@@ -395,7 +395,9 @@ const fit = (elements: Panel["elements"]): void => {
 	}
 };
 
-export const panelOf = (rows: readonly Row[], now: number = Date.now(), older = 0): Panel => {
+const pageOf = (asked: number | undefined, length: number): number => Math.min(asked ?? 0, Math.max(0, Math.ceil(length / PAGE) - 1));
+
+export const panelOf = (rows: readonly Row[], now: number = Date.now(), pages: Readonly<Record<string, number>> = {}): Panel => {
 	const shown = rows.filter((each) => listed(each, now)).toSorted((a, b) => ORDER.indexOf(stageOf(a)) - ORDER.indexOf(stageOf(b)) || (a.line ?? 0) - (b.line ?? 0) || a.todo - b.todo);
 	const needs = shown.filter((row) => foldOf(row) === undefined);
 
@@ -432,20 +434,21 @@ export const panelOf = (rows: readonly Row[], now: number = Date.now(), older = 
 	};
 
 	const pagedNeeds = needs.length > PAGE;
-	const seenNeeds = pagedNeeds ? needs.slice(older * PAGE, (older + 1) * PAGE) : needs;
+	const needsPage = pageOf(pages.needs, needs.length);
+	const seenNeeds = pagedNeeds ? needs.slice(needsPage * PAGE, (needsPage + 1) * PAGE) : needs;
 
 	for (const row of seenNeeds) {
 		place(row);
 		children.push(`wait-${row.todo}`);
 	}
 
-	if (pagedNeeds && older * PAGE + PAGE < needs.length) {
-		elements["needs-older"] = button("Show older", { name: "hum.older", args: {} });
+	if (pagedNeeds && needsPage * PAGE + PAGE < needs.length) {
+		elements["needs-older"] = button("Show older", { name: "hum.older", args: { group: "needs" } });
 		children.push("needs-older");
 	}
 
-	if (pagedNeeds && older > 0) {
-		elements["needs-newest"] = button("Show newest", { name: "hum.newest", args: {} });
+	if (pagedNeeds && needsPage > 0) {
+		elements["needs-newest"] = button("Show newest", { name: "hum.newest", args: { group: "needs" } });
 		children.push("needs-newest");
 	}
 
@@ -455,20 +458,21 @@ export const panelOf = (rows: readonly Row[], now: number = Date.now(), older = 
 		if (members.length === 0) continue;
 
 		const paged = members.length > PAGE;
-		const seen = paged ? members.slice(older * PAGE, (older + 1) * PAGE) : members;
+		const page = pageOf(pages[heading], members.length);
+		const seen = paged ? members.slice(page * PAGE, (page + 1) * PAGE) : members;
 
 		seen.forEach(place);
 
 		const late = heading === "moving" ? members.filter((row) => row.late === true).length : 0;
 		const inside = seen.map((row) => `wait-${row.todo}`);
 
-		if (paged && older * PAGE + PAGE < members.length) {
-			elements[`fold-${heading}-older`] = button("Show older", { name: "hum.older", args: {} });
+		if (paged && page * PAGE + PAGE < members.length) {
+			elements[`fold-${heading}-older`] = button("Show older", { name: "hum.older", args: { group: heading } });
 			inside.push(`fold-${heading}-older`);
 		}
 
-		if (paged && older > 0) {
-			elements[`fold-${heading}-newest`] = button("Show newest", { name: "hum.newest", args: {} });
+		if (paged && page > 0) {
+			elements[`fold-${heading}-newest`] = button("Show newest", { name: "hum.newest", args: { group: heading } });
 			inside.push(`fold-${heading}-newest`);
 		}
 
