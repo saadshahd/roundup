@@ -10,5 +10,5 @@ export const dayCall = (open: ConnectedProject | undefined, call: "callItADay" |
 
   return call === "callItADay"
     ? railCommand(open.rail, { label, terminals: true, call: () => open.app.rpc("agent.callItADay", { scope: "project" }) })
-    : railCommand(open.rail, { label, terminals: true, call: async () => { refuseFailedPickUps(await open.app.rpc("agent.pickUp", { id: null, scope: "project" }), open.rail.nodes); } });
+    : railCommand(open.rail, { label, terminals: true, call: async () => { refuseFailedPickUps(await open.app.rpc("agent.pickUp", { id: null, scope: "project", engine: null }), open.rail.nodes); } });
 };

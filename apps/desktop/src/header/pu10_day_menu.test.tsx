@@ -53,7 +53,7 @@ describe("pu10 the Project tab offers Call it a day and Pick up", () => {
 
     open("api");
     await app.pickMenu("Pick up 1 stopped Agent");
-    await waitFor(() => expect(sent().at(-1)).toEqual({ method: "agent.pickUp", params: { id: null, scope: "project" } }));
+    await waitFor(() => expect(sent().at(-1)).toEqual({ method: "agent.pickUp", params: { id: null, scope: "project", engine: null } }));
     expect(sent()).toHaveLength(2);
     expect(daemon.calls.some(call => /write|input|send/i.test(call.method))).toBe(false);
   });

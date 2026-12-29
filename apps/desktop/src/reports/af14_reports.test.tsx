@@ -408,3 +408,51 @@ it("af32_after_a_drop_or_clear_focus_lands_on_a_remaining_row", async () => {
   fireEvent.click(need(pane, "Clear"));
   expect(document.activeElement).toBe(within(rowsOf(pane)[1] ?? pane).getByRole("checkbox"));
 });
+
+const failing = (app: Awaited<ReturnType<typeof mount>>["app"], ...ids: string[]) => {
+  const ok = app.handlers["feedback.draftDrop"];
+
+  app.handlers["feedback.draftDrop"] = (params: DraftId) => {
+    if (ids.includes(params.draft)) throw new RpcError(-32000, "disk full");
+
+    return ok?.(params) ?? null;
+  };
+};
+
+it("af33_a_partial_failure_shows_undo_for_the_drafts_that_dropped", async () => {
+  const { app } = await mount();
+  const pane = await openPane();
+
+  failing(app, "d1");
+  choose(pane, 0, 1, 2);
+  fireEvent.click(need(pane, "Drop 3"));
+  await waitFor(() => expect(says(document.body, "disk full")).toBe(true));
+  expect(says(pane, "2 reports dropped")).toBe(true);
+  expect(buttonOf(pane, "Undo")).not.toBeNull();
+  expect(rowsOf(pane)).toHaveLength(1);
+});
+
+it("af33_undo_after_a_partial_failure_restores_only_the_dropped", async () => {
+  const { app } = await mount();
+  const pane = await openPane();
+
+  failing(app, "d1");
+  choose(pane, 0, 1, 2);
+  fireEvent.click(need(pane, "Drop 3"));
+  fireEvent.click(await within(pane).findByRole("button", { name: "Undo" }));
+  await waitFor(() => expect(rowsOf(pane)).toHaveLength(3));
+  expect(app.calls.filter(each => each.method === "feedback.draftRestore")).toHaveLength(2);
+  expect(rowsOf(pane).map(row => row.dataset.draft).sort()).toEqual(["d1", "d2", "d3"]);
+});
+
+it("af33_a_drop_that_fails_for_every_draft_offers_no_undo", async () => {
+  const { app } = await mount();
+  const pane = await openPane();
+
+  failing(app, "d1", "d2");
+  choose(pane, 0, 2);
+  fireEvent.click(need(pane, "Drop 2"));
+  await waitFor(() => expect(says(document.body, "disk full")).toBe(true));
+  expect(buttonOf(pane, "Undo")).toBeNull();
+  expect(rowsOf(pane)).toHaveLength(3);
+});

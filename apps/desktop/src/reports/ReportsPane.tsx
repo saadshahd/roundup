@@ -199,8 +199,8 @@ export const ReportsPane = (props: { agent: string }) => {
         <BusyButton kind="quiet" busy={busy() === "drop"} busyLabel={copy.dropping} onClick={() => void dropMany([draft().id])}>{copy.drop}</BusyButton>
       </div>
     </>}</Show>
-    <FloatingLine message={failure()} dismiss={() => setFailure(null)} />
-    <Show when={failure() === null && dropped().length > 0}>
+    <FloatingLine class={dropped().length > 0 ? "reports-stacked" : undefined} message={failure()} dismiss={() => setFailure(null)} />
+    <Show when={dropped().length > 0}>
       <FloatingLine status={copy.droppedN(dropped().length)} action={<BusyButton kind="quiet" busy={busy() === "undo"} busyLabel={copy.undoing} onClick={() => void undo(dropped())}>{copy.undo}</BusyButton>} />
     </Show>
   </section>;
