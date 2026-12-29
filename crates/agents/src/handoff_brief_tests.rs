@@ -59,3 +59,16 @@ fn pu11_the_cut_never_splits_a_character() {
     });
     assert!(clipped.len() <= NOTE_MAX && clipped.contains("cut here"));
 }
+
+#[test]
+fn pu13_the_switch_prompt_is_at_most_32_kb_for_a_note_and_for_a_brief() {
+    let big = "é".repeat(60_000);
+    let note = switch_prompt("note-w", "w", &big);
+    let brief = switch_prompt("note-w", "w", &format!("{BRIEF_HEAD}{big}"));
+
+    assert!(note.len() <= NOTE_MAX, "{}", note.len());
+    assert!(brief.len() <= NOTE_MAX, "{}", brief.len());
+    assert!(note.contains("cut here") && brief.contains("cut here"));
+    assert!(brief.contains("It left no note"));
+    assert!(!note.contains("It left no note"));
+}

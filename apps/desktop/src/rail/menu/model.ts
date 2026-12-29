@@ -116,7 +116,7 @@ const dayEntries = (deps: CallDeps, node: RailNode): Candidate[] => {
 
   return [
     { when: scoped && asks > 0, id: "call-it-a-day", label: copy.callItADayFor(asks), run: reported(deps, node, async () => { const day = await deps.app.rpc("agent.callItADay", { scope: node.id }); deps.tell(node.id, copy.askTip(day.asked.length)); }) },
-    { when: scoped ? starts > 0 : exited > 0, id: "pick-up", label: scoped ? copy.pickUpStopped(starts) : copy.pickUpFromNote, run: reported(deps, node, async () => { refuseFailedPickUps(await deps.app.rpc("agent.pickUp", { id: scoped ? null : node.id, scope: scoped ? node.id : null }), deps.rail.nodes); }) },
+    { when: scoped ? starts > 0 : exited > 0, id: "pick-up", label: scoped ? copy.pickUpStopped(starts) : copy.pickUpFromNote, run: reported(deps, node, async () => { refuseFailedPickUps(await deps.app.rpc("agent.pickUp", { id: scoped ? null : node.id, scope: scoped ? node.id : null, engine: null }), deps.rail.nodes); }) },
   ];
 };
 

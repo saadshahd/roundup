@@ -120,10 +120,19 @@ impl Daemon {
         p: contracts::agent::PickUpParams,
     ) -> Result<PickUpResult, RpcError> {
         match (p.id, p.scope) {
-            (Some(id), None) => self
-                .pick_up_one(actor, &id, false)
-                .await
-                .map(|node| PickUpResult::One(Box::new(node))),
+            (Some(id), None) => {
+                let door = p.engine.is_some() && self.is_door(&id).await?;
+                if door {
+                    let start = agents_door(&id, p.engine);
+                    return self
+                        .start_door(actor, start)
+                        .await
+                        .map(|node| PickUpResult::One(Box::new(node)));
+                }
+                self.pick_up_one(actor, &id, false)
+                    .await
+                    .map(|node| PickUpResult::One(Box::new(node)))
+            }
             (None, Some(scope)) => self
                 .pick_up_scope(actor, &scope)
                 .await
@@ -133,6 +142,53 @@ impl Daemon {
                 "pick up takes an id or a scope, not both",
             )),
         }
+    }
+
+    async fn is_door(&self, id: &str) -> Result<bool, RpcError> {
+        Ok(self
+            .rail()
+            .await?
+            .iter()
+            .any(|node| node.id == id && node.kind() == contracts::agent::NodeKind::Workstream))
+    }
+
+    pub(crate) async fn start_door(
+        &self,
+        actor: &Actor,
+        start: contracts::agent::StartDoorParams,
+    ) -> Result<RailNode, RpcError> {
+        let ctx = self.ctx(actor.clone());
+        let switches = start.prompt.is_none()
+            && self
+                .agents
+                .door_switches(&start.id, start.engine.as_deref())
+                .await?;
+        if !switches {
+            return self.agents.start_door_node(&ctx, start).await;
+        }
+        let prompt = self.switch_prompt(actor, &start.id).await?;
+        self.agents.start_switched_door(&ctx, start, prompt).await
+    }
+
+    async fn switch_prompt(&self, actor: &Actor, id: &str) -> Result<String, RpcError> {
+        let pad = format!("note-{id}");
+        let read: Result<contracts::pad::Pad, RpcError> = self
+            .reader()
+            .call("pad", "pad.read", json!({"name": pad}), actor.clone())
+            .await;
+        let door = self
+            .rail()
+            .await?
+            .into_iter()
+            .find(|node| node.id == id)
+            .ok_or_else(|| RpcError::not_found(format!("{id} is not on the Rail")))?;
+        let note = match read {
+            Err(err) if err.code == rpc::code::NOT_FOUND => {
+                self.brief_from_state(actor, id, &door, false).await?.0
+            }
+            read => read?.text,
+        };
+        Ok(agents::switch_prompt(&pad, &door.name, &note))
     }
 
     async fn pick_up_one(
@@ -149,7 +205,7 @@ impl Daemon {
             .await;
         let (text, carry) = match read {
             Err(err) if err.code == rpc::code::NOT_FOUND => {
-                self.brief_from_state(actor, id, &predecessor).await?
+                self.brief_from_state(actor, id, &predecessor, true).await?
             }
             read => with_unread(self.sender.get(), id, read?.text),
         };
@@ -171,6 +227,7 @@ impl Daemon {
         actor: &Actor,
         id: &str,
         predecessor: &RailNode,
+        unread: bool,
     ) -> Result<(String, Carry), RpcError> {
         let rail = self.rail().await?;
         let home = crate::rail_index::RailIndex::new(&rail)
@@ -213,13 +270,16 @@ impl Daemon {
             .map(|todo| (todo.id, todo.title))
             .collect();
         let changed = self.agents.diff_stat(id).await;
-        let (unread, carry) = unread_entries(self.sender.get(), id);
+        let (mut unread_lines, carry) = unread_entries(self.sender.get(), id);
+        if !unread {
+            unread_lines.clear();
+        }
         let text = agents::brief_text(&agents::Brief {
             order: predecessor.work().as_ref(),
             todos: &todos,
             pads: &pads,
             changed: changed.as_deref(),
-            unread: &unread,
+            unread: &unread_lines,
         });
         Ok((text, carry))
     }
@@ -403,4 +463,17 @@ fn earlier_questions(
         text.push_str(entry);
     }
     text
+}
+
+fn agents_door(id: &str, engine: Option<String>) -> contracts::agent::StartDoorParams {
+    contracts::agent::StartDoorParams {
+        prompt: None,
+        cols: None,
+        rows: None,
+        permission_mode: None,
+        engine,
+        id: id.to_owned(),
+        model: None,
+        effort: None,
+    }
 }
