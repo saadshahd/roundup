@@ -50,7 +50,7 @@ export const createRuns = (host: Host, library: Library) => {
 	const answered = new Map<number, { run: Run; go: () => Promise<void> }>();
 	const chosen = new Map<number, Kind>();
 	const onCi = new Map<number, { step: string; branch: string }>();
-	const stoppedAt = new Map<number, number>(), deleting = new Set<number>(), paging = { older: 0 }, stopped = new Set<number>(), landed = new Set<number>(), unreviewed = new Set<number>(), through = new Map<number, Run>(), unmoved = new Map<number, Run>(), idle = new Set<number>();
+	const stoppedAt = new Map<number, number>(), deleting = new Set<number>(), paging = new Map<string, number>(), stopped = new Set<number>(), landed = new Set<number>(), unreviewed = new Set<number>(), through = new Map<number, Run>(), unmoved = new Map<number, Run>(), idle = new Set<number>();
 	let starting = 0;
 
 	const starts = (go: () => Promise<void>): Promise<void> => ((starting += 1), go().finally(() => (starting -= 1)));
@@ -65,7 +65,7 @@ export const createRuns = (host: Host, library: Library) => {
 		if (kept !== undefined) for (const id of stopped) if (!kept.has(id)) stopped.delete(id);
 
 		const ids = new Set([...stopped, ...landed, ...unreviewed, ...through.keys(), ...runs.keys(), ...parked.keys(), ...unmoved.keys(), ...onCi.keys(), ...kindAsked, ...queue]);
-		await host.show(panelOf(await rowsOf(ids, { stopped, stoppedPr: tally.stoppedPr, stoppedAt, deleting, base: host.base, fixCap: shipped.maxFixRuns, landed, unreviewed, runs, parked, unmoved, ended: through, waiting, onCi, queue, open, idle, skipping: skipping.asking, tally: await tally.joined(), late: await lateness.take(), nameOf, types: accepted(library) ? typeNames(library) : undefined, kindAsked, needsPr: tally.needsPr, link: host.prLink }, host, (id) => (parked.get(id) ?? runs.get(id))?.branch ?? branchOf(id)), Date.now(), paging.older));
+		await host.show(panelOf(await rowsOf(ids, { stopped, stoppedPr: tally.stoppedPr, stoppedAt, deleting, base: host.base, fixCap: shipped.maxFixRuns, landed, unreviewed, runs, parked, unmoved, ended: through, waiting, onCi, queue, open, idle, skipping: skipping.asking, tally: await tally.joined(), late: await lateness.take(), nameOf, types: accepted(library) ? typeNames(library) : undefined, kindAsked, needsPr: tally.needsPr, link: host.prLink }, host, (id) => (parked.get(id) ?? runs.get(id))?.branch ?? branchOf(id)), Date.now(), Object.fromEntries(paging)));
 	};
 
 	const nameOf = (kind: Kind): string => nameIn(library, kind);

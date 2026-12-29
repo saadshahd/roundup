@@ -35,7 +35,7 @@ describe("HU228", () => {
 		const rows = Array.from({ length: 45 }, (_, index) => landedRow(index + 1));
 		const first = panelOf(rows, 2_000);
 
-		const older = panelOf(rows, 2_000, 1);
+		const older = panelOf(rows, 2_000, { "landed since yesterday": 1 });
 
 		expect(older.elements["fold-landed since yesterday-newest"]).toMatchObject({ kind: "button", label: "Show newest" });
 		expect(Object.keys(first.elements).filter((id) => /^wait-\d+$/.test(id))).not.toEqual(Object.keys(older.elements).filter((id) => /^wait-\d+$/.test(id)));
