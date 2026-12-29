@@ -197,4 +197,23 @@ async fn af36_a_create_conflict_is_judged_by_the_pads_record_of_names() {
         "{text}"
     );
     assert_eq!(drafts(&w).await, 0);
+    w.user
+        .request("pad.create", json!({"name": "Ghost"}))
+        .await
+        .unwrap();
+    rusqlite::Connection::open(w.dir.path().join("project.db"))
+        .unwrap()
+        .execute("DELETE FROM pad_sources", [])
+        .unwrap();
+    let err = agent
+        .request("pad.create", json!({"name": "ghost"}))
+        .await
+        .expect_err("conflict with no Pad holding the name");
+    let text = err.to_string();
+    assert!(text.contains("-32003"), "{text}");
+    assert!(
+        !text.contains("pad_write") && !text.contains("pad_append"),
+        "{text}"
+    );
+    assert_eq!(drafts(&w).await, 1);
 }
