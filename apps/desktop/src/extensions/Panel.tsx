@@ -600,7 +600,7 @@ const drawers: Drawers = {
   chip: element => <span class="panel-chip" data-tone={element.tone}>{element.text}</span>,
   "step-track": drawStepTrack, statechart: (element, id, context) => drawStatechart(`${context.dir}/${id}`, element, context.open), "decision-head": drawDecision, "fact-row": drawFact, "choice-row": drawChoice, "error-excerpt": drawError, "action-bar": drawActions, "history-fold": drawHistory,
   "value-chip": (element, _id, context) => element.copy === true
-    ? <Tip kind="changing" text={copy.copyBranch}>{trigger => <button {...trigger()} type="button" class="panel-chip" data-mono="" data-button="quiet" data-tone={shadeTone(element.tone)} onClick={() => context.copy(element.text)}>{element.text}</button>}</Tip>
+    ? <Tip kind="changing" text={copy.copyBranch}>{trigger => <button {...trigger()} type="button" class="panel-branch" data-button="quiet" data-tone={shadeTone(element.tone)} onClick={() => context.copy(element.text)}>{element.text}</button>}</Tip>
     : <span class="panel-chip" data-tone={shadeTone(element.tone)}>{element.text}</span>,
   details: (element, _id, context) => <Disclosure class="panel-fold panel-details" label={element.summary}>{drawAll(element.children, context)}</Disclosure>,
   input: nothing, columns: drawColumns, card: drawCard, sheet: nothing,

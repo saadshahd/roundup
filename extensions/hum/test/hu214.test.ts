@@ -52,7 +52,7 @@ describe("HU214", () => {
 
 		await t.runs.owned(1);
 
-		expect(facts(t.panel()).Odds).toBe("Likely  ▮▮▮▮▮▮▮▮▯▯  14/18 loop");
+		expect(facts(t.panel()).Odds).toBe("Likely  14/18 loop");
 	});
 
 	it("hu214_a_changed_type_keeps_its_counts", () => {

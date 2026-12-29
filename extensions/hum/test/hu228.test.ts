@@ -40,4 +40,15 @@ describe("HU228", () => {
 		expect(older.elements["fold-landed since yesterday-newest"]).toMatchObject({ kind: "button", label: "Show newest" });
 		expect(Object.keys(first.elements).filter((id) => /^wait-\d+$/.test(id))).not.toEqual(Object.keys(older.elements).filter((id) => /^wait-\d+$/.test(id)));
 	});
+
+	it("hu228_sixty_rows_of_every_kind_stay_under_the_element_cap", () => {
+		const heavy = { branch: "build/b", odds: { verdict: "Likely", tone: "green", ratio: "9/10 ui", bar: { done: 9, total: 10 }, note: "after review" }, facts: [{ label: "Holds it", value: "x" }, { label: "Cost", value: "y" }] } as const;
+		const kinds: Partial<Row>[] = [{ turn: "you" }, { turn: "stuck" }, { place: "queued", turn: undefined, chip: "next" }, { place: "landed", turn: undefined, rung: 6, endedAt: 1_500 }];
+
+		for (const kind of kinds) {
+			const rows = Array.from({ length: 60 }, (_, index) => fixture(index + 1, { ...heavy, ...kind }));
+
+			expect(Object.keys(panelOf(rows, 2_000).elements).length).toBeLessThan(500);
+		}
+	});
 });

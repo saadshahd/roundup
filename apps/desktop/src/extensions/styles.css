@@ -114,6 +114,10 @@
 .panel-chip { padding: 0 var(--space-1); border-radius: var(--radius-chip); background: var(--key-chip-fill); font-size: var(--text-caption); }
 .panel-chip[data-mono] { border: 0; font-family: var(--font-mono); cursor: pointer; }
 
+.panel-branch { padding: 0; border: 0; background: none; font-family: var(--font-mono); font-size: var(--text-caption); color: var(--meta); cursor: pointer; }
+
+.panel-branch:is(:hover, :focus-visible) { color: var(--text); }
+
 .panel-chip[data-tone="waiting"] { color: var(--amber); }
 
 .panel-chip[data-tone="fault"] { color: var(--red); }

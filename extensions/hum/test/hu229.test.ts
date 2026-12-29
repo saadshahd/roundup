@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { panelOf } from "../src/panel.ts";
 import { fixture } from "./panel.ts";
 
-const row = fixture(3, { odds: { verdict: "Likely", tone: "green", ticks: "▮▮▮▮▮▮▮▮▮▯", ratio: "9/10 ui", note: "after review" }, branch: "build/reports-bulk-drop", facts: [{ label: "Holds it", value: "#3 Build" }] });
+const row = fixture(3, { odds: { verdict: "Likely", tone: "green", bar: { done: 9, total: 10 }, ratio: "9/10 ui", note: "after review" }, branch: "build/reports-bulk-drop", facts: [{ label: "Holds it", value: "#3 Build" }] });
 
 describe("HU229", () => {
 	it("hu229_odds_is_a_pill_bar_ratio_and_note", () => {
@@ -10,7 +10,8 @@ describe("HU229", () => {
 		const details = panel.elements["wait-3-details"];
 
 		expect(details).toMatchObject({ kind: "details" });
-		expect(panel.elements["wait-3-facts"]).toMatchObject({ kind: "facts", rows: [{ label: "Holds it" }, { label: "Odds", value: "Likely  ▮▮▮▮▮▮▮▮▮▯  9/10 ui" }] });
+		expect(panel.elements["wait-3-facts"]).toMatchObject({ kind: "facts", rows: [{ label: "Holds it" }, { label: "Odds", value: "Likely  9/10 ui" }] });
+		expect(panel.elements["wait-3-odds-bar"]).toEqual({ kind: "progress", done: 9, total: 10, label: "9 of 10 landed" });
 		expect(panel.elements["wait-3-odds-note"]).toMatchObject({ text: "after review", quiet: true });
 	});
 

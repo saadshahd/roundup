@@ -88,13 +88,7 @@ export type Standing = {
 
 export const NONE: Standing = { kind: undefined, name: "", done: false, unreviewed: false, finished: false, dropped: false, pr: false, stuck: false, silent: false, asking: false, blocker: undefined, base: undefined, review: undefined, needsPr: false, tally: undefined };
 
-export type Odds = { verdict: string; tone: "text" | "amber" | "red" | "accent" | "green"; ticks?: string; ratio?: string; note?: string };
-
-const ticksOf = (landed: number, ended: number): string => {
-	const lit = Math.round((landed / ended) * 10);
-
-	return "▮".repeat(lit) + "▯".repeat(10 - lit);
-};
+export type Odds = { verdict: string; tone: "text" | "amber" | "red" | "accent" | "green"; bar?: { done: number; total: number }; ratio?: string; note?: string };
 
 export const oddsOf = (at: Standing): Odds | undefined => {
 	if (at.done) return undefined;
@@ -124,7 +118,7 @@ export const oddsOf = (at: Standing): Odds | undefined => {
 	const timing = at.usually === undefined ? undefined : `usually ${at.usually}`;
 	const note = [at.asking ? "once you answer" : undefined, ended < 10 && likely ? "little evidence" : undefined, timing].filter((part) => part !== undefined).join(", ");
 
-	const made: Odds = { verdict: likely ? "Likely" : "Uncertain", tone: likely ? "green" : "amber", ticks: ticksOf(landed, ended), ratio: `${landed}/${ended} ${at.name}` };
+	const made: Odds = { verdict: likely ? "Likely" : "Uncertain", tone: likely ? "green" : "amber", bar: { done: landed, total: ended }, ratio: `${landed}/${ended} ${at.name}` };
 
 	if (note !== "") made.note = note;
 

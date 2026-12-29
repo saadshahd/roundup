@@ -77,10 +77,10 @@ describe("HU158", () => {
 	it("hu158_odds_the_count_prefix", async () => {
 		const said = async (ended: number, landed: number) => (await landing({ loop: { ended, landed } })).odds;
 
-		expect(await said(10, 8)).toBe("Likely  ▮▮▮▮▮▮▮▮▯▯  8/10 loop");
-		expect(await said(9, 9)).toBe("Likely  ▮▮▮▮▮▮▮▮▮▮  9/9 loop");
-		expect(await said(1, 1)).toBe("Uncertain  ▮▮▮▮▮▮▮▮▮▮  1/1 loop");
-		expect(await said(10, 7)).toBe("Uncertain  ▮▮▮▮▮▮▮▯▯▯  7/10 loop");
+		expect(await said(10, 8)).toBe("Likely  8/10 loop");
+		expect(await said(9, 9)).toBe("Likely  9/9 loop");
+		expect(await said(1, 1)).toBe("Uncertain  1/1 loop");
+		expect(await said(10, 7)).toBe("Uncertain  7/10 loop");
 	});
 
 	it("hu158_a_dropped_row_has_no_odds_without_a_pr", async () => {

@@ -51,7 +51,7 @@ export type Row = {
 	readonly finished?: boolean | undefined;
 	readonly late?: boolean | undefined;
 	readonly skipAsk?: SkipAsk | undefined;
-	readonly odds?: { readonly verdict: string; readonly tone: "text" | "amber" | "red" | "accent" | "green"; readonly ticks?: string; readonly ratio?: string; readonly note?: string } | undefined;
+	readonly odds?: { readonly verdict: string; readonly tone: "text" | "amber" | "red" | "accent" | "green"; readonly bar?: { readonly done: number; readonly total: number }; readonly ratio?: string; readonly note?: string } | undefined;
 	readonly branch?: string | undefined;
 	readonly deleting?: boolean | undefined;
 };
@@ -157,11 +157,16 @@ const detailsOf = (elements: Panel["elements"], children: string[], id: string, 
 	const facts = [...(row.facts ?? [])];
 	const odds = row.odds;
 
-	if (odds !== undefined) facts.push({ label: "Odds", value: [odds.verdict, odds.ticks, odds.ratio].filter((part) => part !== undefined).join("  "), tone: odds.tone === "text" ? null : odds.tone });
+	if (odds !== undefined) facts.push({ label: "Odds", value: [odds.verdict, odds.ratio].filter((part) => part !== undefined).join("  "), tone: odds.tone === "text" ? null : odds.tone });
 
 	if (facts.length > 0) {
 		inside.push(`${id}-facts`);
 		elements[`${id}-facts`] = { kind: "facts", rows: facts };
+	}
+
+	if (odds?.bar !== undefined) {
+		inside.push(`${id}-odds-bar`);
+		elements[`${id}-odds-bar`] = { kind: "progress", done: odds.bar.done, total: odds.bar.total, label: `${odds.bar.done} of ${odds.bar.total} landed` };
 	}
 
 	if (odds?.note !== undefined) {
@@ -426,9 +431,22 @@ export const panelOf = (rows: readonly Row[], now: number = Date.now(), older = 
 		}
 	};
 
-	for (const row of needs) {
+	const pagedNeeds = needs.length > PAGE;
+	const seenNeeds = pagedNeeds ? needs.slice(older * PAGE, (older + 1) * PAGE) : needs;
+
+	for (const row of seenNeeds) {
 		place(row);
 		children.push(`wait-${row.todo}`);
+	}
+
+	if (pagedNeeds && older * PAGE + PAGE < needs.length) {
+		elements["needs-older"] = button("Show older", { name: "hum.older", args: {} });
+		children.push("needs-older");
+	}
+
+	if (pagedNeeds && older > 0) {
+		elements["needs-newest"] = button("Show newest", { name: "hum.newest", args: {} });
+		children.push("needs-newest");
 	}
 
 	for (const heading of FOLDS) {
