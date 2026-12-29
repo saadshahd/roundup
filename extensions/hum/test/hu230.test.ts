@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createEnded } from "../src/ended.ts";
 import { panelOf, type Row } from "../src/panel.ts";
 import { fixture } from "./panel.ts";
 
@@ -42,5 +43,22 @@ describe("HU230", () => {
 
 		expect(panel.elements["needs-older"]).toMatchObject({ action: { name: "hum.older", args: { group: "needs" } } });
 		expect(panel.elements["needs-newest"]).toMatchObject({ action: { name: "hum.newest", args: { group: "needs" } } });
+	});
+
+	it("hu230_older_twice_reaches_the_third_page_and_newest_returns", async () => {
+		const paging = new Map<string, number>();
+		let shown = panelOf(rows, 2_000);
+		const first = shown;
+		const ended = createEnded({}, { landed: new Set(), unreviewed: new Set(), through: new Map(), stopped: new Set(), stoppedAt: new Map(), deleting: new Set(), paging, redraw: async () => { shown = panelOf(rows, 2_000, Object.fromEntries(paging)); } });
+
+		await ended.older("needs");
+		await ended.older("needs");
+		expect(shown.elements["needs-older"]).toBeUndefined();
+		expect(shown.elements["needs-newest"]).toBeDefined();
+		expect(waits(shown)).not.toEqual(waits(first));
+
+		await ended.newest("needs");
+		expect(shown.elements["needs-older"]).toBeDefined();
+		expect(shown.elements["needs-newest"]).toBeUndefined();
 	});
 });

@@ -12,7 +12,7 @@ type Ended = {
 	readonly redraw: () => Promise<void>;
 };
 
-export const createEnded = (host: Host, { landed, unreviewed, through, stopped, stoppedAt, deleting, paging, redraw }: Ended) => {
+export const createEnded = (host: Pick<Host, "save" | "remove" | "load">, { landed, unreviewed, through, stopped, stoppedAt, deleting, paging, redraw }: Ended) => {
 	const cleared = async (id: number): Promise<void> => {
 		landed.delete(id);
 		unreviewed.delete(id);
@@ -52,9 +52,13 @@ export const createEnded = (host: Host, { landed, unreviewed, through, stopped, 
 			await cleared(id);
 		},
 
-		older: async (group: string, page: number): Promise<void> => {
-			if (page === 0) paging.delete(group);
-			else paging.set(group, page);
+		older: async (group: string): Promise<void> => {
+			paging.set(group, (paging.get(group) ?? 0) + 1);
+			await redraw();
+		},
+
+		newest: async (group: string): Promise<void> => {
+			paging.delete(group);
 			await redraw();
 		},
 	};
