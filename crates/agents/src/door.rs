@@ -135,6 +135,16 @@ pub(super) enum First {
     Reserved(String),
 }
 
+fn switch_brief() -> String {
+    format!(
+        "{}This Workstream's Door switched Engine, so you start fresh: its earlier conversation \
+         is not carried over. The Todo store, `pad_list` and the Message store hold its state, \
+         and its unread Messages reach you as they would a resumed Door's. Begin by reading \
+         them, then tell the owner where the work stands.",
+        crate::handoff::BRIEF_HEAD
+    )
+}
+
 impl Agents {
     pub async fn mode_prompt(&self, id: &str, attempt: &str, text: &str) -> Result<(), RpcError> {
         if self.adapter_of(id).await?.delivers_prompt() {
@@ -393,6 +403,19 @@ impl Agents {
             .await?;
         let own = model.is_some() || effort.is_some();
         let named_engine = engine;
+        let switches = role == Role::Door
+            && saved
+            && matches!(first, First::Saved)
+            && named_engine.as_deref().is_some_and(|named| {
+                let parked_engine = parked.engine();
+                named != models::AUTO
+                    && named != parked_engine.as_deref().unwrap_or(&models::current())
+            });
+        let first = if switches {
+            First::Prompt(switch_brief())
+        } else {
+            first
+        };
         let resumes = saved && matches!(first, First::Saved);
         let engine = if resumes {
             parked.engine()

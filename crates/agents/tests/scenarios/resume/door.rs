@@ -210,3 +210,88 @@ async fn ws10322b_a_stopped_opencode_door_resumes_its_session() {
 
     assert!(door.can_resume());
 }
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the fake agy is chosen by the process environment, so the test re-runs itself once with it set"
+)]
+fn isolated(name: &str) -> Option<std::path::PathBuf> {
+    if let Some(log) = std::env::var_os("PU13_AGY_LOG") {
+        return Some(log.into());
+    }
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempfile::tempdir().unwrap();
+    let (agy, log) = (home.path().join("agy"), home.path().join("agy-argv.txt"));
+    std::fs::write(
+        &agy,
+        "#!/bin/sh\necho \"$@\" >> \"$PU13_AGY_LOG\"\nsleep 30\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&agy, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", &format!("resume::door::{name}")])
+        .env("PU13_AGY_LOG", &log)
+        .env("ROUNDUP_AGY_BIN", &agy)
+        .env("ROUNDUP_AGY_DIR", std::env::temp_dir())
+        .status()
+        .unwrap();
+    assert!(status.success());
+    None
+}
+
+#[tokio::test]
+async fn pu13_a_door_switched_to_another_engine_starts_fresh_without_resume() {
+    let Some(log) = isolated("pu13_a_door_switched_to_another_engine_starts_fresh_without_resume")
+    else {
+        return;
+    };
+    let f = Fixture::running("echo \"$@\" >> \"$(dirname \"$0\")/argv.txt\"; sleep 30");
+    let door = exited_door(&f).await;
+    assert!(door.can_resume());
+
+    let f = Arc::new(f);
+    let switching = {
+        let (f, id) = (Arc::clone(&f), door.id.clone());
+        tokio::spawn(async move {
+            f.call("rail.startDoor", json!({"id": id, "engine": "agy"}))
+                .await
+        })
+    };
+    let argv = crate::common::until_file(&log).await;
+    assert!(!argv.contains("--resume"), "{argv}");
+    assert!(!argv.contains(CONVERSATION), "{argv}");
+    assert!(argv.contains("switched Engine"), "{argv}");
+    let switched = f
+        .tree()
+        .await
+        .into_iter()
+        .find(|n| n.id == door.id)
+        .unwrap();
+    assert_eq!(switched.engine().as_deref(), Some("agy"));
+    assert_eq!(switched.model(), None);
+    switching.abort();
+}
+
+#[tokio::test]
+async fn pu13_a_same_engine_door_still_resumes() {
+    let f = Fixture::running("echo \"$@\" >> \"$(dirname \"$0\")/argv.txt\"; sleep 30");
+    let door = exited_door(&f).await;
+    let f = Arc::new(f);
+    let old_attempt = door.attempt().unwrap();
+
+    let starting = {
+        let (f, id) = (Arc::clone(&f), door.id.clone());
+        tokio::spawn(async move {
+            f.call("rail.startDoor", json!({"id": id, "engine": "claude-code"}))
+                .await
+        })
+    };
+    f.until_attempt_changed(&door.id, &old_attempt).await;
+    f.session_start(&door.id, CONVERSATION, "resume")
+        .await
+        .unwrap();
+    starting.await.unwrap().unwrap();
+
+    let argv = until_resumed(&f).await;
+    assert!(argv.contains(&format!("--resume {CONVERSATION}")));
+}
