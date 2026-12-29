@@ -212,8 +212,10 @@ impl Shared {
     fn watch_refused_model(self: &Arc<Self>, terminal: &str) {
         let (shared, terminal) = (Arc::clone(self), terminal.to_owned());
         tokio::spawn(async move {
+            let mut every = tokio::time::interval(REFUSED_MODEL_WATCH_EVERY);
+            every.tick().await;
             for _ in 0..REFUSED_MODEL_WATCH_TICKS {
-                tokio::time::sleep(REFUSED_MODEL_WATCH_EVERY).await;
+                every.tick().await;
                 let Ok(screen) = shared.terminals.read_screen(&terminal, None) else {
                     return;
                 };
