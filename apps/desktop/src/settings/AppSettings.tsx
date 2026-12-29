@@ -147,8 +147,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
     props.onOpenChange?.(true);
   };
 
-  onCleanup(untrack(() => props.app.onAppSettings(show)));
-  onCleanup(untrack(() => onExtensionSettingsRequest(dir => { setQuery(""); setSection(tabOf(dir)); show(); })));
+  onCleanup(untrack(() => props.app.onAppSettings(show))); onCleanup(untrack(() => onExtensionSettingsRequest(dir => { setQuery(""); setSection(tabOf(dir)); show(); })));
   onCleanup(untrack(() => updates.onShow(show)));
   onCleanup(untrack(() => props.app.onProjectPage(({ path }) => {
     setForward(false);
