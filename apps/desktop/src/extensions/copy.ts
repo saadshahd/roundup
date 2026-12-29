@@ -16,6 +16,7 @@ export const copy = {
   turnOn: (name: string) => `Turn on ${name}`,
   moreLines: (lines: number, characters: number) => `${lines} more lines · ${characters} characters`,
   showEarlier: (count: number) => `Show ${count} earlier`,
+  copyBranch: "Copy branch name",
   beat: (option: string) => `beat ${option}`,
   tick: (name: string) => `Select ${name}`,
   you: sharedCopy.you,

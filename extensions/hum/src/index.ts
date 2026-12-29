@@ -43,6 +43,7 @@ type Dollar = {
 		comments(p: { id: number }): Promise<readonly { author: { id: string }; body: string }[]>;
 		ask(p: { id: number; text: string; choices: readonly string[] }): Promise<object>;
 		answer(p: { id: number; text: string }): Promise<object>;
+		delete(p: { operation: string; ids: number[] }): Promise<object>;
 		complete(p: { id: number }): Promise<object>;
 		setBlockers(p: { id: number; blockers: number[] }): Promise<object>;
 		comment(p: { id: number; body: string }): Promise<object>;
@@ -274,6 +275,7 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror, over: (panel: Panel) 
 		return found === null ? undefined : `https://github.com/${found[1]}/pull/${number}`;
 	},
 	learn: learn === undefined ? undefined : async (id, run, name) => learn.ended(id, run, name, (await $.todos.get({ id })).title),
+	remove: async (id) => void (await $.todos.delete({ operation: `hum-delete-${id}`, ids: [id] })),
 	save: async (id, record) => {
 		await $.store.set({ key: runKey(id), value: record ?? null });
 	},
@@ -692,6 +694,11 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 		else if (frame.action === "hum.skip-cancel" && frame.args.todo !== undefined) await (await restored()).skipCancel(frame.args.todo);
 		else if (frame.action === "hum.put-back" && frame.args.todo !== undefined && frame.args.step !== undefined) await (await restored()).putBack(frame.args.todo, frame.args.step);
 		else if (frame.action === "hum.pick-type" && frame.args.todo !== undefined) await (await restored()).answered(frame.args.todo, { choice: frame.inputs?.[`pick-${frame.args.todo}`] ?? "" });
+		else if (frame.action === "hum.delete-ask" && frame.args.todo !== undefined) await (await restored()).deleteAsk(frame.args.todo);
+		else if (frame.action === "hum.delete-cancel" && frame.args.todo !== undefined) await (await restored()).deleteCancel(frame.args.todo);
+		else if (frame.action === "hum.delete-do" && frame.args.todo !== undefined) await (await restored()).deleteDo(frame.args.todo);
+		else if (frame.action === "hum.older") await (await restored()).older(1);
+		else if (frame.action === "hum.newest") await (await restored()).older(0);
 		else if (frame.action === "hum.clear" && frame.args.todo !== undefined) await (await restored()).cleared(frame.args.todo);
 	});
 

@@ -23,6 +23,8 @@ type Places = {
 	readonly base?: (() => Promise<string>) | undefined;
 	readonly fixCap: number;
 	readonly landed: ReadonlySet<number>;
+	readonly deleting?: ReadonlySet<number> | undefined;
+	readonly stoppedAt?: ReadonlyMap<number, number> | undefined;
 	readonly unreviewed: ReadonlySet<number>;
 	readonly runs: ReadonlyMap<number, Held>;
 	readonly parked: ReadonlyMap<number, Held>;
@@ -86,34 +88,47 @@ export type Standing = {
 
 export const NONE: Standing = { kind: undefined, name: "", done: false, unreviewed: false, finished: false, dropped: false, pr: false, stuck: false, silent: false, asking: false, blocker: undefined, base: undefined, review: undefined, needsPr: false, tally: undefined };
 
-export const landOf = (at: Standing): string => {
-	if (at.done) return at.unreviewed ? `No. It is on ${at.base ?? "main"} without a review.` : at.finished ? "Nothing to land." : "";
+export type Odds = { verdict: string; tone: "text" | "amber" | "red" | "accent" | "green"; ticks?: string; ratio?: string; note?: string };
 
-	if (at.dropped) return at.pr ? "No, you dropped it. Its PR can still merge." : "No, you dropped it.";
+const ticksOf = (landed: number, ended: number): string => {
+	const lit = Math.round((landed / ended) * 10);
 
-	if (at.stuck) return "No, not as it stands. No Agent is on it.";
+	return "▮".repeat(lit) + "▯".repeat(10 - lit);
+};
 
-	if (at.silent) return "No, not as it stands. Its Agent is silent.";
+export const oddsOf = (at: Standing): Odds | undefined => {
+	if (at.done) return undefined;
 
-	if (at.parts !== undefined && at.parts > 0) return "Only after its parts do.";
+	if (at.dropped) return at.pr ? { verdict: "PR open", tone: "accent" } : undefined;
 
-	if (at.blocker !== undefined) return `Only after ${at.blocker} does.`;
+	if (at.stuck) return { verdict: "Blocked", tone: "red", note: "no Agent is on it" };
 
-	if (at.kind === undefined) return "Not certain. hum does not know yet what kind of work this is.";
+	if (at.silent) return { verdict: "Blocked", tone: "red", note: "its Agent is silent" };
 
-	if (!merges(at.kind)) return typedEnd(at.kind) === "answer" ? `Nothing to land. A ${at.name} Todo ends when you have the answer.` : "Nothing to land.";
+	if (at.parts !== undefined && at.parts > 0) return { verdict: "Waiting", tone: "text", note: "after its parts" };
 
-	if ((at.reviewSkip === "approval" || at.reviewSkip === "plain") && at.ghApproved !== true) return "No. It will end as “Merged, not reviewed”.";
+	if (at.blocker !== undefined) return { verdict: "Waiting", tone: "text", note: `after ${at.blocker}` };
 
-	if (at.review === false && at.reviewSkip === undefined) return at.needsPr ? "Not certain. It has no review step, so only a review on GitHub makes it land." : "No. It will end as \"Merged, not reviewed\".";
+	if (at.kind === undefined) return { verdict: "No history", tone: "text", note: "type not known yet" };
 
-	if (at.tally === undefined || at.tally.ended === 0) return `Not certain. hum has no ended ${at.name} Todo to count from yet.`;
+	if (!merges(at.kind)) return undefined;
+
+	if ((at.reviewSkip === "approval" || at.reviewSkip === "plain") && at.ghApproved !== true) return { verdict: "Blocked", tone: "red", note: "it will merge without a review" };
+
+	if (at.review === false && at.reviewSkip === undefined) return at.needsPr ? { verdict: "Uncertain", tone: "amber", note: "after review on GitHub" } : { verdict: "Blocked", tone: "red", note: "it will merge without a review" };
+
+	if (at.tally === undefined || at.tally.ended === 0) return { verdict: "No history", tone: "text", note: `no ended ${at.name} Todo yet` };
 
 	const { ended, landed } = at.tally;
-	const likely = landed * 4 >= ended * 3;
-	const prefix = ended >= 10 && likely ? (at.asking ? "Likely, once you answer." : "Likely.") : ended >= 2 && likely ? (at.asking ? "Likely, once you answer, on little evidence." : "Likely, on little evidence.") : "Not certain.";
+	const likely = landed * 4 >= ended * 3 && ended >= 2;
+	const timing = at.usually === undefined ? undefined : `usually ${at.usually}`;
+	const note = [at.asking ? "once you answer" : undefined, ended < 10 && likely ? "little evidence" : undefined, timing].filter((part) => part !== undefined).join(", ");
 
-	return `${prefix} ${landed} of ${ended} ${at.name} Todos have landed.${at.usually === undefined ? "" : ` That step usually takes ${at.usually}.`}`;
+	const made: Odds = { verdict: likely ? "Likely" : "Uncertain", tone: likely ? "green" : "amber", ticks: ticksOf(landed, ended), ratio: `${landed}/${ended} ${at.name}` };
+
+	if (note !== "") made.note = note;
+
+	return made;
 };
 
 const PARTS_AT_WORK = "Its parts are at work.";
@@ -124,8 +139,16 @@ const pickOf = (options: readonly string[], at: { readonly kindName: string | un
 	return at.run?.pick === undefined || at.kindName === undefined || at.kindName === "" ? undefined : { options, value: at.kindName, why: at.partsAtWork ? PARTS_AT_WORK : at.run.pick.why, off: at.partsAtWork };
 };
 
+const droppedLine = async (id: number, at: Places, todo: (id: number) => Promise<{ blockers?: readonly number[] | undefined }>): Promise<string> => {
+	if (at.stoppedPr?.has(id) === true) return "Review · PR open";
+
+	const by = ((await todo(id)).blockers ?? []).find((blocker) => !at.landed.has(blocker));
+
+	return by === undefined ? "branch kept" : `after #${by}`;
+};
+
 const rowOf = async (id: number, at: Places, todo: (id: number) => Promise<{ title: string; blockers?: readonly number[] | undefined }>): Promise<Row> => {
-	if (at.stopped.has(id)) return { todo: id, title: (await todo(id)).title, place: "stopped", turn: undefined, rung: -1, skipped: false, chip: "stopped", after: undefined, line: undefined, cause: undefined, agents: {}, step: undefined, wait: undefined, review: false, unlanded: [], fixing: undefined, pr: undefined, unreviewed: false, note: undefined, now: "You dropped it. Its branch keeps the work.", facts: [{ label: "You", value: "Nothing for you to do." }, { label: "Will it land?", value: landOf({ ...NONE, dropped: true, pr: at.stoppedPr?.has(id) === true }) }], path: [] };
+	if (at.stopped.has(id)) return { todo: id, title: (await todo(id)).title, place: "stopped", turn: undefined, rung: -1, skipped: false, chip: "stopped", after: await droppedLine(id, at, todo), line: undefined, cause: undefined, agents: {}, step: undefined, wait: undefined, review: false, unlanded: [], fixing: undefined, pr: undefined, unreviewed: false, note: undefined, now: undefined, facts: [], path: [], odds: oddsOf({ ...NONE, dropped: true, pr: at.stoppedPr?.has(id) === true }), deleting: at.deleting?.has(id) === true, endedAt: at.stoppedAt?.get(id) };
 
 	const held = at.parked.get(id) ?? at.unmoved.get(id);
 	const run = at.runs.get(id) ?? held ?? at.ended.get(id);
@@ -170,7 +193,7 @@ const rowOf = async (id: number, at: Places, todo: (id: number) => Promise<{ tit
 	const step = route?.find((each) => each.mark === "now" || each.mark === "now-yours" || each.mark === "failed")?.name;
 	const review = run === undefined || kind === undefined ? undefined : hasStep(kind, run, done ? undefined : state, "Review");
 	const lateStep = parkedAt || asked !== undefined || turn === "you" || turn === "stuck" ? undefined : at.late?.get(id);
-	const land = landOf({ kind, name: kindName ?? "", done, unreviewed: at.unreviewed.has(id), finished, dropped: false, pr: false, stuck: stuck || gone, silent, asking: asked !== undefined, blocker, parts: !done && run?.parts !== undefined ? waitsOn(run.parts, at.landed) : undefined, base: at.unreviewed.has(id) ? await at.base?.() : undefined, review, needsPr: review === false && !done && kind !== undefined && merges(kind) && (await at.needsPr?.()) === true, tally: entry, usually: lateStep === undefined ? undefined : usualStep(entry, lateStep), reviewSkip: run?.reviewSkip, ghApproved: run?.ghApproved });
+	const odds = oddsOf({ kind, name: kindName ?? "", done, unreviewed: at.unreviewed.has(id), finished, dropped: false, pr: false, stuck: stuck || gone, silent, asking: asked !== undefined, blocker, parts: !done && run?.parts !== undefined ? waitsOn(run.parts, at.landed) : undefined, base: at.unreviewed.has(id) ? await at.base?.() : undefined, review, needsPr: review === false && !done && kind !== undefined && merges(kind) && (await at.needsPr?.()) === true, tally: entry, usually: lateStep === undefined ? undefined : usualStep(entry, lateStep), reviewSkip: run?.reviewSkip, ghApproved: run?.ghApproved });
 	const sentence = done ? (at.unreviewed.has(id) ? "It merged without a review." : finished ? "It finished." : "It landed.") : stuck ? (held?.why ?? "It cannot go on.") : asked !== undefined ? asked.text : queued ? "It waits in hum's line." : at.waiting.has(id) ? (run?.parts === undefined ? `Waits for ${blocker ?? "another Todo"}. Hum starts it then.` : `Waits on ${waitsOn(run.parts, at.landed)} of ${run.parts.length} parts`) : run?.issue?.waiting === true ? `GitHub is building Issue #${run.issue.number}.` : turn === "hum" ? `hum is running the ${(step ?? "step").toLowerCase()}.` : `${step ?? "An"} Agent is working on it.`;
 
 	const pick = at.types === undefined ? undefined : pickOf(at.types, { kindName, run, asked, kindAsked: at.kindAsked?.has(id) === true, partsAtWork: !done && run?.parts?.some((part) => part.answer === undefined && !at.landed.has(part.id) && !at.unreviewed.has(part.id)) === true });
@@ -185,7 +208,9 @@ const rowOf = async (id: number, at: Places, todo: (id: number) => Promise<{ tit
 		partOf: parentOf?.parent,
 		now: sentence,
 		path: route ?? [],
-		facts: factsOf({ todo: id, turn, step, since: run?.since, ended: done, land, late: lateStep !== undefined }),
+		facts: factsOf({ todo: id, turn, step, since: run?.since, ended: done, late: lateStep !== undefined }),
+		odds,
+		deleting: at.deleting?.has(id) === true,
 		late: lateStep !== undefined,
 		title,
 		place: done ? "landed" : parkedAt ? (queued ? "queued" : "waiting") : "running",
@@ -216,5 +241,7 @@ export const rowsOf = (ids: Iterable<number>, at: Places, host: { readonly todo:
 	Promise.all([...new Set([...ids, ...at.waiting])].map(async (id) => {
 		const row = await rowOf(id, at, host.todo);
 
-		return row.review ? { ...row, files: (await host.changes?.(branchOf(id)))?.files } : row;
+		const branch = row.place === "queued" || row.place === "waiting" ? undefined : branchOf(id);
+
+		return row.review ? { ...row, branch, files: (await host.changes?.(branchOf(id)))?.files } : { ...row, branch };
 	}));

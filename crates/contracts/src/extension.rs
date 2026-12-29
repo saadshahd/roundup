@@ -16,7 +16,7 @@ pub const MAX_LABEL: u32 = 200;
 
 pub const MAX_INPUT: u32 = 4000;
 
-pub const COMPONENTS: [&str; 34] = [
+pub const COMPONENTS: [&str; 35] = [
     "stack",
     "heading",
     "text",
@@ -47,6 +47,7 @@ pub const COMPONENTS: [&str; 34] = [
     "split",
     "facts",
     "fold",
+    "details",
     "select",
     "toggle",
     "text-area",
@@ -605,6 +606,15 @@ pub enum Element {
         #[serde(default)]
         children: Vec<String>,
     },
+    #[schemars(
+        description = "HU229: a closed disclosure whose summary previews what is inside, and the elements under it."
+    )]
+    Details {
+        #[schemars(length(max = 200))]
+        summary: String,
+        #[serde(default)]
+        children: Vec<String>,
+    },
     #[schemars(description = "EP43: one quiet line at the panel's foot naming the keys that work.")]
     KeyHints {
         #[schemars(length(max = 16))]
@@ -752,6 +762,9 @@ pub enum Element {
         #[schemars(length(max = 200))]
         text: String,
         tone: Shade,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[specta(optional)]
+        copy: bool,
     },
     #[schemars(
         description = "EPC8068a: one choice, picked or settled by a run, and the option it beat."

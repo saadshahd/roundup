@@ -744,6 +744,29 @@
         },
         "icon": "x"
       },
+      "wait-10-untouched": {
+        "kind": "text",
+        "text": "Branch stays untouched",
+        "quiet": true
+      },
+      "wait-10-delete": {
+        "kind": "button",
+        "label": "Delete Todo #10",
+        "action": {
+          "name": "hum.delete-ask",
+          "args": {
+            "todo": 10
+          }
+        }
+      },
+      "wait-10-details": {
+        "kind": "details",
+        "summary": "Details",
+        "children": [
+          "wait-10-untouched",
+          "wait-10-delete"
+        ]
+      },
       "wait-10": {
         "kind": "wait-row",
         "icon": "clock",
@@ -752,7 +775,8 @@
         "track": "wait-10-track",
         "children": [
           "wait-10-title",
-          "wait-10-actions"
+          "wait-10-actions",
+          "wait-10-details"
         ],
         "mark": "done"
       },
@@ -802,6 +826,29 @@
         },
         "icon": "x"
       },
+      "wait-11-untouched": {
+        "kind": "text",
+        "text": "Branch stays untouched",
+        "quiet": true
+      },
+      "wait-11-delete": {
+        "kind": "button",
+        "label": "Delete Todo #11",
+        "action": {
+          "name": "hum.delete-ask",
+          "args": {
+            "todo": 11
+          }
+        }
+      },
+      "wait-11-details": {
+        "kind": "details",
+        "summary": "Details",
+        "children": [
+          "wait-11-untouched",
+          "wait-11-delete"
+        ]
+      },
       "wait-11": {
         "kind": "wait-row",
         "icon": "clock",
@@ -811,7 +858,8 @@
         "children": [
           "wait-11-title",
           "wait-11-unlanded",
-          "wait-11-actions"
+          "wait-11-actions",
+          "wait-11-details"
         ],
         "mark": "done"
       },
@@ -828,15 +876,12 @@
         "kind": "heading",
         "text": "#15 Todo 15"
       },
-      "wait-15-kept": {
-        "kind": "text",
-        "text": "Its branch keeps the work"
-      },
       "wait-15-actions": {
         "kind": "action-bar",
         "default": "",
         "children": [
-          "wait-15-give-back"
+          "wait-15-give-back",
+          "wait-15-clear"
         ]
       },
       "wait-15-give-back": {
@@ -849,6 +894,40 @@
           }
         },
         "icon": "undo-2"
+      },
+      "wait-15-clear": {
+        "kind": "button",
+        "label": "Clear",
+        "action": {
+          "name": "hum.clear",
+          "args": {
+            "todo": 15
+          }
+        },
+        "icon": "x"
+      },
+      "wait-15-untouched": {
+        "kind": "text",
+        "text": "Branch stays untouched",
+        "quiet": true
+      },
+      "wait-15-delete": {
+        "kind": "button",
+        "label": "Delete Todo #15",
+        "action": {
+          "name": "hum.delete-ask",
+          "args": {
+            "todo": 15
+          }
+        }
+      },
+      "wait-15-details": {
+        "kind": "details",
+        "summary": "Details",
+        "children": [
+          "wait-15-untouched",
+          "wait-15-delete"
+        ]
       },
       "wait-15-chip": {
         "kind": "chip",
@@ -873,8 +952,8 @@
         "track": "wait-15-line",
         "children": [
           "wait-15-title",
-          "wait-15-kept",
-          "wait-15-actions"
+          "wait-15-actions",
+          "wait-15-details"
         ],
         "mark": "next"
       },
@@ -977,7 +1056,7 @@
     "elements": {
       "head": {
         "kind": "heading",
-        "text": "1 need you"
+        "text": "1 needs you"
       },
       "add": {
         "kind": "input",

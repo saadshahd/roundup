@@ -112,6 +112,7 @@
 .panel-row { display: flex; align-items: center; gap: var(--space-2); }
 
 .panel-chip { padding: 0 var(--space-1); border-radius: var(--radius-chip); background: var(--key-chip-fill); font-size: var(--text-caption); }
+.panel-chip[data-mono] { border: 0; font-family: var(--font-mono); cursor: pointer; }
 
 .panel-chip[data-tone="waiting"] { color: var(--amber); }
 

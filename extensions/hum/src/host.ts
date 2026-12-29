@@ -90,6 +90,7 @@ export type Host = {
 	readonly issueFiled?: (todo: number) => Promise<number | undefined>;
 	readonly load?: (id: number) => Promise<Saved | undefined>;
 	readonly save?: (id: number, record: Saved | undefined) => Promise<void>;
+	readonly remove?: (id: number) => Promise<void>;
 	readonly learn?: (id: number, run: Run, name: string) => Promise<void>;
 };
 

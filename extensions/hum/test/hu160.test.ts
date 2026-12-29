@@ -170,7 +170,7 @@ describe("HU160 path and landing", () => {
 		const fx = await split();
 
 		expect(fx.panel()).toContain("Split into 3 parts");
-		expect(fx.panel()).toContain("Only after its parts do.");
+		expect(fx.panel()).toContain("after its parts");
 	});
 
 	it("hu160_a_part_names_its_whole", async () => {

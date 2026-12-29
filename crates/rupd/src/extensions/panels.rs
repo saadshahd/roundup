@@ -505,6 +505,7 @@ pub(super) fn invalid(panel: &Panel, roots: &[&Path]) -> Option<String> {
                 label, value, note, ..
             } if long(label) || long(value) || note.as_deref().is_some_and(long) => Some("label"),
             Element::ValueChip { text, .. } if long(text) => Some("text"),
+            Element::Details { summary, .. } if long(summary) => Some("text"),
             Element::ChoiceRow {
                 title,
                 pick,
@@ -939,6 +940,7 @@ fn children(element: &Element) -> Vec<&String> {
         | Element::WaitRow { children, .. }
         | Element::List { children, .. }
         | Element::Fold { children, .. }
+        | Element::Details { children, .. }
         | Element::ActionBar { children, .. } => children.iter().collect(),
         Element::Header { start, end, .. } => start.iter().chain(end).collect(),
         _ => Vec::new(),

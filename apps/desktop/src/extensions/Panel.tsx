@@ -20,6 +20,8 @@ import { Field } from "../ui/Field";
 import type { Glyph } from "@contracts/extension/Glyph";
 import type { Shade } from "@contracts/extension/Shade";
 import { plainFailure } from "../app/refusalCopy";
+import { Tip } from "../ui/Tip";
+import { writeText } from "../app/clipboard";
 import type { AppSeam } from "../app/seam";
 import { copy } from "./copy";
 import { extensionLabel } from "./label";
@@ -38,7 +40,7 @@ import type { Slot } from "@contracts/extension_board/Slot";
 import type { MenuItem } from "@contracts/extension_board/MenuItem";
 import type { PanelAction } from "@contracts/extension/PanelAction";
 
-type Context = { panel: Panel; render: string; dir: string; down: boolean; focused: boolean; spent: boolean; chosen: string | undefined; choose: (id: string) => void; forget: () => void; click: (element: string, inputs?: Record<string, string>) => Promise<void>; sheet: (id: string) => void; ask: (item: string) => void; answer: (todo: number, choice: string) => void; open: (agent: string) => void; openFile: (path: string) => void; draft: (id: string) => string | undefined; type: (id: string, value: string) => void };
+type Context = { copy: (text: string) => void; panel: Panel; render: string; dir: string; down: boolean; focused: boolean; spent: boolean; chosen: string | undefined; choose: (id: string) => void; forget: () => void; click: (element: string, inputs?: Record<string, string>) => Promise<void>; sheet: (id: string) => void; ask: (item: string) => void; answer: (todo: number, choice: string) => void; open: (agent: string) => void; openFile: (path: string) => void; draft: (id: string) => string | undefined; type: (id: string, value: string) => void };
 
 const draw = (id: string, context: Context): JSX.Element => {
   const element = context.panel.elements[id];
@@ -597,7 +599,10 @@ const drawers: Drawers = {
   progress: drawProgress,
   chip: element => <span class="panel-chip" data-tone={element.tone}>{element.text}</span>,
   "step-track": drawStepTrack, statechart: (element, id, context) => drawStatechart(`${context.dir}/${id}`, element, context.open), "decision-head": drawDecision, "fact-row": drawFact, "choice-row": drawChoice, "error-excerpt": drawError, "action-bar": drawActions, "history-fold": drawHistory,
-  "value-chip": element => <span class="panel-chip" data-tone={shadeTone(element.tone)}>{element.text}</span>,
+  "value-chip": (element, _id, context) => element.copy === true
+    ? <Tip kind="changing" text={copy.copyBranch}>{trigger => <button {...trigger()} type="button" class="panel-chip" data-mono="" data-button="quiet" data-tone={shadeTone(element.tone)} onClick={() => context.copy(element.text)}>{element.text}</button>}</Tip>
+    : <span class="panel-chip" data-tone={shadeTone(element.tone)}>{element.text}</span>,
+  details: (element, _id, context) => <Disclosure class="panel-fold panel-details" label={element.summary}>{drawAll(element.children, context)}</Disclosure>,
   input: nothing, columns: drawColumns, card: drawCard, sheet: nothing,
   path: (element, id, context) => drawPath(element, id, { key: `${context.dir}/${id}`, press: pressStep(element, context), children: ids => drawAll(ids, context), openFile: context.openFile }),
   split: (element, id, context) => drawSplit(element, id, context), facts: drawFacts, fold: (element, id, context) => drawFoldOf(element, id, context, (label, children) => <Listbox class="panel-waits" label={label} disabled={context.down} value={context.chosen} onValueChange={context.choose}>{children()}</Listbox>),
@@ -684,7 +689,7 @@ const ExtensionPanel = (props: { id: string; name: string; down: boolean; health
 
   const sheet = createSheet(drawing, (render, id, inputs) => { void click(render, id, inputs); });
 
-  const contextOf = ({ panel, render }: { panel: Panel; render: string }): Context => ({ panel, render, dir: dir(), get down() { return props.down; }, get focused() { return focused(); }, get spent() { return spent(); }, get chosen() { return panels.chosen(dir()); }, choose: id => panels.choose(dir(), id), forget: () => panels.forget(dir()), click: (element, inputs) => click(render, element, inputs), openFile: path => { void app.openInEditor(path); }, draft: id => drafts()[id], type: (id, value) => setDrafts(now => ({ ...now, [id]: value })), sheet: sheet.open, ask: item => panels.askOn(props.name, item), answer: (todo, choice) => { void app.rpc("todo.answer", { id: todo, choice }); }, open });
+  const contextOf = ({ panel, render }: { panel: Panel; render: string }): Context => ({ copy: text => { void writeText(app, text); }, panel, render, dir: dir(), get down() { return props.down; }, get focused() { return focused(); }, get spent() { return spent(); }, get chosen() { return panels.chosen(dir()); }, choose: id => panels.choose(dir(), id), forget: () => panels.forget(dir()), click: (element, inputs) => click(render, element, inputs), openFile: path => { void app.openInEditor(path); }, draft: id => drafts()[id], type: (id, value) => setDrafts(now => ({ ...now, [id]: value })), sheet: sheet.open, ask: item => panels.askOn(props.name, item), answer: (todo, choice) => { void app.rpc("todo.answer", { id: todo, choice }); }, open });
 
   const choose = (itemId: string) => {
     const now = drawing();

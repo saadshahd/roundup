@@ -128,3 +128,18 @@ it("hu154_other_panels_do_not_change", async () => {
   expect(document.querySelector(".panel-split")?.hasAttribute("data-folds")).toBe(false);
   expect(document.querySelector(".panel-back")).toBeNull();
 });
+
+it("hu229_a_details_disclosure_opens_and_a_branch_chip_copies", async () => {
+  const { app } = await mountCentre([extension, agent("a1", "idle", "", { parent: null })], { select: extension.id, prepare: app => {
+    app.handlers["panel.read"] = () => ({ dir, render: "r1", panel: { root: "root", elements: {
+      root: { kind: "stack", children: ["w1"] },
+      w1: { kind: "wait-row", icon: "clock", title: "#7 Ship it", children: ["d"], mark: "now-yours" },
+      d: { kind: "details", summary: "Details · 9/10 ui · build/x", children: ["b"] },
+      b: { kind: "value-chip", text: "build/x", tone: "text", copy: true },
+    } } });
+  } });
+
+  await (await screen.findByRole("button", { name: "Details · 9/10 ui · build/x" })).click();
+  fireEvent.click(await screen.findByRole("button", { name: "build/x" }));
+  await waitFor(() => expect(app.clipboardWrites).toEqual(["build/x"]));
+});

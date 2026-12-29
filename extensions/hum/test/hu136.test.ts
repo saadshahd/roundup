@@ -128,7 +128,7 @@ describe("HU136", () => {
 		const queued = acts(fixture(1, { place: "queued", turn: undefined, rung: 0, chip: "next", after: "Starts after #2" }));
 
 		expect(queued).toEqual([["Take it out of hum's line", "circle-stop", false], ["Start next", null, true]]);
-		expect(acts(fixture(2, { place: "stopped", turn: undefined, rung: -1, chip: "stopped" }))).toEqual([["Give it back to hum", "undo-2", false]]);
+		expect(acts(fixture(2, { place: "stopped", turn: undefined, rung: -1, chip: "stopped" }))).toEqual([["Give it back to hum", "undo-2", false], ["Clear", "x", false]]);
 	});
 
 	it("hu136_landed_ladder", () => {
@@ -140,10 +140,9 @@ describe("HU136", () => {
 	it("hu136_a_stopped_row_comes_last", () => {
 		const panel: Panel = panelOf([fixture(1, { place: "stopped", turn: undefined, rung: -1, chip: "stopped" }), fixture(2, { place: "landed", turn: undefined, rung: 6 })]);
 		const root = panel.elements.root;
-		const kept = panel.elements["wait-1-kept"];
 
 		expect(root?.kind === "stack" ? root.children.filter((id) => id.startsWith("fold-")) : []).toEqual(["fold-landed since yesterday", "fold-dropped"]);
-		expect(kept).toEqual({ kind: "text", text: "Its branch keeps the work" });
+		expect(panel.elements["wait-1-clear"]).toMatchObject({ kind: "button", label: "Clear" });
 		expect(panel.elements["wait-1"]).toMatchObject({ kind: "wait-row", tone: "quiet" });
 	});
 });
@@ -194,7 +193,7 @@ describe("HU136 stop", () => {
 		await runs.halted(5);
 
 		expect(handed).toEqual([5]);
-		expect(kept.get(5)).toEqual({ stopped: true, counted: { kind: "fix", landed: false } });
+		expect(kept.get(5)).toEqual({ stopped: true, counted: { kind: "fix", landed: false }, endedAt: expect.any(Number) });
 		expect(shown.at(-1)?.elements["wait-5-chip"]).toMatchObject({ text: "stopped" });
 	});
 

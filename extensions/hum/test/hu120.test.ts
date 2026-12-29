@@ -17,7 +17,7 @@ const hum = (defaultKind: string, written?: string) => {
 	let body = "";
 
 	const $ = fakeDollar({
-		todos: { list: async () => [], get: async ({ id }: { id: number }) => ({ id, title: "the login page 500s", body, refs: [] }), comments: async () => [], ask: async ({ text, choices: c }: { text: string; choices?: readonly string[] }) => (choices.push([...(c ?? [])]), { n: asks.push(text) }), answer: async () => ({}), complete: async () => ({}), setBlockers: async () => ({}), comment: async () => ({}), assign: async () => ({}), create: async () => ({ id: 0 }), update: async () => ({}) },
+		todos: { delete: async () => ({}), list: async () => [], get: async ({ id }: { id: number }) => ({ id, title: "the login page 500s", body, refs: [] }), comments: async () => [], ask: async ({ text, choices: c }: { text: string; choices?: readonly string[] }) => (choices.push([...(c ?? [])]), { n: asks.push(text) }), answer: async () => ({}), complete: async () => ({}), setBlockers: async () => ({}), comment: async () => ({}), assign: async () => ({}), create: async () => ({ id: 0 }), update: async () => ({}) },
 		agents: { spawn: async (params: { prompt: string }) => ({ id: `agent-${spawns.push(params)}` }), land: async () => ({}) },
 		settings: { get: async () => ({ todosAtOnce: 2, runCap: 8, defaultKind }), set: async () => ({}) },
 	});
