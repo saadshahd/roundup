@@ -358,7 +358,7 @@ impl Agents {
         let state = if awaiting {
             contracts::agent::Inbox::Missing
         } else {
-            self.inbox_launcher(id).inbox_check(id)
+            self.inbox_launcher_on_core(id).await.inbox_check(id)
         };
         self.shared.keep_inbox(id, state);
         state
