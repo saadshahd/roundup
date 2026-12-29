@@ -18,7 +18,7 @@ export const copy = {
   dropping: "Dropping…",
   merging: "Merging…",
   bar: "Report selection",
-  clear: "Clear",
+  clear: sharedCopy.clear,
   selected: (count: number) => `${count} selected`,
   dropN: (count: number) => `${sharedCopy.drop} ${count}`,
   droppedN: (count: number) => count === 1 ? "1 report dropped" : `${count} reports dropped`,
