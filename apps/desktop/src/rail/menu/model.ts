@@ -141,7 +141,7 @@ const machineEntries = ({ app, rail, tell, hold }: Pick<RailMenuDeps, "app" | "r
   const here = node.machine ?? null;
   const targets = [...(here === null ? [] : [null]), ...(machines?.() ?? []).filter(name => name !== here)];
 
-  return targets.map(machine => ({ id: `continue-on:${machine ?? ""}`, label: machine ?? copy.thisMac, run: async () => {
+  return targets.map(machine => ({ id: `continue-on:machine:${machine ?? ""}`, label: machine ?? copy.thisMac, run: async () => {
     const lift = hold(node.id, copy.moving);
     const outcome = await railCommand(rail, { item: node.id, call: () => app.rpc("agent.move", { id: node.id, machine }) }).finally(lift);
 

@@ -126,3 +126,22 @@ it("con5_the_continue_on_text_holds_no_cost_or_count", async () => {
 
   expect(labelsOf(app).join("\n")).not.toMatch(/[$€£%]|\d+\s*(tokens|k\b)|\b\d+ left/i);
 });
+
+it("con1_engines_sit_in_their_own_band_after_the_machines", async () => {
+  const worktree = { path: "/w/a", branch: "roundup/a", base: "main", adopted: false };
+  const machines = [{ name: "studio", details: {}, reachable: true }];
+  const tree = [agent("a", "done", "stopped", { engine: "claude-code", worktree, can_resume: true, has_conversation: true })];
+  const { app } = await mountRail(tree, [exitedTerminal("a", 0)], undefined, undefined, { machines }, [], undefined, mocked => { mocked.handlers["engines.status"] = () => status; });
+
+  await waitFor(() => expect(app.calls.some(call => call.method === "machine.list")).toBe(true));
+  await new Promise(resolve => setTimeout(resolve, 20));
+  open("a");
+
+  const rows = app.shownMenus.at(-1)?.items.find(item => item.label === copy.continueOn)?.children ?? [];
+
+  expect(rows.map(item => item.label.split(" · ")[0])).toEqual(["studio", "Codex", "OpenCode"]);
+  const bands = rows.map(item => item.group);
+
+  expect(bands[0]).not.toBe(bands[1]);
+  expect(bands[1]).toBe(bands[2]);
+});

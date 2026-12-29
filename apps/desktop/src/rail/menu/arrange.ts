@@ -15,7 +15,7 @@ const SUBMENUS: { id: string; label: string; bands: Pick[][] }[] = [
     [child("move", text(copy.aWorkstream))],
     [child("move-to-project:")],
   ] },
-  { id: "continue-on", label: copy.continueOn, bands: [[child("continue-on:")]] },
+  { id: "continue-on", label: copy.continueOn, bands: [[child("continue-on:machine:")], [child("continue-on:engine:")]] },
   { id: "settings", label: copy.settingsMenu, bands: [
     [child("alerts:", entry => copy.alertsAt(entry.label))],
     [child("no-phone-access"), child("disconnect-phone"), child("yolo")],
