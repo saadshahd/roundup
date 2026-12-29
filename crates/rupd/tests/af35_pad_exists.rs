@@ -103,7 +103,7 @@ async fn drafts(w: &World) -> usize {
         .len()
 }
 
-async fn reader(w: &World) -> Client {
+async fn writer(w: &World) -> Client {
     w.user
         .request("daemon.setReporting", json!({"automaticReports": true}))
         .await
@@ -113,10 +113,75 @@ async fn reader(w: &World) -> Client {
     w.as_agent(&id).await
 }
 
+async fn pad_text(w: &World, name: &str) -> String {
+    w.user
+        .request("pad.read", json!({"name": name}))
+        .await
+        .unwrap()["text"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[tokio::test]
+async fn af35_a_create_of_an_existing_pad_records_no_call_and_names_the_write_tools() {
+    let w = World::start().await;
+    let agent = writer(&w).await;
+    w.user
+        .request("pad.create", json!({"name": "notes", "text": "kept"}))
+        .await
+        .unwrap();
+    for name in ["notes", "Notes"] {
+        let err = agent
+            .request("pad.create", json!({"name": name, "text": "replaced"}))
+            .await
+            .expect_err("pad exists");
+        let text = err.to_string();
+        assert!(text.contains("-32003"), "{text}");
+        assert!(
+            text.contains("pad_write") && text.contains("pad_append"),
+            "{text}"
+        );
+    }
+    assert_eq!(drafts(&w).await, 0);
+    assert_eq!(pad_text(&w, "notes").await, "kept");
+}
+
+#[tokio::test]
+async fn af35_other_conflicts_and_other_create_failures_still_record() {
+    let w = World::start().await;
+    let agent = writer(&w).await;
+    for name in ["a", "b"] {
+        w.user
+            .request("pad.create", json!({"name": name}))
+            .await
+            .unwrap();
+    }
+    let a = w
+        .user
+        .request("pad.read", json!({"name": "a"}))
+        .await
+        .unwrap();
+    let err = agent
+        .request(
+            "pad.rename",
+            json!({"name": "a", "newName": "b", "expectedIncarnation": a["incarnation"]}),
+        )
+        .await
+        .expect_err("pad exists");
+    assert!(!err.to_string().contains("pad_write"), "{err}");
+    assert_eq!(drafts(&w).await, 1);
+    agent
+        .request("pad.create", json!({"name": ""}))
+        .await
+        .expect_err("invalid name");
+    assert_eq!(drafts(&w).await, 2);
+}
+
 #[tokio::test]
 async fn af36_a_create_conflict_is_judged_by_the_pads_record_of_names() {
     let w = World::start().await;
-    let agent = reader(&w).await;
+    let agent = writer(&w).await;
     agent
         .request("pad.create", json!({"name": "Notes"}))
         .await

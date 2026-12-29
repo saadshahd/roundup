@@ -157,7 +157,7 @@ pub(crate) fn read_pad_name(method: &str, params: &serde_json::Value) -> Option<
         .map(str::to_owned)
 }
 
-pub(crate) fn created_pad_name(method: &str, params: &serde_json::Value) -> Option<String> {
+pub(crate) fn create_pad_name(method: &str, params: &serde_json::Value) -> Option<String> {
     (method == "pad.create")
         .then(|| params.get("name").and_then(serde_json::Value::as_str))
         .flatten()
