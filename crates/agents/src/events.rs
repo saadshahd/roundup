@@ -206,6 +206,31 @@ impl Shared {
         });
     }
 
+    pub(super) fn watch_spawned(self: &Arc<Self>, id: &str, attempt: &str, agy: Option<&str>) {
+        self.watch_channel(id, attempt);
+        if let Some(terminal) = agy {
+            self.watch_refused_model(terminal);
+        }
+    }
+
+    fn watch_refused_model(self: &Arc<Self>, terminal: &str) {
+        let (shared, terminal) = (Arc::clone(self), terminal.to_owned());
+        tokio::spawn(async move {
+            let mut every = tokio::time::interval(REFUSED_MODEL_WATCH_EVERY);
+            every.tick().await;
+            for _ in 0..REFUSED_MODEL_WATCH_TICKS {
+                every.tick().await;
+                let Ok(screen) = shared.terminals.read_screen(&terminal, None) else {
+                    return;
+                };
+                if let Some(id) = crate::agy::refused_id(&screen.lines) {
+                    crate::agy::refuse(&id);
+                    return;
+                }
+            }
+        });
+    }
+
     fn fail_conversation_save(
         &self,
         actor: &Actor,
@@ -827,6 +852,8 @@ pub(super) fn channel_deadline_from_env() -> Duration {
     bound_from_env("ROUNDUP_CHANNEL_DEADLINE_MS", CHANNEL_DEADLINE)
 }
 
+const REFUSED_MODEL_WATCH_EVERY: Duration = Duration::from_secs(1);
+const REFUSED_MODEL_WATCH_TICKS: u32 = 60;
 const START_SCREEN_READ: Duration = Duration::from_millis(500);
 
 pub(super) fn interrupt_bound_from_env() -> Duration {

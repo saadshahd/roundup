@@ -4,7 +4,7 @@ use std::process::Stdio;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-const BOUND: Duration = Duration::from_secs(10);
+pub(crate) const BOUND: Duration = Duration::from_secs(30);
 
 type Models = Vec<(String, String)>;
 
@@ -23,6 +23,19 @@ impl Offer {
             }
             Err(reason) => self.failure = Some(reason),
         }
+    }
+
+    pub(crate) fn drop_id(&mut self, id: &str) -> bool {
+        let Some(models) = self.good.as_mut() else {
+            return false;
+        };
+        let before = models.len();
+        models.retain(|(own, _)| own != id);
+        let dropped = models.len() != before;
+        if models.is_empty() {
+            self.good = None;
+        }
+        dropped
     }
 
     pub(crate) fn why_short(&self) -> String {
@@ -175,6 +188,28 @@ impl Listing {
             .clone()
     }
 
+    pub(crate) fn refuse(&self, id: &str) {
+        let kept = self
+            .models
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .drop_id(id);
+        if kept && let Some(dir) = SAVE_DIR.get() {
+            let models = self
+                .models
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .good
+                .clone()
+                .unwrap_or_default();
+            save(&dir.join(self.file), &models);
+        }
+        self.run
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .last = None;
+    }
+
     pub(crate) fn why_short(&self) -> String {
         self.models
             .lock()
@@ -243,6 +278,20 @@ mod tests {
         save(&path, &list);
         assert_eq!(load(&path), Some(list));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn ay31_a_dropped_id_leaves_the_list_and_an_emptied_list_is_none() {
+        let mut offer = Offer::default();
+        offer.record(Ok(vec![
+            ("a".to_owned(), "A".to_owned()),
+            ("b".to_owned(), "B".to_owned()),
+        ]));
+        assert!(offer.drop_id("a"));
+        assert!(!offer.drop_id("a"));
+        assert_eq!(offer.good, Some(vec![("b".to_owned(), "B".to_owned())]));
+        assert!(offer.drop_id("b"));
+        assert_eq!(offer.good, None);
     }
 
     #[test]
