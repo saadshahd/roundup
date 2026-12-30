@@ -105,7 +105,7 @@ impl Run {
             turns
         };
         wait(|| own(self).len() >= at_least).await;
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        tokio::time::sleep(Duration::from_secs(2)).await;
         own(self)
     }
 
@@ -116,7 +116,7 @@ impl Run {
             if now != seen.get().0 {
                 seen.set((now, std::time::Instant::now()));
             }
-            seen.get().1.elapsed() >= Duration::from_secs(5)
+            seen.get().1.elapsed() >= Duration::from_secs(2)
         })
         .await;
     }

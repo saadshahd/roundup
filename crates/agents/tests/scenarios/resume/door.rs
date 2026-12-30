@@ -124,9 +124,8 @@ async fn a23_a_saved_conversation_that_cannot_resume_never_starts_fresh() {
 
 #[tokio::test]
 async fn a23_a_restart_without_acknowledgement_fails_with_a22s_error() {
-    let f = Fixture::running("sleep 30");
+    let f = Fixture::running("sleep 30").acking_soon();
     let door = exited_door(&f).await;
-    tokio::time::pause();
     let f = Arc::new(f);
     let old_attempt = door.attempt().unwrap();
     let starting = {
@@ -134,10 +133,12 @@ async fn a23_a_restart_without_acknowledgement_fails_with_a22s_error() {
         tokio::spawn(async move { start_door(&f, &id).await })
     };
     f.until_attempt_changed(&door.id, &old_attempt).await;
-    tokio::time::advance(Duration::from_secs(11)).await;
-    tokio::time::resume();
 
-    let err = starting.await.unwrap().unwrap_err();
+    let err = tokio::time::timeout(crate::common::PATIENCE, starting)
+        .await
+        .expect("the resume never ended")
+        .unwrap()
+        .unwrap_err();
 
     assert_eq!(err.code, code::CONFLICT);
     let after = f

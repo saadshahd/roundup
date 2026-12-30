@@ -41,7 +41,7 @@ impl Case {
         let slow = dir.path().join("claude");
         std::fs::write(
             &slow,
-            format!("#!/bin/sh\nsleep 1.5\nexec {} \"$@\"\n", fake.display()),
+            format!("#!/bin/sh\nsleep 0.7\nexec {} \"$@\"\n", fake.display()),
         )
         .unwrap();
         std::fs::set_permissions(&slow, std::fs::Permissions::from_mode(0o755)).unwrap();

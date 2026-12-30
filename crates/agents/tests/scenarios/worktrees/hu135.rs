@@ -105,17 +105,17 @@ async fn hu135_a_spawn_cut_off_after_its_worktree_still_starts_its_terminal() {
 
 #[tokio::test]
 async fn hu135_an_ended_agent_on_the_branch_does_not_block_a_new_spawn() {
-    let f = Fixture::in_git_project(":", Git::from_env());
+    let f = Fixture::in_git_project("sleep 30", Git::from_env());
     let first = spawn_on(&f, "audit-3").await;
-    f.terminals
-        .kill(&first.terminal_id().expect("a started Terminal"))
-        .await
-        .unwrap();
+    let terminal = first.terminal_id().expect("a started Terminal");
+    f.terminals.kill(&terminal).await.unwrap();
 
     let second = spawn_on(&f, "audit-3").await;
 
     assert_ne!(second.id, first.id);
-    assert_reused(&second, &first);
+    let (second, first) = (second.worktree().unwrap(), first.worktree().unwrap());
+    assert_eq!((&second.branch, &second.base), (&first.branch, &first.base));
+    assert!(Path::new(&second.path).is_dir());
 }
 
 fn ordered(branch: &str) -> Value {
