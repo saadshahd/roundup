@@ -212,6 +212,16 @@ impl Agents {
         }
     }
 
+    pub(super) fn check_installed(&self, engine: Option<&str>) -> Result<(), RpcError> {
+        match engine {
+            Some(id) if id != models::AUTO && !installed(id) => Err(RpcError::conflict(format!(
+                "{} is not installed.",
+                self.engine_label(id)
+            ))),
+            _ => Ok(()),
+        }
+    }
+
     pub(super) fn startable(&self) -> Result<impl Fn(&str) -> bool + use<>, RpcError> {
         let off = self.engines_off()?;
         Ok(move |id: &str| !off.iter().any(|own| own == id) && installed(id))
