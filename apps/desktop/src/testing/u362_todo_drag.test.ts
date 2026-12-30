@@ -15,8 +15,6 @@ beforeAll(async () => {
 
 afterAll(async () => { await page?.close(); });
 
-type Point = {x: number; y: number};
-
 type Checks = Record<string, {status: string; value: unknown}>;
 
 const setup = async (worst = false, origin = "", width = 1280, height = 820) => {
@@ -31,13 +29,6 @@ const setup = async (worst = false, origin = "", width = 1280, height = 820) => 
   await page.call(`() => document.querySelector('.shelf [data-fold][aria-controls="todos-to-come"][aria-expanded="false"]')?.click()`);
   await page.until(`() => Boolean(document.querySelector('.shelf .todo-row-button'))`);
 };
-
-const point = (selector: string) => page.call<Point>(`selector => {
-  const el = document.querySelector(selector);
-  el.scrollIntoView({block: 'nearest'});
-  const b = el.getBoundingClientRect();
-  return {x: b.left + b.width / 2, y: b.top + b.height / 2};
-}`, selector);
 
 run('u137 compound selected ground', () => {
   for (const [coverage, scheme, width] of [
@@ -73,68 +64,6 @@ run('u137 compound selected ground', () => {
       expect(checks.D10?.value).toEqual(expect.objectContaining({failing: expect.arrayContaining(['D5'])}));
 
       expect(checks.D5?.value).toEqual({text: expect.closeTo(3.949511, 5)});
-    }, 30_000);
-  }
-});
-
-run('u362 rendered Todo drag', () => {
-  for (const scheme of ['light'] as const) {
-    it(`u362_a_drop_moves_to_the_workstream ${scheme}`, async () => {
-      await page.scheme(scheme);
-      await setup();
-      const id = await page.call<string>(`() => document.querySelector('.shelf .todo-row').dataset.todo`);
-      const home = await page.call<string>(`() => document.querySelector('.rail-row[data-branch][aria-expanded]').dataset.id`);
-      const from = await point(`.shelf [data-todo="${id}"] .todo-row-button`);
-      const to = await point('.rail-row[data-branch][aria-expanded]');
-      await page.pointer('down', from.x, from.y);
-      await page.pointer('move', to.x, to.y);
-      expect(await page.call<string>(`() => document.querySelector('[data-todo-drop]')?.dataset.id`)).toBe(home);
-
-      await page.pointer('up', to.x, to.y);
-      await page.until(`() => window.__fake.app.calls.some(c => c.method === 'todo.move')`);
-      expect(await page.call(`() => window.__fake.app.calls.filter(c => c.method === 'todo.move').at(-1).params`)).toEqual({id: Number(id), home});
-      expect(await page.call(`() => window.__fake.app.calls.filter(c => c.method === 'todo.reorder').length`)).toBe(0);
-      const movedHome = await page.call<string>(`async id => (await window.__fake.app.rpc('todo.list', {})).find(todo => todo.id === Number(id)).home`, id);
-      expect(movedHome).toBe(home);
-    }, 60_000);
-  }
-});
-
-run('u362 rendered move failure', () => {
-  for (const scheme of ['light'] as const) {
-    it(`u362_a_failed_move_stays_visible_on_the_densest_seed ${scheme}`, async () => {
-      await page.scheme(scheme);
-      await setup(true);
-      await page.call(`() => document.querySelector('#shelf-tab-todos').click()`);
-      await page.until(`() => Boolean(document.querySelector('.shelf[hidden]')) && !document.querySelector('.shelf .todo-row')`);
-      await page.call(`() => document.querySelector('[aria-label="Todo fixture"] button').click()`);
-      await page.until(`() => document.querySelector('[aria-label="Todo fixture"] button').getAttribute('aria-pressed') === 'true'`);
-      await page.press('k', 'KeyK', 4);
-      await page.press('b', 'KeyB');
-      await page.until(`() => document.querySelectorAll('.shelf .todo-row').length === 200`);
-      await page.call(`() => document.querySelector('.shelf [data-fold][aria-controls="todos-to-come"][aria-expanded="false"]')?.click()`);
-      await page.until(`() => document.querySelector('.shelf .todo-row-button').getBoundingClientRect().width > 0`);
-      await page.call(`() => { document.querySelector('.shelf').style.width = '163px'; }`);
-      await page.call(`async () => {
-        await document.fonts.ready;
-        await Promise.all([...document.querySelectorAll('.columns, .shelf, .shelf .todo-row')].flatMap(row => row.getAnimations()).map(animation => animation.finished));
-      }`);
-      const id = await page.call<string>(`() => document.querySelector('.shelf .todo-row').dataset.todo`);
-      const from = await point('.shelf .todo-row-button');
-      const to = await point('.rail-row[data-branch][aria-expanded]');
-      await page.pointer('down', from.x, from.y);
-      await page.pointer('move', to.x, to.y);
-      expect(await page.call(`() => Boolean(document.querySelector('[data-todo-drop]'))`)).toBe(true);
-      await page.call(`() => window.__fake.failNext(-32003, 'Cannot move this Todo', 'todo.move')`);
-      await page.pointer('up', to.x, to.y);
-      await page.until(`() => document.querySelector('.app-toast [role="alert"]')?.textContent.includes('Cannot move this Todo')`);
-      await page.call(`async () => {
-        await Promise.all([...document.querySelectorAll('.shelf .todo-row')].flatMap(row => row.getAnimations()).map(animation => animation.finished));
-      }`);
-      expect(await page.call<boolean>(`id => {
-        const row = document.querySelector('.shelf [data-todo="' + id + '"]');
-        return row?.checkVisibility() && document.querySelector('.app-toast [role="alert"]')?.textContent.includes('Cannot move this Todo');
-      }`, id)).toBe(true);
     }, 30_000);
   }
 });

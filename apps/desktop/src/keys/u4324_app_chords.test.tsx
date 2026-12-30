@@ -23,18 +23,28 @@ const press = (code: string, options: KeyboardEventInit = {}) => {
 
 afterEach(() => { cleanup(); endLeader(); localStorage.clear(); });
 
-const chords = ["agent", "prompt", "terminal", "capture", "leader", "ask", "help"] as const;
-
 const places = ["rail", "centre", "agent-terminal", "bubble", "shelf", "first-control", "first-frame"] as const;
 
-const rows = [
-  ...chords.flatMap(chord => places.map(place => ({ chord, place, native: false, choose: false }))),
-  ...places.map(place => ({ chord: "capture" as const, place, native: true, choose: place.startsWith("first") })),
-  ...(["header", "drawer", "rename", "textarea", "select", "editable", "terminal-screen"] as const).map(place => ({ chord: "help" as const, place, native: false, choose: false })),
-  ...(["first-control", "first-frame"] as const).map(place => ({ chord: "capture" as const, place, native: false, choose: true })),
+const first = ["first-control", "first-frame"] as const;
+
+// Chords that change the selection or open something that stays run last.
+const chords = ["help", "leader", "ask", "capture", "prompt", "terminal", "agent"] as const;
+
+type Place = typeof places[number] | "header" | "drawer" | "rename" | "textarea" | "select" | "editable" | "terminal-screen";
+
+type Row = { place: Place; native: boolean; choose: boolean; pressed: readonly typeof chords[number][] };
+
+const rows: Row[] = [
+  // A chord before moves the bubble's and the Shelf's target, so those two places start anew for each chord.
+  ...places.flatMap((place): Row[] => place === "bubble" || place === "shelf"
+    ? chords.map(chord => ({ place, native: false, choose: false, pressed: [chord] }))
+    : [{ place, native: false, choose: false, pressed: chords }]),
+  ...places.map(place => ({ place, native: true, choose: place.startsWith("first"), pressed: ["capture"] as const })),
+  ...(["header", "drawer", "rename", "textarea", "select", "editable", "terminal-screen"] as const).map(place => ({ place, native: false, choose: false, pressed: ["help"] as const })),
+  ...first.map(place => ({ place, native: false, choose: true, pressed: ["capture"] as const })),
 ];
 
-it.each(rows)("u4324b_app_chords_follow_focus: $chord / $place / native=$native / choose=$choose", async ({ chord, place, native, choose }) => {
+it.each(rows)("u4324b_app_chords_follow_focus: $place / native=$native / choose=$choose / $pressed", async ({ place, native, choose, pressed }) => {
   const first = place.startsWith("first");
   const app = createFakeApp();
 
@@ -152,87 +162,100 @@ it.each(rows)("u4324b_app_chords_follow_focus: $chord / $place / native=$native 
     else target = document.querySelector<HTMLElement>(place === "rail" ? '.rail-row[data-id="home"]' : ".centre")!;
   }
 
-  target.tabIndex = -1;
-  target.focus();
-  expect(document.activeElement).toBe(target);
-  const selected = fixture?.connected().rail.selected();
-  const benchState = () => [...["data-shelf", "data-shelf-maximised"].map(name => document.querySelector(".window")?.getAttribute(name)), document.querySelector(".drawer[data-open=true]") !== null].join();
-  const shelfBefore = benchState();
-  const original = fixture?.connected().drafts.list().find(record => record.destination.surface === "ask" && record.value.text === draft);
   const received = vi.fn();
   // listener-owner: the test spies on what reaches the target; the App removes it with the render.
   target.addEventListener("keydown", received);
 
-  const event = chord === "help" ? press("Slash", { key: "?", shiftKey: true })
-    : chord === "ask" ? press("Slash", { metaKey: true })
-    : chord === "leader" ? press("KeyK", { metaKey: true })
-    : press(chord === "agent" || chord === "prompt" ? "KeyN" : "KeyT", { metaKey: true, shiftKey: chord === "prompt", altKey: chord === "capture" });
+  for (const chord of pressed) {
+    target.tabIndex = -1;
+    target.focus();
+    expect(document.activeElement).toBe(target);
+    const selected = fixture?.connected().rail.selected();
+    const benchState = () => [...["data-shelf", "data-shelf-maximised"].map(name => document.querySelector(".window")?.getAttribute(name)), document.querySelector(".drawer[data-open=true]") !== null].join();
+    const shelfBefore = benchState();
+    const original = fixture?.connected().drafts.list().find(record => record.destination.surface === "ask" && record.value.text === draft);
+    received.mockClear();
 
-  const excludedHelp = chord === "help" && ["agent-terminal", "bubble", "terminal-screen", "rename", "textarea", "select", "editable"].includes(place);
+    const event = chord === "help" ? press("Slash", { key: "?", shiftKey: true })
+      : chord === "ask" ? press("Slash", { metaKey: true })
+      : chord === "leader" ? press("KeyK", { metaKey: true })
+      : press(chord === "agent" || chord === "prompt" ? "KeyN" : "KeyT", { metaKey: true, shiftKey: chord === "prompt", altKey: chord === "capture" });
 
-  if (chord === "help") {
-    if (excludedHelp) { expect(event.defaultPrevented).toBe(false); expect(screen.queryByRole("dialog")).toBeNull(); }
-    else {
-      await screen.findByRole("dialog", { name: "Help" });
-      await waitFor(() => expect(document.activeElement).toBe(document.querySelector(".help")));
-      press("Escape", { key: "Escape" });
-      await waitFor(() => expect(document.activeElement).toBe(target));
-      expect(fixture?.connected().rail.selected()).toBe(selected);
-    }
-  } else if (first) {
-    if (chord === "capture") {
-      await waitFor(() => expect(chooser).toHaveBeenCalledTimes(1));
+    const excludedHelp = chord === "help" && ["agent-terminal", "bubble", "terminal-screen", "rename", "textarea", "select", "editable"].includes(place);
 
-      if (choose) {
-        if (native) await waitFor(() => expect(nativeShow).toHaveBeenCalledTimes(1));
-        else await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Capture a Todo" })));
+    if (chord === "help") {
+      if (excludedHelp) { expect(event.defaultPrevented).toBe(false); expect(screen.queryByRole("dialog")).toBeNull(); }
+      else {
+        await screen.findByRole("dialog", { name: "Help" });
+        await waitFor(() => expect(document.activeElement).toBe(document.querySelector(".help")));
+        press("Escape", { key: "Escape" });
+        await waitFor(() => expect(document.activeElement).toBe(target));
+        expect(fixture?.connected().rail.selected()).toBe(selected);
+      }
+    } else if (first) {
+      if (chord === "capture") {
+        await waitFor(() => expect(chooser).toHaveBeenCalledTimes(1));
+
+        if (choose) {
+          if (native) await waitFor(() => expect(nativeShow).toHaveBeenCalledTimes(1));
+          else await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Capture a Todo" })));
+        }
+
+        expect(calls("todo.create")).toHaveLength(0);
       }
 
-      expect(calls("todo.create")).toHaveLength(0);
+      expect(calls("agent.spawn")).toHaveLength(0);
+      expect(calls("terminal.open")).toHaveLength(0);
+      expect(leaderArmed()).toBe(false);
+
+      if (!choose || native) expect(screen.queryByRole("dialog")).toBeNull();
+    } else if (chord === "agent") {
+      await waitFor(() => expect(calls("agent.spawn")).toHaveLength(1));
+      expect(calls("agent.spawn")[0]?.params).toMatchObject({ cwd: "/p", parent: null });
+    } else if (chord === "terminal") {
+      await waitFor(() => expect(calls("terminal.open")).toHaveLength(1));
+      expect(calls("terminal.open")[0]?.params).toEqual({ workstream: "home", cols: 100, rows: 30 });
+      await waitFor(() => expect(document.activeElement?.getAttribute("data-terminal")).toBe("shell"));
     }
-
-    expect(calls("agent.spawn")).toHaveLength(0);
-    expect(calls("terminal.open")).toHaveLength(0);
-    expect(leaderArmed()).toBe(false);
-
-    if (!choose || native) expect(screen.queryByRole("dialog")).toBeNull();
-  } else if (chord === "agent") {
-    await waitFor(() => expect(calls("agent.spawn")).toHaveLength(1));
-    expect(calls("agent.spawn")[0]?.params).toMatchObject({ cwd: "/p", parent: null });
-  } else if (chord === "terminal") {
-    await waitFor(() => expect(calls("terminal.open")).toHaveLength(1));
-    expect(calls("terminal.open")[0]?.params).toEqual({ workstream: "home", cols: 100, rows: 30 });
-    await waitFor(() => expect(document.activeElement?.getAttribute("data-terminal")).toBe("shell"));
-  }
-  else if (chord === "capture" && native) {
-    await waitFor(() => expect(nativeShow).toHaveBeenCalledTimes(1));
-    press("KeyT", { metaKey: true, altKey: true, repeat: true });
-    expect(nativeShow).toHaveBeenCalledTimes(1);
-    expect(calls("todo.create")).toHaveLength(0);
-  } else if (chord === "prompt" || chord === "capture") {
-    const field = await screen.findByRole("textbox", { name: chord === "capture" ? "Capture a Todo" : "Work" });
-    await waitFor(() => expect(document.activeElement).toBe(field));
-    expect(calls("agent.spawn")).toHaveLength(0);
-    expect(calls("todo.create")).toHaveLength(0);
-
-    if (chord === "capture") {
+    else if (chord === "capture" && native) {
+      await waitFor(() => expect(nativeShow).toHaveBeenCalledTimes(1));
       press("KeyT", { metaKey: true, altKey: true, repeat: true });
-      expect(document.activeElement).toBe(field);
-      expect(fixture!.connected().rail.selected()).toBe(selected);
+      expect(nativeShow).toHaveBeenCalledTimes(1);
+      expect(calls("todo.create")).toHaveLength(0);
+    } else if (chord === "prompt" || chord === "capture") {
+      const field = await screen.findByRole("textbox", { name: chord === "capture" ? "Capture a Todo" : "Work" });
+      await waitFor(() => expect(document.activeElement).toBe(field));
+      expect(calls("agent.spawn")).toHaveLength(0);
+      expect(calls("todo.create")).toHaveLength(0);
+
+      if (chord === "capture") {
+        press("KeyT", { metaKey: true, altKey: true, repeat: true });
+        expect(document.activeElement).toBe(field);
+        expect(fixture!.connected().rail.selected()).toBe(selected);
+      }
+    } else if (chord === "leader") {
+      expect(leaderArmed()).toBe(true);
+      expect(document.activeElement).toBe(target);
+      press("KeyB");
+      expect(leaderArmed()).toBe(false);
+      expect(benchState()).not.toBe(shelfBefore);
+    } else await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Ask", { selector: '[role="textbox"]' })));
+
+    if (!first && !excludedHelp) expect(event.defaultPrevented).toBe(true);
+
+    if (event.defaultPrevented) expect(received).not.toHaveBeenCalled();
+    expect(calls("terminal.write")).toHaveLength(0);
+    expect(calls("ask.send")).toHaveLength(0);
+
+    if (fixture) expect(fixture.connected().drafts.list().find(record => record.revision === original?.revision)).toEqual(original);
+
+    if (chord === pressed.at(-1)) continue;
+
+    if (chord === "leader") { press("KeyK", { metaKey: true }); press("KeyB"); }
+    else if (!first && (chord === "ask" || chord === "capture" || chord === "prompt")) {
+      const opened = document.activeElement!;
+      fireEvent.keyDown(opened, { key: "Escape", code: "Escape" });
+      await waitFor(() => expect(opened.isConnected && document.activeElement === opened).toBe(false));
     }
-  } else if (chord === "leader") {
-    expect(leaderArmed()).toBe(true);
-    expect(document.activeElement).toBe(target);
-    press("KeyB");
-    expect(leaderArmed()).toBe(false);
-    expect(benchState()).not.toBe(shelfBefore);
-  } else await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Ask", { selector: '[role="textbox"]' })));
-
-  if (!first && !excludedHelp) expect(event.defaultPrevented).toBe(true);
-
-  if (event.defaultPrevented) expect(received).not.toHaveBeenCalled();
-  expect(calls("terminal.write")).toHaveLength(0);
-  expect(calls("ask.send")).toHaveLength(0);
-
-  if (fixture) expect(fixture.connected().drafts.list().find(record => record.revision === original?.revision)).toEqual(original);
+  }
 });

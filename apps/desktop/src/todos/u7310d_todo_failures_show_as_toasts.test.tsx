@@ -36,3 +36,20 @@ it("u7310d_todo_failures_show_as_toasts", async () => {
   expect(notices("alert")).toEqual([]);
   expect(messageLines()).toEqual([]);
 });
+
+it.each(["priority", "delete"] as const)("u4698d_a_refused_%s_shows_a_toast_and_keeps_the_drawer", async action => {
+  const m = await mountTodos([todo(1)]);
+  const row = await screen.findByRole("button", { name: /^Idle #1 / });
+  row.focus();
+  fireEvent.keyDown(row, { key: "Enter", code: "Enter" });
+  await within(panel()).findByRole("region", { name: "Activity" });
+  m.app.handlers[action === "delete" ? "todo.delete" : "todo.update"] = () => { throw new RpcError(-32003, "Daemon said no"); };
+
+  fireEvent.click(within(panel()).getByRole("button", { name: action === "delete" ? "More actions" : "Priority" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: action === "delete" ? "Delete Todo" : "Urgent" }));
+
+  const shown = await waitFor(() => notice("alert"));
+  expect(toasts().contains(shown)).toBe(true);
+  expect(panel().hasAttribute("inert")).toBe(false);
+  expect(panel().isConnected).toBe(true);
+});

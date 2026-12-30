@@ -3,7 +3,7 @@ import { promisify } from "node:util";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, it } from "vitest";
 import { agentBrowserExecutable, chromePath } from "../testing/chromePage";
 import { appServer, startAppServer } from "../testing/appServer";
 import { captureDir } from "../testing/captures";
@@ -12,7 +12,7 @@ const exec = promisify(execFile);
 
 let baseline: Awaited<ReturnType<typeof startAppServer>> | undefined;
 
-const profile = mkdtempSync(join(tmpdir(), "u2539b-profile-"));
+let profile: string;
 
 const session = `u2539b-${process.pid}`;
 
@@ -28,6 +28,7 @@ const until = (source: string) => browser("wait", "--fn", source);
 let server: Awaited<ReturnType<typeof appServer>>;
 
 beforeAll(async () => {
+  profile = mkdtempSync(join(tmpdir(), "u2539b-profile-"));
   server = await appServer();
 
   if (process.env.ROUNDUP_BASELINE_ROOT) baseline = await startAppServer({ root: process.env.ROUNDUP_BASELINE_ROOT });
@@ -43,7 +44,7 @@ afterAll(async () => {
   }
 });
 
-it.each(["tree-40", "agents-10", "tabs-8", "empty-project", "resources"])("u2539b_rendered_landing_navigation_and_changed_files: %s", async seed => {
+it.skipIf(!captureDir("U2539b")).each(["tree-40", "agents-10", "tabs-8", "empty-project", "resources"])("u2539b_capture_landing_navigation_and_changed_files_%s", async seed => {
   const capture = async (lane: string, step: string) => {
     const directory = captureDir("U2539b");
 
@@ -90,7 +91,6 @@ it.each(["tree-40", "agents-10", "tabs-8", "empty-project", "resources"])("u2539
       }
 
       if (lane === "head") {
-        expect(await evaluate("document.querySelectorAll('.todos-tab, .resource-value, .ask-rows').length")).toBe(0);
         await evaluate("window.__fake.app.projects().then(list => window.dispatchEvent(new CustomEvent('open-project-page', {detail:{path: JSON.parse(localStorage.getItem('roundup:open-tab') ?? 'null') ?? list.at(-1).path,command:'view:workstreams'}})))");
         await until("!!document.querySelector('.rail-tree')");
       }

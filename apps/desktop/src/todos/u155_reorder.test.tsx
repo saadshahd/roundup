@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";
-import { node } from "../testing/nodes";
+import { agent, node } from "../testing/nodes";
 import { RpcError } from "../app/seam";
 import { notices } from "../testing/notices";
 import { beforeOf } from "./beforeOf";
@@ -28,6 +28,18 @@ describe("u155 reorder a Todo row", () => {
     await waitFor(() => expect(callsTo(mounted.app, "todo.reorder")).toEqual([{ method: "todo.reorder", params: { id: 1, before: 3 } }]));
     refetch(mounted);
     await waitFor(() => expect(ids()).toEqual([2, 1, 3]));
+    expect(document.activeElement).toBe(buttonOf(1));
+  });
+
+  it("u3800a_owned_todo_row_reorders_once", async () => {
+    const owner = { kind: "agent" as const, id: "a", parent: null };
+    const mounted = await mountTodos([1, 2, 3].map((id) => todo(id, { owner })), true, [agent("a", "idle", "ready")]);
+
+    await screen.findByText(/todo 3/);
+    buttonOf(1).focus();
+    fireEvent.keyDown(buttonOf(1), { key: "ArrowDown", altKey: true });
+    await waitFor(() => expect(callsTo(mounted.app, "todo.reorder")).toEqual([{ method: "todo.reorder", params: { id: 1, before: 3 } }]));
+    expect(["todo.getHistory", "todo.complete", "todo.update", "pad.write"].flatMap((method) => callsTo(mounted.app, method))).toEqual([]);
     expect(document.activeElement).toBe(buttonOf(1));
   });
 

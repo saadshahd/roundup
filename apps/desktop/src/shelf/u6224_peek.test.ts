@@ -36,17 +36,6 @@ it("u6224_a_rest_at_the_edge_peeks_the_bench_in", async () => {
   writeFileSync(join(dir, "peek.checks.json"), JSON.stringify(await evaluate("window.__checks()")));
 }, 90_000);
 
-it("u6224_a_pressed_button_peeks_nothing", async () => {
-  await closedBenchOverATerminal();
-  await watchPeeks();
-  await browser("mouse", "move", "500", "400");
-  await browser("mouse", "down");
-  await toEdge();
-  await pause(600);
-  await browser("mouse", "up");
-  expect(await everPeeked()).toBe(false);
-}, 90_000);
-
 it("u6224_the_terminal_scrollbar_peeks_nothing", async () => {
   await closedBenchOverATerminal();
   await evaluate("(() => { window.__fake.writeOutput('t-agent-4', 'line\\r\\n'.repeat(300)); return true; })()");

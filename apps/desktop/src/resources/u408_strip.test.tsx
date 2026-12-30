@@ -9,6 +9,7 @@ import { createFakeApp } from "../testing/fakeApp";
 import { agent, door, event, NOW, terminal, workstream } from "../testing/nodes";
 import { cpuText, sizeText } from "./format";
 import { ResourceStrip } from "./ResourceStrip";
+import { mountRail } from "../rail/railFixture";
 
 const RESULT: Resources = { id: "a", memory_bytes: 412e6, cpu_percent: 18, disk_bytes: 2.1e9 };
 
@@ -370,4 +371,14 @@ it("z3788c_resource_visibility_releases_the_retired_owner", async () => {
     if (original) Object.defineProperty(document, "visibilityState", original);
     else Reflect.deleteProperty(document, "visibilityState");
   }
+});
+
+it("u408_the_rail_holds_none_of_it", async () => {
+  const { app, connected } = await mountRail([agent("a", "working", "x")]);
+  app.handlers["project.resources"] = () => RESULT;
+  connected.showView("resources");
+  connected.rail.select("a");
+  await settle();
+
+  expect(document.querySelector(".resource-value, .resource-num, .resource-stale")).toBeNull();
 });
