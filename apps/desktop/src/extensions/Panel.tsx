@@ -499,8 +499,10 @@ const drawRowButton = (element: Of<"button">, row: NonNullable<Of<"button">["row
     <Show when={row.note}>{note => <span class="panel-meta panel-row-note">{note()}</span>}</Show>
   </button>;
 
+const ARROWS = { "↑": "Move up", "↓": "Move down" } as const;
+
 const drawButton = (element: Of<"button">, id: string, context: Context): JSX.Element =>
-  element.row ? drawRowButton(element, element.row, id, context) : <BusyButton kind={element.main === true ? "primary" : "quiet"} busyLabel={copy.sending} aria-disabled={blocked(element, context) ? "true" : undefined} onClick={() => blocked(element, context) ? undefined : press(element, id, context)}>{element.label}</BusyButton>;
+  element.row ? drawRowButton(element, element.row, id, context) : <BusyButton kind={element.main === true ? "primary" : "quiet"} busyLabel={copy.sending} aria-label={element.label === "↑" || element.label === "↓" ? ARROWS[element.label] : undefined} aria-disabled={blocked(element, context) ? "true" : undefined} onClick={() => blocked(element, context) ? undefined : press(element, id, context)}>{element.label}</BusyButton>;
 
 const drawQuiet = (element: Of<"button">, id: string, context: Context): JSX.Element => {
   const Icon = element.icon ? icons[element.icon] : undefined;
