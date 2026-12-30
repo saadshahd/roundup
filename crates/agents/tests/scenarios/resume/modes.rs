@@ -279,6 +279,7 @@ async fn b2693b_note_mode_matches_the_receiver_attempt() {
                     one_line: false,
                 }],
             )
+            .await
             .unwrap();
         let (stream, _) = listener.accept().unwrap();
         let lines: Vec<Value> = BufReader::new(stream)

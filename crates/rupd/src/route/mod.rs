@@ -113,10 +113,6 @@ impl Daemon {
         Self::stamped(conn, frame)
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a failure record waits for another write after the reply; a lane would keep a permit for that wait"
-    )]
     async fn dispatch_unstamped(
         &self,
         conn: &mut Conn,
@@ -210,8 +206,10 @@ impl Daemon {
                 let agents = Arc::clone(&self.agents);
                 let (agent, tool, failure) =
                     (conn.actor.id.clone(), method.to_owned(), err.clone());
-                tokio::task::spawn_blocking(move || {
-                    agents.record_failed_call_when_free(&agent, &tool, &failure, &input)
+                tokio::spawn(async move {
+                    agents
+                        .record_failed_call_when_free(&agent, &tool, &failure, &input)
+                        .await
                 });
             }
         }

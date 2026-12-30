@@ -33,13 +33,13 @@ impl messages::NoteInbox for Peer {
     async fn check(&self, _: &str) -> Inbox {
         *self.state.lock()
     }
-    fn session(&self, _: &str) -> Option<String> {
+    async fn session(&self, _: &str) -> Option<String> {
         Some(self.session.lock().clone())
     }
     fn content(&self, _: &str, entry: &Entry) -> Result<String, Inbox> {
         Ok(entry.content("uds:/probe/service", "default"))
     }
-    fn previous(&self, _: &str) -> Result<Option<String>, Inbox> {
+    async fn previous(&self, _: &str) -> Result<Option<String>, Inbox> {
         agents::claude_code::inbox::previous(
             &self.transcript,
             &self.session.lock(),
@@ -47,7 +47,7 @@ impl messages::NoteInbox for Peer {
         )
         .map_err(|_| Inbox::Missing)
     }
-    fn write(&self, _: &str, entries: &[Entry]) -> Result<(), Inbox> {
+    async fn write(&self, _: &str, entries: &[Entry]) -> Result<(), Inbox> {
         self.writes
             .lock()
             .extend(entries.iter().map(|entry| entry.id));

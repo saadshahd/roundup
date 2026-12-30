@@ -106,16 +106,16 @@ impl NoteInbox for GatedInbox {
     async fn check(&self, agent: &str) -> Inbox {
         self.inner.check(agent).await
     }
-    fn admits(&self, _: &str, from: &Actor) -> bool {
+    async fn admits(&self, _: &str, from: &Actor) -> bool {
         from.kind == ActorKind::User || self.started.load(Ordering::SeqCst)
     }
-    fn submitted(&self, _: &str, from: &Actor) {
+    async fn submitted(&self, _: &str, from: &Actor) {
         if from.kind == ActorKind::User {
             self.started.store(true, Ordering::SeqCst);
         }
     }
-    fn write(&self, agent: &str, notes: &[Entry]) -> Result<(), Inbox> {
-        self.inner.write(agent, notes)
+    async fn write(&self, agent: &str, notes: &[Entry]) -> Result<(), Inbox> {
+        self.inner.write(agent, notes).await
     }
 }
 

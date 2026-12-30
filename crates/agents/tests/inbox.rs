@@ -409,7 +409,7 @@ impl messages::NoteInbox for RecordedInbox {
     async fn check(&self, _: &str) -> Inbox {
         Inbox::Ok
     }
-    fn session(&self, _: &str) -> Option<String> {
+    async fn session(&self, _: &str) -> Option<String> {
         Some("recorded-session".into())
     }
     fn content(&self, _: &str, entry: &Entry) -> Result<String, Inbox> {
@@ -433,7 +433,7 @@ impl messages::NoteInbox for RecordedInbox {
         assert_eq!(rendered, recorded);
         Ok(rendered)
     }
-    fn write(&self, _: &str, entries: &[Entry]) -> Result<(), Inbox> {
+    async fn write(&self, _: &str, entries: &[Entry]) -> Result<(), Inbox> {
         self.written
             .lock()
             .unwrap()

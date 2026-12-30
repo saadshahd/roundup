@@ -32,8 +32,13 @@ impl NoteRepeat {
 }
 
 impl Agents {
-    pub fn holds_behind_first_note(&self, id: &str) -> bool {
-        matches!(self.shared.runs().slot(id), Some(Slot::Running(run)) if run.first().note.holds_others())
+    pub async fn holds_behind_first_note(&self, id: &str) -> bool {
+        let key = id.to_owned();
+        self.shared
+            .on_core(here!(), move |shared| {
+                matches!(shared.runs().slot(&key), Some(Slot::Running(run)) if run.first().note.holds_others())
+            })
+            .await
     }
 
     pub fn observe_stall(&self, observer: StallObserver) {
