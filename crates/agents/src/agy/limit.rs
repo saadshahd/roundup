@@ -24,8 +24,26 @@ fn window_secs(window: &str) -> Option<i64> {
     match window {
         "weekly" => Some(7 * 24 * 60 * 60),
         "5h" => Some(5 * 60 * 60),
-        _ => None,
+        other => {
+            log::warn!("agy usage: unknown window label {other:?}");
+            None
+        }
     }
+}
+
+pub(crate) fn mark_end(until: i64, reading: &Reading, now: i64) -> i64 {
+    let stopped_at = until - 5 * 60 * 60;
+    if reading.read_at.is_none_or(|at| at < stopped_at) {
+        return until;
+    }
+    reading
+        .windows
+        .iter()
+        .map(|w| w.normalized(now))
+        .filter(|n| n.is_short && n.remaining_frac <= crate::auto_route::SHORT_FLOOR)
+        .map(|n| n.resets_at)
+        .max()
+        .unwrap_or(until)
 }
 
 fn reset_time(value: &serde_json::Value) -> Option<i64> {
@@ -39,7 +57,7 @@ fn reset_time(value: &serde_json::Value) -> Option<i64> {
     }
 }
 
-pub(super) fn parse_usage(output: &str, now: i64) -> Result<Groups, String> {
+pub(crate) fn parse_usage(output: &str, now: i64) -> Result<Groups, String> {
     let value: serde_json::Value = serde_json::from_str(output).map_err(|err| err.to_string())?;
     let groups = value
         .pointer("/command/data/groups")

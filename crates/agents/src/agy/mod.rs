@@ -3,7 +3,7 @@ pub(crate) mod choose;
 pub mod history;
 pub(crate) mod hook;
 mod launch;
-mod limit;
+pub(crate) mod limit;
 pub(crate) mod models;
 mod sign_in;
 
