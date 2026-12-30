@@ -5,7 +5,11 @@ use serde_json::json;
 use std::sync::Arc;
 
 pub async fn order_child() -> (Run, Arc<Client>) {
-    let mut run = Run::start().await;
+    order_child_with(|_| {}).await
+}
+
+pub async fn order_child_with(prepare: impl FnOnce(&std::path::Path)) -> (Run, Arc<Client>) {
+    let mut run = Run::start_with(prepare).await;
     run.user
         .request("agent.stop", json!({"id":run.child}))
         .await

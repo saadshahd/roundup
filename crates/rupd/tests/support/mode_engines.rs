@@ -5,7 +5,7 @@ use super::{
 };
 use serde_json::{Value, json};
 
-const FAKE_TUI: &str = r#"#!/usr/bin/env python3
+pub(crate) const FAKE_TUI: &str = r#"#!/usr/bin/env python3
 import json, os, subprocess, sys, tty
 engine, argv = os.path.basename(sys.argv[0]), sys.argv[1:]
 if argv[:1] == ['--version']:

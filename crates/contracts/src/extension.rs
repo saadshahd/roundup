@@ -460,6 +460,12 @@ pub enum Element {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional)]
         mono: Option<bool>,
+        #[schemars(
+            description = "HU209: with an action, losing focus sends one click with the text in `inputs` under `name`; without one the text waits for the next button."
+        )]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        action: Option<PanelAction>,
     },
     #[schemars(
         description = "EP30: titled columns side by side, each a stack of cards; the App counts the cards."

@@ -370,6 +370,21 @@ impl Rail {
         ).optional()?)
     }
 
+    pub(super) fn first_instruction_text(
+        &self,
+        agent: AgentId,
+        attempt: &str,
+    ) -> Result<Option<String>, StoreError> {
+        let Some(delivery) = self.first_instruction(agent, attempt)? else {
+            return Ok(None);
+        };
+        Ok(Some(self.db.query_row(
+            "SELECT text FROM instruction_deliveries WHERE id=?",
+            [delivery],
+            |row| row.get(0),
+        )?))
+    }
+
     pub(super) fn first_instruction_unreceived(
         &self,
         agent: AgentId,

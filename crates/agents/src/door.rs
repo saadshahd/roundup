@@ -211,7 +211,14 @@ impl Agents {
         self.shared.first_prompt_bound
     }
 
-    pub async fn stop_before_restart(&self, actor: Actor, id: &str) -> Result<(), RpcError> {
+    pub async fn stop_before_restart(
+        &self,
+        actor: Actor,
+        id: &str,
+        engine: Option<&str>,
+    ) -> Result<(), RpcError> {
+        models::check_engine(engine)?;
+        self.check_on(engine)?;
         self.shared.stop(actor, id).await
     }
 
@@ -243,11 +250,12 @@ impl Agents {
                 "only a Mode Agent at the root or under its root starter can be restarted",
             ));
         }
+        let same = params.engine.is_none() || params.engine == parked.engine();
         let params = StartDoorParams {
             prompt: None,
             id: id.to_owned(),
-            model: parked.model().or(params.model.clone()),
-            effort: parked.effort(),
+            model: parked.model().filter(|_| same).or(params.model.clone()),
+            effort: parked.effort().filter(|_| same),
             permission_mode: params
                 .permission_mode
                 .or_else(|| self.launcher.selected_permission_mode(id)),
@@ -416,7 +424,8 @@ impl Agents {
         } else {
             named_engine.clone().or_else(|| parked.engine())
         };
-        let (model, effort) = if !saved && !own {
+        let same = named_engine.is_none() || named_engine == parked.engine();
+        let (model, effort) = if !saved && !own && same {
             (parked.model(), parked.effort())
         } else {
             (model, effort)
