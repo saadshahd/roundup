@@ -7,7 +7,6 @@
     "packages/contracts/**/*.ts",
     "packages/lint/pre-commit.test.mjs",
     "packages/lint/pre-push.mjs",
-    "packages/lint/pre-push.test.mjs",
     "packages/lint/staged.mjs",
     "apps/*/harness.html",
     "apps/desktop/scripts/ciShards.mjs",

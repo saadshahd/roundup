@@ -74,7 +74,7 @@ jobs:
       - name: B4522 migration filename boundaries
         run: bash .github/ci/migrations.sh
       - name: C9 artifact checker boundaries
-        run: '[ -n "$BASE" ] && git diff --quiet "$BASE" -- tools/release/ || { python3 tools/release/check.test.py && python3 tools/release/promote.test.py; }'
+        run: '[ -n "$BASE" ] && git diff --quiet "$BASE" -- tools/release/ || { python3 tools/release/check.test.py && python3 tools/release/promote.test.py && python3 tools/release/soak.test.py; }'
       - name: L82 merge of main with no model
         run: '[ -n "$BASE" ] && git diff --quiet "$BASE" -- loop/merge_main.py loop/merge_main.test.py || python3 loop/app-data.py python3 loop/merge_main.test.py'
       - if: github.event_name == 'pull_request'
@@ -280,6 +280,12 @@ jobs:
           if [ -z "$BASE" ] || ! git diff --quiet "$BASE" -- .github/actions/setup/; then
             node --test .github/actions/setup/cache.test.mjs
             node --test .github/actions/setup/lane-budget.test.mjs
+          fi
+      - name: CI8179 check workflow gates
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -z "$BASE" ] || ! git diff --quiet "$BASE" -- .github/ loop/affected.py; then
+            node --test .github/workflows/check.test.mjs
           fi
       - name: E14 observer regression
         if: ${{ !cancelled() }}
