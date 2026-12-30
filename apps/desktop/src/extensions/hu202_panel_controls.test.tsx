@@ -262,3 +262,17 @@ it("hu231_discard_after_typing_drops_the_edit", async () => {
   expect(clicks(app)[0]).toMatchObject({ params: { element: "name" } });
   expect(clicks(app)[1]).toMatchObject({ params: { element: "discard" } });
 });
+
+it("hu231_save_survives_the_redraw_the_blur_causes", async () => {
+  const { app } = await mountSave();
+  const field = await screen.findByRole("textbox", { name: "Name" });
+  const before = screen.getByRole("button", { name: "Save" });
+
+  field.focus();
+  fireEvent.input(field, { target: { value: "Sweep" } });
+  field.blur();
+  await waitFor(() => expect(clicks(app)).toHaveLength(1));
+  afterEdit(app);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save" }).hasAttribute("aria-disabled")).toBe(false));
+  expect(screen.getByRole("button", { name: "Save" })).toBe(before);
+});

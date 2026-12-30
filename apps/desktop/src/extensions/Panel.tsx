@@ -36,6 +36,7 @@ import { drawFacts, drawFold, drawPath, Age, MarkGlyph } from "./path";
 import { narrowShows } from "./kept";
 import { PanelSheet, createSheet, type Pane } from "./PanelSheet";
 import { itemWalk } from "./itemWalk";
+import { createQueuedPress, withLiveButton } from "./queued";
 import type { Slot } from "@contracts/extension_board/Slot";
 import type { MenuItem } from "@contracts/extension_board/MenuItem";
 import type { PanelAction } from "@contracts/extension/PanelAction";
@@ -703,8 +704,6 @@ const ExtensionPanel = (props: { id: string; name: string; down: boolean; health
   const dir = () => dirOf(props.id);
   const [focused, setFocused] = createSignal(false);
   const [sent, setSent] = createSignal<string>();
-  const [queued, setQueued] = createSignal<string>();
-  let edit: string | undefined;
   const menu = panelMenu();
   const [items, setItems] = createSignal<readonly MenuItem[]>([]);
   let section: HTMLElement | undefined;
@@ -729,17 +728,7 @@ const ExtensionPanel = (props: { id: string; name: string; down: boolean; health
 
   const spent = () => sent() === drawing()?.render;
 
-  createEffect(() => drawing()?.render, () => {
-    const id = untrack(queued);
-    const now = untrack(drawing);
-    const element = id === undefined ? undefined : now?.panel.elements[id];
-
-    if (id === undefined) return;
-
-    setQueued(undefined);
-
-    if (element?.kind === "button" && element.off !== true && now) press(element, id, contextOf(now));
-  });
+  const queue = createQueuedPress(() => drawing()?.render, spent, id => withLiveButton(drawing(), id, (element, now) => press(element, id, contextOf(now))));
 
   const click = async (render: string, element: string, inputs: Record<string, string> = {}): Promise<void> => {
     if (props.down || sent() === render) return;
@@ -767,7 +756,7 @@ const ExtensionPanel = (props: { id: string; name: string; down: boolean; health
 
   const sheet = createSheet(drawing, (render, id, inputs) => { void click(render, id, inputs); });
 
-  const contextOf = ({ panel, render }: { panel: Panel; render: string }): Context => ({ copy: text => { void writeText(app, text); }, panel, render, dir: dir(), get down() { return props.down; }, get focused() { return focused(); }, get spent() { return spent(); }, get chosen() { return panels.chosen(dir()); }, choose: id => panels.choose(dir(), id), forget: () => panels.forget(dir()), click: (element, inputs) => click(render, element, inputs), openFile: path => { void app.openInEditor(path); }, edited: () => { edit = drawing()?.render; }, pending: () => spent() && edit === drawing()?.render, later: id => { if (spent() && edit === drawing()?.render) setQueued(id); }, draft: id => drafts()[id], type: (id, value) => setDrafts(now => ({ ...now, [id]: value })), sheet: sheet.open, ask: item => panels.askOn(props.name, item), answer: (todo, choice) => { void app.rpc("todo.answer", { id: todo, choice }); }, open });
+  const contextOf = ({ panel, render }: { panel: Panel; render: string }): Context => ({ copy: text => { void writeText(app, text); }, panel, render, dir: dir(), get down() { return props.down; }, get focused() { return focused(); }, get spent() { return spent(); }, get chosen() { return panels.chosen(dir()); }, choose: id => panels.choose(dir(), id), forget: () => panels.forget(dir()), click: (element, inputs) => click(render, element, inputs), openFile: path => { void app.openInEditor(path); }, edited: queue.edited, pending: queue.pending, later: queue.later, draft: id => drafts()[id], type: (id, value) => setDrafts(now => ({ ...now, [id]: value })), sheet: sheet.open, ask: item => panels.askOn(props.name, item), answer: (todo, choice) => { void app.rpc("todo.answer", { id: todo, choice }); }, open });
 
   const choose = (itemId: string) => {
     const now = drawing();
