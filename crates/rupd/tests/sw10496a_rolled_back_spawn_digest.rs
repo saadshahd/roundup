@@ -124,7 +124,7 @@ async fn sw10496a_a_failed_worktree_spawn_pushes_no_working_digest() {
         "{}",
         err.message
     );
-    let until = Instant::now() + Duration::from_secs(4);
+    let until = Instant::now() + Duration::from_secs(2);
     let mut ticks = tokio::time::interval(Duration::from_millis(50));
     while Instant::now() < until {
         ticks.tick().await;
