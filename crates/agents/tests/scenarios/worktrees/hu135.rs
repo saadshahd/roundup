@@ -122,13 +122,30 @@ fn ordered(branch: &str) -> Value {
     json!({"worktree": {"branch": branch}, "order": {"kind": "work", "ask": "write the hours", "limits": []}})
 }
 
-fn without_claude(f: &Fixture) -> (PathBuf, PathBuf) {
-    let (bin, away) = (
-        f.dir.path().join("fake-claude"),
-        f.dir.path().join("fake-claude.away"),
-    );
-    std::fs::rename(&bin, &away).unwrap();
-    (bin, away)
+fn without_claude(f: &Fixture) -> (PathBuf, Vec<u8>) {
+    let bin = f.dir.path().join("fake-claude");
+    let saved = std::fs::read(&bin).unwrap();
+    std::fs::remove_file(&bin).unwrap();
+    (bin, saved)
+}
+
+#[tokio::test]
+async fn hu135_a_spawn_with_an_order_whose_start_fails_once_starts_on_the_second_try() {
+    let wrapper = tempfile::tempdir().unwrap();
+    let (git, broken) = holding_git(wrapper.path());
+    let f = Fixture::in_git_project("sleep 30", git);
+    let caller = f.spawn(None, None).await.unwrap().base.id;
+    let (bin, saved) = without_claude(&f);
+
+    spawn_with(&f, &caller, ordered("audit-4"))
+        .await
+        .unwrap_err();
+    std::fs::write(&bin, saved).unwrap();
+    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::remove_file(broken).unwrap();
+    let node = spawn_with(&f, &caller, ordered("audit-4")).await.unwrap();
+
+    assert!(node.terminal_id().is_some());
 }
 
 #[tokio::test]
@@ -139,9 +156,16 @@ async fn hu135_a_spawn_with_an_order_whose_start_fails_twice_names_the_start_fai
     let caller = f.spawn(None, None).await.unwrap().base.id;
     without_claude(&f);
 
-    let err = spawn_with(&f, &caller, ordered("audit-5"))
+    spawn_with(&f, &caller, ordered("audit-5"))
+        .await
+        .unwrap_err();
+    let second = spawn_with(&f, &caller, ordered("audit-5"))
         .await
         .unwrap_err();
 
-    assert!(!err.to_string().contains("UNIQUE constraint"), "{err}");
+    assert!(
+        !second.to_string().contains("UNIQUE constraint"),
+        "{second}"
+    );
+    assert!(second.to_string().contains("cannot start"), "{second}");
 }
