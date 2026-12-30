@@ -201,12 +201,7 @@ impl Daemon {
         briefing: bool,
         engine: Option<&str>,
     ) -> Result<RailNode, RpcError> {
-        if engine.is_some() {
-            self.agents
-                .stop_before_restart(actor.clone(), id, engine)
-                .await?;
-        }
-        let predecessor = self.agents.pickable(id).await?;
+        let predecessor = self.agents.pickable(id, engine.is_some()).await?;
         let pad = format!("note-{id}");
         let read: Result<contracts::pad::Pad, RpcError> = self
             .reader()
@@ -218,6 +213,11 @@ impl Daemon {
             }
             read => with_unread(self.sender.get(), id, read?.text),
         };
+        if engine.is_some() {
+            self.agents
+                .stop_before_restart(actor.clone(), id, engine)
+                .await?;
+        }
         let moved = |node: &RailNode, details: &str| carry.moved(node, details);
         self.agents
             .start_pickup(
