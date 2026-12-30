@@ -113,10 +113,6 @@ impl Daemon {
         Self::stamped(conn, frame)
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a failure record waits for another write after the reply; a lane would keep a permit for that wait"
-    )]
     async fn dispatch_unstamped(
         &self,
         conn: &mut Conn,
