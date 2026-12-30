@@ -8,8 +8,6 @@ import type { Kind } from "./schema.ts";
 import { accepted, kindAndVersion, reads, settled } from "./steps.ts";
 import type { Changed, Library, Run } from "./saved.ts";
 
-const MADE = "Work already made";
-
 const KEEP = "Keep it open";
 
 const CLOSE = "Close it";
@@ -26,10 +24,10 @@ const TABLE = {
 	other: ["The build goes on from it.", "Counts until the PR changes.", "Stops after this turn. A new Agent goes on."],
 } as const;
 
-const madeOf = (going: Going, at: { readonly pr: boolean; readonly agent: boolean }): string[] => {
+const madeOf = (going: Going, at: { readonly pr: number | undefined; readonly agent: boolean }): string[] => {
 	const [pr, review, agent] = TABLE[going];
 
-	return [...(at.pr && pr !== undefined ? [`PR: ${pr}`] : []), ...(at.pr && review !== undefined ? [`Its review: ${review}`] : []), ...(at.agent && agent !== undefined ? [`Its Agent: ${agent}`] : [])];
+	return [...(at.pr !== undefined && pr !== undefined ? [`PR #${at.pr}: ${pr}`] : []), ...(at.pr !== undefined && review !== undefined ? [`Its review: ${review}`] : []), ...(at.agent && agent !== undefined ? [`Its Agent: ${agent}`] : [])];
 };
 
 type Seat = {
@@ -118,7 +116,7 @@ export const createChanging = ({ host, library, runs, parked, unmoved, idle, lan
 		const states = Object.keys(kind.machine.states);
 		const kept = (run.skipped ?? []).filter((step) => states.includes(step));
 		const skipped = run.issue !== undefined && states.includes("issue") ? [...new Set([...kept, "issue"])] : kept;
-		const made: Changed = { from, pr, drafted, made: madeOf(going, { pr: pr !== undefined, agent: agent !== undefined }) };
+		const made: Changed = { from, pr, drafted, made: madeOf(going, { pr, agent: agent !== undefined }) };
 		const skips = Object.fromEntries(Object.entries(run.skips ?? {}).filter(([step]) => states.includes(step)));
 
 		await close(id);

@@ -47,6 +47,6 @@ export const holdsMerge = (run: { readonly reviewSkip?: ReviewSkip | undefined; 
 
 export type SkipAsk = { readonly step: string; readonly warning?: string | undefined };
 
-export const askIds = (todo: number) => ({ warning: `skip-${todo}-warning`, why: `skip-${todo}-why`, go: `skip-${todo}-go`, cancel: `skip-${todo}-cancel` });
+export const askIds = (todo: number) => ({ warning: `skip-${todo}-warning`, why: `skip-${todo}-why`, go: `skip-${todo}-go`, cancel: `skip-${todo}-cancel`, bar: `skip-${todo}-bar` });
 
 export const orderOf = (kind: Kind, state: string): number => stepsOf(kind).indexOf(state);

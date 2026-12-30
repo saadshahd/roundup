@@ -44,7 +44,7 @@ export const added = (type: Type, who: "Agent" | "You"): Type => {
 
 	while (taken.has(`step-${n}`)) n++;
 
-	const fresh: Step = { id: `step-${n}`, name: "", does: "", who, edited: true };
+	const fresh: Step = { id: `step-${n}`, name: "", does: "", who, fails: "you", edited: true };
 	const at = type.steps.findIndex(isEnd);
 	const steps = type.steps.slice();
 
@@ -55,7 +55,7 @@ export const added = (type: Type, who: "Agent" | "You"): Type => {
 
 export const set = (type: Type, id: string, field: Field, value: string): Type =>
 	edit(type, id, (step) => {
-		if (field === "who") return { ...step, who: value === "You" ? "You" : "Agent" };
+		if (field === "who") return value === "You" ? { ...step, who: "You" } : { ...step, who: "Agent", prompt: step.prompt ?? "" };
 
 		if (field === "name") return { ...step, name: value, does: step.does === "" || step.does === step.name ? value : step.does };
 

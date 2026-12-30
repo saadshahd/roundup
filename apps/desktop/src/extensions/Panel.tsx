@@ -435,8 +435,14 @@ const sheets = (element: Of<"button">): boolean => element.action.sheet != null;
 
 const blocked = (element: Of<"button">, context: Context): boolean => element.off === true || (sheets(element) ? context.down : opens(element) ? false : off(context));
 
+const drawRowButton = (element: Of<"button">, row: NonNullable<Of<"button">["row"]>, id: string, context: Context): JSX.Element =>
+  <button type="button" data-button="quiet" class="panel-row-button" data-selected={row.selected ? "" : undefined} aria-pressed={row.selected ? "true" : undefined} aria-disabled={blocked(element, context) ? "true" : undefined} onClick={() => blocked(element, context) ? undefined : press(element, id, context)}>
+    <span class="panel-row-label">{element.label}<Show when={row.side}>{side => <span class="panel-row-side">{side()}</span>}</Show></span>
+    <Show when={row.note}>{note => <span class="panel-meta panel-row-note">{note()}</span>}</Show>
+  </button>;
+
 const drawButton = (element: Of<"button">, id: string, context: Context): JSX.Element =>
-  <BusyButton kind={element.main === true ? "primary" : "quiet"} busyLabel={copy.sending} aria-disabled={blocked(element, context) ? "true" : undefined} onClick={() => blocked(element, context) ? undefined : press(element, id, context)}>{element.label}</BusyButton>;
+  element.row ? drawRowButton(element, element.row, id, context) : <BusyButton kind={element.main === true ? "primary" : "quiet"} busyLabel={copy.sending} aria-disabled={blocked(element, context) ? "true" : undefined} onClick={() => blocked(element, context) ? undefined : press(element, id, context)}>{element.label}</BusyButton>;
 
 const drawQuiet = (element: Of<"button">, id: string, context: Context): JSX.Element => {
   const Icon = element.icon ? icons[element.icon] : undefined;
