@@ -455,49 +455,59 @@ impl Limits {
     }
 
     pub(crate) fn refresh(self: &Arc<Self>, engine: &str) {
-        let Some((id, reader)) = self.readers.iter().find(|(id, _)| *id == engine) else {
-            return;
-        };
-        let checker = self
-            .checkers
-            .iter()
-            .find(|(own, _)| own == id)
-            .map(|(_, checker)| Arc::clone(checker));
-        let started = self
-            .flights
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(id);
-        if !started {
-            return;
-        }
-        let (me, id, reader) = (Arc::clone(self), *id, Arc::clone(reader));
-        crate::lane::thread("limits-refresh", move || {
-            let now = unix_now();
-            let signed = checker.as_ref().and_then(|check| check());
-            if checker.is_some() {
-                me.note_sign(id, signed, now);
-            }
-            if signed == Some(false) {
-                me.reasons
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .remove(id);
-            } else {
-                me.settle(id, reader(now), now);
-            }
-            me.flights
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .remove(id);
-            me.landed.notify_all();
-        });
+        self.refresh_in_order(&[engine]);
     }
 
     pub(crate) fn refresh_all(self: &Arc<Self>) {
-        for (id, _) in &self.readers {
-            self.refresh(id);
+        let ids: Vec<_> = self.readers.iter().map(|(id, _)| *id).collect();
+        self.refresh_in_order(&ids);
+    }
+
+    fn refresh_in_order(self: &Arc<Self>, engines: &[&str]) {
+        let started: Vec<_> = engines
+            .iter()
+            .filter_map(|engine| self.readers.iter().find(|(id, _)| id == engine))
+            .filter(|(id, _)| {
+                self.flights
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .insert(id)
+            })
+            .map(|(id, reader)| {
+                let checker = self
+                    .checkers
+                    .iter()
+                    .find(|(own, _)| own == id)
+                    .map(|(_, checker)| Arc::clone(checker));
+                (*id, Arc::clone(reader), checker)
+            })
+            .collect();
+        if started.is_empty() {
+            return;
         }
+        let me = Arc::clone(self);
+        crate::lane::thread("limits-refresh", move || {
+            for (id, reader, checker) in started {
+                let now = unix_now();
+                let signed = checker.as_ref().and_then(|check| check());
+                if checker.is_some() {
+                    me.note_sign(id, signed, now);
+                }
+                if signed == Some(false) {
+                    me.reasons
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .remove(id);
+                } else {
+                    me.settle(id, reader(now), now);
+                }
+                me.flights
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .remove(id);
+                me.landed.notify_all();
+            }
+        });
     }
 }
 
