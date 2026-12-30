@@ -26,18 +26,13 @@ it.each(["hover", "focus"] as const)("u7413a_universal_icons_show_no_tooltip_%s"
     <ExitButton />
   </>);
 
-  const buttons = screen.getAllByRole("button");
-  // Longer than the 200 ms a tooltip waits to open. One window covers every hovered button.
-  const quiet = async () => { await new Promise(done => setTimeout(done, 300)); expect(screen.queryByRole("tooltip")).toBeNull(); };
-
-  for (const button of buttons) {
+  for (const button of screen.getAllByRole("button")) {
     (input === "hover" ? hover : focus)(button);
+    await new Promise(done => setTimeout(done, 300));
+    expect(screen.queryByRole("tooltip")).toBeNull();
     expect(button.getAttribute("aria-label")).toBeTruthy();
-
-    if (input === "focus") { await quiet(); button.blur(); }
+    button.blur();
   }
-
-  await quiet();
 });
 
 it("u7413a_other_icons_show_their_name", async () => {
