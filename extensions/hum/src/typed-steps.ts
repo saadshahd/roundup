@@ -37,7 +37,7 @@ export const askTextOf = (run: Run, next: string, label: string): string => {
 	if (!isTyped(run.kind)) return label;
 
 	const latestNote = [...(run.handed ?? [])].reverse().find((one) => one.note !== undefined)?.note;
-	const latestFile = [...(run.handed ?? [])].reverse().find((one) => one.file !== undefined)?.file ?? (next === "pick" ? run.draft : undefined);
+	const latestFile = next === "pick" ? undefined : [...(run.handed ?? [])].reverse().find((one) => one.file !== undefined)?.file;
 
 	return [label, latestNote, latestFile].filter((one): one is string => one !== undefined && one !== "").join("\n");
 };

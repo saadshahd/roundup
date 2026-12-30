@@ -48,8 +48,6 @@ const setup = async (over: Partial<PageHost> = {}, seeded: readonly Type[] = [ch
 
 const labelsOf = (panel: Panel): string[] => Object.values(panel.elements).flatMap((one) => (one.kind === "button" ? [one.label] : []));
 
-const reviewModel = (model: string) => ({ "review.model": model });
-
 describe("hu209_the_editor_opens_from_types_of_work", () => {
 	it("shows the types at the left and one type's steps at the right", async () => {
 		const s = await setup();
@@ -168,7 +166,7 @@ describe("hu209_discard_and_undo", () => {
 		const s = await setup();
 
 		await s.click("hum.add-step", { value: "Agent" });
-		await s.click("hum.edit", {}, { ...reviewModel("opus"), "review.engine": "claude", "step-1.name": "Lint", "step-1.prompt": "Run the linter" });
+		await s.click("hum.edit", {}, { "review.run": "claude|opus", "step-1.name": "Lint", "step-1.prompt": "Run the linter" });
 		await s.click("hum.save-type");
 
 		const saved = await s.types.newest("Change");
@@ -256,5 +254,101 @@ describe("hu209_an_own_kind_is_listed_read_only", () => {
 		const s = await setup({ own: async () => ["mine"] });
 
 		expect(s.text()).toContain("This type is in .hum/kinds/mine.json. Edit it there.");
+	});
+});
+
+describe("hu209_a_name_or_rule_only_edit_turns_save_on", () => {
+	it("sends Name and Rule with hum.edit, and Save stores the text", async () => {
+		const s = await setup();
+
+		await s.click("hum.add-step", { value: "You" });
+		await s.click("hum.save-type", {}, { "step-1.name": "Tidy" });
+
+		const named = Object.values(s.last().elements).find((one) => one.kind === "input" && one.label === "Name");
+
+		expect(named).toMatchObject({ action: { name: "hum.edit" } });
+		expect((await s.types.newest("Change"))?.version).toBe(2);
+
+		await s.click("hum.edit", {}, { "step-1.name": "Sweep" });
+
+		const save = Object.values(s.last().elements).find((one) => one.kind === "button" && one.label === "Save");
+
+		expect(save).toMatchObject({ off: false });
+		await s.click("hum.save-type");
+		expect((await s.types.newest("Change"))?.type.steps.map((one) => one.name)).toContain("Sweep");
+	});
+
+	it("keeps Save off with nothing changed", async () => {
+		const s = await setup();
+		const save = Object.values(s.last().elements).find((one) => one.kind === "button" && one.label === "Save");
+
+		expect(save).toMatchObject({ off: true });
+	});
+});
+
+describe("hu209_the_editor_looks_as_drawn", () => {
+	const el = (s: Awaited<ReturnType<typeof setup>>, id: string) => s.last().elements[id];
+
+	it("hu209_heading_rows_and_save_bar", async () => {
+		const s = await setup();
+
+		expect(el(s, "editor-head")).toMatchObject({ kind: "heading", text: "Hum runs 2 types of work here" });
+		expect(el(s, "pick-Change")).toMatchObject({ row: { note: "Done when: its PR is reviewed and merged.", selected: true } });
+		expect(el(s, "pick-Find out")).toMatchObject({ row: { selected: false } });
+		expect(el(s, "type-done")).toMatchObject({ text: "Done when: its PR is reviewed and merged." });
+		expect(el(s, "save")).toMatchObject({ off: true });
+		expect(el(s, "discard")).toBeUndefined();
+		expect(el(s, "after")).toMatchObject({ text: "New Todos take what you save. Todos in flight keep the flow they started with." });
+
+		await s.click("hum.edit", {}, { "build.prompt": "Do it differently" });
+
+		expect(el(s, "pick-Change")).toMatchObject({ row: { side: "Not saved" } });
+		expect(el(s, "save")).toMatchObject({ off: false });
+		expect(el(s, "discard")).toMatchObject({ label: "Discard" });
+	});
+
+	it("hu209_after_a_save_undo_sits_beside_save_and_flight_is_named", async () => {
+		const s = await setup();
+
+		await s.click("hum.edit", {}, { "build.prompt": "Do it differently" });
+		await s.click("hum.save-type");
+
+		expect(el(s, "save-bar")).toMatchObject({ children: expect.arrayContaining(["save", "undo"]) });
+		expect(el(s, "flying")).toMatchObject({ text: "Saved for new Todos. In flight, still on the flow they started with: #7" });
+	});
+
+	it("hu209_steps_one_add_button_who_segments_and_one_runs_on", async () => {
+		const s = await setup();
+
+		await s.click("hum.add-step");
+
+		const buttons = Object.values(s.last().elements).filter((one) => one.kind === "button" && one.label.startsWith("Add"));
+
+		expect(buttons).toHaveLength(1);
+		expect(el(s, "step-1-who")).toMatchObject({ kind: "segments", value: "step-1-who-Agent" });
+		expect(el(s, "step-1-fails")).toMatchObject({ value: "you" });
+		expect(el(s, "build-run")).toMatchObject({ kind: "select", label: "Runs on" });
+		expect(el(s, "build-model")).toBeUndefined();
+		expect(el(s, "build-bar")).toMatchObject({ kind: "action-bar", default: "", children: ["build-up", "build-down", "build-remove"] });
+
+		await s.click("hum.set-who", { step: "step-1", value: "You" });
+
+		expect(el(s, "step-1-who")).toMatchObject({ value: "step-1-who-You" });
+		expect(el(s, "step-1-run")).toBeUndefined();
+
+		const path = el(s, "type-path");
+		const added = path?.kind === "path" ? path.steps.find((one) => one.id === "step-1") : undefined;
+
+		expect(added).toMatchObject({ mark: "added", at: { kind: "label", text: "You" } });
+	});
+
+	it("hu209_a_closed_step_shows_its_run_skip_and_failure", async () => {
+		const s = await setup();
+		const path = el(s, "type-path");
+		const build = path?.kind === "path" ? path.steps.find((one) => one.id === "build") : undefined;
+
+		expect(path).toMatchObject({ joined: true });
+		expect(build?.note).toContain("If it fails:");
+		expect(build?.at).toMatchObject({ kind: "label", text: "Agent" });
 	});
 });

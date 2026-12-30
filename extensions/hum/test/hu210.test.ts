@@ -98,11 +98,11 @@ describe("HU210", () => {
 
 		await built(t);
 
-		const skipped = named(t.panel(), "Pad");
+		const skipped = named(t.panel(), "Write a Pad");
 
 		expect(m.calls).toHaveLength(1);
 		expect(skipped?.mark).toBe("skipped");
-		expect(skipped?.note).toBe("Skipped by Hum: When the change is tiny");
+		expect(skipped).toMatchObject({ note: "When the change is tiny", at: { kind: "label", text: "Skipped by Hum" } });
 		expect(t.spawns).toHaveLength(1);
 	});
 
@@ -114,7 +114,7 @@ describe("HU210", () => {
 			await built(t);
 
 			expect(m.calls).toHaveLength(1);
-			expect(named(t.panel(), "Pad")?.mark).toBe("now");
+			expect(named(t.panel(), "Write a Pad")?.mark).toBe("now");
 			expect(t.spawns).toHaveLength(2);
 		}
 
@@ -122,7 +122,7 @@ describe("HU210", () => {
 
 		await built(unsure);
 
-		expect(named(unsure.panel(), "Pad")?.mark).toBe("now");
+		expect(named(unsure.panel(), "Write a Pad")?.mark).toBe("now");
 	});
 
 	it("hu210_look_settings_map_to_rules", () => {
@@ -164,13 +164,13 @@ describe("HU210", () => {
 
 		await t.runs.skipDo(1, "review", "  tiny edit ");
 
-		expect(named(t.panel(), "Review")).toMatchObject({ mark: "skipped", note: "Skipped by you: tiny edit" });
+		expect(named(t.panel(), "Review")).toMatchObject({ mark: "skipped", note: "tiny edit", at: { kind: "label", text: "Skipped by you" } });
 
 		const empty = await started(plainType);
 
 		await skipReview(empty);
 
-		expect(named(empty.panel(), "Review")?.note).toBe("Skipped by you: No reason given");
+		expect(named(empty.panel(), "Review")?.note).toBe("No reason given");
 	});
 
 	it("hu210_put_it_back_until_passed", async () => {
@@ -300,3 +300,58 @@ describe("HU210", () => {
 		expect(t.store.get(1)?.run?.kind).toBe("typed");
 	});
 });
+
+describe("hu210_the_path_looks_as_drawn", () => {
+	it("hu210_steps_ahead_say_who_and_when_they_are_skipped", async () => {
+		const t = await started(ruledType);
+		const pad = named(t.panel(), "Write a Pad");
+
+		expect(pad?.note).toContain("Skipped when");
+		expect(named(t.panel(), "Review")).toMatchObject({ at: { kind: "label", text: "Reviewer" }, button: { label: "Skip" } });
+		expect(named(t.panel(), "Checks")).toMatchObject({ at: { kind: "label", text: "GitHub" } });
+	});
+
+	it("hu210_skip_asks_side_by_side_and_names_the_step", async () => {
+		const t = await started(plainType);
+
+		await t.runs.skipAsk(1, "review");
+
+		const els = t.panel()?.elements ?? {};
+
+		expect(Object.values(els).find((one) => one.kind === "action-bar" && one.children.length === 2)).toMatchObject({ kind: "action-bar" });
+		expect(Object.values(els).filter((one) => one.kind === "button").map((one) => (one.kind === "button" ? one.label : ""))).toEqual(expect.arrayContaining(["Skip Review", "Keep it"]));
+	});
+
+	it("hu210_a_skipped_step_shows_who_at_the_right_and_put_it_back_under_the_reason", async () => {
+		const t = await started(plainType);
+
+		await skipReview(t, "tiny edit");
+
+		expect(named(t.panel(), "Review")).toMatchObject({ mark: "skipped", note: "tiny edit", at: { kind: "label", text: "Skipped by you" }, button: { label: "Put it back", after: "note" } });
+	});
+
+	it("hu210_merge_says_the_todo_ends_unreviewed_after_a_skipped_review", async () => {
+		const t = await started(plainType);
+
+		await skipReview(t, "tiny edit");
+
+		expect(named(t.panel(), "Merge")?.note).toContain("Then the Todo ends as “Merged, not reviewed”");
+	});
+});
+
+describe("hu157_the_accepted_types_own_names", () => {
+	it("hu157_accepted_type_names", async () => {
+		const names = ["Write a Pad", "Look into it", "Read it"];
+		const t = await started({ ...ruledType, steps: [ask, step("look", "Look into it", "Agent"), pad, step("read", "Read it", "You"), build, checks, review, merge] });
+
+		expect(names.every((name) => named(t.panel(), name) !== undefined)).toBe(true);
+	});
+
+	it("hu157_no_accepted_type_keeps_six_names", async () => {
+		const t = await started({ ...ruledType, steps: [ask, build, checks, review, merge] });
+		const steps = t.panel()?.elements ? Object.values(t.panel()?.elements ?? {}).flatMap((one) => (one.kind === "path" ? one.steps.map((s) => s.name) : [])) : [];
+
+		expect(steps.every((name) => !["Your pick", "Write a Pad", "Look into it", "Read it", "Look at it in the App"].includes(name))).toBe(true);
+	});
+});
+

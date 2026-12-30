@@ -439,6 +439,12 @@ pub enum Element {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional)]
         main: Option<bool>,
+        #[schemars(
+            description = "HU217: the button is drawn as a left-aligned row, with a line under its label and a word at its right."
+        )]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        row: Option<ButtonRow>,
     },
     Input {
         #[schemars(length(max = 200))]
@@ -454,6 +460,12 @@ pub enum Element {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional)]
         mono: Option<bool>,
+        #[schemars(
+            description = "HU209: with an action, losing focus sends one click with the text in `inputs` under `name`; without one the text waits for the next button."
+        )]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        action: Option<PanelAction>,
     },
     #[schemars(
         description = "EP30: titled columns side by side, each a stack of cards; the App counts the cards."
@@ -590,6 +602,12 @@ pub enum Element {
     Path {
         #[schemars(length(max = 24))]
         steps: Vec<PathStep>,
+        #[schemars(
+            description = "HU217: draw the steps as hollow circles and ticks joined by a line, with the time or who at the right edge."
+        )]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        joined: Option<bool>,
     },
     #[schemars(description = "HU154: rows of a label and a value, each with an age and a tone.")]
     Facts {

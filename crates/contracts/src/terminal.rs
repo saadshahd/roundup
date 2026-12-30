@@ -27,6 +27,9 @@ pub struct SpawnParams {
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 pub struct TerminalId {
+    #[serde(deserialize_with = "terminal_id")]
+    #[schemars(schema_with = "terminal_id_schema")]
+    #[specta(type = String)]
     pub id: String,
 }
 
@@ -252,6 +255,9 @@ pub struct ExitedEvent {
     description = "X13, X16: `terminal.read`. New output as plain text: from `after`, or from `reader`'s cursor."
 )]
 pub struct ReadParams {
+    #[serde(deserialize_with = "terminal_id")]
+    #[schemars(schema_with = "terminal_id_schema")]
+    #[specta(type = String)]
     pub id: String,
     #[schemars(
         description = "Read from this offset (a `next`, or the `offset` of a screen); the cursor stays as it was.\nAbsent: read from `reader`'s cursor and move it to `next`."
@@ -293,6 +299,9 @@ pub struct Read {
     description = "X13: `terminal.search`. The lines of the output log that match a regular expression."
 )]
 pub struct SearchParams {
+    #[serde(deserialize_with = "terminal_id")]
+    #[schemars(schema_with = "terminal_id_schema")]
+    #[specta(type = String)]
     pub id: String,
     #[schemars(
         description = "A regular expression (Rust `regex` syntax), matched against each line."
@@ -364,4 +373,27 @@ pub struct KeystrokeSample {
 pub struct Measurement {
     pub at: f64,
     pub samples: Vec<KeystrokeSample>,
+}
+
+fn terminal_id<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let sent = serde_json::Value::deserialize(deserializer)?;
+    match &sent {
+        serde_json::Value::Number(n) if n.is_u64() => Ok(n.to_string()),
+        serde_json::Value::String(s) if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) => {
+            Ok(s.clone())
+        }
+        _ => Err(serde::de::Error::custom(format!(
+            "id must be a number: 85, not {sent}"
+        ))),
+    }
+}
+
+fn terminal_id_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "description": "The Terminal's id: an integer, or a string of digits.",
+        "anyOf": [
+            {"type": "integer", "minimum": 0},
+            {"type": "string", "pattern": "^[0-9]+$"}
+        ]
+    })
 }

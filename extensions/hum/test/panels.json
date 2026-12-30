@@ -1223,51 +1223,6 @@
         "tone": "amber",
         "label": "you"
       },
-      "wait-23-actions": {
-        "kind": "action-bar",
-        "default": "wait-23-choice-0",
-        "children": [
-          "wait-23-choice-0",
-          "wait-23-choice-1",
-          "wait-23-choice-2"
-        ]
-      },
-      "wait-23-choice-0": {
-        "kind": "button",
-        "label": "Change",
-        "action": {
-          "name": "answer",
-          "args": {},
-          "answer": {
-            "todo": 23,
-            "choice": "Change"
-          }
-        }
-      },
-      "wait-23-choice-1": {
-        "kind": "button",
-        "label": "Draft first",
-        "action": {
-          "name": "answer",
-          "args": {},
-          "answer": {
-            "todo": 23,
-            "choice": "Draft first"
-          }
-        }
-      },
-      "wait-23-choice-2": {
-        "kind": "button",
-        "label": "Find out",
-        "action": {
-          "name": "answer",
-          "args": {},
-          "answer": {
-            "todo": 23,
-            "choice": "Find out"
-          }
-        }
-      },
       "wait-23": {
         "kind": "wait-row",
         "icon": "clock",
@@ -1277,8 +1232,7 @@
         "children": [
           "wait-23-pick",
           "wait-23-pick-why",
-          "wait-23-title",
-          "wait-23-actions"
+          "wait-23-title"
         ],
         "mark": "now-yours",
         "holder": "You"
@@ -1972,7 +1926,8 @@
             "mark": "next",
             "name": "Merge"
           }
-        ]
+        ],
+        "joined": true
       },
       "type-Change-look": {
         "kind": "segments",
@@ -2114,7 +2069,8 @@
             "mark": "next",
             "name": "Merge"
           }
-        ]
+        ],
+        "joined": true
       },
       "type-Draft first-look": {
         "kind": "segments",
@@ -2227,7 +2183,8 @@
             "mark": "next",
             "name": "Read it"
           }
-        ]
+        ],
+        "joined": true
       },
       "type-Find out-leave": {
         "kind": "button",
@@ -2350,7 +2307,8 @@
             "mark": "next",
             "name": "Merge"
           }
-        ]
+        ],
+        "joined": true
       },
       "type-Draft first-look": {
         "kind": "segments",
@@ -2463,7 +2421,8 @@
             "mark": "next",
             "name": "Read it"
           }
-        ]
+        ],
+        "joined": true
       },
       "type-Find out-leave": {
         "kind": "button",
@@ -2586,7 +2545,8 @@
             "mark": "next",
             "name": "Merge"
           }
-        ]
+        ],
+        "joined": true
       },
       "type-Draft first-look": {
         "kind": "segments",
@@ -2699,7 +2659,8 @@
             "mark": "next",
             "name": "Read it"
           }
-        ]
+        ],
+        "joined": true
       },
       "type-Find out-leave": {
         "kind": "button",
@@ -2812,7 +2773,8 @@
             "mark": "next",
             "name": "Merge"
           }
-        ]
+        ],
+        "joined": true
       },
       "type-Draft first": {
         "kind": "wait-row",
@@ -2838,7 +2800,8 @@
             "mark": "next",
             "name": "Read it"
           }
-        ]
+        ],
+        "joined": true
       },
       "type-Find out": {
         "kind": "wait-row",
@@ -2874,7 +2837,7 @@
     "elements": {
       "editor-head": {
         "kind": "heading",
-        "text": "Types of work"
+        "text": "Hum runs 3 types of work here"
       },
       "pick-Draft first": {
         "kind": "button",
@@ -2885,7 +2848,10 @@
             "type": "Draft first"
           }
         },
-        "main": true
+        "row": {
+          "note": "Done when: its PR is reviewed and merged.",
+          "selected": true
+        }
       },
       "pick-Find out": {
         "kind": "button",
@@ -2895,6 +2861,10 @@
           "args": {
             "type": "Find out"
           }
+        },
+        "row": {
+          "note": "Done when: you have read the answer.",
+          "selected": false
         }
       },
       "pick-Change": {
@@ -2905,6 +2875,10 @@
           "args": {
             "type": "Change"
           }
+        },
+        "row": {
+          "note": "Done when: its PR is reviewed and merged.",
+          "selected": false
         }
       },
       "again": {
@@ -2918,6 +2892,33 @@
       "type-head": {
         "kind": "heading",
         "text": "Draft first"
+      },
+      "type-done": {
+        "kind": "text",
+        "text": "Done when: its PR is reviewed and merged.",
+        "quiet": true
+      },
+      "save": {
+        "kind": "button",
+        "label": "Save",
+        "action": {
+          "name": "hum.save-type",
+          "args": {}
+        },
+        "main": true,
+        "off": true
+      },
+      "save-bar": {
+        "kind": "action-bar",
+        "default": "save",
+        "children": [
+          "save"
+        ]
+      },
+      "after": {
+        "kind": "text",
+        "text": "New Todos take what you save. Todos in flight keep the flow they started with.",
+        "quiet": true
       },
       "draft-down": {
         "kind": "button",
@@ -2939,15 +2940,23 @@
           }
         }
       },
+      "draft-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "draft-down",
+          "draft-remove"
+        ]
+      },
       "draft-from": {
         "kind": "text",
         "text": "23 of 23 asks: a draft written",
         "quiet": true
       },
-      "draft-engine": {
+      "draft-run": {
         "kind": "select",
         "label": "Runs on",
-        "name": "draft.engine",
+        "name": "draft.run",
         "value": "(unset)",
         "options": [
           {
@@ -2957,22 +2966,10 @@
           {
             "id": "claude",
             "label": "Claude Code"
-          }
-        ],
-        "action": {
-          "name": "hum.edit",
-          "args": {}
-        }
-      },
-      "draft-model": {
-        "kind": "select",
-        "label": "Model",
-        "name": "draft.model",
-        "value": "(unset)",
-        "options": [
+          },
           {
-            "id": "(unset)",
-            "label": "Default"
+            "id": "claude|opus",
+            "label": "Claude Code · Opus"
           }
         ],
         "action": {
@@ -3002,7 +2999,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           }
         ],
         "action": {
@@ -3040,6 +3037,15 @@
           }
         }
       },
+      "pick-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "pick-up",
+          "pick-down",
+          "pick-remove"
+        ]
+      },
       "pick-from": {
         "kind": "text",
         "text": "Part of the type",
@@ -3057,7 +3063,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -3108,15 +3114,24 @@
           }
         }
       },
+      "issue-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "issue-up",
+          "issue-down",
+          "issue-remove"
+        ]
+      },
       "issue-from": {
         "kind": "text",
         "text": "23 of 23 asks: an Issue filed",
         "quiet": true
       },
-      "issue-engine": {
+      "issue-run": {
         "kind": "select",
         "label": "Runs on",
-        "name": "issue.engine",
+        "name": "issue.run",
         "value": "(unset)",
         "options": [
           {
@@ -3126,22 +3141,10 @@
           {
             "id": "claude",
             "label": "Claude Code"
-          }
-        ],
-        "action": {
-          "name": "hum.edit",
-          "args": {}
-        }
-      },
-      "issue-model": {
-        "kind": "select",
-        "label": "Model",
-        "name": "issue.model",
-        "value": "(unset)",
-        "options": [
+          },
           {
-            "id": "(unset)",
-            "label": "Default"
+            "id": "claude|opus",
+            "label": "Claude Code · Opus"
           }
         ],
         "action": {
@@ -3171,7 +3174,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -3227,15 +3230,24 @@
           }
         }
       },
+      "build-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "build-up",
+          "build-down",
+          "build-remove"
+        ]
+      },
       "build-from": {
         "kind": "text",
         "text": "Part of the type",
         "quiet": true
       },
-      "build-engine": {
+      "build-run": {
         "kind": "select",
         "label": "Runs on",
-        "name": "build.engine",
+        "name": "build.run",
         "value": "(unset)",
         "options": [
           {
@@ -3245,22 +3257,10 @@
           {
             "id": "claude",
             "label": "Claude Code"
-          }
-        ],
-        "action": {
-          "name": "hum.edit",
-          "args": {}
-        }
-      },
-      "build-model": {
-        "kind": "select",
-        "label": "Model",
-        "name": "build.model",
-        "value": "(unset)",
-        "options": [
+          },
           {
-            "id": "(unset)",
-            "label": "Default"
+            "id": "claude|opus",
+            "label": "Claude Code · Opus"
           }
         ],
         "action": {
@@ -3290,7 +3290,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -3349,6 +3349,15 @@
           }
         }
       },
+      "checks-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "checks-up",
+          "checks-down",
+          "checks-remove"
+        ]
+      },
       "checks-from": {
         "kind": "text",
         "text": "Part of the type",
@@ -3366,7 +3375,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -3429,6 +3438,15 @@
           }
         }
       },
+      "review-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "review-up",
+          "review-down",
+          "review-remove"
+        ]
+      },
       "review-from": {
         "kind": "text",
         "text": "0 of 23 PRs were sent back by a review",
@@ -3446,7 +3464,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -3523,6 +3541,15 @@
           }
         }
       },
+      "look-app-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "look-app-up",
+          "look-app-down",
+          "look-app-remove"
+        ]
+      },
       "look-app-from": {
         "kind": "text",
         "text": "23 of 23 asks: an answer while the PR was open",
@@ -3540,7 +3567,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -3608,7 +3635,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -3665,107 +3692,126 @@
             "name": "Draft",
             "id": "draft",
             "children": [
-              "draft-down",
-              "draft-remove",
+              "draft-bar",
               "draft-from",
-              "draft-engine",
-              "draft-model",
+              "draft-run",
               "draft-prompt",
               "draft-fails"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: It comes to you",
+            "at": {
+              "kind": "label",
+              "text": "Agent"
+            }
           },
           {
             "mark": "next",
             "name": "Pick",
             "id": "pick",
             "children": [
-              "pick-up",
-              "pick-down",
-              "pick-remove",
+              "pick-bar",
               "pick-from",
               "pick-fails",
               "pick-limits"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: Back to Draft",
+            "at": {
+              "kind": "label",
+              "text": "You"
+            }
           },
           {
             "mark": "next",
             "name": "Issue",
             "id": "issue",
             "children": [
-              "issue-up",
-              "issue-down",
-              "issue-remove",
+              "issue-bar",
               "issue-from",
-              "issue-engine",
-              "issue-model",
+              "issue-run",
               "issue-prompt",
               "issue-fails",
               "issue-tick"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: It comes to you",
+            "at": {
+              "kind": "label",
+              "text": "Agent"
+            }
           },
           {
             "mark": "next",
             "name": "Build and open a PR",
             "id": "build",
             "children": [
-              "build-up",
-              "build-down",
-              "build-remove",
+              "build-bar",
               "build-from",
-              "build-engine",
-              "build-model",
+              "build-run",
               "build-prompt",
               "build-fails",
               "build-limits"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: It comes to you",
+            "at": {
+              "kind": "label",
+              "text": "Agent"
+            }
           },
           {
             "mark": "next",
             "name": "Checks",
             "id": "checks",
             "children": [
-              "checks-up",
-              "checks-down",
-              "checks-remove",
+              "checks-bar",
               "checks-from",
               "checks-fails",
               "checks-limits"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: Back to Build and open a PR",
+            "at": {
+              "kind": "label",
+              "text": "GitHub"
+            }
           },
           {
             "mark": "next",
             "name": "Review",
             "id": "review",
             "children": [
-              "review-up",
-              "review-down",
-              "review-remove",
+              "review-bar",
               "review-from",
               "review-fails",
               "review-tick",
               "review-limits"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: Back to Build and open a PR",
+            "at": {
+              "kind": "label",
+              "text": "Reviewer"
+            }
           },
           {
             "mark": "next",
             "name": "Look at it in the App",
             "id": "look-app",
             "children": [
-              "look-app-up",
-              "look-app-down",
-              "look-app-remove",
+              "look-app-bar",
               "look-app-from",
               "look-app-fails",
               "look-app-tick",
               "look-app-limits"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: Back to Build and open a PR",
+            "at": {
+              "kind": "label",
+              "text": "You"
+            }
           },
           {
             "mark": "next",
@@ -3776,48 +3822,23 @@
               "merge-fails",
               "merge-limits"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: Back to Build and open a PR",
+            "at": {
+              "kind": "label",
+              "text": "hum"
+            }
           }
-        ]
+        ],
+        "joined": true
       },
-      "add-agent": {
+      "add-step": {
         "kind": "button",
-        "label": "Add a step for an Agent",
+        "label": "Add a step",
         "action": {
           "name": "hum.add-step",
-          "args": {
-            "value": "Agent"
-          }
-        }
-      },
-      "add-you": {
-        "kind": "button",
-        "label": "Add a step for You",
-        "action": {
-          "name": "hum.add-step",
-          "args": {
-            "value": "You"
-          }
-        }
-      },
-      "save": {
-        "kind": "button",
-        "label": "Save",
-        "action": {
-          "name": "hum.save-type",
           "args": {}
-        },
-        "main": true,
-        "off": true
-      },
-      "discard": {
-        "kind": "button",
-        "label": "Discard",
-        "action": {
-          "name": "hum.discard",
-          "args": {}
-        },
-        "off": true
+        }
       },
       "editor": {
         "kind": "split",
@@ -3830,11 +3851,11 @@
         ],
         "right": [
           "type-head",
+          "type-done",
+          "save-bar",
+          "after",
           "type-path",
-          "add-agent",
-          "add-you",
-          "save",
-          "discard"
+          "add-step"
         ]
       },
       "back": {
@@ -3859,18 +3880,22 @@
     "elements": {
       "editor-head": {
         "kind": "heading",
-        "text": "Types of work"
+        "text": "Hum runs 3 types of work here"
       },
       "pick-Draft first": {
         "kind": "button",
-        "label": "Draft first (not saved)",
+        "label": "Draft first",
         "action": {
           "name": "hum.pick-type",
           "args": {
             "type": "Draft first"
           }
         },
-        "main": true
+        "row": {
+          "note": "Done when: its PR is reviewed and merged.",
+          "side": "Not saved",
+          "selected": true
+        }
       },
       "pick-Find out": {
         "kind": "button",
@@ -3880,6 +3905,10 @@
           "args": {
             "type": "Find out"
           }
+        },
+        "row": {
+          "note": "Done when: you have read the answer.",
+          "selected": false
         }
       },
       "pick-Change": {
@@ -3890,6 +3919,10 @@
           "args": {
             "type": "Change"
           }
+        },
+        "row": {
+          "note": "Done when: its PR is reviewed and merged.",
+          "selected": false
         }
       },
       "again": {
@@ -3903,6 +3936,42 @@
       "type-head": {
         "kind": "heading",
         "text": "Draft first"
+      },
+      "type-done": {
+        "kind": "text",
+        "text": "Done when: its PR is reviewed and merged.",
+        "quiet": true
+      },
+      "save": {
+        "kind": "button",
+        "label": "Save",
+        "action": {
+          "name": "hum.save-type",
+          "args": {}
+        },
+        "main": true,
+        "off": false
+      },
+      "discard": {
+        "kind": "button",
+        "label": "Discard",
+        "action": {
+          "name": "hum.discard",
+          "args": {}
+        }
+      },
+      "save-bar": {
+        "kind": "action-bar",
+        "default": "save",
+        "children": [
+          "save",
+          "discard"
+        ]
+      },
+      "after": {
+        "kind": "text",
+        "text": "New Todos take what you save. Todos in flight keep the flow they started with.",
+        "quiet": true
       },
       "draft-down": {
         "kind": "button",
@@ -3924,15 +3993,23 @@
           }
         }
       },
+      "draft-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "draft-down",
+          "draft-remove"
+        ]
+      },
       "draft-from": {
         "kind": "text",
         "text": "23 of 23 asks: a draft written",
         "quiet": true
       },
-      "draft-engine": {
+      "draft-run": {
         "kind": "select",
         "label": "Runs on",
-        "name": "draft.engine",
+        "name": "draft.run",
         "value": "(unset)",
         "options": [
           {
@@ -3942,22 +4019,10 @@
           {
             "id": "claude",
             "label": "Claude Code"
-          }
-        ],
-        "action": {
-          "name": "hum.edit",
-          "args": {}
-        }
-      },
-      "draft-model": {
-        "kind": "select",
-        "label": "Model",
-        "name": "draft.model",
-        "value": "(unset)",
-        "options": [
+          },
           {
-            "id": "(unset)",
-            "label": "Default"
+            "id": "claude|opus",
+            "label": "Claude Code · Opus"
           }
         ],
         "action": {
@@ -3987,7 +4052,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           }
         ],
         "action": {
@@ -4025,6 +4090,15 @@
           }
         }
       },
+      "pick-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "pick-up",
+          "pick-down",
+          "pick-remove"
+        ]
+      },
       "pick-from": {
         "kind": "text",
         "text": "Part of the type",
@@ -4042,7 +4116,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -4093,15 +4167,24 @@
           }
         }
       },
+      "issue-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "issue-up",
+          "issue-down",
+          "issue-remove"
+        ]
+      },
       "issue-from": {
         "kind": "text",
         "text": "23 of 23 asks: an Issue filed",
         "quiet": true
       },
-      "issue-engine": {
+      "issue-run": {
         "kind": "select",
         "label": "Runs on",
-        "name": "issue.engine",
+        "name": "issue.run",
         "value": "(unset)",
         "options": [
           {
@@ -4111,22 +4194,10 @@
           {
             "id": "claude",
             "label": "Claude Code"
-          }
-        ],
-        "action": {
-          "name": "hum.edit",
-          "args": {}
-        }
-      },
-      "issue-model": {
-        "kind": "select",
-        "label": "Model",
-        "name": "issue.model",
-        "value": "(unset)",
-        "options": [
+          },
           {
-            "id": "(unset)",
-            "label": "Default"
+            "id": "claude|opus",
+            "label": "Claude Code · Opus"
           }
         ],
         "action": {
@@ -4156,7 +4227,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -4212,15 +4283,24 @@
           }
         }
       },
+      "build-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "build-up",
+          "build-down",
+          "build-remove"
+        ]
+      },
       "build-from": {
         "kind": "text",
         "text": "Part of the type",
         "quiet": true
       },
-      "build-engine": {
+      "build-run": {
         "kind": "select",
         "label": "Runs on",
-        "name": "build.engine",
+        "name": "build.run",
         "value": "(unset)",
         "options": [
           {
@@ -4230,22 +4310,10 @@
           {
             "id": "claude",
             "label": "Claude Code"
-          }
-        ],
-        "action": {
-          "name": "hum.edit",
-          "args": {}
-        }
-      },
-      "build-model": {
-        "kind": "select",
-        "label": "Model",
-        "name": "build.model",
-        "value": "(unset)",
-        "options": [
+          },
           {
-            "id": "(unset)",
-            "label": "Default"
+            "id": "claude|opus",
+            "label": "Claude Code · Opus"
           }
         ],
         "action": {
@@ -4275,7 +4343,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -4334,6 +4402,15 @@
           }
         }
       },
+      "checks-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "checks-up",
+          "checks-down",
+          "checks-remove"
+        ]
+      },
       "checks-from": {
         "kind": "text",
         "text": "Part of the type",
@@ -4351,7 +4428,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -4414,6 +4491,15 @@
           }
         }
       },
+      "review-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "review-up",
+          "review-down",
+          "review-remove"
+        ]
+      },
       "review-from": {
         "kind": "text",
         "text": "0 of 23 PRs were sent back by a review",
@@ -4431,7 +4517,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -4508,6 +4594,15 @@
           }
         }
       },
+      "look-app-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "look-app-up",
+          "look-app-down",
+          "look-app-remove"
+        ]
+      },
       "look-app-from": {
         "kind": "text",
         "text": "23 of 23 asks: an answer while the PR was open",
@@ -4525,7 +4620,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -4606,6 +4701,15 @@
           }
         }
       },
+      "step-1-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "step-1-up",
+          "step-1-down",
+          "step-1-remove"
+        ]
+      },
       "step-1-from": {
         "kind": "text",
         "text": "Added by you",
@@ -4615,32 +4719,45 @@
         "kind": "input",
         "label": "Name",
         "name": "step-1.name",
-        "value": ""
-      },
-      "step-1-who": {
-        "kind": "select",
-        "label": "Who",
-        "name": "step-1.who",
-        "value": "Agent",
-        "options": [
-          {
-            "id": "Agent",
-            "label": "Agent"
-          },
-          {
-            "id": "You",
-            "label": "You"
-          }
-        ],
+        "value": "",
         "action": {
           "name": "hum.edit",
           "args": {}
         }
       },
-      "step-1-engine": {
+      "step-1-who": {
+        "kind": "segments",
+        "label": "Who",
+        "value": "step-1-who-Agent",
+        "segments": [
+          {
+            "id": "step-1-who-Agent",
+            "label": "Agent",
+            "action": {
+              "name": "hum.set-who",
+              "args": {
+                "step": "step-1",
+                "value": "Agent"
+              }
+            }
+          },
+          {
+            "id": "step-1-who-You",
+            "label": "You",
+            "action": {
+              "name": "hum.set-who",
+              "args": {
+                "step": "step-1",
+                "value": "You"
+              }
+            }
+          }
+        ]
+      },
+      "step-1-run": {
         "kind": "select",
         "label": "Runs on",
-        "name": "step-1.engine",
+        "name": "step-1.run",
         "value": "(unset)",
         "options": [
           {
@@ -4650,22 +4767,10 @@
           {
             "id": "claude",
             "label": "Claude Code"
-          }
-        ],
-        "action": {
-          "name": "hum.edit",
-          "args": {}
-        }
-      },
-      "step-1-model": {
-        "kind": "select",
-        "label": "Model",
-        "name": "step-1.model",
-        "value": "(unset)",
-        "options": [
+          },
           {
-            "id": "(unset)",
-            "label": "Default"
+            "id": "claude|opus",
+            "label": "Claude Code · Opus"
           }
         ],
         "action": {
@@ -4687,7 +4792,7 @@
         "kind": "select",
         "label": "If it fails",
         "name": "step-1.fails",
-        "value": "(unset)",
+        "value": "you",
         "options": [
           {
             "id": "(unset)",
@@ -4695,7 +4800,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -4758,7 +4863,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -4819,126 +4924,147 @@
             "name": "Draft",
             "id": "draft",
             "children": [
-              "draft-down",
-              "draft-remove",
+              "draft-bar",
               "draft-from",
-              "draft-engine",
-              "draft-model",
+              "draft-run",
               "draft-prompt",
               "draft-fails"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: It comes to you",
+            "at": {
+              "kind": "label",
+              "text": "Agent"
+            }
           },
           {
             "mark": "next",
             "name": "Pick",
             "id": "pick",
             "children": [
-              "pick-up",
-              "pick-down",
-              "pick-remove",
+              "pick-bar",
               "pick-from",
               "pick-fails",
               "pick-limits"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: Back to Draft",
+            "at": {
+              "kind": "label",
+              "text": "You"
+            }
           },
           {
             "mark": "next",
             "name": "Issue",
             "id": "issue",
             "children": [
-              "issue-up",
-              "issue-down",
-              "issue-remove",
+              "issue-bar",
               "issue-from",
-              "issue-engine",
-              "issue-model",
+              "issue-run",
               "issue-prompt",
               "issue-fails",
               "issue-tick"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: It comes to you",
+            "at": {
+              "kind": "label",
+              "text": "Agent"
+            }
           },
           {
             "mark": "next",
             "name": "Build and open a PR",
             "id": "build",
             "children": [
-              "build-up",
-              "build-down",
-              "build-remove",
+              "build-bar",
               "build-from",
-              "build-engine",
-              "build-model",
+              "build-run",
               "build-prompt",
               "build-fails",
               "build-limits"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: It comes to you",
+            "at": {
+              "kind": "label",
+              "text": "Agent"
+            }
           },
           {
             "mark": "next",
             "name": "Checks",
             "id": "checks",
             "children": [
-              "checks-up",
-              "checks-down",
-              "checks-remove",
+              "checks-bar",
               "checks-from",
               "checks-fails",
               "checks-limits"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: Back to Build and open a PR",
+            "at": {
+              "kind": "label",
+              "text": "GitHub"
+            }
           },
           {
             "mark": "next",
             "name": "Review",
             "id": "review",
             "children": [
-              "review-up",
-              "review-down",
-              "review-remove",
+              "review-bar",
               "review-from",
               "review-fails",
               "review-tick",
               "review-limits"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: Back to Build and open a PR",
+            "at": {
+              "kind": "label",
+              "text": "Reviewer"
+            }
           },
           {
             "mark": "next",
             "name": "Look at it in the App",
             "id": "look-app",
             "children": [
-              "look-app-up",
-              "look-app-down",
-              "look-app-remove",
+              "look-app-bar",
               "look-app-from",
               "look-app-fails",
               "look-app-tick",
               "look-app-limits"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: Back to Build and open a PR",
+            "at": {
+              "kind": "label",
+              "text": "You"
+            }
           },
           {
-            "mark": "next",
+            "mark": "added",
             "name": "New step",
             "id": "step-1",
             "children": [
-              "step-1-up",
-              "step-1-down",
-              "step-1-remove",
+              "step-1-bar",
               "step-1-from",
               "step-1-name",
               "step-1-who",
-              "step-1-engine",
-              "step-1-model",
+              "step-1-run",
               "step-1-prompt",
               "step-1-fails",
               "step-1-tick"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: It comes to you",
+            "at": {
+              "kind": "label",
+              "text": "Agent"
+            }
           },
           {
             "mark": "next",
@@ -4949,52 +5075,23 @@
               "merge-fails",
               "merge-limits"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: Back to Build and open a PR",
+            "at": {
+              "kind": "label",
+              "text": "hum"
+            }
           }
-        ]
+        ],
+        "joined": true
       },
-      "add-agent": {
+      "add-step": {
         "kind": "button",
-        "label": "Add a step for an Agent",
+        "label": "Add a step",
         "action": {
           "name": "hum.add-step",
-          "args": {
-            "value": "Agent"
-          }
-        }
-      },
-      "add-you": {
-        "kind": "button",
-        "label": "Add a step for You",
-        "action": {
-          "name": "hum.add-step",
-          "args": {
-            "value": "You"
-          }
-        }
-      },
-      "unsaved": {
-        "kind": "text",
-        "text": "Not saved"
-      },
-      "save": {
-        "kind": "button",
-        "label": "Save",
-        "action": {
-          "name": "hum.save-type",
           "args": {}
-        },
-        "main": true,
-        "off": false
-      },
-      "discard": {
-        "kind": "button",
-        "label": "Discard",
-        "action": {
-          "name": "hum.discard",
-          "args": {}
-        },
-        "off": false
+        }
       },
       "editor": {
         "kind": "split",
@@ -5007,12 +5104,11 @@
         ],
         "right": [
           "type-head",
+          "type-done",
+          "save-bar",
+          "after",
           "type-path",
-          "add-agent",
-          "add-you",
-          "unsaved",
-          "save",
-          "discard"
+          "add-step"
         ]
       },
       "back": {
@@ -5037,18 +5133,22 @@
     "elements": {
       "editor-head": {
         "kind": "heading",
-        "text": "Types of work"
+        "text": "Hum runs 3 types of work here"
       },
       "pick-Draft first": {
         "kind": "button",
-        "label": "Draft first (not saved)",
+        "label": "Draft first",
         "action": {
           "name": "hum.pick-type",
           "args": {
             "type": "Draft first"
           }
         },
-        "main": true
+        "row": {
+          "note": "Done when: its PR is reviewed and merged.",
+          "side": "Not saved",
+          "selected": true
+        }
       },
       "pick-Find out": {
         "kind": "button",
@@ -5058,6 +5158,10 @@
           "args": {
             "type": "Find out"
           }
+        },
+        "row": {
+          "note": "Done when: you have read the answer.",
+          "selected": false
         }
       },
       "pick-Change": {
@@ -5068,6 +5172,10 @@
           "args": {
             "type": "Change"
           }
+        },
+        "row": {
+          "note": "Done when: its PR is reviewed and merged.",
+          "selected": false
         }
       },
       "again": {
@@ -5081,6 +5189,42 @@
       "type-head": {
         "kind": "heading",
         "text": "Draft first"
+      },
+      "type-done": {
+        "kind": "text",
+        "text": "Done when: its PR is reviewed and merged.",
+        "quiet": true
+      },
+      "save": {
+        "kind": "button",
+        "label": "Save",
+        "action": {
+          "name": "hum.save-type",
+          "args": {}
+        },
+        "main": true,
+        "off": false
+      },
+      "discard": {
+        "kind": "button",
+        "label": "Discard",
+        "action": {
+          "name": "hum.discard",
+          "args": {}
+        }
+      },
+      "save-bar": {
+        "kind": "action-bar",
+        "default": "save",
+        "children": [
+          "save",
+          "discard"
+        ]
+      },
+      "after": {
+        "kind": "text",
+        "text": "New Todos take what you save. Todos in flight keep the flow they started with.",
+        "quiet": true
       },
       "draft-down": {
         "kind": "button",
@@ -5102,15 +5246,23 @@
           }
         }
       },
+      "draft-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "draft-down",
+          "draft-remove"
+        ]
+      },
       "draft-from": {
         "kind": "text",
         "text": "23 of 23 asks: a draft written",
         "quiet": true
       },
-      "draft-engine": {
+      "draft-run": {
         "kind": "select",
         "label": "Runs on",
-        "name": "draft.engine",
+        "name": "draft.run",
         "value": "(unset)",
         "options": [
           {
@@ -5120,22 +5272,10 @@
           {
             "id": "claude",
             "label": "Claude Code"
-          }
-        ],
-        "action": {
-          "name": "hum.edit",
-          "args": {}
-        }
-      },
-      "draft-model": {
-        "kind": "select",
-        "label": "Model",
-        "name": "draft.model",
-        "value": "(unset)",
-        "options": [
+          },
           {
-            "id": "(unset)",
-            "label": "Default"
+            "id": "claude|opus",
+            "label": "Claude Code · Opus"
           }
         ],
         "action": {
@@ -5165,7 +5305,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           }
         ],
         "action": {
@@ -5203,6 +5343,15 @@
           }
         }
       },
+      "pick-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "pick-up",
+          "pick-down",
+          "pick-remove"
+        ]
+      },
       "pick-from": {
         "kind": "text",
         "text": "Part of the type",
@@ -5220,7 +5369,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -5271,15 +5420,24 @@
           }
         }
       },
+      "issue-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "issue-up",
+          "issue-down",
+          "issue-remove"
+        ]
+      },
       "issue-from": {
         "kind": "text",
         "text": "23 of 23 asks: an Issue filed",
         "quiet": true
       },
-      "issue-engine": {
+      "issue-run": {
         "kind": "select",
         "label": "Runs on",
-        "name": "issue.engine",
+        "name": "issue.run",
         "value": "(unset)",
         "options": [
           {
@@ -5289,22 +5447,10 @@
           {
             "id": "claude",
             "label": "Claude Code"
-          }
-        ],
-        "action": {
-          "name": "hum.edit",
-          "args": {}
-        }
-      },
-      "issue-model": {
-        "kind": "select",
-        "label": "Model",
-        "name": "issue.model",
-        "value": "(unset)",
-        "options": [
+          },
           {
-            "id": "(unset)",
-            "label": "Default"
+            "id": "claude|opus",
+            "label": "Claude Code · Opus"
           }
         ],
         "action": {
@@ -5334,7 +5480,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -5390,15 +5536,24 @@
           }
         }
       },
+      "build-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "build-up",
+          "build-down",
+          "build-remove"
+        ]
+      },
       "build-from": {
         "kind": "text",
         "text": "Part of the type",
         "quiet": true
       },
-      "build-engine": {
+      "build-run": {
         "kind": "select",
         "label": "Runs on",
-        "name": "build.engine",
+        "name": "build.run",
         "value": "(unset)",
         "options": [
           {
@@ -5408,22 +5563,10 @@
           {
             "id": "claude",
             "label": "Claude Code"
-          }
-        ],
-        "action": {
-          "name": "hum.edit",
-          "args": {}
-        }
-      },
-      "build-model": {
-        "kind": "select",
-        "label": "Model",
-        "name": "build.model",
-        "value": "(unset)",
-        "options": [
+          },
           {
-            "id": "(unset)",
-            "label": "Default"
+            "id": "claude|opus",
+            "label": "Claude Code · Opus"
           }
         ],
         "action": {
@@ -5453,7 +5596,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -5512,6 +5655,15 @@
           }
         }
       },
+      "checks-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "checks-up",
+          "checks-down",
+          "checks-remove"
+        ]
+      },
       "checks-from": {
         "kind": "text",
         "text": "Part of the type",
@@ -5529,7 +5681,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -5592,6 +5744,15 @@
           }
         }
       },
+      "review-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "review-up",
+          "review-down",
+          "review-remove"
+        ]
+      },
       "review-from": {
         "kind": "text",
         "text": "0 of 23 PRs were sent back by a review",
@@ -5609,7 +5770,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -5686,6 +5847,15 @@
           }
         }
       },
+      "look-app-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "look-app-up",
+          "look-app-down",
+          "look-app-remove"
+        ]
+      },
       "look-app-from": {
         "kind": "text",
         "text": "23 of 23 asks: an answer while the PR was open",
@@ -5703,7 +5873,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -5784,6 +5954,15 @@
           }
         }
       },
+      "step-1-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "step-1-up",
+          "step-1-down",
+          "step-1-remove"
+        ]
+      },
       "step-1-from": {
         "kind": "text",
         "text": "Added by you",
@@ -5793,32 +5972,45 @@
         "kind": "input",
         "label": "Name",
         "name": "step-1.name",
-        "value": ""
-      },
-      "step-1-who": {
-        "kind": "select",
-        "label": "Who",
-        "name": "step-1.who",
-        "value": "Agent",
-        "options": [
-          {
-            "id": "Agent",
-            "label": "Agent"
-          },
-          {
-            "id": "You",
-            "label": "You"
-          }
-        ],
+        "value": "",
         "action": {
           "name": "hum.edit",
           "args": {}
         }
       },
-      "step-1-engine": {
+      "step-1-who": {
+        "kind": "segments",
+        "label": "Who",
+        "value": "step-1-who-Agent",
+        "segments": [
+          {
+            "id": "step-1-who-Agent",
+            "label": "Agent",
+            "action": {
+              "name": "hum.set-who",
+              "args": {
+                "step": "step-1",
+                "value": "Agent"
+              }
+            }
+          },
+          {
+            "id": "step-1-who-You",
+            "label": "You",
+            "action": {
+              "name": "hum.set-who",
+              "args": {
+                "step": "step-1",
+                "value": "You"
+              }
+            }
+          }
+        ]
+      },
+      "step-1-run": {
         "kind": "select",
         "label": "Runs on",
-        "name": "step-1.engine",
+        "name": "step-1.run",
         "value": "(unset)",
         "options": [
           {
@@ -5828,22 +6020,10 @@
           {
             "id": "claude",
             "label": "Claude Code"
-          }
-        ],
-        "action": {
-          "name": "hum.edit",
-          "args": {}
-        }
-      },
-      "step-1-model": {
-        "kind": "select",
-        "label": "Model",
-        "name": "step-1.model",
-        "value": "(unset)",
-        "options": [
+          },
           {
-            "id": "(unset)",
-            "label": "Default"
+            "id": "claude|opus",
+            "label": "Claude Code · Opus"
           }
         ],
         "action": {
@@ -5865,7 +6045,7 @@
         "kind": "select",
         "label": "If it fails",
         "name": "step-1.fails",
-        "value": "(unset)",
+        "value": "you",
         "options": [
           {
             "id": "(unset)",
@@ -5873,7 +6053,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -5949,6 +6129,15 @@
           }
         }
       },
+      "step-2-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "step-2-up",
+          "step-2-down",
+          "step-2-remove"
+        ]
+      },
       "step-2-from": {
         "kind": "text",
         "text": "Added by you",
@@ -5958,33 +6147,46 @@
         "kind": "input",
         "label": "Name",
         "name": "step-2.name",
-        "value": ""
-      },
-      "step-2-who": {
-        "kind": "select",
-        "label": "Who",
-        "name": "step-2.who",
-        "value": "You",
-        "options": [
-          {
-            "id": "Agent",
-            "label": "Agent"
-          },
-          {
-            "id": "You",
-            "label": "You"
-          }
-        ],
+        "value": "",
         "action": {
           "name": "hum.edit",
           "args": {}
         }
       },
+      "step-2-who": {
+        "kind": "segments",
+        "label": "Who",
+        "value": "step-2-who-You",
+        "segments": [
+          {
+            "id": "step-2-who-Agent",
+            "label": "Agent",
+            "action": {
+              "name": "hum.set-who",
+              "args": {
+                "step": "step-2",
+                "value": "Agent"
+              }
+            }
+          },
+          {
+            "id": "step-2-who-You",
+            "label": "You",
+            "action": {
+              "name": "hum.set-who",
+              "args": {
+                "step": "step-2",
+                "value": "You"
+              }
+            }
+          }
+        ]
+      },
       "step-2-fails": {
         "kind": "select",
         "label": "If it fails",
         "name": "step-2.fails",
-        "value": "(unset)",
+        "value": "you",
         "options": [
           {
             "id": "(unset)",
@@ -5992,7 +6194,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -6059,7 +6261,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -6124,142 +6326,166 @@
             "name": "Draft",
             "id": "draft",
             "children": [
-              "draft-down",
-              "draft-remove",
+              "draft-bar",
               "draft-from",
-              "draft-engine",
-              "draft-model",
+              "draft-run",
               "draft-prompt",
               "draft-fails"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: It comes to you",
+            "at": {
+              "kind": "label",
+              "text": "Agent"
+            }
           },
           {
             "mark": "next",
             "name": "Pick",
             "id": "pick",
             "children": [
-              "pick-up",
-              "pick-down",
-              "pick-remove",
+              "pick-bar",
               "pick-from",
               "pick-fails",
               "pick-limits"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: Back to Draft",
+            "at": {
+              "kind": "label",
+              "text": "You"
+            }
           },
           {
             "mark": "next",
             "name": "Issue",
             "id": "issue",
             "children": [
-              "issue-up",
-              "issue-down",
-              "issue-remove",
+              "issue-bar",
               "issue-from",
-              "issue-engine",
-              "issue-model",
+              "issue-run",
               "issue-prompt",
               "issue-fails",
               "issue-tick"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: It comes to you",
+            "at": {
+              "kind": "label",
+              "text": "Agent"
+            }
           },
           {
             "mark": "next",
             "name": "Build and open a PR",
             "id": "build",
             "children": [
-              "build-up",
-              "build-down",
-              "build-remove",
+              "build-bar",
               "build-from",
-              "build-engine",
-              "build-model",
+              "build-run",
               "build-prompt",
               "build-fails",
               "build-limits"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: It comes to you",
+            "at": {
+              "kind": "label",
+              "text": "Agent"
+            }
           },
           {
             "mark": "next",
             "name": "Checks",
             "id": "checks",
             "children": [
-              "checks-up",
-              "checks-down",
-              "checks-remove",
+              "checks-bar",
               "checks-from",
               "checks-fails",
               "checks-limits"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: Back to Build and open a PR",
+            "at": {
+              "kind": "label",
+              "text": "GitHub"
+            }
           },
           {
             "mark": "next",
             "name": "Review",
             "id": "review",
             "children": [
-              "review-up",
-              "review-down",
-              "review-remove",
+              "review-bar",
               "review-from",
               "review-fails",
               "review-tick",
               "review-limits"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: Back to Build and open a PR",
+            "at": {
+              "kind": "label",
+              "text": "Reviewer"
+            }
           },
           {
             "mark": "next",
             "name": "Look at it in the App",
             "id": "look-app",
             "children": [
-              "look-app-up",
-              "look-app-down",
-              "look-app-remove",
+              "look-app-bar",
               "look-app-from",
               "look-app-fails",
               "look-app-tick",
               "look-app-limits"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: Back to Build and open a PR",
+            "at": {
+              "kind": "label",
+              "text": "You"
+            }
           },
           {
-            "mark": "next",
+            "mark": "added",
             "name": "New step",
             "id": "step-1",
             "children": [
-              "step-1-up",
-              "step-1-down",
-              "step-1-remove",
+              "step-1-bar",
               "step-1-from",
               "step-1-name",
               "step-1-who",
-              "step-1-engine",
-              "step-1-model",
+              "step-1-run",
               "step-1-prompt",
               "step-1-fails",
               "step-1-tick"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: It comes to you",
+            "at": {
+              "kind": "label",
+              "text": "Agent"
+            }
           },
           {
-            "mark": "next",
+            "mark": "added",
             "name": "New step",
             "id": "step-2",
             "children": [
-              "step-2-up",
-              "step-2-down",
-              "step-2-remove",
+              "step-2-bar",
               "step-2-from",
               "step-2-name",
               "step-2-who",
               "step-2-fails",
               "step-2-tick"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: It comes to you",
+            "at": {
+              "kind": "label",
+              "text": "You"
+            }
           },
           {
             "mark": "next",
@@ -6270,52 +6496,23 @@
               "merge-fails",
               "merge-limits"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: Back to Build and open a PR",
+            "at": {
+              "kind": "label",
+              "text": "hum"
+            }
           }
-        ]
+        ],
+        "joined": true
       },
-      "add-agent": {
+      "add-step": {
         "kind": "button",
-        "label": "Add a step for an Agent",
+        "label": "Add a step",
         "action": {
           "name": "hum.add-step",
-          "args": {
-            "value": "Agent"
-          }
-        }
-      },
-      "add-you": {
-        "kind": "button",
-        "label": "Add a step for You",
-        "action": {
-          "name": "hum.add-step",
-          "args": {
-            "value": "You"
-          }
-        }
-      },
-      "unsaved": {
-        "kind": "text",
-        "text": "Not saved"
-      },
-      "save": {
-        "kind": "button",
-        "label": "Save",
-        "action": {
-          "name": "hum.save-type",
           "args": {}
-        },
-        "main": true,
-        "off": false
-      },
-      "discard": {
-        "kind": "button",
-        "label": "Discard",
-        "action": {
-          "name": "hum.discard",
-          "args": {}
-        },
-        "off": false
+        }
       },
       "editor": {
         "kind": "split",
@@ -6328,12 +6525,11 @@
         ],
         "right": [
           "type-head",
+          "type-done",
+          "save-bar",
+          "after",
           "type-path",
-          "add-agent",
-          "add-you",
-          "unsaved",
-          "save",
-          "discard"
+          "add-step"
         ]
       },
       "back": {
@@ -6358,16 +6554,21 @@
     "elements": {
       "editor-head": {
         "kind": "heading",
-        "text": "Types of work"
+        "text": "Hum runs 3 types of work here"
       },
       "pick-Draft first": {
         "kind": "button",
-        "label": "Draft first (not saved)",
+        "label": "Draft first",
         "action": {
           "name": "hum.pick-type",
           "args": {
             "type": "Draft first"
           }
+        },
+        "row": {
+          "note": "Done when: its PR is reviewed and merged.",
+          "side": "Not saved",
+          "selected": false
         }
       },
       "pick-Find out": {
@@ -6379,7 +6580,10 @@
             "type": "Find out"
           }
         },
-        "main": true
+        "row": {
+          "note": "Done when: you have read the answer.",
+          "selected": true
+        }
       },
       "pick-Change": {
         "kind": "button",
@@ -6389,6 +6593,10 @@
           "args": {
             "type": "Change"
           }
+        },
+        "row": {
+          "note": "Done when: its PR is reviewed and merged.",
+          "selected": false
         }
       },
       "again": {
@@ -6402,6 +6610,33 @@
       "type-head": {
         "kind": "heading",
         "text": "Find out"
+      },
+      "type-done": {
+        "kind": "text",
+        "text": "Done when: you have read the answer.",
+        "quiet": true
+      },
+      "save": {
+        "kind": "button",
+        "label": "Save",
+        "action": {
+          "name": "hum.save-type",
+          "args": {}
+        },
+        "main": true,
+        "off": true
+      },
+      "save-bar": {
+        "kind": "action-bar",
+        "default": "save",
+        "children": [
+          "save"
+        ]
+      },
+      "after": {
+        "kind": "text",
+        "text": "New Todos take what you save. Todos in flight keep the flow they started with.",
+        "quiet": true
       },
       "look-down": {
         "kind": "button",
@@ -6423,15 +6658,23 @@
           }
         }
       },
+      "look-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "look-down",
+          "look-remove"
+        ]
+      },
       "look-from": {
         "kind": "text",
         "text": "Part of the type",
         "quiet": true
       },
-      "look-engine": {
+      "look-run": {
         "kind": "select",
         "label": "Runs on",
-        "name": "look.engine",
+        "name": "look.run",
         "value": "(unset)",
         "options": [
           {
@@ -6441,22 +6684,10 @@
           {
             "id": "claude",
             "label": "Claude Code"
-          }
-        ],
-        "action": {
-          "name": "hum.edit",
-          "args": {}
-        }
-      },
-      "look-model": {
-        "kind": "select",
-        "label": "Model",
-        "name": "look.model",
-        "value": "(unset)",
-        "options": [
+          },
           {
-            "id": "(unset)",
-            "label": "Default"
+            "id": "claude|opus",
+            "label": "Claude Code · Opus"
           }
         ],
         "action": {
@@ -6486,7 +6717,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           }
         ],
         "action": {
@@ -6524,15 +6755,24 @@
           }
         }
       },
+      "pad-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "pad-up",
+          "pad-down",
+          "pad-remove"
+        ]
+      },
       "pad-from": {
         "kind": "text",
         "text": "Part of the type",
         "quiet": true
       },
-      "pad-engine": {
+      "pad-run": {
         "kind": "select",
         "label": "Runs on",
-        "name": "pad.engine",
+        "name": "pad.run",
         "value": "(unset)",
         "options": [
           {
@@ -6542,22 +6782,10 @@
           {
             "id": "claude",
             "label": "Claude Code"
-          }
-        ],
-        "action": {
-          "name": "hum.edit",
-          "args": {}
-        }
-      },
-      "pad-model": {
-        "kind": "select",
-        "label": "Model",
-        "name": "pad.model",
-        "value": "(unset)",
-        "options": [
+          },
           {
-            "id": "(unset)",
-            "label": "Default"
+            "id": "claude|opus",
+            "label": "Claude Code · Opus"
           }
         ],
         "action": {
@@ -6587,7 +6815,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           },
           {
             "id": "look",
@@ -6613,7 +6841,11 @@
         "kind": "input",
         "label": "Rule",
         "name": "pad.optional",
-        "value": "when the answer is long"
+        "value": "when the answer is long",
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
       },
       "read-from": {
         "kind": "text",
@@ -6632,7 +6864,7 @@
           },
           {
             "id": "you",
-            "label": "Comes to you"
+            "label": "It comes to you"
           },
           {
             "id": "look",
@@ -6669,33 +6901,38 @@
             "name": "Look into it",
             "id": "look",
             "children": [
-              "look-down",
-              "look-remove",
+              "look-bar",
               "look-from",
-              "look-engine",
-              "look-model",
+              "look-run",
               "look-prompt",
               "look-fails"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: Stops the Todo",
+            "at": {
+              "kind": "label",
+              "text": "Agent"
+            }
           },
           {
             "mark": "optional",
             "name": "Write a Pad",
             "id": "pad",
             "children": [
-              "pad-up",
-              "pad-down",
-              "pad-remove",
+              "pad-bar",
               "pad-from",
-              "pad-engine",
-              "pad-model",
+              "pad-run",
               "pad-prompt",
               "pad-fails",
               "pad-tick",
               "pad-rule"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "Skipped when when the answer is long\nIf it fails: Stops the Todo",
+            "at": {
+              "kind": "label",
+              "text": "Agent"
+            }
           },
           {
             "mark": "next",
@@ -6706,48 +6943,23 @@
               "read-fails",
               "read-limits"
             ],
-            "show": "open"
+            "show": "open",
+            "note": "If it fails: Back to Look into it",
+            "at": {
+              "kind": "label",
+              "text": "You"
+            }
           }
-        ]
+        ],
+        "joined": true
       },
-      "add-agent": {
+      "add-step": {
         "kind": "button",
-        "label": "Add a step for an Agent",
+        "label": "Add a step",
         "action": {
           "name": "hum.add-step",
-          "args": {
-            "value": "Agent"
-          }
-        }
-      },
-      "add-you": {
-        "kind": "button",
-        "label": "Add a step for You",
-        "action": {
-          "name": "hum.add-step",
-          "args": {
-            "value": "You"
-          }
-        }
-      },
-      "save": {
-        "kind": "button",
-        "label": "Save",
-        "action": {
-          "name": "hum.save-type",
           "args": {}
-        },
-        "main": true,
-        "off": true
-      },
-      "discard": {
-        "kind": "button",
-        "label": "Discard",
-        "action": {
-          "name": "hum.discard",
-          "args": {}
-        },
-        "off": true
+        }
       },
       "editor": {
         "kind": "split",
@@ -6760,11 +6972,11 @@
         ],
         "right": [
           "type-head",
+          "type-done",
+          "save-bar",
+          "after",
           "type-path",
-          "add-agent",
-          "add-you",
-          "save",
-          "discard"
+          "add-step"
         ]
       },
       "back": {
@@ -6882,7 +7094,8 @@
             "mark": "next",
             "name": "Merge"
           }
-        ]
+        ],
+        "joined": true
       },
       "add-step": {
         "kind": "button",

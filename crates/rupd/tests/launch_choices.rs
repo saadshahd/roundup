@@ -526,7 +526,7 @@ impl Auto {
             .door
             .request(
                 "agent.spawn",
-                json!({"cwd":self.run.dir.path(), "engine":choice["engine"], "model":choice["model"], "effort":choice["effort"], "role":"job", "order":order}),
+                json!({"cwd":self.run.dir.path(), "engine":choice["engine"], "model":choice["model"], "effort":choice["effort"], "worktree":choice["worktree"], "role":"job", "order":order}),
             )
             .await
             .unwrap();
@@ -619,10 +619,21 @@ fn pair(node: &Value) -> (Value, Value) {
 #[tokio::test]
 async fn ar3_quota_exhausted_marks_the_pair_until_resets_at() {
     let auto = Auto::start().await;
-    let first = auto.spawn("auto").await;
+    let init =
+        "git init -q -b main && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m x";
+    let ran = std::process::Command::new("sh")
+        .args(["-c", init])
+        .current_dir(auto.run.dir.path())
+        .status();
+    assert!(ran.unwrap().success());
+    let first = auto
+        .spawn_with(json!({"engine":"auto","worktree":{"branch":"keep"}}))
+        .await;
+    assert!(first["worktree"].is_object(), "{first}");
     auto.exhaust(&first, RESETS_AT).await;
     let second = auto.replacement(&first).await;
     assert_ne!(pair(&second), pair(&first));
+    assert_eq!(second["worktree"], first["worktree"]);
     let third = auto.spawn("auto").await;
     assert_ne!(pair(&third), pair(&first));
 }
@@ -922,6 +933,25 @@ async fn ar15_a_door_that_hits_quota_marks_its_engine_and_starts_nothing() {
     );
     let next = auto.spawn("auto").await;
     assert_ne!(pair(&next), (json!("claude-code"), json!("fable")));
+    let ws = auto
+        .run
+        .user
+        .request("rail.createWorkstream", json!({"name":"auto-door"}))
+        .await
+        .unwrap();
+    let start = json!({"id":ws["id"], "engine":"auto"});
+    auto.run
+        .user
+        .request("rail.startDoor", start)
+        .await
+        .unwrap();
+    let on_auto = auto.run.node(&ws["id"]).await;
+    assert!(on_auto["route_reason"].is_string(), "{on_auto}");
+    auto.exhaust(&on_auto, RESETS_AT).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let tree = auto.tree().await;
+    let still = tree.iter().find(|n| n["id"] == ws["id"]).unwrap();
+    assert!(still["terminal_id"].is_string(), "{still}");
 }
 
 #[tokio::test]
