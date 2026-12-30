@@ -31,9 +31,11 @@ const FIELDS: readonly Field[] = ["name", "who", "prompt", "optional", "fails"];
 
 const RUN = "run";
 
+const DEFAULT_RUN = "Claude Code · Sonnet";
+
 const doneWhen = (type: Type): string => (type.end === "answer" ? "Done when: you have read the answer." : "Done when: its PR is reviewed and merged.");
 
-const FAILS = (step: Step, earlier: readonly Step[]): string => (step.fails === undefined ? "Stops the Todo" : step.fails === "you" ? "It comes to you" : `Back to ${earlier.find((one) => one.id === step.fails)?.name || step.fails}`);
+const FAILS = (step: Step, earlier: readonly Step[]): string => (step.fails === undefined ? "Stops the Todo" : step.fails === "you" ? "you" : `Back to ${earlier.find((one) => one.id === step.fails)?.name || step.fails}`);
 
 const ADDED = /^step-\d+$/;
 
@@ -101,14 +103,14 @@ export const createEditor = (host: EditorHost) => {
 		const fails = fault?.step === step.id;
 		const mark = fails ? "at-fault" : ADDED.test(step.id) ? "added" : step.optional === undefined ? "next" : "optional";
 
-		if (step.id === "ask") return { mark, name: step.name };
+		if (step.id === "ask") return { mark, name: step.name, at: { kind: "you" } };
 
 		const bar: string[] = [];
 
 		if (canMove(step) || (!isEnd(step) && step.id !== "ask")) {
-			if (at > 1) bar.push(put(key("up"), { kind: "button", label: "Move up", action: { name: "hum.move-up", args: { step: step.id } } }));
+			if (at > 1) bar.push(put(key("up"), { kind: "button", label: "↑", action: { name: "hum.move-up", args: { step: step.id } } }));
 
-			if (at < type.steps.length - 1) bar.push(put(key("down"), { kind: "button", label: "Move down", action: { name: "hum.move-down", args: { step: step.id } } }));
+			if (at < type.steps.length - 1) bar.push(put(key("down"), { kind: "button", label: "↓", action: { name: "hum.move-down", args: { step: step.id } } }));
 		}
 
 		if (!isEnd(step)) bar.push(put(key("remove"), button("Remove", "hum.remove-step", { step: step.id })));
@@ -136,13 +138,13 @@ export const createEditor = (host: EditorHost) => {
 			const lost = step.engine !== undefined && step.model !== undefined && !options.some((one) => one.id === `${step.engine}|${step.model}`);
 			const value = step.engine === undefined ? UNSET : step.model === undefined ? step.engine : `${step.engine}|${step.model}`;
 
-			add("run", { kind: "select", label: "Runs on", name: `${step.id}.${RUN}`, value, options: [{ id: UNSET, label: "Default" }, ...options, ...(lost ? [{ id: value, label: runLine ?? value }] : [])], action: { name: "hum.edit", args: {} } });
+			add("run", { kind: "select", label: "Runs on", name: `${step.id}.${RUN}`, value, options: [{ id: UNSET, label: runLine ?? DEFAULT_RUN }, ...options, ...(lost ? [{ id: value, label: runLine ?? value }] : [])], action: { name: "hum.edit", args: {} } });
 			add("prompt", { kind: "text-area", label: "Prompt", name: `${step.id}.prompt`, value: step.prompt ?? "", action: { name: "hum.edit", args: {} } });
 		}
 
 		const earlier = type.steps.slice(0, at).filter((one) => one.id !== "ask");
 
-		add("fails", { kind: "select", label: "If it fails", name: `${step.id}.fails`, value: step.fails ?? UNSET, options: [{ id: UNSET, label: "Stops the Todo" }, { id: "you", label: "It comes to you" }, ...earlier.map((one) => ({ id: one.id, label: `Back to ${one.name || one.id}` }))], action: { name: "hum.edit", args: {} } });
+		add("fails", { kind: "select", label: "If it fails", name: `${step.id}.fails`, value: step.fails ?? UNSET, options: [{ id: UNSET, label: "Stops the Todo" }, { id: "you", label: "You" }, ...earlier.map((one) => ({ id: one.id, label: `Back to ${one.name || one.id}` }))], action: { name: "hum.edit", args: {} } });
 
 		if (canBeOptional(step, type.end) || step.id === "review") {
 			add("tick", { kind: "toggle", label: step.optional === undefined ? "Runs every time" : "Hum skips it when", name: `${step.id}.tick`, on: step.optional !== undefined, action: { name: "hum.edit", args: {} } });
@@ -157,8 +159,6 @@ export const createEditor = (host: EditorHost) => {
 		const limits = [step.fails !== undefined && step.fails !== "you" ? `Fixes: up to ${MAX_FIXES} tries, then it comes to you` : undefined, step.id === "build" && type.end === "merged" ? `Parts: work too big for one PR is split, up to ${MAX_PARTS}` : undefined].filter((line) => line !== undefined);
 
 		if (limits.length > 0) add("limits", { kind: "facts", rows: limits.map((line, index) => ({ label: index === 0 ? "Limits" : "", value: line })) });
-
-		if (fails) add("fault", { kind: "text", text: fault.line, error: true });
 
 		const note = [step.who === "Agent" ? runLine : undefined, step.optional === undefined ? undefined : step.optional === "" ? "Only you skip it" : `Skipped when ${step.optional}`, `If it fails: ${FAILS(step, earlier)}`].filter((line) => line !== undefined).join("\n");
 		const drawn: PathStep = { mark, name: step.name === "" ? "New step" : step.name, id: step.id, children, show: "open", note, at: { kind: "label", text: step.id === "review" ? "Reviewer" : step.who } };
@@ -222,6 +222,9 @@ export const createEditor = (host: EditorHost) => {
 		if (!dirty && after?.undoable === true) bar.push(put("undo", button("Undo", "hum.undo-save")));
 
 		right.push(put("save-bar", { kind: "action-bar", default: "save", children: bar }));
+
+		if (fault !== undefined) right.push(put(`${fault.step}-fault`, { kind: "text", text: fault.line, error: true }));
+
 		right.push(put("after", { kind: "text", text: "New Todos take what you save. Todos in flight keep the flow they started with.", quiet: true }));
 
 		if (after !== undefined && after.flying.length > 0) right.push(put("flying", { kind: "text", text: `Saved for new Todos. In flight, still on the flow they started with: ${after.flying.join(", ")}`, quiet: true }));

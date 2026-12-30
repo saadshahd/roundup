@@ -27,7 +27,7 @@ const setup = async (over: Partial<PageHost> = {}, seeded: readonly Type[] = [ch
 		save: async (type, examples) => void (await types.save(type, examples)),
 		types: () => types.all(),
 		offers: async () => [{ id: "claude", label: "Claude Code", models: [{ id: "opus", label: "Opus" }] }],
-		inFlight: async () => ["#7"],
+		inFlight: async () => ["Fix the login"],
 		own: async () => [],
 		undo: (name) => types.undo(name),
 		hadTodo: async () => true,
@@ -175,7 +175,7 @@ describe("hu209_discard_and_undo", () => {
 		expect(saved?.type.steps.find((one) => one.id === "review")).toMatchObject({ engine: "claude", model: "opus", edited: true });
 		expect(saved?.type.steps.map((one) => one.name)).toContain("Lint");
 		expect(s.text()).toContain("New Todos take what you save. Todos in flight keep the flow they started with.");
-		expect(s.text()).toContain("#7");
+		expect(s.text()).toContain("Fix the login");
 
 		await s.click("hum.undo-save");
 		expect((await s.types.newest("Change"))?.type.steps.map((one) => one.name)).not.toContain("Lint");
@@ -314,7 +314,7 @@ describe("hu209_the_editor_looks_as_drawn", () => {
 		await s.click("hum.save-type");
 
 		expect(el(s, "save-bar")).toMatchObject({ children: expect.arrayContaining(["save", "undo"]) });
-		expect(el(s, "flying")).toMatchObject({ text: "Saved for new Todos. In flight, still on the flow they started with: #7" });
+		expect(el(s, "flying")).toMatchObject({ text: "Saved for new Todos. In flight, still on the flow they started with: Fix the login" });
 	});
 
 	it("hu209_steps_one_add_button_who_segments_and_one_runs_on", async () => {
