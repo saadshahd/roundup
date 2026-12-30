@@ -7,6 +7,8 @@ export const copy = {
   panel: (name: string) => `${name} panel`,
   waits: "Waits",
   sending: sharedCopy.sending,
+  moveUp: "Move up",
+  moveDown: "Move down",
   dismiss: sharedCopy.cancel,
   off: (name: string, project: string) => `${name} is off in ${project}`,
   didNotStart: (name: string) => `${name} did not start`,
