@@ -397,6 +397,20 @@ impl Shared {
         let class = auto_route::WorkClass::Fix.name();
         let mut rail = self.rail();
         rail.mark_exhausted(&engine, &model, until)?;
+        if engine == crate::agy::engine().0 {
+            let launched = crate::agy::models::launch_model(&model, node.effort().as_deref(), true)
+                .unwrap_or_else(|| model.clone());
+            let group = crate::agy::group_of(&launched);
+            for sibling in models::list()
+                .engines
+                .into_iter()
+                .filter(|offer| offer.id == engine)
+                .flat_map(|offer| offer.models)
+                .filter(|choice| crate::agy::group_of(&choice.id) == group)
+            {
+                rail.mark_exhausted(&engine, &sibling.id, until)?;
+            }
+        }
         if node.route_reason().is_none() {
             return Ok(None);
         }
@@ -674,5 +688,31 @@ mod tests {
             Some(("claude-code".to_owned(), "sonnet".to_owned()))
         );
         assert_eq!(history(&shared).outcomes.len(), 1);
+    }
+
+    #[test]
+    fn ar15_an_agy_tier_stop_marks_every_listed_model_of_its_group() {
+        crate::agy::models::TEST_READ.with(|read| {
+            *read.borrow_mut() = Some(
+                [
+                    "gemini-4-neon-medium",
+                    "gemini-4-hydrogen-low",
+                    "claude-opus-5-5-low",
+                ]
+                .map(|id| (id.to_owned(), id.to_owned()))
+                .to_vec(),
+            );
+        });
+        let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+        let node = agent(&shared, "agy", Some("opus"), None);
+        shared.mark_quota_exhausted(&node, UNTIL).unwrap();
+        let seen = history(&shared).exhausted;
+        crate::agy::models::TEST_READ.with(|read| *read.borrow_mut() = None);
+        let marked = |id: &str| seen.contains_key(&("agy".to_owned(), id.to_owned()));
+        assert!(
+            marked("gemini-4-neon-medium") && marked("gemini-4-hydrogen-low"),
+            "{seen:?}"
+        );
+        assert!(!marked("claude-opus-5-5-low"));
     }
 }

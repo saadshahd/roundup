@@ -22,6 +22,28 @@ fn is_current(reading: &Reading, now: i64) -> bool {
     }
 }
 
+fn kept_windows(
+    conn: &rusqlite::Connection,
+    engine: &str,
+    group: &str,
+) -> Vec<crate::auto_route::Window> {
+    let Ok(mut stmt) = conn.prepare(
+        "SELECT used_pct, resets_at, window_secs FROM engine_reading_windows
+         WHERE engine = ?1 AND grp = ?2 ORDER BY window_secs",
+    ) else {
+        return Vec::new();
+    };
+    stmt.query_map([engine, group], |row| {
+        Ok(crate::auto_route::Window {
+            used_pct: row.get(0)?,
+            resets_at: row.get(1)?,
+            window_secs: row.get(2)?,
+        })
+    })
+    .map(|rows| rows.flatten().collect())
+    .unwrap_or_default()
+}
+
 pub(crate) fn unix_now() -> i64 {
     time::OffsetDateTime::now_utc().unix_timestamp()
 }
@@ -346,7 +368,14 @@ impl Limits {
             .cache
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        for (engine, group, reading) in rows.flatten() {
+        let rows: Vec<_> = rows.flatten().collect();
+        for (engine, group, mut reading) in rows {
+            let windows = kept_windows(&conn, &engine, &group);
+            if !windows.is_empty() {
+                let read_at = reading.read_at;
+                reading = Reading::from_windows(&windows, now, reading.headroom.cost_weight);
+                reading.read_at = read_at;
+            }
             cache.entry((engine, group)).or_insert(reading);
         }
     }
@@ -377,10 +406,27 @@ impl Limits {
             }
             let _ = conn.execute(&sql, params.as_slice());
         }
+        let _ = conn.execute(
+            "DELETE FROM engine_reading_windows WHERE engine = ?1",
+            [engine],
+        );
         for (group, reading) in self.groups(engine) {
             let Some(read_at) = reading.read_at else {
                 continue;
             };
+            for window in &reading.windows {
+                let _ = conn.execute(
+                    "INSERT INTO engine_reading_windows (engine, grp, used_pct, resets_at, window_secs)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    rusqlite::params![
+                        engine,
+                        group,
+                        window.used_pct,
+                        window.resets_at,
+                        window.window_secs
+                    ],
+                );
+            }
             let _ = conn.execute(
                 "INSERT OR REPLACE INTO engine_readings
                  (engine, grp, remaining_pct, resets_at, cost_weight, burn_ratio, window_secs, read_at)
