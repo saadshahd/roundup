@@ -177,6 +177,8 @@ export const drawDiff = async (value: FileComparison, mount: HTMLElement, hooks:
   const { VirtualizedFileDiff, Virtualizer, processFile, preloadHighlighter, getFiletypeFromFileName } = await (library ??= import("@pierre/diffs").then(module => {
     module.registerCustomTheme("github-light", () => import("@pierre/highlights/themes/github-light"), "zed");
     module.registerCustomTheme("github-dark-default", () => import("@pierre/highlights/themes/github-dark-default"), "zed");
+    module.setCustomExtension("blood", "rust");
+    module.setCustomExtension("rt", "rust");
 
     return module;
   }));
