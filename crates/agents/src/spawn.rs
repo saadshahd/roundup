@@ -534,6 +534,11 @@ impl Agents {
             .on_core(here!(), move |shared| {
                 let mut rail = shared.rail();
                 let node = rail.node(crate::rail::agent_id(&id)?)?;
+                if let Some(kept) =
+                    rail.first_instruction_text(crate::rail::agent_id(&id)?, &attempt)?
+                {
+                    return Ok((node, Some(kept)));
+                }
                 let spawn_prompt = rail.spawn_prompt(crate::rail::agent_id(&id)?)?;
                 let mut prompt = order::first_input(
                     first,

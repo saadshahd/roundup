@@ -27,6 +27,10 @@ fn holding_git(dir: &Path) -> (Git, PathBuf) {
 }
 
 async fn spawn_named(f: &Fixture, caller: &str, branch: &str) -> Result<RailNode, RpcError> {
+    spawn_with(f, caller, json!({"worktree": {"branch": branch}})).await
+}
+
+async fn spawn_with(f: &Fixture, caller: &str, extra: Value) -> Result<RailNode, RpcError> {
     let mut ctx = f.ctx();
     ctx.actor = Actor {
         kind: contracts::ActorKind::Agent,
@@ -34,8 +38,11 @@ async fn spawn_named(f: &Fixture, caller: &str, branch: &str) -> Result<RailNode
         parent: None,
     };
     let cwd = f.dir.path().to_string_lossy().into_owned();
-    let params =
-        json!({"name": "audit", "cwd": cwd, "role": "job", "worktree": {"branch": branch}});
+    let mut params = json!({"name": "audit", "cwd": cwd, "role": "job"});
+    params
+        .as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
     let node = f.agents.call(&ctx, "agent.spawn", params).await?;
     Ok(serde_json::from_value(node).unwrap())
 }
@@ -109,4 +116,32 @@ async fn hu135_an_ended_agent_on_the_branch_does_not_block_a_new_spawn() {
 
     assert_ne!(second.id, first.id);
     assert_reused(&second, &first);
+}
+
+fn ordered(branch: &str) -> Value {
+    json!({"worktree": {"branch": branch}, "order": {"kind": "work", "ask": "write the hours", "limits": []}})
+}
+
+fn without_claude(f: &Fixture) -> (PathBuf, PathBuf) {
+    let (bin, away) = (
+        f.dir.path().join("fake-claude"),
+        f.dir.path().join("fake-claude.away"),
+    );
+    std::fs::rename(&bin, &away).unwrap();
+    (bin, away)
+}
+
+#[tokio::test]
+async fn hu135_a_spawn_with_an_order_whose_start_fails_twice_names_the_start_failure() {
+    let wrapper = tempfile::tempdir().unwrap();
+    let (git, _broken) = holding_git(wrapper.path());
+    let f = Fixture::in_git_project("sleep 30", git);
+    let caller = f.spawn(None, None).await.unwrap().base.id;
+    without_claude(&f);
+
+    let err = spawn_with(&f, &caller, ordered("audit-5"))
+        .await
+        .unwrap_err();
+
+    assert!(!err.to_string().contains("UNIQUE constraint"), "{err}");
 }
