@@ -261,6 +261,7 @@ struct Shared {
     scan: Scan,
     steer_bound: Duration,
     receipt_bound: Duration,
+    resume_ack_cap: Option<Duration>,
     first_prompt_bound: Duration,
     order_pause: Duration,
     ready_bound: Duration,

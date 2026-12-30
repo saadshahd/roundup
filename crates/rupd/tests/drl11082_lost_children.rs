@@ -278,10 +278,10 @@ async fn drl11082b_the_restart_note_names_each_unreattached_child() {
         .status()
         .unwrap();
     assert!(status.success());
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
 
     let run = restarted(run).await;
-    tokio::time::sleep(Duration::from_secs(3)).await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
     let folder = tell_door(&run, &made.door).await;
 
     let note = received(&folder).await;
