@@ -696,10 +696,6 @@ impl Agents {
             .map(drop)
     }
 
-    pub fn save_owner_for_test(&self, id: &str, terminal_id: &str) -> Result<(), RpcError> {
-        self.save_owner(id, terminal_id, rpc::socket_path().ok())
-    }
-
     pub fn set_status_for_test(&self, id: &str, status: Status) {
         self.shared.rail_view.keep_status(id, Some(status.clone()));
         self.shared.announce(

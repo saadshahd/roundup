@@ -32,14 +32,19 @@ struct Stored {
 }
 
 impl Agents {
-    pub(super) fn save_owner(
+    pub(super) async fn save_owner_on_core(
         &self,
         id: &str,
         terminal_id: &str,
         inherited: Option<PathBuf>,
     ) -> Result<(), RpcError> {
+        let (launcher, id, terminal_id) =
+            (self.launcher.clone(), id.to_owned(), terminal_id.to_owned());
         self.shared
-            .save_owner_with(&self.launcher, id, terminal_id, inherited)
+            .on_core(here!(), move |shared| {
+                shared.save_owner_with(&launcher, &id, &terminal_id, inherited)
+            })
+            .await
     }
 }
 
