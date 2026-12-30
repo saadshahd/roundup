@@ -90,6 +90,7 @@ async fn scl12256a_another_agents_call_is_forbidden() {
 async fn scl12256b_a_preview_names_who_goes_and_who_stays_and_changes_nothing() {
     let run = Run::start().await;
     let s = scene(&run).await;
+    run.settle().await;
     let before = run.call("rail.tree", Value::Null).await;
     let preview = user_call(&run, true, &names(&s)).await;
     assert_eq!(ids(&preview, "cleared"), s.go);

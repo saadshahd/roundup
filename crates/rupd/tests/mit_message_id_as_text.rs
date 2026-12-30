@@ -27,6 +27,30 @@ async fn scene() -> (
     (daemon, user, dir, data)
 }
 
+async fn message(daemon: &rupd_harness::Rupd, user: &Client) -> u64 {
+    let door = user
+        .request("rail.createWorkstream", json!({"name": "team"}))
+        .await
+        .unwrap();
+    let sender = Client::connect(&daemon.socket).await.unwrap();
+    sender
+        .request(
+            "daemon.identify",
+            json!({"actor": {"kind": "agent", "id": door["id"]}}),
+        )
+        .await
+        .unwrap();
+    sender
+        .request(
+            "message.send",
+            json!({"to": "you", "kind": "note", "body": "hi"}),
+        )
+        .await
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap()
+}
+
 fn refused() -> Vec<Value> {
     vec![
         json!("abc"),
@@ -40,21 +64,10 @@ fn refused() -> Vec<Value> {
     ]
 }
 
-async fn sent(user: &Client, dir: &Path) -> u64 {
-    user.request("agent.spawn", json!({"name": "peer", "cwd": dir}))
-        .await
-        .unwrap();
-    user.request("message.send", json!({"to": "peer", "body": "hi"}))
-        .await
-        .unwrap()["id"]
-        .as_u64()
-        .unwrap()
-}
-
 #[tokio::test]
 async fn mit1_a_message_id_given_as_digits_is_the_same_message() {
-    let (_daemon, user, dir, _data) = scene().await;
-    let id = sent(&user, dir.path()).await;
+    let (daemon, user, _dir, _data) = scene().await;
+    let id = message(&daemon, &user).await;
     let number = user
         .request("message.get", json!({"id": id}))
         .await
@@ -68,7 +81,8 @@ async fn mit1_a_message_id_given_as_digits_is_the_same_message() {
 
 #[tokio::test]
 async fn mit1_a_message_id_that_is_no_number_is_refused() {
-    let (_daemon, user, _dir, _data) = scene().await;
+    let (daemon, user, _dir, _data) = scene().await;
+    message(&daemon, &user).await;
     for bad in refused() {
         let err = user
             .request("message.get", json!({"id": bad}))
@@ -76,5 +90,6 @@ async fn mit1_a_message_id_that_is_no_number_is_refused() {
             .unwrap_err();
         let want = format!("invalid params: id must be a number: 4466, not {bad}");
         assert!(err.to_string().contains(&want), "{bad}: {err:?}");
+        assert!(!err.to_string().contains("expected u32"), "{bad}: {err:?}");
     }
 }

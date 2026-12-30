@@ -460,7 +460,7 @@ impl Agents {
         matches!(self.shared.runs().slot(id), Some(Slot::Running(run)) if !run.ended())
     }
 
-    pub async fn pickable(&self, id: &str) -> Result<RailNode, RpcError> {
+    pub async fn pickable(&self, id: &str, live: bool) -> Result<RailNode, RpcError> {
         let id = id.to_owned();
         self.shared
             .on_core(here!(), move |shared| -> Result<RailNode, RpcError> {
@@ -473,7 +473,9 @@ impl Agents {
                         "{id} is a Door: nothing to pick up"
                     )));
                 }
-                if matches!(shared.runs().slot(&id), Some(Slot::Running(run)) if !run.ended()) {
+                if !live
+                    && matches!(shared.runs().slot(&id), Some(Slot::Running(run)) if !run.ended())
+                {
                     return Err(RpcError::conflict(format!(
                         "{id} is running: nothing to pick up"
                     )));
@@ -534,7 +536,7 @@ impl Agents {
         engine: Option<&str>,
         started: Option<Started<'_>>,
     ) -> Result<RailNode, RpcError> {
-        let node = self.pickable(id).await?;
+        let node = self.pickable(id, false).await?;
         let worktree = self.shared.worktree_on_core(id).await?;
         let keeps = engine.is_none_or(|named| Some(named) == node.engine().as_deref());
         let order = node.work();
