@@ -541,7 +541,7 @@ async fn aw4_an_agent_ending_another_agents_wait_is_forbidden() {
     assert_eq!(err.code, code::NOT_FOUND);
     let err = s
         .user
-        .request("agent.wait_end", json!({ "id": s.w, "wait": "nonsense" }))
+        .request("agent.wait_end", json!({ "id": s.w, "wait": "999999" }))
         .await
         .unwrap_err();
     assert_eq!(err.code, code::NOT_FOUND);
@@ -619,4 +619,45 @@ async fn aw6_an_ended_ask_no_longer_blocks_and_a_late_answer_arrives() {
     assert_eq!(late.len(), 1);
     assert_eq!(late[0]["id"], answer["id"]);
     until_kind(&s, &s.w, contracts::Kind::Idle).await;
+}
+
+#[tokio::test]
+async fn aw7_a_wait_id_sent_as_a_whole_number_ends_the_wait() {
+    let s = Scene::start(1_000).await;
+    let wait = ask_wake(&s).await;
+    wait_for_waits(&s, &s.w, 1).await;
+    let number: i64 = wait.trim_start_matches("wake:").parse().unwrap();
+    let ended = s
+        .user
+        .request("agent.wait_end", json!({ "id": s.w, "wait": number }))
+        .await
+        .unwrap();
+    assert_eq!(ended["already_ended"], false);
+    assert_eq!(ended["wait"], wait);
+    assert_eq!(stop_notes(&s).await, 1);
+    assert_eq!(end(&s, &wait).await["already_ended"], true);
+    assert_eq!(stop_notes(&s).await, 1);
+}
+
+#[tokio::test]
+async fn aw7_a_wait_id_that_is_not_a_whole_number_is_refused_naming_the_value() {
+    let s = Scene::start(1_000).await;
+    let wait = ask_wake(&s).await;
+    wait_for_waits(&s, &s.w, 1).await;
+    for sent in [json!(1.5), json!(-3), json!(""), json!("x")] {
+        let err = s
+            .user
+            .request("agent.wait_end", json!({ "id": s.w, "wait": sent }))
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, code::INVALID_PARAMS);
+        assert!(
+            err.message.contains("wait") && err.message.contains(&sent.to_string()),
+            "{}",
+            err.message
+        );
+    }
+    assert_eq!(node_of(&s, &s.w).await.door().unwrap().waits.len(), 1);
+    assert_eq!(stop_notes(&s).await, 0);
+    assert_eq!(end(&s, &wait).await["already_ended"], false);
 }
