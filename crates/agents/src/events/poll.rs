@@ -1,20 +1,17 @@
 use super::*;
 
 impl Shared {
-    pub(super) async fn start_screen(self: &Arc<Self>, id: &str) -> Option<Vec<String>> {
-        let key = id.to_owned();
-        let terminal = self
-            .on_core(here!(), move |shared| match shared.runs().slot(&key) {
-                Some(Slot::Running(run))
-                    if !run.ended()
-                        && (run.view().status_source == crate::StatusSource::HooksUntilPrompt
-                            || run.view().reads_screen) =>
-                {
-                    Some(run.terminal_id().to_owned())
-                }
-                _ => None,
-            })
-            .await?;
+    pub(super) fn start_screen(&self, id: &str) -> Option<Vec<String>> {
+        let terminal = match self.runs().slot(id) {
+            Some(Slot::Running(run))
+                if !run.ended()
+                    && (run.view().status_source == crate::StatusSource::HooksUntilPrompt
+                        || run.view().reads_screen) =>
+            {
+                run.terminal_id().to_owned()
+            }
+            _ => return None,
+        };
         self.terminals
             .read_screen(&terminal, None)
             .ok()
