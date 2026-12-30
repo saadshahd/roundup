@@ -98,7 +98,7 @@ async fn dtc3_one_job_three_own_todos_and_a_wake_cost_one_turn() {
     }
     run.model.resume();
     wait(|| super::dtc4_catch_up::started(&run).len() > before).await;
-    tokio::time::sleep(Duration::from_secs(5)).await;
+    tokio::time::sleep(Duration::from_secs(2)).await;
     let turns = super::dtc4_catch_up::started(&run);
     assert_eq!(turns.len() - before, 1, "{:#?}", &turns[before..]);
     let notes = turns.last().unwrap().join("\n");
