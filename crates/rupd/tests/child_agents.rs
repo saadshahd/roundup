@@ -33,6 +33,7 @@ mod cc7_child_has_enter_worktree;
 mod cn1_cn2_continues_start;
 mod cne1_cne2_end_note_continuation;
 mod con6_continue_on;
+mod con8_live_pickup;
 mod daemon_log;
 mod door_actions;
 mod door_writes;

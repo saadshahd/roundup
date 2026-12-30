@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor } from "@solidjs/testing-library";
+import { cleanup, waitFor } from "@solidjs/testing-library";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { VirtualizedFileDiff, getHighlighterType, getSharedHighlighter, renderFileWithHighlighter } from "@pierre/diffs";
 import { saveAppSettings } from "../settings/preferences";
@@ -79,3 +79,43 @@ it("u7674c_the_reader_wraps_long_lines", async () => {
   await waitDiff();
   expect(readerOptions(render)).toMatchObject({ overflow: "wrap" });
 });
+
+const [KEYWORD, STRING, COMMENT] = ["fn", '"text"', "// note"];
+
+type Node = { properties?: { style?: string }; children?: Node[]; value?: string };
+
+const colourOf = (node: Node, word: string): string | undefined => {
+  const style = /color:(#[0-9a-fA-F]{6})/.exec(node.properties?.style ?? "")?.[1];
+
+  if (style && node.children?.some(child => child.value?.trim() === word)) return style;
+
+  for (const child of node.children ?? []) {
+    const found = colourOf(child, word);
+
+    if (found) return found;
+  }
+
+  return undefined;
+};
+
+const colours = async (name: string, theme: string) => {
+  const highlighter = await getSharedHighlighter({ themes: [theme], langs: ["rust"], preferredHighlighter: "highlights" });
+  const drawn = renderFileWithHighlighter({ name, contents: `${KEYWORD} a() { let s = ${STRING}; ${COMMENT}\n}\n` }, highlighter, { theme, useTokenTransformer: false, tokenizeMaxLineLength: 1000 });
+  const root: Node = { children: drawn.code };
+
+  return [colourOf(root, KEYWORD), colourOf(root, STRING), colourOf(root, COMMENT)];
+};
+
+for (const [language, name] of [["blood", "a.blood"], ["rattle", "a.rt"]] as const) {
+  for (const [mode, theme] of [["dark", "github-dark-default"], ["light", "github-light"]] as const) {
+    it(`u13155_a_${language}_file_is_drawn_with_rust_colours (${mode})`, async () => {
+      await openDiff();
+      await waitDiff();
+      const [keyword, string, comment] = await colours(name, theme);
+      expect(new Set([keyword, string, comment]).size).toBe(3);
+      expect(keyword).toBeDefined();
+      expect(string).toBeDefined();
+      expect(comment).toBeDefined();
+    });
+  }
+}

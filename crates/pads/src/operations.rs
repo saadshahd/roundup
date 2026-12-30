@@ -573,10 +573,15 @@ pub(super) fn missing(db: &rusqlite::Connection, name: &str) -> Error {
     Error::not_found(format!("pad {name}{hint}{restore}"))
 }
 
+const FILLER: [&str; 13] = [
+    "a", "an", "and", "at", "by", "for", "in", "of", "on", "or", "the", "to", "with",
+];
+
 fn words(text: &str) -> std::collections::HashSet<String> {
     text.split(|c: char| !c.is_alphanumeric())
         .filter(|w| !w.is_empty())
         .map(str::to_lowercase)
+        .filter(|w| !FILLER.contains(&w.as_str()))
         .collect()
 }
 

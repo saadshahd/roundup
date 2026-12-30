@@ -61,6 +61,35 @@ impl Shared {
     }
 }
 
+pub(crate) struct State<'a> {
+    shared: &'a Shared,
+}
+
+impl State<'_> {
+    pub(crate) fn rail(&self) -> crate::locks::RailGuard<'_> {
+        self.shared.rail()
+    }
+
+    pub(crate) fn runs(&self) -> crate::rail_view::RunsGuard<'_> {
+        self.shared.runs()
+    }
+
+    pub(crate) fn shared(&self) -> &Shared {
+        self.shared
+    }
+}
+
+impl Shared {
+    pub(crate) async fn on_state<T: Send + 'static>(
+        self: &Arc<Self>,
+        site: &'static str,
+        work: impl FnOnce(&State<'_>) -> T + Send + 'static,
+    ) -> T {
+        self.on_core(site, move |shared| work(&State { shared }))
+            .await
+    }
+}
+
 impl<S: Send + 'static> Core<S> {
     pub(crate) fn start_with(state: S, depth: usize, limit: Option<Duration>) -> io::Result<Self> {
         let (jobs, queue) = mpsc::channel(depth);
