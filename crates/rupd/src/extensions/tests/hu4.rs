@@ -332,7 +332,7 @@ async fn hu4b_only_the_starting_extension_hears_its_agents_end() {
     fx.daemon
         .bus
         .emit(Actor::daemon(), ended("stranger", "done"));
-    assert!(fx.sends_fewer_than(1).await);
+    assert!(fx.frames(1).await.is_empty());
 
     let without = with(|root| hum(root, &[])).await;
     without
@@ -342,7 +342,7 @@ async fn hu4b_only_the_starting_extension_hears_its_agents_end() {
         .lock()
         .insert("a".into(), "hum".into());
     without.daemon.bus.emit(Actor::daemon(), ended("a", "done"));
-    assert!(without.sends_fewer_than(1).await);
+    assert!(without.frames(1).await.is_empty());
 }
 
 #[tokio::test]
