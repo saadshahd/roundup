@@ -75,6 +75,12 @@ const gapBefore = (waits: readonly string[], index: number, context: Context): b
   return (needs(before) && !needs(here)) || (finished(here) && !finished(before));
 };
 
+const PanelInput = (props: { element: Of<"input">; id: string; context: Context }) =>
+  <Field.Root class="panel-control">
+    <Field.Label>{props.element.label}</Field.Label>
+    <Field.Input class="panel-field" type="text" data-mono={props.element.mono ? "" : undefined} value={props.context.draft(props.id) ?? props.element.value ?? ""} disabled={props.context.down} onValueChange={value => props.context.type(props.id, value)} />
+  </Field.Root>;
+
 const AddField = (props: { input: Of<"input">; button: Of<"button">; id: string; context: Context }) => {
   const [typed, setTyped] = createSignal("");
 
@@ -411,7 +417,57 @@ const keyed = (key: string, items: readonly MenuItem[], context: Context): (() =
   return item?.kind === "action" ? () => act(item.action, item.id, context) : undefined;
 };
 
-const fieldsOf = (context: Context) => Object.fromEntries(Object.entries(context.panel.elements).flatMap(([id, element]) => {
+const childrenOf = (element: Panel["elements"][string]): readonly string[] => {
+  if (element.kind === "path") return element.steps.flatMap(step => step.children ?? []);
+
+  if (element.kind === "split") return [...element.left, ...element.right];
+
+  return "children" in element ? element.children : [];
+};
+
+const parentsOf = (elements: Panel["elements"]): Map<string, string> =>
+  new Map(Object.entries(elements).flatMap(([id, element]) => childrenOf(element).map(child => [child, id] as const)));
+
+const addInputs = (elements: Panel["elements"]): Set<string> => new Set(Object.values(elements).flatMap(element => {
+  const ids = element.kind === "stack" ? element.children : [];
+
+  return ids.filter((id, index) => elements[id]?.kind === "input" && elements[ids[index + 1] ?? ""]?.kind === "button");
+}));
+
+const lineage = (id: string, parents: Map<string, string>): string[] => {
+  const line: string[] = [];
+
+  for (let at: string | undefined = id; at !== undefined; at = parents.get(at)) line.push(at);
+
+  return line;
+};
+
+const depthShared = (input: string, button: string, parents: Map<string, string>): number => {
+  const above = lineage(button, parents);
+  const shared = lineage(input, parents).find(id => above.includes(id));
+
+  return shared === undefined ? 0 : above.length - above.indexOf(shared);
+};
+
+const inputFields = (context: Context, button: string | undefined): [string, string][] => {
+  const { elements } = context.panel;
+  const parents = parentsOf(elements);
+  const adds = addInputs(elements);
+  const best = new Map<string, { score: number; value: string }>();
+
+  for (const [id, element] of Object.entries(elements)) {
+    if (element.kind !== "input" || adds.has(id)) continue;
+
+    const score = button === undefined ? 0 : depthShared(id, button, parents);
+    const held = best.get(element.name);
+
+    if (held === undefined || score > held.score) best.set(element.name, { score, value: context.draft(id) ?? element.value ?? "" });
+  }
+
+  return [...best].map(([name, { value }]) => [name, value]);
+};
+
+const fieldsOf = (context: Context, button?: string) => Object.fromEntries([...inputFields(context, button), ...Object.entries(context.panel.elements).flatMap(([id, element]) => {
   if (element.kind === "select") return [[element.name, element.value ?? ""]];
 
   if (element.kind === "toggle") return [[element.name, String(element.on)]];
@@ -419,10 +475,10 @@ const fieldsOf = (context: Context) => Object.fromEntries(Object.entries(context
   if (element.kind === "text-area") return [[element.name, context.draft(id) ?? element.value ?? ""]];
 
   return [];
-}));
+})]);
 
 const press = (element: Of<"button">, id: string, context: Context, inputs?: Record<string, string>): void => {
-  const fields = fieldsOf(context);
+  const fields = fieldsOf(context, id);
 
   act(element.action, id, context, Object.keys(fields).length === 0 && inputs === undefined ? undefined : { ...fields, ...inputs });
 };
@@ -603,7 +659,7 @@ const drawers: Drawers = {
     ? <Tip kind="changing" text={copy.copyBranch}>{trigger => <button {...trigger()} type="button" class="panel-branch" data-button="quiet" data-tone={shadeTone(element.tone)} onClick={() => context.copy(element.text)}>{element.text}</button>}</Tip>
     : <span class="panel-chip" data-tone={shadeTone(element.tone)}>{element.text}</span>,
   details: (element, _id, context) => <Disclosure class="panel-fold panel-details" label={element.summary}>{drawAll(element.children, context)}</Disclosure>,
-  input: nothing, columns: drawColumns, card: drawCard, sheet: nothing,
+  input: (element, id, context) => <PanelInput element={element} id={id} context={context} />, columns: drawColumns, card: drawCard, sheet: nothing,
   path: (element, id, context) => drawPath(element, id, { key: `${context.dir}/${id}`, press: pressStep(element, context), children: ids => drawAll(ids, context), openFile: context.openFile }),
   split: (element, id, context) => drawSplit(element, id, context), facts: drawFacts, fold: (element, id, context) => drawFoldOf(element, id, context, (label, children) => <Listbox class="panel-waits" label={label} disabled={context.down} value={context.chosen} onValueChange={context.choose}>{children()}</Listbox>),
   header: drawHeader, segments: drawSegments, list: drawList, "list-row": nothing, "key-hints": element => <KeyHints element={element} />,
