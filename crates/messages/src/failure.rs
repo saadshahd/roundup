@@ -163,9 +163,12 @@ pub(crate) fn wrote(inner: &Inner, agent: &str) {
 }
 
 pub(crate) fn write_failed(inner: &Inner, agent: &str) {
-    let mut failures = lock(&inner.failures);
-    *failures.write_fails.entry(agent.to_owned()).or_insert(0) += 1;
-    failures.cause.insert(agent.to_owned(), WRITE_FAILED);
+    {
+        let mut failures = lock(&inner.failures);
+        *failures.write_fails.entry(agent.to_owned()).or_insert(0) += 1;
+        failures.cause.insert(agent.to_owned(), WRITE_FAILED);
+    }
+    rail_changed(inner);
 }
 
 pub(crate) fn unconfirm(inner: &Inner, agent: &str, at: store::Binding, id: u32) -> bool {
