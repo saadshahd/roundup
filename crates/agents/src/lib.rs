@@ -69,6 +69,7 @@ pub use launch_files::set_write_hook;
 mod limits;
 mod locks;
 pub use locks::{LockUse, Locks};
+mod auto_candidates;
 pub mod github_wait;
 pub mod keychain;
 #[cfg_attr(any(test, feature = "test-support"), allow(dead_code))]

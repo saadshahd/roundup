@@ -427,7 +427,7 @@ async fn o3_an_unordered_workstream_sends_no_input_before_the_user() {
     }
     assert!(IdleDoor::read(&listener).is_empty());
     assert_eq!(run.steers.load(std::sync::atomic::Ordering::SeqCst), 0);
-    assert!(!run.daemon.agents.input_started(&id));
+    assert!(!run.daemon.agents.input_started(&id).await);
     let node = run.call("rail.tree", Value::Null).await;
     assert_eq!(node[0]["status"]["kind"], "idle");
     let note = run
@@ -445,7 +445,7 @@ async fn o3_an_unordered_workstream_sends_no_input_before_the_user() {
             .contains("my first request")
     );
     assert_eq!(note["status"], "pending");
-    assert!(run.daemon.agents.input_started(&id));
+    assert!(run.daemon.agents.input_started(&id).await);
 }
 
 #[tokio::test]
@@ -472,7 +472,7 @@ async fn a5556a_user_started_agents_receive_no_automatic_first_input() {
         )
         .await;
         assert_eq!(IdleDoor::read(&listener).len(), 1);
-        assert!(run.daemon.agents.input_started(&id));
+        assert!(run.daemon.agents.input_started(&id).await);
     }
 }
 

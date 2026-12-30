@@ -175,7 +175,7 @@ impl Agents {
             .await
     }
 
-    pub fn record_failed_call_when_free(
+    pub async fn record_failed_call_when_free(
         &self,
         agent: &str,
         tool: &str,
@@ -183,14 +183,17 @@ impl Agents {
         input: &str,
     ) -> Result<(), RpcError> {
         let (key, mut call, text) = self.failed_call(agent, tool, failure, input);
-        let (engine, model) = agent_engine_model(&self.shared, agent);
-        call.engine = engine;
-        call.model = model;
+        let (tool, agent) = (tool.to_owned(), agent.to_owned());
         self.shared
-            .rail()
-            .feedback_record(&key, tool, &call, &text)?;
-        self.shared.announce_drafts([agent.to_owned()].into());
-        Ok(())
+            .on_core(here!(), move |shared| {
+                let (engine, model) = agent_engine_model(shared, &agent);
+                call.engine = engine;
+                call.model = model;
+                shared.rail().feedback_record(&key, &tool, &call, &text)?;
+                shared.announce_drafts([agent].into());
+                Ok(())
+            })
+            .await
     }
 
     pub async fn record_pending_calls(&self, pending: &[PendingCall]) -> Result<(), RpcError> {

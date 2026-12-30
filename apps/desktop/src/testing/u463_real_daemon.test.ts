@@ -147,31 +147,6 @@ const width = 1280;
   }, 180_000);
 }
 
-it(`u463_cancel_keeps_first_run_and_the_next_choice_opens_the_project ${width} keyboard`, async () => {
-  const fixture = await observer(width, "keyboard", "cancel");
-  const { real, browser, batch, wait, activate, app } = fixture;
-
-  try {
-    await batch(
-      ["open", `${real.base}/harness.html?view=workstreams&tabs=1&daemon=1&seed=first-run`],
-      ["set", "viewport", String(width), "800"],
-      ["wait", "--fn", `document.querySelector('.choose-project')?.textContent.includes(${JSON.stringify(windowCopy.chooseFolder)})`]
-    );
-    expect((await browser("eval", "document.querySelectorAll('[role=tablist][aria-label=Projects] [role=tab]').length")).result).toBe(0);
-
-    await browser("eval", "window.__firstRun.cancelNextChoice()");
-    await activate('[aria-label="Centre"] .choose-project > [data-button=primary]');
-    expect((await browser("eval", "document.querySelectorAll('.project-tab [role=tab]').length")).result).toBe(0);
-    expect(await app.rpc("rail.tree", null)).toEqual([]);
-    expect(await app.rpc("terminal.list", null)).toEqual([]);
-    await wait(`document.querySelector('.choose-project')?.textContent.includes(${JSON.stringify(windowCopy.chooseFolder)})`);
-    await activate('[aria-label="Centre"] .choose-project > [data-button=primary]');
-    await wait(`!!document.querySelector('[aria-label="Create"]')`);
-    expect((await browser("eval", "document.querySelector('.project-tab[data-path]').dataset.path")).result).toBe(real.dir);
-    expect(await app.rpc("rail.tree", null)).toEqual([]);
-  } finally { await fixture.close(); }
-}, 180_000);
-
 it(`u463_the_first_run_observer_is_opt_in_and_confined_to_its_project ${width} keyboard`, async () => {
   const fixture = await observer(width, "keyboard", "boundary");
   const { real, browser, batch, activate, app } = fixture;

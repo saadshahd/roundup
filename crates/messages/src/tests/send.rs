@@ -668,7 +668,7 @@ struct NoInbox;
 
 #[async_trait]
 impl NoteInbox for NoInbox {
-    fn has_inbox(&self, _: &str) -> bool {
+    async fn has_inbox(&self, _: &str) -> bool {
         false
     }
 
@@ -676,7 +676,7 @@ impl NoteInbox for NoInbox {
         contracts::agent::Inbox::Ok
     }
 
-    fn write(
+    async fn write(
         &self,
         _: &str,
         _: &[agents::claude_code::inbox::Entry],

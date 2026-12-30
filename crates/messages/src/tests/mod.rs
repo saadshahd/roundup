@@ -115,7 +115,7 @@ impl NoteInbox for FakeInbox {
         *self.state.lock().unwrap()
     }
 
-    fn write(
+    async fn write(
         &self,
         agent: &str,
         notes: &[agents::claude_code::inbox::Entry],
@@ -153,12 +153,12 @@ impl NoteInbox for GatedInbox {
         self.inbox.check(agent).await
     }
 
-    fn write(
+    async fn write(
         &self,
         agent: &str,
         notes: &[agents::claude_code::inbox::Entry],
     ) -> Result<(), contracts::agent::Inbox> {
-        self.inbox.write(agent, notes)
+        self.inbox.write(agent, notes).await
     }
 }
 

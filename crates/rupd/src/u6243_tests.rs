@@ -185,7 +185,15 @@ async fn waits(run: &Run) -> Vec<Value> {
 
 async fn audit(run: &Run, events: &mut rpc::Live, last: &mut (Told, Vec<Value>), step: &Step) {
     let now = (fresh(run).await, waits(run).await);
-    let count = tells(events);
+    let mut count = tells(events);
+    for _ in 0..20 {
+        if count > 0 || now == *last {
+            break;
+        }
+        settle().await;
+        tokio::time::advance(std::time::Duration::from_millis(100)).await;
+        count += tells(events);
+    }
     assert_eq!(count > 0, now != *last, "{step:?}");
     assert_eq!(told(run), now.0, "{step:?}");
     *last = now;

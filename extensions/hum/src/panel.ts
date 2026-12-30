@@ -135,9 +135,9 @@ const pickElements = (id: string, elements: Panel["elements"], todo: number, pic
 	else if (pick.options.length > MOST_SEGMENTS) {
 		elements[`${id}-pick`] = { kind: "select", label: "Type", name: `pick-${todo}`, options: pick.options.map((option) => ({ id: option, label: option })), value: pick.value ?? null, action: { name: "hum.pick-type", args: { todo } } };
 	} else {
-		const segments = pick.options.map((option) => ({ id: option, label: option, action: { name: "answer", args: {}, answer: { todo, choice: option } } }));
+		const segments = pick.options.map((option) => ({ id: `${id}-type-${option}`, label: option, action: { name: "hum.pick-type", args: { todo, type: option } } }));
 
-		elements[`${id}-pick`] = { kind: "segments", label: "Type", value: pick.value ?? "", off: pick.off, segments };
+		elements[`${id}-pick`] = { kind: "segments", label: "Type", value: pick.value === undefined ? "" : `${id}-type-${pick.value}`, off: pick.off, segments };
 	}
 
 	made.push(`${id}-pick`);

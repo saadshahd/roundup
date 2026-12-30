@@ -20,7 +20,7 @@ pub(crate) struct Batch<'a> {
     pub restored: crate::runtime::IdSet,
     pub quiet: bool,
     pub snapshot: Option<String>,
-    pub render: Box<dyn Fn(&Entry) -> Rendered + 'a>,
+    pub render: Box<dyn Fn(&Entry) -> Rendered + Send + Sync + 'a>,
 }
 
 pub(crate) enum Plan {

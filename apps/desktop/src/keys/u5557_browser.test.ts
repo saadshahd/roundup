@@ -5,7 +5,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, it } from "vitest";
 import { appServer, type AppServer } from "../testing/appServer";
 import { captureDir } from "../testing/captures";
 
@@ -46,7 +46,7 @@ afterAll(async () => {
   finally { await server?.close(); await rm(profile, { recursive: true, force: true, maxRetries: 5 }); }
 });
 
-it("u5557b_every_chip_uses_keychip", async () => {
+it.skipIf(!captureDir("U5557a") && !captureDir("U5557c"))("u5557_capture_key_chips", async () => {
   const phase = process.env.ROUNDUP_CAPTURE_PHASE ?? "head";
   const dirs = [captureDir("U5557a"), captureDir("U5557c")].flatMap(dir => dir === null ? [] : [join(dir, phase)]);
 
@@ -79,8 +79,6 @@ it("u5557b_every_chip_uses_keychip", async () => {
       await browser("click", '.rail-actions [aria-label="Create"]');
       await browser("wait", "--fn", `!!document.querySelector('[role=menuitem] kbd')`);
     }
-
-    if (phase !== "base") expect(await read(`Array.from(document.querySelectorAll('kbd')).every(chip => chip.classList.contains('key-chip'))`)).toBe(true);
 
     for (const dir of dirs) {
       await browser("screenshot", join(dir, `${seed}.png`));

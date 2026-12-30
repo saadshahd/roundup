@@ -1,4 +1,4 @@
-import { fireEvent, waitFor, within } from "@solidjs/testing-library";
+import { fireEvent, screen, waitFor, within } from "@solidjs/testing-library";
 import { expect, it } from "vitest";
 import { mountApp } from "../testing/appFixture";
 import { agent, info, event } from "../testing/nodes";
@@ -138,4 +138,16 @@ it("u3787c_selection_can_be_copied_without_opening_or_mutating", async () => {
   expect(app.calls.slice(before)).toEqual([]);
   expect(document.querySelector('.inbox [aria-expanded="true"]')).toBeNull();
   expect(document.querySelector(".todo-drawer")).toBeNull();
+});
+
+it("u3787c_selection_survives_a_failed_unread_call", async () => {
+  const { app } = await mount(inventory[0]!.open);
+  fireEvent.click(row("a:a"), { metaKey: true });
+  fireEvent.click(row("c:11"), { metaKey: true });
+  app.handlers["todo.unread"] = () => { throw new Error("Comments unavailable."); };
+
+  app.emit(event({ name: "todo.commented", data: { id: 111 } }));
+
+  await screen.findByText("Comments unavailable.");
+  expect(selected()).toEqual(["a:a", "c:11"]);
 });

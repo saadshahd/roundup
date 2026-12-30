@@ -1,6 +1,7 @@
 use std::sync::atomic::Ordering;
 
 use super::*;
+use crate::core::here;
 
 impl Agents {
     pub fn has_stalled(&self, limit_ms: i64) -> bool {
@@ -42,12 +43,17 @@ impl Agents {
             .awake_ms((self.shared.clock)(), at)
     }
 
-    pub fn status_of(&self, id: &str) -> Option<Status> {
-        let status = self.shared.node(id).ok()?.status().cloned()?;
-        Some(match self.shared.runs().slot(id) {
-            Some(Slot::Running(run)) => run.until_first_turn(status),
-            _ => status,
-        })
+    pub async fn status_of(&self, id: &str) -> Option<Status> {
+        let key = id.to_owned();
+        self.shared
+            .on_core(here!(), move |shared| {
+                let status = shared.node(&key).ok()?.status().cloned()?;
+                Some(match shared.runs().slot(&key) {
+                    Some(Slot::Running(run)) => run.until_first_turn(status),
+                    _ => status,
+                })
+            })
+            .await
     }
 
     pub fn resync_view(&self) {

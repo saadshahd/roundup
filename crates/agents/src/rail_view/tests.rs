@@ -298,8 +298,8 @@ fn pv11667c_an_inbox_check_is_published() {
     fresh_matches_the_view(&shared);
 }
 
-#[test]
-fn b56_the_idle_before_the_first_turn_reads_as_working_until_a_turn_ends() {
+#[tokio::test]
+async fn b56_the_idle_before_the_first_turn_reads_as_working_until_a_turn_ends() {
     use contracts::Kind;
     let (dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
     let id = running_agent(&shared, None);
@@ -311,7 +311,7 @@ fn b56_the_idle_before_the_first_turn_reads_as_working_until_a_turn_ends() {
         misconfigured: false,
         choose_gate: Default::default(),
     };
-    let kinds_after = |observations: Vec<crate::Observation>| {
+    let kinds_after = async |observations: Vec<crate::Observation>| {
         if let Some(Slot::Running(run)) = shared.runs().slot_mut(&id) {
             run.first_mut().set_pending(true);
             for observation in observations {
@@ -322,7 +322,7 @@ fn b56_the_idle_before_the_first_turn_reads_as_working_until_a_turn_ends() {
         let rail = shared.tree().unwrap().remove(0);
         [
             digest.status().unwrap().kind,
-            agents.status_of(&id).unwrap().kind,
+            agents.status_of(&id).await.unwrap().kind,
             rail.status().unwrap().kind,
         ]
     };
@@ -330,11 +330,11 @@ fn b56_the_idle_before_the_first_turn_reads_as_working_until_a_turn_ends() {
         crate::Observation::Signal(serde_json::json!({ "hook_event_name": event, "prompt": "go" }))
     };
     assert_eq!(
-        kinds_after(vec![crate::Observation::Silent]),
+        kinds_after(vec![crate::Observation::Silent]).await,
         [Kind::Working, Kind::Working, Kind::Idle]
     );
     assert_eq!(
-        kinds_after(vec![hook("UserPromptSubmit"), hook("Stop")]),
+        kinds_after(vec![hook("UserPromptSubmit"), hook("Stop")]).await,
         [Kind::Idle; 3]
     );
 }

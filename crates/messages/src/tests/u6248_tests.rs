@@ -18,11 +18,11 @@ impl crate::NoteInbox for Gated {
     async fn check(&self, _: &str) -> Inbox {
         Inbox::Ok
     }
-    fn admits(&self, _: &str, from: &Actor) -> bool {
+    async fn admits(&self, _: &str, from: &Actor) -> bool {
         from.kind == ActorKind::User || self.input_started.load(Ordering::SeqCst)
     }
-    fn write(&self, agent: &str, notes: &[Entry]) -> Result<(), Inbox> {
-        self.inner.write(agent, notes)
+    async fn write(&self, agent: &str, notes: &[Entry]) -> Result<(), Inbox> {
+        self.inner.write(agent, notes).await
     }
 }
 

@@ -23,5 +23,5 @@ Observer: AL1 to AL6 in Vitest and cargo tests above, using the fake App and mou
 Regression Checks on main:
 
 1. `apps/desktop/src/sharedCopy.ts`, `linkUrl`: the one link builder; `crates/rup/tests/lk.rs`, LK1's `lk1_a_malformed_link_is_invalid_params_naming_the_part`.
-2. `apps/desktop/src/terminal/u365_links.test.tsx`, `u365_a_web_link_opens_in_the_browser`, `u365_other_schemes_open_nothing`: web and scheme behaviour.
-3. `apps/desktop/src/terminal/u365_browser.test.ts`, `u365_plain_click_opens_once_%s`, `u365_drag_selects_without_opening`: click and gesture behaviour.
+2. `apps/desktop/src/terminal/u365_links.test.tsx`, `u365_a_web_link_opens_in_the_browser`, `u365_other_schemes_open_nothing`, `u365_plain_click_opens_once`: web, scheme and click behaviour.
+3. `apps/desktop/src/terminal/u365_browser.test.ts`, `u365_drag_selects_without_opening`: gesture behaviour.
