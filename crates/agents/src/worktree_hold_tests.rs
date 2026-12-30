@@ -334,9 +334,11 @@ async fn wf8928d_ten_minute_soak_spawns_nothing() {
 async fn one_read(fixture: &Fixture) -> (crate::worktree::FoldReads, u64, usize, usize) {
     let id = &fixture.ids[0];
     let (reads, spawns) = (fixture.reads(id), spawn_calls());
+    let clock = crate::core::clock::hold();
     let region = stats_alloc::Region::new(crate::ALLOCATOR);
     let state = fixture.agents.worktree_state(id, false).await.unwrap();
     let bytes = region.change().bytes_allocated;
+    drop(clock);
     let reply = serde_json::to_vec(&state).unwrap().len();
     assert_eq!(fixture.reads(id), reads);
     (reads, spawn_calls() - spawns, bytes, reply)
