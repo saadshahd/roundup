@@ -2,7 +2,7 @@ use super::*;
 use crate::core::here;
 
 impl Agents {
-    pub(super) async fn spawn_request(
+    pub(crate) async fn spawn_request(
         &self,
         ctx: &Ctx,
         mut params: SpawnParams,
