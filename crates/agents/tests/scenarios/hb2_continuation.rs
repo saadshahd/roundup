@@ -19,7 +19,7 @@ async fn hb2_a_continuation_inherits_the_ended_agents_open_todos() {
     let (f, a) = ended(&handed).await;
     let b = f
         .agents
-        .start_pickup(&f.ctx(), &a, "note-a", "Next step: x", false, None, None)
+        .start_pickup(&f.ctx(), &a, "note-a", "Next step: x", false, None)
         .await
         .unwrap();
     assert_eq!(*handed.lock().unwrap(), [(a, b.base.id)]);
@@ -54,7 +54,7 @@ async fn ax11230b_the_todos_move_before_the_continuation_has_a_terminal() {
     let a = f.spawn(None, None).await.unwrap().base.id;
     f.until(|tree| status_of(tree, &a).kind == Kind::Done).await;
     f.agents
-        .start_pickup(&f.ctx(), &a, "note-a", "Next step: x", false, None, None)
+        .start_pickup(&f.ctx(), &a, "note-a", "Next step: x", false, None)
         .await
         .unwrap();
     assert_eq!(*seen.lock().unwrap(), [true]);
