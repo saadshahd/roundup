@@ -64,6 +64,20 @@ impl Drop for Continuing {
 /// AF8717e, AF8717f: one release or sweep of ended folders at a time, so two never take the same one.
 static FOLDER_TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+pub(super) fn try_folder_turn() -> Option<std::sync::MutexGuard<'static, ()>> {
+    match FOLDER_TURN.try_lock() {
+        Ok(turn) => Some(turn),
+        Err(std::sync::TryLockError::Poisoned(e)) => Some(e.into_inner()),
+        Err(std::sync::TryLockError::WouldBlock) => None,
+    }
+}
+
+pub(super) async fn wait_folder_turn() {
+    let _ = crate::lane::unlaned()
+        .joined(|| drop(FOLDER_TURN.lock().unwrap_or_else(|e| e.into_inner())))
+        .await;
+}
+
 impl Agents {
     pub fn continuing(&self, id: &str) -> Option<Continuing> {
         self.shared
@@ -205,6 +219,7 @@ impl Shared {
         let id = id.to_owned();
         let me = self.me.clone();
         let blocking = runtime.clone();
+        let reading = runtime.clone();
         runtime.spawn(async move {
             let Some(shared) = me.upgrade() else { return };
             let read = id.clone();
@@ -222,6 +237,13 @@ impl Shared {
             let _ = blocking
                 .spawn_blocking(move || {
                     let _turn = FOLDER_TURN.lock().unwrap_or_else(|e| e.into_inner());
+                    if let Some(shared) = me.upgrade() {
+                        let read = id.clone();
+                        #[allow(clippy::disallowed_methods)]
+                        reading.block_on(
+                            shared.on_core(here!(), move |shared| shared.refresh_occupied(&read)),
+                        );
+                    }
                     match git.release_ended(&project, &worktree) {
                         Ok(Some(aside)) => {
                             if let Err(err) = worktree::delete_aside(&aside) {
