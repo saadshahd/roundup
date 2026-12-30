@@ -78,7 +78,7 @@ impl Agents {
             },
         )
         .map_err(RpcError::internal)?;
-        let request = self.spawn_request(ctx, spawn)?;
+        let request = self.spawn_request(ctx, spawn).await?;
         self.note_start(&request)?;
         let (request, inserted) = self
             .shared
