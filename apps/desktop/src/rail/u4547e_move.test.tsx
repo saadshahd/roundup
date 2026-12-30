@@ -38,6 +38,7 @@ it.each(["menu", "key"])("u4547e_menu_and_key_move_to_workstream_%s", async entr
     await m.rail.settled();
     await waitFor(() => expect(railCallsTo(m.app, "rail.move")).toEqual([{ id: "free", parent, index: 0 }]));
     expect(m.rail.selected()).toBe("free");
+    await waitFor(() => expect(document.activeElement).toBe(rowOf("free")));
     await waitFor(() => expect(m.rail.nodes.find(node => node.id === "free")).toMatchObject({ parent, terminal_id: "t-free", attempt: "1", status: { kind: "working", label: "live" } }));
     expect(await screen.findByText("t-free")).toBe(terminal);
     expect(document.querySelectorAll('.rail-row[data-id="free"]')).toHaveLength(1);
@@ -65,6 +66,7 @@ it("u4547e_failed_or_cancelled_move_keeps_the_original_home", async () => {
   await open();
   fireEvent.click(screen.getByRole("option", { name: "Research" }));
   await screen.findByText("Move refused. Reopen the destination, then retry.");
+  await waitFor(() => expect(document.activeElement).toBe(rowOf("free")));
   expect(m.rail.nodes.find(node => node.id === "free")?.parent).toBeNull();
   m.app.handlers["rail.move"] = () => null;
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));

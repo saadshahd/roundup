@@ -95,3 +95,12 @@ it("u3787c_import_modifiers_retain_choices_across_the_actual_page_lifetime", asy
   fireEvent.click(await screen.findByRole("button", { name: "Import 1" }));
   await waitFor(() => expect(rpcCalls(app, "project.importCommit")).toEqual([{ selections: [{ source: "source-2", revision: "revision-2" }] }]));
 });
+
+it("u3787c_select_all_in_the_import_prompt_stays_native", async () => {
+  await mount(inventory[0]!.open);
+  const prompt = document.querySelector<HTMLTextAreaElement>(".import-prompt")!;
+  prompt.focus();
+
+  expect([{ metaKey: true }, { ctrlKey: true }].map(modifier => fireEvent.keyDown(prompt, { key: "a", ...modifier }))).toEqual([true, true]);
+  expect(selected()).toEqual([]);
+});

@@ -9,7 +9,7 @@ import { captureActions, registerKeys } from "./registry";
 
 const disposals: (() => void)[] = [];
 
-afterEach(() => { disposals.splice(0).forEach(dispose => dispose()); cleanup(); localStorage.clear(); });
+afterEach(() => { disposals.splice(0).forEach(dispose => dispose()); cleanup(); document.body.replaceChildren(); localStorage.clear(); });
 
 const PINNED = `agent.new agent.new-with-prompt workstream.new mode.new terminal.new tab.reopen leader.open switcher.open feedback.open attention.other-project todo.capture terminal.switch rail.collapse-expand rail.move rail.rename rail.settle help.open
 agent.restart-mode rail.remove ask.open todo.assign-slot todo.open-draft todo.add todo.assign shelf.maximise todo.delete todo.export shelf.close rail.close-peek terminal.text-larger terminal.text-smaller
@@ -32,6 +32,8 @@ const probe = (element: Element, name = "terminal.play-marks") => {
 
   return calls;
 };
+
+const bare = () => document.body.appendChild(document.createElement("div"));
 
 const mountTerminal = async () => {
   const mounted = await mountNavigation(false, 0);
@@ -75,19 +77,19 @@ it.each([
   ["out of bounds", "todo.assign-slot", [["slot", "10"]], "invalid-argument", "slot"],
   ["bad choice", "todo.triage-move", [["direction", "left"]], "invalid-argument", "direction"],
   ["repeated", "leader.row", [["query", "a"], ["query", "b"]], "repeated-argument", "query"],
-] as const)("na3_run_by_name_checks_name_and_arguments_then_runs_once: %s", async (_case, name, pairs, code, mention) => {
-  const { terminal } = await mountTerminal();
-  const calls = probe(terminal, ACTION_ROWS.some(row => row.name === name) ? name : "terminal.play-marks");
-  const result = runAction(name, pairs, terminal);
+] as const)("na3_run_by_name_checks_name_and_arguments_then_runs_once: %s", (_case, name, pairs, code, mention) => {
+  const element = bare();
+  const calls = probe(element, ACTION_ROWS.some(row => row.name === name) ? name : "terminal.play-marks");
+  const result = runAction(name, pairs, element);
   expect(result).toMatchObject({ status: "refused", code });
   expect(result.status === "refused" && result.message).toContain(mention);
   expect(calls).toEqual([]);
 });
 
-it("na3_run_by_name_checks_name_and_arguments_then_runs_once: valid call passes typed arguments once", async () => {
-  const { terminal } = await mountTerminal();
-  const calls = probe(terminal, "leader.row");
-  expect(runAction("leader.row", [["query", "a1"]], terminal)).toEqual({ status: "done" });
+it("na3_run_by_name_checks_name_and_arguments_then_runs_once: valid call passes typed arguments once", () => {
+  const element = bare();
+  const calls = probe(element, "leader.row");
+  expect(runAction("leader.row", [["query", "a1"]], element)).toEqual({ status: "done" });
   expect(calls).toEqual([{ query: "a1" }]);
 });
 
