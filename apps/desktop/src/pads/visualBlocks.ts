@@ -102,29 +102,34 @@ const placeOf = (doc: DocumentNode, blocks: Block[], index: number): BlockPlace 
 const focusedIn = (state: EditorState, { node, pos }: Block) =>
   state.selection.from > pos && state.selection.to < pos + node.nodeSize;
 
-const wheelOnFocus = (host: HTMLElement, free: () => boolean) => {
-  const focused = () => host.matches(":focus-within");
+const CANVAS = ".visual-drawing-surface, .statechart-pane";
 
-  host.tabIndex = -1;
+const wheelOnFocus = (host: HTMLElement, free: () => boolean) => {
+  const captured = () => document.activeElement instanceof Element && document.activeElement.closest(CANVAS) !== null && host.contains(document.activeElement);
+
   // listener-owner: the host belongs to this widget, which the Pad drops with it.
   host.addEventListener(
     "wheel",
     (event) => {
-      if (!focused() && !free()) event.stopPropagation();
+      if (!captured() && !free()) event.stopPropagation();
     },
     { capture: true, passive: true },
   );
   // listener-owner: as above.
   host.addEventListener(
     "pointerdown",
-    () => {
-      if (!focused()) host.focus({ preventScroll: true });
+    (event) => {
+      const canvas = event.target instanceof Element ? event.target.closest<HTMLElement>(CANVAS) : null;
+
+      if (!canvas || !host.contains(canvas) || captured()) return;
+      canvas.tabIndex = -1;
+      canvas.focus({ preventScroll: true });
     },
     true,
   );
   // listener-owner: as above.
   host.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || event.defaultPrevented || free() || !focused() || !(document.activeElement instanceof HTMLElement)) return;
+    if (event.key !== "Escape" || event.defaultPrevented || free() || !captured() || !(document.activeElement instanceof HTMLElement)) return;
     document.activeElement.blur();
   });
 };

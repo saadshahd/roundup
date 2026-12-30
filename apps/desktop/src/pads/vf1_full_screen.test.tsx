@@ -123,7 +123,7 @@ describe.each(kinds.filter((kind) => kind.language !== "mermaid"))("vf3 the whee
     return { heard, scrolls: (ctrlKey = false) => target.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 40, ctrlKey })) };
   };
 
-  it("vf3_the_wheel_scrolls_the_pad_until_a_press_or_tab_focuses_the_embed_and_escape_gives_it_back", async () => {
+  it("vf3_the_wheel_scrolls_the_pad_until_a_press_on_the_canvas_focuses_it_and_escape_gives_it_back", async () => {
     const { control } = await open(kind);
     const { heard, scrolls } = wheelOver(must(document.querySelector(kind.ready)));
 
@@ -136,7 +136,12 @@ describe.each(kinds.filter((kind) => kind.language !== "mermaid"))("vf3 the whee
     fireEvent.keyDown(must(document.activeElement), { key: "Escape" });
     expect(scrolls()).toBe(true);
 
+    fireEvent.pointerDown(control);
     control.focus();
+    expect(scrolls()).toBe(true);
+    expect(document.querySelector(".visual-drawing-surface:focus-within, .statechart-pane:focus-within")).toBeNull();
+
+    fireEvent.pointerDown(must(document.querySelector(kind.ready)));
     expect(scrolls()).toBe(false);
     expect(heard).toHaveBeenCalledTimes(3);
   });

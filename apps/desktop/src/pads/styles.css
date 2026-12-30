@@ -254,11 +254,12 @@
   position: relative;
 }
 
-.visual-block:focus-within .visual-drawing-frame {
+.visual-drawing-frame:has(.visual-drawing-surface:focus-within) {
   border-color: var(--accent);
 }
 
 .visual-drawing-surface {
+  outline: none;
   height: 100%;
   isolation: isolate;
   position: relative;
