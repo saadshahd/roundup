@@ -9,6 +9,8 @@
 mod common;
 use std::path::Path;
 use std::process::{Output, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use common::Served;
@@ -140,21 +142,33 @@ async fn write_line(to: &mut (impl AsyncWrite + Unpin), message: &Value) {
 }
 
 fn fake_daemon(socket: &Path, answered: &'static [&'static str]) -> mpsc::UnboundedReceiver<Value> {
+    fake_daemon_answering_once(socket, answered, None)
+}
+
+/// `fake_daemon` that also answers the first call of `once`, and no later one.
+fn fake_daemon_answering_once(
+    socket: &Path,
+    answered: &'static [&'static str],
+    once: Option<&'static str>,
+) -> mpsc::UnboundedReceiver<Value> {
+    let first = Arc::new(AtomicBool::new(true));
     let listener = UnixListener::bind(socket).unwrap();
     let (seen, requests) = mpsc::unbounded_channel();
     tokio::spawn(async move {
         loop {
             let (stream, _) = listener.accept().await.unwrap();
             let seen = seen.clone();
+            let first = first.clone();
             tokio::spawn(async move {
                 let (read, mut write) = stream.into_split();
                 let mut lines = BufReader::new(read).lines();
                 while let Ok(Some(line)) = lines.next_line().await {
                     let request: Value = serde_json::from_str(&line).unwrap();
-                    let reply = answered
-                        .iter()
-                        .any(|method| request["method"] == *method)
-                        .then(|| json!({ "jsonrpc": "2.0", "id": request["id"], "result": null }));
+                    let once = once.is_some_and(|method| request["method"] == method)
+                        && first.swap(false, Ordering::SeqCst);
+                    let reply = (once
+                        || answered.iter().any(|method| request["method"] == *method))
+                    .then(|| json!({ "jsonrpc": "2.0", "id": request["id"], "result": null }));
                     let _ = seen.send(request);
                     if let Some(reply) = reply {
                         write_line(&mut write, &reply).await;
@@ -455,9 +469,10 @@ async fn m5159a_a_slow_call_fails_alone_and_the_shim_stays_up() {
 async fn m5159a_a_mute_rail_read_fails_one_call() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("fake.sock");
-    let _requests = fake_daemon(
+    let _requests = fake_daemon_answering_once(
         &socket,
         &["daemon.identify", "agent.channelUp", "todo.list"],
+        Some("rail.tree"),
     );
     let mut shim = spawn_shim(&socket, "a1").await;
 
