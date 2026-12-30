@@ -1,6 +1,8 @@
 use std::path::Path;
+use std::sync::Arc;
 
 use contracts::Actor;
+use rpc::RpcError;
 
 use crate::{Agents, Observation};
 
@@ -15,11 +17,30 @@ impl Agents {
         };
         let _ = self
             .shared
-            .observe(Actor::daemon(), id, attempt, Observation::Commands(list));
+            .observe_on_core(Actor::daemon(), id, attempt, Observation::Commands(list))
+            .await;
     }
 }
 
 impl crate::Shared {
+    pub(crate) async fn observe_on_core(
+        self: &Arc<Self>,
+        actor: Actor,
+        id: &str,
+        attempt: &str,
+        observation: Observation,
+    ) -> Result<Option<i64>, RpcError> {
+        let tool_git = match &observation {
+            Observation::Signal(payload) => self.read_tool_git_in_lane(id, payload).await,
+            _ => crate::tool_git::ToolGit::default(),
+        };
+        let (id, attempt) = (id.to_owned(), attempt.to_owned());
+        self.on_core(crate::core::here!(), move |shared| {
+            shared.observe_read(actor, &id, &attempt, observation, tool_git)
+        })
+        .await
+    }
+
     pub(crate) async fn queue_before_session(
         self: &std::sync::Arc<Self>,
         id: &str,
