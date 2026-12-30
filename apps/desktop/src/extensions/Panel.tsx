@@ -459,9 +459,9 @@ const inputFields = (context: Context, button: string | undefined): [string, str
     if (element.kind !== "input" || adds.has(id)) continue;
 
     const score = button === undefined ? 0 : depthShared(id, button, parents);
-    const held = best.get(element.name);
+    const prior = best.get(element.name);
 
-    if (held === undefined || score > held.score) best.set(element.name, { score, value: context.draft(id) ?? element.value ?? "" });
+    if (prior === undefined || score > prior.score) best.set(element.name, { score, value: context.draft(id) ?? element.value ?? "" });
   }
 
   return [...best].map(([name, { value }]) => [name, value]);
