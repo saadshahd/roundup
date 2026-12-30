@@ -44,7 +44,7 @@ async fn row(run: &Run, id: &Value) -> Value {
 async fn until(run: &Run, id: &Value, what: &str, ready: impl Fn(&Value) -> bool) {
     let seen = async {
         while !ready(&row(run, id).await) {
-            tokio::task::yield_now().await;
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
     };
     tokio::time::timeout(BOUND, seen)
@@ -127,22 +127,28 @@ async fn moved(run: &Run, kind: &str, live: bool) -> Option<String> {
     }
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn con6_continue_on_moves_a_live_or_stopped_row_of_every_kind_with_its_worktree() {
+async fn case(kind: &str, live: bool) {
     let run = Run::start_with(prepare).await;
-    let cases = tokio::join!(
-        moved(&run, "door", true),
-        moved(&run, "door", false),
-        moved(&run, "agent", true),
-        moved(&run, "agent", false),
-        moved(&run, "mode", true),
-        moved(&run, "mode", false),
-    );
-    let wrong: Vec<String> = [cases.0, cases.1, cases.2, cases.3, cases.4, cases.5]
-        .into_iter()
-        .flatten()
-        .collect();
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    let wrong = moved(&run, kind, live).await;
+    assert!(wrong.is_none(), "{wrong:?}");
+}
+
+macro_rules! each {
+    ($($name:ident: $kind:literal, $live:literal;)*) => {$(
+        #[tokio::test(flavor = "multi_thread")]
+        async fn $name() {
+            case($kind, $live).await;
+        }
+    )*};
+}
+
+each! {
+    con6_continue_on_moves_a_live_or_stopped_row_of_every_kind_with_its_worktree_door_live: "door", true;
+    con6_continue_on_moves_a_live_or_stopped_row_of_every_kind_with_its_worktree_door_stopped: "door", false;
+    con6_continue_on_moves_a_live_or_stopped_row_of_every_kind_with_its_worktree_agent_live: "agent", true;
+    con6_continue_on_moves_a_live_or_stopped_row_of_every_kind_with_its_worktree_agent_stopped: "agent", false;
+    con6_continue_on_moves_a_live_or_stopped_row_of_every_kind_with_its_worktree_mode_live: "mode", true;
+    con6_continue_on_moves_a_live_or_stopped_row_of_every_kind_with_its_worktree_mode_stopped: "mode", false;
 }
 
 #[tokio::test(flavor = "multi_thread")]
