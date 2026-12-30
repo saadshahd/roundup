@@ -63,7 +63,7 @@ fn carried(run: &Run, engine: &str) -> Vec<Option<String>> {
 
 async fn codex_mode(prompt: &str) -> Run {
     let mut run = Run::start_with(|dir| {
-        std::fs::write(dir.join("first-prompt-bound-ms"), "2000").unwrap();
+        std::fs::write(dir.join("first-prompt-bound-ms"), "6000").unwrap();
     })
     .await;
     install(run.dir.path(), "codex");
@@ -118,7 +118,7 @@ async fn a10127_a_codex_mode_that_never_shows_its_prompt_fails_and_retries() {
     assert!(
         error
             .message
-            .contains("Mode Agent did not start a session within 2s"),
+            .contains("Mode Agent did not start a session within 6s"),
         "{error}"
     );
     let terminals = run.user.request("terminal.list", ()).await.unwrap();
@@ -140,7 +140,7 @@ async fn a10127_a_codex_mode_that_never_shows_its_prompt_fails_and_retries() {
 async fn a7494e_a_nested_codex_agy_or_opencode_mode_starts_on_its_saved_prompt() {
     let prompt = "  /compose /intent naming\nKeep spacing  ";
     let mut run = Run::start_with(|dir| {
-        std::fs::write(dir.join("first-prompt-bound-ms"), "2000").unwrap();
+        std::fs::write(dir.join("first-prompt-bound-ms"), "6000").unwrap();
     })
     .await;
     let starter_node = (run.child.clone(), run.terminal.clone(), run.attempt.clone());

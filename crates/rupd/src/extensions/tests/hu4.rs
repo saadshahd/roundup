@@ -57,6 +57,12 @@ fn hum(root: &Path, uses: &[&str]) {
 
 impl Fx {
     async fn hum_owns_todos(&self) {
+        self.hum_runs(vec![Capability::Service, Capability::TodosOwn])
+            .await;
+    }
+
+    async fn hum_runs(&self, uses: Vec<Capability>) {
+        let owns = uses.contains(&Capability::TodosOwn);
         let mut tick = tokio::time::interval(Duration::from_millis(50));
         let mut user = self.user().await;
         while user.call("action.userList", Value::Null).await["result"]
@@ -68,7 +74,7 @@ impl Fx {
         let approve = ApproveParams {
             dir: "hum".into(),
             name: "hum".into(),
-            uses: vec![Capability::Service, Capability::TodosOwn],
+            uses,
         };
         for _ in 0..200 {
             if self.daemon.extensions.approve(approve.clone()).is_ok() {
@@ -77,14 +83,14 @@ impl Fx {
             tick.tick().await;
         }
         for _ in 0..200 {
-            if self.daemon.extensions.may_own_todos("ext:hum")
+            if (!owns || self.daemon.extensions.may_own_todos("ext:hum"))
                 && self.daemon.extensions.is_live("ext:hum")
             {
                 return;
             }
             tick.tick().await;
         }
-        panic!("hum never ran with todos.own");
+        panic!("hum never ran with its approved uses");
     }
 
     async fn frames(&self, count: usize) -> Vec<Value> {
@@ -331,9 +337,10 @@ async fn hu4b_only_the_starting_extension_hears_its_agents_end() {
     fx.daemon
         .bus
         .emit(Actor::daemon(), ended("stranger", "done"));
-    assert!(fx.frames(1).await.is_empty());
+    assert!(fx.sends_fewer_than(1).await);
 
-    let without = with(|root| hum(root, &[])).await;
+    let without = with(|root| hum(root, &["service"])).await;
+    without.hum_runs(vec![Capability::Service]).await;
     without
         .daemon
         .extensions
@@ -341,7 +348,7 @@ async fn hu4b_only_the_starting_extension_hears_its_agents_end() {
         .lock()
         .insert("a".into(), "hum".into());
     without.daemon.bus.emit(Actor::daemon(), ended("a", "done"));
-    assert!(without.frames(1).await.is_empty());
+    assert!(without.sends_fewer_than(1).await);
 }
 
 #[tokio::test]
