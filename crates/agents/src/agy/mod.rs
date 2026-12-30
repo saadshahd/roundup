@@ -37,6 +37,8 @@ mod approval_tests;
 #[cfg(test)]
 mod ax11230e_tests;
 #[cfg(test)]
+mod ay34_tests;
+#[cfg(test)]
 mod blocked_tests;
 #[cfg(test)]
 mod channel_tests;
