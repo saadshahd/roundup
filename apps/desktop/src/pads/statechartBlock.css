@@ -72,6 +72,7 @@
 }
 
 .statechart-pane {
+  outline: none;
   position: absolute;
   inset: 0;
   overflow: hidden;

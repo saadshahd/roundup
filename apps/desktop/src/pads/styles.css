@@ -259,6 +259,7 @@
 }
 
 .visual-drawing-surface {
+  outline: none;
   height: 100%;
   isolation: isolate;
   position: relative;
