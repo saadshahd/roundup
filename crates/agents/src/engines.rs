@@ -271,8 +271,8 @@ impl Agents {
 
     pub(super) fn engines_view(&self) -> Result<EnginesStatus, RpcError> {
         let off = self.engines_off()?;
-        let now = self.now() / 1000;
         let global = limits::global();
+        let now = global.now();
         let order = self.engine_order()?;
         let mut offers: Vec<_> = models::list()
             .engines
@@ -305,14 +305,15 @@ impl Agents {
             let mut limits: std::collections::BTreeMap<String, EngineLimit> = groups
                 .iter()
                 .map(|(group, reading)| {
-                    let left = reading.headroom.remaining_pct.clamp(0.0, 100.0).round();
+                    let (shown, resets_at, window_secs) = reading.shown(now);
+                    let left = shown.clamp(0.0, 100.0).round();
                     (
                         group.clone(),
                         EngineLimit {
-                            label: limit_label(group, reading.window_secs),
+                            label: limit_label(group, window_secs),
                             known: true,
                             remaining_pct: left as u8,
-                            resets_at: reading.headroom.resets_at,
+                            resets_at,
                             out: left <= 0.0,
                             runs_out_at: reading
                                 .read_at

@@ -150,7 +150,7 @@ pub(crate) fn refusal_exempt(model: &str, effort: Option<&str>) -> bool {
     }
 }
 
-pub(super) fn launch_model(model: &str, effort: Option<&str>, chosen: bool) -> Option<String> {
+pub(crate) fn launch_model(model: &str, effort: Option<&str>, chosen: bool) -> Option<String> {
     if !is_tier(model) {
         return (chosen || is_listed(model)).then(|| model.to_owned());
     }

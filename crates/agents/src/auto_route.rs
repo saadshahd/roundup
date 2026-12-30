@@ -166,6 +166,22 @@ impl Reading {
         reading
     }
 
+    pub(crate) fn shown(&self, now: i64) -> (f64, i64, i64) {
+        self.windows
+            .iter()
+            .map(|w| w.normalized(now))
+            .filter(|n| n.is_short && n.remaining_frac <= SHORT_FLOOR)
+            .max_by_key(|n| n.resets_at)
+            .map_or(
+                (
+                    self.headroom.remaining_pct,
+                    self.headroom.resets_at,
+                    self.window_secs,
+                ),
+                |n| (n.remaining_frac * 100.0, n.resets_at, n.window_secs),
+            )
+    }
+
     #[cfg(test)]
     pub(crate) fn surplus(&self, now: i64) -> Option<f64> {
         self.windows
