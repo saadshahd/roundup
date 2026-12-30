@@ -674,10 +674,11 @@ describe("hu205_the_draft_is_in_the_git_folder", () => {
 		expect(t.spawns.at(-1)?.prompt).toContain("/repo/.git/hum/draft.html");
 
 		await t.runs.reported({ agent: t.lastAgent(), event: "done" });
-		const pickStep = t.pathOfTodo(1).find((one) => one.name === "Pick");
+		const pickStep = t.pathOfTodo(1).find((one) => one.name === "Your pick");
 
-		expect(pickStep?.note).toContain("/repo/.git/hum/draft.html");
-		expect(t.lastAsk()?.text).toContain("/repo/.git/hum/draft.html");
+		expect(pickStep?.file).toEqual({ text: "Draft", path: "/repo/.git/hum/draft.html" });
+		expect(pickStep?.note ?? "").not.toContain("/repo/.git/hum/draft.html");
+		expect(t.lastAsk()?.text).not.toContain("/repo/.git/hum/draft.html");
 	});
 });
 
