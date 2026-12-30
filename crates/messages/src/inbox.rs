@@ -158,7 +158,8 @@ async fn load<'a>(
             if failure::drop_stale_fact(inner, &store, agent, &m) {
                 continue;
             }
-            let waiting = failure::waiting_reason(admits[&m.id], state);
+            let waiting =
+                failure::waiting_reason(admits.get(&m.id).copied().unwrap_or(false), state);
             failure::hold(inner, &[m.id], waiting);
             if waiting.is_none() {
                 keep.push(m);
