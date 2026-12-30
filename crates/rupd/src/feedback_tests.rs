@@ -597,7 +597,7 @@ async fn af12_a_dropped_draft_is_gone_after_restart_even_inside_the_undo_window(
 async fn af13_held_calls_show_as_a_draft_after_rupd_starts() {
     let mut s = setup(&gh_of("2.103.3"));
     let id = mode(&s).await;
-    let pending = |agent: &str, time: u64| json!({"time": time, "agent": agent, "tool": "agent_get", "error": "no Daemon", "input": "{}"});
+    let pending = |agent: &str, time: u64| json!({"time": time, "agent": agent, "tool": "agent_get", "error": "no Daemon: socket file missing at /a", "input": "{}"});
     let handed = json!({"calls": [pending(&id, 1000), pending("ghost", 500)]});
     call_as(
         &s.daemon,
@@ -617,7 +617,7 @@ async fn af13_held_calls_show_as_a_draft_after_rupd_starts() {
     assert_eq!(all[0]["tool"], "agent_get");
     assert_eq!(
         all[0]["text"],
-        "agent_get failed: no Daemon\n\nFirst call input: {}"
+        "agent_get failed: no Daemon\nCause: socket file missing at /a\n\nFirst call input: {}"
     );
     let times: Vec<_> = all[0]["calls"]
         .as_array()
@@ -632,6 +632,29 @@ async fn af13_held_calls_show_as_a_draft_after_rupd_starts() {
         .collect();
     assert_eq!(times, [(500, "ghost".to_owned()), (1000, id.clone())]);
     assert_eq!(count(&s, &id).await, 1);
+}
+
+#[tokio::test]
+async fn af37_held_calls_with_different_causes_share_one_draft_and_list_each_cause() {
+    let s = setup(&gh_of("2.103.3"));
+    let id = mode(&s).await;
+    let pending = |time: u64, error: &str| json!({"time": time, "agent": id, "tool": "agent_get", "error": error, "input": "{}"});
+    let handed = json!({"calls": [
+        pending(1, "no Daemon: socket file missing at /a"),
+        pending(2, "no Daemon: Daemon not answering at /a"),
+        pending(3, "no Daemon: socket file missing at /a"),
+        pending(4, "no Daemon"),
+    ]});
+    call_as(&s.daemon, agent_actor(&id), "feedback.failed", handed)
+        .await
+        .unwrap();
+    let all = drafts(&s).await;
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0]["calls"].as_array().unwrap().len(), 4);
+    assert_eq!(
+        all[0]["text"],
+        "agent_get failed: no Daemon\nCause: socket file missing at /a\nCause: Daemon not answering at /a\n\nFirst call input: {}"
+    );
 }
 
 #[tokio::test]

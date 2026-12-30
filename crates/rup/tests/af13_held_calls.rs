@@ -81,7 +81,10 @@ fn af13_a_call_with_no_daemon_is_held_on_disk() {
     let calls = held(&socket);
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0]["agent"], "a1");
-    assert_eq!(calls[0]["error"], "no Daemon");
+    assert_eq!(
+        calls[0]["error"],
+        format!("no Daemon: socket file missing at {}", socket.display())
+    );
     assert!(calls[0]["time"].as_u64().unwrap() > 0);
     assert!(calls[0]["tool"].as_str().unwrap().starts_with("pad_"));
     let user = rup(&socket, None, &["pad", "list", "--agent", "me"]);
@@ -89,6 +92,25 @@ fn af13_a_call_with_no_daemon_is_held_on_disk() {
     assert_eq!(held(&socket).len(), 2);
     rup(&socket, None, &["api", "list"]);
     assert_eq!(held(&socket).len(), 2);
+}
+
+#[test]
+fn af37_a_held_call_records_the_cause_and_the_socket() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("rupd.sock");
+    rup(&socket, Some("a1"), &["pad", "list"]);
+    drop(std::os::unix::net::UnixListener::bind(&socket).unwrap());
+    rup(&socket, Some("a1"), &["pad", "list"]);
+    let calls = held(&socket);
+    let shown = socket.display();
+    assert_eq!(
+        calls[0]["error"],
+        format!("no Daemon: socket file missing at {shown}")
+    );
+    assert_eq!(
+        calls[1]["error"],
+        format!("no Daemon: Daemon not answering at {shown}")
+    );
 }
 
 #[tokio::test]
