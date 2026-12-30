@@ -227,6 +227,9 @@ fn verdicts_required(schema: &mut schemars::Schema) {
 pub struct CheckReportParams {
     pub agent: String,
     #[serde(default)]
+    #[schemars(
+        description = "Required. One `{fact, kind, note?}` entry per pin fact you judge, for example `{\"fact\":1,\"kind\":\"held\"}`. An empty list is refused."
+    )]
     pub verdicts: Vec<PinCheck>,
 }
 

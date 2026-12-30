@@ -171,3 +171,26 @@ async fn con6_an_engine_that_cannot_start_leaves_a_live_row_running() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn con7_an_engine_that_is_not_installed_leaves_a_live_row_running() {
+    let run = Run::start_with(prepare).await;
+    let mut wrong = Vec::new();
+    for kind in ["door", "agent", "mode"] {
+        let id = start(&run, kind, kind).await;
+        let before = row(&run, &id).await;
+        let refused = continue_on(&run, kind, &id, "codex").await.err();
+        let after = row(&run, &id).await;
+        let named = refused.as_ref().is_some_and(|err| {
+            err.message.contains("Codex") && err.message.contains("not installed")
+        });
+        if !named || after["status"]["kind"] != "idle" || after["worktree"] != before["worktree"] {
+            wrong.push(format!(
+                "{kind}: {:?}, row {}",
+                refused.map(|err| err.message),
+                after["status"]["kind"]
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

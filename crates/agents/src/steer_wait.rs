@@ -25,15 +25,16 @@ impl Shared {
 
     pub(super) async fn interrupt_refusal(self: &Arc<Self>, id: &str, terminal_id: &str) -> String {
         let (id, terminal_id) = (id.to_owned(), terminal_id.to_owned());
-        self.on_core(here!(), move |shared| {
-            let (kind, marked) = match shared.runs().slot(&id) {
+        self.on_state(here!(), move |state| {
+            let (kind, marked) = match state.runs().slot(&id) {
                 Some(Slot::Running(run)) => (
                     run.view().status.as_ref().map(|status| status.kind),
                     run.interrupt_marked(),
                 ),
                 _ => (None, false),
             };
-            let quiet = shared
+            let quiet = state
+                .shared()
                 .terminals
                 .read_screen(&terminal_id, None)
                 .is_ok_and(|screen| claude_code::starting::quiet_prompt(&screen.lines));
@@ -78,8 +79,8 @@ impl Shared {
         let shared = Arc::clone(self);
         let key = id.to_owned();
         let seen = self
-            .on_core(here!(), move |shared| {
-                let runs = shared.runs();
+            .on_state(here!(), move |state| {
+                let runs = state.runs();
                 let Some(Slot::Running(run)) = runs.slot(&key) else {
                     return None;
                 };
@@ -103,8 +104,8 @@ impl Shared {
                 let (key, terminal) = (id.clone(), terminal_id.clone());
                 let (attempt, finished) = (attempt.clone(), finished.clone());
                 let ends = shared
-                    .on_core(here!(), move |shared| {
-                        let watching = match shared.runs().slot(&key) {
+                    .on_state(here!(), move |state| {
+                        let watching = match state.runs().slot(&key) {
                             Some(Slot::Running(run)) => {
                                 !run.ended()
                                     && run.attempt() == attempt
@@ -115,7 +116,7 @@ impl Shared {
                             }
                             _ => false,
                         };
-                        !watching || shared.quiet_prompt_ends_turn(&key, &terminal)
+                        !watching || state.shared().quiet_prompt_ends_turn(&key, &terminal)
                     })
                     .await;
                 if ends {
