@@ -197,3 +197,21 @@
 .panel-wait-second { display: block; color: var(--meta); font-size: var(--text-small); white-space: normal; }
 .panel-wait-count { flex: none; color: var(--meta); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
 .panel-wait[data-bare] { padding-inline-start: var(--space-2); }
+
+.panel-path[data-joined] { gap: 0; }
+.panel-path-item[data-joined] { position: relative; padding-block: var(--space-2); }
+.panel-path-item[data-joined]:not(:last-child)::before { content: ""; position: absolute; inset-inline-start: calc(var(--space-4) / 2 - var(--hairline-width) / 2); top: calc(var(--space-2) + var(--space-4) + var(--hairline-width) * 2); bottom: calc(var(--space-2) * -1 + var(--hairline-width) * 2); width: var(--hairline-width); background: var(--hairline); }
+.panel-path[data-joined] .panel-path-step { align-items: center; }
+.panel-path[data-joined] .panel-path-ring { display: block; }
+.panel-path[data-joined] .panel-at, .panel-path[data-joined] .panel-age { margin-inline-start: auto; color: var(--meta); }
+.panel-path[data-joined] .panel-path-button { margin-inline-start: 0; border: var(--hairline-width) solid var(--hairline); border-radius: var(--radius-chip); padding: 0 var(--space-2); color: var(--text); }
+.panel-path-item[data-joined][data-mark="at-fault"] .panel-path-name { color: var(--red); }
+.panel-path[data-joined] .panel-meta { order: 1; flex-basis: 100%; white-space: pre-line; padding-inline-start: var(--space-5); }
+.panel-path[data-joined] .panel-path-under { flex-direction: column; }
+.panel-row-button.panel-row-button { display: flex; flex-direction: column; align-items: stretch; gap: 0; width: 100%; text-align: start; padding: var(--space-2) var(--space-3); border-radius: var(--radius-chip); font-family: var(--font-ui); white-space: normal; }
+.panel-row-button[data-selected] { background: var(--panel-row-selected); }
+.panel-row-label { display: flex; justify-content: space-between; gap: var(--space-2); }
+.panel-row-side { color: var(--meta); }
+.panel-row-note { white-space: pre-line; }
+.panel-path[data-joined] .panel-path-button[data-after="note"] { order: 2; margin-inline-start: var(--space-5); border: 0; padding: 0; color: var(--accent); }
+.panel-path[data-joined] .panel-path-button:not([data-after="note"]) { margin-inline-start: auto; }

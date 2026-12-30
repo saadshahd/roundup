@@ -87,6 +87,7 @@ describe("HU211", () => {
 		const segments = pickOf(t.panel());
 
 		expect(segments).toMatchObject({ kind: "segments", value: "", off: false });
+		expect(Object.values(t.panel()?.elements ?? {}).filter((one) => one.kind === "button" && (one.label === "Change" || one.label === "Find out"))).toEqual([]);
 
 		await t.runs.answered(1, { choice: "Find out" });
 
