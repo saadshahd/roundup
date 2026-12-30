@@ -85,7 +85,7 @@ const PathRow = (props: { step: PathStep; index: number; id: string; draw: PathD
     <Show when={props.step.button}>{each => <button type="button" data-button="quiet" class="panel-path-button" data-after={each().after} onClick={press}>{each().label}</button>}</Show>
   </>;
 
-  return <li data-open={open() ? "" : undefined}>
+  return <li class="panel-path-item" data-joined={props.joined ? "" : undefined} data-mark={props.step.mark} data-open={open() ? "" : undefined}>
     <Show when={openable()} fallback={<div class="panel-path-step" data-mark={props.step.mark}>{row()}<Show when={shown()}><div class="panel-path-under">{props.draw.children(props.step.children ?? [])}</div></Show></div>}>
       <Collapsible.Root class="panel-path-step" data-mark={props.step.mark} open={open()} onOpenChange={next => setState({ said: props.step.open ?? undefined, open: next })}>
         {row()}

@@ -74,5 +74,5 @@ it("hu209_a_row_button_is_pressed_when_selected_and_runs_its_action_once", async
   expect(row.getAttribute("aria-pressed")).toBe("true");
   fireEvent.click(row);
   expect(clicks).toHaveBeenCalledWith("row");
-  expect(screen.getByRole("button", { name: "Plain" }).getAttribute("aria-pressed")).toBeNull();
+  expect(screen.getByRole("button", { name: "Plain" }).hasAttribute("aria-pressed")).toBe(false);
 });

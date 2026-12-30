@@ -124,6 +124,7 @@ export const createEditor = (host: EditorHost) => {
 
 		const engines = offers.some((offer) => offer.id === step.engine) || step.engine === undefined ? offers : [...offers, { id: step.engine, label: `${step.engine} (${NOT_AVAILABLE})`, models: [] }];
 		const modelLabel = (offer: Offer, model: string | undefined): string | undefined => (model === undefined ? undefined : offer.models.find((one) => one.id === model)?.label ?? `${model} (${NOT_AVAILABLE})`);
+
 		const runLine = ((): string | undefined => {
 			const offer = engines.find((one) => one.id === step.engine);
 
