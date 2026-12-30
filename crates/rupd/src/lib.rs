@@ -28,6 +28,7 @@ mod context;
 mod contract_handlers;
 #[cfg(test)]
 mod contract_tests;
+pub mod create_conflict;
 pub mod daemon_log;
 pub mod data;
 #[cfg(test)]
