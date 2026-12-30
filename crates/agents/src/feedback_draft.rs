@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Mutex;
 
 use super::*;
@@ -88,6 +88,10 @@ pub fn error_shape(message: &str) -> String {
 
 fn key_of(tool: &str, code: &str, message: &str) -> String {
     format!("{tool}\u{1f}{code}\u{1f}{}", error_shape(message))
+}
+
+fn pending_head(error: &str) -> &str {
+    error.split_once(": ").map_or(error, |(head, _)| head)
 }
 
 fn composed(tool: &str, call: &Call) -> String {
@@ -194,6 +198,16 @@ impl Agents {
         self.shared
             .on_core(here!(), move |shared| -> Result<(), RpcError> {
                 let mut agents = BTreeSet::new();
+                let mut causes: BTreeMap<String, Vec<String>> = BTreeMap::new();
+                for pending in &pending {
+                    let key = key_of(&pending.tool, "", pending_head(&pending.error));
+                    if let Some((_, cause)) = pending.error.split_once(": ") {
+                        let known = causes.entry(key).or_default();
+                        if !known.iter().any(|seen| seen == cause) {
+                            known.push(cause.to_owned());
+                        }
+                    }
+                }
                 let found: Vec<_> = pending
                     .iter()
                     .map(|pending| agent_engine_model(shared, &pending.agent))
@@ -209,8 +223,19 @@ impl Agents {
                             engine: pending.engine.clone().or(engine),
                             model: pending.model.clone().or(model),
                         };
-                        let key = key_of(&pending.tool, "", &pending.error);
-                        let text = composed(&pending.tool, &call);
+                        let key = key_of(&pending.tool, "", pending_head(&pending.error));
+                        let lines: String = causes
+                            .get(&key)
+                            .into_iter()
+                            .flatten()
+                            .map(|cause| format!("\nCause: {cause}"))
+                            .collect();
+                        let text = format!(
+                            "{} failed: {}{lines}\n\nFirst call input: {}",
+                            pending.tool,
+                            pending_head(&pending.error),
+                            call.input
+                        );
                         rail.feedback_record(&key, &pending.tool, &call, &text)?;
                         agents.insert(pending.agent.clone());
                     }

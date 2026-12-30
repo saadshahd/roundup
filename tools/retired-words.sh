@@ -21,6 +21,7 @@ alert_tokens = {
         "af13_held_calls_show_as_a_draft_after_rupd_starts",
         "af18_a_message_to_an_agent_never_held_and_other_failures_still_record",
         "af16_held_calls_make_one_draft_per_tool_named_for_the_tool",
+        "af37_held_calls_with_different_causes_share_one_draft_and_list_each_cause",
     },
     "crates/rupd/src/feedback_reports_tests.rs": {
         "af29_a_held_call_carries_the_engine_and_model_of_its_agent",
