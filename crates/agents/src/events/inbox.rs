@@ -141,8 +141,8 @@ impl Shared {
     }
 }
 
-#[cfg(test)]
 #[allow(clippy::disallowed_methods)]
+#[cfg(test)]
 mod tests {
     use std::sync::{Arc, mpsc};
     use std::time::Duration;
