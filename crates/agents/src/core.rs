@@ -125,7 +125,7 @@ impl<S: Send + 'static> Core<S> {
             clippy::disallowed_methods,
             reason = "tokio holds a paused clock still only while a blocking task runs"
         )]
-        let _clock_waits = (!clock::held()).then(|| {
+        let _clock_waits = (!clock::frozen()).then(|| {
             let (keep_open, released) = std::sync::mpsc::channel::<()>();
             tokio::task::spawn_blocking(move || released.recv());
             keep_open

@@ -5,23 +5,23 @@ use std::sync::mpsc;
 use std::thread::Thread;
 
 thread_local! {
-    static HELD: Cell<bool> = const { Cell::new(false) };
+    static FROZEN: Cell<bool> = const { Cell::new(false) };
 }
 
-pub(crate) struct Held {
+pub(crate) struct Frozen {
     open: Arc<AtomicBool>,
     waiter: Thread,
 }
 
-pub(crate) fn held() -> bool {
-    HELD.get()
+pub(crate) fn frozen() -> bool {
+    FROZEN.get()
 }
 
 #[expect(
     clippy::disallowed_methods,
     reason = "tokio holds a paused clock still only while a blocking task runs"
 )]
-pub(crate) fn hold() -> Held {
+pub(crate) fn freeze() -> Frozen {
     let open = Arc::new(AtomicBool::new(true));
     let (ready, waiting) = mpsc::channel();
     let wait = Arc::clone(&open);
@@ -32,13 +32,13 @@ pub(crate) fn hold() -> Held {
         }
     });
     let waiter = waiting.recv().unwrap();
-    HELD.set(true);
-    Held { open, waiter }
+    FROZEN.set(true);
+    Frozen { open, waiter }
 }
 
-impl Drop for Held {
+impl Drop for Frozen {
     fn drop(&mut self) {
-        HELD.set(false);
+        FROZEN.set(false);
         self.open.store(false, Ordering::Release);
         self.waiter.unpark();
     }

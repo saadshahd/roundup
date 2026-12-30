@@ -72,6 +72,7 @@ struct Fixture {
     shared: Arc<Shared>,
     agents: crate::Agents,
     ids: Vec<String>,
+    _armed: Option<crate::file_stream::Handle>,
 }
 
 impl Fixture {
@@ -80,6 +81,38 @@ impl Fixture {
     }
 
     async fn timed(count: usize, github: GithubFold, adopted: bool, clock: crate::Clock) -> Self {
+        let fixture = Self::unread(count, github, adopted, clock);
+        for id in &fixture.ids {
+            fixture.agents.worktree_state(id, false).await.unwrap();
+        }
+        fixture.settle().await;
+        fixture
+    }
+
+    async fn without_file_events(count: usize) -> Self {
+        let mut fixture = Self::unread(count, no_pull(), false, Arc::new(|| 100_000));
+        let shared = &fixture.shared;
+        assert!(shared.worktree_holds.refs.set(Vec::new()).is_ok());
+        let backend = Arming {
+            write: Mutex::new(None),
+        };
+        let stream = Stream::new(Box::new(backend), None);
+        for id in &fixture.ids {
+            let record = shared.node(id).unwrap().worktree().unwrap();
+            let (state, fold) = shared.first_worktree_state(id, false).await.unwrap();
+            shared.hold_worktree_on(Some(&stream), id, record, state, fold);
+        }
+        let (armed, all_armed) = std::sync::mpsc::channel();
+        let last = stream.register(&fixture.repo, Scope::Tree, move |_| {
+            let _ = armed.send(());
+        });
+        all_armed.recv_timeout(Duration::from_secs(20)).unwrap();
+        fixture._armed = Some(last);
+        fixture.settle().await;
+        fixture
+    }
+
+    fn unread(count: usize, github: GithubFold, adopted: bool, clock: crate::Clock) -> Self {
         let repo = repository();
         git(
             repo.path(),
@@ -132,18 +165,14 @@ impl Fixture {
             ids.push(node.id.clone());
         }
         let agents = crate::store::tests::owner_agents(shared.clone(), data.path());
-        for id in &ids {
-            agents.worktree_state(id, false).await.unwrap();
-        }
-        let fixture = Self {
+        Self {
             repo: repo.path().to_owned(),
             _dirs: vec![repo, data, folders],
             shared,
             agents,
             ids,
-        };
-        fixture.settle().await;
-        fixture
+            _armed: None,
+        }
     }
 
     async fn settle(&self) {
@@ -334,7 +363,7 @@ async fn wf8928d_ten_minute_soak_spawns_nothing() {
 async fn one_read(fixture: &Fixture) -> (crate::worktree::FoldReads, u64, usize, usize) {
     let id = &fixture.ids[0];
     let (reads, spawns) = (fixture.reads(id), spawn_calls());
-    let clock = crate::core::clock::hold();
+    let clock = crate::core::clock::freeze();
     let region = stats_alloc::Region::new(crate::ALLOCATOR);
     let state = fixture.agents.worktree_state(id, false).await.unwrap();
     let bytes = region.change().bytes_allocated;
@@ -346,8 +375,8 @@ async fn one_read(fixture: &Fixture) -> (crate::worktree::FoldReads, u64, usize,
 
 #[tokio::test(start_paused = true)]
 async fn wf8928e_worktree_state_cost_is_flat_in_worktree_count() {
-    let one = Fixture::new(1, no_pull(), false).await;
-    let many = Fixture::new(49, no_pull(), false).await;
+    let one = Fixture::without_file_events(1).await;
+    let many = Fixture::without_file_events(49).await;
     let (_, one_spawns, one_bytes, one_reply) = one_read(&one).await;
     let (_, many_spawns, many_bytes, many_reply) = one_read(&many).await;
     assert_eq!((one_spawns, many_spawns), (0, 0));
