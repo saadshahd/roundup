@@ -60,7 +60,7 @@
   background: var(--gray-3);
 }
 
-.visual-block:focus-within .statechart-chart {
+.statechart-chart:has(.statechart-pane:focus-within) {
   border-color: var(--accent);
 }
 

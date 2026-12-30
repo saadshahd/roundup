@@ -554,6 +554,7 @@ const drawChart = ({ api, chart, lines, view, frame, paint, setCamera }: Stage, 
   const pane = element("div", "statechart-pane");
   const zoom = element("div", "statechart-zoom");
 
+  pane.tabIndex = -1;
   pane.append(canvas);
   frame.replaceChildren(pane, zoom, bar);
 
