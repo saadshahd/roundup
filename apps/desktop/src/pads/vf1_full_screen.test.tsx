@@ -43,10 +43,22 @@ const canvas: CanvasApi = {
 
 const chart = JSON.stringify({ summary: "s", writtenBy: "a", rules: [], states: [{ id: "a", label: "Saved", values: {}, breaks: [] }], start: "a", steps: [], stopped: "" });
 
-const kinds = [
-  { language: "mermaid", text: "graph TD\nA-->B", ready: ".visual-mermaid svg" },
-  { language: "excalidraw", text: '{"type":"excalidraw","version":2,"elements":[{"type":"rectangle","id":"a","x":0,"y":0,"width":16,"height":8}]}', ready: "[data-testid=canvas]" },
-  { language: "statechart", text: chart, ready: ".statechart-state" },
+const kinds: { language: string; text: string; ready: string; surface: string; nonCanvas: readonly string[] }[] = [
+  { language: "mermaid", text: "graph TD\nA-->B", ready: ".visual-mermaid svg", surface: "", nonCanvas: [] },
+  {
+    language: "excalidraw",
+    text: '{"type":"excalidraw","version":2,"elements":[{"type":"rectangle","id":"a","x":0,"y":0,"width":16,"height":8}]}',
+    ready: "[data-testid=canvas]",
+    surface: ".visual-drawing-surface",
+    nonCanvas: [".visual-full-control", ".visual-drawing-frame", ".visual-drawing-edit"],
+  },
+  {
+    language: "statechart",
+    text: chart,
+    ready: ".statechart-state",
+    surface: ".statechart-pane",
+    nonCanvas: [".visual-full-control", ".statechart-chart", ".statechart-summary", ".statechart-zoom button"],
+  },
 ];
 
 beforeEach(() => {
@@ -123,22 +135,52 @@ describe.each(kinds.filter((kind) => kind.language !== "mermaid"))("vf3 the whee
     return { heard, scrolls: (ctrlKey = false) => target.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 40, ctrlKey })) };
   };
 
-  it("vf3_the_wheel_scrolls_the_pad_until_a_press_or_tab_focuses_the_embed_and_escape_gives_it_back", async () => {
-    const { control } = await open(kind);
-    const { heard, scrolls } = wheelOver(must(document.querySelector(kind.ready)));
+  it("vf3_the_wheel_scrolls_the_pad_until_a_press_or_focus_inside_the_canvas_and_escape_gives_it_back", async () => {
+    await open(kind);
+    const ready = must(document.querySelector(kind.ready));
+    const surface = must(document.querySelector<HTMLElement>(kind.surface));
+    const { heard, scrolls } = wheelOver(ready);
 
     expect([scrolls(), scrolls(true)]).toEqual([true, true]);
     expect(heard).not.toHaveBeenCalled();
 
-    fireEvent.pointerDown(must(document.querySelector(kind.ready)));
+    fireEvent.pointerDown(ready);
     expect([scrolls(), scrolls(true)]).toEqual([false, false]);
 
     fireEvent.keyDown(must(document.activeElement), { key: "Escape" });
     expect(scrolls()).toBe(true);
 
-    control.focus();
+    surface.focus();
     expect(scrolls()).toBe(false);
     expect(heard).toHaveBeenCalledTimes(3);
+  });
+
+  it("vf3_non_canvas_focus_and_presses_do_not_capture_the_wheel", async () => {
+    const { control } = await open(kind);
+    const ready = must(document.querySelector(kind.ready));
+    const { heard, scrolls } = wheelOver(ready);
+
+    control.focus();
+    expect(scrolls()).toBe(true);
+    fireEvent.pointerDown(control);
+    expect(scrolls()).toBe(true);
+
+    for (const selector of kind.nonCanvas) {
+      const node = must(document.querySelector<HTMLElement>(selector));
+
+      if (node instanceof HTMLButtonElement) node.focus();
+      fireEvent.pointerDown(node);
+      expect(scrolls(), selector).toBe(true);
+    }
+
+    expect(heard).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(ready);
+    expect(scrolls()).toBe(false);
+
+    fireEvent.pointerDown(must(document.querySelector(must(kind.nonCanvas[0]))));
+    expect(scrolls()).toBe(true);
+    expect(heard).toHaveBeenCalledTimes(1);
   });
 
   it("vf3_in_full_screen_the_embed_always_takes_the_wheel", async () => {
@@ -155,6 +197,34 @@ describe.each(kinds.filter((kind) => kind.language !== "mermaid"))("vf3 the whee
     expect(heard).toHaveBeenCalledTimes(1);
     fireEvent.keyDown(must(layer()), { key: "Escape" });
     await waitFor(() => expect(layer()).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(control));
+    expect(scrolls()).toBe(true);
+  });
+});
+
+const nonCanvasKinds = [
+  { language: "pick", text: "agent: a\n--- First\n| A |\n| --- |\n| 1 |\n--- Second\n| B |\n| --- |\n| 2 |", ready: ".pick-option" },
+  { language: "toy", text: "agent: a\nmodel: retry\ntitle: Retry\nattempts: 3 | 1..5\nwait: 100 ms | 50..500 step 50", ready: ".toy-use" },
+];
+
+describe.each(nonCanvasKinds)("vf3 non-canvas visual kind: $language", (kind) => {
+  it("vf3_non_canvas_visual_kinds_never_capture_the_wheel", async () => {
+    await openShelf([padOf("note", AGENT, `intro\n\n\`\`\`${kind.language}\n${kind.text}\n\`\`\`\n`)]);
+    await openPad("note");
+    await waitFor(() => expect(document.querySelector(kind.ready)).not.toBeNull());
+
+    const block = must(document.querySelector<HTMLElement>(".visual-block"));
+    const target = must(document.querySelector<HTMLElement>(kind.ready));
+    const reached = vi.fn();
+
+    // listener-owner: the target goes with the Pad that `cleanup` unmounts.
+    target.addEventListener("wheel", reached);
+
+    expect(block.hasAttribute("tabindex")).toBe(false);
+    fireEvent.pointerDown(target);
+    expect(document.activeElement).not.toBe(block);
+    expect(target.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 40 }))).toBe(true);
+    expect(reached).toHaveBeenCalledTimes(1);
   });
 });
 

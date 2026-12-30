@@ -21,6 +21,7 @@ export type VisualKind = {
   mount: VisualMount;
   textWhenFocused: boolean;
   fullScreen?: boolean;
+  wheelSurface?: string;
 };
 
 type Block = { node: DocumentNode; pos: number; kind: VisualKind };
@@ -102,28 +103,45 @@ const placeOf = (doc: DocumentNode, blocks: Block[], index: number): BlockPlace 
 const focusedIn = (state: EditorState, { node, pos }: Block) =>
   state.selection.from > pos && state.selection.to < pos + node.nodeSize;
 
-const wheelOnFocus = (host: HTMLElement, free: () => boolean) => {
-  const focused = () => host.matches(":focus-within");
+const wheelOnFocus = (host: HTMLElement, stage: HTMLElement, selector: string) => {
+  const surface = () => stage.querySelector<HTMLElement>(selector);
+  const focused = () => surface()?.matches(":focus-within") === true;
+  const free = () => stage.classList.contains("is-full");
 
-  host.tabIndex = -1;
-  // listener-owner: the host belongs to this widget, which the Pad drops with it.
-  host.addEventListener(
+  const inside = (target: EventTarget | null) => {
+    const node = surface();
+
+    return node !== null && target instanceof Node && node.contains(target);
+  };
+
+  // listener-owner: the stage belongs to this widget, which the Pad drops with it.
+  stage.addEventListener(
     "wheel",
     (event) => {
-      if (!focused() && !free()) event.stopPropagation();
+      if (!free() && !focused() && inside(event.target)) event.stopPropagation();
     },
     { capture: true, passive: true },
   );
-  // listener-owner: as above.
+  // listener-owner: the host belongs to this widget, which the Pad drops with it.
   host.addEventListener(
     "pointerdown",
-    () => {
-      if (!focused()) host.focus({ preventScroll: true });
+    (event) => {
+      const node = surface();
+
+      if (!node || !(event.target instanceof Node) || !node.contains(event.target)) {
+        if (focused() && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+
+        return;
+      }
+
+      if (!node.hasAttribute("tabindex")) node.tabIndex = -1;
+
+      if (!focused()) node.focus({ preventScroll: true });
     },
     true,
   );
   // listener-owner: as above.
-  host.addEventListener("keydown", (event) => {
+  stage.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || event.defaultPrevented || free() || !focused() || !(document.activeElement instanceof HTMLElement)) return;
     document.activeElement.blur();
   });
@@ -186,7 +204,7 @@ export const visualBlocks = (kinds: ReadonlyMap<string, VisualKind>, readonly: (
                   leaveFull = mountFullScreen(control, stage, host);
                 }
 
-                if (!block.kind.textWhenFocused) wheelOnFocus(host, () => stage.classList.contains("is-full"));
+                if (block.kind.wheelSurface) wheelOnFocus(host, stage, block.kind.wheelSurface);
 
                 const unmount = mountOrShow(block.kind.mount, stage, {
                   text: slot.loaded,
