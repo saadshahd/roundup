@@ -543,6 +543,7 @@ mod stop_handover;
 mod terminal_guards;
 pub use stop_handover::{StopRead, StopTurn, stop_fields};
 mod engines;
+mod inbox_reach;
 mod store;
 mod wiring;
 mod worktree_hold;
