@@ -147,7 +147,11 @@ const wheelOnFocus = (host: HTMLElement, stage: HTMLElement, selector: string) =
   });
 };
 
-export const visualBlocks = (kinds: ReadonlyMap<string, VisualKind>, readonly: () => boolean) => {
+export const visualBlocks = (
+  kinds: ReadonlyMap<string, VisualKind>,
+  readonly: () => boolean,
+  resolvePlace?: (place: BlockPlace) => BlockPlace,
+) => {
   const slots = new Map<number, { loaded: string; own: string }>();
   let armed = false;
 
@@ -164,8 +168,11 @@ export const visualBlocks = (kinds: ReadonlyMap<string, VisualKind>, readonly: (
         const decorations: Decoration[] = [];
         const locked = readonly();
 
-        blocksOf(state.doc, kinds).forEach((block, index) => {
+        const blocks = blocksOf(state.doc, kinds);
+
+        blocks.forEach((block, index) => {
           const text = block.node.textContent;
+          const resolved = resolvePlace ? resolvePlace(placeOf(state.doc, blocks, index)) : null;
           const slot = slots.get(index) ?? { loaded: text, own: text };
 
           if (text !== slot.own) {
@@ -216,7 +223,11 @@ export const visualBlocks = (kinds: ReadonlyMap<string, VisualKind>, readonly: (
                     slot.own = next;
                     replaceText(view, target, next);
                   },
-                  place: () => placeOf(view.state.doc, blocksOf(view.state.doc, kinds), index),
+                  place: () => {
+                    const local = placeOf(view.state.doc, blocksOf(view.state.doc, kinds), index);
+
+                    return resolvePlace ? resolvePlace(local) : local;
+                  },
                 });
 
                 release = () => {
@@ -239,7 +250,7 @@ export const visualBlocks = (kinds: ReadonlyMap<string, VisualKind>, readonly: (
                 return host;
               },
               {
-                key: `${index}:${locked ? "r" : "w"}:${slot.loaded}`,
+                key: `${index}:${locked ? "r" : "w"}:${resolved ? `${resolved.n}:${resolved.heading ?? ""}:` : ""}${slot.loaded}`,
                 side: 1,
                 ignoreSelection: true,
                 stopEvent: () => true,

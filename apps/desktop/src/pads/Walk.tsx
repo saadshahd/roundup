@@ -14,7 +14,8 @@ import { Collapsible } from "../ui/Collapsible";
 import { Tip, type Trigger } from "../ui/Tip";
 import { durationMs, easingOutCurve } from "../ui/reorderMotion";
 import { copy } from "./copy";
-import { stepOfHeading, walkSteps, type WalkStep } from "./walkSteps";
+import { stepOfHeading, stepPickOffsets, pickPlaces, walkSteps, type WalkStep } from "./walkSteps";
+import type { BlockPlace } from "./visualBlocks";
 import type { walkStorage } from "./walkStorage";
 import type { PadEditorHandle } from "./PadRichEditor";
 
@@ -72,8 +73,10 @@ const Arrow = (props: { at: "left" | "right"; label: string; keyName: string; sh
   </Tip>
 );
 
-export const Walk = (props: { name: string; home?: string | null; text: string; storage: ReturnType<typeof walkStorage>; reducedMotion: Accessor<boolean>; onFinish: () => void; heading?: string | undefined; at?: number | undefined; linked?: boolean; onEdit?: () => void }) => {
+export const Walk = (props: { name: string; home?: string | null; text: string; picks?: readonly { block: string; letter: string }[] | undefined; storage: ReturnType<typeof walkStorage>; reducedMotion: Accessor<boolean>; onFinish: () => void; heading?: string | undefined; at?: number | undefined; linked?: boolean; onEdit?: () => void }) => {
   const steps = untrack(() => walkSteps(props.text, props.name));
+  const places = untrack(() => pickPlaces(props.text));
+  const offsets = untrack(() => stepPickOffsets(steps));
   const last = steps.length - 1;
   const stepAt = (at: number) => steps[at] ?? steps[last] ?? { title: props.name, text: props.text, marks: [{ type: "text", raw: props.name, text: props.name }] };
   const saved = untrack(() => props.storage.read()?.[props.name]);
@@ -235,6 +238,12 @@ export const Walk = (props: { name: string; home?: string | null; text: string; 
     </div>
   );
 
+  const resolvePlace = (local: BlockPlace): BlockPlace => {
+    const offset = offsets[index()] ?? 0;
+
+    return places[offset + local.n - 1] ?? { n: offset + local.n, heading: local.heading };
+  };
+
   return (
     <section class="walk" ref={el => { root = el; watch(el); }} tabindex="-1" aria-label={props.name} data-walk data-step={index() + 1} data-steps={steps.length} data-folded={folded() ? "" : undefined} data-bare={bare() ? "" : undefined} onKeyDown={onKeyDown}>
       <Show when={!bare()}><nav class="walk-outline" aria-label={copy.walkOutline}>
@@ -253,7 +262,7 @@ export const Walk = (props: { name: string; home?: string | null; text: string; 
           </header></Show>
           <div class="walk-body pad-body" ref={el => { body = el; setBodyEl(el); }} data-more={more() ? "" : undefined} data-above={above() ? "" : undefined}>
             <DrawerExpandContext value={null}><Loading>
-              <PadRichEditor label={props.name} source={{ name: props.name, home: props.home ?? null, pad: true }} text={stepAt(index()).text} readonly onChange={() => {}} onText={() => {}} onBlur={() => {}} onReady={ready => { editor = ready; ready.setText(stepAt(index()).text); queueMicrotask(measure); }} />
+              <PadRichEditor label={props.name} source={{ name: props.name, home: props.home ?? null, pad: true, get picks() { return props.picks; } }} resolvePlace={resolvePlace} text={stepAt(index()).text} readonly onChange={() => {}} onText={() => {}} onBlur={() => {}} onReady={ready => { editor = ready; ready.setText(stepAt(index()).text); queueMicrotask(measure); }} />
             </Loading></DrawerExpandContext>
           </div>
         </div>
