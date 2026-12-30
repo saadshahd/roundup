@@ -1147,6 +1147,644 @@
     "elements": {
       "head": {
         "kind": "heading",
+        "text": "1 needs you"
+      },
+      "add": {
+        "kind": "input",
+        "label": "Give Hum a Todo",
+        "name": "title"
+      },
+      "add-go": {
+        "kind": "button",
+        "label": "Add",
+        "action": {
+          "name": "hum.add",
+          "args": {}
+        }
+      },
+      "wait-23-pick": {
+        "kind": "segments",
+        "label": "Type",
+        "value": "",
+        "off": false,
+        "segments": [
+          {
+            "id": "wait-23-type-Change",
+            "label": "Change",
+            "action": {
+              "name": "hum.pick-type",
+              "args": {
+                "todo": 23,
+                "type": "Change"
+              }
+            }
+          },
+          {
+            "id": "wait-23-type-Draft first",
+            "label": "Draft first",
+            "action": {
+              "name": "hum.pick-type",
+              "args": {
+                "todo": 23,
+                "type": "Draft first"
+              }
+            }
+          },
+          {
+            "id": "wait-23-type-Find out",
+            "label": "Find out",
+            "action": {
+              "name": "hum.pick-type",
+              "args": {
+                "todo": 23,
+                "type": "Find out"
+              }
+            }
+          }
+        ]
+      },
+      "wait-23-pick-why": {
+        "kind": "text",
+        "text": "Which type is it?",
+        "quiet": true
+      },
+      "wait-23-title": {
+        "kind": "heading",
+        "text": "#23 Todo 23"
+      },
+      "wait-23-track": {
+        "kind": "step-track",
+        "steps": [
+          "Asked"
+        ],
+        "at": 0,
+        "passed": [],
+        "actions": [],
+        "tone": "amber",
+        "label": "you"
+      },
+      "wait-23-actions": {
+        "kind": "action-bar",
+        "default": "wait-23-choice-0",
+        "children": [
+          "wait-23-choice-0",
+          "wait-23-choice-1",
+          "wait-23-choice-2"
+        ]
+      },
+      "wait-23-choice-0": {
+        "kind": "button",
+        "label": "Change",
+        "action": {
+          "name": "answer",
+          "args": {},
+          "answer": {
+            "todo": 23,
+            "choice": "Change"
+          }
+        }
+      },
+      "wait-23-choice-1": {
+        "kind": "button",
+        "label": "Draft first",
+        "action": {
+          "name": "answer",
+          "args": {},
+          "answer": {
+            "todo": 23,
+            "choice": "Draft first"
+          }
+        }
+      },
+      "wait-23-choice-2": {
+        "kind": "button",
+        "label": "Find out",
+        "action": {
+          "name": "answer",
+          "args": {},
+          "answer": {
+            "todo": 23,
+            "choice": "Find out"
+          }
+        }
+      },
+      "wait-23": {
+        "kind": "wait-row",
+        "icon": "clock",
+        "tone": "waiting",
+        "title": "#23 Todo 23",
+        "track": "wait-23-track",
+        "children": [
+          "wait-23-pick",
+          "wait-23-pick-why",
+          "wait-23-title",
+          "wait-23-actions"
+        ],
+        "mark": "now-yours",
+        "holder": "You"
+      },
+      "wait-21-pick": {
+        "kind": "segments",
+        "label": "Type",
+        "value": "wait-21-type-Change",
+        "off": false,
+        "segments": [
+          {
+            "id": "wait-21-type-Change",
+            "label": "Change",
+            "action": {
+              "name": "hum.pick-type",
+              "args": {
+                "todo": 21,
+                "type": "Change"
+              }
+            }
+          },
+          {
+            "id": "wait-21-type-Draft first",
+            "label": "Draft first",
+            "action": {
+              "name": "hum.pick-type",
+              "args": {
+                "todo": 21,
+                "type": "Draft first"
+              }
+            }
+          },
+          {
+            "id": "wait-21-type-Find out",
+            "label": "Find out",
+            "action": {
+              "name": "hum.pick-type",
+              "args": {
+                "todo": 21,
+                "type": "Find out"
+              }
+            }
+          }
+        ]
+      },
+      "wait-21-pick-why": {
+        "kind": "text",
+        "text": "It reads like a change.",
+        "quiet": true
+      },
+      "wait-21-title": {
+        "kind": "heading",
+        "text": "#21 Todo 21"
+      },
+      "wait-21-track": {
+        "kind": "step-track",
+        "steps": [
+          "Asked"
+        ],
+        "at": 0,
+        "passed": [],
+        "actions": [],
+        "tone": "accent",
+        "label": "Agent"
+      },
+      "wait-21-actions": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "wait-21-stop"
+        ]
+      },
+      "wait-21-stop": {
+        "kind": "button",
+        "label": "Stop",
+        "action": {
+          "name": "hum.stop",
+          "args": {
+            "todo": 21
+          }
+        },
+        "icon": "circle-stop"
+      },
+      "wait-21": {
+        "kind": "wait-row",
+        "icon": "clock",
+        "tone": "neutral",
+        "title": "#21 Todo 21",
+        "track": "wait-21-track",
+        "children": [
+          "wait-21-pick",
+          "wait-21-pick-why",
+          "wait-21-title",
+          "wait-21-actions"
+        ],
+        "mark": "now",
+        "holder": "Agent"
+      },
+      "wait-22-pick": {
+        "kind": "segments",
+        "label": "Type",
+        "value": "wait-22-type-Find out",
+        "off": true,
+        "segments": [
+          {
+            "id": "wait-22-type-Change",
+            "label": "Change",
+            "action": {
+              "name": "hum.pick-type",
+              "args": {
+                "todo": 22,
+                "type": "Change"
+              }
+            }
+          },
+          {
+            "id": "wait-22-type-Draft first",
+            "label": "Draft first",
+            "action": {
+              "name": "hum.pick-type",
+              "args": {
+                "todo": 22,
+                "type": "Draft first"
+              }
+            }
+          },
+          {
+            "id": "wait-22-type-Find out",
+            "label": "Find out",
+            "action": {
+              "name": "hum.pick-type",
+              "args": {
+                "todo": 22,
+                "type": "Find out"
+              }
+            }
+          }
+        ]
+      },
+      "wait-22-pick-why": {
+        "kind": "text",
+        "text": "It reads like a change.",
+        "quiet": true
+      },
+      "wait-22-title": {
+        "kind": "heading",
+        "text": "#22 Todo 22"
+      },
+      "wait-22-track": {
+        "kind": "step-track",
+        "steps": [
+          "Asked"
+        ],
+        "at": 0,
+        "passed": [],
+        "actions": [],
+        "tone": "accent",
+        "label": "Agent"
+      },
+      "wait-22-actions": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "wait-22-stop"
+        ]
+      },
+      "wait-22-stop": {
+        "kind": "button",
+        "label": "Stop",
+        "action": {
+          "name": "hum.stop",
+          "args": {
+            "todo": 22
+          }
+        },
+        "icon": "circle-stop"
+      },
+      "wait-22": {
+        "kind": "wait-row",
+        "icon": "clock",
+        "tone": "neutral",
+        "title": "#22 Todo 22",
+        "track": "wait-22-track",
+        "children": [
+          "wait-22-pick",
+          "wait-22-pick-why",
+          "wait-22-title",
+          "wait-22-actions"
+        ],
+        "mark": "now",
+        "holder": "Agent"
+      },
+      "wait-24-pick": {
+        "kind": "select",
+        "label": "Type",
+        "name": "pick-24",
+        "options": [
+          {
+            "id": "Change",
+            "label": "Change"
+          },
+          {
+            "id": "Draft first",
+            "label": "Draft first"
+          },
+          {
+            "id": "Find out",
+            "label": "Find out"
+          },
+          {
+            "id": "Copy",
+            "label": "Copy"
+          },
+          {
+            "id": "Fix",
+            "label": "Fix"
+          }
+        ],
+        "value": "Fix",
+        "action": {
+          "name": "hum.pick-type",
+          "args": {
+            "todo": 24
+          }
+        }
+      },
+      "wait-24-pick-why": {
+        "kind": "text",
+        "text": "It reads like a change.",
+        "quiet": true
+      },
+      "wait-24-title": {
+        "kind": "heading",
+        "text": "#24 Todo 24"
+      },
+      "wait-24-track": {
+        "kind": "step-track",
+        "steps": [
+          "Asked"
+        ],
+        "at": 0,
+        "passed": [],
+        "actions": [],
+        "tone": "accent",
+        "label": "Agent"
+      },
+      "wait-24-actions": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "wait-24-stop"
+        ]
+      },
+      "wait-24-stop": {
+        "kind": "button",
+        "label": "Stop",
+        "action": {
+          "name": "hum.stop",
+          "args": {
+            "todo": 24
+          }
+        },
+        "icon": "circle-stop"
+      },
+      "wait-24": {
+        "kind": "wait-row",
+        "icon": "clock",
+        "tone": "neutral",
+        "title": "#24 Todo 24",
+        "track": "wait-24-track",
+        "children": [
+          "wait-24-pick",
+          "wait-24-pick-why",
+          "wait-24-title",
+          "wait-24-actions"
+        ],
+        "mark": "now",
+        "holder": "Agent"
+      },
+      "wait-25-pick": {
+        "kind": "text",
+        "text": "Change"
+      },
+      "wait-25-pick-why": {
+        "kind": "text",
+        "text": "It reads like a change.",
+        "quiet": true
+      },
+      "wait-25-title": {
+        "kind": "heading",
+        "text": "#25 Todo 25"
+      },
+      "wait-25-track": {
+        "kind": "step-track",
+        "steps": [
+          "Asked"
+        ],
+        "at": 0,
+        "passed": [],
+        "actions": [],
+        "tone": "accent",
+        "label": "Agent"
+      },
+      "wait-25-actions": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "wait-25-stop"
+        ]
+      },
+      "wait-25-stop": {
+        "kind": "button",
+        "label": "Stop",
+        "action": {
+          "name": "hum.stop",
+          "args": {
+            "todo": 25
+          }
+        },
+        "icon": "circle-stop"
+      },
+      "wait-25": {
+        "kind": "wait-row",
+        "icon": "clock",
+        "tone": "neutral",
+        "title": "#25 Todo 25",
+        "track": "wait-25-track",
+        "children": [
+          "wait-25-pick",
+          "wait-25-pick-why",
+          "wait-25-title",
+          "wait-25-actions"
+        ],
+        "mark": "now",
+        "holder": "Agent"
+      },
+      "wait-26-title": {
+        "kind": "heading",
+        "text": "#26 Todo 26"
+      },
+      "wait-26-track": {
+        "kind": "step-track",
+        "steps": [
+          "Asked"
+        ],
+        "at": 0,
+        "passed": [],
+        "actions": [],
+        "tone": "accent",
+        "label": "Agent"
+      },
+      "wait-26-actions": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "wait-26-stop"
+        ]
+      },
+      "wait-26-stop": {
+        "kind": "button",
+        "label": "Stop",
+        "action": {
+          "name": "hum.stop",
+          "args": {
+            "todo": 26
+          }
+        },
+        "icon": "circle-stop"
+      },
+      "wait-26": {
+        "kind": "wait-row",
+        "icon": "clock",
+        "tone": "neutral",
+        "title": "#26 Todo 26",
+        "track": "wait-26-track",
+        "children": [
+          "wait-26-title",
+          "wait-26-actions"
+        ],
+        "mark": "now",
+        "holder": "Agent"
+      },
+      "wait-27-pick": {
+        "kind": "segments",
+        "label": "Type",
+        "value": "wait-27-type-Change",
+        "off": false,
+        "segments": [
+          {
+            "id": "wait-27-type-Change",
+            "label": "Change",
+            "action": {
+              "name": "hum.pick-type",
+              "args": {
+                "todo": 27,
+                "type": "Change"
+              }
+            }
+          },
+          {
+            "id": "wait-27-type-Draft first",
+            "label": "Draft first",
+            "action": {
+              "name": "hum.pick-type",
+              "args": {
+                "todo": 27,
+                "type": "Draft first"
+              }
+            }
+          },
+          {
+            "id": "wait-27-type-Find out",
+            "label": "Find out",
+            "action": {
+              "name": "hum.pick-type",
+              "args": {
+                "todo": 27,
+                "type": "Find out"
+              }
+            }
+          }
+        ]
+      },
+      "wait-27-pick-why": {
+        "kind": "text",
+        "text": "It reads like a change.",
+        "quiet": true
+      },
+      "wait-27-title": {
+        "kind": "heading",
+        "text": "#27 Todo 27"
+      },
+      "wait-27-track": {
+        "kind": "step-track",
+        "steps": [
+          "Asked"
+        ],
+        "at": 0,
+        "passed": [],
+        "actions": [],
+        "tone": "accent",
+        "label": "Agent"
+      },
+      "wait-27-actions": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "wait-27-stop"
+        ]
+      },
+      "wait-27-stop": {
+        "kind": "button",
+        "label": "Stop",
+        "action": {
+          "name": "hum.stop",
+          "args": {
+            "todo": 27
+          }
+        },
+        "icon": "circle-stop"
+      },
+      "wait-27": {
+        "kind": "wait-row",
+        "icon": "clock",
+        "tone": "neutral",
+        "title": "#27 Todo 27",
+        "track": "wait-27-track",
+        "children": [
+          "wait-27-pick",
+          "wait-27-pick-why",
+          "wait-27-title",
+          "wait-27-actions"
+        ],
+        "mark": "now",
+        "holder": "Agent"
+      },
+      "fold-moving": {
+        "kind": "fold",
+        "heading": "moving",
+        "count": 6,
+        "children": [
+          "wait-21",
+          "wait-22",
+          "wait-24",
+          "wait-25",
+          "wait-26",
+          "wait-27"
+        ]
+      },
+      "root": {
+        "kind": "stack",
+        "children": [
+          "head",
+          "add",
+          "add-go",
+          "wait-23",
+          "fold-moving"
+        ]
+      }
+    }
+  },
+  {
+    "root": "root",
+    "elements": {
+      "head": {
+        "kind": "heading",
         "text": "Nothing needs you"
       },
       "add": {
@@ -1236,6 +1874,5105 @@
           "add",
           "add-go",
           "fold-moving"
+        ]
+      }
+    }
+  },
+  {
+    "root": "root",
+    "elements": {
+      "head": {
+        "kind": "heading",
+        "text": "Reading how you work"
+      },
+      "bar": {
+        "kind": "progress",
+        "done": 0,
+        "total": 0,
+        "label": "0 of 0 sessions read"
+      },
+      "counts": {
+        "kind": "facts",
+        "rows": [
+          {
+            "label": "Sessions",
+            "value": "0"
+          },
+          {
+            "label": "PRs",
+            "value": "0"
+          },
+          {
+            "label": "Issues",
+            "value": "0"
+          }
+        ]
+      },
+      "stop": {
+        "kind": "button",
+        "label": "Stop",
+        "action": {
+          "name": "hum.stop-read",
+          "args": {}
+        }
+      },
+      "root": {
+        "kind": "stack",
+        "children": [
+          "head",
+          "bar",
+          "counts",
+          "stop"
+        ]
+      }
+    }
+  },
+  {
+    "root": "root",
+    "elements": {
+      "head": {
+        "kind": "heading",
+        "text": "Three types cover 100% of what you ask for"
+      },
+      "lede": {
+        "kind": "text",
+        "text": "Found in 90 asks. Tried on 10 others, they fit 10."
+      },
+      "type-Change-done": {
+        "kind": "text",
+        "text": "Done when: its PR is reviewed and merged. Of the 54 with a PR, 100% merged; 100% of those had passed review."
+      },
+      "type-Change-path": {
+        "kind": "path",
+        "steps": [
+          {
+            "mark": "next",
+            "name": "Ask"
+          },
+          {
+            "mark": "optional",
+            "name": "Issue",
+            "note": "54 of 54 asks: an Issue filed. Hum skips it when nobody asked for one"
+          },
+          {
+            "mark": "next",
+            "name": "Build and open a PR",
+            "note": "Work too big for one PR is split, up to 5 parts"
+          },
+          {
+            "mark": "next",
+            "name": "Checks"
+          },
+          {
+            "mark": "next",
+            "name": "Review",
+            "note": "0 of 54 PRs were sent back by a review"
+          },
+          {
+            "mark": "next",
+            "name": "Merge"
+          }
+        ]
+      },
+      "type-Change-look": {
+        "kind": "segments",
+        "label": "Look at it in the App",
+        "value": "look-Change-never",
+        "segments": [
+          {
+            "id": "look-Change-never",
+            "label": "Never",
+            "action": {
+              "name": "hum.look",
+              "args": {
+                "type": "Change",
+                "value": "never"
+              }
+            }
+          },
+          {
+            "id": "look-Change-asked",
+            "label": "When asked",
+            "action": {
+              "name": "hum.look",
+              "args": {
+                "type": "Change",
+                "value": "asked"
+              }
+            }
+          },
+          {
+            "id": "look-Change-always",
+            "label": "Always",
+            "action": {
+              "name": "hum.look",
+              "args": {
+                "type": "Change",
+                "value": "always"
+              }
+            }
+          }
+        ]
+      },
+      "type-Change-done-when": {
+        "kind": "segments",
+        "label": "You asked for an Issue 54 times. When is that Todo done?",
+        "value": "done-Change-merged",
+        "segments": [
+          {
+            "id": "done-Change-merged",
+            "label": "When its PR is merged",
+            "action": {
+              "name": "hum.done",
+              "args": {
+                "type": "Change",
+                "value": "merged"
+              }
+            }
+          },
+          {
+            "id": "done-Change-filed",
+            "label": "When the Issue is filed",
+            "action": {
+              "name": "hum.done",
+              "args": {
+                "type": "Change",
+                "value": "filed"
+              }
+            }
+          }
+        ]
+      },
+      "type-Change-leave": {
+        "kind": "button",
+        "label": "Leave this type out",
+        "action": {
+          "name": "hum.leave-out",
+          "args": {
+            "type": "Change"
+          }
+        }
+      },
+      "type-Change": {
+        "kind": "wait-row",
+        "title": "Change",
+        "count": 54,
+        "tone": "neutral",
+        "children": [
+          "type-Change-done",
+          "type-Change-path",
+          "type-Change-look",
+          "type-Change-done-when",
+          "type-Change-leave"
+        ]
+      },
+      "type-Draft first-done": {
+        "kind": "text",
+        "text": "Done when: its PR is reviewed and merged. Of the 23 with a PR, 100% merged; 100% of those had passed review."
+      },
+      "type-Draft first-path": {
+        "kind": "path",
+        "steps": [
+          {
+            "mark": "next",
+            "name": "Ask"
+          },
+          {
+            "mark": "next",
+            "name": "Draft",
+            "note": "23 of 23 asks: a draft written"
+          },
+          {
+            "mark": "next",
+            "name": "Pick"
+          },
+          {
+            "mark": "next",
+            "name": "Issue",
+            "note": "23 of 23 asks: an Issue filed"
+          },
+          {
+            "mark": "next",
+            "name": "Build and open a PR",
+            "note": "Work too big for one PR is split, up to 5 parts"
+          },
+          {
+            "mark": "next",
+            "name": "Checks"
+          },
+          {
+            "mark": "next",
+            "name": "Review",
+            "note": "0 of 23 PRs were sent back by a review"
+          },
+          {
+            "mark": "next",
+            "name": "Look at it in the App",
+            "note": "23 of 23 asks: an answer while the PR was open"
+          },
+          {
+            "mark": "next",
+            "name": "Merge"
+          }
+        ]
+      },
+      "type-Draft first-look": {
+        "kind": "segments",
+        "label": "Look at it in the App",
+        "value": "look-Draft first-always",
+        "segments": [
+          {
+            "id": "look-Draft first-never",
+            "label": "Never",
+            "action": {
+              "name": "hum.look",
+              "args": {
+                "type": "Draft first",
+                "value": "never"
+              }
+            }
+          },
+          {
+            "id": "look-Draft first-asked",
+            "label": "When asked",
+            "action": {
+              "name": "hum.look",
+              "args": {
+                "type": "Draft first",
+                "value": "asked"
+              }
+            }
+          },
+          {
+            "id": "look-Draft first-always",
+            "label": "Always",
+            "action": {
+              "name": "hum.look",
+              "args": {
+                "type": "Draft first",
+                "value": "always"
+              }
+            }
+          }
+        ]
+      },
+      "type-Draft first-done-when": {
+        "kind": "segments",
+        "label": "You asked for an Issue 23 times. When is that Todo done?",
+        "value": "done-Draft first-merged",
+        "segments": [
+          {
+            "id": "done-Draft first-merged",
+            "label": "When its PR is merged",
+            "action": {
+              "name": "hum.done",
+              "args": {
+                "type": "Draft first",
+                "value": "merged"
+              }
+            }
+          },
+          {
+            "id": "done-Draft first-filed",
+            "label": "When the Issue is filed",
+            "action": {
+              "name": "hum.done",
+              "args": {
+                "type": "Draft first",
+                "value": "filed"
+              }
+            }
+          }
+        ]
+      },
+      "type-Draft first-leave": {
+        "kind": "button",
+        "label": "Leave this type out",
+        "action": {
+          "name": "hum.leave-out",
+          "args": {
+            "type": "Draft first"
+          }
+        }
+      },
+      "type-Draft first": {
+        "kind": "wait-row",
+        "title": "Draft first",
+        "count": 23,
+        "tone": "neutral",
+        "children": [
+          "type-Draft first-done",
+          "type-Draft first-path",
+          "type-Draft first-look",
+          "type-Draft first-done-when",
+          "type-Draft first-leave"
+        ]
+      },
+      "type-Find out-done": {
+        "kind": "text",
+        "text": "Done when: you have read the answer."
+      },
+      "type-Find out-path": {
+        "kind": "path",
+        "steps": [
+          {
+            "mark": "next",
+            "name": "Ask"
+          },
+          {
+            "mark": "next",
+            "name": "Look into it"
+          },
+          {
+            "mark": "next",
+            "name": "Read it"
+          }
+        ]
+      },
+      "type-Find out-leave": {
+        "kind": "button",
+        "label": "Leave this type out",
+        "action": {
+          "name": "hum.leave-out",
+          "args": {
+            "type": "Find out"
+          }
+        }
+      },
+      "type-Find out": {
+        "kind": "wait-row",
+        "title": "Find out",
+        "count": 13,
+        "tone": "neutral",
+        "children": [
+          "type-Find out-done",
+          "type-Find out-path",
+          "type-Find out-leave"
+        ]
+      },
+      "accept": {
+        "kind": "button",
+        "label": "Use these 3 types",
+        "action": {
+          "name": "hum.accept",
+          "args": {}
+        },
+        "main": true
+      },
+      "root": {
+        "kind": "stack",
+        "children": [
+          "head",
+          "lede",
+          "type-Change",
+          "type-Draft first",
+          "type-Find out",
+          "accept"
+        ]
+      }
+    }
+  },
+  {
+    "root": "root",
+    "elements": {
+      "head": {
+        "kind": "heading",
+        "text": "Three types cover 100% of what you ask for"
+      },
+      "lede": {
+        "kind": "text",
+        "text": "Found in 90 asks. Tried on 10 others, they fit 10."
+      },
+      "type-Change-back": {
+        "kind": "button",
+        "label": "Put it back",
+        "action": {
+          "name": "hum.put-back",
+          "args": {
+            "type": "Change"
+          }
+        }
+      },
+      "type-Change": {
+        "kind": "wait-row",
+        "title": "Change",
+        "count": 54,
+        "tone": "quiet",
+        "children": [
+          "type-Change-back"
+        ]
+      },
+      "type-Draft first-done": {
+        "kind": "text",
+        "text": "Done when: its PR is reviewed and merged. Of the 23 with a PR, 100% merged; 100% of those had passed review."
+      },
+      "type-Draft first-path": {
+        "kind": "path",
+        "steps": [
+          {
+            "mark": "next",
+            "name": "Ask"
+          },
+          {
+            "mark": "next",
+            "name": "Draft",
+            "note": "23 of 23 asks: a draft written"
+          },
+          {
+            "mark": "next",
+            "name": "Pick"
+          },
+          {
+            "mark": "next",
+            "name": "Issue",
+            "note": "23 of 23 asks: an Issue filed"
+          },
+          {
+            "mark": "next",
+            "name": "Build and open a PR",
+            "note": "Work too big for one PR is split, up to 5 parts"
+          },
+          {
+            "mark": "next",
+            "name": "Checks"
+          },
+          {
+            "mark": "next",
+            "name": "Review",
+            "note": "0 of 23 PRs were sent back by a review"
+          },
+          {
+            "mark": "next",
+            "name": "Look at it in the App",
+            "note": "23 of 23 asks: an answer while the PR was open"
+          },
+          {
+            "mark": "next",
+            "name": "Merge"
+          }
+        ]
+      },
+      "type-Draft first-look": {
+        "kind": "segments",
+        "label": "Look at it in the App",
+        "value": "look-Draft first-always",
+        "segments": [
+          {
+            "id": "look-Draft first-never",
+            "label": "Never",
+            "action": {
+              "name": "hum.look",
+              "args": {
+                "type": "Draft first",
+                "value": "never"
+              }
+            }
+          },
+          {
+            "id": "look-Draft first-asked",
+            "label": "When asked",
+            "action": {
+              "name": "hum.look",
+              "args": {
+                "type": "Draft first",
+                "value": "asked"
+              }
+            }
+          },
+          {
+            "id": "look-Draft first-always",
+            "label": "Always",
+            "action": {
+              "name": "hum.look",
+              "args": {
+                "type": "Draft first",
+                "value": "always"
+              }
+            }
+          }
+        ]
+      },
+      "type-Draft first-done-when": {
+        "kind": "segments",
+        "label": "You asked for an Issue 23 times. When is that Todo done?",
+        "value": "done-Draft first-merged",
+        "segments": [
+          {
+            "id": "done-Draft first-merged",
+            "label": "When its PR is merged",
+            "action": {
+              "name": "hum.done",
+              "args": {
+                "type": "Draft first",
+                "value": "merged"
+              }
+            }
+          },
+          {
+            "id": "done-Draft first-filed",
+            "label": "When the Issue is filed",
+            "action": {
+              "name": "hum.done",
+              "args": {
+                "type": "Draft first",
+                "value": "filed"
+              }
+            }
+          }
+        ]
+      },
+      "type-Draft first-leave": {
+        "kind": "button",
+        "label": "Leave this type out",
+        "action": {
+          "name": "hum.leave-out",
+          "args": {
+            "type": "Draft first"
+          }
+        }
+      },
+      "type-Draft first": {
+        "kind": "wait-row",
+        "title": "Draft first",
+        "count": 23,
+        "tone": "neutral",
+        "children": [
+          "type-Draft first-done",
+          "type-Draft first-path",
+          "type-Draft first-look",
+          "type-Draft first-done-when",
+          "type-Draft first-leave"
+        ]
+      },
+      "type-Find out-done": {
+        "kind": "text",
+        "text": "Done when: you have read the answer."
+      },
+      "type-Find out-path": {
+        "kind": "path",
+        "steps": [
+          {
+            "mark": "next",
+            "name": "Ask"
+          },
+          {
+            "mark": "next",
+            "name": "Look into it"
+          },
+          {
+            "mark": "next",
+            "name": "Read it"
+          }
+        ]
+      },
+      "type-Find out-leave": {
+        "kind": "button",
+        "label": "Leave this type out",
+        "action": {
+          "name": "hum.leave-out",
+          "args": {
+            "type": "Find out"
+          }
+        }
+      },
+      "type-Find out": {
+        "kind": "wait-row",
+        "title": "Find out",
+        "count": 13,
+        "tone": "neutral",
+        "children": [
+          "type-Find out-done",
+          "type-Find out-path",
+          "type-Find out-leave"
+        ]
+      },
+      "accept": {
+        "kind": "button",
+        "label": "Use these 2 types",
+        "action": {
+          "name": "hum.accept",
+          "args": {}
+        },
+        "main": true
+      },
+      "root": {
+        "kind": "stack",
+        "children": [
+          "head",
+          "lede",
+          "type-Change",
+          "type-Draft first",
+          "type-Find out",
+          "accept"
+        ]
+      }
+    }
+  },
+  {
+    "root": "root",
+    "elements": {
+      "head": {
+        "kind": "heading",
+        "text": "Three types cover 100% of what you ask for"
+      },
+      "lede": {
+        "kind": "text",
+        "text": "Found in 90 asks. Tried on 10 others, they fit 10."
+      },
+      "type-Change-back": {
+        "kind": "button",
+        "label": "Put it back",
+        "action": {
+          "name": "hum.put-back",
+          "args": {
+            "type": "Change"
+          }
+        }
+      },
+      "type-Change": {
+        "kind": "wait-row",
+        "title": "Change",
+        "count": 54,
+        "tone": "quiet",
+        "children": [
+          "type-Change-back"
+        ]
+      },
+      "type-Draft first-done": {
+        "kind": "text",
+        "text": "Done when: its PR is reviewed and merged. Of the 23 with a PR, 100% merged; 100% of those had passed review."
+      },
+      "type-Draft first-path": {
+        "kind": "path",
+        "steps": [
+          {
+            "mark": "next",
+            "name": "Ask"
+          },
+          {
+            "mark": "next",
+            "name": "Draft",
+            "note": "23 of 23 asks: a draft written"
+          },
+          {
+            "mark": "next",
+            "name": "Pick"
+          },
+          {
+            "mark": "next",
+            "name": "Issue",
+            "note": "23 of 23 asks: an Issue filed"
+          },
+          {
+            "mark": "next",
+            "name": "Build and open a PR",
+            "note": "Work too big for one PR is split, up to 5 parts"
+          },
+          {
+            "mark": "next",
+            "name": "Checks"
+          },
+          {
+            "mark": "next",
+            "name": "Review",
+            "note": "0 of 23 PRs were sent back by a review"
+          },
+          {
+            "mark": "next",
+            "name": "Look at it in the App",
+            "note": "23 of 23 asks: an answer while the PR was open"
+          },
+          {
+            "mark": "next",
+            "name": "Merge"
+          }
+        ]
+      },
+      "type-Draft first-look": {
+        "kind": "segments",
+        "label": "Look at it in the App",
+        "value": "look-Draft first-always",
+        "segments": [
+          {
+            "id": "look-Draft first-never",
+            "label": "Never",
+            "action": {
+              "name": "hum.look",
+              "args": {
+                "type": "Draft first",
+                "value": "never"
+              }
+            }
+          },
+          {
+            "id": "look-Draft first-asked",
+            "label": "When asked",
+            "action": {
+              "name": "hum.look",
+              "args": {
+                "type": "Draft first",
+                "value": "asked"
+              }
+            }
+          },
+          {
+            "id": "look-Draft first-always",
+            "label": "Always",
+            "action": {
+              "name": "hum.look",
+              "args": {
+                "type": "Draft first",
+                "value": "always"
+              }
+            }
+          }
+        ]
+      },
+      "type-Draft first-done-when": {
+        "kind": "segments",
+        "label": "You asked for an Issue 23 times. When is that Todo done?",
+        "value": "done-Draft first-merged",
+        "segments": [
+          {
+            "id": "done-Draft first-merged",
+            "label": "When its PR is merged",
+            "action": {
+              "name": "hum.done",
+              "args": {
+                "type": "Draft first",
+                "value": "merged"
+              }
+            }
+          },
+          {
+            "id": "done-Draft first-filed",
+            "label": "When the Issue is filed",
+            "action": {
+              "name": "hum.done",
+              "args": {
+                "type": "Draft first",
+                "value": "filed"
+              }
+            }
+          }
+        ]
+      },
+      "type-Draft first-leave": {
+        "kind": "button",
+        "label": "Leave this type out",
+        "action": {
+          "name": "hum.leave-out",
+          "args": {
+            "type": "Draft first"
+          }
+        }
+      },
+      "type-Draft first": {
+        "kind": "wait-row",
+        "title": "Draft first",
+        "count": 23,
+        "tone": "neutral",
+        "children": [
+          "type-Draft first-done",
+          "type-Draft first-path",
+          "type-Draft first-look",
+          "type-Draft first-done-when",
+          "type-Draft first-leave"
+        ]
+      },
+      "type-Find out-done": {
+        "kind": "text",
+        "text": "Done when: you have read the answer."
+      },
+      "type-Find out-path": {
+        "kind": "path",
+        "steps": [
+          {
+            "mark": "next",
+            "name": "Ask"
+          },
+          {
+            "mark": "next",
+            "name": "Look into it"
+          },
+          {
+            "mark": "next",
+            "name": "Read it"
+          }
+        ]
+      },
+      "type-Find out-leave": {
+        "kind": "button",
+        "label": "Leave this type out",
+        "action": {
+          "name": "hum.leave-out",
+          "args": {
+            "type": "Find out"
+          }
+        }
+      },
+      "type-Find out": {
+        "kind": "wait-row",
+        "title": "Find out",
+        "count": 13,
+        "tone": "neutral",
+        "children": [
+          "type-Find out-done",
+          "type-Find out-path",
+          "type-Find out-leave"
+        ]
+      },
+      "accept": {
+        "kind": "button",
+        "label": "Use these 2 types",
+        "action": {
+          "name": "hum.accept",
+          "args": {}
+        },
+        "main": true
+      },
+      "root": {
+        "kind": "stack",
+        "children": [
+          "head",
+          "lede",
+          "type-Change",
+          "type-Draft first",
+          "type-Find out",
+          "accept"
+        ]
+      }
+    }
+  },
+  {
+    "root": "root",
+    "elements": {
+      "head": {
+        "kind": "heading",
+        "text": "Hum runs 2 types of work here"
+      },
+      "add": {
+        "kind": "input",
+        "label": "Give Hum a Todo",
+        "name": "title"
+      },
+      "add-go": {
+        "kind": "button",
+        "label": "Add",
+        "action": {
+          "name": "hum.add",
+          "args": {}
+        }
+      },
+      "type-Draft first-look": {
+        "kind": "text",
+        "text": "Look at it in the App: Always"
+      },
+      "type-Draft first-path": {
+        "kind": "path",
+        "steps": [
+          {
+            "mark": "next",
+            "name": "Ask"
+          },
+          {
+            "mark": "next",
+            "name": "Draft",
+            "note": "23 of 23 asks: a draft written"
+          },
+          {
+            "mark": "next",
+            "name": "Pick"
+          },
+          {
+            "mark": "next",
+            "name": "Issue",
+            "note": "23 of 23 asks: an Issue filed"
+          },
+          {
+            "mark": "next",
+            "name": "Build and open a PR",
+            "note": "Work too big for one PR is split, up to 5 parts"
+          },
+          {
+            "mark": "next",
+            "name": "Checks"
+          },
+          {
+            "mark": "next",
+            "name": "Review",
+            "note": "0 of 23 PRs were sent back by a review"
+          },
+          {
+            "mark": "next",
+            "name": "Look at it in the App",
+            "note": "23 of 23 asks: an answer while the PR was open"
+          },
+          {
+            "mark": "next",
+            "name": "Merge"
+          }
+        ]
+      },
+      "type-Draft first": {
+        "kind": "wait-row",
+        "title": "Draft first",
+        "tone": "neutral",
+        "children": [
+          "type-Draft first-look",
+          "type-Draft first-path"
+        ]
+      },
+      "type-Find out-path": {
+        "kind": "path",
+        "steps": [
+          {
+            "mark": "next",
+            "name": "Ask"
+          },
+          {
+            "mark": "next",
+            "name": "Look into it"
+          },
+          {
+            "mark": "next",
+            "name": "Read it"
+          }
+        ]
+      },
+      "type-Find out": {
+        "kind": "wait-row",
+        "title": "Find out",
+        "tone": "neutral",
+        "children": [
+          "type-Find out-path"
+        ]
+      },
+      "change": {
+        "kind": "button",
+        "label": "Change these",
+        "action": {
+          "name": "hum.change-these",
+          "args": {}
+        }
+      },
+      "root": {
+        "kind": "stack",
+        "children": [
+          "head",
+          "add",
+          "add-go",
+          "type-Draft first",
+          "type-Find out",
+          "change"
+        ]
+      }
+    }
+  },
+  {
+    "root": "root",
+    "elements": {
+      "editor-head": {
+        "kind": "heading",
+        "text": "Types of work"
+      },
+      "pick-Draft first": {
+        "kind": "button",
+        "label": "Draft first",
+        "action": {
+          "name": "hum.pick-type",
+          "args": {
+            "type": "Draft first"
+          }
+        },
+        "main": true
+      },
+      "pick-Find out": {
+        "kind": "button",
+        "label": "Find out",
+        "action": {
+          "name": "hum.pick-type",
+          "args": {
+            "type": "Find out"
+          }
+        }
+      },
+      "pick-Change": {
+        "kind": "button",
+        "label": "Change",
+        "action": {
+          "name": "hum.pick-type",
+          "args": {
+            "type": "Change"
+          }
+        }
+      },
+      "again": {
+        "kind": "button",
+        "label": "Read this Project again",
+        "action": {
+          "name": "hum.read-again",
+          "args": {}
+        }
+      },
+      "type-head": {
+        "kind": "heading",
+        "text": "Draft first"
+      },
+      "draft-down": {
+        "kind": "button",
+        "label": "Move down",
+        "action": {
+          "name": "hum.move-down",
+          "args": {
+            "step": "draft"
+          }
+        }
+      },
+      "draft-remove": {
+        "kind": "button",
+        "label": "Remove",
+        "action": {
+          "name": "hum.remove-step",
+          "args": {
+            "step": "draft"
+          }
+        }
+      },
+      "draft-from": {
+        "kind": "text",
+        "text": "23 of 23 asks: a draft written",
+        "quiet": true
+      },
+      "draft-engine": {
+        "kind": "select",
+        "label": "Runs on",
+        "name": "draft.engine",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Default"
+          },
+          {
+            "id": "claude",
+            "label": "Claude Code"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "draft-model": {
+        "kind": "select",
+        "label": "Model",
+        "name": "draft.model",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Default"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "draft-prompt": {
+        "kind": "text-area",
+        "label": "Prompt",
+        "name": "draft.prompt",
+        "value": "Draft.",
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "draft-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "draft.fails",
+        "value": "you",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "pick-up": {
+        "kind": "button",
+        "label": "Move up",
+        "action": {
+          "name": "hum.move-up",
+          "args": {
+            "step": "pick"
+          }
+        }
+      },
+      "pick-down": {
+        "kind": "button",
+        "label": "Move down",
+        "action": {
+          "name": "hum.move-down",
+          "args": {
+            "step": "pick"
+          }
+        }
+      },
+      "pick-remove": {
+        "kind": "button",
+        "label": "Remove",
+        "action": {
+          "name": "hum.remove-step",
+          "args": {
+            "step": "pick"
+          }
+        }
+      },
+      "pick-from": {
+        "kind": "text",
+        "text": "Part of the type",
+        "quiet": true
+      },
+      "pick-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "pick.fails",
+        "value": "draft",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          },
+          {
+            "id": "draft",
+            "label": "Back to Draft"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "pick-limits": {
+        "kind": "facts",
+        "rows": [
+          {
+            "label": "Limits",
+            "value": "Fixes: up to 3 tries, then it comes to you"
+          }
+        ]
+      },
+      "issue-up": {
+        "kind": "button",
+        "label": "Move up",
+        "action": {
+          "name": "hum.move-up",
+          "args": {
+            "step": "issue"
+          }
+        }
+      },
+      "issue-down": {
+        "kind": "button",
+        "label": "Move down",
+        "action": {
+          "name": "hum.move-down",
+          "args": {
+            "step": "issue"
+          }
+        }
+      },
+      "issue-remove": {
+        "kind": "button",
+        "label": "Remove",
+        "action": {
+          "name": "hum.remove-step",
+          "args": {
+            "step": "issue"
+          }
+        }
+      },
+      "issue-from": {
+        "kind": "text",
+        "text": "23 of 23 asks: an Issue filed",
+        "quiet": true
+      },
+      "issue-engine": {
+        "kind": "select",
+        "label": "Runs on",
+        "name": "issue.engine",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Default"
+          },
+          {
+            "id": "claude",
+            "label": "Claude Code"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "issue-model": {
+        "kind": "select",
+        "label": "Model",
+        "name": "issue.model",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Default"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "issue-prompt": {
+        "kind": "text-area",
+        "label": "Prompt",
+        "name": "issue.prompt",
+        "value": "Issue.",
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "issue-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "issue.fails",
+        "value": "you",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          },
+          {
+            "id": "draft",
+            "label": "Back to Draft"
+          },
+          {
+            "id": "pick",
+            "label": "Back to Pick"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "issue-tick": {
+        "kind": "toggle",
+        "label": "Runs every time",
+        "name": "issue.tick",
+        "on": false,
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "build-up": {
+        "kind": "button",
+        "label": "Move up",
+        "action": {
+          "name": "hum.move-up",
+          "args": {
+            "step": "build"
+          }
+        }
+      },
+      "build-down": {
+        "kind": "button",
+        "label": "Move down",
+        "action": {
+          "name": "hum.move-down",
+          "args": {
+            "step": "build"
+          }
+        }
+      },
+      "build-remove": {
+        "kind": "button",
+        "label": "Remove",
+        "action": {
+          "name": "hum.remove-step",
+          "args": {
+            "step": "build"
+          }
+        }
+      },
+      "build-from": {
+        "kind": "text",
+        "text": "Part of the type",
+        "quiet": true
+      },
+      "build-engine": {
+        "kind": "select",
+        "label": "Runs on",
+        "name": "build.engine",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Default"
+          },
+          {
+            "id": "claude",
+            "label": "Claude Code"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "build-model": {
+        "kind": "select",
+        "label": "Model",
+        "name": "build.model",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Default"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "build-prompt": {
+        "kind": "text-area",
+        "label": "Prompt",
+        "name": "build.prompt",
+        "value": "Build and open a PR.",
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "build-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "build.fails",
+        "value": "you",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          },
+          {
+            "id": "draft",
+            "label": "Back to Draft"
+          },
+          {
+            "id": "pick",
+            "label": "Back to Pick"
+          },
+          {
+            "id": "issue",
+            "label": "Back to Issue"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "build-limits": {
+        "kind": "facts",
+        "rows": [
+          {
+            "label": "Limits",
+            "value": "Parts: work too big for one PR is split, up to 5"
+          }
+        ]
+      },
+      "checks-up": {
+        "kind": "button",
+        "label": "Move up",
+        "action": {
+          "name": "hum.move-up",
+          "args": {
+            "step": "checks"
+          }
+        }
+      },
+      "checks-down": {
+        "kind": "button",
+        "label": "Move down",
+        "action": {
+          "name": "hum.move-down",
+          "args": {
+            "step": "checks"
+          }
+        }
+      },
+      "checks-remove": {
+        "kind": "button",
+        "label": "Remove",
+        "action": {
+          "name": "hum.remove-step",
+          "args": {
+            "step": "checks"
+          }
+        }
+      },
+      "checks-from": {
+        "kind": "text",
+        "text": "Part of the type",
+        "quiet": true
+      },
+      "checks-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "checks.fails",
+        "value": "build",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          },
+          {
+            "id": "draft",
+            "label": "Back to Draft"
+          },
+          {
+            "id": "pick",
+            "label": "Back to Pick"
+          },
+          {
+            "id": "issue",
+            "label": "Back to Issue"
+          },
+          {
+            "id": "build",
+            "label": "Back to Build and open a PR"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "checks-limits": {
+        "kind": "facts",
+        "rows": [
+          {
+            "label": "Limits",
+            "value": "Fixes: up to 3 tries, then it comes to you"
+          }
+        ]
+      },
+      "review-up": {
+        "kind": "button",
+        "label": "Move up",
+        "action": {
+          "name": "hum.move-up",
+          "args": {
+            "step": "review"
+          }
+        }
+      },
+      "review-down": {
+        "kind": "button",
+        "label": "Move down",
+        "action": {
+          "name": "hum.move-down",
+          "args": {
+            "step": "review"
+          }
+        }
+      },
+      "review-remove": {
+        "kind": "button",
+        "label": "Remove",
+        "action": {
+          "name": "hum.remove-step",
+          "args": {
+            "step": "review"
+          }
+        }
+      },
+      "review-from": {
+        "kind": "text",
+        "text": "0 of 23 PRs were sent back by a review",
+        "quiet": true
+      },
+      "review-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "review.fails",
+        "value": "build",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          },
+          {
+            "id": "draft",
+            "label": "Back to Draft"
+          },
+          {
+            "id": "pick",
+            "label": "Back to Pick"
+          },
+          {
+            "id": "issue",
+            "label": "Back to Issue"
+          },
+          {
+            "id": "build",
+            "label": "Back to Build and open a PR"
+          },
+          {
+            "id": "checks",
+            "label": "Back to Checks"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "review-tick": {
+        "kind": "toggle",
+        "label": "Runs every time",
+        "name": "review.tick",
+        "on": false,
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "review-limits": {
+        "kind": "facts",
+        "rows": [
+          {
+            "label": "Limits",
+            "value": "Fixes: up to 3 tries, then it comes to you"
+          }
+        ]
+      },
+      "look-app-up": {
+        "kind": "button",
+        "label": "Move up",
+        "action": {
+          "name": "hum.move-up",
+          "args": {
+            "step": "look-app"
+          }
+        }
+      },
+      "look-app-down": {
+        "kind": "button",
+        "label": "Move down",
+        "action": {
+          "name": "hum.move-down",
+          "args": {
+            "step": "look-app"
+          }
+        }
+      },
+      "look-app-remove": {
+        "kind": "button",
+        "label": "Remove",
+        "action": {
+          "name": "hum.remove-step",
+          "args": {
+            "step": "look-app"
+          }
+        }
+      },
+      "look-app-from": {
+        "kind": "text",
+        "text": "23 of 23 asks: an answer while the PR was open",
+        "quiet": true
+      },
+      "look-app-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "look-app.fails",
+        "value": "build",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          },
+          {
+            "id": "draft",
+            "label": "Back to Draft"
+          },
+          {
+            "id": "pick",
+            "label": "Back to Pick"
+          },
+          {
+            "id": "issue",
+            "label": "Back to Issue"
+          },
+          {
+            "id": "build",
+            "label": "Back to Build and open a PR"
+          },
+          {
+            "id": "checks",
+            "label": "Back to Checks"
+          },
+          {
+            "id": "review",
+            "label": "Back to Review"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "look-app-tick": {
+        "kind": "toggle",
+        "label": "Runs every time",
+        "name": "look-app.tick",
+        "on": false,
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "look-app-limits": {
+        "kind": "facts",
+        "rows": [
+          {
+            "label": "Limits",
+            "value": "Fixes: up to 3 tries, then it comes to you"
+          }
+        ]
+      },
+      "merge-from": {
+        "kind": "text",
+        "text": "Part of the type",
+        "quiet": true
+      },
+      "merge-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "merge.fails",
+        "value": "build",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          },
+          {
+            "id": "draft",
+            "label": "Back to Draft"
+          },
+          {
+            "id": "pick",
+            "label": "Back to Pick"
+          },
+          {
+            "id": "issue",
+            "label": "Back to Issue"
+          },
+          {
+            "id": "build",
+            "label": "Back to Build and open a PR"
+          },
+          {
+            "id": "checks",
+            "label": "Back to Checks"
+          },
+          {
+            "id": "review",
+            "label": "Back to Review"
+          },
+          {
+            "id": "look-app",
+            "label": "Back to Look at it in the App"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "merge-limits": {
+        "kind": "facts",
+        "rows": [
+          {
+            "label": "Limits",
+            "value": "Fixes: up to 3 tries, then it comes to you"
+          }
+        ]
+      },
+      "type-path": {
+        "kind": "path",
+        "steps": [
+          {
+            "mark": "next",
+            "name": "Ask"
+          },
+          {
+            "mark": "next",
+            "name": "Draft",
+            "id": "draft",
+            "children": [
+              "draft-down",
+              "draft-remove",
+              "draft-from",
+              "draft-engine",
+              "draft-model",
+              "draft-prompt",
+              "draft-fails"
+            ],
+            "show": "open"
+          },
+          {
+            "mark": "next",
+            "name": "Pick",
+            "id": "pick",
+            "children": [
+              "pick-up",
+              "pick-down",
+              "pick-remove",
+              "pick-from",
+              "pick-fails",
+              "pick-limits"
+            ],
+            "show": "open"
+          },
+          {
+            "mark": "next",
+            "name": "Issue",
+            "id": "issue",
+            "children": [
+              "issue-up",
+              "issue-down",
+              "issue-remove",
+              "issue-from",
+              "issue-engine",
+              "issue-model",
+              "issue-prompt",
+              "issue-fails",
+              "issue-tick"
+            ],
+            "show": "open"
+          },
+          {
+            "mark": "next",
+            "name": "Build and open a PR",
+            "id": "build",
+            "children": [
+              "build-up",
+              "build-down",
+              "build-remove",
+              "build-from",
+              "build-engine",
+              "build-model",
+              "build-prompt",
+              "build-fails",
+              "build-limits"
+            ],
+            "show": "open"
+          },
+          {
+            "mark": "next",
+            "name": "Checks",
+            "id": "checks",
+            "children": [
+              "checks-up",
+              "checks-down",
+              "checks-remove",
+              "checks-from",
+              "checks-fails",
+              "checks-limits"
+            ],
+            "show": "open"
+          },
+          {
+            "mark": "next",
+            "name": "Review",
+            "id": "review",
+            "children": [
+              "review-up",
+              "review-down",
+              "review-remove",
+              "review-from",
+              "review-fails",
+              "review-tick",
+              "review-limits"
+            ],
+            "show": "open"
+          },
+          {
+            "mark": "next",
+            "name": "Look at it in the App",
+            "id": "look-app",
+            "children": [
+              "look-app-up",
+              "look-app-down",
+              "look-app-remove",
+              "look-app-from",
+              "look-app-fails",
+              "look-app-tick",
+              "look-app-limits"
+            ],
+            "show": "open"
+          },
+          {
+            "mark": "next",
+            "name": "Merge",
+            "id": "merge",
+            "children": [
+              "merge-from",
+              "merge-fails",
+              "merge-limits"
+            ],
+            "show": "open"
+          }
+        ]
+      },
+      "add-agent": {
+        "kind": "button",
+        "label": "Add a step for an Agent",
+        "action": {
+          "name": "hum.add-step",
+          "args": {
+            "value": "Agent"
+          }
+        }
+      },
+      "add-you": {
+        "kind": "button",
+        "label": "Add a step for You",
+        "action": {
+          "name": "hum.add-step",
+          "args": {
+            "value": "You"
+          }
+        }
+      },
+      "save": {
+        "kind": "button",
+        "label": "Save",
+        "action": {
+          "name": "hum.save-type",
+          "args": {}
+        },
+        "main": true,
+        "off": true
+      },
+      "discard": {
+        "kind": "button",
+        "label": "Discard",
+        "action": {
+          "name": "hum.discard",
+          "args": {}
+        },
+        "off": true
+      },
+      "editor": {
+        "kind": "split",
+        "left": [
+          "editor-head",
+          "pick-Draft first",
+          "pick-Find out",
+          "pick-Change",
+          "again"
+        ],
+        "right": [
+          "type-head",
+          "type-path",
+          "add-agent",
+          "add-you",
+          "save",
+          "discard"
+        ]
+      },
+      "back": {
+        "kind": "button",
+        "label": "Back to the list",
+        "action": {
+          "name": "hum.close",
+          "args": {}
+        }
+      },
+      "root": {
+        "kind": "stack",
+        "children": [
+          "editor",
+          "back"
+        ]
+      }
+    }
+  },
+  {
+    "root": "root",
+    "elements": {
+      "editor-head": {
+        "kind": "heading",
+        "text": "Types of work"
+      },
+      "pick-Draft first": {
+        "kind": "button",
+        "label": "Draft first (not saved)",
+        "action": {
+          "name": "hum.pick-type",
+          "args": {
+            "type": "Draft first"
+          }
+        },
+        "main": true
+      },
+      "pick-Find out": {
+        "kind": "button",
+        "label": "Find out",
+        "action": {
+          "name": "hum.pick-type",
+          "args": {
+            "type": "Find out"
+          }
+        }
+      },
+      "pick-Change": {
+        "kind": "button",
+        "label": "Change",
+        "action": {
+          "name": "hum.pick-type",
+          "args": {
+            "type": "Change"
+          }
+        }
+      },
+      "again": {
+        "kind": "button",
+        "label": "Read this Project again",
+        "action": {
+          "name": "hum.read-again",
+          "args": {}
+        }
+      },
+      "type-head": {
+        "kind": "heading",
+        "text": "Draft first"
+      },
+      "draft-down": {
+        "kind": "button",
+        "label": "Move down",
+        "action": {
+          "name": "hum.move-down",
+          "args": {
+            "step": "draft"
+          }
+        }
+      },
+      "draft-remove": {
+        "kind": "button",
+        "label": "Remove",
+        "action": {
+          "name": "hum.remove-step",
+          "args": {
+            "step": "draft"
+          }
+        }
+      },
+      "draft-from": {
+        "kind": "text",
+        "text": "23 of 23 asks: a draft written",
+        "quiet": true
+      },
+      "draft-engine": {
+        "kind": "select",
+        "label": "Runs on",
+        "name": "draft.engine",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Default"
+          },
+          {
+            "id": "claude",
+            "label": "Claude Code"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "draft-model": {
+        "kind": "select",
+        "label": "Model",
+        "name": "draft.model",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Default"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "draft-prompt": {
+        "kind": "text-area",
+        "label": "Prompt",
+        "name": "draft.prompt",
+        "value": "Draft.",
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "draft-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "draft.fails",
+        "value": "you",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "pick-up": {
+        "kind": "button",
+        "label": "Move up",
+        "action": {
+          "name": "hum.move-up",
+          "args": {
+            "step": "pick"
+          }
+        }
+      },
+      "pick-down": {
+        "kind": "button",
+        "label": "Move down",
+        "action": {
+          "name": "hum.move-down",
+          "args": {
+            "step": "pick"
+          }
+        }
+      },
+      "pick-remove": {
+        "kind": "button",
+        "label": "Remove",
+        "action": {
+          "name": "hum.remove-step",
+          "args": {
+            "step": "pick"
+          }
+        }
+      },
+      "pick-from": {
+        "kind": "text",
+        "text": "Part of the type",
+        "quiet": true
+      },
+      "pick-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "pick.fails",
+        "value": "draft",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          },
+          {
+            "id": "draft",
+            "label": "Back to Draft"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "pick-limits": {
+        "kind": "facts",
+        "rows": [
+          {
+            "label": "Limits",
+            "value": "Fixes: up to 3 tries, then it comes to you"
+          }
+        ]
+      },
+      "issue-up": {
+        "kind": "button",
+        "label": "Move up",
+        "action": {
+          "name": "hum.move-up",
+          "args": {
+            "step": "issue"
+          }
+        }
+      },
+      "issue-down": {
+        "kind": "button",
+        "label": "Move down",
+        "action": {
+          "name": "hum.move-down",
+          "args": {
+            "step": "issue"
+          }
+        }
+      },
+      "issue-remove": {
+        "kind": "button",
+        "label": "Remove",
+        "action": {
+          "name": "hum.remove-step",
+          "args": {
+            "step": "issue"
+          }
+        }
+      },
+      "issue-from": {
+        "kind": "text",
+        "text": "23 of 23 asks: an Issue filed",
+        "quiet": true
+      },
+      "issue-engine": {
+        "kind": "select",
+        "label": "Runs on",
+        "name": "issue.engine",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Default"
+          },
+          {
+            "id": "claude",
+            "label": "Claude Code"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "issue-model": {
+        "kind": "select",
+        "label": "Model",
+        "name": "issue.model",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Default"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "issue-prompt": {
+        "kind": "text-area",
+        "label": "Prompt",
+        "name": "issue.prompt",
+        "value": "Issue.",
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "issue-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "issue.fails",
+        "value": "you",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          },
+          {
+            "id": "draft",
+            "label": "Back to Draft"
+          },
+          {
+            "id": "pick",
+            "label": "Back to Pick"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "issue-tick": {
+        "kind": "toggle",
+        "label": "Runs every time",
+        "name": "issue.tick",
+        "on": false,
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "build-up": {
+        "kind": "button",
+        "label": "Move up",
+        "action": {
+          "name": "hum.move-up",
+          "args": {
+            "step": "build"
+          }
+        }
+      },
+      "build-down": {
+        "kind": "button",
+        "label": "Move down",
+        "action": {
+          "name": "hum.move-down",
+          "args": {
+            "step": "build"
+          }
+        }
+      },
+      "build-remove": {
+        "kind": "button",
+        "label": "Remove",
+        "action": {
+          "name": "hum.remove-step",
+          "args": {
+            "step": "build"
+          }
+        }
+      },
+      "build-from": {
+        "kind": "text",
+        "text": "Part of the type",
+        "quiet": true
+      },
+      "build-engine": {
+        "kind": "select",
+        "label": "Runs on",
+        "name": "build.engine",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Default"
+          },
+          {
+            "id": "claude",
+            "label": "Claude Code"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "build-model": {
+        "kind": "select",
+        "label": "Model",
+        "name": "build.model",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Default"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "build-prompt": {
+        "kind": "text-area",
+        "label": "Prompt",
+        "name": "build.prompt",
+        "value": "Build and open a PR.",
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "build-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "build.fails",
+        "value": "you",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          },
+          {
+            "id": "draft",
+            "label": "Back to Draft"
+          },
+          {
+            "id": "pick",
+            "label": "Back to Pick"
+          },
+          {
+            "id": "issue",
+            "label": "Back to Issue"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "build-limits": {
+        "kind": "facts",
+        "rows": [
+          {
+            "label": "Limits",
+            "value": "Parts: work too big for one PR is split, up to 5"
+          }
+        ]
+      },
+      "checks-up": {
+        "kind": "button",
+        "label": "Move up",
+        "action": {
+          "name": "hum.move-up",
+          "args": {
+            "step": "checks"
+          }
+        }
+      },
+      "checks-down": {
+        "kind": "button",
+        "label": "Move down",
+        "action": {
+          "name": "hum.move-down",
+          "args": {
+            "step": "checks"
+          }
+        }
+      },
+      "checks-remove": {
+        "kind": "button",
+        "label": "Remove",
+        "action": {
+          "name": "hum.remove-step",
+          "args": {
+            "step": "checks"
+          }
+        }
+      },
+      "checks-from": {
+        "kind": "text",
+        "text": "Part of the type",
+        "quiet": true
+      },
+      "checks-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "checks.fails",
+        "value": "build",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          },
+          {
+            "id": "draft",
+            "label": "Back to Draft"
+          },
+          {
+            "id": "pick",
+            "label": "Back to Pick"
+          },
+          {
+            "id": "issue",
+            "label": "Back to Issue"
+          },
+          {
+            "id": "build",
+            "label": "Back to Build and open a PR"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "checks-limits": {
+        "kind": "facts",
+        "rows": [
+          {
+            "label": "Limits",
+            "value": "Fixes: up to 3 tries, then it comes to you"
+          }
+        ]
+      },
+      "review-up": {
+        "kind": "button",
+        "label": "Move up",
+        "action": {
+          "name": "hum.move-up",
+          "args": {
+            "step": "review"
+          }
+        }
+      },
+      "review-down": {
+        "kind": "button",
+        "label": "Move down",
+        "action": {
+          "name": "hum.move-down",
+          "args": {
+            "step": "review"
+          }
+        }
+      },
+      "review-remove": {
+        "kind": "button",
+        "label": "Remove",
+        "action": {
+          "name": "hum.remove-step",
+          "args": {
+            "step": "review"
+          }
+        }
+      },
+      "review-from": {
+        "kind": "text",
+        "text": "0 of 23 PRs were sent back by a review",
+        "quiet": true
+      },
+      "review-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "review.fails",
+        "value": "build",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          },
+          {
+            "id": "draft",
+            "label": "Back to Draft"
+          },
+          {
+            "id": "pick",
+            "label": "Back to Pick"
+          },
+          {
+            "id": "issue",
+            "label": "Back to Issue"
+          },
+          {
+            "id": "build",
+            "label": "Back to Build and open a PR"
+          },
+          {
+            "id": "checks",
+            "label": "Back to Checks"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "review-tick": {
+        "kind": "toggle",
+        "label": "Runs every time",
+        "name": "review.tick",
+        "on": false,
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "review-limits": {
+        "kind": "facts",
+        "rows": [
+          {
+            "label": "Limits",
+            "value": "Fixes: up to 3 tries, then it comes to you"
+          }
+        ]
+      },
+      "look-app-up": {
+        "kind": "button",
+        "label": "Move up",
+        "action": {
+          "name": "hum.move-up",
+          "args": {
+            "step": "look-app"
+          }
+        }
+      },
+      "look-app-down": {
+        "kind": "button",
+        "label": "Move down",
+        "action": {
+          "name": "hum.move-down",
+          "args": {
+            "step": "look-app"
+          }
+        }
+      },
+      "look-app-remove": {
+        "kind": "button",
+        "label": "Remove",
+        "action": {
+          "name": "hum.remove-step",
+          "args": {
+            "step": "look-app"
+          }
+        }
+      },
+      "look-app-from": {
+        "kind": "text",
+        "text": "23 of 23 asks: an answer while the PR was open",
+        "quiet": true
+      },
+      "look-app-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "look-app.fails",
+        "value": "build",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          },
+          {
+            "id": "draft",
+            "label": "Back to Draft"
+          },
+          {
+            "id": "pick",
+            "label": "Back to Pick"
+          },
+          {
+            "id": "issue",
+            "label": "Back to Issue"
+          },
+          {
+            "id": "build",
+            "label": "Back to Build and open a PR"
+          },
+          {
+            "id": "checks",
+            "label": "Back to Checks"
+          },
+          {
+            "id": "review",
+            "label": "Back to Review"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "look-app-tick": {
+        "kind": "toggle",
+        "label": "Runs every time",
+        "name": "look-app.tick",
+        "on": false,
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "look-app-limits": {
+        "kind": "facts",
+        "rows": [
+          {
+            "label": "Limits",
+            "value": "Fixes: up to 3 tries, then it comes to you"
+          }
+        ]
+      },
+      "step-1-up": {
+        "kind": "button",
+        "label": "Move up",
+        "action": {
+          "name": "hum.move-up",
+          "args": {
+            "step": "step-1"
+          }
+        }
+      },
+      "step-1-down": {
+        "kind": "button",
+        "label": "Move down",
+        "action": {
+          "name": "hum.move-down",
+          "args": {
+            "step": "step-1"
+          }
+        }
+      },
+      "step-1-remove": {
+        "kind": "button",
+        "label": "Remove",
+        "action": {
+          "name": "hum.remove-step",
+          "args": {
+            "step": "step-1"
+          }
+        }
+      },
+      "step-1-from": {
+        "kind": "text",
+        "text": "Added by you",
+        "quiet": true
+      },
+      "step-1-name": {
+        "kind": "input",
+        "label": "Name",
+        "name": "step-1.name",
+        "value": ""
+      },
+      "step-1-who": {
+        "kind": "select",
+        "label": "Who",
+        "name": "step-1.who",
+        "value": "Agent",
+        "options": [
+          {
+            "id": "Agent",
+            "label": "Agent"
+          },
+          {
+            "id": "You",
+            "label": "You"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "step-1-engine": {
+        "kind": "select",
+        "label": "Runs on",
+        "name": "step-1.engine",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Default"
+          },
+          {
+            "id": "claude",
+            "label": "Claude Code"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "step-1-model": {
+        "kind": "select",
+        "label": "Model",
+        "name": "step-1.model",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Default"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "step-1-prompt": {
+        "kind": "text-area",
+        "label": "Prompt",
+        "name": "step-1.prompt",
+        "value": "",
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "step-1-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "step-1.fails",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          },
+          {
+            "id": "draft",
+            "label": "Back to Draft"
+          },
+          {
+            "id": "pick",
+            "label": "Back to Pick"
+          },
+          {
+            "id": "issue",
+            "label": "Back to Issue"
+          },
+          {
+            "id": "build",
+            "label": "Back to Build and open a PR"
+          },
+          {
+            "id": "checks",
+            "label": "Back to Checks"
+          },
+          {
+            "id": "review",
+            "label": "Back to Review"
+          },
+          {
+            "id": "look-app",
+            "label": "Back to Look at it in the App"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "step-1-tick": {
+        "kind": "toggle",
+        "label": "Runs every time",
+        "name": "step-1.tick",
+        "on": false,
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "merge-from": {
+        "kind": "text",
+        "text": "Part of the type",
+        "quiet": true
+      },
+      "merge-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "merge.fails",
+        "value": "build",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          },
+          {
+            "id": "draft",
+            "label": "Back to Draft"
+          },
+          {
+            "id": "pick",
+            "label": "Back to Pick"
+          },
+          {
+            "id": "issue",
+            "label": "Back to Issue"
+          },
+          {
+            "id": "build",
+            "label": "Back to Build and open a PR"
+          },
+          {
+            "id": "checks",
+            "label": "Back to Checks"
+          },
+          {
+            "id": "review",
+            "label": "Back to Review"
+          },
+          {
+            "id": "look-app",
+            "label": "Back to Look at it in the App"
+          },
+          {
+            "id": "step-1",
+            "label": "Back to step-1"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "merge-limits": {
+        "kind": "facts",
+        "rows": [
+          {
+            "label": "Limits",
+            "value": "Fixes: up to 3 tries, then it comes to you"
+          }
+        ]
+      },
+      "type-path": {
+        "kind": "path",
+        "steps": [
+          {
+            "mark": "next",
+            "name": "Ask"
+          },
+          {
+            "mark": "next",
+            "name": "Draft",
+            "id": "draft",
+            "children": [
+              "draft-down",
+              "draft-remove",
+              "draft-from",
+              "draft-engine",
+              "draft-model",
+              "draft-prompt",
+              "draft-fails"
+            ],
+            "show": "open"
+          },
+          {
+            "mark": "next",
+            "name": "Pick",
+            "id": "pick",
+            "children": [
+              "pick-up",
+              "pick-down",
+              "pick-remove",
+              "pick-from",
+              "pick-fails",
+              "pick-limits"
+            ],
+            "show": "open"
+          },
+          {
+            "mark": "next",
+            "name": "Issue",
+            "id": "issue",
+            "children": [
+              "issue-up",
+              "issue-down",
+              "issue-remove",
+              "issue-from",
+              "issue-engine",
+              "issue-model",
+              "issue-prompt",
+              "issue-fails",
+              "issue-tick"
+            ],
+            "show": "open"
+          },
+          {
+            "mark": "next",
+            "name": "Build and open a PR",
+            "id": "build",
+            "children": [
+              "build-up",
+              "build-down",
+              "build-remove",
+              "build-from",
+              "build-engine",
+              "build-model",
+              "build-prompt",
+              "build-fails",
+              "build-limits"
+            ],
+            "show": "open"
+          },
+          {
+            "mark": "next",
+            "name": "Checks",
+            "id": "checks",
+            "children": [
+              "checks-up",
+              "checks-down",
+              "checks-remove",
+              "checks-from",
+              "checks-fails",
+              "checks-limits"
+            ],
+            "show": "open"
+          },
+          {
+            "mark": "next",
+            "name": "Review",
+            "id": "review",
+            "children": [
+              "review-up",
+              "review-down",
+              "review-remove",
+              "review-from",
+              "review-fails",
+              "review-tick",
+              "review-limits"
+            ],
+            "show": "open"
+          },
+          {
+            "mark": "next",
+            "name": "Look at it in the App",
+            "id": "look-app",
+            "children": [
+              "look-app-up",
+              "look-app-down",
+              "look-app-remove",
+              "look-app-from",
+              "look-app-fails",
+              "look-app-tick",
+              "look-app-limits"
+            ],
+            "show": "open"
+          },
+          {
+            "mark": "next",
+            "name": "New step",
+            "id": "step-1",
+            "children": [
+              "step-1-up",
+              "step-1-down",
+              "step-1-remove",
+              "step-1-from",
+              "step-1-name",
+              "step-1-who",
+              "step-1-engine",
+              "step-1-model",
+              "step-1-prompt",
+              "step-1-fails",
+              "step-1-tick"
+            ],
+            "show": "open"
+          },
+          {
+            "mark": "next",
+            "name": "Merge",
+            "id": "merge",
+            "children": [
+              "merge-from",
+              "merge-fails",
+              "merge-limits"
+            ],
+            "show": "open"
+          }
+        ]
+      },
+      "add-agent": {
+        "kind": "button",
+        "label": "Add a step for an Agent",
+        "action": {
+          "name": "hum.add-step",
+          "args": {
+            "value": "Agent"
+          }
+        }
+      },
+      "add-you": {
+        "kind": "button",
+        "label": "Add a step for You",
+        "action": {
+          "name": "hum.add-step",
+          "args": {
+            "value": "You"
+          }
+        }
+      },
+      "unsaved": {
+        "kind": "text",
+        "text": "Not saved"
+      },
+      "save": {
+        "kind": "button",
+        "label": "Save",
+        "action": {
+          "name": "hum.save-type",
+          "args": {}
+        },
+        "main": true,
+        "off": false
+      },
+      "discard": {
+        "kind": "button",
+        "label": "Discard",
+        "action": {
+          "name": "hum.discard",
+          "args": {}
+        },
+        "off": false
+      },
+      "editor": {
+        "kind": "split",
+        "left": [
+          "editor-head",
+          "pick-Draft first",
+          "pick-Find out",
+          "pick-Change",
+          "again"
+        ],
+        "right": [
+          "type-head",
+          "type-path",
+          "add-agent",
+          "add-you",
+          "unsaved",
+          "save",
+          "discard"
+        ]
+      },
+      "back": {
+        "kind": "button",
+        "label": "Back to the list",
+        "action": {
+          "name": "hum.close",
+          "args": {}
+        }
+      },
+      "root": {
+        "kind": "stack",
+        "children": [
+          "editor",
+          "back"
+        ]
+      }
+    }
+  },
+  {
+    "root": "root",
+    "elements": {
+      "editor-head": {
+        "kind": "heading",
+        "text": "Types of work"
+      },
+      "pick-Draft first": {
+        "kind": "button",
+        "label": "Draft first (not saved)",
+        "action": {
+          "name": "hum.pick-type",
+          "args": {
+            "type": "Draft first"
+          }
+        },
+        "main": true
+      },
+      "pick-Find out": {
+        "kind": "button",
+        "label": "Find out",
+        "action": {
+          "name": "hum.pick-type",
+          "args": {
+            "type": "Find out"
+          }
+        }
+      },
+      "pick-Change": {
+        "kind": "button",
+        "label": "Change",
+        "action": {
+          "name": "hum.pick-type",
+          "args": {
+            "type": "Change"
+          }
+        }
+      },
+      "again": {
+        "kind": "button",
+        "label": "Read this Project again",
+        "action": {
+          "name": "hum.read-again",
+          "args": {}
+        }
+      },
+      "type-head": {
+        "kind": "heading",
+        "text": "Draft first"
+      },
+      "draft-down": {
+        "kind": "button",
+        "label": "Move down",
+        "action": {
+          "name": "hum.move-down",
+          "args": {
+            "step": "draft"
+          }
+        }
+      },
+      "draft-remove": {
+        "kind": "button",
+        "label": "Remove",
+        "action": {
+          "name": "hum.remove-step",
+          "args": {
+            "step": "draft"
+          }
+        }
+      },
+      "draft-from": {
+        "kind": "text",
+        "text": "23 of 23 asks: a draft written",
+        "quiet": true
+      },
+      "draft-engine": {
+        "kind": "select",
+        "label": "Runs on",
+        "name": "draft.engine",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Default"
+          },
+          {
+            "id": "claude",
+            "label": "Claude Code"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "draft-model": {
+        "kind": "select",
+        "label": "Model",
+        "name": "draft.model",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Default"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "draft-prompt": {
+        "kind": "text-area",
+        "label": "Prompt",
+        "name": "draft.prompt",
+        "value": "Draft.",
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "draft-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "draft.fails",
+        "value": "you",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "pick-up": {
+        "kind": "button",
+        "label": "Move up",
+        "action": {
+          "name": "hum.move-up",
+          "args": {
+            "step": "pick"
+          }
+        }
+      },
+      "pick-down": {
+        "kind": "button",
+        "label": "Move down",
+        "action": {
+          "name": "hum.move-down",
+          "args": {
+            "step": "pick"
+          }
+        }
+      },
+      "pick-remove": {
+        "kind": "button",
+        "label": "Remove",
+        "action": {
+          "name": "hum.remove-step",
+          "args": {
+            "step": "pick"
+          }
+        }
+      },
+      "pick-from": {
+        "kind": "text",
+        "text": "Part of the type",
+        "quiet": true
+      },
+      "pick-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "pick.fails",
+        "value": "draft",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          },
+          {
+            "id": "draft",
+            "label": "Back to Draft"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "pick-limits": {
+        "kind": "facts",
+        "rows": [
+          {
+            "label": "Limits",
+            "value": "Fixes: up to 3 tries, then it comes to you"
+          }
+        ]
+      },
+      "issue-up": {
+        "kind": "button",
+        "label": "Move up",
+        "action": {
+          "name": "hum.move-up",
+          "args": {
+            "step": "issue"
+          }
+        }
+      },
+      "issue-down": {
+        "kind": "button",
+        "label": "Move down",
+        "action": {
+          "name": "hum.move-down",
+          "args": {
+            "step": "issue"
+          }
+        }
+      },
+      "issue-remove": {
+        "kind": "button",
+        "label": "Remove",
+        "action": {
+          "name": "hum.remove-step",
+          "args": {
+            "step": "issue"
+          }
+        }
+      },
+      "issue-from": {
+        "kind": "text",
+        "text": "23 of 23 asks: an Issue filed",
+        "quiet": true
+      },
+      "issue-engine": {
+        "kind": "select",
+        "label": "Runs on",
+        "name": "issue.engine",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Default"
+          },
+          {
+            "id": "claude",
+            "label": "Claude Code"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "issue-model": {
+        "kind": "select",
+        "label": "Model",
+        "name": "issue.model",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Default"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "issue-prompt": {
+        "kind": "text-area",
+        "label": "Prompt",
+        "name": "issue.prompt",
+        "value": "Issue.",
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "issue-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "issue.fails",
+        "value": "you",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          },
+          {
+            "id": "draft",
+            "label": "Back to Draft"
+          },
+          {
+            "id": "pick",
+            "label": "Back to Pick"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "issue-tick": {
+        "kind": "toggle",
+        "label": "Runs every time",
+        "name": "issue.tick",
+        "on": false,
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "build-up": {
+        "kind": "button",
+        "label": "Move up",
+        "action": {
+          "name": "hum.move-up",
+          "args": {
+            "step": "build"
+          }
+        }
+      },
+      "build-down": {
+        "kind": "button",
+        "label": "Move down",
+        "action": {
+          "name": "hum.move-down",
+          "args": {
+            "step": "build"
+          }
+        }
+      },
+      "build-remove": {
+        "kind": "button",
+        "label": "Remove",
+        "action": {
+          "name": "hum.remove-step",
+          "args": {
+            "step": "build"
+          }
+        }
+      },
+      "build-from": {
+        "kind": "text",
+        "text": "Part of the type",
+        "quiet": true
+      },
+      "build-engine": {
+        "kind": "select",
+        "label": "Runs on",
+        "name": "build.engine",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Default"
+          },
+          {
+            "id": "claude",
+            "label": "Claude Code"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "build-model": {
+        "kind": "select",
+        "label": "Model",
+        "name": "build.model",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Default"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "build-prompt": {
+        "kind": "text-area",
+        "label": "Prompt",
+        "name": "build.prompt",
+        "value": "Build and open a PR.",
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "build-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "build.fails",
+        "value": "you",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          },
+          {
+            "id": "draft",
+            "label": "Back to Draft"
+          },
+          {
+            "id": "pick",
+            "label": "Back to Pick"
+          },
+          {
+            "id": "issue",
+            "label": "Back to Issue"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "build-limits": {
+        "kind": "facts",
+        "rows": [
+          {
+            "label": "Limits",
+            "value": "Parts: work too big for one PR is split, up to 5"
+          }
+        ]
+      },
+      "checks-up": {
+        "kind": "button",
+        "label": "Move up",
+        "action": {
+          "name": "hum.move-up",
+          "args": {
+            "step": "checks"
+          }
+        }
+      },
+      "checks-down": {
+        "kind": "button",
+        "label": "Move down",
+        "action": {
+          "name": "hum.move-down",
+          "args": {
+            "step": "checks"
+          }
+        }
+      },
+      "checks-remove": {
+        "kind": "button",
+        "label": "Remove",
+        "action": {
+          "name": "hum.remove-step",
+          "args": {
+            "step": "checks"
+          }
+        }
+      },
+      "checks-from": {
+        "kind": "text",
+        "text": "Part of the type",
+        "quiet": true
+      },
+      "checks-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "checks.fails",
+        "value": "build",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          },
+          {
+            "id": "draft",
+            "label": "Back to Draft"
+          },
+          {
+            "id": "pick",
+            "label": "Back to Pick"
+          },
+          {
+            "id": "issue",
+            "label": "Back to Issue"
+          },
+          {
+            "id": "build",
+            "label": "Back to Build and open a PR"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "checks-limits": {
+        "kind": "facts",
+        "rows": [
+          {
+            "label": "Limits",
+            "value": "Fixes: up to 3 tries, then it comes to you"
+          }
+        ]
+      },
+      "review-up": {
+        "kind": "button",
+        "label": "Move up",
+        "action": {
+          "name": "hum.move-up",
+          "args": {
+            "step": "review"
+          }
+        }
+      },
+      "review-down": {
+        "kind": "button",
+        "label": "Move down",
+        "action": {
+          "name": "hum.move-down",
+          "args": {
+            "step": "review"
+          }
+        }
+      },
+      "review-remove": {
+        "kind": "button",
+        "label": "Remove",
+        "action": {
+          "name": "hum.remove-step",
+          "args": {
+            "step": "review"
+          }
+        }
+      },
+      "review-from": {
+        "kind": "text",
+        "text": "0 of 23 PRs were sent back by a review",
+        "quiet": true
+      },
+      "review-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "review.fails",
+        "value": "build",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          },
+          {
+            "id": "draft",
+            "label": "Back to Draft"
+          },
+          {
+            "id": "pick",
+            "label": "Back to Pick"
+          },
+          {
+            "id": "issue",
+            "label": "Back to Issue"
+          },
+          {
+            "id": "build",
+            "label": "Back to Build and open a PR"
+          },
+          {
+            "id": "checks",
+            "label": "Back to Checks"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "review-tick": {
+        "kind": "toggle",
+        "label": "Runs every time",
+        "name": "review.tick",
+        "on": false,
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "review-limits": {
+        "kind": "facts",
+        "rows": [
+          {
+            "label": "Limits",
+            "value": "Fixes: up to 3 tries, then it comes to you"
+          }
+        ]
+      },
+      "look-app-up": {
+        "kind": "button",
+        "label": "Move up",
+        "action": {
+          "name": "hum.move-up",
+          "args": {
+            "step": "look-app"
+          }
+        }
+      },
+      "look-app-down": {
+        "kind": "button",
+        "label": "Move down",
+        "action": {
+          "name": "hum.move-down",
+          "args": {
+            "step": "look-app"
+          }
+        }
+      },
+      "look-app-remove": {
+        "kind": "button",
+        "label": "Remove",
+        "action": {
+          "name": "hum.remove-step",
+          "args": {
+            "step": "look-app"
+          }
+        }
+      },
+      "look-app-from": {
+        "kind": "text",
+        "text": "23 of 23 asks: an answer while the PR was open",
+        "quiet": true
+      },
+      "look-app-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "look-app.fails",
+        "value": "build",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          },
+          {
+            "id": "draft",
+            "label": "Back to Draft"
+          },
+          {
+            "id": "pick",
+            "label": "Back to Pick"
+          },
+          {
+            "id": "issue",
+            "label": "Back to Issue"
+          },
+          {
+            "id": "build",
+            "label": "Back to Build and open a PR"
+          },
+          {
+            "id": "checks",
+            "label": "Back to Checks"
+          },
+          {
+            "id": "review",
+            "label": "Back to Review"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "look-app-tick": {
+        "kind": "toggle",
+        "label": "Runs every time",
+        "name": "look-app.tick",
+        "on": false,
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "look-app-limits": {
+        "kind": "facts",
+        "rows": [
+          {
+            "label": "Limits",
+            "value": "Fixes: up to 3 tries, then it comes to you"
+          }
+        ]
+      },
+      "step-1-up": {
+        "kind": "button",
+        "label": "Move up",
+        "action": {
+          "name": "hum.move-up",
+          "args": {
+            "step": "step-1"
+          }
+        }
+      },
+      "step-1-down": {
+        "kind": "button",
+        "label": "Move down",
+        "action": {
+          "name": "hum.move-down",
+          "args": {
+            "step": "step-1"
+          }
+        }
+      },
+      "step-1-remove": {
+        "kind": "button",
+        "label": "Remove",
+        "action": {
+          "name": "hum.remove-step",
+          "args": {
+            "step": "step-1"
+          }
+        }
+      },
+      "step-1-from": {
+        "kind": "text",
+        "text": "Added by you",
+        "quiet": true
+      },
+      "step-1-name": {
+        "kind": "input",
+        "label": "Name",
+        "name": "step-1.name",
+        "value": ""
+      },
+      "step-1-who": {
+        "kind": "select",
+        "label": "Who",
+        "name": "step-1.who",
+        "value": "Agent",
+        "options": [
+          {
+            "id": "Agent",
+            "label": "Agent"
+          },
+          {
+            "id": "You",
+            "label": "You"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "step-1-engine": {
+        "kind": "select",
+        "label": "Runs on",
+        "name": "step-1.engine",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Default"
+          },
+          {
+            "id": "claude",
+            "label": "Claude Code"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "step-1-model": {
+        "kind": "select",
+        "label": "Model",
+        "name": "step-1.model",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Default"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "step-1-prompt": {
+        "kind": "text-area",
+        "label": "Prompt",
+        "name": "step-1.prompt",
+        "value": "",
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "step-1-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "step-1.fails",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          },
+          {
+            "id": "draft",
+            "label": "Back to Draft"
+          },
+          {
+            "id": "pick",
+            "label": "Back to Pick"
+          },
+          {
+            "id": "issue",
+            "label": "Back to Issue"
+          },
+          {
+            "id": "build",
+            "label": "Back to Build and open a PR"
+          },
+          {
+            "id": "checks",
+            "label": "Back to Checks"
+          },
+          {
+            "id": "review",
+            "label": "Back to Review"
+          },
+          {
+            "id": "look-app",
+            "label": "Back to Look at it in the App"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "step-1-tick": {
+        "kind": "toggle",
+        "label": "Runs every time",
+        "name": "step-1.tick",
+        "on": false,
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "step-2-up": {
+        "kind": "button",
+        "label": "Move up",
+        "action": {
+          "name": "hum.move-up",
+          "args": {
+            "step": "step-2"
+          }
+        }
+      },
+      "step-2-down": {
+        "kind": "button",
+        "label": "Move down",
+        "action": {
+          "name": "hum.move-down",
+          "args": {
+            "step": "step-2"
+          }
+        }
+      },
+      "step-2-remove": {
+        "kind": "button",
+        "label": "Remove",
+        "action": {
+          "name": "hum.remove-step",
+          "args": {
+            "step": "step-2"
+          }
+        }
+      },
+      "step-2-from": {
+        "kind": "text",
+        "text": "Added by you",
+        "quiet": true
+      },
+      "step-2-name": {
+        "kind": "input",
+        "label": "Name",
+        "name": "step-2.name",
+        "value": ""
+      },
+      "step-2-who": {
+        "kind": "select",
+        "label": "Who",
+        "name": "step-2.who",
+        "value": "You",
+        "options": [
+          {
+            "id": "Agent",
+            "label": "Agent"
+          },
+          {
+            "id": "You",
+            "label": "You"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "step-2-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "step-2.fails",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          },
+          {
+            "id": "draft",
+            "label": "Back to Draft"
+          },
+          {
+            "id": "pick",
+            "label": "Back to Pick"
+          },
+          {
+            "id": "issue",
+            "label": "Back to Issue"
+          },
+          {
+            "id": "build",
+            "label": "Back to Build and open a PR"
+          },
+          {
+            "id": "checks",
+            "label": "Back to Checks"
+          },
+          {
+            "id": "review",
+            "label": "Back to Review"
+          },
+          {
+            "id": "look-app",
+            "label": "Back to Look at it in the App"
+          },
+          {
+            "id": "step-1",
+            "label": "Back to step-1"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "step-2-tick": {
+        "kind": "toggle",
+        "label": "Runs every time",
+        "name": "step-2.tick",
+        "on": false,
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "merge-from": {
+        "kind": "text",
+        "text": "Part of the type",
+        "quiet": true
+      },
+      "merge-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "merge.fails",
+        "value": "build",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          },
+          {
+            "id": "draft",
+            "label": "Back to Draft"
+          },
+          {
+            "id": "pick",
+            "label": "Back to Pick"
+          },
+          {
+            "id": "issue",
+            "label": "Back to Issue"
+          },
+          {
+            "id": "build",
+            "label": "Back to Build and open a PR"
+          },
+          {
+            "id": "checks",
+            "label": "Back to Checks"
+          },
+          {
+            "id": "review",
+            "label": "Back to Review"
+          },
+          {
+            "id": "look-app",
+            "label": "Back to Look at it in the App"
+          },
+          {
+            "id": "step-1",
+            "label": "Back to step-1"
+          },
+          {
+            "id": "step-2",
+            "label": "Back to step-2"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "merge-limits": {
+        "kind": "facts",
+        "rows": [
+          {
+            "label": "Limits",
+            "value": "Fixes: up to 3 tries, then it comes to you"
+          }
+        ]
+      },
+      "type-path": {
+        "kind": "path",
+        "steps": [
+          {
+            "mark": "next",
+            "name": "Ask"
+          },
+          {
+            "mark": "next",
+            "name": "Draft",
+            "id": "draft",
+            "children": [
+              "draft-down",
+              "draft-remove",
+              "draft-from",
+              "draft-engine",
+              "draft-model",
+              "draft-prompt",
+              "draft-fails"
+            ],
+            "show": "open"
+          },
+          {
+            "mark": "next",
+            "name": "Pick",
+            "id": "pick",
+            "children": [
+              "pick-up",
+              "pick-down",
+              "pick-remove",
+              "pick-from",
+              "pick-fails",
+              "pick-limits"
+            ],
+            "show": "open"
+          },
+          {
+            "mark": "next",
+            "name": "Issue",
+            "id": "issue",
+            "children": [
+              "issue-up",
+              "issue-down",
+              "issue-remove",
+              "issue-from",
+              "issue-engine",
+              "issue-model",
+              "issue-prompt",
+              "issue-fails",
+              "issue-tick"
+            ],
+            "show": "open"
+          },
+          {
+            "mark": "next",
+            "name": "Build and open a PR",
+            "id": "build",
+            "children": [
+              "build-up",
+              "build-down",
+              "build-remove",
+              "build-from",
+              "build-engine",
+              "build-model",
+              "build-prompt",
+              "build-fails",
+              "build-limits"
+            ],
+            "show": "open"
+          },
+          {
+            "mark": "next",
+            "name": "Checks",
+            "id": "checks",
+            "children": [
+              "checks-up",
+              "checks-down",
+              "checks-remove",
+              "checks-from",
+              "checks-fails",
+              "checks-limits"
+            ],
+            "show": "open"
+          },
+          {
+            "mark": "next",
+            "name": "Review",
+            "id": "review",
+            "children": [
+              "review-up",
+              "review-down",
+              "review-remove",
+              "review-from",
+              "review-fails",
+              "review-tick",
+              "review-limits"
+            ],
+            "show": "open"
+          },
+          {
+            "mark": "next",
+            "name": "Look at it in the App",
+            "id": "look-app",
+            "children": [
+              "look-app-up",
+              "look-app-down",
+              "look-app-remove",
+              "look-app-from",
+              "look-app-fails",
+              "look-app-tick",
+              "look-app-limits"
+            ],
+            "show": "open"
+          },
+          {
+            "mark": "next",
+            "name": "New step",
+            "id": "step-1",
+            "children": [
+              "step-1-up",
+              "step-1-down",
+              "step-1-remove",
+              "step-1-from",
+              "step-1-name",
+              "step-1-who",
+              "step-1-engine",
+              "step-1-model",
+              "step-1-prompt",
+              "step-1-fails",
+              "step-1-tick"
+            ],
+            "show": "open"
+          },
+          {
+            "mark": "next",
+            "name": "New step",
+            "id": "step-2",
+            "children": [
+              "step-2-up",
+              "step-2-down",
+              "step-2-remove",
+              "step-2-from",
+              "step-2-name",
+              "step-2-who",
+              "step-2-fails",
+              "step-2-tick"
+            ],
+            "show": "open"
+          },
+          {
+            "mark": "next",
+            "name": "Merge",
+            "id": "merge",
+            "children": [
+              "merge-from",
+              "merge-fails",
+              "merge-limits"
+            ],
+            "show": "open"
+          }
+        ]
+      },
+      "add-agent": {
+        "kind": "button",
+        "label": "Add a step for an Agent",
+        "action": {
+          "name": "hum.add-step",
+          "args": {
+            "value": "Agent"
+          }
+        }
+      },
+      "add-you": {
+        "kind": "button",
+        "label": "Add a step for You",
+        "action": {
+          "name": "hum.add-step",
+          "args": {
+            "value": "You"
+          }
+        }
+      },
+      "unsaved": {
+        "kind": "text",
+        "text": "Not saved"
+      },
+      "save": {
+        "kind": "button",
+        "label": "Save",
+        "action": {
+          "name": "hum.save-type",
+          "args": {}
+        },
+        "main": true,
+        "off": false
+      },
+      "discard": {
+        "kind": "button",
+        "label": "Discard",
+        "action": {
+          "name": "hum.discard",
+          "args": {}
+        },
+        "off": false
+      },
+      "editor": {
+        "kind": "split",
+        "left": [
+          "editor-head",
+          "pick-Draft first",
+          "pick-Find out",
+          "pick-Change",
+          "again"
+        ],
+        "right": [
+          "type-head",
+          "type-path",
+          "add-agent",
+          "add-you",
+          "unsaved",
+          "save",
+          "discard"
+        ]
+      },
+      "back": {
+        "kind": "button",
+        "label": "Back to the list",
+        "action": {
+          "name": "hum.close",
+          "args": {}
+        }
+      },
+      "root": {
+        "kind": "stack",
+        "children": [
+          "editor",
+          "back"
+        ]
+      }
+    }
+  },
+  {
+    "root": "root",
+    "elements": {
+      "editor-head": {
+        "kind": "heading",
+        "text": "Types of work"
+      },
+      "pick-Draft first": {
+        "kind": "button",
+        "label": "Draft first (not saved)",
+        "action": {
+          "name": "hum.pick-type",
+          "args": {
+            "type": "Draft first"
+          }
+        }
+      },
+      "pick-Find out": {
+        "kind": "button",
+        "label": "Find out",
+        "action": {
+          "name": "hum.pick-type",
+          "args": {
+            "type": "Find out"
+          }
+        },
+        "main": true
+      },
+      "pick-Change": {
+        "kind": "button",
+        "label": "Change",
+        "action": {
+          "name": "hum.pick-type",
+          "args": {
+            "type": "Change"
+          }
+        }
+      },
+      "again": {
+        "kind": "button",
+        "label": "Read this Project again",
+        "action": {
+          "name": "hum.read-again",
+          "args": {}
+        }
+      },
+      "type-head": {
+        "kind": "heading",
+        "text": "Find out"
+      },
+      "look-down": {
+        "kind": "button",
+        "label": "Move down",
+        "action": {
+          "name": "hum.move-down",
+          "args": {
+            "step": "look"
+          }
+        }
+      },
+      "look-remove": {
+        "kind": "button",
+        "label": "Remove",
+        "action": {
+          "name": "hum.remove-step",
+          "args": {
+            "step": "look"
+          }
+        }
+      },
+      "look-from": {
+        "kind": "text",
+        "text": "Part of the type",
+        "quiet": true
+      },
+      "look-engine": {
+        "kind": "select",
+        "label": "Runs on",
+        "name": "look.engine",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Default"
+          },
+          {
+            "id": "claude",
+            "label": "Claude Code"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "look-model": {
+        "kind": "select",
+        "label": "Model",
+        "name": "look.model",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Default"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "look-prompt": {
+        "kind": "text-area",
+        "label": "Prompt",
+        "name": "look.prompt",
+        "value": "Do Look into it",
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "look-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "look.fails",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "pad-up": {
+        "kind": "button",
+        "label": "Move up",
+        "action": {
+          "name": "hum.move-up",
+          "args": {
+            "step": "pad"
+          }
+        }
+      },
+      "pad-down": {
+        "kind": "button",
+        "label": "Move down",
+        "action": {
+          "name": "hum.move-down",
+          "args": {
+            "step": "pad"
+          }
+        }
+      },
+      "pad-remove": {
+        "kind": "button",
+        "label": "Remove",
+        "action": {
+          "name": "hum.remove-step",
+          "args": {
+            "step": "pad"
+          }
+        }
+      },
+      "pad-from": {
+        "kind": "text",
+        "text": "Part of the type",
+        "quiet": true
+      },
+      "pad-engine": {
+        "kind": "select",
+        "label": "Runs on",
+        "name": "pad.engine",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Default"
+          },
+          {
+            "id": "claude",
+            "label": "Claude Code"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "pad-model": {
+        "kind": "select",
+        "label": "Model",
+        "name": "pad.model",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Default"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "pad-prompt": {
+        "kind": "text-area",
+        "label": "Prompt",
+        "name": "pad.prompt",
+        "value": "Do Write a Pad",
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "pad-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "pad.fails",
+        "value": "(unset)",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          },
+          {
+            "id": "look",
+            "label": "Back to Look into it"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "pad-tick": {
+        "kind": "toggle",
+        "label": "Hum skips it when",
+        "name": "pad.tick",
+        "on": true,
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "pad-rule": {
+        "kind": "input",
+        "label": "Rule",
+        "name": "pad.optional",
+        "value": "when the answer is long"
+      },
+      "read-from": {
+        "kind": "text",
+        "text": "Part of the type",
+        "quiet": true
+      },
+      "read-fails": {
+        "kind": "select",
+        "label": "If it fails",
+        "name": "read.fails",
+        "value": "look",
+        "options": [
+          {
+            "id": "(unset)",
+            "label": "Stops the Todo"
+          },
+          {
+            "id": "you",
+            "label": "Comes to you"
+          },
+          {
+            "id": "look",
+            "label": "Back to Look into it"
+          },
+          {
+            "id": "pad",
+            "label": "Back to Write a Pad"
+          }
+        ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "read-limits": {
+        "kind": "facts",
+        "rows": [
+          {
+            "label": "Limits",
+            "value": "Fixes: up to 3 tries, then it comes to you"
+          }
+        ]
+      },
+      "type-path": {
+        "kind": "path",
+        "steps": [
+          {
+            "mark": "next",
+            "name": "Ask"
+          },
+          {
+            "mark": "next",
+            "name": "Look into it",
+            "id": "look",
+            "children": [
+              "look-down",
+              "look-remove",
+              "look-from",
+              "look-engine",
+              "look-model",
+              "look-prompt",
+              "look-fails"
+            ],
+            "show": "open"
+          },
+          {
+            "mark": "optional",
+            "name": "Write a Pad",
+            "id": "pad",
+            "children": [
+              "pad-up",
+              "pad-down",
+              "pad-remove",
+              "pad-from",
+              "pad-engine",
+              "pad-model",
+              "pad-prompt",
+              "pad-fails",
+              "pad-tick",
+              "pad-rule"
+            ],
+            "show": "open"
+          },
+          {
+            "mark": "next",
+            "name": "Read it",
+            "id": "read",
+            "children": [
+              "read-from",
+              "read-fails",
+              "read-limits"
+            ],
+            "show": "open"
+          }
+        ]
+      },
+      "add-agent": {
+        "kind": "button",
+        "label": "Add a step for an Agent",
+        "action": {
+          "name": "hum.add-step",
+          "args": {
+            "value": "Agent"
+          }
+        }
+      },
+      "add-you": {
+        "kind": "button",
+        "label": "Add a step for You",
+        "action": {
+          "name": "hum.add-step",
+          "args": {
+            "value": "You"
+          }
+        }
+      },
+      "save": {
+        "kind": "button",
+        "label": "Save",
+        "action": {
+          "name": "hum.save-type",
+          "args": {}
+        },
+        "main": true,
+        "off": true
+      },
+      "discard": {
+        "kind": "button",
+        "label": "Discard",
+        "action": {
+          "name": "hum.discard",
+          "args": {}
+        },
+        "off": true
+      },
+      "editor": {
+        "kind": "split",
+        "left": [
+          "editor-head",
+          "pick-Draft first",
+          "pick-Find out",
+          "pick-Change",
+          "again"
+        ],
+        "right": [
+          "type-head",
+          "type-path",
+          "add-agent",
+          "add-you",
+          "save",
+          "discard"
+        ]
+      },
+      "back": {
+        "kind": "button",
+        "label": "Back to the list",
+        "action": {
+          "name": "hum.close",
+          "args": {}
+        }
+      },
+      "root": {
+        "kind": "stack",
+        "children": [
+          "editor",
+          "back"
+        ]
+      }
+    }
+  },
+  {
+    "root": "root",
+    "elements": {
+      "head": {
+        "kind": "heading",
+        "text": "Add a step to Draft first?"
+      },
+      "why": {
+        "kind": "text",
+        "text": "5 of 5 Draft first Todos held the step “Look at it in the App”, which Draft first does not list."
+      },
+      "case-1": {
+        "kind": "wait-row",
+        "title": "Todo 1",
+        "tone": "quiet",
+        "children": []
+      },
+      "case-2": {
+        "kind": "wait-row",
+        "title": "Todo 2",
+        "tone": "quiet",
+        "children": []
+      },
+      "case-3": {
+        "kind": "wait-row",
+        "title": "Todo 3",
+        "tone": "quiet",
+        "children": []
+      },
+      "case-4": {
+        "kind": "wait-row",
+        "title": "Todo 4",
+        "tone": "quiet",
+        "children": []
+      },
+      "case-5": {
+        "kind": "wait-row",
+        "title": "Todo 5",
+        "tone": "quiet",
+        "children": []
+      },
+      "cases": {
+        "kind": "fold",
+        "heading": "The 5 cases",
+        "count": 5,
+        "children": [
+          "case-1",
+          "case-2",
+          "case-3",
+          "case-4",
+          "case-5"
+        ]
+      },
+      "flying": {
+        "kind": "text",
+        "text": "In flight, finishing on the path they started: #7",
+        "quiet": true
+      },
+      "path": {
+        "kind": "path",
+        "steps": [
+          {
+            "mark": "next",
+            "name": "Ask"
+          },
+          {
+            "mark": "next",
+            "name": "Draft"
+          },
+          {
+            "mark": "next",
+            "name": "Pick"
+          },
+          {
+            "mark": "next",
+            "name": "Issue"
+          },
+          {
+            "mark": "next",
+            "name": "Build and open a PR",
+            "note": "Work too big for one PR is split, up to 5 parts"
+          },
+          {
+            "mark": "next",
+            "name": "Checks"
+          },
+          {
+            "mark": "next",
+            "name": "Review"
+          },
+          {
+            "mark": "added",
+            "name": "Look at it in the App"
+          },
+          {
+            "mark": "next",
+            "name": "Merge"
+          }
+        ]
+      },
+      "add-step": {
+        "kind": "button",
+        "label": "Add the step",
+        "action": {
+          "name": "hum.add-proposal",
+          "args": {}
+        },
+        "main": true
+      },
+      "leave-step": {
+        "kind": "button",
+        "label": "Leave it out",
+        "action": {
+          "name": "hum.leave-proposal",
+          "args": {}
+        }
+      },
+      "look-again": {
+        "kind": "button",
+        "label": "Look again",
+        "action": {
+          "name": "hum.look-again",
+          "args": {}
+        }
+      },
+      "back-list": {
+        "kind": "button",
+        "label": "Back to the list",
+        "action": {
+          "name": "hum.close",
+          "args": {}
+        }
+      },
+      "root": {
+        "kind": "stack",
+        "children": [
+          "head",
+          "why",
+          "cases",
+          "flying",
+          "path",
+          "add-step",
+          "leave-step",
+          "look-again",
+          "back-list"
+        ]
+      }
+    }
+  },
+  {
+    "root": "root",
+    "elements": {
+      "head": {
+        "kind": "heading",
+        "text": "Add a step to Draft first?"
+      },
+      "did": {
+        "kind": "text",
+        "text": "Draft first now has the step"
+      },
+      "did-note": {
+        "kind": "text",
+        "text": "New Todos take it from today.",
+        "quiet": true
+      },
+      "undo": {
+        "kind": "button",
+        "label": "Undo",
+        "action": {
+          "name": "hum.undo-proposal",
+          "args": {}
+        }
+      },
+      "back-list": {
+        "kind": "button",
+        "label": "Back to the list",
+        "action": {
+          "name": "hum.close",
+          "args": {}
+        }
+      },
+      "root": {
+        "kind": "stack",
+        "children": [
+          "head",
+          "did",
+          "did-note",
+          "undo",
+          "back-list"
         ]
       }
     }

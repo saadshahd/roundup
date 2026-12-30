@@ -36,7 +36,7 @@ describe("HU226", () => {
 
 		await t.runs.reply(1, { choice: "Find out" });
 
-		expect(pickOf(t)).toMatchObject({ value: "Change@1", off: true });
+		expect(pickOf(t)).toMatchObject({ value: "wait-1-type-Change", off: true });
 		expect(t.spawns).toHaveLength(spawned);
 	});
 });

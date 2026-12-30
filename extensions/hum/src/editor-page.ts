@@ -23,6 +23,10 @@ export type Drawn = { readonly left: string[]; readonly right: string[] };
 
 type Put = (id: string, element: Element) => string;
 
+const UNSET = "(unset)";
+
+const SELECTS: readonly Field[] = ["engine", "model", "fails"];
+
 const FIELDS: readonly Field[] = ["name", "who", "prompt", "engine", "model", "optional", "fails"];
 
 const ADDED = /^step-\d+$/;
@@ -55,7 +59,8 @@ export const createEditor = (host: EditorHost) => {
 			if (ticked !== undefined && (ticked === "true") !== (step.optional !== undefined)) type = tick(type, step.id, ticked === "true");
 
 			for (const field of FIELDS) {
-				const value = inputs[`${step.id}.${field}`];
+				const sent = inputs[`${step.id}.${field}`];
+				const value = sent === UNSET && SELECTS.includes(field) ? "" : sent;
 				const now = type.steps.find((one) => one.id === step.id);
 
 				if (value !== undefined && now !== undefined && (now[field] ?? "") !== value && !(field === "optional" && now.optional === undefined)) type = set(type, step.id, field, value);
@@ -102,14 +107,14 @@ export const createEditor = (host: EditorHost) => {
 			const models = engines.find((offer) => offer.id === step.engine)?.models ?? [];
 			const lost = step.model !== undefined && !models.some((one) => one.id === step.model);
 
-			add("engine", { kind: "select", label: "Runs on", name: `${step.id}.engine`, value: step.engine ?? "", options: [{ id: "", label: "Default" }, ...engines.map((offer) => ({ id: offer.id, label: offer.label }))], action: { name: "hum.edit", args: {} } });
-			add("model", { kind: "select", label: "Model", name: `${step.id}.model`, value: step.model ?? "", options: [{ id: "", label: "Default" }, ...models.map((one) => ({ id: one.id, label: one.label })), ...(lost && step.model !== undefined ? [{ id: step.model, label: `${step.model} (${NOT_AVAILABLE})` }] : [])], action: { name: "hum.edit", args: {} } });
+			add("engine", { kind: "select", label: "Runs on", name: `${step.id}.engine`, value: step.engine ?? UNSET, options: [{ id: UNSET, label: "Default" }, ...engines.map((offer) => ({ id: offer.id, label: offer.label }))], action: { name: "hum.edit", args: {} } });
+			add("model", { kind: "select", label: "Model", name: `${step.id}.model`, value: step.model ?? UNSET, options: [{ id: UNSET, label: "Default" }, ...models.map((one) => ({ id: one.id, label: one.label })), ...(lost && step.model !== undefined ? [{ id: step.model, label: `${step.model} (${NOT_AVAILABLE})` }] : [])], action: { name: "hum.edit", args: {} } });
 			add("prompt", { kind: "text-area", label: "Prompt", name: `${step.id}.prompt`, value: step.prompt ?? "", action: { name: "hum.edit", args: {} } });
 		}
 
 		const earlier = type.steps.slice(0, at).filter((one) => one.id !== "ask");
 
-		add("fails", { kind: "select", label: "If it fails", name: `${step.id}.fails`, value: step.fails ?? "", options: [{ id: "", label: "Stops the Todo" }, { id: "you", label: "Comes to you" }, ...earlier.map((one) => ({ id: one.id, label: `Back to ${one.name || one.id}` }))], action: { name: "hum.edit", args: {} } });
+		add("fails", { kind: "select", label: "If it fails", name: `${step.id}.fails`, value: step.fails ?? UNSET, options: [{ id: UNSET, label: "Stops the Todo" }, { id: "you", label: "Comes to you" }, ...earlier.map((one) => ({ id: one.id, label: `Back to ${one.name || one.id}` }))], action: { name: "hum.edit", args: {} } });
 
 		if (canBeOptional(step, type.end) || step.id === "review") {
 			add("tick", { kind: "toggle", label: step.optional === undefined ? "Runs every time" : "Hum skips it when", name: `${step.id}.tick`, on: step.optional !== undefined, action: { name: "hum.edit", args: {} } });

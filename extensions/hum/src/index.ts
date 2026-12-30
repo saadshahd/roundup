@@ -693,7 +693,7 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 		else if (frame.action === "hum.skip-do" && frame.args.todo !== undefined && frame.args.step !== undefined) await (await restored()).skipDo(frame.args.todo, frame.args.step, frame.inputs?.why ?? "");
 		else if (frame.action === "hum.skip-cancel" && frame.args.todo !== undefined) await (await restored()).skipCancel(frame.args.todo);
 		else if (frame.action === "hum.put-back" && frame.args.todo !== undefined && frame.args.step !== undefined) await (await restored()).putBack(frame.args.todo, frame.args.step);
-		else if (frame.action === "hum.pick-type" && frame.args.todo !== undefined) await (await restored()).answered(frame.args.todo, { choice: frame.inputs?.[`pick-${frame.args.todo}`] ?? "" });
+		else if (frame.action === "hum.pick-type" && frame.args.todo !== undefined) await (await restored()).answered(frame.args.todo, { choice: frame.args.type ?? frame.inputs?.[`pick-${frame.args.todo}`] ?? "" });
 		else if (frame.action === "hum.delete-ask" && frame.args.todo !== undefined) await (await restored()).deleteAsk(frame.args.todo);
 		else if (frame.action === "hum.delete-cancel" && frame.args.todo !== undefined) await (await restored()).deleteCancel(frame.args.todo);
 		else if (frame.action === "hum.delete-do" && frame.args.todo !== undefined) await (await restored()).deleteDo(frame.args.todo);
