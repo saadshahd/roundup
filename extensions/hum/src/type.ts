@@ -137,6 +137,8 @@ const modelled = (step: Step, node: Node): Node => {
 
 	if (step.optional !== undefined) node.meta = { ...node.meta, rule: step.optional };
 
+	if (step.name.trim() !== "") node.meta = { ...node.meta, name: step.name.trim() };
+
 	if (step.id === "build" && step.who === "GitHub") node.meta = { ...node.meta, github: true };
 
 	if (step.engine !== undefined) node.engine = step.engine;

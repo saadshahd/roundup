@@ -238,7 +238,9 @@ const addRow = (elements: Panel["elements"], row: Row): void => {
 
 	if (row.made !== undefined && row.made.length > 0) {
 		children.push(`${id}-made`);
-		elements[`${id}-made`] = { kind: "text", text: ["Work already made", ...row.made].join("\n"), quiet: true };
+		elements[`${id}-made`] = { kind: "facts", rows: row.made.map((line) => ({ label: line.split(": ")[0] ?? line, value: line.split(": ").slice(1).join(": ") })) };
+		elements[`${id}-made-heading`] = { kind: "heading", text: "Work already made" };
+		children.splice(children.indexOf(`${id}-made`), 0, `${id}-made-heading`);
 	}
 
 	if (row.cause !== undefined) {
@@ -278,6 +280,8 @@ const addRow = (elements: Panel["elements"], row: Row): void => {
 	} else if (row.place === "queued" && row.after !== undefined) {
 		buttons.push([`${id}-leave`, click("hum.stop", row.todo, "Take it out of hum's line", "circle-stop")], [`${id}-start`, answer(row.todo, "Start next")]);
 		primary = `${id}-start`;
+	} else if (stage === "you" && row.pick !== undefined && row.pick.value === undefined) {
+		primary = "";
 	} else if (stage === "you" && row.wait !== undefined && row.review) {
 		buttons.push(...diff(id, row), [`${id}-changes`, button("Ask for changes", { name: "ask", args: {}, ask: { item: String(row.todo) } }, "message-circle")], [`${id}-approve`, answer(row.todo, "Approve", "Approve and land")]);
 		primary = `${id}-approve`;
@@ -311,7 +315,7 @@ const addRow = (elements: Panel["elements"], row: Row): void => {
 
 	if (row.path !== undefined && row.path.length > 0) {
 		children.push(`${id}-path`);
-		elements[`${id}-path`] = { kind: "path", steps: [...row.path] };
+		elements[`${id}-path`] = { kind: "path", steps: [...row.path], joined: true };
 
 		if (row.skipAsk !== undefined) {
 			const ids = askIds(row.todo);
@@ -320,8 +324,11 @@ const addRow = (elements: Panel["elements"], row: Row): void => {
 			if (row.skipAsk.warning !== undefined) elements[ids.warning] = { kind: "text", text: row.skipAsk.warning };
 
 			elements[ids.why] = { kind: "input", label: "Why? Shown on the path", name: "why" };
-			elements[ids.go] = button("Skip it", { name: "hum.skip-do", args });
+			const named = row.path.find((step) => step.id === row.skipAsk?.step)?.name;
+
+			elements[ids.go] = button(named === undefined ? "Skip it" : `Skip ${named}`, { name: "hum.skip-do", args });
 			elements[ids.cancel] = button("Keep it", { name: "hum.skip-cancel", args });
+			elements[ids.bar] = { kind: "action-bar", default: ids.go, children: [ids.go, ids.cancel] };
 		}
 	}
 

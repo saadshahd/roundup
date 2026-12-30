@@ -210,6 +210,7 @@ const StateMetaFields = z.strictObject({
 	lands: z.literal(true).optional(),
 	skippable: z.literal(true).optional(),
 	rule: z.string().optional(),
+	name: z.string().optional(),
 });
 
 const StateMeta = StateMetaFields;

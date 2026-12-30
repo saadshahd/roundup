@@ -116,6 +116,20 @@ describe("HU212", () => {
 		expect(events).toContain("ready 7");
 	});
 
+	it("hu212_build_says_it_goes_on_from_the_pr_and_work_made_is_rows", async () => {
+		const { t } = gh({ owned: [1], saved: { 1: holding("Find out", { pr: { number: 7 } }) } });
+
+		await t.runs.restore();
+		await t.runs.answered(1, { choice: "Change" });
+
+		const els = Object.values(t.panel()?.elements ?? {});
+		const path = els.find((one) => one.kind === "path");
+		const build = path?.kind === "path" ? path.steps.find((one) => one.note === "Goes on from #7") : undefined;
+
+		expect(build).toBeDefined();
+		expect(els.some((one) => one.kind === "facts" && one.rows.some((row) => row.label === "PR #7" && row.value === "The build goes on from it."))).toBe(true);
+	});
+
 	it("hu212_work_already_made_says_each_row", async () => {
 		const toDraft = gh({ owned: [1], saved: { 1: holding("Change", { pr: { number: 7 } }) } });
 		const toFind = gh({ owned: [1], saved: { 1: holding("Change", { pr: { number: 7 } }) } });
@@ -130,11 +144,11 @@ describe("HU212", () => {
 
 		const lines = (made: ReturnType<typeof gh>) => made.t.store.get(1)?.run?.changed?.made;
 
-		expect(lines(toDraft)).toEqual(["PR: Turns into a draft PR and waits. The build goes on from it after your pick.", "Its review: No longer counts: a changed PR is reviewed again.", "Its Agent: Stops after this turn. A new Agent makes the draft."]);
-		expect(lines(toFind)).toEqual(["PR: Stays open and nobody merges it. Hum asks you to keep or close it once you have the answer.", "Its Agent: Stops after this turn. A new Agent looks into it."]);
-		expect(lines(toOther)).toEqual(["PR: The build goes on from it.", "Its review: Counts until the PR changes.", "Its Agent: Stops after this turn. A new Agent goes on."]);
+		expect(lines(toDraft)).toEqual(["PR #7: Turns into a draft PR and waits. The build goes on from it after your pick.", "Its review: No longer counts: a changed PR is reviewed again.", "Its Agent: Stops after this turn. A new Agent makes the draft."]);
+		expect(lines(toFind)).toEqual(["PR #7: Stays open and nobody merges it. Hum asks you to keep or close it once you have the answer.", "Its Agent: Stops after this turn. A new Agent looks into it."]);
+		expect(lines(toOther)).toEqual(["PR #7: The build goes on from it.", "Its review: Counts until the PR changes.", "Its Agent: Stops after this turn. A new Agent goes on."]);
 		expect(lines(nothing)).toEqual([]);
-		expect(textsOf(toDraft.t.panel()).join("\n")).toContain("Work already made");
+		expect(Object.values(toDraft.t.panel()?.elements ?? {}).some((one) => one.kind === "heading" && one.text === "Work already made")).toBe(true);
 	});
 
 	it("hu212_skips_carry_over", async () => {
