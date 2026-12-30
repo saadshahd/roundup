@@ -209,7 +209,7 @@
 .panel-path[data-joined] .panel-meta { order: 1; flex-basis: 100%; white-space: pre-line; padding-inline-start: var(--space-5); }
 .panel-path[data-joined] .panel-path-under { flex-direction: column; }
 .panel-row-button.panel-row-button { display: flex; flex-direction: column; align-items: stretch; gap: 0; width: 100%; text-align: start; padding: var(--space-2) var(--space-3); border-radius: var(--radius-chip); font-family: var(--font-ui); white-space: normal; }
-.panel-row-button[data-selected] { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.panel-row-button[data-selected] { background: var(--panel-row-selected); }
 .panel-row-label { display: flex; justify-content: space-between; gap: var(--space-2); }
 .panel-row-side { color: var(--meta); }
 .panel-row-note { white-space: pre-line; }
