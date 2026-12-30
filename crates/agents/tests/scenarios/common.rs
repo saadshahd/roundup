@@ -154,7 +154,6 @@ impl Fixture {
         Self::running(":")
     }
 
-    /// Gives up on a resume's start signal after `ACK_WAIT`. Call it before the first call.
     pub fn acking_soon(mut self) -> Self {
         self.agents = self.agents.with_resume_ack_bound(ACK_WAIT);
         self

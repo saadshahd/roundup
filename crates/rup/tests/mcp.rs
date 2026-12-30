@@ -145,7 +145,6 @@ fn fake_daemon(socket: &Path, answered: &'static [&'static str]) -> mpsc::Unboun
     fake_daemon_answering_once(socket, answered, None)
 }
 
-/// `fake_daemon` that also answers the first call of `once`, and no later one.
 fn fake_daemon_answering_once(
     socket: &Path,
     answered: &'static [&'static str],

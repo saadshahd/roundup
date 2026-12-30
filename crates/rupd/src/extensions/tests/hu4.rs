@@ -91,7 +91,6 @@ impl Fx {
         self.frames_in(count, 40).await
     }
 
-    /// A frame reaches the file in milliseconds, so none after 500 ms means none was sent.
     async fn sends_fewer_than(&self, count: usize) -> bool {
         self.frames_in(count, 10).await.is_empty()
     }

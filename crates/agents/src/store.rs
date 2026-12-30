@@ -320,13 +320,6 @@ impl Agents {
         self.configure(|shared| shared.channel_wait = wait)
     }
 
-    /// A8473e: wait at most `bound` for a resumed run's start signal. Call it before the first call
-    /// is made.
-    #[must_use]
-    pub fn with_resume_ack_bound(self, bound: Duration) -> Self {
-        self.configure(|shared| shared.resume_ack_cap = Some(bound))
-    }
-
     /// A7498a: wait `bound` instead of `RECEIPT_BOUND` for a first prompt's receipt after its Enter.
     /// Call it before the first call is made.
     #[must_use]

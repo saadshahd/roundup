@@ -33,6 +33,11 @@ pub(super) struct Abandoned {
 }
 
 impl Agents {
+    #[must_use]
+    pub fn with_resume_ack_bound(self, bound: Duration) -> Self {
+        self.configure(|shared| shared.resume_ack_cap = Some(bound))
+    }
+
     /// A22: continue a saved conversation. A2693a's explicit mode also accepts a live Agent
     /// or Door, keeping the serialization slot across stop and launch. Returns only once the
     /// new Attempt's `SessionStart` has acknowledged it (`finish_resuming`) or the attempt is
