@@ -1,5 +1,6 @@
 import { lexer, type Token, type Tokens } from "marked";
 import { copy } from "./copy";
+import type { BlockPlace } from "./visualBlocks";
 
 export type WalkStep = { title: string; text: string; marks: Tokens.Generic[] };
 
@@ -47,4 +48,77 @@ export const stepOfHeading = (steps: readonly WalkStep[], heading: string): numb
   const wanted = plain(heading);
 
   return steps.findIndex(step => plain(step.title) === wanted || lexer(step.text).some(token => token.type === "heading" && plain(token.text) === wanted));
+};
+
+const fenceOf = (line: string): { mark: string; run: number; info: string } | null => {
+  const first = line[0];
+
+  if (first !== "`" && first !== "~") return null;
+  let run = 0;
+
+  while (line[run] === first) run++;
+
+  if (run < 3) return null;
+
+  return { mark: first, run, info: line.slice(run).trim() };
+};
+
+const headingOf = (line: string): string | null => {
+  let hashes = 0;
+
+  while (line[hashes] === "#") hashes++;
+
+  if (hashes < 1 || hashes > 6 || line[hashes] !== " ") return null;
+  const inline = line.slice(hashes + 1).trim().replace(/#+$/, "").trim();
+  const [token] = lexer(`# ${inline}`);
+  // SAFETY: a heading token's inline tokens are generic tokens.
+  const tokens = token?.type === "heading" ? (token.tokens as Tokens.Generic[] | undefined) : undefined;
+
+  return tokens ? words(tokens) : inline;
+};
+
+/** Compute each pick block's Pad-wide 1-based index and nearest heading above, matching `crates/pads/src/pick.rs`. */
+export const pickPlaces = (text: string): BlockPlace[] => {
+  const found: BlockPlace[] = [];
+  let heading: string | null = null;
+  let open: { mark: string; run: number; isPick: boolean } | null = null;
+
+  for (const line of text.split(/\r?\n/)) {
+    if (open) {
+      const closing = fenceOf(line);
+
+      if (closing && closing.mark === open.mark && closing.run >= open.run && closing.info === "") {
+        if (open.isPick) found.push({ n: found.length + 1, heading });
+        open = null;
+      }
+
+      continue;
+    }
+
+    const opened = fenceOf(line);
+
+    if (opened) {
+      open = { mark: opened.mark, run: opened.run, isPick: opened.info.toLowerCase() === "pick" };
+      continue;
+    }
+
+    const nextHeading = headingOf(line);
+
+    if (nextHeading !== null) heading = nextHeading;
+  }
+
+  return found;
+};
+
+/** Compute the starting 0-based Pad-wide pick index for each Walk step. */
+export const stepPickOffsets = (steps: readonly WalkStep[]): number[] => {
+  const offsets: number[] = [];
+  let total = 0;
+
+  for (const step of steps) {
+    offsets.push(total);
+    total += pickPlaces(step.text).length;
+  }
+
+  return offsets;
 };

@@ -35,7 +35,7 @@ import { type EditorState, Plugin, TextSelection } from "@milkdown/kit/prose/sta
 import { Decoration, DecorationSet } from "@milkdown/kit/prose/view";
 import { getMarkdown, replaceAll } from "@milkdown/kit/utils";
 import { sourceForDocument } from "./sourceForDocument";
-import { insertBlock, visualBlocks } from "./visualBlocks";
+import { insertBlock, visualBlocks, type BlockPlace } from "./visualBlocks";
 import { agentDetailsRemark, agentDetailsNode, agentDetailsView } from "./agentDetails";
 import { headingFolds } from "./headingFolds";
 import { indentOnlyInCode } from "./indentOnlyInCode";
@@ -160,6 +160,7 @@ type EditorProps = {
   onReady: (editor: PadEditorHandle) => void;
   toolbar?: import("@solidjs/web").JSX.Element;
   onSelection?: () => void;
+  resolvePlace?: (place: BlockPlace) => BlockPlace;
 };
 
 export default function PadRichEditor(props: EditorProps) {
@@ -462,7 +463,7 @@ function MountedEditor(props: EditorProps & { remount: (() => void) | undefined 
     crepe.editor.use(agentDetailsRemark).use(agentDetailsNode).use(agentDetailsView);
     crepe.editor.use($prose(headingFolds));
 
-    crepe.editor.use($prose(() => visualBlocks(visualKinds(send, record), () => props.readonly)));
+    crepe.editor.use($prose(() => visualBlocks(visualKinds(send, record), () => props.readonly, (place) => props.resolvePlace ? props.resolvePlace(place) : place)));
 
     crepe.on((listener) => {
       listener.markdownUpdated((_ctx, markdown) => {
