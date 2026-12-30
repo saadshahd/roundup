@@ -9,7 +9,11 @@ use serde_json::{Value, json};
 use tokio::net::UnixListener;
 
 const AGENT: &str = r#"
-import json,os,socket,sys,time
+import json,os,socket,sys,threading,time
+def leave():
+ while b'\x03' not in os.read(0,1024):pass
+ os._exit(0)
+threading.Thread(target=leave,daemon=True).start()
 s=socket.socket(socket.AF_UNIX);s.settimeout(30);s.connect(sys.argv[1]);f=s.makefile('rb')
 def call(id,method,p):
  s.sendall((json.dumps({'jsonrpc':'2.0','id':id,'method':method,'params':p})+'\n').encode());return json.loads(f.readline())

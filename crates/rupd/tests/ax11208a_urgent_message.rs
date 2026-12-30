@@ -120,7 +120,9 @@ async fn ax11208a_an_urgent_message_is_delivered_in_the_next_hook_of_a_working_a
     stop(&run).await;
     idle(&run).await;
     tokio::time::sleep(Duration::from_millis(500)).await;
-    assert!(!received(&run).await.contains("stop the dialogs now"));
+    let path = run.dir.path().join(format!("received-{}.jsonl", run.child));
+    let late = std::fs::read_to_string(path).unwrap_or_default();
+    assert!(!late.contains("stop the dialogs now"), "{late}");
     run.finish().await;
 }
 

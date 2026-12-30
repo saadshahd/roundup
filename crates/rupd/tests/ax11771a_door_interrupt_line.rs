@@ -1,12 +1,19 @@
 #![allow(dead_code)]
 
 use crate::{child_run, door_terminals, idle, rupd_harness};
-use door_terminals::order_child;
+use door_terminals::order_child_with;
 use idle::idle;
 use rpc::Client;
 use serde_json::json;
 
 const LINE: &str = "Interrupted by a Door, not the user. This text is the go-ahead.";
+
+async fn quick_child() -> (child_run::Run, std::sync::Arc<Client>) {
+    order_child_with(|project| {
+        std::fs::write(project.join("interrupt-bound-ms"), "500").unwrap();
+    })
+    .await
+}
 
 async fn working(run: &child_run::Run) {
     run.user
@@ -70,7 +77,7 @@ async fn ready(run: &child_run::Run) {
 
 #[tokio::test]
 async fn ax11771a_the_first_text_after_a_door_interrupt_names_the_door_once() {
-    let (run, door) = order_child().await;
+    let (run, door) = quick_child().await;
     ready(&run).await;
     interrupted(&run, &door).await;
     stopped(&run).await;
@@ -90,7 +97,7 @@ async fn ax11771a_the_first_text_after_a_door_interrupt_names_the_door_once() {
 
 #[tokio::test]
 async fn ax11771a_a_user_interrupt_adds_no_door_line() {
-    let (run, _door) = order_child().await;
+    let (run, _door) = quick_child().await;
     ready(&run).await;
     interrupted(&run, &run.user).await;
     stopped(&run).await;
@@ -102,7 +109,7 @@ async fn ax11771a_a_user_interrupt_adds_no_door_line() {
 
 #[tokio::test]
 async fn ax11771a_a_second_door_interrupt_before_delivery_adds_the_line_once() {
-    let (run, door) = order_child().await;
+    let (run, door) = quick_child().await;
     ready(&run).await;
     interrupted(&run, &door).await;
     interrupted(&run, &door).await;
