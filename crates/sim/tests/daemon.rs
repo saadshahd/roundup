@@ -125,7 +125,10 @@ fn sim12_an_idle_daemon_does_the_same_twice() {
         return;
     }
     let hour = || {
-        let mut world = project(&Config::default());
+        let mut world = project(&Config {
+            cpus: 1,
+            ..Config::default()
+        });
         start(&mut world);
         answers(&mut world).unwrap_or_else(|error| panic!("{error}\n{}", printed(&world)));
         let end = world.clock().now() + Duration::from_hours(1);
