@@ -429,6 +429,12 @@ impl Daemon {
             Gate::Owner => self.require_owner(&params).await?,
             Gate::UserOrAsker => self.require_user_or_asker(&conn.actor, &params)?,
             Gate::Terminal | Gate::ChildRead => {
+                if params.get("id").is_some() {
+                    let named: contracts::terminal::TerminalId = rpc::params(params.clone())?;
+                    if let Some(id) = params.get_mut("id") {
+                        *id = Value::String(named.id);
+                    }
+                }
                 if row.gate == Gate::ChildRead
                     && let Some(id) = params.get("id").and_then(|v| v.as_str())
                     && self.terminals.owner(id).is_none()
