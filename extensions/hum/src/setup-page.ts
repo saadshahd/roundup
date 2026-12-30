@@ -398,7 +398,7 @@ export const createPage = (host: PageHost) => {
 			readFrom = undefined;
 		} else if (action === "hum.use-anyway" && view?.kind === "found") view = { ...view, anyway: true };
 		else if (action === "hum.leave-out") left.add(named(args));
-		else if (action === "hum.put-back") left.delete(named(args));
+		else if (action === "hum.put-back" && args.type !== undefined) left.delete(named(args));
 		else if (action === "hum.look") pick(named(args), { look: looked(args.value) });
 		else if (action === "hum.done") pick(named(args), { done: doned(args.value) });
 		else if (action === "hum.accept") await accept();
