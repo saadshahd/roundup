@@ -98,7 +98,7 @@ export const createEditor = (host: EditorHost) => {
 		add("from", { kind: "text", text: where(step), quiet: true });
 
 		if (ADDED.test(step.id)) {
-			add("name", { kind: "input", label: "Name", name: `${step.id}.name`, value: step.name });
+			add("name", { kind: "input", label: "Name", name: `${step.id}.name`, value: step.name, action: { name: "hum.edit", args: {} } });
 			add("who", { kind: "select", label: "Who", name: `${step.id}.who`, value: step.who, options: [{ id: "Agent", label: "Agent" }, { id: "You", label: "You" }], action: { name: "hum.edit", args: {} } });
 		}
 
@@ -120,7 +120,7 @@ export const createEditor = (host: EditorHost) => {
 			add("tick", { kind: "toggle", label: step.optional === undefined ? "Runs every time" : "Hum skips it when", name: `${step.id}.tick`, on: step.optional !== undefined, action: { name: "hum.edit", args: {} } });
 
 			if (step.optional !== undefined) {
-				add("rule", { kind: "input", label: "Rule", name: `${step.id}.optional`, value: step.optional });
+				add("rule", { kind: "input", label: "Rule", name: `${step.id}.optional`, value: step.optional, action: { name: "hum.edit", args: {} } });
 
 				if (step.optional === "") add("only", { kind: "text", text: "Only you skip it", quiet: true });
 			}

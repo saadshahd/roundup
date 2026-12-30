@@ -427,6 +427,16 @@
                 "null"
               ]
             },
+            "action": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PanelAction"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "kind": {
               "type": "string",
               "const": "input"

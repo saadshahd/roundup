@@ -364,6 +364,7 @@ fn pressed<'a>(panel: &'a Panel, element: &str) -> Option<&'a PanelAction> {
         Some(Element::Button { action, .. }) => Some(action),
         Some(Element::Sheet { send, .. }) => Some(&send.action),
         Some(Element::Columns { drop, .. }) => drop.as_ref(),
+        Some(Element::Input { action, .. }) => action.as_ref(),
         Some(Element::ListRow { tick, .. }) => tick.as_ref().map(|tick| &tick.action),
         Some(
             Element::Select { action, .. }
@@ -392,6 +393,14 @@ fn control_cause(panel: &Panel, element: &str, inputs: &Value) -> Option<String>
         Element::TextArea { name, .. } => (
             name,
             Box::new(|value| value.chars().count() <= MAX_TEXT_AREA as usize),
+        ),
+        Element::Input {
+            name,
+            action: Some(_),
+            ..
+        } => (
+            name,
+            Box::new(|value| value.chars().count() <= MAX_INPUT as usize),
         ),
         _ => return None,
     };

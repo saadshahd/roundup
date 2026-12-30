@@ -258,3 +258,32 @@ describe("hu209_an_own_kind_is_listed_read_only", () => {
 		expect(s.text()).toContain("This type is in .hum/kinds/mine.json. Edit it there.");
 	});
 });
+
+describe("hu209_a_name_or_rule_only_edit_turns_save_on", () => {
+	it("sends Name and Rule with hum.edit, and Save stores the text", async () => {
+		const s = await setup();
+
+		await s.click("hum.add-step", { value: "You" });
+		await s.click("hum.save-type", {}, { "step-1.name": "Tidy" });
+
+		const named = Object.values(s.last().elements).find((one) => one.kind === "input" && one.label === "Name");
+
+		expect(named).toMatchObject({ action: { name: "hum.edit" } });
+		expect((await s.types.newest("Change"))?.version).toBe(2);
+
+		await s.click("hum.edit", {}, { "step-1.name": "Sweep" });
+
+		const save = Object.values(s.last().elements).find((one) => one.kind === "button" && one.label === "Save");
+
+		expect(save).toMatchObject({ off: false });
+		await s.click("hum.save-type");
+		expect((await s.types.newest("Change"))?.type.steps.map((one) => one.name)).toContain("Sweep");
+	});
+
+	it("keeps Save off with nothing changed", async () => {
+		const s = await setup();
+		const save = Object.values(s.last().elements).find((one) => one.kind === "button" && one.label === "Save");
+
+		expect(save).toMatchObject({ off: true });
+	});
+});

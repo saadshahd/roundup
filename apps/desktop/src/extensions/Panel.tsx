@@ -78,7 +78,16 @@ const gapBefore = (waits: readonly string[], index: number, context: Context): b
 const PanelInput = (props: { element: Of<"input">; id: string; context: Context }) =>
   <Field.Root class="panel-control">
     <Field.Label>{props.element.label}</Field.Label>
-    <Field.Input class="panel-field" type="text" data-mono={props.element.mono ? "" : undefined} value={props.context.draft(props.id) ?? props.element.value ?? ""} disabled={props.context.down} onValueChange={value => props.context.type(props.id, value)} />
+    <Field.Input class="panel-field" type="text" data-mono={props.element.mono ? "" : undefined} value={props.context.draft(props.id) ?? props.element.value ?? ""} disabled={props.context.down} onValueChange={value => props.context.type(props.id, value)}
+      onBlur={() => {
+        const { action } = props.element;
+        const typed = props.context.draft(props.id);
+
+        if (action == null || typed === undefined || off(props.context)) return;
+
+        props.context.forget();
+        act(action, props.id, props.context, { [props.element.name]: typed });
+      }} />
   </Field.Root>;
 
 const AddField = (props: { input: Of<"input">; button: Of<"button">; id: string; context: Context }) => {
