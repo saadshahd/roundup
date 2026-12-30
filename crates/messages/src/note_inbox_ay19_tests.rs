@@ -18,13 +18,13 @@ pub(super) struct Typist {
 
 #[async_trait]
 impl NoteInbox for Typist {
-    fn has_inbox(&self, _: &str) -> bool {
+    async fn has_inbox(&self, _: &str) -> bool {
         false
     }
     async fn check(&self, _: &str) -> Inbox {
         Inbox::Missing
     }
-    fn write(&self, _: &str, _: &[Entry]) -> Result<(), Inbox> {
+    async fn write(&self, _: &str, _: &[Entry]) -> Result<(), Inbox> {
         Err(Inbox::Missing)
     }
     fn clear_draft(&self, _: &str) {

@@ -210,8 +210,10 @@ impl Daemon {
                 let agents = Arc::clone(&self.agents);
                 let (agent, tool, failure) =
                     (conn.actor.id.clone(), method.to_owned(), err.clone());
-                tokio::task::spawn_blocking(move || {
-                    agents.record_failed_call_when_free(&agent, &tool, &failure, &input)
+                tokio::spawn(async move {
+                    agents
+                        .record_failed_call_when_free(&agent, &tool, &failure, &input)
+                        .await
                 });
             }
         }

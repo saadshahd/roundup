@@ -208,11 +208,11 @@ async fn on_idle(
     crate::pushes::release_quiet(inner, agent, false).await;
     crate::pushes::catch_up(inner, agent).await;
     let _delivery = inner.delivery.write().await;
-    if inner
-        .inbox
-        .get()
-        .is_some_and(|inbox| !inbox.has_inbox(agent))
-    {
+    let typed_only = match inner.inbox.get() {
+        Some(inbox) => !inbox.has_inbox(agent).await,
+        None => false,
+    };
+    if typed_only {
         return crate::note_inbox::deliver_typed(inner, agent, at, pick).await;
     }
     let state = match inner.inbox.get() {

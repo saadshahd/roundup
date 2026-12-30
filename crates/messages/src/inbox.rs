@@ -6,8 +6,14 @@ use super::*;
 
 pub(crate) const REPEAT: &str = "same text as your last Message; Claude Code drops repeats";
 
-pub(crate) fn is_inbox_send(inner: &Inner, p: &SendParams) -> bool {
-    p.to != Actor::user().id && inner.inbox.get().is_none_or(|inbox| inbox.has_inbox(&p.to))
+pub(crate) async fn is_inbox_send(inner: &Inner, p: &SendParams) -> bool {
+    if p.to == Actor::user().id {
+        return false;
+    }
+    match inner.inbox.get() {
+        Some(inbox) => inbox.has_inbox(&p.to).await,
+        None => true,
+    }
 }
 
 pub(crate) async fn refuse_mismatch(inner: &Arc<Inner>, note: &Message) -> Result<(), Error> {
@@ -103,7 +109,7 @@ pub(crate) async fn send(
         Plan::Stale => {}
         Plan::Hold { ids, why } => failure::hold(inner, ids, *why),
         Plan::Write { .. } => {
-            if let Committed::Stale = commit(inner, &batch, &session, &plan)? {
+            if let Committed::Stale = commit(inner, &batch, &session, &plan).await? {
                 return Ok(Plan::Stale);
             }
         }
@@ -121,6 +127,10 @@ async fn load<'a>(
 ) -> Result<Result<(Batch<'a>, String), Plan>, Error> {
     let asked: Vec<u32> = notes.iter().map(|m| m.id).collect();
     let (mut rewrite, mut restored) = <(crate::runtime::IdSet, crate::runtime::IdSet)>::default();
+    let mut admits = std::collections::HashMap::new();
+    for m in &notes {
+        admits.insert(m.id, failure::admitted(inner, agent, m).await);
+    }
     let notes = {
         let store = lock(&inner.store);
         let mut keep = Vec::with_capacity(notes.len());
@@ -148,7 +158,7 @@ async fn load<'a>(
             if failure::drop_stale_fact(inner, &store, agent, &m) {
                 continue;
             }
-            let waiting = failure::waiting_reason(failure::admitted(inner, agent, &m), state);
+            let waiting = failure::waiting_reason(admits[&m.id], state);
             failure::hold(inner, &[m.id], waiting);
             if waiting.is_none() {
                 keep.push(m);
@@ -202,12 +212,13 @@ async fn load<'a>(
     };
     let session = inbox
         .session(agent)
+        .await
         .unwrap_or_else(|| format!("attempt:{}", at.0));
     let recorded = lock(&inner.store).last_inbox(agent, &session, at.0)?;
     let previous = if let Some(previous) = recorded {
         previous
     } else {
-        let previous = match inbox.previous(agent) {
+        let previous = match inbox.previous(agent).await {
             Ok(previous) => previous,
             Err(_) => {
                 failure::record(inner, agent, failure::UNREADABLE);
@@ -254,14 +265,14 @@ async fn load<'a>(
         restored,
         quiet,
         snapshot,
-        render: Box::new(move |entry| inbox.content(agent, entry)),
+        render: inbox.renderer(agent).await,
     };
     Ok(Ok((batch, session)))
 }
 
-fn commit(
+async fn commit(
     inner: &Arc<Inner>,
-    batch: &Batch,
+    batch: &Batch<'_>,
     session: &str,
     plan: &Plan,
 ) -> Result<Committed, Error> {
@@ -317,7 +328,7 @@ fn commit(
         guard
     };
     let written = match inner.inbox.get() {
-        Some(inbox) if !said.is_empty() => inbox.write(agent, said),
+        Some(inbox) if !said.is_empty() => inbox.write(agent, said).await,
         _ => Ok(()),
     };
     if written.is_ok() && !said.is_empty() {
@@ -370,7 +381,7 @@ fn commit(
     if let Some(inbox) = inner.inbox.get() {
         for note in &notes {
             if said.iter().any(|entry| entry.id == note.id) {
-                inbox.submitted(agent, &note.from);
+                inbox.submitted(agent, &note.from).await;
                 if note.from.kind == ActorKind::User {
                     failure::rail_changed(inner);
                 }

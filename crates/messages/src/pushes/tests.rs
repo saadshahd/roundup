@@ -79,7 +79,7 @@ impl crate::NoteInbox for Gate {
         self.open.notified().await;
         contracts::agent::Inbox::Ok
     }
-    fn write(
+    async fn write(
         &self,
         _: &str,
         _: &[agents::claude_code::inbox::Entry],

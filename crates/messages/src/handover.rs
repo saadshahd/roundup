@@ -23,7 +23,12 @@ pub(crate) fn awaits(inner: &Inner, agent: &str, attempt: i64, id: u32) -> bool 
     })
 }
 
-fn acknowledge(inner: &Inner, agent: &str, attempt: i64, stop: &StopTurn) -> Result<(), Error> {
+async fn acknowledge(
+    inner: &Inner,
+    agent: &str,
+    attempt: i64,
+    stop: &StopTurn,
+) -> Result<(), Error> {
     let taken = {
         let mut handed = lock(&inner.handed);
         handed
@@ -52,7 +57,7 @@ fn acknowledge(inner: &Inner, agent: &str, attempt: i64, stop: &StopTurn) -> Res
         notes
     };
     if let Some(inbox) = inner.inbox.get() {
-        crate::note_inbox::landed(inner, inbox.as_ref(), agent, &notes, &handed.ids);
+        crate::note_inbox::landed(inner, inbox.as_ref(), agent, &notes, &handed.ids).await;
     }
     failure::forget_settled(inner)
 }
@@ -80,7 +85,7 @@ impl Messages {
         };
         let attempt = p.attempt.get();
         let _delivery = inner.delivery.write().await;
-        acknowledge(inner, &p.id, attempt, &stop)?;
+        acknowledge(inner, &p.id, attempt, &stop).await?;
         let Some(at) = load_rail_nodes(inner)
             .await
             .ok()
@@ -104,7 +109,7 @@ async fn hand(
     at: store::Binding,
     turn: &str,
 ) -> Result<Option<String>, Error> {
-    let notes = crate::note_inbox::load_typed_queue(inner, agent, at, Pick::Fresh)?;
+    let notes = crate::note_inbox::load_typed_queue(inner, agent, at, Pick::Fresh).await?;
     if notes.is_empty() {
         return Ok(None);
     }

@@ -204,11 +204,11 @@ pub(crate) fn restore(
     Ok(Restored::Written)
 }
 
-pub(crate) fn admitted(inner: &Inner, agent: &str, message: &Message) -> bool {
-    inner
-        .inbox
-        .get()
-        .is_none_or(|inbox| inbox.admits(agent, &message.from))
+pub(crate) async fn admitted(inner: &Inner, agent: &str, message: &Message) -> bool {
+    match inner.inbox.get() {
+        Some(inbox) => inbox.admits(agent, &message.from).await,
+        None => true,
+    }
 }
 
 pub(crate) fn typed_unreceipted(inner: &Inner, agent: &str, at: store::Binding, ids: &[u32]) {
@@ -415,10 +415,14 @@ async fn try_sweep(inner: &Arc<Inner>) -> Result<Option<i64>, Error> {
     let mut any_eligible = false;
     let mut next: Option<i64> = None;
     for agent in waiting {
-        let parked = lock(&inner.store)
-            .list_pending_to(&agent)?
-            .iter()
-            .all(|m| !admitted(inner, &agent, m));
+        let pending = lock(&inner.store).list_pending_to(&agent)?;
+        let mut parked = true;
+        for m in &pending {
+            if admitted(inner, &agent, m).await {
+                parked = false;
+                break;
+            }
+        }
         let eligible = !parked
             && nodes.iter().any(|node| {
                 node.id == agent
