@@ -27,10 +27,11 @@ beforeEach(() => {
 const act = (name: string) => ({ name, args: {} });
 
 const elements = () => ({
-  root: { kind: "stack", children: ["pick", "ask", "notes", "bar", "view", "go", "line", "wait"] },
+  root: { kind: "stack", children: ["pick", "ask", "notes", "name", "bar", "view", "go", "line", "wait"] },
   pick: { kind: "select", label: "Mode", name: "mode", value: "a", options: [{ id: "a", label: "Auto" }, { id: "b", label: "By hand" }], action: act("mode") },
   ask: { kind: "toggle", label: "Ask first", name: "ask", on: false, action: act("sure") },
   notes: { kind: "text-area", label: "Notes", name: "notes", value: notes, action: act("notes") },
+  name: { kind: "input", label: "Name", name: "step-1.name", value: "Tidy", action: act("hum.edit") },
   bar: { kind: "progress", done: 2, total: 5, label: "Steps done" },
   view: { kind: "segments", label: "View", value: "", segments: [{ id: "s1", label: "One", action: act("one") }, { id: "s2", label: "Two", action: act("two") }] },
   go: { kind: "button", label: "Go", action: act("go"), off: true, main: true },
@@ -191,4 +192,16 @@ it("hu202_a_button_sends_all_fields", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Go" }));
   await waitFor(() => expect(clicks(app)).toHaveLength(1));
   expect(clicks(app)[0]).toMatchObject({ params: { element: "go", inputs: { mode: "a", ask: "false", notes: "typed" } } });
+});
+
+it("hu209_a_name_input_with_an_action_sends_on_blur", async () => {
+  const { app } = await mount();
+  const field = await screen.findByRole("textbox", { name: "Name" });
+
+  field.focus();
+  fireEvent.input(field, { target: { value: "Sweep" } });
+  expect(clicks(app)).toHaveLength(0);
+  field.blur();
+  await waitFor(() => expect(clicks(app)).toHaveLength(1));
+  expect(clicks(app)[0]).toMatchObject({ params: { element: "name", inputs: { "step-1.name": "Sweep" } } });
 });
