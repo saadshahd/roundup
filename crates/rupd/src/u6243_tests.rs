@@ -191,6 +191,7 @@ async fn audit(run: &Run, events: &mut rpc::Live, last: &mut (Told, Vec<Value>),
             break;
         }
         settle().await;
+        tokio::time::advance(std::time::Duration::from_millis(100)).await;
         count += tells(events);
     }
     assert_eq!(count > 0, now != *last, "{step:?}");
