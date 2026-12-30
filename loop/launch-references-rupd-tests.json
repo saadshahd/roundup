@@ -808,5 +808,10 @@
     "cleanup": "In-process Daemon; the test stops its terminals and aborts its server before its TempDir drops.",
     "data": "daemon_with_awake_clock receives the test TempDir's absolute data path; no production fallback resolver.",
     "kind": "in-process"
+  },
+  "crates/rupd/tests/ti13135_terminal_id_as_integer.rs": {
+    "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir.",
+    "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
+    "kind": "reference"
   }
 }
