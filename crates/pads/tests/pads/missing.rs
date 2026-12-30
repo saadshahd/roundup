@@ -234,3 +234,65 @@ async fn pa37_a_name_near_no_archived_pad_keeps_pa28() {
     let text = message(&rig, "pad.read", json!({"name": "zebra-crossing"})).await;
     assert_eq!(text, "not found: pad zebra-crossing; Pads: notes");
 }
+
+async fn pa38_rig() -> Rig {
+    let rig = Rig::new();
+    for name in [
+        "Screenshot To Prototype Flow",
+        "10185 Prep: 4 Mac Perf Areas",
+        "Audit Raw: moo.md Baseline",
+        "plan",
+        "notes",
+    ] {
+        rig.create(name, "x").await;
+    }
+    rig
+}
+
+#[tokio::test]
+async fn pa38_a_lone_leader_by_shared_words_is_named() {
+    let rig = pa38_rig().await;
+    let ghost = "Clarify Flow Prototype";
+    for (method, params) in [
+        ("pad.read", json!({"name": ghost})),
+        ("pad.write", json!({"name": ghost, "text": "y"})),
+        ("pad.keep", json!({"name": ghost})),
+    ] {
+        let text = message(&rig, method, params).await;
+        assert!(
+            text.starts_with(
+                "not found: pad Clarify Flow Prototype; closest by words is Screenshot To Prototype Flow; Pads: Screenshot To Prototype Flow, "
+            ),
+            "{method}: {text}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn pa38_a_tie_or_a_single_shared_word_keeps_pa28() {
+    let rig = pa38_rig().await;
+    for ghost in ["Prototype Zebra"] {
+        let text = message(&rig, "pad.read", json!({"name": ghost})).await;
+        assert!(!text.contains("closest by words"), "{text}");
+        assert!(text.contains("; Pads: "), "{text}");
+    }
+    rig.create("Flow Prototype Draft", "x").await;
+    let text = message(&rig, "pad.read", json!({"name": "Clarify Flow Prototype"})).await;
+    assert!(!text.contains("closest by words"), "{text}");
+}
+
+#[tokio::test]
+async fn pa38_a_near_name_keeps_nearest_only() {
+    let rig = pa38_rig().await;
+    let text = message(
+        &rig,
+        "pad.read",
+        json!({"name": "Screenshot To Prototype Flaw"}),
+    )
+    .await;
+    assert!(
+        text.contains("nearest is Screenshot To Prototype Flow"),
+        "{text}"
+    );
+    assert!(!text.contains("closest by words"), "{text}");
+}

@@ -88,6 +88,10 @@ jsonschema = { version = "0.60.2", default-features = false }
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 
 [[test]]
+name = "af35_pad_exists"
+path = "tests/af35_pad_exists.rs"
+
+[[test]]
 name = "amg13_idle_helper"
 path = "tests/amg13_idle_helper.rs"
 
