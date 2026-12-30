@@ -186,13 +186,14 @@ impl Agents {
                 },
             );
         }
-        let pair = self.choose(
-            Role::Agent,
-            engine,
-            launch.model.take(),
-            launch.effort.take(),
-        )
-        .await?;
+        let pair = self
+            .choose(
+                Role::Agent,
+                engine,
+                launch.model.take(),
+                launch.effort.take(),
+            )
+            .await?;
         Ok(models::with_defaults(
             pair,
             Role::Agent,

@@ -35,7 +35,9 @@ impl Agents {
         } else {
             None
         };
-        let pair = self.choose_child(&mut params.launch, lean.as_ref(), engine).await?;
+        let pair = self
+            .choose_child(&mut params.launch, lean.as_ref(), engine)
+            .await?;
         let (mode_prompt, (order, spawn_prompt)) = if mode {
             (params.prompt.take(), (None, None))
         } else {
