@@ -1,5 +1,5 @@
 #[path = "support/mode_engines.rs"]
-mod mode_engines;
+pub(crate) mod mode_engines;
 #[path = "support/mode_prompt.rs"]
 mod mode_prompt;
 use crate::{child_run, door_terminal, door_terminals, idle, rupd_harness, user_steer};

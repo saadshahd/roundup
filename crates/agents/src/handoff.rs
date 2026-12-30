@@ -397,7 +397,7 @@ impl Shared {
         let class = auto_route::WorkClass::Fix.name();
         let mut rail = self.rail();
         rail.mark_exhausted(&engine, &model, until)?;
-        if node.route_reason().is_none() {
+        if node.route_reason().is_none() || node.kind() == NodeKind::Workstream {
             return Ok(None);
         }
         rail.record_outcome(&engine, &model, class, false)?;
@@ -469,6 +469,7 @@ impl Agents {
             .await
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn start_pickup(
         &self,
         ctx: &Ctx,
@@ -476,9 +477,10 @@ impl Agents {
         pad: &str,
         note: &str,
         briefing: bool,
+        engine: Option<&str>,
         started: Option<Started<'_>>,
     ) -> Result<RailNode, RpcError> {
-        self.pickup(ctx, id, pad, note, briefing, false, started)
+        self.pickup(ctx, id, pad, note, briefing, engine, started)
             .await
     }
 
@@ -490,7 +492,8 @@ impl Agents {
         note: &str,
         started: Option<Started<'_>>,
     ) -> Result<RailNode, RpcError> {
-        self.pickup(ctx, id, pad, note, false, true, started).await
+        self.pickup(ctx, id, pad, note, false, Some(models::AUTO), started)
+            .await
     }
 
     pub async fn note_quota_exhausted(
@@ -514,10 +517,12 @@ impl Agents {
         pad: &str,
         note: &str,
         briefing: bool,
-        reroute: bool,
+        engine: Option<&str>,
         started: Option<Started<'_>>,
     ) -> Result<RailNode, RpcError> {
         let node = self.pickable(id).await?;
+        let worktree = self.shared.worktree_on_core(id).await?;
+        let keeps = engine.is_none_or(|named| Some(named) == node.engine().as_deref());
         let order = node.work();
         let wire = id.to_owned();
         let (role, pin) = self
@@ -592,14 +597,17 @@ impl Agents {
             inherits: Some(node.id.clone()),
         };
         let params = serde_json::from_value(serde_json::json!({
-            "cwd": self.project_dir(),
+            "cwd": worktree.as_ref().map_or_else(
+                || self.project_dir().to_path_buf(),
+                |tree| tree.path.clone(),
+            ),
             "parent": node.parent,
             "name": Some(continues(&node.name)),
             "order": order,
             "prompt": order.is_none().then_some(&details),
-            "engine": reroute.then_some(models::AUTO),
-            "model": node.model().filter(|_| !reroute),
-            "effort": node.effort().filter(|_| !reroute),
+            "engine": engine.map(str::to_owned).or_else(|| node.engine()),
+            "model": node.model().filter(|_| keeps),
+            "effort": node.effort().filter(|_| keeps),
         }))
         .map_err(RpcError::internal)?;
         let fresh = self.spawn_in(ctx, params, Some(&takes)).await?;
