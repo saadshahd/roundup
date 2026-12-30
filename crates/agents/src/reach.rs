@@ -149,7 +149,12 @@ impl crate::Agents {
         match actor.kind {
             contracts::ActorKind::User => terminals.write_user(terminal, &bytes).await,
             contracts::ActorKind::Agent => {
-                self.shared.guard_not_waiting_terminal(terminal)?;
+                let terminal_id = terminal.to_owned();
+                self.shared
+                    .on_core(here!(), move |shared| {
+                        shared.guard_not_waiting_terminal(&terminal_id)
+                    })
+                    .await?;
                 terminals
                     .write_completed(terminal, terminal::Keys::from_vec(bytes))
                     .await

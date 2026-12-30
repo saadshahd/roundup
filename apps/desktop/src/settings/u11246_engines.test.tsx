@@ -5,10 +5,8 @@ import type { EngineRow } from "@contracts/engines/EngineRow";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { AppSettings } from "./AppSettings";
-import { appSettings } from "./preferences";
 import { createFakeApp } from "../testing/fakeApp";
 import { goToSetting } from "./place";
-import { copy } from "./copy";
 import { ToastHost } from "../testing/toastHost";
 
 afterEach(() => { cleanup(); localStorage.clear(); });
@@ -66,14 +64,14 @@ it("u11246a_the_page_reads_engines_status_when_it_opens", async () => {
 it("egp12_the_top_line_names_the_pick_its_why_and_who_takes_over", async () => {
   const { page } = await mount(() => status());
   await page.findByText("Your next Agent starts on Claude Code");
-  page.getByText("First in your order, with 91% left.");
+  page.getByText("Most headroom ahead of its reset, with 91% left.");
   page.getByText("Codex takes over when it runs out.");
 });
 
 it("egp12_a_skipped_engine_is_named_with_its_return", async () => {
   const until = now() + 3 * 86_400;
   const { page } = await mount(() => status({ pick: { engine: "codex", label: "Codex", why: { kind: "skipped", label: "Claude Code", reserved: false, until }, next: null } }));
-  await page.findByText(/^Claude Code is out until .+, so Codex is next in your order\.$/);
+  await page.findByText(/^Claude Code is out until .+, so Codex is next\.$/);
   expect(page.queryByText(/takes over/)).toBeNull();
 });
 
@@ -237,13 +235,12 @@ it("u11246g_the_project_page_has_no_models_group_and_reads_worktrees", async () 
 
 it("u11246g_the_agents_engine_defaults_to_automatic", async () => {
   const spawn = vi.fn();
-  await mount(() => status(), fake => { fake.handlers["agent.spawn"] = spawn; });
+  const { app } = await mount(() => status(), fake => { fake.handlers["agent.spawn"] = spawn; });
   fireEvent.click(screen.getByRole("tab", { name: "Agents" }));
   const panel = within(await screen.findByRole("tabpanel", { name: "Agents" }));
-  await panel.findByRole("button", { name: "Engine Automatic" });
-  panel.getByText(copy.engineHint);
-  expect(panel.queryByRole("button", { name: /^Model / })).toBeNull();
-  expect(appSettings().engine).toBe("");
+  expect(panel.queryByRole("button", { name: /^Engine/ })).toBeNull();
+  expect(panel.queryByRole("button", { name: /^Model/ })).toBeNull();
+  expect(callsTo(app, "models.list")).toEqual([]);
   expect(spawn).not.toHaveBeenCalled();
 });
 

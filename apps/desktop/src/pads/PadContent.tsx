@@ -476,7 +476,7 @@ const PadBody = (props: {
     <div class="pad-body" ref={holdBody} data-pad-width={maximised() ? width() : undefined} data-history-region={`pad:${destination.object}`}>
       {head()}
       <SharedLines actor={pad().creator} key={`pad:${destination.object}`} />
-      <PadChangesView changes={changes}><Show when={!reading()} fallback={<Walk home={props.initial.home} name={name} text={origin()} storage={walkStorage(connected.project.path)} reducedMotion={connected.reducedMotion} heading={props.heading} at={walkAt()} onEdit={edit} onFinish={finish} />}><Loading>
+      <PadChangesView changes={changes}><Show when={!reading()} fallback={<Walk home={props.initial.home} name={name} text={origin()} picks={pad().picks} storage={walkStorage(connected.project.path)} reducedMotion={connected.reducedMotion} heading={props.heading} at={walkAt()} onEdit={edit} onFinish={finish} />}><Loading>
         <PadRichEditor source={{ name, home: props.initial.home, pad: true, picks: pad().picks }}
           toolbar={<Show when={maximised()}><SegmentGroup label={copy.padWidth} segments={copy.padWidths} value={width()} onValueChange={setWidth} /></Show>}
           initialFocus={editFocus()}

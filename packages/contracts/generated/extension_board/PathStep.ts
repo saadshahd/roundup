@@ -2,13 +2,23 @@
 
 import type * as extension$PanelAction from "../extension/PanelAction";
 import type * as extension_board$PathAt from "./PathAt";
+import type * as extension_board$PathFile from "./PathFile";
 import type * as extension_board$PathLink from "./PathLink";
 import type * as extension_board$PathMark from "./PathMark";
+import type * as extension_board$StepButton from "./StepButton";
+import type * as extension_board$StepShow from "./StepShow";
 export type PathStep = {
 	mark: extension_board$PathMark.PathMark,
 	name: string,
 	link?: extension_board$PathLink.PathLink | null,
 	at?: extension_board$PathAt.PathAt | null,
 	note?: string | null,
+	note_link?: extension_board$PathLink.PathLink | null,
 	action?: extension$PanelAction.PanelAction | null,
+	id?: string | null,
+	children?: string[],
+	show?: extension_board$StepShow.StepShow,
+	open?: boolean | null,
+	button?: extension_board$StepButton.StepButton | null,
+	file?: extension_board$PathFile.PathFile | null,
 };

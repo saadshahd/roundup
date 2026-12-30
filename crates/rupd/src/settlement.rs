@@ -18,6 +18,8 @@ const STOP: &str = "settlement-stop:";
 
 const QUIET_MS: i64 = 2_000;
 
+const RETRY_MS: i64 = 5_000;
+
 pub struct Settlements(Mutex<Connection>, i64);
 
 impl Settlements {
@@ -127,6 +129,19 @@ pub(crate) struct QuietWait {
     pub(crate) doors: HashSet<String>,
 }
 
+#[derive(Default)]
+struct Later {
+    ms: Option<i64>,
+    doors: HashSet<String>,
+}
+
+impl Later {
+    fn add(&mut self, door: &str, ms: i64) {
+        self.ms = Some(self.ms.map_or(ms, |have| have.min(ms)));
+        self.doors.insert(door.to_owned());
+    }
+}
+
 pub(crate) async fn settle_all(
     reader: &Reader,
     messages: &messages::Messages,
@@ -155,8 +170,7 @@ pub(crate) async fn settle_doors(
     }
     let agents = reader.agents()?;
     let now = provenance::now_ms();
-    let mut quiet: Option<i64> = None;
-    let mut quiet_doors = HashSet::new();
+    let mut later = Later::default();
     let mut found = Vec::new();
 
     for door_id in doors {
@@ -192,6 +206,7 @@ pub(crate) async fn settle_doors(
                         "settlement could not read pending Messages for {}: {err}",
                         door.id
                     );
+                    later.add(&door.id, RETRY_MS);
                     continue;
                 }
             }
@@ -204,6 +219,7 @@ pub(crate) async fn settle_doors(
                     "settlement could not read waiting count for {}: {err}",
                     door.id
                 );
+                later.add(&door.id, RETRY_MS);
                 continue;
             }
         }
@@ -215,8 +231,7 @@ pub(crate) async fn settle_doors(
             .unwrap_or(0);
         let left = last + store.1 - now;
         if left > 0 {
-            quiet = Some(quiet.map_or(left, |q| q.min(left)));
-            quiet_doors.insert(door.id.clone());
+            later.add(&door.id, left);
             continue;
         }
         let marker = marker(&children);
@@ -229,17 +244,20 @@ pub(crate) async fn settle_doors(
                 .as_ref()
                 .map(ToString::to_string)
                 .unwrap_or_default();
-            match agents.is_open_job(&child.id, &attempt, |id| {
-                Ok(messages
-                    .result_reports(id)?
-                    .into_iter()
-                    .map(|report| report.attempt)
-                    .collect())
-            }) {
+            let open = agents
+                .is_open_job(&child.id, &attempt, |id| {
+                    Ok(messages
+                        .result_reports(id)?
+                        .into_iter()
+                        .map(|report| report.attempt)
+                        .collect())
+                })
+                .await;
+            match open {
                 Ok(true) => match stopped_by_door(agents, &child.id) {
                     Ok(false) => {
                         jobs.push(child.name.clone());
-                        orders.extend(agents.order_text(&child.id));
+                        orders.extend(agents.order_text(&child.id).await);
                     }
                     Ok(true) => {}
                     Err(err) => {
@@ -257,6 +275,7 @@ pub(crate) async fn settle_doors(
             }
         }
         if open_err {
+            later.add(&door.id, RETRY_MS);
             continue;
         }
         if !jobs.is_empty() {
@@ -277,6 +296,7 @@ pub(crate) async fn settle_doors(
             Ok(row) => row,
             Err(err) => {
                 log::warn!("settlement of {} not read: {err}", door.id);
+                later.add(&door.id, RETRY_MS);
                 continue;
             }
         };
@@ -316,6 +336,7 @@ pub(crate) async fn settle_doors(
                     .await;
                 if let Err(err) = reply {
                     log::warn!("stop note for {door} not sent: {err}");
+                    later.add(&door, RETRY_MS);
                 }
             }
             DueKind::Settled {
@@ -329,6 +350,7 @@ pub(crate) async fn settle_doors(
                         Ok(_) => continue,
                         Err(err) => {
                             log::warn!("settlement of {door} not re-read: {err}");
+                            later.add(&door, RETRY_MS);
                             continue;
                         }
                     }
@@ -336,11 +358,13 @@ pub(crate) async fn settle_doors(
                         Ok((settled, _)) => settled,
                         Err(err) => {
                             log::warn!("settlement of {door} not read: {err}");
+                            later.add(&door, RETRY_MS);
                             continue;
                         }
                     };
                     if let Err(err) = store.write(&door, settled.as_deref(), Some(&marker)) {
                         log::warn!("settlement of {door} not stored: {err}");
+                        later.add(&door, RETRY_MS);
                         continue;
                     }
                     let at = provenance::now_ms();
@@ -360,18 +384,20 @@ pub(crate) async fn settle_doors(
                         .await;
                     if let Err(err) = reply {
                         log::warn!("settled note for {door} not sent: {err}");
+                        later.add(&door, RETRY_MS);
                         continue;
                     }
                 }
                 if let Err(err) = store.write(&door, Some(&marker), None) {
                     log::warn!("settlement of {door} not stored: {err}");
+                    later.add(&door, RETRY_MS);
                 }
             }
         }
     }
-    quiet.map(|ms| QuietWait {
+    later.ms.map(|ms| QuietWait {
         wait: std::time::Duration::from_millis(ms.unsigned_abs() + 50),
-        doors: quiet_doors,
+        doors: later.doors,
     })
 }
 

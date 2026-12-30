@@ -158,23 +158,26 @@ impl Shared {
                 "no receipt within {} s of the spawn",
                 shared.first_prompt_bound.as_secs_f64()
             );
-            let (key, mark, reason) = (id.clone(), attempt.clone(), cause.clone());
-            let expired = shared
-                .on_core(here!(), move |shared| {
-                    crate::rail::agent_id(&key).and_then(|agent| {
-                        shared
-                            .rail()
-                            .expire_first_instruction(agent, &mark, &reason)
+            let expired = loop {
+                let (key, mark, reason) = (id.clone(), attempt.clone(), cause.clone());
+                let expired = shared
+                    .on_core(here!(), move |shared| {
+                        crate::rail::agent_id(&key).and_then(|agent| {
+                            shared
+                                .rail()
+                                .expire_first_instruction(agent, &mark, &reason)
+                        })
                     })
-                })
-                .await;
-            match expired {
-                Ok(true) => {
-                    log::warn!("agents: prompt not delivered to {id}: {cause}");
-                    shared.lapse_unstarted(&id, &attempt).await;
+                    .await;
+                match expired {
+                    Ok(expired) => break expired,
+                    Err(err) => log::warn!("agents: delivery bound of {id}: {err}"),
                 }
-                Ok(false) => {}
-                Err(err) => log::warn!("agents: delivery bound of {id}: {err}"),
+                shared.pause_between_tries().await;
+            };
+            if expired {
+                log::warn!("agents: prompt not delivered to {id}: {cause}");
+                shared.lapse_unstarted(&id, &attempt).await;
             }
         });
     }
@@ -233,14 +236,22 @@ impl Shared {
             return;
         }
         self.tell_stall(id, StallCause::NeverStarted);
-        if let Err(err) = self.observe(Actor::daemon(), id, attempt, Observation::Silent) {
+        if let Err(err) = self
+            .observe_on_core(Actor::daemon(), id, attempt, Observation::Silent)
+            .await
+        {
             log::warn!("agents: {id} kept its starting Status past the bound: {err}");
         }
         self.events.observed.notify_waiters();
     }
 
-    pub(super) fn rearm_first_prompt_bounds(&self) {
-        let prepared = match self.rail().prepared_first_instructions() {
+    pub(super) async fn rearm_first_prompt_bounds(self: &Arc<Self>) {
+        let prepared = match self
+            .on_core(here!(), |shared| {
+                shared.rail().prepared_first_instructions()
+            })
+            .await
+        {
             Ok(prepared) => prepared,
             Err(err) => {
                 log::warn!("agents: delivery bounds not re-armed: {err}");
@@ -402,7 +413,10 @@ impl Shared {
         {
             log::warn!("agents: the note of {id} was not written again: {state:?}");
         }
-        if let Err(err) = self.observe(Actor::daemon(), id, attempt, Observation::Delivered) {
+        if let Err(err) = self
+            .observe_on_core(Actor::daemon(), id, attempt, Observation::Delivered)
+            .await
+        {
             log::warn!("agents: {id} kept its Status behind its first note: {err}");
         }
         self.events.inbox.rescan(id, read_to);

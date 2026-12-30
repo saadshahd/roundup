@@ -312,12 +312,16 @@ fn s10_a_launch_reopens_the_stored_projects_in_order_drops_a_vanished_folder_and
     eventually("the saved list reopening (S1b)", || {
         invoke(&webview, "projects", json!({})) == restored
     });
+    let started = fx.file("started");
+    let mut started = started.lines().collect::<Vec<_>>();
+    started.sort_unstable();
     assert_eq!(
-        fx.file("started").lines().collect::<Vec<_>>(),
+        started,
         [
             fx.project.display().to_string(),
             third.display().to_string()
-        ]
+        ],
+        "the Daemons start side by side, so only the list above holds the order"
     );
 }
 

@@ -120,10 +120,19 @@ impl Daemon {
         p: contracts::agent::PickUpParams,
     ) -> Result<PickUpResult, RpcError> {
         match (p.id, p.scope) {
-            (Some(id), None) => self
-                .pick_up_one(actor, &id, false)
-                .await
-                .map(|node| PickUpResult::One(Box::new(node))),
+            (Some(id), None) => {
+                let door = p.engine.is_some() && self.is_door(&id).await?;
+                if door {
+                    let start = agents_door(&id, p.engine);
+                    return self
+                        .start_door(actor, start)
+                        .await
+                        .map(|node| PickUpResult::One(Box::new(node)));
+                }
+                self.pick_up_one(actor, &id, false)
+                    .await
+                    .map(|node| PickUpResult::One(Box::new(node)))
+            }
             (None, Some(scope)) => self
                 .pick_up_scope(actor, &scope)
                 .await
@@ -133,6 +142,53 @@ impl Daemon {
                 "pick up takes an id or a scope, not both",
             )),
         }
+    }
+
+    async fn is_door(&self, id: &str) -> Result<bool, RpcError> {
+        Ok(self
+            .rail()
+            .await?
+            .iter()
+            .any(|node| node.id == id && node.kind() == contracts::agent::NodeKind::Workstream))
+    }
+
+    pub(crate) async fn start_door(
+        &self,
+        actor: &Actor,
+        start: contracts::agent::StartDoorParams,
+    ) -> Result<RailNode, RpcError> {
+        let ctx = self.ctx(actor.clone());
+        let switches = start.prompt.is_none()
+            && self
+                .agents
+                .door_switches(&start.id, start.engine.as_deref())
+                .await?;
+        if !switches {
+            return self.agents.start_door_node(&ctx, start).await;
+        }
+        let prompt = self.switch_prompt(actor, &start.id).await?;
+        self.agents.start_switched_door(&ctx, start, prompt).await
+    }
+
+    async fn switch_prompt(&self, actor: &Actor, id: &str) -> Result<String, RpcError> {
+        let pad = format!("note-{id}");
+        let read: Result<contracts::pad::Pad, RpcError> = self
+            .reader()
+            .call("pad", "pad.read", json!({"name": pad}), actor.clone())
+            .await;
+        let door = self
+            .rail()
+            .await?
+            .into_iter()
+            .find(|node| node.id == id)
+            .ok_or_else(|| RpcError::not_found(format!("{id} is not on the Rail")))?;
+        let note = match read {
+            Err(err) if err.code == rpc::code::NOT_FOUND => {
+                self.brief_from_state(actor, id, &door, false).await?.0
+            }
+            read => read?.text,
+        };
+        Ok(agents::switch_prompt(&pad, &door.name, &note))
     }
 
     async fn pick_up_one(
@@ -147,18 +203,12 @@ impl Daemon {
             .reader()
             .call("pad", "pad.read", json!({"name": pad}), actor.clone())
             .await;
-        let note: String = match read {
+        let (text, carry) = match read {
             Err(err) if err.code == rpc::code::NOT_FOUND => {
-                match self.write_note_from_conversation(actor, id, &pad).await {
-                    Err(err) if err.code == rpc::code::NOT_FOUND => {
-                        agents::missing_note(&predecessor.name)
-                    }
-                    written => written?.text,
-                }
+                self.brief_from_state(actor, id, &predecessor, true).await?
             }
-            read => read?.text,
+            read => with_unread(self.sender.get(), id, read?.text),
         };
-        let (text, carry) = with_unread(self.sender.get(), id, note);
         let moved = |node: &RailNode, details: &str| carry.moved(node, details);
         self.agents
             .start_pickup(
@@ -172,41 +222,66 @@ impl Daemon {
             .await
     }
 
-    async fn write_note_from_conversation(
+    async fn brief_from_state(
         &self,
         actor: &Actor,
         id: &str,
-        pad: &str,
-    ) -> Result<contracts::pad::Pad, RpcError> {
-        let text = self.agents.note_from_conversation(id).await?;
-        let home = {
-            let rail = self.rail().await?;
-            crate::rail_index::RailIndex::new(&rail)
-                .workstream_of(id)
-                .map(|node| node.id.clone())
-        };
+        predecessor: &RailNode,
+        unread: bool,
+    ) -> Result<(String, Carry), RpcError> {
+        let rail = self.rail().await?;
+        let home = crate::rail_index::RailIndex::new(&rail)
+            .workstream_of(id)
+            .map(|node| node.id.clone());
         let reader = self.reader();
-        let made: contracts::pad::Pad = reader
+        let todos: Vec<contracts::todo::TodoRow> = reader
             .call(
-                "pad",
-                "pad.create",
-                json!({"name": pad, "text": text}),
+                "todo",
+                "todo.list",
+                json!({"done": false, "limit": 500}),
                 actor.clone(),
             )
             .await?;
-        match home {
-            Some(home) => {
-                reader
-                    .call(
-                        "pad",
-                        "pad.move",
-                        json!({"name": pad, "home": home}),
-                        actor.clone(),
-                    )
-                    .await
-            }
-            None => Ok(made),
+        let rows: Vec<contracts::pad::PadRow> = reader
+            .call("pad", "pad.list", json!({}), actor.clone())
+            .await?;
+        let place = |at: &Option<String>| match at {
+            Some(at) => rail
+                .iter()
+                .find(|node| &node.id == at)
+                .map_or_else(|| at.clone(), |node| format!("in {}", node.name)),
+            None => "in the Project".to_owned(),
+        };
+        let pads: Vec<(String, String)> = rows
+            .iter()
+            .filter(|row| {
+                (row.creator.kind == ActorKind::Agent && row.creator.id == id)
+                    || (home.is_some() && row.home == home)
+            })
+            .map(|row| (row.name.clone(), place(&row.home)))
+            .collect();
+        let todos: Vec<(u32, String)> = todos
+            .into_iter()
+            .filter(|todo| {
+                todo.owner
+                    .as_ref()
+                    .is_some_and(|owner| owner.kind == ActorKind::Agent && owner.id == id)
+            })
+            .map(|todo| (todo.id, todo.title))
+            .collect();
+        let changed = self.agents.diff_stat(id).await;
+        let (mut unread_lines, carry) = unread_entries(self.sender.get(), id);
+        if !unread {
+            unread_lines.clear();
         }
+        let text = agents::brief_text(&agents::Brief {
+            order: predecessor.work().as_ref(),
+            todos: &todos,
+            pads: &pads,
+            changed: changed.as_deref(),
+            unread: &unread_lines,
+        });
+        Ok((text, carry))
     }
 
     async fn pick_up_scope(&self, actor: &Actor, scope: &str) -> Result<PickedUp, RpcError> {
@@ -256,6 +331,38 @@ impl Carry {
     }
 }
 
+fn unread_entries(
+    messages: Option<&Arc<messages::Messages>>,
+    id: &str,
+) -> (Vec<(u32, String)>, Carry) {
+    let Some(messages) = messages else {
+        return (
+            Vec::new(),
+            Carry {
+                messages: None,
+                entries: Vec::new(),
+            },
+        );
+    };
+    let entries: Vec<(u32, String)> = messages
+        .unread_by(id)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|message| {
+            let entry = format!(
+                "- {:?} {} ({:?}): {}",
+                message.from.kind, message.from.id, message.kind, message.body
+            );
+            (message.id, entry)
+        })
+        .collect();
+    let carry = Carry {
+        messages: Some(Arc::clone(messages)),
+        entries: entries.clone(),
+    };
+    (entries, carry)
+}
+
 pub(crate) fn with_unread(
     messages: Option<&Arc<messages::Messages>>,
     id: &str,
@@ -295,8 +402,7 @@ pub(crate) fn with_unread(
         .min(agents::NOTE_MAX.saturating_sub(entries.len() + marker.len()));
     let tail = earlier_questions(&history, id, &unread_ids, entries.len() + fit);
     let budget = agents::NOTE_MAX.saturating_sub(entries.len() + tail.len());
-    let missing = note.starts_with(agents::NO_NOTE);
-    if !missing && note.len() > budget && (!entries.is_empty() || !tail.is_empty()) {
+    if note.len() > budget && (!entries.is_empty() || !tail.is_empty()) {
         let mut keep = budget.saturating_sub(marker.len());
         while !note.is_char_boundary(keep) {
             keep -= 1;
@@ -357,4 +463,17 @@ fn earlier_questions(
         text.push_str(entry);
     }
     text
+}
+
+fn agents_door(id: &str, engine: Option<String>) -> contracts::agent::StartDoorParams {
+    contracts::agent::StartDoorParams {
+        prompt: None,
+        cols: None,
+        rows: None,
+        permission_mode: None,
+        engine,
+        id: id.to_owned(),
+        model: None,
+        effort: None,
+    }
 }

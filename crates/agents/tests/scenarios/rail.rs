@@ -272,7 +272,7 @@ async fn a8_a12_reopen_preserves_ordinal_with_reused_terminal_numbers() {
     );
     assert_eq!(node.status_revision(), None);
     let next = f.call("rail.startDoor", json!({"id":id})).await.unwrap();
-    assert_eq!(first["terminal_id"], next["terminal_id"]);
+    assert_ne!(first["terminal_id"], next["terminal_id"]);
     assert_eq!(next["attempt"], "2");
     let earlier = f
         .call("agent.signal", json!({"id":id,"attempt":"1","payload":{}}))
@@ -698,7 +698,7 @@ fn set(names: &[&str]) -> std::collections::BTreeSet<String> {
     names.iter().map(|n| (*n).to_owned()).collect()
 }
 
-const BASE: [&str; 8] = [
+const BASE: [&str; 10] = [
     "id",
     "kind",
     "name",
@@ -707,6 +707,8 @@ const BASE: [&str; 8] = [
     "visibility",
     "alert_level",
     "later",
+    "full_name",
+    "short_names",
 ];
 
 const DOOR: [&str; 12] = [

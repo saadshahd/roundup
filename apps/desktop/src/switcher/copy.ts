@@ -22,7 +22,7 @@ export const copy = {
   searchFailed: "Search failed",
   retry: sharedCopy.retry,
   ended: sharedCopy.ended,
-  removed: sharedCopy.removed,
+  removed: "Removed",
   removedAgo: (age: string) => `Removed ${age} ago`,
   askDivider: "───",
   doneWhen: (done: string) => `Done when: ${done}`,

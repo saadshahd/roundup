@@ -133,8 +133,8 @@ pub(crate) fn closes_terminal(method: &str) -> bool {
     method == "terminal.close"
 }
 
-pub(crate) fn moves_rail_node(method: &str) -> bool {
-    method == "rail.move"
+pub(crate) fn leaves_group(method: &str) -> bool {
+    matches!(method, "rail.move" | "rail.remove" | "agent.stop")
 }
 
 pub(crate) fn refused_while_stopping(method: &str, err: &rpc::RpcError) -> bool {
@@ -152,6 +152,13 @@ pub(crate) fn links_pr(method: &str, params: &serde_json::Value) -> bool {
 
 pub(crate) fn read_pad_name(method: &str, params: &serde_json::Value) -> Option<String> {
     (method == "pad.read")
+        .then(|| params.get("name").and_then(serde_json::Value::as_str))
+        .flatten()
+        .map(str::to_owned)
+}
+
+pub(crate) fn create_pad_name(method: &str, params: &serde_json::Value) -> Option<String> {
+    (method == "pad.create")
         .then(|| params.get("name").and_then(serde_json::Value::as_str))
         .flatten()
         .map(str::to_owned)
@@ -290,6 +297,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("github.prReady", PLAIN),
     ("github.prSetBody", PLAIN),
     ("guard.refused", PLAIN),
+    ("history.read", PLAIN),
     ("import.list", PLAIN),
     ("link.read", PLAIN),
     ("mac.load", PLAIN),
@@ -312,6 +320,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("message.sendNow", PLAIN),
     ("message.stopHandover", Policy { actor: Actor::Caller, ..PLAIN }),
     ("message.takeUrgent", Policy { actor: Actor::Caller, ..PLAIN }),
+    ("models.choose", PLAIN),
     ("models.list", PLAIN),
     ("pad.append", Policy { serial: Serial::Yes, ..PLAIN }),
     ("pad.appendSection", Policy { serial: Serial::Yes, ..PLAIN }),

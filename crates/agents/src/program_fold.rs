@@ -235,16 +235,21 @@ impl ProgramFold {
                     .as_ref()
                     .is_some_and(|entry| (self.clock)() >= entry.at);
                 if !due {
-                    return None;
+                    return self.stall();
                 }
                 let entry = self.deferred.take()?;
-                self.settle(entry.kind, entry.label, false)
+                self.settle(entry.kind, entry.label, true)
             }
             Observation::Signal(payload) if self.ending == Ending::Running => {
                 self.active_at = (self.clock)();
+                let cleared = self.clear_stall();
                 self.count_tools(&payload);
+                self.deferred.take_if(|entry| entry.kind == Kind::Idle);
                 let current = self.status.as_ref().map(|s| s.kind);
-                let (kind, label) = self.reader.and_then(|read| read(current, &payload))?;
+                let Some((kind, label)) = self.reader.and_then(|read| read(current, &payload))
+                else {
+                    return cleared;
+                };
                 self.settle(kind, label, true)
             }
             Observation::ScreenAsked { from, label }
@@ -306,6 +311,25 @@ impl ProgramFold {
             Some("PreInvocation" | "Stop" | "SessionStart") => self.open_tools = 0,
             _ => {}
         }
+    }
+
+    fn stalled(&self) -> bool {
+        self.status
+            .as_ref()
+            .is_some_and(|s| s.kind == Kind::Working && s.label == crate::STALLED)
+    }
+
+    fn stall(&mut self) -> Option<Status> {
+        let quiet = self.quiet_since()?;
+        (!self.stalled() && (self.clock)() - quiet >= crate::STALL_MS)
+            .then(|| self.settle(Kind::Working, crate::STALLED.into(), false))
+            .flatten()
+    }
+
+    fn clear_stall(&mut self) -> Option<Status> {
+        self.stalled()
+            .then(|| self.settle(Kind::Working, "working".into(), false))
+            .flatten()
     }
 
     fn quiet_since(&self) -> Option<i64> {
@@ -391,7 +415,17 @@ impl ProgramFold {
                 (true, false) => crate::StatusSource::Hooks,
                 (false, _) => crate::StatusSource::Program,
             },
-            next_due: self.deferred.as_ref().map(|entry| entry.at),
+            next_due: self
+                .deferred
+                .as_ref()
+                .map(|entry| entry.at)
+                .into_iter()
+                .chain(
+                    self.quiet_since()
+                        .filter(|_| !self.stalled())
+                        .map(|at| at + crate::STALL_MS),
+                )
+                .min(),
             needs_snapshot: false,
             quiet_since: self.quiet_since(),
             last_signal: self.reader.is_some().then_some(self.active_at),

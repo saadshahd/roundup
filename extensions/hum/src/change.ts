@@ -6,8 +6,8 @@ type Rules = Pick<HumConfig, "loosenedCheck" | "enginePackage" | "lockfiles">;
 
 const git = (args: readonly string[], cwd: string): string => execFileSync("git", [...args], { cwd, encoding: "utf8" }).trim();
 
-export const readChange = (cwd: string, { loosenedCheck, enginePackage, lockfiles }: Rules): Change => {
-	const base = git(["merge-base", "HEAD", "origin/HEAD"], cwd);
+export const readChange = (cwd: string, { loosenedCheck, enginePackage, lockfiles }: Rules, against: string): Change => {
+	const base = git(["merge-base", "HEAD", against], cwd);
 	const lines = git(["diff", "--numstat", base, "HEAD"], cwd).split("\n").filter((line) => line !== "").map((line) => line.split("\t"));
 	const edits = git(["diff", "-U0", base, "HEAD"], cwd).split("\n");
 	const matches = (prefix: string, patterns: readonly string[]) => edits.some((line) => line.startsWith(prefix) && !line.startsWith(`${prefix}${prefix}`) && patterns.some((pattern) => new RegExp(pattern).test(line.slice(1))));

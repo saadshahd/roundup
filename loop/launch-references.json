@@ -655,6 +655,51 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
+  "crates/sim/src/app.rs": {
+    "cleanup": "The world is process 1 of its own PID namespace, so the kernel kills every program of it when the test ends; its files are in a tmpfs of its own mount namespace.",
+    "data": "The Daemon runs only inside a simulated world: HOME, its data folder and its socket are in that world's tmpfs, with a pretend claude; no fallback data resolver.",
+    "kind": "fake"
+  },
+  "crates/sim/src/fate.rs": {
+    "cleanup": "The world is process 1 of its own PID namespace, so the kernel kills every program of it when the test ends; its files are in a tmpfs of its own mount namespace.",
+    "data": "The Daemon runs only inside a simulated world: HOME, its data folder and its socket are in that world's tmpfs, with a pretend claude; no fallback data resolver.",
+    "kind": "fake"
+  },
+  "crates/sim/src/model.rs": {
+    "cleanup": "The world is process 1 of its own PID namespace, so the kernel kills every program of it when the test ends; its files are in a tmpfs of its own mount namespace.",
+    "data": "The Daemon runs only inside a simulated world: HOME, its data folder and its socket are in that world's tmpfs, with a pretend claude; no fallback data resolver.",
+    "kind": "fake"
+  },
+  "crates/sim/src/run.rs": {
+    "cleanup": "The world is process 1 of its own PID namespace, so the kernel kills every program of it when the test ends; its files are in a tmpfs of its own mount namespace.",
+    "data": "The Daemon runs only inside a simulated world: HOME, its data folder and its socket are in that world's tmpfs, with a pretend claude; no fallback data resolver.",
+    "kind": "fake"
+  },
+  "crates/sim/src/user.rs": {
+    "cleanup": "The world is process 1 of its own PID namespace, so the kernel kills every program of it when the test ends; its files are in a tmpfs of its own mount namespace.",
+    "data": "The Daemon runs only inside a simulated world: HOME, its data folder and its socket are in that world's tmpfs, with a pretend claude; no fallback data resolver.",
+    "kind": "fake"
+  },
+  "crates/sim/tests/app.rs": {
+    "cleanup": "The world is process 1 of its own PID namespace, so the kernel kills every program of it when the test ends; its files are in a tmpfs of its own mount namespace.",
+    "data": "The Daemon runs only inside a simulated world: HOME, its data folder and its socket are in that world's tmpfs, with a pretend claude; no fallback data resolver.",
+    "kind": "fake"
+  },
+  "crates/sim/tests/claude.rs": {
+    "cleanup": "The world is process 1 of its own PID namespace, so the kernel kills every program of it when the test ends; its files are in a tmpfs of its own mount namespace.",
+    "data": "The Daemon runs only inside a simulated world: HOME, its data folder and its socket are in that world's tmpfs, with a pretend claude; no fallback data resolver.",
+    "kind": "fake"
+  },
+  "crates/sim/tests/daemon.rs": {
+    "cleanup": "The world is process 1 of its own PID namespace, so the kernel kills every program of it when the test ends; its files are in a tmpfs of its own mount namespace.",
+    "data": "The Daemon runs only inside a simulated world: HOME, its data folder and its socket are in that world's tmpfs, with a pretend claude; no fallback data resolver.",
+    "kind": "fake"
+  },
+  "crates/sim/tests/run.rs": {
+    "cleanup": "The world is process 1 of its own PID namespace, so the kernel kills every program of it when the test ends; its files are in a tmpfs of its own mount namespace.",
+    "data": "The Daemon runs only inside a simulated world: HOME, its data folder and its socket are in that world's tmpfs, with a pretend claude; no fallback data resolver.",
+    "kind": "fake"
+  },
   "tools/release/check.test.py": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Names rupd symbol-file assets; runs the release scripts against a fake gh, with no Daemon launch.",
@@ -666,6 +711,42 @@
     "kind": "reference"
   },
   "apps/desktop/src/state/rwe2_real_daemon.test.ts": {
+    "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
+    "data": "Uses audited desktop fixture or a fake/client reference; no separate built-Daemon launch.",
+    "kind": "reference"
+  },
+  "bench/status/apps/roundup.py": {
+    "cleanup": "App.stop terminates the Daemon, waits 10 s, then kills and reaps it; play.py calls it in finally, kills every process whose HOME is the run's, then removes the run folder unless --keep is given.",
+    "data": "Starts the given `rupd` with ROUNDUP_DATA_DIR, RUPD_SOCKET, RUPQ_DIR and HOME inside the play's own absolute temporary folder, after dropping inherited ROUNDUP_ and RUPD_ variables.",
+    "issue": 8030,
+    "kind": "real"
+  },
+  "bench/status/own_sessions.py": {
+    "cleanup": "Launches no Daemon itself; sealed.py plays through apps/roundup.py, which stops its own.",
+    "data": "Looks for a `rupd` file to choose the folder of built binaries; opens no App data.",
+    "kind": "reference"
+  },
+  "bench/status/sealed.py": {
+    "cleanup": "Waits for each `--version` run and removes its temporary HOME; plays go through apps/roundup.py, which stops its own Daemon.",
+    "data": "Hashes `rup`, `rupd` and `herdr-core` and asks the first one present its version under a temporary HOME; no Daemon launch here.",
+    "kind": "reference"
+  },
+  "crates/rupd/tests/af30_numeric_pad_name.rs": {
+    "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir.",
+    "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
+    "kind": "reference"
+  },
+  "apps/desktop/src/pads/pk_pick.test.tsx": {
+    "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
+    "data": "Names a Daemon in a test title only; no built-Daemon launch.",
+    "kind": "reference"
+  },
+  "crates/pads/src/pick.rs": {
+    "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
+    "data": "Names a Daemon in a test title only; no built-Daemon launch.",
+    "kind": "reference"
+  },
+  "extensions/hum/test/hu228.test.ts": {
     "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
     "data": "Uses audited desktop fixture or a fake/client reference; no separate built-Daemon launch.",
     "kind": "reference"

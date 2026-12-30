@@ -41,6 +41,12 @@ impl Module for Agents {
         if method == "agent.spawn" {
             crate::order::check_kind(&value, ctx.actor.kind == ActorKind::Agent)?;
         }
+        if method == "rail.startDoor" {
+            let start = rpc::params(value)?;
+            let door = self.start_door_node(ctx, start).await?;
+            self.shared.settle();
+            return serde_json::to_value(door).map_err(|err| RpcError::internal(err.to_string()));
+        }
         let reply =
             contracts::agents_methods!(rpc::dispatch_methods, Agents, self, ctx, method, value);
         self.shared.settle();
@@ -49,9 +55,14 @@ impl Module for Agents {
 }
 
 impl Agents {
-    fn known_node(&self, id: &str) -> Result<(), RpcError> {
-        self.shared.rail().node(crate::rail::agent_id(id)?)?;
-        Ok(())
+    async fn known_node(&self, id: &str) -> Result<(), RpcError> {
+        let id = id.to_owned();
+        self.shared
+            .on_core(here!(), move |shared| -> Result<(), RpcError> {
+                shared.rail().node(crate::rail::agent_id(&id)?)?;
+                Ok(())
+            })
+            .await
     }
 
     async fn rail_set_alert_level(
@@ -146,7 +157,10 @@ impl Agents {
             };
             if ctx.actor.kind == ActorKind::Agent || idle_ended {
                 if ctx.actor.kind == ActorKind::Agent {
-                    self.shared.guard_not_waiting(&id)?;
+                    let waiting = id.clone();
+                    self.shared
+                        .on_core(here!(), move |shared| shared.guard_not_waiting(&waiting))
+                        .await?;
                 }
                 if idle_ended || (ctx.actor.kind == ActorKind::Agent && ended) || unslotted {
                     let tells_own_stop = ctx.actor.kind != ActorKind::User;
@@ -256,7 +270,7 @@ impl Agents {
         _ctx: &Ctx,
         p: contracts::agent::CallPathsParams,
     ) -> Result<contracts::agent::CallPaths, RpcError> {
-        self.known_node(&p.id)?;
+        self.known_node(&p.id).await?;
         self.call_paths(&p.id, p.group, p.to, p.language).await
     }
 
@@ -283,7 +297,7 @@ impl Agents {
         _ctx: &Ctx,
         p: contracts::agent::ChangedFilesParams,
     ) -> Result<contracts::agent::ScanSpots, RpcError> {
-        self.known_node(&p.id)?;
+        self.known_node(&p.id).await?;
         self.repeat_scan(&p.id, p.group).await
     }
 
@@ -306,7 +320,7 @@ impl Agents {
         _ctx: &Ctx,
         p: contracts::agent::SpotsParams,
     ) -> Result<contracts::agent::Spots, RpcError> {
-        self.known_node(&p.id)?;
+        self.known_node(&p.id).await?;
         self.spots(&p.id, p.group).await
     }
 
@@ -346,7 +360,7 @@ impl Agents {
         _ctx: &Ctx,
         p: contracts::agent::NodeId,
     ) -> Result<contracts::agent::RemoteMain, RpcError> {
-        self.known_node(&p.id)?;
+        self.known_node(&p.id).await?;
         self.remote_main(&p.id).await
     }
 
@@ -355,7 +369,7 @@ impl Agents {
         _ctx: &Ctx,
         p: contracts::agent::NodeId,
     ) -> Result<contracts::agent::FetchedMain, RpcError> {
-        self.known_node(&p.id)?;
+        self.known_node(&p.id).await?;
         self.fetch_remote_main(&p.id).await
     }
 

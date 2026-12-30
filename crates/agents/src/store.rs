@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::here;
 use provenance::now_ms;
 
 impl Agents {
@@ -170,6 +171,7 @@ impl Agents {
                     lost: Default::default(),
                     continuing: Default::default(),
                     terminals_known: Default::default(),
+                    launch_stops: Default::default(),
                 },
                 terminals,
                 clock: Arc::new(|| now_ms().max(0)),
@@ -211,6 +213,7 @@ impl Agents {
             launcher,
             forked,
             misconfigured: false,
+            choose_gate: Default::default(),
         };
         agents.shared.start_sweeping();
         Ok(agents)
@@ -336,38 +339,6 @@ impl Agents {
         self.configure(|shared| shared.ready_bound = bound)
     }
 
-    /// A caller of the inbox may hold a lock the Rail's holder waits on, so the Rail is only
-    /// tried for a bounded while; an Agent whose Machine could not be read is reached here.
-    fn rail_for_inbox(&self) -> Option<std::sync::MutexGuard<'_, crate::rail::Rail>> {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(100);
-        while std::time::Instant::now() < deadline {
-            match self.shared.rail.try_lock() {
-                Ok(guard) => return Some(guard),
-                Err(std::sync::TryLockError::Poisoned(err)) => return Some(err.into_inner()),
-                Err(std::sync::TryLockError::WouldBlock) => {
-                    std::thread::yield_now();
-                }
-            }
-        }
-        None
-    }
-
-    /// MC83: the Launcher that reaches Agent `id`'s inbox, on its Machine when it has one.
-    fn inbox_launcher(&self, id: &str) -> std::borrow::Cow<'_, claude_code::Launcher> {
-        let machine = crate::rail::agent_id(id).ok().and_then(|node| {
-            let g = self.rail_for_inbox()?;
-            g.machine(node)
-        });
-        match machine {
-            Some(machine) => std::borrow::Cow::Owned(self.launcher.on_machine(
-                Some(&machine),
-                Arc::clone(&self.shared.terminals),
-                self.shared.rail().get_machine().ok().flatten().as_deref(),
-            )),
-            None => std::borrow::Cow::Borrowed(&self.launcher),
-        }
-    }
-
     /// B51, B3563c, AY9: whether Agent `id`'s Engine delivers Messages through an inbox.
     pub fn has_inbox(&self, id: &str) -> bool {
         crate::rail::agent_id(id)
@@ -378,28 +349,19 @@ impl Agents {
     }
 
     /// B51: check Agent `id`'s Claude inbox and keep the outcome as its Rail fact `inbox`.
-    pub fn inbox_check(&self, id: &str) -> contracts::agent::Inbox {
-        let state = if self.awaiting_channel(id) {
+    pub async fn inbox_check(&self, id: &str) -> contracts::agent::Inbox {
+        let key = id.to_owned();
+        let awaiting = self
+            .shared
+            .on_core(here!(), move |shared| shared.awaiting_channel(&key))
+            .await;
+        let state = if awaiting {
             contracts::agent::Inbox::Missing
         } else {
-            self.inbox_launcher(id).inbox_check(id)
+            self.inbox_launcher_on_core(id).await.inbox_check(id)
         };
         self.shared.keep_inbox(id, state);
         state
-    }
-
-    /// E6, B51: a Door takes Messages once its `rup mcp` is up, or the Channel deadline passed;
-    /// a note it takes before then can ask for a tool Claude Code has not connected yet.
-    pub(crate) fn awaiting_channel(&self, id: &str) -> bool {
-        let mcp = self
-            .shared
-            .rail()
-            .get_mcp()
-            .is_ok_and(|mcp| models::mcp_on(self.shared.mcp_env.as_deref(), mcp.on));
-        if !mcp || !self.is_door_now(id) {
-            return false;
-        }
-        self.shared.channel_pending(id)
     }
 
     /// B5763b: the receiving peer session used for durable inbox comparison.
@@ -680,6 +642,7 @@ pub(super) mod tests {
             ),
             forked: false,
             misconfigured: false,
+            choose_gate: Default::default(),
         }
     }
 
@@ -708,6 +671,7 @@ pub(super) mod tests {
                 lost: Default::default(),
                 continuing: Default::default(),
                 terminals_known: Default::default(),
+                launch_stops: Default::default(),
             },
             terminals,
             clock,
@@ -824,6 +788,7 @@ pub(super) mod tests {
                 lost: Default::default(),
                 continuing: Default::default(),
                 terminals_known: Default::default(),
+                launch_stops: Default::default(),
             },
             clock: Arc::new(|| 0),
             shell: "/bin/sh".into(),
@@ -942,6 +907,7 @@ pub(super) mod tests {
                 lost: Default::default(),
                 continuing: Default::default(),
                 terminals_known: Default::default(),
+                launch_stops: Default::default(),
             },
             clock: Arc::new(|| 0),
             shell: "/bin/sh".into(),

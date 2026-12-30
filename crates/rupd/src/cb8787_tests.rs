@@ -205,6 +205,10 @@ mod reads {
             "message.list",
             "payload grows by design: one row per Message returned",
         ),
+        (
+            "history.read",
+            "payload grows by design: one row per record up to the limit",
+        ),
         ("pad.list", "payload grows by design: one row per Pad"),
     ];
 
@@ -330,7 +334,12 @@ mod reads {
             .map(|id| {
                 (
                     id.clone(),
-                    contracts::extension::Element::Text { text: id.clone() },
+                    contracts::extension::Element::Text {
+                        text: id.clone(),
+                        quiet: None,
+                        error: None,
+                        link: None,
+                    },
                 )
             })
             .chain([(

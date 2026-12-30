@@ -1,7 +1,9 @@
-import { cleanup, fireEvent, screen, waitFor } from "@solidjs/testing-library";
+import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
 import { agent, door, workstream } from "../testing/nodes";
 import { changed, openTabs, rowSelected, tab, treeOf } from "./stripFixture";
+import { connectFakeProject } from "../terminal/paneHarness";
+import { WindowBar } from "./WindowBar";
 
 afterEach(cleanup);
 
@@ -9,9 +11,11 @@ it.each([
   ["Workstream", "build"], ["Door", "build"], ["Agent", "child"], ["nested Agent", "nested"], ["Terminal", "terminal"],
 ])("u450_title_uses_the_selected_rows_workstream for %s", async (kind, selected) => {
   const build = kind === "Door" ? door("build", "idle", "ready", { name: "Build" }) : workstream("build", { name: "Build" });
-  const { app } = await openTabs({ api: [build, agent("child", "idle", "ready", { parent: "build" }), agent("nested", "idle", "ready", { parent: "child" }), agent("terminal", "idle", "ready", { parent: "build", status: null, terminal_id: "t-terminal" })] });
+  const nodes = [build, agent("child", "idle", "ready", { parent: "build" }), agent("nested", "idle", "ready", { parent: "child" }), agent("terminal", "idle", "ready", { parent: "build", status: null, terminal_id: "t-terminal" })];
+  const { app, connected } = await connectFakeProject(nodes);
+  connected.rail.select(selected);
 
-  fireEvent.click(document.querySelector(`.rail-row[data-id="${selected}"]`)!);
+  render(() => <WindowBar app={app} project="api" rail={connected.rail} onFailure={() => {}}>{null}</WindowBar>);
   await waitFor(() => expect(app.windowOperations).toContainEqual({ kind: "title", title: "api — Build" }));
 });
 

@@ -302,3 +302,24 @@ async fn b52_every_completed_idle_and_receipt_preserves_one_delivery() {
         assert_eq!(h.inbox.written(), [1]);
     }
 }
+
+#[tokio::test]
+async fn oap2a_an_asker_whose_addressee_cannot_receive_still_gets_its_messages() {
+    use agents::ask_holder::{Hold, shown};
+    for label in ["can't reach a: gone", "Door stopped · 1 waiting"] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut asker = agent_node("b", Kind::Idle);
+        let status = asker.door_mut().unwrap().status.as_mut().unwrap();
+        *status = shown(status, Some(&Hold::NeedsYou(label.into())));
+        let h = Harness::with_inbox(dir.path(), vec![asker]);
+
+        h.call(
+            "message.send",
+            json!({"to": "b", "kind": "note", "body": "go on"}),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(h.inbox.typed().len(), 1, "{label}");
+    }
+}

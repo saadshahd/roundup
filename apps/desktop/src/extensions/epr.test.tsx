@@ -69,6 +69,7 @@ it("epr1_a_restarting_extension_with_no_panel_shows_its_cause", async () => {
 
 it("epr2_a_refused_extension_keeps_its_panel_down_and_sends_no_click", async () => {
   const { clicks } = await mount(node("refused", true, "Refused: boom", "old note"));
+  fireEvent.click(await screen.findByRole("button", { name: /dropped/ }));
   const row = (await screen.findByText("Todo 15")).closest<HTMLElement>(".panel-wait");
 
   if (!row) throw new Error("no row");

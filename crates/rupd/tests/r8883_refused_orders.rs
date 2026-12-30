@@ -107,6 +107,18 @@ impl Order {
         self.caller = caller_for(&self.run, &self.door).await;
     }
 
+    fn alter(&self, sql: &str) {
+        let project = std::fs::read_dir(self.run.data.path().join("projects"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap();
+        rusqlite::Connection::open(project.path().join("project.db"))
+            .unwrap()
+            .execute_batch(sql)
+            .unwrap();
+    }
+
     async fn delivery(&self) -> Value {
         let instructions = self
             .run
@@ -183,6 +195,36 @@ async fn r8883a_a_restart_between_the_failure_and_the_retry_lands_the_order_once
     })
     .await;
     tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(order.received(), 1, "the session holds the order once");
+    order
+        .run
+        .user
+        .request("agent.stop", json!({"id":order.child}))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn r8883d_a_try_that_could_not_be_counted_does_not_end_the_tries() {
+    let order = spawn_refused(200, false).await;
+    order.until_state("prepared").await;
+    order.alter(
+        "CREATE TRIGGER full BEFORE UPDATE OF tries ON instruction_deliveries
+         BEGIN SELECT RAISE(FAIL,'database or disk is full'); END;",
+    );
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    std::fs::remove_file(fault(&order.run)).unwrap();
+    order.until_state("submitted").await;
+}
+
+#[tokio::test]
+async fn r8883d_an_order_never_handed_over_is_handed_over_after_a_restart() {
+    let mut order = spawn_refused(60_000, true).await;
+    order.until_state("prepared").await;
+    order.alter("UPDATE instruction_deliveries SET tries=0");
+    std::fs::remove_file(fault(&order.run)).unwrap();
+    order.restart().await;
+    order.until_state("submitted").await;
     assert_eq!(order.received(), 1, "the session holds the order once");
     order
         .run

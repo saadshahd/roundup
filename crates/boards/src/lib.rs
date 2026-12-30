@@ -310,6 +310,67 @@ impl Module for Boards {
     }
 
     async fn call(&self, ctx: &Ctx, method: &str, value: Value) -> Result<Value, RpcError> {
+        if method == "board.edit" {
+            check_ops(&value)?;
+        }
         contracts::boards_methods!(rpc::dispatch_methods, Boards, self, ctx, method, value)
     }
+}
+
+const OP_FIELDS: &[(&str, &[&str])] = &[
+    ("add", &["item"]),
+    ("update", &["id", "element"]),
+    ("delete", &["id"]),
+    ("lock", &["id"]),
+    ("unlock", &["id"]),
+    ("place", &["item", "x", "y"]),
+];
+
+fn check_ops(value: &Value) -> Result<(), RpcError> {
+    let Some(ops) = value.get("ops").and_then(Value::as_array) else {
+        return Ok(());
+    };
+    for (at, op) in ops.iter().enumerate() {
+        let Some(fields) = op.as_object() else {
+            continue;
+        };
+        let kind = fields.get("op").and_then(Value::as_str).unwrap_or_default();
+        let Some((_, wants)) = OP_FIELDS.iter().find(|(name, _)| *name == kind) else {
+            let kinds: Vec<&str> = OP_FIELDS.iter().map(|(name, _)| *name).collect();
+            return Err(RpcError::new(
+                rpc::code::INVALID_PARAMS,
+                format!(
+                    "invalid params: ops[{at}] has no known `op`; it is one of {}",
+                    kinds.join(", ")
+                ),
+            ));
+        };
+        let missing: Vec<&str> = wants
+            .iter()
+            .copied()
+            .filter(|field| !fields.contains_key(*field))
+            .collect();
+        if missing.is_empty() {
+            continue;
+        }
+        let unknown: Vec<&str> = fields
+            .keys()
+            .map(String::as_str)
+            .filter(|key| *key != "op" && !wants.contains(key))
+            .collect();
+        let mut message = format!(
+            "invalid params: ops[{at}] ({kind}) is missing field {}",
+            missing.join(", ")
+        );
+        if !unknown.is_empty() {
+            message.push_str(&format!(" and has unknown field {}", unknown.join(", ")));
+        }
+        if wants.contains(&"id") {
+            message.push_str(&format!(
+                "; `{kind}` takes `id` at its top level, as {{\"op\":\"{kind}\",\"id\":\"w1\"}}"
+            ));
+        }
+        return Err(RpcError::new(rpc::code::INVALID_PARAMS, message));
+    }
+    Ok(())
 }

@@ -331,7 +331,7 @@ export const outcomeOf = (thrown: unknown): "failed" | "unknown" =>
   thrown instanceof RpcError && refusals.has(thrown.code) ? "failed" : "unknown";
 
 
-export const retryRead = <T>(read: () => Promise<T>): Promise<T> => pRetry(async () => {
+export const retryRead = <T>(read: () => Promise<T>, again: (error: Error) => boolean = () => true): Promise<T> => pRetry(async () => {
   try {
     return await read();
   } catch (thrown) {
@@ -341,4 +341,4 @@ export const retryRead = <T>(read: () => Promise<T>): Promise<T> => pRetry(async
 
     throw new RpcError(INTERNAL_CODE, String(thrown));
   }
-}, { retries: 4, minTimeout: 250, maxTimeout: 4000, factor: 2, randomize: true });
+}, { retries: 4, minTimeout: 250, maxTimeout: 4000, factor: 2, randomize: true, shouldRetry: ({ error }) => again(error) });

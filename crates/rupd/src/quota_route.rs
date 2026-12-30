@@ -22,7 +22,9 @@ impl Daemon {
         ) else {
             return;
         };
-        let Some(until) = agents::claude_code::quota_exhausted(payload, self.agents.now())
+        let now = self.agents.now();
+        let Some(until) = agents::claude_code::quota_exhausted(payload, now)
+            .or_else(|| agents::agy_quota_exhausted(payload, now))
             .or_else(|| self.agents.note_spent(id, payload))
         else {
             return;

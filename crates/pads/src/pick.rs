@@ -47,7 +47,18 @@ fn heading(line: &str) -> Option<String> {
         return None;
     }
     let rest = line[hashes..].strip_prefix(' ')?;
-    Some(rest.trim().trim_end_matches('#').trim().to_owned())
+    Some(plain(rest.trim().trim_end_matches('#').trim()))
+}
+
+fn plain(inline: &str) -> String {
+    use pulldown_cmark::{Event, Parser};
+    Parser::new(inline)
+        .filter_map(|event| match event {
+            Event::Text(text) | Event::Code(text) => Some(text.to_string()),
+            Event::SoftBreak | Event::HardBreak => Some(" ".to_owned()),
+            _ => None,
+        })
+        .collect()
 }
 
 fn caption(line: &str) -> Option<String> {
@@ -126,6 +137,19 @@ pub fn waiting(open: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pk18_a_heading_with_inline_code_names_the_same_block_in_rupd_and_the_app() {
+        let text = "## `/break-ui` report (`origin/main` code audit)\n\n```pick\n--- a\nx\n--- b\ny\n```\n\n## **bold** _it_ [a link](http://x.y)\n\n```pick\n--- a\nx\n--- b\ny\n```\n";
+        let names: Vec<String> = blocks(text).into_iter().map(|block| block.name).collect();
+        assert_eq!(
+            names,
+            [
+                "pick 1 under “/break-ui report (origin/main code audit)”",
+                "pick 2 under “bold it a link”"
+            ]
+        );
+    }
 
     #[test]
     fn blocks_are_numbered_in_order_and_named_by_the_heading_above() {

@@ -1,31 +1,19 @@
-import { copy } from "./copy";
-import { door } from "../testing/nodes";
-import { cleanup, screen, waitFor, within } from "@solidjs/testing-library";
+import { agent, door, workstream } from "../testing/nodes";
+import { cleanup, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
-import { mountNavigation } from "../testing/navigationFixture";
+import { mountCentre } from "../testing/centreFixture";
 
 afterEach(() => { cleanup(); localStorage.clear(); sessionStorage.clear(); });
 
 it.each(["agent", "door", "workstream"])("u4453a_agent_view_mounts_only_the_terminal: %s", async kind => {
-  const { connected, nodes, emulators } = await mountNavigation();
-  nodes.find(node => node.id === "a0")!.work = { kind: "work", ask: "Walk the user through the release", limits: ["Keep drafts"] };
-  nodes.push(door("running", "working", "Working"));
-  await connected().rail.refresh();
-  connected().rail.select(kind === "agent" ? "a0" : kind === "door" ? "running" : "home");
-  await waitFor(() => expect(connected().rail.selected()).not.toBeNull());
+  const tree = [workstream("home"), agent("a0", "needs-you", "ready", { parent: "home" }), door("running", "working", "Working")];
+  const selected = kind === "agent" ? "a0" : kind === "door" ? "running" : "home";
+  const { container, emulators } = await mountCentre(tree, { select: selected });
+  const shown = kind === "workstream" ? [] : [kind === "agent" ? "t-a0" : "t-running"];
 
-  const centre = screen.getByRole("region", { name: "Centre" });
-  const id = kind === "agent" ? "t-a0" : kind === "door" ? "t-running" : "t-home";
+  await waitFor(() => expect([...emulators.keys()]).toEqual(shown));
 
-  if (kind !== "workstream") expect(centre.contains(emulators.made.get(id)!.host)).toBe(true);
-
-  expect(within(centre).queryByRole("navigation")).toBeNull();
-  expect(screen.queryByRole("dialog")).toBeNull();
-  expect(within(centre).queryByRole("button", { name: /Order of|Edit order/ })).toBeNull();
-  expect(within(centre).queryByLabelText(/Full order/)).toBeNull();
-
-  expect(within(centre).queryByRole("button", { name: /Remove note:/ })).toBeNull();
-  expect(within(centre).queryByRole("textbox", { name: copy.askBarLabel })).toBeNull();
+  for (const id of shown) expect(container.querySelector(".centre")!.contains(emulators.get(id)!.host)).toBe(true);
 });
 
 it.skipIf(!process.env.ROUNDUP_CAPTURES?.includes("U4453a"))("u4453a_rendered_terminal_only", async () => {

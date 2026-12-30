@@ -40,11 +40,10 @@ const READY = "!!document.querySelector('diffs-container')?.shadowRoot?.querySel
 
 const said = (words: string) => `document.querySelector('.changes-view')?.textContent.includes(${JSON.stringify(words)})`;
 
-const FOCUS_DIFF = "(() => { document.querySelector('.diff-content').focus(); return true; })()";
 
 const LIST_END = "(() => { document.querySelector('.changes-tree').scrollTop = 1e6; return true; })()";
 
-const NOISE = "document.querySelectorAll('.changes-side [data-row=\"noise\"]')";
+const NOISE = "document.querySelectorAll('.changes-side [data-row=\"quiet\"]')";
 
 it("u7678e_the_modules_are_captured_for_the_critic", async () => {
   const directory = captureDir("U7678e");
@@ -111,8 +110,14 @@ it("u7678e_the_modules_are_captured_for_the_critic", async () => {
     await until(`document.querySelector('.rail-row[data-id="agent-1"] .changes-icon ')?.getAttribute('aria-label')?.startsWith('${served.files.length} changed')`);
     await browser("click", ".changes-icon");
     await until("!!document.querySelector('.changes-view .changes-side')");
-    await until("!!document.querySelector('.changes-side [data-row=\"module\"]')");
-    await browser("click", '.changes-side [data-row="module"]');
+    await until("!!document.querySelector('.changes-side [data-key]')");
+    await browser("click", '.changes-side [data-key]');
+  };
+
+  const find = async (letters: string) => {
+    await browser("press", "/");
+    await until("!!document.querySelector('.changes-find input')");
+    await browser("fill", ".changes-find input", letters);
   };
 
   const states: { name: string; run: () => Promise<void> }[] = [
@@ -129,11 +134,13 @@ it("u7678e_the_modules_are_captured_for_the_critic", async () => {
       await read(LIST_END);
       await shot("noise-unfolded", "!!document.querySelector('.changes-side [data-row=\"file\"][data-path=\"yarn.lock\"]')");
     } },
+    { name: "find", run: async () => { await opened({ files: DENSE }); await until(READY); await find("499"); await shot("find", "document.querySelectorAll('.changes-side [data-row=\"file\"]').length === 1"); } },
+    { name: "find-no-match", run: async () => { await opened({ files: DENSE }); await until(READY); await find("zzzz"); await shot("find-no-match", said(copy.noFileMatches("zzzz"))); } },
     { name: "name-120", run: async () => { await opened({ files: [file(`${"m".repeat(120)}/a.ts`)] }); await shot("name-120", READY); } },
     { name: "name-one-letter", run: async () => { await opened({ files: [file("x/a.ts")] }); await shot("name-one-letter", READY); } },
     { name: "name-emoji", run: async () => { await opened({ files: [file("🦊/a.ts")] }); await shot("name-emoji", READY); } },
     { name: "files-100", run: async () => { await opened({ files: Array.from({ length: 100 }, (_, n) => file(`big/f${n}.ts`)) }); await shot("files-100", READY); } },
-    { name: "files-0", run: async () => { await opened({ files: [file("m/a.ts")] }); await until(READY); await owns([]); await shot("files-0", said(copy.noChangesAgainst(copy.remoteMain))); } },
+    { name: "files-0", run: async () => { await opened({ files: [file("m/a.ts")] }); await until(READY); await owns([]); await shot("files-0", said(copy.noChangesLeft)); } },
   ];
 
   try {

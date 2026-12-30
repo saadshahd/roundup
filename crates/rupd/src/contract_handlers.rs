@@ -520,6 +520,14 @@ impl Daemon {
         self.call_it_a_day(p).await
     }
 
+    pub(super) async fn rail_start_door(
+        &self,
+        conn: &mut Conn,
+        p: contracts::agent::StartDoorParams,
+    ) -> Result<contracts::agent::RailNode, RpcError> {
+        self.start_door(&conn.actor, p).await
+    }
+
     pub(super) async fn agent_pick_up(
         &self,
         conn: &mut Conn,

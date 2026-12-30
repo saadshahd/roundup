@@ -95,15 +95,17 @@ impl Daemon {
             let messages = self
                 .sender
                 .get()
+                .map(std::sync::Arc::clone)
                 .ok_or_else(|| RpcError::internal("Messages are not open"))?;
             self.agents
-                .open_jobs(|agent| {
+                .open_jobs_on_core(move |agent| {
                     Ok(messages
                         .result_reports(agent)?
                         .into_iter()
                         .map(|report| report.attempt)
                         .collect())
-                })?
+                })
+                .await?
                 .into_iter()
                 .map(|job| job.id)
                 .collect()

@@ -1,7 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
 
 use contracts::agent::{DigestEntry, RailNode, WakeParams, Woken};
 use contracts::{Actor, ActorKind, Event, EventData, Kind};
@@ -555,11 +554,9 @@ impl Waker {
         }
     }
 
-    async fn wait_until(&self, wait: Duration, events: &mut rpc::Live) -> WakeStep {
-        let sleep = tokio::time::sleep(wait);
-        tokio::pin!(sleep);
+    async fn wait_until(&self, due: i64, events: &mut rpc::Live) -> WakeStep {
         tokio::select! {
-            () = &mut sleep => WakeStep::Due,
+            () = agents::wait_for_clock(|| self.messages.now_ms(), due) => WakeStep::Due,
             () = self.notify.notified() => WakeStep::Notified,
             got = events.recv() => WakeStep::Event(got),
         }
@@ -600,17 +597,13 @@ impl Waker {
         loop {
             let step = match self.earliest_due(&deferred) {
                 Some(due) => {
-                    let now = self.messages.now_ms();
-                    if due <= now {
+                    if due <= self.messages.now_ms() {
                         self.set_armed(None).await;
                         self.fire_due(&mut deferred).await;
                         continue;
                     }
-                    let wait = Duration::from_millis(
-                        due.saturating_sub(now).clamp(0, i64::MAX / 4) as u64,
-                    );
                     self.set_armed(Some(due)).await;
-                    self.wait_until(wait, &mut events).await
+                    self.wait_until(due, &mut events).await
                 }
                 None => {
                     self.set_armed(None).await;

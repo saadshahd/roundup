@@ -77,14 +77,6 @@ export const DrawerHost = (props: { drawer: DrawerState; reducedMotion: Accessor
 
   const size = () => ({ maximised: shownMaximised(), toggle: toggleMaximise });
 
-  createEffect(() => [panel(), mainArea() && props.drawer.content() !== null] as const, ([element, covered]) => {
-    const window = element?.closest<HTMLElement>(".window");
-
-    if (covered) window?.setAttribute("data-main-area", "true");
-
-    return () => window?.removeAttribute("data-main-area");
-  });
-
   createEffect(() => props.drawer, drawer => drawer.bindSize(size));
 
   const [expandHost, setExpandHost] = createSignal<HTMLElement | undefined>(undefined, { ownedWrite: true });
@@ -196,6 +188,7 @@ export const DrawerHost = (props: { drawer: DrawerState; reducedMotion: Accessor
       data-open={String(isOpen())}
       data-maximised={String(shownMaximised())}
       data-fill={String(mainArea())}
+      data-main-area={mainArea() && isOpen() ? "true" : undefined}
       data-mounted={String(mounted() !== null)}
       data-reserve={String(reserve())}
       data-motion={instant() ? "none" : "slide"}

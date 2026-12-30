@@ -93,9 +93,9 @@ it("u7691e_the_module_note_is_captured_for_the_critic", async () => {
     await until("!!window.__fake && !!document.querySelector('.changes-icon')");
     await browser("click", ".changes-icon");
     await until(
-      "!!document.querySelector('.changes-side [data-row=\"module\"]')",
+      "!!document.querySelector('.changes-side [data-key]')",
     );
-    await browser("click", '.changes-side [data-row="module"]');
+    await browser("click", '.changes-side [data-key]');
     await until(READY);
   };
 

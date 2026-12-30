@@ -1,11 +1,11 @@
-import { renderTabs, path, tab, projectTabs } from "../header/stripFixture";
-import { notesFor } from "./notes";
+import { notesFor, type Notes } from "./notes";
+import { createFakeApp, type FakeApp } from "../testing/fakeApp";
 import { cleanup, fireEvent, screen, waitFor, within } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Message } from "@contracts/message/Message";
 import { RpcError } from "../app/seam";
 import { message } from "../testing/centreFixture";
-import { COMPARISON, noteList, openDiff, openFile, saveNote, openChanges, beginNote, nextNote, openBatch, leaveNote } from "./noteHarness";
+import { COMPARISON, noteList, openDiff, openFile, saveNote, beginNote, nextNote, openBatch, leaveNote } from "./noteHarness";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); });
 
@@ -74,46 +74,48 @@ it("u2540c_rejection_and_unknown_acceptance_preserve_notes", async () => {
 });
 
 
+const lineNote = (text: string) => ({ comparison: COMPARISON, side: "new" as const, start: 1, end: 1, source: "after", text });
+
+const storeOf = (project = "/p", app = createFakeApp()) => {
+  app.handlers["message.list"] = () => [];
+
+  return { app, notes: notesFor(app, project) };
+};
+
+const texts = (notes: Notes) => notes.list("a").map(note => note.text);
+
+const sends = (app: FakeApp) => app.calls.filter(call => call.method === "message.send");
+
+const deferredSend = (app: FakeApp) => {
+  const reply = Promise.withResolvers<Message>();
+  app.handlers["message.send"] = () => reply.promise;
+
+  return reply;
+};
+
 it.each(["failed", "acknowledged", "unknown"] as const)("u2773b_changes_settlement_preserves_other_revisions_%s", async outcome => {
-  const { app, view } = await openDiff();
-  await saveNote("  revision A 🐝\n e\u0301  ");
-  let resolve!: (value: Message) => void;
-  let reject!: (error: Error) => void;
-  app.handlers["message.send"] = () => new Promise((done, fail) => { resolve = done; reject = fail; });
-  const sending = vi.spyOn(notesFor(app, "/p"), "send");
-  fireEvent.click(within(screen.getByLabelText("Agent notes", { selector: "section" })).getByRole("button", { name: /Send notes:|Retry/ }));
-  await waitFor(() => expect(app.calls.filter(call => call.method === "message.send")).toHaveLength(1));
-  const locked = notesFor(app, "/p").list("a")[0]!;
-  await notesFor(app, "/p").save("a", { ...locked, text: "  revision B 🐝\n newer  " }, locked.id);
-  await waitFor(() => { if (screen.queryByRole("textbox", { name: "Note" })) throw new Error("Note save remains pending"); });
+  const { app, notes } = storeOf();
+  await notes.save("a", lineNote("  revision A 🐝\n e\u0301  "));
+  const reply = deferredSend(app);
+  const sending = notes.send("a");
+  await waitFor(() => expect(sends(app)).toHaveLength(1));
+  await notes.save("a", lineNote("  revision B 🐝\n newer  "), notes.list("a")[0]!.id);
 
-  if (outcome === "acknowledged") resolve(message(1, { to: "a" }));
-  else reject(outcome === "failed" ? new RpcError(-32003, "refused A") : new Error("lost reply A"));
-  await waitFor(() => expect(within(screen.getByLabelText("Agent notes", { selector: "section" })).getByRole("button", { name: /Send notes:|Retry/ }).getAttribute("aria-disabled") === "true").toBe(outcome === "unknown"));
+  if (outcome === "acknowledged") reply.resolve(message(1, { to: "a" }));
+  else reply.reject(outcome === "failed" ? new RpcError(-32003, "refused A") : new Error("lost reply A"));
+  await sending;
+  expect(notes.state("a").kind).toBe(outcome === "acknowledged" ? "idle" : outcome);
+  expect(notes.failure("a")).toBe(outcome === "failed" ? "refused A" : null);
 
-  if (outcome === "failed") await screen.findByText("refused A");
+  const reopened = storeOf();
+  const submissions = () => reopened.notes.entries()[0]?.[1].submissions;
+  expect(texts(reopened.notes)).toEqual(["  revision B 🐝\n newer  "]);
+  expect(submissions()?.flatMap(submission => submission.notes.map(note => note.text))).toEqual(outcome === "acknowledged" ? [] : ["  revision A 🐝\n e\u0301  "]);
 
-  await sending.mock.results[0]!.value;
-  view.unmount();
-  const reopened = await openDiff();
-  expect(notesFor(reopened.app, "/p").list("a").map(note => note.text)).toEqual(["  revision B 🐝\n newer  "]);
-  fireEvent.click(screen.getByRole("button", { name: "Close changes" }));
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(reopened.app.calls.filter(call => call.method === "message.send")).toHaveLength(0);
-
-  if (outcome === "acknowledged") {
-    expect(notesFor(reopened.app, "/p").entries()[0]?.[1].submissions).toEqual([]);
-  } else {
-    fireEvent.click(screen.getByRole("button", { name: "Recover notes" }));
-    const recovery = await screen.findByRole("dialog", { name: "Recover notes" });
-
-    expect(notesFor(reopened.app, "/p").entries()[0]?.[1].submissions[0]?.notes.map(note => note.text)).toEqual(["  revision A 🐝\n e\u0301  "]);
-    fireEvent.click(screen.getByRole("button", { name: "Discard this submission" }));
-    expect(notesFor(reopened.app, "/p").entries()[0]?.[1].submissions).toEqual([]);
-    reopened.view.unmount();
-    await openDiff();
-    expect(notesFor(reopened.app, "/p").list("a").map(note => note.text)).toEqual(["  revision B 🐝\n newer  "]);
-  }
+  if (outcome !== "acknowledged") await reopened.notes.discardSubmission("a", submissions()![0]!.revision);
+  expect(submissions()).toEqual([]);
+  expect(texts(storeOf().notes)).toEqual(["  revision B 🐝\n newer  "]);
+  expect(sends(reopened.app)).toHaveLength(0);
 });
 
 it("u2773b_changes_pending_reload_reconciles_without_resending", async () => {
@@ -139,63 +141,23 @@ it("u2773b_changes_pending_reload_reconciles_without_resending", async () => {
 
 
 it("u2773b_changes_late_failure_stays_with_original_project", async () => {
-  const submitted = "submitted A";
-  const newer = "newer A";
-  const other = "Project B exact 🐝";
-  const { agent } = await import("../testing/nodes");
-  const { WORKTREE, STATE } = await import("./harness");
-  const { app } = renderTabs({ api: [agent("a", "working", "building", { worktree: WORKTREE })], web: [agent("b", "working", "building", { worktree: { ...WORKTREE, branch: "roundup/b" } })] });
+  const { app, notes: original } = storeOf("/api");
+  const { notes: other } = storeOf("/web", app);
+  await original.save("a", lineNote("submitted A"));
+  const reply = deferredSend(app);
+  const sending = original.send("a");
+  await waitFor(() => expect(sends(app)).toHaveLength(1));
+  await original.save("a", lineNote("newer A"), original.list("a")[0]!.id);
+  await other.save("a", lineNote("Project B exact 🐝"));
+  reply.reject(new RpcError(-32003, "original Project refused"));
+  await sending;
 
-  for (const name of ["api", "web"]) {
-    const daemon = app.of(path(name));
-    daemon.handlers["agent.worktreeState"] = () => STATE;
-    const files = [{ path: "src/a.ts", status: "modified" as const, line: 1, counts: null, blob: null }];
-
-    daemon.handlers["agent.changedFiles"] = () => ({ files });
-    daemon.handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: WORKTREE.path, checkout: WORKTREE.path, branch: WORKTREE.branch, base: WORKTREE.base, base_commit: "1111111", files }] });
-    daemon.handlers["agent.compareFile"] = () => COMPARISON;
-  }
-
-  await waitFor(() => expect(projectTabs().every(tab => tab.getAttribute("aria-busy") === "false")).toBe(true));
-  fireEvent.click(tab("api"));
-  fireEvent.click(await screen.findByText("a", { selector: ".name" }));
-  await screen.findByText("a", { selector: "[role=treeitem][aria-selected=true] .name" });
-  await openChanges();
-  await openFile();
-  await saveNote(submitted);
-  const original = app.of(path("api"));
-  let refuse!: (error: Error) => void;
-  original.handlers["message.send"] = () => new Promise((_done, reject) => { refuse = reject; });
-  fireEvent.click(within(screen.getByLabelText("Agent notes", { selector: "section" })).getByRole("button", { name: /Send notes:|Retry/ }));
-  await waitFor(() => expect(original.calls.filter(call => call.method === "message.send")).toHaveLength(1));
-  const locked = notesFor(original, path("api")).list("a")[0]!;
-  await notesFor(original, path("api")).save("a", { ...locked, text: newer }, locked.id);
-  fireEvent.click(tab("web"));
-  fireEvent.click(await screen.findByText("b", { selector: ".name" }));
-  await screen.findByText("b", { selector: "[role=treeitem][aria-selected=true] .name" });
-  await openChanges();
-  await openFile();
-  await saveNote(other);
-  refuse(new RpcError(-32003, "original Project refused"));
-  fireEvent.click(tab("api"));
-
-  await screen.findByText("a", { selector: "[role=treeitem][aria-selected=true] .name" });
-  await openChanges();
-  await screen.findByText("original Project refused");
-  await openBatch();
-  fireEvent.click(screen.getByRole("button", { name: "Edit note 1" }));
-  expect((await screen.findByLabelText<HTMLTextAreaElement>("Note", { selector: "textarea" })).value).toBe(newer);
-  leaveNote();
-  fireEvent.click(tab("web"));
-
-  await screen.findByText("b", { selector: "[role=treeitem][aria-selected=true] .name" });
-  await openChanges();
-  await openBatch();
-  fireEvent.click(await screen.findByRole("button", { name: "Edit note 1" }));
-  expect((await screen.findByLabelText<HTMLTextAreaElement>("Note", { selector: "textarea" })).value).toBe(other);
-  expect(app.of(path("web")).calls.filter(call => call.method === "message.send")).toHaveLength(0);
-  expect(original.calls.filter(call => call.method === "message.send")).toHaveLength(1);
-}, 45_000);
+  expect(original.failure("a")).toBe("original Project refused");
+  expect(texts(original)).toEqual(["newer A"]);
+  expect(other.failure("a")).toBeNull();
+  expect(texts(other)).toEqual(["Project B exact 🐝"]);
+  expect(sends(app)).toHaveLength(1);
+});
 
 
 it("u2773e_changes_lost_history_baseline_never_authorizes_resend", async () => {
@@ -261,42 +223,30 @@ it("u2773b_changes_reconnect_failure_preserves_newer_revision", async () => {
 });
 
 it.each(["remove", "save", "dismiss", "other remove", "other save", "cancel edit"])("p3557c_failure_lifetime_note_batch: %s", async action => {
-  const { app } = await openDiff();
+  const { app, notes } = storeOf();
   const exact = "  original e\u0301\n🐝  ";
-  await saveNote(exact);
+  const unrelated = "  unrelated 🐝\n exact  ";
+  await notes.save("a", lineNote(exact));
   app.handlers["message.send"] = () => { throw new RpcError(-32003, "recipient refused; edit or retry notes"); };
 
-  fireEvent.click(within(screen.getByLabelText("Agent notes", { selector: "section" })).getByRole("button", { name: /Send notes:|Retry/ }));
-  await screen.findByText("recipient refused; edit or retry notes");
-  await saveNote("  unrelated 🐝\n exact  ");
-  await beginNote();
-  const field = screen.getByLabelText("Note", { selector: "textarea" });
-  fireEvent.input(field, { target: { value: "  unfinished e\u0301\n🐝  " } });
+  await notes.send("a");
+  await notes.save("a", lineNote(unrelated));
+  const [first, second] = notes.list("a");
+  notes.editForm("a", { revision: "unfinished", comparison: COMPARISON, replacing: null, side: "new", start: "1", end: "1", text: "  unfinished e\u0301\n🐝  ", selection: null });
+  const edited = action === "other save" ? second! : first!;
 
-  await openBatch();
-
-  if (action === "dismiss") fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
-  else if (action.endsWith("remove")) fireEvent.click(screen.getByRole("button", { name: action === "remove" ? "Remove note 1" : "Remove note 2" }));
+  if (action === "dismiss") notes.dismiss("a");
+  else if (action.endsWith("remove")) await notes.remove("a", action === "remove" ? first!.id : second!.id);
+  else if (action.endsWith("save")) await notes.save("a", lineNote("  acknowledged replacement 🐝  "), edited.id);
   else {
-    leaveNote();
-    await openBatch();
-    fireEvent.click(screen.getByRole("button", { name: action === "other save" ? "Edit note 2" : "Edit note 1" }));
-
-    if (action === "cancel edit") leaveNote();
-    else {
-      fireEvent.input(screen.getByLabelText("Note", { selector: "textarea" }), { target: { value: "  acknowledged replacement 🐝  " } });
-      fireEvent.click(within(screen.getByLabelText("Line note", { selector: "form" })).getByRole("button", { name: "Save" }));
-    }
-
-    await nextNote();
+    notes.editForm("a", { revision: "edit", comparison: COMPARISON, replacing: edited.id, side: "new", start: "1", end: "1", text: exact, selection: null });
+    await notes.discardForm("a", "edit");
   }
 
-  await waitFor(() => expect(Boolean(notesFor(app, "/p").failure("a"))).toBe(action.startsWith("other") || action === "cancel edit"));
-  expect(screen.getByLabelText("Note", { selector: "textarea" })).toHaveProperty("value", "  unfinished e\u0301\n🐝  ");
-  await openBatch();
-  const list = screen.getByRole("list", { name: "Notes" });
-  expect(list.textContent).toContain(action === "other save" ? "  acknowledged replacement 🐝  " : action === "other remove" ? exact : "  unrelated 🐝\n exact  ");
-  expect(app.calls.filter(call => call.method === "message.send").map(call => call.params)).toEqual([expect.objectContaining({ to: "a", body: expect.stringContaining(exact.replaceAll("\n", "\\n")) })]);
+  expect(notes.failure("a") !== null).toBe(action.startsWith("other") || action === "cancel edit");
+  expect(notes.form("a", COMPARISON)?.text).toBe("  unfinished e\u0301\n🐝  ");
+  expect(texts(notes)).toContain(action === "other save" ? "  acknowledged replacement 🐝  " : action === "other remove" ? exact : unrelated);
+  expect(sends(app).map(call => call.params)).toEqual([expect.objectContaining({ to: "a", body: expect.stringContaining(exact.replaceAll("\n", "\\n")) })]);
 });
 
 it.each(["remove", "save", "dismiss"])("p3557c_failure_lifetime_note_batch_load: %s", async action => {

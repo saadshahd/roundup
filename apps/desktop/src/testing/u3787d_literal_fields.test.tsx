@@ -16,13 +16,12 @@ import { openProjectPage } from "./menuProbe";
 import { showPadsSearch, showShelfTab } from "./shelfTabs";
 import { settled } from "../rail/railFixture";
 import { copy } from "./copy";
-import { saveAppSettings } from "../settings/preferences";
 
 const inventory = [
   ["Todo title", "Todo body", "Todo comment", "Blocker query"],
   ["Agent rename", "Workstream rename", "Mode prompt", "Change note"],
   ["New Todo", "New Pad", "Todo rename", "Pad rename"],
-  ["Engine query", "Model query", "Font family"],
+  ["Font family"],
   ["Spawn prompt"],
   ["Project query", "Switcher query", "Capture", "Ask prompt"],
   ["Owner query", "New Workstream", "Wait-for query"],
@@ -52,8 +51,6 @@ it.each(inventory.map(fields => ({ fields, name: fields.join(", ") })))("u3787d_
   daemon.handlers["terminal.list"] = () => [info("term", { owner: path("p"), title: "Shell" })];
   daemon.handlers["terminal.open"] = () => ({ terminal_id: "term" });
 
-  if (has("Model query")) await saveAppSettings({ engine: "chosen-engine" });
-
   if (has("Font family")) {
     const { draftStorage } = await import("../state/storage");
     await draftStorage("app-settings").edit({ surface: "settings", object: "fontFamily", recipient: null }, { text: "recovered family", saved: "" }, null, "ordinary").retained;
@@ -82,12 +79,6 @@ it.each(inventory.map(fields => ({ fields, name: fields.join(", ") })))("u3787d_
   } else if (opening === "Project query") {
     leaderKey("KeyP");
     field = await screen.findByRole("combobox", { name: "Switch Project" });
-  } else if (opening === "Engine query" || opening === "Model query") {
-    window.dispatchEvent(new Event("open-app-settings"));
-    fireEvent.click(await screen.findByRole("tab", { name: "Agents" }));
-    const label = opening === "Engine query" ? "Engine" : "Model";
-    fireEvent.click(await screen.findByRole("button", { name: new RegExp(label) }));
-    field = await screen.findByRole("combobox", { name: label });
   } else if (opening === "Ask prompt") {
     fireEvent.keyDown(document.body, { key: "/", code: "Slash", metaKey: true });
     field = await screen.findByLabelText("Ask", { selector: '[role="textbox"]' });

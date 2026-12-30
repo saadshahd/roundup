@@ -423,13 +423,15 @@ pub struct HandoffParams {
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(
-    description = "PU2, PU4: the exited Agent `id` to start afresh from its pickup note, or every such Agent\nunder `scope`, a Workstream's id or `\"project\"`."
+    description = "PU2, PU4: the exited Agent `id` to start afresh from its pickup note, or every such Agent\nunder `scope`, a Workstream's id or `\"project\"`. PU13: with `engine`, a Door `id` starts afresh on that Engine."
 )]
 pub struct PickUpParams {
     #[serde(default)]
     pub id: Option<String>,
     #[serde(default)]
     pub scope: Option<String>,
+    #[serde(default)]
+    pub engine: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]

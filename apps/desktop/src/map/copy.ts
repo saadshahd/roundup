@@ -28,5 +28,5 @@ Change nothing else, then land your change.`,
   starting: sharedCopy.starting,
   smaller: (count: number) => `+${count} smaller`,
   lines: (count: number) => `${count.toLocaleString("en-US")} ${count === 1 ? sharedCopy.lineOne : sharedCopy.lineMany}`,
-  files: (count: number) => `${count.toLocaleString("en-US")} ${count === 1 ? sharedCopy.fileOne : sharedCopy.fileMany}`,
+  files: (count: number) => sharedCopy.filesCount(count),
 };

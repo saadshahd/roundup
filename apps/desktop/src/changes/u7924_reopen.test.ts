@@ -20,44 +20,9 @@ const COMPARISON: FileComparison = { base: "base", oldPath: "", newPath: "", sta
 
 const FOURTEEN = Array.from({ length: 14 }, (_, n) => file("crates/module-" + String(n + 1).padStart(2, "0") + "/src/lib.rs"));
 
-const FLOW_FILES = ["apps/a/src/run.ts", "apps/a/src/load.ts", "apps/a/src/types.ts", "docs/README.md", "pnpm-lock.yaml"].map(file);
-
-const symbol = (path: string, name: string, start: number, end: number, kind = "function", callable = true) => ({ key: path + "##" + name + "#" + kind, name, kind, path, old: { start, end }, new: { start, end }, status: "changed", callable });
-
-const RUN = symbol("apps/a/src/run.ts", "run", 1, 10);
-
-const OTHER = symbol("apps/a/src/run.ts", "other", 18, 26);
-
-const LOAD = symbol("apps/a/src/load.ts", "load", 1, 10);
-
-const ALIAS = symbol("apps/a/src/types.ts", "Alias", 1, 3, "type", false);
-
-const call = (of: { key: string; name: string; kind: string; path: string }, status = "changed") => ({ key: of.key, name: of.name, kind: of.kind, path: of.path, status });
-
-const node = (of: { key: string }, calls: unknown[] = []) => ({ key: of.key, status: "changed", cycle: false, calls });
-
-const LEGACY = { key: "apps/a/src/legacy.ts##legacy#function", name: "legacy", kind: "function", path: "apps/a/src/legacy.ts", status: "removed" };
-
-const TYPESCRIPT = {
-  state: "done",
-  symbols: [RUN, OTHER, LOAD, ALIAS],
-  calls: [
-    { key: RUN.key, outgoing: [call(LOAD), LEGACY], incoming: [], incoming_unchanged: 0 },
-    { key: OTHER.key, outgoing: [call(LOAD)], incoming: [], incoming_unchanged: 0 },
-    { key: LOAD.key, outgoing: [], incoming: [call(RUN), call(OTHER)], incoming_unchanged: 1 },
-  ],
-  flows: [node(RUN, [node(LOAD)]), node(OTHER, [node(LOAD)])].map(tree => ({ entry: tree.key, tree, capped: false })),
-  capped: false,
-  oldSideResolvedThroughNewDependencies: false,
-};
-
-const found = (language: string, files: number) => ({ language, files, server: { found: true, name: language + "-server" } });
-
-const LOOKUP = { languages: [found("typescript", 4), found("rust", 14), { language: "python", files: 2, server: { found: false, cause: { kind: "notInstalled", detail: "none" } } }] };
-
 type Group = { repo: string; checkout: string; branch: string; base: string; base_commit: string; files: ChangedFile[] };
 
-const LENS = (lens: string, checked = "") => `!!document.querySelector('.changes-side .app-segment[aria-label^="${lens} "]${checked}')`;
+const DRAWN = "!!document.querySelector('diffs-container')?.shadowRoot?.querySelector('[data-line]')";
 
 const OPENS = 10;
 
@@ -78,8 +43,7 @@ const reopen = async (mode: "done" | "slow") => {
   const until = (expression: string) => browser("wait", "--fn", expression);
 
   const calls: number[] = [];
-  const files = [...FOURTEEN, ...FLOW_FILES];
-  const groups: Group[] = [{ repo: "/p/transform-education", checkout: "/p/transform-education", branch: "main", base: "main", base_commit: "1111111", files }];
+  const groups: Group[] = [{ repo: "/p/transform-education", checkout: "/p/transform-education", branch: "main", base: "main", base_commit: "1111111", files: FOURTEEN }];
 
   try {
     await browser("open", new URL("/src/changes/u2540.html", server.resolvedUrls.local[0] ?? "").href);
@@ -88,19 +52,15 @@ const reopen = async (mode: "done" | "slow") => {
     await until("!!window.__fake && !!document.querySelector('.changes-icon')");
     await read(`(() => {
       const handlers = window.__fake.app.handlers;
-      const typescript = ${JSON.stringify(TYPESCRIPT)};
-      const lookup = ${JSON.stringify(LOOKUP)};
 
       handlers["agent.ownedChanges"] = () => ({ groups: ${JSON.stringify(groups)} });
-      handlers["agent.changedFiles"] = () => ({ files: ${JSON.stringify(files)} });
-      handlers["agent.compareFile"] = ({ path }) => ({ ...${JSON.stringify(COMPARISON)}, oldPath: path, newPath: path });
-      window.__callPathsCalls = 0;
-      handlers["agent.callPaths"] = ({ language }) => {
-        window.__callPathsCalls += 1;
-        if (language === undefined) return lookup;
+      handlers["agent.changedFiles"] = () => ({ files: ${JSON.stringify(FOURTEEN)} });
+      window.__compareFileCalls = 0;
+      handlers["agent.compareFile"] = ({ path }) => {
+        window.__compareFileCalls += 1;
         if (${JSON.stringify(mode)} === "slow") return new Promise(() => {});
 
-        return language === "typescript" ? typescript : { state: "noServer" };
+        return { ...${JSON.stringify(COMPARISON)}, oldPath: path, newPath: path };
       };
       window.__fake.setStatus("agent-1", "idle", "ready");
 
@@ -111,24 +71,16 @@ const reopen = async (mode: "done" | "slow") => {
     for (let open = 1; open <= OPENS; open++) {
       try {
         await browser("click", ".changes-icon");
-        await until("!!document.querySelector('.changes-view .changes-side [data-row=\"module\"]')");
+        await until("!!document.querySelector('.changes-view .changes-side [data-key]')");
 
-        await browser("click", ".changes-side .app-segment[aria-label^=\"Logic \"]");
+        if (mode === "done") await until(DRAWN);
 
-        await until(LENS("Logic", "[data-checked]"));
-
-        if (mode === "done") {
-          await read(`(() => { if (!document.querySelector('.changes-side [data-row="call"]')) document.querySelector('.changes-side [data-row="module"][data-key="m:apps/a"]')?.click(); return true; })()`);
-          await until(`!!document.querySelector('.changes-side [data-row="call"]')`);
-        }
-
-        expect(await read<number>("document.querySelectorAll('.changes-side .app-segment').length")).toBeGreaterThan(0);
         await read("window.__checks()");
-        calls.push(await read<number>("window.__callPathsCalls"));
+        calls.push(await read<number>("window.__compareFileCalls"));
         await browser("press", "Escape");
         await until("!document.querySelector('.changes-view')");
       } catch (error) {
-        throw new Error("open " + open + " of " + OPENS + " (callPaths " + mode + ") did not answer: " + String(error));
+        throw new Error("open " + open + " of " + OPENS + " (compareFile " + mode + ") did not answer: " + String(error));
       }
     }
 

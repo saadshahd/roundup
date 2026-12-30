@@ -373,3 +373,65 @@ async fn hu137_rup_passes_extensions_only() {
         );
     }
 }
+
+fn unreachable() -> (tempfile::TempDir, std::path::PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("none.sock");
+    (dir, socket)
+}
+
+#[tokio::test]
+async fn hu218_an_extension_command_prints_the_connection_error() {
+    let (_dir, socket) = unreachable();
+    let output = on(&socket)
+        .acting_as(None)
+        .rup(&["hum", "step-ended", "--event", "done"])
+        .await;
+    assert_ne!(code(&output), 0);
+    assert!(
+        !err(&output).contains("unknown command"),
+        "{}",
+        err(&output)
+    );
+    assert!(!err(&output).trim().is_empty());
+}
+
+#[tokio::test]
+async fn hu218_rup_help_prints_the_connection_error() {
+    let (_dir, socket) = unreachable();
+    let output = on(&socket).acting_as(None).rup(&["help", "hum"]).await;
+    assert_ne!(code(&output), 0);
+    assert!(
+        !err(&output).contains("unknown command"),
+        "{}",
+        err(&output)
+    );
+    assert!(!err(&output).trim().is_empty());
+}
+
+#[tokio::test]
+async fn hu218_bare_help_prints_the_built_in_help_and_the_error() {
+    let (_dir, socket) = unreachable();
+    let output = on(&socket).acting_as(None).rup(&["help"]).await;
+    assert!(
+        out(&output).contains("the command line of roundup"),
+        "{}",
+        out(&output)
+    );
+    assert!(!err(&output).trim().is_empty());
+}
+
+#[tokio::test]
+async fn hu218_a_reached_daemon_still_gives_unknown_command() {
+    let project = listing(hum_rows()).await;
+    let output = on(&project.socket)
+        .acting_as(None)
+        .rup(&["hum", "nope"])
+        .await;
+    assert_eq!(code(&output), 2);
+    assert!(
+        err(&output).contains("has no command \"nope\""),
+        "{}",
+        err(&output)
+    );
+}

@@ -249,3 +249,37 @@ async fn bd4d_edit_still_requires_a_home() {
         assert_eq!(err.code, code::INVALID_PARAMS, "{method}");
     }
 }
+
+#[tokio::test]
+async fn bd5a_a_delete_in_the_add_shape_names_its_position_and_field() {
+    let (daemon, _dir, home) = daemon_with_workstream().await;
+    let item = json!({"id": "s1", "element": {"id": "s1", "type": "rectangle", "x": 0, "y": 0}});
+    let before = call(&daemon, Actor::user(), "board.read", json!({"home": home}))
+        .await
+        .unwrap();
+    let err = call(
+        &daemon,
+        Actor::user(),
+        "board.edit",
+        json!({"home": home, "expectedRevision": before["revision"], "ops": [
+            {"op": "add", "item": item},
+            {"op": "delete", "item": {"id": "s1"}},
+        ]}),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(err.code, code::INVALID_PARAMS);
+    for want in [
+        "ops[1]",
+        "(delete)",
+        "missing field id",
+        "unknown field item",
+        r#"{"op":"delete","id":"w1"}"#,
+    ] {
+        assert!(err.message.contains(want), "{want}: {}", err.message);
+    }
+    let after = call(&daemon, Actor::user(), "board.read", json!({"home": home}))
+        .await
+        .unwrap();
+    assert_eq!(after, before);
+}

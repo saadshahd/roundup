@@ -6,7 +6,7 @@ use rpc::RpcError;
 use serde_json::{Value, json};
 
 use crate::common::{Fixture, GATED, star, until_file, until_holds};
-use crate::steer::{read, signal, typed, until_typed};
+use crate::steer::{RECORD, read, signal, typed, until_typed};
 
 async fn mode_with_failing_writes(
     writes: u32,
@@ -102,4 +102,41 @@ async fn r8883a_a_write_that_may_have_landed_is_never_written_again() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(tries.load(Ordering::SeqCst), 1);
     assert_ne!(delivery(&f, &id).await["state"], "refused");
+}
+
+#[tokio::test]
+async fn r8883d_a_bound_whose_record_fails_is_recorded_once_it_can_be() {
+    let mut f = Fixture::running(RECORD);
+    f.agents = f
+        .agents
+        .with_order_pause(Duration::from_millis(10))
+        .with_first_prompt_bound(Duration::from_millis(100));
+    rusqlite::Connection::open(f.dir.path().join("agents.db"))
+        .unwrap()
+        .execute_batch(
+            "CREATE TABLE refusals(at INTEGER);
+         CREATE TRIGGER full BEFORE UPDATE OF state ON instruction_deliveries
+         WHEN NEW.state='uncertain' AND (SELECT count(*) FROM refusals)=0
+         BEGIN INSERT INTO refusals VALUES(1); SELECT RAISE(FAIL,'database or disk is full'); END;",
+        )
+        .unwrap();
+    let id = f.spawn(None, Some("build it")).await.unwrap().base.id;
+    until_state(&f, &id, "uncertain").await;
+}
+
+#[tokio::test]
+async fn r8883e_a_workstream_prompt_nobody_took_fails_its_start() {
+    let f = Arc::new(Fixture::running_without_inbox(RECORD));
+    let id = f.workstream("team", None).await;
+    let start = {
+        let (f, id) = (Arc::clone(&f), id.clone());
+        tokio::spawn(async move {
+            f.call("rail.startDoor", json!({"id": id, "prompt": "build it"}))
+                .await
+        })
+    };
+    until_file(&f.dir.path().join("ready")).await;
+    signal(&f, &id, "SessionStart").await;
+    let error = start.await.unwrap().unwrap_err();
+    assert_eq!(error.code, rpc::code::NOT_ACCEPTED);
 }

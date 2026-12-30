@@ -173,3 +173,27 @@ mod tests {
         );
     }
 }
+
+#[derive(JsonSchema)]
+#[schemars(
+    description = "`extension_run`: run the command `command` of the Extension `extension` with `args`."
+)]
+pub(super) struct ExtensionRunParams {
+    #[allow(dead_code)]
+    extension: String,
+    #[allow(dead_code)]
+    command: String,
+    #[allow(dead_code)]
+    args: Option<Vec<contracts::action::ActionPair>>,
+}
+
+pub(super) fn extension_run() -> Offered {
+    Offered {
+        tool: Tool::new(
+            "extension_run",
+            "Run a command of an Extension that is on in your Project, as you, with the result and refusals `rup <extension> <command>` gives. Give `extension`, `command` and `args` (a list of `{key, value}`; none when the command takes none). It runs Extension commands only. Use it to report how a step went, for example extension `hum`, command `step-ended`, args `[{\"key\":\"event\",\"value\":\"<event>\"}]`.",
+            schema_of::<ExtensionRunParams>(),
+        ),
+        ..offered::<ExtensionRunParams>("action.run", "")
+    }
+}

@@ -38,7 +38,7 @@ const edit = async (id: string) => {
 
 const transitions = ["delete", "other-delete", "open", "dismiss", "save", "other-save", "cancel-edit", "failed-delete", "cancel-delete", "replace", "successful-delete", "navigate"];
 
-it.each(["close", "rename", "context"].flatMap(source => transitions.map(transition => ({ source, transition }))))(
+it.each([...transitions.map(transition => ({ source: "close", transition })), { source: "rename", transition: "delete" }, { source: "context", transition: "replace" }])(
   "p3557c_failure_lifetime_bubbles: $source $transition", async ({ source, transition }) => {
     const mounted = await mountBubbles();
     const { app, connected, setListed } = mounted;

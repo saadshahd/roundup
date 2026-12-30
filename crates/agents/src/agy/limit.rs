@@ -57,9 +57,10 @@ pub(super) fn parse_usage(output: &str, now: i64) -> Result<Groups, String> {
                 .iter()
                 .filter_map(|bucket| {
                     let remaining = bucket.get("remaining_fraction")?.as_f64()?;
+                    let resets_at = reset_time(bucket.get("reset_time")?)?;
                     Some(Window {
                         used_pct: (1.0 - remaining) * 100.0,
-                        resets_at: reset_time(bucket.get("reset_time")?)?,
+                        resets_at,
                         window_secs: window_secs(bucket.get("window")?.as_str()?)?,
                     })
                 })
@@ -100,8 +101,10 @@ mod tests {
 
     #[test]
     fn ar6_antigravity_reads_the_tightest_window_of_the_models_group() {
-        assert!((group(GEMINI).headroom.remaining_pct - 25.0).abs() < 1e-9);
-        assert_eq!(group(GEMINI).headroom.resets_at, 18_000);
+        let gemini = group(GEMINI);
+        assert!((gemini.headroom.remaining_pct - 80.0).abs() < 1e-9);
+        assert_eq!(gemini.headroom.resets_at, 604_800);
+        assert_eq!(gemini.burst(0), Some((25.0, 18_000)));
     }
 
     #[test]
@@ -117,6 +120,19 @@ mod tests {
         let weekly_only = RECORDED.replace("0.25", "0.95");
         let gemini = parse_usage(&weekly_only, 0).unwrap();
         assert!((gemini[0].1.headroom.remaining_pct - 80.0).abs() < 1e-9);
+        assert!((gemini[0].1.burst(0).unwrap().0 - 95.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn ar5_an_antigravity_window_past_reset_counts_as_zero_used() {
+        let read = parse_usage(RECORDED, 18_001).unwrap();
+        let gemini = &read.iter().find(|(own, _)| own == GEMINI).unwrap().1;
+        assert!((gemini.headroom.remaining_pct - 80.0).abs() < 1e-9);
+        assert!((gemini.burst(18_001).unwrap().0 - 100.0).abs() < 1e-9);
+        let reset_all = parse_usage(RECORDED, 604_801).unwrap();
+        let gemini = &reset_all.iter().find(|(own, _)| own == GEMINI).unwrap().1;
+        assert!((gemini.headroom.remaining_pct - 100.0).abs() < 1e-9);
+        assert!((gemini.surplus(604_801).unwrap() - 0.0).abs() < 1e-9);
     }
 
     #[test]

@@ -45,3 +45,16 @@ it("hu88_the_renderer_draws_the_chip_text", async () => {
   await screen.findByText("#270 Fix the docs");
   expect(document.querySelector(".panel-chip")?.textContent).toBe(chip.text);
 });
+
+it("hu159_a_tracked_row_says_who_holds_it", async () => {
+  const said: CurrentPanel = { dir: "/hum", render: "r1", panel: { root: "root", elements: {
+    root: { kind: "stack", children: ["wait"] },
+    wait: { kind: "wait-row", icon: "clock", title: "#7 Stuck", children: [], track: "track", mark: "failed", holder: "You", sentence: "Checks failed." },
+    track: { kind: "step-track", steps: ["shaping"], at: 0, passed: [], label: "steps" },
+  } } };
+
+  await mountCentre([extension], { select: extension.id, prepare: app => { app.handlers["panel.read"] = () => said; } });
+
+  await screen.findByText("Checks failed.");
+  expect(document.querySelector(".panel-wait[data-tracked] .panel-path-mark[data-mark='failed']")).not.toBeNull();
+});

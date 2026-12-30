@@ -159,8 +159,12 @@ impl Shared {
         .await
     }
 
-    pub(super) fn channel_pending(&self, id: &str) -> bool {
-        channel_in(self.runs().agent(id)) == Some(Channel::Pending)
+    pub(crate) fn awaiting_channel(&self, id: &str) -> bool {
+        let mcp = self
+            .rail()
+            .get_mcp()
+            .is_ok_and(|mcp| crate::models::mcp_on(self.mcp_env.as_deref(), mcp.on));
+        mcp && self.is_door(id) && channel_in(self.runs().agent(id)) == Some(Channel::Pending)
     }
 
     pub(super) fn set_channel(&self, by: Actor, id: &str, attempt: &str, channel: Channel) {
@@ -199,6 +203,31 @@ impl Shared {
         tokio::spawn(async move {
             tokio::time::sleep(shared.events.channel_deadline).await;
             shared.set_channel(Actor::daemon(), &id, &attempt, Channel::Missing);
+        });
+    }
+
+    pub(super) fn watch_spawned(self: &Arc<Self>, id: &str, attempt: &str, agy: Option<&str>) {
+        self.watch_channel(id, attempt);
+        if let Some(terminal) = agy {
+            self.watch_refused_model(terminal);
+        }
+    }
+
+    fn watch_refused_model(self: &Arc<Self>, terminal: &str) {
+        let (shared, terminal) = (Arc::clone(self), terminal.to_owned());
+        tokio::spawn(async move {
+            let mut every = tokio::time::interval(REFUSED_MODEL_WATCH_EVERY);
+            every.tick().await;
+            for _ in 0..REFUSED_MODEL_WATCH_TICKS {
+                every.tick().await;
+                let Ok(screen) = shared.terminals.read_screen(&terminal, None) else {
+                    return;
+                };
+                if let Some(id) = crate::agy::refused_id(&screen.lines) {
+                    crate::agy::refuse(&id);
+                    return;
+                }
+            }
         });
     }
 
@@ -245,20 +274,12 @@ impl Shared {
     ) -> Result<Option<i64>, RpcError> {
         self.signals
             .run(id, async {
-                let tool_git = match &observation {
-                    Observation::Signal(payload) => self.read_tool_git_in_lane(id, payload).await,
-                    _ => ToolGit::default(),
-                };
-                let (id, attempt) = (id.to_owned(), attempt.to_owned());
-                self.on_core(here!(), move |shared| {
-                    shared.observe_read(actor, &id, &attempt, observation, tool_git)
-                })
-                .await
+                self.observe_on_core(actor, id, attempt, observation).await
             })
             .await
     }
 
-    fn observe_read(
+    pub(crate) fn observe_read(
         &self,
         actor: Actor,
         id: &str,
@@ -464,11 +485,7 @@ impl Shared {
             later.extend(self.advise_permission(&mut agent_facts.prompts, id, payload));
         }
         let before_compactions = run.view().compactions;
-        let before_quiet = if run.ended() {
-            None
-        } else {
-            run.view().quiet_since
-        };
+        let before_quiet = (!run.ended()).then(|| run.view().quiet_since).flatten();
         if facts.prompt
             && let Some(rail) = rail.as_deref_mut()
         {
@@ -494,11 +511,7 @@ impl Shared {
                 .compactions_rev
                 .fetch_add(1, std::sync::atomic::Ordering::Release);
         }
-        let after_quiet = if run.ended() {
-            None
-        } else {
-            run.view().quiet_since
-        };
+        let after_quiet = (!run.ended()).then(|| run.view().quiet_since).flatten();
         if after_quiet != before_quiet {
             self.rail_view.set_quiet(id, after_quiet);
         }
@@ -823,6 +836,8 @@ pub(super) fn channel_deadline_from_env() -> Duration {
     bound_from_env("ROUNDUP_CHANNEL_DEADLINE_MS", CHANNEL_DEADLINE)
 }
 
+const REFUSED_MODEL_WATCH_EVERY: Duration = Duration::from_secs(1);
+const REFUSED_MODEL_WATCH_TICKS: u32 = 60;
 const START_SCREEN_READ: Duration = Duration::from_millis(500);
 
 pub(super) fn interrupt_bound_from_env() -> Duration {
@@ -881,7 +896,10 @@ pub(super) async fn watch(
         } else {
             Duration::ZERO
         };
-        let tick_at = match shared.observe(Actor::daemon(), &id, &attempt, observation) {
+        let tick_at = match shared
+            .observe_on_core(Actor::daemon(), &id, &attempt, observation)
+            .await
+        {
             Ok(tick_at) => tick_at,
             Err(err) if matches!(err.code, code::NOT_FOUND | code::CONFLICT) => return,
             Err(err) => return log::warn!("agents: {REGISTERED}: {err}"),

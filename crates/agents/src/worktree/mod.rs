@@ -204,6 +204,14 @@ impl Git {
         }
     }
 
+    pub(crate) fn for_busy_read(&self) -> Self {
+        Self {
+            deadline: Some(Instant::now() + self.spawn_bound),
+            bound: self.spawn_bound,
+            ..self.clone()
+        }
+    }
+
     pub(crate) fn for_spawn_step(&self) -> Self {
         let now = Instant::now();
         Self {

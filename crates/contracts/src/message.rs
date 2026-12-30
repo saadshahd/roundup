@@ -163,7 +163,42 @@ pub struct ProgressParams {
 )]
 pub struct ResultTarget {
     pub id: crate::Text<1024>,
+    #[schemars(schema_with = "revision_schema")]
+    #[serde(deserialize_with = "revision_text")]
+    #[specta(type = String)]
     pub revision: crate::Text<1024>,
+}
+
+fn revision_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "oneOf": [{"type": "string", "maxLength": 1024}, {"type": "integer", "minimum": 0}]
+    })
+}
+
+fn revision_text<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<crate::Text<1024>, D::Error> {
+    struct Revision;
+    impl serde::de::Visitor<'_> for Revision {
+        type Value = crate::Text<1024>;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("target.revision must be a revision: a non-negative integer or a string")
+        }
+
+        fn visit_u64<E: serde::de::Error>(self, id: u64) -> Result<Self::Value, E> {
+            self.visit_string(id.to_string())
+        }
+
+        fn visit_str<E: serde::de::Error>(self, text: &str) -> Result<Self::Value, E> {
+            self.visit_string(text.to_owned())
+        }
+
+        fn visit_string<E: serde::de::Error>(self, text: String) -> Result<Self::Value, E> {
+            crate::Text::try_from(text).map_err(E::custom)
+        }
+    }
+    deserializer.deserialize_any(Revision)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -179,6 +214,7 @@ pub enum ResultCheck {
         sha256: String,
     },
     PrChecks {
+        #[serde(alias = "repo")]
         repository: String,
         number: u32,
         head: String,
@@ -519,6 +555,33 @@ mod tests {
 
     fn parse(extra: Value) -> Result<ReportParams, serde_json::Error> {
         serde_json::from_value(stored(extra))
+    }
+
+    #[test]
+    fn rp7_a_pr_checks_check_naming_repo_parses_as_repository() {
+        let named = |key: &str| {
+            parse(
+                json!({"check": {"kind": "pr-checks", key: "saadshahd/roundup", "number": 12893, "head": "26ea6b7"}}),
+            )
+        };
+        let repo = named("repo").expect("repo is accepted");
+        assert_eq!(repo.check, named("repository").expect("repository").check);
+        let wire = serde_json::to_value(&repo).expect("serializes");
+        assert_eq!(wire["check"]["repository"], "saadshahd/roundup");
+        assert!(wire["check"].get("repo").is_none());
+    }
+
+    #[test]
+    fn rp7_a_pr_checks_check_with_both_names_or_an_unknown_field_is_refused() {
+        let both = parse(json!({"check": {"kind": "pr-checks", "repo": "a/b", "repository": "a/b", "number": 1, "head": "h"}}))
+            .expect_err("both names");
+        assert!(both.to_string().contains("duplicate field"), "{both}");
+        let unknown = parse(json!({"check": {"kind": "pr-checks", "repository": "a/b", "number": 1, "head": "h", "extra": 1}}))
+            .expect_err("unknown field");
+        assert!(
+            unknown.to_string().contains("unknown field `extra`"),
+            "{unknown}"
+        );
     }
 
     #[test]

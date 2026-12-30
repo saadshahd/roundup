@@ -82,7 +82,7 @@ describe("HU73", () => {
 	});
 
 	it("hu73_setup_sets_the_check_and_the_default_kind", () => {
-		expect(SETUP_STEPS).toContain("rup hum default-kind");
+		expect(SETUP_STEPS).not.toContain("rup hum default-kind");
 		expect(SETUP_STEPS).toContain('rup project set-worktrees --check "<command>"');
 		expect(SETUP_STEPS).not.toContain("rup project get");
 
@@ -90,5 +90,18 @@ describe("HU73", () => {
 
 		expect(setting.default).toBe("Infer");
 		expect(setting.choices).toEqual(["Infer", "Ask", "check", "docs", "feature", "fix", "hotfix"]);
+	});
+});
+
+describe("HU220", () => {
+	it("hu220_the_setup_agent_starts_on_sonnet", async () => {
+		const first = await start(false);
+		const again = await start(true);
+		await again.actions.get("hum.setup")?.(undefined);
+
+		for (const spawn of [first.spawned[0], again.spawned[0]]) {
+			expect(spawn).toMatchObject({ model: "sonnet" });
+			expect(spawn).not.toHaveProperty("engine");
+		}
 	});
 });

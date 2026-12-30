@@ -17,8 +17,14 @@ async fn filled(user: &Client, open: u32, done: u32) {
 #[tokio::test]
 async fn m11326a_a_bare_todo_list_is_open_todos_and_bounded() {
     let project = start_daemon();
-    let user = client_as(&project.socket, Actor::user()).await;
-    filled(&user, 5000, 5000).await;
+    let db = rusqlite::Connection::open(project.dir.path().join(".roundup/project.db")).unwrap();
+    db.execute(
+        "WITH RECURSIVE n(id) AS (SELECT 1 UNION ALL SELECT id+1 FROM n WHERE id < 10000)
+         INSERT INTO todos(title, body, created_at, updated_at, done, pos)
+         SELECT 'todo ' || (id-1), '', unixepoch()*1000, unixepoch()*1000, id > 5000, id FROM n",
+        [],
+    )
+    .unwrap();
     let shim = spawn_shim(&project.socket, "a1").await;
 
     let result = shim.call("todo_list", json!({})).await;

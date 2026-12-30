@@ -24,6 +24,20 @@ fn explain_missing_terminal_id(method: &str, mut error: RpcError) -> RpcError {
     error
 }
 
+fn is_bare_number(name: &str) -> bool {
+    !name.is_empty() && name.chars().all(|c| c.is_ascii_digit())
+}
+
+fn explain_numbered_pad(pad_read: Option<&str>, mut error: RpcError) -> RpcError {
+    if error.code == code::NOT_FOUND && pad_read.is_some_and(is_bare_number) {
+        error.message = format!(
+            "{}; a Pad is read by its name, a Todo by `todo_get`, a Terminal by `terminal_screen`",
+            error.message
+        );
+    }
+    error
+}
+
 #[cfg(test)]
 mod guest_tests;
 pub(crate) mod marks;
@@ -139,6 +153,7 @@ impl Daemon {
                     .is_some_and(|who| who.kind == ActorKind::Agent)))
         .then(|| agents::call_input(&params));
         let pad_read = policy::read_pad_name(method, &params);
+        let create_pad = policy::create_pad_name(method, &params);
         let agent_refs = policy::agent_refs(method, &params);
         let read_terminal = TERMINAL_ID_METHODS
             .contains(&method)
@@ -151,7 +166,17 @@ impl Daemon {
         } else {
             work.await
         };
-        let outcome = outcome.map_err(|err| explain_missing_terminal_id(method, err));
+        let outcome = outcome
+            .map_err(|err| explain_missing_terminal_id(method, err))
+            .map_err(|err| explain_numbered_pad(pad_read.as_deref(), err));
+        let (outcome, existing_pad) = match (outcome, &create_pad) {
+            (Err(err), Some(name)) => {
+                let (err, exists) =
+                    crate::create_conflict::judge_create_conflict(&*self.pads, name, err);
+                (Err(err), exists)
+            }
+            (outcome, _) => (outcome, false),
+        };
         let removed_agent = match &outcome {
             Err(err) if err.code == code::NOT_FOUND => {
                 let mut removed = false;
@@ -167,14 +192,15 @@ impl Daemon {
             && self.automatic_reports()
             && !refused_while_stopping(method, err)
             && !removed_agent
+            && !existing_pad
             && !(err.code == code::NOT_FOUND
                 && read_terminal
                     .as_deref()
                     .is_some_and(|id| self.terminals.was_removed(id)))
             && !(err.code == code::NOT_FOUND
-                && pad_read
-                    .as_deref()
-                    .is_some_and(|name| self.pads.was_deleted(name).unwrap_or(false)))
+                && pad_read.as_deref().is_some_and(|name| {
+                    is_bare_number(name) || self.pads.was_deleted(name).unwrap_or(false)
+                }))
         {
             let recorded = self
                 .agents
@@ -458,9 +484,21 @@ impl Daemon {
                 return rpc::reply(&());
             }
             Gate::RemoveSelection => {
-                return self
+                let outcome = self
                     .remove_selection(&conn.actor, rpc::params(params)?)
                     .await;
+                if let Ok(removal) = &outcome {
+                    for item in removal
+                        .get("removed")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|item| item.get("id").and_then(Value::as_str))
+                    {
+                        self.extensions.released(item);
+                    }
+                }
+                return outcome;
             }
             Gate::RailRemove => {
                 let removal: contracts::agent::RemoveParams = rpc::params(params.clone())?;
@@ -532,7 +570,7 @@ impl Daemon {
             After::PromptQueue | After::Spawn | After::PadPick => true,
             _ => false,
         };
-        let moved = policy::moves_rail_node(method)
+        let moved = policy::leaves_group(method)
             .then(|| params.get("id").and_then(Value::as_str).map(str::to_owned))
             .flatten();
         let (sent, params) = if reread {

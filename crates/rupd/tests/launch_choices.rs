@@ -480,7 +480,16 @@ impl Auto {
         let run = Run::start().await;
         for name in ["opencode", "codex", "agy"] {
             let stub = run.dir.path().join(name);
-            std::fs::write(&stub, "#!/bin/sh\nexec sleep 30\n").unwrap();
+            let log = run.dir.path().join("stub-argv");
+            std::fs::write(
+                &stub,
+                format!(
+                    "#!/bin/sh\necho \"{} $*\" >> {}\nexec sleep 30\n",
+                    name,
+                    log.display()
+                ),
+            )
+            .unwrap();
             std::fs::set_permissions(&stub, std::os::unix::fs::PermissionsExt::from_mode(0o755))
                 .unwrap();
         }
@@ -508,12 +517,16 @@ impl Auto {
     }
 
     async fn spawn(&self, engine: &str) -> Value {
+        self.spawn_with(json!({"engine":engine})).await
+    }
+
+    async fn spawn_with(&self, choice: Value) -> Value {
         let order = json!({"kind":"work","title":"Read repository","ask":"Read repository","done":"Report findings","limits":["Read only"]});
         let spawned = self
             .door
             .request(
                 "agent.spawn",
-                json!({"cwd":self.run.dir.path(), "engine":engine, "role":"job", "order":order}),
+                json!({"cwd":self.run.dir.path(), "engine":choice["engine"], "model":choice["model"], "effort":choice["effort"], "role":"job", "order":order}),
             )
             .await
             .unwrap();
@@ -545,6 +558,29 @@ impl Auto {
                 "agent.signal",
                 json!({"id":node["id"],"attempt":node["attempt"],"payload":{
                     "hook_event_name":"StopFailure","error":"rate_limit","resets_at":resets_at}}),
+            )
+            .await
+            .unwrap();
+    }
+
+    async fn exhaust_agy(&self, node: &Value) {
+        let recorded: Value = serde_json::from_str(include_str!(
+            "../../agents/src/agy/recorded/later_calls.json"
+        ))
+        .unwrap();
+        let stop = recorded
+            .as_object()
+            .unwrap()
+            .values()
+            .flat_map(|calls| calls.as_array().unwrap())
+            .find(|payload| payload["terminationReason"] == "ERROR")
+            .cloned()
+            .expect("a recorded quota stop");
+        self.run
+            .user
+            .request(
+                "agent.signal",
+                json!({"id":node["id"],"attempt":node["attempt"],"payload":stop}),
             )
             .await
             .unwrap();
@@ -616,6 +652,33 @@ async fn ar3_an_explicit_agent_is_not_rerouted() {
     let auto = Auto::start().await;
     let named = auto.spawn("claude-code").await;
     auto.exhaust(&named, RESETS_AT).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let tree = auto.tree().await;
+    let still = tree.iter().find(|n| n["id"] == named["id"]).unwrap();
+    assert!(still["route_reason"].is_null());
+    assert_eq!(
+        tree.iter().filter(|n| n["kind"] == "agent").count(),
+        1,
+        "{tree:?}"
+    );
+}
+
+#[tokio::test]
+async fn ar14_an_antigravity_quota_stop_marks_the_pair_and_reroutes_an_auto_agent() {
+    let auto = Auto::start().await;
+    let first = auto.spawn("auto").await;
+    auto.exhaust_agy(&first).await;
+    let second = auto.replacement(&first).await;
+    assert_ne!(pair(&second), pair(&first));
+    let third = auto.spawn("auto").await;
+    assert_ne!(pair(&third), pair(&first));
+}
+
+#[tokio::test]
+async fn ar14_an_explicit_antigravity_agent_is_not_rerouted() {
+    let auto = Auto::start().await;
+    let named = auto.spawn("agy").await;
+    auto.exhaust_agy(&named).await;
     tokio::time::sleep(Duration::from_millis(500)).await;
     let tree = auto.tree().await;
     let still = tree.iter().find(|n| n["id"] == named["id"]).unwrap();
@@ -771,4 +834,135 @@ async fn ar8_a_missing_command_reads_as_no_reading_and_starts_still_work() {
     let run = Run::start().await;
     let listed = run.user.request("models.list", Value::Null).await.unwrap();
     assert!(listed["engines"].as_array().is_some_and(|e| !e.is_empty()));
+}
+
+#[tokio::test]
+async fn r8883e_a_workstream_start_answers_once_its_program_took_the_prompt() {
+    use std::os::unix::fs::PermissionsExt;
+    let run = Run::start().await;
+    let codex = run.dir.path().join("codex");
+    std::fs::write(&codex, "#!/bin/sh\nsleep 30\n").unwrap();
+    std::fs::set_permissions(&codex, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let id = run
+        .user
+        .request(
+            "rail.createWorkstream",
+            json!({"name":"team","parent":null}),
+        )
+        .await
+        .unwrap()["id"]
+        .clone();
+    let start = run.user.request(
+        "rail.startDoor",
+        json!({"id":id,"engine":"codex","prompt":"port the parser"}),
+    );
+    tokio::pin!(start);
+    let running = until_async(Duration::from_secs(15), "a running Codex", async || {
+        let tree = run.user.request("rail.tree", json!({})).await.unwrap();
+        tree.as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["id"] == id && n["terminal_id"].is_string())
+            .cloned()
+    });
+    let node = tokio::select! {
+        answer = &mut start => panic!("answered before the program took it: {answer:?}"),
+        node = running => node,
+    };
+    tokio::time::timeout(Duration::from_secs(1), &mut start)
+        .await
+        .expect_err("answered before the program took it");
+    let taken: Value = serde_json::from_str(include_str!(
+        "../../agents/src/codex/recorded/user_prompt_submit.json"
+    ))
+    .unwrap();
+    run.user
+        .request(
+            "agent.signal",
+            json!({"id":id,"attempt":node["attempt"],"payload":agents::cut_payload(&taken)}),
+        )
+        .await
+        .unwrap();
+    start.await.unwrap();
+}
+
+#[tokio::test]
+async fn ar15_an_explicit_agent_that_hits_quota_marks_its_pair_and_is_not_rerouted() {
+    let auto = Auto::start().await;
+    let named = auto.spawn("claude-code").await;
+    auto.exhaust(&named, RESETS_AT).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let tree = auto.tree().await;
+    assert_eq!(
+        tree.iter().filter(|n| n["kind"] == "agent").count(),
+        1,
+        "{tree:?}"
+    );
+    let next = auto.spawn("auto").await;
+    assert_ne!(pair(&next), pair(&named));
+}
+
+#[tokio::test]
+async fn ar15_a_door_that_hits_quota_marks_its_engine_and_starts_nothing() {
+    let auto = Auto::start().await;
+    let door = auto
+        .tree()
+        .await
+        .into_iter()
+        .find(|n| n["kind"] != "agent" && n["engine"] == "claude-code")
+        .expect("the Door");
+    assert!(door["model"].is_null(), "{door}");
+    auto.exhaust(&door, RESETS_AT).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let tree = auto.tree().await;
+    assert_eq!(
+        tree.iter().filter(|n| n["kind"] == "agent").count(),
+        0,
+        "{tree:?}"
+    );
+    let next = auto.spawn("auto").await;
+    assert_ne!(pair(&next), (json!("claude-code"), json!("fable")));
+}
+
+#[tokio::test]
+async fn ar15_a_marked_pair_is_skipped_by_the_next_automatic_start() {
+    let auto = Auto::start().await;
+    let named = auto.spawn("claude-code").await;
+    auto.exhaust(&named, RESETS_AT).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    for _ in 0..3 {
+        let next = auto.spawn("auto").await;
+        assert_ne!(pair(&next), pair(&named));
+    }
+}
+
+#[tokio::test]
+async fn pu12_a_pickup_on_another_engine_carries_no_model_or_effort() {
+    let auto = Auto::start().await;
+    for model in ["opus", "sonnet", "haiku"] {
+        let other = auto
+            .spawn_with(json!({"engine":"claude-code","model":model}))
+            .await;
+        auto.exhaust(&other, RESETS_AT).await;
+    }
+    let first = auto
+        .spawn_with(json!({"engine":"auto","effort":"high"}))
+        .await;
+    assert_eq!(first["effort"], "high", "{first}");
+    auto.exhaust(&first, RESETS_AT).await;
+    let to = auto.replacement(&first).await;
+    assert_ne!(to["engine"], first["engine"], "{to}");
+    let model = first["model"].as_str().unwrap();
+    let engine = to["engine"].as_str().unwrap();
+    let argv = std::fs::read_to_string(auto.run.dir.path().join("stub-argv")).unwrap();
+    let launch = argv
+        .lines()
+        .rev()
+        .find(|l| l.starts_with(engine.split('-').next().unwrap()) || l.starts_with("agy"))
+        .expect("the other Engine launched");
+    assert!(!launch.contains(model), "{launch}");
+    assert!(launch.contains(to["model"].as_str().unwrap()), "{launch}");
+    assert_ne!(to["model"], first["model"]);
+    assert_ne!(to["effort"], first["effort"]);
+    assert!(!launch.contains("effort=high"), "{launch}");
 }

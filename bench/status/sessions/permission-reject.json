@@ -1,0 +1,32 @@
+{
+ "id": "permission-reject",
+ "source": "generated",
+ "about": "The person picks the choice that refuses the command.",
+ "steps": [
+  {
+   "prompt": "Create the marker file",
+   "after": 1.0
+  },
+  {
+   "model": {
+    "seconds": 1.5,
+    "text": "I will create it.",
+    "tools": [
+     {
+      "tool": "shell",
+      "seconds": 8,
+      "dialog": "permission"
+     }
+    ]
+   }
+  },
+  {
+   "dialog": "permission",
+   "answer": "reject",
+   "after": 4
+  },
+  {
+   "wait": 5
+  }
+ ]
+}

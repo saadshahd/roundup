@@ -23,11 +23,11 @@ Module: `apps/desktop/src/changes/` (`ChangesView.tsx`, `ChangedTree.tsx`, `Modu
 - **Changed.** A row un-marked by a change (U7680d) is unviewed and returns to the list with its restore glyph; un-marking an item by V or its button keeps it open and so listed (U7680a). Asserted in `u8011b_a_changed_item_returns_to_the_list`.
 - **Keys.** J, K, Up and Down walk the rows the list shows (U8010c); with the viewed rows hidden they skip them, and with the open item viewed and listed they step from it. Policy for the rest; the walk is asserted in `u8011b_the_open_item_stays_listed_until_another_opens`.
 
-**U8011c a row's dot opens the item at its first flagged line.** Given the lens fixture, an item holding a note, a repeat, a finding, a moved block or a risk mark (U7676d, U7685, U7700c, U7696b, U7704b), and the fake App, then:
-- **Dot.** Clicking the dot (U8034's icon) of a row opens that item, reads its files as opening does, scrolls the first flagged line of the item in scroll order into view and puts the focus on it, the line `]` would reach (U7678d). `]` and `[` go on from there as built. Asserted in `u8011c_clicking_a_dot_focuses_the_first_flagged_line`.
-- **Row.** Clicking elsewhere on the row, or Enter, opens the item at its top as U8010a does, with focus in the list. Asserted in `u8011c_clicking_the_row_focuses_the_items_top`.
-- **Open already.** Clicking the dot of the open item moves its focus to its first flagged line without reloading it. Asserted in `u8011c_clicking_the_dot_of_the_open_item_moves_to_its_flagged_line`.
-- **Keys and name.** The dot is a pointer target only, so the row stays one stop in the tab order and its accessible name still says each signal (U8009a); the keys reach a flagged line by `]` from the item's top. Policy.
+**U8011c a row's mark opens the item at its first repeat, note or finding.** Given the list, a module holding a note, a repeat or a tool finding (U7676d, U7685, U7704b), and the fake App, then:
+- **Mark.** Clicking the mark (U8034's icon, a repeat or a note only) of a row opens that item, reads its files as opening does, scrolls the first flagged line of the item in scroll order into view and puts the focus on it, the line `]` would reach (U7678d). `]` and `[` go on from there as built. Asserted in `u8011c_clicking_a_dot_focuses_the_first_flagged_line`.
+- **Row.** Clicking elsewhere on the row, or Enter, opens the item at its top as U8010a does, with focus in the list. Asserted in `u8011c_clicking_the_row_opens_the_item_at_its_top`.
+- **Open already.** Clicking the mark of the open item moves its focus to its first flagged line without reloading it. Asserted in `u8011c_clicking_the_dot_of_the_open_item_moves_to_its_flagged_line`.
+- **Keys and name.** The mark is a pointer target only, so the row stays one stop in the tab order and its accessible name still says each signal (U8009a); the keys reach a flagged line by `]` from the item's top. Policy.
 
 **Amended.** U7680a ("Marking": Space joins V as a way to mark, only through U8011a's end), U7680b ("Next": Space at an item's end is the other way to mark that opens the next unviewed item), U7679e (the keys help list), U8009a ("Dot": the dot is a click target). Kept: U7679, U7680c to U7680f, U8009, U8010, the batch and notes.
 

@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Mutex;
 
 use super::*;
@@ -90,11 +90,25 @@ fn key_of(tool: &str, code: &str, message: &str) -> String {
     format!("{tool}\u{1f}{code}\u{1f}{}", error_shape(message))
 }
 
+fn pending_head(error: &str) -> &str {
+    error.split_once(": ").map_or(error, |(head, _)| head)
+}
+
 fn composed(tool: &str, call: &Call) -> String {
     format!(
         "{tool} failed: {}\n\nFirst call input: {}",
         call.error, call.input
     )
+}
+
+fn agent_engine_model(shared: &Shared, agent: &str) -> (Option<String>, Option<String>) {
+    let Ok(id) = crate::rail::agent_id(agent) else {
+        return (None, None);
+    };
+    match shared.rail().node(id) {
+        Ok(node) => (node.engine(), node.model()),
+        Err(_) => (None, None),
+    }
 }
 
 impl Agents {
@@ -114,6 +128,8 @@ impl Agents {
             agent: agent.to_owned(),
             error: failure.to_string(),
             input: input.to_owned(),
+            engine: None,
+            model: None,
         };
         let key = key_of(tool, &failure.code.to_string(), &failure.message);
         let text = composed(tool, &call);
@@ -127,10 +143,13 @@ impl Agents {
         failure: &RpcError,
         input: &str,
     ) -> Result<bool, RpcError> {
-        let (key, call, text) = self.failed_call(agent, tool, failure, input);
+        let (key, mut call, text) = self.failed_call(agent, tool, failure, input);
         let (agent, tool) = (agent.to_owned(), tool.to_owned());
         self.shared
             .on_core(here!(), move |shared| -> Result<bool, RpcError> {
+                let (engine, model) = agent_engine_model(shared, &agent);
+                call.engine = engine;
+                call.model = model;
                 let recorded = shared
                     .rail()
                     .feedback_record_now(&key, &tool, &call, &text)?;
@@ -163,7 +182,10 @@ impl Agents {
         failure: &RpcError,
         input: &str,
     ) -> Result<(), RpcError> {
-        let (key, call, text) = self.failed_call(agent, tool, failure, input);
+        let (key, mut call, text) = self.failed_call(agent, tool, failure, input);
+        let (engine, model) = agent_engine_model(&self.shared, agent);
+        call.engine = engine;
+        call.model = model;
         self.shared
             .rail()
             .feedback_record(&key, tool, &call, &text)?;
@@ -176,17 +198,44 @@ impl Agents {
         self.shared
             .on_core(here!(), move |shared| -> Result<(), RpcError> {
                 let mut agents = BTreeSet::new();
+                let mut causes: BTreeMap<String, Vec<String>> = BTreeMap::new();
+                for pending in &pending {
+                    let key = key_of(&pending.tool, "", pending_head(&pending.error));
+                    if let Some((_, cause)) = pending.error.split_once(": ") {
+                        let known = causes.entry(key).or_default();
+                        if !known.iter().any(|seen| seen == cause) {
+                            known.push(cause.to_owned());
+                        }
+                    }
+                }
+                let found: Vec<_> = pending
+                    .iter()
+                    .map(|pending| agent_engine_model(shared, &pending.agent))
+                    .collect();
                 {
                     let mut rail = shared.rail();
-                    for pending in &pending {
+                    for (pending, (engine, model)) in pending.iter().zip(found) {
                         let call = Call {
                             time: pending.time,
                             agent: pending.agent.clone(),
                             error: pending.error.clone(),
                             input: pending.input.clone(),
+                            engine: pending.engine.clone().or(engine),
+                            model: pending.model.clone().or(model),
                         };
-                        let key = key_of(&pending.tool, "", &pending.error);
-                        let text = composed(&pending.tool, &call);
+                        let key = key_of(&pending.tool, "", pending_head(&pending.error));
+                        let lines: String = causes
+                            .get(&key)
+                            .into_iter()
+                            .flatten()
+                            .map(|cause| format!("\nCause: {cause}"))
+                            .collect();
+                        let text = format!(
+                            "{} failed: {}{lines}\n\nFirst call input: {}",
+                            pending.tool,
+                            pending_head(&pending.error),
+                            call.input
+                        );
                         rail.feedback_record(&key, &pending.tool, &call, &text)?;
                         agents.insert(pending.agent.clone());
                     }
@@ -208,16 +257,20 @@ impl Agents {
                 "text must not be blank",
             ));
         }
-        let note = Note {
+        let mut note = Note {
             time: self.stamp(),
             agent: agent.to_owned(),
             text: params.text,
+            engine: None,
+            model: None,
         };
         let (tool, issue) = (params.tool, params.issue);
         let agent = agent.to_owned();
         self.shared
             .on_core(here!(), move |shared| -> Result<Drafted, RpcError> {
-                shared.node(&agent)?;
+                let node = shared.node(&agent)?;
+                note.engine = node.engine();
+                note.model = node.model();
                 let draft = shared.rail().feedback_note(tool.as_deref(), issue, &note)?;
                 shared.announce_drafts([agent].into());
                 Ok(Drafted { draft })

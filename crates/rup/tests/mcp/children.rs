@@ -351,7 +351,7 @@ async fn u5531a_door_tool_round_trip_and_reopen() {
         .expect("the same child still has its verified Terminal");
     assert!(original_terminal["incarnation"].is_string());
     assert!(original_terminal["program_pid"].is_number());
-    assert_ne!(terminal["incarnation"], original_terminal["incarnation"]);
+    assert_eq!(terminal["incarnation"], original_terminal["incarnation"]);
     assert_eq!(terminal["program_pid"], original_terminal["program_pid"]);
     assert_eq!(terminal["running"], true);
     let original = before

@@ -8,7 +8,6 @@ import { App } from "../App";
 import { AppSettings } from "./AppSettings";
 import { appSettings, saveAppSettings } from "./preferences";
 import { createFakeApp } from "../testing/fakeApp";
-import { RpcError } from "../app/seam";
 import { CHORDS, HELP_ROWS } from "../keys/chords";
 import { copy } from "./copy";
 import { DEFAULT_FONT_SIZE } from "../terminal/fontSize";
@@ -23,16 +22,8 @@ beforeEach(() => {
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); });
 
-const mount = async (fail = false) => {
+const mount = async () => {
   const app = createFakeApp();
-  app.handlers["models.list"] = () => {
-    if (fail) throw new RpcError(-32603, "Model list unavailable; reopen Settings to retry.");
-
-    return { engines: [
-      { id: "engine-one", label: "Engine One", models: [{ id: "model-one", label: "Model One" }], efforts: [] },
-      { id: "engine-two", label: "Engine Two", models: [{ id: "model-two", label: "Model Two" }], efforts: [] },
-    ] };
-  };
 
   render(() => <ToastHost><AppSettings app={app} project={() => "/p"} /></ToastHost>);
   await Promise.resolve();
@@ -67,19 +58,6 @@ const select = async (label: string, value: string) => {
   fireEvent.click(await screen.findByRole("option", { name: value }));
 };
 
-const pick = async (label: string, value: string) => {
-  const page = await section("Agents");
-  const trigger = page.getByLabelText(new RegExp(`^${label} `), { selector: "button" });
-  fireEvent.click(trigger);
-  const list = within(await screen.findByRole("listbox", { name: label }));
-  fireEvent.click(await list.findByRole("option", { name: value }));
-  await page.findByLabelText(`${label} ${value}`, { selector: "button" });
-  await waitFor(() => {
-    expect(trigger.textContent).toBe(value);
-    expect(trigger.getAttribute("aria-expanded")).toBe("false");
-  });
-};
-
 const commit = async (label: string, text: string, valid = true) => {
   const page = await section("Terminal");
 
@@ -99,45 +77,6 @@ const commit = async (label: string, text: string, valid = true) => {
   if (valid) await waitFor(() => expect(appSettings()[label === "Font size" ? "fontSize" : "fontFamily"]).toBe(label === "Font size" ? Number(text) : text));
 };
 
-it("u3802_changing_the_engine_resets_a_foreign_model", async () => {
-  await mount();
-  await pick("Engine", "Engine One");
-  await pick("Model", "Model One");
-  await pick("Engine", "Engine Two");
-  expect(appSettings()).toMatchObject({ engine: "engine-two", model: "" });
-});
-
-it("u3802_selecting_the_same_engine_keeps_its_model", async () => {
-  await mount();
-  await pick("Engine", "Engine One");
-  await pick("Model", "Model One");
-  await pick("Engine", "Engine One");
-  expect(appSettings().model).toBe("model-one");
-});
-
-it("u3802_the_model_picker_lists_only_the_chosen_engines_models", async () => {
-  await mount();
-  await pick("Engine", "Engine Two");
-  const page = await section("Agents");
-  fireEvent.click(page.getByLabelText(/^Model /, { selector: "button" }));
-  const list = await screen.findByRole("listbox", { name: "Model" });
-  expect(within(list).getAllByRole("option")).toHaveLength(2);
-  await pick("Model", "Model Two");
-  expect(appSettings()).toMatchObject({ engine: "engine-two", model: "model-two" });
-});
-
-it("u3802_a_failed_list_shows_the_message_and_keeps_the_choice", async () => {
-  await mount();
-  await pick("Engine", "Engine One");
-  await pick("Model", "Model One");
-  cleanup();
-  await mount(true);
-  expect(await screen.findByText(/Model list unavailable; reopen Settings to retry/)).toBeTruthy();
-  expect(appSettings()).toMatchObject({ engine: "engine-one", model: "model-one" });
-  expect(screen.getByRole("button", { name: "Engine Engine One" })).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Model Model One" })).toBeTruthy();
-});
-
 it.each([["300", "300"], ["2", "2"], ["not a number", ""], ["NaN", ""], ["Infinity", ""]])("u3803_a_bad_size_is_refused_and_changes_nothing_%s", async (invalid, shown) => {
   await mount();
   await commit("Font size", "17");
@@ -150,8 +89,6 @@ it.each([["300", "300"], ["2", "2"], ["not a number", ""], ["NaN", ""], ["Infini
 it("u4547c_settings_choices_do_not_change_the_workstream_prompt", async () => {
   const app = await mount();
   await select("Permission mode", "Plan");
-  await pick("Engine", "Engine One");
-  await pick("Model", "Model One");
   await commit("Font family", "Menlo");
   await commit("Font size", "16");
   await select("Appearance", "Dark");
@@ -159,27 +96,27 @@ it("u4547c_settings_choices_do_not_change_the_workstream_prompt", async () => {
   fireEvent.click(shortcuts.getByLabelText(/^Quick add Todo /, { selector: "button" }));
   fireEvent.keyDown(window, { key: "y", code: "KeyY", ctrlKey: true, shiftKey: true });
   await waitFor(() => expect(appSettings().quickAdd).toBe("ctrl+shift+KeyY"));
-  expect(JSON.parse(localStorage.getItem("roundup:app-settings")!)).toMatchObject({ permissionMode: "plan", engine: "engine-one", model: "model-one", fontFamily: "Menlo", fontSize: 16, mode: "dark", quickAdd: "ctrl+shift+KeyY" });
+  expect(JSON.parse(localStorage.getItem("roundup:app-settings")!)).toMatchObject({ permissionMode: "plan", fontFamily: "Menlo", fontSize: 16, mode: "dark", quickAdd: "ctrl+shift+KeyY" });
   expect(app.calls.filter(call => ["agent.setModePrompt", "agent.restartMode", "rail.startDoor"].includes(call.method))).toEqual([]);
   cleanup();
   await mount();
-  expect(appSettings()).toMatchObject({ permissionMode: "plan", engine: "engine-one", model: "model-one", fontFamily: "Menlo", fontSize: 16, mode: "dark", quickAdd: "ctrl+shift+KeyY" });
+  expect(appSettings()).toMatchObject({ permissionMode: "plan", fontFamily: "Menlo", fontSize: 16, mode: "dark", quickAdd: "ctrl+shift+KeyY" });
   await section("Terminal");
   expect((await screen.findByLabelText<HTMLInputElement>("Font size", { selector: "input" })).value).toBe("16");
 });
 
 it("u3806_an_invalid_field_falls_back_alone", async () => {
-  localStorage.setItem("roundup:app-settings", JSON.stringify({ fontSize: 1000, lineHeight: 10, letterSpacing: 2, fontWeight: 42, interfaceScale: "bad", focusMarkers: true, mode: "light", fontFamily: "Menlo", permissionMode: "plan", engine: 12, model: "kept", quickAdd: "x" }));
+  localStorage.setItem("roundup:app-settings", JSON.stringify({ fontSize: 1000, lineHeight: 10, letterSpacing: 2, fontWeight: 42, interfaceScale: "bad", focusMarkers: true, mode: "light", fontFamily: "Menlo", permissionMode: "plan", quickAdd: "x" }));
   useBrowserStorage(localStorage);
   await mount();
-  expect(appSettings()).toMatchObject({ mode: "light", fontFamily: "Menlo", permissionMode: "plan", engine: "", model: "kept", quickAdd: "alt+meta+KeyT", lineHeight: xtermOptions.lineHeight, letterSpacing: 2, fontWeight: 400, interfaceScale: "default", focusMarkers: true });
+  expect(appSettings()).toMatchObject({ mode: "light", fontFamily: "Menlo", permissionMode: "plan", quickAdd: "alt+meta+KeyT", lineHeight: xtermOptions.lineHeight, letterSpacing: 2, fontWeight: 400, interfaceScale: "default", focusMarkers: true });
   await section("Terminal");
   expect(Number((await screen.findByLabelText<HTMLInputElement>("Font size", { selector: "input" })).value)).toBeLessThan(22);
   cleanup();
   localStorage.setItem("roundup:app-settings", "not JSON");
   useBrowserStorage(localStorage);
   await mount();
-  expect(appSettings()).toMatchObject({ mode: "system", permissionMode: "", fontFamily: "", model: "" });
+  expect(appSettings()).toMatchObject({ mode: "system", permissionMode: "", fontFamily: "" });
 });
 
 it("u3804_a_clashing_chord_is_refused_naming_the_holder", async () => {
@@ -219,11 +156,10 @@ it.each(["Font size", "Line height", "Letter spacing"].flatMap(label => [[label,
 
 
 it("u4686d_controls_have_labels_and_descriptions", async () => {
-  await saveAppSettings({ engine: "engine-one" });
   await mount();
 
   for (const [page, controls] of [
-    ["Agents", [["combobox", "Permission mode"], ["button", /^Engine /], ["button", /^Model /]]],
+    ["Agents", [["combobox", "Permission mode"]]],
     ["Terminal", [["combobox", "Font family"], ["spinbutton", "Font size"]]],
     ["Shortcuts", [["button", /^Quick add Todo /]]],
     ["Pads", [["radiogroup", "Default width"]]],

@@ -1,6 +1,7 @@
 import { captureDir } from "../testing/captures";
 import { openLane } from "../todos/laneBrowser";
 import { agent, door, workstream } from "../testing/nodes";
+import { input, mountAskBar, openAsk, press } from "../ask/askFixture";
 import { openProjectPage } from "../testing/menuProbe";
 import { cleanup, fireEvent, screen, waitFor, within } from "@solidjs/testing-library";
 import { flush } from "solid-js";
@@ -9,41 +10,25 @@ import { mountNavigation } from "../testing/navigationFixture";
 
 afterEach(() => { cleanup(); localStorage.clear(); sessionStorage.clear(); });
 
-it("u4454a_the_centre_has_no_time_timeline_or_back_to_ask", async () => {
-  const { connected, daemon, nodes } = await mountNavigation(true, 0);
-  nodes.push(
-    workstream("home"),
-    agent("a0", "needs-you", "ready", { parent: "home" }),
-    door("running", "working", "Working"),
-    door("stopped", "idle", "Stopped"),
-  );
-  await connected().rail.refresh();
+it("u4454a_the_ask_draft_survives_closing_and_reopening_across_selections", async () => {
+  const tree = [workstream("home"), agent("a0", "needs-you", "ready", { parent: "home" }), door("running", "working", "Working"), door("stopped", "idle", "Stopped")];
+  const { app, connected } = await mountAskBar([], null, tree);
+  connected.showView(null);
   const draft = "  Keep this exact draft\nfor my original Project 🦉";
-  const slash = () => fireEvent.keyDown(document.body, { key: "/", code: "Slash", metaKey: true });
-  slash();
-  const typing = await screen.findByRole("textbox", { name: "Ask" });
-  fireEvent.input(typing, { target: { value: draft } });
-  fireEvent.keyDown(typing, { key: "Escape", code: "Escape" });
-  await waitFor(() => expect(document.querySelectorAll('[role="textbox"][aria-label="Ask"]')).toHaveLength(0));
+  await openAsk();
+  fireEvent.input(input()!, { target: { value: draft } });
+  press("Escape", { code: "Escape" }, input()!);
+  await waitFor(() => expect(input()).toBeNull());
 
   for (const id of ["a0", "home", "stopped", null]) {
-    connected().rail.select(id);
-    await waitFor(() => expect(connected().rail.selected()).toBe(id));
-
-    for (const role of ["tab", "button", "region"]) {
-      expect(screen.queryAllByRole(role, { name: /^(Time|Timeline|Back to Ask)$/ })).toEqual([]);
-    }
+    connected.rail.select(id);
+    flush();
   }
 
-  connected().rail.select(null);
-  slash();
-  const field = await screen.findByRole("textbox", { name: "Ask" });
-
-  if (!(field instanceof HTMLTextAreaElement)) throw new Error("Ask must be editable");
-  expect(field.value).toBe(draft);
-  expect(connected().rail.selected()).toBeNull();
-  expect(connected().project.path).toBe("/p");
-  expect(daemon.calls.filter(call => ["agent.spawn", "terminal.open", "ask.send", "message.send"].includes(call.method))).toHaveLength(0);
+  await openAsk();
+  expect(input()!.value).toBe(draft);
+  expect(connected.rail.selected()).toBeNull();
+  expect(app.calls.filter(call => ["agent.spawn", "terminal.open", "ask.send", "message.send"].includes(call.method))).toHaveLength(0);
 });
 
 it.each(["success", "refused"])("u4355_close_keeps_pending_import: %s", async outcome => {

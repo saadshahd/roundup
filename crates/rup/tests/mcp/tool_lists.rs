@@ -54,6 +54,7 @@ pub fn tool_name(method: &str) -> String {
         "agent.setOrder" => "agent_set_order".into(),
         "agent.wait_end" => "agent_wait_end".into(),
         "agent.checkReport" => "agent_check_report".into(),
+        "action.run" => "extension_run".into(),
         other => other.replace('.', "_"),
     }
 }
@@ -368,8 +369,8 @@ async fn p16_shared_pad_access_over_public_seams() {
     }
     project.daemon.abort();
     let _ = project.daemon.await;
-    let socket = project._dir.path().join("reopened.sock");
-    let serving = super::common::serve(project._dir.path(), &socket);
+    let socket = project.dir.path().join("reopened.sock");
+    let serving = super::common::serve(project.dir.path(), &socket);
     let reopened = super::client_as(&socket, contracts::Actor::user()).await;
     let listed = reopened.request("pad.list", Value::Null).await.unwrap();
     for mut pad in retained {

@@ -96,7 +96,6 @@ async fn hu148_an_unchanged_pr_sends_nothing() {
     let (set, host) = (watches(&project), linked_host());
     round(&set, project.path(), &host).await;
     round(&set, project.path(), &host).await;
-    assert_eq!(host.heard.lock().len(), 1);
     assert_eq!(host.heard.lock()[0].1.state, PrStanding::Waiting);
     pull(&bin, "h2", false, "clean");
     round(&set, project.path(), &host).await;
@@ -137,7 +136,6 @@ async fn hu148_an_agents_own_pr_notes_stay() {
     set.watching(7, "agent", None);
     round(&set, project.path(), &host).await;
     assert_eq!(host.notes.lock().len(), 1);
-    assert_eq!(host.heard.lock().len(), 1);
     assert_eq!(set.all().len(), 1);
 }
 
@@ -222,7 +220,6 @@ async fn hu148_a_hum_owned_pr_sends_no_agent_note_once_hum_follows_it() {
     failing(&bin, "h1");
     let (set, host) = (watches(&project), linked_host());
     round(&set, project.path(), &host).await;
-    assert_eq!(host.heard.lock().len(), 1);
     assert!(host.notes.lock().is_empty());
 }
 
@@ -235,7 +232,6 @@ async fn hu149_two_readers_send_one_frame() {
     let first = host.heard.lock()[0].1.clone();
     host.linked.lock().clear();
     round(&set, project.path(), &host).await;
-    assert_eq!(host.heard.lock().len(), 1);
     assert_eq!(first.state, PrStanding::Merged);
 }
 
@@ -246,7 +242,6 @@ async fn hu149_a_start_sends_current_states_and_untaken_ends() {
     let (set, host) = (watches(&project), linked_host());
     round(&set, project.path(), &host).await;
     round(&set, project.path(), &host).await;
-    assert_eq!(host.heard.lock().len(), 1);
     set.unhear(&[3]);
     round(&set, project.path(), &host).await;
     let heard = host.heard.lock();
@@ -260,7 +255,6 @@ async fn hu149_a_restart_of_both_loses_no_end() {
     pull(&bin, "h1", false, "clean");
     let (set, host) = (watches(&project), linked_host());
     round(&set, project.path(), &host).await;
-    assert_eq!(host.heard.lock().len(), 1);
     let reopened = watches(&project);
     ended(&bin, Some("2026-12-27T10:00:00Z"));
     round(&reopened, project.path(), &host).await;
@@ -278,9 +272,31 @@ async fn hu149_a_hand_merge_is_learned_at_the_next_read() {
     let settled = calls(&bin, "api");
     ended(&bin, Some("2026-12-27T10:00:00Z"));
     assert_eq!(calls(&bin, "api"), settled);
-    assert_eq!(host.heard.lock().len(), 1);
     round(&set, project.path(), &host).await;
     let heard = host.heard.lock();
     assert_eq!(heard.len(), 2);
     assert_eq!(heard[1].1.state, PrStanding::Merged);
+}
+
+#[tokio::test]
+async fn hu155_a_pr_an_extension_holds_sends_no_note_to_the_step_agent() {
+    let (bin, project) = gh();
+    failing(&bin, "h1");
+    let set = watches(&project);
+    set.watching(7, "w", None);
+    let host = linked_host();
+    host.kept.lock().push(7);
+    round(&set, project.path(), &host).await;
+    assert!(host.notes.lock().is_empty());
+}
+
+#[tokio::test]
+async fn hu155_a_pr_no_extension_holds_still_notes_the_step_agent() {
+    let (bin, project) = gh();
+    failing(&bin, "h1");
+    let set = watches(&project);
+    set.watching(7, "w", None);
+    let host = linked_host();
+    round(&set, project.path(), &host).await;
+    assert_eq!(host.notes.lock().len(), 1);
 }

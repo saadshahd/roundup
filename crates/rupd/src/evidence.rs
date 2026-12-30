@@ -101,6 +101,14 @@ impl Daemon {
         if error.code != rpc::code::NOT_FOUND {
             return error;
         }
+        if is_report_key(text) {
+            return RpcError::new(
+                rpc::code::INVALID_PARAMS,
+                format!(
+                    "`{text}` is a report key, not an Agent; `id` takes an Agent name, id or `me`"
+                ),
+            );
+        }
         let Some(message) = text
             .parse::<u32>()
             .ok()
@@ -518,4 +526,12 @@ pub(crate) fn report_delivery(
         (_, None) => "report does not name a submitted instruction; no instruction of this Work order is submitted yet".to_owned(),
     };
     Err(RpcError::conflict(&said))
+}
+
+fn is_report_key(text: &str) -> bool {
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    text.strip_prefix("report-").is_some_and(|rest| {
+        let mut parts = rest.splitn(2, '-');
+        parts.next().is_some_and(digits) && parts.next().is_none_or(digits)
+    })
 }

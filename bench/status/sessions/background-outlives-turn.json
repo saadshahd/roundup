@@ -1,0 +1,62 @@
+{
+ "id": "background-outlives-turn",
+ "source": "generated",
+ "about": "A background command runs on over a second prompt and past the end of its turn.",
+ "steps": [
+  {
+   "prompt": "Start the build in the background",
+   "after": 1.0
+  },
+  {
+   "model": {
+    "seconds": 1,
+    "tools": [
+     {
+      "tool": "shell",
+      "seconds": 18,
+      "name": "build",
+      "background": true
+     }
+    ]
+   }
+  },
+  {
+   "model": {
+    "seconds": 1,
+    "text": "The build is running."
+   }
+  },
+  {
+   "prompt": "Check the notes too",
+   "after": 3.0
+  },
+  {
+   "model": {
+    "seconds": 1,
+    "tools": [
+     {
+      "tool": "shell",
+      "seconds": 2,
+      "name": "notes"
+     }
+    ]
+   }
+  },
+  {
+   "model": {
+    "seconds": 1,
+    "text": "The notes are fine."
+   }
+  },
+  {
+   "model": {
+    "seconds": 1.5,
+    "text": "The build passed."
+   },
+   "woken": true
+  },
+  {
+   "wait": 14
+  }
+ ]
+}
