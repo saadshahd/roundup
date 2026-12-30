@@ -205,3 +205,60 @@ it("hu209_a_name_input_with_an_action_sends_on_blur", async () => {
   await waitFor(() => expect(clicks(app)).toHaveLength(1));
   expect(clicks(app)[0]).toMatchObject({ params: { element: "name", inputs: { "step-1.name": "Sweep" } } });
 });
+
+const withSave = () => ({ ...elements(), root: { kind: "stack", children: ["name", "line", "save", "discard"] }, save: { kind: "button", label: "Save", action: act("hum.save-type"), off: true, main: true }, discard: { kind: "button", label: "Discard", action: act("hum.discard") } } satisfies Record<string, Element>);
+
+const mountSave = () => mountCentre([extension, agent("a1", "idle", "", { parent: null })], { select: extension.id, prepare: app => {
+  app.handlers["panel.read"] = () => ({ dir, render: "r1", panel: { root: "root", elements: withSave() } });
+  app.handlers["panel.click"] = () => null;
+} });
+
+const afterEdit = (app: Awaited<ReturnType<typeof mount>>["app"]) => {
+  app.handlers["panel.read"] = () => ({ dir, render: "r2", panel: { root: "root", elements: { ...withSave(), name: { ...withSave().name, value: "Sweep" }, save: { ...withSave().save, off: false } } } });
+  app.emit(event({ name: "panel.changed", data: { dir, render: "r2" } }));
+};
+
+const typeThenPress = async (label: string) => {
+  const { app } = await mountSave();
+  const field = await screen.findByRole("textbox", { name: "Name" });
+  const press = screen.getByRole("button", { name: label });
+
+  field.focus();
+  fireEvent.input(field, { target: { value: "Sweep" } });
+  field.blur();
+  fireEvent.click(press);
+  await waitFor(() => expect(clicks(app)).toHaveLength(1));
+  afterEdit(app);
+
+  return { app };
+};
+
+it("hu231_one_mouse_press_on_save_sends_the_edit_and_saves", async () => {
+  const { app } = await typeThenPress("Save");
+
+  await waitFor(() => expect(clicks(app)).toHaveLength(2));
+  expect(clicks(app)[0]).toMatchObject({ params: { element: "name", inputs: { "step-1.name": "Sweep" } } });
+  expect(clicks(app)[1]).toMatchObject({ params: { render: "r2", element: "save" } });
+});
+
+it("hu231_keyboard_save_after_typing_saves_once", async () => {
+  const { app } = await mountSave();
+  const field = await screen.findByRole("textbox", { name: "Name" });
+
+  field.focus();
+  fireEvent.input(field, { target: { value: "Sweep" } });
+  screen.getByRole("button", { name: "Save" }).focus();
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(clicks(app)).toHaveLength(1));
+  afterEdit(app);
+  await waitFor(() => expect(clicks(app)).toHaveLength(2));
+  expect(clicks(app)[1]).toMatchObject({ params: { element: "save" } });
+});
+
+it("hu231_discard_after_typing_drops_the_edit", async () => {
+  const { app } = await typeThenPress("Discard");
+
+  await waitFor(() => expect(clicks(app)).toHaveLength(2));
+  expect(clicks(app)[0]).toMatchObject({ params: { element: "name" } });
+  expect(clicks(app)[1]).toMatchObject({ params: { element: "discard" } });
+});
