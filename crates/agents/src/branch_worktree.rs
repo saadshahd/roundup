@@ -24,15 +24,26 @@ impl Agents {
                     .tree()?
                     .into_iter()
                     .filter_map(|node| Some((node.worktree()?, node.id.clone())))
-                    .find(|(existing, _)| existing.branch == branch_name);
-                if let Some((existing, holder)) = existing {
+                    .filter(|(existing, _)| existing.branch == branch_name);
+                let mut kept = None;
+                for (existing, holder) in existing {
+                    let node = shared.rail().node(crate::rail::agent_id(&holder)?)?;
                     let location = shared
                         .rail()
                         .worktree_location(crate::rail::agent_id(&holder)?)?;
                     let (git, _) = shared.git.at(location.as_ref(), &project_dir);
                     if !git.is_dir(Path::new(&existing.path)) {
+                        if node.terminal_id().is_none()
+                            && !shared.runs().slot(&holder).is_some_and(Slot::is_starting)
+                        {
+                            continue;
+                        }
                         return Err(WorktreeError::Missing(existing.path).into());
                     }
+                    kept = Some((existing, location));
+                    break;
+                }
+                if let Some((existing, location)) = kept {
                     let shared_worktree = contracts::agent::Worktree {
                         adopted: true,
                         ..existing
