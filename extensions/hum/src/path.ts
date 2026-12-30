@@ -28,7 +28,7 @@ export const stepOf = (kind: Kind, state: string): string | undefined => {
 
 	const interaction = interactionOf(kind, state);
 
-	if (interaction !== undefined) return interaction.choices === undefined ? undefined : interaction.choices.some((choice) => choice.event.type === "owner-approved") ? "Review" : node.meta?.name ?? plain(state);
+	if (interaction !== undefined) return interaction.choices === undefined ? undefined : interaction.choices.some((choice) => choice.event.type === "owner-approved") ? "Review" : isTyped(kind) && state === "pick" ? "Your pick" : node.meta?.name ?? plain(state);
 
 	return node.on?.merged === undefined ? undefined : "Merge";
 };
@@ -169,6 +169,8 @@ export const pathOf = ({ todo, kind, held, state, done, turn, question, link, pa
 		if (held.stepPr !== undefined && last.state === held.stepPr.step) step.note = [`Pull request #${held.stepPr.number}`, mergeNote({ ...held, pr: held.stepPr }) ?? "Waits for GitHub"].join(": ");
 
 		if (held.parts !== undefined && (name === "Plan" || name === "Parts") && last.mark !== "next") step.note = `Split into ${held.parts.length} parts`;
+
+		if (held.draft !== undefined && isTyped(kind) && (last.state === "draft" || last.state === "pick") && last.mark !== "next") step.file = { text: "Draft", path: held.draft };
 
 		if (name === "Build" && isTyped(kind) && link !== undefined && held.pr !== undefined) step.link = { text: `#${held.pr.number}`, url: link };
 

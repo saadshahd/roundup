@@ -346,5 +346,12 @@ describe("hu157_the_accepted_types_own_names", () => {
 
 		expect(names.every((name) => named(t.panel(), name) !== undefined)).toBe(true);
 	});
+
+	it("hu157_no_accepted_type_keeps_six_names", async () => {
+		const t = await started({ ...ruledType, steps: [ask, build, checks, review, merge] });
+		const steps = t.panel()?.elements ? Object.values(t.panel()?.elements ?? {}).flatMap((one) => (one.kind === "path" ? one.steps.map((s) => s.name) : [])) : [];
+
+		expect(steps.every((name) => !["Your pick", "Write a Pad", "Look into it", "Read it", "Look at it in the App"].includes(name))).toBe(true);
+	});
 });
 
