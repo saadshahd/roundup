@@ -30,7 +30,10 @@ where
     f.until_attempt_changed(&node.id, &old).await;
     let attempt = f.attempt(&node.id).await;
     during(Arc::clone(&f), node.id.clone(), attempt).await;
-    let outcome = resuming.await.unwrap();
+    let outcome = tokio::time::timeout(crate::common::PATIENCE, resuming)
+        .await
+        .expect("the resume never ended")
+        .unwrap();
     let mut f = Arc::into_inner(f).unwrap();
     let outcome = match outcome {
         Ok(_) => return Err("resumed".into()),

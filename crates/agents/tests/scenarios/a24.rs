@@ -105,7 +105,11 @@ async fn a24_a_start_never_acknowledged_fails_within_the_bound() {
         .await;
     others_are_answered(&f).await;
 
-    let err = starting.await.unwrap().unwrap_err();
+    let err = tokio::time::timeout(crate::common::PATIENCE, starting)
+        .await
+        .expect("the resume never ended")
+        .unwrap()
+        .unwrap_err();
 
     assert!(begun.elapsed() < BOUND, "took {:?}", begun.elapsed());
     assert_eq!(err.code, code::CONFLICT);

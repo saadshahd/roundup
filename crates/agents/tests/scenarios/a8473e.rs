@@ -128,7 +128,11 @@ async fn timed_out_resume(f: Fixture, signal_attempt: Option<&str>) -> (RunEnd, 
             )
             .await;
     }
-    resuming.await.unwrap().unwrap_err();
+    tokio::time::timeout(crate::common::PATIENCE, resuming)
+        .await
+        .expect("the resume never ended")
+        .unwrap()
+        .unwrap_err();
     let mut f = Arc::into_inner(f).unwrap();
     let (stop, _) = end_of(&mut f, &node.id).await;
     assert_eq!(stop.ended_by, EndedBy::UserStop);
