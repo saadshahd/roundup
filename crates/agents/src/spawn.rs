@@ -305,11 +305,13 @@ impl Agents {
         self.shared.node(&id)
     }
 
-    fn dirs_home(&self, ctx: &Ctx, cwd: &str) -> PathBuf {
-        let worktree = (ctx.actor.kind == ActorKind::Agent)
-            .then(|| self.shared.node(&ctx.actor.id).ok())
-            .flatten()
-            .and_then(|node| node.worktree());
+    async fn dirs_home(&self, ctx: &Ctx, cwd: &str) -> PathBuf {
+        let node = if ctx.actor.kind == ActorKind::Agent {
+            self.shared.node_on_core(&ctx.actor.id).await.ok()
+        } else {
+            None
+        };
+        let worktree = node.and_then(|node| node.worktree());
         PathBuf::from(worktree.map_or_else(|| cwd.to_owned(), |worktree| worktree.path))
     }
 
@@ -521,32 +523,42 @@ impl Agents {
             .await?;
         models::adapter(node.engine().as_deref())
     }
-    fn first_prompt(
+    async fn first_prompt(
         &self,
         id: &str,
         attempt: &Ordinal,
         first: Option<String>,
     ) -> Result<(RailNode, Option<String>), RpcError> {
-        let mut rail = self.shared.rail();
-        let node = rail.node(crate::rail::agent_id(id)?)?;
-        let spawn_prompt = rail.spawn_prompt(crate::rail::agent_id(id)?)?;
-        let mut prompt = order::first_input(
-            first,
-            node.work().as_ref(),
-            spawn_prompt.as_deref(),
-            rail.pin(crate::rail::agent_id(id)?)?.as_ref(),
-            rail.order_revision(crate::rail::agent_id(id)?)?.is_some(),
-            attempt,
-        );
-        if let (Some(text), Some(revision)) =
-            (&prompt, rail.order_revision(crate::rail::agent_id(id)?)?)
-        {
-            let (delivery, kept) =
-                rail.prepare_hinted(crate::rail::agent_id(id)?, &revision, attempt, text, true)?;
-            rail.stamp_instruction(&delivery, (self.shared.clock)())?;
-            prompt = Some(kept);
-        }
-        Ok((node, prompt))
+        let (id, attempt) = (id.to_owned(), attempt.clone());
+        self.shared
+            .on_core(here!(), move |shared| {
+                let mut rail = shared.rail();
+                let node = rail.node(crate::rail::agent_id(&id)?)?;
+                let spawn_prompt = rail.spawn_prompt(crate::rail::agent_id(&id)?)?;
+                let mut prompt = order::first_input(
+                    first,
+                    node.work().as_ref(),
+                    spawn_prompt.as_deref(),
+                    rail.pin(crate::rail::agent_id(&id)?)?.as_ref(),
+                    rail.order_revision(crate::rail::agent_id(&id)?)?.is_some(),
+                    &attempt,
+                );
+                if let (Some(text), Some(revision)) =
+                    (&prompt, rail.order_revision(crate::rail::agent_id(&id)?)?)
+                {
+                    let (delivery, kept) = rail.prepare_hinted(
+                        crate::rail::agent_id(&id)?,
+                        &revision,
+                        &attempt,
+                        text,
+                        true,
+                    )?;
+                    rail.stamp_instruction(&delivery, (shared.clock)())?;
+                    prompt = Some(kept);
+                }
+                Ok((node, prompt))
+            })
+            .await
     }
 
     #[async_recursion::async_recursion]
@@ -558,8 +570,8 @@ impl Agents {
     ) -> Result<String, RpcError> {
         let (id, attempt, cwd) = (launch.id, launch.attempt, launch.cwd);
         let adapter = self.adapter_of(id).await?;
-        let (_, prompt) = self.first_prompt(id, attempt, first)?;
-        let record = self.shared.worktree_of(id)?;
+        let (_, prompt) = self.first_prompt(id, attempt, first).await?;
+        let record = self.shared.worktree_on_core(id).await?;
         if let Some(record) = &record
             && !self
                 .shared

@@ -25,7 +25,7 @@ impl Agents {
         if mode {
             self.mode_of(ctx, &params)?;
         }
-        let home = self.dirs_home(ctx, &params.cwd);
+        let home = self.dirs_home(ctx, &params.cwd).await;
         dirs::check(&params.launch.extra_dirs, params.engine.as_deref(), &home)?;
         let engine = params.engine.take();
         let machine = if params.machine.is_none() {
@@ -35,7 +35,9 @@ impl Agents {
         } else {
             None
         };
-        let pair = self.choose_child(&mut params.launch, lean.as_ref(), engine)?;
+        let pair = self
+            .choose_child(&mut params.launch, lean.as_ref(), engine)
+            .await?;
         let (mode_prompt, (order, spawn_prompt)) = if mode {
             (params.prompt.take(), (None, None))
         } else {

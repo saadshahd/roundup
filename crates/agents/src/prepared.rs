@@ -99,16 +99,18 @@ fn invalid(message: impl Into<String>) -> RpcError {
     RpcError::new(code::INVALID_PARAMS, message)
 }
 
-impl Agents {
+impl Shared {
     pub(super) fn prepared_mode(&self) -> Result<Option<Prepared>, RpcError> {
-        let rail = self.shared.rail();
+        let rail = self.rail();
         if !rail.get_worktrees()?.on {
             return Ok(None);
         }
         let prepared = rail.get_prepared()?;
         Ok((!prepared.enrolled.is_empty()).then_some(prepared))
     }
+}
 
+impl Agents {
     pub(super) async fn set_prepared(&self, prepared: Prepared) -> Result<(), RpcError> {
         if prepared.readiness.as_deref() == Some("") || prepared.setup.as_deref() == Some("") {
             return Err(invalid("readiness and setup must not be empty"));
