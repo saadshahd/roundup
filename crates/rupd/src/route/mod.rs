@@ -153,6 +153,7 @@ impl Daemon {
                     .is_some_and(|who| who.kind == ActorKind::Agent)))
         .then(|| agents::call_input(&params));
         let pad_read = policy::read_pad_name(method, &params);
+        let create_pad = policy::create_pad_name(method, &params);
         let agent_refs = policy::agent_refs(method, &params);
         let read_terminal = TERMINAL_ID_METHODS
             .contains(&method)
@@ -168,6 +169,14 @@ impl Daemon {
         let outcome = outcome
             .map_err(|err| explain_missing_terminal_id(method, err))
             .map_err(|err| explain_numbered_pad(pad_read.as_deref(), err));
+        let (outcome, existing_pad) = match (outcome, &create_pad) {
+            (Err(err), Some(name)) => {
+                let (err, exists) =
+                    crate::create_conflict::judge_create_conflict(&*self.pads, name, err);
+                (Err(err), exists)
+            }
+            (outcome, _) => (outcome, false),
+        };
         let removed_agent = match &outcome {
             Err(err) if err.code == code::NOT_FOUND => {
                 let mut removed = false;
@@ -183,6 +192,7 @@ impl Daemon {
             && self.automatic_reports()
             && !refused_while_stopping(method, err)
             && !removed_agent
+            && !existing_pad
             && !(err.code == code::NOT_FOUND
                 && read_terminal
                     .as_deref()

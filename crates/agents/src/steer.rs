@@ -15,14 +15,20 @@ impl Shared {
         let Some(shared) = self.me.upgrade() else {
             return;
         };
-        let (completion, startup_context) = match self.runs().slot(id) {
-            Some(Slot::Running(run)) if run.attempt() == attempt => {
-                (run.first().completion(), run.startup_context())
-            }
-            _ => return,
-        };
         let (id, attempt) = (id.to_owned(), attempt.to_owned());
         tokio::spawn(async move {
+            let probe = (id.clone(), attempt.clone());
+            let Some((completion, startup_context)) = shared
+                .on_core(here!(), move |shared| match shared.runs().slot(&probe.0) {
+                    Some(Slot::Running(run)) if run.attempt() == probe.1 => {
+                        Some((run.first().completion(), run.startup_context()))
+                    }
+                    _ => None,
+                })
+                .await
+            else {
+                return;
+            };
             let mut prompt = prompt;
             if startup_context {
                 let context = async { shared.wiring.context(shared.tree()?, id.clone()).await };

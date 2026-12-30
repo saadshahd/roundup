@@ -15,6 +15,8 @@ import type { RailNode } from "@contracts/agent/RailNode";
 import { agent, workstream } from "../testing/nodes";
 import { message } from "../testing/centreFixture";
 import { padRow } from "../testing/rowPatchRig";
+import { Walk } from "./Walk";
+import { walkStorage } from "./walkStorage";
 
 Range.prototype.getClientRects ??= () => document.body.getClientRects();
 
@@ -32,6 +34,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
+  sessionStorage.clear();
   useRenderers(bundledRenderers);
 });
 
@@ -545,4 +549,58 @@ it("pk18_a_block_with_no_place_sends_nothing_and_shows_one_error", async () => {
   pickOption(0);
   await waitFor(() => expect(host.textContent).toContain(copy.pickBlockMissing));
   expect(send).not.toHaveBeenCalled();
+  host.remove();
+});
+
+it("pk18_walk_view_names_pick_blocks_with_heading_above_and_pad_wide_index_and_restores_recorded", async () => {
+  const mounted = await mountAskBar([], null, undefined);
+
+  mounted.app.handlers["pad.pick"] = () => picked("Clarify Flow Prototype", { id: "docs", name: "docs" });
+
+  const text = [
+    "## Taste Choice — Flow Layout",
+    "",
+    three(),
+    "## Next Step",
+    "",
+    three(),
+  ].join("\n");
+
+  render(() => <ToastHost><ConnectedProjectContext value={mounted.connected}>
+    <Walk
+      name="Clarify Flow Prototype"
+      home={null}
+      text={text}
+      picks={[{ block: "pick 1 under “Taste Choice — Flow Layout”", letter: "B" }]}
+      storage={walkStorage("/project")}
+      reducedMotion={() => true}
+      onFinish={() => {}}
+    />
+  </ConnectedProjectContext></ToastHost>);
+
+  await waitFor(() => expect(document.querySelector(".visual-pick")).not.toBeNull());
+  expect(at(1).getAttribute("aria-pressed") ?? at(1).getAttribute("aria-checked")).toBe("true");
+  expect(line()).toBe(copy.pickEarlier(copy.pickLead("B", false)));
+
+  pickOption(0);
+  await waitFor(() => expect(picks(mounted.app)).toHaveLength(1));
+  expect(picks(mounted.app)[0]).toEqual({
+    name: "Clarify Flow Prototype",
+    block: "pick 1 under “Taste Choice — Flow Layout”",
+    letter: "A",
+    body: "changed pick to A “Flow” in pick 1 under “Taste Choice — Flow Layout” of “Clarify Flow Prototype”",
+  });
+
+  fireEvent.click(document.querySelector<HTMLButtonElement>(".walk-arrow[data-side='right']") ?? document.body);
+  await waitFor(() => expect(document.querySelector<HTMLElement>("[data-walk]")?.dataset.step).toBe("2"));
+  await waitFor(() => expect(line()).toBe(""));
+
+  pickOption(2);
+  await waitFor(() => expect(picks(mounted.app)).toHaveLength(2));
+  expect(picks(mounted.app)[1]).toEqual({
+    name: "Clarify Flow Prototype",
+    block: "pick 2 under “Next Step”",
+    letter: "C",
+    body: "picked C “Plain” in pick 2 under “Next Step” of “Clarify Flow Prototype”",
+  });
 });

@@ -10,6 +10,7 @@ use rail::NewAgent;
 mod dirs;
 #[cfg(test)]
 mod idle_tests;
+mod request;
 mod start;
 
 #[derive(Clone, Copy)]
@@ -100,7 +101,7 @@ impl Agents {
     ) -> Result<RailNode, RpcError> {
         let called = tokio::time::Instant::now();
         let named = params.machine.clone();
-        let mut request = self.spawn_request(ctx, params)?;
+        let mut request = self.spawn_request(ctx, params).await?;
         if let Some(takes) = takes {
             request.parent.clone_from(&takes.parent);
             request.spawner = None;
@@ -115,7 +116,7 @@ impl Agents {
         }
         if request.role == Some(contracts::agent::SpawnRole::Mode) {
             self.note_start(&request)?;
-            return self.insert_nested_mode(ctx, &request);
+            return self.insert_nested_mode(ctx, request).await;
         }
         let retaking = takes.is_some();
         let (request, inserted) = self
@@ -133,7 +134,7 @@ impl Agents {
         let inserted = inserted?;
         let (id, attempt) = match inserted {
             Ok(inserted) => inserted,
-            Err(first) => return self.answer_spawn(&first, called),
+            Err(first) => return self.answer_spawn(&first, called).await,
         };
         let request = Box::pin(self.write_files(&id, &attempt, request)).await?;
         if let Some(from) = takes.and_then(|takes| takes.inherits.as_deref()) {
@@ -191,7 +192,7 @@ impl Agents {
             Self::touch_creation(ctx, &id, request.start_attribution.as_ref())?;
         }
         ctx.emit(EventData::RailChanged);
-        self.answer_spawn(&id, called)
+        self.answer_spawn(&id, called).await
     }
 
     fn mark_start_failed(
@@ -240,15 +241,24 @@ impl Agents {
             .await
     }
 
-    fn answer_spawn(&self, id: &str, called: tokio::time::Instant) -> Result<RailNode, RpcError> {
-        if called.elapsed() < rpc::CALL_TIMEOUT
-            && let Some(call) = self
-                .shared
-                .runs()
-                .agent_mut(id)
-                .and_then(|agent| agent.facts.spawned.as_mut())
-        {
-            call.heard = true;
+    async fn answer_spawn(
+        &self,
+        id: &str,
+        called: tokio::time::Instant,
+    ) -> Result<RailNode, RpcError> {
+        if called.elapsed() < rpc::CALL_TIMEOUT {
+            let id = id.to_owned();
+            self.shared
+                .on_core(here!(), move |shared| {
+                    if let Some(call) = shared
+                        .runs()
+                        .agent_mut(&id)
+                        .and_then(|agent| agent.facts.spawned.as_mut())
+                    {
+                        call.heard = true;
+                    }
+                })
+                .await;
         }
         self.shared.node(id)
     }
@@ -273,249 +283,35 @@ impl Agents {
         }
     }
 
-    pub(super) fn spawn_request(
+    async fn insert_nested_mode(
         &self,
         ctx: &Ctx,
-        mut params: SpawnParams,
-    ) -> Result<SpawnRequest, RpcError> {
-        let size = self.check_spawner(ctx, &mut params)?;
-        self.read_relative_cwd(ctx, &mut params)?;
-        check_pin(params.pin.as_ref())?;
-        let by_agent = ctx.actor.kind == ActorKind::Agent;
-        let mode = params.role == Some(contracts::agent::SpawnRole::Mode);
-        let lean = if mode {
-            None
-        } else {
-            self.lean_of(&mut params, by_agent)?
-        };
-        let role = order::check_role(
-            params.role,
-            by_agent,
-            by_agent && !mode && params.prompt.is_some() && params.launch.order.is_none(),
-        )?;
-        if mode {
-            self.mode_of(ctx, &params)?;
-        }
-        let home = self.dirs_home(ctx, &params.cwd);
-        dirs::check(&params.launch.extra_dirs, params.engine.as_deref(), &home)?;
-        let engine = params.engine.take();
-        let pair = self.choose_child(&mut params.launch, lean.as_ref(), engine)?;
-        let (mode_prompt, (order, spawn_prompt)) = if mode {
-            (params.prompt.take(), (None, None))
-        } else {
-            (
-                None,
-                order::order_of(params.prompt, params.launch.order, by_agent)?,
-            )
-        };
-        if let Some(order) = &order {
-            order::check_fits(order, spawn_prompt.as_deref(), params.pin.as_ref(), role)?;
-        }
-        let given = params
-            .name
-            .as_deref()
-            .map(name::given)
-            .transpose()
-            .map_err(|reason| RpcError::new(code::INVALID_PARAMS, reason))?;
-        Ok(SpawnRequest {
-            by_user_named: given.is_some()
-                && ctx.actor.kind == ActorKind::User
-                && params.app_named != Some(true),
-            settle_name: given.is_some() && !(params.app_named == Some(true) && !by_agent),
-            given,
-            parent: params.launch.parent,
-            visibility: params.launch.visibility.unwrap_or_default(),
-            role,
-            order,
-            spawn_prompt,
-            spawner: by_agent.then(|| ctx.actor.id.clone()),
-            pair,
-            lean,
-            start_settings: params.launch.settings,
-            extra_dirs: params.launch.extra_dirs,
-            start_attribution: params.start_attribution,
-            size,
-            cwd: params.cwd,
-            branch: params.worktree.clone().map(|w| w.branch),
-            base: params.worktree.and_then(|w| w.base),
-            machine: match params.machine {
-                Some(machine) => Some(machine),
-                None => self.shared.rail().get_machine()?,
-            },
-            permission: params.permission_mode.into(),
-            before: None,
-            mode_prompt,
-            pin: params.pin,
-        })
-    }
-
-    fn mode_of(&self, ctx: &Ctx, params: &SpawnParams) -> Result<(), RpcError> {
-        let refuse = |reason: &str| Err(RpcError::new(code::INVALID_PARAMS, reason.to_owned()));
-        let caller = self.shared.node(&ctx.actor.id)?;
-        if caller.kind() != NodeKind::Agent || caller.parent.is_some() {
-            return Err(RpcError::conflict(
-                "a Mode starts only under a root Agent outside any Workstream",
-            ));
-        }
-        if params.launch.order.is_some() {
-            return refuse("a Mode takes a first prompt, not an order");
-        }
-        if params.scout.is_some() || params.extras.is_some() {
-            return refuse("a Mode launches with the user's whole setup: no scout or extras");
-        }
-        if params
-            .name
-            .as_deref()
-            .is_none_or(|name| name.trim().is_empty())
-        {
-            return refuse("a Mode needs a name");
-        }
-        match params.prompt.as_deref() {
-            Some(prompt) if !prompt.trim().is_empty() => {
-                if prompt.chars().count() > contracts::agent::MODE_PROMPT_MAX {
-                    return refuse("the Mode prompt is too long");
+        request: SpawnRequest,
+    ) -> Result<RailNode, RpcError> {
+        let dir = self.dir.clone();
+        let id = self
+            .shared
+            .on_core(here!(), move |shared| -> Result<String, RpcError> {
+                let mut rail = shared.rail();
+                let id = Self::insert_node(&mut rail, &request)?.base.id;
+                Self::save_files(&dir, &id, &request)?;
+                if request.given.is_some() {
+                    rail.set_user_named(crate::rail::agent_id(&id)?)?;
                 }
-            }
-            _ => return refuse("a Mode needs a first prompt"),
-        }
-        Ok(())
-    }
-
-    fn insert_nested_mode(&self, ctx: &Ctx, request: &SpawnRequest) -> Result<RailNode, RpcError> {
-        let mut rail = self.shared.rail();
-        let id = Self::insert_node(&mut rail, request)?.base.id;
-        Self::save_files(&self.dir, &id, request)?;
-        if request.given.is_some() {
-            rail.set_user_named(crate::rail::agent_id(&id)?)?;
-        }
-        drop(rail);
+                Ok(id)
+            })
+            .await?;
         ctx.emit(EventData::RailChanged);
         self.shared.node(&id)
     }
 
-    fn check_spawner(&self, ctx: &Ctx, params: &mut SpawnParams) -> Result<(u16, u16), RpcError> {
-        if params.start_attribution.is_some() && ctx.actor.kind == ActorKind::Ext {
-            return Err(RpcError::forbidden(
-                "an Extension may not supply start attribution",
-            ));
-        }
-        if params.launch.visibility == Some(contracts::agent::RailVisibility::Internal) {
-            let rail = self.shared.rail();
-            if ctx.actor.kind == ActorKind::Agent
-                && rail.node(crate::rail::agent_id(&ctx.actor.id)?)?.kind() != NodeKind::Workstream
-            {
-                return Err(RpcError::forbidden(
-                    "only a Door may start internal children",
-                ));
-            }
-        }
-        let size = self.terminal_size(params.cols, params.rows)?;
-        models::check_engine(params.engine.as_deref())?;
-        self.check_on(params.engine.as_deref())?;
-        models::check_permissions(&ctx.actor, params.permission_mode)?;
-        if let Some(settings) = &params.launch.settings {
-            if ctx.actor.kind == ActorKind::Agent {
-                return Err(RpcError::forbidden(
-                    "only the user or the Project's program starts an Agent with settings",
-                ));
-            }
-            claude_code::start_settings::check(settings)?;
-        }
-        if ctx.actor.kind == ActorKind::Agent {
-            let agent = self
-                .shared
-                .rail()
-                .node(crate::rail::agent_id(&ctx.actor.id)?)
-                .is_ok();
-            if !agent {
-                return Err(RpcError::forbidden(format!(
-                    "{} is not an Agent and may not start an Agent",
-                    ctx.actor.id
-                )));
-            }
-            params.launch.parent = Some(ctx.actor.id.clone());
-        } else if let Some(parent) = &params.launch.parent
-            && self
-                .shared
-                .rail()
-                .node(crate::rail::agent_id(parent)?)?
-                .kind()
-                == NodeKind::Agent
-        {
-            return Err(RpcError::conflict(format!(
-                "{parent} is an Agent: only an Agent's own start nests under it"
-            )));
-        }
-        Ok(size)
-    }
-
-    fn read_relative_cwd(&self, ctx: &Ctx, params: &mut SpawnParams) -> Result<(), RpcError> {
-        if params.cwd.is_empty() {
-            if ctx.actor.kind != ActorKind::Agent {
-                return Err(RpcError::new(
-                    code::INVALID_PARAMS,
-                    format!(
-                        "cwd is required; use the project folder {}",
-                        self.project_dir().display()
-                    ),
-                ));
-            }
-            params.cwd = ".".to_owned();
-        }
-        let given = Path::new(&params.cwd);
-        if given.is_absolute() || ctx.actor.kind != ActorKind::Agent {
-            return Ok(());
-        }
-        let base = {
-            let node = self.shared.node(&ctx.actor.id)?;
-            node.worktree()
-                .map(|worktree| worktree.path)
-                .or_else(|| match self.shared.runs().slot(&ctx.actor.id) {
-                    Some(Slot::Running(run)) => Some(run.cwd().to_owned()),
-                    _ => None,
-                })
-        }
-        .ok_or_else(|| {
-            RpcError::new(
-                code::INVALID_PARAMS,
-                format!(
-                    "cwd {} is relative and {} has no folder to read it against; pass an absolute cwd",
-                    params.cwd, ctx.actor.id
-                ),
-            )
-        })?;
-        let joined = Path::new(&base).join(given);
-        let project = self.project_dir();
-        let real = joined.canonicalize().unwrap_or_else(|_| joined.clone());
-        let real_project = project
-            .canonicalize()
-            .unwrap_or_else(|_| project.to_owned());
-        let inside = real.starts_with(&real_project)
-            || self
-                .worktree_roots()?
-                .iter()
-                .any(|root| root.canonicalize().is_ok_and(|root| real.starts_with(root)));
-        if !inside {
-            return Err(RpcError::new(
-                code::INVALID_PARAMS,
-                format!(
-                    "cwd {} read against {} is {}, outside the project folder {}",
-                    params.cwd,
-                    base,
-                    real.display(),
-                    real_project.display()
-                ),
-            ));
-        }
-        params.cwd = real.to_string_lossy().into_owned();
-        Ok(())
-    }
-
-    fn dirs_home(&self, ctx: &Ctx, cwd: &str) -> PathBuf {
-        let worktree = (ctx.actor.kind == ActorKind::Agent)
-            .then(|| self.shared.node(&ctx.actor.id).ok())
-            .flatten()
-            .and_then(|node| node.worktree());
+    async fn dirs_home(&self, ctx: &Ctx, cwd: &str) -> PathBuf {
+        let node = if ctx.actor.kind == ActorKind::Agent {
+            self.shared.node_on_core(&ctx.actor.id).await.ok()
+        } else {
+            None
+        };
+        let worktree = node.and_then(|node| node.worktree());
         PathBuf::from(worktree.map_or_else(|| cwd.to_owned(), |worktree| worktree.path))
     }
 
@@ -727,32 +523,42 @@ impl Agents {
             .await?;
         models::adapter(node.engine().as_deref())
     }
-    fn first_prompt(
+    async fn first_prompt(
         &self,
         id: &str,
         attempt: &Ordinal,
         first: Option<String>,
     ) -> Result<(RailNode, Option<String>), RpcError> {
-        let mut rail = self.shared.rail();
-        let node = rail.node(crate::rail::agent_id(id)?)?;
-        let spawn_prompt = rail.spawn_prompt(crate::rail::agent_id(id)?)?;
-        let mut prompt = order::first_input(
-            first,
-            node.work().as_ref(),
-            spawn_prompt.as_deref(),
-            rail.pin(crate::rail::agent_id(id)?)?.as_ref(),
-            rail.order_revision(crate::rail::agent_id(id)?)?.is_some(),
-            attempt,
-        );
-        if let (Some(text), Some(revision)) =
-            (&prompt, rail.order_revision(crate::rail::agent_id(id)?)?)
-        {
-            let (delivery, kept) =
-                rail.prepare_hinted(crate::rail::agent_id(id)?, &revision, attempt, text, true)?;
-            rail.stamp_instruction(&delivery, (self.shared.clock)())?;
-            prompt = Some(kept);
-        }
-        Ok((node, prompt))
+        let (id, attempt) = (id.to_owned(), attempt.clone());
+        self.shared
+            .on_core(here!(), move |shared| {
+                let mut rail = shared.rail();
+                let node = rail.node(crate::rail::agent_id(&id)?)?;
+                let spawn_prompt = rail.spawn_prompt(crate::rail::agent_id(&id)?)?;
+                let mut prompt = order::first_input(
+                    first,
+                    node.work().as_ref(),
+                    spawn_prompt.as_deref(),
+                    rail.pin(crate::rail::agent_id(&id)?)?.as_ref(),
+                    rail.order_revision(crate::rail::agent_id(&id)?)?.is_some(),
+                    &attempt,
+                );
+                if let (Some(text), Some(revision)) =
+                    (&prompt, rail.order_revision(crate::rail::agent_id(&id)?)?)
+                {
+                    let (delivery, kept) = rail.prepare_hinted(
+                        crate::rail::agent_id(&id)?,
+                        &revision,
+                        &attempt,
+                        text,
+                        true,
+                    )?;
+                    rail.stamp_instruction(&delivery, (shared.clock)())?;
+                    prompt = Some(kept);
+                }
+                Ok((node, prompt))
+            })
+            .await
     }
 
     #[async_recursion::async_recursion]
@@ -764,8 +570,8 @@ impl Agents {
     ) -> Result<String, RpcError> {
         let (id, attempt, cwd) = (launch.id, launch.attempt, launch.cwd);
         let adapter = self.adapter_of(id).await?;
-        let (_, prompt) = self.first_prompt(id, attempt, first)?;
-        let record = self.shared.worktree_of(id)?;
+        let (_, prompt) = self.first_prompt(id, attempt, first).await?;
+        let record = self.shared.worktree_on_core(id).await?;
         if let Some(record) = &record
             && !self
                 .shared
@@ -814,18 +620,18 @@ impl Agents {
             }
         };
         let had_prompt = prompt.is_some();
-        let prompts = self.shared.finish_starting(id, attempt, |named| {
-            Run::starting(
+        let cwd = effective_cwd.to_string_lossy().into_owned();
+        let prompts = self
+            .finish_started(
+                id,
+                attempt,
                 adapter,
-                Arc::clone(&self.shared.clock),
-                attempt.clone(),
                 spawned.id.clone(),
-                effective_cwd.to_string_lossy().into_owned(),
+                cwd,
                 prompt,
                 startup_context,
-                named,
             )
-        });
+            .await;
         let prompts = match prompts {
             Ok(prompts) => prompts,
             Err(err) => {
@@ -907,9 +713,10 @@ impl Agents {
             )
             .when(crate::rail::error::StoreError::busy)
             .await;
-            let attached = attached
-                .map_err(RpcError::from)
-                .and_then(|()| self.save_owner(id, &spawned.id, socket));
+            let attached = match attached {
+                Ok(()) => self.save_owner_on_core(id, &spawned.id, socket).await,
+                Err(err) => Err(RpcError::from(err)),
+            };
             if let Err(err) = attached {
                 report_undo(
                     "kill the Agent's Terminal",
@@ -919,6 +726,37 @@ impl Agents {
             }
         }
         Ok(spawned)
+    }
+}
+
+impl Agents {
+    #[allow(clippy::too_many_arguments)]
+    async fn finish_started(
+        &self,
+        id: &str,
+        attempt: &Ordinal,
+        adapter: crate::models::Adapter,
+        terminal: String,
+        cwd: String,
+        prompt: Option<String>,
+        startup_context: bool,
+    ) -> Result<Vec<String>, RpcError> {
+        let clock = Arc::clone(&self.shared.clock);
+        let run_attempt = attempt.clone();
+        self.shared
+            .finish_starting_on_core(id, attempt, move |named| {
+                Run::starting(
+                    adapter,
+                    clock,
+                    run_attempt,
+                    terminal,
+                    cwd,
+                    prompt,
+                    startup_context,
+                    named,
+                )
+            })
+            .await
     }
 }
 

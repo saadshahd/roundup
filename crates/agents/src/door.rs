@@ -421,7 +421,7 @@ impl Agents {
         } else {
             (model, effort)
         };
-        let pair = self.choose(role, engine, model, effort)?;
+        let pair = self.choose(role, engine, model, effort).await?;
         if resumes {
             if own {
                 let current = models::current();

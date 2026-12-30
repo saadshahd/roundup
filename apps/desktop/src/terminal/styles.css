@@ -289,6 +289,18 @@
   font-size: var(--text-caption);
 }
 
+.pane .quota-stop {
+  position: absolute;
+  top: 0;
+  right: var(--space-4);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: var(--terminal-inset);
+  font-size: var(--text-caption);
+}
+
 .stopped-bar [data-busy-button] {
   justify-items: start;
 }

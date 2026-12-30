@@ -181,13 +181,11 @@ impl Listing {
     }
 
     fn finish(&self, read: Result<Models, String>, saved: Option<&std::path::Path>) {
-        let refused = std::mem::take(
-            &mut self
-                .run
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .refused,
-        );
+        let mut run = self
+            .run
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let refused = std::mem::take(&mut run.refused);
         let read = read.and_then(|mut models| {
             models.retain(|(id, _)| !refused.contains(id));
             if models.is_empty() {
@@ -203,10 +201,7 @@ impl Listing {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .record(read);
-        self.run
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .in_flight = false;
+        run.in_flight = false;
     }
 
     #[cfg(test)]
@@ -248,6 +243,10 @@ impl Listing {
     }
 
     pub(crate) fn refuse(&self, id: &str) {
+        let mut run = self
+            .run
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let kept = self
             .models
             .lock()
@@ -263,10 +262,6 @@ impl Listing {
                 .unwrap_or_default();
             save(&dir.join(self.file), &models);
         }
-        let mut run = self
-            .run
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if run.in_flight {
             run.refused.push(id.to_owned());
         }

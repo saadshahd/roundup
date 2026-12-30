@@ -543,6 +543,7 @@ mod stop_handover;
 mod terminal_guards;
 pub use stop_handover::{StopRead, StopTurn, stop_fields};
 mod engines;
+mod inbox_reach;
 mod store;
 mod wiring;
 mod worktree_hold;
@@ -693,10 +694,6 @@ impl Agents {
                 Observation::Delivered,
             )
             .map(drop)
-    }
-
-    pub fn save_owner_for_test(&self, id: &str, terminal_id: &str) -> Result<(), RpcError> {
-        self.save_owner(id, terminal_id, rpc::socket_path().ok())
     }
 
     pub fn set_status_for_test(&self, id: &str, status: Status) {

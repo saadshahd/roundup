@@ -157,6 +157,13 @@ pub(crate) fn read_pad_name(method: &str, params: &serde_json::Value) -> Option<
         .map(str::to_owned)
 }
 
+pub(crate) fn create_pad_name(method: &str, params: &serde_json::Value) -> Option<String> {
+    (method == "pad.create")
+        .then(|| params.get("name").and_then(serde_json::Value::as_str))
+        .flatten()
+        .map(str::to_owned)
+}
+
 pub(crate) fn policy(method: &str) -> Option<&'static Policy> {
     TABLE
         .binary_search_by_key(&method, |row| row.0)
