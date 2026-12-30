@@ -77,7 +77,6 @@ const headingOf = (line: string): string | null => {
   return tokens ? words(tokens) : inline;
 };
 
-/** Compute each pick block's Pad-wide 1-based index and nearest heading above, matching `crates/pads/src/pick.rs`. */
 export const pickPlaces = (text: string): BlockPlace[] => {
   const found: BlockPlace[] = [];
   let heading: string | null = null;
@@ -110,7 +109,6 @@ export const pickPlaces = (text: string): BlockPlace[] => {
   return found;
 };
 
-/** Compute the starting 0-based Pad-wide pick index for each Walk step. */
 export const stepPickOffsets = (steps: readonly WalkStep[]): number[] => {
   const offsets: number[] = [];
   let total = 0;
