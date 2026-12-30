@@ -127,7 +127,7 @@ impl Agents {
     ) -> Result<contracts::agent::PromptReply, RpcError> {
         {
             let PromptParams { id, text } = p;
-            self.may_steer(&ctx.actor, &id, "Steer")?;
+            self.may_steer(&ctx.actor, &id, "Steer").await?;
             let steer = if ctx.actor.kind == ActorKind::User && text.starts_with('/') {
                 Steer::User(&text)
             } else {
@@ -182,7 +182,7 @@ impl Agents {
         let shared = &self.shared;
         {
             let NodeId { id } = p;
-            self.may_steer(&ctx.actor, &id, "Interrupt")?;
+            self.may_steer(&ctx.actor, &id, "Interrupt").await?;
             shared
                 .interrupt(&id, ctx.actor.kind != ActorKind::User)
                 .await?;

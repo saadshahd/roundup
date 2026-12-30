@@ -701,9 +701,10 @@ impl Agents {
             )
             .when(crate::rail::error::StoreError::busy)
             .await;
-            let attached = attached
-                .map_err(RpcError::from)
-                .and_then(|()| self.save_owner(id, &spawned.id, socket));
+            let attached = match attached {
+                Ok(()) => self.save_owner_on_core(id, &spawned.id, socket).await,
+                Err(err) => Err(RpcError::from(err)),
+            };
             if let Err(err) = attached {
                 report_undo(
                     "kill the Agent's Terminal",

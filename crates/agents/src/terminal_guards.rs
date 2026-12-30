@@ -2,15 +2,26 @@ use super::*;
 use crate::core::here;
 
 impl Agents {
-    pub(super) fn may_steer(&self, actor: &Actor, id: &str, verb: &str) -> Result<(), RpcError> {
+    pub(super) async fn may_steer(
+        &self,
+        actor: &Actor,
+        id: &str,
+        verb: &str,
+    ) -> Result<(), RpcError> {
         if actor.kind == ActorKind::Ext {
+            let wire = id.to_owned();
+            let name = self
+                .shared
+                .on_core(here!(), move |shared| {
+                    shared.rail().name_or_gone(&wire).map_err(RpcError::from)
+                })
+                .await?;
             return Err(RpcError::forbidden(format!(
-                "{} may not {verb} {}",
-                actor.id,
-                self.rail_name(id)?
+                "{} may not {verb} {name}",
+                actor.id
             )));
         }
-        self.shared.guard_reach(actor, id, false)
+        self.shared.guard_reach_on_core(actor, id, false).await
     }
 
     pub async fn guard_reach(&self, actor: &Actor, id: &str, itself: bool) -> Result<(), RpcError> {
