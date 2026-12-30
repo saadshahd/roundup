@@ -93,6 +93,21 @@ impl Agents {
         self.spawn_in(ctx, params, None).await
     }
 
+    async fn take_worktree(&self, from: &str, id: &str) -> Result<(), RpcError> {
+        let (wire, to) = (from.to_owned(), crate::rail::agent_id(id)?);
+        self.shared
+            .on_core(here!(), move |shared| -> Result<(), RpcError> {
+                let mut rail = shared.rail();
+                let from = crate::rail::agent_id(&wire)?;
+                if let Some(tree) = rail.node(from)?.worktree() {
+                    let location = rail.worktree_location(from)?;
+                    rail.set_worktree(to, &tree, location.as_ref())?;
+                }
+                Ok(())
+            })
+            .await
+    }
+
     pub(super) async fn spawn_in(
         &self,
         ctx: &Ctx,
@@ -138,6 +153,7 @@ impl Agents {
         };
         let request = Box::pin(self.write_files(&id, &attempt, request)).await?;
         if let Some(from) = takes.and_then(|takes| takes.inherits.as_deref()) {
+            self.take_worktree(from, &id).await?;
             self.move_todos(ctx, from, &id).await;
         }
         ctx.emit(EventData::RailChanged);
@@ -534,6 +550,11 @@ impl Agents {
             .on_core(here!(), move |shared| {
                 let mut rail = shared.rail();
                 let node = rail.node(crate::rail::agent_id(&id)?)?;
+                if let Some(kept) =
+                    rail.first_instruction_text(crate::rail::agent_id(&id)?, &attempt)?
+                {
+                    return Ok((node, Some(kept)));
+                }
                 let spawn_prompt = rail.spawn_prompt(crate::rail::agent_id(&id)?)?;
                 let mut prompt = order::first_input(
                     first,

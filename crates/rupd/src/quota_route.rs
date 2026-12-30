@@ -75,6 +75,9 @@ impl Day {
         let Some((engine, model)) = self.agents.note_quota_exhausted(id, until).await? else {
             return Ok(());
         };
+        if self.agents.is_door(id).await {
+            return Ok(());
+        }
         let _continuing = self.agents.continuing(id);
         let pad = format!("note-{id}");
         let read = self

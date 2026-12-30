@@ -1,10 +1,10 @@
 #[path = "support/mode_engines.rs"]
-mod mode_engines;
+pub(crate) mod mode_engines;
 #[path = "support/mode_prompt.rs"]
 mod mode_prompt;
 use crate::{child_run, door_terminal, door_terminals, idle, rupd_harness, user_steer};
 use child_run::BOUND;
-use door_terminals::{order_child, recorded_bytes};
+use door_terminals::{order_child, order_child_with, recorded_bytes};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use rpc::Client;
@@ -215,7 +215,10 @@ async fn door_write_lost_input_thread_result_stays_unknown() {
 
 #[tokio::test]
 async fn door_interrupt_completion_accounts_for_a_blocked_escape() {
-    let (run, caller) = order_child().await;
+    let (run, caller) = order_child_with(|project| {
+        std::fs::write(project.join("interrupt-bound-ms"), "500").unwrap();
+    })
+    .await;
     idle(&run).await;
     rupd_harness::agent_spool_drained(run.dir.path(), &run.child).await;
     let gate = run.dir.path().join("order-effect-gate");
@@ -232,11 +235,7 @@ async fn door_interrupt_completion_accounts_for_a_blocked_escape() {
     let child = run.child.clone();
     let mut interrupt =
         tokio::spawn(async move { caller.request("agent.interrupt", json!({"id":child})).await });
-    let early = tokio::time::timeout(
-        agents::INTERRUPT_BOUND + Duration::from_millis(200),
-        &mut interrupt,
-    )
-    .await;
+    let early = tokio::time::timeout(Duration::from_millis(700), &mut interrupt).await;
     std::fs::remove_file(gate).unwrap();
     assert!(
         early.is_err(),

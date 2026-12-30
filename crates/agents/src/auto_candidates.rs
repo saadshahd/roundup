@@ -75,7 +75,7 @@ pub(crate) fn candidates_named(
             let exhausted_until = history.exhausted.get(&key).map(|until_ms| *until_ms / 1000);
             let exhausted_until = exhausted_until.map(|until| {
                 if offer.id == agy::engine().0 {
-                    agy::limit::mark_end(until, &reading, limits.now())
+                    agy::limit::mark_end(until, agy::limit::MARK_MS, &reading, limits.now())
                 } else {
                     until
                 }

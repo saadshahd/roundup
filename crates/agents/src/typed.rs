@@ -85,9 +85,7 @@ impl Agents {
                 let rail = shared.rail();
                 let parked = rail.node(agent)?;
                 let parked_engine = parked.engine().unwrap_or_else(models::current);
-                Ok(parked.kind() == NodeKind::Workstream
-                    && rail.has_conversation(agent)?
-                    && named != parked_engine)
+                Ok(parked.kind() == NodeKind::Workstream && named != parked_engine)
             })
             .await
     }

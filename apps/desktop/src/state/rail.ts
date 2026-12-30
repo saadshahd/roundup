@@ -303,6 +303,8 @@ const deliveryActions = (app: AppSeam) => ({
 
 const exitState = (code: number | null): ExitState => code === null ? { kind: "signal" } : { kind: "code", code };
 
+const showsFailure = (named: boolean, live: boolean, observedLive?: boolean) => named || !live && !observedLive;
+
 export const createRailState = (app: AppSeam, events: Events, storage?: RailStorage, dismissals?: DismissalStorage, resumptions?: ResumptionStorage): RailState => {
   const [model, setModel] = createStore<{ tree: RailNode[]; exited: Record<string, number | null>; known: boolean }>({ tree: [], exited: {}, known: false });
 
@@ -555,7 +557,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
       await fetching(fetchTree);
       const node = model.tree.find((each) => each.id === id);
 
-      if (node && !hasLiveTerminal(node) && !doors[id]?.observedLive) {
+      if (node && showsFailure(engine !== undefined, hasLiveTerminal(node), doors[id]?.observedLive)) {
         setDoors(draft => { draft[id]!.failure = doorFailureOf(error, doorAttempt(node)); }); commandFailure.show(doorFailureLine(error), id, "pane", null, outcomeOf(error) === "unknown");
       }
     } finally {
