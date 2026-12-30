@@ -58,7 +58,7 @@ pub(crate) struct BatchInbox {
 
 #[async_trait]
 impl NoteInbox for BatchInbox {
-    fn session(&self, _: &str) -> Option<String> {
+    async fn session(&self, _: &str) -> Option<String> {
         lock(&self.session).clone()
     }
     async fn check(&self, _: &str) -> Inbox {
@@ -67,7 +67,7 @@ impl NoteInbox for BatchInbox {
     fn fact_is_stale(&self, _: &str, _: &str) -> bool {
         self.stale.load(Ordering::SeqCst)
     }
-    fn write(&self, _: &str, notes: &[Entry]) -> Result<(), Inbox> {
+    async fn write(&self, _: &str, notes: &[Entry]) -> Result<(), Inbox> {
         if self.fail.load(Ordering::SeqCst) {
             return Err(Inbox::Missing);
         }
@@ -152,7 +152,7 @@ impl NoteInbox for TwoDoors {
     fn in_reach(&self, door: &str, job: &str) -> bool {
         job.starts_with(&door[..1])
     }
-    fn write(&self, _: &str, _: &[Entry]) -> Result<(), Inbox> {
+    async fn write(&self, _: &str, _: &[Entry]) -> Result<(), Inbox> {
         Ok(())
     }
 }

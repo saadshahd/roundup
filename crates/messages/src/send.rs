@@ -44,7 +44,7 @@ impl Drop for Handoff {
 
 impl Messages {
     pub(super) async fn send(&self, ctx: &Ctx, p: SendParams) -> Result<Message, Error> {
-        let uses_inbox = inbox::is_inbox_send(&self.inner, &p);
+        let uses_inbox = inbox::is_inbox_send(&self.inner, &p).await;
         if uses_inbox {
             self.refuse_repeat(ctx, &p).await?;
         }
@@ -106,7 +106,7 @@ impl Messages {
                 "body must be 1 to {MAX_BODY_BYTES} bytes"
             )));
         }
-        let uses_inbox = inbox::is_inbox_send(&self.inner, &p);
+        let uses_inbox = inbox::is_inbox_send(&self.inner, &p).await;
         if let Some(status) = &receiver_status
             && closes(status)
         {

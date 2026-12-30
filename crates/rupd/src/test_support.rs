@@ -207,7 +207,11 @@ impl messages::NoteInbox for ReplyState {
     async fn check(&self, _: &str) -> Inbox {
         Inbox::Ok
     }
-    fn write(&self, id: &str, notes: &[agents::claude_code::inbox::Entry]) -> Result<(), Inbox> {
+    async fn write(
+        &self,
+        id: &str,
+        notes: &[agents::claude_code::inbox::Entry],
+    ) -> Result<(), Inbox> {
         self.entries.lock().extend(
             notes
                 .iter()

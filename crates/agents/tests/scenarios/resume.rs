@@ -840,7 +840,7 @@ async fn u6260b_resume_keeps_the_conversation_admitted() {
             .await
             .unwrap();
         }
-        assert_eq!(f.agents.input_started(&node.id), had_input);
+        assert_eq!(f.agents.input_started(&node.id).await, had_input);
         f.call("agent.stop", json!({"id": node.id})).await.unwrap();
         let node = f
             .tree()
@@ -849,7 +849,7 @@ async fn u6260b_resume_keeps_the_conversation_admitted() {
             .find(|n| n.id == node.id)
             .unwrap();
         resume_in_mode(&f, &node, None).await;
-        assert_eq!(f.agents.input_started(&node.id), admitted);
+        assert_eq!(f.agents.input_started(&node.id).await, admitted);
     }
 }
 

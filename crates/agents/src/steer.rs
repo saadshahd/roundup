@@ -427,8 +427,11 @@ impl Agents {
             .map_err(PromptError::from)
     }
 
-    pub fn take_door_interrupt(&self, id: &str) -> bool {
-        self.shared.take_door_interrupt(id)
+    pub async fn take_door_interrupt(&self, id: &str) -> bool {
+        let key = id.to_owned();
+        self.shared
+            .on_core(here!(), move |shared| shared.take_door_interrupt(&key))
+            .await
     }
 
     pub async fn hand_over(&self, id: &str, message: u32, text: &str) -> Handover {

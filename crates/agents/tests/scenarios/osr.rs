@@ -201,7 +201,7 @@ async fn raq1_a_door_cut_off_mid_turn_is_ready_for_the_line_once_its_session_sta
         contracts::Kind::Idle,
         "Messages are held while the Door reads as starting"
     );
-    let read = f.agents.status_of(&door).unwrap();
+    let read = f.agents.status_of(&door).await.unwrap();
     assert_eq!(
         (read.kind, read.finished.as_str()),
         (contracts::Kind::Working, "0"),

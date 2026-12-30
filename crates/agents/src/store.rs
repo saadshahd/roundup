@@ -340,12 +340,20 @@ impl Agents {
     }
 
     /// B51, B3563c, AY9: whether Agent `id`'s Engine delivers Messages through an inbox.
-    pub fn has_inbox(&self, id: &str) -> bool {
-        crate::rail::agent_id(id)
-            .and_then(|agent| self.shared.rail().node(agent))
-            .ok()
-            .and_then(|node| models::adapter(node.engine().as_deref()).ok())
-            .is_none_or(models::Adapter::has_inbox)
+    pub async fn has_inbox(&self, id: &str) -> bool {
+        let Ok(agent) = crate::rail::agent_id(id) else {
+            return true;
+        };
+        self.shared
+            .on_core(here!(), move |shared| {
+                shared
+                    .rail()
+                    .node(agent)
+                    .ok()
+                    .and_then(|node| models::adapter(node.engine().as_deref()).ok())
+                    .is_none_or(models::Adapter::has_inbox)
+            })
+            .await
     }
 
     /// B51: check Agent `id`'s Claude inbox and keep the outcome as its Rail fact `inbox`.
@@ -365,12 +373,15 @@ impl Agents {
     }
 
     /// B5763b: the receiving peer session used for durable inbox comparison.
-    pub fn inbox_session(&self, id: &str) -> Option<String> {
-        self.inbox_launcher(id).inbox_session(id)
+    pub async fn inbox_session(&self, id: &str) -> Option<String> {
+        self.inbox_launcher_on_core(id).await.inbox_session(id)
     }
 
     /// B5763c: recover the current peer's last admitted entry when durable history is absent.
-    pub fn inbox_previous(&self, id: &str) -> Result<Option<String>, contracts::agent::Inbox> {
+    pub async fn inbox_previous(
+        &self,
+        id: &str,
+    ) -> Result<Option<String>, contracts::agent::Inbox> {
         let path = self
             .shared
             .events
@@ -381,84 +392,116 @@ impl Agents {
             .get(id)
             .map(|(path, _)| path.clone());
         match path {
-            Some(path) => self.inbox_launcher(id).inbox_previous(id, &path),
+            Some(path) => self
+                .inbox_launcher_on_core(id)
+                .await
+                .inbox_previous(id, &path),
             None => Ok(None),
         }
     }
 
-    /// B5763b: the exact content the current receiving permission mode will write.
-    pub fn inbox_content(
+    /// B5763b: renders the exact content the current receiving permission mode will write.
+    pub async fn inbox_renderer(
         &self,
         id: &str,
-        note: &claude_code::inbox::Entry,
-    ) -> Result<String, contracts::agent::Inbox> {
-        let launcher = self.inbox_launcher(id);
-        let yolo = matches!(self.shared.runs().slot(id), Some(Slot::Running(run)) if run.yolo());
-        launcher.inbox_content(id, note, yolo)
+    ) -> Box<
+        dyn Fn(&claude_code::inbox::Entry) -> Result<String, contracts::agent::Inbox> + Send + Sync,
+    > {
+        let launcher = self.inbox_launcher_on_core(id).await.into_owned();
+        let key = id.to_owned();
+        let yolo = self
+            .shared
+            .on_core(here!(), move |shared| {
+                matches!(shared.runs().slot(&key), Some(Slot::Running(run)) if run.yolo())
+            })
+            .await;
+        let id = id.to_owned();
+        Box::new(move |note| launcher.inbox_content(&id, note, yolo))
     }
 
     /// B50: write notes to Agent `id`'s Claude inbox; a failure is the state they stay pending under,
     /// and is the Rail fact too.
-    pub fn inbox_write(
+    pub async fn inbox_write(
         &self,
         id: &str,
         notes: &[claude_code::inbox::Entry],
     ) -> Result<(), contracts::agent::Inbox> {
-        let launcher = self.inbox_launcher(id);
-        let mut runs = self.shared.runs();
-        let yolo = matches!(runs.slot(id), Some(Slot::Running(run)) if run.yolo());
-        let read_to = self.shared.events.inbox.read_to(id);
-        let written = crate::steer::inbox_write_lined(&launcher, &mut runs, id, notes, yolo)
-            .inspect_err(|state| {
-                self.shared.keep_inbox(id, *state);
-            })?;
+        let launcher = self.inbox_launcher_on_core(id).await.into_owned();
+        let key = id.to_owned();
+        let notes = notes.to_vec();
         self.shared
-            .record_first_note(runs.slot_mut(id), written, &launcher);
-        let attempt = matches!(runs.slot(id), Some(Slot::Running(_)))
-            .then(|| runs.slot(id).map(|slot| slot.attempt().to_string()))
-            .flatten();
-        drop(runs);
-        // TS1: a delivered Message is the next prompt, and the vendor fires no prompt Signal for it.
-        if let Some(attempt) = attempt
-            && let Err(err) =
-                self.shared
-                    .observe(Actor::daemon(), id, &attempt, crate::Observation::Delivered)
-        {
-            log::warn!("agents: could not read {id}'s Message delivery as a turn start: {err}");
-        }
-        // Claude Code may have taken the entries up before they were in flight.
-        self.shared.events.inbox.rescan(id, read_to);
-        Ok(())
+            .on_core(here!(), move |shared| {
+                let id = key.as_str();
+                let mut runs = shared.runs();
+                let yolo = matches!(runs.slot(id), Some(Slot::Running(run)) if run.yolo());
+                let read_to = shared.events.inbox.read_to(id);
+                let written =
+                    crate::steer::inbox_write_lined(&launcher, &mut runs, id, &notes, yolo)
+                        .inspect_err(|state| {
+                            shared.keep_inbox(id, *state);
+                        })?;
+                shared.record_first_note(runs.slot_mut(id), written, &launcher);
+                let attempt = matches!(runs.slot(id), Some(Slot::Running(_)))
+                    .then(|| runs.slot(id).map(|slot| slot.attempt().to_string()))
+                    .flatten();
+                drop(runs);
+                // TS1: a delivered Message is the next prompt, and the vendor fires no prompt Signal for it.
+                if let Some(attempt) = attempt
+                    && let Err(err) =
+                        shared.observe(Actor::daemon(), id, &attempt, crate::Observation::Delivered)
+                {
+                    log::warn!(
+                        "agents: could not read {id}'s Message delivery as a turn start: {err}"
+                    );
+                }
+                // Claude Code may have taken the entries up before they were in flight.
+                shared.events.inbox.rescan(id, read_to);
+                Ok(())
+            })
+            .await
     }
 
     /// A5556: whether this Attempt has received explicit input.
-    pub fn input_started(&self, id: &str) -> bool {
-        matches!(self.shared.runs().slot(id), Some(Slot::Running(run)) if run.input_started())
+    pub async fn input_started(&self, id: &str) -> bool {
+        let key = id.to_owned();
+        self.shared
+            .on_core(here!(), move |shared| {
+                matches!(shared.runs().slot(&key), Some(Slot::Running(run)) if run.input_started())
+            })
+            .await
     }
 
     /// Admit pending automatic Messages after explicit input, using the existing status lane.
-    pub fn admit_input(&self, id: &str) {
-        let mut runs = self.shared.runs();
-        if let Some(Slot::Running(run)) = runs.slot_mut(id)
-            && !run.input_started()
-        {
-            // The `submitted` seam cannot carry an error: a failed save is logged and the input
-            // is not admitted, so nothing treats it as started.
-            if let Err(err) = self.shared.save_input_started(id, run.attempt()) {
-                log::warn!("agents: could not persist explicit inbox input for {id}: {err}");
-                return;
-            }
-            run.start_input();
-            let Some(status) = run.view().status.as_ref().cloned() else {
-                return;
-            };
-            match run.status_event(id, status) {
-                Ok(event) => self.shared.announce(Actor::daemon(), event),
-                Err(err) => {
-                    log::warn!("agents: could not announce {id}'s admitted input: {err}");
+    pub async fn admit_input(&self, id: &str) {
+        let key = id.to_owned();
+        self.shared
+            .on_core(here!(), move |shared| {
+                let id = key.as_str();
+                let mut runs = shared.runs();
+                if let Some(Slot::Running(run)) = runs.slot_mut(id)
+                    && !run.input_started()
+                {
+                    // The `submitted` seam cannot carry an error: a failed save is logged and the input
+                    // is not admitted, so nothing treats it as started.
+                    if let Err(err) = shared.save_input_started(id, run.attempt()) {
+                        log::warn!(
+                            "agents: could not persist explicit inbox input for {id}: {err}"
+                        );
+                        return;
+                    }
+                    run.start_input();
+                    let Some(status) = run.view().status.as_ref().cloned() else {
+                        return;
+                    };
+                    match run.status_event(id, status) {
+                        Ok(event) => shared.announce(Actor::daemon(), event),
+                        Err(err) => {
+                            log::warn!("agents: could not announce {id}'s admitted input: {err}");
+                        }
+                    }
                 }
-            }
-        }
+            })
+            .await;
     }
 
     /// H13: wait `bound` instead of `INTERRUPT_BOUND` for an Interrupt's title. Call it before
@@ -716,8 +759,8 @@ pub(super) mod tests {
     }
 
     /// MC83: Agents routes an Agent's inbox to its Machine, and a local Agent's to this Mac.
-    #[test]
-    fn mc83_agents_reaches_a_machine_agents_inbox_on_its_machine() {
+    #[tokio::test]
+    async fn mc83_agents_reaches_a_machine_agents_inbox_on_its_machine() {
         let dir = tempfile::tempdir().unwrap();
         let bus = Bus::new();
         let terminals = Arc::new(Terminals::open(dir.path(), bus.clone()).unwrap());
@@ -748,11 +791,11 @@ pub(super) mod tests {
         )
         .unwrap();
         assert!(matches!(
-            agents.inbox_launcher("31"),
+            agents.inbox_launcher_on_core("31").await,
             std::borrow::Cow::Owned(_)
         ));
         assert!(matches!(
-            agents.inbox_launcher("32"),
+            agents.inbox_launcher_on_core("32").await,
             std::borrow::Cow::Borrowed(_)
         ));
     }
