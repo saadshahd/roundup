@@ -131,14 +131,3 @@ it("tl4_a_refused_assign_keeps_the_row", async () => {
   expect(await screen.findByRole("alert", { name: refusal.message })).toBeTruthy();
   expect(row.isConnected).toBe(true);
 });
-
-it("u362_a_failed_move_shows_its_error", async () => {
-  const { app } = await mountTodos([todo(1)], true, RAIL, true);
-  const refusal = new RpcError(-32003, "Cannot move this Todo");
-
-  app.handlers["todo.move"] = () => { throw refusal; };
-
-  await lift(at.w);
-  await release(at.w);
-  expect(await screen.findByRole("alert", { name: refusal.message })).toBeTruthy();
-});

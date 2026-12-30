@@ -52,7 +52,7 @@ Policy — gates: P3 asks whether row tools hide native attention or redirect it
 
 Look amendment (policy): U2716a replaces the Project root row with a pinned band. The old requirement that it aligns with Rail names and shares their row height and selection washes no longer governs its height or selected look; U2716a governs its placement, type and states. Its `[data-todo-root]` target stays inside `.rail`, outside `.rail-scroll`; all drop behaviour above remains.
 
-Observer need (T3779c): `todos/u3718_owner_drag.test.ts` `u4710c_u3718_a_rail_drop_moves_home_and_keeps_the_owner` uses real Chromium hit-testing and pointer delivery for a Rail drop, and `todos/tl4_drop.test.tsx` `u362_a_failed_move_shows_its_error` covers a refused drop. jsdom cannot observe the pointer crossing those rendered list boundaries or the post-drop focus target. Densest-seed failure geometry remains the design critic’s.
+Observer need (T3779c): the retained `testing/u362_todo_drag.test.ts` observers use real Chromium hit-testing and dnd-kit pointer delivery for Workstream/root drops, Escape/outside/Agent cancellation, and a refused drop from the narrow 200-Todo fixture. jsdom cannot observe the pointer crossing those rendered list boundaries or the post-drop focus target. Densest-seed failure geometry remains the design critic’s; the test checks that the chosen row retains the failure.
 
 Observer: Vitest `u362_` cases on the fake App seam with the Rail and Shelf mounted; the U26 harness drags `tree-40`'s Todo onto a Workstream and the Project root with `agent-browser` (headless, fresh profile) and reads the `todo.move` calls and the Drawer's Home line; captures at 1280 by 820 go to `artifacts/ux/U362/`. Moves: D5, D6.
 
