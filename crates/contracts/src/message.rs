@@ -132,7 +132,33 @@ pub struct StopHandover {
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 pub struct MessageId {
+    #[serde(deserialize_with = "message_id")]
+    #[schemars(schema_with = "message_id_schema")]
+    #[specta(type = u32)]
     pub id: u32,
+}
+
+fn message_id<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
+    let sent = serde_json::Value::deserialize(deserializer)?;
+    let id = match &sent {
+        serde_json::Value::Number(n) => n.as_u64(),
+        serde_json::Value::String(s) if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) => {
+            s.parse().ok()
+        }
+        _ => None,
+    };
+    id.and_then(|id| u32::try_from(id).ok())
+        .ok_or_else(|| serde::de::Error::custom(format!("id must be a number: 4466, not {sent}")))
+}
+
+fn message_id_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "description": "The Message's id: an integer, or a string of digits.",
+        "anyOf": [
+            {"type": "integer", "minimum": 0, "maximum": u32::MAX},
+            {"type": "string", "pattern": "^[0-9]+$"}
+        ]
+    })
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, Type, JsonSchema)]
