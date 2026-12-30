@@ -3,6 +3,19 @@ use crate::core::here;
 use crate::id::AgentId;
 
 impl Shared {
+    pub(super) async fn finish_starting_on_core(
+        self: &Arc<Self>,
+        id: &str,
+        attempt: &str,
+        build: impl FnOnce(bool) -> Run + Send + 'static,
+    ) -> Result<Vec<String>, RpcError> {
+        let (id, attempt) = (id.to_owned(), attempt.to_owned());
+        self.on_core(here!(), move |shared| {
+            shared.finish_starting(&id, &attempt, build)
+        })
+        .await
+    }
+
     pub(super) fn finish_starting(
         &self,
         id: &str,

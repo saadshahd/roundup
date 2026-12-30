@@ -608,18 +608,18 @@ impl Agents {
             }
         };
         let had_prompt = prompt.is_some();
-        let prompts = self.shared.finish_starting(id, attempt, |named| {
-            Run::starting(
+        let cwd = effective_cwd.to_string_lossy().into_owned();
+        let prompts = self
+            .finish_started(
+                id,
+                attempt,
                 adapter,
-                Arc::clone(&self.shared.clock),
-                attempt.clone(),
                 spawned.id.clone(),
-                effective_cwd.to_string_lossy().into_owned(),
+                cwd,
                 prompt,
                 startup_context,
-                named,
             )
-        });
+            .await;
         let prompts = match prompts {
             Ok(prompts) => prompts,
             Err(err) => {
@@ -713,6 +713,37 @@ impl Agents {
             }
         }
         Ok(spawned)
+    }
+}
+
+impl Agents {
+    #[allow(clippy::too_many_arguments)]
+    async fn finish_started(
+        &self,
+        id: &str,
+        attempt: &Ordinal,
+        adapter: crate::models::Adapter,
+        terminal: String,
+        cwd: String,
+        prompt: Option<String>,
+        startup_context: bool,
+    ) -> Result<Vec<String>, RpcError> {
+        let clock = Arc::clone(&self.shared.clock);
+        let run_attempt = attempt.clone();
+        self.shared
+            .finish_starting_on_core(id, attempt, move |named| {
+                Run::starting(
+                    adapter,
+                    clock,
+                    run_attempt,
+                    terminal,
+                    cwd,
+                    prompt,
+                    startup_context,
+                    named,
+                )
+            })
+            .await
     }
 }
 
