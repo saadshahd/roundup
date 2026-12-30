@@ -81,3 +81,22 @@ fn hu216_a_file_in_a_real_worktree_or_its_git_folder_is_accepted_and_the_extensi
         assert_eq!(invalid(&panel(step), &roots).is_none(), ok, "{path:?}");
     }
 }
+
+#[test]
+fn hu209_a_label_a_long_note_and_a_row_button_are_checked() {
+    let labelled = json!({ "mark": "done", "name": "x", "at": { "kind": "label", "text": "Reviewer" }, "note": "n".repeat(300) });
+    assert_eq!(invalid(&panel(labelled), &[]), None);
+    let blank = json!({ "mark": "done", "name": "x", "at": { "kind": "label", "text": "" } });
+    assert!(invalid(&panel(blank), &[]).is_some());
+    let too_long = json!({ "mark": "done", "name": "x", "note": "n".repeat(601) });
+    assert!(invalid(&panel(too_long), &[]).is_some());
+    let row = |note: String| -> Panel {
+        serde_json::from_value(json!({
+            "root": "b",
+            "elements": { "b": { "kind": "button", "label": "L", "action": { "name": "a" }, "row": { "note": note, "selected": true } } }
+        }))
+        .unwrap()
+    };
+    assert_eq!(invalid(&row("Done when".into()), &[]), None);
+    assert!(invalid(&row("n".repeat(201)), &[]).is_some());
+}

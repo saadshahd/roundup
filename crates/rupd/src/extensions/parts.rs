@@ -1,9 +1,9 @@
 use std::collections::BTreeSet;
 
 use contracts::extension::{
-    Element, FactLine, KeyHint, MAX_CONTROLS, MAX_FACTS, MAX_KEY_HINTS, MAX_LABEL, MAX_PATH_STEPS,
-    MAX_PEEK_FACTS, MAX_SEGMENTS, MAX_SLOTS, MAX_TEXT_AREA, MAX_URL, MenuItem, Panel, PathAt,
-    PathLink, PathStep, Peek, Segment, Slot,
+    Element, FactLine, KeyHint, MAX_CONTROLS, MAX_FACTS, MAX_KEY_HINTS, MAX_LABEL, MAX_PATH_NOTE,
+    MAX_PATH_STEPS, MAX_PEEK_FACTS, MAX_SEGMENTS, MAX_SLOTS, MAX_TEXT_AREA, MAX_URL, MenuItem,
+    Panel, PathAt, PathLink, PathStep, Peek, Segment, Slot,
 };
 
 use super::panels::{menu_cause, plain};
@@ -146,7 +146,7 @@ pub(super) fn cause(panel: &Panel, element: &Element) -> Option<String> {
         }
         Element::Progress { done, total, label } => (unnamed(label) || done > total)
             .then(|| "it has no label, or is done past its total".to_owned()),
-        Element::Path { steps } => path_cause(steps),
+        Element::Path { steps, .. } => path_cause(steps),
         Element::Facts { rows } => facts_cause(rows),
         Element::Fold {
             heading, children, ..
@@ -205,7 +205,12 @@ fn path_cause(steps: &[PathStep]) -> Option<String> {
         return Some(format!("it holds more than {MAX_PATH_STEPS} steps"));
     }
     steps.iter().find_map(|step| {
-        if unnamed(&step.name) || step.note.as_deref().is_some_and(long) {
+        if unnamed(&step.name)
+            || step
+                .note
+                .as_deref()
+                .is_some_and(|note| note.chars().count() > MAX_PATH_NOTE as usize)
+        {
             Some(format!(
                 "the step `{}` has no name, or a name or note too long",
                 step.name
@@ -217,8 +222,10 @@ fn path_cause(steps: &[PathStep]) -> Option<String> {
                 "the link of `{}` has no text or no http(s) address",
                 step.name
             ))
-        } else if matches!(&step.at, Some(PathAt::Agent { name }) if unnamed(name)) {
-            Some(format!("the Agent at `{}` has no name", step.name))
+        } else if matches!(&step.at, Some(PathAt::Agent { name }) if unnamed(name))
+            || matches!(&step.at, Some(PathAt::Label { text }) if unnamed(text))
+        {
+            Some(format!("the Agent or word at `{}` has no name", step.name))
         } else if step.action.as_ref().is_some_and(|action| {
             action.name.is_empty()
                 || long(&action.name)

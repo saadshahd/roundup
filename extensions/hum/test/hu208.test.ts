@@ -344,7 +344,7 @@ describe("hu208_the_last_result_is_kept_without_text", () => {
 		await s.click("hum.read");
 		await s.click("hum.accept");
 		await s.click("hum.change-these");
-		expect(s.text()).toMatch(/Types of work/);
+		expect(s.text()).toMatch(/Hum runs 3 types of work here/);
 		expect(JSON.stringify(s.stored())).not.toMatch(/Hum runs|Read this Project/);
 	});
 });

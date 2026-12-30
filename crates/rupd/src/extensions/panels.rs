@@ -411,7 +411,7 @@ fn control_cause(panel: &Panel, element: &str, inputs: &Value) -> Option<String>
 
 fn step_action<'a>(panel: &'a Panel, element: &str) -> Option<&'a PanelAction> {
     let (path, index) = element.rsplit_once('#')?;
-    let Some(Element::Path { steps }) = panel.elements.get(path) else {
+    let Some(Element::Path { steps, .. }) = panel.elements.get(path) else {
         return None;
     };
     let step = steps.get(index.parse::<usize>().ok()?)?;
@@ -449,7 +449,14 @@ pub(super) fn invalid(panel: &Panel, roots: &[&Path]) -> Option<String> {
             {
                 Some("title")
             }
-            Element::Button { label, action, .. } if long(label) || long(&action.name) => {
+            Element::Button {
+                label, action, row, ..
+            } if long(label)
+                || long(&action.name)
+                || row.as_ref().is_some_and(|row| {
+                    row.note.as_deref().is_some_and(long) || row.side.as_deref().is_some_and(long)
+                }) =>
+            {
                 Some("label")
             }
             Element::Button { action, .. }
@@ -545,7 +552,7 @@ pub(super) fn invalid(panel: &Panel, roots: &[&Path]) -> Option<String> {
             {
                 Some("history")
             }
-            Element::Path { steps } => path_cause(steps, roots, long),
+            Element::Path { steps, .. } => path_cause(steps, roots, long),
             _ => None,
         };
         if let Element::Input {
@@ -943,7 +950,7 @@ fn resolved(path: &Path) -> PathBuf {
 fn children(element: &Element) -> Vec<&String> {
     match element {
         Element::Split { left, right } => left.iter().chain(right).collect(),
-        Element::Path { steps } => steps.iter().flat_map(|step| &step.children).collect(),
+        Element::Path { steps, .. } => steps.iter().flat_map(|step| &step.children).collect(),
         Element::Stack { children }
         | Element::Row { children, .. }
         | Element::WaitRow { children, .. }
