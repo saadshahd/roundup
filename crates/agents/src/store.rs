@@ -429,12 +429,14 @@ impl Agents {
         let launcher = self.inbox_launcher_on_core(id).await.into_owned();
         let key = id.to_owned();
         let notes = notes.to_vec();
+        // A scan holds the transcript's cursor while its observer takes the runs, so the cursor is
+        // never read with the runs held.
+        let read_to = self.shared.events.inbox.read_to(id);
         self.shared
             .on_core(here!(), move |shared| {
                 let id = key.as_str();
                 let mut runs = shared.runs();
                 let yolo = matches!(runs.slot(id), Some(Slot::Running(run)) if run.yolo());
-                let read_to = shared.events.inbox.read_to(id);
                 let written =
                     crate::steer::inbox_write_lined(&launcher, &mut runs, id, &notes, yolo)
                         .inspect_err(|state| {
@@ -454,11 +456,12 @@ impl Agents {
                         "agents: could not read {id}'s Message delivery as a turn start: {err}"
                     );
                 }
-                // Claude Code may have taken the entries up before they were in flight.
-                shared.events.inbox.rescan(id, read_to);
                 Ok(())
             })
-            .await
+            .await?;
+        // Claude Code may have taken the entries up before they were in flight.
+        self.shared.events.inbox.rescan(id, read_to);
+        Ok(())
     }
 
     /// A5556: whether this Attempt has received explicit input.

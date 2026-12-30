@@ -140,3 +140,42 @@ impl Shared {
         }
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::disallowed_methods)]
+mod tests {
+    use std::sync::{Arc, mpsc};
+    use std::time::Duration;
+
+    use serde_json::json;
+
+    use crate::store::tests::{owner_agents, running_agent, shared_over_temp_dir};
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn b50_a_write_holds_no_runs_while_a_transcript_is_read() {
+        let (dir, _bus, shared) = shared_over_temp_dir(Arc::new(|| 0));
+        let id = running_agent(&shared, None);
+        let agents = owner_agents(Arc::clone(&shared), dir.path());
+        let (entered, reading) = mpsc::channel();
+        let (release, released) = mpsc::channel();
+        let (state, agent) = (Arc::clone(&shared.events.inbox), id.clone());
+        agents.observe_inbox(Arc::new(|_, _| {}));
+        let payload = json!({"transcript_path":dir.path().join("a.jsonl")});
+        let scan = crate::lane::thread("test", move || {
+            state.scan_using(&agent, &payload, |_, at| {
+                entered.send(()).unwrap();
+                released.recv().unwrap();
+                (Vec::new(), at)
+            })
+        })
+        .unwrap();
+        reading.recv().unwrap();
+        let write = tokio::spawn(async move { agents.inbox_write(&id, &[]).await });
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let free = shared.runs.try_lock().is_ok();
+        release.send(()).unwrap();
+        scan.join().unwrap();
+        let _ = write.await;
+        assert!(free, "the write held the runs while it waited for the scan");
+    }
+}
