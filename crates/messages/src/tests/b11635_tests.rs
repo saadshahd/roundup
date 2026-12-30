@@ -69,3 +69,22 @@ async fn b11635_a_reply_with_kind_question_stays_a_question() {
     let listed = h.call("message.list", json!({})).await.unwrap();
     assert_eq!(listed.as_array().unwrap().len(), 2);
 }
+
+#[tokio::test]
+async fn mit2_a_refused_message_read_names_both_ends() {
+    let dir = tempfile::tempdir().unwrap();
+    let h = Harness::new(dir.path(), node_pair());
+    let n = ask(&h).await;
+    let id = n["id"].as_u64().unwrap();
+
+    let err = h
+        .call_as(agent("x"), "message.get", json!({"id": id}))
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.code, code::FORBIDDEN);
+    assert_eq!(
+        err.message,
+        format!("x may not read message {id}; it is between c and a")
+    );
+}

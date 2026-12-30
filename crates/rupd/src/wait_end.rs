@@ -99,7 +99,18 @@ impl Daemon {
         if actor.kind == ActorKind::Agent && actor.id != node.id {
             return Err(RpcError::forbidden("an Agent may end only its own wait"));
         }
-        let wait = params.wait;
+        let mut wait = params.wait;
+        if wait.bytes().all(|b| b.is_ascii_digit()) {
+            let suffix = format!(":{wait}");
+            let mut matching = node
+                .door()
+                .into_iter()
+                .flat_map(|door| door.waits.iter())
+                .filter(|w| w.id.ends_with(&suffix));
+            if let (Some(only), None) = (matching.next(), matching.next()) {
+                wait = only.id.clone();
+            }
+        }
         if let Some(err) = refuse(&wait) {
             return Err(err);
         }
