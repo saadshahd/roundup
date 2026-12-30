@@ -9,7 +9,6 @@ it("u3787f_current_save_failure_rendered_retry", async () => {
   try {
     const origin = await lane.evaluate<string>("location.origin");
 
-    // The other seeds are for the rendered observer's captures.
     for (const seed of captureDir("U3787f") ? ["tree-40", "tabs-8", "conflict"] : ["tree-40"]) {
       await lane.evaluate("localStorage.clear()");
       await lane.browser("open", `${origin}/harness.html?view=workstreams&items=1&tabs=1&seed=${seed}&todos=worst`);

@@ -153,7 +153,6 @@ const activate = async (keys: string, source: "key" | "pointer", leader = false)
   }
 };
 
-// u2539b presses the other leader keys, so T is the one key left to press here.
 it.each([...["P", "C", "B", "T", "I"].map(keys => ({ keys, source: "pointer" as const })), { keys: "T", source: "key" as const }])(
   "u4690b_leader_clicks_and_keys_share_one_wait: $keys $source", async ({ keys, source }) => {
     const { daemon, connected } = await mountNavigation(false, 1, 2);

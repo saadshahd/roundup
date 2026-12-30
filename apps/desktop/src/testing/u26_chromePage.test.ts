@@ -43,7 +43,6 @@ import { createReadStream, writeFileSync, writeSync } from 'node:fs';
 writeFileSync(${JSON.stringify(pid)}, String(process.pid));
 process.on('SIGTERM', () => {
   writeFileSync(${JSON.stringify(stopped)}, 'closed');
-  // The blocked read of fd 3 would hold an exit until the 5 s kill.
   process.kill(process.pid, 'SIGKILL');
 });
 let buffer = '';

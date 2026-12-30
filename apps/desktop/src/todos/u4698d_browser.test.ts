@@ -6,7 +6,6 @@ import { documentBrowser, output, title, viewports } from "./u4698dBrowser";
 
 const { browser, evaluate, settle, openDocument } = documentBrowser();
 
-// The document stage only takes captures.
 const stages = output ? ["menus", "document"] as const : ["menus"] as const;
 
 it.each(stages.flatMap(stage => viewports.map(([width, height]) => [width, height, stage] as const)))("u4698d_worst_case_todo_keeps_its_actions_reachable_%sx%s_%s", { retry: 0, timeout: 90_000 }, async (width, height, stage) => {

@@ -102,7 +102,6 @@ it.each([["Chromium", chromium], ["WebKit", webkit]] as const)("u7610b_a_ten_tho
 
   try {
     const head: number[] = [];
-    // The median is under the limit as soon as most of RUNS are, and then no base run changes the verdict.
     const passed = () => head.filter(block => block < LIMIT).length > RUNS / 2;
 
     while (head.length < RUNS && !passed()) head.push(await longestBlock(engine, server));
@@ -185,7 +184,6 @@ const motionOf = async (engine: Browser, query: string, direction: "open" | "clo
       const frame = (now: number) => {
         frames.push({ at: now - start, state: stateOf(), out: outOf() });
 
-        // A second cut would follow the slide at once, so the watch ends 500 ms after it.
         if (now - start < 2500 && (marks.finished < 0 || now - start < marks.finished + 500)) requestAnimationFrame(frame); else {
           const cut = frames.find(each => each.state !== before)?.at ?? -1;
           const after = frames.filter(each => each.at >= cut);

@@ -15,7 +15,6 @@ it.each(["pointer", "Return"].flatMap(input => [false, true].map(present => ({ i
   await wait("!!document.querySelector('.pads-search')");
   await openPad("!!document.querySelector('.ProseMirror')");
 
-  // One row takes the Todo and back detour; the menu is the same in the others.
   if (input === "pointer" && !present) {
     await browser("click", ".pad-spine");
     await wait("!document.querySelector('.pad-centre .ProseMirror')");

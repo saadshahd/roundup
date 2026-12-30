@@ -37,7 +37,6 @@ const collapsed = () => page.call<boolean>(`() => document.querySelector('.rail'
 
 const sliding = () => page.call<boolean>(`() => document.getAnimations().some(a => a.playState === 'running' && a.timeline === document.timeline && a.effect.getComputedTiming().iterations !== Infinity)`);
 
-// A fit follows its layout change within frames, so 200 ms of no resize with nothing sliding is none.
 const quiet = async () => {
   let last = -1;
 
