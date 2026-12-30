@@ -4719,7 +4719,11 @@
         "kind": "input",
         "label": "Name",
         "name": "step-1.name",
-        "value": ""
+        "value": "",
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
       },
       "step-1-who": {
         "kind": "segments",
@@ -5968,7 +5972,11 @@
         "kind": "input",
         "label": "Name",
         "name": "step-1.name",
-        "value": ""
+        "value": "",
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
       },
       "step-1-who": {
         "kind": "segments",
@@ -6139,7 +6147,11 @@
         "kind": "input",
         "label": "Name",
         "name": "step-2.name",
-        "value": ""
+        "value": "",
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
       },
       "step-2-who": {
         "kind": "segments",
@@ -6829,7 +6841,11 @@
         "kind": "input",
         "label": "Rule",
         "name": "pad.optional",
-        "value": "when the answer is long"
+        "value": "when the answer is long",
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
       },
       "read-from": {
         "kind": "text",
