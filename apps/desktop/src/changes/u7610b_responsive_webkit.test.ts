@@ -184,7 +184,7 @@ const motionOf = async (engine: Browser, query: string, direction: "open" | "clo
       const frame = (now: number) => {
         frames.push({ at: now - start, state: stateOf(), out: outOf() });
 
-        if (now - start < 2500 && (marks.finished < 0 || now - start < marks.finished + 500)) requestAnimationFrame(frame); else {
+        if (now - start < 2500) requestAnimationFrame(frame); else {
           const cut = frames.find(each => each.state !== before)?.at ?? -1;
           const after = frames.filter(each => each.at >= cut);
 
