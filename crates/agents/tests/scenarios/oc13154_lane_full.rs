@@ -36,13 +36,13 @@ async fn oc13154b_owned_changes_replies_inside_the_call_bound_when_the_git_lane_
         let (f, id) = (std::sync::Arc::clone(&f), node.base.id.clone());
         tokio::spawn(async move { f.call("agent.ownedChanges", json!({"id": id})).await })
     };
-    for _ in 0..300 {
-        std::thread::sleep(Duration::from_millis(10));
+    for _ in 0..200_000 {
+        std::thread::yield_now();
         tokio::task::yield_now().await;
         if read.is_finished() {
             break;
         }
-        tokio::time::advance(Duration::from_secs(1)).await;
+        tokio::time::advance(Duration::from_millis(100)).await;
     }
     assert!(read.is_finished(), "the read is still unanswered");
     let err = read.await.unwrap().unwrap_err();
