@@ -101,7 +101,7 @@ impl Agents {
     ) -> Result<RailNode, RpcError> {
         let called = tokio::time::Instant::now();
         let named = params.machine.clone();
-        let mut request = self.spawn_request(ctx, params)?;
+        let mut request = self.spawn_request(ctx, params).await?;
         if let Some(takes) = takes {
             request.parent.clone_from(&takes.parent);
             request.spawner = None;
@@ -116,7 +116,7 @@ impl Agents {
         }
         if request.role == Some(contracts::agent::SpawnRole::Mode) {
             self.note_start(&request)?;
-            return self.insert_nested_mode(ctx, &request);
+            return self.insert_nested_mode(ctx, request).await;
         }
         let retaking = takes.is_some();
         let (request, inserted) = self
@@ -134,7 +134,7 @@ impl Agents {
         let inserted = inserted?;
         let (id, attempt) = match inserted {
             Ok(inserted) => inserted,
-            Err(first) => return self.answer_spawn(&first, called),
+            Err(first) => return self.answer_spawn(&first, called).await,
         };
         let request = Box::pin(self.write_files(&id, &attempt, request)).await?;
         if let Some(from) = takes.and_then(|takes| takes.inherits.as_deref()) {
@@ -192,7 +192,7 @@ impl Agents {
             Self::touch_creation(ctx, &id, request.start_attribution.as_ref())?;
         }
         ctx.emit(EventData::RailChanged);
-        self.answer_spawn(&id, called)
+        self.answer_spawn(&id, called).await
     }
 
     fn mark_start_failed(
@@ -241,15 +241,24 @@ impl Agents {
             .await
     }
 
-    fn answer_spawn(&self, id: &str, called: tokio::time::Instant) -> Result<RailNode, RpcError> {
-        if called.elapsed() < rpc::CALL_TIMEOUT
-            && let Some(call) = self
-                .shared
-                .runs()
-                .agent_mut(id)
-                .and_then(|agent| agent.facts.spawned.as_mut())
-        {
-            call.heard = true;
+    async fn answer_spawn(
+        &self,
+        id: &str,
+        called: tokio::time::Instant,
+    ) -> Result<RailNode, RpcError> {
+        if called.elapsed() < rpc::CALL_TIMEOUT {
+            let id = id.to_owned();
+            self.shared
+                .on_core(here!(), move |shared| {
+                    if let Some(call) = shared
+                        .runs()
+                        .agent_mut(&id)
+                        .and_then(|agent| agent.facts.spawned.as_mut())
+                    {
+                        call.heard = true;
+                    }
+                })
+                .await;
         }
         self.shared.node(id)
     }
@@ -274,14 +283,24 @@ impl Agents {
         }
     }
 
-    fn insert_nested_mode(&self, ctx: &Ctx, request: &SpawnRequest) -> Result<RailNode, RpcError> {
-        let mut rail = self.shared.rail();
-        let id = Self::insert_node(&mut rail, request)?.base.id;
-        Self::save_files(&self.dir, &id, request)?;
-        if request.given.is_some() {
-            rail.set_user_named(crate::rail::agent_id(&id)?)?;
-        }
-        drop(rail);
+    async fn insert_nested_mode(
+        &self,
+        ctx: &Ctx,
+        request: SpawnRequest,
+    ) -> Result<RailNode, RpcError> {
+        let dir = self.dir.clone();
+        let id = self
+            .shared
+            .on_core(here!(), move |shared| -> Result<String, RpcError> {
+                let mut rail = shared.rail();
+                let id = Self::insert_node(&mut rail, &request)?.base.id;
+                Self::save_files(&dir, &id, &request)?;
+                if request.given.is_some() {
+                    rail.set_user_named(crate::rail::agent_id(&id)?)?;
+                }
+                Ok(id)
+            })
+            .await?;
         ctx.emit(EventData::RailChanged);
         self.shared.node(&id)
     }

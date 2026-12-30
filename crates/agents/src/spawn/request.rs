@@ -2,13 +2,13 @@ use super::*;
 use crate::core::here;
 
 impl Agents {
-    pub(super) fn spawn_request(
+    pub(super) async fn spawn_request(
         &self,
         ctx: &Ctx,
         mut params: SpawnParams,
     ) -> Result<SpawnRequest, RpcError> {
-        let size = self.check_spawner(ctx, &mut params)?;
-        self.read_relative_cwd(ctx, &mut params)?;
+        let size = self.check_spawner(ctx, &mut params).await?;
+        self.read_relative_cwd(ctx, &mut params).await?;
         check_pin(params.pin.as_ref())?;
         let by_agent = ctx.actor.kind == ActorKind::Agent;
         let mode = params.role == Some(contracts::agent::SpawnRole::Mode);
@@ -28,6 +28,13 @@ impl Agents {
         let home = self.dirs_home(ctx, &params.cwd);
         dirs::check(&params.launch.extra_dirs, params.engine.as_deref(), &home)?;
         let engine = params.engine.take();
+        let machine = if params.machine.is_none() {
+            self.shared
+                .on_core(here!(), |shared| shared.rail().get_machine())
+                .await?
+        } else {
+            None
+        };
         let pair = self.choose_child(&mut params.launch, lean.as_ref(), engine)?;
         let (mode_prompt, (order, spawn_prompt)) = if mode {
             (params.prompt.take(), (None, None))
@@ -67,10 +74,7 @@ impl Agents {
             cwd: params.cwd,
             branch: params.worktree.clone().map(|w| w.branch),
             base: params.worktree.and_then(|w| w.base),
-            machine: match params.machine {
-                Some(machine) => Some(machine),
-                None => self.shared.rail().get_machine()?,
-            },
+            machine: params.machine.or(machine),
             permission: params.permission_mode.into(),
             before: None,
             mode_prompt,
@@ -110,20 +114,31 @@ impl Agents {
         Ok(())
     }
 
-    fn check_spawner(&self, ctx: &Ctx, params: &mut SpawnParams) -> Result<(u16, u16), RpcError> {
+    async fn check_spawner(
+        &self,
+        ctx: &Ctx,
+        params: &mut SpawnParams,
+    ) -> Result<(u16, u16), RpcError> {
         if params.start_attribution.is_some() && ctx.actor.kind == ActorKind::Ext {
             return Err(RpcError::forbidden(
                 "an Extension may not supply start attribution",
             ));
         }
         if params.launch.visibility == Some(contracts::agent::RailVisibility::Internal) {
-            let rail = self.shared.rail();
-            if ctx.actor.kind == ActorKind::Agent
-                && rail.node(crate::rail::agent_id(&ctx.actor.id)?)?.kind() != NodeKind::Workstream
-            {
-                return Err(RpcError::forbidden(
-                    "only a Door may start internal children",
-                ));
+            if ctx.actor.kind == ActorKind::Agent {
+                let actor = ctx.actor.id.clone();
+                let workstream = self
+                    .shared
+                    .on_core(here!(), move |shared| -> Result<bool, RpcError> {
+                        let node = shared.rail().node(crate::rail::agent_id(&actor)?)?;
+                        Ok(node.kind() == NodeKind::Workstream)
+                    })
+                    .await?;
+                if !workstream {
+                    return Err(RpcError::forbidden(
+                        "only a Door may start internal children",
+                    ));
+                }
             }
         }
         let size = self.terminal_size(params.cols, params.rows)?;
@@ -139,11 +154,13 @@ impl Agents {
             claude_code::start_settings::check(settings)?;
         }
         if ctx.actor.kind == ActorKind::Agent {
+            let actor = ctx.actor.id.clone();
             let agent = self
                 .shared
-                .rail()
-                .node(crate::rail::agent_id(&ctx.actor.id)?)
-                .is_ok();
+                .on_core(here!(), move |shared| -> Result<bool, RpcError> {
+                    Ok(shared.rail().node(crate::rail::agent_id(&actor)?).is_ok())
+                })
+                .await?;
             if !agent {
                 return Err(RpcError::forbidden(format!(
                     "{} is not an Agent and may not start an Agent",
@@ -151,13 +168,16 @@ impl Agents {
                 )));
             }
             params.launch.parent = Some(ctx.actor.id.clone());
-        } else if let Some(parent) = &params.launch.parent
-            && self
-                .shared
-                .rail()
-                .node(crate::rail::agent_id(parent)?)?
-                .kind()
-                == NodeKind::Agent
+        } else if let Some(parent) = params.launch.parent.clone()
+            && {
+                let wire = parent.clone();
+                self.shared
+                    .on_core(here!(), move |shared| -> Result<bool, RpcError> {
+                        let node = shared.rail().node(crate::rail::agent_id(&wire)?)?;
+                        Ok(node.kind() == NodeKind::Agent)
+                    })
+                    .await?
+            }
         {
             return Err(RpcError::conflict(format!(
                 "{parent} is an Agent: only an Agent's own start nests under it"
@@ -166,7 +186,7 @@ impl Agents {
         Ok(size)
     }
 
-    fn read_relative_cwd(&self, ctx: &Ctx, params: &mut SpawnParams) -> Result<(), RpcError> {
+    async fn read_relative_cwd(&self, ctx: &Ctx, params: &mut SpawnParams) -> Result<(), RpcError> {
         if params.cwd.is_empty() {
             if ctx.actor.kind != ActorKind::Agent {
                 return Err(RpcError::new(
@@ -183,14 +203,18 @@ impl Agents {
         if given.is_absolute() || ctx.actor.kind != ActorKind::Agent {
             return Ok(());
         }
-        let base = {
-            let node = self.shared.node(&ctx.actor.id)?;
-            node.worktree()
-                .map(|worktree| worktree.path)
-                .or_else(|| match self.shared.runs().slot(&ctx.actor.id) {
-                    Some(Slot::Running(run)) => Some(run.cwd().to_owned()),
-                    _ => None,
-                })
+        let node = self.shared.node(&ctx.actor.id)?;
+        let actor = ctx.actor.id.clone();
+        let base = match node.worktree() {
+            Some(worktree) => Some(worktree.path),
+            None => {
+                self.shared
+                    .on_core(here!(), move |shared| match shared.runs().slot(&actor) {
+                        Some(Slot::Running(run)) => Some(run.cwd().to_owned()),
+                        _ => None,
+                    })
+                    .await
+            }
         }
         .ok_or_else(|| {
             RpcError::new(
