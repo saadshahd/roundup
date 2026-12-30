@@ -92,12 +92,15 @@ impl Agents {
             if field("id").is_some_and(|spooled| spooled == id)
                 && field("attempt").is_some_and(|spooled| spooled == attempt.as_str())
                 && starts
-                && let Err(err) = self.shared.observe(
-                    Actor::daemon(),
-                    id,
-                    attempt.as_str(),
-                    Observation::Signal(payload),
-                )
+                && let Err(err) = self
+                    .shared
+                    .observe_on_core(
+                        Actor::daemon(),
+                        id,
+                        attempt.as_str(),
+                        Observation::Signal(payload),
+                    )
+                    .await
             {
                 log::warn!("agents: could not apply {id}'s spooled start signal: {err}");
             }

@@ -236,7 +236,10 @@ impl Shared {
             return;
         }
         self.tell_stall(id, StallCause::NeverStarted);
-        if let Err(err) = self.observe(Actor::daemon(), id, attempt, Observation::Silent) {
+        if let Err(err) = self
+            .observe_on_core(Actor::daemon(), id, attempt, Observation::Silent)
+            .await
+        {
             log::warn!("agents: {id} kept its starting Status past the bound: {err}");
         }
         self.events.observed.notify_waiters();
@@ -410,7 +413,10 @@ impl Shared {
         {
             log::warn!("agents: the note of {id} was not written again: {state:?}");
         }
-        if let Err(err) = self.observe(Actor::daemon(), id, attempt, Observation::Delivered) {
+        if let Err(err) = self
+            .observe_on_core(Actor::daemon(), id, attempt, Observation::Delivered)
+            .await
+        {
             log::warn!("agents: {id} kept its Status behind its first note: {err}");
         }
         self.events.inbox.rescan(id, read_to);

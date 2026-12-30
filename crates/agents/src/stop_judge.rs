@@ -433,7 +433,9 @@ impl Shared {
                 started: stop.started,
                 question,
             };
-            if let Err(err) = shared.observe(Actor::daemon(), &id, &attempt, judged)
+            if let Err(err) = shared
+                .observe_on_core(Actor::daemon(), &id, &attempt, judged)
+                .await
                 && !matches!(err.code, code::NOT_FOUND | code::CONFLICT)
             {
                 log::warn!("agents: {id}: the model's reading of its stop is lost: {err}");

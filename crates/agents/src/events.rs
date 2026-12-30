@@ -274,20 +274,12 @@ impl Shared {
     ) -> Result<Option<i64>, RpcError> {
         self.signals
             .run(id, async {
-                let tool_git = match &observation {
-                    Observation::Signal(payload) => self.read_tool_git_in_lane(id, payload).await,
-                    _ => ToolGit::default(),
-                };
-                let (id, attempt) = (id.to_owned(), attempt.to_owned());
-                self.on_core(here!(), move |shared| {
-                    shared.observe_read(actor, &id, &attempt, observation, tool_git)
-                })
-                .await
+                self.observe_on_core(actor, id, attempt, observation).await
             })
             .await
     }
 
-    fn observe_read(
+    pub(crate) fn observe_read(
         &self,
         actor: Actor,
         id: &str,
@@ -904,7 +896,10 @@ pub(super) async fn watch(
         } else {
             Duration::ZERO
         };
-        let tick_at = match shared.observe(Actor::daemon(), &id, &attempt, observation) {
+        let tick_at = match shared
+            .observe_on_core(Actor::daemon(), &id, &attempt, observation)
+            .await
+        {
             Ok(tick_at) => tick_at,
             Err(err) if matches!(err.code, code::NOT_FOUND | code::CONFLICT) => return,
             Err(err) => return log::warn!("agents: {REGISTERED}: {err}"),
