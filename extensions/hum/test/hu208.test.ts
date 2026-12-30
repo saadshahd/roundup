@@ -192,6 +192,17 @@ describe("hu208_leave_out_and_put_it_back", () => {
 		await s.click("hum.put-back", { type: names[0] });
 		expect(labels(s.last())).toContain(`Use these ${names.length} types`);
 	});
+
+	it("hu208_put_it_back_on_a_path_is_not_taken_by_the_found_page", async () => {
+		const s = setup();
+
+		await s.open();
+		await s.click("hum.read");
+
+		const args = { todo: "t1", step: "review" };
+
+		expect(await s.page.click({ action: "hum.put-back", args })).toBe(false);
+	});
 });
 
 const mergedType = async (s: ReturnType<typeof setup>) => {
