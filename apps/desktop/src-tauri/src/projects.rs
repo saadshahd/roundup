@@ -716,7 +716,7 @@ fn hand_on(
 }
 
 fn writes_nothing(method: &str) -> bool {
-    const READS: [&str; 20] = [
+    const READS: [&str; 22] = [
         "list",
         "get",
         "read",
@@ -737,6 +737,8 @@ fn writes_nothing(method: &str) -> bool {
         "getHistory",
         "listHanded",
         "preview",
+        "ownedChanges",
+        "compareFile",
     ];
     method
         .split_once('.')
@@ -787,6 +789,15 @@ mod tests {
     #[test]
     fn u5301b_a_timed_out_read_says_the_daemon_did_not_answer() {
         for method in ["todo.list", "pad.list", "rail.tree"] {
+            let message = unanswered(method, BOUND).message;
+            assert!(message.starts_with(&format!("no reply to {method} within")));
+            assert!(!message.contains("unknown"), "{message}");
+        }
+    }
+
+    #[test]
+    fn oc13154a_a_timed_out_owned_changes_read_does_not_claim_an_unknown_outcome() {
+        for method in ["agent.ownedChanges", "agent.compareFile"] {
             let message = unanswered(method, BOUND).message;
             assert!(message.starts_with(&format!("no reply to {method} within")));
             assert!(!message.contains("unknown"), "{message}");
