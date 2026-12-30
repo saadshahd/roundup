@@ -18,7 +18,8 @@ import { settled } from "../rail/railFixture";
 import { copy } from "./copy";
 
 const inventory = [
-  ["Todo title", "Todo body", "Todo comment", "Blocker query"],
+  ["Todo title", "Todo body"],
+  ["Todo comment", "Blocker query"],
   ["Agent rename", "Workstream rename", "Mode prompt", "Change note"],
   ["New Todo", "New Pad", "Todo rename", "Pad rename"],
   ["Font family"],

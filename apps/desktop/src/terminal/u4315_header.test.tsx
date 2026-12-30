@@ -10,7 +10,7 @@ import { mountNavigation } from "../testing/navigationFixture";
 
 afterEach(() => { cleanup(); localStorage.clear(); sessionStorage.clear(); });
 
-it("u4454a_the_ask_draft_survives_closing_and_reopening_across_selections", async () => {
+it("u4454a_the_centre_has_no_time_timeline_or_back_to_ask", async () => {
   const tree = [workstream("home"), agent("a0", "needs-you", "ready", { parent: "home" }), door("running", "working", "Working"), door("stopped", "idle", "Stopped")];
   const { app, connected } = await mountAskBar([], null, tree);
   connected.showView(null);

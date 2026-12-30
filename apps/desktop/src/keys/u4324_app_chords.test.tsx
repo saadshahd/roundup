@@ -27,7 +27,6 @@ const places = ["rail", "centre", "agent-terminal", "bubble", "shelf", "first-co
 
 const first = ["first-control", "first-frame"] as const;
 
-// Chords that change the selection or open something that stays run last.
 const chords = ["help", "leader", "ask", "capture", "prompt", "terminal", "agent"] as const;
 
 type Place = typeof places[number] | "header" | "drawer" | "rename" | "textarea" | "select" | "editable" | "terminal-screen";
@@ -35,7 +34,6 @@ type Place = typeof places[number] | "header" | "drawer" | "rename" | "textarea"
 type Row = { place: Place; native: boolean; choose: boolean; pressed: readonly typeof chords[number][] };
 
 const rows: Row[] = [
-  // A chord before moves the bubble's and the Shelf's target, so those two places start anew for each chord.
   ...places.flatMap((place): Row[] => place === "bubble" || place === "shelf"
     ? chords.map(chord => ({ place, native: false, choose: false, pressed: [chord] }))
     : [{ place, native: false, choose: false, pressed: chords }]),
