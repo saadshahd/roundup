@@ -153,8 +153,9 @@ const activate = async (keys: string, source: "key" | "pointer", leader = false)
   }
 };
 
-it.each(["P", "C", "B", "T", "I"])(
-  "u4690b_leader_clicks_and_keys_share_one_wait: %s pointer", async keys => {
+// u2539b presses the other leader keys, so T is the one key left to press here.
+it.each([...["P", "C", "B", "T", "I"].map(keys => ({ keys, source: "pointer" as const })), { keys: "T", source: "key" as const }])(
+  "u4690b_leader_clicks_and_keys_share_one_wait: $keys $source", async ({ keys, source }) => {
     const { daemon, connected } = await mountNavigation(false, 1, 2);
     connected().showView("workstreams");
     connected().showView("terminal-tabs");
@@ -174,7 +175,7 @@ it.each(["P", "C", "B", "T", "I"])(
       await connected().owned.refresh("a1");
     }
 
-    await activate(keys, "pointer", true);
+    await activate(keys, source, true);
 
     if (keys === "P") await screen.findByRole("combobox");
 
