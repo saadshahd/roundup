@@ -14,13 +14,12 @@ const WRITERS: [&str; 2] = ["write_file", "edit_file"];
 const SHELL: &str = "run_command";
 
 const QUOTA_STOP: &str = "RESOURCE_EXHAUSTED (code 429)";
-const QUOTA_WINDOW_MS: i64 = 5 * 60 * 60 * 1000;
 
 pub fn quota_exhausted(payload: &Value, now: i64) -> Option<i64> {
     (text(payload, "hookEventName") == Some("Stop")
         && text(payload, "terminationReason") == Some("ERROR")
         && text(payload, "error").is_some_and(|why| why.contains(QUOTA_STOP)))
-    .then_some(now + QUOTA_WINDOW_MS)
+    .then_some(now + super::limit::MARK_MS)
 }
 
 pub(crate) fn owns(payload: &Value) -> bool {
