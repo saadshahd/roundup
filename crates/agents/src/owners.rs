@@ -46,16 +46,6 @@ impl Agents {
             })
             .await
     }
-
-    pub(super) fn save_owner(
-        &self,
-        id: &str,
-        terminal_id: &str,
-        inherited: Option<PathBuf>,
-    ) -> Result<(), RpcError> {
-        self.shared
-            .save_owner_with(&self.launcher, id, terminal_id, inherited)
-    }
 }
 
 impl Shared {
