@@ -176,6 +176,9 @@ mod tests {
         release.send(()).unwrap();
         scan.join().unwrap();
         let _ = write.await;
-        assert!(free, "the write held the runs while it waited for the scan");
+        assert!(
+            free,
+            "the write kept the runs locked while it waited for the scan"
+        );
     }
 }
