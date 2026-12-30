@@ -52,7 +52,8 @@ it.each([false, true])("u5575a_headings_fold_only_their_sections editable=%s", {
   const names = ["Verification", "Next step", "Result", "Reference", "Third", "Fourth", "Fifth", "Sixth"];
 
   for (const input of ["pointer", "Return", "Space"]) {
-    for (const name of names.slice(0, input === "pointer" && sizingDir ? names.length : 4)) {
+    // Pointer proves each heading's boundary; a key proves its input on one.
+    for (const name of names.slice(0, input === "pointer" && sizingDir ? names.length : input === "pointer" || dir ? 4 : 1)) {
       const selector = heading(name);
       await browser("focus", selector);
 

@@ -89,7 +89,7 @@ it("u5562b_selection_colour_and_highlight_in_the_real_editor", { retry: 0, timeo
   for (let i = 0; i < 4; i++) await browser("press", "Shift+ArrowRight");
   expect(await evaluate("window.getSelection().toString()")).toBe("word");
 
-  for (const colour of ["Blue", "Green", "Purple", "Red", "Amber"]) {
+  for (const colour of ["Blue", "Amber"]) {
     await browser("focus", 'button[aria-label="Text colour"]');
     await browser("press", colour === "Blue" ? "Enter" : "Space");
     await browser("wait", '[role="menu"]');

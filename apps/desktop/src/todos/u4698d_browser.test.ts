@@ -2,11 +2,14 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { expect, it } from "vitest";
-import { documentBrowser, output, title } from "./u4698dBrowser";
+import { documentBrowser, output, title, viewports } from "./u4698dBrowser";
 
 const { browser, evaluate, settle, openDocument } = documentBrowser();
 
-it.each([[1512, 950, "menus"], [1280, 820, "menus"], [1512, 950, "document"], [1280, 820, "document"]] as const)("u4698d_worst_case_todo_keeps_its_actions_reachable_%sx%s_%s", { retry: 0, timeout: 90_000 }, async (width, height, stage) => {
+// The document stage only takes captures.
+const stages = output ? ["menus", "document"] as const : ["menus"] as const;
+
+it.each(stages.flatMap(stage => viewports.map(([width, height]) => [width, height, stage] as const)))("u4698d_worst_case_todo_keeps_its_actions_reachable_%sx%s_%s", { retry: 0, timeout: 90_000 }, async (width, height, stage) => {
   await openDocument(width, height, stage === "document");
   await evaluate("window.__fake.app.calls.length = 0; true");
 

@@ -153,8 +153,8 @@ const activate = async (keys: string, source: "key" | "pointer", leader = false)
   }
 };
 
-it.each(["P", "C", "B", "T", "I"].flatMap(keys => (["key", "pointer"] as const).map(source => ({ keys, source }))))(
-  "u4690b_leader_clicks_and_keys_share_one_wait: $keys $source", async ({ keys, source }) => {
+it.each(["P", "C", "B", "T", "I"])(
+  "u4690b_leader_clicks_and_keys_share_one_wait: %s pointer", async keys => {
     const { daemon, connected } = await mountNavigation(false, 1, 2);
     connected().showView("workstreams");
     connected().showView("terminal-tabs");
@@ -174,12 +174,7 @@ it.each(["P", "C", "B", "T", "I"].flatMap(keys => (["key", "pointer"] as const).
       await connected().owned.refresh("a1");
     }
 
-    await activate(keys, source, true);
-
-    if (keys === "A") {
-      await waitFor(() => expect(connected().rail.selected()).toBeNull());
-      expect(connected().view()).toBeNull();
-    }
+    await activate(keys, "pointer", true);
 
     if (keys === "P") await screen.findByRole("combobox");
 

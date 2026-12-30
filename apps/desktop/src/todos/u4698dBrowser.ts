@@ -5,6 +5,9 @@ import { shelfBrowser } from "../shelf/u371Browser";
 
 export const output = captureDir("U4698d");
 
+// The second viewport is for the rendered observer's captures.
+export const viewports: [number, number][] = output ? [[1512, 950], [1280, 820]] : [[1512, 950]];
+
 export const title = "UnbrokenTitle".repeat(16).slice(0, 200);
 
 const openDocumentOn = ({ browser, evaluate, settle, rig }: ReturnType<typeof shelfBrowser>) => async (width: number, height: number, recording = false) => {

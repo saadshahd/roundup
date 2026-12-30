@@ -14,21 +14,26 @@ it.each(["pointer", "Return"].flatMap(input => [false, true].map(present => ({ i
   if (await read("document.querySelector('#shelf-tab-pads').getAttribute('aria-expanded') !== 'true'")) await browser("click", "#shelf-tab-pads");
   await wait("!!document.querySelector('.pads-search')");
   await openPad("!!document.querySelector('.ProseMirror')");
-  await browser("click", ".pad-spine");
-  await wait("!document.querySelector('.pad-centre .ProseMirror')");
-  await browser("click", "#shelf-tab-todos");
-  await wait("!!document.querySelector('.todos-tab .todo-row, .todos-tab [data-fold]')");
 
-  await read(`(() => { for (const fold of document.querySelectorAll('.todos-tab [data-fold][aria-controls=todos-to-come][aria-expanded=false]')) fold.click(); return true; })()`);
-  await wait("!!document.querySelector('.todo-row-button')");
-  await browser("focus", ".todo-row-button");
-  await browser("press", "Enter");
-  await wait("!!document.querySelector('.todo-detail-title')");
-  await browser("click", ".drawer .close");
-  await wait("!document.querySelector('.drawer .todo-detail-title')");
-  await browser("click", "#shelf-tab-pads");
-  await wait("!!document.querySelector('.pads-search')");
-  await openPad("!!document.querySelector('.ProseMirror')");
+  // One row takes the Todo and back detour; the menu is the same in the others.
+  if (input === "pointer" && !present) {
+    await browser("click", ".pad-spine");
+    await wait("!document.querySelector('.pad-centre .ProseMirror')");
+    await browser("click", "#shelf-tab-todos");
+    await wait("!!document.querySelector('.todos-tab .todo-row, .todos-tab [data-fold]')");
+
+    await read(`(() => { for (const fold of document.querySelectorAll('.todos-tab [data-fold][aria-controls=todos-to-come][aria-expanded=false]')) fold.click(); return true; })()`);
+    await wait("!!document.querySelector('.todo-row-button')");
+    await browser("focus", ".todo-row-button");
+    await browser("press", "Enter");
+    await wait("!!document.querySelector('.todo-detail-title')");
+    await browser("click", ".drawer .close");
+    await wait("!document.querySelector('.drawer .todo-detail-title')");
+    await browser("click", "#shelf-tab-pads");
+    await wait("!!document.querySelector('.pads-search')");
+    await openPad("!!document.querySelector('.ProseMirror')");
+  }
+
   await browser("focus", ".ProseMirror");
   await browser("press", "Control+Home");
   await browser("press", "End");

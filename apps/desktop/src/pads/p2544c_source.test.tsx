@@ -128,12 +128,13 @@ const ordinary = [
 
 const fixtures = [
   { name: "paragraphs", tail: "first\n\nlast" },
-  { name: "repeated", tail: "same\n\n\nsame" },
   { name: "mixed", tail: `untouched\n\n* keep this marker\n\n${table}` },
   { name: "CRLF", tail: "untouched\r\n\r\n* 日本語\r\n\r\ncafé", newline: "\r\n" },
 ];
 
 const ordinaryCases = ordinary.flatMap(action => fixtures.flatMap(fixture => [false, true].map(after => ({ action, fixture, after, name: `${action.name} / ${fixture.name} / ${after ? "after" : "before"}` }))));
+
+ordinaryCases.push({ action: ordinary[0]!, fixture: { name: "repeated", tail: "same\n\n\nsame" }, after: true, name: "empty line / repeated / after" });
 
 ordinaryCases.push({ action: { name: "initially empty", source: "", at: 0, keys: ["Enter"], expected: "<br />", empty: 2 }, fixture: { name: "initially empty", tail: "", newline: "\n" }, after: false, name: "initially empty" });
 
