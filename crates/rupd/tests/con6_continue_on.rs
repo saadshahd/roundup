@@ -44,7 +44,7 @@ async fn row(run: &Run, id: &Value) -> Value {
 async fn until(run: &Run, id: &Value, what: &str, ready: impl Fn(&Value) -> bool) {
     let seen = async {
         while !ready(&row(run, id).await) {
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            tokio::task::yield_now().await;
         }
     };
     tokio::time::timeout(BOUND, seen)
