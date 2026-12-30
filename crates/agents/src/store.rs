@@ -429,8 +429,6 @@ impl Agents {
         let launcher = self.inbox_launcher_on_core(id).await.into_owned();
         let key = id.to_owned();
         let notes = notes.to_vec();
-        // A scan holds the transcript's cursor while its observer takes the runs, so the cursor is
-        // never read with the runs held.
         let read_to = self.shared.events.inbox.read_to(id);
         self.shared
             .on_core(here!(), move |shared| {
