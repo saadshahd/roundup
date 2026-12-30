@@ -33,6 +33,7 @@ mod hu2_extension_call_at_start;
 mod hw11669_hang_watchdog;
 mod jr25_extension_network;
 mod launch_choices;
+mod mit_message_id_as_text;
 mod ps8_terminal_list;
 mod ro3_overview_gate;
 mod sa11346a_repeated_name;
