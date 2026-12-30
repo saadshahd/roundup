@@ -196,16 +196,44 @@ fn conflict(text: &str) -> rpc::RpcError {
 async fn af36_a_create_conflict_is_judged_by_the_pads_record_of_names() {
     let w = World::start().await;
     let agent = writer(&w).await;
-    w.user
-        .request("pad.create", json!({"name": "notes", "text": "kept"}))
+    agent
+        .request("pad.create", json!({"name": "Notes"}))
         .await
         .unwrap();
     let err = agent
-        .request("pad.create", json!({"name": "NOTES"}))
+        .request("pad.create", json!({"name": "nOTES"}))
         .await
-        .expect_err("pad exists");
-    assert!(err.to_string().contains("pad_append"), "{err}");
+        .expect_err("name held ignoring case");
+    let text = err.to_string();
+    assert!(text.contains("-32003"), "{text}");
+    assert!(
+        text.contains("pad_write") && text.contains("pad_append"),
+        "{text}"
+    );
     assert_eq!(drafts(&w).await, 0);
+    w.user
+        .request("pad.create", json!({"name": "Ghost"}))
+        .await
+        .unwrap();
+    rusqlite::Connection::open(
+        rupd::data::project_data(w._data.path(), w.dir.path())
+            .unwrap()
+            .join("project.db"),
+    )
+    .unwrap()
+    .execute("DELETE FROM pad_sources", [])
+    .unwrap();
+    let err = agent
+        .request("pad.create", json!({"name": "ghost"}))
+        .await
+        .expect_err("conflict with no Pad holding the name");
+    let text = err.to_string();
+    assert!(text.contains("-32003"), "{text}");
+    assert!(
+        !text.contains("pad_write") && !text.contains("pad_append"),
+        "{text}"
+    );
+    assert_eq!(drafts(&w).await, 1);
 
     let empty = Record(vec![]);
     for text in ["pad exists: fresh", "something else"] {
