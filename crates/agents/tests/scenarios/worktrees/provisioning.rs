@@ -963,7 +963,9 @@ async fn hu135a_a_spawn_adopting_an_ended_agents_folder_races_its_release_withou
         let folder = second.worktree().unwrap().path;
         assert!(second.terminal_id().is_some());
         assert!(Path::new(&folder).is_dir());
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-        assert!(Path::new(&folder).is_dir());
+        for _ in 0..50 {
+            tokio::task::yield_now().await;
+            assert!(Path::new(&folder).is_dir());
+        }
     }
 }
