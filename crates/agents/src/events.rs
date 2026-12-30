@@ -202,11 +202,7 @@ impl Shared {
         let (shared, id, attempt) = (Arc::clone(self), id.to_owned(), attempt.to_owned());
         tokio::spawn(async move {
             tokio::time::sleep(shared.events.channel_deadline).await;
-            shared
-                .on_core(here!(), move |shared| {
-                    shared.set_channel(Actor::daemon(), &id, &attempt, Channel::Missing);
-                })
-                .await;
+            shared.set_channel(Actor::daemon(), &id, &attempt, Channel::Missing);
         });
     }
 
