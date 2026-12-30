@@ -64,7 +64,7 @@ impl Drop for Continuing {
 /// AF8717e, AF8717f: one release or sweep of ended folders at a time, so two never take the same one.
 static FOLDER_TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-pub(super) fn try_folder_turn() -> Option<std::sync::MutexGuard<'static, ()>> {
+pub(super) fn try_adopt_turn() -> Option<std::sync::MutexGuard<'static, ()>> {
     match FOLDER_TURN.try_lock() {
         Ok(turn) => Some(turn),
         Err(std::sync::TryLockError::Poisoned(e)) => Some(e.into_inner()),
@@ -72,7 +72,7 @@ pub(super) fn try_folder_turn() -> Option<std::sync::MutexGuard<'static, ()>> {
     }
 }
 
-pub(super) async fn wait_folder_turn() {
+pub(super) async fn wait_adopt_turn() {
     let _ = crate::lane::unlaned()
         .joined(|| drop(FOLDER_TURN.lock().unwrap_or_else(|e| e.into_inner())))
         .await;

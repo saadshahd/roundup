@@ -19,7 +19,7 @@ impl Agents {
             let found = self
                 .shared
                 .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                    let Some(_turn) = crate::ending::try_folder_turn() else {
+                    let Some(_turn) = crate::ending::try_adopt_turn() else {
                         return Ok(None);
                     };
                     shared
@@ -76,7 +76,7 @@ impl Agents {
                 .await?;
             match found {
                 Some(found) => break found,
-                None => crate::ending::wait_folder_turn().await,
+                None => crate::ending::wait_adopt_turn().await,
             }
         };
         let owned = match reused {

@@ -952,7 +952,7 @@ async fn cw4_a_user_spawn_without_cwd_names_the_project_folder() {
 
 #[tokio::test]
 async fn hu135a_a_spawn_adopting_an_ended_agents_folder_races_its_release_without_losing_it() {
-    for _ in 0..20 {
+    for _ in 0..200 {
         let f = Fixture::in_git_project("sleep 30", Git::from_env());
         let first = spawn_on(&f, "race-1").await;
         let terminal = first.terminal_id().expect("a started Terminal");
