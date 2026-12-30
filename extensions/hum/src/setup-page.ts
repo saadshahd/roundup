@@ -193,11 +193,11 @@ export const createPage = (host: PageHost) => {
 					add("path", { kind: "path", steps: pathOf(edited) });
 
 					if (found.type.end === "merged") {
-						add("look", { kind: "segments", label: "Look at it in the App", value: lookOf(edited), segments: LOOKS.map(([value, label]) => ({ id: value, label, action: { name: "hum.look", args: { type: name, value } } })) });
+						add("look", { kind: "segments", label: "Look at it in the App", value: `look-${name}-${lookOf(edited)}`, segments: LOOKS.map(([value, label]) => ({ id: `look-${name}-${value}`, label, action: { name: "hum.look", args: { type: name, value } } })) });
 					}
 
 					if (found.type.steps.some((one) => one.id === "issue")) {
-						add("done-when", { kind: "segments", label: `You asked for an Issue ${found.issues} times. When is that Todo done?`, value: doneOf(edited), segments: DONES.map(([value, label]) => ({ id: value, label, action: { name: "hum.done", args: { type: name, value } } })) });
+						add("done-when", { kind: "segments", label: `You asked for an Issue ${found.issues} times. When is that Todo done?`, value: `done-${name}-${doneOf(edited)}`, segments: DONES.map(([value, label]) => ({ id: `done-${name}-${value}`, label, action: { name: "hum.done", args: { type: name, value } } })) });
 					}
 
 					if (found.examples.length > 0) {
@@ -241,7 +241,7 @@ export const createPage = (host: PageHost) => {
 			} else {
 				put("why", { kind: "text", text: `${proposal.count} of ${proposal.of} ${proposal.type} Todos held the step “${proposal.step.name}”, which ${proposal.type} does not list.` });
 
-				for (const one of proposal.cases) elements[`case-${one.key}`] = { kind: "text", text: one.title, quiet: true };
+				for (const one of proposal.cases) elements[`case-${one.key}`] = { kind: "wait-row", title: one.title, tone: "quiet", children: [] };
 
 				put("cases", { kind: "fold", heading: `The ${proposal.cases.length} cases`, count: proposal.cases.length, children: proposal.cases.map((one) => `case-${one.key}`) });
 				put("flying", { kind: "text", text: proposal.flying.length === 0 ? "No Todos are in flight." : `In flight, finishing on the path they started: ${proposal.flying.join(", ")}`, quiet: true });

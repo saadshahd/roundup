@@ -7,7 +7,7 @@ import type { Tally } from "./saved.ts";
 import { usualStep, usualTotal } from "./usual.ts";
 import type { SkipAsk } from "./skip.ts";
 import { waitsOn } from "./parts.ts";
-import { fixesSinceAnswer, NAME_OF_SOURCE } from "./steps.ts";
+import { fixesSinceAnswer, kindAndVersion, NAME_OF_SOURCE } from "./steps.ts";
 
 export const brief = (text: string): string => {
 	const words = (text.split(/(?<=[.!?])\s/)[0] ?? text).replace(/\.$/, "").split(/\s+/);
@@ -130,7 +130,7 @@ const PARTS_AT_WORK = "Its parts are at work.";
 const pickOf = (options: readonly string[], at: { readonly kindName: string | undefined; readonly run: Held | undefined; readonly asked: Wait | undefined; readonly kindAsked: boolean; readonly partsAtWork: boolean }): Row["pick"] => {
 	if (at.kindAsked && at.run === undefined) return { options, value: undefined, why: at.asked?.text ?? "", off: false };
 
-	return at.run?.pick === undefined || at.kindName === undefined || at.kindName === "" ? undefined : { options, value: at.kindName, why: at.partsAtWork ? PARTS_AT_WORK : at.run.pick.why, off: at.partsAtWork };
+	return at.run?.pick === undefined || at.kindName === undefined || at.kindName === "" ? undefined : { options, value: kindAndVersion(at.kindName).kind, why: at.partsAtWork ? PARTS_AT_WORK : at.run.pick.why, off: at.partsAtWork };
 };
 
 const droppedLine = async (id: number, at: Places, todo: (id: number) => Promise<{ blockers?: readonly number[] | undefined }>): Promise<string> => {
