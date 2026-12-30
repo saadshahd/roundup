@@ -76,32 +76,6 @@ export const newer = async (choice: string) => {
   await read(`window.newerFocus = document.activeElement; window.newerText = document.activeElement.value ?? document.activeElement.textContent`);
 };
 
-export const lateUserTerminalOpen = async (listFirst: boolean, intervene: boolean) => {
-  await fresh();
-  await read(`(() => {
-    const app = window.__fake.app, open = app.handlers['terminal.open'];
-    app.handlers['terminal.open'] = params => new Promise(resolve => {
-      ${listFirst ? "const result = open(params); window.finishOpen = () => resolve(result);" : "window.finishOpen = () => resolve(open(params));"}
-    });
-  })()`);
-  await browser("press", "Meta+t");
-  await wait(`!!window.finishOpen`);
-
-  if (intervene) await newer("drawer");
-  await read(`window.finishOpen()`);
-  await wait(`!!document.querySelector('.terminal-tab[data-bubble="101"]')`);
-  await read(`new Promise(resolve => queueMicrotask(resolve))`);
-
-  if (intervene) {
-    expect(await read(`document.activeElement === window.newerFocus && (document.activeElement.value ?? document.activeElement.textContent) === window.newerText`)).toBe(true);
-    await read(`document.querySelector('.terminal-tab[data-bubble="101"]').click()`);
-    await wait(`!!document.activeElement?.closest('.bubble[data-bubble="101"]')`);
-  } else await wait(`!!document.activeElement?.closest('.bubble[data-bubble="101"]')`);
-  await browser("keyboard", "type", "one");
-  await wait(`window.__fake.app.calls.filter(c => c.method === 'terminal.write').map(c => atob(c.params.data)).join('') === 'one'`);
-  expect(await read(`({ text:window.__fake.app.calls.filter(c => c.method === 'terminal.write').map(c => atob(c.params.data)).join(''), same:window.__fake.app.calls.filter(c => c.method === 'terminal.write').every(c => c.params.id === '101') })`)).toEqual({text:"one",same:true});
-};
-
 export const richPadInitialization = async (intervene: boolean) => {
   await fresh();
   await read(`window.__fake.app.rpc('pad.write', { name: 'pad-3', text: '' })`);

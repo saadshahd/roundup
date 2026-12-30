@@ -735,7 +735,8 @@ pub(super) async fn u2773c_terminal_identity_distinguishes_replacement() {
             .is_empty()
     );
     assert_ne!(replacement["incarnation"], original["incarnation"]);
-    for key in ["id", "owner", "title", "program", "cwd"] {
+    assert_ne!(replacement["id"], original["id"]);
+    for key in ["owner", "title", "program", "cwd"] {
         assert_eq!(replacement[key], original[key], "{key}");
     }
     assert_eq!(

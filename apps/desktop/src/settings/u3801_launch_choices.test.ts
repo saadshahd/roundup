@@ -3,8 +3,9 @@ import { agent, workstream } from "../testing/nodes";
 import { connectProject } from "../state/connectedProject";
 import { createFakeApp } from "../testing/fakeApp";
 import { saveAppSettings } from "./preferences";
+import { armStartEngine } from "./startEngine";
 
-afterEach(() => localStorage.clear());
+afterEach(() => { localStorage.clear(); armStartEngine(null, ""); });
 
 const connect = async (path = "/p", resume = false) => {
   const app = createFakeApp();
@@ -52,26 +53,28 @@ it("u3801_yolo_ignores_the_choice", async () => {
 });
 
 it("u3802_engine_and_model_ride_a_new_agent", async () => {
+  localStorage.setItem("roundup:app-settings", JSON.stringify({ engine: "legacy-engine", model: "legacy-model", engineLabel: "Legacy", modelLabel: "Old" }));
   const { app, connected } = await connect();
-  await saveAppSettings({ engine: "offered-engine", model: "offered-model" });
+  await connected.app.rpc("agent.spawn", { cwd: "/p", prompt: null, parent: null, engine: "offered-engine", model: "offered-model" });
+  await connected.app.rpc("rail.startDoor", { id: "door", engine: "offered-engine", model: "offered-model" });
+  await connected.app.rpc("agent.spawn", { cwd: "/p", prompt: null, parent: null, model: "one-off" });
   await connected.app.rpc("agent.spawn", { cwd: "/p", prompt: null, parent: null, model: null });
   await connected.app.rpc("rail.startDoor", { id: "door" });
-  await connected.app.rpc("agent.spawn", { cwd: "/p", prompt: null, parent: null, model: "one-off" });
   await connected.app.rpc("agent.resume", { id: "agent" });
-  expect(app.calls.slice(-4).map(call => call.params)).toEqual([
+  expect(app.calls.slice(-6).map(call => call.params)).toEqual([
     { cwd: "/p", prompt: null, parent: null, engine: "offered-engine", model: "offered-model" },
     { id: "door", engine: "offered-engine", model: "offered-model" },
-    { cwd: "/p", prompt: null, parent: null, engine: "offered-engine", model: "one-off" }, { id: "agent" },
+    { cwd: "/p", prompt: null, parent: null, model: "one-off" },
+    { cwd: "/p", prompt: null, parent: null, model: null },
+    { id: "door" },
+    { id: "agent" },
   ]);
-  await saveAppSettings({ engine: "", model: "" });
-  await connected.app.rpc("rail.startDoor", { id: "door" });
-  expect(app.calls.at(-1)?.params).toEqual({ id: "door" });
   connected.stopTerminalScheme();
 });
 
 it("u8335_a_start_that_names_an_engine_keeps_it_over_the_app_default", async () => {
   const { app, connected } = await connect();
-  await saveAppSettings({ engine: "saved-engine", model: "saved-model" });
+  armStartEngine("agent.spawn", "menu-engine");
   await connected.app.rpc("agent.spawn", { cwd: "/p", prompt: null, parent: null, engine: "own-engine" });
   expect(app.calls.at(-1)?.params).toEqual({ cwd: "/p", prompt: null, parent: null, engine: "own-engine" });
   connected.stopTerminalScheme();
@@ -80,18 +83,19 @@ it("u8335_a_start_that_names_an_engine_keeps_it_over_the_app_default", async () 
 it("u3806_every_open_tab_sees_a_change", async () => {
   const first = await connect();
   const second = await connect("/other-project");
-  await saveAppSettings({ permissionMode: "auto", engine: "chosen-engine", model: "chosen" });
+  await saveAppSettings({ permissionMode: "auto" });
   await first.connected.app.rpc("rail.startDoor", { id: "first" });
   await second.connected.app.rpc("rail.startDoor", { id: "second" });
-  expect(first.app.calls.at(-1)?.params).toEqual({ id: "first", engine: "chosen-engine", permissionMode: "auto", model: "chosen" });
-  expect(second.app.calls.at(-1)?.params).toEqual({ id: "second", engine: "chosen-engine", permissionMode: "auto", model: "chosen" });
+  expect(first.app.calls.at(-1)?.params).toEqual({ id: "first", permissionMode: "auto" });
+  expect(second.app.calls.at(-1)?.params).toEqual({ id: "second", permissionMode: "auto" });
   first.connected.stopTerminalScheme();
   second.connected.stopTerminalScheme();
 });
 
 it("u3802_a_saved_door_resumes_its_model_instead_of_the_new_agent_default", async () => {
   const { app, connected } = await connect("/p", true);
-  await saveAppSettings({ engine: "new-engine", model: "new-model", permissionMode: "plan" });
+  await saveAppSettings({ permissionMode: "plan" });
+  armStartEngine("rail.startDoor", "new-engine");
   await connected.app.rpc("rail.startDoor", { id: "door" });
   expect(app.calls.at(-1)?.params).toEqual({ id: "door", permissionMode: "plan" });
   connected.stopTerminalScheme();

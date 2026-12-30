@@ -103,6 +103,60 @@ fn with_settled(base: &str, pad: &str, entries: &[String], fits: impl Fn(&str) -
         .unwrap_or_else(|| base.to_owned())
 }
 
+fn frame_pickup(
+    pad: &str,
+    name: &str,
+    brief: bool,
+    briefing: &str,
+    text: &str,
+    cut: bool,
+) -> String {
+    let marker = if brief {
+        brief_cut(name)
+    } else {
+        note_cut(pad)
+    };
+    let text = if cut && !text.contains(&marker) {
+        let at = [UNREAD_HEADING, QUESTIONS_HEADING]
+            .iter()
+            .filter_map(|heading| text.find(heading))
+            .min()
+            .unwrap_or(text.len());
+        format!("{}{marker}{}", &text[..at], &text[at..])
+    } else {
+        text.to_owned()
+    };
+    let intro = if brief {
+        format!(
+            "You pick up work an earlier Agent stopped. It left no note, so roundup built \
+             the brief below from its state. Write your own note as Pad `{pad}` and keep it \
+             current, and begin with what the brief shows is still open.\n\n"
+        )
+    } else {
+        format!(
+            "You pick up work an earlier Agent stopped. Its note is Pad `{pad}`; keep it \
+             current by rewriting that Pad, and begin with the note's Next step.\n\n"
+        )
+    };
+    format!(
+        "{intro}Each decision in the note is marked `settled` or `working`. In your first reply, \
+         confirm every `working` decision, and every one with no mark, with the owner. \
+         Never raise a `settled` decision again unless the owner does.\n\n{briefing}{text}"
+    )
+}
+
+pub fn switch_prompt(pad: &str, name: &str, note: &str) -> String {
+    let brief = note.starts_with(BRIEF_HEAD);
+    let room = NOTE_MAX.saturating_sub(frame_pickup(pad, name, brief, "", "", true).len());
+    let cut = note.len() > room;
+    let text = if cut {
+        fit_note(note, room)
+    } else {
+        note.to_owned()
+    };
+    frame_pickup(pad, name, brief, "", &text, cut)
+}
+
 fn continues(name: &str) -> String {
     format!("Continues {name}")
         .chars()
@@ -157,12 +211,6 @@ fn fit_note(text: &str, room: usize) -> String {
 
 pub const NOTE_MAX: usize = 32 * 1024;
 
-pub const NO_NOTE: &str = "The earlier Agent left no note";
-
-pub fn missing_note(name: &str) -> String {
-    format!("{NO_NOTE}; its Rail name is `{name}`.")
-}
-
 pub fn note_cut(pad: &str) -> String {
     format!("\n\n(The note is cut here; read Pad `{pad}` with `pad_read` for the rest.)")
 }
@@ -177,86 +225,204 @@ pub fn note_ask(id: &str) -> String {
     )
 }
 
-const CONVERSATION_MAX: usize = 200 * 1024;
-
-fn conversation_text(records: &[u8]) -> String {
-    let mut turns = Vec::new();
-    for line in records.split(|b| *b == b'\n') {
-        let Ok(record) = serde_json::from_slice::<serde_json::Value>(line) else {
-            continue;
-        };
-        let who = match record.get("type").and_then(|t| t.as_str()) {
-            Some(kind @ ("user" | "assistant")) => kind,
-            _ => continue,
-        };
-        let content = record.get("message").and_then(|m| m.get("content"));
-        let text = match content {
-            Some(serde_json::Value::String(text)) => text.clone(),
-            Some(serde_json::Value::Array(parts)) => parts
-                .iter()
-                .filter_map(|part| part.get("text").and_then(|t| t.as_str()))
-                .collect::<Vec<_>>()
-                .join("\n"),
-            _ => continue,
-        };
-        if !text.trim().is_empty() {
-            turns.push(format!("{who}: {text}"));
-        }
-    }
-    let all = turns.join("\n\n");
-    let mut start = all.len().saturating_sub(CONVERSATION_MAX);
-    while !all.is_char_boundary(start) {
-        start += 1;
-    }
-    all.get(start..).unwrap_or_default().to_owned()
+pub struct Brief<'a> {
+    pub order: Option<&'a Order>,
+    pub todos: &'a [(u32, String)],
+    pub pads: &'a [(String, String)],
+    pub changed: Option<&'a str>,
+    pub unread: &'a [(u32, String)],
 }
 
-fn note_text(parts: &crate::claude_code::NoteParts) -> String {
-    let list = |items: Vec<String>| match items.is_empty() {
-        true => "none".to_owned(),
-        false => items.join("\n"),
-    };
-    let questions = list(
-        parts
-            .open_questions
-            .iter()
-            .map(|q| format!("- {q}"))
-            .collect(),
-    );
-    let decisions = list(
-        parts
-            .decisions
-            .iter()
-            .map(|d| format!("- working: {} (why: {})", d.text, d.why))
-            .collect(),
-    );
+enum Line {
+    Plain,
+    Todo(u32),
+    Pad,
+    Changed,
+    Message(u32),
+}
+
+fn clip(text: &str, room: usize) -> &str {
+    let mut end = room.min(text.len());
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
+fn named(prefix: &str, ids: &[u32]) -> Option<String> {
+    const SHOWN: usize = 20;
+    (!ids.is_empty()).then(|| {
+        let list: Vec<String> = ids.iter().take(SHOWN).map(|id| format!("#{id}")).collect();
+        let more = ids.len().saturating_sub(SHOWN);
+        match more {
+            0 => format!("{prefix} {}", list.join(", ")),
+            more => format!("{prefix} {} and {more} more", list.join(", ")),
+        }
+    })
+}
+
+pub const BRIEF_HEAD: &str = "# Brief built from roundup's state\n\n";
+
+fn brief_cut(name: &str) -> String {
     format!(
-        "## Stopped at\n{}\n\n## Next step\n{}\n\n## Open questions\n{questions}\n\n## Decisions\n{decisions}\n",
-        parts.stopped_at, parts.next_step
+        "\n\n(The brief is cut here; the Todo store, the Message store, `pad_list` and `git diff --stat` in its worktree hold the rest. The earlier Agent's Rail name is `{name}`.)"
     )
 }
 
-impl Agents {
-    pub async fn note_from_conversation(&self, id: &str) -> Result<String, RpcError> {
-        self.pickable(id).await?;
-        let Some((_, records)) = self.saved_conversation(id)? else {
-            return Err(RpcError::not_found(format!(
-                "{id} has no saved conversation to write a note from"
-            )));
-        };
-        let text = conversation_text(&records);
-        if text.is_empty() {
-            return Err(RpcError::not_found(format!(
-                "{id}'s saved conversation holds no text to write a note from"
-            )));
+pub fn brief_text(brief: &Brief<'_>) -> String {
+    const ROOM: usize = 768;
+    let mut items: Vec<(&str, Line, String)> = Vec::new();
+    if let Some(Order::Work {
+        title,
+        ask,
+        done,
+        limits,
+    }) = brief.order
+    {
+        if let Some(title) = title {
+            items.push(("Work order", Line::Plain, format!("Title: {title}")));
         }
-        let parts = self
-            .launcher
-            .note_call()
-            .write(text.as_bytes())
+        items.push(("Work order", Line::Plain, format!("Ask: {ask}")));
+        if let Some(done) = done {
+            items.push(("Work order", Line::Plain, format!("Done: {done}")));
+        }
+        for limit in limits {
+            items.push(("Work order", Line::Plain, format!("Limit: {limit}")));
+        }
+    }
+    for (id, title) in brief.todos {
+        items.push(("Todos", Line::Todo(*id), format!("- #{id} {title}")));
+    }
+    for (name, home) in brief.pads {
+        items.push(("Pads", Line::Pad, format!("- `{name}` ({home})")));
+    }
+    if let Some(changed) = brief.changed {
+        for line in changed.lines() {
+            items.push(("Changed files", Line::Changed, line.to_owned()));
+        }
+    }
+    for (id, entry) in brief.unread {
+        items.push(("Unread Messages", Line::Message(*id), entry.clone()));
+    }
+    let budget = NOTE_MAX - ROOM;
+    let mut text = String::from(BRIEF_HEAD);
+    let mut section = "";
+    let mut shown = items.len();
+    let mut clipped = false;
+    for (at, (head, kind, line)) in items.iter().enumerate() {
+        let title = if *head == section {
+            String::new()
+        } else {
+            format!("{}## {head}\n", if section.is_empty() { "" } else { "\n" })
+        };
+        let need = title.len() + line.len() + 1;
+        if text.len() + need > budget {
+            let room = budget.saturating_sub(text.len() + title.len() + 1);
+            if section.is_empty() || section != *head || matches!(kind, Line::Plain) {
+                text.push_str(&title);
+                text.push_str(clip(line, room));
+                text.push('\n');
+                clipped = true;
+                shown = at + 1;
+            } else {
+                shown = at;
+            }
+            break;
+        }
+        text.push_str(&title);
+        text.push_str(line);
+        text.push('\n');
+        section = head;
+    }
+    let left = items.get(shown..).unwrap_or_default();
+    if shown == items.len() && !clipped {
+        return text;
+    }
+    let ids = |pick: fn(&Line) -> Option<u32>| -> Vec<u32> {
+        left.iter().filter_map(|(_, kind, _)| pick(kind)).collect()
+    };
+    let mut parts: Vec<String> = Vec::new();
+    if clipped {
+        parts.push("the last line shown was cut short".to_owned());
+    }
+    parts.extend(named(
+        "the Todo store holds Todos",
+        &ids(|h| match h {
+            Line::Todo(id) => Some(*id),
+            _ => None,
+        }),
+    ));
+    if left.iter().any(|(_, kind, _)| matches!(kind, Line::Pad)) {
+        parts.push("`pad_list` names the rest of the Pads".to_owned());
+    }
+    if left
+        .iter()
+        .any(|(_, kind, _)| matches!(kind, Line::Changed))
+    {
+        parts.push(
+            "`git diff --stat` in its worktree lists the rest of the Changed files".to_owned(),
+        );
+    }
+    parts.extend(named(
+        "the Message store holds Messages",
+        &ids(|h| match h {
+            Line::Message(id) => Some(*id),
+            _ => None,
+        }),
+    ));
+    text.push_str(&format!("\n(The brief is cut here: {}.)", parts.join("; ")));
+    text
+}
+
+impl Shared {
+    fn mark_quota_exhausted(
+        &self,
+        id: &str,
+        until: i64,
+    ) -> Result<Option<(String, String)>, RpcError> {
+        let node = self.node(id)?;
+        let Some(engine) = node.engine() else {
+            return Ok(None);
+        };
+        let Some(model) = node.model().or_else(|| {
+            models::list()
+                .engines
+                .into_iter()
+                .find(|offer| offer.id == engine)
+                .and_then(|offer| offer.models.into_iter().next())
+                .map(|choice| choice.id)
+        }) else {
+            return Ok(None);
+        };
+        let class = auto_route::WorkClass::Fix.name();
+        let mut rail = self.rail();
+        rail.mark_exhausted(&engine, &model, until)?;
+        if node.route_reason().is_none() {
+            return Ok(None);
+        }
+        rail.record_outcome(&engine, &model, class, false)?;
+        Ok(Some((engine, model)))
+    }
+}
+
+impl Agents {
+    pub async fn diff_stat(&self, id: &str) -> Option<String> {
+        let worktree = self.shared.worktree_on_core(id).await.ok()??;
+        crate::lane::unlaned()
+            .joined(move || {
+                let mut command = rpc::busy::command("git");
+                command.arg("-C").arg(&worktree.path).args([
+                    "--no-pager",
+                    "diff",
+                    "--stat",
+                    "--no-color",
+                ]);
+                let out = rpc::busy::output(&mut command).ok()?;
+                let text = String::from_utf8(out.stdout).ok()?;
+                (out.status.success() && !text.trim().is_empty()).then_some(text)
+            })
             .await
-            .map_err(|cause| RpcError::internal(format!("the note for {id}: {cause}")))?;
-        Ok(note_text(&parts))
+            .ok()?
     }
 
     pub fn now(&self) -> i64 {
@@ -334,18 +500,8 @@ impl Agents {
     ) -> Result<Option<(String, String)>, RpcError> {
         let id = id.to_owned();
         self.shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                let node = shared.node(&id)?;
-                let (Some(engine), Some(model), Some(_)) =
-                    (node.engine(), node.model(), node.route_reason())
-                else {
-                    return Ok(None);
-                };
-                let class = auto_route::WorkClass::Fix.name();
-                let mut rail = shared.rail();
-                rail.mark_exhausted(&engine, &model, until)?;
-                rail.record_outcome(&engine, &model, class, false)?;
-                Ok(Some((engine, model)))
+            .on_core(here!(), move |shared| {
+                shared.mark_quota_exhausted(&id, until)
             })
             .await
     }
@@ -382,29 +538,14 @@ impl Agents {
         } else {
             ""
         };
-        let missing = note.starts_with(NO_NOTE);
         let frame = |text: &str, cut: bool| {
-            let marker = if missing {
-                format!("\n\n(The earlier Agent's Rail name is `{}`.)", node.name)
-            } else {
-                note_cut(pad)
-            };
-            let text = if cut && !text.contains(&marker) {
-                let at = [UNREAD_HEADING, QUESTIONS_HEADING]
-                    .iter()
-                    .filter_map(|heading| text.find(heading))
-                    .min()
-                    .unwrap_or(text.len());
-                format!("{}{marker}{}", &text[..at], &text[at..])
-            } else {
-                text.to_owned()
-            };
-            format!(
-                "You pick up work an earlier Agent stopped. Its note is Pad `{pad}`; keep it \
-                 current by rewriting that Pad, and begin with the note's Next step.\n\n\
-                 Each decision in the note is marked `settled` or `working`. In your first reply, \
-                 confirm every `working` decision, and every one with no mark, with the owner. \
-                 Never raise a `settled` decision again unless the owner does.\n\n{briefing}{text}"
+            frame_pickup(
+                pad,
+                &node.name,
+                note.starts_with(BRIEF_HEAD),
+                briefing,
+                text,
+                cut,
             )
         };
         let pin_len = pin
@@ -467,5 +608,71 @@ impl Agents {
         }
         self.shared.retire(Actor::user(), id).await?;
         Ok(fresh)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::tests::shared_over_temp_dir;
+    use std::sync::Arc;
+
+    const UNTIL: i64 = 4_102_444_800_000;
+
+    fn agent(shared: &Shared, engine: &str, model: Option<&str>, reason: Option<&str>) -> String {
+        shared
+            .rail()
+            .insert_agent(crate::rail::NewAgent {
+                name: "a",
+                engine: Some(engine),
+                model,
+                route_reason: reason,
+                ..Default::default()
+            })
+            .unwrap()
+            .base
+            .id
+    }
+
+    fn history(shared: &Shared) -> crate::models::History {
+        shared.rail().route_history("fix", 0).unwrap()
+    }
+
+    #[test]
+    fn ar15_a_door_that_hits_quota_marks_its_engine_and_starts_nothing() {
+        let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+        let door = agent(&shared, "claude-code", None, None);
+        assert_eq!(shared.mark_quota_exhausted(&door, UNTIL).unwrap(), None);
+        let first = models::list()
+            .engines
+            .into_iter()
+            .find(|offer| offer.id == "claude-code")
+            .unwrap()
+            .models[0]
+            .id
+            .clone();
+        let seen = history(&shared);
+        assert_eq!(
+            seen.exhausted.get(&("claude-code".to_owned(), first)),
+            Some(&UNTIL)
+        );
+        assert!(seen.outcomes.is_empty());
+    }
+
+    #[test]
+    fn ar15_a_marked_pair_is_skipped_by_the_next_automatic_start() {
+        let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+        let named = agent(&shared, "claude-code", Some("opus"), None);
+        assert_eq!(shared.mark_quota_exhausted(&named, UNTIL).unwrap(), None);
+        let seen = history(&shared);
+        let pair = ("claude-code".to_owned(), "opus".to_owned());
+        assert_eq!(seen.exhausted.get(&pair), Some(&UNTIL));
+        assert!(seen.outcomes.is_empty());
+        let routed = agent(&shared, "claude-code", Some("sonnet"), Some("why"));
+        assert_eq!(
+            shared.mark_quota_exhausted(&routed, UNTIL).unwrap(),
+            Some(("claude-code".to_owned(), "sonnet".to_owned()))
+        );
+        assert_eq!(history(&shared).outcomes.len(), 1);
     }
 }

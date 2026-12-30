@@ -157,6 +157,13 @@ pub(crate) fn read_pad_name(method: &str, params: &serde_json::Value) -> Option<
         .map(str::to_owned)
 }
 
+pub(crate) fn create_pad_name(method: &str, params: &serde_json::Value) -> Option<String> {
+    (method == "pad.create")
+        .then(|| params.get("name").and_then(serde_json::Value::as_str))
+        .flatten()
+        .map(str::to_owned)
+}
+
 pub(crate) fn policy(method: &str) -> Option<&'static Policy> {
     TABLE
         .binary_search_by_key(&method, |row| row.0)
@@ -290,6 +297,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("github.prReady", PLAIN),
     ("github.prSetBody", PLAIN),
     ("guard.refused", PLAIN),
+    ("history.read", PLAIN),
     ("import.list", PLAIN),
     ("link.read", PLAIN),
     ("mac.load", PLAIN),
@@ -312,6 +320,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("message.sendNow", PLAIN),
     ("message.stopHandover", Policy { actor: Actor::Caller, ..PLAIN }),
     ("message.takeUrgent", Policy { actor: Actor::Caller, ..PLAIN }),
+    ("models.choose", PLAIN),
     ("models.list", PLAIN),
     ("pad.append", Policy { serial: Serial::Yes, ..PLAIN }),
     ("pad.appendSection", Policy { serial: Serial::Yes, ..PLAIN }),

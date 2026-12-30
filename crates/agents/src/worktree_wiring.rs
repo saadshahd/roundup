@@ -284,17 +284,37 @@ pub(super) fn reconcile_closed(
     settle_closed(rail, source, result)
 }
 
-pub(super) fn reconcile_closed_between(
-    shared: &Shared,
+pub(super) async fn reconcile_closed_between(
+    shared: &Arc<Shared>,
     dir: &Path,
     launcher: &Launcher,
     source: &str,
 ) -> Result<(), RpcError> {
-    let Some(recovery) = closed_recovery(&mut shared.rail(), source)? else {
+    let key = source.to_owned();
+    let Some(recovery) = shared
+        .on_core(here!(), move |shared| {
+            closed_recovery(&mut shared.rail(), &key)
+        })
+        .await?
+    else {
         return Ok(());
     };
-    let result = recovery.run(&shared.git.bounded(), &shared.project_dir, dir, launcher);
-    settle_closed(&mut shared.rail(), source, result)
+    let (git, project, dir, launcher) = (
+        shared.git.bounded(),
+        shared.project_dir.clone(),
+        dir.to_owned(),
+        launcher.clone(),
+    );
+    let result = crate::lane::unlaned()
+        .joined(move || recovery.run(&git, &project, &dir, &launcher))
+        .await
+        .map_err(RpcError::internal)?;
+    let key = source.to_owned();
+    shared
+        .on_core(here!(), move |shared| {
+            settle_closed(&mut shared.rail(), &key, result)
+        })
+        .await
 }
 
 pub(super) struct ClosedRecovery {

@@ -173,3 +173,39 @@ fn ay26_a_turn_whose_stop_hook_was_lost_still_ends() {
     assert_eq!(ended.view.finished, 1);
     assert_eq!(signal(&mut adapter, recorded("Stop")).view.finished, 1);
 }
+
+fn recorded_quota_stop() -> Value {
+    let recorded: Value = serde_json::from_str(include_str!("recorded/later_calls.json")).unwrap();
+    recorded
+        .as_object()
+        .unwrap()
+        .values()
+        .flat_map(|calls| calls.as_array().unwrap())
+        .find(|payload| {
+            payload["error"]
+                .as_str()
+                .is_some_and(|why| why.contains("RESOURCE_EXHAUSTED (code 429)"))
+        })
+        .cloned()
+        .expect("a recorded quota stop")
+}
+
+#[test]
+fn ar14_the_recorded_resource_exhausted_stop_is_a_quota_exhaustion() {
+    let stop = recorded_quota_stop();
+    assert_eq!(
+        super::quota_exhausted(&stop, 1_000),
+        Some(1_000 + 5 * 60 * 60 * 1000)
+    );
+}
+
+#[test]
+fn ar14_a_stop_without_resource_exhausted_is_not_a_quota_exhaustion() {
+    let mut other = recorded_quota_stop();
+    other["error"] = json!("generating and executing: transport error (HTTP 500)");
+    assert_eq!(super::quota_exhausted(&other, 1_000), None);
+    assert_eq!(
+        super::quota_exhausted(&super::tests::recorded("Stop"), 1_000),
+        None
+    );
+}

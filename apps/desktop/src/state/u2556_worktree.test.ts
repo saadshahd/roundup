@@ -152,7 +152,7 @@ it("u2556b_failure_is_contained_and_the_next_refresh_recovers", async () => {
   flush();
   await waitFor(() => expect(connected.worktrees.read("a")).toEqual({ failure: "worktree_missing: /p/a" }));
   expect(connected.worktrees.read("b")).toEqual({ failure: null, state: facts });
-  expect(app.calls.filter((call) => call.method === "agent.worktreeState").map((call) => call.params)).toEqual([{ id: "a" }, { id: "b" }, ...Array.from({ length: 4 }, () => ({ id: "a" }))]);
+  expect(app.calls.filter((call) => call.method === "agent.worktreeState").map((call) => call.params)).toEqual([{ id: "a" }, { id: "b" }]);
   failed = false;
   await connected.worktrees.refresh("a");
   await waitFor(() => expect(connected.worktrees.read("a")).toEqual({ failure: null, state: facts }));

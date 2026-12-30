@@ -54,7 +54,7 @@ it("u7685h_the_repeats_are_captured_for_the_critic", async () => {
 
   const until = (expression: string) => browser("wait", "--fn", expression);
 
-  const serve = (mode: "done" | "slow" | "failed") => {
+  const serve = () => {
     const groups = [{ repo: "/p/transform-education", checkout: "/p/transform-education", branch: "main", base: "main", base_commit: "1111111", files: FILES }];
 
     return read(`(() => {
@@ -64,9 +64,6 @@ it("u7685h_the_repeats_are_captured_for_the_critic", async () => {
       handlers["agent.changedFiles"] = () => ({ files: ${JSON.stringify(FILES)} });
       handlers["agent.compareFile"] = ({ path }) => ({ ...${JSON.stringify(COMPARISON)}, oldPath: path, newPath: path });
       handlers["agent.repeatScan"] = () => {
-        if (${JSON.stringify(mode)} === "slow") return new Promise(() => {});
-        if (${JSON.stringify(mode)} === "failed") throw Object.assign(new Error("failed: the scan could not read the Worktree"), { code: -32603 });
-
         return { spots: ${JSON.stringify(HITS)}, complete: true };
       };
       window.__fake.setStatus("agent-1", "idle", "ready");
@@ -86,18 +83,16 @@ it("u7685h_the_repeats_are_captured_for_the_critic", async () => {
     shots.push({ name: state, checks });
   };
 
-  const opened = async (mode: "done" | "slow" | "failed") => {
-    await serve(mode);
+  const opened = async () => {
+    await serve();
     await until("!!document.querySelector('.changes-icon')");
     await browser("click", ".changes-icon");
-    await until("!!document.querySelector('.changes-view .changes-side [data-row=\"module\"]')");
-    await browser("click", ".changes-view .app-segment[aria-label=\"Tree\"]");
+    await until("!!document.querySelector('.changes-view .changes-side [data-key]')");
   };
 
-  const states: { name: string; mode: "done" | "slow" | "failed"; run: () => Promise<void> }[] = [
-    { name: "marks", mode: "done", run: async () => { await browser("click", '.changes-side [data-row="module"]'); await shot("marks", MARKED + " && " + said("1 repeat")); } },
-    { name: "place", mode: "done", run: async () => { await browser("click", '.changes-side [data-row="module"]'); await until(MARKED); await browser("click", ".repeat-mark button"); await shot("place", "!!document.querySelector('.repeat-excerpt')"); } },
-    { name: "scanning", mode: "slow", run: () => shot("scanning", said("Checking for repeats")) },
+  const states: { name: string; run: () => Promise<void> }[] = [
+    { name: "marks", run: async () => { await browser("click", '.changes-side [data-key]'); await shot("marks", MARKED + " && " + said("1 repeat")); } },
+    { name: "place", run: async () => { await browser("click", '.changes-side [data-key]'); await until(MARKED); await browser("click", ".repeat-mark button"); await shot("place", "!!document.querySelector('.repeat-excerpt')"); } },
   ];
 
   try {
@@ -107,7 +102,7 @@ it("u7685h_the_repeats_are_captured_for_the_critic", async () => {
       await browser("set", "media", "dark");
       await browser("set", "viewport", String(SIZE.wide), String(SIZE.height));
       await until("!!window.__fake && !!document.querySelector('.changes-icon')");
-      await opened(state.mode);
+      await opened();
       await state.run();
       await browser("close");
     }

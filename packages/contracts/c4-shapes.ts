@@ -323,6 +323,8 @@ type WithGroups<T> = [T] extends [Before["ActorKind"]]
   ? ([Before["agent/Worktree"]] extends [T] ? import("./generated/agent/Worktree").Worktree : T)
   : [T] extends [Before["agent/NodeKind"]]
   ? ([Before["agent/NodeKind"]] extends [T] ? T | "group" | "extension" : T)
+  : [T] extends [Before["message/ResultCheck"]]
+  ? ([Before["message/ResultCheck"]] extends [T] ? import("./generated/message/ResultCheck").ResultCheck : T)
   : [T] extends [Before["ask/Placement"]]
   ? ([Before["ask/Placement"]] extends [T] ? import("./generated/ask/Placement").Placement : T)
   : T extends object ? { [K in keyof T]: WithGroups<T[K]> } : T;

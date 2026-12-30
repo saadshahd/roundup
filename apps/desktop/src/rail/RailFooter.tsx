@@ -17,7 +17,6 @@ import { RefusedLine } from "./RefusedLine";
 import { plainFailure } from "../app/refusalCopy";
 import { Menu } from "../ui/Menu";
 import Check from "@lucide/solid/icons/check";
-import { appSettings } from "../settings/preferences";
 import { armStartEngine } from "../settings/startEngine";
 import { AUTOMATIC, EngineMark } from "../ink/EngineMark";
 
@@ -127,7 +126,7 @@ export const RailFooter = (props: {
           <Menu.Root open={open()} onOpenChange={details => {
             if (details.open && !props.canSpawn()) return;
 
-            if (details.open) { setEngine(appSettings().engine); setMachine(""); void readOffers(); }
+            if (details.open) { setEngine(""); setMachine(""); void readOffers(); }
 
             setOpen(details.open);
           }} onAction={value => {

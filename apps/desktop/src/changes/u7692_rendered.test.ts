@@ -42,8 +42,8 @@ const open = async (path: string) => { await browser("open", new URL(path, serve
 
 const showDiff = async () => {
   await browser("click", ".changes-icon");
-  await wait("!!document.querySelector('.changes-side [data-row=\"module\"]')");
-  await browser("click", '.changes-side [data-row="module"]');
+  await wait("!!document.querySelector('.changes-side [data-key]')");
+  await browser("click", '.changes-side [data-key]');
   await wait("!!document.querySelector('diffs-container')?.shadowRoot?.querySelector('[data-line]')");
 };
 
@@ -204,9 +204,9 @@ it("u7692a_reveals_stay_across_a_note_and_a_refresh_and_fold_again_on_a_file_swi
   await wait(drawn("src/file-0.ts"));
   await folded({ ...ALL, "1": "250 unmodified lines" });
 
-  await browser("click", '.changes-side [data-row="module"][aria-label^="util"]');
+  await browser("click", '.changes-side [data-path^="util/"]');
   await wait(drawn("util/index.ts"));
-  await browser("click", '.changes-side [data-row="module"][aria-label^="Top level"]');
+  await browser("click", `.changes-side [data-row="module"][aria-label^="Top level"]`);
   await wait(`document.querySelectorAll('.module-slot').length === 1 && ${drawn(EXAMPLE)}`);
   await folded(ALL);
 }, 60_000);

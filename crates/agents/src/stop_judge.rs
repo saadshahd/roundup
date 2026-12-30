@@ -11,6 +11,9 @@ use crate::claude_code::{Decider, Point};
 use crate::core::here;
 use crate::{Observation, Shared};
 
+mod pick;
+use pick::pick_line;
+
 pub(crate) const MODEL_BOUND: Duration = Duration::from_secs(20);
 
 const MAX_LABEL: usize = 120;
@@ -430,7 +433,9 @@ impl Shared {
                 started: stop.started,
                 question,
             };
-            if let Err(err) = shared.observe(Actor::daemon(), &id, &attempt, judged)
+            if let Err(err) = shared
+                .observe_on_core(Actor::daemon(), &id, &attempt, judged)
+                .await
                 && !matches!(err.code, code::NOT_FOUND | code::CONFLICT)
             {
                 log::warn!("agents: {id}: the model's reading of its stop is lost: {err}");
@@ -532,6 +537,9 @@ pub(crate) fn rules(text: &str) -> Verdict {
         return Verdict::Reports;
     }
     if let Some(line) = question_line(&tail) {
+        return asks(sentence(line));
+    }
+    if let Some(line) = pick_line(&tail) {
         return asks(sentence(line));
     }
     let flat = format!(" {} ", without_denied(&tail).join(" "));

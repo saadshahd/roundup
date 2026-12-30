@@ -89,13 +89,13 @@ it("u7854f_the_changes_layout_is_captured_for_the_critic", async () => {
     await until("!!document.querySelector('.changes-view .changes-side')");
 
     if (!failing) {
-      await until("!!document.querySelector('.changes-side [data-row=\"module\"]')");
-      await browser("click", '.changes-side [data-row="module"]');
+      await until("!!document.querySelector('.changes-side [data-key]')");
+      await browser("click", '.changes-side [data-key]');
     }
   };
 
   const unfold = async () => {
-    await read("(() => { document.querySelector('.changes-side [data-row=\"module\"]').focus(); return true; })()");
+    await read("(() => { document.querySelector('.changes-side [data-key]').focus(); return true; })()");
     await browser("press", "ArrowRight");
   };
 

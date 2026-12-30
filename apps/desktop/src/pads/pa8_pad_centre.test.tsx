@@ -13,12 +13,15 @@ const bar = () => document.querySelector<HTMLElement>("[data-pad-need-bar]");
 
 const chip = () => bar()?.querySelector<HTMLElement>("[data-need-chip]")?.dataset.needChip;
 
+const claim = () => document.querySelector(".window [data-main-area], .window[data-main-area]");
+
 const openFromRow = async (connectedPads: Pad[]) => {
   const shelf = await openShelf(connectedPads, false, false, "/p", { search: false });
 
   const row = document.querySelector<HTMLElement>("[data-pad-need]");
 
   if (!row) throw new Error("no For you row");
+  document.querySelector(".pad-frame")?.parentElement?.classList.add("window");
   fireEvent.click(row);
   await padShown();
 
@@ -34,9 +37,22 @@ it("pa8_a_pad_opened_from_a_row_fills_the_centre_and_opens_no_drawer", async () 
 
 it("pa8_the_spine_gives_the_terminal_back_with_scroll_and_focus", async () => {
   await openFromRow([needing("plan", "pick", "choose one")]);
+  expect(claim()).not.toBeNull();
   fireEvent.click(screen.getAllByRole("button", { name: "plan" }).filter(button => button.classList.contains("pad-spine"))[0] ?? document.body);
   expect(centre()).toBeNull();
-  expect(document.querySelector(".window[data-main-area]")).toBeNull();
+  expect(claim()).toBeNull();
+});
+
+it("pa8_closing_a_todo_opened_over_a_pad_keeps_the_terminal_hidden", async () => {
+  const { connected } = await openFromRow([needing("plan", "pick", "choose one")]);
+
+  connected.drawer.open(() => <p>item</p>, "pointer", { kind: "todo", project: "/p" });
+  await waitFor(() => expect(document.querySelector('.drawer[data-open="true"]')).not.toBeNull());
+  connected.drawer.close("pointer");
+  await waitFor(() => expect(document.querySelector('.drawer[data-open="true"]')).toBeNull());
+
+  expect(centre()).not.toBeNull();
+  expect(claim()).not.toBeNull();
 });
 
 it("pa8_esc_gives_the_terminal_back", async () => {

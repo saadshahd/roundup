@@ -1,13 +1,57 @@
 # Simulator
 
-Module: `crates/sim-page`, `crates/sim-shim`. Ids: every `SIM` heading in the file.
+Module: `crates/sim-page`, `crates/sim-shim`, `crates/sim`. Ids: every `SIM` heading in the file. Tests: `crates/sim/tests/world.rs`, `crates/sim/tests/daemon.rs` for SIM12 and SIM13, `crates/sim/src/isolate.rs` for SIM29, `crates/sim/src/program/tests.rs` for SIM14 and SIM15, `crates/sim/src/judge.rs` for SIM16 to SIM20, `crates/sim/tests/app.rs` for SIM21, and `crates/sim/tests/claude.rs` for SIM22 and SIM23.
 
-roundup's real programs run in a simulated world: its clock moves only when every program waits, and a fault can stand at any effect a program has on the machine. A shared library, loaded into every program of the world, answers for the clock, the timed waits and the random bytes, and counts the effects. x86_64 Linux only; on any other system the crates are empty.
+roundup's real programs run in a simulated world: its clock moves only when every program waits, and a fault can stand at any effect a program has on the machine. A shared library, loaded into every program of the world, answers for the clock, the timed waits and the random bytes, and counts the effects. `crates/sim` makes the world, drives its clock and sets its faults up. x86_64 Linux only; on any other system the crates are empty.
 
-**SIM1 time passes at once.** Given a world whose wall clock reads T, when a program prints the time, sleeps 1 hour and prints the time again, it prints T and T + 3,600 s, and the run takes less than 1 minute.
+**SIM1 time passes at once.** Given a program that waits 1 hour by `nanosleep` (through libc and without it), a futex, `poll`, `epoll`, `select`, a condition variable, a socket's time limit, or in a child process, it reads 1 hour later on both clocks, and all nine runs together take less than 20 s.
 
-**SIM2 a kill at a chosen write.** Given a program that writes `first`, `second` and `third`, and a kill at the write to `second`, when the kill stands before, half way through or after that write, the program ends by `SIGKILL`; `first` is whole; `second` is empty, half written or whole; `third` does not exist.
+**SIM2 a kill at any effect.** Given a program that writes five files, a kill at any one of its effects ends it there by `SIGKILL`; before, half way through and after a write leave none, half and all of its bytes; the files before are whole and those after do not exist.
 
-**SIM3 a full disk at a chosen write.** Given the same program and a full disk for the write to `second` alone, the program reports the failed write; `first` and `third` are whole and `second` is empty.
+**SIM3 a full disk for a while.** Given the same program and a full disk for one path, or after some writes, only those writes are refused, until the disk has room again.
 
-**SIM4 one seed, one run.** Given two worlds with the same seed, a program that draws random names gets the same names in both; with another seed it gets others.
+**SIM4 one seed, one run.** Given the same seed, two runs draw the same random bytes and have the same `World::hash`; another seed gives another.
+
+**SIM5 deadlines keep their order.** Given threads that wait for different times, they wake in the order of their deadlines.
+
+**SIM6 a sleeping Mac.** Given a program in a timed wait, when the machine sleeps, the wall clock moves on and the monotonic clock and its waits do not.
+
+**SIM7 a stopped effect waits.** Given a fault that stops the program at an effect, the clock can run on for hours, and the program goes on only when the world says so.
+
+**SIM8 a power loss keeps what was synced.** Given a file replaced by write, `fsync` and rename, a power loss leaves the old or the new text and never a part. Without the `fsync` a part can be left. After 30 s everything is on the disk.
+
+**SIM9 files carry virtual time.** A new file's time is the world's time, and so is a folder's when a name in it comes, changes or goes.
+
+**SIM10 the world talks to its programs.** Given a program that asks over a Unix socket, the world is told that it can be read, may answer an hour later, and the program reads that an hour has passed.
+
+**SIM11 no program lives in real time.** Given a program that starts without the shim, the run ends and names it.
+
+**SIM12 an idle Daemon does the same twice.** Given the real `rupd` on an empty Project, two runs of 1 hour with one seed have the same hash and the same number of effects. A run that had to read from the machine's disk does not count and is made again, at most four times.
+
+**SIM13 a Daemon starts again after a fault in its start.** Given a kill before or half way through an effect, a power loss after one, or a full disk from one on, at places spread over the start of the real `rupd`, the next start answers a call within 2 minutes.
+
+An order is a text that the user or an Agent gives and that roundup takes. The ledger notes what was given, what roundup answered and which Agent read it; the judge reads the ledger at the end of a run, and what the App shows then.
+
+**SIM14 a pretend program does as the story says.** Given a pretend Agent program that the world starts, when the story tells it to, it runs another program and returns what that prints, ends its wait for one that takes too long, listens on a socket, and ends with the given status.
+
+**SIM15 a story sees a stopped effect and has a limit.** Given a fault that stops a program at an effect, the story hears of it while the program stands there, and the program then goes on. Given a story that waits longer than its limit, the run ends at the limit and says so.
+
+**SIM16 an order that roundup took arrives once or is told.** Given such an order, the judge finds fault when it reaches its Agent twice, reaches the wrong one, or reaches none while the App shows nothing of it. A first order may also be told by the row of its Agent, or by the stop of an Agent that had not begun. What an Agent read and lost when it died must come again. The user must see each order for them once.
+
+**SIM17 equal texts are told apart.** Given equal texts for two Agents, each is an order of its own. Given the same prompt while the first waits, both are one order. Given an equal order that roundup never took, the arrival counts for the one it took.
+
+**SIM18 what was taken back must not come.** Given an order that roundup confirmed as taken back, an arrival is a fault; when no answer came to that request, one arrival or none is right.
+
+**SIM19 a wake comes once and in time.** Given a request to be woken, one wake at or after its time is right, counted from the request; the same request made again is one wake, and one made after the first came is another. A wait whose time is not over at the end is open, not lost.
+
+**SIM20 a report reaches its parent.** Given a report that roundup took, no reading by the parent is a loss, and two are allowed. Given one that it refused, the parent must hear that the child ended without a report.
+
+**SIM21 the App opens roundup again.** Given a pretend App that opened a Project with the real `rupd`, and a pretend terminal core, `rupd` can start, read and end a Terminal there. When `rupd` is killed, the App starts it again, and the program in the Terminal lives on. When the user quits, `rupd` ends by itself and is not started again. The App gives up on a call after the same time as the real one.
+
+**SIM22 a pretend Claude Code takes a turn as the real one did.** Given a pretend Claude Code with hooks, when a prompt is typed, or Escape is pressed in a tool, its hooks and titles come in the order recorded from the real program. When Ctrl+C is pressed three times while it is idle, has a draft or is in a turn, it ends with status 0 in less than 2.2 s, after `SessionEnd`. When it resumes a session it knows, it keeps the session's id; when it knows no such session, it ends with status 1.
+
+**SIM23 a pretend Claude Code takes a note as the real one did.** Given the notes of the recordings in `crates/agents/tests/fixtures/inbox/`, sent at the recorded times, it takes up the same ones and drops the same repeats. A note to an idle one is a turn, and a note during a turn is an attachment, in transcript lines of the recorded shape.
+
+**SIM24 a day of orders with one harm.** Given a pretend user, Agents on pretend Claude Codes, the real `rupd` and the real `rup`, a Story in which orders go to a Lead and its children plays to its end, and every order arrives once or roundup says that it did not. The same holds when `rupd` is killed, or the user quits the App, at a chosen effect of `rupd`. The same seed gives the same number of effects and the same finding on each order. A broken order ends the program with status 1 and the command that plays it again.
+
+**SIM29 a world takes a CPU that is free and serves it.** Given a machine whose CPUs are all taken by other worlds, `sim` waits for all of them and takes whichever comes free first, however long another one stays taken.

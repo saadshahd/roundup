@@ -12,7 +12,6 @@ import { yielded } from "./diffDraw";
 import { VirtualizedFileDiff, Virtualizer, processFile } from "@pierre/diffs";
 import { createTwoFilesPatch, structuredPatch } from "diff";
 import { copy as readerCopy } from "./copy";
-import { notices } from "../testing/notices";
 import { ToastHost } from "../testing/toastHost";
 
 // eslint-disable-next-line anti-slop/no-module-mocking
@@ -71,7 +70,7 @@ it.each([
 
   if (text) await waitFor(() => expect(rendered()).toHaveLength(2));
   else {
-    await screen.findByLabelText(change.status === null ? readerCopy.noDifference : readerCopy.binaryDiff);
+    await screen.findByText(change.status === null ? readerCopy.noDifference : readerCopy.binaryDiff);
     expect(document.querySelector("diffs-container")).toBeNull();
     app.handlers["agent.compareFile"] = () => COMPARISON;
     await connected.worktrees.refresh("a");
@@ -114,16 +113,16 @@ it("u5646c_equal_refresh_keeps_fallback_notice", async () => {
 
   vi.mocked(boundedPatch).mockReturnValueOnce(undefined);
   const { app, connected } = await openOne();
-  await screen.findByLabelText(readerCopy.replacementDiff);
+  await screen.findByText(readerCopy.replacementDiff);
 
   for (let i = 0; i < 2; i++) {
     let finish!: (value: typeof COMPARISON) => void;
     app.handlers["agent.compareFile"] = () => new Promise(resolve => { finish = resolve; });
     await connected.worktrees.refresh("a");
     await waitFor(() => expect(finish).toBeTypeOf("function"));
-    expect(screen.queryByLabelText(readerCopy.replacementDiff)).not.toBeNull();
+    expect(screen.queryByText(readerCopy.replacementDiff)).not.toBeNull();
     finish(structuredClone(COMPARISON));
-    await waitFor(() => expect(screen.queryByLabelText(readerCopy.replacementDiff)).not.toBeNull());
+    await waitFor(() => expect(screen.queryByText(readerCopy.replacementDiff)).not.toBeNull());
   }
 
   expect(createTwoFilesPatch).toHaveBeenCalledTimes(1);
@@ -133,7 +132,7 @@ it("u5646c_equal_refresh_keeps_fallback_notice", async () => {
   app.handlers["agent.compareFile"] = () => ({ ...COMPARISON, new: { kind: "text", revision: "next", text: "next\n" } });
   await connected.worktrees.refresh("a");
   await waitFor(() => expect(rendered()).toHaveLength(2));
-  expect(screen.queryByLabelText(readerCopy.replacementDiff)).toBeNull();
+  expect(screen.queryByText(readerCopy.replacementDiff)).toBeNull();
 });
 
 it("u5646d_refresh_recovery_and_disposal", async () => {
@@ -145,12 +144,12 @@ it("u5646d_refresh_recovery_and_disposal", async () => {
   app.handlers["agent.compareFile"] = () => { throw new Error("read refused"); };
 
   await connected.worktrees.refresh("a");
-  await waitFor(() => expect(notices("alert")).not.toHaveLength(0));
+  await screen.findByText(readerCopy.fileUnread);
   expect(rendered()).toHaveLength(1);
   expect(vi.mocked(VirtualizedFileDiff.prototype.setSelectedLines).mock.calls.at(-1)?.[0]).toEqual({ side: "deletions", start: 2, end: 2 });
   app.handlers["agent.compareFile"] = () => structuredClone(COMPARISON);
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-  await waitFor(() => expect(notices("alert")).toHaveLength(0));
+  await waitFor(() => expect(screen.queryByText(readerCopy.fileUnread)).toBeNull());
   expect(processFile).toHaveBeenCalledTimes(1);
   expect(rendered()).toHaveLength(1);
   startNote();
@@ -201,11 +200,11 @@ it("u2540a_nontext_empty_and_failed_reads_remain_navigable", async () => {
   await waitFor(() => expect(screen.queryByRole("button", { name: /Add note/ })).toBeNull());
   app.handlers["agent.compareFile"] = () => ({ ...COMPARISON, status: null });
   await connected.worktrees.refresh("a");
-  await screen.findByLabelText(/No remaining difference/);
+  await screen.findByText(/No remaining difference/);
   app.handlers["agent.compareFile"] = () => { throw new RpcError(-32001, "Worktree unavailable"); };
 
   await connected.worktrees.refresh("a");
-  await waitFor(() => expect(notices("alert")).not.toHaveLength(0));
+  await screen.findByText(readerCopy.fileUnread);
   app.handlers["agent.compareFile"] = () => COMPARISON;
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   await waitDiff();
@@ -225,13 +224,13 @@ it.each(["retry", "signal"])("u5558e_failed_reload_retains_data: %s", async acti
   app.handlers["agent.compareFile"] = () => { throw new Error("comparison refused; retry loading this diff"); };
 
   await connected.worktrees.refresh("a");
-  await waitFor(() => expect(notices("alert")).not.toHaveLength(0));
+  await screen.findByText(readerCopy.fileUnread);
 
   app.handlers["agent.compareFile"] = () => COMPARISON;
 
   if (action === "signal") await connected.worktrees.refresh("a");
   else fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-  await waitFor(() => expect(notices("alert")).toHaveLength(0));
+  await waitFor(() => expect(screen.queryByText(readerCopy.fileUnread)).toBeNull());
   expect(await screen.findByRole("textbox", { name: "Note" })).toHaveProperty("value", "  unfinished e\u0301\n🐝  ");
   expect(connected.drafts.list()).toEqual(retained);
   expect(app.calls.filter(call => call.method === "message.send")).toHaveLength(0);

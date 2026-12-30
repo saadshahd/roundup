@@ -57,3 +57,15 @@ async fn hu17_the_bytes_reach_the_terminal_unparsed() {
         "the log holds the bytes as they came"
     );
 }
+
+#[tokio::test]
+async fn af28_a_read_only_terminal_id_is_not_reused_after_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
+    let id = terminals.open_read_only("7", 80, 24).unwrap();
+    drop(terminals);
+    let restarted = Terminals::open(dir.path(), Bus::new()).unwrap();
+    assert!(restarted.was_removed(&id));
+    let next = restarted.open_read_only("7", 80, 24).unwrap();
+    assert_ne!(next, id);
+}

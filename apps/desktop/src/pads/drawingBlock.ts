@@ -80,6 +80,7 @@ export const mountDrawing = (canvas: CanvasApi): VisualMount => (host, { text, r
 
   frame.className = "visual-drawing-frame";
   surface.className = "visual-drawing-surface";
+  surface.tabIndex = -1;
   frame.append(surface);
   const edit = document.createElement("button");
 

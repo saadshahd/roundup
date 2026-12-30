@@ -42,6 +42,16 @@ const pointer = (type: "pointerdown" | "pointermove" | "pointerup" | "pointercan
   target.dispatchEvent(event);
 };
 
+it("chv9_the_board_tab_hides_while_changes_is_open", async () => {
+  const { connected } = await boardFixture(fakeBoard());
+
+  tab();
+  connected.showView("changes");
+  await waitFor(() => expect(document.querySelector(".board-tab")).toBeNull());
+  connected.hideView("changes");
+  await waitFor(() => { tab(); });
+});
+
 const shutFixture = () => boardFixture(fakeBoard());
 
 const openFixture = async () => {
@@ -200,6 +210,19 @@ it("sb14_dragging_the_tab_down_follows_the_pointer_and_settles_open_then_the_tab
   await waitFor(() => expect(progress()).toBe(1));
   await waitFor(() => expect(document.querySelector(".board-tab")).toBeNull());
   expect(centre()).not.toBeNull();
+});
+
+it("sb14_only_a_fully_open_board_claims_the_main_area", async () => {
+  const fixture = await shutFixture();
+  document.querySelector(".board-frame")?.parentElement?.classList.add("window");
+  fixture.open();
+  await waitForOpen();
+  const claimed = () => document.querySelector(".window [data-main-area], .window[data-main-area]") !== null;
+
+  await waitFor(() => expect(claimed()).toBe(true));
+  pointer("pointerdown", HEIGHT, 0);
+  pointer("pointermove", HEIGHT / 2, 100);
+  await waitFor(() => expect(claimed()).toBe(false));
 });
 
 it("sb14_the_tab_shows_a_dot_per_present_agent", async () => {

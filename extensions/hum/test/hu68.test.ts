@@ -27,11 +27,13 @@ const setup = (pad: string) => {
 	const done = new Set<number>();
 	const calls: string[] = [];
 
-	const blocked = (id: number) => (created.find((part) => part.id === id)?.blockers ?? []).some((blocker) => !done.has(blocker));
+	const blocks = new Map<number, readonly number[]>();
+	const blockersOf = (id: number) => blocks.get(id) ?? created.find((part) => part.id === id)?.blockers ?? [];
+	const blocked = (id: number) => blockersOf(id).some((blocker) => !done.has(blocker));
 
 	const host: Host = {
 		comments: async () => [],
-		todo: async (id) => ({ id, title: `Todo ${id}`, body: id === 1 ? "Kind: feature" : (created.find((part) => part.id === id)?.body ?? ""), refs: id === 1 ? ["plan"] : [], blocked: blocked(id) }),
+		todo: async (id) => ({ id, title: `Todo ${id}`, body: id === 1 ? "Kind: feature" : (created.find((part) => part.id === id)?.body ?? ""), refs: id === 1 ? ["plan"] : [], blocked: blocked(id), blockers: blockersOf(id) }),
 		pad: async () => pad,
 		settings: async () => ({ todosAtOnce: 5, runCap: 8 }),
 		spawn: async (params) => {
@@ -56,10 +58,12 @@ const setup = (pad: string) => {
 				return id;
 			},
 			own: async (id) => void (owned.push(id), calls.push(`own ${id}`)),
+			block: async (id, blockers) => void blocks.set(id, blockers),
+			list: async () => new Map(created.map((part) => [part.id, { done: done.has(part.id), mine: true }])),
 		},
 	};
 
-	return { runs: createRuns(host, { kinds: { feature: kind, quick }, roles: {} }), spawns, asks, completed, created, owned, done, calls };
+	return { runs: createRuns(host, { kinds: { feature: kind, quick }, roles: {} }), spawns, asks, completed, created, owned, done, calls, blocks };
 };
 
 const split = async (pad: string) => {
@@ -114,9 +118,8 @@ describe("HU68", () => {
 	it("hu68_the_split_todo_completes", async () => {
 		const { completed, calls } = await split(three);
 
-		expect(completed).toEqual([1]);
-		expect(calls.at(-1)).toBe("complete 1");
-		expect(calls.indexOf("own 12")).toBeLessThan(calls.indexOf("complete 1"));
+		expect(completed).toEqual([]);
+		expect(calls.indexOf("own 12")).toBeGreaterThan(-1);
 	});
 
 	it("hu68_a_part_waits_for_its_blockers", async () => {

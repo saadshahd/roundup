@@ -3,6 +3,7 @@ mod conversation;
 pub mod cut;
 mod discovery;
 pub mod extras;
+pub mod history;
 mod holders;
 pub use holders::Holder;
 mod hook;
@@ -15,8 +16,7 @@ mod launch;
 mod launch_files;
 mod launch_lean;
 mod models;
-mod note;
-mod one_shot;
+pub(crate) mod one_shot;
 pub(crate) mod overview_cache;
 mod placement;
 mod printed;
@@ -28,7 +28,6 @@ pub mod toolcall;
 pub use decide::{DecideSlot, Decider, Point, Provider, Toggles, log_beside};
 pub use group_names::{Call as GroupNamesCall, first_name as first_group_name};
 pub use guess::Call as GuessCall;
-pub use note::{Call as NoteCall, Parts as NoteParts};
 pub use placement::Call as PlacementCall;
 pub use regenerate::{BOUND as REGENERATE_BOUND, Call as RegenerateCall};
 pub use stop::Call as StopCall;
@@ -60,7 +59,7 @@ mod sign_in;
 pub use launch::{
     ExtensionSkills, Folders, INTENT_MISSING, Launcher, Request, STATE_EVENTS, settings_marker,
 };
-pub(crate) use limit::read_limits;
+pub(crate) use limit::{OPUS, group_of, read_limits};
 pub(crate) use models::quota_headroom;
 pub use models::{
     LaunchFacts, Lean, Permission, efforts, engines, is_full_id, models, quota_exhausted,

@@ -1,5 +1,4 @@
-import { plainFailure } from "../app/refusalCopy";
-import { createEffect, createSignal, createMemo, For, Loading, onCleanup, refresh, Show, untrack } from "solid-js";
+import { createEffect, createSignal, createMemo, For, Loading, onCleanup, Show, untrack } from "solid-js";
 import { logFailureAs } from "../app/log";
 import type { JSX } from "@solidjs/web";
 import type { App, AppSettingsPage } from "../app/seam";
@@ -12,7 +11,6 @@ import { dismissable } from "../ink/recovery";
 import { createMessageToast } from "../ink/messageToast";
 import { CHORDS } from "../keys/chords";
 import { registerKeys } from "../keys/registry";
-import { Combobox } from "../ui/Combobox";
 import { Tabs } from "../ui/Tabs";
 import { Field } from "../ui/Field";
 import { Deferred } from "../ui/Deferred";
@@ -39,7 +37,8 @@ import { ProjectContent, ProjectTab } from "./ProjectPage";
 import { EnginesSettings } from "./EnginesSettings";
 import { createSettingsSearch } from "./search";
 import { createViewedProject } from "./viewedProject";
-import { ExtensionContents, ExtensionTabs } from "./ExtensionPage";
+import { ExtensionContents, ExtensionTabs, tabOf } from "./ExtensionPage";
+import { onExtensionSettingsRequest } from "../state/settingsRequest";
 import { createExtensionRows } from "./AllExtensions";
 
 const MachinesSettings = lazyOnIdle("settings.machines", () => import("./MachinesSettings").then(module => module.MachinesSettings));
@@ -85,7 +84,6 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
   const { viewed, connection: viewedConnection, setNamed } = createViewedProject(props, () => { if (section() === copy.settingsProjectPage) setSection(copy.settingsAgents); });
   const extensions = createExtensionRows(() => view.open() ? viewedConnection() : undefined); const [numericFailure, setNumericFailure] = createSignal<Record<string, string | null>>({});
   const drafts = draftStorage("app-settings");
-  const offeredLine = dismissable(() => offered()?.failure);
   const conflictLine = dismissable(() => numericFields.some(({ name }) => conflicted(name)) ? copy.settingsConflict : null);
   const draftLine = dismissable(() => drafts.problem() ? copy.draftRetention(copy.settings, copy.settingsTerminal, drafts.problem()!.cause) : null);
   drafts.validate("settings", v.object({ text: v.string(), saved: v.optional(v.string()) }));
@@ -149,7 +147,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
     props.onOpenChange?.(true);
   };
 
-  onCleanup(untrack(() => props.app.onAppSettings(show)));
+  onCleanup(untrack(() => props.app.onAppSettings(show))); onCleanup(untrack(() => onExtensionSettingsRequest(dir => { setQuery(""); setSection(tabOf(dir)); show(); })));
   onCleanup(untrack(() => updates.onShow(show)));
   onCleanup(untrack(() => props.app.onProjectPage(({ path }) => {
     setForward(false);
@@ -163,22 +161,6 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
     { chords: ["Meta+BracketLeft"], when: () => view.open(), run: event => { event.preventDefault(); back(); } },
     { chords: ["Meta+BracketRight"], when: () => forward() && !view.open(), run: event => { event.preventDefault(); show(); } },
   ]);
-
-  const listModels = async (path: string) => {
-    try {
-      return { list: await props.app.forProject(path).rpc("models.list", null), failure: null };
-    } catch (error) {
-      if (!(error instanceof Error)) throw error;
-
-      return { list: null, failure: plainFailure(error) };
-    }
-  };
-
-  const offered = createMemo<Awaited<ReturnType<typeof listModels>> | undefined>(previous => {
-    const path = view.open() && props.project();
-
-    return path ? listModels(path) : previous;
-  }, { loadingValue: undefined });
 
   const editors = createMemo<Awaited<ReturnType<typeof props.app.listEditors>> | undefined>(previous => view.open() ? props.app.listEditors().catch(logFailureAs("listEditors", [])) : previous, { loadingValue: undefined });
 
@@ -231,17 +213,6 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
     if (value !== null && (current(name) || value !== appSettings()[name])) void commit(name, value);
   };
 
-  const chooseEngine = (engine: string) => {
-    const list = offered()?.list;
-    const patch: Parameters<typeof saveAppSettings>[0] = { engine, engineLabel: list?.engines.find(item => item.id === engine)?.label ?? "" };
-
-    if (appSettings().engine !== engine) { patch.model = ""; patch.modelLabel = ""; }
-
-    save(patch);
-  };
-
-  const defaults = [{ value: "", label: copy.modelDefault }];
-
   const [pendingAppearance, setPendingAppearance] = createSignal<{ mode?: ReturnType<typeof appSettings>["mode"]; interfaceScale?: ReturnType<typeof appSettings>["interfaceScale"] }>({});
 
   const chooseAppearance = async (patch: ReturnType<typeof pendingAppearance>) => {
@@ -286,16 +257,6 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
           { value: "", label: copy.permissionDefault }, { value: "default", label: copy.permissionAsk },
           { value: "acceptEdits", label: copy.permissionEdits }, { value: "plan", label: copy.permissionPlan }, { value: "auto", label: copy.permissionAuto },
         ]} onValueChange={permissionMode => { if (permissionMode === "" || permissionMode === "default" || permissionMode === "acceptEdits" || permissionMode === "plan" || permissionMode === "auto") save({ permissionMode }); }} />
-    ),
-    engine: () => (
-          <Field.Root class="settings-field"><Field.Label>{copy.engine}</Field.Label><Combobox.Picker label={copy.engine} value={appSettings().engine} savedLabel={appSettings().engineLabel || copy.editorAutomatic}
-            items={[{ value: "", label: copy.editorAutomatic }, ...(offered()?.list?.engines ?? []).filter(item => item.id !== "auto").map(item => ({ value: item.id, label: item.label }))]}
-            onSelect={chooseEngine} /><Field.HelperText>{copy.engineHint}</Field.HelperText></Field.Root>
-    ),
-    model: () => (
-          <Show when={appSettings().engine !== ""}><Field.Root class="settings-field"><Field.Label>{copy.model}</Field.Label><Combobox.Picker label={copy.model} value={appSettings().model} savedLabel={appSettings().modelLabel || copy.model}
-            items={[...defaults, ...((offered()?.list?.engines.find(item => item.id === appSettings().engine) ?? offered()?.list?.engines[0])?.models ?? []).map(item => ({ value: item.id, label: item.label }))]}
-            onSelect={model => save({ model, modelLabel: (offered()?.list?.engines.find(item => item.id === appSettings().engine) ?? offered()?.list?.engines[0])?.models.find(item => item.id === model)?.label ?? "" })} /><Field.HelperText>{copy.modelHint}</Field.HelperText></Field.Root></Show>
     ),
     engines: () => <NeedsProject project={props.project()}>{project => <EnginesSettings app={props.app} project={project()} onLeave={close} />}</NeedsProject>, naming: () => <Deferred load={() => import("./NamingSettings")} label={copy.automaticRenaming}>{module => <module.NamingSettings app={props.app} />}</Deferred>,
     reports: () => <Deferred load={() => import("./ReportingSettings")} label={copy.automaticReports}>{module => <module.ReportingSettings app={props.app} />}</Deferred>,
@@ -346,7 +307,6 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
   });
 
   createMessageToast({ started: true, get message() { return failure(); }, dismiss: () => setFailure(null) });
-  createMessageToast({ started: true, get message() { return offeredLine.message(); }, dismiss: offeredLine.dismiss, recover: { run: () => refresh(offered), label: copy.storageRetry } });
   createMessageToast({ started: true, get message() { return draftLine.message(); }, dismiss: draftLine.dismiss, recover: { run: () => drafts.retry(), label: copy.storageRetry } });
   createMessageToast({ started: true, get message() { return conflictLine.message(); }, dismiss: conflictLine.dismiss, action: <For each={numericFields.filter(({ name }) => conflicted(name))}>{({ name, label }) => <BusyButton kind="quiet" busyLabel={copy.discarding} onClick={() => { const draft = current(name);
 
@@ -411,7 +371,6 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
       <Show when={!searching()} fallback={<SettingsResults results={results()} controls={controls} />}>
       <Tabs.Content value="Agents"><SettingsGroup name={copy.settingsAgents}>
         {controls.permission()}
-        {controls.engine()}{controls.model()}
         {controls.naming()}{controls.reports()}
       </SettingsGroup></Tabs.Content>
       <Tabs.Content value="Engines">{controls.engines()}</Tabs.Content>

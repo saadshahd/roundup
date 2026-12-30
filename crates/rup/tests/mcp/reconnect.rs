@@ -260,7 +260,7 @@ async fn m11683_a_daemon_back_within_the_wait_answers_the_call() {
 }
 
 #[tokio::test]
-async fn m11683_a_daemon_still_gone_after_the_wait_fails_and_holds_one_call() {
+async fn m12953_a_daemon_gone_past_the_restart_wait_is_held_once() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("fake.sock");
     let daemon = answering_daemon(&socket);
@@ -273,11 +273,42 @@ async fn m11683_a_daemon_still_gone_after_the_wait_fails_and_holds_one_call() {
 
     assert_eq!(result.is_error, Some(true));
     assert!(error_text(&result).contains("not sent"));
-    assert!(started.elapsed() >= Duration::from_secs(3));
-    assert!(started.elapsed() < Duration::from_secs(13));
+    assert!(started.elapsed() >= Duration::from_secs(45));
+    assert!(started.elapsed() < Duration::from_secs(75));
     let bytes = std::fs::read(socket.with_file_name("pending-calls.json")).unwrap();
     let calls: Vec<serde_json::Value> = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(calls.len(), 1);
+}
+
+#[tokio::test]
+async fn m12953_a_daemon_back_after_thirty_seconds_answers_the_call() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("fake.sock");
+    let daemon = answering_daemon(&socket);
+    let shim = spawn_shim(&socket, "a1").await;
+    daemon.abort();
+    let _ = daemon.await;
+    let again = socket.clone();
+    let revived = tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(30)).await;
+        (answering_daemon(&again),)
+    });
+
+    let result = shim.call("todo_list", json!({})).await;
+
+    assert_eq!(result.is_error, Some(false));
+    assert!(!socket.with_file_name("pending-calls.json").exists());
+    let (_daemon,) = revived.await.unwrap();
+}
+
+#[tokio::test]
+async fn m12881_the_start_and_the_tool_list_keep_the_short_wait() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("fake.sock");
+    let started = tokio::time::Instant::now();
+    let shim = spawn_shim(&socket, "a1").await;
+    shim.client.list_all_tools().await.unwrap();
+    assert!(started.elapsed() < Duration::from_secs(5));
 }
 
 #[tokio::test]

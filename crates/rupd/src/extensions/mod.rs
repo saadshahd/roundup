@@ -576,6 +576,32 @@ impl Host {
         if matches!(namespace, "github" | "ci") {
             return self.github_call(daemon, manifest, path, params).await;
         }
+        if path == "history.read" {
+            if !manifest.granted.contains(&Capability::History) {
+                return Err(RpcError::forbidden(format!(
+                    "{} is not granted the history capability",
+                    manifest.name
+                )));
+            }
+            return Self::dispatch_as(daemon, manifest, path, params).await;
+        }
+        if path == "models.choose" {
+            if !manifest.permissions.iter().any(|own| own == "models") {
+                return Err(RpcError::forbidden(format!(
+                    "permission `models` is not declared in the manifest rup-extension.json of {}; add it to \"permissions\" to use $.{path}",
+                    manifest.name
+                )));
+            }
+            if crate::choose::wants_history(&params)
+                && !manifest.granted.contains(&Capability::History)
+            {
+                return Err(RpcError::forbidden(format!(
+                    "{} is not granted the history capability",
+                    manifest.name
+                )));
+            }
+            return Self::dispatch_as(daemon, manifest, path, params).await;
+        }
         if path == "daemon.ping" {
             return Self::dispatch_as(daemon, manifest, path, params).await;
         }

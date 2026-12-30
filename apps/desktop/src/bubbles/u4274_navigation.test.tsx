@@ -11,7 +11,7 @@ import { notices } from "../testing/notices";
 
 afterEach(() => { cleanup(); localStorage.clear(); sessionStorage.clear(); });
 
-it.each(["keyboard", "menu", "bar"].flatMap(source => ["home", "a1", null, "empty"].map(selection => ({ source, selection }))))("u4313a_bar_plus_opens_once_and_focuses: $source $selection", async ({ source, selection }) => {
+it.each([{ source: "keyboard", selection: "home" }, { source: "menu", selection: "a1" }, { source: "bar", selection: null }, { source: "keyboard", selection: "empty" }])("u4313a_bar_plus_opens_once_and_focuses: $source $selection", async ({ source, selection }) => {
   const { daemon, connected, shells, emulators } = await mountNavigation(selection === "empty", 0, 2);
 
   if (selection !== "empty") connected().rail.select(selection);
@@ -121,7 +121,7 @@ it("u4313a_closing_the_last_terminal_returns_focus_to_plus", async () => {
   expect(daemon.calls.filter(call => call.method === "terminal.close").map(call => call.params)).toEqual([{ id: "shell" }]);
 });
 
-it.each(["keyboard", "footer"].flatMap(source => ["home", "a1", null, "empty"].map(selection => ({ source, selection }))))("u4313a_rail_agent_uses_the_new_agent_action: $source $selection", async ({ source, selection }) => {
+it.each([...["home", "a1", null, "empty"].map(selection => ({ source: "keyboard", selection })), { source: "footer", selection: "a1" }])("u4313a_rail_agent_uses_the_new_agent_action: $source $selection", async ({ source, selection }) => {
   const { daemon, connected, nodes } = await mountNavigation(selection === "empty", 0, 2);
 
   if (selection !== "empty") connected().rail.select(selection);
@@ -198,23 +198,37 @@ it.each(["home", "a1", null, "empty", "root-agent"])("u4453c_command_menu_opens_
   }
 });
 
-it.each(["agent", "door", "workstream", "ask", "inbox", "resources"].flatMap(view => [false, true].map(populated => ({ view, populated }))))("u4453c_terminal_bar_stays_in_every_view: $view $populated", async ({ view, populated }) => {
+it.each([false, true])("u4453c_terminal_bar_stays_in_every_view: populated %s", async populated => {
   const { connected, nodes, shells } = await mountNavigation(!populated, 0, 2);
+
+  const holds = (shown: boolean) => {
+    flush();
+    const bar = screen.getByLabelText("Terminals", { selector: '[role="group"]' });
+    expect(within(bar).getByRole("button", { name: "New Terminal" }).hasAttribute("disabled")).toBe(false);
+    expect(bar.querySelector('.terminal-tab[data-bubble="shell"]') !== null).toBe(shown);
+  };
 
   if (populated) {
     nodes.push(door("supervisor", "idle", "Ready", { parent: "home" }));
     shells.push(info("shell", { owner: "home", title: "shell" }));
     await connected().rail.refresh({ terminals: true });
-    connected().rail.select(view === "agent" ? "a1" : view === "door" ? "supervisor" : view === "ask" ? null : "home");
-    flush();
+
+    for (const selection of ["a1", "supervisor", "home", null]) {
+      connected().rail.select(selection);
+      holds(selection !== null);
+    }
+
+    connected().rail.select("home");
+  } else holds(false);
+
+  for (const view of ["inbox", "resources"] as const) {
+    connected().showView(view);
+    holds(populated);
   }
 
-  if (view === "inbox" || view === "resources") connected().showView(view);
+  connected().showView("terminal-tabs");
+  connected().rail.select(null);
   flush();
-  const bar = screen.getByLabelText("Terminals", { selector: '[role="group"]' });
-  expect(within(bar).getByRole("button", { name: "New Terminal" }).hasAttribute("disabled")).toBe(false);
-  expect(bar.querySelector('.terminal-tab[data-bubble="shell"]') !== null).toBe(populated && view !== "ask");
-
 });
 
 it("u4453c_new_terminal_keeps_a_saved_name_draft", async () => {

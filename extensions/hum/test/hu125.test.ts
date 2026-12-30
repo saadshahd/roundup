@@ -80,14 +80,14 @@ describe("HU125", () => {
 		expect(spawned).toEqual([1, 3]);
 	});
 
-	it("hu125_a_blocked_todo_never_starts_and_is_not_listed", async () => {
+	it("hu159_a_blocked_todo_is_listed_and_never_starts", async () => {
 		const { panels, spawned, runs } = setup({ todosAtOnce: 2, blockers: { 2: [1] } });
 
 		await runs.owned(1);
 		await runs.owned(2);
 
 		expect(spawned).toEqual([1]);
-		expect(rowsOf(last(panels)).map((row) => row.title)).toEqual(["#1 Todo 1"]);
+		expect(rowsOf(last(panels)).map((row) => row.title)).toEqual(["#1 Todo 1", "#2 Todo 2"]);
 	});
 
 	it("hu125_a_queued_todo_says_what_it_waits_for", async () => {

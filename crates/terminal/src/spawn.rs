@@ -10,7 +10,26 @@ pub struct Adopted {
     pub draft: Draft,
 }
 
+pub(super) fn resume_after(path: &Path) -> u64 {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| text.trim().parse::<u64>().ok())
+        .map_or(1, |last| last + 1)
+}
+
+fn incarnation_of(terminal: &Value) -> Result<String, Error> {
+    identity::kept_incarnation(terminal).map_or_else(identity::fresh_incarnation, Ok)
+}
+
 impl Terminals {
+    pub(crate) fn allocate(&self) -> u64 {
+        let number = self.next.fetch_add(1, Ordering::SeqCst);
+        if let Err(err) = std::fs::write(&self.high_water, number.to_string()) {
+            log::warn!("terminal {number}: high-water not saved: {err}");
+        }
+        number
+    }
+
     pub fn was_removed(&self, id: &str) -> bool {
         let Ok(number) = parse_terminal_number(id) else {
             return false;
@@ -83,18 +102,21 @@ impl Terminals {
                 (self.core().await?, None)
             }
         };
-        let number = self.next.fetch_add(1, Ordering::Relaxed);
+        let number = self.allocate();
         let shared = self.shares_core.load(Ordering::Relaxed);
         if !shared
             && let Some(Listed { address, .. }) =
                 self.labelled_program(&conn, labels.as_ref()).await
         {
-            let pid = conn
+            let got = conn
                 .call("terminal.get", serde_json::json!({"terminal": address}))
                 .await
-                .ok()
-                .and_then(|got| got.get("pid").and_then(Value::as_u64))
+                .unwrap_or_default();
+            let pid = got
+                .get("pid")
+                .and_then(Value::as_u64)
                 .and_then(|pid| u32::try_from(pid).ok());
+            let incarnation = incarnation_of(&got)?;
             let adopted = Adopted {
                 cwd: params.cwd,
                 cols: params.cols,
@@ -104,10 +126,28 @@ impl Terminals {
                 draft: Draft::Unknown,
             };
             return self
-                .adopt(conn, host, address, pid, adopted, owner, number)
+                .adopt(
+                    conn,
+                    host,
+                    address,
+                    pid,
+                    adopted,
+                    owner,
+                    number,
+                    incarnation,
+                )
                 .await;
         }
-        let ran = host::run(&conn, &self.shared, &params, number, labels.as_ref()).await?;
+        let incarnation = identity::fresh_incarnation()?;
+        let ran = host::run(
+            &conn,
+            &self.shared,
+            &params,
+            number,
+            labels.as_ref(),
+            &incarnation,
+        )
+        .await?;
         let core_id = ran
             .get("address")
             .and_then(Value::as_str)
@@ -132,6 +172,7 @@ impl Terminals {
             },
             owner,
             number,
+            incarnation,
         )
         .await
     }
@@ -279,7 +320,7 @@ impl Terminals {
             .await
             .map_err(|err| Error::core(&err))?;
         let text = |key: &str| got.get(key).and_then(Value::as_str).map(str::to_owned);
-        let number = self.next.fetch_add(1, Ordering::Relaxed);
+        let number = self.allocate();
         let mut spawned = self
             .adopt(
                 Arc::clone(conn),
@@ -296,6 +337,7 @@ impl Terminals {
                 },
                 None,
                 number,
+                incarnation_of(&got)?,
             )
             .await?;
         let exited = async {
@@ -358,9 +400,19 @@ impl Terminals {
             .get("pid")
             .and_then(Value::as_u64)
             .and_then(|pid| u32::try_from(pid).ok());
-        let number = self.next.fetch_add(1, Ordering::Relaxed);
-        self.adopt(conn, host, core_id.to_owned(), pid, adopted, owner, number)
-            .await
+        let number = self.allocate();
+        let incarnation = incarnation_of(&got)?;
+        self.adopt(
+            conn,
+            host,
+            core_id.to_owned(),
+            pid,
+            adopted,
+            owner,
+            number,
+            incarnation,
+        )
+        .await
     }
 
     async fn look_up_core_terminal(
@@ -399,10 +451,8 @@ impl Terminals {
         adopted: Adopted,
         owner: Option<String>,
         number: u64,
+        incarnation: String,
     ) -> Result<Spawned, Error> {
-        let mut nonce = [0u8; 32];
-        getrandom::fill(&mut nonce).map_err(Error::internal)?;
-        let incarnation = nonce.iter().map(|byte| format!("{byte:02x}")).collect();
         let params = adopted;
         let stream = conn
             .attach(

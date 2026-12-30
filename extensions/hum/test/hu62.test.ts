@@ -125,4 +125,23 @@ describe("HU62", () => {
 
 		expect(runs.check(1)).toBe("pnpm test");
 	});
+
+	it("hu205_step_ended_carries_note_issue_and_file", async () => {
+		const { runs, spawns } = await planning();
+
+		await runs.reported({ agent: "agent-1", event: "plan-ready", note: "Two parts", issue: "12", file: ".git/hum/draft.md" });
+
+		const prompt = spawns.at(-1)?.prompt ?? "";
+
+		expect(prompt).toContain("Two parts");
+		expect(prompt).toContain("Issue 12.");
+		expect(prompt).toContain("File .git/hum/draft.md.");
+	});
+
+	it("hu205_the_note_is_limited_to_1000", async () => {
+		const { runs } = await planning();
+
+		expect(await runs.reported({ agent: "agent-1", event: "plan-ready", note: "x".repeat(1001) })).toHaveProperty("deny");
+		expect(await runs.reported({ agent: "agent-1", event: "plan-ready", note: "x".repeat(1000) })).toEqual({ done: true });
+	});
 });

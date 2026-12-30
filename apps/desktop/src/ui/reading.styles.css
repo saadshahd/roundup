@@ -88,7 +88,7 @@
   display: block;
   max-width: 100%;
   overflow-x: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: contain auto;
   border-collapse: collapse;
 }
 

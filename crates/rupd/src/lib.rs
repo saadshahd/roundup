@@ -18,6 +18,7 @@ mod builtin;
 mod call_it_a_day;
 #[cfg(test)]
 mod cb8787_tests;
+mod choose;
 mod churn;
 pub mod ci;
 pub mod ci_notes;
@@ -27,6 +28,7 @@ mod context;
 mod contract_handlers;
 #[cfg(test)]
 mod contract_tests;
+pub mod create_conflict;
 pub mod daemon_log;
 pub mod data;
 #[cfg(test)]
@@ -54,6 +56,7 @@ mod group_tests;
 mod handoff;
 #[cfg(test)]
 mod hd8493_tests;
+mod history;
 mod hot;
 mod idle_end;
 #[cfg(test)]

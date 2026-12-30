@@ -5,4 +5,6 @@ export type PendingCall = {
 	tool: string,
 	error: string,
 	input: string,
+	engine?: string,
+	model?: string,
 };

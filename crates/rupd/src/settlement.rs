@@ -244,17 +244,20 @@ pub(crate) async fn settle_doors(
                 .as_ref()
                 .map(ToString::to_string)
                 .unwrap_or_default();
-            match agents.is_open_job(&child.id, &attempt, |id| {
-                Ok(messages
-                    .result_reports(id)?
-                    .into_iter()
-                    .map(|report| report.attempt)
-                    .collect())
-            }) {
+            let open = agents
+                .is_open_job(&child.id, &attempt, |id| {
+                    Ok(messages
+                        .result_reports(id)?
+                        .into_iter()
+                        .map(|report| report.attempt)
+                        .collect())
+                })
+                .await;
+            match open {
                 Ok(true) => match stopped_by_door(agents, &child.id) {
                     Ok(false) => {
                         jobs.push(child.name.clone());
-                        orders.extend(agents.order_text(&child.id));
+                        orders.extend(agents.order_text(&child.id).await);
                     }
                     Ok(true) => {}
                     Err(err) => {

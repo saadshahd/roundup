@@ -78,9 +78,17 @@ impl Agents {
             },
         )
         .map_err(RpcError::internal)?;
-        let request = self.spawn_request(ctx, spawn)?;
+        let request = self.spawn_request(ctx, spawn).await?;
         self.note_start(&request)?;
-        let (id, attempt) = self.insert_spawned(&mut self.shared.rail(), &request)?;
+        let (request, inserted) = self
+            .shared
+            .on_core(here!(), move |shared| {
+                let inserted = Self::insert_spawned(shared, &mut shared.rail(), &request);
+                (request, inserted)
+            })
+            .await;
+        let (id, attempt) = inserted?;
+        let request = Box::pin(self.write_files(&id, &attempt, request)).await?;
         let record = contracts::agent::Worktree {
             path: checked.path.to_string_lossy().into_owned(),
             branch: checked.branch.clone(),

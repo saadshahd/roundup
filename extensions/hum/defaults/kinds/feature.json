@@ -217,11 +217,23 @@
 				}
 			},
 			"splitting": {
-				"description": "Files the plan's parts as Todos hum owns, then completes this Todo with no change of its own.",
+				"description": "Files the plan's parts as Todos hum owns and makes them this Todo's blockers.",
 				"invoke": {
 					"src": "split",
 					"onDone": {
-						"target": "done"
+						"target": "parting"
+					},
+					"onError": {
+						"target": "stuck"
+					}
+				}
+			},
+			"parting": {
+				"description": "Waits, with no place and no Agent, until every part has landed or been answered for, then brings the newest base into the branch and checks the parts together.",
+				"invoke": {
+					"src": "parts",
+					"onDone": {
+						"target": "checking"
 					},
 					"onError": {
 						"target": "stuck"
@@ -248,6 +260,12 @@
 				"invoke": {
 					"src": "checks",
 					"onDone": [
+						{
+							"target": "done",
+							"guard": {
+								"type": "alone"
+							}
+						},
 						{
 							"target": "merging",
 							"guard": {

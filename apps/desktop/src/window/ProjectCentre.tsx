@@ -50,7 +50,7 @@ export const ProjectCentre = (props: {
     <InProject open={props.open}>
       {(open) => (
         <>
-          <Show when={props.panes.screensOf(open.project.path)}>{(shared) => <Bubbles screens={shared()} />}</Show>
+          <Show when={open.rail.terminalsRead() && props.panes.screensOf(open)}>{(shared) => <Bubbles screens={shared()} />}</Show>
           <ResourceStrip />
         </>
       )}

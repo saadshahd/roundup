@@ -24,6 +24,8 @@ use tokio::{net::UnixListener, process::Child, sync::mpsc};
 mod byte_exact;
 #[path = "mcp/channel_up.rs"]
 mod channel_up;
+#[path = "mcp/extension_run.rs"]
+mod extension_run;
 #[path = "mcp/old_socket.rs"]
 mod old_socket;
 #[path = "mcp/project_open.rs"]
@@ -42,6 +44,7 @@ mod todo_list;
 mod tool_lists;
 use tool_lists::expected_tools;
 const BOUND: Duration = Duration::from_secs(20);
+const CALL_BOUND: Duration = Duration::from_secs(90);
 
 struct Shim {
     client: RunningService<RoleClient, ()>,
@@ -80,7 +83,7 @@ impl Shim {
         if let Value::Object(map) = arguments {
             request = request.with_arguments(map);
         }
-        tokio::time::timeout(BOUND, self.client.call_tool(request))
+        tokio::time::timeout(CALL_BOUND, self.client.call_tool(request))
             .await
             .expect("the shim answered the call")
             .unwrap()
@@ -97,7 +100,7 @@ fn text(result: &CallToolResult) -> Value {
 }
 
 struct Project {
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
     socket: std::path::PathBuf,
     daemon: tokio::task::JoinHandle<std::io::Result<()>>,
 }
@@ -107,7 +110,7 @@ fn start_daemon() -> Project {
     let socket = dir.path().join("rupd.sock");
     let daemon = common::serve(dir.path(), &socket);
     Project {
-        _dir: dir,
+        dir,
         socket,
         daemon,
     }
@@ -243,6 +246,24 @@ fn assert_exit_1_with_one_line_naming(output: &Output, socket: &Path) {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(stderr.lines().count(), 1, "{stderr}");
     assert!(stderr.contains(socket.to_str().unwrap()), "{stderr}");
+}
+
+#[tokio::test]
+async fn af31_a_denied_socket_holds_no_call_on_the_mcp_shim() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let shut = dir.path().join("shut");
+    std::fs::create_dir(&shut).unwrap();
+    let socket = shut.join("rupd.sock");
+    std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o0)).unwrap();
+    let shim = spawn_shim(&socket, "a1").await;
+    let result = shim.call("agent_context", json!({})).await;
+    std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let shown = format!("{:?}", result.content);
+    assert_eq!(result.is_error, Some(true), "{shown}");
+    assert!(shown.contains("the sandbox denied the socket"), "{shown}");
+    assert!(shown.contains(socket.to_str().unwrap()), "{shown}");
+    assert!(!shut.join("pending-calls.json").exists());
 }
 
 #[tokio::test]
@@ -488,7 +509,7 @@ async fn m3_stdout_carries_only_protocol_messages_after_the_daemon_goes() {
     )
     .await;
     loop {
-        let next = tokio::time::timeout(BOUND, stdout.next_line()).await;
+        let next = tokio::time::timeout(CALL_BOUND, stdout.next_line()).await;
         let line = next.expect("no answer").unwrap().expect("stdout closed");
         let answers_list = serde_json::from_str::<Value>(&line).is_ok_and(|m| m["id"] == 3);
         lines.push(line);

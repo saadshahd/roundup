@@ -15,14 +15,20 @@ impl Shared {
         let Some(shared) = self.me.upgrade() else {
             return;
         };
-        let (completion, startup_context) = match self.runs().slot(id) {
-            Some(Slot::Running(run)) if run.attempt() == attempt => {
-                (run.first().completion(), run.startup_context())
-            }
-            _ => return,
-        };
         let (id, attempt) = (id.to_owned(), attempt.to_owned());
         tokio::spawn(async move {
+            let probe = (id.clone(), attempt.clone());
+            let Some((completion, startup_context)) = shared
+                .on_core(here!(), move |shared| match shared.runs().slot(&probe.0) {
+                    Some(Slot::Running(run)) if run.attempt() == probe.1 => {
+                        Some((run.first().completion(), run.startup_context()))
+                    }
+                    _ => None,
+                })
+                .await
+            else {
+                return;
+            };
             let mut prompt = prompt;
             if startup_context {
                 let context = async { shared.wiring.context(shared.tree()?, id.clone()).await };
@@ -642,10 +648,14 @@ impl Shared {
         }
     }
 
-    fn restore_door_interrupt(&self, id: &str) {
-        if let Some(Slot::Running(run)) = self.runs().slot_mut(id) {
-            run.set_door_interrupted(true);
-        }
+    async fn restore_door_interrupt(self: &Arc<Self>, id: &str) {
+        let id = id.to_owned();
+        self.on_core(here!(), move |shared| {
+            if let Some(Slot::Running(run)) = shared.runs().slot_mut(&id) {
+                run.set_door_interrupted(true);
+            }
+        })
+        .await;
     }
 
     fn refuses_typing(&self, id: &str) -> Option<Kind> {
@@ -898,7 +908,7 @@ impl Shared {
             }
         };
         if door_line && matches!(failure, SteerError::Refused(_)) {
-            self.restore_door_interrupt(id);
+            self.restore_door_interrupt(id).await;
         }
         let name = self.name_of(id).await.unwrap_or(name);
         let ended = {

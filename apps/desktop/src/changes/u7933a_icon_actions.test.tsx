@@ -4,23 +4,15 @@ import { storageIdle } from "../state/storage";
 import { chooseIconNames } from "../ui/Tip";
 import { copy } from "./copy";
 import type { Note } from "./notes";
-import type { Line } from "./callPaths";
-import type { CallPathsState } from "./callPaths";
 import { NoteView } from "./NoteView";
 import type { RemoteChip as Chip } from "./remote";
 import { RemoteChip } from "./RemoteChip";
-import { TraceLine } from "./ChangedSymbols";
 import { openBatch, openDiff, saveNote } from "./noteHarness";
 import { drawn, file, multi, open } from "./viewHarness";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); });
 
 const chip = (kind: "moved" | "failed"): Chip => kind === "moved" ? { kind } : { kind, cause: "x" };
-
-const line = (state: Line["state"], action: Line["action"]): Line => ({ language: "typescript", files: 2, state, cause: "boom", action });
-
-// SAFETY: a trace line calls only `trace`.
-const calls: CallPathsState = Object.assign(Object.create(null), { trace: () => {} });
 
 
 const longNote: Note = { id: 1, revision: "r", item: { kind: "module", name: "a.ts", title: "a.ts", blobs: {} }, text: Array.from({ length: 8 }, (_, index) => `line ${index}`).join("\n") };
@@ -52,8 +44,6 @@ type State = { make: () => void | Promise<void>; scope?: () => HTMLElement; name
 const states: State[] = [
   { make: () => { render(() => <RemoteChip chip={chip("moved")} fetch={() => {}} retry={() => {}} />); }, names: [copy.fetch] },
   { make: () => { render(() => <RemoteChip chip={chip("failed")} fetch={() => {}} retry={() => {}} />); }, names: [copy.retry] },
-  { make: () => { render(() => <TraceLine line={line("untraced", "trace")} calls={calls} />); }, names: [copy.trace] },
-  { make: () => { render(() => <TraceLine line={line("failed", "retry")} calls={calls} />); }, names: [copy.retry] },
   { make: () => { render(() => <NoteView note={longNote} status="unsent" edit={() => {}} remove={() => {}} />); screen.getByRole("article").focus(); }, names: [copy.showAll] },
   { make: () => { render(() => <NoteView note={longNote} status="unsent" edit={() => {}} remove={() => {}} />); screen.getByRole("article").focus(); }, names: [copy.editTip] },
   { make: () => { render(() => <NoteView note={longNote} status="unsent" edit={() => {}} remove={() => {}} />); screen.getByRole("article").focus(); }, names: [copy.removeTip] },
@@ -108,11 +98,9 @@ it("u7933a_each_icon_button_keeps_its_name", async () => {
 
 it("u7933a_status_lines_stay_words", async () => {
   await updatedFile();
-  render(() => <TraceLine line={line("failed", "retry")} calls={calls} />);
   render(() => <RemoteChip chip={chip("moved")} fetch={() => {}} retry={() => {}} />);
   render(() => <RemoteChip chip={{ kind: "fetched", commits: 2 }} fetch={() => {}} retry={() => {}} />);
   expect(screen.getByText(copy.updatedFile("a"))).toBeTruthy();
-  expect(screen.getByText(copy.traceFailed("TypeScript"))).toBeTruthy();
   expect(screen.getByLabelText(copy.remoteMoved)).toBeTruthy();
   expect(screen.getByLabelText(copy.fetched(2))).toBeTruthy();
 });

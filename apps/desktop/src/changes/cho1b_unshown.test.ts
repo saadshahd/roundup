@@ -1,17 +1,17 @@
 import { expect, it } from "vitest";
 import type { FileComparison } from "@contracts/agent/FileComparison";
-import { copy } from "./copy";
-import { compareParams, noticeFor, revisionOf } from "./fileState";
+import { compareParams, revisionOf, unshownWhy } from "./fileState";
 
 const unshown = (why: "nested" | "permission" | "oversize"): FileComparison => ({
   base: "b", oldPath: "a", newPath: "a", status: "modified",
   old: { kind: "text", revision: "o", text: "x" }, new: { kind: "unshown", why },
 });
 
-it.each(["nested", "permission", "oversize"] as const)("cho1b_a_unshown_%s_side_says_why_in_plain_words", why => {
+it.each([["nested", /repository of its own/, false], ["permission", /no permission/, true], ["oversize", /too large/i, false]] as const)("cho1b_a_unshown_%s_side_says_why_in_plain_words", (why, words, retry) => {
   const value = unshown(why);
 
-  expect(noticeFor({ value, hidden: null, loading: false, slow: false, failed: false, coarse: false, path: "a" })).toBe(copy.unshown[why]);
+  expect(unshownWhy(value)?.words).toMatch(words);
+  expect(unshownWhy(value)?.retry).toBe(retry);
   expect(revisionOf(value)).toContain(why);
 });
 

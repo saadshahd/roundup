@@ -476,7 +476,7 @@ async fn a5556a_user_started_agents_receive_no_automatic_first_input() {
     }
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn a5556b_automatic_delivery_waits_for_first_user_input() {
     for first_order in [false, true] {
         let run = IdleDoor::new();

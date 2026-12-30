@@ -14,3 +14,9 @@
 .reports-start, .reports-actions [data-busy-button] { justify-items: start; }
 .reports-actions { display: flex; gap: var(--space-4); }
 .reports-pane textarea { width: 100%; box-sizing: border-box; }
+.reports-bar { block-size: var(--space-5); display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-caption); }
+.reports-count { flex: 1; }
+.reports-pane:focus { outline: none; }
+.reports-bar [data-button] { block-size: var(--space-5); }
+.reports-pane .floating-line.reports-stacked { bottom: var(--line); }
+.reports-pane:has(.floating-line.reports-stacked) { padding-block-end: calc(var(--space-4) + var(--line) * 2); }

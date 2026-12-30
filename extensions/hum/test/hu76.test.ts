@@ -47,22 +47,22 @@ const BASE = { "package.json": `{\n"dependencies": {\n"${ENGINE}": "1.0.0",\n"ot
 describe("HU76", () => {
 	it("hu76_a_changed_pin_line_sets_pin_changed", () => {
 		for (const file of ["package.json", "bun.lock"] as const) {
-			const change = readChange(branchWith(BASE, { [file]: BASE[file].replace("1.0.0", "2.0.0") }), shipped);
+			const change = readChange(branchWith(BASE, { [file]: BASE[file].replace("1.0.0", "2.0.0") }), shipped, "origin/main");
 
 			expect(change.pinChanged, file).toBe(true);
 		}
 	});
 
 	it("hu76_other_lines_and_files_leave_pin_changed_false", () => {
-		const other = readChange(branchWith(BASE, { "package.json": BASE["package.json"].replace('"other": "1.0.0"', '"other": "2.0.0"') }), shipped);
-		const elsewhere = readChange(branchWith(BASE, { "src/a.ts": `${ENGINE}\n` }), shipped);
+		const other = readChange(branchWith(BASE, { "package.json": BASE["package.json"].replace('"other": "1.0.0"', '"other": "2.0.0"') }), shipped, "origin/main");
+		const elsewhere = readChange(branchWith(BASE, { "src/a.ts": `${ENGINE}\n` }), shipped, "origin/main");
 
 		expect(other.pinChanged).toBe(false);
 		expect(elsewhere.pinChanged).toBe(false);
 	});
 
 	it("hu76_a_pin_change_overrides_the_size_level", () => {
-		const change = readChange(branchWith(BASE, { "package.json": BASE["package.json"].replace("1.0.0", "2.0.0") }), shipped);
+		const change = readChange(branchWith(BASE, { "package.json": BASE["package.json"].replace("1.0.0", "2.0.0") }), shipped, "origin/main");
 		const policy = HumConfig.parse({ ...shipped, paths: [], strictPaths: [], launches: [] });
 		const plain = placeChange({ ...change, pinChanged: false }, policy, new Map(), { now: 0, base: "main" });
 		const pinned = placeChange(change, policy, new Map(), { now: 0, base: "main" });

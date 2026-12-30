@@ -1,5 +1,5 @@
 use crate::in_process;
-use in_process::{HOLDS_ITS_TERMINAL, Served};
+use in_process::{HOLDS_ITS_TERMINAL, Served, launcher};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
@@ -11,10 +11,14 @@ async fn pu3_an_agent_that_writes_no_note_keeps_running() {
     let project = dir.path();
     let now = Arc::new(AtomicI64::new(1));
     let clock = Arc::clone(&now);
-    let served = Served::start(project, HOLDS_ITS_TERMINAL, move || {
-        clock.load(Ordering::SeqCst)
-    })
-    .await;
+    let opened = rupd::test_support::daemon_with_receipt_bound(
+        project,
+        &project.join("data"),
+        launcher(project, HOLDS_ITS_TERMINAL),
+        move || clock.load(Ordering::SeqCst),
+        std::time::Duration::from_millis(300),
+    );
+    let served = Served::serve(project, opened).await;
     let mut client = served.client;
     client.request("events.subscribe", ()).await.unwrap();
     let node = client

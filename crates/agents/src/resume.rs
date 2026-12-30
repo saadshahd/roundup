@@ -531,7 +531,7 @@ impl Agents {
         if effect.is_ok() {
             // An ack that raced ahead of this very claim (parked because the Terminal id was not
             // yet recorded) is acted on now, rather than left parked until the 10 s timeout.
-            self.shared.promote_parked_resume_ack(id);
+            self.shared.promote_parked_resume_ack_on_core(id).await;
         }
         tokio::spawn(watch(
             Arc::clone(&self.shared),

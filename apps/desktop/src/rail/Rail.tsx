@@ -287,7 +287,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     }
 
     const branch = id.startsWith("fold:") ? undefined : current.find(row => row.kind === "fold" && row.parent === parent &&
-      row.group === (rail.nodes.find(node => node.id === id)?.visibility === "internal" ? "internal" : "idle"));
+      (rail.nodes.find(node => node.id === id)?.visibility === "internal" ? row.group === "internal" : row.group === "idle" || row.group === "finished"));
 
     const target = branch?.key ?? parent;
     setFocused(target);
@@ -593,7 +593,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   const rename = (when?: (press: KeyboardEvent) => boolean) => ({ action: CHORDS["rail.rename"], ...when && { when }, capture: (focus: Element | null) => {
     const id = rowIdAt(focus, rail.selected());
 
-    return { available: () => !!id && !!focus?.isConnected && !focus?.closest("[data-dnd-dragging]") && daemonExit() === null && editingName() === null && rail.nodes.some(node => node.id === id), invoke: () => { if (id) setEditingName(id); } };
+    return { available: () => !!id && !!focus?.isConnected && !focus?.closest("[data-dnd-dragging]") && daemonExit() === null && editingName() === null && rail.nodes.some(node => node.id === id && node.kind !== "extension"), invoke: () => { if (id) setEditingName(id); } };
   } });
 
   for (const element of [container, modesMount, laterMount]) registerKeys({ kind: "region", element }, [rename()]);

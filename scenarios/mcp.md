@@ -1,6 +1,6 @@
 # Todos and Pads over MCP
 
-Module: `crates/rup` (the `rup mcp` subcommand), with `crates/rupd` (Reach, M7; `project.open`, M8) and `crates/contracts`. Ids: M1–M11, M3a, M13–M15, M17, M2219, M5159a–M5159c, M5179, M9949, M9949b.
+Module: `crates/rup` (the `rup mcp` subcommand), with `crates/rupd` (Reach, M7; `project.open`, M8) and `crates/contracts`. Ids: M1–M11, M3a, M13–M15, M17, M2219, M5159a–M5159c, M5179, M9949, M9949b, M12881.
 
 ADR 0007: the Daemon serves MCP to Agents through a stdio shim, so every call is a Touch by the calling Agent. The shim is `rup mcp <agent-id>` in `crates/rup`. Build it on the official Rust MCP SDK (`rmcp`), not a hand-rolled protocol. Tests start the built `rup` (`CARGO_BIN_EXE_rup`) against an in-process Daemon on a temp socket, as `crates/rup/tests/ping.rs` does, and speak MCP to it over stdio. No `claude` is involved.
 
@@ -199,6 +199,35 @@ Given `rup mcp` on stdio that has completed its start handshake, when a tool cal
 - **A request already sent is never resent.** The wait covers only the connect and identify before the request; a connection that closes after the request went out keeps M5179's `may have been applied` and is not retried (`m11683_a_request_lost_after_sending_is_not_resent`).
 
 Observer (policy): `cargo nextest run -p rup`; exit 0 means every then-clause holds, exit 1 names the failing test. The expected baseline is that the first test fails, since a call that finds no socket fails and is held at once.
+
+**M12881 a call made while the App restarts the Daemon outwaits the restart.** Found by Agents' reports (#12881, #12882, #12883, #12887, #12890, #12903): `agent_context`, `agent_digest`, `message_list` and `todo_list` each failed with "no Daemon" and were held for Feedback (AF13), though the App's Daemon was running again within seconds. Narrows M11683's 3 s `RECONNECT_WAIT` for a tool call; the Daemon of an App update or rebuild takes longer than 3 s to listen again with 18 Agents running (the reports' diagnostics), and M9949's old-socket listening only helps once the new Daemon is up. Ownership: `crates/rup/src/mcp.rs` (`Shim::connect_waiting`); the start, tool-list and Channel waits keep `RECONNECT_WAIT`. No RPC method, contract or Message change.
+
+Given `rup mcp <agent-id>` on stdio that has completed its start handshake, when a tool call finds the socket absent or refusing, then the shim retries the connect and identify for up to `RESTART_WAIT` (45 s as M12953 amends it from 20 s, steps no longer than 250 ms) inside the same call, and:
+
+- **A Daemon that listens again within the wait answers the call.** Retired as M12881's own test: `m12953_a_daemon_back_after_thirty_seconds_answers_the_call` proves it for the 45 s wait, and `m12881_a_daemon_back_after_eight_seconds_answers_the_call` no longer exists.
+- **A Daemon still gone after the wait fails and is held once, as M11683 says.** The call returns the M5179 error within `RESTART_WAIT` plus `CALL_TIMEOUT`, and one pending call is recorded (`m12953_a_daemon_gone_past_the_restart_wait_is_held_once`, on a paused clock).
+- **Nothing else waits longer.** `initialize`, `tools/list` and the Channel report keep `RECONNECT_WAIT` (M3a) (`m12881_the_start_and_the_tool_list_keep_the_short_wait`).
+
+Policy: the figure is M12953's 45 s; the held-call record of AF13 is unchanged.
+
+**M12953 a call made while a busy Daemon restarts outwaits 20 s.** Work order: [#12953](https://github.com/saadshahd/roundup/issues/12953). Found by an agy Agent's report: `message_list`, `rail_tree` and `agent_context` each failed with "no Daemon" and were held for Feedback (AF13) while 37 Agents ran and the Daemon's log showed it migrating its database twice within two seconds (versions 135 and 136, `file stream: no stored event id`), CPU above 30% and fetches timing out. Amends M12881's `RESTART_WAIT`: 20 s did not cover that Daemon's start. Ownership: `crates/rup/src/mcp.rs` (`RESTART_WAIT`, `Shim::connect_waiting`); every other wait, the held-call record of AF13 and AY18(b)'s one-line sandbox denial are unchanged.
+
+Given `rup mcp <agent-id>` on stdio that has completed its start handshake, when a tool call finds the socket absent or refusing, then:
+
+- **A Daemon that listens again within 45 s answers the call.** A fake Daemon that listens 30 s after the call starts makes that call succeed once, with no `isError`, no `pending-calls.json` entry and no Feedback draft (`m12953_a_daemon_back_after_thirty_seconds_answers_the_call`, on a paused clock).
+- **A Daemon still gone after the wait fails and is held once.** The call returns the M5179 error within `RESTART_WAIT` plus `CALL_TIMEOUT`, with one pending call recorded; `m12881_a_daemon_gone_past_the_restart_wait_is_held_once` is renamed `m12953_a_daemon_gone_past_the_restart_wait_is_held_once` and asserts the 45 s wait; the old name is not kept.
+- **Nothing else waits longer**, as M12881 says (`m12881_the_start_and_the_tool_list_keep_the_short_wait` holds).
+
+Policy: 45 s for `RESTART_WAIT`, under the 60 s that MCP clients commonly allow a tool call; the figure is fixed at 45 s here and in every clause. Unresolved engineering question for the Issue, not for the user: when the log's Daemon was in fact reachable and the Agent's socket path or sandbox was the cause (AY18(b)), whether `rup mcp` should name the socket and the cause in the error line; M5179's text already does, so no change is ordered unless the Builder finds the report's calls failed with the Daemon listening.
+
+**M12987 a scenario cites only tests that exist.** Found by the review of PR #12985 (#12987): M12881 still cited `m12881_a_daemon_back_after_eight_seconds_answers_the_call` after M12953 renamed the case, and a 20 s wording after the wait became 45 s. Ownership: `scenarios/mcp.md`; no code, RPC method or contract change.
+
+Given `scenarios/mcp.md` on main, when each backticked test name in the M12881 and M12953 clauses is searched under `crates/rup/tests/`, then:
+
+- **Every cited name is a function there, except the two named as retired.** `m12881_a_daemon_back_after_eight_seconds_answers_the_call` and `m12881_a_daemon_gone_past_the_restart_wait_is_held_once` are the only names that are absent, and their clauses say they no longer exist (policy).
+- **No clause gives a `RESTART_WAIT` other than 45 s as current.** The 20 s appears only as what M12953 amended (policy).
+
+Observer (policy): read the names in those two clauses, and `grep -rn "fn <name>" crates/rup/tests` finds all but the two retired.
 
 **M9570 a tool's description names its arguments.** Found by an Agent's report (#9570): a client that lists tools without their schemas showed `message_send` with no `body`, and the Agent called it with `text`. Ownership: `crates/rup/src/mcp.rs`, test in `crates/rup/tests/mcp.rs`. No argument is renamed and `text` is not an alias; the Daemon's contracts do not change.
 

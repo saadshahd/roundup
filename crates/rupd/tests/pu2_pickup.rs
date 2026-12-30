@@ -382,3 +382,22 @@ async fn hb5_a_failed_pickup_keeps_the_todo_and_the_pending_ended_note() {
     h.tick().await;
     assert_eq!(h.owning_notes().await.len(), 1);
 }
+
+#[tokio::test]
+async fn pu12_a_pickup_on_the_same_engine_keeps_model_and_effort() {
+    let (run, a) = stopped_with_note("Next step: go").await;
+    let before = tree(&run)
+        .await
+        .iter()
+        .find(|n| n["id"] == a)
+        .unwrap()
+        .clone();
+    let b = run
+        .user
+        .request("agent.pickUp", json!({"id": a}))
+        .await
+        .unwrap();
+    assert_eq!(b["engine"], before["engine"]);
+    assert_eq!(b["model"], before["model"]);
+    assert_eq!(b["effort"], before["effort"]);
+}

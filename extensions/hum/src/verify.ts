@@ -2,7 +2,7 @@ import { enter } from "./chart.ts";
 import { tailOf } from "./checks.ts";
 import { type Moment, placeChange } from "./decide/risk.ts";
 import type { Host } from "./host.ts";
-import { nextStep } from "./machine.ts";
+import { isTyped, nextStep } from "./machine.ts";
 import { recalled } from "./proof.ts";
 import type { Wait } from "./panel.ts";
 import type { Library, Run } from "./saved.ts";
@@ -15,12 +15,20 @@ export type Verify = {
 	readonly nameOf: (kind: Kind) => string;
 	readonly config: ReturnType<typeof Config.parse>;
 	readonly park: (id: number, run: Run, held: "stuck" | "cap", text: string, choices: readonly string[], cap?: Wait["cap"], why?: string) => Promise<void>;
+	readonly waitChecks: (id: number, run: Run) => Promise<void>;
 	readonly advance: (id: number, run: Run, to: string | undefined) => Promise<void>;
 	readonly ask: (id: number, run: Run | undefined, text: string, choices: readonly string[]) => Promise<void>;
 };
 
-export const createVerify = (host: Host, library: Library, { branchOf, nameOf, config, park, advance, ask }: Verify) => {
+export const createVerify = (host: Host, library: Library, { branchOf, nameOf, config, park, waitChecks, advance, ask }: Verify) => {
 	const runChecks = async (id: number, run: Run): Promise<void> => {
+		if (isTyped(run.kind) && run.pr !== undefined) {
+			const base = (await host.base?.()) ?? "";
+			const required = (await host.requiredChecks?.(base)) ?? [];
+
+			if (required.length > 0) return waitChecks(id, run);
+		}
+
 		const stuck = (why: string, brief: string) => park(id, run, "stuck", `${why} Run again, or stop?`, ["Run again", "Stop"], undefined, brief);
 		const command = await host.checkCommand?.();
 
@@ -34,8 +42,10 @@ export const createVerify = (host: Host, library: Library, { branchOf, nameOf, c
 		if (ran.ok) {
 			const change = await host.changes?.(branch);
 
+			if (run.parts !== undefined) run.own = change !== undefined && change.paths.length > 0 ? true : undefined;
+
 			if (change !== undefined) {
-				const moved = movesKind(config, library, nameOf, run, change);
+				const moved = isTyped(run.kind) ? undefined : movesKind(config, library, nameOf, run, change);
 
 				if (moved !== undefined) {
 					run.kind = moved;
@@ -55,7 +65,9 @@ export const createVerify = (host: Host, library: Library, { branchOf, nameOf, c
 			return advance(id, run, nextStep(run.kind, run.state, "done", reads(run)));
 		}
 
-		if (!(await host.runCheck({ command, branch, onBase: true })).ok) return stuck(`The check \`${command}\` also fails on the base.`, "the check fails on the base too");
+		const at = run.parts === undefined ? undefined : run.splitAt;
+
+		if (!(await host.runCheck({ command, branch, onBase: at === undefined, at })).ok) return stuck(`The check \`${command}\` also fails on the base${at === undefined ? "" : " at the commit the Todo was split"}.`, "the check fails on the base too");
 
 		run.failure = tailOf(ran.out, shipped.failureTail);
 

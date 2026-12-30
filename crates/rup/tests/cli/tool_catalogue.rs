@@ -68,9 +68,12 @@ async fn aw4_wait_end_is_offered_as_a_tool_and_a_command() {
 #[tokio::test]
 async fn a7505a_rup_skill_is_an_unknown_noun() {
     let dir = tempfile::tempdir().unwrap();
-    let run = on(&dir.path().join("none"));
+    let socket = dir.path().join("s.sock");
+    let _requests = stand_in(&socket, false, vec![("action.list", json!([]))], &[]);
+    let run = on(&socket);
     let reply = run.rup(&["skill", "status"]).await;
-    assert_eq!(reply.status.code(), Some(2));
+    assert_eq!(reply.status.code(), Some(1), "{}", err(&reply));
+    assert!(err(&reply).contains("off in this Project or not loaded"));
     let help = out(&run.rup(&["help"]).await);
     assert!(
         !listed_commands(&help)
@@ -229,7 +232,9 @@ async fn m2219_every_command_the_off_brief_names_is_in_rup_help() {
 #[tokio::test]
 async fn i2_a_commands_help_names_its_arguments_flags_and_an_example() {
     let dir = tempfile::tempdir().unwrap();
-    let run = on(&dir.path().join("none"));
+    let socket = dir.path().join("s.sock");
+    let _requests = stand_in(&socket, false, vec![("action.list", json!([]))], &[]);
+    let run = on(&socket);
     let by_help = run.rup(&["help", "pad", "read"]).await;
     let by_flag = run.rup(&["pad", "read", "--help"]).await;
     assert_eq!((code(&by_help), code(&by_flag)), (0, 0));

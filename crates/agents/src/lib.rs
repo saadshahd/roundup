@@ -48,18 +48,24 @@ pub mod waits;
 pub use ci_agent::{CiAgent, CiStopSlot, CiStops};
 pub use rail::CiLink;
 pub(crate) mod agy;
+pub mod choose;
 pub(crate) mod codex;
 mod convert;
 pub mod file_stream;
 pub mod guard;
+pub mod history;
 mod hooks;
+pub use agy::history::AgyHistory;
 pub use agy::{
     Authority as AgyAuthority, Rules as AgyRules, Settlement as AgySettlement,
-    decision as agy_decision, deny as agy_deny,
+    decision as agy_decision, deny as agy_deny, permission_payload as agy_permission_payload,
+    quota_exhausted as agy_quota_exhausted,
 };
 pub use hooks::cut_payload;
 mod id;
 mod launch_files;
+#[cfg(feature = "test-support")]
+pub use launch_files::set_write_hook;
 mod limits;
 mod locks;
 pub use locks::{LockUse, Locks};
@@ -448,6 +454,7 @@ pub struct Agents {
     launcher: Launcher,
     forked: bool,
     misconfigured: bool,
+    choose_gate: choose::Gate,
 }
 
 impl Agents {
@@ -488,9 +495,12 @@ mod fact_stale;
 mod feedback_draft;
 pub use feedback_draft::call_input;
 mod handoff;
+#[cfg(test)]
+mod handoff_brief_tests;
 mod tool_git;
 pub use handoff::{
-    NO_NOTE, NOTE_MAX, QUESTIONS_HEADING, Started, UNREAD_HEADING, missing_note, note_ask, note_cut,
+    Brief, NOTE_MAX, QUESTIONS_HEADING, Started, UNREAD_HEADING, brief_text, note_ask, note_cut,
+    switch_prompt,
 };
 mod import_work;
 mod jobs;
@@ -524,6 +534,7 @@ mod retry_stop;
 mod session_commands;
 mod spare;
 mod spawn;
+mod spawn_files;
 mod spots;
 mod steer;
 pub use steer::DOOR_INTERRUPT_LINE;
@@ -533,6 +544,7 @@ mod stop_handover;
 mod terminal_guards;
 pub use stop_handover::{StopRead, StopTurn, stop_fields};
 mod engines;
+mod inbox_reach;
 mod store;
 mod wiring;
 mod worktree_hold;
@@ -683,10 +695,6 @@ impl Agents {
                 Observation::Delivered,
             )
             .map(drop)
-    }
-
-    pub fn save_owner_for_test(&self, id: &str, terminal_id: &str) -> Result<(), RpcError> {
-        self.save_owner(id, terminal_id, rpc::socket_path().ok())
     }
 
     pub fn set_status_for_test(&self, id: &str, status: Status) {

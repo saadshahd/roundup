@@ -1,6 +1,5 @@
 use super::*;
 use crate::core::here;
-use crate::handoff::Takes;
 use crate::spawn::SpawnRequest;
 use crate::worktree::WorktreeError;
 
@@ -116,12 +115,13 @@ impl Agents {
     }
 
     pub(super) fn repeated_spawn(
-        &self,
+        shared: &Shared,
         rail: &crate::rail::Rail,
         request: &SpawnRequest,
-        takes: Option<&Takes>,
+        retaking: bool,
     ) -> Result<Option<String>, RpcError> {
-        let (Some(name), Some(spawner), None) = (&request.given, &request.spawner, takes) else {
+        let (Some(name), Some(spawner), false) = (&request.given, &request.spawner, retaking)
+        else {
             return Ok(None);
         };
         for node in rail.tree()? {
@@ -131,7 +131,7 @@ impl Agents {
             {
                 continue;
             }
-            let runs = self.shared.runs();
+            let runs = shared.runs();
             let starting = runs.slot(&node.id).is_some_and(Slot::is_starting);
             if node.terminal_id().is_none() && !starting {
                 continue;

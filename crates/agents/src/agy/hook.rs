@@ -13,6 +13,16 @@ const PATH: usize = 1024;
 const WRITERS: [&str; 2] = ["write_file", "edit_file"];
 const SHELL: &str = "run_command";
 
+const QUOTA_STOP: &str = "RESOURCE_EXHAUSTED (code 429)";
+const QUOTA_WINDOW_MS: i64 = 5 * 60 * 60 * 1000;
+
+pub fn quota_exhausted(payload: &Value, now: i64) -> Option<i64> {
+    (text(payload, "hookEventName") == Some("Stop")
+        && text(payload, "terminationReason") == Some("ERROR")
+        && text(payload, "error").is_some_and(|why| why.contains(QUOTA_STOP)))
+    .then_some(now + QUOTA_WINDOW_MS)
+}
+
 pub(crate) fn owns(payload: &Value) -> bool {
     payload.get("hookEventName").is_some_and(Value::is_string)
 }
@@ -81,6 +91,35 @@ fn tool_name(payload: &Value) -> Option<&str> {
 
 fn tool_path(payload: &Value) -> Option<&str> {
     text(payload.get("toolCall")?.get("args")?, "Path")
+}
+
+pub(crate) fn permission_request(payload: &Value) -> Option<(&str, &Value, &Value)> {
+    if text(payload, "hookEventName") != Some("PreToolUse") {
+        return None;
+    }
+    let call = payload.get("toolCall")?;
+    let tool = text(call, "name").filter(|name| !name.is_empty())?;
+    let input = call.get("args").filter(|args| args.is_object())?;
+    let cwd = payload.get("cwd").unwrap_or(&Value::Null);
+    Some((tool, input, cwd))
+}
+
+pub fn permission_payload(rules: &super::Rules, payload: &Value) -> Option<Value> {
+    if !matches!(
+        super::decision(rules, payload),
+        super::Settlement::AskDoor(_)
+    ) {
+        return None;
+    }
+    let (tool, input, cwd) = permission_request(payload)?;
+    Some(json!({
+        "hookEventName": "PreToolUse",
+        "cwd": cwd,
+        "toolCall": {
+            "name": tool,
+            "args": input,
+        },
+    }))
 }
 
 pub(crate) fn writes(payload: &Value) -> Writes {
@@ -153,8 +192,8 @@ fn status_row(line: &str) -> bool {
             .starts_with("Context")
 }
 
-pub(crate) fn screen_asks(lines: &[String]) -> Option<String> {
-    let text = lines
+pub(crate) fn closing_text(lines: &[String]) -> String {
+    lines
         .iter()
         .map(|line| line.trim_end())
         .filter(|line| {
@@ -164,7 +203,11 @@ pub(crate) fn screen_asks(lines: &[String]) -> Option<String> {
                 && !status_row(line)
         })
         .collect::<Vec<_>>()
-        .join("\n");
+        .join("\n")
+}
+
+pub(crate) fn screen_asks(lines: &[String]) -> Option<String> {
+    let text = closing_text(lines);
     match crate::stop_judge::rules(&text) {
         crate::stop_judge::Verdict::Asks(question) => Some(crate::stop_judge::label(&question)),
         _ => None,
@@ -195,6 +238,13 @@ pub(crate) fn program_moved(
         }
         (Some(Kind::NeedsYou), Kind::Idle | Kind::Done, _) => {
             ProgramAction::Move(Kind::Idle, "idle".to_owned())
+        }
+        (Some(Kind::Working), Kind::Error, _) => {
+            let why = status.label.trim();
+            ProgramAction::Move(
+                Kind::Error,
+                if why.is_empty() { "error" } else { why }.to_owned(),
+            )
         }
         (Some(Kind::Working), Kind::Done, _) => ProgramAction::Defer {
             kind: Kind::Idle,

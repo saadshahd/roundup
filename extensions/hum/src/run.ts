@@ -1,14 +1,31 @@
 import type { CiStart, Host, ReadyChange, StepSpawn, TodoText } from "./host.ts";
 import shipped from "../defaults/hum.json" with { type: "json" };
 import { enter } from "./chart.ts";
-import { declaredKind, eventsOf, interactionOf, isClear, KIND_LINE, nextStep, takenKind, talksAt } from "./machine.ts";
+import { declaredKind, eventsOf, interactionOf, isClear, nextStep, takenKind, talksAt } from "./machine.ts";
 import { runCapAsk, runCapReached, runsSinceAnswer } from "./run-cap.ts";
-import { adoptable, agentName, choiceOf, groupOf, startedOn, finishing, FINISHED, fixesSinceAnswer, PROOF_MARK, promptOf, reads, reportsOf, settled, silence } from "./steps.ts";
-import { partsOf } from "./split.ts";
+import { noteReply, refusal, handing, accepted, adoptable, agentName, choiceOf, groupOf, wholeOf, startedOn, finishing, FINISHED, fixesSinceAnswer, kindAndVersion, nameIn, PROOF_MARK, promptOf, reads, reportsOf, settled, silence } from "./steps.ts";
+import { askTextOf, checksReady, clearFailureOnStart, extraFor, isPickGoOn, markTypedReport, reaskIfMissing, skipLateDone } from "./typed-steps.ts";
+import { filedMark, numberOf } from "./issue-end.ts";
+import { createStepPr } from "./step-pr.ts";
+import { createIssueWait } from "./issue-wait.ts";
+import { createEnding } from "./ending.ts";
+import { createRunEnd } from "./run-end.ts";
+import { createTally } from "./tally.ts";
+import { createLate, resumed } from "./usual.ts";
+import { createParting } from "./parting.ts";
+import { createEnded } from "./ended.ts";
+import { accounted } from "./parts.ts";
+import { answerTo, clearOf, commitStep as committed, joined, partsLine, revived, savedOf, spawnOf, split as splitPlan } from "./closing.ts";
 import { panelOf, type Wait } from "./panel.ts";
 import { brief, rowsOf } from "./rows.ts";
 import { createVerify } from "./verify.ts";
-import { createLanding } from "./landing.ts";
+import { holdsMerge, I_MERGED } from "./skip.ts";
+import { arrivedAt, createSkipping } from "./ruling.ts";
+import { createLanding, type PrFrame } from "./landing.ts";
+import { createChanging, readied } from "./changing.ts";
+import { createRestart } from "./restart.ts";
+import { createInfer } from "./infer-kind.ts";
+import { createPicking, typeNames } from "./pick.ts";
 import { HumConfig as Config, type Kind } from "./schema.ts";
 import type { Library, Pending, Proof, Run, Saved } from "./saved.ts";
 
@@ -20,7 +37,7 @@ type Answer = { readonly text?: string; readonly choice?: string };
 
 export type Report = { readonly deny: string } | { readonly done: true };
 
-const COMMIT_TRIES = 3, branchOf = (todo: number): string => `hum/${todo}`;
+const branchOf = (todo: number): string => `hum/${todo}`;
 
 export const createRuns = (host: Host, library: Library) => {
 	const runs = new Map<number, Run>();
@@ -29,13 +46,16 @@ export const createRuns = (host: Host, library: Library) => {
 	const parked = new Map<number, Run>();
 	const kindAsked = new Set<number>();
 	const inferring = new Map<string, number>();
-	const waiting = new Set<number>();
-	const fronted = new Set<number>();
+	const waiting = new Set<number>(), fronted = new Set<number>();
 	const answered = new Map<number, { run: Run; go: () => Promise<void> }>();
 	const chosen = new Map<number, Kind>();
 	const onCi = new Map<number, { step: string; branch: string }>();
-	const stopped = new Set<number>(), landed = new Set<number>(), through = new Map<number, Run>(), unmoved = new Map<number, Run>(), idle = new Set<number>();
+	const stoppedAt = new Map<number, number>(), deleting = new Set<number>(), paging = new Map<string, number>(), stopped = new Set<number>(), landed = new Set<number>(), unreviewed = new Set<number>(), through = new Map<number, Run>(), unmoved = new Map<number, Run>(), idle = new Set<number>();
 	let starting = 0;
+
+	const starts = (go: () => Promise<void>): Promise<void> => ((starting += 1), go().finally(() => (starting -= 1)));
+
+	const lateness = createLate(runs, (id) => open.has(id) || idle.has(id) || waiting.has(id), () => tally.joined(), (kind) => nameOf(kind), () => redraw());
 
 	const redraw = async (): Promise<void> => {
 		if (host.show === undefined) return;
@@ -44,12 +64,13 @@ export const createRuns = (host: Host, library: Library) => {
 
 		if (kept !== undefined) for (const id of stopped) if (!kept.has(id)) stopped.delete(id);
 
-		const ids = new Set([...stopped, ...landed, ...through.keys(), ...runs.keys(), ...parked.keys(), ...unmoved.keys(), ...onCi.keys(), ...kindAsked, ...queue]);
-		const rows = await rowsOf(ids, { stopped, fixCap: shipped.maxFixRuns, landed, runs, parked, unmoved, ended: through, waiting, onCi, queue, open, idle }, host, (id) => (parked.get(id) ?? runs.get(id))?.branch ?? branchOf(id));
-		await host.show(panelOf(rows));
+		const ids = new Set([...stopped, ...landed, ...unreviewed, ...through.keys(), ...runs.keys(), ...parked.keys(), ...unmoved.keys(), ...onCi.keys(), ...kindAsked, ...queue]);
+		await host.show(panelOf(await rowsOf(ids, { stopped, stoppedPr: tally.stoppedPr, stoppedAt, deleting, base: host.base, fixCap: shipped.maxFixRuns, landed, unreviewed, runs, parked, unmoved, ended: through, waiting, onCi, queue, open, idle, skipping: skipping.asking, tally: await tally.joined(), late: await lateness.take(), nameOf, types: accepted(library) ? typeNames(library) : undefined, kindAsked, needsPr: tally.needsPr, link: host.prLink }, host, (id) => (parked.get(id) ?? runs.get(id))?.branch ?? branchOf(id)), Date.now(), Object.fromEntries(paging)));
 	};
 
-	const nameOf = (kind: Kind): string => Object.entries(library.kinds).find(([, known]) => known === kind)?.[0] ?? "";
+	const nameOf = (kind: Kind): string => nameIn(library, kind);
+
+	const tally = createTally(host, nameOf);
 
 	const hold = async (id: number, run: Run, pending: Pending): Promise<void> => {
 		run.pending = pending;
@@ -67,10 +88,10 @@ export const createRuns = (host: Host, library: Library) => {
 
 		if (run?.talks === false) return;
 
-		if (run !== undefined) await host.save?.(id, { run: { ...run, kind: nameOf(run.kind) }, ask, landed: landed.has(id) ? true : undefined });
+		if (run !== undefined) await host.save?.(id, { run: { ...run, ...kindAndVersion(nameOf(run.kind)) }, ask, landed: landed.has(id) ? true : undefined, unreviewed: unreviewed.has(id) ? true : undefined });
 		else if (ci !== undefined) await host.save?.(id, { ci });
 		else if (kindAsked.has(id)) await host.save?.(id, { kindAsked: true, ask });
-		else await host.save?.(id, landed.has(id) ? { landed: true } : stopped.has(id) ? { stopped: true } : undefined);
+		else await host.save?.(id, landed.has(id) ? { landed: true } : unreviewed.has(id) ? { unreviewed: true } : stopped.has(id) ? { stopped: true, counted: tally.stopped(id), endedAt: stoppedAt.get(id) } : undefined);
 
 		await redraw();
 	};
@@ -79,6 +100,7 @@ export const createRuns = (host: Host, library: Library) => {
 		const todo = await host.todo(id);
 		const steps = run === undefined ? [] : Object.keys(run.kind.machine.states);
 
+		if (run !== undefined) run.askedAt ??= Date.now();
 		open.set(id, { todo: id, title: todo.title, text, choices, steps, at: Math.max(0, steps.indexOf(run?.state ?? "")), step: run?.state ?? "", cap });
 	};
 
@@ -90,38 +112,36 @@ export const createRuns = (host: Host, library: Library) => {
 	};
 
 	const close = async (id: number): Promise<void> => {
+		resumed(runs.get(id) ?? parked.get(id));
+
 		if (open.delete(id)) await redraw();
 	};
 
 	const config = library.config ?? Config.parse(shipped);
-
-	const { runChecks, runProof } = createVerify(host, library, { branchOf, nameOf, config, park: (...a) => park(...a), advance: (...a) => advance(...a), ask: (...a) => ask(...a) });
+	const waitChecks = async (id: number, run: Run): Promise<void> => (Object.assign(run, { waitingChecks: true, agent: undefined }), parked.set(id, run), finish(id));
+	const { runChecks, runProof } = createVerify(host, library, { branchOf, nameOf, config, park: (...a) => park(...a), waitChecks, advance: (...a) => advance(...a), ask: (...a) => ask(...a) });
 
 	const continuing = new Map<number, Run>();
 
+	const savedRun = (id: number): Promise<Run | undefined> => savedOf(host, library, id);
 
-	const startStep = async (id: number, run: Run, answer?: string): Promise<void> => {
+	const begin = async (id: number, run: Run, answer?: string): Promise<string | undefined> => {
 		unmoved.delete(id);
 		idle.delete(id);
 		const node = run.kind.machine.states[run.state];
 
-		if (node?.invoke?.src === "checks") return runChecks(id, run);
+		if (node?.invoke?.src === "checks") return void (await runChecks(id, run));
 
-		if ((node?.invoke?.src === "shows-bug" || node?.invoke?.src === "bug-gone") && host.runCheck !== undefined) return runProof(id, run, node.invoke.src === "bug-gone");
+		if ((node?.invoke?.src === "shows-bug" || node?.invoke?.src === "bug-gone") && host.runCheck !== undefined) return void (await runProof(id, run, node.invoke.src === "bug-gone"));
 
 		await persist(id);
 
 		const todo = await host.todo(id);
 		const role = node?.invoke?.src ?? run.state;
-		const prompt = await promptOf(host, library, todo, role, reportsOf(run));
-		const failure = role === "fix" && run.failure !== undefined ? `\n\n## The failing check's output\n${run.failure}` : "";
+		const branch = run.branch ?? branchOf(id);
 		const choice = choiceOf(library.config ?? config, run, role);
-		const params: StepSpawn = { prompt: `${prompt}${failure}${answer === undefined ? "" : `\n\n## The user's answer\n${answer}`}`, name: agentName(todo, run), group: groupOf(todo), todo: id, worktree: { branch: run.branch ?? branchOf(id) } };
-
-		if (choice.engine !== undefined) params.engine = choice.engine;
-
-		if (choice.model !== undefined) params.model = choice.model;
-
+		const marked = node?.meta?.issue === undefined ? "" : `\n\nPut the line "${filedMark(id)}" in the body of the Issue you file.`;
+		const params = spawnOf(`${await promptOf(host, library, todo, role, reportsOf(run), run.handed, await extraFor(host, run, role, branch))}${marked}`, choice, { id, run, role, answer, name: agentName(todo, run), group: groupOf(todo, wholeOf(id, parked, runs)), branch, parts: partsLine(run, (part) => (through.get(part) ?? parked.get(part) ?? runs.get(part))?.pr?.number) });
 		const earlier = run.last;
 
 		await host.worktree?.(params.worktree.branch);
@@ -130,49 +150,59 @@ export const createRuns = (host: Host, library: Library) => {
 
 		const started = await startedOn(host, id, choice, params);
 
-		if ("refused" in started) return park(id, run, "stuck", `The Agent of ${run.state} did not start: ${started.refused} Run again, or stop?`, ["Run again", "Stop"], undefined, `the Agent did not start: ${started.refused}`);
+		if ("refused" in started) return void (await park(id, run, "stuck", `The Agent of ${run.state} did not start: ${started.refused} Run again, or stop?`, ["Run again", "Stop"], undefined, `the Agent did not start: ${started.refused}`));
 
-		const agent = started;
+		clearFailureOnStart(run, role);
 
-		Object.assign(run, { agent: agent.id, last: agent.id, agents: { ...run.agents, [run.state]: agent.id } });
+		return started.id;
+	};
 
-		if (role === "fix") run.fixRuns.push(run.log.length);
+	const guarded = async (id: number, run: Run, go: () => Promise<void>): Promise<boolean> => {
+		try {
+			await go();
+
+			return true;
+		} catch (error) {
+			const said = error instanceof Error ? error.message : String(error);
+
+			if (landed.delete(id)) through.delete(id);
+
+			unmoved.delete(id);
+			Object.assign(run, { agent: undefined, unreported: undefined, moving: true });
+			await park(id, run, "stuck", `The step ${run.state} stopped on an error: ${said}. Run again, or stop?`, ["Run again", "Stop"], undefined, `${run.state} failed: ${brief(said)}`);
+
+			return false;
+		}
+	};
+
+	const startStep = async (id: number, run: Run, answer?: string): Promise<void> => {
+		let agent: string | undefined;
+		const src = run.kind.machine.states[run.state]?.invoke?.src;
+		const meta = run.kind.machine.states[run.state]?.meta;
+
+		if (src === "build") await readied(host, run);
+
+		if (meta?.github === true && run.issue !== undefined) return void (await guarded(id, run, () => issueWait.hold(id, run)));
+
+		if (meta?.issue !== undefined && run.issue === undefined) {
+			const filed = await host.issueFiled?.(id);
+
+			if (filed !== undefined) return void (await guarded(id, run, async () => ((await issueWait.recorded(id, run, filed)) ? undefined : advance(id, run, nextStep(run.kind, run.state, "done", reads(run))))));
+		}
+
+		if (src === "split" || src === "parts") return void (await guarded(id, run, () => (src === "split" ? splitPlan(host, { park, persist, wait }, id, run) : joined(host, { branchOf, moveOn }, id, run))));
+
+		if (!(await guarded(id, run, async () => void (agent = await begin(id, run, answer)))) || agent === undefined) return;
+
+		Object.assign(run, { agent, last: agent, agents: { ...run.agents, [run.state]: agent } });
+
+		if ((run.kind.machine.states[run.state]?.invoke?.src ?? run.state) === "fix") run.fixRuns.push(run.log.length);
 		run.log.push("run");
 		await persist(id);
 	};
 
-	const infer = async (id: number, todo: TodoText): Promise<void> => {
-		const names = Object.keys(library.kinds);
-		const prompt = `Pick the kind of work this Todo is. The kinds are: ${names.join(", ")}.\nAdd one line \`Kind: <name>\`, naming one of them, to the end of the Todo's body with \`rup todo update\`, then stop. Change nothing else.\n\n# ${todo.title}\n${todo.body}`;
-		const agent = await host.spawn({ prompt, name: `#${id} Kind`, group: groupOf(todo), todo: id, worktree: { branch: branchOf(id) } });
-
-		inferring.set(agent.id, id);
-		await redraw();
-	};
-
-	const inferred = async (agent: string): Promise<boolean> => {
-		const id = inferring.get(agent);
-
-		if (id === undefined) return false;
-
-		inferring.delete(agent);
-		const todo = await host.todo(id);
-		const named = declaredKind(`${todo.title}\n${todo.body}`);
-		const kind = named === undefined ? undefined : library.kinds[named];
-
-		if (kind === undefined) {
-			kindAsked.add(id);
-			await ask(id, undefined, "Which kind of work is this?", Object.keys(library.kinds));
-
-			return true;
-		}
-
-		chosen.set(id, kind);
-		queue.push(id);
-		await settle();
-
-		return true;
-	};
+	const { picking, picked, chose, kindAnswered } = createPicking({ host, library, chosen, kindAsked, queue, holders: [parked, runs], nameOf, ask: (...a) => ask(...a), settle: () => settle() });
+	const { infer, inferred } = createInfer(host, library, { inferring, kindAsked, chosen, queue, parked, runs, branchOf, ask: (...a) => ask(...a), redraw, settle: () => settle() });
 
 	const front = (id: number): void => {
 		const at = queue.indexOf(id);
@@ -210,13 +240,7 @@ export const createRuns = (host: Host, library: Library) => {
 				answered.delete(id);
 				parked.delete(id);
 				runs.set(id, resume.run);
-				starting += 1;
-
-				try {
-					await resume.go();
-				} finally {
-					starting -= 1;
-				}
+				await starts(() => resume.go());
 
 				continue;
 			}
@@ -228,19 +252,16 @@ export const createRuns = (host: Host, library: Library) => {
 				continued.pending = undefined;
 				parked.delete(id);
 				runs.set(id, continued);
-				starting += 1;
-
-				try {
-					await startStep(id, continued);
-				} finally {
-					starting -= 1;
-				}
+				await starts(() => startStep(id, continued));
 
 				continue;
 			}
 
 			const todo = await host.todo(id);
-			const setting = (await host.settings()).defaultKind;
+
+			if (await picking(id)) continue;
+
+			const setting = accepted(library) ? undefined : (await host.settings()).defaultKind;
 			const named = declaredKind(`${todo.title}\n${todo.body}`) ?? takenKind(setting);
 			const kind = chosen.get(id) ?? (named === undefined ? undefined : library.kinds[named]);
 
@@ -262,7 +283,9 @@ export const createRuns = (host: Host, library: Library) => {
 
 			const run: Run = { kind, state: kind.machine.initial, talks: true, log: [], fixRuns: [] };
 
-			if (isClear(todo.body)) Object.assign(run, { clear: true, skipped: Object.keys(kind.machine.states).filter((state) => talksAt(kind, state)) });
+			Object.assign(run, picked(id));
+
+			if (isClear(todo.body)) Object.assign(run, clearOf(kind));
 
 			if ((await host.settings()).runsOn === "GitHub CI" && host.startCi !== undefined) {
 				const started = { todo: id, step: run.state, branch: branchOf(id) };
@@ -288,19 +311,13 @@ export const createRuns = (host: Host, library: Library) => {
 
 			run.state = first;
 			runs.set(id, run);
-			starting += 1;
-
-			try {
-				await startStep(id, run);
-			} finally {
-				starting -= 1;
-			}
+			await starts(() => startStep(id, run));
 		}
 	};
 
 	const release = async (): Promise<void> => {
 		for (const id of [...waiting]) {
-			if ((await host.todo(id)).blocked !== true && waiting.delete(id)) queue.push(id);
+			if (!open.has(id) && accounted(parked.get(id)?.parts, landed, unreviewed) && (await host.todo(id)).blocked !== true && waiting.delete(id)) parting.wake(id);
 		}
 	};
 
@@ -319,14 +336,39 @@ export const createRuns = (host: Host, library: Library) => {
 		return finish(id);
 	};
 
+	const parting = createParting(host, { parked, continuing, queue, waiting, open, stopped, landed, unreviewed, branchOf, persist, finish, release, settle, ask, stop: (id) => stop(id), halted: (id) => api.halted(id), returned: (id) => api.returned(id) });
+	const { wait, haltParts, partsCheck, partAnswered } = parting;
+
+	const issueWait = createIssueWait(host, { parked, persist, finish, ended: (...a) => conclude(...a), park: (...a) => park(...a) });
+	const { follow, conclude, openPr } = createEnding(host, { stoppedPr: tally.stoppedPr, parked, runs, through, landed, unreviewed, persist, settle, finish, release, hasWaiting: () => waiting.size > 0, count: tally.ended });
+
+	const holdMerge = async (id: number, run: Run, text: string): Promise<void> => {
+		Object.assign(run, { held: undefined, why: undefined });
+		parked.set(id, run);
+		await ask(id, run, text, [I_MERGED]);
+
+		return finish(id);
+	};
+
 	const landing = createLanding(host, {
+		follow,
+		place: (id, run, go, retry) => resume(id, run, go, { retry }),
+		asked: (id) => open.has(id) || answered.has(id) || runs.has(id),
+		ended: conclude,
+		reviewCheck: config.reviewCheck,
+		hold: holdMerge,
 		branchOf: (id, run) => run.branch ?? branchOf(id),
 		persist,
 		advance: (...move) => advance(...move),
 		stick: (id, run, text, again, why) => park(id, run, "stuck", text, [again, "Stop"], undefined, why),
 	});
 
+	const skipping = createSkipping({ host, reviewCheck: config.reviewCheck, get: (id) => runs.get(id) ?? parked.get(id), persist, redraw, arm: (id, run) => landing.arm(id, run), stillOpen: holdMerge, merged: async (id, run, number, head) => (await close(id), landing.heard(id, run, { number, head, state: "merged", approved: false, passed: [], failed: [], changes: [] })) });
+
+	const stepPrs = createStepPr(host, { parked, persist, finish, branchOf: (id, run) => run.branch ?? branchOf(id), resume: (...a) => resume(...a), advance: (...a) => advance(...a), stands: tally.stands, redraw, reviewCheck: config.reviewCheck });
+
 	const stop = async (id: number): Promise<void> => {
+		await openPr(id, parked.get(id));
 		parked.delete(id);
 		await persist(id);
 		await host.handToUser(id);
@@ -336,67 +378,31 @@ export const createRuns = (host: Host, library: Library) => {
 		await settle();
 	};
 
-	const end = async (id: number, run: Run, state: string | undefined): Promise<void> => {
-		const node = state === undefined ? undefined : run.kind.machine.states[state];
+	const end = createRunEnd(host, { park, finish, release, partsCheck, branchOf, unmoved, waiting, landed, unreviewed, through, count: tally.ended, nameOf, keep: (...a) => changing.keeping(...a) });
+	const changing = createChanging({ host, library, runs, parked, unmoved, idle, landed, unreviewed, open, nameOf, close, persist, finish, starts, startStep, heard: (...a) => landing.heard(...a), ask: (id, run, text, choices) => ask(id, run, text, choices), end });
 
-		if (node?.tags?.includes("stuck")) {
-			return park(id, run, "stuck", `The step ${run.state} ended stuck. Run again, or stop?`, ["Run again", "Stop"], undefined, `${run.state} ended stuck`);
-		}
+	const reaskDraft = (id: number, run: Run): Promise<boolean> => reaskIfMissing(host, { close, parked, runs, startStep }, id, run);
 
-		if (node?.type !== "final") unmoved.set(id, run);
+	const moveOn = async (id: number, run: Run, arrived: string | undefined, agent?: string, answer?: string): Promise<void> => {
+		const to = (noteReply(run, answer), await arrivedAt(host, id, run, arrived));
 
-		if (node?.type === "final" && run.talks) {
-			const left = (await host.unlanded?.(run.branch ?? branchOf(id))) ?? [];
-
-			run.unlanded = left.length === 0 ? undefined : left;
-			landed.add(id);
-			through.set(id, run);
-			await host.complete(id);
-			await host.hideAll?.(String(id));
-
-			if (waiting.size > 0) await release();
-		}
-
-		return finish(id);
-	};
-
-	const split = async (id: number, run: Run): Promise<void> => {
-		const todo = await host.todo(id);
-		const listed = partsOf(await Promise.all(todo.refs.map((ref) => host.pad(ref))));
-
-		if ("refused" in listed || host.parts === undefined) {
-			return park(id, run, "stuck", `The plan's parts cannot be filed: ${"refused" in listed ? listed.refused : "this host files no Todos"}. Run again to plan anew, or stop?`, ["Run again", "Stop"], undefined, "the plan's parts cannot be filed");
-		}
-
-		const kind = declaredKind(`${todo.title}\n${todo.body}`);
-		const made: number[] = [];
-
-		for (const part of listed.parts) {
-			const body = kind === undefined || KIND_LINE.test(part.body) ? part.body : `${part.body}\n\nKind: ${kind}`;
-
-			made.push(await host.parts.create({ title: part.title, body, blockers: part.waitsOn.map((place) => made[place - 1] ?? 0) }));
-		}
-
-		for (const part of made) await host.parts.own(part);
-
-		return advance(id, run, nextStep(run.kind, run.state, "done", reads(run)));
-	};
-
-	const advance = async (id: number, run: Run, to: string | undefined, agent?: string, answer?: string): Promise<void> => {
 		const via: string[] = [];
-		const next = to === undefined ? undefined : settled(run, to, via);
+		const { next, skipped } = skipLateDone(run, to, via);
 
 		if (to === undefined || next === undefined) return end(id, run, undefined);
 
-		enter(run, run.state, [to, ...via]);
+		enter(run, run.state, skipped ? [next] : [to, ...via]);
 
 		const interaction = interactionOf(run.kind, next);
 
 		if (interaction !== undefined) {
 			run.state = next;
+
+			if (next === "pick" && (await reaskDraft(id, run))) return;
+
 			run.waiting = agent;
 			parked.set(id, run);
-			await ask(id, run, interaction.label, interaction.choices?.map((c) => c.label) ?? []);
+			await ask(id, run, askTextOf(run, next, interaction.label), interaction.choices?.map((c) => c.label) ?? []);
 
 			return finish(id);
 		}
@@ -409,7 +415,7 @@ export const createRuns = (host: Host, library: Library) => {
 
 		run.state = next;
 
-		if (run.kind.machine.states[next]?.invoke?.src === "split") return split(id, run);
+		if (run.kind.machine.states[next]?.invoke?.src === "split") return splitPlan(host, { park, persist, wait }, id, run);
 
 		if (run.kind.machine.states[next]?.invoke?.src === "fix" && fixesSinceAnswer(run) >= shipped.maxFixRuns) {
 			return park(id, run, "stuck", `The change still fails after ${shipped.maxFixRuns} fix runs since your last answer. Run again, or stop?`, ["Run again", "Stop"], undefined, `check failed after ${shipped.maxFixRuns} tries`);
@@ -424,6 +430,32 @@ export const createRuns = (host: Host, library: Library) => {
 		}
 
 		await startStep(id, run, answer);
+	};
+
+	const advance = async (id: number, run: Run, to: string | undefined, agent?: string, answer?: string): Promise<void> => void (await guarded(id, run, async () => {
+		const wasBuild = run.kind.machine.states[run.state]?.invoke?.src === "build";
+		await landing.built(id, run, to);
+		await moveOn(id, run, wasBuild ? to : await landing.recheck(id, run, to), agent, answer);
+	}));
+
+	const rerun = async (id: number, run: Run): Promise<void> => {
+		const node = run.kind.machine.states[run.state];
+
+		void (await guarded(id, run, () => {
+			if (node?.invoke?.src === "split") return splitPlan(host, { park, persist, wait }, id, run);
+
+			if (node?.invoke !== undefined) return startStep(id, run);
+
+			if (run.talks && node?.on?.merged !== undefined && host.land !== undefined) return landing.merge(id, run, run.state);
+
+			return end(id, run, run.state);
+		}));
+	};
+
+	const retryOf = (id: number, run: Run, picked: string): (() => Promise<void>) | undefined => {
+		const retry = landing.retryOf(id, run, picked);
+
+		return retry === undefined ? undefined : async () => void (await guarded(id, run, retry));
 	};
 
 	const tracked = (id: number): boolean => runs.has(id) || parked.has(id) || onCi.has(id) || kindAsked.has(id) || [...inferring.values()].includes(id) || waiting.has(id) || queue.includes(id) || unmoved.has(id);
@@ -445,95 +477,28 @@ export const createRuns = (host: Host, library: Library) => {
 		await redraw();
 	};
 
-	const queueAgain = (id: number, run: Run, pending: Pending): void => {
-		if (pending.again === "continue") continuing.set(id, run);
-		else if (pending.again === "fresh") chosen.set(id, run.kind);
-		else if (pending.retry !== undefined) {
-			const retry = landing.retryOf(id, run, pending.retry);
-
-			if (retry !== undefined) answered.set(id, { run, go: retry });
-		} else if (pending.event !== undefined) {
-			const { event, said } = pending;
-
-			answered.set(id, { run, go: () => advance(id, run, nextStep(run.kind, run.state, event, reads(run)), undefined, said) });
-		}
-
-		queue.push(id);
+	const redo = async (id: number, run: Run): Promise<void> => {
+		await hold(id, run, { again: "continue" });
+		continuing.set(id, run);
+		front(id);
 	};
 
-	const take = async (id: number, saved: Saved | undefined): Promise<boolean> => {
-		if (saved?.ci !== undefined) {
-			onCi.set(id, saved.ci);
-
-			return true;
-		}
-
-		if (saved?.kindAsked === true && saved.ask !== undefined) {
-			kindAsked.add(id);
-			await show(id, undefined, saved.ask.text, saved.ask.choices);
-
-			return true;
-		}
-
-		const kind = saved?.run === undefined ? undefined : library.kinds[saved.run.kind];
-
-		if (saved?.run === undefined || kind === undefined) return false;
-
-		const run: Run = { ...saved.run, kind, log: saved.run.log.slice(), fixRuns: saved.run.fixRuns.slice() };
-
-		if (run.pending !== undefined) {
-			parked.set(id, run);
-			queueAgain(id, run, run.pending);
-
-			return true;
-		}
-
-		if (saved.ask !== undefined) await show(id, run, saved.ask.text, saved.ask.choices, saved.ask.cap);
-
-		if (saved.ask === undefined && run.held === undefined && !(run.unreported !== undefined && run.talks && !talksAt(kind, run.state))) runs.set(id, run);
-		else parked.set(id, run);
-
-		const adopted = saved.ask === undefined && run.agent === undefined ? await adoptable(host, await host.todo(id), run) : undefined;
-
-		if (adopted !== undefined) {
-			run.agent = run.last = adopted;
-			run.agents = { ...run.agents, [run.state]: adopted };
-			run.log.push("run");
-			await persist(id);
-		} else if (saved.ask === undefined && run.held === undefined && run.agent !== undefined) {
-			const cause = await host.ended?.(run.agent);
-
-			if (cause === "agent_exit" && run.talks && !talksAt(run.kind, run.state)) await unreportedStop(id, run);
-			else if (cause !== undefined) await strand(id, run, cause);
-		} else if (saved.ask === undefined && run.agent === undefined) {
-			starting += 1;
-
-			try {
-				await startStep(id, run);
-			} finally {
-				starting -= 1;
-			}
-		}
-
-		return true;
-	};
+	const { take } = createRestart(host, library, {
+		state: { runs, parked, answered, continuing, chosen, kindAsked, onCi, queue, waiting },
+		show,
+		guarded,
+		persist,
+		rerun,
+		retryOf,
+		advance,
+		unreportedStop: (...a) => unreportedStop(...a),
+		strand: (...a) => strand(...a),
+		reaskDraft,
+		startStep,
+		starts,
+	});
 
 	const applied = new Map<"go", (id: number, answer: Answer) => Promise<void>>();
-
-	const answerTo = async (id: number, ask: NonNullable<Saved["ask"]>): Promise<Answer | undefined> => {
-		const thread = await host.comments(id);
-		let at = -1;
-
-		thread.forEach((comment, index) => {
-			if (comment.author !== "you" && comment.body.trim() === ask.text.trim()) at = index;
-		});
-
-		const reply = at < 0 ? undefined : thread.slice(at + 1).find((comment) => comment.author === "you");
-
-		if (reply === undefined) return undefined;
-
-		return ask.choices.includes(reply.body) ? { choice: reply.body } : { text: reply.body };
-	};
 
 	const strand = async (id: number, run: Run, cause: string): Promise<void> => {
 		run.agent = undefined;
@@ -543,26 +508,8 @@ export const createRuns = (host: Host, library: Library) => {
 		return park(id, run, "stuck", `The Agent of ${run.state} ended (${cause}) before the step finished. Restart, or stop?`, ["Restart", "Stop"], undefined, `the Agent ended: ${cause}`);
 	};
 
-	const commitStep = async (id: number, run: Run): Promise<boolean> => {
-		let said = "";
-
-		for (let tries = 0; tries < COMMIT_TRIES; tries += 1) {
-			try {
-				await host.commit?.(run.branch ?? branchOf(id), `#${id} ${(await host.todo(id)).title}`);
-
-				return true;
-			} catch (error) {
-				said = error instanceof Error ? error.message : String(error);
-			}
-		}
-
-		Object.assign(run, { agent: undefined, held: "stuck", why: `commit failed: ${brief(said)}` });
-		parked.set(id, run);
-		await show(id, run, "", ["Restart", "Stop"]);
-		await finish(id);
-
-		return false;
-	};
+	const commitStep = (id: number, run: Run): Promise<boolean> =>
+		committed(host, { branchOf: (todo, of) => of.branch ?? branchOf(todo), stick: async (todo, of, why) => void (Object.assign(of, { agent: undefined, held: "stuck", why }), parked.set(todo, of), await show(todo, of, "", ["Restart", "Stop"]), await finish(todo)) }, id, run);
 
 	const running = async (agent: string) => ((await inferred(agent)) ? undefined : [...runs].find(([, run]) => run.agent === agent));
 
@@ -613,42 +560,33 @@ export const createRuns = (host: Host, library: Library) => {
 	};
 
 	const dropped = async (id: number, user = false): Promise<void> => {
-		const at = queue.indexOf(id);
+		queue.splice(0, queue.length, ...queue.filter((queued) => queued !== id));
 
-		if (at >= 0) queue.splice(at, 1);
-
-		answered.delete(id);
-		fronted.delete(id);
-		onCi.delete(id);
-		waiting.delete(id);
-		kindAsked.delete(id);
-		chosen.delete(id);
-		parked.delete(id);
-		through.delete(id);
-		unmoved.delete(id);
+		for (const held of [answered, fronted, onCi, waiting, kindAsked, chosen, parked, through, unmoved]) held.delete(id);
 
 		if (user || !open.has(id)) await host.hideAll?.(String(id));
 
 		await close(id);
-
-		if (runs.has(id)) await finish(id);
-		else await persist(id);
+		await (runs.has(id) ? finish(id) : persist(id));
 	};
+
+	const endings = createEnded(host, { landed, unreviewed, through, stopped, stoppedAt, deleting, paging, redraw });
 
 	const api = {
 		restore: async (): Promise<void> => {
 			const ids = (await host.owned?.()) ?? [];
 			const fresh: number[] = [];
 
-			for (const id of (await host.stopped?.()) ?? []) stopped.add(id);
+			for (const id of (await host.stopped?.()) ?? []) await endings.keep(id);
 
-			for (const id of (await host.landed?.()) ?? []) {
-				const saved = await host.load?.(id);
-				const kind = saved?.run === undefined ? undefined : library.kinds[saved.run.kind];
+			for (const [ended, into] of [[host.landed, landed], [host.unreviewed, unreviewed]] as const) {
+				for (const id of (await ended?.()) ?? []) {
+					const run = await savedRun(id);
 
-				landed.add(id);
+					into.add(id);
 
-				if (saved?.run !== undefined && kind !== undefined) through.set(id, { ...saved.run, kind, log: saved.run.log.slice(), fixRuns: saved.run.fixRuns.slice() });
+					if (run !== undefined) through.set(id, run);
+				}
 			}
 
 			const closed: [number, NonNullable<Saved["ask"]>][] = [];
@@ -668,8 +606,11 @@ export const createRuns = (host: Host, library: Library) => {
 				if (!tracked(id) && saved?.ask !== undefined && saved.run !== undefined && !stopped.has(id)) await take(id, saved);
 			}
 
+			await partsCheck();
+			await release();
+
 			for (const [id, ask] of closed) {
-				const said = await answerTo(id, ask);
+				const said = await answerTo(host, id, ask);
 
 				if (said !== undefined) await applied.get("go")?.(id, said);
 			}
@@ -677,13 +618,60 @@ export const createRuns = (host: Host, library: Library) => {
 			for (const id of fresh) await own(id);
 
 			await settle();
-
 			await redraw();
+		},
+
+		pr: async (id: number, frame: PrFrame): Promise<void> => {
+			let run = parked.get(id) ?? runs.get(id);
+			const over = frame.state === "merged" || frame.state === "closed";
+
+			if (over) run ??= await savedRun(id);
+
+			if (run === undefined) return;
+
+			if (run.pr === undefined && run.held === "stuck" && run.why === `pull request #${frame.number} is open, waiting for its checks`) {
+				run.pr = { number: frame.number };
+				await Promise.all([close(id), host.takeBack?.(id)]);
+				run.held = undefined;
+				run.why = undefined;
+			}
+
+			if (run.stepPr?.number === frame.number) return stepPrs.heard(id, run, frame);
+
+			if (run.pr === undefined || run.pr.number !== frame.number) return;
+
+			if (frame.approved) await skipping.approved(id, run, over);
+
+			if (run.pr.foreign === true) return tally.stands(run.pr, frame) ? redraw() : undefined;
+
+			if (over) {
+				await close(id);
+
+				if (run.agent !== undefined) await host.stop?.(run.agent);
+
+				run.agent = undefined;
+				run.waitingChecks = undefined;
+				runs.delete(id);
+				queue.splice(0, queue.length, ...queue.filter((queued) => queued !== id));
+				answered.delete(id);
+			} else {
+				if (tally.stands(run.pr, frame)) await redraw();
+
+				const checked = await checksReady(host, run, frame);
+
+				if (checked === "pass") return void (await resume(id, run, () => advance(id, run, nextStep(run.kind, run.state, "done", reads(run))), { event: "done" }));
+
+				if (checked === "wait") return;
+
+				if (runs.has(id) || answered.has(id) || run.held !== undefined && !open.has(id)) return;
+			}
+
+			await landing.heard(id, run, frame);
 		},
 
 		step: async ({ todo: id, step, branch, answer }: CiStart): Promise<void> => {
 			const todo = await host.todo(id);
-			const named = declaredKind(`${todo.title}\n${todo.body}`) ?? takenKind((await host.settings()).defaultKind);
+			const named = declaredKind(`${todo.title}\n${todo.body}`) ?? takenKind(accepted(library) ? undefined : (await host.settings()).defaultKind);
 			const kind = named === undefined ? undefined : library.kinds[named];
 
 			if (kind === undefined) return ask(id, undefined, "Which kind of work is this?", Object.keys(library.kinds));
@@ -711,6 +699,8 @@ export const createRuns = (host: Host, library: Library) => {
 		owned: own,
 
 		unblocked: async (id: number): Promise<void> => {
+			if (open.has(id)) return;
+
 			if (!waiting.delete(id)) {
 				if (runs.has(id) || queue.includes(id)) return;
 
@@ -721,7 +711,7 @@ export const createRuns = (host: Host, library: Library) => {
 				}
 			}
 
-			queue.push(id);
+			parting.wake(id);
 			await settle();
 			await redraw();
 		},
@@ -748,38 +738,51 @@ export const createRuns = (host: Host, library: Library) => {
 			if (found !== undefined) return unreportedStop(found[0], found[1], silence(cause, waitingOn));
 		},
 
-		reported: async ({ agent, event, check }: { agent: string; event: string; check?: string }): Promise<Report> => {
+		reported: async ({ agent, event, check, note, issue, file }: { agent?: string; event: string; check?: string; note?: string; issue?: string; file?: string }): Promise<Report> => {
+			if (agent === undefined) return { deny: "the report names no Agent; the roundup tool names the caller, and `rup hum step-ended` needs --agent" };
+
 			const found = [...runs].find(([, run]) => run.agent === agent) ?? [...parked].find(([, run]) => run.agent === agent && run.unreported !== undefined && run.held === undefined);
 
 			if (found === undefined) return { deny: "no Todo's current step is run by this Agent, so the report changes nothing" };
 
 			const [id, run] = found;
-			const takes = reportsOf(run);
+			const refused = refusal(run.state, reportsOf(run), event, note);
 
-			if (!takes.includes(event)) return { deny: `the step ${run.state} takes ${takes.length === 0 ? "no events" : `only ${takes.join(", ")}`}, not ${event}` };
+			if (refused !== undefined) return { deny: refused };
 
 			if (!(await commitStep(id, run))) return { done: true };
 
 			if (check !== undefined) run.check = check;
 
-			if (check !== undefined && run.kind.machine.states[run.state]?.invoke?.src === "repro") {
-				const repro = await host.repro?.(run.branch ?? branchOf(id));
+			if (event === "approve" && run.kind.machine.states[run.state]?.invoke?.src === "review") run.approved = await host.patchId?.(run.branch ?? branchOf(id));
+			await markTypedReport(host, run, run.branch ?? branchOf(id), event, file);
 
-				if (repro !== undefined) {
-					run.proof = { check, ...repro };
-					await host.comment?.(id, PROOF_MARK + JSON.stringify(run.proof));
+			await guarded(id, run, async () => {
+				if (check !== undefined && run.kind.machine.states[run.state]?.invoke?.src === "repro") {
+					const repro = await host.repro?.(run.branch ?? branchOf(id));
+
+					if (repro !== undefined) {
+						run.proof = { check, ...repro };
+						await host.comment?.(id, PROOF_MARK + JSON.stringify(run.proof));
+					}
 				}
-			}
 
-			const held = parked.get(id) === run;
+				const held = parked.get(id) === run;
 
-			run.agent = run.unreported = undefined;
+				Object.assign(run, { agent: undefined, unreported: undefined, handed: handing(run, { note, issue, file }) });
 
-			if (held) await Promise.all([close(id), host.takeBack?.(id)]);
+				if (held) await Promise.all([close(id), host.takeBack?.(id)]);
 
-			const go = () => advance(id, run, nextStep(run.kind, run.state, event, reads(run)), agent);
+				const filed = numberOf(issue);
 
-			await (held ? resume(id, run, go, { event }) : go());
+				if (filed !== undefined && (await issueWait.recorded(id, run, filed))) return;
+
+				if (event === "done" && stepPrs.lands(run)) return stepPrs.open(id, run);
+
+				const go = () => advance(id, run, nextStep(run.kind, run.state, event, reads(run)), agent);
+
+				await (held ? resume(id, run, go, { event }) : go());
+			});
 
 			return { done: true };
 		},
@@ -788,7 +791,7 @@ export const createRuns = (host: Host, library: Library) => {
 
 		proof: (id: number): Proof | undefined => (runs.get(id) ?? parked.get(id))?.proof,
 
-		answered: async (id: number, answer: Answer): Promise<void> => {
+		reply: async (id: number, answer: Answer): Promise<void> => {
 			const ci = onCi.get(id);
 
 			if (ci !== undefined && host.startCi !== undefined) {
@@ -798,8 +801,12 @@ export const createRuns = (host: Host, library: Library) => {
 				return;
 			}
 
+			if (await changing.taken(id, answer)) return;
+
 			const run = runs.get(id) ?? parked.get(id);
 			const interaction = run && interactionOf(run.kind, run.state);
+
+			if (run !== undefined && answer.choice === I_MERGED && holdsMerge(run)) return skipping.mergedByUser(id, run);
 
 			if (answer.choice === "Start next" && queue.includes(id)) {
 				front(id);
@@ -812,20 +819,9 @@ export const createRuns = (host: Host, library: Library) => {
 
 			await close(id);
 
-			if (run === undefined) {
-				if (!kindAsked.has(id)) return;
+			if (run === undefined) return kindAnswered(id, answer.choice ?? answer.text ?? "", asked?.text);
 
-				const said = answer.choice ?? answer.text ?? "";
-				const kind = library.kinds[said] ?? Object.entries(library.kinds).find(([name]) => said.split(/\W+/).includes(name))?.[1];
-
-				if (kind === undefined) return ask(id, undefined, "Which kind of work is this?", Object.keys(library.kinds));
-
-				kindAsked.delete(id);
-				chosen.set(id, kind);
-				queue.push(id);
-
-				return settle();
-			}
+			if (run.partAsk !== undefined) return partAnswered(id, run, answer.choice ?? answer.text ?? "");
 
 			if (run.held !== undefined) {
 				const held = run.held;
@@ -836,13 +832,15 @@ export const createRuns = (host: Host, library: Library) => {
 
 				if (!choices.includes(picked)) return ask(id, run, asked?.text || `${choices.join(", or ").toLowerCase()}?`, choices, asked?.cap);
 
-				run.held = undefined;
+				const rerunning = run.moving === true && picked === "Run again";
 
-				const retry = landing.retryOf(id, run, picked);
+				run.held = run.moving = undefined;
+
+				const retry = rerunning ? () => rerun(id, run) : retryOf(id, run, picked);
 
 				if (retry !== undefined) {
 					run.log.push("answered");
-					await hold(id, run, { retry: picked });
+					await hold(id, run, rerunning ? { again: "step" } : { retry: picked });
 					answered.set(id, { run, go: retry });
 					front(id);
 					await redraw();
@@ -853,9 +851,7 @@ export const createRuns = (host: Host, library: Library) => {
 				parked.delete(id);
 
 				if (picked === "Restart") {
-					await hold(id, run, { again: "continue" });
-					continuing.set(id, run);
-					front(id);
+					await redo(id, run);
 
 					return settle();
 				}
@@ -870,13 +866,7 @@ export const createRuns = (host: Host, library: Library) => {
 
 				run.log.push("answered");
 
-				if (runs.size + starting >= (await host.settings()).todosAtOnce) {
-					await hold(id, run, { again: "continue" });
-					continuing.set(id, run);
-					front(id);
-
-					return;
-				}
+				if (runs.size + starting >= (await host.settings()).todosAtOnce) return redo(id, run);
 
 				runs.set(id, run);
 
@@ -897,9 +887,7 @@ export const createRuns = (host: Host, library: Library) => {
 
 				if (picked === "Run again") {
 					run.agent = run.unreported = undefined;
-					await hold(id, run, { again: "continue" });
-					continuing.set(id, run);
-					front(id);
+					await redo(id, run);
 
 					return settle();
 				}
@@ -937,6 +925,8 @@ export const createRuns = (host: Host, library: Library) => {
 
 			if (next === undefined) return;
 
+			if (isPickGoOn(run, event) && (await reaskDraft(id, run))) return;
+
 			if (event === "owner-approved") run.approved = await host.patchId?.(run.branch ?? branchOf(id));
 
 			const said = answer.choice ?? answer.text ?? "";
@@ -949,52 +939,61 @@ export const createRuns = (host: Host, library: Library) => {
 
 			const go = () => advance(id, run, next, undefined, living ? undefined : said);
 
-			if (runs.size + starting >= (await host.settings()).todosAtOnce) {
-				await hold(id, run, living ? { event: event ?? "" } : { event: event ?? "", said });
-				answered.set(id, { run, go });
-				queue.push(id);
-				await redraw();
-
-				return;
-			}
-
-			parked.delete(id);
-			runs.set(id, run);
-
-			return go();
+			return resume(id, run, go, living ? { event: event ?? "" } : { event: event ?? "", said });
 		},
 
+		...skipping,
+
 		halted: async (id: number): Promise<void> => {
-			const agent = (runs.get(id) ?? parked.get(id))?.agent;
+			const held = runs.get(id) ?? parked.get(id);
+			const agent = held?.agent;
 
 			if (agent !== undefined) await host.stop?.(agent);
+
+			await openPr(id, held);
+
+			if (held !== undefined) await tally.dropped(id, held);
 
 			await dropped(id, true);
 			await host.handToUser(id);
 			stopped.add(id);
+			stoppedAt.set(id, Date.now());
 			await persist(id);
+			await haltParts(held);
+			await partsCheck();
 		},
 
 		returned: async (id: number): Promise<void> => {
+			await tally.given(id);
 			stopped.delete(id);
+			stoppedAt.delete(id);
 			await host.save?.(id, undefined);
 			await host.parts?.own(id);
 			await redraw();
 		},
 
-		cleared: async (id: number): Promise<void> => {
-			landed.delete(id);
-			through.delete(id);
-			await redraw();
-		},
+		...endings,
 
 		dropped,
+		late: lateness.check,
 		sweep: async (): Promise<void> => {
 			for (const id of (await host.gone?.([...new Set([...runs.keys(), ...parked.keys(), ...unmoved.keys()])].filter((held) => !open.has(held)))) ?? []) await dropped(id);
+
+			await partsCheck();
+			await release();
+			await issueWait.tick();
 		},
 	};
 
-	applied.set("go", api.answered);
+	const answeredTo = async (id: number, answer: Answer): Promise<void> => {
+		const run = runs.get(id) ?? parked.get(id);
 
-	return api;
+		if (run === undefined) return api.reply(id, answer);
+
+		await guarded(id, run, () => api.reply(id, answer));
+	};
+
+	applied.set("go", answeredTo);
+
+	return { ...api, answered: answeredTo };
 };

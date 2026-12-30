@@ -9,6 +9,7 @@ pub(super) struct State {
     pub(super) lost: std::sync::Mutex<Vec<String>>,
     pub(super) continuing: std::sync::Mutex<std::collections::HashSet<String>>,
     pub(super) terminals_known: std::sync::atomic::AtomicBool,
+    pub(super) launch_stops: std::sync::Mutex<std::collections::HashMap<String, Actor>>,
 }
 
 pub(super) fn without_terminal(nothing_to_resume: bool, since: i64, finished: u64) -> Status {
@@ -29,6 +30,16 @@ pub(super) fn without_terminal(nothing_to_resume: bool, since: i64, finished: u6
 }
 
 impl Shared {
+    pub(super) fn clear_launch_stop(&self, id: &str) {
+        if let Ok(mut stops) = self.ending.launch_stops.lock() {
+            stops.remove(id);
+        }
+    }
+
+    pub(super) fn launch_stopped(&self, id: &str) -> Option<Actor> {
+        self.ending.launch_stops.lock().ok()?.remove(id)
+    }
+
     pub(super) fn know_terminals(&self) {
         self.ending
             .terminals_known
@@ -227,15 +238,21 @@ impl Shared {
         });
     }
 
-    pub(super) fn keep_lost(&self, id: &str) {
-        let Ok(Some(worktree)) = self.worktree_of(id) else {
+    pub(super) async fn keep_lost(self: &Arc<Self>, id: &str) {
+        let Ok(Some(worktree)) = self.worktree_on_core(id).await else {
             return;
         };
         if worktree.adopted {
             return;
         }
-        self.refresh_occupied(id);
-        if self.git.is_occupied(&worktree.path) {
+        let (read, path) = (id.to_owned(), worktree.path.clone());
+        let occupied = self
+            .on_core(here!(), move |shared| {
+                shared.refresh_occupied(&read);
+                shared.git.is_occupied(&path)
+            })
+            .await;
+        if occupied {
             return;
         }
         self.ending
@@ -423,7 +440,7 @@ impl Shared {
             Ending::Stop | Ending::Relaunch | Ending::Idle | Ending::StopForRemoval
         );
         let claimed = {
-            let (id, ending) = (id.to_owned(), ending);
+            let (id, ending, actor) = (id.to_owned(), ending, actor.clone());
             self.on_core(here!(), move |shared| {
                 let id = id.as_str();
                 let rail = shared.rail();
@@ -439,6 +456,12 @@ impl Shared {
                     return Ok(None);
                 }
                 match runs.slot_mut(id) {
+                    Some(Slot::Starting { .. }) if ending == Ending::Stop => {
+                        if let Ok(mut stops) = shared.ending.launch_stops.lock() {
+                            stops.insert(id.to_owned(), actor);
+                        }
+                        return Ok(None);
+                    }
                     Some(Slot::Starting { .. }) => {
                         return Err(RpcError::conflict(format!("{id} is still starting")));
                     }

@@ -11,20 +11,22 @@ impl Agents {
     ) -> Result<Option<(PathBuf, worktree::Worktree)>, RpcError> {
         let planning = std::time::Instant::now();
         let key = id.to_owned();
-        let on = self
+        let (on, prepared) = self
             .shared
             .on_core(here!(), move |shared| -> Result<_, RpcError> {
                 shared
                     .rail()
                     .closed_recovery_ready(Some(crate::rail::agent_id(&key)?))?;
-                Ok(shared.rail().get_worktrees()?.on)
+                let on = shared.rail().get_worktrees()?.on;
+                let prepared = if on { shared.prepared_mode()? } else { None };
+                Ok((on, prepared))
             })
             .await?;
         if !on {
             worktree::spawn_trace(id, "plan", planning);
             return Ok(None);
         }
-        if let Some(prepared) = self.prepared_mode()? {
+        if let Some(prepared) = prepared {
             return self.assign_prepared(id, cwd, prepared).await.map(Some);
         }
         self.provision_on(id, cwd, None, None).await.map(Some)

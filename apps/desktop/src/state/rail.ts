@@ -16,7 +16,7 @@ import type { RailNode } from "@contracts/agent/RailNode";
 import type { StatusEvent } from "@contracts/agent/StatusEvent";
 import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
 import { createRenumberFeed, withExits } from "./renumber";
-import type { Renumbering } from "./renumber";
+import type { TerminalNumbering } from "./renumber";
 import { attemptAfter, doorAttempt, doorTerminalId, isDoor, type DoorNode } from "./doorNode";
 import { applyDerived } from "./railDerived";
 import { defaultWorkstreamName } from "./defaultName";
@@ -51,7 +51,7 @@ export type DismissalStorage = {
   write(keys: string[]): Promise<string | null>;
 };
 
-export type RailState = {
+export type RailState = TerminalNumbering & {
   dismissed(item: RailNode | TerminalInfo): boolean;
   dismiss(item: RailNode | TerminalInfo): void;
   prepareTerminal?: (() => Promise<TerminalPreparation | undefined>) | undefined;
@@ -70,8 +70,6 @@ export type RailState = {
   resumedAt(id: string): number | undefined;
   exitOf(node: RailNode): ExitState | null;
   terminals(): readonly TerminalInfo[];
-  terminalsSettling(): boolean;
-  onRenumber(listener: (moves: Renumbering) => void): () => void;
   terminalExit(id: string): ExitState | null;
   exitedIds(): ReadonlySet<string>;
   launch(id: string): () => void;
@@ -79,7 +77,7 @@ export type RailState = {
   doorPending(id: string): boolean;
   doorFailure(id: string): string | null;
   doorRetryable(id: string): boolean;
-  startDoor(id: string): Promise<void>;
+  startDoor(id: string, focus?: boolean, engine?: string): Promise<void>;
   retryDelivery(id: string): Promise<string | null>;
   dropUnsent(id: string): Promise<string | null>;
   resumeTurn(id: string): Promise<string | null>;
@@ -525,14 +523,14 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
     "terminal.exited": ({ data }) => setModel(draft => { draft.exited[data.id] = data.code; }),
   };
 
-  const boundedStart = (id: string, size?: Size): Promise<RailNode> => {
+  const boundedStart = (id: string, size?: Size, engine?: string): Promise<RailNode> => {
     const { promise: expiry, reject } = Promise.withResolvers<never>();
     const timer = setTimeout(() => reject(new Error(unknownOutcomeLine(new Error()))), DOOR_START_BOUND_MS);
 
-    return Promise.race([app.rpc("rail.startDoor", { id, ...size }), expiry]).finally(() => clearTimeout(timer));
+    return Promise.race([app.rpc("rail.startDoor", { id, ...size, ...engine !== undefined && { engine } }), expiry]).finally(() => clearTimeout(timer));
   };
 
-  const startDoor = async (id: string, focus = true): Promise<void> => {
+  const startDoor = async (id: string, focus = true, engine?: string): Promise<void> => {
     if (doors[id]?.pending) return;
 
     if (focus && selected() === id) {
@@ -547,7 +545,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
 
     try {
       if (selected() === id) prepared = await state.prepareTerminal?.();
-      const node = await boundedStart(id, prepared?.size);
+      const node = await boundedStart(id, prepared?.size, engine);
 
       if (doorTerminalId(node)) prepared?.bind(doorTerminalId(node)!);
       commandFailure.acknowledge(id);
@@ -613,7 +611,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
     else void queue.add(() => handleEvent(handlers, event));
   }));
   const { promise: painted, resolve: paint } = Promise.withResolvers<void>();
-  const fetchAll = async (): Promise<void> => { await Promise.all([fetchTree().finally(paint), fetchTerminals()]); };
+  const fetchAll = async (): Promise<void> => { await Promise.all([fetchTree().finally(paint), renumberFeed.first(fetchTerminals())]); };
 
   void untrack(() => fetching(fetchAll));
 
@@ -621,7 +619,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
     resumedAt: id => resumed[id]?.since,
     commandFailure,
     terminals,
-    terminalsSettling: renumberFeed.settling, onRenumber: renumberFeed.subscribe,
+    terminalsRead: renumberFeed.read, terminalsSettling: renumberFeed.settling, onRenumber: renumberFeed.subscribe,
     exitedIds: () => new Set(Object.keys(model.exited)),
     terminalExit: (id) => id in model.exited ? exitState(model.exited[id] ?? null) : null,
     launch: id => show({ kind: "launch", id }),

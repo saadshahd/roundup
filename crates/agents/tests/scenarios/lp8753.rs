@@ -32,9 +32,7 @@ async fn past_channel_deadline(f: &Fixture, id: &str) {
 async fn end_while_the_core_is_away(f: &mut Fixture, id: &str) {
     f.terminals.keep_core_away(true);
     f.terminals.restart_core().await.unwrap();
-    tokio::time::pause();
     crate::a8473e::end_of(f, id).await;
-    tokio::time::resume();
     f.terminals.keep_core_away(false);
 }
 

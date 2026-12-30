@@ -1,227 +1,155 @@
-import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
-import { Dynamic, type JSX } from "@solidjs/web";
+import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
+import { Dynamic } from "@solidjs/web";
 import Copy from "@lucide/solid/icons/copy";
 import MessageSquare from "@lucide/solid/icons/message-square";
 import { createTreeController, TreeItem, type TreeItemData } from "@ui-sdk/solid/tree";
 import type { ChangedFile } from "@contracts/agent/ChangedFile";
 import { AppTree } from "../ui/TreeView";
 import { copy } from "./copy";
-import { OVERVIEW, type Lens } from "./lens";
-import type { Grouped, ModuleGroup, NoiseKind } from "./modules";
+import { groupKey, isQuiet, type Grouped, type ModuleGroup } from "./modules";
+import { lastDirectory, shortNames, type ShortName } from "./names";
 import { isNew, statusText } from "./paths";
 import { Tip } from "../ui/Tip";
 import { countFor, groupTarget } from "./itemNotes";
 import type { ItemNote } from "./notes";
-import type { Aim, Unfold } from "./unfold";
 
-export const moduleKey = (name: string) => `m:${name}`;
+export const Counts = (props: { added: number; removed: number }) => <span class="change-counts">
+  <Show when={props.added > 0}><span class="change-added">{copy.addedLines(props.added)}</span></Show>
+  <Show when={props.removed > 0}><span class="change-removed">{copy.removedLines(props.removed)}</span></Show>
+</span>;
 
-export const noiseKey = (path: string) => `n:${path}`;
+export const PathWords = (props: { path: ShortName; deleted?: boolean | undefined }) => {
+  const cut = () => props.path.folder.lastIndexOf("/", props.path.folder.length - 2) + 1;
 
-const noiseName: Record<NoiseKind, string> = { generated: copy.generated, lockfile: copy.lockfiles };
-
-export const Counts = (props: { added: number; removed: number }) => <span class="changes-row-counts">{copy.addedLines(props.added)} {copy.removedLines(props.removed)}</span>;
-
-export const Name = (props: { text: string; stale?: boolean | undefined }) => <span class="changes-row-name" data-stale={props.stale ? "true" : undefined}>{props.text}</span>;
-
-type DotSignal = "repeat" | "note";
-
-const signalIcons: Record<DotSignal, typeof Copy> = { repeat: Copy, note: MessageSquare } as const;
-
-const SignalMark = (props: { signal: DotSignal; words: string }) => <Tip kind="changing" text={props.words}>{trigger => <button {...trigger()} type="button" tabindex="-1" class="changes-row-icon" data-signal={props.signal} aria-label={props.words}><Dynamic component={signalIcons[props.signal]} aria-hidden="true" /></button>}</Tip>;
-
-const leafOf = (module: ModuleGroup) => module.name.split("/").at(-1) ?? module.name;
-
-const folderOf = (module: ModuleGroup, shared: ReadonlySet<string>) => {
-  if (!shared.has(leafOf(module))) return undefined;
-
-  const parent = module.name.split("/").slice(0, -1).join("/");
-
-  return parent === "" ? copy.rootFolder : `${parent}/`;
+  return <span class="path-words">
+    <Show when={cut() > 0}><span class="path-start">{props.path.folder.slice(0, cut() - 1)}</span></Show>
+    <Show when={props.path.folder !== ""}><span class="path-end">{props.path.folder.slice(Math.max(cut() - 1, 0))}</span></Show>
+    <span class="path-name" data-deleted={props.deleted ? "true" : undefined}>{props.path.name}</span>
+  </span>;
 };
 
-const fileName = (path: string) => path.split("/").at(-1) ?? path;
+const signalIcons = { repeat: Copy, note: MessageSquare } as const;
 
-const fileFolder = (path: string, shared: ReadonlySet<string>) => {
-  if (!shared.has(fileName(path))) return undefined;
+type Signal = { signal: keyof typeof signalIcons; words: string };
 
-  const parent = path.split("/").slice(0, -1).join("/");
-
-  return parent === "" ? copy.rootFolder : `${parent}/`;
-};
+const SignalMark = (props: Signal & { open: () => void }) => <Tip kind="changing" text={props.words}>{trigger => <button {...trigger({ onClick: (event: MouseEvent) => { event.stopPropagation(); props.open(); } })} type="button" tabindex="-1" class="changes-row-icon" data-signal={props.signal} aria-label={props.words}><Dynamic component={signalIcons[props.signal]} aria-hidden="true" /></button>}</Tip>;
 
 export const fileValue = (owner: string, path: string) => `f:${owner}\0${path}`;
 
-export const kindValue = (kind: NoiseKind) => `k:${kind}`;
+const FEW = 60;
 
-export const unfoldValue = (owner: string, row: string) => `c:${owner}\0${row}`;
+const solo = (group: ModuleGroup) => group.kind === "module" && group.total === 1 ? group.files[0] : undefined;
 
-const unfoldData = (owner: string, rows: readonly Unfold[]): TreeItemData[] => rows.map(row => {
-  const item: TreeItemData = { value: unfoldValue(owner, row.value), label: row.name };
+const focusedValue = (): string | undefined => document.activeElement instanceof Element ? document.activeElement.closest<HTMLElement>(".changes-tree [data-row]")?.dataset.value : undefined;
 
-  if (row.children.length > 0) item.children = unfoldData(owner, row.children);
+export const noteOnRow = (value: string | undefined, grouped: Grouped, opened: string | undefined, keys: { noteItem: (item: { kind: "module"; name: string }) => void } | undefined) => {
+  const group = grouped.find(each => groupKey(each) === value && each.kind === "module");
 
-  return item;
-});
-
-const flatten = (rows: readonly Unfold[], open: (row: Unfold) => boolean, depth = 0): { row: Unfold; depth: number }[] => rows.flatMap(row => [{ row, depth }, ...open(row) ? flatten(row.children, open, depth + 1) : []]);
-
-const foldable = (rows: readonly Unfold[]): Unfold[] => rows.flatMap(row => [...row.children.length > 0 ? [row] : [], ...foldable(row.children)]);
-
-const treeItems = (grouped: Grouped, unfolded: (module: ModuleGroup) => readonly Unfold[]): TreeItemData[] => [
-  ...grouped.modules.map(module => ({ value: moduleKey(module.name), label: module.name, children: [...unfoldData(moduleKey(module.name), unfolded(module)), ...module.files.map(file => ({ value: fileValue(moduleKey(module.name), file.path), label: file.path }))] })),
-  ...grouped.noise.map(noise => ({ value: kindValue(noise.kind), label: noiseName[noise.kind], children: noise.files.map(file => ({ value: noiseKey(file.path), label: file.path })) })),
-];
-
-const rowItem = (value: string | undefined, modules: readonly ModuleGroup[]) => {
-  if (value === undefined) return undefined;
-
-  const target = modules.map(groupTarget).find(each => moduleKey(each.name) === value);
-
-  return target && { item: { kind: target.kind, name: target.name }, pane: value };
+  if (group && value === opened) keys?.noteItem({ kind: "module", name: groupTarget(group).name });
 };
 
-export const noteOnRow = (value: string | undefined, modules: readonly ModuleGroup[], opened: string | undefined, keys: { noteItem: (item: { kind: "module"; name: string }) => void } | undefined) => {
-  const row = rowItem(value, modules);
-
-  if (row !== undefined && row.pane === opened) keys?.noteItem(row.item);
-};
-
-const focusedValue = (): string | undefined => {
-  const row = document.activeElement instanceof Element ? document.activeElement.closest<HTMLElement>(".changes-tree [data-row]") : null;
-  const { row: kind, key, path } = row?.dataset ?? {};
-
-  return kind === "file" && path !== undefined && key !== undefined && !key.startsWith("n:") ? fileValue(key, path) : key;
-};
-
-export const ChangedTree = (props: { grouped: Grouped; lens: Lens; finding: boolean; selected: string | undefined; onChoose: (key: string, file?: string) => void; onEdit: (path: string) => void; onDot: (key: string) => void; itemNotes: readonly ItemNote[]; repeats?: ReadonlyMap<string, number> | undefined; sources?: ReadonlyMap<string, readonly (readonly [string, number])[]> | undefined; unfolded?: ((module: ModuleGroup) => readonly Unfold[]) | undefined; states?: ((module: ModuleGroup) => JSX.Element) | undefined; onAim?: ((aim: Aim) => void) | undefined; controls?: (controls: { focus: (key: string) => void; focused: () => string | undefined }) => void }) => {
+export const ChangedTree = (props: { grouped: Grouped; finding: boolean; selected: string | undefined; current: string | undefined; onChoose: (key: string, file?: string, read?: boolean) => void; onEdit: (path: string) => void; onDot: (key: string) => void; itemNotes: readonly ItemNote[]; repeats?: ReadonlyMap<string, number> | undefined; sources?: ReadonlyMap<string, readonly (readonly [string, number])[]> | undefined; controls?: (controls: { focus: (key: string, path?: string) => void; focused: () => string | undefined; unfolded: (key: string) => boolean }) => void }) => {
   const controller = createTreeController();
-  const [expanded, setExpanded] = createSignal<string[]>([]);
-  const [folded, setFolded] = createSignal<string[]>([]);
+  const [chosen, setChosen] = createSignal<ReadonlyMap<string, boolean>>(new Map());
 
-  const unfoldOf = (module: ModuleGroup) => props.selected === moduleKey(module.name) ? props.unfolded?.(module) ?? [] : [];
-  const unfoldedRows = createMemo(() => props.grouped.modules.map(module => [moduleKey(module.name), unfoldOf(module)] as const).filter(([, rows]) => rows.length > 0));
-  const open = (value: string) => props.finding || expanded().includes(value) || unfoldedRows().some(([key]) => key === value);
-  const callOpen = (owner: string, row: Unfold) => !folded().includes(unfoldValue(owner, row.value));
-  const items = createMemo(() => treeItems(props.grouped, unfoldOf));
-  const opened = () => [...props.finding ? items().map(item => item.value) : expanded(), ...unfoldedRows().flatMap(([owner, rows]) => [owner, ...foldable(rows).filter(row => callOpen(owner, row)).map(row => unfoldValue(owner, row.value))])];
-  const aims = createMemo(() => new Map(unfoldedRows().flatMap(([owner, rows]) => flatten(rows, () => true).map(({ row }) => [unfoldValue(owner, row.value), row.aim] as const))));
+  const few = createMemo(() => props.grouped.reduce((sum, group) => sum + (isQuiet(group.kind) ? 0 : group.total), 0) <= FEW);
+  const starts = (group: ModuleGroup) => !isQuiet(group.kind) && (few() || groupKey(group) === props.selected);
+  const nested = (group: ModuleGroup) => solo(group) === undefined;
+  const open = (group: ModuleGroup) => nested(group) && (props.finding || (chosen().get(groupKey(group)) ?? starts(group)));
 
-  const repeatsOf = (key: string) => props.repeats?.get(key.slice(2)) ?? 0;
+  const keepOpen = (keys: readonly (readonly [string, boolean])[]) => setChosen(before => keys.every(([key, on]) => before.get(key) === on) ? before : new Map([...before, ...keys]));
 
-  const sourcesOf = (key: string) => props.sources?.get(key.slice(2)) ?? [];
-
-  const countWords = (key: string | undefined) => key === undefined ? [] : (repeatsOf(key) > 0 ? [copy.repeatsCount(repeatsOf(key))] : []).concat(sourcesOf(key).map(([name, count]) => copy.fromSource(count, name)));
-
-  const notesOf = (item: ModuleGroup) => countFor(props.itemNotes, item);
-
-  const label = (text: string, key?: string, item?: ModuleGroup) => [item !== undefined && notesOf(item) > 0 ? copy.noteCount(notesOf(item)) : "", ...countWords(key)].filter(Boolean).reduce(copy.rowLabel, text);
-
-  const longest = createMemo(() => Math.max(1, ...props.grouped.modules.map(module => module.added + module.removed)));
-
-  const share = (lines: number) => lines === 0 ? 0 : Math.max(3, lines / longest() * 100);
-
-  const shared = createMemo(() => {
-    const seen = new Map<string, number>();
-
-    for (const module of props.grouped.modules) seen.set(leafOf(module), (seen.get(leafOf(module)) ?? 0) + 1);
-
-    return new Set([...seen].flatMap(([leaf, count]) => count > 1 ? [leaf] : []));
+  createEffect(() => props.grouped.find(group => groupKey(group) === props.selected), group => {
+    if (group && !isQuiet(group.kind) && !untrack(chosen).has(groupKey(group))) keepOpen([[groupKey(group), true]]);
   });
 
-  const signalOf = (module: ModuleGroup): { signal: DotSignal; words: string } | undefined => {
-    const key = moduleKey(module.name);
+  const items = createMemo((): TreeItemData[] => props.grouped.map(group => ({ value: groupKey(group), label: group.name, children: nested(group) ? group.files.map(file => ({ value: fileValue(groupKey(group), file.path), label: file.path })) : [] })));
 
-    const ranked: [number, DotSignal, (count: number) => string][] = [[repeatsOf(key), "repeat", copy.repeatsCount], [notesOf(module), "note", copy.noteCount]];
+  const expanded = createMemo(() => props.grouped.filter(open).map(groupKey));
 
-    const found = ranked.find(([count]) => count > 0);
+  const groupNames = createMemo(() => shortNames(props.grouped.filter(group => group.kind === "module").map(group => solo(group)?.path ?? group.name)));
+  const fileNames = createMemo(() => new Map(props.grouped.flatMap(group => [...shortNames(group.files.map(file => file.path))])));
 
-    return found && { signal: found[1], words: found[2](found[0]) };
+  const nameOf = (group: ModuleGroup): ShortName => {
+    const file = solo(group);
+    const short = groupNames().get(file?.path ?? group.name) ?? { folder: "", name: group.name };
+
+    return file && short.folder === "" ? lastDirectory(file.path) : short;
   };
 
-  const owners = createMemo(() => new Map(props.grouped.modules.flatMap(module => module.files.map(file => [fileValue(moduleKey(module.name), file.path), { owner: moduleKey(module.name), path: file.path }] as const))));
+  const wordsOf = (key: string, group: ModuleGroup) => [
+    countFor(props.itemNotes, group) > 0 ? copy.noteCount(countFor(props.itemNotes, group)) : "",
+    (props.repeats?.get(key) ?? 0) > 0 ? copy.repeatsCount(props.repeats?.get(key) ?? 0) : "",
+    ...(props.sources?.get(key) ?? []).map(([name, count]) => copy.fromSource(count, name)),
+  ].filter(Boolean);
 
-  const choose = (value: string | null) => {
-    if (value === null || value.startsWith("c:")) return;
+  const signalOf = (key: string, group: ModuleGroup): Signal | undefined => {
+    const repeats = props.repeats?.get(key) ?? 0;
+    const notes = countFor(props.itemNotes, group);
 
-    const owner = owners().get(value);
-
-    if (owner !== undefined) props.onChoose(owner.owner, owner.path);
-    else if (value.startsWith("m:")) props.onChoose(value);
-    else if (value.startsWith("n:")) props.onChoose(value, value.slice(2));
+    return repeats > 0 ? { signal: "repeat", words: copy.repeatsCount(repeats) } : notes > 0 ? { signal: "note", words: copy.noteCount(notes) } : undefined;
   };
 
-  createEffect(() => props.controls, controls => controls?.({ focus: key => { if (key !== OVERVIEW) controller.focus(key); }, focused: focusedValue }));
+  const owners = createMemo(() => new Map(props.grouped.flatMap(group => group.files.map(file => [fileValue(groupKey(group), file.path), { key: groupKey(group), path: file.path }] as const))));
 
-  onSettled(() => { if (props.selected && props.selected !== OVERVIEW) controller.focus(props.selected); });
+  const value = () => {
+    const group = props.grouped.find(each => groupKey(each) === props.selected);
 
-  const sharedFiles = createMemo(() => {
-    const seen = new Map<string, number>();
-    const shown = [...props.grouped.modules.filter(module => open(moduleKey(module.name))).flatMap(module => module.files), ...props.grouped.noise.filter(noise => open(kindValue(noise.kind))).flatMap(noise => noise.files)];
+    return group && props.current !== undefined && open(group) && group.files.some(file => file.path === props.current) ? fileValue(groupKey(group), props.current) : props.selected ?? null;
+  };
 
-    for (const file of shown) seen.set(fileName(file.path), (seen.get(fileName(file.path)) ?? 0) + 1);
+  const choose = (next: string | null) => {
+    if (next === null || next === value()) return;
+    const file = owners().get(next);
 
-    return new Set([...seen].flatMap(([name, count]) => count > 1 ? [name] : []));
-  });
+    if (file) props.onChoose(file.key, file.path, true); else props.onChoose(next, next === props.selected ? props.grouped.find(group => groupKey(group) === next)?.files[0]?.path : undefined);
+  };
 
-  const File = (each: { file: ChangedFile; value: string; key: string; owner: string; noise?: true }) => <TreeItem value={each.value} class={each.noise ? "changes-row changes-noise row-wash" : "changes-row row-wash"} data-row="file" data-key={each.key} data-owner={each.owner} data-path={each.file.path} aria-label={copy.rowLabel(`${fileFolder(each.file.path, sharedFiles()) ?? ""}${fileName(each.file.path)}`, statusText[each.file.status])}
-    onDblClick={() => props.onEdit(each.file.path)} onKeyDown={event => { if (event.key === "Enter") props.onEdit(each.file.path); }}>
-    <Show when={fileFolder(each.file.path, sharedFiles())}>{folder => <span class="changes-row-folder">{folder()}</span>}</Show>
-    <Name text={fileName(each.file.path)} />
+  createEffect(() => props.controls, controls => controls?.({ focus: (key, path) => {
+    const group = props.grouped.find(each => groupKey(each) === key);
+
+    controller.focus(group && path !== undefined && open(group) ? fileValue(key, path) : key);
+  }, focused: focusedValue, unfolded: key => expanded().includes(key) }));
+
+  onSettled(() => { const at = value();
+
+ if (at !== null) controller.focus(at); });
+
+  let list: HTMLElement | undefined;
+
+  createEffect(value, at => { if (at !== null) queueMicrotask(() => list?.querySelector(`[data-value="${CSS.escape(at)}"]`)?.scrollIntoView({ block: "nearest" })); });
+
+  const edit = (file: ChangedFile | undefined) => { if (file) props.onEdit(file.path); };
+
+  const Facts = (each: { file: ChangedFile }) => <>
     <Show when={isNew(each.file.status)}><span class="changes-row-status">{statusText[each.file.status]}</span></Show>
     <Show when={each.file.counts}>{counts => <Counts added={counts().added} removed={counts().removed} />}</Show>
+  </>;
+
+  const File = (each: { file: ChangedFile; owner: string }) => <TreeItem value={fileValue(each.owner, each.file.path)} class="changes-row row-wash" data-row="file" data-value={fileValue(each.owner, each.file.path)} data-path={each.file.path} aria-label={copy.rowLabel(each.file.path, statusText[each.file.status])}
+    onClick={() => { if (value() === fileValue(each.owner, each.file.path)) props.onChoose(each.owner, each.file.path, true); }} onDblClick={() => props.onEdit(each.file.path)} onKeyDown={event => { if (event.key === "Enter") props.onEdit(each.file.path); }}>
+    <PathWords path={fileNames().get(each.file.path) ?? { folder: "", name: each.file.path }} deleted={each.file.status === "deleted"} />
+    <Facts file={each.file} />
   </TreeItem>;
 
-  const aim = (value: string) => {
-    const at = aims().get(value);
+  return <div class="changes-list" ref={element => { list = element; }}><AppTree class="changes-tree" aria-label={copy.changes} items={items()} controller={controller} activation="automatic" expanded={expanded()} onExpandedChange={next => {
+    if (props.finding) return;
+    keepOpen(props.grouped.filter(group => nested(group) && next.includes(groupKey(group)) !== open(group)).map(group => [groupKey(group), !open(group)] as const));
+  }} value={value()} onValueChange={choose}>
+    <For each={props.grouped} keyed={groupKey}>{group => {
+      const key = () => groupKey(group());
 
-    if (at) props.onAim?.(at);
-  };
-
-  const Call = (each: { row: Unfold; depth: number; owner: string }) => {
-    const value = () => unfoldValue(each.owner, each.row.value);
-
-    return <TreeItem value={value()} class="changes-row row-wash" data-row="call" data-key={each.owner} style={{ "--flow-depth": each.depth }} aria-label={each.row.words}
-      onClick={() => aim(value())} onKeyDown={event => { if (event.key === "Enter") aim(value()); }}>
-      <Name text={each.row.name} />
-      <Show when={each.row.mark}>{mark => <span class="changes-row-status" data-mark={mark()} aria-hidden="true">{mark()}</span>}</Show>
-    </TreeItem>;
-  };
-
-  return <AppTree class="changes-tree" aria-label={copy.lenses[props.lens]} items={items()} controller={controller} activation="automatic" expanded={opened()} onExpandedChange={next => {
-    setFolded(unfoldedRows().flatMap(([owner, rows]) => foldable(rows).map(row => unfoldValue(owner, row.value))).filter(value => !next.includes(value)));
-
-    if (!props.finding) setExpanded(next.filter(value => !value.startsWith("c:") && (expanded().includes(value) || !unfoldedRows().some(([key]) => key === value))));
-  }} value={props.selected === OVERVIEW ? null : props.selected ?? null} onValueChange={choose}>
-    <For each={props.grouped.modules} keyed={each => each.name}>{module => <>
-      <TreeItem value={moduleKey(module().name)} class="changes-row row-wash" data-row="module" data-key={moduleKey(module().name)} data-open={props.selected === moduleKey(module().name) ? "true" : undefined} aria-label={label(copy.rowLabel(copy.rowLabel(module().name, copy.filesCount(module().total)), module().counted ? `${copy.addedLines(module().added)} ${copy.removedLines(module().removed)}` : ""), moduleKey(module().name), module())}>
-        <span class="changes-row-text">
-          <Show when={folderOf(module(), shared())}>{folder => <span class="changes-row-folder">{folder()}</span>}</Show>
-          <Name text={leafOf(module())} />
-          <Show when={props.selected === moduleKey(module().name) && module().counted}><Counts added={module().added} removed={module().removed} /></Show>
-        </span>
-        <span class="changes-row-bar" aria-hidden="true">
-          <Show when={module().counted}><span class="changes-row-added" style={{ "inline-size": `${share(module().added)}%` }} /><span class="changes-row-removed" style={{ "inline-size": `${share(module().removed)}%` }} /></Show>
-        </span>
-        <span class="changes-row-slot" onClick={event => { if (signalOf(module()) === undefined || (event.target instanceof Element && event.target.closest(".ink-tip"))) return; event.stopPropagation(); props.onDot(moduleKey(module().name)); }}>
-          <Show when={signalOf(module())}>{found => <SignalMark signal={found().signal} words={found().words} />}</Show>
-        </span>
-      </TreeItem>
-      <Show when={props.selected === moduleKey(module().name)}>
-        {props.states?.(module())}
-        <For each={flatten(unfoldOf(module()), row => callOpen(moduleKey(module().name), row))}>{({ row, depth }) => <Call row={row} depth={depth} owner={moduleKey(module().name)} />}</For>
-      </Show>
-      <Show when={open(moduleKey(module().name))}>
-        <For each={module().files}>{file => <File file={file} value={fileValue(moduleKey(module().name), file.path)} key={moduleKey(module().name)} owner={moduleKey(module().name)} />}</For>
-      </Show>
-    </>}</For>
-    <For each={props.grouped.noise}>{noise => <>
-      <TreeItem value={kindValue(noise.kind)} class="changes-row changes-noise row-wash row-wash-inert" data-row="noise" data-key={kindValue(noise.kind)} aria-label={label(copy.noiseRow(noiseName[noise.kind], noise.total))}>
-        <Name text={copy.noiseRow(noiseName[noise.kind], noise.total)} />
-      </TreeItem>
-      <Show when={open(kindValue(noise.kind))}>
-        <For each={noise.files}>{file => <File file={file} value={noiseKey(file.path)} key={noiseKey(file.path)} owner={kindValue(noise.kind)} noise />}</For>
-      </Show>
-    </>}</For>
-  </AppTree>;
+      return <>
+        <TreeItem value={key()} class="changes-row row-wash" data-row={isQuiet(group().kind) ? "quiet" : solo(group()) ? "file" : "module"} data-value={key()} data-key={key()} data-path={solo(group())?.path} aria-label={wordsOf(key(), group()).reduce(copy.rowLabel, copy.rowLabel(solo(group())?.path ?? group().name, copy.filesCount(group().total)))}
+          onDblClick={() => edit(solo(group()))} onKeyDown={event => { if (event.key === "Enter") edit(solo(group())); }}>
+          <Show when={group().kind === "module"} fallback={<><span class="path-words"><span class="path-name">{group().name}</span></span><span class="changes-row-files">{group().total}</span></>}>
+            <PathWords path={nameOf(group())} deleted={solo(group())?.status === "deleted"} />
+          </Show>
+          <Show when={signalOf(key(), group())}>{found => <SignalMark signal={found().signal} words={found().words} open={() => props.onDot(key())} />}</Show>
+          <Show when={solo(group())} fallback={<Show when={!open(group()) && group().counted}><Counts added={group().added} removed={group().removed} /></Show>}>{file => <Facts file={file()} />}</Show>
+        </TreeItem>
+        <Show when={open(group())}><For each={group().files}>{file => <File file={file} owner={key()} />}</For></Show>
+      </>;
+    }}</For>
+  </AppTree></div>;
 };

@@ -10,7 +10,7 @@ static LISTING: crate::model_listing::Listing =
 
 #[cfg(test)]
 thread_local! {
-    pub(super) static TEST_READ: std::cell::RefCell<Option<Vec<(String, String)>>> =
+    pub(crate) static TEST_READ: std::cell::RefCell<Option<Vec<(String, String)>>> =
         const { std::cell::RefCell::new(None) };
 }
 
@@ -27,6 +27,33 @@ pub(crate) fn models() -> Vec<(String, String)> {
         .iter()
         .map(|&(id, label)| (id.to_owned(), label.to_owned()))
         .collect()
+}
+
+pub(crate) fn refused_id(lines: &[String]) -> Option<String> {
+    lines.iter().find_map(|line| {
+        let head = line.split("is not recognized as a known model").next()?;
+        if head.len() == line.len() {
+            return None;
+        }
+        let id = head.trim_end().rsplit(char::is_whitespace).next()?;
+        (!id.is_empty()).then(|| id.to_owned())
+    })
+}
+
+pub(crate) fn refuse(id: &str) {
+    #[cfg(test)]
+    TEST_READ.with(|read| {
+        if let Some(list) = read.borrow_mut().as_mut() {
+            list.retain(|(own, _)| own != id);
+        }
+    });
+    #[cfg(not(any(test, feature = "test-support")))]
+    {
+        LISTING.refuse(id);
+        let _ = good_read();
+    }
+    #[cfg(all(feature = "test-support", not(test)))]
+    let _ = id;
 }
 
 #[cfg_attr(any(test, feature = "test-support"), allow(dead_code))]

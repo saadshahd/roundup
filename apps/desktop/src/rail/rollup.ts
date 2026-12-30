@@ -4,7 +4,7 @@ import type { RailNode } from "@contracts/agent/RailNode";
 import { byUrgency } from "../ink/glyph";
 import { attentionCounts, raisesAttention, statusOf } from "./attention";
 import { agentKindsBelow } from "./layout";
-import { descendantsOf, isFoldable, type RailSource } from "../state/railTopology";
+import { descendantsOf, isFoldable, isTodoGroup, type RailSource } from "../state/railTopology";
 import { appSettings } from "../settings/preferences";
 
 type Dismissed = (node: RailNode) => boolean;
@@ -24,6 +24,9 @@ const stateKind = (source: RailSource, node: RailNode, dismissed: Dismissed): Ki
 
 export const rowKind = (source: RailSource, node: RailNode, dismissed: Dismissed, folded: boolean): Kind | null => {
   const container = isFoldable(node);
+
+  if (isTodoGroup(node)) return folded ? byUrgency(agentKindsBelow(source, node.id, dismissed, each => each.kind === "agent" && each.status?.kind === "done")).at(0) ?? "blocked" : null;
+
   const below = node.kind === "workstream" && folded && node.workstream_state !== undefined ? [stateKind(source, node, dismissed)] : container && folded ? agentKindsBelow(source, node.id, dismissed) : [];
 
   return byUrgency([dismissed(node) ? "idle" as const : statusOf(node)?.kind, ...below].filter((kind): kind is Kind => kind !== undefined))[0] ?? null;

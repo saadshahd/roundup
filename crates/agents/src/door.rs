@@ -351,6 +351,23 @@ impl Agents {
             .await
     }
 
+    pub(super) async fn start_door_fresh(
+        &self,
+        ctx: &Ctx,
+        params: StartDoorParams,
+        prompt: String,
+    ) -> Result<RailNode, RpcError> {
+        self.start_with_role(
+            ctx,
+            params,
+            First::Prompt(prompt),
+            true,
+            Role::Door,
+            NodeKind::Workstream,
+        )
+        .await
+    }
+
     #[async_recursion::async_recursion]
     pub(super) async fn start_with_role(
         &self,
@@ -404,7 +421,7 @@ impl Agents {
         } else {
             (model, effort)
         };
-        let pair = self.choose(role, engine, model, effort)?;
+        let pair = self.choose(role, engine, model, effort).await?;
         if resumes {
             if own {
                 let current = models::current();
@@ -499,6 +516,7 @@ impl Agents {
                 let attempt = rail.allocate_attempt(agent)?;
                 shared.wiring.note_start(&pair.engine, now)?;
                 shared.events.observed.notify_waiters();
+                shared.clear_launch_stop(id);
                 runs.put(
                     id,
                     Slot::Starting {

@@ -991,7 +991,7 @@ fn ay2_the_launch_folder_holds_the_brief_as_an_always_on_rule() {
             std::fs::read_to_string(setup.dir().join(".agents/rules/roundup.md")).unwrap(),
             format!(
                 "---\ntrigger: always_on\n---\n{}{}",
-                crate::brief::text(role, mcp, true),
+                crate::brief::text(role, mcp, true) + super::launch::ASK_NOTE,
                 if mcp { super::launch::CLI_FALLBACK } else { "" }
             ),
             "{role:?}"

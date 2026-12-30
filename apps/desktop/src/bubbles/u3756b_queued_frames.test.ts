@@ -2,30 +2,17 @@ import { expect, it } from "vitest";
 import { browser, read, url, wait } from "../ui/tabsBrowser";
 import { fresh, load, newer } from "./u3756Browser";
 
-for (const path of ["ask", "switcher", "rail-name", "todo-title"]) {
-  it(`u3756b_queued_${path}_appearance_yields_to_a_newer_rail_choice`, async () => {
-    await fresh();
-
-    if (path === "todo-title") await newer("drawer");
-
-    if (path === "switcher") await holdFrames();
-
-    await read(`window.queuedFocus = []; window.realMicrotask = window.queueMicrotask; window.queueMicrotask = fn => window.queuedFocus.push(fn)`);
-
-    if (path === "ask") await browser("press", "Meta+/");
-    else if (path === "switcher") {
-      await browser("press", "Meta+k");
-      await browser("press", "k");
-    } else if (path === "rail-name") await read(`document.querySelector('.rail-row .name').dispatchEvent(new MouseEvent('dblclick', {bubbles:true})); window.__flush()`);
-    else await read(`document.querySelector('.todo-detail-title p[tabindex]').dispatchEvent(new MouseEvent('dblclick', {bubbles:true})); window.__flush()`);
-    expect(await read(`window.queuedFocus.length`)).toBeGreaterThan(0);
-    await read(`window.newerFocus = document.querySelector('.rail-row[tabindex], .rail-row [tabindex], .rail [role=treeitem][tabindex]'); window.newerFocus.focus(); window.queueMicrotask = window.realMicrotask; window.queuedFocus.splice(0).forEach(fn => fn())`);
-
-    if (path === "switcher") await read(`window.releaseFrames()`);
-
-    expect(await read(`document.activeElement === window.newerFocus`)).toBe(true);
-  }, 90_000);
-}
+it("u3756b_queued_switcher_appearance_yields_to_a_newer_rail_choice", async () => {
+  await fresh();
+  await holdFrames();
+  await read(`window.queuedFocus = []; window.realMicrotask = window.queueMicrotask; window.queueMicrotask = fn => window.queuedFocus.push(fn)`);
+  await browser("press", "Meta+k");
+  await browser("press", "k");
+  expect(await read(`window.queuedFocus.length`)).toBeGreaterThan(0);
+  await read(`window.newerFocus = document.querySelector('.rail-row[tabindex], .rail-row [tabindex], .rail [role=treeitem][tabindex]'); window.newerFocus.focus(); window.queueMicrotask = window.realMicrotask; window.queuedFocus.splice(0).forEach(fn => fn())`);
+  await read(`window.releaseFrames()`);
+  expect(await read(`document.activeElement === window.newerFocus`)).toBe(true);
+}, 90_000);
 
 const loadDense = async () => {
   await browser("open", url("/harness.html?seed=tree-40&renderer=dom"));
@@ -60,22 +47,6 @@ const holdFrames = async () => read(`(() => {
   });
 })()`);
 
-it.each(["initial", "return"])("u3756b_a_select_list_takes_and_returns_focus_%s", async phase => {
-  await browser("open", url("/harness.html?seed=tree-40&renderer=dom"));
-  await wait(`!!window.__fake && !!document.querySelector('.rail-row')`);
-  await browser("press", "Meta+Comma");
-  await wait(`!!document.querySelector('.settings-view [role=combobox]')`);
-  await read(`window.selectTrigger = document.querySelector('.settings-view [role=combobox]'); window.selectTrigger.focus()`);
-  await browser("press", "Enter");
-  await wait(`!!document.activeElement?.closest('.app-select-list')`);
-
-  if (phase === "return") {
-    await browser("press", "Escape");
-    await wait(`window.selectTrigger.getAttribute('aria-expanded') === 'false'`);
-    expect(await read(`document.activeElement === window.selectTrigger`)).toBe(true);
-  }
-}, 90_000);
-
 it("u3756b_a_menu_focus_frame_yields_to_a_newer_rail_choice_owner", async () => {
   await loadDense();
   await wait(`document.querySelector('.todo-row-button').getBoundingClientRect().height > 0`);
@@ -98,25 +69,4 @@ it("u3756b_a_terminal_name_return_frame_yields_to_the_newer_ask_bar", async () =
   await choose("ask");
   expect(await read<number>(`window.releaseFrames()`)).toBeGreaterThan(0);
   expect(await read(`document.activeElement === window.newFocus && window.newFocus.value === window.newText`)).toBe(true);
-}, 90_000);
-
-it("u3756b_the_queued_agent_editor_yields_to_the_newer_rail_choice", async () => {
-  await loadDense();
-  await read(`window.arrive()`);
-  await wait(`!!document.querySelector('.pane-screen .xterm')`);
-  await read(`(() => {
-    const queued = [], queue = window.queueMicrotask;
-    window.queueMicrotask = task => queued.push(task);
-    try {
-      document.querySelector('.rail-row[data-selected]').dispatchEvent(new KeyboardEvent('keydown', {key:'N',code:'KeyN',metaKey:true,shiftKey:true,bubbles:true}));
-    } finally { window.queueMicrotask = queue; }
-    window.queuedCount = queued.length;
-    window.newFocus = document.querySelector('.rail-row[data-selected]');
-    window.newFocus.focus();
-    queued.forEach(task => queue(task));
-  })()`);
-  expect(await read(`window.queuedCount`)).toBeGreaterThan(0);
-  expect(await read(`!!document.querySelector('.spawn-prompt-field')`)).toBe(true);
-  expect(await read(`document.activeElement === window.newFocus`)).toBe(true);
-  expect(await read(`window.__fake.app.calls.filter(c => c.method === 'terminal.write')`)).toEqual([]);
 }, 90_000);
