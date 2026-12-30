@@ -124,21 +124,21 @@ impl Agents {
                 "an Extension may not supply start attribution",
             ));
         }
-        if params.launch.visibility == Some(contracts::agent::RailVisibility::Internal) {
-            if ctx.actor.kind == ActorKind::Agent {
-                let actor = ctx.actor.id.clone();
-                let workstream = self
-                    .shared
-                    .on_core(here!(), move |shared| -> Result<bool, RpcError> {
-                        let node = shared.rail().node(crate::rail::agent_id(&actor)?)?;
-                        Ok(node.kind() == NodeKind::Workstream)
-                    })
-                    .await?;
-                if !workstream {
-                    return Err(RpcError::forbidden(
-                        "only a Door may start internal children",
-                    ));
-                }
+        if params.launch.visibility == Some(contracts::agent::RailVisibility::Internal)
+            && ctx.actor.kind == ActorKind::Agent
+        {
+            let actor = ctx.actor.id.clone();
+            let workstream = self
+                .shared
+                .on_core(here!(), move |shared| -> Result<bool, RpcError> {
+                    let node = shared.rail().node(crate::rail::agent_id(&actor)?)?;
+                    Ok(node.kind() == NodeKind::Workstream)
+                })
+                .await?;
+            if !workstream {
+                return Err(RpcError::forbidden(
+                    "only a Door may start internal children",
+                ));
             }
         }
         let size = self.terminal_size(params.cols, params.rows)?;
