@@ -219,6 +219,7 @@ impl Agents {
     ) -> Result<(), RpcError> {
         models::check_engine(engine)?;
         self.check_on(engine)?;
+        self.check_installed(engine)?;
         self.shared.stop(actor, id).await
     }
 
