@@ -2,7 +2,7 @@ use super::*;
 use crate::core::here;
 
 impl Agents {
-    pub(super) fn choose(
+    pub(super) async fn choose(
         &self,
         role: Role,
         engine: Option<String>,
@@ -31,8 +31,20 @@ impl Agents {
                 Role::Agent => auto_route::WorkClass::Fix,
                 Role::Scout => auto_route::WorkClass::Scout,
             };
-            return self.choose_auto(class, false, model, effort, |id| startable(id));
+            let history = self.route_history_of(class).await?;
+            return self.choose_auto(class, false, model, effort, history, |id| startable(id));
         }
+        self.resolve_named(role, engine, model, effort)
+    }
+
+    fn resolve_named(
+        &self,
+        role: Role,
+        engine: Option<String>,
+        model: Option<String>,
+        effort: Option<String>,
+    ) -> Result<models::Resolved, RpcError> {
+        self.check_on(engine.as_deref())?;
         models::check_listed(engine.as_deref(), model.as_deref(), effort.as_deref())?;
         Ok(models::resolve(
             &ProjectModels { roles: Vec::new() },
@@ -43,12 +55,26 @@ impl Agents {
         ))
     }
 
+    async fn route_history_of(
+        &self,
+        class: auto_route::WorkClass,
+    ) -> Result<models::History, RpcError> {
+        let now = self.now();
+        Ok(self
+            .shared
+            .on_core(here!(), move |shared| {
+                shared.rail().route_history(class.name(), now)
+            })
+            .await?)
+    }
+
     fn choose_auto(
         &self,
         class: auto_route::WorkClass,
         builder: bool,
         model: Option<String>,
         effort: Option<String>,
+        history: models::History,
         only: impl Fn(&str) -> bool,
     ) -> Result<models::Resolved, RpcError> {
         let lists =
@@ -64,7 +90,6 @@ impl Agents {
                 effort.as_deref(),
             )?;
         }
-        let history = self.shared.rail().route_history(class.name(), self.now())?;
         let routed = models::route_auto(
             class,
             &self.engine_order()?,
@@ -92,7 +117,7 @@ impl Agents {
         } else {
             (model.or(routed.model), effort.or(routed.effort))
         };
-        let mut pair = self.choose(Role::Agent, Some(routed.engine), model, effort)?;
+        let mut pair = self.resolve_named(Role::Agent, Some(routed.engine), model, effort)?;
         pair.route_reason = routed.route_reason.map(|reason| {
             let why = reason.split_once(": ").map_or("", |(_, why)| why);
             format!(
@@ -105,7 +130,7 @@ impl Agents {
         Ok(pair)
     }
 
-    pub(super) fn choose_child(
+    pub(super) async fn choose_child(
         &self,
         launch: &mut contracts::agent::LaunchParams,
         lean: Option<&claude_code::Lean>,
@@ -147,11 +172,13 @@ impl Agents {
             let startable = self.startable()?;
             let off = self.engines_off()?;
             let builder = !scout && lean.is_some();
+            let history = self.route_history_of(class).await?;
             return self.choose_auto(
                 class,
                 builder,
                 launch.model.take(),
                 launch.effort.take(),
+                history,
                 |id| {
                     (!scout || claude_code::engines().iter().any(|(own, _)| *own == id))
                         && !off.iter().any(|own| own == id)
@@ -164,7 +191,8 @@ impl Agents {
             engine,
             launch.model.take(),
             launch.effort.take(),
-        )?;
+        )
+        .await?;
         Ok(models::with_defaults(
             pair,
             Role::Agent,
