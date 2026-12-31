@@ -30,6 +30,7 @@ impl Daemon {
                 let read = Arc::clone(&daemon);
                 let nodes = Arc::clone(&nodes);
                 let Ok((averages, now)) = tokio::task::spawn_blocking(move || {
+                    read.prime_owners(&mut nodes.lock());
                     let mut machine = machine.lock();
                     let averages = machine.read();
                     (
@@ -57,6 +58,12 @@ impl Daemon {
             }
         });
         Ok(())
+    }
+
+    fn prime_owners(&self, cached: &mut Option<(u64, Vec<OwnerNode>)>) {
+        if cached.is_none() {
+            drop(self.load_owners(cached));
+        }
     }
 
     fn load_owners(&self, cached: &mut Option<(u64, Vec<OwnerNode>)>) -> Vec<Owner> {
@@ -131,6 +138,18 @@ pub(crate) struct OwnerNode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ci_models_list_late_db_read_owners_are_read_before_the_first_reading_lands() {
+        let dir = tempfile::tempdir().unwrap();
+        let daemon = crate::test_daemon(dir.path()).unwrap();
+        let mut cached = None;
+        daemon.prime_owners(&mut cached);
+        assert_eq!(
+            cached.as_ref().map(|(at, _)| *at),
+            Some(daemon.agents.rail_mark())
+        );
+    }
 
     #[test]
     fn ci_models_list_late_db_read_owners_are_read_once_per_rail_mark() {
