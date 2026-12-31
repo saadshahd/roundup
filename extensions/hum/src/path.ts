@@ -8,6 +8,14 @@ import type { Kind } from "./schema.ts";
 import { askIds, orderOf, passed, type SkipAsk, skippableNow } from "./skip.ts";
 import { fixesSinceAnswer } from "./steps.ts";
 
+const two = (n: number): string => String(n).padStart(2, "0");
+
+const stamp = (at: number): string => {
+	const day = new Date(at);
+
+	return `${day.getDate()} ${day.toLocaleDateString("en-US", { month: "short" })} ${two(day.getHours())}:${two(day.getMinutes())}`;
+};
+
 const STEP_OF_SOURCE = new Map<string, string>([["ideate", "Talk"], ["shape", "Talk"], ["plan", "Plan"], ["plan-after-talk", "Plan"], ["split", "Plan"], ["parts", "Parts"], ["build", "Build"], ["repro", "Build"], ["confirm", "Build"], ["fix", "Build"], ["checks", "Checks"], ["bug-gone", "Checks"], ["shows-bug", "Checks"], ["review", "Review"]]);
 
 const ENDS_UNREVIEWED = "Then the Todo ends as “Merged, not reviewed”";
@@ -144,7 +152,7 @@ export const pathOf = ({ todo, kind, held, state, done, turn, question, link, pa
 
 	const first: PathStep = { mark: "done", name: "Asked" };
 
-	if (asked !== undefined) first.at = { kind: "time", at: asked };
+	if (asked !== undefined) first.at = { kind: "label", text: stamp(asked) };
 
 	const notes = [...(partOf === undefined ? [] : [`Part ${partOf.at} of ${partOf.of} of #${partOf.parent}`]), ...(usual === undefined ? [] : [usual])];
 

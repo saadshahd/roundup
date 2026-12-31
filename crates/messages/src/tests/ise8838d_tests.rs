@@ -1,3 +1,4 @@
+use contracts::agent::EndedBy;
 use contracts::{Actor, Kind};
 use serde_json::json;
 
@@ -32,13 +33,11 @@ impl Module for Owner {
     }
 }
 
-fn ended_job(label: &str) -> RailNode {
+fn ended_job(by: EndedBy) -> RailNode {
     edit(agent_node("job", Kind::Done), |door| {
         door.can_resume = true;
         door.terminal_id = None;
-        if let Some(status) = door.status.as_mut() {
-            status.label = label.into();
-        }
+        door.ended_by = Some(by);
     })
 }
 
@@ -72,21 +71,21 @@ async fn send_to(job: RailNode, resume_fails: bool) -> (Arc<Owner>, Value) {
 
 #[tokio::test]
 async fn ise8838d_a_message_to_an_ended_job_resumes_then_delivers() {
-    let (owner, sent) = send_to(ended_job(contracts::agent::IDLE_END_LABEL), false).await;
+    let (owner, sent) = send_to(ended_job(EndedBy::Idle), false).await;
     assert_eq!(*owner.resumes.lock().unwrap(), vec![json!({"id":"job"})]);
     assert_eq!(sent["status"], "pending");
 }
 
 #[tokio::test]
 async fn ise8838d_a_failed_resume_leaves_the_message_pending() {
-    let (owner, sent) = send_to(ended_job(contracts::agent::IDLE_END_LABEL), true).await;
+    let (owner, sent) = send_to(ended_job(EndedBy::Idle), true).await;
     assert_eq!(owner.resumes.lock().unwrap().len(), 1);
     assert_eq!(sent["status"], "pending");
 }
 
 #[tokio::test]
 async fn ise8838d_a_stopped_job_is_not_resumed_by_a_message() {
-    let (owner, sent) = send_to(ended_job("exited by signal: stopped by you"), false).await;
+    let (owner, sent) = send_to(ended_job(EndedBy::UserStop), false).await;
     assert!(owner.resumes.lock().unwrap().is_empty());
     assert_eq!(sent["status"], "pending");
 }
@@ -112,10 +111,7 @@ async fn b9724_a_send_answers_before_the_receivers_resume_finishes() {
         }
     }
     let dir = tempfile::tempdir().unwrap();
-    let slow = Arc::new(Slow(
-        StdMutex::new(0),
-        ended_job(contracts::agent::IDLE_END_LABEL),
-    ));
+    let slow = Arc::new(Slow(StdMutex::new(0), ended_job(EndedBy::Idle)));
     let bus = Bus::new();
     let agents: Arc<dyn Module> = slow.clone();
     let messages = Messages::open(dir.path(), bus.clone(), agents).unwrap();
@@ -167,10 +163,7 @@ async fn b9724_a_send_answers_before_a_slow_nudge_finishes() {
         }
     }
     let dir = tempfile::tempdir().unwrap();
-    let agents = Arc::new(SlowNudge(
-        StdMutex::new(false),
-        ended_job(contracts::agent::IDLE_END_LABEL),
-    ));
+    let agents = Arc::new(SlowNudge(StdMutex::new(false), ended_job(EndedBy::Idle)));
     let bus = Bus::new();
     let dynamic: Arc<dyn Module> = agents.clone();
     let messages = Messages::open(dir.path(), bus.clone(), dynamic).unwrap();
@@ -216,10 +209,7 @@ async fn b9752_a_sender_that_hangs_up_does_not_cancel_the_resume() {
         }
     }
     let dir = tempfile::tempdir().unwrap();
-    let slow = Arc::new(Slow(
-        StdMutex::new(0),
-        ended_job(contracts::agent::IDLE_END_LABEL),
-    ));
+    let slow = Arc::new(Slow(StdMutex::new(0), ended_job(EndedBy::Idle)));
     let bus = Bus::new();
     let agents: Arc<dyn Module> = slow.clone();
     let messages = Messages::open(dir.path(), bus.clone(), agents).unwrap();

@@ -24,11 +24,7 @@ fn open_question(store: &Store, me: &str, from: &str) -> Result<Option<u32>, Err
 
 fn ended_by_idleness(node: &RailNode) -> bool {
     node.role.door().is_some_and(|door| {
-        door.can_resume
-            && door
-                .status
-                .as_ref()
-                .is_some_and(|s| s.label == contracts::agent::IDLE_END_LABEL)
+        door.can_resume && door.ended_by == Some(contracts::agent::EndedBy::Idle)
     })
 }
 

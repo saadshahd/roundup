@@ -101,7 +101,8 @@ export const createEditor = (host: EditorHost) => {
 		const add = (name: string, element: Element): void => void children.push(put(key(name), element));
 		const at = type.steps.findIndex((one) => one.id === step.id);
 		const fails = fault?.step === step.id;
-		const mark = fails ? "at-fault" : ADDED.test(step.id) ? "added" : step.optional === undefined ? "next" : "optional";
+		const own = ADDED.test(step.id) ? "added" : step.optional === undefined ? "next" : "optional";
+		const mark = fails ? "at-fault" : own;
 
 		if (step.id === "ask") return { mark, name: step.name, at: { kind: "you" } };
 
@@ -163,8 +164,10 @@ export const createEditor = (host: EditorHost) => {
 
 		if (limits.length > 0) add("limits", { kind: "facts", rows: limits.map((line, index) => ({ label: index === 0 ? "Limits" : "", value: line })) });
 
-		const note = [step.who === "Agent" ? runLine : undefined, step.optional === undefined ? undefined : step.optional === "" ? "Only you skip it" : `Skipped when ${step.optional}`, `If it fails: ${FAILS(step, earlier)}`].filter((line) => line !== undefined).join("\n");
+		const note = [step.who === "Agent" ? runLine ?? (ADDED.test(step.id) ? DEFAULT_RUN : undefined) : undefined, step.optional === undefined ? undefined : step.optional === "" ? "Only you skip it" : `Skipped when ${step.optional}`, `If it fails: ${FAILS(step, earlier)}`].filter((line) => line !== undefined).join("\n");
 		const drawn: PathStep = { mark, name: step.name === "" ? "New step" : step.name, id: step.id, children, show: "open", note, at: step.id !== "review" && step.who === "You" ? { kind: "you" } : { kind: "label", text: step.id === "review" ? "Reviewer" : step.id === "merge" ? "Hum" : step.who } };
+
+		if (fails) drawn.keeps = own;
 
 		if (after) drawn.open = false;
 
@@ -230,7 +233,7 @@ export const createEditor = (host: EditorHost) => {
 
 		if (after !== undefined && after.flying.length > 0) right.push(put("flying", { kind: "text", text: `Saved for new Todos. In flight, still on the flow they started with: ${after.flying.join(", ")}`, quiet: true }));
 		else if (after?.undoable === true) right.push(put("flying", { kind: "text", text: "Saved for new Todos.", quiet: true }));
-		else right.push(put("after", { kind: "text", text: "New Todos take what you save. Todos in flight keep the flow they started with.", quiet: true }));
+		else if (fault === undefined) right.push(put("after", { kind: "text", text: "New Todos take what you save. Todos in flight keep the flow they started with.", quiet: true }));
 
 		for (const step of type.steps) steps.push(stepOf(type, step, offers, put, fault, after !== undefined));
 
