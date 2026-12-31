@@ -83,10 +83,10 @@ impl Agents {
     pub async fn order_text(&self, id: &str) -> Option<String> {
         let id = id.to_owned();
         self.shared
-            .on_core(here!(), move |shared| {
+            .on_state(here!(), move |state| {
                 let node = crate::rail::agent_id(&id)
                     .ok()
-                    .and_then(|id| shared.rail().node(id).ok())?;
+                    .and_then(|id| state.rail().node(id).ok())?;
                 node.work().map(|order| crate::order::steer(&order, None))
             })
             .await
@@ -125,11 +125,11 @@ impl Agents {
         let wire = id.to_owned();
         let job = self
             .shared
-            .on_core(here!(), move |shared| -> Result<bool, RpcError> {
+            .on_state(here!(), move |state| -> Result<bool, RpcError> {
                 let Ok(agent_id) = crate::rail::agent_id(&wire) else {
                     return Ok(false);
                 };
-                Ok(shared.rail().role(agent_id)? == Some(SpawnRole::Job))
+                Ok(state.rail().role(agent_id)? == Some(SpawnRole::Job))
             })
             .await?;
         if !job {
@@ -172,9 +172,9 @@ impl Agents {
         reported_attempts: impl Fn(&str) -> Result<Vec<String>, RpcError> + Send + 'static,
     ) -> Result<(), RpcError> {
         self.shared
-            .on_core(here!(), move |shared| -> Result<(), RpcError> {
-                let mut rail = shared.rail();
-                let runs = shared.runs();
+            .on_state(here!(), move |state| -> Result<(), RpcError> {
+                let mut rail = state.rail();
+                let runs = state.runs();
                 let mut cut = Vec::new();
                 for node in rail.tree()? {
                     if rail.role(crate::rail::agent_id(&node.id)?)? != Some(SpawnRole::Job) {
@@ -232,9 +232,9 @@ impl Agents {
         let mut due = Vec::new();
         let idle = self
             .shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                let rail = shared.rail();
-                let runs = shared.runs();
+            .on_state(here!(), move |state| -> Result<_, RpcError> {
+                let rail = state.rail();
+                let runs = state.runs();
                 let mut idle = Vec::new();
                 for node in rail.tree()? {
                     if open.contains(&node.id)
