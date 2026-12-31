@@ -734,7 +734,7 @@ fn b56a_within_outside_1_to_1440_is_invalid_params_and_saves_nothing() {
 
 fn ended_node(id: &str, name: &str, by: &str) -> RailNode {
     let mut node = serde_json::to_value(working_node(id, name, 1_000_000)).unwrap();
-    node["status"]["kind"] = "done".into();
+    node["status"]["kind"] = if by == "asleep" { "idle" } else { "done" }.into();
     node["terminal_id"] = serde_json::Value::Null;
     node["can_resume"] = true.into();
     node["ended_by"] = by.into();
@@ -782,7 +782,7 @@ async fn fires_for_a_waiter_ended(by: &str, on_deadline: bool) -> bool {
 async fn ise8838g_an_idle_ended_waiter_is_woken_on_the_deadline_and_on_a_finish() {
     for on_deadline in [true, false] {
         assert!(
-            fires_for_a_waiter_ended("idle", on_deadline).await,
+            fires_for_a_waiter_ended("asleep", on_deadline).await,
             "{on_deadline}"
         );
         assert!(

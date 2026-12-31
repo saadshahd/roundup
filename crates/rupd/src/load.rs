@@ -2,19 +2,14 @@ use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant, SystemTime};
 
 use agents::guard::marks::{Mark, Marks};
-use contracts::project::{
-    AgentLoad, FseventsdBlame, LoadLevel, LoadProgram, ResourcesChangedEvent,
-};
+use contracts::project::{AgentLoad, FseventsdBlame, LoadLevel, LoadProgram};
 
 use crate::churn::{DirCounts, churn_until};
-use crate::{Conn, Daemon};
-use rpc::RpcError;
 
-const READ_EVERY: Duration = Duration::from_secs(5);
+pub(crate) const READ_EVERY: Duration = Duration::from_secs(5);
 const HIGH_CORES: f64 = 0.5;
 const HEAVY_CORES: f64 = 2.0;
 const TOP: usize = 3;
@@ -55,7 +50,7 @@ pub(crate) trait Machine: Send {
     fn forget(&mut self);
 }
 
-fn cores() -> usize {
+pub(crate) fn cores() -> usize {
     std::thread::available_parallelism().map_or(1, usize::from)
 }
 
@@ -369,7 +364,7 @@ impl Footprint {
     }
 }
 
-struct LiveMachine {
+pub(crate) struct LiveMachine {
     system: sysinfo::System,
     sockets: Vec<OsString>,
     project: OsString,
@@ -383,7 +378,7 @@ struct LiveMachine {
 }
 
 impl LiveMachine {
-    fn new(sockets: Vec<OsString>, project: OsString) -> Self {
+    pub(crate) fn new(sockets: Vec<OsString>, project: OsString) -> Self {
         Self {
             system: sysinfo::System::new(),
             marks: Marks::new(sockets.clone(), project.clone(), |socket| {
@@ -536,103 +531,6 @@ impl Machine for LiveMachine {
                 )
             };
         }
-    }
-}
-
-impl Daemon {
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
-    pub fn start_mac_load(self: &Arc<Self>, retained: &[PathBuf]) -> std::io::Result<()> {
-        let daemon = Arc::downgrade(self);
-        let machine = Arc::new(parking_lot::Mutex::new(LiveMachine::new(
-            crate::memory_guard::own_sockets(retained)?,
-            self.data_dir.clone().into_os_string(),
-        )));
-        tokio::spawn(async move {
-            let mut timer = tokio::time::interval(READ_EVERY);
-            timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-            timer.tick().await;
-            loop {
-                timer.tick().await;
-                let Some(daemon) = Weak::upgrade(&daemon) else {
-                    break;
-                };
-                let machine = Arc::clone(&machine);
-                let read = Arc::clone(&daemon);
-                let Ok((averages, now)) = tokio::task::spawn_blocking(move || {
-                    let mut machine = machine.lock();
-                    let averages = machine.read();
-                    (averages, loads(&mut *machine, || read.load_owners()))
-                })
-                .await
-                else {
-                    break;
-                };
-                if let Some((one, five)) = averages
-                    && let Some(mac) = daemon.resources.set_mac(one, five, cores())
-                {
-                    daemon.bus.emit(
-                        contracts::Actor::daemon(),
-                        contracts::EventData::MacLoadChanged(mac),
-                    );
-                }
-                for id in daemon.resources.set_loads(now) {
-                    daemon
-                        .bus
-                        .emit(contracts::Actor::daemon(), daemon.resources_changed(id));
-                }
-            }
-        });
-        Ok(())
-    }
-
-    fn load_owners(&self) -> Vec<Owner> {
-        let programs: HashMap<String, u32> = self.agents.running_programs().into_iter().collect();
-        let Ok(nodes) = self.rail.tree() else {
-            return Vec::new();
-        };
-        nodes
-            .into_iter()
-            .filter_map(|node| {
-                let program = programs.get(&node.base.id).copied();
-                if program.is_none()
-                    && node
-                        .status()
-                        .is_some_and(|status| status.kind == contracts::Kind::Done)
-                {
-                    return None;
-                }
-                let worktree = node.worktree().map(|w| {
-                    let path = PathBuf::from(w.path);
-                    std::fs::canonicalize(&path).unwrap_or(path)
-                });
-                Some(Owner {
-                    program,
-                    id: node.base.id,
-                    worktree,
-                })
-            })
-            .collect()
-    }
-
-    pub(crate) async fn mac_load(
-        &self,
-        _conn: &mut Conn,
-        _params: (),
-    ) -> Result<Option<contracts::project::MacLoad>, RpcError> {
-        Ok(self.resources.mac_load())
-    }
-
-    pub(crate) async fn agent_loads(
-        &self,
-        _conn: &mut Conn,
-        _params: (),
-    ) -> Result<Vec<ResourcesChangedEvent>, RpcError> {
-        Ok(self.resources.all_loads())
-    }
-
-    pub(crate) fn resources_changed(&self, id: String) -> contracts::EventData {
-        let load = self.resources.load_of(&id);
-        contracts::EventData::AgentResourcesChanged(ResourcesChangedEvent { id, load })
     }
 }
 

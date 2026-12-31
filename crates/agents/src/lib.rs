@@ -106,6 +106,7 @@ mod servers;
 mod sleep;
 mod stop_judge;
 mod stop_log;
+pub use agent::ASLEEP;
 pub use claude_code::{STALL_MS, STALLED};
 pub use sleep::wait_for_clock;
 pub use stop_judge::{StopModel, stop_asks};
@@ -505,6 +506,7 @@ pub use handoff::{
 };
 mod import_work;
 mod jobs;
+mod kept_runs;
 pub use jobs::{IDLE_END_AFTER, IdleWatch, JobStop, OpenJob};
 pub use owners::LostChild;
 mod clear;
@@ -533,6 +535,7 @@ mod resume;
 mod resume_fresh;
 mod retry_stop;
 mod session_commands;
+mod shown_status;
 mod spare;
 mod spawn;
 mod spawn_files;
@@ -661,6 +664,17 @@ impl Agents {
         self.configure(|shared| {
             shared.github = github_fold::GithubFold::with_gh(gh, Duration::from_secs(10));
         })
+    }
+
+    pub async fn sleep_for_test(&self, id: &str) -> Result<(), RpcError> {
+        self.shared
+            .end_with(
+                Actor::daemon(),
+                id,
+                ending::Ending::Asleep,
+                ending::RailPublication::Immediate,
+            )
+            .await
     }
 
     pub fn drop_hooks_for_test(&self, id: &str) {

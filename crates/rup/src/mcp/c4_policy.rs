@@ -155,3 +155,15 @@ fn b11734_message_send_describes_body_as_the_words() {
         "{described}"
     );
 }
+
+#[test]
+fn b13318_message_send_describes_to_as_the_recipient() {
+    let offer = commands(true)
+        .into_iter()
+        .find(|offer| offer.method == "message.send")
+        .expect("message.send is not offered");
+    let described = offer.tool.input_schema["properties"]["to"]["description"]
+        .as_str()
+        .expect("to has no description");
+    assert!(described.contains("Recipient"), "{described}");
+}

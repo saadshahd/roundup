@@ -130,6 +130,7 @@ fn decide(nodes: &[RailNode], open: &[Message]) -> BTreeMap<String, Hold> {
     let mut holds = holders(&asks, |name| match by_wire(name) {
         Some(node)
             if node.kind() == NodeKind::Workstream
+                && !node.asleep()
                 && (!node.is_agent() || node.terminal_id().is_none() || messages::ended(node)) =>
         {
             Reach::Stopped("Door".into())

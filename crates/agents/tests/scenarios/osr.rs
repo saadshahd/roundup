@@ -20,7 +20,7 @@ fn line(by: EndedBy) -> &'static str {
         EndedBy::Guard => {
             "roundup stopped your program and ended your last turn; the user did not interrupt you. Go on with your order."
         }
-        EndedBy::Idle => {
+        EndedBy::Asleep => {
             "roundup slept your idle program; the user did not interrupt you. Go on with your order."
         }
         EndedBy::UserStop | EndedBy::AgentExit | EndedBy::HostDied => "",
@@ -44,7 +44,7 @@ fn signal(sig: &str, pid: &str) {
 }
 
 async fn ended_by(f: &mut Fixture, by: EndedBy) -> String {
-    if by == EndedBy::Idle {
+    if by == EndedBy::Asleep {
         star(f.dir.path());
         let (id, _) = idle_job(f, "job").await;
         let attempt = f.attempt(&id).await;
@@ -86,7 +86,7 @@ async fn ended_by(f: &mut Fixture, by: EndedBy) -> String {
         }
         EndedBy::AgentExit => signal("-USR1", &pid),
         EndedBy::HostDied => signal("-9", &pid),
-        EndedBy::Idle => unreachable!(),
+        EndedBy::Asleep => unreachable!(),
     }
     end_of(f, &id).await;
     id
@@ -120,7 +120,7 @@ async fn osr1_a_resume_after_a_roundup_stop_tells_the_agent_to_go_on() {
         (EndedBy::AppQuit, true),
         (EndedBy::DaemonRestart, true),
         (EndedBy::Guard, true),
-        (EndedBy::Idle, true),
+        (EndedBy::Asleep, true),
         (EndedBy::UserStop, false),
         (EndedBy::AgentExit, false),
         (EndedBy::HostDied, false),
@@ -139,7 +139,7 @@ async fn osr4_a_resume_after_a_daemon_restart_still_tells_the_agent_to_go_on() {
         (EndedBy::AppQuit, true),
         (EndedBy::DaemonRestart, true),
         (EndedBy::Guard, true),
-        (EndedBy::Idle, true),
+        (EndedBy::Asleep, true),
     ])
     .await;
 }
