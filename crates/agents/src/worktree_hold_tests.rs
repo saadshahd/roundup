@@ -72,6 +72,7 @@ struct Fixture {
     shared: Arc<Shared>,
     agents: crate::Agents,
     ids: Vec<String>,
+    _armed: Option<crate::file_stream::Handle>,
 }
 
 impl Fixture {
@@ -80,6 +81,15 @@ impl Fixture {
     }
 
     async fn timed(count: usize, github: GithubFold, adopted: bool, clock: crate::Clock) -> Self {
+        let fixture = Self::unread(count, github, adopted, clock);
+        for id in &fixture.ids {
+            fixture.agents.worktree_state(id, false).await.unwrap();
+        }
+        fixture.settle().await;
+        fixture
+    }
+
+    fn unread(count: usize, github: GithubFold, adopted: bool, clock: crate::Clock) -> Self {
         let repo = repository();
         git(
             repo.path(),
@@ -132,18 +142,14 @@ impl Fixture {
             ids.push(node.id.clone());
         }
         let agents = crate::store::tests::owner_agents(shared.clone(), data.path());
-        for id in &ids {
-            agents.worktree_state(id, false).await.unwrap();
-        }
-        let fixture = Self {
+        Self {
             repo: repo.path().to_owned(),
             _dirs: vec![repo, data, folders],
             shared,
             agents,
             ids,
-        };
-        fixture.settle().await;
-        fixture
+            _armed: None,
+        }
     }
 
     async fn settle(&self) {
@@ -329,28 +335,6 @@ async fn wf8928d_ten_minute_soak_spawns_nothing() {
         }
     }
     assert_eq!(spawn_calls(), before, "{:?}", spawn_rows());
-}
-
-async fn one_read(fixture: &Fixture) -> (crate::worktree::FoldReads, u64, usize, usize) {
-    let id = &fixture.ids[0];
-    let (reads, spawns) = (fixture.reads(id), spawn_calls());
-    let region = stats_alloc::Region::new(crate::ALLOCATOR);
-    let state = fixture.agents.worktree_state(id, false).await.unwrap();
-    let bytes = region.change().bytes_allocated;
-    let reply = serde_json::to_vec(&state).unwrap().len();
-    assert_eq!(fixture.reads(id), reads);
-    (reads, spawn_calls() - spawns, bytes, reply)
-}
-
-#[tokio::test(start_paused = true)]
-async fn wf8928e_worktree_state_cost_is_flat_in_worktree_count() {
-    let one = Fixture::new(1, no_pull(), false).await;
-    let many = Fixture::new(49, no_pull(), false).await;
-    let (_, one_spawns, one_bytes, one_reply) = one_read(&one).await;
-    let (_, many_spawns, many_bytes, many_reply) = one_read(&many).await;
-    assert_eq!((one_spawns, many_spawns), (0, 0));
-    assert_eq!(one_reply, many_reply);
-    assert_eq!(one_bytes, many_bytes);
 }
 
 #[tokio::test(start_paused = true)]
@@ -984,6 +968,9 @@ async fn wf8928k_reads_during_a_first_read_open_no_second_fold() {
     assert!(states.iter().all(|s| s.is_some() && *s == states[0]));
     assert_eq!(holds.opens.load(SeqCst) - before, 1, "one fold");
 }
+
+#[path = "worktree_hold_cost_tests.rs"]
+mod cost;
 
 #[path = "worktree_hold_failed_tests.rs"]
 mod failed;

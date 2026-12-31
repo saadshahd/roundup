@@ -7,6 +7,8 @@ use tokio::sync::{mpsc, oneshot};
 use crate::Shared;
 
 #[cfg(test)]
+pub(crate) mod clock;
+#[cfg(test)]
 mod tests;
 
 macro_rules! here {
@@ -123,11 +125,11 @@ impl<S: Send + 'static> Core<S> {
             clippy::disallowed_methods,
             reason = "tokio holds a paused clock still only while a blocking task runs"
         )]
-        let _clock_waits = {
+        let _clock_waits = (!clock::frozen()).then(|| {
             let (keep_open, released) = std::sync::mpsc::channel::<()>();
             tokio::task::spawn_blocking(move || released.recv());
             keep_open
-        };
+        });
         self.wake();
         let (reply, answer) = oneshot::channel();
         let job: Job<S> = (
