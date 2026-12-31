@@ -13,7 +13,7 @@ const two = (n: number): string => String(n).padStart(2, "0");
 const stamp = (at: number): string => {
 	const day = new Date(at);
 
-	return `${day.getDate()} ${day.toLocaleDateString("en-US", { month: "short" })} ${two(day.getHours())}:${two(day.getMinutes())}`;
+	return `${day.getUTCDate()} ${day.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" })} ${two(day.getUTCHours())}:${two(day.getUTCMinutes())}`;
 };
 
 const STEP_OF_SOURCE = new Map<string, string>([["ideate", "Talk"], ["shape", "Talk"], ["plan", "Plan"], ["plan-after-talk", "Plan"], ["split", "Plan"], ["parts", "Parts"], ["build", "Build"], ["repro", "Build"], ["confirm", "Build"], ["fix", "Build"], ["checks", "Checks"], ["bug-gone", "Checks"], ["shows-bug", "Checks"], ["review", "Review"]]);
