@@ -35,8 +35,8 @@ impl Agents {
     pub async fn holds_behind_first_note(&self, id: &str) -> bool {
         let key = id.to_owned();
         self.shared
-            .on_core(here!(), move |shared| {
-                matches!(shared.runs().slot(&key), Some(Slot::Running(run)) if run.first().note.holds_others())
+            .on_state(here!(), move |state| {
+                matches!(state.runs().slot(&key), Some(Slot::Running(run)) if run.first().note.holds_others())
             })
             .await
     }
@@ -166,11 +166,9 @@ impl Shared {
             let expired = loop {
                 let (key, mark, reason) = (id.clone(), attempt.clone(), cause.clone());
                 let expired = shared
-                    .on_core(here!(), move |shared| {
+                    .on_state(here!(), move |state| {
                         crate::rail::agent_id(&key).and_then(|agent| {
-                            shared
-                                .rail()
-                                .expire_first_instruction(agent, &mark, &reason)
+                            state.rail().expire_first_instruction(agent, &mark, &reason)
                         })
                     })
                     .await;
@@ -189,8 +187,8 @@ impl Shared {
 
     async fn stopped_by_door(self: &Arc<Self>, id: &str, attempt: &str) -> bool {
         let (id, attempt) = (id.to_owned(), attempt.to_owned());
-        self.on_core(here!(), move |shared| {
-            matches!(shared.runs().slot(&id), Some(Slot::Running(run))
+        self.on_state(here!(), move |state| {
+            matches!(state.runs().slot(&id), Some(Slot::Running(run))
                 if run.attempt() == attempt
                     && run.view().status.as_ref().is_some_and(|s| s.kind == Kind::Done && s.label == "stopped"))
         })
@@ -199,7 +197,7 @@ impl Shared {
 
     async fn asking_before_start(self: &Arc<Self>, id: &str, attempt: &str) -> bool {
         let (id, attempt) = (id.to_owned(), attempt.to_owned());
-        self.on_core(here!(), move |shared| match shared.runs().slot(&id) {
+        self.on_state(here!(), move |state| match state.runs().slot(&id) {
             Some(Slot::Running(run)) => {
                 run.attempt() == attempt
                     && !run.ended()
@@ -224,7 +222,7 @@ impl Shared {
     async fn lapse_unstarted(self: &Arc<Self>, id: &str, attempt: &str) {
         let (key, mark) = (id.to_owned(), attempt.to_owned());
         let silent = self
-            .on_core(here!(), move |shared| match shared.runs().slot_mut(&key) {
+            .on_state(here!(), move |state| match state.runs().slot_mut(&key) {
                 Some(Slot::Running(run)) if run.attempt() == mark => {
                     let noted = run.first().note.written_out();
                     run.first_mut().note = FirstNote::Off;
@@ -252,9 +250,7 @@ impl Shared {
 
     pub(super) async fn rearm_first_prompt_bounds(self: &Arc<Self>) {
         let prepared = match self
-            .on_core(here!(), |shared| {
-                shared.rail().prepared_first_instructions()
-            })
+            .on_state(here!(), |state| state.rail().prepared_first_instructions())
             .await
         {
             Ok(prepared) => prepared,
@@ -270,8 +266,8 @@ impl Shared {
 
     pub(super) async fn settle_first_prompt(self: &Arc<Self>, id: &str, attempt: &str) {
         let (key, mark) = (id.to_owned(), attempt.to_owned());
-        self.on_core(here!(), move |shared| {
-            if let Some(Slot::Running(run)) = shared.runs().slot_mut(&key)
+        self.on_state(here!(), move |state| {
+            if let Some(Slot::Running(run)) = state.runs().slot_mut(&key)
                 && run.attempt() == mark
             {
                 run.first_mut().settle();
@@ -328,8 +324,8 @@ impl Shared {
         set: impl FnOnce(&mut FirstNote) + Send + 'static,
     ) {
         let (key, mark) = (id.to_owned(), attempt.to_owned());
-        self.on_core(here!(), move |shared| {
-            if let Some(Slot::Running(run)) = shared.runs().slot_mut(&key)
+        self.on_state(here!(), move |state| {
+            if let Some(Slot::Running(run)) = state.runs().slot_mut(&key)
                 && run.attempt() == mark
             {
                 set(&mut run.first_mut().note);
@@ -350,8 +346,8 @@ impl Shared {
             tick.tick().await;
             let key = delivery.to_owned();
             let unstarted = self
-                .on_core(here!(), move |shared| {
-                    shared.rail().instruction_prepared(&key)
+                .on_state(here!(), move |state| {
+                    state.rail().instruction_prepared(&key)
                 })
                 .await
                 .unwrap_or_else(|err| {
@@ -378,15 +374,15 @@ impl Shared {
         let (key, mark) = (id.to_owned(), attempt.to_owned());
         let repeat = self.note_repeat;
         let due = self
-            .on_core(here!(), move |shared| {
-                let mut runs = shared.runs();
+            .on_state(here!(), move |state| {
+                let mut runs = state.runs();
                 let Some(Slot::Running(run)) = runs.slot_mut(&key) else {
                     return Err(ControlFlow::Break(()));
                 };
                 if run.attempt() != mark || run.ended() {
                     return Err(ControlFlow::Break(()));
                 }
-                let now = (shared.clock)();
+                let now = (state.shared().clock)();
                 let note = &mut run.first_mut().note;
                 match note {
                     FirstNote::Unwritten(_) if unstarted => {
