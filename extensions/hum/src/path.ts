@@ -206,6 +206,10 @@ export const pathOf = ({ todo, kind, held, state, done, turn, question, link, pa
 
 		const rule = kind.machine.states[last.state]?.meta?.rule;
 
+		if (last.mark === "next" && rule !== undefined) step.mark = "optional";
+
+		if (last.mark === "next" && step.at === undefined && doneBy(kind, group.map((raw) => raw.state), name).kind === "you") step.at = { kind: "you" };
+
 		if (last.mark === "next" && rule !== undefined) step.note = [step.note, `Skipped when ${rule}`].filter((line) => line !== undefined).join("\n");
 
 		if (step.at === undefined && last.mark !== "done" && last.mark !== "skipped") {
