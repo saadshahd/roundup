@@ -39,9 +39,9 @@ impl Agents {
 
     pub async fn unlocked(&self) {
         self.shared
-            .on_core(here!(), |shared| {
-                drop(shared.rail());
-                drop(shared.runs());
+            .on_state(here!(), |state| {
+                drop(state.rail());
+                drop(state.runs());
             })
             .await;
     }
@@ -81,8 +81,8 @@ impl Agents {
         let agent = crate::rail::agent_id(id)?;
         let named = named.to_owned();
         self.shared
-            .on_core(here!(), move |shared| -> Result<bool, RpcError> {
-                let rail = shared.rail();
+            .on_state(here!(), move |state| -> Result<bool, RpcError> {
+                let rail = state.rail();
                 let parked = rail.node(agent)?;
                 let parked_engine = parked.engine().unwrap_or_else(models::current);
                 Ok(parked.kind() == NodeKind::Workstream && named != parked_engine)
@@ -127,8 +127,8 @@ impl Agents {
         let attribution = start_attribution.clone();
         let node = self
             .shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                let node = shared.rail().insert_ordered(
+            .on_state(here!(), move |state| -> Result<_, RpcError> {
+                let node = state.rail().insert_ordered(
                     NodeKind::Workstream,
                     &name,
                     parent.as_deref(),
@@ -137,12 +137,12 @@ impl Agents {
                     attribution.as_ref(),
                 )?;
                 if typed {
-                    shared
+                    state
                         .rail()
                         .set_user_named(crate::rail::agent_id(&node.id)?)?;
                 }
                 if let Some(creator) = creator {
-                    shared
+                    state
                         .rail()
                         .set_creator(crate::rail::agent_id(&node.id)?, &creator)?;
                 }
@@ -188,9 +188,9 @@ impl Agents {
         let scope = scope.unwrap_or_default();
         let (wire, actor) = (id.clone(), ctx.actor.clone());
         let kind = shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                shared.guard_reach(&actor, &wire, false)?;
-                Ok(shared.rail().node(crate::rail::agent_id(&wire)?)?.kind())
+            .on_state(here!(), move |state| -> Result<_, RpcError> {
+                state.shared().guard_reach(&actor, &wire, false)?;
+                Ok(state.rail().node(crate::rail::agent_id(&wire)?)?.kind())
             })
             .await?;
         if scope == RemoveScope::All && kind != NodeKind::Workstream {
