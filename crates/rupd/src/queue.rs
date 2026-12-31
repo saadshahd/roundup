@@ -69,7 +69,7 @@ impl Queuer {
             .collect())
     }
 
-    fn changed(&self) {
+    pub(crate) fn changed(&self) {
         self.bus
             .emit(Actor::daemon(), EventData::WorkstreamQueueChanged);
     }
@@ -154,7 +154,13 @@ impl Queuer {
 
     pub async fn state(&self) -> Result<QueueState, RpcError> {
         Ok(QueueState {
-            entries: self.agents.queue_entries().await?,
+            entries: self
+                .agents
+                .queue_entries()
+                .await?
+                .into_iter()
+                .filter(|entry| !self.agents.live_door(&entry.workstream))
+                .collect(),
         })
     }
 
