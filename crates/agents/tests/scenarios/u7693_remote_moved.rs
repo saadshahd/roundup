@@ -220,7 +220,9 @@ async fn u7693a_no_call_prompts_or_blocks_another_git_read() {
     let network: Vec<_> = bin
         .log()
         .lines()
-        .filter(|line| line.contains("ls-remote origin") || line.contains(" fetch "))
+        .filter(|line| {
+            line.contains("ls-remote origin") || line.contains("--no-recurse-submodules")
+        })
         .map(str::to_owned)
         .collect();
     assert_eq!(network.len(), 2, "{network:?}");

@@ -19,7 +19,7 @@ impl Fetches {
         let bin = tempfile::tempdir().unwrap();
         let program = bin.path().join("git");
         let script = format!(
-            "#!/bin/sh\n[ \"$1\" = fetch ] && echo $$ >> '{}'\nPATH='{}'\nexec git \"$@\"\n",
+            "#!/bin/sh\nfor a in \"$@\"; do [ \"$a\" = fetch ] && echo $$ >> '{}' && break; done\nPATH='{}'\nexec git \"$@\"\n",
             bin.path().join("pids").display(),
             path.display()
         );
