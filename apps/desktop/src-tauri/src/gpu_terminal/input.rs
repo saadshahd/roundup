@@ -559,6 +559,11 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
             let result = handle_native_pointer(&mut handle.session(), &ptr);
             match result {
                 Ok(events) => {
+                    if matches!(ptr.kind, PointerKind::Down)
+                        && matches!(ptr.button, PointerButton::Left)
+                    {
+                        super::render::keep_cursor_lit(window, manager, renders, terminal_id);
+                    }
                     emit_and_draw(window, manager, renders, terminal_id, events);
                     scroll_while_dragged_past_edge(window, manager, renders, terminal_id);
                 }
