@@ -567,7 +567,7 @@ impl Shared {
         };
         door.ended_by = match slot {
             Some(Slot::Running(run)) => run.ended_by(),
-            _ => None,
+            _ => door.ended_by.filter(|_| exited),
         };
         door.has_conversation = door.can_resume;
         door.feedback_drafts = drafts.get(id).copied().unwrap_or(0);

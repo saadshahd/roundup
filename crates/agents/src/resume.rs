@@ -174,10 +174,12 @@ impl Agents {
             }
             return self.shared.node_on_core(id).await;
         }
-        if resumption.tells_own_stop && self.ended_by_roundup(id).await {
+        if resumption.tells_own_stop
+            && let Some(line) = self.ended_by(id).await.and_then(own_stop_line)
+        {
             resumption.prompt = Some(match resumption.prompt.take() {
-                Some(prompt) => format!("{ROUNDUP_STOPPED_LINE}\n\n{prompt}"),
-                None => ROUNDUP_STOPPED_LINE.to_owned(),
+                Some(prompt) => format!("{line}\n\n{prompt}"),
+                None => line.to_owned(),
             });
         }
         let mut reserved = self.reserve_resume(id, &resumption).await?;
@@ -213,11 +215,10 @@ impl Agents {
         self.shared.node_on_core(id).await
     }
 
-    async fn ended_by_roundup(&self, id: &str) -> bool {
-        use contracts::agent::EndedBy;
+    /// Why `id`'s current Attempt ended: the live run's cause, else the stored one.
+    pub(super) async fn ended_by(&self, id: &str) -> Option<contracts::agent::EndedBy> {
         let target = id.to_owned();
-        let ended_by = self
-            .shared
+        self.shared
             .on_core(here!(), move |shared| {
                 let live = match shared.runs().slot(&target) {
                     Some(Slot::Running(run)) => run.ended_by(),
@@ -229,11 +230,7 @@ impl Agents {
                     Some(end.ended_by)
                 })
             })
-            .await;
-        matches!(
-            ended_by,
-            Some(EndedBy::AppQuit | EndedBy::DaemonRestart | EndedBy::Guard | EndedBy::Idle)
-        )
+            .await
     }
 
     /// Check the slot, allocate the Attempt and park the old run in `Slot::Resuming`.
@@ -639,8 +636,22 @@ impl Agents {
     }
 }
 
-const ROUNDUP_STOPPED_LINE: &str =
-    "roundup quit and ended your last turn; the user did not interrupt you. Go on with your order.";
+/// OSR1: what a resumed Agent is told about a stop roundup made; `None` after any other end.
+fn own_stop_line(by: contracts::agent::EndedBy) -> Option<&'static str> {
+    use contracts::agent::EndedBy;
+    match by {
+        EndedBy::AppQuit | EndedBy::DaemonRestart => Some(
+            "roundup quit and ended your last turn; the user did not interrupt you. Go on with your order.",
+        ),
+        EndedBy::Guard => Some(
+            "roundup stopped your program and ended your last turn; the user did not interrupt you. Go on with your order.",
+        ),
+        EndedBy::Idle => Some(
+            "roundup slept your idle program; the user did not interrupt you. Go on with your order.",
+        ),
+        EndedBy::UserStop | EndedBy::AgentExit | EndedBy::HostDied => None,
+    }
+}
 
 const START_NEVER_ARRIVED: &str = "its SessionStart signal never arrived";
 const START_FOR_OTHER_ATTEMPT: &str = "its SessionStart signal arrived for another Attempt";

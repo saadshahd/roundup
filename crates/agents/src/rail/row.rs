@@ -40,7 +40,14 @@ fn word(value: &impl serde::Serialize) -> Result<String, StoreError> {
 
 pub(super) const COLUMNS: &str = "SELECT id, kind, name, parent, ord, attempt, terminal_id,
                 worktree_path, worktree_branch, worktree_base, work, model, effort, engine,
-                conversation_id, conversation_cwd, auto, finished, opening_prompt, alert_level, start_attribution, visibility, machine, worktree_adopted, ci, route_reason, later, later_until, returned_at, settled FROM nodes";
+                conversation_id, conversation_cwd, auto, finished, opening_prompt, alert_level, start_attribution, visibility, machine, worktree_adopted, ci, route_reason, later, later_until, returned_at, settled, run_end FROM nodes";
+
+/// RS8854: the stored cause an Attempt ended with.
+#[derive(Deserialize)]
+pub(super) struct KeptEnd {
+    pub attempt: String,
+    pub end: contracts::agent::RunEnd,
+}
 
 pub(super) struct NodeRow {
     id: i64,
@@ -70,6 +77,7 @@ pub(super) struct NodeRow {
     returned_at: Option<i64>,
     settled: bool,
     conversation: Option<String>,
+    ended_by: Option<contracts::agent::EndedBy>,
 }
 
 impl NodeRow {
@@ -126,6 +134,16 @@ impl NodeRow {
             returned_at: row.get(28)?,
             settled: row.get(29)?,
             conversation: row.get(14)?,
+            ended_by: row
+                .get_ref(30)?
+                .as_str_or_null()?
+                .map(|_| row.get::<_, Json<KeptEnd>>(30).map(|json| json.0))
+                .transpose()?
+                .filter(|kept| {
+                    row.get(5)
+                        .is_ok_and(|now: i64| kept.attempt == now.to_string())
+                })
+                .map(|kept| kept.end.ended_by),
         })
     }
 
@@ -169,7 +187,7 @@ impl NodeRow {
             resume: None,
             overview: None,
             start_attribution: self.start_attribution,
-            ended_by: None,
+            ended_by: self.ended_by,
             waits: Vec::new(),
         };
         let role = match self.kind {

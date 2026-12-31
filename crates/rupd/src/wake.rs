@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use contracts::agent::{DigestEntry, RailNode, WakeParams, Woken};
+use contracts::agent::{DigestEntry, EndedBy, RailNode, WakeParams, Woken};
 use contracts::{Actor, ActorKind, Event, EventData, Kind};
 use rpc::{Bus, RpcError, code};
 use tokio::sync::broadcast::error::RecvError;
@@ -70,6 +70,14 @@ fn kind_of(nodes: &[RailNode], id: &str) -> Option<Kind> {
         .iter()
         .find(|node| node.id == id && node.is_agent())
         .and_then(agents::waits::kind_apart_from_wakes)
+}
+
+/// A finished waiter is told nothing, unless idleness ended it: a Message resumes that one.
+fn closed_for_good(nodes: &[RailNode], id: &str) -> bool {
+    kind_of(nodes, id) == Some(Kind::Done)
+        && !nodes.iter().any(|node| {
+            node.id == id && node.door().and_then(|door| door.ended_by) == Some(EndedBy::Idle)
+        })
 }
 
 fn finished_of(
@@ -222,7 +230,7 @@ impl Waker {
             }
             return None;
         }
-        if kind_of(nodes, &wake.waiter) == Some(Kind::Done) {
+        if closed_for_good(nodes, &wake.waiter) {
             if (wake.finished.clone(), wake.seen) != before {
                 let _ = self.messages.keep_wake(wake.id, &wake.finished, wake.seen);
             }
@@ -297,7 +305,7 @@ impl Waker {
             }
             return true;
         }
-        if kind_of(nodes, &wake.waiter) == Some(Kind::Done) {
+        if closed_for_good(nodes, &wake.waiter) {
             return false;
         }
         let state = match self.reader.load_state().await {

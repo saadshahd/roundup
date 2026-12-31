@@ -248,12 +248,7 @@ impl Rail {
             params![id.get()],
             |row| row.get(0),
         )?;
-        #[derive(serde::Deserialize)]
-        struct Kept {
-            attempt: String,
-            end: contracts::agent::RunEnd,
-        }
-        let kept: Option<Kept> = json.as_deref().map(serde_json::from_str).transpose()?;
+        let kept: Option<row::KeptEnd> = json.as_deref().map(serde_json::from_str).transpose()?;
         Ok(kept
             .filter(|kept| {
                 node.attempt()

@@ -306,6 +306,39 @@ async fn ise8838e_a_terminal_the_user_typed_into_stays() {
 }
 
 #[tokio::test]
+async fn ise8838d_an_idle_end_is_still_named_after_the_daemon_restarts() {
+    let mut f = Fixture::running("echo $$ > pid; sleep 300");
+    let (id, _) = idle_job(&f, "job").await;
+    let (mut watch, t0) = (IdleWatch::default(), Instant::now());
+    pass(&f, &mut watch, &id, t0).await;
+    pass(&f, &mut watch, &id, t0 + IDLE_END_AFTER).await;
+    crate::a8473e::end_of(&mut f, &id).await;
+
+    let tree = f.reopen().tree().await;
+    let node = tree.iter().find(|n| n.id == id).unwrap();
+    assert_eq!(node.door().unwrap().ended_by, Some(EndedBy::Idle));
+}
+
+#[tokio::test]
+async fn ise8838e_an_agent_that_exits_by_itself_closes_the_terminals_it_owns() {
+    let f = Fixture::running("echo $$ > pid; until [ -e quit ]; do sleep 0.02; done");
+    let (job, _) = idle_job(&f, "job").await;
+    let (terminal, _) = owned_terminal(&f, &job).await;
+    std::fs::write(f.dir.path().join("quit"), "").unwrap();
+    let start = std::time::Instant::now();
+    while f
+        .terminals
+        .list()
+        .await
+        .iter()
+        .any(|t| t.id == terminal && t.running)
+    {
+        assert!(start.elapsed() < Duration::from_secs(10), "still running");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+#[tokio::test]
 async fn ise8870a_a_user_prompt_to_an_idle_ended_job_resumes_it() {
     let f = Fixture::running(
         "echo \"$PWD $@\" >> argv.txt; echo $$ > pid; stty raw -echo; \

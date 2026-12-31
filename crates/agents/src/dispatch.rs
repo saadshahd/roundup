@@ -136,7 +136,8 @@ impl Agents {
             // AP3, AP6: an Agent's Steer is typed as the user's is; a finished target resumes
             // first, and a target waiting on the user takes no byte.
             // ISE8870a: a user's Steer resumes a Job that ended for idleness, as an Agent's does.
-            let (idle_ended, ended, unslotted) = {
+            let idle_ended = self.ended_by(&id).await == Some(contracts::agent::EndedBy::Idle);
+            let (ended, unslotted) = {
                 let id = id.clone();
                 self.shared
                     .on_core(here!(), move |shared| {
@@ -145,13 +146,7 @@ impl Agents {
                             Some(Slot::Running(run)) => Some(run),
                             _ => None,
                         };
-                        (
-                            run.is_some_and(|run| {
-                                run.ended_by() == Some(contracts::agent::EndedBy::Idle)
-                            }),
-                            run.is_some_and(|run| run.ended()),
-                            runs.slot(&id).is_none(),
-                        )
+                        (run.is_some_and(|run| run.ended()), runs.slot(&id).is_none())
                     })
                     .await
             };

@@ -122,7 +122,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Status revision | same | — |
 | Ordinal (`Ordinal`; an Attempt or Status revision on the wire: a canonical positive decimal string) | same | — |
 | Finish count (`Status.finished`, `finished`) | same | — |
-| End cause (`EndedBy`, `RunEnd`, `StatusEvent.end`, `ended_by`: why a run ended: `user_stop`, `agent_exit`, `guard`, `host_died`, `idle`) | same | — |
+| End cause (`EndedBy`, `RunEnd`, `StatusEvent.end`, `ended_by`: why a run ended: `user_stop`, `agent_exit`, `guard`, `host_died`, `app_quit`, `daemon_restart`, `idle`) | same | — |
 | Unseen (`unseen`, `UnseenState`) | Unread result | — |
 | Resume (`ResumeParams`, `ResumeMode`) | same | — |
 | Conversation fact (`RailNode.has_conversation`) | same | — |
