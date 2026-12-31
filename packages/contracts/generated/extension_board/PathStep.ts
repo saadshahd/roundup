@@ -9,6 +9,7 @@ import type * as extension_board$StepButton from "./StepButton";
 import type * as extension_board$StepShow from "./StepShow";
 export type PathStep = {
 	mark: extension_board$PathMark.PathMark,
+	keeps?: extension_board$PathMark.PathMark | null,
 	name: string,
 	link?: extension_board$PathLink.PathLink | null,
 	at?: extension_board$PathAt.PathAt | null,

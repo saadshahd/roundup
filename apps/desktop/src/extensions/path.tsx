@@ -23,14 +23,16 @@ export const Age = (props: { at: number }): JSX.Element => {
   return <time class="panel-age" datetime={new Date(props.at).toISOString()}>{copy.age(props.at, now())}</time>;
 };
 
-export const MarkGlyph = (props: { mark: PathMark; joined?: boolean }): JSX.Element => {
-  return <span class="panel-path-mark" data-mark={props.mark} role="img" aria-label={copy.marks[props.mark]}>
+export const MarkGlyph = (props: { mark: PathMark; keeps?: PathMark | null | undefined; joined?: boolean }): JSX.Element => {
+  const drawn = () => props.keeps ?? props.mark;
+
+  return <span class="panel-path-mark" data-mark={props.mark} data-keeps={props.keeps ?? undefined} role="img" aria-label={copy.marks[props.mark]}>
     <Show when={props.joined} fallback={<Dynamic component={icons[MARK_ICONS[props.mark]]} size={16} aria-hidden="true" />}>
       <svg class="panel-path-ring" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-        <Show when={props.mark !== "done" && props.mark !== "skipped" && props.mark !== "added"}><circle cx="8" cy="8" r="3.25" fill={props.mark === "now" || props.mark === "at-fault" ? "currentColor" : "none"} stroke="currentColor" stroke-width="1.5" stroke-dasharray={props.mark === "optional" ? "3 2.5" : undefined} /></Show>
-        <Show when={props.mark === "skipped"}><path d="M4.5 8h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></Show>
-        <Show when={props.mark === "done"}><path d="M5 8.2l2.2 2.2L11 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></Show>
-        <Show when={props.mark === "added"}><path d="M5.5 8h5M8 5.5v5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></Show>
+        <Show when={drawn() !== "done" && drawn() !== "skipped" && drawn() !== "added"}><circle cx="8" cy="8" r="3.25" fill={drawn() === "now" || drawn() === "at-fault" ? "currentColor" : "none"} stroke="currentColor" stroke-width="1.5" stroke-dasharray={drawn() === "optional" ? "3 2.5" : undefined} /></Show>
+        <Show when={drawn() === "skipped"}><path d="M4.5 8h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></Show>
+        <Show when={drawn() === "done"}><path d="M5 8.2l2.2 2.2L11 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></Show>
+        <Show when={drawn() === "added"}><path d="M4 8h8M8 4v8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></Show>
       </svg>
     </Show>
   </span>;
@@ -76,7 +78,7 @@ const PathRow = (props: { step: PathStep; index: number; id: string; draw: PathD
   const press = () => props.draw.press(element());
 
   const row = (): JSX.Element => <>
-    <MarkGlyph mark={props.step.mark} joined={props.joined} />
+    <MarkGlyph mark={props.step.mark} keeps={props.step.keeps} joined={props.joined} />
     <Show when={openable()} fallback={<Show when={props.step.action} fallback={<span class="panel-path-name">{props.step.name}</span>}>
       <button type="button" data-button="quiet" class="panel-path-name panel-path-press" onClick={press}>{props.step.name}</button>
     </Show>}>
