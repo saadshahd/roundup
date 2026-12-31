@@ -145,7 +145,7 @@ export const createEditor = (host: EditorHost) => {
 
 		const earlier = type.steps.slice(0, at).filter((one) => one.id !== "ask");
 
-		add("fails", { kind: "select", label: "If it fails", name: `${step.id}.fails`, value: step.fails ?? UNSET, options: [{ id: UNSET, label: "Stops the Todo" }, { id: "you", label: "It comes to you" }, ...earlier.map((one) => ({ id: one.id, label: `Back to ${one.name || one.id}` }))], action: { name: "hum.edit", args: {} } });
+		add("fails", { kind: "select", label: "If it fails", name: `${step.id}.fails`, value: step.fails ?? UNSET, options: [{ id: UNSET, label: "Stops the Todo" }, { id: "you", label: "It comes to you" }, ...earlier.map((one) => ({ id: one.id, label: `Back to ${one.name || one.id}, after ${MAX_FIXES} fixes to you` }))], action: { name: "hum.edit", args: {} } });
 
 		if (canBeOptional(step, type.end) || step.id === "review") {
 			add("optional", { kind: "text", text: "Optional" });
