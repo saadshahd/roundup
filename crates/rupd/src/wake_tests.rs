@@ -741,7 +741,6 @@ fn ended_node(id: &str, name: &str, by: &str) -> RailNode {
     serde_json::from_value(node).unwrap()
 }
 
-/// Whether a wake of a waiter ended `by` fires, on its deadline or on the awaited Agent's finish.
 async fn fires_for_a_waiter_ended(by: &str, on_deadline: bool) -> bool {
     let dir = tempfile::tempdir().unwrap();
     let origin = tokio::time::Instant::now();

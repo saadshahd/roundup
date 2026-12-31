@@ -565,10 +565,7 @@ impl Shared {
             ) => false,
             None | Some(Slot::Gone) => true,
         };
-        door.ended_by = match slot {
-            Some(Slot::Running(run)) => run.ended_by(),
-            _ => door.ended_by.filter(|_| exited),
-        };
+        door.ended_by = crate::resume::end_cause(rail, slot, id, door.can_resume)?;
         door.has_conversation = door.can_resume;
         door.feedback_drafts = drafts.get(id).copied().unwrap_or(0);
         door.can_resume &= exited;

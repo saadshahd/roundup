@@ -12,7 +12,6 @@ use crate::common::{Fixture, star, status_of, until_file};
 use crate::ise8838::idle_job;
 use crate::resume::CONVERSATION;
 
-/// The line each end by roundup adds; `""` after any other end.
 fn line(by: EndedBy) -> &'static str {
     match by {
         EndedBy::AppQuit | EndedBy::DaemonRestart => {
@@ -28,7 +27,6 @@ fn line(by: EndedBy) -> &'static str {
     }
 }
 
-/// Whether `notes` carry any end's line: all of them say the user did not interrupt.
 fn told_in(notes: &str) -> bool {
     notes.contains("the user did not interrupt you")
 }

@@ -5,6 +5,7 @@ use super::*;
 use crate::claude_code::{Holder, Permission};
 use crate::core::here;
 use crate::id::AgentId;
+use crate::rail::Rail;
 
 mod ack_timeout;
 mod extras;
@@ -215,20 +216,14 @@ impl Agents {
         self.shared.node_on_core(id).await
     }
 
-    /// Why `id`'s current Attempt ended: the live run's cause, else the stored one.
     pub(super) async fn ended_by(&self, id: &str) -> Option<contracts::agent::EndedBy> {
         let target = id.to_owned();
         self.shared
             .on_core(here!(), move |shared| {
-                let live = match shared.runs().slot(&target) {
-                    Some(Slot::Running(run)) => run.ended_by(),
-                    _ => None,
-                };
-                live.or_else(|| {
-                    let node = crate::rail::agent_id(&target).ok()?;
-                    let end = shared.rail().run_end(node).ok().flatten()?;
-                    Some(end.ended_by)
-                })
+                let runs = shared.runs();
+                end_cause(&shared.rail(), runs.slot(&target), &target, true)
+                    .ok()
+                    .flatten()
             })
             .await
     }
@@ -636,7 +631,21 @@ impl Agents {
     }
 }
 
-/// OSR1: what a resumed Agent is told about a stop roundup made; `None` after any other end.
+pub(super) fn end_cause(
+    rail: &Rail,
+    slot: Option<&Slot>,
+    id: &str,
+    stored: bool,
+) -> Result<Option<contracts::agent::EndedBy>, RpcError> {
+    Ok(match slot {
+        Some(Slot::Running(run)) => run.ended_by(),
+        None | Some(Slot::Gone) if stored => rail
+            .run_end(crate::rail::agent_id(id)?)?
+            .map(|end| end.ended_by),
+        _ => None,
+    })
+}
+
 fn own_stop_line(by: contracts::agent::EndedBy) -> Option<&'static str> {
     use contracts::agent::EndedBy;
     match by {

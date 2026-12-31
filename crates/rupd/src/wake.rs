@@ -72,7 +72,6 @@ fn kind_of(nodes: &[RailNode], id: &str) -> Option<Kind> {
         .and_then(agents::waits::kind_apart_from_wakes)
 }
 
-/// A finished waiter is told nothing, unless idleness ended it: a Message resumes that one.
 fn closed_for_good(nodes: &[RailNode], id: &str) -> bool {
     kind_of(nodes, id) == Some(Kind::Done)
         && !nodes.iter().any(|node| {

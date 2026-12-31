@@ -330,10 +330,6 @@ impl Shared {
             .collect()
     }
 
-    /// AF8717f: free disk by saving and deleting ended Agents' folders when the volume holding
-    /// the Project's Agent folders is under the Disk floor. Runs at each Agent end and every ten
-    /// minutes; an ended folder that cannot go is logged, and nothing ended is not a failure.
-    /// ISE8838e: a program that exits by itself closes what it owns, as a stop does.
     pub(super) fn spawn_close_owned(&self, id: &str) {
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             return;
@@ -346,6 +342,9 @@ impl Shared {
         });
     }
 
+    /// AF8717f: free disk by saving and deleting ended Agents' folders when the volume holding
+    /// the Project's Agent folders is under the Disk floor. Runs at each Agent end and every ten
+    /// minutes; an ended folder that cannot go is logged, and nothing ended is not a failure.
     pub(super) fn spawn_sweep(&self) {
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             return;

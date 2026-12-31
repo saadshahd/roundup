@@ -323,19 +323,9 @@ async fn ise8838d_an_idle_end_is_still_named_after_the_daemon_restarts() {
 async fn ise8838e_an_agent_that_exits_by_itself_closes_the_terminals_it_owns() {
     let f = Fixture::running("echo $$ > pid; until [ -e quit ]; do sleep 0.02; done");
     let (job, _) = idle_job(&f, "job").await;
-    let (terminal, _) = owned_terminal(&f, &job).await;
+    let (_, owned) = owned_terminal(&f, &job).await;
     std::fs::write(f.dir.path().join("quit"), "").unwrap();
-    let start = std::time::Instant::now();
-    while f
-        .terminals
-        .list()
-        .await
-        .iter()
-        .any(|t| t.id == terminal && t.running)
-    {
-        assert!(start.elapsed() < Duration::from_secs(10), "still running");
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
+    until_holds("the owned Terminal closes", || !alive(&owned)).await;
 }
 
 #[tokio::test]
