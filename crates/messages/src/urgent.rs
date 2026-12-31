@@ -50,12 +50,12 @@ impl Messages {
         for message in taken {
             ctx.emit(EventData::MessageDelivered(message.into()));
         }
-        let interrupted = match self.inner.inbox.get() {
-            Some(inbox) if !lines.is_empty() => inbox.take_door_interrupt(&p.id).await,
-            _ => false,
+        let lead = match self.inner.inbox.get() {
+            Some(inbox) if !lines.is_empty() => inbox.take_lead_line(&p.id).await,
+            _ => None,
         };
-        if interrupted {
-            lines.insert(0, agents::DOOR_INTERRUPT_LINE.to_owned());
+        if let Some(lead) = lead {
+            lines.insert(0, lead.to_owned());
         }
         Ok(contracts::message::Urgent {
             text: lines.join("\n"),

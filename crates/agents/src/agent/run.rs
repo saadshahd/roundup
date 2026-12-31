@@ -8,7 +8,7 @@ use rpc::RpcError;
 use serde_json::Value;
 use tokio::sync::{oneshot, watch};
 
-use super::states::{DoorInterrupt, Naming, Resume, SideChannel};
+use super::states::{Naming, Resume, SideChannel};
 use crate::first_prompt::FirstNote;
 use crate::models::Adapter;
 use crate::rail::KeptEnd;
@@ -37,7 +37,7 @@ pub(crate) enum Slot {
         starred: bool,
         terminal_id: Option<String>,
         parked: VecDeque<(Actor, Value)>,
-        done: tokio::sync::oneshot::Sender<Result<(), RpcError>>,
+        done: crate::resume::Done,
     },
     Running(Run),
     ResumeCleanup {
@@ -318,7 +318,6 @@ pub(crate) struct Run {
     starred: bool,
     steer: Option<SteerWait>,
     interrupt: Option<oneshot::Sender<()>>,
-    door_interrupt: DoorInterrupt,
     named: Naming,
     terminal_id: String,
     end_hint: Option<(EndedBy, Option<String>)>,
@@ -358,7 +357,6 @@ impl Run {
             starred: false,
             steer: None,
             interrupt: None,
-            door_interrupt: DoorInterrupt::Absent,
             named: if named { Naming::Settled } else { Naming::Open },
             terminal_id,
             end_hint: None,
@@ -473,6 +471,10 @@ impl Run {
             true,
             named,
         )
+    }
+
+    pub(crate) fn renumber(&mut self, attempt: Ordinal) {
+        self.attempt = attempt;
     }
 
     pub(crate) fn attempt(&self) -> &str {
@@ -792,18 +794,6 @@ impl Run {
         self.interrupt
             .as_ref()
             .is_some_and(|waiting| !waiting.is_closed())
-    }
-
-    pub(crate) fn set_door_interrupted(&mut self, on: bool) {
-        self.door_interrupt = if on {
-            DoorInterrupt::Pending
-        } else {
-            DoorInterrupt::Absent
-        };
-    }
-
-    pub(crate) fn door_interrupted(&self) -> bool {
-        self.door_interrupt == DoorInterrupt::Pending
     }
 
     pub(crate) fn take_interrupt(&mut self) -> Option<oneshot::Sender<()>> {

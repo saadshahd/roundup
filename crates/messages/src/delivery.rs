@@ -306,6 +306,13 @@ fn ready(kind: Kind, label: &str) -> bool {
         && (matches!(kind, Kind::Idle | Kind::Blocked | Kind::Error) || at_prompt(kind, label))
 }
 
+pub(super) fn sleeping(node: &RailNode) -> bool {
+    node.asleep()
+        || node
+            .status()
+            .is_some_and(|status| status.label == agents::ASLEEP)
+}
+
 pub(super) fn takes_now(node: &RailNode) -> bool {
     !ended(node)
         && !node.asleep()
@@ -544,7 +551,8 @@ pub(super) fn reconcile_into(
         None
     };
     if let Some(through) = through.filter(|_| {
-        !retiring && matches!(step::door_event(retained, Event::ReceiverExit), Event::Busy)
+        !retiring
+            && (!closed || matches!(step::door_event(retained, Event::ReceiverExit), Event::Busy))
     }) {
         if through.0 < at.0 {
             store.atomically(|store| {
@@ -565,15 +573,12 @@ pub(super) fn reconcile_into(
             Event::ReceiverExit
         )
     }) {
-        let rebind = (through.0 < at.0).then_some((at.0, 0));
-        let keep = Some(rebind);
         let (dropped, notes) = store.atomically(|store| {
             let dropped = store.drop_all_pending(
                 agent,
                 Reason::ReceiverGone,
                 through,
                 gone_drops,
-                keep,
                 restart,
             )?;
             let notes = return_notes(store, agent, &dropped)?;

@@ -234,6 +234,26 @@ impl Rail {
         Ok(())
     }
 
+    pub fn carry_run_end(
+        &mut self,
+        id: AgentId,
+        attempt: &contracts::agent::Ordinal,
+    ) -> Result<(), StoreError> {
+        self.db.execute(
+            "UPDATE nodes SET run_end = json_set(run_end, '$.attempt', ?) WHERE id = ?",
+            params![attempt.as_str(), id.get()],
+        )?;
+        Ok(())
+    }
+
+    pub fn forget_run_end(&mut self, id: AgentId) -> Result<(), StoreError> {
+        self.db.execute(
+            "UPDATE nodes SET run_end = NULL WHERE id = ?",
+            params![id.get()],
+        )?;
+        Ok(())
+    }
+
     /// RS8854: the cause the current Attempt of `id` ended with, `None` before an end or when
     /// the stored one belongs to an earlier Attempt.
     pub fn run_end(&self, id: AgentId) -> Result<Option<contracts::agent::RunEnd>, StoreError> {

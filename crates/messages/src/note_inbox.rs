@@ -65,8 +65,8 @@ pub trait NoteInbox: Send + Sync {
     fn read_stop(&self, _agent: &str, _attempt: &str, _payload: &Value) -> agents::StopRead {
         agents::StopRead::Off
     }
-    async fn take_door_interrupt(&self, _agent: &str) -> bool {
-        false
+    async fn take_lead_line(&self, _agent: &str) -> Option<&'static str> {
+        None
     }
 }
 
@@ -169,8 +169,8 @@ impl NoteInbox for agents::Agents {
         agents::Agents::read_stop(self, agent, attempt, payload)
     }
 
-    async fn take_door_interrupt(&self, agent: &str) -> bool {
-        agents::Agents::take_door_interrupt(self, agent).await
+    async fn take_lead_line(&self, agent: &str) -> Option<&'static str> {
+        agents::Agents::take_lead_line(self, agent).await
     }
 }
 

@@ -745,7 +745,6 @@ impl Store {
         reason: Reason,
         through: Binding,
         gone: fn(&[Message]) -> Vec<u32>,
-        keep: Option<Option<Binding>>,
         notes_wait: bool,
     ) -> Result<Vec<Message>, Error> {
         let mut dropped = Vec::new();
@@ -762,13 +761,7 @@ impl Store {
             }
             let note =
                 notes_wait && message.kind == MessageKind::Note && message.from == Actor::daemon();
-            if let Some(rebind) = keep
-                && (note || self.in_flight(message.id)?)
-            {
-                if let Some(at) = rebind {
-                    self.bind(message.id, at)?;
-                    self.clear_flight(message.id)?;
-                }
+            if note || self.in_flight(message.id)? {
                 continue;
             }
             let changed = self

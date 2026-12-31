@@ -62,13 +62,6 @@ impl Shared {
 }
 
 impl Agents {
-    fn holds_unsent_input(&self, terminal: &str) -> bool {
-        self.shared
-            .terminals
-            .read_screen(terminal, None)
-            .map_or(true, |screen| prompt_holds_text(&screen.lines))
-    }
-
     pub async fn is_door(&self, id: &str) -> bool {
         let id = id.to_owned();
         self.shared
@@ -246,14 +239,9 @@ impl Agents {
                     let Some(Slot::Running(run)) = runs.slot(&node.id) else {
                         continue;
                     };
-                    let Some(status) = run.view().status.as_ref().filter(|s| s.kind == Kind::Idle)
-                    else {
-                        continue;
-                    };
-                    if run.ended() || run.closing() {
-                        continue;
+                    if let Some(rest) = state.shared().rest(run) {
+                        idle.push((node.id.clone(), run.terminal_id().to_owned(), rest));
                     }
-                    idle.push((node.id.clone(), run.terminal_id().to_owned(), status.since));
                 }
                 Ok(idle)
             })
@@ -261,7 +249,8 @@ impl Agents {
         watch
             .seen
             .retain(|id, _| idle.iter().any(|(i, ..)| i == id));
-        for (id, terminal, since) in idle {
+        for (id, terminal, rest) in idle {
+            let since = rest.since;
             let from = match watch.seen.get(&id) {
                 Some((seen_since, at)) if *seen_since == since => *at,
                 _ => {
@@ -269,31 +258,18 @@ impl Agents {
                     now
                 }
             };
-            let from = self
-                .shared
-                .terminals
-                .last_user_input(&terminal)
-                .map_or(from, |typed| typed.max(from));
+            let from = rest.typed.map_or(from, |typed| typed.max(from));
             if now.duration_since(from) >= IDLE_END_AFTER {
-                if self.holds_unsent_input(&terminal) {
+                if self.shared.holds_unsent_input(&terminal) {
                     watch.seen.insert(id, (since, now));
                     continue;
                 }
-                due.push(id);
+                due.push((id, rest));
             }
         }
         let mut ended = Vec::new();
-        for id in due {
-            let end = self
-                .shared
-                .end_with(
-                    Actor::daemon(),
-                    &id,
-                    crate::ending::Ending::Asleep,
-                    RailPublication::Immediate,
-                )
-                .await;
-            match end {
+        for (id, rest) in due {
+            match self.shared.put_to_sleep(&id, rest).await {
                 Ok(()) => ended.push(id),
                 Err(err) => log::warn!("agents: could not end idle {id}: {err}"),
             }

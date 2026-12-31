@@ -21,6 +21,8 @@ fixedbitset = "0.5"
 thiserror.workspace = true
 
 [dev-dependencies]
+agents = { path = "../agents", features = ["test-support"] }
+terminal = { path = "../terminal", features = ["test-support"] }
 allocation-counter = "0.8.1"
 rusqlite = { workspace = true, features = ["hooks", "trace"] }
 rusqlite_migration.workspace = true

@@ -233,41 +233,21 @@ async fn a2693a_failed_start_does_not_publish_the_requested_mode() {
 
 #[tokio::test]
 async fn b2693b_note_mode_matches_the_receiver_attempt() {
-    use std::io::{BufRead, BufReader};
-    use std::os::unix::net::UnixListener;
     let f = Arc::new(Fixture::running("echo \"$@\" > argv.txt; sleep 30"));
     let node = exited_with_conversation(&f, CONVERSATION).await;
     let yolo = resume_in_mode(&f, &node, Some("yolo")).await;
-    let argv = until_resumed(&f).await;
-    let socket = argv
-        .split_whitespace()
-        .skip_while(|word| *word != "--messaging-socket-path")
-        .nth(1)
-        .unwrap();
-    let mut listener = UnixListener::bind(socket).unwrap();
-    let sessions = f.dir.path().join("sessions");
-    std::fs::create_dir_all(&sessions).unwrap();
-    let pid = std::process::id();
-    std::fs::write(
-        sessions.join(format!("{pid}.json")),
-        json!({"pid":pid,"sessionId":CONVERSATION,"messagingSocketPath":socket,"peerProtocol":1})
-            .to_string(),
-    )
-    .unwrap();
-    std::fs::write(
-        sessions.join(format!("{pid}.test.key")),
-        json!({"peerToken":"test-token"}).to_string(),
-    )
-    .unwrap();
     for (sender, expected) in [
         ("normal sender", "bypassPermissions"),
         ("YOLO sender", "default"),
     ] {
         if expected == "default" {
             resume_in_mode(&f, &yolo, Some("normal")).await;
-            drop(listener);
-            listener = UnixListener::bind(socket).unwrap();
         }
+        let read = Arc::<std::sync::Mutex<Vec<String>>>::default();
+        f.agents
+            .listen_for_test(&node.id, Arc::clone(&read))
+            .await
+            .unwrap();
         f.agents
             .inbox_write(
                 &node.id,
@@ -281,17 +261,8 @@ async fn b2693b_note_mode_matches_the_receiver_attempt() {
             )
             .await
             .unwrap();
-        let (stream, _) = listener.accept().unwrap();
-        let lines: Vec<Value> = BufReader::new(stream)
-            .lines()
-            .map(|line| serde_json::from_str(&line.unwrap()).unwrap())
-            .collect();
-        assert!(
-            lines[1]["message"]["content"]
-                .as_str()
-                .unwrap()
-                .contains(&format!("from-mode=\"{expected}\""))
-        );
+        crate::common::until_holds("the note", || !read.lock().unwrap().is_empty()).await;
+        assert!(read.lock().unwrap()[0].contains(&format!("from-mode=\"{expected}\"")));
     }
 }
 

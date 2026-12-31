@@ -73,7 +73,6 @@ impl Agents {
                     conversation: Some((&conversation, &cwd)),
                     fork: true,
                     prompt: None,
-                    tells_own_stop: true,
                     publication: RailPublication::Immediate,
                     mode: None,
                     permission_mode: None,

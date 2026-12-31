@@ -51,9 +51,9 @@ impl Shared {
             if by_door {
                 let target = id.to_owned();
                 self.on_state(here!(), move |state| {
-                    if let Some(Slot::Running(run)) = state.runs().slot_mut(&target) {
-                        run.set_door_interrupted(true);
-                    }
+                    state
+                        .shared()
+                        .owe_lead(&target, agent::LeadLine::DoorInterrupt);
                 })
                 .await;
             }

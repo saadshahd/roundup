@@ -1,16 +1,21 @@
 #![allow(clippy::disallowed_methods)]
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 
 use crate::Daemon;
 use crate::auto_tests::{as_door, call, door};
 use crate::settlement::{Settlements, settle_all};
-use crate::tests::daemon_with_launcher;
+use crate::tests::ask;
 
 const CONVERSATION: &str = "00000000-0000-4000-8000-00000000a517";
 
 fn open(project: &Path) -> Daemon {
+    open_with(project, |agents| agents)
+}
+
+fn open_with(project: &Path, configure: impl FnOnce(agents::Agents) -> agents::Agents) -> Daemon {
     use std::os::unix::fs::PermissionsExt;
     let fake = project.join("fake-claude");
     std::fs::write(
@@ -18,7 +23,8 @@ fn open(project: &Path) -> Daemon {
         format!(
             "#!/bin/sh\ncase \"$1\" in\n--version) echo '2.1.300 (Claude Code)'; exit 0;;\n\
              plugin) echo 'Q11 runtime hook closure: 1 pass'; exit 0;;\nesac\n\
-             echo start >> {}/launches\nexec sleep 300\n",
+             printf '\\033]0;\\342\\234\\263 Claude Code\\007'\n\
+             echo $$ >> {}/launches\nexec sleep 300\n",
             project.display()
         ),
     )
@@ -26,16 +32,21 @@ fn open(project: &Path) -> Daemon {
     std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
     let rup = project.join("rup");
     std::fs::write(&rup, "").unwrap();
-    daemon_with_launcher(
-        project,
-        &project.join("data"),
-        agents::claude_code::Launcher::new(
-            fake.to_str().unwrap(),
-            project.join("claude.json"),
-            rup,
-            None,
-        ),
-    )
+    let transcripts = project.join("projects/-fixture");
+    std::fs::create_dir_all(&transcripts).unwrap();
+    std::fs::write(transcripts.join(format!("{CONVERSATION}.jsonl")), "{}\n").unwrap();
+    let launcher = agents::claude_code::Launcher::new(
+        fake.to_str().unwrap(),
+        project.join("claude.json"),
+        rup,
+        None,
+    );
+    let daemon = Daemon::open_stores_idle(project, &project.join("data"), |agents| {
+        configure(agents.with_launcher_for_test(launcher))
+    })
+    .unwrap();
+    daemon.sender.get().unwrap().listen();
+    daemon
 }
 
 fn launches(project: &Path) -> usize {
@@ -71,35 +82,121 @@ async fn node(daemon: &Daemon, id: &str) -> Value {
         .clone()
 }
 
-async fn quiet(daemon: &Daemon, id: &str) {
+async fn signal(daemon: &Daemon, id: &str, payload: Value) {
     let attempt = node(daemon, id).await["attempt"].clone();
-    for payload in [
-        json!({"hook_event_name":"SessionStart","session_id":CONVERSATION,"source":"startup"}),
-        json!({"hook_event_name":"UserPromptSubmit","prompt":"go"}),
-        json!({"hook_event_name":"Stop"}),
-    ] {
-        call(
-            daemon,
-            "agent.signal",
-            json!({"id":id,"attempt":attempt,"payload":payload}),
-        )
-        .await;
+    let params = json!({"id":id,"attempt":attempt,"payload":payload});
+    call(daemon, "agent.signal", params).await;
+}
+
+async fn session(daemon: &Daemon, id: &str, source: &str) {
+    let payload =
+        json!({"hook_event_name":"SessionStart","session_id":CONVERSATION,"source":source});
+    signal(daemon, id, payload).await;
+}
+
+async fn begin(daemon: &Daemon, id: &str, prompt: &str) {
+    let payload = json!({"hook_event_name":"UserPromptSubmit","prompt":prompt});
+    signal(daemon, id, payload).await;
+}
+
+async fn stop(daemon: &Daemon, id: &str) {
+    signal(daemon, id, json!({"hook_event_name":"Stop"})).await;
+}
+
+async fn quiet(daemon: &Daemon, id: &str) {
+    session(daemon, id, "startup").await;
+    begin(daemon, id, "go").await;
+    stop(daemon, id).await;
+}
+
+type Read = Arc<Mutex<Vec<String>>>;
+
+async fn until(what: &str, holds: impl AsyncFn() -> bool) {
+    let bound = std::time::Duration::from_secs(10);
+    let found = crate::test_support::until_async(bound, what, async || holds().await.then_some(()));
+    Box::pin(found).await;
+}
+
+async fn pause(ms: u64) {
+    tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
+}
+
+async fn listened(daemon: &Daemon, id: &str, source: &str) -> Read {
+    let read = Read::default();
+    let agents = &daemon.agents;
+    agents.listen_for_test(id, Arc::clone(&read)).await.unwrap();
+    session(daemon, id, source).await;
+    until("the started program", async || {
+        node(daemon, id).await["status"]["label"] != "starting"
+    })
+    .await;
+    as_door(daemon, id, "agent.channelUp", json!({"id":id})).await;
+    read
+}
+
+async fn woken(daemon: &Daemon, project: &Path, asleep: &Value, started: usize) -> Read {
+    let id = asleep["id"].as_str().unwrap();
+    until("the wake's launch", async || launches(project) > started).await;
+    until("the wake's Attempt", async || {
+        node(daemon, id).await["attempt"] != asleep["attempt"]
+    })
+    .await;
+    listened(daemon, id, "resume").await
+}
+
+async fn takes(daemon: &Daemon, id: &str, read: &Read, count: usize) -> Vec<String> {
+    for at in 0..count {
+        until("a Message", async || read.lock().unwrap().len() > at).await;
+        let text = read.lock().unwrap()[at].clone();
+        let list = call(daemon, "message.list", json!({"to":id})).await;
+        let waiting = list.as_array().unwrap().iter().find(|message| {
+            message["status"] == "pending" && text.contains(message["body"].as_str().unwrap())
+        });
+        let waiting = waiting.unwrap_or_else(|| panic!("{text} came again"))["id"].as_u64();
+        let messages = daemon.sender.get().unwrap();
+        messages.confirm_inbox(id, &[waiting.unwrap().try_into().unwrap()]);
+        begin(daemon, id, &text).await;
+        stop(daemon, id).await;
     }
+    pause(300).await;
+    read.lock().unwrap().clone()
+}
+
+async fn slept(daemon: &Daemon, id: &str) -> Value {
+    daemon.agents.sleep_for_test(id).await.unwrap();
+    node(daemon, id).await
+}
+
+fn waking(daemon: &Daemon) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(daemon.waker().unwrap().run(daemon.bus.subscribe()))
+}
+
+fn pass_deadlines(daemon: &Daemon, project: &Path) {
+    rusqlite::Connection::open(project.join("data/project.db"))
+        .unwrap()
+        .execute("UPDATE wakes SET due_at = 1", [])
+        .unwrap();
+    daemon.wake_notify.notify_one();
 }
 
 async fn child(daemon: &Daemon, project: &Path, door: &str, role: &str) -> String {
-    let id = as_door(
-        daemon,
-        door,
-        "agent.spawn",
-        json!({"cwd":project,"role":role,"order":{"kind":"work","ask":"ask","limits":[]}}),
-    )
-    .await["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let id = spawned(daemon, project, door, role).await;
     quiet(daemon, &id).await;
     id
+}
+
+async fn ordered(daemon: &Daemon, project: &Path, door: &str, role: &str) -> String {
+    let id = spawned(daemon, project, door, role).await;
+    let read = listened(daemon, &id, "startup").await;
+    takes(daemon, &id, &read, 1).await;
+    id
+}
+
+async fn spawned(daemon: &Daemon, project: &Path, door: &str, role: &str) -> String {
+    let order = json!({"kind":"work","ask":"ask","limits":[]});
+    let params = json!({"cwd":project,"role":role,"order":order});
+    let node = as_door(daemon, door, "agent.spawn", params).await;
+    node["id"].as_str().unwrap().to_owned()
 }
 
 fn kept(node: &Value) -> Value {
@@ -202,4 +299,242 @@ async fn asl6_a_restart_keeps_asleep_agents_asleep() {
         assert_eq!(after[0][field], pending[0][field], "{after}");
     }
     assert_eq!(launches(project.path()), started);
+}
+
+#[tokio::test]
+async fn asl7_a_question_to_an_asleep_door_does_not_need_the_user() {
+    let project = tempfile::tempdir().unwrap();
+    let daemon = open(project.path());
+    let door = door(&daemon).await;
+    quiet(&daemon, &door).await;
+    let job = ordered(&daemon, project.path(), &door, "job").await;
+    let _listening = listening(&daemon).await;
+    let asleep = slept(&daemon, &door).await;
+    let started = launches(project.path());
+
+    begin(&daemon, &job, "go on").await;
+    let question = json!({"to":door,"kind":"question","body":"left or right?"});
+    let asks = async {
+        as_door(&daemon, &job, "message.send", question).await;
+        stop(&daemon, &job).await;
+        let mut kinds = std::collections::BTreeSet::new();
+        for _ in 0..50 {
+            let status = node(&daemon, &job).await["status"].clone();
+            kinds.insert(status["kind"].as_str().unwrap().to_owned());
+            pause(20).await;
+        }
+        kinds
+    };
+    let wake = async {
+        let read = woken(&daemon, project.path(), &asleep, started).await;
+        takes(&daemon, &door, &read, 1).await
+    };
+    let (kinds, read) = tokio::join!(asks, wake);
+
+    assert_eq!(kinds.into_iter().collect::<Vec<_>>(), ["blocked"]);
+    assert_eq!(read.len(), 1, "{read:?}");
+    assert!(read[0].contains("left or right?"), "{read:?}");
+    assert_eq!(launches(project.path()), started + 1);
+}
+
+#[tokio::test]
+async fn asl9_a_finished_agent_wakes_an_asleep_waiter() {
+    for restarts in [false, true] {
+        let project = tempfile::tempdir().unwrap();
+        let mut daemon = open(project.path());
+        let door = door(&daemon).await;
+        quiet(&daemon, &door).await;
+        let job = ordered(&daemon, project.path(), &door, "job").await;
+        begin(&daemon, &job, "work").await;
+        let waiter = ordered(&daemon, project.path(), &door, "consult").await;
+        let asked = as_door(&daemon, &waiter, "agent.wake", json!({"ids":[job]})).await;
+        assert_eq!(asked["fired"], false, "{asked}");
+        let mut asleep = slept(&daemon, &waiter).await;
+        let started = launches(project.path());
+        if restarts {
+            drop(daemon);
+            daemon = open(project.path());
+            asleep = node(&daemon, &waiter).await;
+        }
+        let waker = waking(&daemon);
+        if !restarts {
+            pause(300).await;
+            assert_eq!(launches(project.path()), started);
+            stop(&daemon, &job).await;
+        }
+
+        let read = woken(&daemon, project.path(), &asleep, started).await;
+        let read = takes(&daemon, &waiter, &read, 1).await;
+
+        assert_eq!(read.len(), 1, "{read:?}");
+        assert!(read[0].contains("[wake]"), "{read:?}");
+        assert_eq!(launches(project.path()), started + 1);
+        waker.abort();
+    }
+}
+
+#[tokio::test]
+async fn asl9_a_deadline_wakes_an_asleep_waiter() {
+    let project = tempfile::tempdir().unwrap();
+    let daemon = open(project.path());
+    let door = door(&daemon).await;
+    quiet(&daemon, &door).await;
+    let job = ordered(&daemon, project.path(), &door, "job").await;
+    begin(&daemon, &job, "work").await;
+    let waiter = ordered(&daemon, project.path(), &door, "consult").await;
+    as_door(&daemon, &waiter, "agent.wake", json!({"ids":[job]})).await;
+    let asleep = slept(&daemon, &waiter).await;
+    let started = launches(project.path());
+    let waker = waking(&daemon);
+
+    pass_deadlines(&daemon, project.path());
+    let read = woken(&daemon, project.path(), &asleep, started).await;
+    let read = takes(&daemon, &waiter, &read, 1).await;
+
+    assert_eq!(read.len(), 1, "{read:?}");
+    assert!(read[0].contains("deadline"), "{read:?}");
+    assert_eq!(launches(project.path()), started + 1);
+    waker.abort();
+}
+
+#[tokio::test]
+async fn asl11_reads_and_edits_start_nothing() {
+    let project = tempfile::tempdir().unwrap();
+    let daemon = open(project.path());
+    let door = door(&daemon).await;
+    quiet(&daemon, &door).await;
+    let job = ordered(&daemon, project.path(), &door, "job").await;
+    let todo = call(&daemon, "todo.create", json!({"title":"task","owner":job})).await;
+    call(&daemon, "pad.create", json!({"name":"notes","home":door})).await;
+    let terminal = node(&daemon, &job).await["terminal_id"].clone();
+    let _listening = listening(&daemon).await;
+    let asleep = slept(&daemon, &job).await;
+    let started = launches(project.path());
+
+    for (method, params) in [
+        ("rail.tree", Value::Null),
+        ("terminal.screen", json!({"id":terminal})),
+        ("terminal.read", json!({"id":terminal,"after":0})),
+        ("todo.list", json!({"owner":job})),
+        ("todo.update", json!({"id":todo["id"],"title":"retitled"})),
+        ("pad.append", json!({"name":"notes","text":"more"})),
+    ] {
+        let line = json!({"id":1,"method":method,"params":params}).to_string();
+        let answer = ask(&daemon, &line).await;
+        assert!(answer.get("error").is_none(), "{method}: {answer}");
+    }
+    pause(300).await;
+
+    assert_eq!(launches(project.path()), started);
+    assert_eq!(kept(&node(&daemon, &job).await), kept(&asleep));
+}
+
+#[tokio::test]
+async fn asl13_wakes_at_once_start_one_program() {
+    let project = tempfile::tempdir().unwrap();
+    let daemon = open(project.path());
+    let door = door(&daemon).await;
+    quiet(&daemon, &door).await;
+    let job = ordered(&daemon, project.path(), &door, "job").await;
+    begin(&daemon, &job, "work").await;
+    let waiter = ordered(&daemon, project.path(), &door, "consult").await;
+    as_door(&daemon, &waiter, "agent.wake", json!({"ids":[job]})).await;
+    let asleep = slept(&daemon, &waiter).await;
+    let started = launches(project.path());
+    let waker = waking(&daemon);
+
+    pass_deadlines(&daemon, project.path());
+    let note = |body: &str| json!({"to":waiter,"kind":"note","body":body});
+    let (_, _, _, read) = tokio::join!(
+        call(&daemon, "agent.resume", json!({"id":waiter})),
+        call(&daemon, "message.send", note("from the user")),
+        as_door(&daemon, &door, "message.send", note("from the Door")),
+        async {
+            until("the wake's launch", async || {
+                launches(project.path()) > started
+            })
+            .await;
+            pause(500).await;
+            let read = woken(&daemon, project.path(), &asleep, started).await;
+            takes(&daemon, &waiter, &read, 3).await
+        }
+    );
+
+    assert_eq!(read.len(), 3, "{read:?}");
+    for text in ["from the user", "from the Door", "deadline"] {
+        let holding = read.iter().filter(|m| m.contains(text)).count();
+        assert_eq!(holding, 1, "{text}: {read:?}");
+    }
+    assert_eq!(launches(project.path()), started + 1);
+    let attempt = |node: &Value| node["attempt"].as_str().unwrap().parse::<u32>().unwrap();
+    let after = node(&daemon, &waiter).await;
+    assert_eq!(attempt(&after), attempt(&asleep) + 1);
+    waker.abort();
+}
+
+#[tokio::test]
+async fn asl14_a_failed_wake_keeps_agent_and_messages() {
+    tokio::join!(Box::pin(failed_wake(false)), Box::pin(failed_wake(true)));
+}
+
+async fn failed_wake(silent: bool) {
+    let bound = std::time::Duration::from_secs(3);
+    let project = tempfile::tempdir().unwrap();
+    let reopen = || open_with(project.path(), |agents| agents.with_resume_ack_bound(bound));
+    let mut daemon = reopen();
+    let door = door(&daemon).await;
+    quiet(&daemon, &door).await;
+    let job = ordered(&daemon, project.path(), &door, "job").await;
+    let mut asleep = slept(&daemon, &job).await;
+    if silent {
+        drop(daemon);
+        daemon = reopen();
+        asleep = node(&daemon, &job).await;
+    }
+    let started = launches(project.path());
+    let fake = project.path().join("fake-claude");
+    let away = project.path().join("away");
+    if !silent {
+        std::fs::rename(&fake, &away).unwrap();
+    }
+
+    let note = json!({"to":job,"kind":"note","body":"carry on"});
+    as_door(&daemon, &door, "message.send", note).await;
+    let line = json!({"id":1,"method":"agent.resume","params":{"id":job}}).to_string();
+    let answer = ask(&daemon, &line).await;
+    let cause = answer["error"]["message"].as_str().unwrap_or_default();
+    let expected = if silent {
+        "SessionStart"
+    } else {
+        "fake-claude"
+    };
+    assert!(cause.contains(expected), "{answer}");
+    pause(500).await;
+    let tried = launches(project.path());
+    assert_eq!(tried, started + usize::from(silent));
+    let after = node(&daemon, &job).await;
+    assert_eq!(after["status"], asleep["status"], "{after}");
+    assert_eq!(after["ended_by"], "asleep", "{after}");
+    assert_eq!(after["can_resume"], true, "{after}");
+    let pending = call(&daemon, "message.list", json!({"to":job})).await;
+    let pending = pending.as_array().unwrap().last().unwrap();
+    assert_eq!(pending["status"], "pending", "{pending}");
+    if silent {
+        let pids = std::fs::read_to_string(project.path().join("launches")).unwrap();
+        let pid = pids.lines().last().unwrap();
+        let alive = std::process::Command::new("kill")
+            .args(["-0", pid])
+            .output();
+        assert!(!alive.unwrap().status.success(), "{pid} still runs");
+    } else {
+        std::fs::rename(&away, &fake).unwrap();
+    }
+
+    let resume = json!({"id":job});
+    let (_, read) = tokio::join!(call(&daemon, "agent.resume", resume), async {
+        let read = woken(&daemon, project.path(), &after, tried).await;
+        takes(&daemon, &job, &read, 1).await
+    });
+    assert_eq!(read.len(), 1, "{read:?}");
+    assert!(read[0].contains("carry on"), "{read:?}");
 }
