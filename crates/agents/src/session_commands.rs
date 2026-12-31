@@ -35,8 +35,10 @@ impl crate::Shared {
             _ => crate::tool_git::ToolGit::default(),
         };
         let (id, attempt) = (id.to_owned(), attempt.to_owned());
-        self.on_core(crate::core::here!(), move |shared| {
-            shared.observe_read(actor, &id, &attempt, observation, tool_git)
+        self.on_state(crate::core::here!(), move |state| {
+            state
+                .shared()
+                .observe_read(actor, &id, &attempt, observation, tool_git)
         })
         .await
     }

@@ -26,8 +26,8 @@ impl Agents {
         }
         if self
             .shared
-            .on_core(here!(), move |shared| {
-                shared.rail().set_later(&p.ids, p.later, p.until)
+            .on_state(here!(), move |state| {
+                state.rail().set_later(&p.ids, p.later, p.until)
             })
             .await?
         {
@@ -47,8 +47,8 @@ impl Agents {
         }
         if self
             .shared
-            .on_core(here!(), move |shared| {
-                let tree = shared.refreshed_tree()?;
+            .on_state(here!(), move |state| {
+                let tree = state.shared().refreshed_tree()?;
                 let mut targets = Vec::with_capacity(p.ids.len());
                 for wire in &p.ids {
                     let refuse = |why: &str| {
@@ -73,7 +73,7 @@ impl Agents {
                     }
                     targets.push(crate::rail::agent_id(wire)?);
                 }
-                Ok::<_, RpcError>(shared.rail().set_settled(&targets, p.settled)?)
+                Ok::<_, RpcError>(state.rail().set_settled(&targets, p.settled)?)
             })
             .await?
         {
@@ -89,9 +89,12 @@ impl Agents {
                 return;
             };
             let (ended, next) = shared
-                .on_core(here!(), |shared| {
-                    let rail = shared.rail();
-                    (rail.end_snoozes((shared.clock)()), rail.next_snooze_end())
+                .on_state(here!(), |state| {
+                    let rail = state.rail();
+                    (
+                        rail.end_snoozes((state.shared().clock)()),
+                        rail.next_snooze_end(),
+                    )
                 })
                 .await;
             let now = (shared.clock)();
