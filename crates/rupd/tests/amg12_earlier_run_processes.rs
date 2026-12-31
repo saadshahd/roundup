@@ -1,10 +1,10 @@
 #![allow(clippy::disallowed_methods)]
 
 use crate::{left, rupd_harness};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use left::left;
+use left::{Left, left, left_program, named};
 
 #[test]
 fn amg12_a_new_daemon_ends_what_an_earlier_run_of_its_project_left() {
@@ -35,31 +35,88 @@ fn amg12_a_new_daemon_ends_what_an_earlier_run_of_its_project_left() {
         "the earlier run's end leaves its Agent's process"
     );
 
-    let log = data.join("rupd.log");
-    let (changed, changes) = std::sync::mpsc::channel();
-    let mut watcher = notify::recommended_watcher(move |_| {
-        let _ = changed.send(());
-    })
-    .unwrap();
-    notify::Watcher::watch(&mut watcher, &data, notify::RecursiveMode::NonRecursive).unwrap();
     let _later = start("1-roundup-80249.sock");
-    let line = "memory guard: ended 1 processes left by Agent 192";
-    let until = Instant::now() + Duration::from_secs(5);
-    let logged = || {
-        std::fs::read_to_string(&log)
-            .unwrap_or_default()
-            .lines()
-            .any(|l| l.ends_with(line))
-    };
-    while !logged() {
-        let left = until.saturating_duration_since(Instant::now());
-        if changes.recv_timeout(left).is_err() {
-            break;
-        }
-    }
+    wait_logged(&data, "memory guard: ended 1 processes left by Agent 192");
     assert!(
         !orphan.runs(),
         "a new Daemon of the Project ends what its earlier run left within 5 s"
     );
     assert!(unmarked.runs(), "an unmarked process keeps running");
+}
+
+#[test]
+fn amg12_a_new_daemon_ends_a_removed_agents_claude_under_a_running_core() {
+    let dir = tempfile::tempdir().unwrap();
+    let data_dir = tempfile::tempdir().unwrap();
+    let data = data_dir.path().canonicalize().unwrap();
+    let bin = PathBuf::from(env!("CARGO_BIN_EXE_rupd"));
+    let project = rupd::data::project_data(&data, dir.path()).unwrap();
+    let claude = named(dir.path(), "/bin/bash", "claude");
+    let started = tempfile::tempdir().unwrap();
+    let script = "mkfifo \"$4/held\"; export ROUNDUP_AGENT=1092 RUPD_SOCKET=\"$1\"; \
+                  run='echo $$ >\"$0\"; read -r _ <>\"$1\"'; \
+                  ROUNDUP_PROJECT_DATA=\"$2\" \"$3\" -c \"$run\" \"$4/orphan\" \"$4/held\" & \
+                  \"$3\" -c \"$run\" \"$4/unmarked\" \"$4/held\" & wait";
+    let core = left_program(
+        &named(dir.path(), "/bin/bash", "herdr-core"),
+        &[
+            "-c".as_ref(),
+            script.as_ref(),
+            "core".as_ref(),
+            dir.path().join("2-roundup-61655.sock").as_os_str(),
+            project.as_os_str(),
+            claude.as_os_str(),
+            started.path().as_os_str(),
+        ],
+        &[],
+    );
+    let child = |name: &str| {
+        let written = || std::fs::read_to_string(started.path().join(name)).unwrap_or_default();
+        wait_changed(started.path(), Duration::from_secs(30), || {
+            written().ends_with('\n')
+        });
+        Left(written().trim().parse().expect("the core starts a claude"))
+    };
+    let (orphan, unmarked) = (child("orphan"), child("unmarked"));
+
+    let _later = rupd_harness::start(&bin, dir.path(), true, |cmd| {
+        cmd.env("ROUNDUP_DATA_DIR", &data)
+            .env("RUPD_SOCKET", dir.path().join("1-roundup-80249.sock"));
+    });
+    wait_logged(&data, "memory guard: ended 1 processes left by Agent 1092");
+    assert!(
+        !orphan.runs(),
+        "a removed Agent's claude ends within 5 s of the Daemon's start"
+    );
+    assert!(
+        unmarked.runs(),
+        "a claude that names no data folder keeps running"
+    );
+    assert!(core.runs(), "the core keeps running");
+}
+
+fn wait_logged(data: &Path, line: &str) {
+    let log = data.join("rupd.log");
+    wait_changed(data, Duration::from_secs(5), || {
+        std::fs::read_to_string(&log)
+            .unwrap_or_default()
+            .lines()
+            .any(|l| l.ends_with(line))
+    });
+}
+
+fn wait_changed(dir: &Path, within: Duration, ready: impl Fn() -> bool) {
+    let (changed, changes) = std::sync::mpsc::channel();
+    let mut watcher = notify::recommended_watcher(move |_| {
+        let _ = changed.send(());
+    })
+    .unwrap();
+    notify::Watcher::watch(&mut watcher, dir, notify::RecursiveMode::NonRecursive).unwrap();
+    let until = Instant::now() + within;
+    while !ready() {
+        let left = until.saturating_duration_since(Instant::now());
+        if changes.recv_timeout(left).is_err() {
+            break;
+        }
+    }
 }
