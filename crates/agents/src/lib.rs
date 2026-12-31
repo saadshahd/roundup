@@ -113,7 +113,7 @@ pub use stop_judge::{StopModel, stop_asks};
 pub mod machine_move;
 pub mod worktree;
 
-use agent::{Agent, Facts, Fold, Run, Runs, Slot};
+use agent::{Agent, Fold, Run, Runs, Slot};
 use claude_code::{LaunchFacts, Launcher};
 
 #[derive(Clone, Copy, PartialEq, Eq)]

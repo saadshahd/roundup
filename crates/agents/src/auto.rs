@@ -9,8 +9,8 @@ impl Agents {
         }
         let changed = self
             .shared
-            .on_core(here!(), move |shared| {
-                let mut rail = shared.rail();
+            .on_state(here!(), move |state| {
+                let mut rail = state.rail();
                 let node = rail.node(crate::rail::agent_id(&choice.id)?)?;
                 if node.kind() != NodeKind::Workstream {
                     return Err(RpcError::not_found("Workstream"));

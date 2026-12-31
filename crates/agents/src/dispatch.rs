@@ -482,9 +482,10 @@ impl Agents {
                         "only a Door may choose visibility for its direct Agent children",
                     ));
                 }
+                let runs = crate::rail_view::published::RunSnapshot::only(&id, &shared.runs());
                 let presented = shared.present(
                     node,
-                    &shared.runs(),
+                    &runs,
                     &rail,
                     &rail.feedback_counts()?,
                     crate::rail_view::finished_of(&rail, &id)?,

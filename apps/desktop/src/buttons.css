@@ -231,7 +231,7 @@ input:is(.todo-tick, [type="range"])[data-pressed="true"]:not(:disabled, [aria-d
 
 .extension-panel[data-extension="hum"]:has(.panel-split[data-columns]) button[data-button="primary"][aria-disabled="true"] {
   --button-surface: var(--button-neutral);
-  color: var(--grey);
+  color: var(--meta);
   background-color: var(--button-surface);
 }
 

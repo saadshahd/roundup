@@ -15,8 +15,10 @@ impl Shared {
     ) -> Result<Option<contracts::agent::StopReply>, RpcError> {
         let actor = actor.clone();
         let id = id.to_owned();
-        self.on_core(here!(), move |shared| shared.already_ended_now(&actor, &id))
-            .await
+        self.on_state(here!(), move |state| {
+            state.shared().already_ended_now(&actor, &id)
+        })
+        .await
     }
 
     fn already_ended_now(
