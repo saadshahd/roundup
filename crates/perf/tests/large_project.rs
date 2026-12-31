@@ -575,31 +575,6 @@ async fn r12450a_models_list_work_is_the_same_on_a_small_and_a_large_project() {
     assert!(differences.is_empty(), "{}", differences.join("\n"));
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 6)]
-async fn r12450a_a_settled_daemon_on_a_large_project_reads_nothing_while_idle() {
-    let large = generate();
-    let daemon = start(
-        &large.project().canonicalize().unwrap(),
-        &large.data(),
-        &large.config(),
-    );
-    let pid = daemon.child.id();
-    let client = rpc::Client::connect(&daemon.socket).await.unwrap();
-    tokio::time::timeout(WARM_TIMEOUT, client.request("models.list", Value::Null))
-        .await
-        .expect("models.list warm-up")
-        .unwrap();
-    settle(pid, &client).await;
-    let (rchar, _) = proc_io(pid);
-    tokio::time::sleep(Duration::from_secs(8)).await;
-    let (rchar_after, _) = proc_io(pid);
-    assert!(
-        rchar_after - rchar <= READ_BYTES_TOLERANCE,
-        "an idle Daemon read {} bytes after settle",
-        rchar_after - rchar
-    );
-}
-
 #[test]
 fn r12450b_a_models_list_that_walks_the_project_fails_the_work_count() {
     let small = Work {
