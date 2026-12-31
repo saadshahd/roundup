@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use contracts::agent::Stray;
 pub use run::ASLEEP;
-pub(crate) use run::{Fold, Run, Slot};
+pub(crate) use run::{Fold, Run, Slot, first_turn_status};
 
 use crate::claude_code::toolcall::Tracked;
 use crate::id::AgentId;

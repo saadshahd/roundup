@@ -130,6 +130,18 @@ describe("HU212", () => {
 		expect(els.some((one) => one.kind === "facts" && one.rows.some((row) => row.label === "PR" && row.link?.text === "#7" && row.value === "The build goes on from it."))).toBe(true);
 	});
 
+	it("hu239_a_changed_midway_pr_is_a_link_with_no_follow_line", async () => {
+		const { t } = gh({ owned: [1], saved: { 1: holding("Find out", { pr: { number: 7 } }) } });
+
+		await t.runs.restore();
+		await t.runs.answered(1, { choice: "Change" });
+
+		const els = Object.values(t.panel()?.elements ?? {});
+
+		expect(els.some((one) => one.kind === "facts" && one.rows.some((row) => row.label === "PR" && row.link?.text === "#7"))).toBe(true);
+		expect(JSON.stringify(t.panel())).not.toMatch(/is open; hum follows it until it ends/);
+	});
+
 	it("hu212_work_already_made_says_each_row", async () => {
 		const toDraft = gh({ owned: [1], saved: { 1: holding("Change", { pr: { number: 7 } }) } });
 		const toFind = gh({ owned: [1], saved: { 1: holding("Change", { pr: { number: 7 } }) } });

@@ -163,7 +163,7 @@ impl crate::Shared {
 impl crate::Agents {
     pub async fn set_listed_waits(&self, next: std::collections::HashMap<String, Vec<Wait>>) {
         self.shared
-            .on_core(here!(), move |shared| shared.set_listed_waits(next))
+            .on_state(here!(), move |state| state.shared().set_listed_waits(next))
             .await;
     }
 }

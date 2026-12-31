@@ -88,7 +88,9 @@ impl Shared {
         }
         let key = id.to_owned();
         let plan = self
-            .on_core(here!(), move |shared| shared.plan_tool_git(&key, writes))
+            .on_state(here!(), move |state| {
+                state.shared().plan_tool_git(&key, writes)
+            })
             .await;
         match plan {
             Some(plan) => crate::lane::git().blocking(move || plan.read()).await,

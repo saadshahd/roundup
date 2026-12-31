@@ -4,7 +4,7 @@ import type { PathStep } from "../../../packages/contracts/generated/extension_b
 import { RULES } from "./audit/steps.ts";
 import type { Progress } from "./audit/read.ts";
 import type { Audit, Found } from "./audit/types.ts";
-import { createEditor, type EditorHost } from "./editor-page.ts";
+import { createEditor, doneWhen, type EditorHost } from "./editor-page.ts";
 import type { Learn, Proposal } from "./learn.ts";
 import { checkType, MAX_PARTS, type Step, type Type } from "./type.ts";
 
@@ -99,11 +99,11 @@ const pathWith = (type: Type, proposal: Proposal): PathStep[] => {
 };
 
 const doneLine = (found: Found): string => {
-	if (found.type.end === "answer") return "Done when: you have read the answer.";
+	const base = doneWhen(found.type);
 
-	const base = "Done when: its PR is reviewed and merged.";
+	if (found.type.end === "answer") return base;
 
-	return found.withPr === undefined || found.merged === undefined || found.landed === undefined || found.withPr === 0 ? base : `${base} Of the ${number(found.withPr)} with a PR, ${percent(found.merged, found.withPr)}% merged;${found.merged === 0 ? " none" : ` ${percent(found.landed, found.merged)}% of those`} had passed review.`;
+	return found.withPr === undefined || found.merged === undefined || found.landed === undefined || found.withPr === 0 ? base : `${base}. Of the ${number(found.withPr)} with a PR, ${percent(found.merged, found.withPr)}% merged;${found.merged === 0 ? " none" : ` ${percent(found.landed, found.merged)}% of those`} had passed review.`;
 };
 
 export const createPage = (host: PageHost) => {

@@ -46,9 +46,9 @@ impl Agents {
     pub async fn status_of(&self, id: &str) -> Option<Status> {
         let key = id.to_owned();
         self.shared
-            .on_core(here!(), move |shared| {
-                let status = shared.node(&key).ok()?.status().cloned()?;
-                Some(match shared.runs().slot(&key) {
+            .on_state(here!(), move |state| {
+                let status = state.shared().node(&key).ok()?.status().cloned()?;
+                Some(match state.runs().slot(&key) {
                     Some(Slot::Running(run)) => run.until_first_turn(status),
                     _ => status,
                 })
