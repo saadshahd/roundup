@@ -156,7 +156,7 @@ fn ms1_prepare_instruction_drops_the_superseded_refused_prompt() {
 fn fresh_matches_the_view(shared: &crate::Shared) {
     let view = shared.view();
     let rail = shared.rail.lock().unwrap();
-    let runs = super::published::RunSnapshot::all(&shared.runs.lock().unwrap());
+    let runs = shared.snapshot(&shared.runs.lock().unwrap());
     let moved = shared
         .rail_view
         .moved
@@ -553,7 +553,7 @@ fn st4_a_process_launched_for_a_starting_agent_is_that_agents() {
 }
 
 #[test]
-fn unchanged_transcript_read_does_not_dirty_rail_view() {
+fn pv11667e_an_unchanged_transcript_read_publishes_nothing() {
     let (dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
     let id = running_agent(&shared, None);
     let (_path, cwd) = saved_transcript(&dir, &shared, &id);

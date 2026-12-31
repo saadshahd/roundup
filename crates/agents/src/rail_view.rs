@@ -523,7 +523,7 @@ impl Shared {
         };
         let switchable = door.has_conversation
             || (matches!(slot, Some(published::SlotSnapshot::Running(_)))
-                && Agents::opencode_store_lookup_cwd(door, running_cwd).is_some());
+                && Agents::opencode_store_lookup(door, running_cwd).is_some());
         door.channel = entry.and_then(|agent| agent.channel);
         door.inbox = self.events.inbox.fact(id);
         if let Some(agent) = entry {

@@ -44,7 +44,6 @@ pub(super) struct TranscriptSnapshot {
 }
 
 pub(super) struct RunningSnapshot {
-    pub(super) terminal_id: String,
     pub(super) attempt: String,
     pub(super) status_revision: Ordinal,
     pub(super) status: Option<Status>,
@@ -63,7 +62,6 @@ impl RunningSnapshot {
     fn from_run(run: &crate::Run) -> Self {
         let view = run.view();
         Self {
-            terminal_id: run.terminal_id().to_owned(),
             attempt: run.attempt().to_owned(),
             status_revision: run.status_revision().clone(),
             status: view.status.clone(),
@@ -112,12 +110,6 @@ pub(crate) struct RunSnapshot {
 }
 
 impl RunSnapshot {
-    pub(crate) fn all(runs: &HashMap<AgentId, Agent>) -> HashMap<AgentId, Self> {
-        runs.iter()
-            .map(|(&id, agent)| (id, Self::from_agent(agent)))
-            .collect()
-    }
-
     /// The one run `present` needs for the node `wire` names.
     pub(crate) fn only(wire: &str, runs: &HashMap<AgentId, Agent>) -> HashMap<AgentId, Self> {
         AgentId::parse(wire)
@@ -175,13 +167,41 @@ impl RunSnapshot {
     }
 }
 
+/// What a view takes from `runs` and the Terminals, copied while `runs` was held so that they agree.
+pub(super) struct Snapshot {
+    runs: HashMap<AgentId, RunSnapshot>,
+    programs: Vec<(String, u32)>,
+    program_pids: Vec<u32>,
+}
+
 impl Shared {
+    pub(super) fn snapshot(&self, runs: &HashMap<AgentId, Agent>) -> Snapshot {
+        let programs = runs
+            .iter()
+            .filter_map(|(id, agent)| match &agent.slot {
+                Slot::Running(run) => self
+                    .terminals
+                    .program_pid(run.terminal_id())
+                    .map(|pid| (id.to_string(), pid)),
+                _ => None,
+            })
+            .collect();
+        Snapshot {
+            runs: runs
+                .iter()
+                .map(|(&id, agent)| (id, RunSnapshot::from_agent(agent)))
+                .collect(),
+            programs,
+            program_pids: self.terminals.program_pids(),
+        }
+    }
+
     pub(super) fn build_view(
         &self,
         rail: &rail::Rail,
         rail_revision: Option<u64>,
         moved: u64,
-        runs: &HashMap<AgentId, RunSnapshot>,
+        snapshot: &Snapshot,
         before: Option<&RailView>,
     ) -> RailView {
         #[cfg(test)]
@@ -196,6 +216,7 @@ impl Shared {
                 hold();
             }
         }
+        let runs = &snapshot.runs;
         let tree = (|| -> Result<Vec<RailNode>, RpcError> {
             let drafts = rail.feedback_counts()?;
             Ok(rail.tree_with(|node, finished| self.present(node, runs, rail, &drafts, finished))?)
@@ -208,18 +229,9 @@ impl Shared {
             (Some(&view.undelivered), view.undelivered_epoch)
         });
         let undelivered_epoch = epoch + u64::from(kept != Some(&undelivered));
-        let programs: Vec<(String, u32)> = runs
-            .iter()
-            .filter_map(|(id, agent)| match &agent.slot {
-                SlotSnapshot::Running(run) => self
-                    .terminals
-                    .program_pid(&run.terminal_id)
-                    .map(|pid| (id.to_string(), pid)),
-                _ => None,
-            })
-            .collect();
+        let programs = snapshot.programs.clone();
         let known: Vec<String> = runs.keys().map(ToString::to_string).collect();
-        crate::peer::remember_terminals(&programs, &self.terminals.program_pids(), &known);
+        crate::peer::remember_terminals(&programs, &snapshot.program_pids, &known);
         let before_first_turn = tree
             .iter()
             .flatten()
@@ -320,7 +332,7 @@ impl Shared {
             }
         }
         let moved = state.moved.load(Ordering::SeqCst);
-        let snapshot = RunSnapshot::all(&runs);
+        let snapshot = self.snapshot(&runs);
         // Only the holder of `publishing` takes the reader, so this never waits.
         let mut reader = state
             .rail_reader

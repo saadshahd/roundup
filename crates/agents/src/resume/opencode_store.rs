@@ -2,7 +2,7 @@ use super::*;
 use std::path::PathBuf;
 
 impl Agents {
-    pub(crate) fn opencode_store_lookup_cwd(
+    pub(crate) fn opencode_store_lookup(
         door: &contracts::agent::DoorFacts,
         running_cwd: Option<&str>,
     ) -> Option<(String, String)> {
@@ -18,29 +18,20 @@ impl Agents {
         Some((session, cwd.to_string_lossy().into_owned()))
     }
 
-    pub(crate) fn opencode_store_lookup(
-        door: &contracts::agent::DoorFacts,
-        runs: &HashMap<AgentId, Agent>,
-        id: &str,
-    ) -> Option<(String, String)> {
-        let running_cwd = match runs.slot(id) {
-            Some(Slot::Running(run)) => Some(run.cwd()),
-            _ => None,
-        };
-        Self::opencode_store_lookup_cwd(door, running_cwd)
-    }
-
     pub(super) fn opencode_store_session(
         rail: &mut rail::Rail,
         runs: &HashMap<AgentId, Agent>,
         id: &str,
     ) -> Result<Option<(String, String)>, RpcError> {
         let node = rail.node(crate::rail::agent_id(id)?)?;
+        let running_cwd = match runs.slot(id) {
+            Some(Slot::Running(run)) => Some(run.cwd()),
+            _ => None,
+        };
         let Some((session, cwd)) = Self::opencode_store_lookup(
             node.door()
                 .ok_or_else(|| RpcError::conflict("not a Door"))?,
-            runs,
-            id,
+            running_cwd,
         ) else {
             return Ok(None);
         };
