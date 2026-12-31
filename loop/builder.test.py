@@ -32,7 +32,7 @@ def stamp(seconds_ago):
 
 def pr(**changes):
     return dict(dict(number=9, state='OPEN', headRefName='build/U1', headRefOid=HEAD, isDraft=False,
-                     isCrossRepository=False, mergeable='MERGEABLE', body='Refs #1\nScenarios: U1\n',
+                     isCrossRepository=False, author=dict(login='app/claude'), mergeable='MERGEABLE', body='Refs #1\nScenarios: U1\n',
                      statusCheckRollup=[]), **changes)
 
 
@@ -60,11 +60,11 @@ class GitHub:
 
     def __init__(self, view=None, prs=(), notes=(), labels=(), diff='', runs=None, files=(), run=None, state='open',
                  merged=(), queued=True, closer='Bot', history=(), steps=(), order='Scenarios: U1\n', file='', events=(),
-                 diffs=None):
+                 diffs=None, filer='saadshahd'):
         self.view, self.prs, self.notes, self.labels, self.diff, self.runs = view, list(prs), list(notes), labels, diff, runs or {}
         self.files, self.run, self.state, self.merged, self.queued, self.closer = files, run, state, list(merged), queued, closer
         self.history, self.steps, self.order, self.file, self.events = list(history), list(steps), order, file, list(events)
-        self.diffs = diffs or {}
+        self.diffs, self.filer = diffs or {}, filer
         self.writes = []
 
     def read(self, *args):
@@ -97,7 +97,7 @@ class GitHub:
                     return dict(jobs=jobs)
             return dict(jobs=self.runs[int(args[1].split('/runs/')[1].split('/')[0])][1])
         return dict(state=self.state, closed_by=dict(type=self.closer), labels=[dict(name=name) for name in self.labels],
-                    title='Hide archived Agents', body=self.order, number=1, html_url='')
+                    title='Hide archived Agents', body=self.order, number=1, html_url='', user=dict(login=self.filer))
 
     def write(self, *args):
         if args[:2] == ('pr', 'diff'):
@@ -149,7 +149,7 @@ class Prompt(unittest.TestCase):
             lines = Path(output.name).read_text().splitlines(keepends=True)
         role = (ROOT / '.agents/builder.md').read_text()
         self.assertTrue(lines[0].startswith('prompt<<PROMPT_'))
-        self.assertEqual(''.join(lines[1:]).split('\n## Task\n\n')[0], role)
+        self.assertEqual(''.join(lines[1:]).split('\n## Task\n\n')[0], f'{role}\n{builder.READS}\n')
         self.assertEqual(lines[-2], 'Build U3.\n')
         self.assertEqual(lines[-1].strip(), lines[0].strip().removeprefix('prompt<<'))
 
@@ -444,7 +444,7 @@ class Built(unittest.TestCase):
                 self.assertEqual([w[3] for w in github.writes if w[1].endswith('/labels')], [f'labels[]={label}'] if label else [])
 
     def test_l23_an_issue_closed_by_a_person_or_after_its_build_pr_merged_or_held_by_a_dependency_records_nothing(self):
-        with GitHub(state='closed', labels=READY, merged=[dict(number=7)]) as github:
+        with GitHub(state='closed', labels=READY, merged=[pr(number=7)]) as github:
             builder.built(1, 'U1', True, '', 'https://run/1')
         self.assertEqual(github.writes, [])
         with GitHub(state='closed', labels=READY, closer='User') as github:
@@ -621,7 +621,7 @@ class Attach(unittest.TestCase):
                 Path(path, 'artifacts', shot).touch()
             out = io.StringIO()
             with patch.dict(os.environ, PR_ATTACH_TOKEN=token, GH_TOKEN='app'), \
-                    patch.object(builder.orders, 'gh', return_value=[dict(number=7, body=body)]), \
+                    patch.object(builder.orders, 'gh', return_value=[pr(number=7, body=body)]), \
                     patch.object(builder.subprocess, 'run') as run, redirect_stdout(out):
                 run.return_value.stdout = f'worktree /x\nbranch refs/heads/main\n\nworktree {path}\nbranch refs/heads/build/U1\n'
                 try:
@@ -661,11 +661,11 @@ class Keep(unittest.TestCase):
         revoke = ('api', '-X', 'DELETE', '/installation/token')
         # (commits, pushed, Issue, open PRs, still ready, an uncommitted file): whether `keep` takes a token, its writes.
         cases = (((1, False, 1, [], True), True, [draft, revoke]),
-                 ((2, False, 1, [dict(number=9)], True), True, [revoke]),
+                 ((2, False, 1, [pr()], True), True, [revoke]),
                  ((1, False, 1, [], False), True, [revoke]),
                  ((1, False, None, [], True), True, [revoke]),
                  ((1, True, 1, [], True), True, [draft, revoke]),
-                 ((1, True, 1, [dict(number=9)], True), False, []),
+                 ((1, True, 1, [pr()], True), False, []),
                  ((0, False, 1, [], True), False, []),
                  ((0, False, 1, [], True, 'edit'), True, [draft, revoke]))
         for (commits, pushed, issue, prs, queued, *dirty), minted, writes in cases:

@@ -467,6 +467,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Code term | User label | Avoid |
 |---|---|---|
 | Work Issue | same | — |
+| Stranger (anyone but the user and the loop Apps) | same | — |
 | Builder | same | — |
 | Design critic | same | — |
 | Screen | same | — |

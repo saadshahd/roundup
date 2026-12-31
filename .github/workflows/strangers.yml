@@ -1,0 +1,98 @@
+name: strangers
+run-name: Sort strangers' Issues
+
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: strangers
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  asks:
+    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    outputs:
+      found: ${{ steps.asks.outputs.found }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          persist-credentials: false
+      - id: asks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          code=0
+          python3 loop/strangers.py asks "$RUNNER_TEMP/asks.json" || code=$?
+          [ "$code" != 3 ] || exit 0
+          [ "$code" = 0 ] || exit "$code"
+          echo "found=true" >>"$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v6
+        if: steps.asks.outputs.found == 'true'
+        with:
+          name: asks
+          path: ${{ runner.temp }}/asks.json
+          overwrite: true
+
+  sort-run:
+    needs: asks
+    if: needs.asks.outputs.found == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          name: asks
+          path: ${{ runner.temp }}
+      - name: Install Claude Code
+        run: |
+          curl -fsSL https://claude.ai/install.sh | bash -s -- 2.1.296
+          echo "$HOME/.local/bin" >>"$GITHUB_PATH"
+      - env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: python3 loop/strangers.py judge "$RUNNER_TEMP/asks.json" "$RUNNER_TEMP/answers.json"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: answers
+          path: ${{ runner.temp }}/answers.json
+          overwrite: true
+
+  apply:
+    needs: sort-run
+    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          name: answers
+          path: ${{ runner.temp }}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 loop/strangers.py apply "$RUNNER_TEMP/answers.json"

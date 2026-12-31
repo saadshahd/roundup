@@ -150,6 +150,8 @@ jobs:
         run: |
           if [ -n "$OPENCODE_AUTH" ]; then printf '%s' "$OPENCODE_AUTH" | opencode auth import; fi
           printf '%s' "$PROMPT" | python3 "$RUNNER_TEMP/loop/builder.py" opencode-read-only critic '{"type":"object","properties":{"verdict":{"enum":["approve","reject"]},"findings":{"type":"string"},"summary":{"type":"string"},"fix":{"type":"string"}},"required":["verdict","findings"]}'
+      - name: Leave strangers' text out of the run's gh (L128)
+        run: echo "$RUNNER_TEMP/loop/bin" >>"$GITHUB_PATH"
       - id: claude
         if: vars.OPENCODE_CRITIC_MODEL == '' && vars.CODEX_ONLY == '' && vars.CLAUDE_API == ''
         uses: anthropics/claude-code-action@v1
