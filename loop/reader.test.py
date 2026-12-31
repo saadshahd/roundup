@@ -90,12 +90,12 @@ class Reader(unittest.TestCase):
             dict(body=BAD, author=dict(login='claude', __typename='User')), dict(body=BAD),
             dict(body='loop note', author=dict(login='claude', __typename='Bot'))])))))
         answers = {'api --method POST': 'posted', 'api repos/o/r/issues/comments': NOTES, 'api repos/o/r/issues/events': [event],
-                   'api --raw-field query': graph}
+                   'api graphql -f query': graph}
         self.assertEqual(self.shows(answers, 'api', 'repos/o/r/issues/comments', '--jq', '.[].body'), 'owner note\nloop note\n')
         self.assertEqual(json.loads(self.shows(answers, 'api', 'repos/o/r/issues/events')), [])
         self.assertIn('loop note', self.shows(answers, 'api', 'graphql', '-f', 'query={repository{issue{title}}}'))
         self.refuses(answers, 'api', 'repos/o/r/issues/comments', '--template', '{{.}}')
-        self.assertEqual(self.gh({'api --raw-field body=x repos/o/r/issues/5/comments': 'posted'}, 'api', 'repos/o/r/issues/5/comments', '-f', 'body=x').stdout, 'posted\n')
+        self.assertEqual(self.gh({'api repos/o/r/issues/5/comments -f body=x': 'posted'}, 'api', 'repos/o/r/issues/5/comments', '-f', 'body=x').stdout, 'posted\n')
 
     def test_l128_api_refuses_a_path_it_does_not_know(self):
         base = 'repos/{owner}/{repo}'
@@ -118,7 +118,7 @@ class Reader(unittest.TestCase):
     def test_l128_graphql_reads_known_fields_only(self):
         asked = 'query($o:String!){repository(owner:$o,name:"discussions"){i5:issue(number:5){title body author{login __typename}}}}'
         answer = dict(data=dict(repository=dict(i5=dict(title='Mine', body='', author=dict(login='saadshahd')))))
-        self.assertIn('Mine', self.shows({'api --raw-field query': answer}, 'api', 'graphql', '-f', f'query={asked}'))
+        self.assertIn('Mine', self.shows({'api graphql -f query': answer}, 'api', 'graphql', '-f', f'query={asked}'))
         for query in ('{repository{discussions(first:9){nodes{title body}}}}', '{repository{issue(number:5){t:title b : body}}}',
                       '{repository{issue{...F}}} fragment F on Issue{body}', '{repository{issue{userContentEdits{nodes{diff}}}}}',
                       'mutation{closeIssue(input:{issueId:"x"}){issue{body}}}', '@query.graphql'):

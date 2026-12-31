@@ -99,6 +99,7 @@ def parsed(args, *options):
     return parser.parse_known_args(args)
 
 
+VALUED = {'--method', '-X', '--raw-field', '-f', '--field', '-F', '--input', '--header', '-H', '--hostname', '--cache', '--preview', '-p'}
 JSON, JQ, TEMPLATE, REPO = ('--json',), ('--jq', '-q'), ('--template', '-t'), ('--repo', '-R')
 
 
@@ -209,6 +210,19 @@ def reads(path):
     raise Refused(f'`gh api {path}` is not a path a run may read')
 
 
+def without_jq(args):
+    """`args` as given, less `--jq` and its value: the query runs on what `cleaned` leaves."""
+    kept, rest = [], iter(args)
+    for arg in rest:
+        if arg in JQ:
+            next(rest, None)
+        elif not arg.startswith(('--jq=', '-q')):
+            kept.append(arg)
+        if arg in VALUED:
+            kept.append(next(rest, ''))
+    return kept
+
+
 def api(args):
     """`gh api`: a REST read goes by what `reads` says of its path, GraphQL by `check_graphql`, and the answer to a write is `cleaned`
     too. Only a write, or a trusted PR read as a diff, may answer with no JSON."""
@@ -227,9 +241,7 @@ def api(args):
         raise Refused('use --jq, without the headers')
     if not write and (about := re.search(r'/(?:issues|pulls)/(\d+)(?=[/?]|$)', path)):
         refuse_unless_trusted(about[1])
-    options = [part for name in ('method', 'raw_field', 'field', 'input', 'header', 'hostname', 'cache', 'preview')
-               for value in getattr(given, name) or [] for part in (f"--{name.replace('_', '-')}", value)]
-    text = output('api', *options, *rest)
+    text = output('api', *without_jq(args))
     try:
         found = documents(text)
     except ValueError:
