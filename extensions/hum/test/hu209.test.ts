@@ -106,6 +106,14 @@ describe("hu209_add_a_step_before_the_end", () => {
 		expect(ids).toContain("step-1-who");
 		expect(s.text()).toContain("Not saved");
 	});
+
+	it("draws Add a step as a button in its own bar", async () => {
+		const s = await setup();
+
+		await s.click("hum.add-step", { value: "Agent" });
+
+		expect(s.last().elements["add-step-bar"]).toMatchObject({ kind: "action-bar", children: ["add-step"] });
+	});
 });
 
 describe("hu209_nothing_is_saved_while_editing", () => {

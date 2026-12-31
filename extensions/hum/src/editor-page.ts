@@ -234,7 +234,7 @@ export const createEditor = (host: EditorHost) => {
 		for (const step of type.steps) steps.push(stepOf(type, step, offers, put, fault));
 
 		right.push(put("type-path", { kind: "path", steps, joined: true }));
-		right.push(put("add-step", button("Add a step", "hum.add-step")));
+		right.push(put("add-step-bar", { kind: "action-bar", default: "", children: [put("add-step", button("Add a step", "hum.add-step"))] }));
 
 		return { left, right };
 	};

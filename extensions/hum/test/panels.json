@@ -3858,6 +3858,13 @@
           "args": {}
         }
       },
+      "add-step-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "add-step"
+        ]
+      },
       "editor": {
         "kind": "split",
         "left": [
@@ -3873,7 +3880,7 @@
           "save-bar",
           "after",
           "type-path",
-          "add-step"
+          "add-step-bar"
         ]
       },
       "back": {
@@ -5134,6 +5141,13 @@
           "args": {}
         }
       },
+      "add-step-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "add-step"
+        ]
+      },
       "editor": {
         "kind": "split",
         "left": [
@@ -5149,7 +5163,7 @@
           "save-bar",
           "after",
           "type-path",
-          "add-step"
+          "add-step-bar"
         ]
       },
       "back": {
@@ -6583,6 +6597,13 @@
           "args": {}
         }
       },
+      "add-step-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "add-step"
+        ]
+      },
       "editor": {
         "kind": "split",
         "left": [
@@ -6598,7 +6619,7 @@
           "save-bar",
           "after",
           "type-path",
-          "add-step"
+          "add-step-bar"
         ]
       },
       "back": {
@@ -7038,6 +7059,13 @@
           "args": {}
         }
       },
+      "add-step-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "add-step"
+        ]
+      },
       "editor": {
         "kind": "split",
         "left": [
@@ -7053,7 +7081,7 @@
           "save-bar",
           "after",
           "type-path",
-          "add-step"
+          "add-step-bar"
         ]
       },
       "back": {
