@@ -67,7 +67,6 @@ describe("GT3 return from background skips GPU backlog replay", () => {
   });
 
   const makeEmulator = (options: {
-    jumpOnReturn?: boolean;
     atBottom?: boolean;
     scrollPlace?: ScrollPlace | null;
   }) => {
@@ -80,7 +79,6 @@ describe("GT3 return from background skips GPU backlog replay", () => {
     let onScrollListener: (() => void) | null = null;
 
     const emulator: Emulator = {
-      jumpOnReturn: options.jumpOnReturn,
       write: (bytes, parsed) => {
         written.push(bytes);
 
@@ -152,7 +150,7 @@ describe("GT3 return from background skips GPU backlog replay", () => {
 
   it("gt3_return_at_bottom_skips_backlog_replay_with_snapshot", async () => {
     const { app, connected } = await connectFakeProject([node("a")], [info("t-a")]);
-    const fake = makeEmulator({ jumpOnReturn: true, atBottom: true });
+    const fake = makeEmulator({ atBottom: true });
     const screens = createRoot(() => createScreens(connected, () => fake.emulator));
     let snapshotCount = 0;
 
@@ -197,7 +195,6 @@ describe("GT3 return from background skips GPU backlog replay", () => {
     const savedPlace: ScrollPlace = { line: 5, anchor: "line-5" };
 
     const fake = makeEmulator({
-      jumpOnReturn: true,
       atBottom: false,
       scrollPlace: savedPlace,
     });

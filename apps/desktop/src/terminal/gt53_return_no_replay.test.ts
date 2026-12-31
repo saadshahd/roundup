@@ -68,7 +68,6 @@ describe("GT53 no visible replay on return", () => {
 
   const makeEmulator = (options: {
     parsesOffThread?: boolean;
-    jumpOnReturn?: boolean;
     atBottom?: boolean;
     scrollPlace?: ScrollPlace | null;
   }) => {
@@ -84,7 +83,6 @@ describe("GT53 no visible replay on return", () => {
 
     const emulator: Emulator = {
       parsesOffThread: options.parsesOffThread,
-      jumpOnReturn: options.jumpOnReturn,
       setRestoring: (active) => {
         restoring = active;
       },
@@ -158,11 +156,11 @@ describe("GT53 no visible replay on return", () => {
   };
 
   it.each([
-    { label: "gpu-terminal", parsesOffThread: true, jumpOnReturn: true },
-    { label: "xterm", parsesOffThread: false, jumpOnReturn: false },
-  ])("gt53_app_hidden_paints_zero_intermediate_screens ($label)", async ({ parsesOffThread, jumpOnReturn }) => {
+    { label: "gpu-terminal", parsesOffThread: true },
+    { label: "xterm", parsesOffThread: false },
+  ])("gt53_app_hidden_paints_zero_intermediate_screens ($label)", async ({ parsesOffThread }) => {
     const { app, connected } = await connectFakeProject([node("a")], [info("t-a")]);
-    const fake = makeEmulator({ parsesOffThread, jumpOnReturn, atBottom: true });
+    const fake = makeEmulator({ parsesOffThread, atBottom: true });
     const screens = createRoot(() => createScreens(connected, () => fake.emulator));
     let snapshotCount = 0;
 
@@ -197,11 +195,11 @@ describe("GT53 no visible replay on return", () => {
   });
 
   it.each([
-    { label: "gpu-terminal", parsesOffThread: true, jumpOnReturn: true },
-    { label: "xterm", parsesOffThread: false, jumpOnReturn: false },
-  ])("gt53_blurred_but_visible_updates_live ($label)", async ({ parsesOffThread, jumpOnReturn }) => {
+    { label: "gpu-terminal", parsesOffThread: true },
+    { label: "xterm", parsesOffThread: false },
+  ])("gt53_blurred_but_visible_updates_live ($label)", async ({ parsesOffThread }) => {
     const { app, connected } = await connectFakeProject([node("a")], [info("t-a")]);
-    const fake = makeEmulator({ parsesOffThread, jumpOnReturn, atBottom: true });
+    const fake = makeEmulator({ parsesOffThread, atBottom: true });
     const screens = createRoot(() => createScreens(connected, () => fake.emulator));
     let snapshotCount = 0;
 
@@ -228,11 +226,11 @@ describe("GT53 no visible replay on return", () => {
   });
 
   it.each([
-    { label: "gpu-terminal", parsesOffThread: true, jumpOnReturn: true },
-    { label: "xterm", parsesOffThread: false, jumpOnReturn: false },
-  ])("gt53_frame_stalled_while_covered_jumps_on_return ($label)", async ({ parsesOffThread, jumpOnReturn }) => {
+    { label: "gpu-terminal", parsesOffThread: true },
+    { label: "xterm", parsesOffThread: false },
+  ])("gt53_frame_stalled_while_covered_jumps_on_return ($label)", async ({ parsesOffThread }) => {
     const { app, connected } = await connectFakeProject([node("a")], [info("t-a")]);
-    const fake = makeEmulator({ parsesOffThread, jumpOnReturn, atBottom: true });
+    const fake = makeEmulator({ parsesOffThread, atBottom: true });
     const screens = createRoot(() => createScreens(connected, () => fake.emulator));
     let snapshotCount = 0;
 
@@ -274,7 +272,7 @@ describe("GT53 no visible replay on return", () => {
 
   it("gt53_hide_during_restore_fetches_one_snapshot_on_return", async () => {
     const { app, connected } = await connectFakeProject([node("a")], [info("t-a")]);
-    const fake = makeEmulator({ parsesOffThread: true, jumpOnReturn: true, atBottom: true });
+    const fake = makeEmulator({ parsesOffThread: true, atBottom: true });
     const screens = createRoot(() => createScreens(connected, () => fake.emulator));
     let snapshotCount = 0;
     let resolveFirstSnapshot!: (snapshot: Snapshot) => void;
@@ -320,7 +318,7 @@ describe("GT53 no visible replay on return", () => {
 
   it("gt53_write_in_flight_with_watch_frame_pending_waits_for_write_on_return", async () => {
     const { app, connected } = await connectFakeProject([node("a")], [info("t-a")]);
-    const fake = makeEmulator({ parsesOffThread: true, jumpOnReturn: true, atBottom: true });
+    const fake = makeEmulator({ parsesOffThread: true, atBottom: true });
     const screens = createRoot(() => createScreens(connected, () => fake.emulator));
     let snapshotCount = 0;
 
@@ -359,7 +357,7 @@ describe("GT53 no visible replay on return", () => {
 
   it("gt53_slow_visible_frames_make_progress_without_snapshot_loop", async () => {
     const { app, connected } = await connectFakeProject([node("a")], [info("t-a")]);
-    const fake = makeEmulator({ parsesOffThread: true, jumpOnReturn: true, atBottom: true });
+    const fake = makeEmulator({ parsesOffThread: true, atBottom: true });
     const screens = createRoot(() => createScreens(connected, () => fake.emulator));
     let snapshotCount = 0;
 
@@ -397,11 +395,11 @@ describe("GT53 no visible replay on return", () => {
   });
 
   it.each([
-    { label: "gpu-terminal", parsesOffThread: true, jumpOnReturn: true },
-    { label: "xterm", parsesOffThread: false, jumpOnReturn: false },
-  ])("gt53_other_terminal_or_project_return_skips_large_catchup_replay ($label)", async ({ parsesOffThread, jumpOnReturn }) => {
+    { label: "gpu-terminal", parsesOffThread: true },
+    { label: "xterm", parsesOffThread: false },
+  ])("gt53_other_terminal_or_project_return_skips_large_catchup_replay ($label)", async ({ parsesOffThread }) => {
     const { app, connected } = await connectFakeProject([node("a")], [info("t-a")]);
-    const fake = makeEmulator({ parsesOffThread, jumpOnReturn, atBottom: true });
+    const fake = makeEmulator({ parsesOffThread, atBottom: true });
     const screens = createRoot(() => createScreens(connected, () => fake.emulator));
     let snapshotCount = 0;
 
@@ -441,9 +439,9 @@ describe("GT53 no visible replay on return", () => {
     screens.dispose();
   });
 
-  it("gt53_held_backlog_stays_bounded_and_reports_consumed_while_away", async () => {
+  it("gt53_unseen_backlog_stays_bounded_and_reports_consumed_while_away", async () => {
     const { app, connected } = await connectFakeProject([node("a")], [info("t-a")]);
-    const fake = makeEmulator({ parsesOffThread: true, jumpOnReturn: true, atBottom: true });
+    const fake = makeEmulator({ parsesOffThread: true, atBottom: true });
     const screens = createRoot(() => createScreens(connected, () => fake.emulator));
     let snapshotCount = 0;
 
