@@ -320,3 +320,35 @@ it("hu232_a_failed_edit_drops_the_queued_press", async () => {
   await waitFor(() => expect(screen.getByRole("button", { name: "Save" }).hasAttribute("aria-disabled")).toBe(false));
   expect(clicks(app)).toHaveLength(1);
 });
+
+const earlierRead = async () => {
+  let answer: () => void = () => {};
+
+  const app = await pressQueued(() => new Promise<null>(done => { answer = () => done(null); }));
+
+  app.emit(event({ name: "panel.changed", data: { dir, render: "r1" } }));
+  await new Promise(done => setTimeout(done, 30));
+
+  return { app, answer };
+};
+
+it("hu233_an_earlier_read_with_the_same_render_keeps_the_queued_press", async () => {
+  const { app, answer } = await earlierRead();
+
+  answer();
+  afterEdit(app);
+  await waitFor(() => expect(clicks(app)).toHaveLength(2));
+  await new Promise(done => setTimeout(done, 30));
+  expect(clicks(app)).toHaveLength(2);
+});
+
+it("hu233_an_earlier_read_then_an_unchanged_edit_read_drops_the_press", async () => {
+  const { app, answer } = await earlierRead();
+
+  answer();
+  await new Promise(done => setTimeout(done, 30));
+  app.emit(event({ name: "panel.changed", data: { dir, render: "r1" } }));
+  await new Promise(done => setTimeout(done, 30));
+  expect(clicks(app)).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "Save" }).hasAttribute("aria-disabled")).toBe(false);
+});

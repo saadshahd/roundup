@@ -735,6 +735,7 @@ const ExtensionPanel = (props: { id: string; name: string; down: boolean; health
 
     setSent(render);
     await app.rpc("panel.click", { render, element, inputs }).catch(queue.drop);
+    queue.answer();
   };
 
   const menuOf = (id: string): readonly MenuItem[] => {
