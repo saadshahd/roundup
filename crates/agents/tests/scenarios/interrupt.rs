@@ -678,3 +678,19 @@ async fn h13345_an_unacknowledged_interrupt_logs_the_reads_it_completed() {
     assert!(line.contains("read pending at the bound: yes"), "{line}");
     assert!(line.contains("longest read wait: "), "{line}");
 }
+
+#[tokio::test]
+async fn h13354_a_running_screen_read_in_time_is_not_extended_by_a_next_read() {
+    let (f, id) = delayed(BUSY, BOUND * 3 / 5).await;
+    let start = std::time::Instant::now();
+    let err = interrupt(&f, &id).await.unwrap().unwrap_err();
+    assert_eq!(err.code, code::NOT_ACKED);
+    assert!(
+        start.elapsed() < BOUND + BOUND / 10,
+        "{:?}",
+        start.elapsed()
+    );
+    assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Working);
+    tokio::time::sleep(BOUND).await;
+    assert_eq!(read(&typed(&f)), b"\x1b");
+}

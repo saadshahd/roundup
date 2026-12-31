@@ -183,10 +183,10 @@ impl Shared {
                     pending = Some(self.spawn_read(id, terminal_id));
                 }
                 _ = tokio::time::sleep_until(deadline) => {
-                    if past {
+                    trace.late = pending.is_some();
+                    if past || trace.completed > 0 {
                         return Err(trace);
                     }
-                    trace.late = pending.is_some();
                     if pending.is_none() {
                         pending = Some(self.spawn_read(id, terminal_id));
                     }
