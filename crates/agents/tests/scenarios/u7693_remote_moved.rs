@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::common::Fixture;
 
-fn git(dir: &Path, args: &[&str]) -> String {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> String {
     let output = std::process::Command::new("git")
         .args([
             "-c",
@@ -31,20 +31,20 @@ fn git(dir: &Path, args: &[&str]) -> String {
         .to_owned()
 }
 
-fn commit(dir: &Path, name: &str) {
+pub(crate) fn commit(dir: &Path, name: &str) {
     std::fs::write(dir.join(name), format!("{name}\n")).unwrap();
     git(dir, &["add", "-A"]);
     git(dir, &["commit", "-q", "-m", name]);
 }
 
-struct Pair {
-    root: tempfile::TempDir,
-    origin: PathBuf,
-    work: PathBuf,
+pub(crate) struct Pair {
+    pub(crate) root: tempfile::TempDir,
+    pub(crate) origin: PathBuf,
+    pub(crate) work: PathBuf,
 }
 
 impl Pair {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let root = tempfile::tempdir().unwrap();
         let work = root.path().join("work");
         std::fs::create_dir_all(&work).unwrap();
@@ -67,7 +67,7 @@ impl Pair {
         Self { root, origin, work }
     }
 
-    fn push_elsewhere(&self, name: &str) {
+    pub(crate) fn push_elsewhere(&self, name: &str) {
         let other = self.root.path().join(format!("other-{name}"));
         git(
             self.root.path(),

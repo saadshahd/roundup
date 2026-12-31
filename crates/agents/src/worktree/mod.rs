@@ -878,6 +878,7 @@ fn failed(detail: impl std::fmt::Display) -> RpcError {
 mod clone;
 mod error;
 mod exclude;
+mod fetch_tracking;
 mod fold;
 mod fresh;
 mod location;

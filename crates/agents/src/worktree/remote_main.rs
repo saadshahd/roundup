@@ -61,23 +61,18 @@ impl Git {
         let Some(before) = self.fetched_main(repo) else {
             return Err(unreachable("the repository has no remote main to fetch"));
         };
-        let refspec = format!("+refs/heads/{0}:refs/remotes/origin/{0}", before.name);
-        self.network(
+        self.fetch_tracking(
             repo,
+            "origin",
+            &[&format!("refs/heads/{}", before.name)],
             &[
-                "-c",
-                "gc.auto=0",
-                "-c",
-                "maintenance.auto=false",
-                "fetch",
                 "--no-tags",
                 "--no-write-fetch-head",
                 "--no-recurse-submodules",
-                "origin",
-                &refspec,
             ],
-            FETCH_LIMIT,
-        )?;
+            Some(FETCH_LIMIT),
+        )
+        .map_err(unreachable)?;
         let after = self
             .fetched_main(repo)
             .ok_or_else(|| unreachable("the fetch left no remote main"))?;
