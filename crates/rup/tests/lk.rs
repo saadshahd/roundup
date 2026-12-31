@@ -601,3 +601,61 @@ async fn lk6_no_write_reaches_another_project() {
         .unwrap();
     assert_eq!(pad["text"], "b");
 }
+
+#[tokio::test]
+async fn lk7_link_read_accepts_link_as_the_url() {
+    let project = daemon::start(&[]);
+    let client = project.client().await;
+    let key = key(&client).await;
+    client
+        .request("pad.create", json!({"name": "notes", "text": "hello"}))
+        .await
+        .unwrap();
+    let ws = client
+        .request(
+            "rail.createWorkstream",
+            json!({"name": "ws", "parent": null}),
+        )
+        .await
+        .unwrap();
+    for url in [
+        link("pad", "notes", &key),
+        link("workstream", ws["id"].as_str().unwrap(), &key),
+    ] {
+        let by_url = read(&client, &url).await.unwrap();
+        let by_link = client
+            .request("link.read", json!({ "link": url }))
+            .await
+            .unwrap();
+        assert_eq!(by_link, by_url);
+    }
+}
+
+#[tokio::test]
+async fn lk7_link_read_with_url_and_link_names_both() {
+    let project = daemon::start(&[]);
+    let client = project.client().await;
+    let key = key(&client).await;
+    let err = client
+        .request(
+            "link.read",
+            json!({"url": link("pad", "a", &key), "link": link("pad", "b", &key)}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, code::INVALID_PARAMS);
+    assert!(
+        err.message.contains("`url`") && err.message.contains("`link`"),
+        "{}",
+        err.message
+    );
+}
+
+#[tokio::test]
+async fn lk7_link_read_with_neither_names_url() {
+    let project = daemon::start(&[]);
+    let client = project.client().await;
+    let err = client.request("link.read", json!({})).await.unwrap_err();
+    assert_eq!(err.code, code::INVALID_PARAMS);
+    assert!(err.message.contains("`url`"), "{}", err.message);
+}

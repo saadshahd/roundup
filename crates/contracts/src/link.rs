@@ -34,12 +34,31 @@ pub fn node_link(key: &str, node: &RailNode) -> Option<String> {
     Some(object_link(kind, &node.id, key))
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
+#[derive(Clone, Debug, Serialize, Type, JsonSchema)]
 #[schemars(
     description = "`roundup://<kind>/<id>?project=<key>`, `<kind>` one of `pad`, `walk` (a Pad's name, read as the Pad), `todo`, `agent`, `workstream`, `terminal`, `deliverable`, `restore` (a clear's operation key)."
 )]
 pub struct LinkUrl {
     pub url: String,
+}
+
+impl<'de> Deserialize<'de> for LinkUrl {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Raw {
+            url: Option<String>,
+            link: Option<String>,
+        }
+        let Raw { url, link } = Raw::deserialize(deserializer)?;
+        match (url, link) {
+            (Some(url), None) | (None, Some(url)) => Ok(Self { url }),
+            (Some(url), Some(link)) if url == link => Ok(Self { url }),
+            (Some(_), Some(_)) => Err(serde::de::Error::custom(
+                "`url` and `link` differ; pass only `url`",
+            )),
+            (None, None) => Err(serde::de::Error::missing_field("url")),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
