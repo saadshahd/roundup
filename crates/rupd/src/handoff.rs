@@ -157,6 +157,19 @@ impl Daemon {
         actor: &Actor,
         start: contracts::agent::StartDoorParams,
     ) -> Result<RailNode, RpcError> {
+        let id = start.id.clone();
+        let node = self.start_door_unqueued(actor, start).await?;
+        if self.agents.queue_remove(&id).await? {
+            self.queuer().changed();
+        }
+        Ok(node)
+    }
+
+    async fn start_door_unqueued(
+        &self,
+        actor: &Actor,
+        start: contracts::agent::StartDoorParams,
+    ) -> Result<RailNode, RpcError> {
         let ctx = self.ctx(actor.clone());
         let switches = start.prompt.is_none()
             && self
