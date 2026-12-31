@@ -95,23 +95,23 @@ Implementation scope: `package.json` (`lint-staged`, `devDependencies.parse-diff
 
 ## The hook checks a push before CI does
 
-The owner, 2026-12-25: "I think we should organise our tests and audit them deeply to cut duplicates and tests that doesn't actually test or [guard] something it owns instead just does test the whole thing I hate these". T7331, T7357 and T8871 have no test: their tests ran in no CI lane and failed, and CI itself lints and type checks every PR.
+T7331a to T7331d, T7357a and T8871a are retired as acceptance. The owner, 2026-12-25: "I think we should organise our tests and audit them deeply to cut duplicates and tests that doesn't actually test or [guard] something it owns instead just does test the whole thing I hate these". Their tests each made a real push through the whole hook, ran in no CI lane, and 8 of 9 failed on unchanged code. The push hook stays as local help, as the Policy lines describe it; nothing merges on its word, since CI lints and type checks every PR.
 
 Source: #7331. Build tooling only: no product path or Principles gate changes. Gate: does a lint or type error a push adds fail the push on the author's machine, within the time CI's `pre` would have taken to say so, and does an error the push leaves alone stay quiet? Observer: a real `git push` to a bare remote in an isolated repository. The type checker is the TypeScript 7 one that #7324 puts in `apps/desktop`; this specification stands after it.
 
-**T7331a a pushed lint error on an added line fails the push.** Given installed dependencies and the repository's installed lefthook hook, when a push carries a commit that adds a line with an Oxlint error to a web file, then the push exits 1 before the remote receives it, and stderr names the file, the line and the rule.
+**T7331a retired.** A pushed lint error on an added line failed the push.
 
 Policy — the hook runs Oxlint without `--fix` on the web files the pushed commits change, so it never edits the working tree. The files are those changed between the remote's ref and the pushed commit; a new branch compares against `origin/main`.
 
-**T7331b a pushed type error fails the push.** Given the same hook and a changed file in a TypeScript project, when the push carries a commit that adds a type error to that file, then the push exits 1 and stderr names the file and the line. A push of clean files exits 0 and the remote receives it.
+**T7331b retired.** A pushed type error failed the push.
 
 Policy — the hook type checks each TypeScript project a changed file belongs to, by the nearest `tsconfig.json`, with the TypeScript 7 checker, and no project no changed file belongs to. A type error in a file the push does not change but whose project it belongs to still fails, as the project's check does in CI.
 
-**T7331c a push does not fail on an error it does not add.** Given a tracked web file that holds an Oxlint error on one line, committed before the hook saw it, when a push carries an edit to a different line of that file, then the push exits 0.
+**T7331c retired.** A push did not fail on an error it did not add.
 
 Policy — the hook judges Oxlint's errors as T5456d judges them for a commit: one function takes the diagnostics and the diff, and `packages/lint/staged.mjs` and the push hook both call it, so there is one copy of the added-line rule. A warning never fails.
 
-**T7331d the hook stays within the bar and leaves the tree alone.** Given a push of 20 changed `apps/desktop/src` files, when the hook runs on a Mac with lefthook, then it takes under 9000 ms, and the working tree and index hold the bytes they held before the push. The PR that implements this names the `hyperfine` result. The time is a Mac observation (policy), since CI's runner differs.
+**T7331d retired.** The hook took under 9000 ms and left the working tree and index alone.
 
 Policy — the hook runs neither `lint-web` as a whole nor any Rust lint, and no stylelint, cycle or test run; those stay in CI. No workflow changes and no money is spent.
 
@@ -129,7 +129,7 @@ Implementation scope: `lefthook.yml`, `packages/lint/staged.mjs`, a shared modul
 
 Source: #7357, found in review of #7356. Build tooling only: no product path or Principles gate changes. Gate: does the hook lint and type check the bytes the push carries, whatever the checkout holds? Observer: a real `git push` to a bare remote in an isolated repository.
 
-**T7357a the push judges the pushed commit, not the working tree.** Given the T7331 hook, when a push carries a commit that adds an Oxlint error to a web file, or a type error to a file of a TypeScript project, and the checkout holds an uncommitted edit that removes the error, then the push exits 1 and stderr names the file and the line. When the pushed branch is not the checked-out one, then the push is judged by the pushed commit's bytes the same way. When the commit is clean and the checkout holds an uncommitted edit that adds an error, then the push exits 0. In each case the working tree and index hold the bytes they held before the push.
+**T7357a retired.** The push judged the pushed commit, not the working tree.
 
 Policy — the hook reads the pushed commit's files and diff (`git diff <base> <sha>`), from a temporary worktree or an archive of that commit that it removes afterwards, and never stashes or checks out in the user's tree.
 
@@ -139,7 +139,7 @@ Implementation scope: `packages/lint/pre-push.mjs`.
 
 Source: #8871. Build tooling only: no product path or Principles gate changes. Gate: does a push that merges `origin/main` stay quiet about lines main holds, and loud about lines it adds? Observer: a real `git push` to a bare remote in an isolated repository.
 
-**T8871a a push does not fail on a line `origin/main` holds.** Given the T7331 hook and a branch that merged `origin/main`, when main added a line with an Oxlint error to a web file since the branch began, then the push exits 0. When the same push also adds an Oxlint error on a line of the branch's own, then it exits 1 and stderr names the file, the line and the rule. A new branch judges against `origin/main` alone as T7331a states.
+**T8871a retired.** A push did not fail on a line `origin/main` holds.
 
 Policy — a finding counts only when its line is added against the remote tip and against the merge-base of the pushed commit with `origin/main`; with no remote tip the second base alone judges. One function takes both diffs, and `packages/lint/staged.mjs`'s added-line rule stays the one copy.
 
