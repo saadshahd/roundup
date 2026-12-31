@@ -87,8 +87,7 @@ impl Shared {
         site: &'static str,
         work: impl FnOnce(&State<'_>) -> T + Send + 'static,
     ) -> T {
-        self.on_core(site, move |shared| work(&State { shared }))
-            .await
+        Box::pin(self.on_core(site, move |shared| work(&State { shared }))).await
     }
 }
 
