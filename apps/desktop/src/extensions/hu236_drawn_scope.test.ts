@@ -13,8 +13,8 @@ it("hu236_a_lead_header_keeps_its_margin_in_other_extensions", () => {
 });
 
 it("hu236_drawn_selectors_are_scoped_to_hum", () => {
-  const columns = rules.map(selectorOf).filter(selector => selector.includes("[data-columns]"));
+  const columns = rules.filter(line => line.includes("[data-columns]"));
   expect(columns.length).toBeGreaterThan(0);
 
-  for (const selector of columns) expect(selector).toContain('[data-extension="hum"]');
+  for (const line of columns) expect(line.startsWith('.extension-panel[data-extension="hum"] {')).toBe(true);
 });
