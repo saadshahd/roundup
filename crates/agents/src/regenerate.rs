@@ -63,7 +63,8 @@ impl Agents {
         shared.guard_reach(&ctx.actor, &id, true)?;
         let key = id.clone();
         let (session, cwd, guide) = shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
+            .on_state(here!(), move |state| -> Result<_, RpcError> {
+                let shared = state.shared();
                 let node = shared.node(&key)?;
                 let invalid = |why: &str| {
                     RpcError::new(rpc::code::INVALID_PARAMS, format!("cannot name {key}: {why}"))
@@ -72,7 +73,7 @@ impl Agents {
                 {
                     return Err(invalid("a Mode has no conversation to name it from"));
                 }
-                let Some((session, cwd)) = shared.rail().conversation(crate::rail::agent_id(&key)?)?
+                let Some((session, cwd)) = state.rail().conversation(crate::rail::agent_id(&key)?)?
                 else {
                     return Err(invalid("it has no conversation"));
                 };
@@ -99,8 +100,8 @@ impl Agents {
             .map_err(|cause| RpcError::internal(format!("the name for {id}: {cause}")))?;
         let (actor, key) = (ctx.actor.clone(), id.clone());
         let node = shared
-            .on_core(here!(), move |shared| -> Result<RailNode, RpcError> {
-                let mut rail = shared.rail();
+            .on_state(here!(), move |state| -> Result<RailNode, RpcError> {
+                let mut rail = state.rail();
                 let agent = crate::rail::agent_id(&key)?;
                 let before = rail.node(agent)?.base;
                 let siblings = rail.tree()?;
@@ -112,7 +113,7 @@ impl Agents {
                 let node = rail.rename(agent, &unique)?;
                 rail.set_user_named(agent)?;
                 if node.name != before.name {
-                    shared.bus.emit(
+                    state.shared().bus.emit(
                         actor,
                         EventData::RailRenamed {
                             id: node.id.clone(),
@@ -120,7 +121,7 @@ impl Agents {
                         },
                     );
                 }
-                if let Some(slot) = shared.runs().slot_mut(&key) {
+                if let Some(slot) = state.runs().slot_mut(&key) {
                     slot.settle_name();
                 }
                 Ok(node)

@@ -1,5 +1,5 @@
 use super::*;
-use crate::core::here;
+use crate::core::{State, here};
 use crate::worktree_wiring::real_paths;
 
 impl Agents {
@@ -13,12 +13,16 @@ impl Agents {
         let key = id.to_owned();
         let (on, prepared) = self
             .shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                shared
+            .on_state(here!(), move |state| -> Result<_, RpcError> {
+                state
                     .rail()
                     .closed_recovery_ready(Some(crate::rail::agent_id(&key)?))?;
-                let on = shared.rail().get_worktrees()?.on;
-                let prepared = if on { shared.prepared_mode()? } else { None };
+                let on = state.rail().get_worktrees()?.on;
+                let prepared = if on {
+                    state.shared().prepared_mode()?
+                } else {
+                    None
+                };
                 Ok((on, prepared))
             })
             .await?;
@@ -43,10 +47,10 @@ impl Agents {
         let key = id.to_owned();
         let (roots, elsewhere) = self
             .shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                let roots = worktree_roots_of(shared)?;
-                shared.rail().resource_node(crate::rail::agent_id(&key)?)?;
-                Ok((roots, clone_machine_of(shared, &key)?))
+            .on_state(here!(), move |state| -> Result<_, RpcError> {
+                let roots = worktree_roots_of(state.shared())?;
+                state.rail().resource_node(crate::rail::agent_id(&key)?)?;
+                Ok((roots, clone_machine_of(state, &key)?))
             })
             .await?;
         let (real_project, real_cwd) = real_paths(&self.shared.git, &project, cwd, &roots)?;
@@ -76,8 +80,8 @@ impl Agents {
         let (key, marking) = (id.to_owned(), plan.clone());
         let marked = self
             .shared
-            .on_core(here!(), move |shared| {
-                shared
+            .on_state(here!(), move |state| {
+                state
                     .rail()
                     .mark_worktree_provisioning(crate::rail::agent_id(&key)?, &marking)
             })
@@ -124,8 +128,8 @@ impl Agents {
                 {
                     let key = id.to_owned();
                     self.shared
-                        .on_core(here!(), move |shared| {
-                            shared.rail().clear_worktree(crate::rail::agent_id(&key)?)
+                        .on_state(here!(), move |state| {
+                            state.rail().clear_worktree(crate::rail::agent_id(&key)?)
                         })
                         .await?;
                 }
@@ -168,8 +172,8 @@ fn worktree_roots_of(shared: &Shared) -> Result<Vec<PathBuf>, RpcError> {
         .collect())
 }
 
-fn clone_machine_of(shared: &Shared, id: &str) -> Result<Option<Option<String>>, RpcError> {
-    let rail = shared.rail();
+fn clone_machine_of(state: &State<'_>, id: &str) -> Result<Option<Option<String>>, RpcError> {
+    let rail = state.rail();
     let (agent, folder) = (
         rail.machine(crate::rail::agent_id(id)?),
         rail.get_machine()?,

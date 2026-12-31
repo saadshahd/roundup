@@ -37,12 +37,12 @@ impl Agents {
                 return Ok(());
             }
             let (was_on, on) = shared
-                .on_core(here!(), move |shared| {
-                    let current = shared.rail().get_worktrees()?;
+                .on_state(here!(), move |state| {
+                    let current = state.rail().get_worktrees()?;
                     let was_on = current.on;
                     let on = on.unwrap_or(was_on);
                     let check = check.or(current.check);
-                    shared.rail().set_worktrees(&Worktrees { on, check })?;
+                    state.rail().set_worktrees(&Worktrees { on, check })?;
                     Ok::<_, RpcError>((was_on, on))
                 })
                 .await?;
@@ -70,8 +70,8 @@ impl Agents {
         }
         let machine = p.machine.clone();
         shared
-            .on_core(here!(), move |shared| {
-                shared
+            .on_state(here!(), move |state| {
+                state
                     .rail()
                     .set_machine(machine.as_deref())
                     .map_err(RpcError::from)
@@ -90,8 +90,8 @@ impl Agents {
         {
             let mcp: Mcp = p;
             shared
-                .on_core(here!(), move |shared| {
-                    shared.rail().set_mcp(&mcp).map_err(RpcError::from)
+                .on_state(here!(), move |state| {
+                    state.rail().set_mcp(&mcp).map_err(RpcError::from)
                 })
                 .await?;
             Ok(())
@@ -153,8 +153,8 @@ impl Agents {
             let settings: ProjectModels = p;
             models::check_settings(&settings)?;
             shared
-                .on_core(here!(), move |shared| {
-                    shared.rail().set_models(&settings).map_err(RpcError::from)
+                .on_state(here!(), move |state| {
+                    state.rail().set_models(&settings).map_err(RpcError::from)
                 })
                 .await?;
             ctx.touch(contracts::Verb::Wrote, "project:models")?;
