@@ -65,7 +65,7 @@ fn label_of(lines: &[String]) -> Option<String> {
 impl Shared {
     async fn screen_ask_target(self: &Arc<Self>, id: &str) -> Option<(String, Kind)> {
         let key = id.to_owned();
-        self.on_core(here!(), move |shared| match shared.runs().slot(&key) {
+        self.on_state(here!(), move |state| match state.runs().slot(&key) {
             Some(Slot::Running(run))
                 if !run.ended()
                     && matches!(
