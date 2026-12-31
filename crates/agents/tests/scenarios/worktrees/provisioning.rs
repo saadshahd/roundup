@@ -949,3 +949,23 @@ async fn cw4_a_user_spawn_without_cwd_names_the_project_folder() {
         err.message
     );
 }
+
+#[tokio::test]
+async fn hu135a_a_spawn_adopting_an_ended_agents_folder_races_its_release_without_losing_it() {
+    for _ in 0..200 {
+        let f = Fixture::in_git_project("sleep 30", Git::from_env());
+        let first = spawn_on(&f, "race-1").await;
+        let terminal = first.terminal_id().expect("a started Terminal");
+        f.terminals.kill(&terminal).await.unwrap();
+
+        let second = spawn_on(&f, "race-1").await;
+
+        let folder = second.worktree().unwrap().path;
+        assert!(second.terminal_id().is_some());
+        assert!(Path::new(&folder).is_dir());
+        for _ in 0..50 {
+            tokio::task::yield_now().await;
+            assert!(Path::new(&folder).is_dir());
+        }
+    }
+}

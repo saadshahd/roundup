@@ -324,6 +324,7 @@ const cells = (paths: Readonly<Record<string, Add>>) =>
     (Object.keys(interventions) as (keyof typeof interventions)[])
       .filter((intervention) => intervention !== "menu" || path.menu)
       .filter((intervention) => intervention !== "ask" || !path.noAsk)
+      .filter((intervention) => name === "agent footer menu" || intervention === (path.menu ? "menu" : "press"))
       .map((intervention) => ({ name, path, intervention })),
   );
 

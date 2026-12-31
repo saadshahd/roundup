@@ -172,7 +172,6 @@ it.each(["map", "pad", "board"] as const)("u9870k_a_rail_move_updates_only_the_a
 
   for (const move of [moves.click, moves.arrow]) {
     await measure(reach[kind]);
-    await new Promise(done => setTimeout(done, 300));
     const target = rows().find(row => row.dataset.id !== connected?.rail.selected());
     const moved = await measure(() => move(target));
 

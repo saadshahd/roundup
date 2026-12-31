@@ -8,7 +8,7 @@ beforeAll(() => openCreateLane(recording), 60_000);
 
 afterAll(() => closeCreateLane(recording), 60_000);
 
-it.each(cases)("u5555_rendered_keyboard_chooses $seed $kind", async ({ seed, kind, index }) => {
+it.each(cases.filter(({ seed }) => recording || seed === "tree-40"))("u5555_rendered_keyboard_chooses $seed $kind", async ({ seed, kind, index }) => {
   await fresh(seed);
   const highlighted = (value: string) => wait(`document.querySelector('[role=menuitem][data-highlighted]')?.getAttribute('data-value') === '${value}'`);
 

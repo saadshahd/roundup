@@ -43,7 +43,7 @@ import { createReadStream, writeFileSync, writeSync } from 'node:fs';
 writeFileSync(${JSON.stringify(pid)}, String(process.pid));
 process.on('SIGTERM', () => {
   writeFileSync(${JSON.stringify(stopped)}, 'closed');
-  process.exit(0);
+  process.kill(process.pid, 'SIGKILL');
 });
 let buffer = '';
 createReadStream(null, {fd: 3}).on('data', chunk => {
