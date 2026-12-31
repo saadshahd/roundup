@@ -238,7 +238,7 @@ describe("hu208_done_when_line_uses_real_counts", () => {
 		await s.page.over(listPanel());
 		await s.click("hum.read");
 		expect(s.text()).toMatch(/Done when: its PR is reviewed and merged\. Of the \d+ with a PR, \d+% merged;/);
-		expect(s.text()).toContain("Done when: you have read the answer.");
+		expect(s.text()).toContain("Done when: you have the answer");
 	});
 });
 
