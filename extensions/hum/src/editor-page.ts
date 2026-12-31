@@ -121,6 +121,7 @@ export const createEditor = (host: EditorHost) => {
 
 		if (ADDED.test(step.id)) {
 			add("name", { kind: "input", label: "Name", name: `${step.id}.name`, value: step.name, action: { name: "hum.edit", args: {} } });
+			add("who-label", { kind: "text", text: "Who" });
 			add("who", { kind: "segments", label: "Who", value: `${step.id}-who-${step.who}`, segments: (["Agent", "You"] as const).map((who) => ({ id: `${step.id}-who-${who}`, label: who, action: { name: "hum.set-who", args: { step: step.id, value: who } } })) });
 		}
 
@@ -139,12 +140,11 @@ export const createEditor = (host: EditorHost) => {
 			const value = step.engine === undefined ? UNSET : step.model === undefined ? step.engine : `${step.engine}|${step.model}`;
 
 			add("run", { kind: "select", label: "Runs on", name: `${step.id}.${RUN}`, value, options: [{ id: UNSET, label: runLine ?? DEFAULT_RUN }, ...options, ...(lost ? [{ id: value, label: runLine ?? value }] : [])], action: { name: "hum.edit", args: {} } });
-			add("prompt", { kind: "text-area", label: "Prompt", name: `${step.id}.prompt`, value: step.prompt ?? "", action: { name: "hum.edit", args: {} } });
 		}
 
 		const earlier = type.steps.slice(0, at).filter((one) => one.id !== "ask");
 
-		add("fails", { kind: "select", label: "If it fails", name: `${step.id}.fails`, value: step.fails ?? UNSET, options: [{ id: UNSET, label: "Stops the Todo" }, { id: "you", label: "You" }, ...earlier.map((one) => ({ id: one.id, label: `Back to ${one.name || one.id}` }))], action: { name: "hum.edit", args: {} } });
+		add("fails", { kind: "select", label: "If it fails", name: `${step.id}.fails`, value: step.fails ?? UNSET, options: [{ id: UNSET, label: "Stops the Todo" }, { id: "you", label: "It comes to you" }, ...earlier.map((one) => ({ id: one.id, label: `Back to ${one.name || one.id}` }))], action: { name: "hum.edit", args: {} } });
 
 		if (canBeOptional(step, type.end) || step.id === "review") {
 			add("optional", { kind: "text", text: "Optional" });
@@ -157,12 +157,14 @@ export const createEditor = (host: EditorHost) => {
 			}
 		}
 
+		if (step.who === "Agent") add("prompt", { kind: "text-area", label: "Prompt", name: `${step.id}.prompt`, value: step.prompt ?? "", action: { name: "hum.edit", args: {} } });
+
 		const limits = [step.fails !== undefined && step.fails !== "you" ? `Fixes: up to ${MAX_FIXES} tries, then it comes to you` : undefined, step.id === "build" && type.end === "merged" ? `Parts: work too big for one PR is split, up to ${MAX_PARTS}` : undefined].filter((line) => line !== undefined);
 
 		if (limits.length > 0) add("limits", { kind: "facts", rows: limits.map((line, index) => ({ label: index === 0 ? "Limits" : "", value: line })) });
 
 		const note = [step.who === "Agent" ? runLine : undefined, step.optional === undefined ? undefined : step.optional === "" ? "Only you skip it" : `Skipped when ${step.optional}`, `If it fails: ${FAILS(step, earlier)}`].filter((line) => line !== undefined).join("\n");
-		const drawn: PathStep = { mark, name: step.name === "" ? "New step" : step.name, id: step.id, children, show: "open", note, at: { kind: "label", text: step.id === "review" ? "Reviewer" : step.who } };
+		const drawn: PathStep = { mark, name: step.name === "" ? "New step" : step.name, id: step.id, children, show: "open", note, at: step.id !== "review" && step.who === "You" ? { kind: "you" } : { kind: "label", text: step.id === "review" ? "Reviewer" : step.who } };
 
 		if (fails) drawn.open = true;
 
@@ -234,7 +236,7 @@ export const createEditor = (host: EditorHost) => {
 		for (const step of type.steps) steps.push(stepOf(type, step, offers, put, fault));
 
 		right.push(put("type-path", { kind: "path", steps, joined: true }));
-		right.push(put("add-step", button("Add a step", "hum.add-step")));
+		right.push(put("add-step-bar", { kind: "action-bar", default: "", children: [put("add-step", button("Add a step", "hum.add-step"))] }));
 
 		return { left, right };
 	};
