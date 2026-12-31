@@ -212,8 +212,8 @@ impl Shared {
 
     async fn quiet_on_core(self: &Arc<Self>, id: &str, terminal_id: &str) -> bool {
         let (id, terminal_id) = (id.to_owned(), terminal_id.to_owned());
-        self.on_core(here!(), move |shared| {
-            shared.quiet_prompt_ends_turn(&id, &terminal_id)
+        self.on_state(here!(), move |state| {
+            state.shared().quiet_prompt_ends_turn(&id, &terminal_id)
         })
         .await
     }

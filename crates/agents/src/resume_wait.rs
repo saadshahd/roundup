@@ -114,10 +114,10 @@ impl Shared {
 impl Agents {
     pub async fn take_due_resumes(&self) -> Vec<String> {
         self.shared
-            .on_core(here!(), |shared| {
-                let now = (shared.clock)();
+            .on_state(here!(), |state| {
+                let now = (state.shared().clock)();
                 let due = {
-                    let mut runs = shared.runs();
+                    let mut runs = state.runs();
                     if !runs
                         .values()
                         .any(|agent| agent.facts.resume.as_ref().is_some_and(|e| e.is_due(now)))
@@ -131,7 +131,10 @@ impl Agents {
                     )
                 };
                 if !due.is_empty() {
-                    shared.bus.emit(Actor::daemon(), EventData::RailChanged);
+                    state
+                        .shared()
+                        .bus
+                        .emit(Actor::daemon(), EventData::RailChanged);
                 }
                 due
             })
@@ -141,9 +144,9 @@ impl Agents {
     pub async fn withdraw_resume(&self, id: &str) {
         let id = id.to_owned();
         self.shared
-            .on_core(here!(), move |shared| {
+            .on_state(here!(), move |state| {
                 let moved = {
-                    let mut runs = shared.runs();
+                    let mut runs = state.runs();
                     if !runs.agent(&id).is_some_and(|a| a.facts.resume.is_some()) {
                         return;
                     }
@@ -151,7 +154,10 @@ impl Agents {
                         .is_some_and(|agent| agent.facts.resume.take().is_some())
                 };
                 if moved {
-                    shared.bus.emit(Actor::daemon(), EventData::RailChanged);
+                    state
+                        .shared()
+                        .bus
+                        .emit(Actor::daemon(), EventData::RailChanged);
                 }
             })
             .await;
@@ -159,15 +165,17 @@ impl Agents {
 
     pub async fn until_next_resume(&self) -> Option<Duration> {
         self.shared
-            .on_core(here!(), |shared| {
-                let runs = shared.runs();
+            .on_state(here!(), |state| {
+                let runs = state.runs();
                 let at = runs
                     .values()
                     .filter_map(|agent| agent.facts.resume.as_ref())
                     .filter(|e| !e.running && !e.awaiting)
                     .filter_map(|e| e.at)
                     .min()?;
-                Some(Duration::from_millis((at - (shared.clock)()).max(0) as u64))
+                Some(Duration::from_millis(
+                    (at - (state.shared().clock)()).max(0) as u64,
+                ))
             })
             .await
     }
