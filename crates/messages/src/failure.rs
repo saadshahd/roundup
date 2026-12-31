@@ -9,6 +9,8 @@ const SHOWN_AFTER_MISSES: u32 = 4;
 pub(crate) const READ_RETRY_MS: i64 = 5_000;
 const SHOWN_WRITE_FAILS: u32 = 4;
 const DRAFT_QUIET_MS: i64 = 60_000;
+pub(crate) const IDLE_UNWRITTEN_AFTER_MS: i64 = 60_000;
+const IDLE_RETRY_MS: i64 = 5_000;
 
 pub(crate) const UNREADABLE: &str = "transcript unreadable";
 pub(crate) const WRITE_FAILED: &str = "inbox write failed";
@@ -16,6 +18,8 @@ pub(crate) const AWAITING_INPUT: &str =
     "held until the user's first input in this Attempt; only the user's input releases it";
 pub(crate) const INBOX_NOT_READY: &str = "held until the receiver's inbox is ready";
 pub(crate) const RECEIVER_BUSY: &str = "the receiver is busy; written when it is idle";
+pub(crate) const IDLE_UNWRITTEN: &str =
+    "the receiver is idle but this note was not written; retrying";
 pub(crate) const DRAFT_OPEN: &str = "waiting on your draft in the receiver's Terminal";
 pub(crate) const NO_CHANNEL: &str = "no Channel";
 pub(crate) const RESTART_RESERVED: &str = "held until the reserved restart ends";
@@ -396,6 +400,14 @@ pub(crate) fn saw(
     event
 }
 
+fn wait_of(failures: &Failures, agent: &str, stuck: bool) -> i64 {
+    if stuck {
+        IDLE_RETRY_MS
+    } else {
+        failures.wait_ms(agent)
+    }
+}
+
 async fn try_sweep(inner: &Arc<Inner>) -> Result<Option<i64>, Error> {
     let changes = inner.rail_changes.load(std::sync::atomic::Ordering::SeqCst);
     let stamp = lock(&inner.store).pending_stamp()?;
@@ -437,6 +449,13 @@ async fn try_sweep(inner: &Arc<Inner>) -> Result<Option<i64>, Error> {
             .map(|m| m.at)
             .min()
             .unwrap_or(now);
+        let oldest = stored;
+        let stuck = eligible && now - oldest >= IDLE_UNWRITTEN_AFTER_MS && {
+            let waiting = lock(&inner.waiting);
+            pending
+                .iter()
+                .any(|m| matches!(waiting.get(&m.id), Some(RECEIVER_BUSY | IDLE_UNWRITTEN)))
+        };
         let due = {
             let mut failures = lock(&inner.failures);
             let seen = !failures.seen.insert(agent.clone());
@@ -446,7 +465,7 @@ async fn try_sweep(inner: &Arc<Inner>) -> Result<Option<i64>, Error> {
                 } else {
                     stored.min(now)
                 });
-                if now - since >= failures.wait_ms(&agent) {
+                if now - since >= wait_of(&failures, &agent, stuck) {
                     failures.since.insert(agent.clone(), now);
                     if failures.written.contains(&agent) {
                         let misses = failures.misses.entry(agent.clone()).or_insert(0);
@@ -467,12 +486,25 @@ async fn try_sweep(inner: &Arc<Inner>) -> Result<Option<i64>, Error> {
         if due {
             delivery::deliver_pending(inner, &agent).await;
         }
+        if stuck {
+            let ids: Vec<u32> = {
+                let waiting = lock(&inner.waiting);
+                pending
+                    .iter()
+                    .map(|m| m.id)
+                    .filter(|id| waiting.get(id) == Some(RECEIVER_BUSY))
+                    .collect()
+            };
+            hold(inner, &ids, Some(IDLE_UNWRITTEN));
+        } else if eligible {
+            let at = oldest.saturating_add(IDLE_UNWRITTEN_AFTER_MS);
+            next = Some(next.map_or(at, |n| n.min(at)));
+        }
         if eligible {
             let failures = lock(&inner.failures);
-            let at = failures
-                .since
-                .get(&agent)
-                .map_or(now, |since| since.saturating_add(failures.wait_ms(&agent)));
+            let at = failures.since.get(&agent).map_or(now, |since| {
+                since.saturating_add(wait_of(&failures, &agent, stuck))
+            });
             next = Some(next.map_or(at, |n| n.min(at)));
         }
     }

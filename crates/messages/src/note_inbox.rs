@@ -742,6 +742,10 @@ mod ay14_batch_tests {
 mod ay19_tests;
 
 #[cfg(test)]
+#[path = "note_inbox_ay35_tests.rs"]
+mod ay35_tests;
+
+#[cfg(test)]
 mod cw3_tests {
     use super::ay19_tests::{idle_agy, note};
     use super::*;
