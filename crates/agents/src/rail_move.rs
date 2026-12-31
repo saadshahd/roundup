@@ -37,8 +37,8 @@ impl Agents {
                 let wire = node.id.clone();
                 let (role, spawner, spawn_prompt, pin, saved) = self
                     .shared
-                    .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                        let rail = shared.rail();
+                    .on_state(here!(), move |state| -> Result<_, RpcError> {
+                        let rail = state.rail();
                         let agent = rail::agent_id(&wire)?;
                         Ok((
                             rail.role(agent)?,
@@ -70,8 +70,8 @@ impl Agents {
                     let wire = node.id.clone();
                     let yolo = self
                         .shared
-                        .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                            Ok(shared.rail().conversation_yolo(rail::agent_id(&wire)?)?)
+                        .on_state(here!(), move |state| -> Result<_, RpcError> {
+                            Ok(state.rail().conversation_yolo(rail::agent_id(&wire)?)?)
                         })
                         .await?;
                     moved.conversation = Some(MovedConversation {
@@ -145,8 +145,8 @@ impl Agents {
         let mut ids = std::mem::take(&mut made.ids);
         let (ids, inserted) = self
             .shared
-            .on_core(here!(), move |shared| {
-                let mut rail = shared.rail();
+            .on_state(here!(), move |state| {
+                let mut rail = state.rail();
                 let result = (|| -> Result<(), RpcError> {
                     for item in &nodes {
                         let node = &item.node;
@@ -194,7 +194,8 @@ impl Agents {
                             to: inserted.id.clone(),
                         });
                         if let Some(status) = node.status() {
-                            shared
+                            state
+                                .shared()
                                 .rail_view
                                 .keep_status(&inserted.id, Some(status.clone()));
                         }
@@ -247,8 +248,8 @@ impl Agents {
                         worktree.location.clone(),
                     );
                     self.shared
-                        .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                            shared.rail().set_worktree(
+                        .on_state(here!(), move |state| -> Result<_, RpcError> {
+                            state.rail().set_worktree(
                                 rail::agent_id(&wire)?,
                                 &record,
                                 location.as_ref(),
@@ -292,8 +293,8 @@ impl Agents {
             );
             let folder = folder.to_string_lossy().into_owned();
             self.shared
-                .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                    let mut rail = shared.rail();
+                .on_state(here!(), move |state| -> Result<_, RpcError> {
+                    let mut rail = state.rail();
                     let id = rail::agent_id(&wire)?;
                     rail.save_conversation(id, &session, &folder)?;
                     rail.save_conversation_yolo(id, yolo)?;
@@ -313,7 +314,7 @@ impl Agents {
     ) -> Result<(worktree::Worktree, bool), RpcError> {
         if !self
             .shared
-            .on_core(here!(), |shared| shared.rail().get_worktrees())
+            .on_state(here!(), |state| state.rail().get_worktrees())
             .await?
             .on
         {
@@ -377,10 +378,10 @@ impl Agents {
             .await;
         let ids = made.ids;
         self.shared
-            .on_core(here!(), move |shared| {
-                let mut rail = shared.rail();
+            .on_state(here!(), move |state| {
+                let mut rail = state.rail();
                 for id in ids.iter().rev() {
-                    shared.rail_view.keep_status(&id.to, None);
+                    state.shared().rail_view.keep_status(&id.to, None);
                     if let Ok(id) = rail::agent_id(&id.to)
                         && let Err(error) = rail.remove(id)
                     {
@@ -399,14 +400,14 @@ impl Agents {
     ) -> Result<Vec<(String, String, std::path::PathBuf)>, RpcError> {
         let ids = ids.to_vec();
         self.shared
-            .on_core(here!(), move |shared| {
-                let tree = shared.tree()?;
+            .on_state(here!(), move |state| {
+                let tree = state.shared().tree()?;
                 let mut nodes = Vec::new();
                 for id in &ids {
                     nodes.extend(tree.iter().filter(|node| &node.id == id).cloned());
                     collect_below(&tree, id, &mut nodes);
                 }
-                let rail = shared.rail();
+                let rail = state.rail();
                 let mut sessions = Vec::new();
                 for node in nodes {
                     let claude = models::adapter(node.engine().as_deref()).ok()
