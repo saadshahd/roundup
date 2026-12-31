@@ -37,15 +37,14 @@ describe("GT19a", () => {
 
       ran.push(name);
 
-      if (name === "gpu_terminal_set_rect") return gate;
+      if (name === "gpu_terminal_focus") return gate;
 
       return undefined;
     });
 
     const caller = createNativeCaller();
-    const rect = { x: 0, y: 0, width: 10, height: 10 };
 
-    void caller.call("gpu_terminal_set_rect", { terminalId: "t-1", rect, dpr: 1, visible: true }).catch(() => {});
+    void caller.call("gpu_terminal_focus", { terminalId: "t-1", focused: true }).catch(() => {});
     const stale = caller.call("gpu_terminal_mouse", { mouse: scrollPayload(5) });
 
     caller.dropQueuedScrolls();
@@ -55,7 +54,7 @@ describe("GT19a", () => {
     release();
     await Promise.all([stale, fresh]);
 
-    expect(ran).toEqual(["gpu_terminal_set_rect", "gpu_terminal_scroll_to_bottom", "gpu_terminal_mouse"]);
+    expect(ran).toEqual(["gpu_terminal_focus", "gpu_terminal_scroll_to_bottom", "gpu_terminal_mouse"]);
   });
 });
 

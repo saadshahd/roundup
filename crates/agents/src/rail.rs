@@ -815,6 +815,14 @@ impl Rail {
         )?)
     }
 
+    pub fn has(&self, id: AgentId) -> Result<bool, StoreError> {
+        Ok(self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM nodes WHERE id = ?)",
+            [id.get()],
+            |row| row.get(0),
+        )?)
+    }
+
     /// The Machine node `id` runs on, read from its row alone.
     pub fn machine(&self, id: AgentId) -> Option<String> {
         self.db

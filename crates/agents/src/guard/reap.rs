@@ -25,13 +25,15 @@ impl Reaper {
             .any(|r| r.agent.as_ref().is_some_and(|agent| !live.contains(agent)));
         let running: HashSet<&str> = readings
             .iter()
-            .filter(|r| r.protected)
+            .filter(|r| r.protected && !r.orphan)
             .filter_map(|r| r.agent.as_deref())
             .collect();
         let left: Vec<(&Reading, &str)> = readings
             .iter()
             .filter_map(|r| Some((r, r.agent.as_deref()?)))
-            .filter(|(r, agent)| !r.protected && !live.contains(*agent) && !running.contains(agent))
+            .filter(|(r, agent)| {
+                !live.contains(*agent) && (r.orphan || (!r.protected && !running.contains(agent)))
+            })
             .collect();
         let keys: HashSet<(u32, u64)> = left.iter().map(|(r, _)| (r.pid, r.start)).collect();
         self.termed.retain(|key, _| keys.contains(key));
@@ -110,6 +112,29 @@ mod tests {
             reaper.reap(&readings[2..], &live, t0 + GRACE * 3),
             Reaped::default()
         );
+    }
+
+    #[test]
+    fn amg12_an_orphans_claude_is_ended_and_any_other_claude_is_kept() {
+        let orphan = |pid, agent, name| Reading {
+            orphan: true,
+            ..reading(pid, Some(agent), GB, name)
+        };
+        let live: HashSet<String> = ["2".to_owned()].into();
+        let readings = [
+            orphan(10, "1", "claude"),
+            orphan(11, "1", "node"),
+            reading(12, Some("1"), GB, "claude"),
+            orphan(20, "2", "claude"),
+            reading(30, Some("3"), GB, "claude"),
+            reading(31, Some("3"), GB, "node"),
+        ];
+        let mut reaper = Reaper::default();
+        let t0 = Instant::now();
+        let first = reaper.reap(&readings, &live, t0);
+        assert_eq!(first.kills, vec![(10, Kill::Term), (11, Kill::Term)]);
+        let late = reaper.reap(&readings, &live, t0 + GRACE);
+        assert_eq!(late.kills, vec![(10, Kill::Force), (11, Kill::Force)]);
     }
 
     #[test]
