@@ -203,6 +203,7 @@ pub(crate) fn shared_over_temp_dir(clock: Clock) -> (tempfile::TempDir, Bus, Arc
         steer: crate::SteerSettings {
             before_steer: None,
             interrupt_bound: crate::INTERRUPT_BOUND,
+            read_delay: Duration::ZERO,
         },
         events: events::State::new(crate::CHANNEL_DEADLINE, Arc::new(crate::stop_judge::Absent)),
         scan: crate::Scan::new(crate::SCAN_INTERVAL),
@@ -315,6 +316,7 @@ pub(crate) fn shared_with_a_failing_kill() -> (tempfile::TempDir, Arc<Shared>) {
         steer: crate::SteerSettings {
             before_steer: None,
             interrupt_bound: crate::INTERRUPT_BOUND,
+            read_delay: Duration::ZERO,
         },
         events: events::State::new(crate::CHANNEL_DEADLINE, Arc::new(crate::stop_judge::Absent)),
         scan: crate::Scan::new(crate::SCAN_INTERVAL),
@@ -427,6 +429,7 @@ pub(crate) fn shared_with_a_flaky_kill() -> (tempfile::TempDir, Arc<Shared>) {
         steer: crate::SteerSettings {
             before_steer: None,
             interrupt_bound: crate::INTERRUPT_BOUND,
+            read_delay: Duration::ZERO,
         },
         events: events::State::new(crate::CHANNEL_DEADLINE, Arc::new(crate::stop_judge::Absent)),
         scan: crate::Scan::new(crate::SCAN_INTERVAL),
