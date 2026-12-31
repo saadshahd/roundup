@@ -376,7 +376,7 @@ pub(crate) fn gpu_terminal_focus<R: Runtime>(
             session.keep_cursor_lit();
         }
         let events = session.drain_events();
-        let snapshot = capture_snapshot_for_events(&session, &events);
+        let snapshot = capture_snapshot(&session);
         (events, snapshot)
     };
     emit_engine_events(&window, &terminal_id, events, &snapshot);
