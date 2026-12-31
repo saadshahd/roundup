@@ -146,12 +146,29 @@ impl<S: Send + 'static> Core<S> {
     }
 }
 
-pub(crate) fn serve<S>(mut state: S, mut queue: mpsc::Receiver<Job<S>>, limit: Option<Duration>) {
+pub(crate) fn thread_cpu() -> Duration {
+    let at = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);
+    Duration::new(
+        u64::try_from(at.tv_sec).unwrap_or(0),
+        u32::try_from(at.tv_nsec).unwrap_or(0),
+    )
+}
+
+pub(crate) fn serve<S>(state: S, queue: mpsc::Receiver<Job<S>>, limit: Option<Duration>) {
+    serve_timed(state, queue, limit, thread_cpu);
+}
+
+pub(crate) fn serve_timed<S>(
+    mut state: S,
+    mut queue: mpsc::Receiver<Job<S>>,
+    limit: Option<Duration>,
+    cpu: impl Fn() -> Duration,
+) {
     while let Some((site, work)) = queue.blocking_recv() {
-        let began = std::time::Instant::now();
+        let began = cpu();
         work(&mut state);
         if let Some(limit) = limit {
-            let took = began.elapsed();
+            let took = cpu().saturating_sub(began);
             assert!(
                 took <= limit,
                 "rupd-core closure from {site} kept the owner {took:?}, over {limit:?}"
