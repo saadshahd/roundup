@@ -615,8 +615,8 @@ const drawHistory = (element: Of<"history-fold">): JSX.Element => {
   </div>;
 };
 
-const drawActions = (element: Of<"action-bar">, _id: string, context: Context, primaryOnly?: boolean): JSX.Element =>
-  <div class="panel-actions">
+const drawActions = (element: Of<"action-bar">, id: string, context: Context, primaryOnly?: boolean): JSX.Element =>
+  <div class="panel-actions" data-bar={id}>
     <For each={element.children}>{id => {
       const child = context.panel.elements[id];
 
