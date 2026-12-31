@@ -323,7 +323,7 @@ impl Shared {
         };
         let id = id.to_owned();
         shared
-            .on_core(here!(), move |shared| shared.is_door(&id))
+            .on_state(here!(), move |state| state.shared().is_door(&id))
             .await
     }
 

@@ -51,14 +51,14 @@ impl Agents {
         let status = status.map(|(kind, label)| (kind, label.to_owned()));
         let (node, made) = self
             .shared
-            .on_core(here!(), move |shared| {
-                let (node, made) = shared.rail().ensure_ci_agent(&name, &link)?;
+            .on_state(here!(), move |state| {
+                let (node, made) = state.rail().ensure_ci_agent(&name, &link)?;
                 if let Some((kind, label)) =
                     status.or_else(|| made.then(|| (Kind::Working, "starting".to_owned())))
                 {
-                    shared.show_ci_status(&node.id, kind, &label);
+                    state.shared().show_ci_status(&node.id, kind, &label);
                 }
-                Ok::<_, RpcError>((shared.node(&node.id)?, made))
+                Ok::<_, RpcError>((state.shared().node(&node.id)?, made))
             })
             .await?;
         if made {
@@ -87,8 +87,8 @@ impl Agents {
         let agent = crate::rail::agent_id(id)?;
         let terminal_id = terminal_id.to_owned();
         self.shared
-            .on_core(here!(), move |shared| {
-                shared.rail().attach_terminal(agent, &terminal_id)
+            .on_state(here!(), move |state| {
+                state.rail().attach_terminal(agent, &terminal_id)
             })
             .await?;
         Self::touch_rail(ctx, id)?;
@@ -131,8 +131,8 @@ impl Agents {
         let agent = crate::rail::agent_id(id)?;
         let dir = dir.to_owned();
         self.shared
-            .on_core(here!(), move |shared| {
-                shared
+            .on_state(here!(), move |state| {
+                state
                     .rail()
                     .update_ci_link(agent, |link| link.dir = Some(dir))
             })
@@ -168,8 +168,8 @@ impl Agents {
         stops.stop(ctx, link).await?;
         let key = id.to_owned();
         self.shared
-            .on_core(here!(), move |shared| {
-                shared.show_ci_status(&key, Kind::Done, "stopped");
+            .on_state(here!(), move |state| {
+                state.shared().show_ci_status(&key, Kind::Done, "stopped");
             })
             .await;
         Self::touch_rail(ctx, id)
