@@ -8,7 +8,7 @@ import { chromePath } from "../testing/chromePage";
 
 let server: AppServer;
 
-let based: Promise<AppServer> | undefined;
+let baseServer: AppServer;
 
 let checkout = "";
 
@@ -16,21 +16,17 @@ const REPO = join(process.cwd(), "../..");
 
 const git = (...args: string[]) => execFileSync("git", args, { cwd: REPO, encoding: "utf8" }).trim();
 
-const startBase = async () => {
+beforeAll(async () => {
+  server = await appServer();
   checkout = join(REPO, "target", `responsive-base-${process.pid}`);
   await mkdir(join(REPO, "target"), { recursive: true });
   git("worktree", "add", "--detach", checkout, git("rev-parse", "--verify", `${process.env["BASE"] || git("merge-base", "origin/main", "HEAD")}^{commit}`));
   execFileSync("pnpm", ["install", "--frozen-lockfile", "--prefer-offline", "--ignore-scripts"], { cwd: checkout, stdio: "ignore" });
-
-  return startAppServer({ root: join(checkout, "apps/desktop") });
-};
-
-const baseServer = () => based ??= startBase();
-
-beforeAll(async () => { server = await appServer(); }, 300_000);
+  baseServer = await startAppServer({ root: join(checkout, "apps/desktop") });
+}, 300_000);
 
 afterAll(async () => {
-  await (await based)?.close();
+  await baseServer?.close();
   await server?.close();
 
   if (checkout) {
@@ -101,16 +97,13 @@ it.each([["Chromium", chromium], ["WebKit", webkit]] as const)("u7610b_a_ten_tho
   const engine: Browser = await (executablePath === undefined ? type.launch() : type.launch({ executablePath }));
 
   try {
-    const head: number[] = [];
-    const passed = () => head.filter(block => block < LIMIT).length > RUNS / 2;
-
-    while (head.length < RUNS && !passed()) head.push(await longestBlock(engine, server));
-
-    if (passed()) return console.log(`u7610b ${_name}: ${head.join(", ")} ms, most under ${LIMIT} ms`);
-    const origin = await baseServer();
     const base: number[] = [];
+    const head: number[] = [];
 
-    for (let run = 0; run < RUNS; run++) base.push(await longestBlock(engine, origin));
+    for (let run = 0; run < RUNS; run++) {
+      base.push(await longestBlock(engine, baseServer));
+      head.push(await longestBlock(engine, server));
+    }
 
     const [typicalBase, typicalHead] = [typical(base), typical(head)];
 
@@ -119,7 +112,7 @@ it.each([["Chromium", chromium], ["WebKit", webkit]] as const)("u7610b_a_ten_tho
   } finally {
     await engine.close();
   }
-}, 600_000);
+}, 300_000);
 
 it("u7610b_the_verdict_fails_a_head_slower_than_its_base_and_forgives_a_loaded_runner", () => {
   expect(responsiveVerdict(150, 199)).toBe(true);
