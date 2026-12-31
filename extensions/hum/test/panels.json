@@ -3190,6 +3190,10 @@
           "args": {}
         }
       },
+      "issue-optional": {
+        "kind": "text",
+        "text": "Optional"
+      },
       "issue-tick": {
         "kind": "toggle",
         "label": "Runs every time",
@@ -3492,6 +3496,10 @@
           "args": {}
         }
       },
+      "review-optional": {
+        "kind": "text",
+        "text": "Optional"
+      },
       "review-tick": {
         "kind": "toggle",
         "label": "Runs every time",
@@ -3598,6 +3606,10 @@
           "name": "hum.edit",
           "args": {}
         }
+      },
+      "look-app-optional": {
+        "kind": "text",
+        "text": "Optional"
       },
       "look-app-tick": {
         "kind": "toggle",
@@ -3735,6 +3747,7 @@
               "issue-run",
               "issue-prompt",
               "issue-fails",
+              "issue-optional",
               "issue-tick"
             ],
             "show": "open",
@@ -3788,6 +3801,7 @@
               "review-bar",
               "review-from",
               "review-fails",
+              "review-optional",
               "review-tick",
               "review-limits"
             ],
@@ -3806,6 +3820,7 @@
               "look-app-bar",
               "look-app-from",
               "look-app-fails",
+              "look-app-optional",
               "look-app-tick",
               "look-app-limits"
             ],
@@ -4246,6 +4261,10 @@
           "args": {}
         }
       },
+      "issue-optional": {
+        "kind": "text",
+        "text": "Optional"
+      },
       "issue-tick": {
         "kind": "toggle",
         "label": "Runs every time",
@@ -4548,6 +4567,10 @@
           "args": {}
         }
       },
+      "review-optional": {
+        "kind": "text",
+        "text": "Optional"
+      },
       "review-tick": {
         "kind": "toggle",
         "label": "Runs every time",
@@ -4654,6 +4677,10 @@
           "name": "hum.edit",
           "args": {}
         }
+      },
+      "look-app-optional": {
+        "kind": "text",
+        "text": "Optional"
       },
       "look-app-tick": {
         "kind": "toggle",
@@ -4839,6 +4866,10 @@
           "args": {}
         }
       },
+      "step-1-optional": {
+        "kind": "text",
+        "text": "Optional"
+      },
       "step-1-tick": {
         "kind": "toggle",
         "label": "Runs every time",
@@ -4970,6 +5001,7 @@
               "issue-run",
               "issue-prompt",
               "issue-fails",
+              "issue-optional",
               "issue-tick"
             ],
             "show": "open",
@@ -5023,6 +5055,7 @@
               "review-bar",
               "review-from",
               "review-fails",
+              "review-optional",
               "review-tick",
               "review-limits"
             ],
@@ -5041,6 +5074,7 @@
               "look-app-bar",
               "look-app-from",
               "look-app-fails",
+              "look-app-optional",
               "look-app-tick",
               "look-app-limits"
             ],
@@ -5063,6 +5097,7 @@
               "step-1-run",
               "step-1-prompt",
               "step-1-fails",
+              "step-1-optional",
               "step-1-tick"
             ],
             "show": "open",
@@ -5502,6 +5537,10 @@
           "args": {}
         }
       },
+      "issue-optional": {
+        "kind": "text",
+        "text": "Optional"
+      },
       "issue-tick": {
         "kind": "toggle",
         "label": "Runs every time",
@@ -5804,6 +5843,10 @@
           "args": {}
         }
       },
+      "review-optional": {
+        "kind": "text",
+        "text": "Optional"
+      },
       "review-tick": {
         "kind": "toggle",
         "label": "Runs every time",
@@ -5910,6 +5953,10 @@
           "name": "hum.edit",
           "args": {}
         }
+      },
+      "look-app-optional": {
+        "kind": "text",
+        "text": "Optional"
       },
       "look-app-tick": {
         "kind": "toggle",
@@ -6094,6 +6141,10 @@
           "name": "hum.edit",
           "args": {}
         }
+      },
+      "step-1-optional": {
+        "kind": "text",
+        "text": "Optional"
       },
       "step-1-tick": {
         "kind": "toggle",
@@ -6240,6 +6291,10 @@
           "args": {}
         }
       },
+      "step-2-optional": {
+        "kind": "text",
+        "text": "Optional"
+      },
       "step-2-tick": {
         "kind": "toggle",
         "label": "Runs every time",
@@ -6375,6 +6430,7 @@
               "issue-run",
               "issue-prompt",
               "issue-fails",
+              "issue-optional",
               "issue-tick"
             ],
             "show": "open",
@@ -6428,6 +6484,7 @@
               "review-bar",
               "review-from",
               "review-fails",
+              "review-optional",
               "review-tick",
               "review-limits"
             ],
@@ -6446,6 +6503,7 @@
               "look-app-bar",
               "look-app-from",
               "look-app-fails",
+              "look-app-optional",
               "look-app-tick",
               "look-app-limits"
             ],
@@ -6468,6 +6526,7 @@
               "step-1-run",
               "step-1-prompt",
               "step-1-fails",
+              "step-1-optional",
               "step-1-tick"
             ],
             "show": "open",
@@ -6487,6 +6546,7 @@
               "step-2-name",
               "step-2-who",
               "step-2-fails",
+              "step-2-optional",
               "step-2-tick"
             ],
             "show": "open",
@@ -6836,6 +6896,10 @@
           "args": {}
         }
       },
+      "pad-optional": {
+        "kind": "text",
+        "text": "Optional"
+      },
       "pad-tick": {
         "kind": "toggle",
         "label": "Hum skips it when",
@@ -6936,6 +7000,7 @@
               "pad-run",
               "pad-prompt",
               "pad-fails",
+              "pad-optional",
               "pad-tick",
               "pad-rule"
             ],

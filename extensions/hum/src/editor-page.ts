@@ -147,6 +147,7 @@ export const createEditor = (host: EditorHost) => {
 		add("fails", { kind: "select", label: "If it fails", name: `${step.id}.fails`, value: step.fails ?? UNSET, options: [{ id: UNSET, label: "Stops the Todo" }, { id: "you", label: "You" }, ...earlier.map((one) => ({ id: one.id, label: `Back to ${one.name || one.id}` }))], action: { name: "hum.edit", args: {} } });
 
 		if (canBeOptional(step, type.end) || step.id === "review") {
+			add("optional", { kind: "text", text: "Optional" });
 			add("tick", { kind: "toggle", label: step.optional === undefined ? "Runs every time" : "Hum skips it when", name: `${step.id}.tick`, on: step.optional !== undefined, action: { name: "hum.edit", args: {} } });
 
 			if (step.optional !== undefined) {
