@@ -499,8 +499,9 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 		inFlight: async (name) => {
 			const mine = (await $.todos.list()).filter((todo) => todo.owner?.id === SELF && !todo.done);
 			const kept = await Promise.all(mine.map(async (todo) => ({ id: todo.id, saved: await $.store.get({ key: runKey(todo.id) }) })));
+			const own = kept.filter(({ saved }) => saved !== null && saved !== true && "run" in saved && saved.run?.kind === name);
 
-			return kept.flatMap(({ id, saved }) => (saved !== null && saved !== true && "run" in saved && saved.run?.kind === name ? [`#${id}`] : []));
+			return Promise.all(own.map(async ({ id }) => (await $.todos.get({ id })).title));
 		},
 		tooLittle: async () => {
 			const kept = await $.store.get({ key: FOUND });
