@@ -34,6 +34,8 @@ const TARGET_PARSE_MS = 2;
 
 const FRAME_PARSE_MS = 4;
 
+const FRAME_STALL_MS = 200;
+
 const MIN_CHUNK_BYTES = 512;
 
 const MAX_CHUNK_BYTES = 8192;
@@ -52,6 +54,7 @@ export type Stream = Backlog & {
   restoring: boolean;
   parsing: boolean;
   frameId: number | null;
+  frameScheduledAt: number | null;
   spent: number;
   chunk: number;
   lost: boolean;
@@ -84,7 +87,7 @@ export type PumpDeps<H extends PumpHolder> = {
 
 export const createStream = (): Stream => ({
   phase: { kind: "subscribing", early: [] }, position: 0,
-  ...createBacklog(), after: null, restoring: false, parsing: false, frameId: null, spent: 0, chunk: MAX_CHUNK_BYTES, lost: false, skipBacklog: false, reported: 0,
+  ...createBacklog(), after: null, restoring: false, parsing: false, frameId: null, frameScheduledAt: null, spent: 0, chunk: MAX_CHUNK_BYTES, lost: false, skipBacklog: false, reported: 0,
 });
 
 const isOpen = (stream: Stream): boolean => stream.phase.kind !== "released";
@@ -184,9 +187,8 @@ const acknowledgeSelected = (rail: ConnectedProject["rail"], acknowledge: (agent
 export const createPump = <H extends PumpHolder>({ connected, failures, watches, handles, shownTo, exited, acknowledge, reflow }: PumpDeps<H>) => {
   const { app, rail } = connected;
   const active = new Map<string, { holder: H; stream: Stream }>();
-  let blurred = false;
 
-  const isAway = (): boolean => blurred || document.visibilityState === "hidden";
+  const isAway = (): boolean => document.visibilityState === "hidden";
 
   const onReturn = (): void => {
     if (isAway()) return;
@@ -204,27 +206,41 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
         entry.stream.parsing = false;
       }
 
+      entry.stream.frameScheduledAt = null;
       settle(id, entry.holder, entry.stream);
     }
   };
 
-  const onBlur = (): void => { blurred = true; };
-
-  const onFocus = (): void => { blurred = false; onReturn(); };
-
   const onVisibility = (): void => { if (document.visibilityState !== "hidden") onReturn(); };
 
   // listener-owner: removed in pump.dispose()
-  window.addEventListener("blur", onBlur);
-  // listener-owner: removed in pump.dispose()
-  window.addEventListener("focus", onFocus);
-  // listener-owner: removed in pump.dispose()
   document.addEventListener("visibilitychange", onVisibility);
+
+  const watchFrame = (id: string, holder: H, stream: Stream): void => {
+    if (stream.frameId !== null || stream.frameScheduledAt !== null) return;
+
+    const scheduledAt = performance.now();
+
+    stream.frameScheduledAt = scheduledAt;
+    stream.frameId = requestAnimationFrame(() => {
+      stream.frameId = null;
+      stream.frameScheduledAt = null;
+
+      if (performance.now() - scheduledAt >= FRAME_STALL_MS && waiting(stream) > 0 && canJump(holder)) {
+        stream.skipBacklog = true;
+      }
+
+      if (isOpen(stream) && holder.stream === stream) settle(id, holder, stream);
+    });
+  };
+
+  const frameStalled = (stream: Stream): boolean =>
+    stream.frameScheduledAt !== null && performance.now() - stream.frameScheduledAt >= FRAME_STALL_MS;
 
   const drain = (id: string, holder: H, stream: Stream): void => {
     if (stream.restoring || stream.parsing || stream.after === null || !isOpen(stream)) return;
 
-    if (isAway() && canJump(holder)) {
+    if ((isAway() || frameStalled(stream)) && canJump(holder)) {
       stream.skipBacklog = true;
 
       return;
@@ -264,9 +280,20 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
 
           if (waiting(stream) > 0 && stream.spent >= FRAME_PARSE_MS) {
             stream.spent = 0;
+
+            if (stream.frameId !== null) cancelAnimationFrame(stream.frameId);
+
+            const scheduledAt = performance.now();
+
+            stream.frameScheduledAt = scheduledAt;
             stream.frameId = requestAnimationFrame(() => {
               stream.frameId = null;
+              stream.frameScheduledAt = null;
               stream.parsing = false;
+
+              if (performance.now() - scheduledAt >= FRAME_STALL_MS && waiting(stream) > 0 && canJump(holder)) {
+                stream.skipBacklog = true;
+              }
 
               if (isOpen(stream) && holder.stream === stream) settle(id, holder, stream);
             });
@@ -275,6 +302,8 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
           }
 
           if (waiting(stream) === 0) stream.spent = 0;
+
+          watchFrame(id, holder, stream);
 
           stream.parsing = false;
 
@@ -439,8 +468,6 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
   };
 
   const dispose = (): void => {
-    window.removeEventListener("blur", onBlur);
-    window.removeEventListener("focus", onFocus);
     document.removeEventListener("visibilitychange", onVisibility);
 
     for (const { stream } of active.values()) {
@@ -448,6 +475,8 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
         cancelAnimationFrame(stream.frameId);
         stream.frameId = null;
       }
+
+      stream.frameScheduledAt = null;
     }
 
     active.clear();
