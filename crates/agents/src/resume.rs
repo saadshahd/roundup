@@ -224,7 +224,11 @@ impl Agents {
                     .ok()
                     .flatten()
                     .map(|end| end.ended_by);
-                end_cause(shared.runs().slot(&target), stored)
+                shared
+                    .runs()
+                    .slot(&target)
+                    .and_then(Slot::slot_end)
+                    .unwrap_or(stored)
             })
             .await
     }
@@ -629,17 +633,6 @@ impl Agents {
                 cleanup.message
             )),
         }
-    }
-}
-
-pub(super) fn end_cause(
-    slot: Option<&Slot>,
-    stored: Option<contracts::agent::EndedBy>,
-) -> Option<contracts::agent::EndedBy> {
-    match slot {
-        Some(Slot::Running(run)) => run.ended_by(),
-        None | Some(Slot::Gone) => stored,
-        Some(_) => None,
     }
 }
 

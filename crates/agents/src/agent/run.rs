@@ -69,6 +69,14 @@ impl Slot {
         }
     }
 
+    pub(crate) fn slot_end(&self) -> Option<Option<EndedBy>> {
+        match self {
+            Self::Running(run) => Some(run.ended_by()),
+            Self::Gone => None,
+            _ => Some(None),
+        }
+    }
+
     pub(crate) fn closing(&self) -> bool {
         matches!(self, Self::Closing | Self::ResumeCleanup { .. })
             || matches!(self, Self::Running(run) if run.life.closing())
@@ -285,6 +293,14 @@ impl Fold {
         self.view = folded.view;
         (folded.changed, folded.completion_changed)
     }
+}
+
+pub(crate) fn first_turn_status(mut status: Status, awaiting: bool) -> Status {
+    if status.kind == Kind::Idle && awaiting {
+        status.kind = Kind::Working;
+        status.label = "working".into();
+    }
+    status
 }
 
 pub(crate) struct Run {
@@ -594,17 +610,6 @@ impl Run {
         self.relaunching
     }
 
-    pub(crate) fn relaunch_status(&self, finished: impl ToString) -> Status {
-        let since = self.view().status.as_ref().map_or(0, |status| status.since);
-        Status {
-            kind: Kind::Working,
-            label: "starting".into(),
-            since,
-            finished: finished.to_string(),
-            waiting: None,
-        }
-    }
-
     fn hinted_end(&self, code: Option<i32>) -> Option<RunEnd> {
         let (ended_by, cause) = self.end_hint.clone()?;
         Some(RunEnd {
@@ -843,16 +848,12 @@ impl Run {
                 .is_some_and(|status| status.kind == Kind::Idle)
     }
 
-    pub(crate) fn until_first_turn(&self, mut status: Status) -> Status {
-        if status.kind == Kind::Idle
-            && !self.ended()
-            && self.asleep().is_none()
-            && self.first.awaiting_first_turn()
-        {
-            status.kind = Kind::Working;
-            status.label = "working".into();
-        }
-        status
+    pub(crate) fn awaiting_first_turn(&self) -> bool {
+        !self.ended() && self.asleep().is_none() && self.first.awaiting_first_turn()
+    }
+
+    pub(crate) fn until_first_turn(&self, status: Status) -> Status {
+        first_turn_status(status, self.awaiting_first_turn())
     }
 
     pub(crate) fn status_event(&mut self, id: &str, status: Status) -> Result<EventData, RpcError> {

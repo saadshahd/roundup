@@ -1,6 +1,7 @@
 #![allow(clippy::too_many_lines)]
 
 use super::*;
+use crate::agent::Facts;
 
 #[tokio::test(start_paused = true)]
 async fn a5556c_start_paths_require_explicit_input() {

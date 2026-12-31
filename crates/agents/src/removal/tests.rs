@@ -173,7 +173,7 @@ async fn a3342a_workstream_removal_prunes_only_its_agents() {
 
 #[tokio::test]
 async fn a16_a_failed_stop_of_a_door_leaves_its_children_in_place() {
-    let shared = shared_with_a_failing_kill();
+    let (_dir, shared) = shared_with_a_failing_kill();
     let group = shared
         .rail()
         .insert(NodeKind::Workstream, "g", None, None)
@@ -202,7 +202,7 @@ async fn a16_a_failed_stop_of_a_door_leaves_its_children_in_place() {
 }
 #[tokio::test]
 async fn a16_a_failed_kill_of_a_terminal_returns_the_error_and_deletes_nothing() {
-    let shared = shared_with_a_failing_kill();
+    let (_dir, shared) = shared_with_a_failing_kill();
     let id = terminal_node(&shared, None);
 
     let err = shared.remove(Actor::daemon(), &id).await.unwrap_err();
@@ -229,7 +229,7 @@ async fn d9_workstream_removal_enters_all_sixteen_stops_before_any_is_released()
         entered,
         release: tokio::sync::Semaphore::new(0),
     });
-    let mut shared = shared_with_a_failing_kill();
+    let (_dir, mut shared) = shared_with_a_failing_kill();
     Arc::get_mut(&mut shared).unwrap().ending.kill = shutdown.clone();
     let ws = shared
         .rail()
@@ -290,7 +290,7 @@ async fn a34_a_failed_stop_waits_for_every_accepted_stop_before_returning() {
         entered,
         release: tokio::sync::Semaphore::new(0),
     });
-    let mut shared = shared_with_a_failing_kill();
+    let (_dir, mut shared) = shared_with_a_failing_kill();
     Arc::get_mut(&mut shared).unwrap().ending.kill = shutdown.clone();
     let ws = shared
         .rail()

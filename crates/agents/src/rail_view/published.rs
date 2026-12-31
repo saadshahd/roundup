@@ -37,13 +37,184 @@ fn is_locked<T>(mutex: &Mutex<T>) -> bool {
     take_without_waiting(mutex).is_none()
 }
 
+pub(super) struct TranscriptSnapshot {
+    pub(super) conversation: String,
+    pub(super) overview: Option<contracts::agent::ConversationOverview>,
+    pub(super) wants_read: bool,
+}
+
+pub(super) struct RunningSnapshot {
+    pub(super) attempt: String,
+    pub(super) status_revision: Ordinal,
+    pub(super) status: Option<Status>,
+    pub(super) turn: Option<String>,
+    pub(super) finished: u64,
+    pub(super) final_text: contracts::agent::FinalTextKind,
+    pub(super) relaunching: bool,
+    pub(super) ended: bool,
+    pub(super) closing: bool,
+    pub(super) yolo: bool,
+    pub(super) cwd: String,
+    pub(super) awaiting_first_turn: bool,
+}
+
+impl RunningSnapshot {
+    fn from_run(run: &crate::Run) -> Self {
+        let view = run.view();
+        Self {
+            attempt: run.attempt().to_owned(),
+            status_revision: run.status_revision().clone(),
+            status: view.status.clone(),
+            turn: view.turn.as_deref().map(str::to_owned),
+            finished: view.finished,
+            final_text: view.final_text,
+            relaunching: run.relaunching(),
+            ended: run.ended(),
+            closing: run.closing(),
+            yolo: run.yolo(),
+            cwd: run.cwd().to_owned(),
+            awaiting_first_turn: run.awaiting_first_turn(),
+        }
+    }
+}
+
+pub(super) enum SlotSnapshot {
+    Starting {
+        since: i64,
+    },
+    Resuming {
+        since: i64,
+        old_yolo: bool,
+    },
+    Running(RunningSnapshot),
+    ResumeCleanup {
+        terminal_id: String,
+        pending: bool,
+        old_yolo: bool,
+    },
+    Closing,
+    Gone,
+}
+
+pub(crate) struct RunSnapshot {
+    pub(super) slot: SlotSnapshot,
+    pub(super) slot_end: Option<Option<contracts::agent::EndedBy>>,
+    pub(super) kept_terminal: Option<String>,
+    pub(super) wait: Option<u32>,
+    pub(super) ask: Option<crate::ask_holder::Hold>,
+    pub(super) waits: Vec<contracts::agent::Wait>,
+    pub(super) channel: Option<contracts::agent::Channel>,
+    pub(super) tool_call: Option<contracts::agent::ToolCall>,
+    pub(super) strays: Vec<contracts::agent::Stray>,
+    pub(super) transcript: Option<TranscriptSnapshot>,
+}
+
+impl RunSnapshot {
+    pub(crate) fn only(wire: &str, runs: &HashMap<AgentId, Agent>) -> HashMap<AgentId, Self> {
+        AgentId::parse(wire)
+            .and_then(|id| Some((id, Self::from_agent(runs.get(&id)?))))
+            .into_iter()
+            .collect()
+    }
+
+    fn from_agent(agent: &Agent) -> Self {
+        let slot = match &agent.slot {
+            Slot::Starting { since, .. } => SlotSnapshot::Starting { since: *since },
+            Slot::Resuming { since, old, .. } => SlotSnapshot::Resuming {
+                since: *since,
+                old_yolo: old.as_ref().is_some_and(|run| run.yolo()),
+            },
+            Slot::Running(run) => SlotSnapshot::Running(RunningSnapshot::from_run(run)),
+            Slot::ResumeCleanup {
+                terminal_id,
+                pending,
+                old,
+                ..
+            } => SlotSnapshot::ResumeCleanup {
+                terminal_id: terminal_id.clone(),
+                pending: *pending,
+                old_yolo: old.as_ref().is_some_and(|run| run.yolo()),
+            },
+            Slot::Closing => SlotSnapshot::Closing,
+            Slot::Gone => SlotSnapshot::Gone,
+        };
+        let transcript = agent
+            .facts
+            .transcript
+            .as_ref()
+            .map(|transcript| TranscriptSnapshot {
+                conversation: transcript.conversation.clone(),
+                overview: transcript.read.overview().cloned(),
+                wants_read: transcript.wants_task(&transcript.conversation),
+            });
+        Self {
+            slot,
+            slot_end: agent.slot.slot_end(),
+            kept_terminal: agent.slot.kept_terminal(),
+            wait: agent.facts.wait,
+            ask: agent.facts.ask.clone(),
+            waits: crate::waits::listed(Some(agent), Some(&agent.slot)),
+            channel: channel_in(Some(agent)),
+            tool_call: agent
+                .facts
+                .tool_call
+                .as_ref()
+                .map(|tracked| tracked.call.clone()),
+            strays: agent.facts.strays.clone(),
+            transcript,
+        }
+    }
+}
+
+pub(super) struct Snapshot {
+    runs: HashMap<AgentId, RunSnapshot>,
+    programs: Vec<(String, u32)>,
+    program_pids: Vec<u32>,
+}
+
 impl Shared {
+    pub(super) fn snapshot(&self, runs: &HashMap<AgentId, Agent>) -> Snapshot {
+        let programs = runs
+            .iter()
+            .filter_map(|(id, agent)| match &agent.slot {
+                Slot::Running(run) => self
+                    .terminals
+                    .program_pid(run.terminal_id())
+                    .map(|pid| (id.to_string(), pid)),
+                _ => None,
+            })
+            .collect();
+        Snapshot {
+            runs: runs
+                .iter()
+                .map(|(&id, agent)| (id, RunSnapshot::from_agent(agent)))
+                .collect(),
+            programs,
+            program_pids: self.terminals.program_pids(),
+        }
+    }
+
     pub(super) fn build_view(
         &self,
         rail: &rail::Rail,
-        runs: &HashMap<AgentId, Agent>,
+        rail_revision: Option<u64>,
+        moved: u64,
+        snapshot: &Snapshot,
         before: Option<&RailView>,
     ) -> RailView {
+        #[cfg(test)]
+        {
+            let hold = self
+                .rail_view
+                .build_hold
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take();
+            if let Some(hold) = hold {
+                hold();
+            }
+        }
+        let runs = &snapshot.runs;
         let tree = (|| -> Result<Vec<RailNode>, RpcError> {
             let drafts = rail.feedback_counts()?;
             Ok(rail.tree_with(|node, finished| self.present(node, runs, rail, &drafts, finished))?)
@@ -56,37 +227,27 @@ impl Shared {
             (Some(&view.undelivered), view.undelivered_epoch)
         });
         let undelivered_epoch = epoch + u64::from(kept != Some(&undelivered));
-        let programs: Vec<(String, u32)> = runs
-            .iter()
-            .filter_map(|(id, agent)| match &agent.slot {
-                Slot::Running(run) => self
-                    .terminals
-                    .program_pid(run.terminal_id())
-                    .map(|pid| (id.to_string(), pid)),
-                _ => None,
-            })
-            .collect();
+        let programs = snapshot.programs.clone();
         let known: Vec<String> = runs.keys().map(ToString::to_string).collect();
-        crate::peer::remember_terminals(&programs, &self.terminals.program_pids(), &known);
+        crate::peer::remember_terminals(&programs, &snapshot.program_pids, &known);
         let before_first_turn = tree
             .iter()
             .flatten()
             .filter_map(|node| {
-                let Slot::Running(run) = runs.slot(&node.base.id)? else {
+                let key = AgentId::parse(&node.base.id)?;
+                let SlotSnapshot::Running(run) = &runs.get(&key)?.slot else {
                     return None;
                 };
                 let status = node.status()?;
-                let shown = run.until_first_turn(status.clone());
+                let shown =
+                    crate::agent::first_turn_status(status.clone(), run.awaiting_first_turn);
                 (shown != *status).then(|| (node.base.id.clone(), shown))
             })
             .collect();
         RailView {
             programs,
             tree,
-            revision: rail
-                .revision()
-                .ok()
-                .map(|stored| stored + self.rail_view.moved.load(Ordering::SeqCst)),
+            revision: rail_revision.map(|stored| stored + moved),
             undelivered,
             undelivered_epoch,
             before_first_turn,
@@ -155,8 +316,6 @@ impl Shared {
         runs: MutexGuard<'_, HashMap<AgentId, Agent>>,
     ) {
         let state = &self.rail_view;
-        let moved = state.moved.load(Ordering::SeqCst);
-        let before = state.view.load_full();
         let mut returned = false;
         for id in state
             .wakes
@@ -169,9 +328,22 @@ impl Shared {
                 Err(error) => log::warn!("agents: could not bring back a settled row: {error}"),
             }
         }
-        let view = self.build_view(&rail, &runs, before.as_deref());
-        state.view.store(Some(Arc::new(view)));
+        let moved = state.moved.load(Ordering::SeqCst);
+        let snapshot = self.snapshot(&runs);
+        let mut reader = state
+            .rail_reader
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        reader.follow(&rail);
+        let read = reader
+            .begin_read()
+            .inspect_err(|error| log::warn!("agents: the view reads without a snapshot: {error}"));
+        let revision = rail.revision().ok();
         drop((runs, rail));
+        let before = state.view.load_full();
+        let view = self.build_view(&reader, revision, moved, &snapshot, before.as_deref());
+        drop(read);
+        state.view.store(Some(Arc::new(view)));
         state.published.store(moved, Ordering::SeqCst);
         state.send_queued(&self.bus, moved);
         if returned {
