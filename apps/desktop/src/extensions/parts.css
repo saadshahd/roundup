@@ -240,5 +240,6 @@
 .panel-control:has([data-bare]) label { display: none; }
 .panel-actions:has([data-button="primary"]) [data-busy-button] { --button-font: var(--font-ui); font-family: var(--font-ui); padding-inline: var(--space-3); border-radius: var(--radius-control); background: var(--button-neutral); color: var(--text); }
 .panel-actions [data-button="primary"][data-busy-button] { background: var(--accent); color: var(--button-accent-ink); }
+.panel-actions [data-button="primary"][data-busy-button][aria-disabled="true"] { background: var(--button-neutral); color: var(--grey); }
 .panel-path[data-joined] { align-self: stretch; width: 100%; }
 .panel-path-under[data-joined]:has([data-bare]) .panel-text { grid-column: 1 / -1; }
