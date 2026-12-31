@@ -1,6 +1,6 @@
 # Readers use published values
 
-Module: `crates/agents` (`src/rail_view.rs`, `src/run_view_reads.rs`, `src/rail/report_hint.rs`, `src/store.rs`), `crates/rupd` (`src/route/gates.rs`). Ids: PV11667a–PV11667d. Work order: [#11667](https://github.com/saadshahd/roundup/issues/11667). Terms: Daemon, Rail, Agent, Terminal (`GLOSSARY.md`). Principles: P17 (rules 1 and 2).
+Module: `crates/agents` (`src/rail_view.rs`, `src/run_view_reads.rs`, `src/rail/report_hint.rs`, `src/store.rs`, `src/rail/reader.rs`), `crates/rupd` (`src/route/gates.rs`). Ids: PV11667a–PV11667e. Work order: [#11667](https://github.com/saadshahd/roundup/issues/11667). Terms: Daemon, Rail, Agent, Terminal (`GLOSSARY.md`). Principles: P17 (rules 1 and 2).
 
 Today every keystroke takes the `runs` lock in `terminal_writer`, and `agent_of_peer`, `running_programs`, `agent.tree` and the revision queue behind writers. After each command that changes it, the writer publishes one `RailView` through an `ArcSwap` (arc-swap 1.9.5); the readers load it. No public RPC or contract changes. The test names below are implementation acceptance, not claims that tests already exist.
 
@@ -20,11 +20,13 @@ Today every keystroke takes the `runs` lock in `terminal_writer`, and `agent_of_
 
 **PV11667d the view equals the Rail after any command order.** Given random command orders, when each command returns, then the published view equals a fresh build from the Rail and `runs`, and a reader never sees a view with a pid whose Agent has ended. Test: `pv11667d_the_view_equals_a_fresh_build_after_any_command_order`, a `proptest` (installed) over random command orders in `crates/agents/src/rail_view/tests.rs`. Policy: the PR's `Reuse:` section names arc-swap 1.9.5 (one dependency) against evmap (eventual refresh, two copies for about 25 rows) and imbl (cloning 25 rows costs less than the dependency).
 
+**PV11667e a publish holds `rail` and `runs` only to copy them.** Given a publish whose view is still being built, when a caller takes `rail` or `runs`, then it gets them without waiting. The view being built holds the values and the revision from when it took them, and the next publish holds a later write. A publish that finds `runs` held by another returns without waiting, the release publishes, and a settled row woken meanwhile still sends `RailChanged`. The build reads through a second, read-only connection in one read transaction. Tests: `pv11667e_a_change_during_a_view_build_waits_for_the_next_view` and `pv11667e_a_publish_never_waits_for_runs_and_loses_no_wake`, in `crates/agents/src/rail_view/tests.rs`.
+
 ## Verification
 
 Policy: in-memory fixtures and lock holds, no child process, PTY, browser or real vendor. Mergeable alone under today's mutexes; one owner thread for Rail and runs is another work order (#11668).
 
 | Command | Pass | Failure row, one per failure |
 |---|---|---|
-| `cargo nextest run -p agents --lib -E 'test(pv11667)'` | exit 0, ids PV11667b–PV11667d selected | command, exit code, failed test or missing selection |
+| `cargo nextest run -p agents --lib -E 'test(pv11667)'` | exit 0, ids PV11667b–PV11667e selected | command, exit code, failed test or missing selection |
 | `cargo nextest run -p rupd -E 'test(pv11667a)'` | exit 0, PV11667a selected | command, exit code, failed test or missing selection |

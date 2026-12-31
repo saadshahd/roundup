@@ -570,7 +570,7 @@ fn unchanged_transcript_read_does_not_dirty_rail_view() {
 }
 
 #[test]
-fn a_change_during_a_view_build_waits_for_the_next_view() {
+fn pv11667e_a_change_during_a_view_build_waits_for_the_next_view() {
     let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
     let id = running_agent(&shared, None);
     shared.settle();
@@ -624,7 +624,7 @@ fn a_change_during_a_view_build_waits_for_the_next_view() {
 }
 
 #[test]
-fn a_publish_never_waits_for_runs_and_loses_no_wake() {
+fn pv11667e_a_publish_never_waits_for_runs_and_loses_no_wake() {
     let (done, finished) = std::sync::mpsc::channel();
     let publisher = crate::lane::thread("test", move || {
         let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
