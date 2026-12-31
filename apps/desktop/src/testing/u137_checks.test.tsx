@@ -242,9 +242,10 @@ rendered("u137 rendered surfaces", () => {
   });
 
   it.each(["milkdown-slash-menu", "app-select-list", "app-menu", "app-popover", "app-dialog", "shelf"])("u137_floating_surface_%s_keeps_unrelated_shadow_rejection", async (surface) => {
+    await page.load("/harness.html?view=workstreams&items=1&tabs=1&seed=empty-project");
+
     for (const scheme of ["light", "dark"] as const) {
       await page.scheme(scheme);
-      await page.load("/harness.html?view=workstreams&items=1&tabs=1&seed=empty-project");
 
       const observed = await page.call<string[]>(`(surface) => {
         document.body.innerHTML = '<div class="${surface}" ${({ 'app-select-list': 'role="listbox" data-slot="select-content"', 'app-menu': 'role="menu" data-slot="menu-content"', 'shelf': 'data-open="true"', 'app-popover': 'data-slot="popover-content"', 'app-dialog': 'role="dialog" data-slot="dialog-content"' }[surface] ?? "")} style="box-shadow:var(--elevation)"><p>Text</p></div><p class="content">Content</p>';
