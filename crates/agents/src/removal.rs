@@ -32,8 +32,8 @@ impl Shared {
         let _lifecycle = self.door_lifecycle.write().await;
         let door = {
             let target = id.to_owned();
-            self.on_core(here!(), move |shared| {
-                shared.rail().node(crate::rail::agent_id(&target)?)
+            self.on_state(here!(), move |state| {
+                state.rail().node(crate::rail::agent_id(&target)?)
             })
             .await?
         };
@@ -132,11 +132,11 @@ impl Shared {
             };
             let judged = Arc::new(judged);
             let door = Arc::new(door);
-            self.on_core(here!(), {
+            self.on_state(here!(), {
                 let (id, judged, door) = (id_owned.clone(), Arc::clone(&judged), Arc::clone(&door));
-                move |shared| {
-                    let mut rail = shared.rail();
-                    let mut runs = shared.runs();
+                move |state| {
+                    let mut rail = state.rail();
+                    let mut runs = state.runs();
                     recheck_judged(&mut rail, &mut runs, &id, &judged, &door)
                 }
             })
@@ -149,11 +149,12 @@ impl Shared {
                     .map_err(RpcError::internal)??
             };
             let committed = self
-                .on_core(here!(), {
+                .on_state(here!(), {
                     let id = id_owned.clone();
-                    move |shared| -> Result<Result<(Removal, T), RpcError>, RpcError> {
-                        let mut rail = shared.rail();
-                        let mut runs = shared.runs();
+                    move |state| -> Result<Result<(Removal, T), RpcError>, RpcError> {
+                        let shared = state.shared();
+                        let mut rail = state.rail();
+                        let mut runs = state.runs();
                         if let Err(err) = recheck_judged(&mut rail, &mut runs, &id, &judged, &door)
                         {
                             return Ok(Err(err));
@@ -338,8 +339,8 @@ impl Agents {
     ) -> Result<Option<Removal>, RpcError> {
         let (actor, operation) = (actor.clone(), operation.to_owned());
         self.shared
-            .on_core(here!(), move |shared| {
-                Ok(shared.rail().deletion(&actor, &operation)?)
+            .on_state(here!(), move |state| {
+                Ok(state.rail().deletion(&actor, &operation)?)
             })
             .await
     }
@@ -348,8 +349,8 @@ impl Agents {
     pub async fn forget_restored_deletion(&self, operation: &str) -> Result<(), RpcError> {
         let operation = operation.to_owned();
         self.shared
-            .on_core(here!(), move |shared| {
-                Ok(shared.rail().forget_restored_deletion(&operation)?)
+            .on_state(here!(), move |state| {
+                Ok(state.rail().forget_restored_deletion(&operation)?)
             })
             .await
     }
@@ -462,13 +463,13 @@ impl Agents {
         let listed = shared.terminals.list().await;
         shared.on_state(here!(), move |state| {
             let shared = state.shared();
-            let mut rail = shared.rail();
+            let mut rail = state.rail();
             // A node moved, born or launched during judgement is not consent to remove it.
             let now = rail.tree()?;
             if now.len()!=tree.len() || now.iter().zip(&tree).any(|(a,b)| a.id!=b.id || a.parent!=b.parent || a.order!=b.order || a.attempt()!=b.attempt() || a.worktree()!=b.worktree()) {
                 return Err(RpcError::conflict("Rail changed during removal judgement"));
             }
-            let mut runs = shared.runs();
+            let mut runs = state.runs();
             let selected = |n: &&RailNode| n.id == id || removal.removed.iter().any(|i| i.kind==RemovalKind::Agent && i.id==n.id);
             let mut ends = Vec::new();
             for node in tree.iter().filter(selected) {
@@ -704,7 +705,7 @@ impl Shared {
             }
         }
         let gone = end.id.clone();
-        self.on_core(here!(), move |shared| shared.runs().forget(&gone))
+        self.on_state(here!(), move |state| state.runs().forget(&gone))
             .await;
         self.events
             .servers
@@ -729,9 +730,10 @@ impl Agents {
         let _lifecycle = self.shared.door_lifecycle.write().await;
         let shared = Arc::clone(&self.shared);
         shared
-            .on_core(here!(), move |shared| {
+            .on_state(here!(), move |state| {
+                let shared = state.shared();
                 let applied = {
-                    let _rail = shared.rail();
+                    let _rail = state.rail();
                     apply()
                 };
                 let _ = shared.refreshed_tree();
@@ -748,7 +750,7 @@ impl Agents {
         let (git, project) = (self.shared.git.bounded(), self.shared.project_dir.clone());
         let nodes = self
             .shared
-            .on_core(here!(), |shared| shared.rail().tree())
+            .on_state(here!(), |state| state.rail().tree())
             .await?;
         let mut under = vec![root.to_owned()];
         loop {
@@ -767,8 +769,8 @@ impl Agents {
         }
         let folders = self
             .shared
-            .on_core(here!(), move |shared| {
-                let rail = shared.rail();
+            .on_state(here!(), move |state| {
+                let rail = state.rail();
                 nodes
                     .iter()
                     .filter(|node| under.contains(&node.id))
@@ -808,13 +810,14 @@ impl Agents {
         let _lifecycle = self.shared.door_lifecycle.write().await;
         let listed = self.shared.terminals.list().await;
         let shared = Arc::clone(&self.shared);
-        shared.on_core(here!(), move |shared| {
-            let mut rail = shared.rail();
+        shared.on_state(here!(), move |state| {
+            let shared = state.shared();
+            let mut rail = state.rail();
             let source = rail.deletion(&actor,&p.source)?.ok_or_else(||RpcError::not_found("Rail removal"))?;
             if rail.deletion(&actor,&p.operation)?.is_none() {
                 let id=&source.deletion.as_ref().ok_or_else(||RpcError::internal("retained operation has no deletion"))?.id;
                 let tree=rail.tree()?;
-                let runs=shared.runs();
+                let runs=state.runs();
                 for node in tree.iter().filter(|n|n.id==*id || source.removed.iter().any(|i|i.kind==RemovalKind::Agent && i.id==n.id)) {
                     if node.worktree().is_some() || runs.slot(&node.id).is_some_and(|s|!matches!(s,Slot::Running(r) if r.ended() && !r.closing())) || listed.iter().any(|t|t.running && (t.owner.as_deref()==Some(&node.id) || node.terminal_id().as_ref()==Some(&t.id))) {
                         return Err(RpcError::conflict("Redo would stop a program or discard a Worktree; confirm removal instead."));
