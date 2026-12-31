@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { Panel } from "@contracts/extension/Panel";
 import { webkit, type Browser } from "playwright";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { appServer, type AppServer } from "../testing/appServer";
@@ -20,11 +21,9 @@ afterAll(async () => {
 
 const panels = JSON.parse(readFileSync(join(__dirname, "../../../../extensions/hum/test/panels.json"), "utf8"));
 
-type Panel = { elements: Record<string, { kind: string; main?: boolean; off?: boolean }> };
-
 // SAFETY: the file is the panels hum's own tests write; a missing Save or split fails the test below.
 const editor = (panels as Panel[]).find(panel =>
-  panel.elements["save"]?.off === false && Object.values(panel.elements).some(element => element.kind === "split")) ?? null;
+  panel.elements["save"]?.kind === "button" && panel.elements["save"].off === false && Object.values(panel.elements).some(element => element?.kind === "split")) ?? null;
 
 const fillAndAccent = (button: Element) => {
   const probe = button.ownerDocument.createElement("i");
