@@ -42,7 +42,7 @@ const pickType = async (host: Host, library: Library, todo: { readonly title: st
 	const names = typeNames(library);
 	const named = said(`${todo.title}\n${todo.body}`, names);
 
-	if (named !== undefined) return { type: named.type, picked: { by: "you", why: `You said “${named.words}”, so Hum did not choose.` } };
+	if (named !== undefined) return { type: named.type, picked: { by: "you", why: `You said “${named.words.toLowerCase()}”, so Hum did not choose.` } };
 
 	if (parent !== undefined && names.includes(parent.type)) return { type: parent.type, picked: { by: "part", why: `Part of ${parent.title}` } };
 

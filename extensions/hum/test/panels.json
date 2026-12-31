@@ -61,7 +61,7 @@
       },
       "wait-1-title": {
         "kind": "heading",
-        "text": "#1 Todo 1"
+        "text": "Todo 1"
       },
       "wait-1-track": {
         "kind": "step-track",
@@ -148,7 +148,7 @@
       },
       "wait-2-title": {
         "kind": "heading",
-        "text": "#2 Todo 2"
+        "text": "Todo 2"
       },
       "wait-2-track": {
         "kind": "step-track",
@@ -220,7 +220,7 @@
       },
       "wait-3-title": {
         "kind": "heading",
-        "text": "#3 Todo 3"
+        "text": "Todo 3"
       },
       "wait-3-track": {
         "kind": "step-track",
@@ -332,7 +332,7 @@
       },
       "wait-4-title": {
         "kind": "heading",
-        "text": "#4 Todo 4"
+        "text": "Todo 4"
       },
       "wait-4-track": {
         "kind": "step-track",
@@ -391,7 +391,7 @@
       },
       "wait-5-title": {
         "kind": "heading",
-        "text": "#5 Todo 5"
+        "text": "Todo 5"
       },
       "wait-5-track": {
         "kind": "step-track",
@@ -450,7 +450,7 @@
       },
       "wait-16-title": {
         "kind": "heading",
-        "text": "#16 Todo 16"
+        "text": "Todo 16"
       },
       "wait-16-track": {
         "kind": "step-track",
@@ -509,7 +509,7 @@
       },
       "wait-6-title": {
         "kind": "heading",
-        "text": "#6 Todo 6"
+        "text": "Todo 6"
       },
       "wait-6-track": {
         "kind": "step-track",
@@ -568,7 +568,7 @@
       },
       "wait-7-title": {
         "kind": "heading",
-        "text": "#7 Todo 7"
+        "text": "Todo 7"
       },
       "wait-7-track": {
         "kind": "step-track",
@@ -607,7 +607,7 @@
       },
       "wait-8-title": {
         "kind": "heading",
-        "text": "#8 Todo 8"
+        "text": "Todo 8"
       },
       "wait-8-after": {
         "kind": "text",
@@ -674,7 +674,7 @@
       },
       "wait-9-title": {
         "kind": "heading",
-        "text": "#9 Todo 9"
+        "text": "Todo 9"
       },
       "wait-9-chip": {
         "kind": "chip",
@@ -713,7 +713,7 @@
       },
       "wait-10-title": {
         "kind": "heading",
-        "text": "#10 Todo 10"
+        "text": "Todo 10"
       },
       "wait-10-track": {
         "kind": "step-track",
@@ -782,7 +782,7 @@
       },
       "wait-11-title": {
         "kind": "heading",
-        "text": "#11 Todo 11"
+        "text": "Todo 11"
       },
       "wait-11-track": {
         "kind": "step-track",
@@ -874,7 +874,7 @@
       },
       "wait-15-title": {
         "kind": "heading",
-        "text": "#15 Todo 15"
+        "text": "Todo 15"
       },
       "wait-15-actions": {
         "kind": "action-bar",
@@ -1004,7 +1004,7 @@
       },
       "wait-12-title": {
         "kind": "heading",
-        "text": "#12 Todo 12"
+        "text": "Todo 12"
       },
       "wait-12-chip": {
         "kind": "chip",
@@ -1073,7 +1073,7 @@
       },
       "wait-13-title": {
         "kind": "heading",
-        "text": "#13 Todo 13"
+        "text": "Todo 13"
       },
       "wait-13-track": {
         "kind": "step-track",
@@ -1164,7 +1164,7 @@
       },
       "wait-23-title": {
         "kind": "heading",
-        "text": "#23 Todo 23"
+        "text": "Todo 23"
       },
       "wait-23-pick": {
         "kind": "segments",
@@ -1239,7 +1239,7 @@
       },
       "wait-21-title": {
         "kind": "heading",
-        "text": "#21 Todo 21"
+        "text": "Todo 21"
       },
       "wait-21-pick": {
         "kind": "segments",
@@ -1333,7 +1333,7 @@
       },
       "wait-22-title": {
         "kind": "heading",
-        "text": "#22 Todo 22"
+        "text": "Todo 22"
       },
       "wait-22-pick": {
         "kind": "segments",
@@ -1427,7 +1427,7 @@
       },
       "wait-24-title": {
         "kind": "heading",
-        "text": "#24 Todo 24"
+        "text": "Todo 24"
       },
       "wait-24-pick": {
         "kind": "select",
@@ -1514,7 +1514,7 @@
       },
       "wait-25-title": {
         "kind": "heading",
-        "text": "#25 Todo 25"
+        "text": "Todo 25"
       },
       "wait-25-pick": {
         "kind": "text",
@@ -1571,7 +1571,7 @@
       },
       "wait-26-title": {
         "kind": "heading",
-        "text": "#26 Todo 26"
+        "text": "Todo 26"
       },
       "wait-26-track": {
         "kind": "step-track",
@@ -1617,7 +1617,7 @@
       },
       "wait-27-title": {
         "kind": "heading",
-        "text": "#27 Todo 27"
+        "text": "Todo 27"
       },
       "wait-27-pick": {
         "kind": "segments",
@@ -1756,7 +1756,7 @@
       },
       "wait-14-title": {
         "kind": "heading",
-        "text": "#14 Todo 14"
+        "text": "Todo 14"
       },
       "wait-14-track": {
         "kind": "step-track",
@@ -2849,7 +2849,7 @@
           }
         },
         "row": {
-          "note": "Done when: its PR is reviewed and merged.",
+          "note": "Done when: the draft you approved is merged",
           "selected": true
         }
       },
@@ -2863,7 +2863,7 @@
           }
         },
         "row": {
-          "note": "Done when: you have read the answer.",
+          "note": "Done when: you have the answer",
           "selected": false
         }
       },
@@ -2877,7 +2877,7 @@
           }
         },
         "row": {
-          "note": "Done when: its PR is reviewed and merged.",
+          "note": "Done when: its PR is reviewed and merged",
           "selected": false
         }
       },
@@ -2895,7 +2895,7 @@
       },
       "type-done": {
         "kind": "text",
-        "text": "Done when: its PR is reviewed and merged.",
+        "text": "Done when: the draft you approved is merged",
         "quiet": true
       },
       "save": {
@@ -2918,6 +2918,11 @@
       "after": {
         "kind": "text",
         "text": "New Todos take what you save. Todos in flight keep the flow they started with.",
+        "quiet": true
+      },
+      "draft-from": {
+        "kind": "text",
+        "text": "23 of 23 asks: a draft written",
         "quiet": true
       },
       "draft-down": {
@@ -2947,11 +2952,6 @@
           "draft-down",
           "draft-remove"
         ]
-      },
-      "draft-from": {
-        "kind": "text",
-        "text": "23 of 23 asks: a draft written",
-        "quiet": true
       },
       "draft-run": {
         "kind": "select",
@@ -3007,6 +3007,11 @@
           "args": {}
         }
       },
+      "pick-from": {
+        "kind": "text",
+        "text": "Part of the type",
+        "quiet": true
+      },
       "pick-up": {
         "kind": "button",
         "label": "↑",
@@ -3046,11 +3051,6 @@
           "pick-remove"
         ]
       },
-      "pick-from": {
-        "kind": "text",
-        "text": "Part of the type",
-        "quiet": true
-      },
       "pick-fails": {
         "kind": "select",
         "label": "If it fails",
@@ -3083,6 +3083,11 @@
             "value": "Fixes: up to 3 tries, then it comes to you"
           }
         ]
+      },
+      "issue-from": {
+        "kind": "text",
+        "text": "23 of 23 asks: an Issue filed",
+        "quiet": true
       },
       "issue-up": {
         "kind": "button",
@@ -3122,11 +3127,6 @@
           "issue-down",
           "issue-remove"
         ]
-      },
-      "issue-from": {
-        "kind": "text",
-        "text": "23 of 23 asks: an Issue filed",
-        "quiet": true
       },
       "issue-run": {
         "kind": "select",
@@ -3204,6 +3204,11 @@
           "args": {}
         }
       },
+      "build-from": {
+        "kind": "text",
+        "text": "Part of the type",
+        "quiet": true
+      },
       "build-up": {
         "kind": "button",
         "label": "↑",
@@ -3242,11 +3247,6 @@
           "build-down",
           "build-remove"
         ]
-      },
-      "build-from": {
-        "kind": "text",
-        "text": "Part of the type",
-        "quiet": true
       },
       "build-run": {
         "kind": "select",
@@ -3323,6 +3323,11 @@
           }
         ]
       },
+      "checks-from": {
+        "kind": "text",
+        "text": "Part of the type",
+        "quiet": true
+      },
       "checks-up": {
         "kind": "button",
         "label": "↑",
@@ -3361,11 +3366,6 @@
           "checks-down",
           "checks-remove"
         ]
-      },
-      "checks-from": {
-        "kind": "text",
-        "text": "Part of the type",
-        "quiet": true
       },
       "checks-fails": {
         "kind": "select",
@@ -3412,6 +3412,11 @@
           }
         ]
       },
+      "review-from": {
+        "kind": "text",
+        "text": "0 of 23 PRs were sent back by a review",
+        "quiet": true
+      },
       "review-up": {
         "kind": "button",
         "label": "↑",
@@ -3450,11 +3455,6 @@
           "review-down",
           "review-remove"
         ]
-      },
-      "review-from": {
-        "kind": "text",
-        "text": "0 of 23 PRs were sent back by a review",
-        "quiet": true
       },
       "review-fails": {
         "kind": "select",
@@ -3519,6 +3519,11 @@
           }
         ]
       },
+      "look-app-from": {
+        "kind": "text",
+        "text": "23 of 23 asks: an answer while the PR was open",
+        "quiet": true
+      },
       "look-app-up": {
         "kind": "button",
         "label": "↑",
@@ -3557,11 +3562,6 @@
           "look-app-down",
           "look-app-remove"
         ]
-      },
-      "look-app-from": {
-        "kind": "text",
-        "text": "23 of 23 asks: an answer while the PR was open",
-        "quiet": true
       },
       "look-app-fails": {
         "kind": "select",
@@ -3707,8 +3707,8 @@
             "name": "Draft",
             "id": "draft",
             "children": [
-              "draft-bar",
               "draft-from",
+              "draft-bar",
               "draft-run",
               "draft-fails",
               "draft-prompt"
@@ -3725,13 +3725,13 @@
             "name": "Pick",
             "id": "pick",
             "children": [
-              "pick-bar",
               "pick-from",
+              "pick-bar",
               "pick-fails",
               "pick-limits"
             ],
             "show": "open",
-            "note": "If it fails: Back to Draft",
+            "note": "If it fails: back to Draft, after 3 fixes to you",
             "at": {
               "kind": "you"
             }
@@ -3741,8 +3741,8 @@
             "name": "Issue",
             "id": "issue",
             "children": [
-              "issue-bar",
               "issue-from",
+              "issue-bar",
               "issue-run",
               "issue-fails",
               "issue-optional",
@@ -3761,8 +3761,8 @@
             "name": "Build and open a PR",
             "id": "build",
             "children": [
-              "build-bar",
               "build-from",
+              "build-bar",
               "build-run",
               "build-fails",
               "build-prompt",
@@ -3780,13 +3780,13 @@
             "name": "Checks",
             "id": "checks",
             "children": [
-              "checks-bar",
               "checks-from",
+              "checks-bar",
               "checks-fails",
               "checks-limits"
             ],
             "show": "open",
-            "note": "If it fails: Back to Build and open a PR",
+            "note": "If it fails: back to Build and open a PR, after 3 fixes to you",
             "at": {
               "kind": "label",
               "text": "GitHub"
@@ -3797,15 +3797,15 @@
             "name": "Review",
             "id": "review",
             "children": [
-              "review-bar",
               "review-from",
+              "review-bar",
               "review-fails",
               "review-optional",
               "review-tick",
               "review-limits"
             ],
             "show": "open",
-            "note": "If it fails: Back to Build and open a PR",
+            "note": "If it fails: back to Build and open a PR, after 3 fixes to you",
             "at": {
               "kind": "label",
               "text": "Reviewer"
@@ -3816,15 +3816,15 @@
             "name": "Look at it in the App",
             "id": "look-app",
             "children": [
-              "look-app-bar",
               "look-app-from",
+              "look-app-bar",
               "look-app-fails",
               "look-app-optional",
               "look-app-tick",
               "look-app-limits"
             ],
             "show": "open",
-            "note": "If it fails: Back to Build and open a PR",
+            "note": "If it fails: back to Build and open a PR, after 3 fixes to you",
             "at": {
               "kind": "you"
             }
@@ -3839,10 +3839,10 @@
               "merge-limits"
             ],
             "show": "open",
-            "note": "If it fails: Back to Build and open a PR",
+            "note": "If it fails: back to Build and open a PR, after 3 fixes to you",
             "at": {
               "kind": "label",
-              "text": "hum"
+              "text": "Hum"
             }
           }
         ],
@@ -3915,7 +3915,7 @@
           }
         },
         "row": {
-          "note": "Done when: its PR is reviewed and merged.",
+          "note": "Done when: the draft you approved is merged",
           "side": "Not saved",
           "selected": true
         }
@@ -3930,7 +3930,7 @@
           }
         },
         "row": {
-          "note": "Done when: you have read the answer.",
+          "note": "Done when: you have the answer",
           "selected": false
         }
       },
@@ -3944,7 +3944,7 @@
           }
         },
         "row": {
-          "note": "Done when: its PR is reviewed and merged.",
+          "note": "Done when: its PR is reviewed and merged",
           "selected": false
         }
       },
@@ -3962,7 +3962,7 @@
       },
       "type-done": {
         "kind": "text",
-        "text": "Done when: its PR is reviewed and merged.",
+        "text": "Done when: the draft you approved is merged",
         "quiet": true
       },
       "save": {
@@ -3996,6 +3996,11 @@
         "text": "New Todos take what you save. Todos in flight keep the flow they started with.",
         "quiet": true
       },
+      "draft-from": {
+        "kind": "text",
+        "text": "23 of 23 asks: a draft written",
+        "quiet": true
+      },
       "draft-down": {
         "kind": "button",
         "label": "↓",
@@ -4023,11 +4028,6 @@
           "draft-down",
           "draft-remove"
         ]
-      },
-      "draft-from": {
-        "kind": "text",
-        "text": "23 of 23 asks: a draft written",
-        "quiet": true
       },
       "draft-run": {
         "kind": "select",
@@ -4083,6 +4083,11 @@
           "args": {}
         }
       },
+      "pick-from": {
+        "kind": "text",
+        "text": "Part of the type",
+        "quiet": true
+      },
       "pick-up": {
         "kind": "button",
         "label": "↑",
@@ -4122,11 +4127,6 @@
           "pick-remove"
         ]
       },
-      "pick-from": {
-        "kind": "text",
-        "text": "Part of the type",
-        "quiet": true
-      },
       "pick-fails": {
         "kind": "select",
         "label": "If it fails",
@@ -4159,6 +4159,11 @@
             "value": "Fixes: up to 3 tries, then it comes to you"
           }
         ]
+      },
+      "issue-from": {
+        "kind": "text",
+        "text": "23 of 23 asks: an Issue filed",
+        "quiet": true
       },
       "issue-up": {
         "kind": "button",
@@ -4198,11 +4203,6 @@
           "issue-down",
           "issue-remove"
         ]
-      },
-      "issue-from": {
-        "kind": "text",
-        "text": "23 of 23 asks: an Issue filed",
-        "quiet": true
       },
       "issue-run": {
         "kind": "select",
@@ -4280,6 +4280,11 @@
           "args": {}
         }
       },
+      "build-from": {
+        "kind": "text",
+        "text": "Part of the type",
+        "quiet": true
+      },
       "build-up": {
         "kind": "button",
         "label": "↑",
@@ -4318,11 +4323,6 @@
           "build-down",
           "build-remove"
         ]
-      },
-      "build-from": {
-        "kind": "text",
-        "text": "Part of the type",
-        "quiet": true
       },
       "build-run": {
         "kind": "select",
@@ -4399,6 +4399,11 @@
           }
         ]
       },
+      "checks-from": {
+        "kind": "text",
+        "text": "Part of the type",
+        "quiet": true
+      },
       "checks-up": {
         "kind": "button",
         "label": "↑",
@@ -4437,11 +4442,6 @@
           "checks-down",
           "checks-remove"
         ]
-      },
-      "checks-from": {
-        "kind": "text",
-        "text": "Part of the type",
-        "quiet": true
       },
       "checks-fails": {
         "kind": "select",
@@ -4488,6 +4488,11 @@
           }
         ]
       },
+      "review-from": {
+        "kind": "text",
+        "text": "0 of 23 PRs were sent back by a review",
+        "quiet": true
+      },
       "review-up": {
         "kind": "button",
         "label": "↑",
@@ -4526,11 +4531,6 @@
           "review-down",
           "review-remove"
         ]
-      },
-      "review-from": {
-        "kind": "text",
-        "text": "0 of 23 PRs were sent back by a review",
-        "quiet": true
       },
       "review-fails": {
         "kind": "select",
@@ -4595,6 +4595,11 @@
           }
         ]
       },
+      "look-app-from": {
+        "kind": "text",
+        "text": "23 of 23 asks: an answer while the PR was open",
+        "quiet": true
+      },
       "look-app-up": {
         "kind": "button",
         "label": "↑",
@@ -4633,11 +4638,6 @@
           "look-app-down",
           "look-app-remove"
         ]
-      },
-      "look-app-from": {
-        "kind": "text",
-        "text": "23 of 23 asks: an answer while the PR was open",
-        "quiet": true
       },
       "look-app-fails": {
         "kind": "select",
@@ -4706,6 +4706,11 @@
           }
         ]
       },
+      "step-1-from": {
+        "kind": "text",
+        "text": "Added by you",
+        "quiet": true
+      },
       "step-1-up": {
         "kind": "button",
         "label": "↑",
@@ -4744,11 +4749,6 @@
           "step-1-down",
           "step-1-remove"
         ]
-      },
-      "step-1-from": {
-        "kind": "text",
-        "text": "Added by you",
-        "quiet": true
       },
       "step-1-name": {
         "kind": "input",
@@ -4970,8 +4970,8 @@
             "name": "Draft",
             "id": "draft",
             "children": [
-              "draft-bar",
               "draft-from",
+              "draft-bar",
               "draft-run",
               "draft-fails",
               "draft-prompt"
@@ -4988,13 +4988,13 @@
             "name": "Pick",
             "id": "pick",
             "children": [
-              "pick-bar",
               "pick-from",
+              "pick-bar",
               "pick-fails",
               "pick-limits"
             ],
             "show": "open",
-            "note": "If it fails: Back to Draft",
+            "note": "If it fails: back to Draft, after 3 fixes to you",
             "at": {
               "kind": "you"
             }
@@ -5004,8 +5004,8 @@
             "name": "Issue",
             "id": "issue",
             "children": [
-              "issue-bar",
               "issue-from",
+              "issue-bar",
               "issue-run",
               "issue-fails",
               "issue-optional",
@@ -5024,8 +5024,8 @@
             "name": "Build and open a PR",
             "id": "build",
             "children": [
-              "build-bar",
               "build-from",
+              "build-bar",
               "build-run",
               "build-fails",
               "build-prompt",
@@ -5043,13 +5043,13 @@
             "name": "Checks",
             "id": "checks",
             "children": [
-              "checks-bar",
               "checks-from",
+              "checks-bar",
               "checks-fails",
               "checks-limits"
             ],
             "show": "open",
-            "note": "If it fails: Back to Build and open a PR",
+            "note": "If it fails: back to Build and open a PR, after 3 fixes to you",
             "at": {
               "kind": "label",
               "text": "GitHub"
@@ -5060,15 +5060,15 @@
             "name": "Review",
             "id": "review",
             "children": [
-              "review-bar",
               "review-from",
+              "review-bar",
               "review-fails",
               "review-optional",
               "review-tick",
               "review-limits"
             ],
             "show": "open",
-            "note": "If it fails: Back to Build and open a PR",
+            "note": "If it fails: back to Build and open a PR, after 3 fixes to you",
             "at": {
               "kind": "label",
               "text": "Reviewer"
@@ -5079,15 +5079,15 @@
             "name": "Look at it in the App",
             "id": "look-app",
             "children": [
-              "look-app-bar",
               "look-app-from",
+              "look-app-bar",
               "look-app-fails",
               "look-app-optional",
               "look-app-tick",
               "look-app-limits"
             ],
             "show": "open",
-            "note": "If it fails: Back to Build and open a PR",
+            "note": "If it fails: back to Build and open a PR, after 3 fixes to you",
             "at": {
               "kind": "you"
             }
@@ -5097,8 +5097,8 @@
             "name": "New step",
             "id": "step-1",
             "children": [
-              "step-1-bar",
               "step-1-from",
+              "step-1-bar",
               "step-1-name",
               "step-1-who-label",
               "step-1-who",
@@ -5125,10 +5125,10 @@
               "merge-limits"
             ],
             "show": "open",
-            "note": "If it fails: Back to Build and open a PR",
+            "note": "If it fails: back to Build and open a PR, after 3 fixes to you",
             "at": {
               "kind": "label",
-              "text": "hum"
+              "text": "Hum"
             }
           }
         ],
@@ -5201,7 +5201,7 @@
           }
         },
         "row": {
-          "note": "Done when: its PR is reviewed and merged.",
+          "note": "Done when: the draft you approved is merged",
           "side": "Not saved",
           "selected": true
         }
@@ -5216,7 +5216,7 @@
           }
         },
         "row": {
-          "note": "Done when: you have read the answer.",
+          "note": "Done when: you have the answer",
           "selected": false
         }
       },
@@ -5230,7 +5230,7 @@
           }
         },
         "row": {
-          "note": "Done when: its PR is reviewed and merged.",
+          "note": "Done when: its PR is reviewed and merged",
           "selected": false
         }
       },
@@ -5248,7 +5248,7 @@
       },
       "type-done": {
         "kind": "text",
-        "text": "Done when: its PR is reviewed and merged.",
+        "text": "Done when: the draft you approved is merged",
         "quiet": true
       },
       "save": {
@@ -5282,6 +5282,11 @@
         "text": "New Todos take what you save. Todos in flight keep the flow they started with.",
         "quiet": true
       },
+      "draft-from": {
+        "kind": "text",
+        "text": "23 of 23 asks: a draft written",
+        "quiet": true
+      },
       "draft-down": {
         "kind": "button",
         "label": "↓",
@@ -5309,11 +5314,6 @@
           "draft-down",
           "draft-remove"
         ]
-      },
-      "draft-from": {
-        "kind": "text",
-        "text": "23 of 23 asks: a draft written",
-        "quiet": true
       },
       "draft-run": {
         "kind": "select",
@@ -5369,6 +5369,11 @@
           "args": {}
         }
       },
+      "pick-from": {
+        "kind": "text",
+        "text": "Part of the type",
+        "quiet": true
+      },
       "pick-up": {
         "kind": "button",
         "label": "↑",
@@ -5408,11 +5413,6 @@
           "pick-remove"
         ]
       },
-      "pick-from": {
-        "kind": "text",
-        "text": "Part of the type",
-        "quiet": true
-      },
       "pick-fails": {
         "kind": "select",
         "label": "If it fails",
@@ -5445,6 +5445,11 @@
             "value": "Fixes: up to 3 tries, then it comes to you"
           }
         ]
+      },
+      "issue-from": {
+        "kind": "text",
+        "text": "23 of 23 asks: an Issue filed",
+        "quiet": true
       },
       "issue-up": {
         "kind": "button",
@@ -5484,11 +5489,6 @@
           "issue-down",
           "issue-remove"
         ]
-      },
-      "issue-from": {
-        "kind": "text",
-        "text": "23 of 23 asks: an Issue filed",
-        "quiet": true
       },
       "issue-run": {
         "kind": "select",
@@ -5566,6 +5566,11 @@
           "args": {}
         }
       },
+      "build-from": {
+        "kind": "text",
+        "text": "Part of the type",
+        "quiet": true
+      },
       "build-up": {
         "kind": "button",
         "label": "↑",
@@ -5604,11 +5609,6 @@
           "build-down",
           "build-remove"
         ]
-      },
-      "build-from": {
-        "kind": "text",
-        "text": "Part of the type",
-        "quiet": true
       },
       "build-run": {
         "kind": "select",
@@ -5685,6 +5685,11 @@
           }
         ]
       },
+      "checks-from": {
+        "kind": "text",
+        "text": "Part of the type",
+        "quiet": true
+      },
       "checks-up": {
         "kind": "button",
         "label": "↑",
@@ -5723,11 +5728,6 @@
           "checks-down",
           "checks-remove"
         ]
-      },
-      "checks-from": {
-        "kind": "text",
-        "text": "Part of the type",
-        "quiet": true
       },
       "checks-fails": {
         "kind": "select",
@@ -5774,6 +5774,11 @@
           }
         ]
       },
+      "review-from": {
+        "kind": "text",
+        "text": "0 of 23 PRs were sent back by a review",
+        "quiet": true
+      },
       "review-up": {
         "kind": "button",
         "label": "↑",
@@ -5812,11 +5817,6 @@
           "review-down",
           "review-remove"
         ]
-      },
-      "review-from": {
-        "kind": "text",
-        "text": "0 of 23 PRs were sent back by a review",
-        "quiet": true
       },
       "review-fails": {
         "kind": "select",
@@ -5881,6 +5881,11 @@
           }
         ]
       },
+      "look-app-from": {
+        "kind": "text",
+        "text": "23 of 23 asks: an answer while the PR was open",
+        "quiet": true
+      },
       "look-app-up": {
         "kind": "button",
         "label": "↑",
@@ -5919,11 +5924,6 @@
           "look-app-down",
           "look-app-remove"
         ]
-      },
-      "look-app-from": {
-        "kind": "text",
-        "text": "23 of 23 asks: an answer while the PR was open",
-        "quiet": true
       },
       "look-app-fails": {
         "kind": "select",
@@ -5992,6 +5992,11 @@
           }
         ]
       },
+      "step-1-from": {
+        "kind": "text",
+        "text": "Added by you",
+        "quiet": true
+      },
       "step-1-up": {
         "kind": "button",
         "label": "↑",
@@ -6030,11 +6035,6 @@
           "step-1-down",
           "step-1-remove"
         ]
-      },
-      "step-1-from": {
-        "kind": "text",
-        "text": "Added by you",
-        "quiet": true
       },
       "step-1-name": {
         "kind": "input",
@@ -6175,6 +6175,11 @@
           "args": {}
         }
       },
+      "step-2-from": {
+        "kind": "text",
+        "text": "Added by you",
+        "quiet": true
+      },
       "step-2-up": {
         "kind": "button",
         "label": "↑",
@@ -6213,11 +6218,6 @@
           "step-2-down",
           "step-2-remove"
         ]
-      },
-      "step-2-from": {
-        "kind": "text",
-        "text": "Added by you",
-        "quiet": true
       },
       "step-2-name": {
         "kind": "input",
@@ -6413,8 +6413,8 @@
             "name": "Draft",
             "id": "draft",
             "children": [
-              "draft-bar",
               "draft-from",
+              "draft-bar",
               "draft-run",
               "draft-fails",
               "draft-prompt"
@@ -6431,13 +6431,13 @@
             "name": "Pick",
             "id": "pick",
             "children": [
-              "pick-bar",
               "pick-from",
+              "pick-bar",
               "pick-fails",
               "pick-limits"
             ],
             "show": "open",
-            "note": "If it fails: Back to Draft",
+            "note": "If it fails: back to Draft, after 3 fixes to you",
             "at": {
               "kind": "you"
             }
@@ -6447,8 +6447,8 @@
             "name": "Issue",
             "id": "issue",
             "children": [
-              "issue-bar",
               "issue-from",
+              "issue-bar",
               "issue-run",
               "issue-fails",
               "issue-optional",
@@ -6467,8 +6467,8 @@
             "name": "Build and open a PR",
             "id": "build",
             "children": [
-              "build-bar",
               "build-from",
+              "build-bar",
               "build-run",
               "build-fails",
               "build-prompt",
@@ -6486,13 +6486,13 @@
             "name": "Checks",
             "id": "checks",
             "children": [
-              "checks-bar",
               "checks-from",
+              "checks-bar",
               "checks-fails",
               "checks-limits"
             ],
             "show": "open",
-            "note": "If it fails: Back to Build and open a PR",
+            "note": "If it fails: back to Build and open a PR, after 3 fixes to you",
             "at": {
               "kind": "label",
               "text": "GitHub"
@@ -6503,15 +6503,15 @@
             "name": "Review",
             "id": "review",
             "children": [
-              "review-bar",
               "review-from",
+              "review-bar",
               "review-fails",
               "review-optional",
               "review-tick",
               "review-limits"
             ],
             "show": "open",
-            "note": "If it fails: Back to Build and open a PR",
+            "note": "If it fails: back to Build and open a PR, after 3 fixes to you",
             "at": {
               "kind": "label",
               "text": "Reviewer"
@@ -6522,15 +6522,15 @@
             "name": "Look at it in the App",
             "id": "look-app",
             "children": [
-              "look-app-bar",
               "look-app-from",
+              "look-app-bar",
               "look-app-fails",
               "look-app-optional",
               "look-app-tick",
               "look-app-limits"
             ],
             "show": "open",
-            "note": "If it fails: Back to Build and open a PR",
+            "note": "If it fails: back to Build and open a PR, after 3 fixes to you",
             "at": {
               "kind": "you"
             }
@@ -6540,8 +6540,8 @@
             "name": "New step",
             "id": "step-1",
             "children": [
-              "step-1-bar",
               "step-1-from",
+              "step-1-bar",
               "step-1-name",
               "step-1-who-label",
               "step-1-who",
@@ -6563,8 +6563,8 @@
             "name": "New step",
             "id": "step-2",
             "children": [
-              "step-2-bar",
               "step-2-from",
+              "step-2-bar",
               "step-2-name",
               "step-2-who-label",
               "step-2-who",
@@ -6588,10 +6588,10 @@
               "merge-limits"
             ],
             "show": "open",
-            "note": "If it fails: Back to Build and open a PR",
+            "note": "If it fails: back to Build and open a PR, after 3 fixes to you",
             "at": {
               "kind": "label",
-              "text": "hum"
+              "text": "Hum"
             }
           }
         ],
@@ -6664,7 +6664,7 @@
           }
         },
         "row": {
-          "note": "Done when: its PR is reviewed and merged.",
+          "note": "Done when: the draft you approved is merged",
           "side": "Not saved",
           "selected": false
         }
@@ -6679,7 +6679,7 @@
           }
         },
         "row": {
-          "note": "Done when: you have read the answer.",
+          "note": "Done when: you have the answer",
           "selected": true
         }
       },
@@ -6693,7 +6693,7 @@
           }
         },
         "row": {
-          "note": "Done when: its PR is reviewed and merged.",
+          "note": "Done when: its PR is reviewed and merged",
           "selected": false
         }
       },
@@ -6711,7 +6711,7 @@
       },
       "type-done": {
         "kind": "text",
-        "text": "Done when: you have read the answer.",
+        "text": "Done when: you have the answer",
         "quiet": true
       },
       "save": {
@@ -6734,6 +6734,11 @@
       "after": {
         "kind": "text",
         "text": "New Todos take what you save. Todos in flight keep the flow they started with.",
+        "quiet": true
+      },
+      "look-from": {
+        "kind": "text",
+        "text": "Part of the type",
         "quiet": true
       },
       "look-down": {
@@ -6763,11 +6768,6 @@
           "look-down",
           "look-remove"
         ]
-      },
-      "look-from": {
-        "kind": "text",
-        "text": "Part of the type",
-        "quiet": true
       },
       "look-run": {
         "kind": "select",
@@ -6823,6 +6823,11 @@
           "args": {}
         }
       },
+      "pad-from": {
+        "kind": "text",
+        "text": "Part of the type",
+        "quiet": true
+      },
       "pad-up": {
         "kind": "button",
         "label": "↑",
@@ -6861,11 +6866,6 @@
           "pad-down",
           "pad-remove"
         ]
-      },
-      "pad-from": {
-        "kind": "text",
-        "text": "Part of the type",
-        "quiet": true
       },
       "pad-run": {
         "kind": "select",
@@ -7006,8 +7006,8 @@
             "name": "Look into it",
             "id": "look",
             "children": [
-              "look-bar",
               "look-from",
+              "look-bar",
               "look-run",
               "look-fails",
               "look-prompt"
@@ -7024,8 +7024,8 @@
             "name": "Write a Pad",
             "id": "pad",
             "children": [
-              "pad-bar",
               "pad-from",
+              "pad-bar",
               "pad-run",
               "pad-fails",
               "pad-optional",
@@ -7050,7 +7050,7 @@
               "read-limits"
             ],
             "show": "open",
-            "note": "If it fails: Back to Look into it",
+            "note": "If it fails: back to Look into it, after 3 fixes to you",
             "at": {
               "kind": "you"
             }

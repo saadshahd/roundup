@@ -127,7 +127,7 @@ describe("HU212", () => {
 		const build = path?.kind === "path" ? path.steps.find((one) => one.note === "Goes on from #7") : undefined;
 
 		expect(build).toBeDefined();
-		expect(els.some((one) => one.kind === "facts" && one.rows.some((row) => row.label === "PR #7" && row.value === "The build goes on from it."))).toBe(true);
+		expect(els.some((one) => one.kind === "facts" && one.rows.some((row) => row.label === "PR" && row.link?.text === "#7" && row.value === "The build goes on from it."))).toBe(true);
 	});
 
 	it("hu212_work_already_made_says_each_row", async () => {

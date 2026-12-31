@@ -33,9 +33,9 @@ const RUN = "run";
 
 const DEFAULT_RUN = "Claude Code · Sonnet";
 
-const doneWhen = (type: Type): string => (type.end === "answer" ? "Done when: you have read the answer." : "Done when: its PR is reviewed and merged.");
+const doneWhen = (type: Type): string => (type.end === "answer" ? "Done when: you have the answer" : type.steps.some((step) => step.id === "draft") ? "Done when: the draft you approved is merged" : "Done when: its PR is reviewed and merged");
 
-const FAILS = (step: Step, earlier: readonly Step[]): string => (step.fails === undefined ? "Stops the Todo" : step.fails === "you" ? "you" : `Back to ${earlier.find((one) => one.id === step.fails)?.name || step.fails}`);
+const FAILS = (step: Step, earlier: readonly Step[]): string => (step.fails === undefined ? "Stops the Todo" : step.fails === "you" ? "you" : `back to ${earlier.find((one) => one.id === step.fails)?.name || step.fails}, after ${MAX_FIXES} fixes to you`);
 
 const ADDED = /^step-\d+$/;
 
@@ -95,7 +95,7 @@ export const createEditor = (host: EditorHost) => {
 		return step.source ?? "Part of the type";
 	};
 
-	const stepOf = (type: Type, step: Step, offers: readonly Offer[], put: Put, fault: Refusal | undefined): PathStep => {
+	const stepOf = (type: Type, step: Step, offers: readonly Offer[], put: Put, fault: Refusal | undefined, after: boolean): PathStep => {
 		const key = (name: string): string => `${step.id}-${name}`;
 		const children: string[] = [];
 		const add = (name: string, element: Element): void => void children.push(put(key(name), element));
@@ -107,6 +107,8 @@ export const createEditor = (host: EditorHost) => {
 
 		const bar: string[] = [];
 
+		add("from", { kind: "text", text: where(step), quiet: true });
+
 		if (canMove(step) || (!isEnd(step) && step.id !== "ask")) {
 			if (at > 1) bar.push(put(key("up"), { kind: "button", label: "↑", action: { name: "hum.move-up", args: { step: step.id } } }));
 
@@ -116,8 +118,6 @@ export const createEditor = (host: EditorHost) => {
 		if (!isEnd(step)) bar.push(put(key("remove"), button("Remove", "hum.remove-step", { step: step.id })));
 
 		if (bar.length > 0) add("bar", { kind: "action-bar", default: "", children: bar });
-
-		add("from", { kind: "text", text: where(step), quiet: true });
 
 		if (ADDED.test(step.id)) {
 			add("name", { kind: "input", label: "Name", name: `${step.id}.name`, value: step.name, action: { name: "hum.edit", args: {} } });
@@ -164,9 +164,9 @@ export const createEditor = (host: EditorHost) => {
 		if (limits.length > 0) add("limits", { kind: "facts", rows: limits.map((line, index) => ({ label: index === 0 ? "Limits" : "", value: line })) });
 
 		const note = [step.who === "Agent" ? runLine : undefined, step.optional === undefined ? undefined : step.optional === "" ? "Only you skip it" : `Skipped when ${step.optional}`, `If it fails: ${FAILS(step, earlier)}`].filter((line) => line !== undefined).join("\n");
-		const drawn: PathStep = { mark, name: step.name === "" ? "New step" : step.name, id: step.id, children, show: "open", note, at: step.id !== "review" && step.who === "You" ? { kind: "you" } : { kind: "label", text: step.id === "review" ? "Reviewer" : step.who } };
+		const drawn: PathStep = { mark, name: step.name === "" ? "New step" : step.name, id: step.id, children, show: "open", note, at: step.id !== "review" && step.who === "You" ? { kind: "you" } : { kind: "label", text: step.id === "review" ? "Reviewer" : step.id === "merge" ? "Hum" : step.who } };
 
-		if (fails) drawn.open = true;
+		if (after) drawn.open = false;
 
 		return drawn;
 	};
@@ -228,12 +228,11 @@ export const createEditor = (host: EditorHost) => {
 
 		if (fault !== undefined) right.push(put(`${fault.step}-fault`, { kind: "text", text: fault.line, error: true }));
 
-		right.push(put("after", { kind: "text", text: "New Todos take what you save. Todos in flight keep the flow they started with.", quiet: true }));
-
 		if (after !== undefined && after.flying.length > 0) right.push(put("flying", { kind: "text", text: `Saved for new Todos. In flight, still on the flow they started with: ${after.flying.join(", ")}`, quiet: true }));
 		else if (after?.undoable === true) right.push(put("flying", { kind: "text", text: "Saved for new Todos.", quiet: true }));
+		else right.push(put("after", { kind: "text", text: "New Todos take what you save. Todos in flight keep the flow they started with.", quiet: true }));
 
-		for (const step of type.steps) steps.push(stepOf(type, step, offers, put, fault));
+		for (const step of type.steps) steps.push(stepOf(type, step, offers, put, fault, after !== undefined));
 
 		right.push(put("type-path", { kind: "path", steps, joined: true }));
 		right.push(put("add-step-bar", { kind: "action-bar", default: "", children: [put("add-step", button("Add a step", "hum.add-step"))] }));

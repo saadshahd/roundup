@@ -61,7 +61,7 @@ describe("HU211", () => {
 		await t.runs.owned(1);
 
 		expect(said.calls).toEqual([]);
-		expect(textsOf(t.panel())).toContain("You said “Find out”, so Hum did not choose.");
+		expect(textsOf(t.panel())).toContain("You said “find out”, so Hum did not choose.");
 	});
 
 	it("hu211_the_model_picks_with_a_reason", async () => {

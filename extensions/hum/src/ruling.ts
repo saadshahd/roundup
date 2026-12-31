@@ -6,7 +6,7 @@ import { mark, NO_REASON, putBack, reviewState, skippableNow, started, type Revi
 
 const REVIEW_WARNING = "The Todo will end as “Merged, not reviewed”, never as landed.";
 
-const APPROVAL_WARNING = "GitHub asks for an approving review, so hum arms no auto-merge and you merge it.";
+const approvalWarning = (base: string): string => `GitHub asks for a review on ${base === "" ? "main" : base}, so the merge comes to you.`;
 
 const CHECK_WARNING = "GitHub still reviews this PR. Only Hum's own review is skipped.";
 
@@ -23,7 +23,7 @@ const warningOf = async (host: Host, run: Run, reviewCheck: string): Promise<{ r
 
 	if (((await host.requiredChecks?.(base)) ?? []).includes(reviewCheck)) return { text: CHECK_WARNING, how: "check" };
 
-	return (await host.needsApproval?.(base)) === true ? { text: `${REVIEW_WARNING} ${APPROVAL_WARNING}`, how: "approval" } : { text: REVIEW_WARNING, how: "plain" };
+	return (await host.needsApproval?.(base)) === true ? { text: `${REVIEW_WARNING} ${approvalWarning(base)}`, how: "approval" } : { text: REVIEW_WARNING, how: "plain" };
 };
 
 const afterOf = (run: Run, state: string): string | undefined => {
