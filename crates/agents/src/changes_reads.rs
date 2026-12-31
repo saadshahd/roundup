@@ -27,8 +27,8 @@ impl Agents {
             let git = self.shared.git.clone();
             let (dir, agent) = (self.shared.project_dir.clone(), id.to_owned());
             let group = crate::lane::git()
-                .blocking(move || git.ci_branch_group(&dir, &agent, &branch))
-                .await?;
+                .blocking_within(move || git.ci_branch_group(&dir, &agent, &branch))
+                .await??;
             return Ok(contracts::agent::OwnedChanges {
                 groups: vec![group],
             });
@@ -37,11 +37,11 @@ impl Agents {
         let git = self.shared.git.clone();
         let project = self.shared.project_dir.clone();
         let groups = crate::lane::git()
-            .blocking(move || {
+            .blocking_within(move || {
                 git.for_busy_read()
                     .read_owned_groups(&project, &edits, &starts)
             })
-            .await?;
+            .await??;
         Ok(contracts::agent::OwnedChanges { groups })
     }
 
