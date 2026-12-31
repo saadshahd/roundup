@@ -393,6 +393,10 @@ pub struct PathLink {
 )]
 pub struct PathStep {
     pub mark: PathMark,
+    #[schemars(description = "HU209: the mark whose shape the step keeps while at fault.")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub keeps: Option<PathMark>,
     #[schemars(length(max = 200))]
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

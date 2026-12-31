@@ -5107,7 +5107,7 @@
               "step-1-prompt"
             ],
             "show": "open",
-            "note": "If it fails: you",
+            "note": "Claude Code · Sonnet\nIf it fails: you",
             "at": {
               "kind": "label",
               "text": "Agent"
@@ -6549,7 +6549,7 @@
               "step-1-prompt"
             ],
             "show": "open",
-            "note": "If it fails: you",
+            "note": "Claude Code · Sonnet\nIf it fails: you",
             "at": {
               "kind": "label",
               "text": "Agent"
