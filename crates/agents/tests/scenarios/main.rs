@@ -11,6 +11,7 @@ mod a33;
 mod a34;
 mod a8473e;
 mod a8473g;
+mod asl;
 mod ate;
 mod ax11230d;
 mod ay15_restart;

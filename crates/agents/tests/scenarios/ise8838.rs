@@ -89,7 +89,7 @@ async fn ise8838a_a_reported_idle_job_ends_after_ten_minutes() {
             break end;
         }
     };
-    assert_eq!(end.ended_by, EndedBy::Idle);
+    assert_eq!(end.ended_by, EndedBy::Asleep);
 }
 
 #[tokio::test]
@@ -316,7 +316,7 @@ async fn ise8838d_an_idle_end_is_still_named_after_the_daemon_restarts() {
 
     let tree = f.reopen().tree().await;
     let node = tree.iter().find(|n| n.id == id).unwrap();
-    assert_eq!(node.door().unwrap().ended_by, Some(EndedBy::Idle));
+    assert_eq!(node.door().unwrap().ended_by, Some(EndedBy::Asleep));
 }
 
 #[tokio::test]

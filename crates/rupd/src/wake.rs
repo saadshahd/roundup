@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use contracts::agent::{DigestEntry, EndedBy, RailNode, WakeParams, Woken};
+use contracts::agent::{DigestEntry, RailNode, WakeParams, Woken};
 use contracts::{Actor, ActorKind, Event, EventData, Kind};
 use rpc::{Bus, RpcError, code};
 use tokio::sync::broadcast::error::RecvError;
@@ -74,9 +74,6 @@ fn kind_of(nodes: &[RailNode], id: &str) -> Option<Kind> {
 
 fn closed_for_good(nodes: &[RailNode], id: &str) -> bool {
     kind_of(nodes, id) == Some(Kind::Done)
-        && !nodes.iter().any(|node| {
-            node.id == id && node.door().and_then(|door| door.ended_by) == Some(EndedBy::Idle)
-        })
 }
 
 fn finished_of(

@@ -778,8 +778,6 @@ pub struct RegenerateNameParams {
     pub id: String,
 }
 
-pub const IDLE_END_LABEL: &str = "exited by signal: ended by idleness";
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[schemars(description = "A8473e: who ended a run.")]
@@ -793,9 +791,10 @@ pub enum EndedBy {
     #[schemars(description = "SAC1: the Daemon restarted and stopped the program.")]
     DaemonRestart,
     #[schemars(
-        description = "ISE8838a: the Daemon ended a reported Job's session after ten idle minutes."
+        description = "ASL5: the Daemon ended a quiet Agent's program and kept its conversation; the Agent has not finished."
     )]
-    Idle,
+    #[serde(alias = "idle")]
+    Asleep,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]

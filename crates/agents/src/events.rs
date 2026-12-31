@@ -625,10 +625,10 @@ impl Shared {
                 if let Some(rail) = rail {
                     let agent = crate::rail::agent_id(id)?;
                     rail.detach_terminal(agent)?;
-                    if let Some(end) = run.end() {
-                        rail.record_run_end(agent, run.attempt(), end)?;
+                    if let Some(end) = run.kept_end() {
+                        rail.record_run_end(agent, &end)?;
                     }
-                    if !run.closing() {
+                    if !run.closing() && run.asleep().is_none() {
                         self.spawn_close_owned(id);
                         if let Some(worktree) = rail.worktree_of(&rail.node(agent)?)? {
                             self.spawn_release_ended(id, worktree);
@@ -703,7 +703,7 @@ impl Shared {
     ) -> Result<(), RpcError> {
         let resume_moved = resume_wait::fold(&mut agent_facts.resume, &status, (self.clock)());
         let status =
-            crate::rail_view::shown_status(&status, agent_facts.wait, agent_facts.ask.as_ref());
+            crate::shown_status::shown_status(&status, agent_facts.wait, agent_facts.ask.as_ref());
         let status = resume_wait::resuming(&status, agent_facts.resume.as_ref());
         self.announce(actor.clone(), run.status_event(id, status)?);
         if resume_moved {

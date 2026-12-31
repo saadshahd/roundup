@@ -427,12 +427,9 @@ async fn try_sweep(inner: &Arc<Inner>) -> Result<Option<i64>, Error> {
             }
         }
         let eligible = !parked
-            && nodes.iter().any(|node| {
-                node.id == agent
-                    && !delivery::ended(node)
-                    && node.status_revision().is_some()
-                    && node.status().is_some_and(delivery::ready)
-            });
+            && nodes
+                .iter()
+                .any(|node| node.id == agent && delivery::takes_now(node));
         any_eligible |= eligible;
         let stored = lock(&inner.store)
             .list_pending_to(&agent)?

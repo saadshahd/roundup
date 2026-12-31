@@ -99,7 +99,7 @@ pub(crate) fn decide(
     let was_kind = was.status.as_ref().map(|status| status.kind);
     let (changed, completion_changed) = run.observe(observation);
     let changed = changed.or_else(|| {
-        if !facts.exited || run.ended() {
+        if !facts.exited || run.ended() || run.asleep().is_some() {
             return None;
         }
         let mut status = run.view().status.clone()?;
