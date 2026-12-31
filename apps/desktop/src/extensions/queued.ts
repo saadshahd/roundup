@@ -5,19 +5,20 @@ import { createEffect, createSignal, untrack } from "solid-js";
 export const createQueuedPress = (render: () => string | undefined, read: () => object | undefined, spent: () => boolean, run: (id: string) => void) => {
   const [queued, setQueued] = createSignal<string>();
   let edit: string | undefined;
+  let answered = true;
   const pending = () => spent() && edit === render();
 
   createEffect(() => ({ render: render(), read: read() }), ({ render: now }) => {
     const id = untrack(queued);
 
-    if (id === undefined) return;
+    if (id === undefined || (now === edit && !answered)) return;
 
     setQueued(undefined);
 
     if (now !== edit) run(id);
   });
 
-  return { edited: () => { edit = render(); }, pending, drop: () => { setQueued(undefined); }, later: (id: string) => { if (pending()) setQueued(id); } };
+  return { edited: () => { edit = render(); answered = false; }, answer: () => { answered = true; }, pending, drop: () => { setQueued(undefined); }, later: (id: string) => { if (pending()) setQueued(id); } };
 };
 
 type Button = Extract<Element, { kind: "button" }>;
