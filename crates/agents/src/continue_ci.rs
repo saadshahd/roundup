@@ -25,8 +25,8 @@ impl Agents {
         let agent = crate::rail::agent_id(id)?;
         let (link, on) = self
             .shared
-            .on_core(here!(), move |shared| {
-                let rail = shared.rail();
+            .on_state(here!(), move |state| {
+                let rail = state.rail();
                 let Some(link) = rail.ci_link(agent)? else {
                     return Ok::<_, RpcError>(None);
                 };
@@ -102,8 +102,8 @@ impl Agents {
         let owner = crate::rail::agent_id(&agent)?;
         let folder = worktree.to_string_lossy().into_owned();
         self.shared
-            .on_core(here!(), move |shared| {
-                shared.rail().save_conversation(owner, &session, &folder)
+            .on_state(here!(), move |state| {
+                state.rail().save_conversation(owner, &session, &folder)
             })
             .await?;
         Ok(agent)
