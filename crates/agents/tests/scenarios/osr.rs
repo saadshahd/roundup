@@ -12,8 +12,24 @@ use crate::common::{Fixture, star, status_of, until_file};
 use crate::ise8838::idle_job;
 use crate::resume::CONVERSATION;
 
-const LINE: &str =
-    "roundup quit and ended your last turn; the user did not interrupt you. Go on with your order.";
+fn line(by: EndedBy) -> &'static str {
+    match by {
+        EndedBy::AppQuit | EndedBy::DaemonRestart => {
+            "roundup quit and ended your last turn; the user did not interrupt you. Go on with your order."
+        }
+        EndedBy::Guard => {
+            "roundup stopped your program and ended your last turn; the user did not interrupt you. Go on with your order."
+        }
+        EndedBy::Idle => {
+            "roundup slept your idle program; the user did not interrupt you. Go on with your order."
+        }
+        EndedBy::UserStop | EndedBy::AgentExit | EndedBy::HostDied => "",
+    }
+}
+
+fn told_in(notes: &str) -> bool {
+    notes.contains("the user did not interrupt you")
+}
 
 const PROGRAM: &str = "echo $$ > pid; echo \"$@\" > argv.txt; stty raw -echo; \
      trap 'exit 0' USR1; until [ -e star ]; do sleep 0.02; done; \
@@ -112,7 +128,8 @@ async fn osr1_a_resume_after_a_roundup_stop_tells_the_agent_to_go_on() {
         let mut f = Fixture::running(PROGRAM);
         let id = ended_by(&mut f, by).await;
         let notes = resumed_notes(f, &id, told).await;
-        assert_eq!(notes.contains(LINE), told, "{by:?}: {notes}");
+        assert_eq!(told_in(&notes), told, "{by:?}: {notes}");
+        assert!(notes.contains(line(by)), "{by:?}: {notes}");
     }
 }
 
@@ -143,7 +160,8 @@ async fn told_after_reopen<const N: usize>(ends: [(EndedBy, bool); N]) {
         let id = ended_by(&mut f, by).await;
         let f = f.reopen();
         let notes = resumed_notes(f, &id, told).await;
-        assert_eq!(notes.contains(LINE), told, "{by:?}: {notes}");
+        assert_eq!(told_in(&notes), told, "{by:?}: {notes}");
+        assert!(notes.contains(line(by)), "{by:?}: {notes}");
     }
 }
 
@@ -164,7 +182,7 @@ async fn osr4_a_stale_attempts_end_tells_nothing_after_a_daemon_restart() {
     resuming.await.unwrap().unwrap();
     let f = Arc::into_inner(f).unwrap().reopen();
     let notes = resumed_notes(f, &id, false).await;
-    assert!(!notes.contains(LINE), "stale Attempt's end: {notes}");
+    assert!(!told_in(&notes), "stale Attempt's end: {notes}");
 }
 
 #[tokio::test]
@@ -194,7 +212,7 @@ async fn raq1_a_door_cut_off_mid_turn_is_ready_for_the_line_once_its_session_sta
     starting.await.unwrap().unwrap();
 
     let sent = f.until_inbox(1).await;
-    assert!(sent[0].1.starts_with(LINE), "{sent:?}");
+    assert!(sent[0].1.starts_with(line(EndedBy::AppQuit)), "{sent:?}");
     let tree = f.tree().await;
     assert_eq!(
         crate::common::status_of(&tree, &door).kind,

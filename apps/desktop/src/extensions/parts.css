@@ -223,7 +223,7 @@
 .panel-path-item[data-joined][data-open] .panel-meta { display: none; }
 .panel-path[data-joined] .panel-at[data-you] { color: var(--accent); }
 .panel-path[data-joined] .panel-path-under { padding-inline-start: var(--space-5); gap: var(--space-3); }
-.extension-panel[data-extension="hum"] { .panel-split[data-columns] button[data-button="quiet"]:not(.panel-row-button, .panel-path-press, .panel-path-link, .panel-path-button, .disclosure-trigger) { border: var(--hairline-width) solid var(--hairline); border-radius: var(--radius-chip); padding: 0 var(--space-3); color: var(--text); } }
+.extension-panel[data-extension="hum"] { .panel-list button[data-button="quiet"]:not(.panel-row-button, .disclosure-trigger) { border: var(--hairline-width) solid var(--hairline); border-radius: var(--radius-chip); padding: 0 var(--space-3); color: var(--text); } }
 .panel-path-under[data-joined] { display: grid; grid-template-columns: var(--panel-step-22-5) minmax(0, 1fr); align-items: center; column-gap: var(--space-2); row-gap: var(--space-3); }
 .panel-path-under[data-joined] :is(.panel-text, .panel-actions, .panel-facts, .panel-control) { grid-column: 1 / -1; }
 .panel-path-under[data-joined] .panel-control { display: grid; grid-template-columns: subgrid; align-items: center; }
@@ -248,8 +248,6 @@
 .panel-path[data-joined] .panel-meta { margin-top: calc(var(--space-1) * -1); }
 .extension-panel[data-extension="hum"] { .panel-split[data-columns] .panel-title { font-size: var(--text-lead); } }
 .panel-path-under[data-joined] .panel-control.panel-text-area { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1); }
-.panel-path-under[data-joined] .panel-text[data-quiet]:first-child { grid-column: 1; grid-row: 1; }
-.panel-text[data-quiet]:first-child + .panel-actions { grid-column: 2; grid-row: 1; justify-content: flex-end; }
 .panel-path[data-joined] .panel-path-button:not([data-after="note"]) { border: 0; border-radius: var(--radius-control); background: var(--button-neutral); color: var(--grey); font-size: var(--text-small); }
 .panel-path-under[data-joined] .panel-text:first-child:not([data-quiet], [data-error]) { grid-column: 1 / -1; color: var(--text); font-size: var(--text-body); }
 .panel-path[data-joined] .panel-path-mark[data-mark="at-fault"] { color: var(--red); }
@@ -260,3 +258,16 @@
 .extension-panel[data-extension="hum"] [data-button="primary"][data-busy-button]:not([aria-disabled="true"]) { --button-surface: var(--accent); color: var(--surface); }
 .extension-panel[data-extension="hum"] [data-button="primary"][data-busy-button]::after { content: none; }
 .extension-panel[data-extension="hum"] { .panel-split:has(.panel-row-button) .panel-path { --panel-path-pending: var(--text); } }
+.extension-panel[data-extension="hum"] { [data-bar="save-bar"] [data-busy-button]::after { content: none; } }
+.extension-panel[data-extension="hum"] { [data-bar$="-actions"] [data-busy-button] { padding-inline: var(--space-3); border: 0; border-radius: var(--radius-control); background: var(--button-neutral); } }
+.extension-panel[data-extension="hum"] { .panel-path-mark[data-mark="next"], .panel-path-mark[data-mark="optional"], .panel-path-mark[data-keeps] { color: var(--gray-8); } }
+.extension-panel[data-extension="hum"] { .panel-path-mark[data-keeps="added"] { color: var(--accent); } }
+.extension-panel[data-extension="hum"] { .panel-title + .panel-text:not([data-quiet], [data-error]) { font-size: var(--text-body); &::after { content: "."; } } }
+.extension-panel[data-extension="hum"] { .panel-path-under:has(.panel-text[data-quiet]:first-child + .panel-actions) { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: var(--space-2);
+  :is(.panel-actions, .panel-facts, .panel-control:not(.panel-toggle), .panel-text) { flex: 0 0 100%; }
+  .panel-text[data-quiet]:first-child { flex: 1 1 0; order: -1; margin: 0; }
+  .panel-text[data-quiet]:first-child + .panel-actions { flex: none; order: -2; }
+  .panel-text:not([data-quiet], [data-error]) { flex: 0 0 var(--panel-step-22-5); }
+  .panel-control:not(.panel-text-area) { grid-template-columns: var(--panel-step-22-5) minmax(0, 1fr); }
+} }
+.extension-panel[data-extension="hum"] { .panel-path .panel-meta.panel-meta { font-weight: 400; } }
