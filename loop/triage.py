@@ -92,11 +92,11 @@ def next_issue(after=0, now=None):
 
 
 def open_issue_titles(exclude):
-    """Compact list of open Issues (number + title) for duplicate detection."""
-    items = orders.gh('issue', 'list', '--state', 'open', '--limit', '200', '--json', 'number,title,labels')
+    """Compact list of open Issues (number + title) for duplicate detection, without a stranger's (L128)."""
+    items = orders.gh('issue', 'list', '--state', 'open', '--limit', '200', '--json', 'number,title,labels,author')
     lines = []
     for item in items:
-        if item['number'] == exclude:
+        if item['number'] == exclude or not orders.trusted(orders.login(item.get('author'))):
             continue
         labels = ', '.join(label['name'] for label in item.get('labels') or [])
         suffix = f' [{labels}]' if labels else ''

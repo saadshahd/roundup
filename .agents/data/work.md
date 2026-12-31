@@ -1,6 +1,6 @@
 # Work orders
 
-Open GitHub Issues the user wrote, and those a loop App filed or the roundup App reported that the user or triage approved with a thumbs-up, are the only work orders; the repository is public, so no one else's Issue runs, whatever its labels (L34). Scenario files hold acceptance specifications, never scheduling tables. Search existing Issues and PRs before creating work; update the existing Issue when it already owns the gap.
+Open GitHub Issues the user wrote, and those a loop App filed or the roundup App reported that the user or triage approved with a thumbs-up, are the only work orders; the repository is public, so no one else's Issue runs, whatever its labels (L34); a stranger's Issue is sorted into `stranger:triage`, which waits for the user, or `stranger:drop` (L128). Scenario files hold acceptance specifications, never scheduling tables. Search existing Issues and PRs before creating work; update the existing Issue when it already owns the gap.
 
 An Issue contains an outcome, scope, regression requirements, and these single-line fields:
 

@@ -1,0 +1,3 @@
+#!/bin/sh
+# L128: first on a model run's PATH, so its `gh` leaves out what strangers wrote.
+exec python3 "$(dirname "$0")/../reader.py" "$@"

@@ -127,14 +127,21 @@ const nativeCommandPriority = <K extends NativeCommand>(
 
 export const createNativeCaller = (): NativeCaller => {
   const queue = new PQueue({ concurrency: 1 });
+  const pointerQueue = new PQueue({ concurrency: 1 });
   let scrollEpoch = 0;
   let attachFailed = false;
+  let attachPromise: Promise<unknown> | null = null;
 
   const call: NativeCaller["call"] = (command, args) => {
     const isScroll = command === "gpu_terminal_mouse" && isScrollMouseArgs(args);
+    const isPointer = command === "gpu_terminal_mouse" && !isScroll;
     const epoch = scrollEpoch;
+    let resolveAttach: (() => void) | null = null;
+    let trackedAttach: Promise<void> | null = null;
 
     const task = async (): Promise<NativeCommandMap[typeof command]["result"]> => {
+      if (isPointer && attachPromise) await attachPromise;
+
       const gated = command !== "gpu_terminal_attach" && command !== "gpu_terminal_detach";
 
       if ((isScroll && epoch !== scrollEpoch) || (gated && attachFailed)) {
@@ -153,8 +160,24 @@ export const createNativeCaller = (): NativeCaller => {
       } catch (error) {
         attachFailed = true;
         throw error;
+      } finally {
+        if (attachPromise === trackedAttach) attachPromise = null;
+
+        resolveAttach?.();
       }
     };
+
+    if (isPointer) {
+      return pointerQueue.add(task);
+    }
+
+    if (command === "gpu_terminal_attach") {
+      trackedAttach = new Promise<void>((resolve) => {
+        resolveAttach = resolve;
+      });
+
+      attachPromise = trackedAttach;
+    }
 
     return queue.add(task, { priority: nativeCommandPriority(command, args) });
   };
