@@ -73,11 +73,7 @@ impl Git {
             Some(FETCH_LIMIT),
         )
         .map_err(|cause| {
-            unreachable(
-                cause
-                    .strip_prefix("remote_unreachable: ")
-                    .unwrap_or(&cause),
-            )
+            unreachable(cause.strip_prefix("remote_unreachable: ").unwrap_or(&cause))
         })?;
         let after = self
             .fetched_main(repo)
