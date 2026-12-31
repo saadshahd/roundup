@@ -38,7 +38,7 @@ export const MarkGlyph = (props: { mark: PathMark; joined?: boolean }): JSX.Elem
 };
 
 const when = (at: PathAt): JSX.Element =>
-  at.kind === "time" ? <Age at={at.at} /> : <span class="panel-at">{at.kind === "now" ? copy.now : at.kind === "you" ? copy.you : at.kind === "label" ? at.text : at.name}</span>;
+  at.kind === "time" ? <Age at={at.at} /> : <span class="panel-at" data-you={at.kind === "you" ? "" : undefined}>{at.kind === "now" ? copy.now : at.kind === "you" ? copy.you : at.kind === "label" ? at.text : at.name}</span>;
 
 const InPath = createContext(false);
 

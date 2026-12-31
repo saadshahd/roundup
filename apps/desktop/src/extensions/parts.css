@@ -221,12 +221,13 @@
 .panel-path-item[data-joined][data-mark="skipped"] .panel-path-name { text-decoration: none; }
 .panel-path-item[data-joined] .icon { display: none; }
 .panel-path-item[data-joined][data-open] .panel-meta { display: none; }
-.panel-path-item[data-joined]:first-child .panel-at { color: var(--accent); }
+.panel-path[data-joined] .panel-at[data-you] { color: var(--accent); }
 .panel-path[data-joined] .panel-path-under { padding-inline-start: var(--space-5); gap: var(--space-3); }
 .panel-split[data-columns] button[data-button="quiet"]:not(.panel-row-button, .panel-path-press, .panel-path-link, .panel-path-button, .disclosure-trigger) { border: var(--hairline-width) solid var(--hairline); border-radius: var(--radius-chip); padding: 0 var(--space-3); color: var(--text); }
 .panel-path-under[data-joined] { display: grid; grid-template-columns: var(--panel-step-22-5) minmax(0, 1fr); align-items: center; column-gap: var(--space-2); row-gap: var(--space-3); }
-.panel-path-under[data-joined] :is(.panel-text, .panel-actions, .panel-facts, .panel-control, .panel-segments) { grid-column: 1 / -1; }
-.panel-path-under[data-joined] :is(.panel-control, .panel-segments) { display: grid; grid-template-columns: subgrid; align-items: center; }
+.panel-path-under[data-joined] :is(.panel-text, .panel-actions, .panel-facts, .panel-control) { grid-column: 1 / -1; }
+.panel-path-under[data-joined] .panel-control { display: grid; grid-template-columns: subgrid; align-items: center; }
+.panel-path-under[data-joined] .panel-segments { grid-column: 2; justify-self: start; }
 .panel-path-under[data-joined] .app-select-labelled { display: contents; }
 .panel-path-under[data-joined] .panel-text:not([data-quiet], [data-error]) { grid-column: 1; color: var(--meta); }
 .panel-path-under[data-joined] .panel-toggle { grid-column: 2; display: flex; flex-direction: row; align-items: center; gap: var(--space-2); }
@@ -238,7 +239,8 @@
 .panel-path[data-joined] .panel-path-button[data-after="note"] { text-decoration: underline; }
 .panel-path-under[data-joined] .panel-control:has([data-bare]) { display: block; }
 .panel-control:has([data-bare]) label { display: none; }
-.panel-actions:has([data-button="primary"]) [data-busy-button] { --button-font: var(--font-ui); font-family: var(--font-ui); padding-inline: var(--space-3); border-radius: var(--radius-control); background: var(--button-neutral); color: var(--text); }
+.panel-actions:is(:has([data-button="primary"]), [data-bar="add-step-bar"]) [data-busy-button] { --button-font: var(--font-ui); font-family: var(--font-ui); padding-inline: var(--space-3); border-radius: var(--radius-control); background: var(--button-neutral); color: var(--text); }
 .panel-actions [data-button="primary"][data-busy-button] { background: var(--accent); color: var(--button-accent-ink); }
+.panel-actions [data-button="primary"][data-busy-button][aria-disabled="true"] { background: var(--button-neutral); color: var(--grey); }
 .panel-path[data-joined] { align-self: stretch; width: 100%; }
 .panel-path-under[data-joined]:has([data-bare]) .panel-text { grid-column: 1 / -1; }

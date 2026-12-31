@@ -79,11 +79,11 @@ Drawer/Shelf shortcut works once while mounted and stops after unmount).
 light and dark for behavioral paths and dark only for captures and critic
 Check readings (U3725), when the reorder, bulk-delete cancellation/success/failure, tab and Home
 menu paths above run, then D2, D5 and D6 pass and no Check passing on the same
-main baseline regresses (`u492a_rendered_checks`). D2 is the type/space Token
+main baseline regresses. D2 is the type/space Token
 row, D5 the contrast row and D6 the target-state/size row of
 `docs/design-system.md`, heading “The checks”. With U154's long-title/ten-blocker
 seed, injected delete and move errors remain fully visible without overlap
-or horizontal overflow (`u492a_dense_failure`). These observers preserve the
+or horizontal overflow. No `u492a_` test runs these paths. The owner, 2026-12-25: "I think we should organise our tests and audit them deeply to cut duplicates and tests that doesn't actually test or [guard] something it owns instead just does test the whole thing I hate these". `u3787a_success_and_partial_failure_offer_only_acknowledged_undo_todos_%s`, `u3787a_refused_shelf_delete_announces_only_the_chosen_item_%s` and `u155_a_failed_call_shows_the_message_in_place_of_waits_on_and_keeps_the_order` assert the delete and reorder failures; the design critic reads D2, D5 and D6. These observers preserve the
 Review stage's work inspection and Intervene stage's actionable errors in
 `.agents/data/journey.md`; a fake App seam proves webview behavior only
 (policy).

@@ -106,6 +106,14 @@ describe("hu209_add_a_step_before_the_end", () => {
 		expect(ids).toContain("step-1-who");
 		expect(s.text()).toContain("Not saved");
 	});
+
+	it("draws Add a step as a button in its own bar", async () => {
+		const s = await setup();
+
+		await s.click("hum.add-step", { value: "Agent" });
+
+		expect(s.last().elements["add-step-bar"]).toMatchObject({ kind: "action-bar", children: ["add-step"] });
+	});
 });
 
 describe("hu209_nothing_is_saved_while_editing", () => {
@@ -339,7 +347,7 @@ describe("hu209_the_editor_looks_as_drawn", () => {
 		const path = el(s, "type-path");
 		const added = path?.kind === "path" ? path.steps.find((one) => one.id === "step-1") : undefined;
 
-		expect(added).toMatchObject({ mark: "added", at: { kind: "label", text: "You" } });
+		expect(added).toMatchObject({ mark: "added", at: { kind: "you" } });
 	});
 
 	it("hu209_a_closed_step_shows_its_run_skip_and_failure", async () => {

@@ -2977,16 +2977,6 @@
           "args": {}
         }
       },
-      "draft-prompt": {
-        "kind": "text-area",
-        "label": "Prompt",
-        "name": "draft.prompt",
-        "value": "Draft.",
-        "action": {
-          "name": "hum.edit",
-          "args": {}
-        }
-      },
       "draft-fails": {
         "kind": "select",
         "label": "If it fails",
@@ -2999,9 +2989,19 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           }
         ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "draft-prompt": {
+        "kind": "text-area",
+        "label": "Prompt",
+        "name": "draft.prompt",
+        "value": "Draft.",
         "action": {
           "name": "hum.edit",
           "args": {}
@@ -3063,7 +3063,7 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -3152,16 +3152,6 @@
           "args": {}
         }
       },
-      "issue-prompt": {
-        "kind": "text-area",
-        "label": "Prompt",
-        "name": "issue.prompt",
-        "value": "Issue.",
-        "action": {
-          "name": "hum.edit",
-          "args": {}
-        }
-      },
       "issue-fails": {
         "kind": "select",
         "label": "If it fails",
@@ -3174,7 +3164,7 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -3199,6 +3189,16 @@
         "label": "Runs every time",
         "name": "issue.tick",
         "on": false,
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "issue-prompt": {
+        "kind": "text-area",
+        "label": "Prompt",
+        "name": "issue.prompt",
+        "value": "Issue.",
         "action": {
           "name": "hum.edit",
           "args": {}
@@ -3272,16 +3272,6 @@
           "args": {}
         }
       },
-      "build-prompt": {
-        "kind": "text-area",
-        "label": "Prompt",
-        "name": "build.prompt",
-        "value": "Build and open a PR.",
-        "action": {
-          "name": "hum.edit",
-          "args": {}
-        }
-      },
       "build-fails": {
         "kind": "select",
         "label": "If it fails",
@@ -3294,7 +3284,7 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -3309,6 +3299,16 @@
             "label": "Back to Issue"
           }
         ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "build-prompt": {
+        "kind": "text-area",
+        "label": "Prompt",
+        "name": "build.prompt",
+        "value": "Build and open a PR.",
         "action": {
           "name": "hum.edit",
           "args": {}
@@ -3379,7 +3379,7 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -3468,7 +3468,7 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -3575,7 +3575,7 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -3647,7 +3647,7 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -3710,8 +3710,8 @@
               "draft-bar",
               "draft-from",
               "draft-run",
-              "draft-prompt",
-              "draft-fails"
+              "draft-fails",
+              "draft-prompt"
             ],
             "show": "open",
             "note": "If it fails: you",
@@ -3733,8 +3733,7 @@
             "show": "open",
             "note": "If it fails: Back to Draft",
             "at": {
-              "kind": "label",
-              "text": "You"
+              "kind": "you"
             }
           },
           {
@@ -3745,10 +3744,10 @@
               "issue-bar",
               "issue-from",
               "issue-run",
-              "issue-prompt",
               "issue-fails",
               "issue-optional",
-              "issue-tick"
+              "issue-tick",
+              "issue-prompt"
             ],
             "show": "open",
             "note": "If it fails: you",
@@ -3765,8 +3764,8 @@
               "build-bar",
               "build-from",
               "build-run",
-              "build-prompt",
               "build-fails",
+              "build-prompt",
               "build-limits"
             ],
             "show": "open",
@@ -3827,8 +3826,7 @@
             "show": "open",
             "note": "If it fails: Back to Build and open a PR",
             "at": {
-              "kind": "label",
-              "text": "You"
+              "kind": "you"
             }
           },
           {
@@ -3858,6 +3856,13 @@
           "args": {}
         }
       },
+      "add-step-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "add-step"
+        ]
+      },
       "editor": {
         "kind": "split",
         "left": [
@@ -3873,7 +3878,7 @@
           "save-bar",
           "after",
           "type-path",
-          "add-step"
+          "add-step-bar"
         ]
       },
       "back": {
@@ -4048,16 +4053,6 @@
           "args": {}
         }
       },
-      "draft-prompt": {
-        "kind": "text-area",
-        "label": "Prompt",
-        "name": "draft.prompt",
-        "value": "Draft.",
-        "action": {
-          "name": "hum.edit",
-          "args": {}
-        }
-      },
       "draft-fails": {
         "kind": "select",
         "label": "If it fails",
@@ -4070,9 +4065,19 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           }
         ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "draft-prompt": {
+        "kind": "text-area",
+        "label": "Prompt",
+        "name": "draft.prompt",
+        "value": "Draft.",
         "action": {
           "name": "hum.edit",
           "args": {}
@@ -4134,7 +4139,7 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -4223,16 +4228,6 @@
           "args": {}
         }
       },
-      "issue-prompt": {
-        "kind": "text-area",
-        "label": "Prompt",
-        "name": "issue.prompt",
-        "value": "Issue.",
-        "action": {
-          "name": "hum.edit",
-          "args": {}
-        }
-      },
       "issue-fails": {
         "kind": "select",
         "label": "If it fails",
@@ -4245,7 +4240,7 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -4270,6 +4265,16 @@
         "label": "Runs every time",
         "name": "issue.tick",
         "on": false,
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "issue-prompt": {
+        "kind": "text-area",
+        "label": "Prompt",
+        "name": "issue.prompt",
+        "value": "Issue.",
         "action": {
           "name": "hum.edit",
           "args": {}
@@ -4343,16 +4348,6 @@
           "args": {}
         }
       },
-      "build-prompt": {
-        "kind": "text-area",
-        "label": "Prompt",
-        "name": "build.prompt",
-        "value": "Build and open a PR.",
-        "action": {
-          "name": "hum.edit",
-          "args": {}
-        }
-      },
       "build-fails": {
         "kind": "select",
         "label": "If it fails",
@@ -4365,7 +4360,7 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -4380,6 +4375,16 @@
             "label": "Back to Issue"
           }
         ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "build-prompt": {
+        "kind": "text-area",
+        "label": "Prompt",
+        "name": "build.prompt",
+        "value": "Build and open a PR.",
         "action": {
           "name": "hum.edit",
           "args": {}
@@ -4450,7 +4455,7 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -4539,7 +4544,7 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -4646,7 +4651,7 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -4755,6 +4760,10 @@
           "args": {}
         }
       },
+      "step-1-who-label": {
+        "kind": "text",
+        "text": "Who"
+      },
       "step-1-who": {
         "kind": "segments",
         "label": "Who",
@@ -4808,16 +4817,6 @@
           "args": {}
         }
       },
-      "step-1-prompt": {
-        "kind": "text-area",
-        "label": "Prompt",
-        "name": "step-1.prompt",
-        "value": "",
-        "action": {
-          "name": "hum.edit",
-          "args": {}
-        }
-      },
       "step-1-fails": {
         "kind": "select",
         "label": "If it fails",
@@ -4830,7 +4829,7 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -4880,6 +4879,16 @@
           "args": {}
         }
       },
+      "step-1-prompt": {
+        "kind": "text-area",
+        "label": "Prompt",
+        "name": "step-1.prompt",
+        "value": "",
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
       "merge-from": {
         "kind": "text",
         "text": "Part of the type",
@@ -4897,7 +4906,7 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -4964,8 +4973,8 @@
               "draft-bar",
               "draft-from",
               "draft-run",
-              "draft-prompt",
-              "draft-fails"
+              "draft-fails",
+              "draft-prompt"
             ],
             "show": "open",
             "note": "If it fails: you",
@@ -4987,8 +4996,7 @@
             "show": "open",
             "note": "If it fails: Back to Draft",
             "at": {
-              "kind": "label",
-              "text": "You"
+              "kind": "you"
             }
           },
           {
@@ -4999,10 +5007,10 @@
               "issue-bar",
               "issue-from",
               "issue-run",
-              "issue-prompt",
               "issue-fails",
               "issue-optional",
-              "issue-tick"
+              "issue-tick",
+              "issue-prompt"
             ],
             "show": "open",
             "note": "If it fails: you",
@@ -5019,8 +5027,8 @@
               "build-bar",
               "build-from",
               "build-run",
-              "build-prompt",
               "build-fails",
+              "build-prompt",
               "build-limits"
             ],
             "show": "open",
@@ -5081,8 +5089,7 @@
             "show": "open",
             "note": "If it fails: Back to Build and open a PR",
             "at": {
-              "kind": "label",
-              "text": "You"
+              "kind": "you"
             }
           },
           {
@@ -5093,12 +5100,13 @@
               "step-1-bar",
               "step-1-from",
               "step-1-name",
+              "step-1-who-label",
               "step-1-who",
               "step-1-run",
-              "step-1-prompt",
               "step-1-fails",
               "step-1-optional",
-              "step-1-tick"
+              "step-1-tick",
+              "step-1-prompt"
             ],
             "show": "open",
             "note": "If it fails: you",
@@ -5134,6 +5142,13 @@
           "args": {}
         }
       },
+      "add-step-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "add-step"
+        ]
+      },
       "editor": {
         "kind": "split",
         "left": [
@@ -5149,7 +5164,7 @@
           "save-bar",
           "after",
           "type-path",
-          "add-step"
+          "add-step-bar"
         ]
       },
       "back": {
@@ -5324,16 +5339,6 @@
           "args": {}
         }
       },
-      "draft-prompt": {
-        "kind": "text-area",
-        "label": "Prompt",
-        "name": "draft.prompt",
-        "value": "Draft.",
-        "action": {
-          "name": "hum.edit",
-          "args": {}
-        }
-      },
       "draft-fails": {
         "kind": "select",
         "label": "If it fails",
@@ -5346,9 +5351,19 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           }
         ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "draft-prompt": {
+        "kind": "text-area",
+        "label": "Prompt",
+        "name": "draft.prompt",
+        "value": "Draft.",
         "action": {
           "name": "hum.edit",
           "args": {}
@@ -5410,7 +5425,7 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -5499,16 +5514,6 @@
           "args": {}
         }
       },
-      "issue-prompt": {
-        "kind": "text-area",
-        "label": "Prompt",
-        "name": "issue.prompt",
-        "value": "Issue.",
-        "action": {
-          "name": "hum.edit",
-          "args": {}
-        }
-      },
       "issue-fails": {
         "kind": "select",
         "label": "If it fails",
@@ -5521,7 +5526,7 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -5546,6 +5551,16 @@
         "label": "Runs every time",
         "name": "issue.tick",
         "on": false,
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "issue-prompt": {
+        "kind": "text-area",
+        "label": "Prompt",
+        "name": "issue.prompt",
+        "value": "Issue.",
         "action": {
           "name": "hum.edit",
           "args": {}
@@ -5619,16 +5634,6 @@
           "args": {}
         }
       },
-      "build-prompt": {
-        "kind": "text-area",
-        "label": "Prompt",
-        "name": "build.prompt",
-        "value": "Build and open a PR.",
-        "action": {
-          "name": "hum.edit",
-          "args": {}
-        }
-      },
       "build-fails": {
         "kind": "select",
         "label": "If it fails",
@@ -5641,7 +5646,7 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -5656,6 +5661,16 @@
             "label": "Back to Issue"
           }
         ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "build-prompt": {
+        "kind": "text-area",
+        "label": "Prompt",
+        "name": "build.prompt",
+        "value": "Build and open a PR.",
         "action": {
           "name": "hum.edit",
           "args": {}
@@ -5726,7 +5741,7 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -5815,7 +5830,7 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -5922,7 +5937,7 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -6031,6 +6046,10 @@
           "args": {}
         }
       },
+      "step-1-who-label": {
+        "kind": "text",
+        "text": "Who"
+      },
       "step-1-who": {
         "kind": "segments",
         "label": "Who",
@@ -6084,16 +6103,6 @@
           "args": {}
         }
       },
-      "step-1-prompt": {
-        "kind": "text-area",
-        "label": "Prompt",
-        "name": "step-1.prompt",
-        "value": "",
-        "action": {
-          "name": "hum.edit",
-          "args": {}
-        }
-      },
       "step-1-fails": {
         "kind": "select",
         "label": "If it fails",
@@ -6106,7 +6115,7 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -6151,6 +6160,16 @@
         "label": "Runs every time",
         "name": "step-1.tick",
         "on": false,
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "step-1-prompt": {
+        "kind": "text-area",
+        "label": "Prompt",
+        "name": "step-1.prompt",
+        "value": "",
         "action": {
           "name": "hum.edit",
           "args": {}
@@ -6210,6 +6229,10 @@
           "args": {}
         }
       },
+      "step-2-who-label": {
+        "kind": "text",
+        "text": "Who"
+      },
       "step-2-who": {
         "kind": "segments",
         "label": "Who",
@@ -6251,7 +6274,7 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -6322,7 +6345,7 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           },
           {
             "id": "draft",
@@ -6393,8 +6416,8 @@
               "draft-bar",
               "draft-from",
               "draft-run",
-              "draft-prompt",
-              "draft-fails"
+              "draft-fails",
+              "draft-prompt"
             ],
             "show": "open",
             "note": "If it fails: you",
@@ -6416,8 +6439,7 @@
             "show": "open",
             "note": "If it fails: Back to Draft",
             "at": {
-              "kind": "label",
-              "text": "You"
+              "kind": "you"
             }
           },
           {
@@ -6428,10 +6450,10 @@
               "issue-bar",
               "issue-from",
               "issue-run",
-              "issue-prompt",
               "issue-fails",
               "issue-optional",
-              "issue-tick"
+              "issue-tick",
+              "issue-prompt"
             ],
             "show": "open",
             "note": "If it fails: you",
@@ -6448,8 +6470,8 @@
               "build-bar",
               "build-from",
               "build-run",
-              "build-prompt",
               "build-fails",
+              "build-prompt",
               "build-limits"
             ],
             "show": "open",
@@ -6510,8 +6532,7 @@
             "show": "open",
             "note": "If it fails: Back to Build and open a PR",
             "at": {
-              "kind": "label",
-              "text": "You"
+              "kind": "you"
             }
           },
           {
@@ -6522,12 +6543,13 @@
               "step-1-bar",
               "step-1-from",
               "step-1-name",
+              "step-1-who-label",
               "step-1-who",
               "step-1-run",
-              "step-1-prompt",
               "step-1-fails",
               "step-1-optional",
-              "step-1-tick"
+              "step-1-tick",
+              "step-1-prompt"
             ],
             "show": "open",
             "note": "If it fails: you",
@@ -6544,6 +6566,7 @@
               "step-2-bar",
               "step-2-from",
               "step-2-name",
+              "step-2-who-label",
               "step-2-who",
               "step-2-fails",
               "step-2-optional",
@@ -6552,8 +6575,7 @@
             "show": "open",
             "note": "If it fails: you",
             "at": {
-              "kind": "label",
-              "text": "You"
+              "kind": "you"
             }
           },
           {
@@ -6583,6 +6605,13 @@
           "args": {}
         }
       },
+      "add-step-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "add-step"
+        ]
+      },
       "editor": {
         "kind": "split",
         "left": [
@@ -6598,7 +6627,7 @@
           "save-bar",
           "after",
           "type-path",
-          "add-step"
+          "add-step-bar"
         ]
       },
       "back": {
@@ -6764,16 +6793,6 @@
           "args": {}
         }
       },
-      "look-prompt": {
-        "kind": "text-area",
-        "label": "Prompt",
-        "name": "look.prompt",
-        "value": "Do Look into it",
-        "action": {
-          "name": "hum.edit",
-          "args": {}
-        }
-      },
       "look-fails": {
         "kind": "select",
         "label": "If it fails",
@@ -6786,9 +6805,19 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           }
         ],
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
+      "look-prompt": {
+        "kind": "text-area",
+        "label": "Prompt",
+        "name": "look.prompt",
+        "value": "Do Look into it",
         "action": {
           "name": "hum.edit",
           "args": {}
@@ -6862,16 +6891,6 @@
           "args": {}
         }
       },
-      "pad-prompt": {
-        "kind": "text-area",
-        "label": "Prompt",
-        "name": "pad.prompt",
-        "value": "Do Write a Pad",
-        "action": {
-          "name": "hum.edit",
-          "args": {}
-        }
-      },
       "pad-fails": {
         "kind": "select",
         "label": "If it fails",
@@ -6884,7 +6903,7 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           },
           {
             "id": "look",
@@ -6920,6 +6939,16 @@
           "args": {}
         }
       },
+      "pad-prompt": {
+        "kind": "text-area",
+        "label": "Prompt",
+        "name": "pad.prompt",
+        "value": "Do Write a Pad",
+        "action": {
+          "name": "hum.edit",
+          "args": {}
+        }
+      },
       "read-from": {
         "kind": "text",
         "text": "Part of the type",
@@ -6937,7 +6966,7 @@
           },
           {
             "id": "you",
-            "label": "You"
+            "label": "It comes to you"
           },
           {
             "id": "look",
@@ -6980,8 +7009,8 @@
               "look-bar",
               "look-from",
               "look-run",
-              "look-prompt",
-              "look-fails"
+              "look-fails",
+              "look-prompt"
             ],
             "show": "open",
             "note": "If it fails: Stops the Todo",
@@ -6998,11 +7027,11 @@
               "pad-bar",
               "pad-from",
               "pad-run",
-              "pad-prompt",
               "pad-fails",
               "pad-optional",
               "pad-tick",
-              "pad-rule"
+              "pad-rule",
+              "pad-prompt"
             ],
             "show": "open",
             "note": "Skipped when when the answer is long\nIf it fails: Stops the Todo",
@@ -7023,8 +7052,7 @@
             "show": "open",
             "note": "If it fails: Back to Look into it",
             "at": {
-              "kind": "label",
-              "text": "You"
+              "kind": "you"
             }
           }
         ],
@@ -7037,6 +7065,13 @@
           "name": "hum.add-step",
           "args": {}
         }
+      },
+      "add-step-bar": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "add-step"
+        ]
       },
       "editor": {
         "kind": "split",
@@ -7053,7 +7088,7 @@
           "save-bar",
           "after",
           "type-path",
-          "add-step"
+          "add-step-bar"
         ]
       },
       "back": {
