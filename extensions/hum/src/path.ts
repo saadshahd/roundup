@@ -1,5 +1,6 @@
 import type { PanelAction } from "../../../packages/contracts/generated/extension/PanelAction";
 import type { FactLine } from "../../../packages/contracts/generated/extension_board/FactLine";
+import type { PathAt } from "../../../packages/contracts/generated/extension_board/PathAt";
 import type { PathStep } from "../../../packages/contracts/generated/extension_board/PathStep";
 import type { Held } from "./chart.ts";
 import { alwaysStep, interactionOf, isTyped, nextStep } from "./machine.ts";
@@ -31,6 +32,12 @@ export const stepOf = (kind: Kind, state: string): string | undefined => {
 	if (interaction !== undefined) return interaction.choices === undefined ? undefined : interaction.choices.some((choice) => choice.event.type === "owner-approved") ? "Review" : isTyped(kind) && state === "pick" ? "Your pick" : node.meta?.name ?? plain(state);
 
 	return node.on?.merged === undefined ? undefined : "Merge";
+};
+
+const doneBy = (kind: Kind, states: readonly string[], name: string): PathAt => {
+	if (states.some((at) => interactionOf(kind, at)?.choices !== undefined)) return { kind: "you" };
+
+	return { kind: "label", text: name === "Review" ? "Reviewer" : name === "Checks" || name === "Merged" || name === "Merge" ? "GitHub" : "Agent" };
 };
 
 const onward = (kind: Kind, held: Held, state: string): string | undefined => {
@@ -136,7 +143,7 @@ export const pathOf = ({ todo, kind, held, state, done, turn, question, link, pa
 
 	const first: PathStep = { mark: "done", name: "Asked" };
 
-	if (asked !== undefined) first.at = { kind: "time", at: asked };
+	if (asked !== undefined) first.at = { kind: "you" };
 
 	const notes = [...(partOf === undefined ? [] : [`Part ${partOf.at} of ${partOf.of} of #${partOf.parent}`]), ...(usual === undefined ? [] : [usual])];
 
@@ -151,10 +158,9 @@ export const pathOf = ({ todo, kind, held, state, done, turn, question, link, pa
 
 		const name = done && last.name === "Merge" ? "Merged" : last.name;
 		const agent = [...group].reverse().map((raw) => held.agents?.[raw.state]).find((id) => id !== undefined);
-		const left = [...group].reverse().map((raw) => held.left?.[raw.state]).find((at) => at !== undefined);
 		const step: PathStep = { mark: last.mark, name };
 
-		if (last.mark === "done" && left !== undefined) step.at = { kind: "time", at: left };
+		if (last.mark === "done") step.at = doneBy(kind, group.map((raw) => raw.state), name);
 		else if (last.mark === "now") step.at = turn === "agent" ? { kind: "agent", name: `#${todo} ${name}` } : { kind: "now" };
 		else if (last.mark === "now-yours") step.at = { kind: "you" };
 
@@ -196,7 +202,7 @@ export const pathOf = ({ todo, kind, held, state, done, turn, question, link, pa
 			step.at = { kind: "label", text: skip.by === "hum" ? "Skipped by Hum" : "Skipped by you" };
 
 			if (skip.by === "you" && !done && !passed(where, last.state)) step.button = { label: "Put it back", action: { name: "hum.put-back", args: { todo, step: last.state } }, after: "note" };
-		} else if (last.mark === "next" && skippableNow(where, last.state)) step.button = { label: "Skip", action: { name: "hum.skip", args: { todo, step: last.state } } };
+		} else if (last.mark === "next" && skipAsk?.step !== last.state && skippableNow(where, last.state)) step.button = { label: "Skip", action: { name: "hum.skip", args: { todo, step: last.state } } };
 
 		const rule = kind.machine.states[last.state]?.meta?.rule;
 

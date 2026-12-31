@@ -161,6 +161,7 @@ describe("HU210", () => {
 		await t.runs.skipAsk(1, "review");
 
 		expect(Object.values(t.panel()?.elements ?? {}).some((one) => one.kind === "input" && one.label === "Why? Shown on the path")).toBe(true);
+		expect(named(t.panel(), "Review")?.button).toBeUndefined();
 
 		await t.runs.skipDo(1, "review", "  tiny edit ");
 

@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, Show, type Signal } from "solid-js";
+import { createContext, createMemo, createSignal, For, Show, type Signal, useContext } from "solid-js";
 import { Dynamic, type JSX } from "@solidjs/web";
 import type { Element } from "@contracts/extension/Element";
 import type { PathAt } from "@contracts/extension_board/PathAt";
@@ -39,6 +39,10 @@ export const MarkGlyph = (props: { mark: PathMark; joined?: boolean }): JSX.Elem
 
 const when = (at: PathAt): JSX.Element =>
   at.kind === "time" ? <Age at={at.at} /> : <span class="panel-at">{at.kind === "now" ? copy.now : at.kind === "you" ? copy.you : at.kind === "label" ? at.text : at.name}</span>;
+
+const InPath = createContext(false);
+
+export const bareProps = (element: Of<"input">): { placeholder?: string; "data-bare"?: string } => useContext(InPath) && element.action == null ? { placeholder: element.label, "data-bare": "" } : {};
 
 type StepOpen = { said: boolean | undefined; open: boolean };
 
@@ -82,15 +86,15 @@ const PathRow = (props: { step: PathStep; index: number; id: string; draw: PathD
     <Show when={props.step.link}>{link => <a class="panel-path-link" href={link().url}>{link().text}</a>}</Show>
     <Show when={props.step.file}>{file => <button type="button" data-button="quiet" class="panel-path-link" onClick={() => props.draw.openFile(file().path)}>{file().text}</button>}</Show>
     <Show when={props.step.at}>{at => when(at())}</Show>
-    <Show when={props.step.mark === "optional" || props.step.note}><span class="panel-meta">{props.step.note ?? copy.optional}<Show when={props.step.note_link}>{" "}<Linked link={props.step.note_link} /></Show></span></Show>
-    <Show when={props.step.button}>{each => <button type="button" data-button="quiet" class="panel-path-button" data-after={each().after} onClick={press}>{each().label}</button>}</Show>
+    <Show when={props.step.mark === "optional" || props.step.note || props.step.button?.after === "note"}><span class="panel-meta">{props.step.note ?? copy.optional}<Show when={props.step.note_link}>{" "}<Linked link={props.step.note_link} /></Show><Show when={props.step.button?.after === "note" ? props.step.button : undefined}>{each => <>{" · "}<button type="button" data-button="quiet" class="panel-path-button" data-after="note" onClick={press}>{each().label}</button></>}</Show></span></Show>
+    <Show when={props.step.button?.after === "note" ? undefined : props.step.button}>{each => <button type="button" data-button="quiet" class="panel-path-button" data-after={each().after} onClick={press}>{each().label}</button>}</Show>
   </>;
 
   return <li class="panel-path-item" data-joined={props.joined ? "" : undefined} data-mark={props.step.mark} data-open={open() ? "" : undefined}>
-    <Show when={openable()} fallback={<div class="panel-path-step" data-mark={props.step.mark}>{row()}<Show when={shown()}><div class="panel-path-under" data-joined={props.joined ? "" : undefined}>{props.draw.children(props.step.children ?? [])}</div></Show></div>}>
+    <Show when={openable()} fallback={<div class="panel-path-step" data-mark={props.step.mark}>{row()}<Show when={shown()}><div class="panel-path-under" data-joined={props.joined ? "" : undefined}><InPath value={true}>{props.draw.children(props.step.children ?? [])}</InPath></div></Show></div>}>
       <Collapsible.Root class="panel-path-step" data-mark={props.step.mark} open={open()} onOpenChange={next => setState({ said: props.step.open ?? undefined, open: next })}>
         {row()}
-        <Collapsible.Content class="panel-path-under" data-joined={props.joined ? "" : undefined}>{props.draw.children(props.step.children ?? [])}</Collapsible.Content>
+        <Collapsible.Content class="panel-path-under" data-joined={props.joined ? "" : undefined}><InPath value={true}>{props.draw.children(props.step.children ?? [])}</InPath></Collapsible.Content>
       </Collapsible.Root>
     </Show>
   </li>;
