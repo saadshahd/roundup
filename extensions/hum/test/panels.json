@@ -2023,7 +2023,7 @@
       },
       "type-Draft first-done": {
         "kind": "text",
-        "text": "Done when: its PR is reviewed and merged. Of the 23 with a PR, 100% merged; 100% of those had passed review."
+        "text": "Done when: the draft you approved is merged. Of the 23 with a PR, 100% merged; 100% of those had passed review."
       },
       "type-Draft first-path": {
         "kind": "path",
@@ -2166,7 +2166,7 @@
       },
       "type-Find out-done": {
         "kind": "text",
-        "text": "Done when: you have read the answer."
+        "text": "Done when: you have the answer"
       },
       "type-Find out-path": {
         "kind": "path",
@@ -2261,7 +2261,7 @@
       },
       "type-Draft first-done": {
         "kind": "text",
-        "text": "Done when: its PR is reviewed and merged. Of the 23 with a PR, 100% merged; 100% of those had passed review."
+        "text": "Done when: the draft you approved is merged. Of the 23 with a PR, 100% merged; 100% of those had passed review."
       },
       "type-Draft first-path": {
         "kind": "path",
@@ -2404,7 +2404,7 @@
       },
       "type-Find out-done": {
         "kind": "text",
-        "text": "Done when: you have read the answer."
+        "text": "Done when: you have the answer"
       },
       "type-Find out-path": {
         "kind": "path",
@@ -2499,7 +2499,7 @@
       },
       "type-Draft first-done": {
         "kind": "text",
-        "text": "Done when: its PR is reviewed and merged. Of the 23 with a PR, 100% merged; 100% of those had passed review."
+        "text": "Done when: the draft you approved is merged. Of the 23 with a PR, 100% merged; 100% of those had passed review."
       },
       "type-Draft first-path": {
         "kind": "path",
@@ -2642,7 +2642,7 @@
       },
       "type-Find out-done": {
         "kind": "text",
-        "text": "Done when: you have read the answer."
+        "text": "Done when: you have the answer"
       },
       "type-Find out-path": {
         "kind": "path",
