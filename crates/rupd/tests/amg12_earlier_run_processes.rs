@@ -51,11 +51,12 @@ fn amg12_a_new_daemon_ends_a_removed_agents_claude_under_a_running_core() {
     let data = data_dir.path().canonicalize().unwrap();
     let bin = PathBuf::from(env!("CARGO_BIN_EXE_rupd"));
     let project = rupd::data::project_data(&data, dir.path()).unwrap();
-    let claude = named(dir.path(), "/bin/sleep", "claude");
-    let pids = dir.path().join("pids");
-    let script = "export ROUNDUP_AGENT=1092 RUPD_SOCKET=\"$1\"; \
-                  ROUNDUP_PROJECT_DATA=\"$2\" \"$3\" 600 & a=$!; \
-                  \"$3\" 600 & echo $a $! done >\"$4\"; wait";
+    let claude = named(dir.path(), "/bin/bash", "claude");
+    let started = tempfile::tempdir().unwrap();
+    let script = "mkfifo \"$4/held\"; export ROUNDUP_AGENT=1092 RUPD_SOCKET=\"$1\"; \
+                  run='echo $$ >\"$0\"; read -r _ <>\"$1\"'; \
+                  ROUNDUP_PROJECT_DATA=\"$2\" \"$3\" -c \"$run\" \"$4/orphan\" \"$4/held\" & \
+                  \"$3\" -c \"$run\" \"$4/unmarked\" \"$4/held\" & wait";
     let core = left_program(
         &named(dir.path(), "/bin/bash", "herdr-core"),
         &[
@@ -65,27 +66,18 @@ fn amg12_a_new_daemon_ends_a_removed_agents_claude_under_a_running_core() {
             dir.path().join("2-roundup-61655.sock").as_os_str(),
             project.as_os_str(),
             claude.as_os_str(),
-            pids.as_os_str(),
+            started.path().as_os_str(),
         ],
         &[],
     );
-    let until = Instant::now() + Duration::from_secs(30);
-    let started = |ready: &dyn Fn() -> bool| {
-        while !ready() {
-            assert!(Instant::now() < until, "the core starts its programs");
-            std::thread::sleep(Duration::from_millis(10));
-        }
+    let child = |name: &str| {
+        let written = || std::fs::read_to_string(started.path().join(name)).unwrap_or_default();
+        wait_changed(started.path(), Duration::from_secs(30), || {
+            written().ends_with('\n')
+        });
+        Left(written().trim().parse().expect("the core starts a claude"))
     };
-    let written = || std::fs::read_to_string(&pids).unwrap_or_default();
-    started(&|| written().ends_with("done\n"));
-    let children: Vec<Left> = written()
-        .split_whitespace()
-        .filter_map(|pid| pid.parse().ok().map(Left))
-        .collect();
-    let [orphan, unmarked] = &children[..] else {
-        panic!("the core starts two programs");
-    };
-    started(&|| orphan.is("claude") && unmarked.is("claude"));
+    let (orphan, unmarked) = (child("orphan"), child("unmarked"));
 
     let _later = rupd_harness::start(&bin, dir.path(), true, |cmd| {
         cmd.env("ROUNDUP_DATA_DIR", &data)
@@ -105,20 +97,23 @@ fn amg12_a_new_daemon_ends_a_removed_agents_claude_under_a_running_core() {
 
 fn wait_logged(data: &Path, line: &str) {
     let log = data.join("rupd.log");
+    wait_changed(data, Duration::from_secs(5), || {
+        std::fs::read_to_string(&log)
+            .unwrap_or_default()
+            .lines()
+            .any(|l| l.ends_with(line))
+    });
+}
+
+fn wait_changed(dir: &Path, within: Duration, ready: impl Fn() -> bool) {
     let (changed, changes) = std::sync::mpsc::channel();
     let mut watcher = notify::recommended_watcher(move |_| {
         let _ = changed.send(());
     })
     .unwrap();
-    notify::Watcher::watch(&mut watcher, data, notify::RecursiveMode::NonRecursive).unwrap();
-    let until = Instant::now() + Duration::from_secs(5);
-    let logged = || {
-        std::fs::read_to_string(&log)
-            .unwrap_or_default()
-            .lines()
-            .any(|l| l.ends_with(line))
-    };
-    while !logged() {
+    notify::Watcher::watch(&mut watcher, dir, notify::RecursiveMode::NonRecursive).unwrap();
+    let until = Instant::now() + within;
+    while !ready() {
         let left = until.saturating_duration_since(Instant::now());
         if changes.recv_timeout(left).is_err() {
             break;

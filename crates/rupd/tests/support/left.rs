@@ -55,14 +55,6 @@ pub fn left_program(program: &Path, args: &[&OsStr], env: &[(&str, &OsStr)]) -> 
 pub struct Left(pub u32);
 
 impl Left {
-    pub fn is(&self, name: &str) -> bool {
-        let ps = Command::new("ps")
-            .args(["-o", "comm=", "-p", &self.0.to_string()])
-            .output()
-            .unwrap();
-        Path::new(String::from_utf8_lossy(&ps.stdout).trim()).file_name() == Some(name.as_ref())
-    }
-
     pub fn runs(&self) -> bool {
         Command::new("kill")
             .args(["-0", &self.0.to_string()])

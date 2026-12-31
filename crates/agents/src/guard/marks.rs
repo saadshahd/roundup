@@ -492,7 +492,7 @@ mod tests {
             proc(62, 61, "node"),
             proc(63, 60, "herdr-core"),
             proc(64, 60, "claude"),
-            proc(65, 60, "rupd"),
+            proc(65, 60, "node"),
             proc(70, 50, "claude"),
             proc(80, 1, "claude"),
         ];
