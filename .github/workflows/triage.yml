@@ -94,6 +94,8 @@ jobs:
           path: ${{ runner.temp }}/prompt
       - id: prompt
         run: cat "$RUNNER_TEMP/prompt/prompt.txt" >>"$GITHUB_OUTPUT"
+      - name: Leave strangers' text out of the run's gh (L128)
+        run: echo "$GITHUB_WORKSPACE/loop/bin" >>"$GITHUB_PATH"
       - id: claude
         if: vars.CODEX_ONLY == '' && vars.CLAUDE_API == ''
         uses: anthropics/claude-code-action@v1
