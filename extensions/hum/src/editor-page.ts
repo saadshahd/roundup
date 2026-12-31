@@ -216,7 +216,7 @@ export const createEditor = (host: EditorHost) => {
 		const after = saved.get(type.name);
 
 		right.push(put("type-head", { kind: "heading", text: type.name }));
-		right.push(put("type-done", { kind: "text", text: doneWhen(type), quiet: true }));
+		right.push(put("type-done", { kind: "text", text: doneWhen(type) }));
 
 		const bar = [put("save", { kind: "button", label: "Save", action: { name: "hum.save-type", args: {} }, main: true, off: !dirty })];
 
