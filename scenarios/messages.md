@@ -424,3 +424,13 @@ Tests: `b11734_a_send_with_text_and_no_body_says_to_pass_body` in `crates/messag
 **Checks on main.** 1. `crates/contracts/src/message.rs`, the `message.send` params require `body` and a missing one is serde's ``missing field `body` ``. 2. `scenarios/terminal-agent-id.md`, TA11488 is the same repair for `id`.
 
 Observer (policy): `cargo nextest run -p messages -p rup b11734`; exit 0 means every then-clause holds, exit 1 names the failing test. No real Claude or Mac observation is required.
+
+**B13318 a send that names `Message` and `Recipient` says to pass `body` and `to`.** Found by #13318: an Agent called `message.send {Message: …, Recipient: "1152"}`, the Glossary's capitalised words, and got B11734's refusal, which names `body` but not `to`, so its status note to a PR's owner never arrived. Narrows B11734(a): the refusal also names the fields the call passed that the method does not take; no RPC, Message kind, contract or error-code change, the code stays `INVALID_PARAMS`, and neither `Message` nor `Recipient` is accepted as a synonym (B11734, TA11488). Given an open Project with Agents `a` and `c`, then:
+(a) `message.send {Message: "hi", Recipient: "c"}` is `INVALID_PARAMS`, still holds ``missing field `body` ``, adds that the Message's words go in `body` and the Recipient's id in `to`, and names `Message` and `Recipient` as the fields the method does not take; nothing is stored and no Terminal is written.
+(b) the same call through `rup mcp` as `message_send` gets the same error, and the `to` description in `message_send`'s input schema says it holds the Recipient's id (C4).
+(c) a call with `to` and `body` is unchanged: B1 and B11734(c) hold byte for byte.
+Tests: `b13318_a_send_with_message_and_recipient_says_to_pass_body_and_to` in `crates/messages/src/tests/` (a, c: the error text, `message.list` empty after, and the same send with `to` and `body` stored), `b13318_message_send_over_the_mcp_transport_says_to_pass_body_and_to` in `crates/rup/tests/mcp/children.rs` (b over the real transport), and `b13318_message_send_describes_to_as_the_recipient` in `crates/rup/src/mcp/c4_policy.rs` (b's schema; `crates/rup/src/mcp/fixtures/c4-before.json` changes only for `message.send`'s `to` description).
+
+**Checks on main.** 1. `crates/messages/src/dispatch.rs`, `require_body` returns the B11734 refusal. 2. `scenarios/messages.md`, B11734(a) names `body` only.
+
+Observer (policy): `cargo nextest run -p messages -p rup b13318`; exit 0 means every then-clause holds, exit 1 names the failing test. No real Claude or Mac observation is required.
