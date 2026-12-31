@@ -562,6 +562,9 @@ async fn past_the_bound() -> (Fixture, String) {
     let node = f.spawn(None, Some("build it")).await.unwrap();
     until_file(&f.dir.path().join("ready")).await;
     until_delivery(&f, &node.id, "uncertain").await;
+    // The delivery is saved before the row leaves `starting`; a prompt sent between queues.
+    f.until(|tree| status_of(tree, &node.id).kind == Kind::Idle)
+        .await;
     assert!(f.inbox().is_empty());
     let id = node.id.clone();
     (f, id)
