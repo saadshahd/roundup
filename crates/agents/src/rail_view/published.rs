@@ -40,7 +40,7 @@ fn is_locked<T>(mutex: &Mutex<T>) -> bool {
 pub(super) struct TranscriptSnapshot {
     pub(super) conversation: String,
     pub(super) overview: Option<contracts::agent::ConversationOverview>,
-    pub(super) wants_task: bool,
+    pub(super) wants_read: bool,
 }
 
 pub(super) struct RunningSnapshot {
@@ -146,7 +146,7 @@ impl RunSnapshot {
             .map(|transcript| TranscriptSnapshot {
                 conversation: transcript.conversation.clone(),
                 overview: transcript.read.overview().cloned(),
-                wants_task: transcript.wants_task(&transcript.conversation),
+                wants_read: transcript.wants_task(&transcript.conversation),
             });
         Self {
             slot,

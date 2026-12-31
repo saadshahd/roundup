@@ -506,7 +506,7 @@ impl Shared {
                 .filter(|transcript| transcript.conversation == conversation)
                 .and_then(|transcript| transcript.overview.clone().map(Box::new));
             if transcript.is_none_or(|transcript| {
-                transcript.conversation != conversation || transcript.wants_task
+                transcript.conversation != conversation || transcript.wants_read
             }) {
                 self.keep_transcript(id, &conversation, Path::new(&cwd));
             }
