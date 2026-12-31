@@ -33,7 +33,7 @@ const RUN = "run";
 
 const DEFAULT_RUN = "Claude Code · Sonnet";
 
-const doneWhen = (type: Type): string => (type.end === "answer" ? "Done when: you have the answer" : type.steps.some((step) => step.id === "draft") ? "Done when: the draft you approved is merged" : "Done when: its PR is reviewed and merged");
+export const doneWhen = (type: Type): string => (type.end === "answer" ? "Done when: you have the answer" : type.steps.some((step) => step.id === "draft") ? "Done when: the draft you approved is merged" : "Done when: its PR is reviewed and merged");
 
 const FAILS = (step: Step, earlier: readonly Step[]): string => (step.fails === undefined ? "Stops the Todo" : step.fails === "you" ? "you" : `back to ${earlier.find((one) => one.id === step.fails)?.name || step.fails}, after ${MAX_FIXES} fixes to you`);
 
