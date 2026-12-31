@@ -6,6 +6,35 @@ async fn message(rig: &Rig, method: &str, params: serde_json::Value) -> String {
     err.message
 }
 
+const ONLY: &str = "; this Project only; to read a Pad of another Project use link_read (rup link read) with its roundup://pad/<name>?project=<key> link";
+
+#[tokio::test]
+async fn pa40_an_empty_project_says_this_project_only_and_names_link_read() {
+    let rig = Rig::new();
+    for method in ["pad.read", "pad.keep"] {
+        let text = message(&rig, method, json!({"name": "ghost"})).await;
+        assert_eq!(text, format!("not found: pad ghost; no Pads exist{ONLY}"));
+    }
+}
+
+#[tokio::test]
+async fn pa40_a_listed_project_says_this_project_only_and_names_link_read() {
+    let rig = Rig::new();
+    seven(&rig).await;
+    let text = message(&rig, "pad.read", json!({"name": "ghost"})).await;
+    assert!(
+        text.ends_with(&format!("and 2 more; pad.list shows all{ONLY}")),
+        "{text}"
+    );
+    let near = Rig::new();
+    near.create("notes", "x").await;
+    let text = message(&near, "pad.read", json!({"name": "notez"})).await;
+    assert_eq!(
+        text,
+        format!("not found: pad notez; nearest is notes{ONLY}")
+    );
+}
+
 #[tokio::test]
 async fn pa26_a_missing_pad_names_the_nearest_existing_one() {
     let rig = Rig::new();
@@ -89,7 +118,10 @@ async fn pa28_a_list_cut_at_five_says_how_many_more_exist() {
     let rig = Rig::new();
     seven(&rig).await;
     let text = message(&rig, "pad.read", json!({"name": "Removal Audit App"})).await;
-    assert!(text.ends_with("and 2 more; pad.list shows all"), "{text}");
+    assert!(
+        text.ends_with(&format!("and 2 more; pad.list shows all{ONLY}")),
+        "{text}"
+    );
     let few = Rig::new();
     for name in ["a1", "a2", "a3"] {
         few.create(name, "x").await;
@@ -134,7 +166,7 @@ async fn pa36_a_missing_pad_that_is_archived_names_its_restore_operation() {
         let text = message(&rig, method, params).await;
         assert!(
             text.ends_with(
-                "; Pad Slow Test Audit is archived; restore it with pad.restore {operation: op-first}"
+                "; Pad Slow Test Audit is archived; restore it with pad.restore {operation: op-first}; this Project only; to read a Pad of another Project use link_read (rup link read) with its roundup://pad/<name>?project=<key> link"
             ),
             "{method}: {text}"
         );
@@ -157,7 +189,10 @@ async fn pa36_a_live_pad_wins_over_an_archived_one_and_a_stranger_keeps_pa28() {
         .await;
     assert_eq!(read["text"], "again");
     let stranger = message(&rig, "pad.read", json!({"name": "zebra-crossing"})).await;
-    assert_eq!(stranger, "not found: pad zebra-crossing; Pads: notes, plan");
+    assert_eq!(
+        stranger,
+        format!("not found: pad zebra-crossing; Pads: notes, plan{ONLY}")
+    );
 }
 
 #[tokio::test]
@@ -183,7 +218,10 @@ async fn pa36_a_restored_pad_reads_and_a_second_deletion_names_the_new_operation
     assert_eq!(read["text"], "y");
     remove(&rig, "Slow Test Audit", "op-two").await;
     let text = message(&rig, "pad.read", json!({"name": "Slow Test Audit"})).await;
-    assert!(text.ends_with("pad.restore {operation: op-two}"), "{text}");
+    assert!(
+        text.ends_with(&format!("pad.restore {{operation: op-two}}{ONLY}")),
+        "{text}"
+    );
 }
 
 #[tokio::test]
@@ -205,7 +243,7 @@ async fn pa37_a_name_near_an_archived_pad_names_its_restore_operation() {
         );
         assert!(
             text.ends_with(
-                "; nearest archived is Slow Test Audit; restore it with pad.restore {operation: op-second}"
+                "; nearest archived is Slow Test Audit; restore it with pad.restore {operation: op-second}; this Project only; to read a Pad of another Project use link_read (rup link read) with its roundup://pad/<name>?project=<key> link"
             ),
             "{method}: {text}"
         );
@@ -221,7 +259,9 @@ async fn pa37_a_near_live_pad_and_a_near_archived_pad_are_both_named() {
     let text = message(&rig, "pad.read", json!({"name": "Slow Test Audt"})).await;
     assert_eq!(
         text,
-        "not found: pad Slow Test Audt; nearest is Slow Test Audi; nearest archived is Slow Test Audit; restore it with pad.restore {operation: op-1}"
+        format!(
+            "not found: pad Slow Test Audt; nearest is Slow Test Audi; nearest archived is Slow Test Audit; restore it with pad.restore {{operation: op-1}}{ONLY}"
+        )
     );
 }
 
@@ -232,7 +272,10 @@ async fn pa37_a_name_near_no_archived_pad_keeps_pa28() {
     rig.create("Slow Test Audit", "y").await;
     remove(&rig, "Slow Test Audit", "op-1").await;
     let text = message(&rig, "pad.read", json!({"name": "zebra-crossing"})).await;
-    assert_eq!(text, "not found: pad zebra-crossing; Pads: notes");
+    assert_eq!(
+        text,
+        format!("not found: pad zebra-crossing; Pads: notes{ONLY}")
+    );
 }
 
 async fn pa38_rig() -> Rig {
@@ -345,7 +388,7 @@ async fn pa39_a_name_of_only_filler_words_keeps_list_order() {
     let text = message(&rig, "pad.read", json!({"name": "And On The"})).await;
     assert!(!text.contains("closest by words"), "{text}");
     assert!(
-        text.ends_with("; Pads: How Others Find And Show Flows, Hum On Claude Code And agy: Probe Results, notes, plan, Research Scores Log"),
+        text.ends_with(&format!("; Pads: How Others Find And Show Flows, Hum On Claude Code And agy: Probe Results, notes, plan, Research Scores Log{ONLY}")),
         "{text}"
     );
 }

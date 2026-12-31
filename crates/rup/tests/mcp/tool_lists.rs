@@ -523,6 +523,24 @@ async fn pa26_the_mcp_tool_pad_read_error_names_the_nearest_pad() {
 }
 
 #[tokio::test]
+async fn pa40_the_mcp_tool_pad_read_error_names_link_read() {
+    let project = super::start_daemon();
+    let shim = super::spawn_shim(&project.socket, "maker").await;
+    let read = shim
+        .call("pad_read", serde_json::json!({"name":"ghost"}))
+        .await;
+    assert_eq!(read.is_error, Some(true));
+    let raw = read.content[0].as_text().unwrap().text.as_str();
+    assert!(
+        raw.contains(
+            "; this Project only; to read a Pad of another Project use link_read (rup link read)"
+        ),
+        "{raw}"
+    );
+    let _ = shim.client.cancel().await;
+}
+
+#[tokio::test]
 async fn pa36_the_mcp_tool_pad_read_error_names_the_archived_pad() {
     let project = super::start_daemon();
     let owner = super::client_as(&project.socket, super::agent("maker")).await;

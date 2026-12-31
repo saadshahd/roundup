@@ -497,6 +497,8 @@ pub(super) fn get(store: &Store, name: &str) -> Result<Pad, Error> {
         .ok_or_else(|| missing(&store.db, name))
 }
 
+const OTHER_PROJECT: &str = "; this Project only; to read a Pad of another Project use link_read (rup link read) with its roundup://pad/<name>?project=<key> link";
+
 pub(super) fn missing(db: &rusqlite::Connection, name: &str) -> Error {
     let names: Vec<String> = match crate::store::list_in(db) {
         Ok(pads) => pads.into_iter().map(|pad| pad.name).collect(),
@@ -511,7 +513,7 @@ pub(super) fn missing(db: &rusqlite::Connection, name: &str) -> Error {
         .rfind(|a| a.name.to_lowercase() == name.to_lowercase());
     if let Some(a) = archived {
         return Error::not_found(format!(
-            "pad {name}; Pad {} is archived; restore it with pad.restore {{operation: {}}}",
+            "pad {name}; Pad {} is archived; restore it with pad.restore {{operation: {}}}{OTHER_PROJECT}",
             a.name, a.operation
         ));
     }
@@ -570,7 +572,7 @@ pub(super) fn missing(db: &rusqlite::Connection, name: &str) -> Error {
             a.name, a.operation
         )
     });
-    Error::not_found(format!("pad {name}{hint}{restore}"))
+    Error::not_found(format!("pad {name}{hint}{restore}{OTHER_PROJECT}"))
 }
 
 const FILLER: [&str; 13] = [
