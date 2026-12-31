@@ -271,7 +271,6 @@
   .panel-control:not(.panel-text-area) { grid-template-columns: var(--panel-step-22-5) minmax(0, 1fr); }
 } }
 .extension-panel[data-extension="hum"] { .panel-path .panel-meta.panel-meta { font-weight: 400; } }
-/* The path's rows and the work already made, at the drawing's sizes. */
 .extension-panel[data-extension="hum"] {
   .panel-path[data-joined] { line-height: 1.43; }
   .panel-path-item[data-joined] { padding: 0 0 var(--space-3); }
