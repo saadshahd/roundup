@@ -216,7 +216,7 @@
 .panel-path[data-joined] .panel-path-button[data-after="note"] { display: inline; min-height: 0; border: 0; padding: 0; color: var(--meta); }
 .panel-path[data-joined] .panel-path-button:not([data-after="note"]) { margin-inline-start: auto; }
 
-.extension-panel:has(.panel-split[data-columns]) { --button-font: var(--font-ui); }
+.extension-panel:has(.panel-split[data-columns]), .extension-panel[data-extension="hum"] { --button-font: var(--font-ui); }
 .panel-path[data-joined] .panel-path-mark[data-mark="done"] { color: var(--meta); }
 .panel-path-item[data-joined][data-mark="skipped"] .panel-path-name { text-decoration: none; }
 .panel-path-item[data-joined] .icon { display: none; }

@@ -878,7 +878,7 @@ const ExtensionPanel = (props: { id: string; name: string; down: boolean; health
   const open = (agent: string) => rail.select(agent, "open");
 
   return <>
-  <section class="extension-panel" ref={element => { section = element; }} tabindex="0" aria-label={copy.panel(extensionLabel(props.name))} data-down={props.down ? "" : undefined} data-focused={focused() ? "" : undefined}
+  <section class="extension-panel" data-extension={props.name} ref={element => { section = element; }} tabindex="0" aria-label={copy.panel(extensionLabel(props.name))} data-down={props.down ? "" : undefined} data-focused={focused() ? "" : undefined}
     onContextMenu={event => {
       const id = event.target instanceof Element ? event.target.closest("[data-menu]")?.getAttribute("data-menu") : null;
 
