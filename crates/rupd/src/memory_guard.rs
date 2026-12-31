@@ -26,6 +26,7 @@ impl Daemon {
         let named = std::sync::Arc::clone(&self.agents);
         let running = std::sync::Arc::clone(&self.agents);
         let live = std::sync::Arc::clone(&self.agents);
+        let rail = std::sync::Arc::clone(&self.agents);
         let refused = std::sync::Arc::clone(&self.refused);
         let announce = self.bus.clone();
         let wanted = std::sync::Arc::clone(&self.agents);
@@ -53,6 +54,7 @@ impl Daemon {
                 .idle_helper_window
                 .unwrap_or(std::time::Duration::from_secs(600)),
         )
+        .with_rail(move |agent| rail.on_rail(agent))
         .with_servers(
             move || wanted.named_ports(),
             move |ports| reported.report_listening(ports),

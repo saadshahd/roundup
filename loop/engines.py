@@ -31,6 +31,8 @@ import event_line  # noqa: E402
 import image_tools  # noqa: E402
 import scorecard  # noqa: E402
 
+READER = Path(__file__).resolve().parent / 'bin'
+HAIKU, HAIKU_BUDGET, HAIKU_EFFORT = 'claude-haiku-5-5', 0.25, 'low'
 BUILD_BUDGET = 3
 READ_ONLY = {
     'review': ('claude-sonnet-5-5', 60, 1.5, 'medium'),
@@ -127,6 +129,7 @@ def stream(command, prompt, events, env, account, rights=RUN_RIGHTS):
         name, email = account
         env = {**env, 'GH_TOKEN': app_token(rights), 'GIT_AUTHOR_NAME': name, 'GIT_AUTHOR_EMAIL': email,
                'GIT_COMMITTER_NAME': name, 'GIT_COMMITTER_EMAIL': email}
+    env = {**env, 'PATH': f"{READER}{os.pathsep}{env.get('PATH', os.defpath)}"}
     try:
         if rights is not None:
             subprocess.run(['gh', 'auth', 'setup-git', '--hostname', 'github.com'], env=env, check=True, timeout=60)
@@ -205,6 +208,19 @@ def log_line(line):
     if summary := os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(summary, 'a') as out:
             out.write(f'- {line}\n')
+
+
+def haiku(label, prompt, schema, flags=(), cwd=None):
+    """The answer to `prompt` under the JSON Schema `schema` from one Haiku call of three turns with no tools, capped at `HAIKU_BUDGET`
+    dollars on API credit, logged as `label`. Raises when the call fails."""
+    out = subprocess.run(['claude', '-p', '--model', HAIKU, '--tools', '', '--max-turns', '3',
+                          '--output-format', 'json', '--json-schema', json.dumps(schema), *flags, *api_flags(HAIKU_BUDGET, HAIKU_EFFORT)],
+                         input=prompt, text=True, capture_output=True, timeout=300, check=True, env=claude_env(), cwd=cwd)
+    result = json.loads(out.stdout)
+    log_cost(label, result.get('total_cost_usd'))
+    if result.get('is_error'):
+        raise ValueError(f"the call ended in {result.get('subtype')}")
+    return result.get('structured_output')
 
 
 def log_cost(label, cost):

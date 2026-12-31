@@ -85,6 +85,7 @@ fn reading(pid: u32, agent: &str) -> crate::guard::Reading {
         memory: 0,
         name: "node".into(),
         protected: false,
+        orphan: false,
     }
 }
 

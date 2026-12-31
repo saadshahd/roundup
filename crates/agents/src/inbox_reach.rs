@@ -10,8 +10,8 @@ impl Agents {
         };
         let reached = self
             .shared
-            .on_core(crate::core::here!(), move |shared| {
-                let rail = shared.rail();
+            .on_state(crate::core::here!(), move |state| {
+                let rail = state.rail();
                 let machine = rail.machine(node)?;
                 Some((machine, rail.get_machine().ok().flatten()))
             })

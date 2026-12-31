@@ -460,7 +460,8 @@ impl Agents {
         let id = id.to_owned();
         let operation = operation.to_owned();
         let listed = shared.terminals.list().await;
-        shared.on_core(here!(), move |shared| {
+        shared.on_state(here!(), move |state| {
+            let shared = state.shared();
             let mut rail = shared.rail();
             // A node moved, born or launched during judgement is not consent to remove it.
             let now = rail.tree()?;
@@ -475,14 +476,14 @@ impl Agents {
                     let worktree = match rail.worktree_of(node) {
                         Ok(worktree) => worktree,
                         Err(err) => {
-                            release_all(shared, &ends);
+                            release_all(state, &ends);
                             return Err(err.into());
                         }
                     };
                     match runs.slot_mut(&node.id) {
                         Some(Slot::Running(run)) if !run.ended() => {
                             if !run.begin_closing() {
-                                release_all(shared, &ends);
+                                release_all(state, &ends);
                                 return Err(RpcError::conflict(format!("{} is stopping", node.id)));
                             }
                             ends.push(DeferredEnd {
@@ -494,12 +495,12 @@ impl Agents {
                             continue;
                         }
                         Some(Slot::Running(run)) if run.closing() => {
-                            release_all(shared, &ends);
+                            release_all(state, &ends);
                             return Err(RpcError::conflict(format!("{} is stopping", node.id)));
                         }
                         Some(Slot::Running(_)) | None => {}
                         Some(_) => {
-                            release_all(shared, &ends);
+                            release_all(state, &ends);
                             return Err(RpcError::conflict(format!("{} is changing", node.id)));
                         }
                     }
@@ -521,7 +522,7 @@ impl Agents {
             let out=match rail.remove_workstream(crate::rail::agent_id(&id)?,&mut removal,Some((&actor,&operation)),apply) {
                 Ok(out) => out,
                 Err(err) => {
-                    release_all(shared, &ends);
+                    release_all(state, &ends);
                     return Err(err.into());
                 }
             };
@@ -588,9 +589,9 @@ fn recheck_judged(
 
 pub const MOVED_OPERATION: &str = "moved";
 
-fn release_all(shared: &Shared, ends: &[DeferredEnd]) {
+fn release_all(state: &crate::core::State<'_>, ends: &[DeferredEnd]) {
     for end in ends.iter().filter(|e| e.closing) {
-        shared.release_closing(&end.id, false);
+        state.release_closing(&end.id, false);
     }
 }
 
@@ -651,9 +652,9 @@ impl Deferred {
             .map(|(id, _)| id)
             .collect();
         self.shared
-            .on_core(here!(), move |shared| {
+            .on_state(here!(), move |state| {
                 for id in &released {
-                    shared.release_closing(id, false);
+                    state.release_closing(id, false);
                 }
             })
             .await;
@@ -680,7 +681,7 @@ impl Shared {
                 .at(worktree.location.as_ref(), &self.project_dir);
             // SF8922a: another Agent may have taken the folder since the last refresh.
             let target = end.id.clone();
-            self.on_core(here!(), move |shared| shared.refresh_occupied(&target))
+            self.on_state(here!(), move |state| state.refresh_occupied(&target))
                 .await;
             // AF8717b: the work is saved before the directory is set aside.
             let saved = Arc::new(std::sync::atomic::AtomicBool::new(false));

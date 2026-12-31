@@ -372,6 +372,9 @@ pub(crate) fn gpu_terminal_focus<R: Runtime>(
     let (events, snapshot) = {
         let mut session = handle.session();
         session.set_focus(effective);
+        if effective {
+            session.keep_cursor_lit();
+        }
         let events = session.drain_events();
         let snapshot = capture_snapshot(&session);
         (events, snapshot)

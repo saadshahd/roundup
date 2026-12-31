@@ -143,9 +143,9 @@ impl Shared {
         id: &str,
     ) -> Result<(Vec<String>, crate::worktree::Starts), RpcError> {
         let id = id.to_owned();
-        self.on_core(here!(), move |shared| {
-            shared.node(&id)?;
-            Ok(shared
+        self.on_state(here!(), move |state| {
+            state.shared().node(&id)?;
+            Ok(state
                 .runs()
                 .agent(&id)
                 .map(|agent| (agent.facts.edits(), agent.facts.starts.clone()))

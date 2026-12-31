@@ -628,10 +628,11 @@ impl Shared {
                     if let Some(end) = run.end() {
                         rail.record_run_end(agent, run.attempt(), end)?;
                     }
-                    if !run.closing()
-                        && let Some(worktree) = rail.worktree_of(&rail.node(agent)?)?
-                    {
-                        self.spawn_release_ended(id, worktree);
+                    if !run.closing() {
+                        self.spawn_close_owned(id);
+                        if let Some(worktree) = rail.worktree_of(&rail.node(agent)?)? {
+                            self.spawn_release_ended(id, worktree);
+                        }
                     }
                     self.spawn_sweep();
                 }

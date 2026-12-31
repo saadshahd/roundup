@@ -1,6 +1,7 @@
 import { createMemo, For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { Element } from "@contracts/extension/Element";
+import type { Glyph } from "@contracts/extension/Glyph";
 import type { ItemMark } from "@contracts/extension_board/ItemMark";
 import type { Look } from "@contracts/extension_board/Look";
 import type { Peek } from "@contracts/extension_board/Peek";
@@ -9,6 +10,7 @@ import type { Stage } from "@contracts/extension_board/Stage";
 import type { Tally } from "@contracts/extension_board/Tally";
 import { KeyChip } from "../keys/KeyChip";
 import { shortcutLabel } from "../keys/chords";
+import { Disclosure } from "../ui/Disclosure";
 import { Checkbox } from "../ui/Checkbox";
 import { createCutTitle } from "../ui/cutTitle";
 import { Tip } from "../ui/Tip";
@@ -139,4 +141,23 @@ export const splitAround = (children: string[], waits: string[]): [string[], str
   const tail = waits.length === 0 ? [] : children.slice(children.findLastIndex(child => waits.includes(child)) + 1);
 
   return [children.filter(child => !waits.includes(child) && !tail.includes(child)), tail];
+};
+
+const Outcomes = (props: { outcomes: readonly Glyph[] }) =>
+  <span class="panel-ticks"><For each={props.outcomes}>{outcome => <span class="panel-tick" data-outcome={outcome} aria-hidden="true" />}</For></span>;
+
+export const drawHistory = (element: Of<"history-fold">): JSX.Element => {
+  const earlier = () => element.outcomes.slice(0, Math.max(0, element.outcomes.length - element.recent.length));
+
+  return <div class="panel-history">
+    <Disclosure class="panel-fold" label={element.summary}>
+      <div class="panel-history-body">
+        <Outcomes outcomes={element.outcomes} />
+        <For each={element.recent}>{run => <p class="panel-run">{run}</p>}</For>
+        <Show when={element.earlier > 0}>
+          <Disclosure class="panel-fold" label={copy.showEarlier(element.earlier)}><Outcomes outcomes={earlier()} /></Disclosure>
+        </Show>
+      </div>
+    </Disclosure>
+  </div>;
 };

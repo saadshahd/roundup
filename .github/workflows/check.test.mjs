@@ -467,7 +467,7 @@ test('test_l121_ovh_light_routing_guards_fork_prs_and_defaults_to_ubuntu', () =>
 
   const blocked = new Set([
     'first', 'bundle', 'bundle-build', 'rust', 'web', 'daemon', 'chromium', 'contracts', 'observers',
-    'mac', 'mac-clippy', 'nightly-red', 'triage-run', 'build', 'fix-run', 'review-run',
+    'mac', 'mac-clippy', 'nightly-red', 'triage-run', 'sort-run', 'build', 'fix-run', 'review-run',
     'critic-run', 'lint', 'lint-web', 'lint-fix', 'lint-push', 'rules', 'sweep',
   ]);
 
@@ -530,7 +530,7 @@ test('test_l121_ovh_light_routing_guards_fork_prs_and_defaults_to_ubuntu', () =>
     }
   }
 
-  assert.equal(routedCount, 22);
+  assert.equal(routedCount, 24);
 });
 
 test('test_l34_l82_triage_and_fix_triggers_cut_churn', () => {
@@ -542,6 +542,34 @@ test('test_l34_l82_triage_and_fix_triggers_cut_churn', () => {
 
   const fix = parse(readFileSync(join(root, '.github/workflows/fix.yml'), 'utf8'));
   assert.deepEqual(fix.on.workflow_run.branches, ['main', 'build/**']);
+});
+
+test('test_l128_no_strangers_event_starts_the_sorter_and_its_model_job_holds_no_github_right', () => {
+  const sorter = parse(readFileSync(join(root, '.github/workflows/strangers.yml'), 'utf8'));
+  assert.deepEqual(Object.keys(sorter.on).sort(), ['schedule', 'workflow_dispatch']);
+  const holders = Object.entries(sorter.jobs).filter(([, job]) => JSON.stringify(job).includes('secrets.'));
+  assert.deepEqual(holders.map(([name]) => name), ['sort-run']);
+  const job = sorter.jobs['sort-run'];
+  assert.deepEqual(job.permissions, { contents: 'read' });
+  assert.ok(!/github\.token|GH_TOKEN|GITHUB_TOKEN|CLAUDE_API/.test(JSON.stringify(job)));
+  assert.equal(job.steps.find(step => step.uses?.startsWith('actions/checkout')).with['persist-credentials'], false);
+});
+
+test('test_l128_the_reader_is_on_path_before_each_claude_action_step', () => {
+  let actions = 0;
+
+  for (const file of readdirSync(join(root, '.github/workflows')).filter(name => name.endsWith('.yml'))) {
+    for (const [name, job] of Object.entries(parse(readFileSync(join(root, '.github/workflows', file), 'utf8')).jobs)) {
+      const steps = job.steps ?? [];
+      const model = steps.findIndex(step => step.uses?.startsWith('anthropics/claude-code-action'));
+
+      if (model < 0) continue;
+      actions += 1;
+      assert.ok(steps.slice(0, model).some(step => /loop\/bin" >>"\$GITHUB_PATH"/.test(step.run ?? '')), `${file} ${name}`);
+    }
+  }
+
+  assert.ok(actions > 0);
 });
 
 function evalTemplate(source, context) {

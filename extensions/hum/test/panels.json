@@ -2895,8 +2895,7 @@
       },
       "type-done": {
         "kind": "text",
-        "text": "Done when: the draft you approved is merged",
-        "quiet": true
+        "text": "Done when: the draft you approved is merged"
       },
       "save": {
         "kind": "button",
@@ -3962,8 +3961,7 @@
       },
       "type-done": {
         "kind": "text",
-        "text": "Done when: the draft you approved is merged",
-        "quiet": true
+        "text": "Done when: the draft you approved is merged"
       },
       "save": {
         "kind": "button",
@@ -5109,7 +5107,7 @@
               "step-1-prompt"
             ],
             "show": "open",
-            "note": "If it fails: you",
+            "note": "Claude Code · Sonnet\nIf it fails: you",
             "at": {
               "kind": "label",
               "text": "Agent"
@@ -5248,8 +5246,7 @@
       },
       "type-done": {
         "kind": "text",
-        "text": "Done when: the draft you approved is merged",
-        "quiet": true
+        "text": "Done when: the draft you approved is merged"
       },
       "save": {
         "kind": "button",
@@ -6552,7 +6549,7 @@
               "step-1-prompt"
             ],
             "show": "open",
-            "note": "If it fails: you",
+            "note": "Claude Code · Sonnet\nIf it fails: you",
             "at": {
               "kind": "label",
               "text": "Agent"
@@ -6711,8 +6708,7 @@
       },
       "type-done": {
         "kind": "text",
-        "text": "Done when: you have the answer",
-        "quiet": true
+        "text": "Done when: you have the answer"
       },
       "save": {
         "kind": "button",

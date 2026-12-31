@@ -147,7 +147,7 @@ def marked(number, marker, since=0):
     """This bot's comments on an Issue or PR that start with `marker`, made at or after `since`, oldest first."""
     pages = gh('api', f'repos/{{owner}}/{{repo}}/issues/{number}/comments?per_page=100', '--paginate', '--slurp')
     return [c for page in pages for c in page
-            if c['user']['login'] == BOT and c['body'].startswith(marker) and created(c['created_at']) >= since]
+            if filer(c) == BOT and c['body'].startswith(marker) and created(c['created_at']) >= since]
 
 
 FOR_AGENTS = '<details><summary>For Agents</summary>'
@@ -207,9 +207,38 @@ def filer(issue):
     return (issue.get('user') or {}).get('login')
 
 
+def trusted(login):
+    """L128: whether text by `login`, REST's spelling, may reach a run's model: the user or a loop App. Anyone else, and an author
+    who is missing, is a stranger."""
+    return login in (OWNER, *APPS)
+
+
+def login(author):
+    """The REST login of the `author` that `gh --json` or GraphQL gives: an App is `app/x` or a `Bot` named `x` there and `x[bot]` in
+    REST. An `x` not marked as an App stays `x`, since a person may hold that name; None for no author."""
+    author = author or {}
+    name = author.get('login')
+    if not isinstance(name, str) or name.endswith('[bot]'):
+        return name if isinstance(name, str) else None
+    if name.startswith('app/'):
+        return f"{name.removeprefix('app/')}[bot]"
+    return f'{name}[bot]' if 'Bot' in (author.get('__typename'), author.get('type')) else name
+
+
 def work_issue(issue):
     """Whether the Issue may be work: the user or a loop App filed it; no label lets anyone else's Issue run."""
-    return filer(issue) in (OWNER, *APPS)
+    return trusted(filer(issue))
+
+
+def own_pr(pr):
+    """L128: whether PR `pr`, read with `author` and `isCrossRepository`, is the loop's to work on: no fork's and no stranger's."""
+    return pr.get('isCrossRepository') is False and trusted(login(pr.get('author')))
+
+
+def own_prs(branch, fields, state='open'):
+    """The PRs in `state` from `branch` that are `own_pr`: `--head` matches a fork's branch of the same name too."""
+    return [pr for pr in gh('pr', 'list', '--head', branch, '--state', state, '--json', f'{fields},author,isCrossRepository')
+            if own_pr(pr)]
 
 
 REPORT = re.compile(r'^## What happened\s*$.*^## Done when\s+The behaviour above no longer happens; a scenario and a test name it\.'
@@ -519,11 +548,10 @@ def check(body):
 
 def graphql_issue(item):
     """A `gh issue list` item in the REST Issue shape `classify` reads; an App author `app/x` is REST's `x[bot]`."""
-    login = item['author']['login']
     return dict(number=item['number'], html_url=item['url'], title=item['title'], body=item['body'],
                 state=item['state'].lower(), state_reason=(item['stateReason'] or '').lower() or None,
                 labels=item['labels'], updated_at=item['updatedAt'],
-                user=dict(login=f'{login[4:]}[bot]' if login.startswith('app/') else login))
+                user=dict(login=login(item.get('author'))))
 
 
 # A file holding the closed Issues as of the last read; `list_issues` then fetches only what changed since.

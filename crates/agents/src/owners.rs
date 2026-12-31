@@ -41,8 +41,10 @@ impl Agents {
         let (launcher, id, terminal_id) =
             (self.launcher.clone(), id.to_owned(), terminal_id.to_owned());
         self.shared
-            .on_core(here!(), move |shared| {
-                shared.save_owner_with(&launcher, &id, &terminal_id, inherited)
+            .on_state(here!(), move |state| {
+                state
+                    .shared()
+                    .save_owner_with(&launcher, &id, &terminal_id, inherited)
             })
             .await
     }
@@ -137,9 +139,9 @@ impl Agents {
             let wire = id.clone();
             let current = self
                 .shared
-                .on_core(here!(), move |shared| {
+                .on_state(here!(), move |state| {
                     crate::rail::agent_id(&wire)
-                        .and_then(|id| shared.rail().node(id))
+                        .and_then(|id| state.rail().node(id))
                         .ok()
                         .and_then(|node| node.attempt())
                 })
@@ -203,7 +205,7 @@ impl Agents {
     async fn restore_user_shells(&self) {
         let Ok(nodes) = self
             .shared
-            .on_core(here!(), |shared| shared.rail().tree())
+            .on_state(here!(), |state| state.rail().tree())
             .await
         else {
             return;
@@ -222,7 +224,7 @@ impl Agents {
         }
         let ids: Vec<String> = match self
             .shared
-            .on_core(here!(), |shared| shared.rail().tree())
+            .on_state(here!(), |state| state.rail().tree())
             .await
         {
             Ok(nodes) => nodes.into_iter().map(|node| node.base.id).collect(),
@@ -241,12 +243,12 @@ impl Agents {
         let wire = id.to_owned();
         let machine = self
             .shared
-            .on_core(here!(), move |shared| {
-                if !holds_no_live_run(shared.runs().slot(&wire)) {
+            .on_state(here!(), move |state| {
+                if !holds_no_live_run(state.runs().slot(&wire)) {
                     return None;
                 }
                 crate::rail::agent_id(&wire)
-                    .and_then(|id| shared.rail().node(id))
+                    .and_then(|id| state.rail().node(id))
                     .map(|node| node.machine())
                     .ok()
             })
@@ -312,12 +314,14 @@ impl Agents {
     pub(super) async fn save_current_owner(&self, id: &str, inherited: Option<PathBuf>) {
         let (target, launcher) = (id.to_owned(), self.launcher.clone());
         self.shared
-            .on_core(here!(), move |shared| {
-                let terminal = match shared.runs().slot(&target) {
+            .on_state(here!(), move |state| {
+                let terminal = match state.runs().slot(&target) {
                     Some(Slot::Running(run)) => run.terminal_id().to_owned(),
                     _ => return,
                 };
-                if let Err(error) = shared.save_owner_with(&launcher, &target, &terminal, inherited)
+                if let Err(error) = state
+                    .shared()
+                    .save_owner_with(&launcher, &target, &terminal, inherited)
                 {
                     log::warn!("agents: could not save {target}'s owner: {error}");
                 }
@@ -373,8 +377,8 @@ impl Agents {
 
     async fn drafts(&self) -> Vec<(String, String, terminal::Draft)> {
         self.shared
-            .on_core(here!(), |shared| {
-                let terminals: Vec<(String, String)> = shared
+            .on_state(here!(), |state| {
+                let terminals: Vec<(String, String)> = state
                     .runs()
                     .iter()
                     .filter_map(|(id, agent)| match &agent.slot {
@@ -385,12 +389,16 @@ impl Agents {
                 terminals
                     .into_iter()
                     .filter_map(|(id, terminal)| {
-                        let draft = shared.terminals.draft(&terminal)?;
+                        let draft = state.shared().terminals.draft(&terminal)?;
                         Some((id, terminal, draft))
                     })
                     .collect()
             })
             .await
+    }
+
+    pub fn on_rail(&self, wire: &str) -> bool {
+        AgentId::parse(wire).is_none_or(|id| self.shared.rail().has(id).unwrap_or(true))
     }
 
     pub fn retained_sockets(&self) -> Vec<PathBuf> {
@@ -413,8 +421,8 @@ impl Agents {
         let wire = id.to_owned();
         let read = self
             .shared
-            .on_core(here!(), move |shared| {
-                let rail = shared.rail();
+            .on_state(here!(), move |state| {
+                let rail = state.rail();
                 match (
                     crate::rail::agent_id(&wire).and_then(|id| rail.node(id)),
                     crate::rail::agent_id(&wire).and_then(|id| rail.conversation(id)),
@@ -455,8 +463,8 @@ impl Agents {
         let (wire, attempt) = (id.to_owned(), stored.attempt.clone());
         let read = self
             .shared
-            .on_core(here!(), move |shared| {
-                let rail = shared.rail();
+            .on_state(here!(), move |state| {
+                let rail = state.rail();
                 let unreceived = adapter.delivers_prompt()
                     && rail.first_instruction_unreceived(
                         crate::rail::agent_id(&wire)?,
@@ -502,9 +510,9 @@ impl Agents {
         );
         let placed = self
             .shared
-            .on_core(here!(), move |shared| {
-                let mut rail = shared.rail();
-                let mut runs = shared.runs();
+            .on_state(here!(), move |state| {
+                let mut rail = state.rail();
+                let mut runs = state.runs();
                 if !holds_no_live_run(runs.slot(&wire)) {
                     false
                 } else if crate::rail::agent_id(&wire)
@@ -571,8 +579,8 @@ impl Shared {
         tokio::spawn(async move {
             tokio::time::sleep(shared.events.channel_deadline).await;
             shared
-                .on_core(here!(), move |shared| {
-                    shared.settle_reattached(&id, &attempt)
+                .on_state(here!(), move |state| {
+                    state.shared().settle_reattached(&id, &attempt)
                 })
                 .await;
         });

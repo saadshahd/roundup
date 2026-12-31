@@ -346,8 +346,8 @@ impl Agents {
             return true;
         };
         self.shared
-            .on_core(here!(), move |shared| {
-                shared
+            .on_state(here!(), move |state| {
+                state
                     .rail()
                     .node(agent)
                     .ok()
@@ -362,7 +362,7 @@ impl Agents {
         let key = id.to_owned();
         let awaiting = self
             .shared
-            .on_core(here!(), move |shared| shared.awaiting_channel(&key))
+            .on_state(here!(), move |state| state.shared().awaiting_channel(&key))
             .await;
         let state = if awaiting {
             contracts::agent::Inbox::Missing
@@ -412,8 +412,8 @@ impl Agents {
         let key = id.to_owned();
         let yolo = self
             .shared
-            .on_core(here!(), move |shared| {
-                matches!(shared.runs().slot(&key), Some(Slot::Running(run)) if run.yolo())
+            .on_state(here!(), move |state| {
+                matches!(state.runs().slot(&key), Some(Slot::Running(run)) if run.yolo())
             })
             .await;
         let id = id.to_owned();
@@ -432,14 +432,14 @@ impl Agents {
         let notes = notes.to_vec();
         let read_to = self.shared.events.inbox.read_to(id);
         self.shared
-            .on_core(here!(), move |shared| {
+            .on_state(here!(), move |state| {
                 let id = key.as_str();
-                let mut runs = shared.runs();
+                let (shared, mut runs) = (state.shared(), state.runs());
                 let yolo = matches!(runs.slot(id), Some(Slot::Running(run)) if run.yolo());
                 let written =
                     crate::steer::inbox_write_lined(&launcher, &mut runs, id, &notes, yolo)
-                        .inspect_err(|state| {
-                            shared.keep_inbox(id, *state);
+                        .inspect_err(|inbox| {
+                            shared.keep_inbox(id, *inbox);
                         })?;
                 shared.record_first_note(runs.slot_mut(id), written, &launcher);
                 let attempt = matches!(runs.slot(id), Some(Slot::Running(_)))
@@ -467,8 +467,8 @@ impl Agents {
     pub async fn input_started(&self, id: &str) -> bool {
         let key = id.to_owned();
         self.shared
-            .on_core(here!(), move |shared| {
-                matches!(shared.runs().slot(&key), Some(Slot::Running(run)) if run.input_started())
+            .on_state(here!(), move |state| {
+                matches!(state.runs().slot(&key), Some(Slot::Running(run)) if run.input_started())
             })
             .await
     }
@@ -477,9 +477,9 @@ impl Agents {
     pub async fn admit_input(&self, id: &str) {
         let key = id.to_owned();
         self.shared
-            .on_core(here!(), move |shared| {
+            .on_state(here!(), move |state| {
                 let id = key.as_str();
-                let mut runs = shared.runs();
+                let (shared, mut runs) = (state.shared(), state.runs());
                 if let Some(Slot::Running(run)) = runs.slot_mut(id)
                     && !run.input_started()
                 {

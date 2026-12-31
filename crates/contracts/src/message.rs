@@ -83,6 +83,7 @@ pub struct Message {
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(description = "`from` is never a parameter: it is always the calling Actor.")]
 pub struct SendParams {
+    #[schemars(description = "The Recipient's id: an Agent reference or the user.")]
     pub to: String,
     #[schemars(
         description = "B11446: `note` or `question`; without one the send is a `note`, with or without `replyTo`."

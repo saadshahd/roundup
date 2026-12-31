@@ -28,6 +28,7 @@ pub struct Reading {
     pub memory: u64,
     pub name: String,
     pub protected: bool,
+    pub orphan: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,6 +134,8 @@ pub struct Live {
     ended: std::sync::Arc<std::sync::atomic::AtomicBool>,
     marked: HashSet<u32>,
     at_init: HashSet<u32>,
+    on_rail: Box<dyn Fn(&str) -> bool + Send>,
+    orphans: HashSet<(u32, u64)>,
     idle: Idle,
     servers: Option<Servers>,
 }
@@ -165,9 +168,17 @@ impl Live {
             ended: std::sync::Arc::default(),
             marked: HashSet::new(),
             at_init: HashSet::new(),
+            on_rail: Box::new(|_| true),
+            orphans: HashSet::new(),
             idle: Idle::new(window),
             servers: None,
         }
+    }
+
+    #[must_use]
+    pub fn with_rail(mut self, on_rail: impl Fn(&str) -> bool + Send + 'static) -> Self {
+        self.on_rail = Box::new(on_rail);
+        self
     }
 
     #[must_use]
@@ -259,7 +270,30 @@ impl Live {
                 roots.push(p.pid);
             }
         }
+        roots.extend(self.left_under_cores(procs, live));
         roots
+    }
+
+    fn left_under_cores(&mut self, mut procs: Vec<Proc>, live: &HashSet<String>) -> Vec<u32> {
+        let mut roots = Vec::new();
+        loop {
+            procs.retain(marks::is_core);
+            if procs.is_empty() {
+                return roots;
+            }
+            let children: Vec<u32> = procs.iter().flat_map(|p| self.children(p.pid)).collect();
+            procs = self.procs(&children);
+            self.read_environments(&procs);
+            for p in &procs {
+                let system = &self.system;
+                self.marks
+                    .mark(p.pid, p.start, live, || environ_of(system, p.pid));
+                if !marks::is_core(p) && self.marks.orphan(p.pid, p.start, live, &self.on_rail) {
+                    self.orphans.insert((p.pid, p.start));
+                    roots.push(p.pid);
+                }
+            }
+        }
     }
 
     fn idle_verdict(
@@ -479,12 +513,18 @@ impl Source for Live {
         let found = trees(self, &roots);
         let live: HashSet<(u32, u64)> = found.iter().map(|p| (p.pid, p.start)).collect();
         self.read_environments(&found);
+        self.orphans.retain(|root| live.contains(root));
+        let orphans = self.orphans.iter().map(|(pid, _)| *pid).collect();
         let marks = &mut self.marks;
         let system = &self.system;
-        let (mut readings, helpers) =
-            read_and_helpers(&found, own, &claudes, self.claude_exe.as_deref(), |p| {
-                marks.mark(p.pid, p.start, &live_agents, || environ_of(system, p.pid))
-            });
+        let (mut readings, helpers) = read_and_helpers(
+            &found,
+            own,
+            &claudes,
+            self.claude_exe.as_deref(),
+            &orphans,
+            |p| marks.mark(p.pid, p.start, &live_agents, || environ_of(system, p.pid)),
+        );
         for r in &mut readings {
             if let Some(f) = footprint(r.pid) {
                 r.memory = f;
@@ -668,6 +708,7 @@ mod tests {
             memory,
             name: name.into(),
             protected: name == "claude",
+            orphan: false,
         }
     }
 

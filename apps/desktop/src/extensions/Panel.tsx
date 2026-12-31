@@ -30,7 +30,7 @@ import { drawStatechart } from "./Statechart";
 import { Board } from "./Board";
 import { restore, snapshot } from "./keep";
 import { drawProgress, drawSelect, drawText, drawToggle, TextArea, type Sending } from "./controls";
-import { Header, KeyHints, List, PeekCard, Segments, Slots, tracksOf, splitAround } from "./parts";
+import { Header, KeyHints, List, PeekCard, Segments, Slots, tracksOf, splitAround, drawHistory } from "./parts";
 import { PanelMenu, panelMenu } from "./PanelMenu";
 import { drawFacts, drawFold, drawPath, Age, bareProps, MarkGlyph } from "./path";
 import { narrowShows } from "./kept";
@@ -170,10 +170,10 @@ const drawStack = (element: Of<"stack">, _id: string, context: Context): JSX.Ele
     return <EmptyState art="sitting-reading" {...{ title: heading?.kind === "heading" ? heading.text : "" }} {...(line?.kind === "text" ? { line: line.text } : {})} />;
   };
 
-  const tracked = (id: string) => {
+  const tracked = (id: string): boolean => {
     const row = context.panel.elements[id];
 
-    return row?.kind === "wait-row" && Boolean(row.track);
+    return row?.kind === "fold" ? row.children.some(tracked) : row?.kind === "wait-row" && Boolean(row.track);
   };
 
   const columns = empty || waits.some(tracked);
@@ -596,25 +596,6 @@ const drawError = (element: Of<"error-excerpt">): JSX.Element => {
   </div>;
 };
 
-const Outcomes = (props: { outcomes: readonly Glyph[] }) =>
-  <span class="panel-ticks"><For each={props.outcomes}>{outcome => <span class="panel-tick" data-outcome={outcome} aria-hidden="true" />}</For></span>;
-
-const drawHistory = (element: Of<"history-fold">): JSX.Element => {
-  const earlier = () => element.outcomes.slice(0, Math.max(0, element.outcomes.length - element.recent.length));
-
-  return <div class="panel-history">
-    <Disclosure class="panel-fold" label={element.summary}>
-      <div class="panel-history-body">
-        <Outcomes outcomes={element.outcomes} />
-        <For each={element.recent}>{run => <p class="panel-run">{run}</p>}</For>
-        <Show when={element.earlier > 0}>
-          <Disclosure class="panel-fold" label={copy.showEarlier(element.earlier)}><Outcomes outcomes={earlier()} /></Disclosure>
-        </Show>
-      </div>
-    </Disclosure>
-  </div>;
-};
-
 const drawActions = (element: Of<"action-bar">, id: string, context: Context, primaryOnly?: boolean): JSX.Element =>
   <div class="panel-actions" data-bar={id}>
     <For each={element.children}>{id => {
@@ -641,10 +622,19 @@ const drawDetail = (ids: readonly string[], context: Context): JSX.Element => {
 
   if (heading === undefined || barElement?.kind !== "action-bar") return drawAll(ids, context);
 
+  const stops = barElement.children.some(id => {
+    const child = context.panel.elements[id];
+
+    return child?.kind === "button" && child.icon === "circle-stop" && !asking(child);
+  });
+
+  const beside = () => drawActions(barElement, bar ?? "", context, false);
+
   return <>
-    <div class="panel-detail-head">{draw(heading, context)}{drawActions(barElement, bar ?? "", context, false)}</div>
+    <div class="panel-detail-head">{draw(heading, context)}{stops ? null : beside()}</div>
     {drawAll(rest, context)}
     {drawActions(barElement, bar ?? "", context, true)}
+    {stops ? <div class="panel-detail-head">{beside()}</div> : null}
   </>;
 };
 
