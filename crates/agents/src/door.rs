@@ -20,7 +20,9 @@ impl Shared {
                 tokio::pin!(woken);
                 woken.as_mut().enable();
                 let Some(shared) = me.upgrade() else { break };
-                let wanted = shared.on_core(here!(), |shared| shared.scan_wanted()).await;
+                let wanted = shared
+                    .on_state(here!(), |state| state.shared().scan_wanted())
+                    .await;
                 drop(shared);
                 if !wanted && !settling {
                     woken.await;
@@ -28,7 +30,9 @@ impl Shared {
                 }
                 tokio::time::sleep(interval).await;
                 let Some(shared) = me.upgrade() else { break };
-                settling = shared.on_core(here!(), |shared| shared.scan_wanted()).await;
+                settling = shared
+                    .on_state(here!(), |state| state.shared().scan_wanted())
+                    .await;
                 shared.scan_once().await;
             }
         });
@@ -53,9 +57,9 @@ impl Shared {
 
     pub(super) async fn scan_once(self: &Arc<Self>) {
         let live = self
-            .on_core(here!(), |shared| {
-                let runs = shared.runs();
-                let Ok(mut doors) = shared.scan.doors.lock() else {
+            .on_state(here!(), |state| {
+                let runs = state.runs();
+                let Ok(mut doors) = state.shared().scan.doors.lock() else {
                     log::warn!("agents: the scan doors lock is poisoned");
                     return None;
                 };
@@ -100,8 +104,8 @@ impl Shared {
             })
             .collect();
         let changed: Vec<(String, Vec<Stray>)> = self
-            .on_core(here!(), move |shared| {
-                let mut runs = shared.runs();
+            .on_state(here!(), move |state| {
+                let mut runs = state.runs();
                 let empty: &[Stray] = &[];
                 let any_diff = runs.iter().any(|(id, agent)| {
                     agent.facts.strays.as_slice()
@@ -146,8 +150,8 @@ impl Agents {
                 let (watched, expected) = (id.to_owned(), attempt.to_owned());
                 let verdict = self
                     .shared
-                    .on_core(here!(), move |shared| -> Result<bool, RpcError> {
-                        let runs = shared.runs();
+                    .on_state(here!(), move |state| -> Result<bool, RpcError> {
+                        let runs = state.runs();
                         match runs.slot(&watched) {
                             Some(Slot::Running(run))
                                 if run.attempt() == expected && !run.ended() && !run.closing() =>
@@ -180,7 +184,7 @@ impl Agents {
         let named = id.to_owned();
         let name = self
             .shared
-            .on_core(here!(), move |shared| shared.rail().name_or_gone(&named))
+            .on_state(here!(), move |state| state.rail().name_or_gone(&named))
             .await?;
         self.shared
             .clone()
@@ -330,9 +334,9 @@ impl Agents {
             let (watched, expected) = (id.to_owned(), attempt.to_owned());
             let seen = self
                 .shared
-                .on_core(here!(), move |shared| {
+                .on_state(here!(), move |state| {
                     matches!(
-                        shared.runs().slot(&watched),
+                        state.runs().slot(&watched),
                         Some(Slot::Running(run)) if run.attempt() == expected
                             && if carried { run.answers_launch() } else { run.session_started().is_some() }
                     )
@@ -406,8 +410,8 @@ impl Agents {
         let wire = id.to_owned();
         let (saved, parked) = self
             .shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                let rail = shared.rail();
+            .on_state(here!(), move |state| -> Result<_, RpcError> {
+                let rail = state.rail();
                 let parked = rail.node(agent)?;
                 if parked.kind() != kind {
                     return Err(RpcError::conflict(format!(
@@ -454,8 +458,8 @@ impl Agents {
                     pair.route_reason.clone(),
                 );
                 self.shared
-                    .on_core(here!(), move |shared| {
-                        shared.rail().set_pair(
+                    .on_state(here!(), move |state| {
+                        state.rail().set_pair(
                             agent,
                             written_engine.as_deref(),
                             written_model.as_deref(),
@@ -489,16 +493,16 @@ impl Agents {
         let (wire, now) = (id.to_owned(), self.now());
         let attempt = self
             .shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
+            .on_state(here!(), move |state| -> Result<_, RpcError> {
                 let id = wire.as_str();
-                let mut rail = shared.rail();
+                let mut rail = state.rail();
                 let node = rail.node(agent)?;
                 if node.kind() != kind {
                     return Err(RpcError::conflict(format!(
                         "{id} has the wrong Rail kind for this start"
                     )));
                 }
-                let mut runs = shared.runs();
+                let mut runs = state.runs();
                 if let Some(slot) = runs.slot(id) {
                     let live = match slot {
                         Slot::Running(run) => {
@@ -524,14 +528,14 @@ impl Agents {
                     pair.route_reason.as_deref(),
                 )?;
                 let attempt = rail.allocate_attempt(agent)?;
-                shared.wiring.note_start(&pair.engine, now)?;
-                shared.events.observed.notify_waiters();
-                shared.clear_launch_stop(id);
+                state.shared().wiring.note_start(&pair.engine, now)?;
+                state.shared().events.observed.notify_waiters();
+                state.shared().clear_launch_stop(id);
                 runs.put(
                     id,
                     Slot::Starting {
                         attempt: attempt.clone(),
-                        since: (shared.clock)(),
+                        since: (state.shared().clock)(),
                         named: false,
                         parked: VecDeque::new(),
                     },
@@ -562,9 +566,9 @@ impl Agents {
         {
             let (wire, started) = (id.to_owned(), attempt);
             self.shared
-                .on_core(here!(), move |shared| -> Result<(), RpcError> {
-                    let mut rail = shared.rail();
-                    let mut runs = shared.runs();
+                .on_state(here!(), move |state| -> Result<(), RpcError> {
+                    let mut rail = state.rail();
+                    let mut runs = state.runs();
                     if runs
                         .slot(&wire)
                         .is_some_and(|slot| slot.attempt() == started)
