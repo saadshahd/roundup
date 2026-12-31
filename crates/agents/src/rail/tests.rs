@@ -38,6 +38,25 @@ fn rail() -> (tempfile::TempDir, Rail) {
 }
 
 #[test]
+fn amg12_the_rail_has_an_agent_still_being_prepared_until_it_is_removed() {
+    let (_dir, mut rail) = rail();
+    rail.reserve_closed("source", "hidden").unwrap();
+    let id: i64 = rail
+        .db
+        .query_row("SELECT id FROM nodes WHERE kind='agent'", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    let id = crate::AgentId::parse(&id.to_string()).unwrap();
+    assert!(rail.node(id).is_err());
+    assert!(rail.has(id).unwrap());
+    rail.db
+        .execute_batch("PRAGMA foreign_keys=OFF; DELETE FROM nodes;")
+        .unwrap();
+    assert!(!rail.has(id).unwrap());
+}
+
+#[test]
 fn u2875c_each_reservation_write_rolls_back_without_a_partial_rail_entry() {
     for failure in [
         "CREATE TRIGGER fail AFTER INSERT ON nodes WHEN NEW.kind='workstream' BEGIN SELECT RAISE(ABORT,'interrupted Workstream write'); END;",

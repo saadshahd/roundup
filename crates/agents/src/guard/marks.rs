@@ -63,6 +63,19 @@ impl Marks {
         }
     }
 
+    pub fn orphan(
+        &self,
+        pid: u32,
+        start: u64,
+        live: &HashSet<String>,
+        on_rail: impl FnOnce(&str) -> bool,
+    ) -> bool {
+        match self.seen.get(&(pid, start)) {
+            Some(Seen::Left(agent)) => !live.contains(agent) && !on_rail(agent),
+            Some(Seen::Is(_)) | None => false,
+        }
+    }
+
     pub fn knows(&self, pid: u32, start: u64) -> bool {
         self.seen.contains_key(&(pid, start))
     }
@@ -146,6 +159,10 @@ pub fn leftover_helpers(procs: &[Proc], own: u32, mut mark: impl FnMut(&Proc) ->
     helpers
 }
 
+pub(super) fn is_core(p: &Proc) -> bool {
+    p.name.starts_with("herdr-core")
+}
+
 pub(super) fn is_helper(p: &Proc) -> bool {
     let exe = p.exe.as_deref().map(|e| e.to_string_lossy());
     p.name == "dns-sd"
@@ -163,10 +180,11 @@ pub fn read_and_helpers(
     own: u32,
     claudes: &HashSet<u32>,
     claude_exe: Option<&Path>,
+    orphans: &HashSet<u32>,
     mut mark: impl FnMut(&Proc) -> Mark,
 ) -> (Vec<Reading>, Vec<u32>) {
     let helpers = leftover_helpers(procs, own, &mut mark);
-    let mut readings = read(procs, own, claudes, claude_exe, mark);
+    let mut readings = read(procs, own, claudes, claude_exe, orphans, mark);
     readings.retain(|r| !helpers.contains(&r.pid));
     (readings, helpers)
 }
@@ -176,12 +194,13 @@ pub fn read(
     own: u32,
     claudes: &HashSet<u32>,
     claude_exe: Option<&Path>,
+    orphans: &HashSet<u32>,
     mut mark: impl FnMut(&Proc) -> Mark,
 ) -> Vec<Reading> {
     let parents: HashMap<u32, Option<u32>> = procs.iter().map(|p| (p.pid, p.parent)).collect();
-    let in_daemon = |mut pid: u32| {
+    let under = |mut pid: u32, top: &dyn Fn(u32) -> bool| {
         for _ in 0..=parents.len() {
-            if pid == own {
+            if top(pid) {
                 return true;
             }
             match parents.get(&pid) {
@@ -193,7 +212,7 @@ pub fn read(
     };
     let marks: HashMap<u32, Mark> = procs
         .iter()
-        .filter(|p| !in_daemon(p.pid))
+        .filter(|p| !under(p.pid, &|at| at == own))
         .map(|p| (p.pid, mark(p)))
         .collect();
     let mut owner: HashMap<u32, &str> = marks
@@ -229,6 +248,7 @@ pub fn read(
     }
     procs
         .iter()
+        .filter(|p| !is_core(p))
         .filter_map(|p| {
             let agent = owner.get(&p.pid)?;
             Some(Reading {
@@ -239,6 +259,9 @@ pub fn read(
                 protected: claudes.contains(&p.pid)
                     || p.name == "claude"
                     || claude_exe.is_some_and(|exe| p.exe.as_deref() == Some(exe)),
+                orphan: under(p.pid, &|at| {
+                    orphans.contains(&at) && owner.get(&at) == Some(agent)
+                }),
                 name: p.name.clone(),
             })
         })
@@ -311,7 +334,7 @@ mod tests {
             proc(12, 11, "helper", 40 * GB),
             proc(20, 1, "python3", 40 * GB),
         ];
-        let got = read(&procs, 10, &HashSet::new(), None, |_| {
+        let got = read(&procs, 10, &HashSet::new(), None, &HashSet::new(), |_| {
             Mark::Agent("N".into())
         });
         assert_eq!(got.iter().map(|r| r.pid).collect::<Vec<_>>(), vec![20]);
@@ -344,11 +367,18 @@ mod tests {
             _ => vec![format!("{MARK}N")],
         };
         let mut marks = Marks::new(vec![SOCK.into()], DATA.into(), |_| false);
-        let got = read(&procs, 10, &HashSet::new(), Some(&claude), |p| {
-            marks.mark(p.pid, p.start, &HashSet::new(), || {
-                env(p.pid).into_iter().map(OsString::from).collect()
-            })
-        });
+        let got = read(
+            &procs,
+            10,
+            &HashSet::new(),
+            Some(&claude),
+            &HashSet::new(),
+            |p| {
+                marks.mark(p.pid, p.start, &HashSet::new(), || {
+                    env(p.pid).into_iter().map(OsString::from).collect()
+                })
+            },
+        );
         assert_eq!(got.iter().map(|r| r.pid).collect::<Vec<_>>(), vec![20, 23]);
         assert_eq!(decide(&got, 1, 1), vec![20]);
     }
@@ -402,6 +432,97 @@ mod tests {
     }
 
     #[test]
+    fn amg12_only_a_dead_run_of_this_project_missing_from_the_rail_is_an_orphan() {
+        let env = |agent: &str, socket: &str, data: Option<&str>| {
+            [
+                Some(format!("{MARK}{agent}")),
+                Some(format!("{SOCKET}{socket}")),
+                data.map(|data| format!("{PROJECT_DATA}={data}")),
+            ]
+            .into_iter()
+            .flatten()
+            .map(OsString::from)
+            .collect::<Vec<_>>()
+        };
+        let gone = "/T/2-roundup-61655.sock";
+        let answered = "/T/roundup-90000.sock";
+        let other = "/d/projects/other-fedcba9876543210";
+        let mut marks = Marks::new(vec![SOCK.into()], DATA.into(), |socket| {
+            socket == Path::new("/T/roundup-90000.sock")
+        });
+        let live = HashSet::from(["7".to_owned()]);
+        let mut orphan = |pid, environ: Vec<OsString>| {
+            marks.mark(pid, 1, &live, || environ);
+            marks.orphan(pid, 1, &live, |agent| agent == "378")
+        };
+        assert!(orphan(1, env("1092", gone, Some(DATA))));
+        for (pid, environ, kept) in [
+            (2, env("378", gone, Some(DATA)), "an Agent on the Rail"),
+            (3, env("7", gone, Some(DATA)), "an Agent live here"),
+            (4, env("1092", gone, Some(other)), "another Project's"),
+            (5, env("1092", gone, None), "no data folder"),
+            (
+                6,
+                env("1092", answered, Some(DATA)),
+                "a socket that answers",
+            ),
+            (7, env("1063", SOCK, Some(DATA)), "this Daemon's own socket"),
+            (8, vec![], "a hidden environment"),
+        ] {
+            assert!(!orphan(pid, environ), "{kept} is no orphan");
+        }
+    }
+
+    #[test]
+    fn amg12_an_orphans_tree_is_read_and_its_core_and_its_neighbours_are_not() {
+        let proc = |pid, parent, name: &str| Proc {
+            pid,
+            parent: Some(parent),
+            start: 1,
+            name: name.into(),
+            memory: GB,
+            exe: None,
+            args: vec![],
+            age: 0,
+        };
+        let procs = vec![
+            proc(50, 1, "herdr-core"),
+            proc(60, 50, "claude"),
+            proc(61, 60, "zsh"),
+            proc(62, 61, "node"),
+            proc(63, 60, "herdr-core"),
+            proc(64, 60, "claude"),
+            proc(65, 60, "rupd"),
+            proc(70, 50, "claude"),
+            proc(80, 1, "claude"),
+        ];
+        let got = read(
+            &procs,
+            10,
+            &HashSet::new(),
+            None,
+            &HashSet::from([60]),
+            |p| match p.pid {
+                50 | 60 | 62 | 63 | 80 => Mark::Agent("1092".into()),
+                61 => Mark::Hidden,
+                64 => Mark::Agent("2".into()),
+                70 => Mark::Agent("3".into()),
+                _ => Mark::Other,
+            },
+        );
+        let orphans: Vec<u32> = got.iter().filter(|r| r.orphan).map(|r| r.pid).collect();
+        assert_eq!(orphans, vec![60, 61, 62]);
+        assert!(
+            got.iter().all(|r| r.pid != 50 && r.pid != 63),
+            "a core is never read, whatever its mark"
+        );
+        assert!(
+            decide(&got, 1, 1).iter().all(|pid| *pid != 60),
+            "the budget never ends a claude"
+        );
+    }
+
+    #[test]
     fn amg11_a_marked_leftover_helper_is_not_a_reading() {
         let chrome = "/x/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing";
         let proc = |pid, parent, name: &str, exe: &str, age| Proc {
@@ -418,9 +539,10 @@ mod tests {
             proc(12, 1, "Google Chrome for Testing", chrome, 10 * 3600),
             proc(20, 1, "python3.13", "/usr/bin/python3.13", 10 * 3600),
         ];
-        let (readings, helpers) = read_and_helpers(&procs, 1000, &HashSet::new(), None, |_| {
-            Mark::Agent("N".into())
-        });
+        let (readings, helpers) =
+            read_and_helpers(&procs, 1000, &HashSet::new(), None, &HashSet::new(), |_| {
+                Mark::Agent("N".into())
+            });
         assert_eq!(helpers, vec![12]);
         assert_eq!(readings.iter().map(|r| r.pid).collect::<Vec<_>>(), vec![20]);
         assert!(decide(&readings, 32 * GB, 1).is_empty());
@@ -510,7 +632,7 @@ mod tests {
             age: 0,
         };
         let marked = |procs: &[Proc]| {
-            read(procs, 10, &HashSet::new(), None, |_| {
+            read(procs, 10, &HashSet::new(), None, &HashSet::new(), |_| {
                 Mark::Agent("N".into())
             })
             .iter()
@@ -542,11 +664,18 @@ mod tests {
             proc(41, 40),
             proc(42, 41),
         ];
-        let got = read(&procs, 10, &HashSet::new(), None, |p| match p.pid {
-            32 | 42 => Mark::Agent("N".into()),
-            40 => Mark::Other,
-            _ => Mark::Hidden,
-        });
+        let got = read(
+            &procs,
+            10,
+            &HashSet::new(),
+            None,
+            &HashSet::new(),
+            |p| match p.pid {
+                32 | 42 => Mark::Agent("N".into()),
+                40 => Mark::Other,
+                _ => Mark::Hidden,
+            },
+        );
         assert_eq!(
             got.iter().map(|r| r.pid).collect::<HashSet<_>>(),
             [30, 31, 32, 42].into(),
