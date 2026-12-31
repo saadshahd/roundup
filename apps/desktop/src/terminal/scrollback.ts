@@ -35,7 +35,7 @@ export const restoreScrollback = async (
   }
 
   if (bytes.length > 0) {
-    if (emulator.parsesOffThread === true && emulator.write.length >= 2) {
+    if (emulator.parsesOffThread === true) {
       await new Promise<void>((resolve) => emulator.write(bytes, resolve));
     } else {
       emulator.write(bytes);
