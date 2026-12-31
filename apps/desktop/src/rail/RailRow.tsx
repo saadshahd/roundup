@@ -234,9 +234,7 @@ export const RailRowView = (props: {
   const statusLabel = () => {
     const status = doorStatus();
 
-    if (door()?.ended_by === "asleep") return copy.asleep;
-
-    return status?.kind === "error" && connected.rail.dismissed(props.row.node) ? copy.dismissedFailure(status.label) : status?.label ?? "";
+    return door()?.ended_by === "asleep" ? copy.asleep : status?.kind === "error" && connected.rail.dismissed(props.row.node) ? copy.dismissedFailure(status.label) : status?.label ?? "";
   };
 
   const offRow = (): string[] => {

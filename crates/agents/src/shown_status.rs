@@ -3,8 +3,6 @@ use contracts::{Kind, Status};
 use crate::ASLEEP;
 use crate::ask_holder::{Hold, shown};
 
-/// A33: an `idle` Status of an Agent that waits on blocker `wait` reads `blocked`; every other
-/// Kind keeps its own.
 fn waiting_on(status: &Status, wait: Option<u32>) -> Status {
     match (status.kind, wait) {
         (Kind::Idle, Some(blocker)) => Status {
