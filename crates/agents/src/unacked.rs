@@ -8,8 +8,8 @@ impl Shared {
     pub(crate) async fn unacked_interrupt(self: &Arc<Self>, id: &str, name: &str) -> String {
         let key = id.to_owned();
         let running = self
-            .on_core(here!(), move |shared| {
-                shared
+            .on_state(here!(), move |state| {
+                state
                     .runs()
                     .agent(&key)
                     .and_then(|agent| agent.facts.tool_call.as_ref())
@@ -17,7 +17,7 @@ impl Shared {
                         tracked.call.state == contracts::agent::ToolCallState::Running
                     })
                     .map(|tracked| {
-                        let age = ((shared.clock)() - tracked.call.started).max(0) / 1000;
+                        let age = ((state.shared().clock)() - tracked.call.started).max(0) / 1000;
                         format!(
                             "running tool call: {} (started {age}s ago)",
                             tracked.call.tool
