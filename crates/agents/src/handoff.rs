@@ -42,8 +42,8 @@ impl Agents {
         let caller_id = caller.id.clone();
         let pin_len = self
             .shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                Ok(shared
+            .on_state(here!(), move |state| -> Result<_, RpcError> {
+                Ok(state
                     .rail()
                     .pin(crate::rail::agent_id(&caller_id)?)?
                     .as_ref()
@@ -463,18 +463,18 @@ impl Agents {
     pub async fn pickable(&self, id: &str, live: bool) -> Result<RailNode, RpcError> {
         let id = id.to_owned();
         self.shared
-            .on_core(here!(), move |shared| -> Result<RailNode, RpcError> {
+            .on_state(here!(), move |state| -> Result<RailNode, RpcError> {
                 let door = crate::rail::agent_id(&id)
-                    .and_then(|node| shared.rail().node(node))
+                    .and_then(|node| state.rail().node(node))
                     .is_ok_and(|node| node.kind() == NodeKind::Workstream);
-                let node = shared.node(&id)?;
+                let node = state.shared().node(&id)?;
                 if door || node.kind() != NodeKind::Agent {
                     return Err(RpcError::conflict(format!(
                         "{id} is a Door: nothing to pick up"
                     )));
                 }
                 if !live
-                    && matches!(shared.runs().slot(&id), Some(Slot::Running(run)) if !run.ended())
+                    && matches!(state.runs().slot(&id), Some(Slot::Running(run)) if !run.ended())
                 {
                     return Err(RpcError::conflict(format!(
                         "{id} is running: nothing to pick up"
@@ -519,8 +519,8 @@ impl Agents {
     ) -> Result<Option<(String, String)>, RpcError> {
         let id = id.to_owned();
         self.shared
-            .on_core(here!(), move |shared| {
-                shared.mark_quota_exhausted(&id, until)
+            .on_state(here!(), move |state| {
+                state.shared().mark_quota_exhausted(&id, until)
             })
             .await
     }
@@ -543,8 +543,8 @@ impl Agents {
         let wire = id.to_owned();
         let (role, pin) = self
             .shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                let rail = shared.rail();
+            .on_state(here!(), move |state| -> Result<_, RpcError> {
+                let rail = state.rail();
                 let key = crate::rail::agent_id(&wire)?;
                 Ok((rail.role(key)?, rail.pin(key)?))
             })
