@@ -66,6 +66,7 @@ mod ise8838_tests;
 mod jobs;
 mod link;
 mod load;
+mod mac_load;
 mod mac_overload;
 mod machine_install;
 mod machines;
