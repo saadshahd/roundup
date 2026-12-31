@@ -547,7 +547,7 @@ impl Run {
         (status, completion)
     }
 
-    pub(crate) fn sleep(&mut self, at: i64) -> Option<Status> {
+    pub(crate) fn fall_asleep(&mut self, at: i64) -> Option<Status> {
         if self.end.is_some() || self.end_hint.is_some() {
             return None;
         }

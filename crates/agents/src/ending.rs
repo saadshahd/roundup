@@ -469,7 +469,7 @@ impl Shared {
                     }
                     let shared = state.shared();
                     let slept = (ending == Ending::Asleep)
-                        .then(|| run.sleep((shared.clock)()))
+                        .then(|| run.fall_asleep((shared.clock)()))
                         .flatten();
                     if let Some(status) = slept {
                         shared.rail_view.set_quiet(id, None);
