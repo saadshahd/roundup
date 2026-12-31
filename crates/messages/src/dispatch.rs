@@ -39,8 +39,8 @@ fn require_readable(ctx: &Ctx, message: &Message) -> Result<(), Error> {
         return Ok(());
     }
     Err(Error::forbidden(format!(
-        "{} may not read message {}",
-        ctx.actor.id, message.id
+        "{} may not read message {}; it is between {} and {}",
+        ctx.actor.id, message.id, message.from.id, message.to
     )))
 }
 
