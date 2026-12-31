@@ -36,11 +36,12 @@ import { drawFacts, drawFold, drawPath, Age, MarkGlyph } from "./path";
 import { narrowShows } from "./kept";
 import { PanelSheet, createSheet, type Pane } from "./PanelSheet";
 import { itemWalk } from "./itemWalk";
+import { createQueuedPress, withLiveButton } from "./queued";
 import type { Slot } from "@contracts/extension_board/Slot";
 import type { MenuItem } from "@contracts/extension_board/MenuItem";
 import type { PanelAction } from "@contracts/extension/PanelAction";
 
-type Context = { copy: (text: string) => void; panel: Panel; render: string; dir: string; down: boolean; focused: boolean; spent: boolean; chosen: string | undefined; choose: (id: string) => void; forget: () => void; click: (element: string, inputs?: Record<string, string>) => Promise<void>; sheet: (id: string) => void; ask: (item: string) => void; answer: (todo: number, choice: string) => void; open: (agent: string) => void; openFile: (path: string) => void; draft: (id: string) => string | undefined; type: (id: string, value: string) => void };
+type Context = { copy: (text: string) => void; panel: Panel; render: string; dir: string; down: boolean; focused: boolean; spent: boolean; chosen: string | undefined; choose: (id: string) => void; forget: () => void; click: (element: string, inputs?: Record<string, string>) => Promise<void>; sheet: (id: string) => void; ask: (item: string) => void; answer: (todo: number, choice: string) => void; open: (agent: string) => void; openFile: (path: string) => void; draft: (id: string) => string | undefined; type: (id: string, value: string) => void; later: (id: string) => void; pending: () => boolean; edited: () => void };
 
 const draw = (id: string, context: Context): JSX.Element => {
   const element = context.panel.elements[id];
@@ -80,7 +81,7 @@ const PanelInput = (props: { element: Of<"input">; id: string; context: Context 
     <Field.Label>{props.element.label}</Field.Label>
     <Field.Input class="panel-field" type="text" data-mono={props.element.mono ? "" : undefined} value={props.context.draft(props.id) ?? props.element.value ?? ""} disabled={props.context.down} onValueChange={value => props.context.type(props.id, value)} onBlur={() => { const typed = props.context.draft(props.id);
 
- if (props.element.action == null || typed === undefined || off(props.context)) return; props.context.forget(); act(props.element.action, props.id, props.context, { [props.element.name]: typed }); }} />
+ if (props.element.action == null || typed === undefined || off(props.context)) return; props.context.forget(); props.context.edited(); act(props.element.action, props.id, props.context, { [props.element.name]: typed }); }} />
   </Field.Root>;
 
 const AddField = (props: { input: Of<"input">; button: Of<"button">; id: string; context: Context }) => {
@@ -494,15 +495,13 @@ const sheets = (element: Of<"button">): boolean => element.action.sheet != null;
 const blocked = (element: Of<"button">, context: Context): boolean => element.off === true || (sheets(element) ? context.down : opens(element) ? false : off(context));
 
 const drawRowButton = (element: Of<"button">, row: NonNullable<Of<"button">["row"]>, id: string, context: Context): JSX.Element =>
-  <button type="button" data-button="quiet" class="panel-row-button" data-selected={row.selected ? "" : undefined} aria-pressed={row.selected ? "true" : undefined} aria-disabled={blocked(element, context) ? "true" : undefined} onClick={() => blocked(element, context) ? undefined : press(element, id, context)}>
+  <button type="button" data-button="quiet" class="panel-row-button" data-selected={row.selected ? "" : undefined} aria-pressed={row.selected ? "true" : undefined} aria-disabled={blocked(element, context) && !context.pending() ? "true" : undefined} onClick={() => blocked(element, context) ? context.later(id) : press(element, id, context)}>
     <span class="panel-row-label">{element.label}<Show when={row.side}>{side => <span class="panel-row-side">{side()}</span>}</Show></span>
     <Show when={row.note}>{note => <span class="panel-meta panel-row-note">{note()}</span>}</Show>
   </button>;
 
-const ARROWS = { "↑": copy.moveUp, "↓": copy.moveDown } as const;
-
 const drawButton = (element: Of<"button">, id: string, context: Context): JSX.Element =>
-  element.row ? drawRowButton(element, element.row, id, context) : <BusyButton kind={element.main === true ? "primary" : "quiet"} busyLabel={copy.sending} aria-label={element.label === "↑" || element.label === "↓" ? ARROWS[element.label] : undefined} aria-disabled={blocked(element, context) ? "true" : undefined} onClick={() => blocked(element, context) ? undefined : press(element, id, context)}>{element.label}</BusyButton>;
+  element.row ? drawRowButton(element, element.row, id, context) : <BusyButton kind={element.main === true ? "primary" : "quiet"} busyLabel={copy.sending} aria-label={element.label === "↑" || element.label === "↓" ? (element.label === "↑" ? copy.moveUp : copy.moveDown) : undefined} aria-disabled={blocked(element, context) && !context.pending() ? "true" : undefined} onClick={() => blocked(element, context) ? context.later(id) : press(element, id, context)}>{element.label}</BusyButton>;
 
 const drawQuiet = (element: Of<"button">, id: string, context: Context): JSX.Element => {
   const Icon = element.icon ? icons[element.icon] : undefined;
@@ -517,7 +516,7 @@ const drawQuiet = (element: Of<"button">, id: string, context: Context): JSX.Ele
 };
 
 const drawDefault = (element: Of<"button">, id: string, context: Context): JSX.Element =>
-  <BusyButton kind="primary" class="panel-default" busyLabel={copy.sending} aria-disabled={blocked(element, context) ? "true" : undefined} onClick={() => blocked(element, context) ? undefined : press(element, id, context)}>
+  <BusyButton kind="primary" class="panel-default" busyLabel={copy.sending} aria-disabled={blocked(element, context) && !context.pending() ? "true" : undefined} onClick={() => blocked(element, context) ? context.later(id) : press(element, id, context)}>
     {element.label}
   </BusyButton>;
 
@@ -729,6 +728,8 @@ const ExtensionPanel = (props: { id: string; name: string; down: boolean; health
 
   const spent = () => sent() === drawing()?.render;
 
+  const queue = createQueuedPress(() => drawing()?.render, spent, id => withLiveButton(drawing(), id, (element, now) => press(element, id, contextOf(now))));
+
   const click = async (render: string, element: string, inputs: Record<string, string> = {}): Promise<void> => {
     if (props.down || sent() === render) return;
 
@@ -755,7 +756,7 @@ const ExtensionPanel = (props: { id: string; name: string; down: boolean; health
 
   const sheet = createSheet(drawing, (render, id, inputs) => { void click(render, id, inputs); });
 
-  const contextOf = ({ panel, render }: { panel: Panel; render: string }): Context => ({ copy: text => { void writeText(app, text); }, panel, render, dir: dir(), get down() { return props.down; }, get focused() { return focused(); }, get spent() { return spent(); }, get chosen() { return panels.chosen(dir()); }, choose: id => panels.choose(dir(), id), forget: () => panels.forget(dir()), click: (element, inputs) => click(render, element, inputs), openFile: path => { void app.openInEditor(path); }, draft: id => drafts()[id], type: (id, value) => setDrafts(now => ({ ...now, [id]: value })), sheet: sheet.open, ask: item => panels.askOn(props.name, item), answer: (todo, choice) => { void app.rpc("todo.answer", { id: todo, choice }); }, open });
+  const contextOf = ({ panel, render }: { panel: Panel; render: string }): Context => ({ copy: text => { void writeText(app, text); }, panel, render, dir: dir(), get down() { return props.down; }, get focused() { return focused(); }, get spent() { return spent(); }, get chosen() { return panels.chosen(dir()); }, choose: id => panels.choose(dir(), id), forget: () => panels.forget(dir()), click: (element, inputs) => click(render, element, inputs), openFile: path => { void app.openInEditor(path); }, edited: queue.edited, pending: queue.pending, later: queue.later, draft: id => drafts()[id], type: (id, value) => setDrafts(now => ({ ...now, [id]: value })), sheet: sheet.open, ask: item => panels.askOn(props.name, item), answer: (todo, choice) => { void app.rpc("todo.answer", { id: todo, choice }); }, open });
 
   const choose = (itemId: string) => {
     const now = drawing();

@@ -101,11 +101,14 @@ fn composed(tool: &str, call: &Call) -> String {
     )
 }
 
-fn agent_engine_model(shared: &Shared, agent: &str) -> (Option<String>, Option<String>) {
+fn agent_engine_model(
+    state: &crate::core::State<'_>,
+    agent: &str,
+) -> (Option<String>, Option<String>) {
     let Ok(id) = crate::rail::agent_id(agent) else {
         return (None, None);
     };
-    match shared.rail().node(id) {
+    match state.rail().node(id) {
         Ok(node) => (node.engine(), node.model()),
         Err(_) => (None, None),
     }
@@ -146,15 +149,15 @@ impl Agents {
         let (key, mut call, text) = self.failed_call(agent, tool, failure, input);
         let (agent, tool) = (agent.to_owned(), tool.to_owned());
         self.shared
-            .on_core(here!(), move |shared| -> Result<bool, RpcError> {
-                let (engine, model) = agent_engine_model(shared, &agent);
+            .on_state(here!(), move |state| -> Result<bool, RpcError> {
+                let (engine, model) = agent_engine_model(state, &agent);
                 call.engine = engine;
                 call.model = model;
-                let recorded = shared
+                let recorded = state
                     .rail()
                     .feedback_record_now(&key, &tool, &call, &text)?;
                 if recorded {
-                    shared.announce_drafts([agent].into());
+                    state.shared().announce_drafts([agent].into());
                 }
                 Ok(recorded)
             })
@@ -164,12 +167,12 @@ impl Agents {
     pub async fn names_removed_agent(&self, text: &str) -> bool {
         let text = text.to_owned();
         self.shared
-            .on_core(here!(), move |shared| {
+            .on_state(here!(), move |state| {
                 let Some(id) = AgentId::parse(&text) else {
                     let name = text.strip_prefix("name:").unwrap_or(&text);
-                    return shared.rail().once_named(name).unwrap_or(false);
+                    return state.rail().once_named(name).unwrap_or(false);
                 };
-                let rail = shared.rail();
+                let rail = state.rail();
                 rail.last_id().is_ok_and(|last| id.get() <= last) && rail.node(id).is_err()
             })
             .await
@@ -185,12 +188,12 @@ impl Agents {
         let (key, mut call, text) = self.failed_call(agent, tool, failure, input);
         let (tool, agent) = (tool.to_owned(), agent.to_owned());
         self.shared
-            .on_core(here!(), move |shared| {
-                let (engine, model) = agent_engine_model(shared, &agent);
+            .on_state(here!(), move |state| {
+                let (engine, model) = agent_engine_model(state, &agent);
                 call.engine = engine;
                 call.model = model;
-                shared.rail().feedback_record(&key, &tool, &call, &text)?;
-                shared.announce_drafts([agent].into());
+                state.rail().feedback_record(&key, &tool, &call, &text)?;
+                state.shared().announce_drafts([agent].into());
                 Ok(())
             })
             .await
@@ -199,7 +202,7 @@ impl Agents {
     pub async fn record_pending_calls(&self, pending: &[PendingCall]) -> Result<(), RpcError> {
         let pending = pending.to_vec();
         self.shared
-            .on_core(here!(), move |shared| -> Result<(), RpcError> {
+            .on_state(here!(), move |state| -> Result<(), RpcError> {
                 let mut agents = BTreeSet::new();
                 let mut causes: BTreeMap<String, Vec<String>> = BTreeMap::new();
                 for pending in &pending {
@@ -213,10 +216,10 @@ impl Agents {
                 }
                 let found: Vec<_> = pending
                     .iter()
-                    .map(|pending| agent_engine_model(shared, &pending.agent))
+                    .map(|pending| agent_engine_model(state, &pending.agent))
                     .collect();
                 {
-                    let mut rail = shared.rail();
+                    let mut rail = state.rail();
                     for (pending, (engine, model)) in pending.iter().zip(found) {
                         let call = Call {
                             time: pending.time,
@@ -243,7 +246,7 @@ impl Agents {
                         agents.insert(pending.agent.clone());
                     }
                 }
-                shared.announce_drafts(agents);
+                state.shared().announce_drafts(agents);
                 Ok(())
             })
             .await
@@ -270,12 +273,12 @@ impl Agents {
         let (tool, issue) = (params.tool, params.issue);
         let agent = agent.to_owned();
         self.shared
-            .on_core(here!(), move |shared| -> Result<Drafted, RpcError> {
-                let node = shared.node(&agent)?;
+            .on_state(here!(), move |state| -> Result<Drafted, RpcError> {
+                let node = state.shared().node(&agent)?;
                 note.engine = node.engine();
                 note.model = node.model();
-                let draft = shared.rail().feedback_note(tool.as_deref(), issue, &note)?;
-                shared.announce_drafts([agent].into());
+                let draft = state.rail().feedback_note(tool.as_deref(), issue, &note)?;
+                state.shared().announce_drafts([agent].into());
                 Ok(Drafted { draft })
             })
             .await
@@ -284,8 +287,8 @@ impl Agents {
     pub async fn feedback_draft(&self, id: &str) -> Result<Option<Draft>, RpcError> {
         let id = id.to_owned();
         self.shared
-            .on_core(here!(), move |shared| {
-                Ok(shared.rail().feedback_draft(&id)?)
+            .on_state(here!(), move |state| {
+                Ok(state.rail().feedback_draft(&id)?)
             })
             .await
     }
@@ -293,8 +296,8 @@ impl Agents {
     pub async fn feedback_drafts(&self, agent: Option<&str>) -> Result<Vec<Draft>, RpcError> {
         let agent = agent.map(str::to_owned);
         self.shared
-            .on_core(here!(), move |shared| {
-                Ok(shared.rail().feedback_drafts(agent.as_deref())?)
+            .on_state(here!(), move |state| {
+                Ok(state.rail().feedback_drafts(agent.as_deref())?)
             })
             .await
     }
@@ -302,10 +305,10 @@ impl Agents {
     pub async fn discard_feedback_draft(&self, id: &str) -> Result<(), RpcError> {
         let id = id.to_owned();
         self.shared
-            .on_core(here!(), move |shared| -> Result<(), RpcError> {
-                let kept = shared.rail().feedback_remove(&id)?;
+            .on_state(here!(), move |state| -> Result<(), RpcError> {
+                let kept = state.rail().feedback_remove(&id)?;
                 if let Some(kept) = kept {
-                    shared.announce_drafts(Self::included(&kept.draft));
+                    state.shared().announce_drafts(Self::included(&kept.draft));
                 }
                 Ok(())
             })
@@ -315,14 +318,14 @@ impl Agents {
     pub async fn drop_feedback_draft(&self, id: &str) -> Result<(), RpcError> {
         let id = id.to_owned();
         self.shared
-            .on_core(here!(), move |shared| -> Result<(), RpcError> {
-                let kept = shared
+            .on_state(here!(), move |state| -> Result<(), RpcError> {
+                let kept = state
                     .rail()
                     .feedback_remove(&id)?
                     .ok_or_else(|| RpcError::not_found(format!("feedback draft {id}")))?;
                 let agents = Self::included(&kept.draft);
-                shared.drafts.map().insert(id, kept);
-                shared.announce_drafts(agents);
+                state.shared().drafts.map().insert(id, kept);
+                state.shared().announce_drafts(agents);
                 Ok(())
             })
             .await
@@ -331,16 +334,16 @@ impl Agents {
     pub async fn restore_feedback_draft(&self, id: &str) -> Result<(), RpcError> {
         let id = id.to_owned();
         self.shared
-            .on_core(here!(), move |shared| -> Result<(), RpcError> {
+            .on_state(here!(), move |state| -> Result<(), RpcError> {
                 let kept =
-                    shared.drafts.map().remove(&id).ok_or_else(|| {
+                    state.shared().drafts.map().remove(&id).ok_or_else(|| {
                         RpcError::not_found(format!("dropped feedback draft {id}"))
                     })?;
-                if let Err(err) = shared.rail().feedback_restore(&kept) {
-                    shared.drafts.map().insert(id, kept);
+                if let Err(err) = state.rail().feedback_restore(&kept) {
+                    state.shared().drafts.map().insert(id, kept);
                     return Err(err.into());
                 }
-                shared.announce_drafts(Self::included(&kept.draft));
+                state.shared().announce_drafts(Self::included(&kept.draft));
                 Ok(())
             })
             .await
@@ -349,9 +352,9 @@ impl Agents {
     pub async fn merge_feedback_drafts(&self, ids: &[String]) -> Result<Draft, RpcError> {
         let ids = ids.to_vec();
         self.shared
-            .on_core(here!(), move |shared| -> Result<Draft, RpcError> {
-                let merged = shared.rail().feedback_merge(&ids)?;
-                shared.announce_drafts(Self::included(&merged));
+            .on_state(here!(), move |state| -> Result<Draft, RpcError> {
+                let merged = state.rail().feedback_merge(&ids)?;
+                state.shared().announce_drafts(Self::included(&merged));
                 Ok(merged)
             })
             .await

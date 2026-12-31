@@ -35,14 +35,16 @@ const saved = () => page.call<{ rail: number; collapsed?: boolean }>(`() => JSON
 
 const collapsed = () => page.call<boolean>(`() => document.querySelector('.rail').dataset.collapsed === 'true'`);
 
+const sliding = () => page.call<boolean>(`() => document.getAnimations().some(a => a.playState === 'running' && a.timeline === document.timeline && a.effect.getComputedTiming().iterations !== Infinity)`);
+
 const quiet = async () => {
   let last = -1;
 
-  for (let tries = 0; tries < 20; tries += 1) {
-    await page.call(`() => new Promise(resolve => setTimeout(resolve, 400))`);
+  for (let tries = 0; tries < 40; tries += 1) {
+    await page.call(`() => new Promise(resolve => setTimeout(resolve, 200))`);
     const now = await resizes();
 
-    if (now === last) return now;
+    if (now === last && !await sliding()) return now;
     last = now;
   }
 

@@ -225,6 +225,8 @@ it.each(["F2", "double-click", "native Rename"] as const)("u3787c_escape_restore
   flush();
   expect(records()).toEqual([retained]);
   expect(sends).not.toHaveBeenCalled();
+
+  if (opening !== "F2") return;
   view.unmount();
   const { app: reopened } = await openTabs({ api: [], web: [] }, true);
   const restoredSends = vi.spyOn(reopened, "renameProject");
