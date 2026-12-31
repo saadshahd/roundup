@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use crate::Shared;
 use crate::agent::Runs;
-use crate::core::here;
+use crate::core::{State, here};
 
 pub(crate) fn reach_of(
     nodes: &[contracts::agent::RailNode],
@@ -40,8 +40,8 @@ impl Shared {
         itself: bool,
     ) -> Result<(), RpcError> {
         let (actor, id) = (actor.clone(), id.to_owned());
-        self.on_core(here!(), move |shared| {
-            shared.guard_reach(&actor, &id, itself)
+        self.on_state(here!(), move |state| {
+            state.shared().guard_reach(&actor, &id, itself)
         })
         .await
     }
@@ -69,7 +69,9 @@ impl Shared {
             self.rail().name_or_gone(id)?
         )))
     }
+}
 
+impl State<'_> {
     pub(crate) fn guard_terminal_read(
         &self,
         actor: &Actor,

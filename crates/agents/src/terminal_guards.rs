@@ -1,5 +1,5 @@
 use super::*;
-use crate::core::here;
+use crate::core::{State, here};
 
 impl Agents {
     pub(super) fn may_steer(&self, actor: &Actor, id: &str, verb: &str) -> Result<(), RpcError> {
@@ -27,8 +27,8 @@ impl Agents {
         let (actor, terminal, owner) =
             (actor.clone(), terminal.to_owned(), owner.map(str::to_owned));
         self.shared
-            .on_core(here!(), move |shared| {
-                shared.guard_terminal_read(&actor, &terminal, owner.as_deref(), pane_readable)
+            .on_state(here!(), move |state| {
+                state.guard_terminal_read(&actor, &terminal, owner.as_deref(), pane_readable)
             })
             .await
     }
@@ -36,31 +36,30 @@ impl Agents {
     pub async fn not_a_terminal(&self, actor: &Actor, id: &str) -> RpcError {
         let (actor, id) = (actor.clone(), id.to_owned());
         self.shared
-            .on_core(here!(), move |shared| not_a_terminal(shared, &actor, &id))
+            .on_state(here!(), move |state| not_a_terminal(state, &actor, &id))
             .await
     }
 
     pub async fn guard_terminal_close(&self, terminal: &str) -> Result<(), RpcError> {
         let terminal = terminal.to_owned();
         self.shared
-            .on_core(here!(), move |shared| {
-                guard_terminal_close(shared, &terminal)
-            })
+            .on_state(here!(), move |state| guard_terminal_close(state, &terminal))
             .await
     }
 }
 
-fn not_a_terminal(shared: &Shared, actor: &Actor, id: &str) -> RpcError {
+fn not_a_terminal(state: &State<'_>, actor: &Actor, id: &str) -> RpcError {
     let mut message = format!(
         "not found: terminal {id}; a Terminal id is the terminal_id of rail.tree, not an Agent id"
     );
-    let nodes = shared.rail().tree().ok();
+    let nodes = state.rail().tree().ok();
     let named = nodes.and_then(|nodes| {
         let node = nodes
             .into_iter()
             .find(|node| node.id == id && node.kind() == NodeKind::Agent)?;
         let in_reach = actor.kind != contracts::ActorKind::Agent
-            || shared
+            || state
+                .shared()
                 .reach(&actor.id)
                 .is_ok_and(|reach| reach.contains(id));
         in_reach.then_some(node)
@@ -85,8 +84,8 @@ fn not_a_terminal(shared: &Shared, actor: &Actor, id: &str) -> RpcError {
     RpcError::new(code::NOT_FOUND, message)
 }
 
-fn guard_terminal_close(shared: &Shared, terminal: &str) -> Result<(), RpcError> {
-    let owner = shared.rail().tree()?.into_iter().find(|node| {
+fn guard_terminal_close(state: &State<'_>, terminal: &str) -> Result<(), RpcError> {
+    let owner = state.rail().tree()?.into_iter().find(|node| {
         node.kind() == NodeKind::Agent && node.terminal_id().as_deref() == Some(terminal)
     });
     match owner {
