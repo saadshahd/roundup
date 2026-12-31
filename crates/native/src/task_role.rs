@@ -43,7 +43,7 @@ pub(crate) mod tests {
         role
     }
 
-    pub fn es8859d_the_process_takes_a_role_that_lets_threads_rise() {
+    pub fn es8859d_the_role_lets_threads_rise() {
         assert_ne!(role(), DEFAULT_APPLICATION);
         assert!(allow_raised_threads().is_ok());
         assert_eq!(role(), DEFAULT_APPLICATION);
