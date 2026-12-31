@@ -30,7 +30,7 @@ import { drawStatechart } from "./Statechart";
 import { Board } from "./Board";
 import { restore, snapshot } from "./keep";
 import { drawProgress, drawSelect, drawText, drawToggle, TextArea, type Sending } from "./controls";
-import { Header, KeyHints, List, PeekCard, Segments, Slots, tracksOf } from "./parts";
+import { Header, KeyHints, List, PeekCard, Segments, Slots, tracksOf, splitAround } from "./parts";
 import { PanelMenu, panelMenu } from "./PanelMenu";
 import { drawFacts, drawFold, drawPath, Age, MarkGlyph } from "./path";
 import { narrowShows } from "./kept";
@@ -127,7 +127,7 @@ const unpicked = (drawn: JSX.Element, waits: number): JSX.Element => drawn ?? (w
 const drawStack = (element: Of<"stack">, _id: string, context: Context): JSX.Element => {
   const kindOf = (id: string) => context.panel.elements[id]?.kind;
   const waits = element.children.filter(child => kindOf(child) === "wait-row" || kindOf(child) === "fold");
-  const others = element.children.filter(child => !waits.includes(child));
+  const [others, tail] = splitAround(element.children, waits);
   const folded = waits.some(id => kindOf(id) === "fold");
   const [shows, setShows] = narrowShows(context.dir);
 
@@ -189,7 +189,7 @@ const drawStack = (element: Of<"stack">, _id: string, context: Context): JSX.Ele
           ? drawFoldOf(run.fold, run.id, context, (label, children) => listbox(label, children))
           : listbox(copy.waits, () => <For each={run.rows}>{({ id, gap }) => { const row = context.panel.elements[id];
 
- return row?.kind === "wait-row" ? drawWait(row, id, context, gap) : null; }}</For>)}</For></Show>
+ return row?.kind === "wait-row" ? drawWait(row, id, context, gap) : null; }}</For>)}</For></Show>{drawOthers(tail, context)}
         </div>
         <div class="panel-detail" data-columns={columns ? "" : undefined}>{folded ? <button type="button" data-button="quiet" class="panel-back" onClick={() => setShows("list")}>{copy.back}</button> : null}{unpicked(detail(), waits.length)}</div>
       </div>

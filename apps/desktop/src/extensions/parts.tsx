@@ -134,3 +134,9 @@ export const PeekCard = (props: { name: string; peek: Peek }): JSX.Element =>
     <h3 class="panel-peek-title" dir="auto">{props.name}</h3>
     <dl class="panel-peek-facts"><For each={props.peek.facts}>{fact => <><dt>{fact.label}</dt><dd dir="auto">{fact.value}</dd></>}</For></dl>
   </aside>;
+
+export const splitAround = (children: string[], waits: string[]): [string[], string[]] => {
+  const tail = waits.length === 0 ? [] : children.slice(children.findLastIndex(child => waits.includes(child)) + 1);
+
+  return [children.filter(child => !waits.includes(child) && !tail.includes(child)), tail];
+};

@@ -1162,6 +1162,10 @@
           "args": {}
         }
       },
+      "wait-23-title": {
+        "kind": "heading",
+        "text": "#23 Todo 23"
+      },
       "wait-23-pick": {
         "kind": "segments",
         "label": "Type",
@@ -1208,10 +1212,6 @@
         "text": "Which type is it?",
         "quiet": true
       },
-      "wait-23-title": {
-        "kind": "heading",
-        "text": "#23 Todo 23"
-      },
       "wait-23-track": {
         "kind": "step-track",
         "steps": [
@@ -1230,12 +1230,16 @@
         "title": "#23 Todo 23",
         "track": "wait-23-track",
         "children": [
+          "wait-23-title",
           "wait-23-pick",
-          "wait-23-pick-why",
-          "wait-23-title"
+          "wait-23-pick-why"
         ],
         "mark": "now-yours",
         "holder": "You"
+      },
+      "wait-21-title": {
+        "kind": "heading",
+        "text": "#21 Todo 21"
       },
       "wait-21-pick": {
         "kind": "segments",
@@ -1283,10 +1287,6 @@
         "text": "It reads like a change.",
         "quiet": true
       },
-      "wait-21-title": {
-        "kind": "heading",
-        "text": "#21 Todo 21"
-      },
       "wait-21-track": {
         "kind": "step-track",
         "steps": [
@@ -1323,13 +1323,17 @@
         "title": "#21 Todo 21",
         "track": "wait-21-track",
         "children": [
+          "wait-21-title",
           "wait-21-pick",
           "wait-21-pick-why",
-          "wait-21-title",
           "wait-21-actions"
         ],
         "mark": "now",
         "holder": "Agent"
+      },
+      "wait-22-title": {
+        "kind": "heading",
+        "text": "#22 Todo 22"
       },
       "wait-22-pick": {
         "kind": "segments",
@@ -1377,10 +1381,6 @@
         "text": "It reads like a change.",
         "quiet": true
       },
-      "wait-22-title": {
-        "kind": "heading",
-        "text": "#22 Todo 22"
-      },
       "wait-22-track": {
         "kind": "step-track",
         "steps": [
@@ -1417,13 +1417,17 @@
         "title": "#22 Todo 22",
         "track": "wait-22-track",
         "children": [
+          "wait-22-title",
           "wait-22-pick",
           "wait-22-pick-why",
-          "wait-22-title",
           "wait-22-actions"
         ],
         "mark": "now",
         "holder": "Agent"
+      },
+      "wait-24-title": {
+        "kind": "heading",
+        "text": "#24 Todo 24"
       },
       "wait-24-pick": {
         "kind": "select",
@@ -1464,10 +1468,6 @@
         "text": "It reads like a change.",
         "quiet": true
       },
-      "wait-24-title": {
-        "kind": "heading",
-        "text": "#24 Todo 24"
-      },
       "wait-24-track": {
         "kind": "step-track",
         "steps": [
@@ -1504,13 +1504,17 @@
         "title": "#24 Todo 24",
         "track": "wait-24-track",
         "children": [
+          "wait-24-title",
           "wait-24-pick",
           "wait-24-pick-why",
-          "wait-24-title",
           "wait-24-actions"
         ],
         "mark": "now",
         "holder": "Agent"
+      },
+      "wait-25-title": {
+        "kind": "heading",
+        "text": "#25 Todo 25"
       },
       "wait-25-pick": {
         "kind": "text",
@@ -1520,10 +1524,6 @@
         "kind": "text",
         "text": "It reads like a change.",
         "quiet": true
-      },
-      "wait-25-title": {
-        "kind": "heading",
-        "text": "#25 Todo 25"
       },
       "wait-25-track": {
         "kind": "step-track",
@@ -1561,9 +1561,9 @@
         "title": "#25 Todo 25",
         "track": "wait-25-track",
         "children": [
+          "wait-25-title",
           "wait-25-pick",
           "wait-25-pick-why",
-          "wait-25-title",
           "wait-25-actions"
         ],
         "mark": "now",
@@ -1615,6 +1615,10 @@
         "mark": "now",
         "holder": "Agent"
       },
+      "wait-27-title": {
+        "kind": "heading",
+        "text": "#27 Todo 27"
+      },
       "wait-27-pick": {
         "kind": "segments",
         "label": "Type",
@@ -1661,10 +1665,6 @@
         "text": "It reads like a change.",
         "quiet": true
       },
-      "wait-27-title": {
-        "kind": "heading",
-        "text": "#27 Todo 27"
-      },
       "wait-27-track": {
         "kind": "step-track",
         "steps": [
@@ -1701,9 +1701,9 @@
         "title": "#27 Todo 27",
         "track": "wait-27-track",
         "children": [
+          "wait-27-title",
           "wait-27-pick",
           "wait-27-pick-why",
-          "wait-27-title",
           "wait-27-actions"
         ],
         "mark": "now",
