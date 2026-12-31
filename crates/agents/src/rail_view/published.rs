@@ -98,7 +98,7 @@ pub(super) enum SlotSnapshot {
 
 pub(crate) struct RunSnapshot {
     pub(super) slot: SlotSnapshot,
-    pub(super) held_end: Option<Option<contracts::agent::EndedBy>>,
+    pub(super) slot_end: Option<Option<contracts::agent::EndedBy>>,
     pub(super) kept_terminal: Option<String>,
     pub(super) wait: Option<u32>,
     pub(super) ask: Option<crate::ask_holder::Hold>,
@@ -110,7 +110,6 @@ pub(crate) struct RunSnapshot {
 }
 
 impl RunSnapshot {
-    /// The one run `present` needs for the node `wire` names.
     pub(crate) fn only(wire: &str, runs: &HashMap<AgentId, Agent>) -> HashMap<AgentId, Self> {
         AgentId::parse(wire)
             .and_then(|id| Some((id, Self::from_agent(runs.get(&id)?))))
@@ -150,7 +149,7 @@ impl RunSnapshot {
             });
         Self {
             slot,
-            held_end: agent.slot.held_end(),
+            slot_end: agent.slot.slot_end(),
             kept_terminal: agent.slot.kept_terminal(),
             wait: agent.facts.wait,
             ask: agent.facts.ask.clone(),
@@ -167,7 +166,6 @@ impl RunSnapshot {
     }
 }
 
-/// What a view takes from `runs` and the Terminals, copied while `runs` was held so that they agree.
 pub(super) struct Snapshot {
     runs: HashMap<AgentId, RunSnapshot>,
     programs: Vec<(String, u32)>,
@@ -312,7 +310,6 @@ impl Shared {
         self.publish_if_pending();
     }
 
-    /// Holds `rail` and `runs` only long enough to copy them; the view is built with both free.
     fn store_view(
         &self,
         rail: MutexGuard<'_, rail::Rail>,
@@ -333,14 +330,11 @@ impl Shared {
         }
         let moved = state.moved.load(Ordering::SeqCst);
         let snapshot = self.snapshot(&runs);
-        // Only the holder of `publishing` takes the reader, so this never waits.
         let mut reader = state
             .rail_reader
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         reader.follow(&rail);
-        // Taken while `rail` still keeps writers out, so the snapshot matches `revision`.
-        // The reader cannot read it: a revision counts its own connection's writes.
         let read = reader
             .begin_read()
             .inspect_err(|error| log::warn!("agents: the view reads without a snapshot: {error}"));

@@ -18,10 +18,7 @@ use tokio::time::Instant;
 use crate::{Clock, KillsTerminals, Observation, Run, Shared, Slot, rail, watch, worktree};
 
 pub(crate) const PATIENCE: Duration = Duration::from_secs(60);
-/// Spelled out, not `STAR_HOLD`, so a changed hold fails these tests.
 pub(crate) const HOLD: Duration = Duration::from_millis(200);
-/// Agent `1`, watched over a stand-in for its Terminal's events, on tokio's clock, which these
-/// tests pause.
 pub(crate) struct Watched {
     pub(crate) _dir: tempfile::TempDir,
     pub(crate) shared: Arc<Shared>,
@@ -72,7 +69,6 @@ impl Watched {
         watched
     }
 
-    /// `named()`'s Agent past `SessionStart` and mid-turn, so a prompt to it is Busy.
     pub(crate) fn working(self) -> Self {
         let payload = json!({"hook_event_name": "UserPromptSubmit"});
         self.shared
@@ -99,7 +95,6 @@ impl Watched {
         }));
     }
 
-    /// The Kind of the next `agent.status`.
     pub(crate) async fn next_kind(&mut self) -> Kind {
         loop {
             let event = tokio::time::timeout(PATIENCE, self.events.recv())
@@ -112,7 +107,6 @@ impl Watched {
         }
     }
 
-    /// Whether an `agent.status` is waiting.
     pub(crate) fn has_news(&mut self) -> bool {
         std::iter::from_fn(|| self.events.try_recv().ok())
             .any(|event| matches!(event.data, EventData::AgentStatus(_)))
@@ -151,8 +145,6 @@ pub(crate) fn owner_agents(shared: Arc<Shared>, dir: &std::path::Path) -> crate:
     }
 }
 
-/// A `Shared` wired to a fresh temp-dir Rail and Terminals, paired with the `Bus` it was built
-/// from so a caller can subscribe to the same events.
 pub(crate) fn shared_over_temp_dir(clock: Clock) -> (tempfile::TempDir, Bus, Arc<Shared>) {
     let dir = tempfile::tempdir().unwrap();
     let bus = Bus::new();
@@ -219,7 +211,6 @@ pub(crate) fn shared_over_temp_dir(clock: Clock) -> (tempfile::TempDir, Bus, Arc
     (dir, bus, shared)
 }
 
-/// MC83: Agents routes an Agent's inbox to its Machine, and a local Agent's to this Mac.
 #[tokio::test]
 async fn mc83_agents_reaches_a_machine_agents_inbox_on_its_machine() {
     let dir = tempfile::tempdir().unwrap();
@@ -261,14 +252,12 @@ async fn mc83_agents_reaches_a_machine_agents_inbox_on_its_machine() {
     ));
 }
 
-/// Fail real Rail writes immediately; SQLite lock waiting is not the behavior under test.
 pub(crate) fn refuse_rail_writes(dir: &std::path::Path) -> rusqlite::Connection {
     let db = rusqlite::Connection::open(dir.join("agents.db")).unwrap();
     db.execute_batch("CREATE TRIGGER fail_write BEFORE UPDATE ON nodes BEGIN SELECT RAISE(ABORT,'write refused'); END;").unwrap();
     db
 }
 
-/// `Shared` wired like `shared_over_temp_dir`, but every kill fails.
 pub(crate) fn shared_with_a_failing_kill() -> (tempfile::TempDir, Arc<Shared>) {
     let dir = tempfile::tempdir().unwrap();
     let bus = Bus::new();
@@ -334,8 +323,6 @@ pub(crate) fn shared_with_a_failing_kill() -> (tempfile::TempDir, Arc<Shared>) {
     (dir, shared)
 }
 
-/// A Running Agent node, with no watcher: the tests here drive `stop`/`remove` directly, so
-/// nothing reaps its Terminal's events.
 pub(crate) fn running_agent(shared: &Shared, parent: Option<&str>) -> String {
     let id = shared
         .rail()
@@ -360,8 +347,6 @@ pub(crate) fn with_git(shared: Arc<Shared>, git: worktree::Git) -> Arc<Shared> {
     })
 }
 
-/// `shared`, with the stop judge's model replaced and the handle a spawned judge needs to fold
-/// its answer back in. The caller holds the only `Arc`.
 pub(crate) fn with_stop_model(
     shared: Arc<Shared>,
     model: impl crate::StopModel + 'static,
@@ -376,7 +361,6 @@ pub(crate) fn with_stop_model(
     })
 }
 
-/// A plain Agent node with a Terminal, with no watcher, for a test that drives `remove` directly.
 pub(crate) fn terminal_node(shared: &Shared, parent: Option<&str>) -> String {
     shared
         .rail()
@@ -386,8 +370,6 @@ pub(crate) fn terminal_node(shared: &Shared, parent: Option<&str>) -> String {
         .id
 }
 
-/// `Shared` wired like `shared_with_a_failing_kill`, but its kill succeeds from the second
-/// call on, so a retried `remove` can succeed.
 pub(crate) fn shared_with_a_flaky_kill() -> (tempfile::TempDir, Arc<Shared>) {
     let dir = tempfile::tempdir().unwrap();
     let bus = Bus::new();

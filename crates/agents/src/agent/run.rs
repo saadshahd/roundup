@@ -69,8 +69,7 @@ impl Slot {
         }
     }
 
-    /// The end cause the slot itself holds; `None` when no program fills it, so the kept cause stands.
-    pub(crate) fn held_end(&self) -> Option<Option<EndedBy>> {
+    pub(crate) fn slot_end(&self) -> Option<Option<EndedBy>> {
         match self {
             Self::Running(run) => Some(run.ended_by()),
             Self::Gone => None,
@@ -296,7 +295,6 @@ impl Fold {
     }
 }
 
-/// The first turn has not finished: until then an idle Agent shows working.
 pub(crate) fn first_turn_status(mut status: Status, awaiting: bool) -> Status {
     if status.kind == Kind::Idle && awaiting {
         status.kind = Kind::Working;

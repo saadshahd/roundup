@@ -660,7 +660,6 @@ fn pv11667e_a_publish_never_waits_for_runs_and_loses_no_wake() {
             .wakes
             .note(&event, || Some(contracts::Kind::Idle));
         shared.rail_view.touch();
-        // Dropping the Rail publishes, on the thread that holds `runs`.
         drop(shared.rail());
         drop(runs);
 

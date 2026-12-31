@@ -1,4 +1,3 @@
-//! Reading an Agent's transcript, and reading it again when it changes.
 use super::*;
 
 impl Shared {

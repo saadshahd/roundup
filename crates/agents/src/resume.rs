@@ -227,7 +227,7 @@ impl Agents {
                 shared
                     .runs()
                     .slot(&target)
-                    .and_then(Slot::held_end)
+                    .and_then(Slot::slot_end)
                     .unwrap_or(stored)
             })
             .await

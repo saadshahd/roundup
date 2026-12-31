@@ -63,8 +63,6 @@ impl std::ops::DerefMut for RunsGuard<'_> {
 }
 
 impl RunsGuard<'_> {
-    /// For a write the Rail may not show: unlike `DerefMut` it does not `touch`, so the caller
-    /// does when the view moves.
     fn unmarked(&mut self) -> &mut HashMap<AgentId, Agent> {
         &mut self.guard
     }
@@ -143,7 +141,6 @@ pub(super) struct State {
     pub(super) view: arc_swap::ArcSwapOption<published::RailView>,
     pub(super) published: AtomicU64,
     pub(super) publishing: Mutex<()>,
-    /// A read-only second connection to the Rail's file, for building the view.
     rail_reader: Mutex<rail::Rail>,
     #[cfg(test)]
     pub(super) build_hold: Mutex<Option<Box<dyn FnOnce() + Send>>>,
@@ -484,7 +481,7 @@ impl Shared {
             ) => false,
             None | Some(published::SlotSnapshot::Gone) => true,
         };
-        door.ended_by = entry.and_then(|agent| agent.held_end).unwrap_or(stored_end);
+        door.ended_by = entry.and_then(|agent| agent.slot_end).unwrap_or(stored_end);
         door.kept_terminal = entry.and_then(|agent| agent.kept_terminal.clone());
         door.has_conversation = door.can_resume;
         door.feedback_drafts = drafts.get(id).copied().unwrap_or(0);
