@@ -72,7 +72,13 @@ impl Git {
             ],
             Some(FETCH_LIMIT),
         )
-        .map_err(unreachable)?;
+        .map_err(|cause| {
+            unreachable(
+                cause
+                    .strip_prefix("remote_unreachable: ")
+                    .unwrap_or(&cause),
+            )
+        })?;
         let after = self
             .fetched_main(repo)
             .ok_or_else(|| unreachable("the fetch left no remote main"))?;

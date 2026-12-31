@@ -331,6 +331,7 @@ fn u7693b_both_calls_fail_with_their_cause_and_a_failed_fetch_changes_nothing() 
         runner.fetch_remote_main(&pair.work).unwrap_err(),
     ] {
         assert!(error.message.starts_with("remote_unreachable: "), "{error}");
+        assert!(!error.message.starts_with("remote_unreachable: remote_unreachable"), "{error}");
         assert!(
             error
                 .message
@@ -356,6 +357,7 @@ fn u7693b_both_calls_fail_with_their_cause_and_a_failed_fetch_changes_nothing() 
         slow.fetch_remote_main(&pair.work).unwrap_err(),
     ] {
         assert!(error.message.starts_with("remote_unreachable: "), "{error}");
+        assert!(!error.message.starts_with("remote_unreachable: remote_unreachable"), "{error}");
         assert!(error.message.contains("300 ms"), "{error}");
     }
     assert_eq!(pair.state(), before);

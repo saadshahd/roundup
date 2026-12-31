@@ -134,6 +134,7 @@ fn rl13238b_a_lock_held_past_the_wait_fails_with_the_locks_cause() {
     std::fs::write(lock_of(&pair), "").unwrap();
     let error = Git::from_env().fetch_remote_main(&pair.work).unwrap_err();
     assert!(error.message.starts_with("remote_unreachable: "), "{error}");
+    assert!(!error.message.starts_with("remote_unreachable: remote_unreachable"), "{error}");
     assert!(error.message.contains("main.lock"), "{error}");
     std::fs::remove_file(lock_of(&pair)).unwrap();
     assert_eq!(origin_main(&pair), before);
