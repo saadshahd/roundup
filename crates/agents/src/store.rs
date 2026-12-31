@@ -199,6 +199,7 @@ impl Agents {
                 steer: crate::SteerSettings {
                     before_steer: None,
                     interrupt_bound: interrupt_bound_from_env(),
+                    read_delay: Duration::ZERO,
                 },
                 events: events::State::new(
                     channel_deadline_from_env(),
@@ -508,6 +509,11 @@ impl Agents {
     #[must_use]
     pub fn with_interrupt_bound(self, bound: Duration) -> Self {
         self.configure(|shared| shared.steer.interrupt_bound = bound)
+    }
+
+    #[must_use]
+    pub fn with_read_delay(self, delay: Duration) -> Self {
+        self.configure(|shared| shared.steer.read_delay = delay)
     }
 
     /// B6: observe or refuse a Steer immediately before its physical Terminal write.
