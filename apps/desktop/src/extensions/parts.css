@@ -255,7 +255,7 @@
 .extension-panel[data-extension="hum"] { .panel-title + .panel-row-button { margin-top: var(--space-3); } }
 .extension-panel[data-extension="hum"] { .panel-split:has(.panel-row-button) .panel-row-label { color: var(--text); } }
 .extension-panel[data-extension="hum"] { .panel-split[data-columns] .panel-segments { border: var(--hairline-width) solid var(--hairline); } }
-.extension-panel[data-extension="hum"] [data-button="primary"][data-busy-button]:not([aria-disabled="true"]) { --button-surface: var(--accent); color: var(--surface); }
+.extension-panel.extension-panel[data-extension="hum"] [data-button="primary"][data-busy-button]:not([aria-disabled="true"]) { --button-surface: var(--accent); color: var(--surface); }
 .extension-panel[data-extension="hum"] [data-button="primary"][data-busy-button]::after { content: none; }
 .extension-panel[data-extension="hum"] { .panel-split:has(.panel-row-button) .panel-path { --panel-path-pending: var(--text); } }
 .extension-panel[data-extension="hum"] { [data-bar="save-bar"] [data-busy-button]::after { content: none; } }
