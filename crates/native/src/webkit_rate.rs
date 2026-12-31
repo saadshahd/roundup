@@ -172,6 +172,11 @@ pub(crate) mod tests {
     }
     pub(crate) fn run() {
         let tests: &[(&str, fn())] = &[
+            #[cfg(target_os = "macos")]
+            (
+                "es8859d_the_role_lets_threads_rise",
+                crate::task_role::tests::es8859d_the_role_lets_threads_rise,
+            ),
             (
                 "u3787f_invoking_display_reads_the_pointer_in_points",
                 crate::capture::tests::u3787f_invoking_display_reads_the_pointer_in_points,

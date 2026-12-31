@@ -2,6 +2,10 @@
 mod keychain;
 #[cfg(target_vendor = "apple")]
 pub use keychain::keychain_locked;
+#[cfg(target_os = "macos")]
+mod task_role;
+#[cfg(target_os = "macos")]
+pub use task_role::allow_raised_threads;
 #[cfg(all(feature = "app", target_vendor = "apple"))]
 mod error;
 #[cfg(all(feature = "app", target_vendor = "apple"))]
