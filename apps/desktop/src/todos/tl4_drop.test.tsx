@@ -118,6 +118,20 @@ it("tl4_a_workstream_drop_still_moves", async () => {
   expect(callsTo(app, "todo.assign")).toEqual([]);
 });
 
+it("u362_a_failed_move_shows_the_message", async () => {
+  const { app } = await mountTodos([todo(1)], true, RAIL, true);
+  const refusal = new RpcError(-32003, "Cannot move this Todo");
+
+  app.handlers["todo.move"] = () => { throw refusal; };
+
+  const row = await lift(at.w);
+
+  await release(at.w);
+  await waitFor(() => expect(callsTo(app, "todo.move").map(call => call.params)).toEqual([{ id: 1, home: "w" }]));
+  expect(await screen.findByRole("alert", { name: refusal.message })).toBeTruthy();
+  expect(row.isConnected).toBe(true);
+});
+
 it("tl4_a_refused_assign_keeps_the_row", async () => {
   const { app } = await mountTodos([todo(1)], true, RAIL, true);
   const refusal = new RpcError(-32003, "Agent unavailable; choose another owner");
