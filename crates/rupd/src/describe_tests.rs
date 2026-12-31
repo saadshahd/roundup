@@ -108,6 +108,34 @@ async fn i13208_an_unknown_method_in_a_known_noun_lists_that_nouns_methods() {
 }
 
 #[tokio::test]
+async fn i13234_the_reported_extension_and_panel_guesses_list_their_nouns_methods() {
+    let (_dir, daemon) = daemon();
+    for (guess, noun) in [("extension.run", "extension."), ("panel.open", "panel.")] {
+        let reply = call(&daemon, "api.describe", json!({"method": guess})).await;
+        assert_eq!(reply["error"]["code"], rpc::code::METHOD_NOT_FOUND);
+        let message = reply["error"]["message"].as_str().unwrap();
+        let listed = call(&daemon, "api.list", json!({})).await;
+        let mut names: Vec<String> = listed["result"]["methods"]
+            .as_array()
+            .map(|rows| {
+                rows.iter()
+                    .filter_map(|r| r["name"].as_str())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|n| n.starts_with(noun))
+            .map(str::to_owned)
+            .collect();
+        names.sort();
+        assert!(!names.is_empty(), "{listed}");
+        assert!(message.contains(guess), "{message}");
+        assert!(message.ends_with(&names.join(", ")), "{message}");
+        assert!(!message.contains("closest:"), "{message}");
+    }
+}
+
+#[tokio::test]
 async fn i11546_an_event_name_is_said_to_be_an_event_not_a_method() {
     let (_dir, daemon) = daemon();
     let reply = call(
