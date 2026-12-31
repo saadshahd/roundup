@@ -177,7 +177,9 @@ export const pathOf = ({ todo, kind, held, state, done, turn, question, link, pa
 
 		if (name === "Build" && group.some((raw) => raw.state !== undefined && kind.machine.states[raw.state]?.invoke?.src === "fix") && fixes > 0) step.note = `Sent back ${fixes === 1 ? "once" : `${fixes} times`}${held.failure === undefined ? "" : `: ${held.failure}`}`;
 
-		if (name === "Build" && held.changed?.pr !== undefined && last.mark !== "done") step.note = `Goes on from #${held.changed.pr}`;
+		const goesOn = name === "Build" && held.changed?.pr !== undefined && last.mark !== "done" ? `#${held.changed.pr}` : undefined;
+
+		if (goesOn !== undefined) step.note = `Goes on from ${goesOn}`;
 
 		if (name === "Build" && held.issue !== undefined && last.mark !== "done") step.note = [`Waits for GitHub to build Issue #${held.issue.number}`, ...(held.issue.prs?.length ? [`Pull requests ${held.issue.prs.map((number) => `#${number}`).join(", ")}`] : [])].join(". ");
 
@@ -187,7 +189,12 @@ export const pathOf = ({ todo, kind, held, state, done, turn, question, link, pa
 
 		if (held.draft !== undefined && isTyped(kind) && (last.state === "draft" || last.state === "pick") && last.mark !== "next") step.file = { text: "Draft", path: held.draft };
 
-		if (name === "Build" && isTyped(kind) && link !== undefined && held.pr !== undefined) step.link = { text: `#${held.pr.number}`, url: link };
+		if (name === "Build" && isTyped(kind) && link !== undefined && held.pr !== undefined) {
+			if (step.note === `Goes on from ${goesOn}`) {
+				step.note = "Goes on from";
+				step.note_link = { text: `#${held.pr.number}`, url: link };
+			} else step.link = { text: `#${held.pr.number}`, url: link };
+		}
 
 		if (name === "Merge" || name === "Merged") {
 			if (!isTyped(kind) && link !== undefined && held.pr !== undefined) step.link = { text: `#${held.pr.number}`, url: link };

@@ -124,9 +124,10 @@ describe("HU212", () => {
 
 		const els = Object.values(t.panel()?.elements ?? {});
 		const path = els.find((one) => one.kind === "path");
-		const build = path?.kind === "path" ? path.steps.find((one) => one.note === "Goes on from #7") : undefined;
+		const build = path?.kind === "path" ? path.steps.find((one) => one.note === "Goes on from" && one.note_link?.text === "#7") : undefined;
 
 		expect(build).toBeDefined();
+		expect(build?.link).toBeUndefined();
 		expect(els.some((one) => one.kind === "facts" && one.rows.some((row) => row.label === "PR" && row.link?.text === "#7" && row.value === "The build goes on from it."))).toBe(true);
 	});
 
