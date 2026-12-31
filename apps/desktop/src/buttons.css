@@ -216,7 +216,7 @@ input:is(.todo-tick, [type="range"])[data-pressed="true"]:not(:disabled, [aria-d
   white-space: normal;
 }
 
-.extension-panel:has(.panel-split[data-columns]) button[data-button="primary"] {
+.extension-panel[data-extension="hum"]:has(.panel-split[data-columns]) button[data-button="primary"] {
   --button-radius: var(--radius-control);
   --button-inline: var(--space-3);
   min-height: calc(var(--space-1) * 7.75);
@@ -229,13 +229,13 @@ input:is(.todo-tick, [type="range"])[data-pressed="true"]:not(:disabled, [aria-d
   background-color: var(--button-surface);
 }
 
-.extension-panel:has(.panel-split[data-columns]) button[data-button="primary"][aria-disabled="true"] {
+.extension-panel[data-extension="hum"]:has(.panel-split[data-columns]) button[data-button="primary"][aria-disabled="true"] {
   --button-surface: var(--button-neutral);
   color: var(--grey);
   background-color: var(--button-surface);
 }
 
-.extension-panel:has(.panel-split[data-columns]) button[data-button="primary"]:hover:not(:disabled, [aria-disabled="true"]) {
+.extension-panel[data-extension="hum"]:has(.panel-split[data-columns]) button[data-button="primary"]:hover:not(:disabled, [aria-disabled="true"]) {
   color: var(--button-key-ink);
   background-color: var(--button-surface);
 }
