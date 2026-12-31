@@ -2,21 +2,22 @@ import type { Panel } from "@contracts/extension/Panel";
 import type { Element } from "@contracts/extension/Element";
 import { createEffect, createSignal, untrack } from "solid-js";
 
-export const createQueuedPress = (render: () => string | undefined, spent: () => boolean, run: (id: string) => void) => {
+export const createQueuedPress = (render: () => string | undefined, read: () => object | undefined, spent: () => boolean, run: (id: string) => void) => {
   const [queued, setQueued] = createSignal<string>();
   let edit: string | undefined;
   const pending = () => spent() && edit === render();
 
-  createEffect(render, () => {
+  createEffect(() => ({ render: render(), read: read() }), ({ render: now }) => {
     const id = untrack(queued);
 
     if (id === undefined) return;
 
     setQueued(undefined);
-    run(id);
+
+    if (now !== edit) run(id);
   });
 
-  return { edited: () => { edit = render(); }, pending, later: (id: string) => { if (pending()) setQueued(id); } };
+  return { edited: () => { edit = render(); }, pending, drop: () => { setQueued(undefined); }, later: (id: string) => { if (pending()) setQueued(id); } };
 };
 
 type Button = Extract<Element, { kind: "button" }>;
