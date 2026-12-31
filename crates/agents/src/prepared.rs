@@ -126,8 +126,8 @@ impl Agents {
         }
         let (previous, kept) = self
             .shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                let rail = shared.rail();
+            .on_state(here!(), move |state| -> Result<_, RpcError> {
+                let rail = state.rail();
                 if enrolling && !rail.get_worktrees()?.on {
                     return Err(invalid(
                         "worktrees_off: turn the worktrees setting on first",
@@ -189,7 +189,7 @@ impl Agents {
             ..prepared
         };
         self.shared
-            .on_core(here!(), move |shared| shared.rail().set_prepared(&stored))
+            .on_state(here!(), move |state| state.rail().set_prepared(&stored))
             .await?;
         self.shared.git.set_enrolled(&canonical);
         Ok(())
@@ -198,7 +198,7 @@ impl Agents {
     pub(super) async fn prepare_directory(&self, path: &str) -> Result<(), RpcError> {
         let config = self
             .shared
-            .on_core(here!(), |shared| shared.rail().get_prepared())
+            .on_state(here!(), |state| state.rail().get_prepared())
             .await?;
         let canonical = Path::new(path)
             .canonicalize()
@@ -216,8 +216,8 @@ impl Agents {
         let owner_key = key.clone();
         let owned = self
             .shared
-            .on_core(here!(), move |shared| {
-                shared.rail().worktree_owner_of(&owner_key)
+            .on_state(here!(), move |state| {
+                state.rail().worktree_owner_of(&owner_key)
             })
             .await?;
         if owned.is_some() {
@@ -249,15 +249,15 @@ impl Agents {
         match outcome {
             Ok(()) => Ok(self
                 .shared
-                .on_core(here!(), move |shared| {
-                    shared.rail().set_prepared_unavailable(&key, None)
+                .on_state(here!(), move |state| {
+                    state.rail().set_prepared_unavailable(&key, None)
                 })
                 .await?),
             Err(message) => {
                 let first = message.lines().next().unwrap_or_default().to_owned();
                 self.shared
-                    .on_core(here!(), move |shared| {
-                        shared.rail().set_prepared_unavailable(&key, Some(&first))
+                    .on_state(here!(), move |state| {
+                        state.rail().set_prepared_unavailable(&key, Some(&first))
                     })
                     .await?;
                 Err(RpcError::internal(message))
@@ -279,7 +279,7 @@ impl Agents {
         };
         let node = crate::rail::agent_id(id)?;
         self.shared
-            .on_core(here!(), move |shared| shared.rail().resource_node(node))
+            .on_state(here!(), move |state| state.rail().resource_node(node))
             .await?;
         let (git, plan_project, plan_id) =
             (self.shared.git.bounded(), project.clone(), id.to_owned());
@@ -295,8 +295,8 @@ impl Agents {
             let unavailable = dir.clone();
             let why = self
                 .shared
-                .on_core(here!(), move |shared| {
-                    shared.rail().prepared_unavailable(&unavailable)
+                .on_state(here!(), move |state| {
+                    state.rail().prepared_unavailable(&unavailable)
                 })
                 .await?;
             if let Some(why) = why {
@@ -310,8 +310,8 @@ impl Agents {
             let (reserved_plan, reserved_for) = (plan.clone(), crate::rail::agent_id(id)?);
             let reserved = self
                 .shared
-                .on_core(here!(), move |shared| {
-                    shared.rail().reserve_prepared(reserved_for, &reserved_plan)
+                .on_state(here!(), move |state| {
+                    state.rail().reserve_prepared(reserved_for, &reserved_plan)
                 })
                 .await?;
             if !reserved {
@@ -352,8 +352,8 @@ impl Agents {
                 report_undo(
                     "mark the directory unavailable",
                     self.shared
-                        .on_core(here!(), move |shared| {
-                            shared
+                        .on_state(here!(), move |state| {
+                            state
                                 .rail()
                                 .set_prepared_unavailable(&unavailable, Some(&first))
                         })
@@ -384,7 +384,7 @@ impl Agents {
         let released = match crate::rail::agent_id(id) {
             Ok(agent) => {
                 self.shared
-                    .on_core(here!(), move |shared| shared.rail().clear_worktree(agent))
+                    .on_state(here!(), move |state| state.rail().clear_worktree(agent))
                     .await
             }
             Err(err) => Err(err),

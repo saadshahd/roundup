@@ -62,8 +62,8 @@ impl Agents {
         let now = self.now();
         Ok(self
             .shared
-            .on_core(here!(), move |shared| {
-                shared.rail().route_history(class.name(), now)
+            .on_state(here!(), move |state| {
+                state.rail().route_history(class.name(), now)
             })
             .await?)
     }
@@ -214,7 +214,7 @@ impl Agents {
         let saved = if live {
             let agent = crate::rail::agent_id(id)?;
             self.shared
-                .on_core(here!(), move |shared| shared.rail().has_conversation(agent))
+                .on_state(here!(), move |state| state.rail().has_conversation(agent))
                 .await?
         } else {
             true
@@ -231,8 +231,8 @@ impl Agents {
         let engine = parked.engine();
         let (model, effort) = (pair.model.clone(), pair.effort.clone());
         self.shared
-            .on_core(here!(), move |shared| {
-                shared.rail().set_pair(
+            .on_state(here!(), move |state| {
+                state.rail().set_pair(
                     agent,
                     engine.as_deref(),
                     model.as_deref(),
