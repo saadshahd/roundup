@@ -276,3 +276,47 @@ it("hu231_save_survives_the_redraw_the_blur_causes", async () => {
   await waitFor(() => expect(screen.getByRole("button", { name: "Save" }).hasAttribute("aria-disabled")).toBe(false));
   expect(screen.getByRole("button", { name: "Save" })).toBe(before);
 });
+
+const pressQueued = async (reply: () => Promise<null> | null) => {
+  const { app } = await mountSave();
+  const field = await screen.findByRole("textbox", { name: "Name" });
+  const press = screen.getByRole("button", { name: "Save" });
+
+  app.handlers["panel.click"] = reply;
+  field.focus();
+  fireEvent.input(field, { target: { value: "Sweep" } });
+  field.blur();
+  fireEvent.click(press);
+  await waitFor(() => expect(clicks(app)).toHaveLength(1));
+
+  return app;
+};
+
+it("hu232_a_queued_press_is_dropped_when_the_edit_changes_nothing", async () => {
+  const app = await pressQueued(() => null);
+
+  app.emit(event({ name: "panel.changed", data: { dir, render: "r1" } }));
+  await new Promise(done => setTimeout(done, 30));
+  afterEdit(app);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save" }).hasAttribute("aria-disabled")).toBe(false));
+  expect(clicks(app)).toHaveLength(1);
+});
+
+it("hu232_a_queued_press_runs_once_on_the_edit_render", async () => {
+  const app = await pressQueued(() => null);
+
+  afterEdit(app);
+  await waitFor(() => expect(clicks(app)).toHaveLength(2));
+  app.emit(event({ name: "panel.changed", data: { dir, render: "r2" } }));
+  await new Promise(done => setTimeout(done, 30));
+  expect(clicks(app)).toHaveLength(2);
+});
+
+it("hu232_a_failed_edit_drops_the_queued_press", async () => {
+  const app = await pressQueued(() => Promise.reject(new Error("refused")));
+
+  await new Promise(done => setTimeout(done, 30));
+  afterEdit(app);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save" }).hasAttribute("aria-disabled")).toBe(false));
+  expect(clicks(app)).toHaveLength(1);
+});

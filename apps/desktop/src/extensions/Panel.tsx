@@ -728,13 +728,13 @@ const ExtensionPanel = (props: { id: string; name: string; down: boolean; health
 
   const spent = () => sent() === drawing()?.render;
 
-  const queue = createQueuedPress(() => drawing()?.render, spent, id => withLiveButton(drawing(), id, (element, now) => press(element, id, contextOf(now))));
+  const queue = createQueuedPress(() => drawing()?.render, () => panels.current(dir()), spent, id => withLiveButton(drawing(), id, (element, now) => press(element, id, contextOf(now))));
 
   const click = async (render: string, element: string, inputs: Record<string, string> = {}): Promise<void> => {
     if (props.down || sent() === render) return;
 
     setSent(render);
-    await app.rpc("panel.click", { render, element, inputs });
+    await app.rpc("panel.click", { render, element, inputs }).catch(queue.drop);
   };
 
   const menuOf = (id: string): readonly MenuItem[] => {
