@@ -247,6 +247,18 @@ impl Shared {
         });
     }
 
+    pub(super) fn spawn_close_owned(&self, id: &str) {
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let (me, id) = (self.me.clone(), id.to_owned());
+        runtime.spawn(async move {
+            if let Some(shared) = me.upgrade() {
+                shared.close_owned_unless_typed(&id).await;
+            }
+        });
+    }
+
     /// AF8717f: free disk by saving and deleting ended Agents' folders when the volume holding
     /// the Project's Agent folders is under the Disk floor. Runs at each Agent end and every ten
     /// minutes; an ended folder that cannot go is logged, and nothing ended is not a failure.
