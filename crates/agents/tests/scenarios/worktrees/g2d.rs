@@ -34,7 +34,7 @@ fn counting_fixture() -> (Fixture, PathBuf, tempfile::TempDir, tempfile::TempDir
     let git = wrapped_git(
         tools.path(),
         &format!(
-            "[ \"$1\" = fetch ] && echo fetch >> '{}'\nexec \"$REAL\" \"$@\"",
+            "for a in \"$@\"; do [ \"$a\" = fetch ] && echo fetch >> '{}' && break; done\nexec \"$REAL\" \"$@\"",
             fetches.display()
         ),
     );
@@ -121,7 +121,7 @@ fn g2d_an_unreachable_remote_leaves_the_refs_and_logs_one_line() {
     let tools = tempfile::tempdir().unwrap();
     let git = wrapped_git(
         tools.path(),
-        "if [ \"$1\" = fetch ]; then sleep 30; fi\nexec \"$REAL\" \"$@\"",
+        "for a in \"$@\"; do [ \"$a\" = fetch ] && sleep 30 && break; done\nexec \"$REAL\" \"$@\"",
     )
     .with_network_limit(Duration::from_millis(300));
 

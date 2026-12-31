@@ -68,6 +68,7 @@ mod regenerate_name;
 mod remove;
 pub(crate) mod resume;
 mod resume_worktree_budget;
+mod rl13238_fetch_ref_lock;
 mod rm9142;
 mod rn9318;
 mod rq1;
