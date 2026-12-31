@@ -79,6 +79,8 @@ describe("GT53 no visible replay on return", () => {
     let atBottom = options.atBottom ?? true;
     let placeState: ScrollPlace | null = options.scrollPlace ?? null;
     let onScrollListener: (() => void) | null = null;
+    let pendingWrite: (() => void) | null = null;
+    let deferWrite = false;
 
     const emulator: Emulator = {
       parsesOffThread: options.parsesOffThread,
@@ -89,11 +91,22 @@ describe("GT53 no visible replay on return", () => {
       write: (bytes, parsed) => {
         written.push(bytes);
 
-        if (!options.parsesOffThread) now += 10;
+        const finish = () => {
+          if (!options.parsesOffThread) now += 10;
 
-        if (!restoring) paintedScreens.push(new TextDecoder().decode(bytes));
+          if (!restoring) paintedScreens.push(new TextDecoder().decode(bytes));
 
-        parsed?.();
+          parsed?.();
+        };
+
+        if (deferWrite && bytes.length > 0) {
+          deferWrite = false;
+          pendingWrite = finish;
+
+          return;
+        }
+
+        finish();
       },
       setSize: () => {},
       setFontSize: () => {},
@@ -132,6 +145,15 @@ describe("GT53 no visible replay on return", () => {
       paintedScreens,
       resets: () => resets,
       restoring: () => restoring,
+      deferNextWrite: () => {
+        deferWrite = true;
+      },
+      completeDeferredWrite: () => {
+        const done = pendingWrite;
+
+        pendingWrite = null;
+        done?.();
+      },
     };
   };
 
@@ -229,7 +251,7 @@ describe("GT53 no visible replay on return", () => {
     fake.paintedScreens.length = 0;
 
     app.emitOutput("t-a", "CHUNK-0-".padEnd(8192, "a"));
-    now += 250;
+    now += 1100;
     app.emitOutput("t-a", "CHUNK-1-".padEnd(8192, "b"));
     app.emitOutput("t-a", "CHUNK-2-".padEnd(8192, "c"));
 
@@ -240,6 +262,81 @@ describe("GT53 no visible replay on return", () => {
     await vi.waitFor(() => expect(snapshotCount).toBe(2));
     expect(fake.paintedScreens.some((s) => s.startsWith("CHUNK-2-"))).toBe(false);
     expect(decoded(fake.written)).toContain("FINAL+SCROLLBACK");
+    screens.dispose();
+  });
+
+  it("gt53_write_in_flight_with_watch_frame_pending_waits_for_write_on_return", async () => {
+    const { app, connected } = await connectFakeProject([node("a")], [info("t-a")]);
+    const fake = makeEmulator({ parsesOffThread: true, jumpOnReturn: true, atBottom: true });
+    const screens = createRoot(() => createScreens(connected, () => fake.emulator));
+    let snapshotCount = 0;
+
+    app.handlers["terminal.snapshot"] = ({ id }) => {
+      snapshotCount += 1;
+      const pos = app.outputPositions.get(id) ?? 0;
+
+      return snapshotCount === 1 ? snapshotOf("INIT", 0) : snapshotOf("FINAL+SCROLLBACK", pos);
+    };
+
+    screens.show("t-a", document.body.appendChild(document.createElement("div")));
+    await subscribed(app, "t-a");
+    await vi.waitFor(() => expect(snapshotCount).toBe(1));
+    await vi.waitFor(() => expect(decoded(fake.written)).toContain("INIT"));
+    fake.written.length = 0;
+
+    app.emitOutput("t-a", "FIRST");
+    fake.deferNextWrite();
+    app.emitOutput("t-a", "IN-FLIGHT");
+
+    setVisibility("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    app.emitOutput("t-a", "WHILE-HIDDEN");
+
+    setVisibility("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await Promise.resolve();
+
+    expect(snapshotCount).toBe(1);
+
+    fake.completeDeferredWrite();
+    await vi.waitFor(() => expect(snapshotCount).toBe(2));
+    expect(decoded(fake.written)).toContain("FINAL+SCROLLBACK");
+    screens.dispose();
+  });
+
+  it("gt53_slow_visible_frames_make_progress_without_snapshot_loop", async () => {
+    const { app, connected } = await connectFakeProject([node("a")], [info("t-a")]);
+    const fake = makeEmulator({ parsesOffThread: true, jumpOnReturn: true, atBottom: true });
+    const screens = createRoot(() => createScreens(connected, () => fake.emulator));
+    let snapshotCount = 0;
+
+    app.handlers["terminal.snapshot"] = ({ id }) => {
+      snapshotCount += 1;
+      const pos = app.outputPositions.get(id) ?? 0;
+
+      return snapshotCount === 1 ? snapshotOf("INIT", 0) : snapshotOf("AFTER-FIRST-STALL", pos);
+    };
+
+    screens.show("t-a", document.body.appendChild(document.createElement("div")));
+    await subscribed(app, "t-a");
+    await vi.waitFor(() => expect(snapshotCount).toBe(1));
+    await vi.waitFor(() => expect(decoded(fake.written)).toContain("INIT"));
+    fake.written.length = 0;
+    fake.paintedScreens.length = 0;
+
+    app.emitOutput("t-a", "CHUNK-0");
+    now += 1100;
+    app.emitOutput("t-a", "CHUNK-1");
+    flushFrames();
+    await vi.waitFor(() => expect(snapshotCount).toBe(2));
+
+    app.emitOutput("t-a", "SLOW-0");
+    now += 1100;
+    app.emitOutput("t-a", "SLOW-VISIBLE-PROGRESS");
+    flushFrames();
+
+    expect(fake.paintedScreens).toContain("SLOW-VISIBLE-PROGRESS");
+    expect(snapshotCount).toBe(2);
     screens.dispose();
   });
 
@@ -288,7 +385,40 @@ describe("GT53 no visible replay on return", () => {
     screens.dispose();
   });
 
-  it("gt53_held_backlog_stays_bounded_on_long_absence", () => {
+  it("gt53_held_backlog_stays_bounded_and_reports_consumed_while_away", async () => {
+    const { app, connected } = await connectFakeProject([node("a")], [info("t-a")]);
+    const fake = makeEmulator({ parsesOffThread: true, jumpOnReturn: true, atBottom: true });
+    const screens = createRoot(() => createScreens(connected, () => fake.emulator));
+    let snapshotCount = 0;
+
+    app.handlers["terminal.snapshot"] = ({ id }) => {
+      snapshotCount += 1;
+      const pos = app.outputPositions.get(id) ?? 0;
+
+      return snapshotCount === 1 ? snapshotOf("INIT", 0) : snapshotOf("FINAL+SCROLLBACK", pos);
+    };
+
+    screens.show("t-a", document.body.appendChild(document.createElement("div")));
+    await subscribed(app, "t-a");
+    await vi.waitFor(() => expect(snapshotCount).toBe(1));
+    const subscription = app.outputSubscriptions[0];
+
+    if (!subscription) throw new Error("expected active output subscription");
+
+    setVisibility("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    app.emitOutput("t-a", "A".repeat(70_000));
+
+    expect(snapshotCount).toBe(1);
+    expect(subscription.consumed.at(-1)).toBeGreaterThanOrEqual(70_000);
+
+    setVisibility("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.waitFor(() => expect(snapshotCount).toBe(2));
+    screens.dispose();
+  });
+
+  it("gt53_place_bounds_queued_bytes_when_write_in_flight", () => {
     const stream = createStream();
     const chunk = new Uint8Array(65_536);
 

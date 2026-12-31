@@ -34,7 +34,9 @@ const TARGET_PARSE_MS = 2;
 
 const FRAME_PARSE_MS = 4;
 
-const FRAME_STALL_MS = 200;
+const FRAME_STALL_MS = 1000;
+
+const STALL_COOLDOWN_MS = 5000;
 
 const MIN_CHUNK_BYTES = 512;
 
@@ -54,7 +56,9 @@ export type Stream = Backlog & {
   restoring: boolean;
   parsing: boolean;
   frameId: number | null;
+  watchFrameId: number | null;
   frameScheduledAt: number | null;
+  lastStallRestoreAt: number | null;
   spent: number;
   chunk: number;
   lost: boolean;
@@ -87,7 +91,7 @@ export type PumpDeps<H extends PumpHolder> = {
 
 export const createStream = (): Stream => ({
   phase: { kind: "subscribing", early: [] }, position: 0,
-  ...createBacklog(), after: null, restoring: false, parsing: false, frameId: null, frameScheduledAt: null, spent: 0, chunk: MAX_CHUNK_BYTES, lost: false, skipBacklog: false, reported: 0,
+  ...createBacklog(), after: null, restoring: false, parsing: false, frameId: null, watchFrameId: null, frameScheduledAt: null, lastStallRestoreAt: null, spent: 0, chunk: MAX_CHUNK_BYTES, lost: false, skipBacklog: false, reported: 0,
 });
 
 const isOpen = (stream: Stream): boolean => stream.phase.kind !== "released";
@@ -190,6 +194,46 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
 
   const isAway = (): boolean => document.visibilityState === "hidden";
 
+  const dropHeldBacklog = (stream: Stream): void => {
+    clearBacklog(stream);
+    stream.after = stream.position;
+    stream.lost = true;
+    stream.skipBacklog = true;
+    reportConsumed(stream, true);
+  };
+
+  const canStallJump = (stream: Stream): boolean =>
+    stream.lastStallRestoreAt === null || performance.now() - stream.lastStallRestoreAt >= STALL_COOLDOWN_MS;
+
+  const frameStalled = (stream: Stream): boolean =>
+    stream.frameScheduledAt !== null && performance.now() - stream.frameScheduledAt >= FRAME_STALL_MS && canStallJump(stream);
+
+  const finishFrame = (id: string, holder: H, stream: Stream, scheduledAt: number, yielded: boolean): void => {
+    if (yielded) {
+      stream.frameId = null;
+      stream.parsing = false;
+    } else {
+      stream.watchFrameId = null;
+    }
+
+    stream.frameScheduledAt = null;
+
+    if (performance.now() - scheduledAt >= FRAME_STALL_MS && (waiting(stream) > 0 || stream.lost) && canJump(holder) && canStallJump(stream)) {
+      stream.skipBacklog = true;
+    }
+
+    if (isOpen(stream) && holder.stream === stream) settle(id, holder, stream);
+  };
+
+  const watchFrame = (id: string, holder: H, stream: Stream): void => {
+    if (stream.frameId !== null || stream.watchFrameId !== null || stream.frameScheduledAt !== null) return;
+
+    const scheduledAt = performance.now();
+
+    stream.frameScheduledAt = scheduledAt;
+    stream.watchFrameId = requestAnimationFrame(() => finishFrame(id, holder, stream, scheduledAt, false));
+  };
+
   const onReturn = (): void => {
     if (isAway()) return;
 
@@ -206,6 +250,11 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
         entry.stream.parsing = false;
       }
 
+      if (entry.stream.watchFrameId !== null) {
+        cancelAnimationFrame(entry.stream.watchFrameId);
+        entry.stream.watchFrameId = null;
+      }
+
       entry.stream.frameScheduledAt = null;
       settle(id, entry.holder, entry.stream);
     }
@@ -216,32 +265,15 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
   // listener-owner: removed in pump.dispose()
   document.addEventListener("visibilitychange", onVisibility);
 
-  const watchFrame = (id: string, holder: H, stream: Stream): void => {
-    if (stream.frameId !== null || stream.frameScheduledAt !== null) return;
-
-    const scheduledAt = performance.now();
-
-    stream.frameScheduledAt = scheduledAt;
-    stream.frameId = requestAnimationFrame(() => {
-      stream.frameId = null;
-      stream.frameScheduledAt = null;
-
-      if (performance.now() - scheduledAt >= FRAME_STALL_MS && waiting(stream) > 0 && canJump(holder)) {
-        stream.skipBacklog = true;
-      }
-
-      if (isOpen(stream) && holder.stream === stream) settle(id, holder, stream);
-    });
-  };
-
-  const frameStalled = (stream: Stream): boolean =>
-    stream.frameScheduledAt !== null && performance.now() - stream.frameScheduledAt >= FRAME_STALL_MS;
-
   const drain = (id: string, holder: H, stream: Stream): void => {
     if (stream.restoring || stream.parsing || stream.after === null || !isOpen(stream)) return;
 
-    if ((isAway() || frameStalled(stream)) && canJump(holder)) {
-      stream.skipBacklog = true;
+    const stalled = frameStalled(stream);
+
+    if ((isAway() || stalled) && canJump(holder)) {
+      if (stalled) stream.lastStallRestoreAt = performance.now();
+
+      dropHeldBacklog(stream);
 
       return;
     }
@@ -283,20 +315,15 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
 
             if (stream.frameId !== null) cancelAnimationFrame(stream.frameId);
 
+            if (stream.watchFrameId !== null) {
+              cancelAnimationFrame(stream.watchFrameId);
+              stream.watchFrameId = null;
+            }
+
             const scheduledAt = performance.now();
 
             stream.frameScheduledAt = scheduledAt;
-            stream.frameId = requestAnimationFrame(() => {
-              stream.frameId = null;
-              stream.frameScheduledAt = null;
-              stream.parsing = false;
-
-              if (performance.now() - scheduledAt >= FRAME_STALL_MS && waiting(stream) > 0 && canJump(holder)) {
-                stream.skipBacklog = true;
-              }
-
-              if (isOpen(stream) && holder.stream === stream) settle(id, holder, stream);
-            });
+            stream.frameId = requestAnimationFrame(() => finishFrame(id, holder, stream, scheduledAt, true));
 
             return;
           }
@@ -406,6 +433,12 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
   const settle = (id: string, holder: H, stream: Stream): void => {
     if (stream.parsing) return;
 
+    if (isAway() && canJump(holder)) {
+      dropHeldBacklog(stream);
+
+      return;
+    }
+
     if ((stream.lost && !stream.restoring) || consumeJumpOnReturn(holder, stream, isAway())) {
       stream.lost = false;
       stream.skipBacklog = false;
@@ -474,6 +507,11 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
       if (stream.frameId !== null) {
         cancelAnimationFrame(stream.frameId);
         stream.frameId = null;
+      }
+
+      if (stream.watchFrameId !== null) {
+        cancelAnimationFrame(stream.watchFrameId);
+        stream.watchFrameId = null;
       }
 
       stream.frameScheduledAt = null;
