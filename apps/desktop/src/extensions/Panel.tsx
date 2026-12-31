@@ -30,17 +30,18 @@ import { drawStatechart } from "./Statechart";
 import { Board } from "./Board";
 import { restore, snapshot } from "./keep";
 import { drawProgress, drawSelect, drawText, drawToggle, TextArea, type Sending } from "./controls";
-import { Header, KeyHints, List, PeekCard, Segments, Slots, tracksOf } from "./parts";
+import { Header, KeyHints, List, PeekCard, Segments, Slots, tracksOf, splitAround } from "./parts";
 import { PanelMenu, panelMenu } from "./PanelMenu";
-import { drawFacts, drawFold, drawPath, Age, MarkGlyph } from "./path";
+import { drawFacts, drawFold, drawPath, Age, bareProps, MarkGlyph } from "./path";
 import { narrowShows } from "./kept";
 import { PanelSheet, createSheet, type Pane } from "./PanelSheet";
 import { itemWalk } from "./itemWalk";
+import { createQueuedPress, withLiveButton } from "./queued";
 import type { Slot } from "@contracts/extension_board/Slot";
 import type { MenuItem } from "@contracts/extension_board/MenuItem";
 import type { PanelAction } from "@contracts/extension/PanelAction";
 
-type Context = { copy: (text: string) => void; panel: Panel; render: string; dir: string; down: boolean; focused: boolean; spent: boolean; chosen: string | undefined; choose: (id: string) => void; forget: () => void; click: (element: string, inputs?: Record<string, string>) => Promise<void>; sheet: (id: string) => void; ask: (item: string) => void; answer: (todo: number, choice: string) => void; open: (agent: string) => void; openFile: (path: string) => void; draft: (id: string) => string | undefined; type: (id: string, value: string) => void };
+type Context = { copy: (text: string) => void; panel: Panel; render: string; dir: string; down: boolean; focused: boolean; spent: boolean; chosen: string | undefined; choose: (id: string) => void; forget: () => void; click: (element: string, inputs?: Record<string, string>) => Promise<void>; sheet: (id: string) => void; ask: (item: string) => void; answer: (todo: number, choice: string) => void; open: (agent: string) => void; openFile: (path: string) => void; draft: (id: string) => string | undefined; type: (id: string, value: string) => void; later: (id: string) => void; pending: () => boolean; edited: () => void };
 
 const draw = (id: string, context: Context): JSX.Element => {
   const element = context.panel.elements[id];
@@ -74,6 +75,14 @@ const gapBefore = (waits: readonly string[], index: number, context: Context): b
 
   return (needs(before) && !needs(here)) || (finished(here) && !finished(before));
 };
+
+const PanelInput = (props: { element: Of<"input">; id: string; context: Context }) =>
+  <Field.Root class="panel-control">
+    <Field.Label>{props.element.label}</Field.Label>
+    <Field.Input class="panel-field" type="text" {...bareProps(props.element)} data-mono={props.element.mono ? "" : undefined} value={props.context.draft(props.id) ?? props.element.value ?? ""} disabled={props.context.down} onValueChange={value => props.context.type(props.id, value)} onBlur={() => { const typed = props.context.draft(props.id);
+
+ if (props.element.action == null || typed === undefined || off(props.context)) return; props.context.forget(); props.context.edited(); act(props.element.action, props.id, props.context, { [props.element.name]: typed }); }} />
+  </Field.Root>;
 
 const AddField = (props: { input: Of<"input">; button: Of<"button">; id: string; context: Context }) => {
   const [typed, setTyped] = createSignal("");
@@ -118,7 +127,7 @@ const unpicked = (drawn: JSX.Element, waits: number): JSX.Element => drawn ?? (w
 const drawStack = (element: Of<"stack">, _id: string, context: Context): JSX.Element => {
   const kindOf = (id: string) => context.panel.elements[id]?.kind;
   const waits = element.children.filter(child => kindOf(child) === "wait-row" || kindOf(child) === "fold");
-  const others = element.children.filter(child => !waits.includes(child));
+  const [others, tail] = splitAround(element.children, waits);
   const folded = waits.some(id => kindOf(id) === "fold");
   const [shows, setShows] = narrowShows(context.dir);
 
@@ -180,7 +189,7 @@ const drawStack = (element: Of<"stack">, _id: string, context: Context): JSX.Ele
           ? drawFoldOf(run.fold, run.id, context, (label, children) => listbox(label, children))
           : listbox(copy.waits, () => <For each={run.rows}>{({ id, gap }) => { const row = context.panel.elements[id];
 
- return row?.kind === "wait-row" ? drawWait(row, id, context, gap) : null; }}</For>)}</For></Show>
+ return row?.kind === "wait-row" ? drawWait(row, id, context, gap) : null; }}</For>)}</For></Show>{drawOthers(tail, context)}
         </div>
         <div class="panel-detail" data-columns={columns ? "" : undefined}>{folded ? <button type="button" data-button="quiet" class="panel-back" onClick={() => setShows("list")}>{copy.back}</button> : null}{unpicked(detail(), waits.length)}</div>
       </div>
@@ -411,7 +420,57 @@ const keyed = (key: string, items: readonly MenuItem[], context: Context): (() =
   return item?.kind === "action" ? () => act(item.action, item.id, context) : undefined;
 };
 
-const fieldsOf = (context: Context) => Object.fromEntries(Object.entries(context.panel.elements).flatMap(([id, element]) => {
+const childrenOf = (element: Panel["elements"][string]): readonly string[] => {
+  if (element.kind === "path") return element.steps.flatMap(step => step.children ?? []);
+
+  if (element.kind === "split") return [...element.left, ...element.right];
+
+  return "children" in element ? element.children : [];
+};
+
+const parentsOf = (elements: Panel["elements"]): Map<string, string> =>
+  new Map(Object.entries(elements).flatMap(([id, element]) => childrenOf(element).map(child => [child, id] as const)));
+
+const addInputs = (elements: Panel["elements"]): Set<string> => new Set(Object.values(elements).flatMap(element => {
+  const ids = element.kind === "stack" ? element.children : [];
+
+  return ids.filter((id, index) => elements[id]?.kind === "input" && elements[ids[index + 1] ?? ""]?.kind === "button");
+}));
+
+const lineage = (id: string, parents: Map<string, string>): string[] => {
+  const line: string[] = [];
+
+  for (let at: string | undefined = id; at !== undefined; at = parents.get(at)) line.push(at);
+
+  return line;
+};
+
+const depthShared = (input: string, button: string, parents: Map<string, string>): number => {
+  const above = lineage(button, parents);
+  const shared = lineage(input, parents).find(id => above.includes(id));
+
+  return shared === undefined ? 0 : above.length - above.indexOf(shared);
+};
+
+const inputFields = (context: Context, button: string | undefined): [string, string][] => {
+  const { elements } = context.panel;
+  const parents = parentsOf(elements);
+  const adds = addInputs(elements);
+  const best = new Map<string, { score: number; value: string }>();
+
+  for (const [id, element] of Object.entries(elements)) {
+    if (element.kind !== "input" || adds.has(id)) continue;
+
+    const score = button === undefined ? 0 : depthShared(id, button, parents);
+    const prior = best.get(element.name);
+
+    if (prior === undefined || score > prior.score) best.set(element.name, { score, value: context.draft(id) ?? element.value ?? "" });
+  }
+
+  return [...best].map(([name, { value }]) => [name, value]);
+};
+
+const fieldsOf = (context: Context, button?: string) => Object.fromEntries([...inputFields(context, button), ...Object.entries(context.panel.elements).flatMap(([id, element]) => {
   if (element.kind === "select") return [[element.name, element.value ?? ""]];
 
   if (element.kind === "toggle") return [[element.name, String(element.on)]];
@@ -419,10 +478,10 @@ const fieldsOf = (context: Context) => Object.fromEntries(Object.entries(context
   if (element.kind === "text-area") return [[element.name, context.draft(id) ?? element.value ?? ""]];
 
   return [];
-}));
+})]);
 
 const press = (element: Of<"button">, id: string, context: Context, inputs?: Record<string, string>): void => {
-  const fields = fieldsOf(context);
+  const fields = fieldsOf(context, id);
 
   act(element.action, id, context, Object.keys(fields).length === 0 && inputs === undefined ? undefined : { ...fields, ...inputs });
 };
@@ -435,8 +494,14 @@ const sheets = (element: Of<"button">): boolean => element.action.sheet != null;
 
 const blocked = (element: Of<"button">, context: Context): boolean => element.off === true || (sheets(element) ? context.down : opens(element) ? false : off(context));
 
+const drawRowButton = (element: Of<"button">, row: NonNullable<Of<"button">["row"]>, id: string, context: Context): JSX.Element =>
+  <button type="button" data-button="quiet" class="panel-row-button" data-selected={row.selected ? "" : undefined} aria-pressed={row.selected ? "true" : undefined} aria-disabled={blocked(element, context) && !context.pending() ? "true" : undefined} onClick={() => blocked(element, context) ? context.later(id) : press(element, id, context)}>
+    <span class="panel-row-label">{element.label}<Show when={row.side}>{side => <span class="panel-row-side">{side()}</span>}</Show></span>
+    <Show when={row.note}>{note => <span class="panel-meta panel-row-note">{note()}</span>}</Show>
+  </button>;
+
 const drawButton = (element: Of<"button">, id: string, context: Context): JSX.Element =>
-  <BusyButton kind={element.main === true ? "primary" : "quiet"} busyLabel={copy.sending} aria-disabled={blocked(element, context) ? "true" : undefined} onClick={() => blocked(element, context) ? undefined : press(element, id, context)}>{element.label}</BusyButton>;
+  element.row ? drawRowButton(element, element.row, id, context) : <BusyButton kind={element.main === true ? "primary" : "quiet"} busyLabel={copy.sending} aria-label={element.label === "↑" || element.label === "↓" ? (element.label === "↑" ? copy.moveUp : copy.moveDown) : undefined} aria-disabled={blocked(element, context) && !context.pending() ? "true" : undefined} onClick={() => blocked(element, context) ? context.later(id) : press(element, id, context)}>{element.label}</BusyButton>;
 
 const drawQuiet = (element: Of<"button">, id: string, context: Context): JSX.Element => {
   const Icon = element.icon ? icons[element.icon] : undefined;
@@ -451,7 +516,7 @@ const drawQuiet = (element: Of<"button">, id: string, context: Context): JSX.Ele
 };
 
 const drawDefault = (element: Of<"button">, id: string, context: Context): JSX.Element =>
-  <BusyButton kind="primary" class="panel-default" busyLabel={copy.sending} aria-disabled={blocked(element, context) ? "true" : undefined} onClick={() => blocked(element, context) ? undefined : press(element, id, context)}>
+  <BusyButton kind="primary" class="panel-default" busyLabel={copy.sending} aria-disabled={blocked(element, context) && !context.pending() ? "true" : undefined} onClick={() => blocked(element, context) ? context.later(id) : press(element, id, context)}>
     {element.label}
   </BusyButton>;
 
@@ -603,7 +668,7 @@ const drawers: Drawers = {
     ? <Tip kind="changing" text={copy.copyBranch}>{trigger => <button {...trigger()} type="button" class="panel-branch" data-button="quiet" data-tone={shadeTone(element.tone)} onClick={() => context.copy(element.text)}>{element.text}</button>}</Tip>
     : <span class="panel-chip" data-tone={shadeTone(element.tone)}>{element.text}</span>,
   details: (element, _id, context) => <Disclosure class="panel-fold panel-details" label={element.summary}>{drawAll(element.children, context)}</Disclosure>,
-  input: nothing, columns: drawColumns, card: drawCard, sheet: nothing,
+  input: (element, id, context) => <PanelInput element={element} id={id} context={context} />, columns: drawColumns, card: drawCard, sheet: nothing,
   path: (element, id, context) => drawPath(element, id, { key: `${context.dir}/${id}`, press: pressStep(element, context), children: ids => drawAll(ids, context), openFile: context.openFile }),
   split: (element, id, context) => drawSplit(element, id, context), facts: drawFacts, fold: (element, id, context) => drawFoldOf(element, id, context, (label, children) => <Listbox class="panel-waits" label={label} disabled={context.down} value={context.chosen} onValueChange={context.choose}>{children()}</Listbox>),
   header: drawHeader, segments: drawSegments, list: drawList, "list-row": nothing, "key-hints": element => <KeyHints element={element} />,
@@ -663,11 +728,14 @@ const ExtensionPanel = (props: { id: string; name: string; down: boolean; health
 
   const spent = () => sent() === drawing()?.render;
 
+  const queue = createQueuedPress(() => drawing()?.render, () => panels.current(dir()), spent, id => withLiveButton(drawing(), id, (element, now) => press(element, id, contextOf(now))));
+
   const click = async (render: string, element: string, inputs: Record<string, string> = {}): Promise<void> => {
     if (props.down || sent() === render) return;
 
     setSent(render);
-    await app.rpc("panel.click", { render, element, inputs });
+    await app.rpc("panel.click", { render, element, inputs }).catch(queue.drop);
+    queue.answer();
   };
 
   const menuOf = (id: string): readonly MenuItem[] => {
@@ -689,7 +757,7 @@ const ExtensionPanel = (props: { id: string; name: string; down: boolean; health
 
   const sheet = createSheet(drawing, (render, id, inputs) => { void click(render, id, inputs); });
 
-  const contextOf = ({ panel, render }: { panel: Panel; render: string }): Context => ({ copy: text => { void writeText(app, text); }, panel, render, dir: dir(), get down() { return props.down; }, get focused() { return focused(); }, get spent() { return spent(); }, get chosen() { return panels.chosen(dir()); }, choose: id => panels.choose(dir(), id), forget: () => panels.forget(dir()), click: (element, inputs) => click(render, element, inputs), openFile: path => { void app.openInEditor(path); }, draft: id => drafts()[id], type: (id, value) => setDrafts(now => ({ ...now, [id]: value })), sheet: sheet.open, ask: item => panels.askOn(props.name, item), answer: (todo, choice) => { void app.rpc("todo.answer", { id: todo, choice }); }, open });
+  const contextOf = ({ panel, render }: { panel: Panel; render: string }): Context => ({ copy: text => { void writeText(app, text); }, panel, render, dir: dir(), get down() { return props.down; }, get focused() { return focused(); }, get spent() { return spent(); }, get chosen() { return panels.chosen(dir()); }, choose: id => panels.choose(dir(), id), forget: () => panels.forget(dir()), click: (element, inputs) => click(render, element, inputs), openFile: path => { void app.openInEditor(path); }, edited: queue.edited, pending: queue.pending, later: queue.later, draft: id => drafts()[id], type: (id, value) => setDrafts(now => ({ ...now, [id]: value })), sheet: sheet.open, ask: item => panels.askOn(props.name, item), answer: (todo, choice) => { void app.rpc("todo.answer", { id: todo, choice }); }, open });
 
   const choose = (itemId: string) => {
     const now = drawing();
@@ -810,7 +878,7 @@ const ExtensionPanel = (props: { id: string; name: string; down: boolean; health
   const open = (agent: string) => rail.select(agent, "open");
 
   return <>
-  <section class="extension-panel" ref={element => { section = element; }} tabindex="0" aria-label={copy.panel(extensionLabel(props.name))} data-down={props.down ? "" : undefined} data-focused={focused() ? "" : undefined}
+  <section class="extension-panel" data-extension={props.name} ref={element => { section = element; }} tabindex="0" aria-label={copy.panel(extensionLabel(props.name))} data-down={props.down ? "" : undefined} data-focused={focused() ? "" : undefined}
     onContextMenu={event => {
       const id = event.target instanceof Element ? event.target.closest("[data-menu]")?.getAttribute("data-menu") : null;
 

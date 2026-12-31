@@ -7,6 +7,8 @@ use tokio::sync::{mpsc, oneshot};
 use crate::Shared;
 
 #[cfg(test)]
+pub(crate) mod clock;
+#[cfg(test)]
 mod tests;
 
 macro_rules! here {
@@ -61,6 +63,35 @@ impl Shared {
     }
 }
 
+pub(crate) struct State<'a> {
+    shared: &'a Shared,
+}
+
+impl State<'_> {
+    pub(crate) fn rail(&self) -> crate::locks::RailGuard<'_> {
+        self.shared.rail()
+    }
+
+    pub(crate) fn runs(&self) -> crate::rail_view::RunsGuard<'_> {
+        self.shared.runs()
+    }
+
+    pub(crate) fn shared(&self) -> &Shared {
+        self.shared
+    }
+}
+
+impl Shared {
+    pub(crate) async fn on_state<T: Send + 'static>(
+        self: &Arc<Self>,
+        site: &'static str,
+        work: impl FnOnce(&State<'_>) -> T + Send + 'static,
+    ) -> T {
+        self.on_core(site, move |shared| work(&State { shared }))
+            .await
+    }
+}
+
 impl<S: Send + 'static> Core<S> {
     pub(crate) fn start_with(state: S, depth: usize, limit: Option<Duration>) -> io::Result<Self> {
         let (jobs, queue) = mpsc::channel(depth);
@@ -94,11 +125,11 @@ impl<S: Send + 'static> Core<S> {
             clippy::disallowed_methods,
             reason = "tokio holds a paused clock still only while a blocking task runs"
         )]
-        let _clock_waits = {
+        let _clock_waits = (!clock::frozen()).then(|| {
             let (keep_open, released) = std::sync::mpsc::channel::<()>();
             tokio::task::spawn_blocking(move || released.recv());
             keep_open
-        };
+        });
         self.wake();
         let (reply, answer) = oneshot::channel();
         let job: Job<S> = (
@@ -117,12 +148,29 @@ impl<S: Send + 'static> Core<S> {
     }
 }
 
-pub(crate) fn serve<S>(mut state: S, mut queue: mpsc::Receiver<Job<S>>, limit: Option<Duration>) {
+pub(crate) fn thread_cpu() -> Duration {
+    let at = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);
+    Duration::new(
+        u64::try_from(at.tv_sec).unwrap_or(0),
+        u32::try_from(at.tv_nsec).unwrap_or(0),
+    )
+}
+
+pub(crate) fn serve<S>(state: S, queue: mpsc::Receiver<Job<S>>, limit: Option<Duration>) {
+    serve_timed(state, queue, limit, thread_cpu);
+}
+
+pub(crate) fn serve_timed<S>(
+    mut state: S,
+    mut queue: mpsc::Receiver<Job<S>>,
+    limit: Option<Duration>,
+    cpu: impl Fn() -> Duration,
+) {
     while let Some((site, work)) = queue.blocking_recv() {
-        let began = std::time::Instant::now();
+        let began = cpu();
         work(&mut state);
         if let Some(limit) = limit {
-            let took = began.elapsed();
+            let took = cpu().saturating_sub(began);
             assert!(
                 took <= limit,
                 "rupd-core closure from {site} kept the owner {took:?}, over {limit:?}"

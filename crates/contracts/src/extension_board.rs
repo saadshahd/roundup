@@ -16,6 +16,7 @@ pub const MAX_TALLIES: u32 = 6;
 pub const MAX_PEEK_FACTS: u32 = 12;
 pub const MAX_KEY_HINTS: u32 = 16;
 pub const MAX_PATH_STEPS: u32 = 24;
+pub const MAX_PATH_NOTE: u32 = 600;
 pub const MAX_FACTS: u32 = 12;
 pub const MAX_URL: u32 = 2000;
 
@@ -312,6 +313,24 @@ pub enum ButtonAfter {
     Note,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "#13147: how a button is drawn as a row: a `note` under its label, a `side` word at its right, and whether it is the `selected` one."
+)]
+pub struct ButtonRow {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    #[schemars(length(max = 200))]
+    pub note: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    #[schemars(length(max = 200))]
+    pub side: Option<String>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    #[specta(optional)]
+    pub selected: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(description = "HU216: a button at the right of a step, with the action a press runs.")]
 pub struct StepButton {
@@ -350,6 +369,11 @@ pub enum PathAt {
         #[schemars(length(max = 200))]
         name: String,
     },
+    #[schemars(description = "#13147: a word at the right, such as who does the step.")]
+    Label {
+        #[schemars(length(max = 200))]
+        text: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -379,7 +403,7 @@ pub struct PathStep {
     pub at: Option<PathAt>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
-    #[schemars(length(max = 200))]
+    #[schemars(length(max = 600))]
     pub note: Option<String>,
     #[schemars(description = "HU202: one Issue or PR the note names, opened in the browser.")]
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -397,7 +397,21 @@ impl Shared {
         let class = auto_route::WorkClass::Fix.name();
         let mut rail = self.rail();
         rail.mark_exhausted(&engine, &model, until)?;
-        if node.route_reason().is_none() {
+        if engine == crate::agy::engine().0 {
+            let launched = crate::agy::models::launch_model(&model, node.effort().as_deref(), true)
+                .unwrap_or_else(|| model.clone());
+            let group = crate::agy::group_of(&launched);
+            for sibling in models::list()
+                .engines
+                .into_iter()
+                .filter(|offer| offer.id == engine)
+                .flat_map(|offer| offer.models)
+                .filter(|choice| crate::agy::group_of(&choice.id) == group)
+            {
+                rail.mark_exhausted(&engine, &sibling.id, until)?;
+            }
+        }
+        if node.route_reason().is_none() || node.kind() == NodeKind::Workstream {
             return Ok(None);
         }
         rail.record_outcome(&engine, &model, class, false)?;
@@ -446,7 +460,7 @@ impl Agents {
         matches!(self.shared.runs().slot(id), Some(Slot::Running(run)) if !run.ended())
     }
 
-    pub async fn pickable(&self, id: &str) -> Result<RailNode, RpcError> {
+    pub async fn pickable(&self, id: &str, live: bool) -> Result<RailNode, RpcError> {
         let id = id.to_owned();
         self.shared
             .on_core(here!(), move |shared| -> Result<RailNode, RpcError> {
@@ -459,7 +473,9 @@ impl Agents {
                         "{id} is a Door: nothing to pick up"
                     )));
                 }
-                if matches!(shared.runs().slot(&id), Some(Slot::Running(run)) if !run.ended()) {
+                if !live
+                    && matches!(shared.runs().slot(&id), Some(Slot::Running(run)) if !run.ended())
+                {
                     return Err(RpcError::conflict(format!(
                         "{id} is running: nothing to pick up"
                     )));
@@ -469,6 +485,7 @@ impl Agents {
             .await
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn start_pickup(
         &self,
         ctx: &Ctx,
@@ -476,9 +493,10 @@ impl Agents {
         pad: &str,
         note: &str,
         briefing: bool,
+        engine: Option<&str>,
         started: Option<Started<'_>>,
     ) -> Result<RailNode, RpcError> {
-        self.pickup(ctx, id, pad, note, briefing, false, started)
+        self.pickup(ctx, id, pad, note, briefing, engine, started)
             .await
     }
 
@@ -490,7 +508,8 @@ impl Agents {
         note: &str,
         started: Option<Started<'_>>,
     ) -> Result<RailNode, RpcError> {
-        self.pickup(ctx, id, pad, note, false, true, started).await
+        self.pickup(ctx, id, pad, note, false, Some(models::AUTO), started)
+            .await
     }
 
     pub async fn note_quota_exhausted(
@@ -514,10 +533,12 @@ impl Agents {
         pad: &str,
         note: &str,
         briefing: bool,
-        reroute: bool,
+        engine: Option<&str>,
         started: Option<Started<'_>>,
     ) -> Result<RailNode, RpcError> {
-        let node = self.pickable(id).await?;
+        let node = self.pickable(id, false).await?;
+        let worktree = self.shared.worktree_on_core(id).await?;
+        let keeps = engine.is_none_or(|named| Some(named) == node.engine().as_deref());
         let order = node.work();
         let wire = id.to_owned();
         let (role, pin) = self
@@ -592,14 +613,17 @@ impl Agents {
             inherits: Some(node.id.clone()),
         };
         let params = serde_json::from_value(serde_json::json!({
-            "cwd": self.project_dir(),
+            "cwd": worktree.as_ref().map_or_else(
+                || self.project_dir().to_path_buf(),
+                |tree| tree.path.clone(),
+            ),
             "parent": node.parent,
             "name": Some(continues(&node.name)),
             "order": order,
             "prompt": order.is_none().then_some(&details),
-            "engine": reroute.then_some(models::AUTO),
-            "model": node.model().filter(|_| !reroute),
-            "effort": node.effort().filter(|_| !reroute),
+            "engine": engine.map(str::to_owned).or_else(|| node.engine()),
+            "model": node.model().filter(|_| keeps),
+            "effort": node.effort().filter(|_| keeps),
         }))
         .map_err(RpcError::internal)?;
         let fresh = self.spawn_in(ctx, params, Some(&takes)).await?;
@@ -674,5 +698,31 @@ mod tests {
             Some(("claude-code".to_owned(), "sonnet".to_owned()))
         );
         assert_eq!(history(&shared).outcomes.len(), 1);
+    }
+
+    #[test]
+    fn ar15_an_agy_tier_stop_marks_every_listed_model_of_its_group() {
+        crate::agy::models::TEST_READ.with(|read| {
+            *read.borrow_mut() = Some(
+                [
+                    "gemini-4-neon-medium",
+                    "gemini-4-hydrogen-low",
+                    "claude-opus-5-5-low",
+                ]
+                .map(|id| (id.to_owned(), id.to_owned()))
+                .to_vec(),
+            );
+        });
+        let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+        let node = agent(&shared, "agy", Some("opus"), None);
+        shared.mark_quota_exhausted(&node, UNTIL).unwrap();
+        let seen = history(&shared).exhausted;
+        crate::agy::models::TEST_READ.with(|read| *read.borrow_mut() = None);
+        let marked = |id: &str| seen.contains_key(&("agy".to_owned(), id.to_owned()));
+        assert!(
+            marked("gemini-4-neon-medium") && marked("gemini-4-hydrogen-low"),
+            "{seen:?}"
+        );
+        assert!(!marked("claude-opus-5-5-low"));
     }
 }

@@ -412,7 +412,7 @@ mod tests {
 
     #[async_trait::async_trait]
     impl messages::NoteInbox for TypedOnly {
-        fn has_inbox(&self, _: &str) -> bool {
+        async fn has_inbox(&self, _: &str) -> bool {
             false
         }
 
@@ -420,7 +420,7 @@ mod tests {
             contracts::agent::Inbox::Ok
         }
 
-        fn write(
+        async fn write(
             &self,
             _: &str,
             _: &[agents::claude_code::inbox::Entry],

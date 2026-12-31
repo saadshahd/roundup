@@ -1,5 +1,6 @@
 import type { PanelAction } from "../../../packages/contracts/generated/extension/PanelAction";
 import type { FactLine } from "../../../packages/contracts/generated/extension_board/FactLine";
+import type { PathAt } from "../../../packages/contracts/generated/extension_board/PathAt";
 import type { PathStep } from "../../../packages/contracts/generated/extension_board/PathStep";
 import type { Held } from "./chart.ts";
 import { alwaysStep, interactionOf, isTyped, nextStep } from "./machine.ts";
@@ -8,6 +9,8 @@ import { askIds, orderOf, passed, type SkipAsk, skippableNow } from "./skip.ts";
 import { fixesSinceAnswer } from "./steps.ts";
 
 const STEP_OF_SOURCE = new Map<string, string>([["ideate", "Talk"], ["shape", "Talk"], ["plan", "Plan"], ["plan-after-talk", "Plan"], ["split", "Plan"], ["parts", "Parts"], ["build", "Build"], ["repro", "Build"], ["confirm", "Build"], ["fix", "Build"], ["checks", "Checks"], ["bug-gone", "Checks"], ["shows-bug", "Checks"], ["review", "Review"]]);
+
+const ENDS_UNREVIEWED = "Then the Todo ends as “Merged, not reviewed”";
 
 const SUCCESS = ["agreed", "plan-ready", "approve", "owner-approved", "go-on", "window-passed", "answered", "merged"];
 
@@ -22,13 +25,19 @@ export const stepOf = (kind: Kind, state: string): string | undefined => {
 
 	if (node === undefined || node.type === "final") return undefined;
 
-	if (node.invoke !== undefined) return STEP_OF_SOURCE.get(node.invoke.src) ?? plain(state);
+	if (node.invoke !== undefined) return STEP_OF_SOURCE.get(node.invoke.src) ?? node.meta?.name ?? plain(state);
 
 	const interaction = interactionOf(kind, state);
 
-	if (interaction !== undefined) return interaction.choices === undefined ? undefined : interaction.choices.some((choice) => choice.event.type === "owner-approved") ? "Review" : plain(state);
+	if (interaction !== undefined) return interaction.choices === undefined ? undefined : interaction.choices.some((choice) => choice.event.type === "owner-approved") ? "Review" : isTyped(kind) && state === "pick" ? "Your pick" : node.meta?.name ?? plain(state);
 
 	return node.on?.merged === undefined ? undefined : "Merge";
+};
+
+const doneBy = (kind: Kind, states: readonly string[], name: string): PathAt => {
+	if (states.some((at) => interactionOf(kind, at)?.choices !== undefined)) return { kind: "you" };
+
+	return { kind: "label", text: name === "Review" ? "Reviewer" : name === "Checks" || name === "Merged" || name === "Merge" ? "GitHub" : "Agent" };
 };
 
 const onward = (kind: Kind, held: Held, state: string): string | undefined => {
@@ -134,7 +143,7 @@ export const pathOf = ({ todo, kind, held, state, done, turn, question, link, pa
 
 	const first: PathStep = { mark: "done", name: "Asked" };
 
-	if (asked !== undefined) first.at = { kind: "time", at: asked };
+	if (asked !== undefined) first.at = { kind: "you" };
 
 	const notes = [...(partOf === undefined ? [] : [`Part ${partOf.at} of ${partOf.of} of #${partOf.parent}`]), ...(usual === undefined ? [] : [usual])];
 
@@ -149,10 +158,9 @@ export const pathOf = ({ todo, kind, held, state, done, turn, question, link, pa
 
 		const name = done && last.name === "Merge" ? "Merged" : last.name;
 		const agent = [...group].reverse().map((raw) => held.agents?.[raw.state]).find((id) => id !== undefined);
-		const left = [...group].reverse().map((raw) => held.left?.[raw.state]).find((at) => at !== undefined);
 		const step: PathStep = { mark: last.mark, name };
 
-		if (last.mark === "done" && left !== undefined) step.at = { kind: "time", at: left };
+		if (last.mark === "done") step.at = doneBy(kind, group.map((raw) => raw.state), name);
 		else if (last.mark === "now") step.at = turn === "agent" ? { kind: "agent", name: `#${todo} ${name}` } : { kind: "now" };
 		else if (last.mark === "now-yours") step.at = { kind: "you" };
 
@@ -160,21 +168,29 @@ export const pathOf = ({ todo, kind, held, state, done, turn, question, link, pa
 
 		if (name === "Build" && group.some((raw) => raw.state !== undefined && kind.machine.states[raw.state]?.invoke?.src === "fix") && fixes > 0) step.note = `Sent back ${fixes === 1 ? "once" : `${fixes} times`}${held.failure === undefined ? "" : `: ${held.failure}`}`;
 
+		if (name === "Build" && held.changed?.pr !== undefined && last.mark !== "done") step.note = `Goes on from #${held.changed.pr}`;
+
 		if (name === "Build" && held.issue !== undefined && last.mark !== "done") step.note = [`Waits for GitHub to build Issue #${held.issue.number}`, ...(held.issue.prs?.length ? [`Pull requests ${held.issue.prs.map((number) => `#${number}`).join(", ")}`] : [])].join(". ");
 
 		if (held.stepPr !== undefined && last.state === held.stepPr.step) step.note = [`Pull request #${held.stepPr.number}`, mergeNote({ ...held, pr: held.stepPr }) ?? "Waits for GitHub"].join(": ");
 
 		if (held.parts !== undefined && (name === "Plan" || name === "Parts") && last.mark !== "next") step.note = `Split into ${held.parts.length} parts`;
 
+		if (held.draft !== undefined && isTyped(kind) && (last.state === "draft" || last.state === "pick") && last.mark !== "next") step.file = { text: "Draft", path: held.draft };
+
 		if (name === "Build" && isTyped(kind) && link !== undefined && held.pr !== undefined) step.link = { text: `#${held.pr.number}`, url: link };
 
 		if (name === "Merge" || name === "Merged") {
 			if (!isTyped(kind) && link !== undefined && held.pr !== undefined) step.link = { text: `#${held.pr.number}`, url: link };
 
-			if (name === "Merge" && last.mark !== "done") step.note = mergeNote(held);
-		}
+			if (name === "Merge" && last.mark !== "done") {
+				const unreviewed = held.reviewSkip === "approval" || held.reviewSkip === "plain";
 
-		if (isTyped(kind) && held.draft !== undefined && (last.state === "draft" || last.state === "pick") && step.note === undefined) step.note = held.draft;
+				step.note = [mergeNote(held), ...(unreviewed ? [ENDS_UNREVIEWED] : [])].filter((line) => line !== undefined).join("\n") || undefined;
+
+				if (held.reviewSkip === "approval" && held.ghApproved !== true) step.at = { kind: "you" };
+			}
+		}
 
 		if (last.mark === "now-yours" && question !== undefined && (stepOf(kind, state ?? "") === undefined || isTyped(kind))) step.note = question;
 
@@ -182,16 +198,27 @@ export const pathOf = ({ todo, kind, held, state, done, turn, question, link, pa
 		const where = { kind, state: held.state, visits: held.visits };
 
 		if (last.mark === "skipped" && skip !== undefined) {
-			step.note = skip.by === "hum" ? `Skipped by Hum: ${skip.why}` : `Skipped by you: ${skip.why}`;
+			step.note = skip.why;
+			step.at = { kind: "label", text: skip.by === "hum" ? "Skipped by Hum" : "Skipped by you" };
 
-			if (skip.by === "you" && !done && !passed(where, last.state)) step.button = { label: "Put it back", action: { name: "hum.put-back", args: { todo, step: last.state } } };
-		} else if (last.mark === "next" && skippableNow(where, last.state)) step.button = { label: "Skip", action: { name: "hum.skip", args: { todo, step: last.state } } };
+			if (skip.by === "you" && !done && !passed(where, last.state)) step.button = { label: "Put it back", action: { name: "hum.put-back", args: { todo, step: last.state } }, after: "note" };
+		} else if (last.mark === "next" && skipAsk?.step !== last.state && skippableNow(where, last.state)) step.button = { label: "Skip", action: { name: "hum.skip", args: { todo, step: last.state } } };
+
+		const rule = kind.machine.states[last.state]?.meta?.rule;
+
+		if (last.mark === "next" && rule !== undefined) step.note = [step.note, `Skipped when ${rule}`].filter((line) => line !== undefined).join("\n");
+
+		if (step.at === undefined && last.mark !== "done" && last.mark !== "skipped") {
+			const label = name === "Review" ? "Reviewer" : name === "Checks" || name === "Merge" ? "GitHub" : undefined;
+
+			if (label !== undefined) step.at = { kind: "label", text: label };
+		}
 
 		if (skipAsk?.step === last.state && last.mark === "next") {
 			const ids = askIds(todo);
 
 			step.id = last.state;
-			step.children = [...(skipAsk.warning === undefined ? [] : [ids.warning]), ids.why, ids.go, ids.cancel];
+			step.children = [...(skipAsk.warning === undefined ? [] : [ids.warning]), ids.why, ids.bar];
 			step.show = "open";
 			step.open = true;
 		}

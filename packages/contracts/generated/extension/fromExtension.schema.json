@@ -391,6 +391,16 @@
                 "null"
               ]
             },
+            "row": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ButtonRow"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "kind": {
               "type": "string",
               "const": "button"
@@ -425,6 +435,16 @@
               "type": [
                 "boolean",
                 "null"
+              ]
+            },
+            "action": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PanelAction"
+                },
+                {
+                  "type": "null"
+                }
               ]
             },
             "kind": {
@@ -746,6 +766,12 @@
                 "$ref": "#/$defs/PathStep"
               },
               "maxItems": 24
+            },
+            "joined": {
+              "type": [
+                "boolean",
+                "null"
+              ]
             },
             "kind": {
               "type": "string",
@@ -1718,6 +1744,28 @@
         }
       ]
     },
+    "ButtonRow": {
+      "type": "object",
+      "properties": {
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "side": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "selected": {
+          "type": "boolean"
+        }
+      }
+    },
     "Column": {
       "type": "object",
       "properties": {
@@ -2189,7 +2237,7 @@
             "string",
             "null"
           ],
-          "maxLength": 200
+          "maxLength": 600
         },
         "note_link": {
           "anyOf": [
@@ -2335,6 +2383,24 @@
           "required": [
             "kind",
             "name"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "kind": {
+              "type": "string",
+              "const": "label"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
           ]
         }
       ]

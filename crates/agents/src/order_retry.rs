@@ -26,8 +26,8 @@ impl Shared {
             }
             let delivery = delivery.to_owned();
             let tried = self
-                .on_core(here!(), move |shared| {
-                    let mut rail = shared.rail();
+                .on_state(here!(), move |state| {
+                    let mut rail = state.rail();
                     if rail.instruction_prepared(&delivery)? {
                         rail.note_instruction_try(&delivery)
                     } else {

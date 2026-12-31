@@ -7,6 +7,8 @@ export const copy = {
   panel: (name: string) => `${name} panel`,
   waits: "Waits",
   sending: sharedCopy.sending,
+  moveUp: sharedCopy.moveUp,
+  moveDown: sharedCopy.moveDown,
   dismiss: sharedCopy.cancel,
   off: (name: string, project: string) => `${name} is off in ${project}`,
   didNotStart: (name: string) => `${name} did not start`,
@@ -32,6 +34,7 @@ export const copy = {
   facts: "Facts",
   marks: { done: word.done, now: "Now", "now-yours": "Now, yours", failed: sharedCopy.draftStatus.failed, next: sharedCopy.next, optional: "Next, optional", skipped: "Skipped", added: "Added", "at-fault": "At fault" } as const,
   optional: "optional",
+  noteThen: " · ",
   now: sharedCopy.now,
   foldCount: (count: number) => String(count),
   age: (at: number, now: number) => {

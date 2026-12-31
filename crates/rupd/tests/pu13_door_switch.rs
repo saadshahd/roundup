@@ -2,7 +2,12 @@ use crate::child_run::{BOUND, Run};
 use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt;
 
-const FAKE_AGY: &str = "#!/bin/sh\necho \"$@\" >> \"$(dirname \"$0\")/agy-argv.txt\"\nsleep 30\n";
+const FAKE_AGY: &str = r#"#!/bin/sh
+log="$(dirname "$0")/agy-argv.txt"
+{ cat "$log" 2>/dev/null; echo "$@"; } > "$log.new"
+mv "$log.new" "$log"
+sleep 30
+"#;
 const PARKED: &str = "00000000-0000-4000-8000-000000000006";
 
 async fn tree(run: &Run) -> Vec<Value> {
@@ -41,8 +46,12 @@ async fn parked_door(run: &Run, name: &str) -> String {
         .request("rail.startDoor", json!({"id": door, "prompt": "wait"}))
         .await
         .unwrap();
-    let launches = run.dir.path().join(format!("launches-{door}.jsonl"));
-    until(run, "the Door's conversation", |_| launches.is_file()).await;
+    until(run, "the Door's conversation", |nodes| {
+        nodes
+            .iter()
+            .any(|n| n["id"] == json!(door) && n["has_conversation"] == true)
+    })
+    .await;
     run.user
         .request("agent.stop", json!({"id": door}))
         .await

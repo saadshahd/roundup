@@ -190,7 +190,7 @@ export const createPage = (host: PageHost) => {
 					const edited = withChoice(found, choice);
 
 					add("done", { kind: "text", text: cannotReach || audit.tooLittle ? doneLine({ ...found, withPr: undefined }) : doneLine(found) });
-					add("path", { kind: "path", steps: pathOf(edited) });
+					add("path", { kind: "path", steps: pathOf(edited), joined: true });
 
 					if (found.type.end === "merged") {
 						add("look", { kind: "segments", label: "Look at it in the App", value: `look-${name}-${lookOf(edited)}`, segments: LOOKS.map(([value, label]) => ({ id: `look-${name}-${value}`, label, action: { name: "hum.look", args: { type: name, value } } })) });
@@ -246,7 +246,7 @@ export const createPage = (host: PageHost) => {
 				put("cases", { kind: "fold", heading: `The ${proposal.cases.length} cases`, count: proposal.cases.length, children: proposal.cases.map((one) => `case-${one.key}`) });
 				put("flying", { kind: "text", text: proposal.flying.length === 0 ? "No Todos are in flight." : `In flight, finishing on the path they started: ${proposal.flying.join(", ")}`, quiet: true });
 
-				if (path !== undefined) put("path", { kind: "path", steps: pathWith(path, proposal) });
+				if (path !== undefined) put("path", { kind: "path", steps: pathWith(path, proposal), joined: true });
 
 				put("add-step", button("Add the step", "hum.add-proposal", {}, true));
 				put("leave-step", button("Leave it out", "hum.leave-proposal"));
@@ -275,7 +275,7 @@ export const createPage = (host: PageHost) => {
 					row.push(`${id}-look`);
 				}
 
-				elements[`${id}-path`] = { kind: "path", steps: pathOf(type) };
+				elements[`${id}-path`] = { kind: "path", steps: pathOf(type), joined: true };
 				row.push(`${id}-path`);
 				elements[id] = { kind: "wait-row", title: type.name, tone: "neutral", children: row };
 				children.push(id);
@@ -307,7 +307,7 @@ export const createPage = (host: PageHost) => {
 
 		if (root?.kind !== "stack") return drawing;
 
-		const extra = { "types-of-work": button("Types of work", "hum.types-of-work"), proposal: button(`Add a step to ${proposed?.type}?`, "hum.open-proposal") };
+		const extra = { "types-of-work": { kind: "button" as const, label: "Types of work", action: { name: "hum.types-of-work", args: {} }, row: {} }, proposal: button(`Add a step to ${proposed?.type}?`, "hum.open-proposal") };
 		const kept = proposed === undefined ? drawing.elements : { ...drawing.elements, proposal: extra.proposal };
 
 		return { root: drawing.root, elements: { ...kept, "types-of-work": extra["types-of-work"], [drawing.root]: { ...root, children: [...root.children, ...(proposed === undefined ? [] : ["proposal"]), "types-of-work"] } } };
@@ -398,7 +398,7 @@ export const createPage = (host: PageHost) => {
 			readFrom = undefined;
 		} else if (action === "hum.use-anyway" && view?.kind === "found") view = { ...view, anyway: true };
 		else if (action === "hum.leave-out") left.add(named(args));
-		else if (action === "hum.put-back") left.delete(named(args));
+		else if (action === "hum.put-back" && args.type !== undefined) left.delete(named(args));
 		else if (action === "hum.look") pick(named(args), { look: looked(args.value) });
 		else if (action === "hum.done") pick(named(args), { done: doned(args.value) });
 		else if (action === "hum.accept") await accept();

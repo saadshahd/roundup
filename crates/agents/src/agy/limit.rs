@@ -4,6 +4,7 @@ use std::time::Duration;
 
 const COST_WEIGHT: f64 = 3.0;
 pub(crate) const GEMINI: &str = "Gemini Models";
+pub(crate) const MARK_MS: i64 = 5 * 60 * 60 * 1000;
 pub(crate) const CLAUDE_AND_GPT: &str = "Claude and GPT models";
 
 pub(crate) fn read_limits(now: i64, bound: Duration) -> Result<Groups, String> {
@@ -24,8 +25,26 @@ fn window_secs(window: &str) -> Option<i64> {
     match window {
         "weekly" => Some(7 * 24 * 60 * 60),
         "5h" => Some(5 * 60 * 60),
-        _ => None,
+        other => {
+            log::warn!("agy usage: unknown window label {other:?}");
+            None
+        }
     }
+}
+
+pub(crate) fn mark_end(until: i64, mark_ms: i64, reading: &Reading, now: i64) -> i64 {
+    let stopped_at = until - mark_ms / 1000;
+    if reading.read_at.is_none_or(|at| at < stopped_at) {
+        return until;
+    }
+    reading
+        .windows
+        .iter()
+        .map(|w| w.normalized(now))
+        .filter(|n| n.is_short && n.remaining_frac <= crate::auto_route::SHORT_FLOOR)
+        .map(|n| n.resets_at)
+        .max()
+        .unwrap_or(until)
 }
 
 fn reset_time(value: &serde_json::Value) -> Option<i64> {
@@ -39,7 +58,7 @@ fn reset_time(value: &serde_json::Value) -> Option<i64> {
     }
 }
 
-pub(super) fn parse_usage(output: &str, now: i64) -> Result<Groups, String> {
+pub(crate) fn parse_usage(output: &str, now: i64) -> Result<Groups, String> {
     let value: serde_json::Value = serde_json::from_str(output).map_err(|err| err.to_string())?;
     let groups = value
         .pointer("/command/data/groups")
@@ -138,5 +157,48 @@ mod tests {
     #[test]
     fn ar10_a_malformed_output_reads_as_no_reading() {
         assert!(parse_usage("{}", 0).is_err());
+    }
+
+    fn spent_short(now: i64, read_at: i64) -> Reading {
+        let window = Window {
+            used_pct: 100.0,
+            resets_at: now + 13_000,
+            window_secs: 18_000,
+        };
+        Reading::from_windows(&[window], now, COST_WEIGHT).read_at(read_at)
+    }
+
+    #[test]
+    fn ar16_mark_end_infers_the_stop_time_from_the_hook_mark_length() {
+        let payload = serde_json::json!({
+            "hookEventName": "Stop",
+            "terminationReason": "ERROR",
+            "error": "RESOURCE_EXHAUSTED (code 429)",
+        });
+        let until_ms = crate::agy::quota_exhausted(&payload, 1_000_000).unwrap();
+        let until = until_ms / 1000;
+        let reset = 2_000 + 13_000;
+        assert_eq!(
+            mark_end(until, MARK_MS, &spent_short(2_000, 1_001), 2_000),
+            reset
+        );
+        assert_eq!(
+            mark_end(until, MARK_MS, &spent_short(2_000, 999), 2_000),
+            until
+        );
+    }
+
+    #[test]
+    fn ar16_a_mark_of_another_length_ends_at_the_reset_once_read() {
+        let mark_ms = 2 * 60 * 60 * 1000;
+        let until = 1_000 + 2 * 60 * 60;
+        assert_eq!(
+            mark_end(until, mark_ms, &spent_short(2_000, 1_001), 2_000),
+            15_000
+        );
+        assert_eq!(
+            mark_end(until, mark_ms, &spent_short(2_000, 999), 2_000),
+            until
+        );
     }
 }

@@ -229,6 +229,12 @@ input:is(.todo-tick, [type="range"])[data-pressed="true"]:not(:disabled, [aria-d
   background-color: var(--button-surface);
 }
 
+.extension-panel:has(.panel-split[data-columns]) button[data-button="primary"][aria-disabled="true"] {
+  --button-surface: var(--button-neutral);
+  color: var(--grey);
+  background-color: var(--button-surface);
+}
+
 .extension-panel:has(.panel-split[data-columns]) button[data-button="primary"]:hover:not(:disabled, [aria-disabled="true"]) {
   color: var(--button-key-ink);
   background-color: var(--button-surface);

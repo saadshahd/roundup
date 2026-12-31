@@ -1,6 +1,6 @@
 # One thread owns the Rail and the runs
 
-Modules: `crates/agents` (`src/lib.rs`, `src/locks.rs`, `src/rail_view.rs`, every caller of `.rail()` and `.runs()`), `crates/rupd` (callers), repo root (`clippy.toml`). Ids: OC11668a–OC11668e, OC12898a. Work order: [#11668](https://github.com/saadshahd/roundup/issues/11668). Terms: Daemon, Rail, Agent, Terminal, Extension (`GLOSSARY.md`). Principles: P17. No public RPC or contract changes.
+Modules: `crates/agents` (`src/lib.rs`, `src/locks.rs`, `src/rail_view.rs`, every caller of `.rail()` and `.runs()`), `crates/rupd` (callers), repo root (`clippy.toml`). Ids: OC11668a–OC11668e, OC12898a, OC13229a–OC13229b. Work order: [#11668](https://github.com/saadshahd/roundup/issues/11668). Terms: Daemon, Rail, Agent, Terminal, Extension (`GLOSSARY.md`). Principles: P17. No public RPC or contract changes.
 
 Measured by code read at ee1f577491b, nothing run: two mutexes, `Shared.rail` and `Shared.runs`, guard the Rail and the runs. Taking the Rail twice, or an Extension call that calls back, deadlocks the Daemon; each waiter that blocks in `agent_lock` adds a blocking thread (243 threads seen); the code has 452 `.rail()` and 197 `.runs()` call sites.
 
@@ -25,13 +25,17 @@ After this, `State { rail: Rail, runs: HashMap<AgentId, Agent> }` lives on one O
 
 **OC12898a spawn writes no file on the owner.** Given a `spawn` request with `lean`, `start_settings` and `extra_dirs` set and a filesystem that takes 100 ms per write in a test build, when the Agent is started, then the `rupd-core` thread runs no write of the lean, start-settings or extra-dirs files, no closure trips the 50 ms timer of OC11668c, the files exist before the Agent's first launch reads them, and a failed write replies the same error as today and leaves no Agent row. Today `insert_node` calls `Launcher::save_lean`, `save_start_settings` and `save_extra_dirs` inside the closure (`crates/agents/src/spawn.rs`). Test: `oc12898a_spawn_files_are_written_off_the_owner` (`crates/agents/src/spawn.rs` tests), recording the writing thread's name through a delaying writer and asserting it is not `rupd-core`, the files exist on reply, and a failing writer leaves the Rail without the Agent.
 
+**OC13229a a paused thread is not a slow closure.** Given a test build whose closure does no slow work and a test clock that reports the `rupd-core` thread paused for 70 ms inside it (descheduled, not running), when the closure returns, then the owner does not panic and the caller gets its value; given a closure that does 60 ms of slow work, with or without a pause beside it, then the owner still panics naming the call site, as OC11668c says. The 50 ms limit and OC11668c's test stay as they are. How the owner tells a pause from work (thread CPU time, scheduler statistics, or another way that holds on Linux and macOS) is the builder's choice, recorded on #13229; the clock is a seam of `Core`, not a sleep. Today a busy machine fails a test on its first try (3 of 286 CI logs, 11 of 120 runs at load 24 to 47 on a Mac), and CI hides it with a retry. Test: `oc13229a_a_paused_owner_is_not_a_slow_closure` (`crates/agents/src/core/tests.rs`), asserting a 70 ms pause with no work replies the value, and a 60 ms closure with a 70 ms pause beside it panics naming its site.
+
+**OC13229b a tripped check fails every caller.** Given a test build with a limit of zero, when the owner has panicked on a closure and 5 more `Core::call`s follow in a row, then each one fails with the `rupd-core stopped, called from <site>` panic within 1 s and none waits forever, including a call already queued behind the closure. Today a scratch test on main with that limit hung on 6 calls; the mechanism is not found, and the builder records it on #13229. Test: `oc13229b_a_stopped_owner_fails_every_waiting_caller` (`crates/agents/src/core/tests.rs`), running each call under a 1 s `tokio::time::timeout` and asserting the panic message, not a timeout.
+
 ## Verification
 
 Policy: in-memory fixtures, no child process, PTY, browser or real vendor.
 
 | Command | Pass | Failure row, one per failure |
 |---|---|---|
-| `cargo nextest run -p agents -E 'test(oc11668) \| test(oc12898)'` | exit 0, OC11668a, OC11668c and OC12898a selected | command, exit code, failed test or missing selection |
+| `cargo nextest run -p agents -E 'test(oc11668) \| test(oc12898) \| test(oc13229)'` | exit 0, OC11668a, OC11668c, OC12898a, OC13229a and OC13229b selected | command, exit code, failed test or missing selection |
 | `cargo nextest run -p rupd -E 'test(oc11668b)'` | exit 0, OC11668b selected | command, exit code, failed test or missing selection |
 | `cargo clippy --workspace --all-targets` | exit 0 | command, exit code, the lint |
 

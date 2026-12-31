@@ -20,7 +20,9 @@ impl Rail {
             .db
             .prepare(
                 "SELECT workstream, after_todo, failure_code, failure_message
-                 FROM workstream_queue ORDER BY ord",
+                 FROM workstream_queue
+                 WHERE workstream NOT IN (SELECT id FROM nodes WHERE terminal_id IS NOT NULL)
+                 ORDER BY ord",
             )?
             .query_map([], |row| {
                 let after: u32 = row.get(1)?;

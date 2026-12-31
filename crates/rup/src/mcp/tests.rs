@@ -348,6 +348,41 @@ async fn a12554a_the_tool_call_without_verdicts_reaches_the_refusal() {
 }
 
 #[tokio::test]
+async fn a13149a_the_verdicts_field_is_described_as_required() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("fake.sock");
+    let result = raw_tools_list(&socket, None).await;
+    let tool = result["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| tool["name"] == "agent_check_report")
+        .expect("agent_check_report is listed");
+    let required: Vec<&str> = tool["inputSchema"]["required"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert!(
+        required.contains(&"agent") && required.contains(&"verdicts"),
+        "{required:?}"
+    );
+    let description = tool["inputSchema"]["properties"]["verdicts"]["description"]
+        .as_str()
+        .expect("verdicts has a description");
+    let example = r#"{"fact":1,"kind":"held"}"#;
+    assert!(description.contains("Required"), "{description}");
+    assert!(description.contains("{fact, kind, note?}"), "{description}");
+    assert!(
+        description.contains("empty list is refused"),
+        "{description}"
+    );
+    assert!(description.contains(example), "{description}");
+    assert!(tool["description"].as_str().unwrap().contains(example));
+}
+
+#[tokio::test]
 async fn x11_agent_run_over_mcp_runs_under_the_caller() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("fake.sock");

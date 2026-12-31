@@ -296,3 +296,56 @@ async fn pa38_a_near_name_keeps_nearest_only() {
     );
     assert!(!text.contains("closest by words"), "{text}");
 }
+
+async fn pa39_rig() -> Rig {
+    let rig = Rig::new();
+    for name in [
+        "How Others Find And Show Flows",
+        "Hum On Claude Code And agy: Probe Results",
+        "Research Scores Log",
+        "plan",
+        "notes",
+    ] {
+        rig.create(name, "x").await;
+    }
+    rig
+}
+
+#[tokio::test]
+async fn pa39_a_shared_filler_word_does_not_rank_a_pad() {
+    let rig = pa39_rig().await;
+    let ghost = "README Headline Research And Scores";
+    for (method, params) in [
+        ("pad.read", json!({"name": ghost})),
+        ("pad.write", json!({"name": ghost, "text": "y"})),
+        ("pad.keep", json!({"name": ghost})),
+    ] {
+        let text = message(&rig, method, params).await;
+        assert!(
+            text.starts_with(
+                "not found: pad README Headline Research And Scores; closest by words is Research Scores Log; Pads: Research Scores Log, How Others Find And Show Flows, Hum On Claude Code And agy: Probe Results, notes, plan"
+            ),
+            "{method}: {text}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn pa39_filler_words_never_make_a_closest_by_words_leader() {
+    let rig = pa39_rig().await;
+    let text = message(&rig, "pad.read", json!({"name": "Zebra On And Show"})).await;
+    assert!(!text.contains("closest by words"), "{text}");
+    let text = message(&rig, "pad.read", json!({"name": "Zebra And Code On Zed"})).await;
+    assert!(!text.contains("closest by words"), "{text}");
+}
+
+#[tokio::test]
+async fn pa39_a_name_of_only_filler_words_keeps_list_order() {
+    let rig = pa39_rig().await;
+    let text = message(&rig, "pad.read", json!({"name": "And On The"})).await;
+    assert!(!text.contains("closest by words"), "{text}");
+    assert!(
+        text.ends_with("; Pads: How Others Find And Show Flows, Hum On Claude Code And agy: Probe Results, notes, plan, Research Scores Log"),
+        "{text}"
+    );
+}

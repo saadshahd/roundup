@@ -6,6 +6,7 @@ use rpc::code;
 use serde_json::{Value, json};
 
 use crate::common::Fixture;
+use crate::fetches::Fetches;
 
 fn git(dir: &Path, args: &[&str]) -> String {
     let output = std::process::Command::new("git")
@@ -35,7 +36,8 @@ fn commit_all(dir: &Path, message: &str) {
 }
 
 async fn origin_fixture() -> (Fixture, String, PathBuf, tempfile::TempDir) {
-    let f = Fixture::in_git_project("sleep 30", Git::from_env());
+    let fetches = Fetches::new();
+    let f = Fixture::in_git_project("sleep 30", fetches.git());
     write(f.dir.path(), "seed.txt", "a\nb\n");
     commit_all(f.dir.path(), "seed");
     let origin = tempfile::tempdir().unwrap();
@@ -50,6 +52,7 @@ async fn origin_fixture() -> (Fixture, String, PathBuf, tempfile::TempDir) {
         .unwrap();
     let node = f.spawn(None, None).await.unwrap();
     let path = node.worktree().expect("a Worktree").path.into();
+    fetches.ended(f.dir.path(), 2).await;
     (f, node.base.id, path, origin)
 }
 

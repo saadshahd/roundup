@@ -18,15 +18,15 @@ impl crate::NoteInbox for Flaky {
     async fn check(&self, _: &str) -> Inbox {
         Inbox::Ok
     }
-    fn previous(&self, _: &str) -> Result<Option<String>, Inbox> {
+    async fn previous(&self, _: &str) -> Result<Option<String>, Inbox> {
         if self.unreadable.load(Ordering::SeqCst) {
             Err(Inbox::Missing)
         } else {
             Ok(None)
         }
     }
-    fn write(&self, agent: &str, notes: &[Entry]) -> Result<(), Inbox> {
-        self.inner.write(agent, notes)
+    async fn write(&self, agent: &str, notes: &[Entry]) -> Result<(), Inbox> {
+        self.inner.write(agent, notes).await
     }
 }
 
@@ -159,11 +159,11 @@ impl crate::NoteInbox for Gated {
     async fn check(&self, _: &str) -> Inbox {
         Inbox::Ok
     }
-    fn admits(&self, _: &str, _: &Actor) -> bool {
+    async fn admits(&self, _: &str, _: &Actor) -> bool {
         self.open.load(Ordering::SeqCst)
     }
-    fn write(&self, agent: &str, notes: &[Entry]) -> Result<(), Inbox> {
-        self.inner.write(agent, notes)
+    async fn write(&self, agent: &str, notes: &[Entry]) -> Result<(), Inbox> {
+        self.inner.write(agent, notes).await
     }
 }
 

@@ -45,6 +45,7 @@ const WRITE_BOUND: Duration = Duration::from_secs(2);
 const LINE_BYTES: usize = 200;
 const CUT: &str = "[cut]";
 
+#[derive(Clone)]
 pub struct Entry {
     pub id: u32,
     pub kind: MessageKind,

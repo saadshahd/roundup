@@ -129,7 +129,7 @@ impl Daemon {
                         .await
                         .map(|node| PickUpResult::One(Box::new(node)));
                 }
-                self.pick_up_one(actor, &id, false)
+                self.pick_up_one(actor, &id, false, p.engine.as_deref())
                     .await
                     .map(|node| PickUpResult::One(Box::new(node)))
             }
@@ -157,6 +157,19 @@ impl Daemon {
         actor: &Actor,
         start: contracts::agent::StartDoorParams,
     ) -> Result<RailNode, RpcError> {
+        let id = start.id.clone();
+        let node = self.start_door_unqueued(actor, start).await?;
+        if self.agents.queue_remove(&id).await? {
+            self.queuer().changed();
+        }
+        Ok(node)
+    }
+
+    async fn start_door_unqueued(
+        &self,
+        actor: &Actor,
+        start: contracts::agent::StartDoorParams,
+    ) -> Result<RailNode, RpcError> {
         let ctx = self.ctx(actor.clone());
         let switches = start.prompt.is_none()
             && self
@@ -167,6 +180,9 @@ impl Daemon {
             return self.agents.start_door_node(&ctx, start).await;
         }
         let prompt = self.switch_prompt(actor, &start.id).await?;
+        self.agents
+            .stop_before_restart(actor.clone(), &start.id, start.engine.as_deref())
+            .await?;
         self.agents.start_switched_door(&ctx, start, prompt).await
     }
 
@@ -196,8 +212,9 @@ impl Daemon {
         actor: &Actor,
         id: &str,
         briefing: bool,
+        engine: Option<&str>,
     ) -> Result<RailNode, RpcError> {
-        let predecessor = self.agents.pickable(id).await?;
+        let predecessor = self.agents.pickable(id, engine.is_some()).await?;
         let pad = format!("note-{id}");
         let read: Result<contracts::pad::Pad, RpcError> = self
             .reader()
@@ -209,6 +226,11 @@ impl Daemon {
             }
             read => with_unread(self.sender.get(), id, read?.text),
         };
+        if engine.is_some() {
+            self.agents
+                .stop_before_restart(actor.clone(), id, engine)
+                .await?;
+        }
         let moved = |node: &RailNode, details: &str| carry.moved(node, details);
         self.agents
             .start_pickup(
@@ -217,6 +239,7 @@ impl Daemon {
                 &pad,
                 &text,
                 briefing,
+                engine,
                 Some(&moved),
             )
             .await
@@ -294,7 +317,7 @@ impl Daemon {
             failed: Vec::new(),
         };
         for id in starts {
-            match self.pick_up_one(actor, &id, true).await {
+            match self.pick_up_one(actor, &id, true, None).await {
                 Ok(started) => done.started.push(started),
                 Err(err) => done.failed.push(PickUpFailure {
                     id,
