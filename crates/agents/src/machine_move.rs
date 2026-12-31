@@ -203,8 +203,8 @@ impl crate::Agents {
         let (from, worktree, (session, saved_cwd)) = {
             let target = to.clone();
             self.shared
-                .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                    let rail = shared.rail();
+                .on_state(here!(), move |state| -> Result<_, RpcError> {
+                    let rail = state.rail();
                     let node = rail.node(agent)?;
                     let saved = rail.conversation(agent)?;
                     if let Some(refused) = refusal(&node, saved.is_some(), target.as_deref()) {
@@ -257,10 +257,8 @@ impl crate::Agents {
             carried.cwd.to_string_lossy().into_owned(),
         );
         self.shared
-            .on_core(here!(), move |shared| {
-                shared
-                    .rail()
-                    .move_to(agent, target.as_deref(), &placed, &at)
+            .on_state(here!(), move |state| {
+                state.rail().move_to(agent, target.as_deref(), &placed, &at)
             })
             .await?;
         ctx.emit(contracts::EventData::RailChanged);
@@ -275,8 +273,8 @@ impl crate::Agents {
             Err(err) => {
                 let (back, spot, cwd) = (from.clone(), worktree.clone(), saved_cwd.clone());
                 self.shared
-                    .on_core(here!(), move |shared| {
-                        shared.rail().move_to(agent, back.as_deref(), &spot, &cwd)
+                    .on_state(here!(), move |state| {
+                        state.rail().move_to(agent, back.as_deref(), &spot, &cwd)
                     })
                     .await?;
                 ctx.emit(contracts::EventData::RailChanged);
