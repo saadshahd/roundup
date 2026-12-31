@@ -67,6 +67,7 @@ security-framework = "3"
 
 [target.'cfg(target_vendor = "apple")'.dependencies]
 libproc = "0.15"
+native = { path = "../native", default-features = false }
 
 [build-dependencies]
 contracts = { path = "../contracts" }
