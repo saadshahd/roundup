@@ -7,6 +7,7 @@ pub(super) struct Typist {
     pub(super) typed: Mutex<Vec<String>>,
     pub(super) fail: std::sync::atomic::AtomicBool,
     pub(super) late: std::sync::atomic::AtomicBool,
+    pub(super) busy: std::sync::atomic::AtomicBool,
     pub(super) now: std::sync::atomic::AtomicI64,
     pub(super) plugin: Mutex<std::collections::VecDeque<Handover>>,
     pub(super) handed: Mutex<Vec<(u32, String)>>,
@@ -44,6 +45,13 @@ impl NoteInbox for Typist {
                 id: "agy-1".into(),
                 name: "agy-1".into(),
                 wait,
+            });
+        }
+        if self.busy.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(PromptError::Busy {
+                id: "agy-1".into(),
+                name: "agy-1".into(),
+                kind: Kind::Working,
             });
         }
         if self.fail.load(std::sync::atomic::Ordering::SeqCst) {
@@ -105,6 +113,7 @@ pub(super) async fn idle_agy(channel: Channel) -> (Messages, Arc<BatchRail>, Arc
         typed: Mutex::default(),
         fail: false.into(),
         late: false.into(),
+        busy: false.into(),
         now: 100_000.into(),
         plugin: Mutex::default(),
         handed: Mutex::default(),

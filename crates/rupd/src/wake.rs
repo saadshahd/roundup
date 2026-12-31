@@ -81,9 +81,10 @@ fn finished_of(
     id: &str,
     owing: &HashSet<String>,
     pending_to: &HashSet<String>,
+    unwritten: &HashSet<String>,
 ) -> bool {
     match kind_of(nodes, id) {
-        Some(Kind::Idle) => !owing.contains(id),
+        Some(Kind::Idle) => !owing.contains(id) && !unwritten.contains(id),
         Some(Kind::NeedsYou) => !pending_to.contains(id),
         Some(kind) => messages::wake::finished(kind),
         None => false,
@@ -107,6 +108,8 @@ fn minutes_in_kind(nodes: &[RailNode], id: &str, now: i64) -> u64 {
     };
     u64::try_from(now.saturating_sub(since).max(0) / 60_000).unwrap_or(0)
 }
+
+const NOT_WRITTEN: &str = "its note is not yet written";
 
 fn why_working(labels: Vec<String>) -> String {
     match labels.iter().find(|label| label.starts_with("waiting on ")) {
@@ -144,9 +147,10 @@ impl Waker {
         }
         let owing = self.agents.owing_first_turn()?;
         let pending_to = self.messages.receivers_holding(&caller.id)?;
+        let unwritten = self.messages.receivers_unwritten(&caller.id)?;
         let present: Vec<String> = ids
             .iter()
-            .filter(|id| finished_of(&nodes, id, &owing, &pending_to))
+            .filter(|id| finished_of(&nodes, id, &owing, &pending_to, &unwritten))
             .cloned()
             .collect();
         let wake = self.messages.save_wake(
@@ -166,8 +170,16 @@ impl Waker {
         if !fired {
             self.notify.notify_one();
         }
-        let why = (!fired)
-            .then(|| why_working(ids.iter().filter_map(|id| label_of(&nodes, id)).collect()));
+        let why = (!fired).then(|| {
+            if ids
+                .iter()
+                .any(|id| kind_of(&nodes, id) == Some(Kind::Idle) && unwritten.contains(id))
+            {
+                NOT_WRITTEN.to_owned()
+            } else {
+                why_working(ids.iter().filter_map(|id| label_of(&nodes, id)).collect())
+            }
+        });
         Ok(Woken { id, fired, why })
     }
 
@@ -196,6 +208,10 @@ impl Waker {
             .messages
             .receivers_holding(&wake.waiter)
             .unwrap_or_default();
+        let unwritten = self
+            .messages
+            .receivers_unwritten(&wake.waiter)
+            .unwrap_or_default();
         for event in events {
             if let Some(seq) = event.seq {
                 wake.seen = wake.seen.max(seq);
@@ -203,7 +219,8 @@ impl Waker {
             if let EventData::AgentStatus(status) = &event.data
                 && wake.ids.contains(&status.id)
                 && messages::wake::finished(status.status.kind)
-                && !(status.status.kind == Kind::Idle && owing.contains(&status.id))
+                && !(status.status.kind == Kind::Idle
+                    && (owing.contains(&status.id) || unwritten.contains(&status.id)))
                 && !(status.status.kind == Kind::NeedsYou && pending_to.contains(&status.id))
                 && !(live && kind_of(nodes, &status.id) == Some(Kind::Working))
                 && !wake.finished.contains(&status.id)
@@ -212,8 +229,8 @@ impl Waker {
             }
         }
         for id in wake.ids.clone() {
-            let finished =
-                kind_of(nodes, &id).is_none() || finished_of(nodes, &id, &owing, &pending_to);
+            let finished = kind_of(nodes, &id).is_none()
+                || finished_of(nodes, &id, &owing, &pending_to, &unwritten);
             if finished && !wake.finished.contains(&id) {
                 wake.finished.push(id);
             }

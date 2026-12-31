@@ -142,6 +142,22 @@ impl Messages {
             .collect())
     }
 
+    pub fn receivers_unwritten(
+        &self,
+        from: &str,
+    ) -> Result<std::collections::HashSet<String>, Error> {
+        let now = (self.inner.clock)();
+        Ok(lock(&self.inner.store)
+            .pending_all()?
+            .into_iter()
+            .filter(|message| {
+                message.from.id == from
+                    && now - message.at >= crate::failure::IDLE_UNWRITTEN_AFTER_MS
+            })
+            .map(|message| message.to)
+            .collect())
+    }
+
     pub fn open_waits(&self) -> Result<Vec<(String, Option<String>)>, Error> {
         let store = lock(&self.inner.store);
         let mut waits: Vec<(String, Option<String>)> = store
