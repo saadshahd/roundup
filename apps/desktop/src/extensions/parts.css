@@ -289,3 +289,7 @@
     }
   }
 }
+.extension-panel[data-extension="hum"] {
+  .panel-path-step[data-mark="optional"] .panel-path-name { color: var(--text); }
+  .panel-link-out, .panel-path-link.panel-path-link { color: inherit; text-decoration: underline var(--gray-8); }
+}
