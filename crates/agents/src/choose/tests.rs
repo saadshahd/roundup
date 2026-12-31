@@ -67,6 +67,49 @@ async fn hu201_one_choice_or_none_for_each_item() {
 }
 
 #[tokio::test]
+async fn hu234_a_reason_is_kept_without_a_choice() {
+    let dir = tempfile::tempdir().unwrap();
+    let reply = r#"printf '{"structured_output":{"answers":[{"item":1,"choice":null,"reason":"unclear"}]}}'"#;
+    let launcher = recording(dir.path(), reply);
+    let out = run(&launcher, prepared(&[("x", false)]), SIGNED).await;
+    assert_eq!(out.answers[0].choice, None);
+    assert_eq!(out.answers[0].reason.as_deref(), Some("unclear"));
+}
+
+#[tokio::test]
+async fn hu234_a_reason_is_cut_to_the_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let long = "r".repeat(MAX_CHOOSE_REASON + 30);
+    let reply = format!(
+        r#"printf '{{"structured_output":{{"answers":[{{"item":1,"choice":null,"reason":"{long}"}}]}}}}'"#
+    );
+    let launcher = recording(dir.path(), &reply);
+    let out = run(&launcher, prepared(&[("x", false)]), SIGNED).await;
+    assert_eq!(
+        out.answers[0].reason.as_deref().map(str::len),
+        Some(MAX_CHOOSE_REASON)
+    );
+}
+
+#[tokio::test]
+async fn hu234_an_ask_item_gets_no_reason_without_a_choice() {
+    let dir = tempfile::tempdir().unwrap();
+    let reply = r#"printf '{"structured_output":{"answers":[{"item":1,"choice":null,"reason":"unclear"}]}}'"#;
+    let launcher = recording(dir.path(), reply);
+    let out = run(&launcher, prepared(&[("an ask", true)]), SIGNED).await;
+    assert_eq!(out.answers[0].reason, None);
+}
+
+#[tokio::test]
+async fn hu234_a_failed_call_has_no_reason() {
+    let dir = tempfile::tempdir().unwrap();
+    let launcher = recording(dir.path(), "exit 1");
+    let out = run(&launcher, prepared(&[("x", false)]), SIGNED).await;
+    assert_eq!(out.status, ChooseStatus::Failed);
+    assert_eq!(out.answers[0].reason, None);
+}
+
+#[tokio::test]
 async fn hu201_a_wrong_answer_is_could_not_tell() {
     let dir = tempfile::tempdir().unwrap();
     let reply = r#"printf '{"structured_output":{"answers":[{"item":1,"choice":"c"},{"item":2,"choice":"b"}]}}'"#;
