@@ -49,3 +49,15 @@ it("hu210_two_skip_asks_keep_their_own_reasons", async () => {
   await waitFor(() => expect(clicks(app)).toHaveLength(1));
   expect(clicks(app)[0]?.params).toMatchObject({ element: "keepB", inputs: { why: "kept" } });
 });
+
+it.each([["Move up", "keepA"], ["Move down", "keepB"]])("hu209_the_arrow_button_is_named_%s", async (name, element) => {
+  const arrows: CurrentPanel = { ...shown, panel: { root: "root", elements: { ...elements, keepA: { kind: "button", label: "↑", action: { name: "hum.move-up", args: {} } }, keepB: { kind: "button", label: "↓", action: { name: "hum.move-down", args: {} } } } } };
+
+  const { app } = await mountCentre([rail], { select: rail.id, prepare: app => {
+    app.handlers["panel.read"] = () => arrows;
+    app.handlers["panel.click"] = () => null;
+  } });
+
+  fireEvent.click(await screen.findByRole("button", { name }));
+  await waitFor(() => expect(clicks(app)[0]?.params).toMatchObject({ element }));
+});

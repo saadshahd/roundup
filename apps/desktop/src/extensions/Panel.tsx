@@ -501,7 +501,7 @@ const drawRowButton = (element: Of<"button">, row: NonNullable<Of<"button">["row
   </button>;
 
 const drawButton = (element: Of<"button">, id: string, context: Context): JSX.Element =>
-  element.row ? drawRowButton(element, element.row, id, context) : <BusyButton kind={element.main === true ? "primary" : "quiet"} busyLabel={copy.sending} aria-disabled={blocked(element, context) && !context.pending() ? "true" : undefined} onClick={() => blocked(element, context) ? context.later(id) : press(element, id, context)}>{element.label}</BusyButton>;
+  element.row ? drawRowButton(element, element.row, id, context) : <BusyButton kind={element.main === true ? "primary" : "quiet"} busyLabel={copy.sending} aria-label={element.label === "↑" || element.label === "↓" ? (element.label === "↑" ? copy.moveUp : copy.moveDown) : undefined} aria-disabled={blocked(element, context) && !context.pending() ? "true" : undefined} onClick={() => blocked(element, context) ? context.later(id) : press(element, id, context)}>{element.label}</BusyButton>;
 
 const drawQuiet = (element: Of<"button">, id: string, context: Context): JSX.Element => {
   const Icon = element.icon ? icons[element.icon] : undefined;
