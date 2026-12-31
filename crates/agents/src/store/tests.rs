@@ -1,4 +1,3 @@
-
 use crate::agent::Runs;
 use crate::{ending, events, rail_view};
 use std::collections::HashMap;
@@ -270,11 +269,11 @@ pub(crate) fn refuse_rail_writes(dir: &std::path::Path) -> rusqlite::Connection 
 }
 
 /// `Shared` wired like `shared_over_temp_dir`, but every kill fails.
-pub(crate) fn shared_with_a_failing_kill() -> Arc<Shared> {
+pub(crate) fn shared_with_a_failing_kill() -> (tempfile::TempDir, Arc<Shared>) {
     let dir = tempfile::tempdir().unwrap();
     let bus = Bus::new();
     let rail = rail::Rail::open(&dir.path().join("agents.db")).unwrap();
-    Arc::new(Shared {
+    let shared = Arc::new(Shared {
         core: crate::core::Core::start(Some(crate::core::SLOW)).unwrap(),
         github: crate::github_fold::GithubFold::default(),
         git: worktree::Git::from_env(),
@@ -331,7 +330,8 @@ pub(crate) fn shared_with_a_failing_kill() -> Arc<Shared> {
         events: events::State::new(crate::CHANNEL_DEADLINE, Arc::new(crate::stop_judge::Absent)),
         scan: crate::Scan::new(crate::SCAN_INTERVAL),
         wiring: crate::Quiet::default().shared(),
-    })
+    });
+    (dir, shared)
 }
 
 /// A Running Agent node, with no watcher: the tests here drive `stop`/`remove` directly, so
