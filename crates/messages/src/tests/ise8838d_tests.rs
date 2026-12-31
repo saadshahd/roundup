@@ -34,7 +34,11 @@ impl Module for Owner {
 }
 
 fn ended_job(by: EndedBy) -> RailNode {
-    edit(agent_node("job", Kind::Done), |door| {
+    let kind = match by {
+        EndedBy::Asleep => Kind::Idle,
+        _ => Kind::Done,
+    };
+    edit(agent_node("job", kind), |door| {
         door.can_resume = true;
         door.terminal_id = None;
         door.ended_by = Some(by);
@@ -71,14 +75,14 @@ async fn send_to(job: RailNode, resume_fails: bool) -> (Arc<Owner>, Value) {
 
 #[tokio::test]
 async fn ise8838d_a_message_to_an_ended_job_resumes_then_delivers() {
-    let (owner, sent) = send_to(ended_job(EndedBy::Idle), false).await;
+    let (owner, sent) = send_to(ended_job(EndedBy::Asleep), false).await;
     assert_eq!(*owner.resumes.lock().unwrap(), vec![json!({"id":"job"})]);
     assert_eq!(sent["status"], "pending");
 }
 
 #[tokio::test]
 async fn ise8838d_a_failed_resume_leaves_the_message_pending() {
-    let (owner, sent) = send_to(ended_job(EndedBy::Idle), true).await;
+    let (owner, sent) = send_to(ended_job(EndedBy::Asleep), true).await;
     assert_eq!(owner.resumes.lock().unwrap().len(), 1);
     assert_eq!(sent["status"], "pending");
 }
@@ -111,7 +115,7 @@ async fn b9724_a_send_answers_before_the_receivers_resume_finishes() {
         }
     }
     let dir = tempfile::tempdir().unwrap();
-    let slow = Arc::new(Slow(StdMutex::new(0), ended_job(EndedBy::Idle)));
+    let slow = Arc::new(Slow(StdMutex::new(0), ended_job(EndedBy::Asleep)));
     let bus = Bus::new();
     let agents: Arc<dyn Module> = slow.clone();
     let messages = Messages::open(dir.path(), bus.clone(), agents).unwrap();
@@ -163,7 +167,7 @@ async fn b9724_a_send_answers_before_a_slow_nudge_finishes() {
         }
     }
     let dir = tempfile::tempdir().unwrap();
-    let agents = Arc::new(SlowNudge(StdMutex::new(false), ended_job(EndedBy::Idle)));
+    let agents = Arc::new(SlowNudge(StdMutex::new(false), ended_job(EndedBy::Asleep)));
     let bus = Bus::new();
     let dynamic: Arc<dyn Module> = agents.clone();
     let messages = Messages::open(dir.path(), bus.clone(), dynamic).unwrap();
@@ -209,7 +213,7 @@ async fn b9752_a_sender_that_hangs_up_does_not_cancel_the_resume() {
         }
     }
     let dir = tempfile::tempdir().unwrap();
-    let slow = Arc::new(Slow(StdMutex::new(0), ended_job(EndedBy::Idle)));
+    let slow = Arc::new(Slow(StdMutex::new(0), ended_job(EndedBy::Asleep)));
     let bus = Bus::new();
     let agents: Arc<dyn Module> = slow.clone();
     let messages = Messages::open(dir.path(), bus.clone(), agents).unwrap();

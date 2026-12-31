@@ -5,7 +5,6 @@ use super::*;
 use crate::claude_code::{Holder, Permission};
 use crate::core::here;
 use crate::id::AgentId;
-use crate::rail::Rail;
 
 mod ack_timeout;
 mod extras;
@@ -220,10 +219,16 @@ impl Agents {
         let target = id.to_owned();
         self.shared
             .on_core(here!(), move |shared| {
-                let runs = shared.runs();
-                end_cause(&shared.rail(), runs.slot(&target), &target, true)
+                let stored = crate::rail::agent_id(&target)
+                    .and_then(|id| shared.rail().run_end(id))
                     .ok()
                     .flatten()
+                    .map(|end| end.ended_by);
+                shared
+                    .runs()
+                    .slot(&target)
+                    .and_then(Slot::held_end)
+                    .unwrap_or(stored)
             })
             .await
     }
@@ -631,35 +636,6 @@ impl Agents {
     }
 }
 
-pub(super) fn end_cause(
-    rail: &Rail,
-    slot: Option<&Slot>,
-    id: &str,
-    stored: bool,
-) -> Result<Option<contracts::agent::EndedBy>, RpcError> {
-    let running_ended_by = match slot {
-        Some(Slot::Running(run)) => Some(run.ended_by()),
-        None | Some(Slot::Gone) => None,
-        _ => Some(None),
-    };
-    end_cause_for(rail, running_ended_by, id, stored)
-}
-
-pub(super) fn end_cause_for(
-    rail: &Rail,
-    running_ended_by: Option<Option<contracts::agent::EndedBy>>,
-    id: &str,
-    stored: bool,
-) -> Result<Option<contracts::agent::EndedBy>, RpcError> {
-    Ok(match running_ended_by {
-        Some(ended_by) => ended_by,
-        None if stored => rail
-            .run_end(crate::rail::agent_id(id)?)?
-            .map(|end| end.ended_by),
-        _ => None,
-    })
-}
-
 fn own_stop_line(by: contracts::agent::EndedBy) -> Option<&'static str> {
     use contracts::agent::EndedBy;
     match by {
@@ -669,7 +645,7 @@ fn own_stop_line(by: contracts::agent::EndedBy) -> Option<&'static str> {
         EndedBy::Guard => Some(
             "roundup stopped your program and ended your last turn; the user did not interrupt you. Go on with your order.",
         ),
-        EndedBy::Idle => Some(
+        EndedBy::Asleep => Some(
             "roundup slept your idle program; the user did not interrupt you. Go on with your order.",
         ),
         EndedBy::UserStop | EndedBy::AgentExit | EndedBy::HostDied => None,

@@ -53,7 +53,6 @@ pub(super) struct RunningSnapshot {
     pub(super) final_text: contracts::agent::FinalTextKind,
     pub(super) relaunching: bool,
     pub(super) ended: bool,
-    pub(super) ended_by: Option<contracts::agent::EndedBy>,
     pub(super) closing: bool,
     pub(super) yolo: bool,
     pub(super) cwd: String,
@@ -73,7 +72,6 @@ impl RunningSnapshot {
             final_text: view.final_text,
             relaunching: run.relaunching(),
             ended: run.ended(),
-            ended_by: run.ended_by(),
             closing: run.closing(),
             yolo: run.yolo(),
             cwd: run.cwd().to_owned(),
@@ -102,6 +100,8 @@ pub(super) enum SlotSnapshot {
 
 pub(crate) struct RunSnapshot {
     pub(super) slot: SlotSnapshot,
+    pub(super) held_end: Option<Option<contracts::agent::EndedBy>>,
+    pub(super) kept_terminal: Option<String>,
     pub(super) wait: Option<u32>,
     pub(super) ask: Option<crate::ask_holder::Hold>,
     pub(super) waits: Vec<contracts::agent::Wait>,
@@ -158,6 +158,8 @@ impl RunSnapshot {
             });
         Self {
             slot,
+            held_end: agent.slot.held_end(),
+            kept_terminal: agent.slot.kept_terminal(),
             wait: agent.facts.wait,
             ask: agent.facts.ask.clone(),
             waits: crate::waits::listed(Some(agent), Some(&agent.slot)),

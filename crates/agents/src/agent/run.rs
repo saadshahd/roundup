@@ -11,8 +11,11 @@ use tokio::sync::{oneshot, watch};
 use super::states::{DoorInterrupt, Naming, Resume, SideChannel};
 use crate::first_prompt::FirstNote;
 use crate::models::Adapter;
+use crate::rail::KeptEnd;
 use crate::{AgentAdapter, Observation, View};
 use crate::{Clock, FirstSteerCompletion, SteerWait};
+
+pub const ASLEEP: &str = "asleep";
 
 #[allow(clippy::large_enum_variant)]
 pub(crate) enum Slot {
@@ -56,6 +59,22 @@ impl Slot {
             | Self::ResumeCleanup { attempt, .. } => attempt.as_str(),
             Self::Running(run) => run.attempt(),
             Self::Closing | Self::Gone => "",
+        }
+    }
+
+    pub(crate) fn kept_terminal(&self) -> Option<String> {
+        match self {
+            Self::Running(run) => run.asleep().map(|_| run.terminal_id().to_owned()),
+            _ => None,
+        }
+    }
+
+    /// The end cause the slot itself holds; `None` when no program fills it, so the kept cause stands.
+    pub(crate) fn held_end(&self) -> Option<Option<EndedBy>> {
+        match self {
+            Self::Running(run) => Some(run.ended_by()),
+            Self::Gone => None,
+            _ => Some(None),
         }
     }
 
@@ -506,6 +525,9 @@ impl Run {
     }
 
     pub(crate) fn observe(&mut self, observation: Observation) -> (Option<Status>, bool) {
+        if self.asleep().is_some() {
+            return (None, false);
+        }
         if matches!(observation, Observation::Signal(_)) {
             self.signals += 1;
         }
@@ -531,20 +553,51 @@ impl Run {
                 EndedBy::UserStop => "stopped by you",
                 EndedBy::Guard if end.cause.is_none() => "ended by the memory guard",
                 EndedBy::Guard => "ended by roundup",
-                EndedBy::Idle => "ended by idleness",
                 EndedBy::AppQuit => "ended by an App quit",
                 EndedBy::DaemonRestart => "ended by a Daemon restart",
-                EndedBy::AgentExit | EndedBy::HostDied => "not sent by roundup",
+                EndedBy::AgentExit | EndedBy::HostDied | EndedBy::Asleep => "not sent by roundup",
             };
             let label = format!("exited by signal: {by}");
-            debug_assert!(
-                end.ended_by != EndedBy::Idle || label == contracts::agent::IDLE_END_LABEL
-            );
             for shown in status.iter_mut().chain(self.fold.view.status.as_mut()) {
                 shown.label.clone_from(&label);
             }
         }
         (status, completion)
+    }
+
+    pub(crate) fn fall_asleep(&mut self, at: i64) -> Option<Status> {
+        if self.end.is_some() || self.end_hint.is_some() {
+            return None;
+        }
+        let view = &mut self.fold.view;
+        let status = view.status.as_mut()?;
+        status.label = ASLEEP.into();
+        status.since = at;
+        let status = status.clone();
+        view.quiet_since = None;
+        view.next_due = None;
+        self.end = Some(RunEnd {
+            ended_by: EndedBy::Asleep,
+            exit_code: None,
+            cause: None,
+        });
+        self.finish_waits();
+        Some(status)
+    }
+
+    pub(crate) fn asleep(&self) -> Option<&Status> {
+        self.end
+            .as_ref()
+            .filter(|end| end.ended_by == EndedBy::Asleep)?;
+        self.view().status.as_ref()
+    }
+
+    pub(crate) fn kept_end(&self) -> Option<KeptEnd> {
+        Some(KeptEnd {
+            attempt: self.attempt.to_string(),
+            end: self.end.clone()?,
+            status: self.asleep().cloned(),
+        })
     }
 
     pub(crate) fn note_end(&mut self, by: EndedBy, cause: Option<String>) {
@@ -557,10 +610,6 @@ impl Run {
 
     pub(crate) fn relaunching(&self) -> bool {
         self.relaunching
-    }
-
-    pub(crate) fn end(&self) -> Option<&RunEnd> {
-        self.end.as_ref()
     }
 
     fn hinted_end(&self, code: Option<i32>) -> Option<RunEnd> {
@@ -622,8 +671,14 @@ impl Run {
         true
     }
 
-    pub(crate) fn release_closing(&mut self, ended: bool) {
+    pub(crate) fn release_closing(&mut self, ended: bool) -> Option<Status> {
         self.life = self.life.release(ended);
+        if self.ended() || self.asleep().is_none() {
+            return None;
+        }
+        self.end = None;
+        self.fold.observe(Observation::Tick);
+        self.view().status.clone()
     }
 
     pub(crate) fn finish_closing(&mut self) {
@@ -796,7 +851,7 @@ impl Run {
     }
 
     pub(crate) fn awaiting_first_turn(&self) -> bool {
-        !self.ended() && self.first.awaiting_first_turn()
+        !self.ended() && self.asleep().is_none() && self.first.awaiting_first_turn()
     }
 
     pub(crate) fn until_first_turn(&self, status: Status) -> Status {

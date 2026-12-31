@@ -24,7 +24,7 @@ use error::StoreError;
 pub(crate) use feedback::Kept;
 pub use lookup::{home_in, is_home_in, maker_in, registered_in};
 pub use row::CiLink;
-pub(crate) use row::NewAgent;
+pub(crate) use row::{KeptEnd, NewAgent};
 pub(crate) use settings::merge_worktrees_in;
 use view::load_nodes;
 
@@ -225,17 +225,11 @@ impl Rail {
         Ok(json.as_deref().map(serde_json::from_str).transpose()?)
     }
 
-    /// RS8854: keep the cause `id`'s Attempt `attempt` ended with.
-    pub fn record_run_end(
-        &mut self,
-        id: AgentId,
-        attempt: &str,
-        end: &contracts::agent::RunEnd,
-    ) -> Result<(), StoreError> {
-        let stored = serde_json::json!({"attempt": attempt, "end": end});
+    /// RS8854: keep the cause `id`'s Attempt ended with.
+    pub fn record_run_end(&mut self, id: AgentId, end: &KeptEnd) -> Result<(), StoreError> {
         self.db.execute(
             "UPDATE nodes SET run_end = ? WHERE id = ?",
-            params![stored.to_string(), id.get()],
+            params![serde_json::to_string(end)?, id.get()],
         )?;
         Ok(())
     }
@@ -249,12 +243,7 @@ impl Rail {
             params![id.get()],
             |row| row.get(0),
         )?;
-        #[derive(serde::Deserialize)]
-        struct Kept {
-            attempt: String,
-            end: contracts::agent::RunEnd,
-        }
-        let kept: Option<Kept> = json.as_deref().map(serde_json::from_str).transpose()?;
+        let kept: Option<KeptEnd> = json.as_deref().map(serde_json::from_str).transpose()?;
         Ok(kept
             .filter(|kept| {
                 node.attempt()

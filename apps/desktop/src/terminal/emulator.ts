@@ -84,7 +84,6 @@ export type Emulator = {
   scrollPlace?(): ScrollPlace | null;
   scrollRange?(): ScrollRange;
   restoreScroll?(place: ScrollPlace): void;
-  readonly jumpOnReturn?: boolean | undefined;
   readonly parsesOffThread?: boolean | undefined;
   onScroll(listener: () => void): void;
   onRows?(listener: (rows: ViewRows) => void): void;
@@ -219,6 +218,21 @@ const watchRenderSync = (terminal: Terminal, disposers: (() => void)[]): void =>
   const sub = (terminal as RenderRows)._core._renderService?.onRender?.(() => syncViewport(terminal));
 
   if (sub) disposers.push(() => sub.dispose());
+};
+
+const restoreMask = (terminal: Terminal, opened: () => boolean): Pick<Emulator, "setRestoring" | "reset"> => {
+  let restoring = false;
+
+  return {
+    setRestoring: (active) => {
+      if (restoring === active) return;
+
+      restoring = active;
+
+      if (opened()) terminal.write(active ? "\x1b[?2026h" : "\x1b[?2026l");
+    },
+    reset: () => terminal.write(restoring ? "\x1bc\x1b[?2026h" : "\x1bc"),
+  };
 };
 
 const trackWheel = (terminal: Terminal) => {
@@ -846,7 +860,7 @@ export const createXtermEmulators = (
 
         if (opened) renderer = leaveWebgl(terminal, renderer, "parked");
       },
-      reset: () => terminal.write("\x1bc"),
+      ...restoreMask(terminal, () => opened),
       setPictures: pictures.setKnown,
       outputArrived: probe ? (bytes) => probe.arrived(bytes, id) : undefined,
       inputEncoding: probe ? (bytes) => probe.encoding(id, bytes) : undefined,
