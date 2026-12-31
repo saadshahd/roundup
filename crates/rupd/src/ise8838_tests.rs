@@ -154,7 +154,6 @@ async fn ise8838f_a_reported_job_leaves_no_process_and_resumes_the_same_conversa
     assert!(daemon.end_idle_jobs(&mut watch).await.is_empty());
     tokio::time::pause();
     tokio::time::advance(agents::IDLE_END_AFTER + Duration::from_secs(1)).await;
-    // The ending waits on herdr-core; a paused clock would run its bounds out first.
     tokio::time::resume();
     assert_eq!(
         daemon.end_idle_jobs(&mut watch).await,
