@@ -105,9 +105,9 @@ impl Agents {
         by: contracts::agent::EndedBy,
     ) -> std::collections::HashSet<String> {
         self.shared
-            .on_core(here!(), move |shared| {
+            .on_state(here!(), move |state| {
                 let mut waiting = std::collections::HashSet::new();
-                for agent in shared.runs().values_mut() {
+                for agent in state.runs().values_mut() {
                     let Slot::Running(run) = &mut agent.slot else {
                         continue;
                     };
@@ -132,7 +132,7 @@ impl Agents {
     ) -> Result<(), RpcError> {
         let nodes = self
             .shared
-            .on_core(here!(), |shared| shared.rail().tree())
+            .on_state(here!(), |state| state.rail().tree())
             .await?;
         let mut exits = tokio::task::JoinSet::new();
         for terminal_id in nodes
@@ -155,57 +155,6 @@ impl Agents {
 }
 
 impl Shared {
-    pub(super) fn release_closing(&self, id: &str, ended: bool) {
-        let mut runs = self.runs();
-        self.events.observed.notify_waiters();
-        if let Some(Slot::Running(run)) = runs.slot_mut(id) {
-            run.release_closing(ended);
-        } else if let Some(Slot::ResumeCleanup {
-            old: Some(mut old), ..
-        }) = runs.take(id)
-        {
-            old.release_closing(ended);
-            runs.put(id, Slot::Running(*old));
-        }
-    }
-
-    /// SF8878a: tell `git` which folders another live Agent's run records, so a release, removal
-    /// or sweep leaves them. `except` is the Agent being released.
-    pub(super) fn refresh_occupied(&self, except: &str) {
-        let Ok(nodes) = self.rail().tree() else {
-            return;
-        };
-        let runs = self.runs();
-        let occupied: Vec<_> = nodes
-            .into_iter()
-            .filter(|node| node.id != except)
-            .filter(|node| match runs.slot(&node.id) {
-                None => false,
-                Some(Slot::Running(run)) => !run.ended(),
-                Some(_) => true,
-            })
-            .filter_map(|node| node.worktree())
-            .map(|folder| std::path::PathBuf::from(&folder.path))
-            .collect();
-        self.git.set_occupied(&occupied);
-    }
-
-    fn creator_of(&self, adopter: &str, folder: &worktree::Worktree) -> Option<worktree::Worktree> {
-        let rail = self.rail();
-        let runs = self.runs();
-        rail.tree()
-            .ok()?
-            .into_iter()
-            .filter(|node| node.id != adopter)
-            .filter(|node| match runs.slot(&node.id) {
-                None => true,
-                Some(Slot::Running(run)) => run.ended(),
-                Some(_) => false,
-            })
-            .filter_map(|node| rail.worktree_of(&node).ok().flatten())
-            .find(|other| !other.adopted && other.path == folder.path)
-    }
-
     /// AF8717e: save and delete an ended Agent's folder after the end is recorded; a failure
     /// leaves the folder, which a later removal or the low-disk sweep takes.
     pub(super) fn spawn_release_ended(&self, id: &str, worktree: worktree::Worktree) {
@@ -224,10 +173,10 @@ impl Shared {
             let Some(shared) = me.upgrade() else { return };
             let read = id.clone();
             let worktree = shared
-                .on_core(here!(), move |shared| {
-                    shared.refresh_occupied(&read);
+                .on_state(here!(), move |state| {
+                    state.refresh_occupied(&read);
                     if worktree.adopted {
-                        shared.creator_of(&read, &worktree).unwrap_or(worktree)
+                        state.creator_of(&read, &worktree).unwrap_or(worktree)
                     } else {
                         worktree
                     }
@@ -241,7 +190,7 @@ impl Shared {
                         let read = id.clone();
                         #[allow(clippy::disallowed_methods)]
                         reading.block_on(
-                            shared.on_core(here!(), move |shared| shared.refresh_occupied(&read)),
+                            shared.on_state(here!(), move |state| state.refresh_occupied(&read)),
                         );
                     }
                     match git.release_ended(&project, &worktree) {
@@ -269,9 +218,9 @@ impl Shared {
         }
         let (read, path) = (id.to_owned(), worktree.path.clone());
         let occupied = self
-            .on_core(here!(), move |shared| {
-                shared.refresh_occupied(&read);
-                shared.git.is_occupied(&path)
+            .on_state(here!(), move |state| {
+                state.refresh_occupied(&read);
+                state.shared().git.is_occupied(&path)
             })
             .await;
         if occupied {
@@ -298,38 +247,6 @@ impl Shared {
         });
     }
 
-    /// AF8717f: the Agents the low-disk sweep may take a folder from: those whose status is
-    /// `done` and whose run is not live. A running Agent is listed, as not ended.
-    fn sweep_entries(&self) -> Vec<worktree::Entry> {
-        let rail = self.rail();
-        let Ok(nodes) = rail.tree() else {
-            return Vec::new();
-        };
-        let runs = self.runs();
-        let lost = self.ending.lost.lock().unwrap_or_else(|e| e.into_inner());
-        nodes
-            .into_iter()
-            .filter_map(|node| {
-                let status = node.status()?;
-                let folder = rail.worktree_of(&node).ok()??;
-                if folder.location.is_some() {
-                    return None;
-                }
-                let live = matches!(
-                    runs.slot(&node.id),
-                    Some(Slot::Running(run)) if !run.ended()
-                );
-                let kept = lost.iter().any(|id| *id == node.id);
-                Some(worktree::Entry {
-                    ended: status.kind == contracts::Kind::Done && !live && !kept,
-                    last_active: status.since,
-                    worktree: folder,
-                    id: node.id.clone(),
-                })
-            })
-            .collect()
-    }
-
     /// AF8717f: free disk by saving and deleting ended Agents' folders when the volume holding
     /// the Project's Agent folders is under the Disk floor. Runs at each Agent end and every ten
     /// minutes; an ended folder that cannot go is logged, and nothing ended is not a failure.
@@ -342,10 +259,10 @@ impl Shared {
         runtime.spawn(async move {
             let Some(shared) = me.upgrade() else { return };
             let entries = shared
-                .on_core(here!(), |shared| {
-                    let entries = shared.sweep_entries();
+                .on_state(here!(), |state| {
+                    let entries = state.sweep_entries();
                     if entries.iter().any(|entry| entry.ended) {
-                        shared.refresh_occupied("");
+                        state.refresh_occupied("");
                     }
                     entries
                 })
@@ -417,19 +334,13 @@ impl Shared {
             .await
     }
 
-    pub(super) fn abandon_relaunch(&self, id: &str) {
-        if let Some(Slot::Running(run)) = self.runs().slot_mut(id) {
-            run.note_relaunch(false);
-        }
-    }
-
     /// G5: stop the Agent and delete its node, Worktree directory and branch whatever their
     /// state.
     pub(super) async fn discard(self: &Arc<Self>, actor: Actor, id: &str) -> Result<(), RpcError> {
         let target = id.to_owned();
         let bare = self
-            .on_core(here!(), move |shared| -> Result<bool, RpcError> {
-                Ok(shared
+            .on_state(here!(), move |state| -> Result<bool, RpcError> {
+                Ok(state
                     .rail()
                     .node(crate::rail::agent_id(&target)?)?
                     .worktree()
@@ -463,12 +374,12 @@ impl Shared {
         );
         let claimed = {
             let (id, ending, actor) = (id.to_owned(), ending, actor.clone());
-            self.on_core(here!(), move |shared| {
+            self.on_state(here!(), move |state| {
                 let id = id.as_str();
-                let rail = shared.rail();
+                let rail = state.rail();
                 let mut node = rail.node(crate::rail::agent_id(id)?)?;
                 let own = rail.worktree_of(&node)?;
-                let mut runs = shared.runs();
+                let mut runs = state.runs();
                 if !remove
                     && node.terminal_id().is_none()
                     && runs
@@ -479,7 +390,7 @@ impl Shared {
                 }
                 match runs.slot_mut(id) {
                     Some(Slot::Starting { .. }) if ending == Ending::Stop => {
-                        if let Ok(mut stops) = shared.ending.launch_stops.lock() {
+                        if let Ok(mut stops) = state.shared().ending.launch_stops.lock() {
                             stops.insert(id.to_owned(), actor);
                         }
                         return Ok(None);
@@ -534,12 +445,12 @@ impl Shared {
         };
         {
             let (id, actor) = (id.to_owned(), actor.clone());
-            self.on_core(here!(), move |shared| {
+            self.on_state(here!(), move |state| {
                 let id = id.as_str();
                 let stopped = if let Some(Agent {
                     slot: Slot::Running(run),
                     facts,
-                }) = shared.runs().agent_mut(id)
+                }) = state.runs().agent_mut(id)
                 {
                     if ending == Ending::Idle {
                         run.note_end(contracts::agent::EndedBy::Idle, None);
@@ -547,15 +458,23 @@ impl Shared {
                     if ending == Ending::Relaunch {
                         run.note_relaunch(true);
                     }
-                    shared.apply(None, run, facts, id, &actor, Observation::Stopped, None)?;
+                    state.shared().apply(
+                        None,
+                        run,
+                        facts,
+                        id,
+                        &actor,
+                        Observation::Stopped,
+                        None,
+                    )?;
                     run.end().map(|end| (run.attempt().to_owned(), end.clone()))
                 } else {
                     None
                 };
-                shared.run_later();
+                state.shared().run_later();
                 // RS8854: taken after `runs` is released, as the rail's lock comes first.
                 if let Some((attempt, end)) = stopped {
-                    shared
+                    state
                         .rail()
                         .record_run_end(crate::rail::agent_id(id)?, &attempt, &end)?;
                 }
@@ -569,11 +488,8 @@ impl Shared {
                     kill_or_already_gone(&*self.ending.kill, &self.terminals, &terminal_id).await;
                 let target = id.to_owned();
                 let cleaning = self
-                    .on_core(here!(), move |shared| {
-                        matches!(
-                            shared.runs().slot(&target),
-                            Some(Slot::ResumeCleanup { .. })
-                        )
+                    .on_state(here!(), move |state| {
+                        matches!(state.runs().slot(&target), Some(Slot::ResumeCleanup { .. }))
                     })
                     .await;
                 if cleaning {
@@ -595,7 +511,7 @@ impl Shared {
                 .bounded()
                 .at(worktree.location.as_ref(), &self.project_dir);
             let target = id.to_owned();
-            self.on_core(here!(), move |shared| shared.refresh_occupied(&target))
+            self.on_state(here!(), move |state| state.refresh_occupied(&target))
                 .await;
             let removed = crate::lane::unlaned()
                 .joined(move || {
@@ -611,14 +527,14 @@ impl Shared {
                 .map_err(RpcError::internal)?;
             if let Err(err) = removed {
                 let target = id.to_owned();
-                self.on_core(here!(), move |shared| {
-                    shared
+                self.on_state(here!(), move |state| {
+                    state
                         .rail()
                         .detach_terminal(crate::rail::agent_id(&target)?)
                 })
                 .await?;
                 let target = id.to_owned();
-                self.on_core(here!(), move |shared| shared.release_closing(&target, true))
+                self.on_state(here!(), move |state| state.release_closing(&target, true))
                     .await;
                 if publication == RailPublication::Immediate {
                     self.bus.emit(actor, EventData::RailChanged);
@@ -628,11 +544,11 @@ impl Shared {
         }
         let result = {
             let target = id.to_owned();
-            self.on_core(here!(), move |shared| {
+            self.on_state(here!(), move |state| {
                 let id = target.as_str();
-                let mut rail = shared.rail();
-                let mut runs = shared.runs();
-                shared.events.observed.notify_waiters();
+                let mut rail = state.rail();
+                let mut runs = state.runs();
+                state.shared().events.observed.notify_waiters();
                 if let Err(err) = killed {
                     if let Some(Slot::Running(run)) = runs.slot_mut(id) {
                         run.release_closing(false);
@@ -652,8 +568,12 @@ impl Shared {
                     rail.feedback_forget_agent(id)?;
                     // A failed delete keeps the node, so its facts stay with it.
                     if result.is_ok() {
-                        shared.events.servers.forget(id, &shared.rail_view.data_dir);
-                        shared.events.inbox.forget(id);
+                        state
+                            .shared()
+                            .events
+                            .servers
+                            .forget(id, &state.shared().rail_view.data_dir);
+                        state.shared().events.inbox.forget(id);
                         runs.forget(id);
                     } else {
                         runs.take(id);
@@ -686,6 +606,102 @@ impl Shared {
             self.close_owned_unless_typed(id).await;
         }
         Ok(())
+    }
+}
+
+impl crate::core::State<'_> {
+    pub(super) fn release_closing(&self, id: &str, ended: bool) {
+        let mut runs = self.runs();
+        self.shared().events.observed.notify_waiters();
+        if let Some(Slot::Running(run)) = runs.slot_mut(id) {
+            run.release_closing(ended);
+        } else if let Some(Slot::ResumeCleanup {
+            old: Some(mut old), ..
+        }) = runs.take(id)
+        {
+            old.release_closing(ended);
+            runs.put(id, Slot::Running(*old));
+        }
+    }
+
+    /// SF8878a: tell `git` which folders another live Agent's run records, so a release, removal
+    /// or sweep leaves them. `except` is the Agent being released.
+    pub(super) fn refresh_occupied(&self, except: &str) {
+        let Ok(nodes) = self.rail().tree() else {
+            return;
+        };
+        let runs = self.runs();
+        let occupied: Vec<_> = nodes
+            .into_iter()
+            .filter(|node| node.id != except)
+            .filter(|node| match runs.slot(&node.id) {
+                None => false,
+                Some(Slot::Running(run)) => !run.ended(),
+                Some(_) => true,
+            })
+            .filter_map(|node| node.worktree())
+            .map(|folder| std::path::PathBuf::from(&folder.path))
+            .collect();
+        self.shared().git.set_occupied(&occupied);
+    }
+
+    fn creator_of(&self, adopter: &str, folder: &worktree::Worktree) -> Option<worktree::Worktree> {
+        let rail = self.rail();
+        let runs = self.runs();
+        rail.tree()
+            .ok()?
+            .into_iter()
+            .filter(|node| node.id != adopter)
+            .filter(|node| match runs.slot(&node.id) {
+                None => true,
+                Some(Slot::Running(run)) => run.ended(),
+                Some(_) => false,
+            })
+            .filter_map(|node| rail.worktree_of(&node).ok().flatten())
+            .find(|other| !other.adopted && other.path == folder.path)
+    }
+
+    /// AF8717f: the Agents the low-disk sweep may take a folder from: those whose status is
+    /// `done` and whose run is not live. A running Agent is listed, as not ended.
+    fn sweep_entries(&self) -> Vec<worktree::Entry> {
+        let rail = self.rail();
+        let Ok(nodes) = rail.tree() else {
+            return Vec::new();
+        };
+        let runs = self.runs();
+        let lost = self
+            .shared()
+            .ending
+            .lost
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        nodes
+            .into_iter()
+            .filter_map(|node| {
+                let status = node.status()?;
+                let folder = rail.worktree_of(&node).ok()??;
+                if folder.location.is_some() {
+                    return None;
+                }
+                let live = matches!(
+                    runs.slot(&node.id),
+                    Some(Slot::Running(run)) if !run.ended()
+                );
+                let kept = lost.iter().any(|id| *id == node.id);
+                Some(worktree::Entry {
+                    ended: status.kind == contracts::Kind::Done && !live && !kept,
+                    last_active: status.since,
+                    worktree: folder,
+                    id: node.id.clone(),
+                })
+            })
+            .collect()
+    }
+
+    pub(super) fn abandon_relaunch(&self, id: &str) {
+        if let Some(Slot::Running(run)) = self.runs().slot_mut(id) {
+            run.note_relaunch(false);
+        }
     }
 }
 
