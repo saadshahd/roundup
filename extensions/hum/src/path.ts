@@ -85,6 +85,7 @@ export type PathInput = {
 	readonly link: string | undefined;
 	readonly skipAsk?: SkipAsk | undefined;
 	readonly usual?: string | undefined;
+	readonly late?: boolean | undefined;
 };
 
 const open = (agent: string): PanelAction => ({ name: "open", args: {}, open: { agent } });
@@ -95,7 +96,7 @@ const mergeNote = (held: Held): string | undefined => {
 	return standing === "checks" ? "Waits for GitHub's checks" : standing === "review" ? "Waits for a review on GitHub" : standing === "merge" ? "Waits for GitHub to merge it" : undefined;
 };
 
-export const pathOf = ({ todo, kind, held, state, done, turn, question, link, partOf, skipAsk, usual }: PathInput): PathStep[] => {
+export const pathOf = ({ todo, kind, held, state, done, turn, question, link, partOf, skipAsk, usual, late }: PathInput): PathStep[] => {
 	const chain = (held.taken ?? []).flatMap(([from, to], index) => (index === 0 ? [from, to] : [to]));
 	const cut = state === undefined ? -1 : chain.lastIndexOf(state);
 	const before = done ? chain : cut < 0 ? [] : chain.slice(0, cut);
@@ -143,7 +144,7 @@ export const pathOf = ({ todo, kind, held, state, done, turn, question, link, pa
 
 	const first: PathStep = { mark: "done", name: "Asked" };
 
-	if (asked !== undefined) first.at = { kind: "you" };
+	if (asked !== undefined) first.at = { kind: "time", at: asked };
 
 	const notes = [...(partOf === undefined ? [] : [`Part ${partOf.at} of ${partOf.of} of #${partOf.parent}`]), ...(usual === undefined ? [] : [usual])];
 
@@ -161,7 +162,7 @@ export const pathOf = ({ todo, kind, held, state, done, turn, question, link, pa
 		const step: PathStep = { mark: last.mark, name };
 
 		if (last.mark === "done") step.at = doneBy(kind, group.map((raw) => raw.state), name);
-		else if (last.mark === "now") step.at = turn === "agent" ? { kind: "agent", name: `#${todo} ${name}` } : { kind: "now" };
+		else if (last.mark === "now") step.at = late === true ? { kind: "label", text: "late" } : { kind: "now" };
 		else if (last.mark === "now-yours") step.at = { kind: "you" };
 
 		if (agent !== undefined && last.mark !== "next") step.action = open(agent);
@@ -212,7 +213,7 @@ export const pathOf = ({ todo, kind, held, state, done, turn, question, link, pa
 
 		if (last.mark === "next" && rule !== undefined) step.note = [step.note, `Skipped when ${rule}`].filter((line) => line !== undefined).join("\n");
 
-		if (step.at === undefined && last.mark !== "done" && last.mark !== "skipped") {
+		if (step.at === undefined && last.mark !== "done" && last.mark !== "skipped" && last.mark !== "next" && last.mark !== "optional") {
 			const label = name === "Review" ? "Reviewer" : name === "Checks" || name === "Merge" ? "GitHub" : undefined;
 
 			if (label !== undefined) step.at = { kind: "label", text: label };

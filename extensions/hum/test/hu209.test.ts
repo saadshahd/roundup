@@ -136,6 +136,11 @@ describe("hu209_save_refuses_with_the_line_at_the_step", () => {
 		await s.click("hum.save-type");
 		expect(s.text()).toContain("Put Review before Merge");
 		expect(s.last().elements["review-fault"]).toMatchObject({ error: true });
+		const path = s.last().elements["type-path"];
+		const review = path?.kind === "path" ? path.steps.find((one) => one.id === "review") : undefined;
+
+		expect(review?.mark).toBe("at-fault");
+		expect(review?.open).toBeUndefined();
 
 		await s.click("hum.discard");
 		await s.click("hum.move-down", { step: "build" });
@@ -182,7 +187,8 @@ describe("hu209_discard_and_undo", () => {
 		expect(saved?.version).toBe(2);
 		expect(saved?.type.steps.find((one) => one.id === "review")).toMatchObject({ engine: "claude", model: "opus", edited: true });
 		expect(saved?.type.steps.map((one) => one.name)).toContain("Lint");
-		expect(s.text()).toContain("New Todos take what you save. Todos in flight keep the flow they started with.");
+		expect(s.text()).not.toContain("New Todos take what you save.");
+		expect(s.text()).toContain("Saved for new Todos.");
 		expect(s.text()).toContain("Fix the login");
 
 		await s.click("hum.undo-save");
@@ -301,9 +307,9 @@ describe("hu209_the_editor_looks_as_drawn", () => {
 		const s = await setup();
 
 		expect(el(s, "editor-head")).toMatchObject({ kind: "heading", text: "Hum runs 2 types of work here" });
-		expect(el(s, "pick-Change")).toMatchObject({ row: { note: "Done when: its PR is reviewed and merged.", selected: true } });
+		expect(el(s, "pick-Change")).toMatchObject({ row: { note: "Done when: its PR is reviewed and merged", selected: true } });
 		expect(el(s, "pick-Find out")).toMatchObject({ row: { selected: false } });
-		expect(el(s, "type-done")).toMatchObject({ text: "Done when: its PR is reviewed and merged." });
+		expect(el(s, "type-done")).toMatchObject({ text: "Done when: its PR is reviewed and merged" });
 		expect(el(s, "save")).toMatchObject({ off: true });
 		expect(el(s, "discard")).toBeUndefined();
 		expect(el(s, "after")).toMatchObject({ text: "New Todos take what you save. Todos in flight keep the flow they started with." });

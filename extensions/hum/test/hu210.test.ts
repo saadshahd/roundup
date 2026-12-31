@@ -208,7 +208,7 @@ describe("HU210", () => {
 
 		await t.runs.skipAsk(1, "review");
 
-		expect(texts(t).some((one) => one.includes("The Todo will end as “Merged, not reviewed”, never as landed.") && one.includes("GitHub asks for an approving review"))).toBe(true);
+		expect(texts(t).some((one) => one.includes("The Todo will end as “Merged, not reviewed”, never as landed.") && one.includes("GitHub asks for a review on main, so the merge comes to you."))).toBe(true);
 
 		const plain = await started(plainType, { host: gh() });
 
@@ -316,8 +316,9 @@ describe("hu210_the_path_looks_as_drawn", () => {
 		const pad = named(t.panel(), "Write a Pad");
 
 		expect(pad?.note).toContain("Skipped when");
-		expect(named(t.panel(), "Review")).toMatchObject({ at: { kind: "label", text: "Reviewer" }, button: { label: "Skip" } });
-		expect(named(t.panel(), "Checks")).toMatchObject({ at: { kind: "label", text: "GitHub" } });
+		expect(named(t.panel(), "Review")).toMatchObject({ button: { label: "Skip" } });
+		expect(named(t.panel(), "Review")?.at).toBeUndefined();
+		expect(named(t.panel(), "Checks")?.at).toBeUndefined();
 	});
 
 	it("hu210_skip_asks_side_by_side_and_names_the_step", async () => {

@@ -42,6 +42,7 @@ export type Row = {
 	readonly note?: string | undefined;
 	readonly kindName?: string | undefined;
 	readonly made?: readonly string[] | undefined;
+	readonly madeLink?: string | undefined;
 	readonly pick?: { readonly options: readonly string[]; readonly value: string | undefined; readonly why: string; readonly off: boolean } | undefined;
 	readonly now?: string | undefined;
 	readonly path?: readonly PathStep[] | undefined;
@@ -209,6 +210,16 @@ const detailsOf = (elements: Panel["elements"], children: string[], id: string, 
 	elements[`${id}-details`] = { kind: "details", summary: preview === "" ? "Details" : `Details · ${preview}`, children: inside };
 };
 
+const PR_LINE = /^PR (#\d+): (.*)$/;
+
+const madeRow = (line: string, url: string | undefined): FactLine => {
+	const pr = PR_LINE.exec(line);
+
+	if (pr?.[1] !== undefined && pr[2] !== undefined && url !== undefined) return { label: "PR", value: pr[2], link: { text: pr[1], url } };
+
+	return { label: line.split(": ")[0] ?? line, value: line.split(": ").slice(1).join(": ") };
+};
+
 const addRow = (elements: Panel["elements"], row: Row): void => {
 	const id = `wait-${row.todo}`;
 	const children: string[] = [];
@@ -225,7 +236,7 @@ const addRow = (elements: Panel["elements"], row: Row): void => {
 	}
 
 	children.push(`${id}-title`);
-	elements[`${id}-title`] = { kind: "heading", text: `#${row.todo} ${row.title}` };
+	elements[`${id}-title`] = { kind: "heading", text: row.title };
 
 	if (row.pick !== undefined) children.push(...pickElements(id, elements, row.todo, row.pick, row.now));
 
@@ -238,7 +249,7 @@ const addRow = (elements: Panel["elements"], row: Row): void => {
 
 	if (row.made !== undefined && row.made.length > 0) {
 		children.push(`${id}-made`);
-		elements[`${id}-made`] = { kind: "facts", rows: row.made.map((line) => ({ label: line.split(": ")[0] ?? line, value: line.split(": ").slice(1).join(": ") })) };
+		elements[`${id}-made`] = { kind: "facts", rows: row.made.map((line) => madeRow(line, row.madeLink)) };
 		elements[`${id}-made-heading`] = { kind: "heading", text: "Work already made" };
 		children.splice(children.indexOf(`${id}-made`), 0, `${id}-made-heading`);
 	}
@@ -258,11 +269,6 @@ const addRow = (elements: Panel["elements"], row: Row): void => {
 	if (row.unreviewed === true) {
 		children.push(`${id}-unreviewed`);
 		elements[`${id}-unreviewed`] = { kind: "sentence", parts: [{ text: "Merged, not reviewed", tone: "amber" }] };
-	}
-
-	if (row.pr !== undefined) {
-		children.push(`${id}-pr`);
-		elements[`${id}-pr`] = { kind: "text", text: `Pull request #${row.pr} is open; hum follows it until it ends` };
 	}
 
 	if (row.note !== undefined) {

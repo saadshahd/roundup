@@ -183,10 +183,11 @@ const rowOf = async (id: number, at: Places, todo: (id: number) => Promise<{ tit
 	const owner = [...at.parked, ...at.runs].find(([, held]) => held.parts?.some((part) => part.id === id) === true);
 	const parentOf = owner === undefined ? undefined : { at: (owner[1].parts?.findIndex((part) => part.id === id) ?? 0) + 1, of: owner[1].parts?.length ?? 0, parent: owner[0] };
 	const entry = kindName === undefined ? undefined : at.tally?.[kindName];
-	const route = run === undefined || kind === undefined ? undefined : pathOf({ todo: id, kind, held: run, state, done, turn, question: asked?.text, link: run.pr === undefined ? undefined : await at.link?.(run.pr.number), partOf: parentOf, skipAsk: at.skipping?.get(id), usual: usualTotal(entry) });
+	const lateStep = parkedAt || asked !== undefined || turn === "you" || turn === "stuck" ? undefined : at.late?.get(id);
+	const prLink = run?.pr === undefined ? undefined : await at.link?.(run.pr.number);
+	const route = run === undefined || kind === undefined ? undefined : pathOf({ todo: id, kind, held: run, state, done, turn, question: asked?.text, link: prLink, partOf: parentOf, skipAsk: at.skipping?.get(id), usual: usualTotal(entry), late: lateStep !== undefined });
 	const step = route?.find((each) => each.mark === "now" || each.mark === "now-yours" || each.mark === "failed")?.name;
 	const review = run === undefined || kind === undefined ? undefined : hasStep(kind, run, done ? undefined : state, "Review");
-	const lateStep = parkedAt || asked !== undefined || turn === "you" || turn === "stuck" ? undefined : at.late?.get(id);
 	const odds = oddsOf({ kind, name: kindName ?? "", done, unreviewed: at.unreviewed.has(id), finished, dropped: false, pr: false, stuck: stuck || gone, silent, asking: asked !== undefined, blocker, parts: !done && run?.parts !== undefined ? waitsOn(run.parts, at.landed) : undefined, base: at.unreviewed.has(id) ? await at.base?.() : undefined, review, needsPr: review === false && !done && kind !== undefined && merges(kind) && (await at.needsPr?.()) === true, tally: entry, usually: lateStep === undefined ? undefined : usualStep(entry, lateStep), reviewSkip: run?.reviewSkip, ghApproved: run?.ghApproved });
 	const sentence = done ? (at.unreviewed.has(id) ? "It merged without a review." : finished ? "It finished." : "It landed.") : stuck ? (held?.why ?? "It cannot go on.") : asked !== undefined ? asked.text : queued ? "It waits in hum's line." : at.waiting.has(id) ? (run?.parts === undefined ? `Waits for ${blocker ?? "another Todo"}. Hum starts it then.` : `Waits on ${waitsOn(run.parts, at.landed)} of ${run.parts.length} parts`) : run?.issue?.waiting === true ? `GitHub is building Issue #${run.issue.number}.` : turn === "hum" ? `hum is running the ${(step ?? "step").toLowerCase()}.` : `${step ?? "An"} Agent is working on it.`;
 
@@ -199,6 +200,7 @@ const rowOf = async (id: number, at: Places, todo: (id: number) => Promise<{ tit
 		kindName,
 		pick: (done || endedStuck) && pick !== undefined ? { ...pick, off: true } : pick,
 		made: run?.changed?.made,
+		madeLink: prLink,
 		partOf: parentOf?.parent,
 		now: sentence,
 		path: route ?? [],
