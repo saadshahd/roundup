@@ -820,6 +820,8 @@ export const createXtermEmulators = (
       });
     };
 
+    let restoring = false;
+
     return {
       prepare,
       bind: next => { id = next; element.dataset.terminal = next; },
@@ -846,7 +848,14 @@ export const createXtermEmulators = (
 
         if (opened) renderer = leaveWebgl(terminal, renderer, "parked");
       },
-      reset: () => terminal.write("\x1bc"),
+      setRestoring: (active) => {
+        if (restoring === active) return;
+
+        restoring = active;
+
+        if (opened) terminal.write(active ? "\x1b[?2026h" : "\x1b[?2026l");
+      },
+      reset: () => terminal.write(restoring ? "\x1bc\x1b[?2026h" : "\x1bc"),
       setPictures: pictures.setKnown,
       outputArrived: probe ? (bytes) => probe.arrived(bytes, id) : undefined,
       inputEncoding: probe ? (bytes) => probe.encoding(id, bytes) : undefined,

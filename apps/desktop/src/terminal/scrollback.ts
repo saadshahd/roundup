@@ -16,6 +16,8 @@ const catchUp = async (connected: ConnectedProject, id: string, incarnation: str
   });
 };
 
+const MAX_CATCHUP_BYTES = 8192;
+
 export const restoreScrollback = async (
   connected: ConnectedProject, id: string, incarnation: string | undefined, emulator: Emulator,
   complete: boolean, after: number | undefined, current: () => boolean,
@@ -26,7 +28,19 @@ export const restoreScrollback = async (
 
   if (!current() || replay?.kind !== "contiguous") return null;
 
-  emulator.write(fromBase64(replay.data));
+  const bytes = fromBase64(replay.data);
+
+  if (bytes.length > MAX_CATCHUP_BYTES && emulator.isAtBottom?.() && emulator.scrollPlace?.() === null) {
+    return null;
+  }
+
+  if (bytes.length > 0) {
+    if (emulator.parsesOffThread === true && emulator.write.length >= 2) {
+      await new Promise<void>((resolve) => emulator.write(bytes, resolve));
+    } else {
+      emulator.write(bytes);
+    }
+  }
 
   return replay.after;
 };

@@ -404,6 +404,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
     dismiss: failures.dismiss,
     dispose: () => {
       disposed = true;
+      pump.dispose();
       watches.stopAll(); guard.stop();
 
       for (const [id, holder] of holders) {

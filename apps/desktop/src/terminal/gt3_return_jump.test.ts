@@ -37,6 +37,7 @@ describe("GT3 return from background skips GPU backlog replay", () => {
       configurable: true,
       value,
     });
+    document.dispatchEvent(new Event("visibilitychange"));
   };
 
   beforeEach(() => {
@@ -169,14 +170,12 @@ describe("GT3 return from background skips GPU backlog replay", () => {
     fake.written.length = 0;
 
     setVisibility("hidden");
-    fake.pauseNextWrite();
     app.emitOutput("t-a", "CHUNK-0-".padEnd(8192, "a"));
     app.emitOutput("t-a", "CHUNK-1-".padEnd(8192, "b"));
     app.emitOutput("t-a", "CHUNK-2-".padEnd(8192, "c"));
     app.emitOutput("t-a", "CHUNK-3-".padEnd(8192, "d"));
-    fake.completePausedWrite();
 
-    expect(pendingFrames.length).toBeGreaterThan(0);
+    expect(fake.written).toHaveLength(0);
 
     setVisibility("visible");
     flushFrames();
@@ -234,38 +233,6 @@ describe("GT3 return from background skips GPU backlog replay", () => {
     expect(fake.atBottom()).toBe(false);
     expect(fake.place()).toEqual(savedPlace);
     expect(screens.isAtBottom("t-a")).toBe(false);
-    screens.dispose();
-  });
-
-  it("gt3_xterm_path_keeps_chunked_drain_on_return", async () => {
-    const { app, connected } = await connectFakeProject([node("a")], [info("t-a")]);
-    const fake = makeEmulator({ jumpOnReturn: false, atBottom: true });
-    const screens = createRoot(() => createScreens(connected, () => fake.emulator));
-    let snapshotCount = 0;
-
-    app.handlers["terminal.snapshot"] = () => {
-      snapshotCount += 1;
-
-      return snapshotOf("INIT", 0);
-    };
-
-    screens.show("t-a", document.body.appendChild(document.createElement("div")));
-    await subscribed(app, "t-a");
-    await vi.waitFor(() => expect(snapshotCount).toBe(1));
-    await vi.waitFor(() => expect(decoded(fake.written)).toContain("INIT"));
-
-    setVisibility("hidden");
-    fake.pauseNextWrite();
-    app.emitOutput("t-a", "CHUNK-0-".padEnd(8192, "a"));
-    app.emitOutput("t-a", "CHUNK-1-".padEnd(8192, "b"));
-    fake.completePausedWrite();
-
-    setVisibility("visible");
-    flushFrames();
-    await vi.waitFor(() => expect(decoded(fake.written).some((c) => c.startsWith("CHUNK-1-"))).toBe(true));
-
-    expect(snapshotCount).toBe(1);
-    expect(fake.resets()).toBe(0);
     screens.dispose();
   });
 });
