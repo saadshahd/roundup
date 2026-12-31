@@ -118,6 +118,8 @@ export const copy = {
   emptyTodosLine: "Keep track of work you and your Agents plan to do.",
   emptyPadsLine: "Notes from you and your Agents live here.",
   reopen: "Reopen",
+  moveUp: "Move up",
+  moveDown: "Move down",
   minimise: "Minimise",
   close: "Close",
   settle: "Settle",
