@@ -505,6 +505,7 @@ pub use handoff::{
 };
 mod import_work;
 mod jobs;
+mod kept_runs;
 pub use jobs::{IDLE_END_AFTER, IdleWatch, JobStop, OpenJob};
 pub use owners::LostChild;
 mod clear;
@@ -533,6 +534,7 @@ mod resume;
 mod resume_fresh;
 mod retry_stop;
 mod session_commands;
+mod shown_status;
 mod spare;
 mod spawn;
 mod spawn_files;

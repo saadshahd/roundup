@@ -703,7 +703,7 @@ impl Shared {
     ) -> Result<(), RpcError> {
         let resume_moved = resume_wait::fold(&mut agent_facts.resume, &status, (self.clock)());
         let status =
-            crate::rail_view::shown_status(&status, agent_facts.wait, agent_facts.ask.as_ref());
+            crate::shown_status::shown_status(&status, agent_facts.wait, agent_facts.ask.as_ref());
         let status = resume_wait::resuming(&status, agent_facts.resume.as_ref());
         self.announce(actor.clone(), run.status_event(id, status)?);
         if resume_moved {
