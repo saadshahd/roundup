@@ -27,11 +27,11 @@ export const MarkGlyph = (props: { mark: PathMark; joined?: boolean }): JSX.Elem
   return <span class="panel-path-mark" data-mark={props.mark} role="img" aria-label={copy.marks[props.mark]}>
     <Show when={props.joined} fallback={<Dynamic component={icons[MARK_ICONS[props.mark]]} size={16} aria-hidden="true" />}>
       <svg class="panel-path-ring" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-        <Show when={props.mark !== "done" && props.mark !== "skipped" && props.mark !== "added"}><circle cx="8" cy="8" r="3.25" fill={props.mark === "now" ? "currentColor" : "none"} stroke="currentColor" stroke-width="1.5" stroke-dasharray={props.mark === "optional" ? "3 2.5" : undefined} /></Show>
+        <Show when={props.mark !== "done" && props.mark !== "skipped" && props.mark !== "added"}><circle cx="8" cy="8" r="3.25" fill={props.mark === "now" || props.mark === "at-fault" ? "currentColor" : "none"} stroke="currentColor" stroke-width="1.5" stroke-dasharray={props.mark === "optional" ? "3 2.5" : undefined} /></Show>
         <Show when={props.mark === "skipped"}><path d="M4.5 8h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></Show>
         <Show when={props.mark === "done"}><path d="M5 8.2l2.2 2.2L11 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></Show>
         <Show when={props.mark === "added"}><path d="M5.5 8h5M8 5.5v5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></Show>
-              </svg>
+      </svg>
     </Show>
   </span>;
 };
