@@ -28,7 +28,7 @@ const settle = async () => {
   await new Promise(resolve => setTimeout(resolve, 20));
 };
 
-const pointerPayload = (action: "down" | "up" | "move"): GpuMousePayload => ({
+const pointerPayload = (action: "down" | "up" | "move" | "scroll"): GpuMousePayload => ({
   terminalId: "t-52",
   action,
   button: action === "move" ? -1 : 0,
@@ -124,6 +124,55 @@ describe("GT52 clicks and cursors", () => {
       "gpu_terminal_write",
       "gpu_terminal_mouse",
       "gpu_terminal_mouse",
+    ]);
+
+    releaseWrite();
+    await write;
+  });
+
+  it("gt52_focus_click_wheel_and_paste_preserve_user_order_while_bypassing_output", async () => {
+    const ran: string[] = [];
+    let releaseWrite: () => void = () => {};
+
+    const writeGate = new Promise<void>((resolve) => { releaseWrite = resolve; });
+
+    mockWindows("main");
+    mockIPC((cmd, args: InvokeArgs | undefined) => {
+      const name = cmd.replace("plugin:gpu-terminal|", "");
+
+      if (name === "gpu_terminal_mouse" && args && !Array.isArray(args) && !(args instanceof ArrayBuffer) && !(args instanceof Uint8Array)) {
+        // SAFETY: gpu_terminal_mouse is always invoked with `{ mouse: GpuMousePayload }`.
+        const mouse = (args as { mouse?: GpuMousePayload }).mouse;
+
+        ran.push(`mouse:${mouse?.action ?? "unknown"}`);
+      } else {
+        ran.push(name);
+      }
+
+      if (name === "gpu_terminal_write") return writeGate;
+
+      return undefined;
+    });
+
+    const caller = createNativeCaller();
+
+    await caller.call("gpu_terminal_attach", { terminalId: "t-52-order", rect: { x: 0, y: 0, width: 800, height: 400 }, dpr: 1 });
+    const write = caller.call("gpu_terminal_write", { terminalId: "t-52-order", bytes: new Uint8Array([97]) });
+    const focus = caller.call("gpu_terminal_focus", { terminalId: "t-52-order", focused: true });
+    const down = caller.call("gpu_terminal_mouse", { mouse: { ...pointerPayload("down"), terminalId: "t-52-order" } });
+    const scroll = caller.call("gpu_terminal_mouse", { mouse: { ...pointerPayload("scroll"), terminalId: "t-52-order", deltaY: 12 } });
+    const up = caller.call("gpu_terminal_mouse", { mouse: { ...pointerPayload("up"), terminalId: "t-52-order" } });
+    const paste = caller.call("gpu_terminal_paste", { terminalId: "t-52-order", text: "hi" });
+
+    await Promise.all([focus, down, scroll, up, paste]);
+    expect(ran).toEqual([
+      "gpu_terminal_attach",
+      "gpu_terminal_write",
+      "gpu_terminal_focus",
+      "mouse:down",
+      "mouse:scroll",
+      "mouse:up",
+      "gpu_terminal_paste",
     ]);
 
     releaseWrite();
