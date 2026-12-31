@@ -485,11 +485,24 @@ fn child_count(pid: u32) -> usize {
         .count()
 }
 
-async fn settle(pid: u32) {
+async fn first_load(client: &rpc::Client, deadline: Instant, tick: &mut tokio::time::Interval) {
+    while Instant::now() < deadline
+        && client
+            .request("mac.load", Value::Null)
+            .await
+            .unwrap()
+            .is_null()
+    {
+        tick.tick().await;
+    }
+}
+
+async fn settle(pid: u32, client: &rpc::Client) {
     let deadline = Instant::now() + WARM_TIMEOUT;
-    let mut last = proc_io(pid).0;
     let mut tick = tokio::time::interval(Duration::from_millis(500));
-    tick.tick().await;
+    first_load(client, deadline, &mut tick).await;
+    let mut last = proc_io(pid).0;
+    tick.reset();
     while Instant::now() < deadline {
         tick.tick().await;
         let now = proc_io(pid).0;
@@ -508,7 +521,7 @@ async fn models_list_work(project: &Path, data: &Path, config: &Path) -> Work {
         .await
         .expect("models.list warm-up")
         .unwrap();
-    settle(pid).await;
+    settle(pid, &client).await;
     let (rchar, syscr) = proc_io(pid);
     let children = child_count(pid);
     for _ in 0..WORK_CALLS {
@@ -564,6 +577,29 @@ async fn r12450a_models_list_work_is_the_same_on_a_small_and_a_large_project() {
     let large_work = models_list_work(&large.project(), &large.data(), &large.config()).await;
     let differences = work_differences(small_work, large_work);
     assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn r12450a_settle_returns_only_after_the_daemon_has_read_the_mac_load() {
+    let small = tempfile::tempdir().unwrap();
+    for dir in ["project", "data", "claude"] {
+        std::fs::create_dir(small.path().join(dir)).unwrap();
+    }
+    let daemon = start(
+        &small.path().join("project").canonicalize().unwrap(),
+        &small.path().join("data"),
+        &small.path().join("claude"),
+    );
+    let client = rpc::Client::connect(&daemon.socket).await.unwrap();
+    settle(daemon.child.id(), &client).await;
+    assert!(
+        !client
+            .request("mac.load", Value::Null)
+            .await
+            .unwrap()
+            .is_null(),
+        "settle waited for the first reading"
+    );
 }
 
 #[test]
