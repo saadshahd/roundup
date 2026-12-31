@@ -22,6 +22,7 @@ mod cr8718;
 mod dcl3g;
 mod dcl9;
 mod door;
+mod fetches;
 mod fork_open;
 mod fpc;
 mod g10;
