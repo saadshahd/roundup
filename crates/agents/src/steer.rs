@@ -431,7 +431,7 @@ impl Agents {
     pub async fn take_preface(&self, id: &str) -> Option<&'static str> {
         let key = id.to_owned();
         self.shared
-            .on_core(here!(), move |shared| shared.take_preface(&key))
+            .on_state(here!(), move |state| state.shared().take_preface(&key))
             .await
             .map(Preface::text)
     }
@@ -629,8 +629,8 @@ impl Shared {
 
     pub(super) async fn drop_slept_line(self: &Arc<Self>, id: &str) {
         let id = id.to_owned();
-        self.on_core(here!(), move |shared| {
-            if let Some(agent) = shared.runs().agent_mut(&id) {
+        self.on_state(here!(), move |state| {
+            if let Some(agent) = state.runs().agent_mut(&id) {
                 agent
                     .facts
                     .preface
@@ -676,8 +676,10 @@ impl Shared {
         };
         if first.is_none() && record.is_none() && !verbatim && {
             let target = id.to_owned();
-            self.on_core(here!(), move |shared| shared.session_pending(&target))
-                .await
+            self.on_state(here!(), move |state| {
+                state.shared().session_pending(&target)
+            })
+            .await
         } {
             return self.queue_before_session(id, text).await;
         }
@@ -731,7 +733,7 @@ impl Shared {
         .map_err(|error| SteerError::Refused(PromptError::Rail(error.into())))?;
         let preface = if first.is_none() && record.is_none() && !verbatim {
             let target = id.to_owned();
-            self.on_core(here!(), move |shared| shared.take_preface(&target))
+            self.on_state(here!(), move |state| state.shared().take_preface(&target))
                 .await
         } else {
             None
@@ -893,8 +895,10 @@ impl Shared {
         };
         if let (Some(preface), SteerError::Refused(_)) = (preface, &failure) {
             let target = id.to_owned();
-            self.on_core(here!(), move |shared| shared.owe_preface(&target, preface))
-                .await;
+            self.on_state(here!(), move |state| {
+                state.shared().owe_preface(&target, preface)
+            })
+            .await;
         }
         let name = self.name_of(id).await.unwrap_or(name);
         let ended = {

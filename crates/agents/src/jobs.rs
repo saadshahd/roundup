@@ -65,7 +65,7 @@ impl Agents {
     pub async fn is_door(&self, id: &str) -> bool {
         let id = id.to_owned();
         self.shared
-            .on_core(here!(), move |shared| shared.is_door(&id))
+            .on_state(here!(), move |state| state.shared().is_door(&id))
             .await
     }
 
@@ -103,8 +103,8 @@ impl Agents {
         reported_attempts: impl Fn(&str) -> Result<Vec<String>, RpcError> + Send + 'static,
     ) -> Result<Vec<OpenJob>, RpcError> {
         self.shared
-            .on_core(here!(), move |shared| {
-                open_jobs_in(shared, reported_attempts)
+            .on_state(here!(), move |state| {
+                open_jobs_in(state.shared(), reported_attempts)
             })
             .await
     }

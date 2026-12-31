@@ -153,8 +153,8 @@ impl crate::Agents {
             contracts::ActorKind::Agent => {
                 let terminal_id = terminal.to_owned();
                 self.shared
-                    .on_core(here!(), move |shared| {
-                        shared.guard_not_waiting_terminal(&terminal_id)
+                    .on_state(here!(), move |state| {
+                        state.shared().guard_not_waiting_terminal(&terminal_id)
                     })
                     .await?;
                 terminals
