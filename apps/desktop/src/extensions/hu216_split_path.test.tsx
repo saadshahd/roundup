@@ -105,7 +105,7 @@ it("hu216_a_step_button_positions", async () => {
   const skip = await screen.findByRole("button", { name: "Skip" });
   const rerun = screen.getByRole("button", { name: "Re-run" });
 
-  expect(skip.previousElementSibling?.className).toContain("panel-meta");
+  expect(skip.parentElement?.className).toContain("panel-meta");
   expect(rerun.previousElementSibling?.className).toContain("panel-meta");
   fireEvent.click(skip);
   await waitFor(() => expect(app.calls.find(call => call.method === "panel.click")).toMatchObject({ params: { element: expect.stringMatching(/#1$/) } }));

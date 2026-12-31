@@ -52,7 +52,7 @@ async fn origin_fixture() -> (Fixture, String, PathBuf, tempfile::TempDir) {
         .unwrap();
     let node = f.spawn(None, None).await.unwrap();
     let path = node.worktree().expect("a Worktree").path.into();
-    fetches.ended(2).await;
+    fetches.ended(f.dir.path(), 2).await;
     (f, node.base.id, path, origin)
 }
 

@@ -203,7 +203,7 @@
 .panel-path-item[data-joined]:not(:last-child)::before { content: ""; position: absolute; inset-inline-start: calc(var(--space-4) / 2 - var(--hairline-width) / 2); top: calc(var(--space-2) + var(--space-4) + var(--hairline-width) * 2); bottom: calc(var(--space-2) * -1 + var(--hairline-width) * 2); width: var(--hairline-width); background: var(--hairline); }
 .panel-path[data-joined] .panel-path-step { align-items: center; }
 .panel-path[data-joined] .panel-path-ring { display: block; }
-.panel-path[data-joined] .panel-at, .panel-path[data-joined] .panel-age { margin-inline-start: auto; color: var(--meta); }
+.panel-path[data-joined] .panel-at, .panel-path[data-joined] .panel-age { flex: 1; text-align: end; color: var(--meta); }
 .panel-path[data-joined] .panel-path-button { margin-inline-start: 0; border: var(--hairline-width) solid var(--hairline); border-radius: var(--radius-chip); padding: 0 var(--space-2); color: var(--text); }
 .panel-path-item[data-joined][data-mark="at-fault"] .panel-path-name { color: var(--red); }
 .panel-path[data-joined] .panel-meta { order: 1; flex-basis: 100%; white-space: pre-line; padding-inline-start: var(--space-5); }
@@ -213,10 +213,10 @@
 .panel-row-label { display: flex; justify-content: space-between; gap: var(--space-2); }
 .panel-row-side { color: var(--meta); }
 .panel-row-note { white-space: pre-line; }
-.panel-path[data-joined] .panel-path-button[data-after="note"] { order: 2; margin-inline-start: var(--space-5); border: 0; padding: 0; color: var(--accent); }
+.panel-path[data-joined] .panel-path-button[data-after="note"] { display: inline; min-height: 0; border: 0; padding: 0; color: var(--meta); }
 .panel-path[data-joined] .panel-path-button:not([data-after="note"]) { margin-inline-start: auto; }
 
-.extension-panel:has(.panel-split[data-columns]) { --button-font: var(--font-ui); }
+.extension-panel:has(.panel-split[data-columns]), .extension-panel[data-extension="hum"] { --button-font: var(--font-ui); }
 .panel-path[data-joined] .panel-path-mark[data-mark="done"] { color: var(--meta); }
 .panel-path-item[data-joined][data-mark="skipped"] .panel-path-name { text-decoration: none; }
 .panel-path-item[data-joined] .icon { display: none; }
@@ -224,7 +224,6 @@
 .panel-path-item[data-joined]:first-child .panel-at { color: var(--accent); }
 .panel-path[data-joined] .panel-path-under { padding-inline-start: var(--space-5); gap: var(--space-3); }
 .panel-split[data-columns] button[data-button="quiet"]:not(.panel-row-button, .panel-path-press, .panel-path-link, .panel-path-button, .disclosure-trigger) { border: var(--hairline-width) solid var(--hairline); border-radius: var(--radius-chip); padding: 0 var(--space-3); color: var(--text); }
-.panel-split[data-columns] button[data-button="primary"][aria-disabled="true"] { --button-surface: var(--button-neutral); color: var(--grey); background-color: var(--button-surface); }
 .panel-path-under[data-joined] { display: grid; grid-template-columns: var(--panel-step-22-5) minmax(0, 1fr); align-items: center; column-gap: var(--space-2); row-gap: var(--space-3); }
 .panel-path-under[data-joined] :is(.panel-text, .panel-actions, .panel-facts, .panel-control, .panel-segments) { grid-column: 1 / -1; }
 .panel-path-under[data-joined] :is(.panel-control, .panel-segments) { display: grid; grid-template-columns: subgrid; align-items: center; }
@@ -237,3 +236,9 @@
 .panel-path-under[data-joined] .panel-facts-row { grid-template-columns: var(--panel-step-22-5) minmax(0, 1fr); column-gap: var(--space-2); text-align: start; }
 .panel-path-under textarea.panel-field { min-height: calc(var(--panel-step-7-5) * 4); }
 .panel-path[data-joined] .panel-path-button[data-after="note"] { text-decoration: underline; }
+.panel-path-under[data-joined] .panel-control:has([data-bare]) { display: block; }
+.panel-control:has([data-bare]) label { display: none; }
+.panel-actions:has([data-button="primary"]) [data-busy-button] { --button-font: var(--font-ui); font-family: var(--font-ui); padding-inline: var(--space-3); border-radius: var(--radius-control); background: var(--button-neutral); color: var(--text); }
+.panel-actions [data-button="primary"][data-busy-button] { background: var(--accent); color: var(--button-accent-ink); }
+.panel-path[data-joined] { align-self: stretch; width: 100%; }
+.panel-path-under[data-joined]:has([data-bare]) .panel-text { grid-column: 1 / -1; }

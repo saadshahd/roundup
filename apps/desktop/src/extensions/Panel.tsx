@@ -32,7 +32,7 @@ import { restore, snapshot } from "./keep";
 import { drawProgress, drawSelect, drawText, drawToggle, TextArea, type Sending } from "./controls";
 import { Header, KeyHints, List, PeekCard, Segments, Slots, tracksOf, splitAround } from "./parts";
 import { PanelMenu, panelMenu } from "./PanelMenu";
-import { drawFacts, drawFold, drawPath, Age, MarkGlyph } from "./path";
+import { drawFacts, drawFold, drawPath, Age, bareProps, MarkGlyph } from "./path";
 import { narrowShows } from "./kept";
 import { PanelSheet, createSheet, type Pane } from "./PanelSheet";
 import { itemWalk } from "./itemWalk";
@@ -79,7 +79,7 @@ const gapBefore = (waits: readonly string[], index: number, context: Context): b
 const PanelInput = (props: { element: Of<"input">; id: string; context: Context }) =>
   <Field.Root class="panel-control">
     <Field.Label>{props.element.label}</Field.Label>
-    <Field.Input class="panel-field" type="text" data-mono={props.element.mono ? "" : undefined} value={props.context.draft(props.id) ?? props.element.value ?? ""} disabled={props.context.down} onValueChange={value => props.context.type(props.id, value)} onBlur={() => { const typed = props.context.draft(props.id);
+    <Field.Input class="panel-field" type="text" {...bareProps(props.element)} data-mono={props.element.mono ? "" : undefined} value={props.context.draft(props.id) ?? props.element.value ?? ""} disabled={props.context.down} onValueChange={value => props.context.type(props.id, value)} onBlur={() => { const typed = props.context.draft(props.id);
 
  if (props.element.action == null || typed === undefined || off(props.context)) return; props.context.forget(); props.context.edited(); act(props.element.action, props.id, props.context, { [props.element.name]: typed }); }} />
   </Field.Root>;
@@ -878,7 +878,7 @@ const ExtensionPanel = (props: { id: string; name: string; down: boolean; health
   const open = (agent: string) => rail.select(agent, "open");
 
   return <>
-  <section class="extension-panel" ref={element => { section = element; }} tabindex="0" aria-label={copy.panel(extensionLabel(props.name))} data-down={props.down ? "" : undefined} data-focused={focused() ? "" : undefined}
+  <section class="extension-panel" data-extension={props.name} ref={element => { section = element; }} tabindex="0" aria-label={copy.panel(extensionLabel(props.name))} data-down={props.down ? "" : undefined} data-focused={focused() ? "" : undefined}
     onContextMenu={event => {
       const id = event.target instanceof Element ? event.target.closest("[data-menu]")?.getAttribute("data-menu") : null;
 

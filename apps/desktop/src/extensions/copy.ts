@@ -34,6 +34,7 @@ export const copy = {
   facts: "Facts",
   marks: { done: word.done, now: "Now", "now-yours": "Now, yours", failed: sharedCopy.draftStatus.failed, next: sharedCopy.next, optional: "Next, optional", skipped: "Skipped", added: "Added", "at-fault": "At fault" } as const,
   optional: "optional",
+  noteThen: " · ",
   now: sharedCopy.now,
   foldCount: (count: number) => String(count),
   age: (at: number, now: number) => {
