@@ -219,15 +219,15 @@ const addRow = (elements: Panel["elements"], row: Row): void => {
 	const tone = stage === "stuck" ? "fault" : stage === "you" ? "waiting" : stage === "landed" && row.unreviewed !== true ? "pass" : stage === "stopped" ? "quiet" : "neutral";
 	let primary = "";
 
-	if (row.pick !== undefined) {
-		children.push(...pickElements(id, elements, row.todo, row.pick, row.now));
-	} else if (row.kindName !== undefined && row.kindName !== "") {
+	if (row.pick === undefined && row.kindName !== undefined && row.kindName !== "") {
 		children.push(`${id}-kind`);
 		elements[`${id}-kind`] = { kind: "text", text: row.kindName };
 	}
 
 	children.push(`${id}-title`);
 	elements[`${id}-title`] = { kind: "heading", text: `#${row.todo} ${row.title}` };
+
+	if (row.pick !== undefined) children.push(...pickElements(id, elements, row.todo, row.pick, row.now));
 
 	if (tracked) elements[`${id}-track`] = trackOf(row);
 

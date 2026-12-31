@@ -1162,6 +1162,10 @@
           "args": {}
         }
       },
+      "wait-23-title": {
+        "kind": "heading",
+        "text": "#23 Todo 23"
+      },
       "wait-23-pick": {
         "kind": "segments",
         "label": "Type",
@@ -1208,10 +1212,6 @@
         "text": "Which type is it?",
         "quiet": true
       },
-      "wait-23-title": {
-        "kind": "heading",
-        "text": "#23 Todo 23"
-      },
       "wait-23-track": {
         "kind": "step-track",
         "steps": [
@@ -1230,12 +1230,16 @@
         "title": "#23 Todo 23",
         "track": "wait-23-track",
         "children": [
+          "wait-23-title",
           "wait-23-pick",
-          "wait-23-pick-why",
-          "wait-23-title"
+          "wait-23-pick-why"
         ],
         "mark": "now-yours",
         "holder": "You"
+      },
+      "wait-21-title": {
+        "kind": "heading",
+        "text": "#21 Todo 21"
       },
       "wait-21-pick": {
         "kind": "segments",
@@ -1283,10 +1287,6 @@
         "text": "It reads like a change.",
         "quiet": true
       },
-      "wait-21-title": {
-        "kind": "heading",
-        "text": "#21 Todo 21"
-      },
       "wait-21-track": {
         "kind": "step-track",
         "steps": [
@@ -1323,13 +1323,17 @@
         "title": "#21 Todo 21",
         "track": "wait-21-track",
         "children": [
+          "wait-21-title",
           "wait-21-pick",
           "wait-21-pick-why",
-          "wait-21-title",
           "wait-21-actions"
         ],
         "mark": "now",
         "holder": "Agent"
+      },
+      "wait-22-title": {
+        "kind": "heading",
+        "text": "#22 Todo 22"
       },
       "wait-22-pick": {
         "kind": "segments",
@@ -1377,10 +1381,6 @@
         "text": "It reads like a change.",
         "quiet": true
       },
-      "wait-22-title": {
-        "kind": "heading",
-        "text": "#22 Todo 22"
-      },
       "wait-22-track": {
         "kind": "step-track",
         "steps": [
@@ -1417,13 +1417,17 @@
         "title": "#22 Todo 22",
         "track": "wait-22-track",
         "children": [
+          "wait-22-title",
           "wait-22-pick",
           "wait-22-pick-why",
-          "wait-22-title",
           "wait-22-actions"
         ],
         "mark": "now",
         "holder": "Agent"
+      },
+      "wait-24-title": {
+        "kind": "heading",
+        "text": "#24 Todo 24"
       },
       "wait-24-pick": {
         "kind": "select",
@@ -1464,10 +1468,6 @@
         "text": "It reads like a change.",
         "quiet": true
       },
-      "wait-24-title": {
-        "kind": "heading",
-        "text": "#24 Todo 24"
-      },
       "wait-24-track": {
         "kind": "step-track",
         "steps": [
@@ -1504,13 +1504,17 @@
         "title": "#24 Todo 24",
         "track": "wait-24-track",
         "children": [
+          "wait-24-title",
           "wait-24-pick",
           "wait-24-pick-why",
-          "wait-24-title",
           "wait-24-actions"
         ],
         "mark": "now",
         "holder": "Agent"
+      },
+      "wait-25-title": {
+        "kind": "heading",
+        "text": "#25 Todo 25"
       },
       "wait-25-pick": {
         "kind": "text",
@@ -1520,10 +1524,6 @@
         "kind": "text",
         "text": "It reads like a change.",
         "quiet": true
-      },
-      "wait-25-title": {
-        "kind": "heading",
-        "text": "#25 Todo 25"
       },
       "wait-25-track": {
         "kind": "step-track",
@@ -1561,9 +1561,9 @@
         "title": "#25 Todo 25",
         "track": "wait-25-track",
         "children": [
+          "wait-25-title",
           "wait-25-pick",
           "wait-25-pick-why",
-          "wait-25-title",
           "wait-25-actions"
         ],
         "mark": "now",
@@ -1615,6 +1615,10 @@
         "mark": "now",
         "holder": "Agent"
       },
+      "wait-27-title": {
+        "kind": "heading",
+        "text": "#27 Todo 27"
+      },
       "wait-27-pick": {
         "kind": "segments",
         "label": "Type",
@@ -1661,10 +1665,6 @@
         "text": "It reads like a change.",
         "quiet": true
       },
-      "wait-27-title": {
-        "kind": "heading",
-        "text": "#27 Todo 27"
-      },
       "wait-27-track": {
         "kind": "step-track",
         "steps": [
@@ -1701,9 +1701,9 @@
         "title": "#27 Todo 27",
         "track": "wait-27-track",
         "children": [
+          "wait-27-title",
           "wait-27-pick",
           "wait-27-pick-why",
-          "wait-27-title",
           "wait-27-actions"
         ],
         "mark": "now",
@@ -3190,6 +3190,10 @@
           "args": {}
         }
       },
+      "issue-optional": {
+        "kind": "text",
+        "text": "Optional"
+      },
       "issue-tick": {
         "kind": "toggle",
         "label": "Runs every time",
@@ -3492,6 +3496,10 @@
           "args": {}
         }
       },
+      "review-optional": {
+        "kind": "text",
+        "text": "Optional"
+      },
       "review-tick": {
         "kind": "toggle",
         "label": "Runs every time",
@@ -3598,6 +3606,10 @@
           "name": "hum.edit",
           "args": {}
         }
+      },
+      "look-app-optional": {
+        "kind": "text",
+        "text": "Optional"
       },
       "look-app-tick": {
         "kind": "toggle",
@@ -3735,6 +3747,7 @@
               "issue-run",
               "issue-prompt",
               "issue-fails",
+              "issue-optional",
               "issue-tick"
             ],
             "show": "open",
@@ -3788,6 +3801,7 @@
               "review-bar",
               "review-from",
               "review-fails",
+              "review-optional",
               "review-tick",
               "review-limits"
             ],
@@ -3806,6 +3820,7 @@
               "look-app-bar",
               "look-app-from",
               "look-app-fails",
+              "look-app-optional",
               "look-app-tick",
               "look-app-limits"
             ],
@@ -4246,6 +4261,10 @@
           "args": {}
         }
       },
+      "issue-optional": {
+        "kind": "text",
+        "text": "Optional"
+      },
       "issue-tick": {
         "kind": "toggle",
         "label": "Runs every time",
@@ -4548,6 +4567,10 @@
           "args": {}
         }
       },
+      "review-optional": {
+        "kind": "text",
+        "text": "Optional"
+      },
       "review-tick": {
         "kind": "toggle",
         "label": "Runs every time",
@@ -4654,6 +4677,10 @@
           "name": "hum.edit",
           "args": {}
         }
+      },
+      "look-app-optional": {
+        "kind": "text",
+        "text": "Optional"
       },
       "look-app-tick": {
         "kind": "toggle",
@@ -4839,6 +4866,10 @@
           "args": {}
         }
       },
+      "step-1-optional": {
+        "kind": "text",
+        "text": "Optional"
+      },
       "step-1-tick": {
         "kind": "toggle",
         "label": "Runs every time",
@@ -4970,6 +5001,7 @@
               "issue-run",
               "issue-prompt",
               "issue-fails",
+              "issue-optional",
               "issue-tick"
             ],
             "show": "open",
@@ -5023,6 +5055,7 @@
               "review-bar",
               "review-from",
               "review-fails",
+              "review-optional",
               "review-tick",
               "review-limits"
             ],
@@ -5041,6 +5074,7 @@
               "look-app-bar",
               "look-app-from",
               "look-app-fails",
+              "look-app-optional",
               "look-app-tick",
               "look-app-limits"
             ],
@@ -5063,6 +5097,7 @@
               "step-1-run",
               "step-1-prompt",
               "step-1-fails",
+              "step-1-optional",
               "step-1-tick"
             ],
             "show": "open",
@@ -5502,6 +5537,10 @@
           "args": {}
         }
       },
+      "issue-optional": {
+        "kind": "text",
+        "text": "Optional"
+      },
       "issue-tick": {
         "kind": "toggle",
         "label": "Runs every time",
@@ -5804,6 +5843,10 @@
           "args": {}
         }
       },
+      "review-optional": {
+        "kind": "text",
+        "text": "Optional"
+      },
       "review-tick": {
         "kind": "toggle",
         "label": "Runs every time",
@@ -5910,6 +5953,10 @@
           "name": "hum.edit",
           "args": {}
         }
+      },
+      "look-app-optional": {
+        "kind": "text",
+        "text": "Optional"
       },
       "look-app-tick": {
         "kind": "toggle",
@@ -6094,6 +6141,10 @@
           "name": "hum.edit",
           "args": {}
         }
+      },
+      "step-1-optional": {
+        "kind": "text",
+        "text": "Optional"
       },
       "step-1-tick": {
         "kind": "toggle",
@@ -6240,6 +6291,10 @@
           "args": {}
         }
       },
+      "step-2-optional": {
+        "kind": "text",
+        "text": "Optional"
+      },
       "step-2-tick": {
         "kind": "toggle",
         "label": "Runs every time",
@@ -6375,6 +6430,7 @@
               "issue-run",
               "issue-prompt",
               "issue-fails",
+              "issue-optional",
               "issue-tick"
             ],
             "show": "open",
@@ -6428,6 +6484,7 @@
               "review-bar",
               "review-from",
               "review-fails",
+              "review-optional",
               "review-tick",
               "review-limits"
             ],
@@ -6446,6 +6503,7 @@
               "look-app-bar",
               "look-app-from",
               "look-app-fails",
+              "look-app-optional",
               "look-app-tick",
               "look-app-limits"
             ],
@@ -6468,6 +6526,7 @@
               "step-1-run",
               "step-1-prompt",
               "step-1-fails",
+              "step-1-optional",
               "step-1-tick"
             ],
             "show": "open",
@@ -6487,6 +6546,7 @@
               "step-2-name",
               "step-2-who",
               "step-2-fails",
+              "step-2-optional",
               "step-2-tick"
             ],
             "show": "open",
@@ -6836,6 +6896,10 @@
           "args": {}
         }
       },
+      "pad-optional": {
+        "kind": "text",
+        "text": "Optional"
+      },
       "pad-tick": {
         "kind": "toggle",
         "label": "Hum skips it when",
@@ -6936,6 +7000,7 @@
               "pad-run",
               "pad-prompt",
               "pad-fails",
+              "pad-optional",
               "pad-tick",
               "pad-rule"
             ],

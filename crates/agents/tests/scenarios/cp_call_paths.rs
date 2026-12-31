@@ -403,7 +403,7 @@ async fn cp6_a_corrupt_entry_is_rebuilt_and_an_interrupted_export_leaves_none() 
 async fn cp6_a_fifth_merge_base_evicts_the_oldest() {
     let fetches = Fetches::new();
     let (f, id, path, _origin) = fixture(fetches.git(), &[("a.ts", SEED)]).await;
-    fetches.ended(2).await;
+    fetches.ended(f.dir.path(), 2).await;
     let cache = f.dir.path().join(".roundup/cache/call-paths");
     for n in 0..5 {
         write(&path, "a.ts", &format!("{SEED}// {n}\n"));

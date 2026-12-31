@@ -41,6 +41,12 @@ it("hu209_hu210_a_field_in_a_path_step_reaches_hum", async () => {
   expect(clicks(app)[0]?.params).toMatchObject({ element: "keepA", inputs: { why: "Not needed" } });
 });
 
+it("hu210_the_skip_reason_is_asked_by_placeholder_inside_the_path", async () => {
+  await mount();
+
+  expect(await screen.findByPlaceholderText("Why A")).toBe(await screen.findByLabelText("Why A"));
+});
+
 it("hu210_two_skip_asks_keep_their_own_reasons", async () => {
   const { app } = await mount();
 

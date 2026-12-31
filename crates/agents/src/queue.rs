@@ -5,8 +5,8 @@ use contracts::workstream::QueueEntry;
 impl Agents {
     pub async fn queue_entries(&self) -> Result<Vec<QueueEntry>, RpcError> {
         self.shared
-            .on_core(here!(), |shared| {
-                shared.rail().queue_entries().map_err(RpcError::from)
+            .on_state(here!(), |state| {
+                state.rail().queue_entries().map_err(RpcError::from)
             })
             .await
     }
@@ -14,8 +14,8 @@ impl Agents {
     pub async fn queue_push(&self, workstream: &str, after: u32) -> Result<(), RpcError> {
         let workstream = workstream.to_owned();
         self.shared
-            .on_core(here!(), move |shared| {
-                shared
+            .on_state(here!(), move |state| {
+                state
                     .rail()
                     .queue_push(&workstream, after)
                     .map_err(RpcError::from)
@@ -26,8 +26,8 @@ impl Agents {
     pub async fn queue_remove(&self, workstream: &str) -> Result<bool, RpcError> {
         let workstream = workstream.to_owned();
         self.shared
-            .on_core(here!(), move |shared| {
-                shared
+            .on_state(here!(), move |state| {
+                state
                     .rail()
                     .queue_remove(&workstream)
                     .map_err(RpcError::from)
@@ -43,8 +43,8 @@ impl Agents {
         let workstream = workstream.to_owned();
         let failure = failure.map(|(code, message)| (code, message.to_owned()));
         self.shared
-            .on_core(here!(), move |shared| {
-                shared
+            .on_state(here!(), move |state| {
+                state
                     .rail()
                     .queue_fail(
                         &workstream,

@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::common::Fixture;
 use crate::fetches::Fetches;
 
-fn git(dir: &Path, args: &[&str]) -> String {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> String {
     let output = std::process::Command::new("git")
         .args([
             "-c",
@@ -32,20 +32,20 @@ fn git(dir: &Path, args: &[&str]) -> String {
         .to_owned()
 }
 
-fn commit(dir: &Path, name: &str) {
+pub(crate) fn commit(dir: &Path, name: &str) {
     std::fs::write(dir.join(name), format!("{name}\n")).unwrap();
     git(dir, &["add", "-A"]);
     git(dir, &["commit", "-q", "-m", name]);
 }
 
-struct Pair {
-    root: tempfile::TempDir,
-    origin: PathBuf,
-    work: PathBuf,
+pub(crate) struct Pair {
+    pub(crate) root: tempfile::TempDir,
+    pub(crate) origin: PathBuf,
+    pub(crate) work: PathBuf,
 }
 
 impl Pair {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let root = tempfile::tempdir().unwrap();
         let work = root.path().join("work");
         std::fs::create_dir_all(&work).unwrap();
@@ -68,7 +68,7 @@ impl Pair {
         Self { root, origin, work }
     }
 
-    fn push_elsewhere(&self, name: &str) {
+    pub(crate) fn push_elsewhere(&self, name: &str) {
         let other = self.root.path().join(format!("other-{name}"));
         git(
             self.root.path(),
@@ -189,7 +189,7 @@ async fn agent_fixture(fetches: Fetches) -> (Fixture, String, PathBuf, Pair) {
         .unwrap();
     let node = f.spawn(None, None).await.unwrap();
     let path = node.worktree().expect("a Worktree").path.into();
-    fetches.ended(2).await;
+    fetches.ended(f.dir.path(), 2).await;
     (f, node.base.id, path, pair)
 }
 
@@ -220,7 +220,9 @@ async fn u7693a_no_call_prompts_or_blocks_another_git_read() {
     let network: Vec<_> = bin
         .log()
         .lines()
-        .filter(|line| line.contains("ls-remote origin") || line.contains(" fetch "))
+        .filter(|line| {
+            line.contains("ls-remote origin") || line.contains("--no-recurse-submodules")
+        })
         .map(str::to_owned)
         .collect();
     assert_eq!(network.len(), 2, "{network:?}");
@@ -333,6 +335,12 @@ fn u7693b_both_calls_fail_with_their_cause_and_a_failed_fetch_changes_nothing() 
     ] {
         assert!(error.message.starts_with("remote_unreachable: "), "{error}");
         assert!(
+            !error
+                .message
+                .starts_with("remote_unreachable: remote_unreachable"),
+            "{error}"
+        );
+        assert!(
             error
                 .message
                 .contains("does not appear to be a git repository"),
@@ -357,6 +365,12 @@ fn u7693b_both_calls_fail_with_their_cause_and_a_failed_fetch_changes_nothing() 
         slow.fetch_remote_main(&pair.work).unwrap_err(),
     ] {
         assert!(error.message.starts_with("remote_unreachable: "), "{error}");
+        assert!(
+            !error
+                .message
+                .starts_with("remote_unreachable: remote_unreachable"),
+            "{error}"
+        );
         assert!(error.message.contains("300 ms"), "{error}");
     }
     assert_eq!(pair.state(), before);

@@ -143,7 +143,9 @@ fn mc88_first_start_clones_then_fetches() {
     let later = t.fake.argvs()[before..].to_vec();
     assert_eq!(clones(&later), 0, "{later:?}");
     assert!(
-        later.iter().any(|a| a[1..] == ["fetch", "origin"]),
+        later
+            .iter()
+            .any(|a| a.contains(&"fetch".to_owned()) && a.contains(&"origin".to_owned())),
         "{later:?}"
     );
 }
