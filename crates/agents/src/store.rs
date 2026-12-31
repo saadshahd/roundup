@@ -140,6 +140,7 @@ impl Agents {
                 log::warn!("agents: {}: {}; kept", node.id, error.message);
             }
         }
+        let rail_reader = rail::Rail::open_reader(&db)?;
         let mut runs = HashMap::new();
         for (id, kept) in rail.kept_facts()? {
             match crate::agent::Facts::restored(&kept) {
@@ -182,7 +183,12 @@ impl Agents {
                 mcp_env: std::env::var_os("ROUNDUP_MCP"),
                 channel_wait: std::env::var_os("ROUNDUP_CHANNEL_WAIT").is_none_or(|v| v != "off"),
                 drafts: Default::default(),
-                rail_view: rail_view::State::new(now_ms().max(0), dir.to_owned(), launcher.clone()),
+                rail_view: rail_view::State::new(
+                    now_ms().max(0),
+                    dir.to_owned(),
+                    launcher.clone(),
+                    rail_reader,
+                ),
                 me: me.clone(),
                 resume_effect: None,
                 spares: Default::default(),

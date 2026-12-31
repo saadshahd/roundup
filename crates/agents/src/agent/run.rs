@@ -277,6 +277,15 @@ impl Fold {
     }
 }
 
+/// The first turn has not finished: until then an idle Agent shows working.
+pub(crate) fn first_turn_status(mut status: Status, awaiting: bool) -> Status {
+    if status.kind == Kind::Idle && awaiting {
+        status.kind = Kind::Working;
+        status.label = "working".into();
+    }
+    status
+}
+
 pub(crate) struct Run {
     launch: Launch,
     input_started: bool,
@@ -550,17 +559,6 @@ impl Run {
         self.relaunching
     }
 
-    pub(crate) fn relaunch_status(&self, finished: impl ToString) -> Status {
-        let since = self.view().status.as_ref().map_or(0, |status| status.since);
-        Status {
-            kind: Kind::Working,
-            label: "starting".into(),
-            since,
-            finished: finished.to_string(),
-            waiting: None,
-        }
-    }
-
     pub(crate) fn end(&self) -> Option<&RunEnd> {
         self.end.as_ref()
     }
@@ -797,12 +795,12 @@ impl Run {
                 .is_some_and(|status| status.kind == Kind::Idle)
     }
 
-    pub(crate) fn until_first_turn(&self, mut status: Status) -> Status {
-        if status.kind == Kind::Idle && !self.ended() && self.first.awaiting_first_turn() {
-            status.kind = Kind::Working;
-            status.label = "working".into();
-        }
-        status
+    pub(crate) fn awaiting_first_turn(&self) -> bool {
+        !self.ended() && self.first.awaiting_first_turn()
+    }
+
+    pub(crate) fn until_first_turn(&self, status: Status) -> Status {
+        first_turn_status(status, self.awaiting_first_turn())
     }
 
     pub(crate) fn status_event(&mut self, id: &str, status: Status) -> Result<EventData, RpcError> {

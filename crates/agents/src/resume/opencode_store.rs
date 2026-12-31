@@ -2,21 +2,32 @@ use super::*;
 use std::path::PathBuf;
 
 impl Agents {
+    pub(crate) fn opencode_store_lookup_cwd(
+        door: &contracts::agent::DoorFacts,
+        running_cwd: Option<&str>,
+    ) -> Option<(String, String)> {
+        if door.engine.as_deref() != Some(crate::opencode::engine().0) {
+            return None;
+        }
+        let cwd = match (door.worktree.as_ref(), running_cwd) {
+            (Some(worktree), _) => PathBuf::from(&worktree.path),
+            (None, Some(cwd)) => PathBuf::from(cwd),
+            _ => return None,
+        };
+        let session = crate::opencode::session_of(&|name| std::env::var_os(name), &cwd)?;
+        Some((session, cwd.to_string_lossy().into_owned()))
+    }
+
     pub(crate) fn opencode_store_lookup(
         door: &contracts::agent::DoorFacts,
         runs: &HashMap<AgentId, Agent>,
         id: &str,
     ) -> Option<(String, String)> {
-        if door.engine.as_deref() != Some(crate::opencode::engine().0) {
-            return None;
-        }
-        let cwd = match (door.worktree.as_ref(), runs.slot(id)) {
-            (Some(worktree), _) => PathBuf::from(&worktree.path),
-            (None, Some(Slot::Running(run))) => PathBuf::from(run.cwd()),
-            _ => return None,
+        let running_cwd = match runs.slot(id) {
+            Some(Slot::Running(run)) => Some(run.cwd()),
+            _ => None,
         };
-        let session = crate::opencode::session_of(&|name| std::env::var_os(name), &cwd)?;
-        Some((session, cwd.to_string_lossy().into_owned()))
+        Self::opencode_store_lookup_cwd(door, running_cwd)
     }
 
     pub(super) fn opencode_store_session(

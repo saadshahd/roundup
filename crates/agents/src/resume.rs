@@ -637,9 +637,23 @@ pub(super) fn end_cause(
     id: &str,
     stored: bool,
 ) -> Result<Option<contracts::agent::EndedBy>, RpcError> {
-    Ok(match slot {
-        Some(Slot::Running(run)) => run.ended_by(),
-        None | Some(Slot::Gone) if stored => rail
+    let running_ended_by = match slot {
+        Some(Slot::Running(run)) => Some(run.ended_by()),
+        None | Some(Slot::Gone) => None,
+        _ => Some(None),
+    };
+    end_cause_for(rail, running_ended_by, id, stored)
+}
+
+pub(super) fn end_cause_for(
+    rail: &Rail,
+    running_ended_by: Option<Option<contracts::agent::EndedBy>>,
+    id: &str,
+    stored: bool,
+) -> Result<Option<contracts::agent::EndedBy>, RpcError> {
+    Ok(match running_ended_by {
+        Some(ended_by) => ended_by,
+        None if stored => rail
             .run_end(crate::rail::agent_id(id)?)?
             .map(|end| end.ended_by),
         _ => None,

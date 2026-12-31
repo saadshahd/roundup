@@ -85,6 +85,14 @@ impl std::ops::DerefMut for RunsGuard<'_> {
     }
 }
 
+impl RunsGuard<'_> {
+    /// For a write the Rail may not show: unlike `DerefMut` it does not `touch`, so the caller
+    /// does when the view moves.
+    fn unmarked(&mut self) -> &mut HashMap<AgentId, Agent> {
+        &mut self.guard
+    }
+}
+
 impl crate::agent::Runs for RunsGuard<'_> {
     fn slot(&self, id: &str) -> Option<&Slot> {
         self.guard.slot(id)
@@ -158,6 +166,10 @@ pub(super) struct State {
     pub(super) view: arc_swap::ArcSwapOption<published::RailView>,
     pub(super) published: AtomicU64,
     pub(super) publishing: Mutex<()>,
+    /// A read-only second connection to the Rail's file, for building the view.
+    rail_reader: Mutex<rail::Rail>,
+    #[cfg(test)]
+    pub(super) build_hold: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     queued: Mutex<VecDeque<Queued>>,
     pub(super) wakes: wakes::Wakes,
     pub(super) snoozes: Arc<tokio::sync::Notify>,
@@ -173,7 +185,12 @@ pub(super) struct State {
 }
 
 impl State {
-    pub(super) fn new(opened: i64, data_dir: PathBuf, launcher: Launcher) -> Self {
+    pub(super) fn new(
+        opened: i64,
+        data_dir: PathBuf,
+        launcher: Launcher,
+        rail_reader: rail::Rail,
+    ) -> Self {
         crate::model_listing::keep_in(&data_dir);
         Self {
             locks: Default::default(),
@@ -184,6 +201,9 @@ impl State {
             view: arc_swap::ArcSwapOption::empty(),
             published: AtomicU64::new(u64::MAX),
             publishing: Mutex::new(()),
+            rail_reader: Mutex::new(rail_reader),
+            #[cfg(test)]
+            build_hold: Mutex::new(None),
             queued: Default::default(),
             wakes: Default::default(),
             snoozes: Default::default(),
@@ -344,7 +364,7 @@ impl Shared {
     pub(super) fn present(
         &self,
         mut node: RailNode,
-        runs: &HashMap<AgentId, Agent>,
+        runs: &HashMap<AgentId, published::RunSnapshot>,
         rail: &rail::Rail,
         drafts: &HashMap<String, u32>,
         finished: u64,
@@ -376,47 +396,55 @@ impl Shared {
             return Ok(node);
         };
         let id = &node.base.id;
-        let entry = runs.agent(id);
+        let entry = AgentId::parse(id).and_then(|key| runs.get(&key));
         let slot = entry
             .map(|agent| &agent.slot)
-            .filter(|slot| !matches!(slot, Slot::Gone));
+            .filter(|slot| !matches!(slot, published::SlotSnapshot::Gone));
         door.final_text = match slot {
-            Some(Slot::Running(run)) => {
-                run.view()
-                    .turn
-                    .as_deref()
-                    .map(|turn| contracts::agent::FinalText {
-                        turn: turn.to_owned(),
-                        attempt: run.attempt().to_string(),
-                        finished: run.view().finished.to_string(),
-                        kind: run.view().final_text,
-                    })
+            Some(published::SlotSnapshot::Running(run)) => {
+                run.turn.as_deref().map(|turn| contracts::agent::FinalText {
+                    turn: turn.to_owned(),
+                    attempt: run.attempt.clone(),
+                    finished: run.finished.to_string(),
+                    kind: run.final_text,
+                })
             }
             _ => None,
         };
         door.status_revision = match slot {
-            Some(Slot::Running(run)) => Some(run.status_revision().clone()),
+            Some(published::SlotSnapshot::Running(run)) => Some(run.status_revision.clone()),
             // B36: inheriting the ended run's revision closes Messages on the new Attempt.
-            Some(Slot::Starting { .. } | Slot::Resuming { .. }) => Some(Ordinal::first()),
+            Some(
+                published::SlotSnapshot::Starting { .. } | published::SlotSnapshot::Resuming { .. },
+            ) => Some(Ordinal::first()),
             _ => None,
         };
         let live = match slot {
-            Some(Slot::Running(run)) if run.relaunching() => Some(run.relaunch_status(finished)),
-            Some(Slot::Running(run)) => run.view().status.as_ref().map(|status| {
+            Some(published::SlotSnapshot::Running(run)) if run.relaunching => Some(Status {
+                kind: Kind::Working,
+                label: "starting".into(),
+                since: run.status.as_ref().map_or(0, |status| status.since),
+                finished: finished.to_string(),
+                waiting: None,
+            }),
+            Some(published::SlotSnapshot::Running(run)) => run.status.as_ref().map(|status| {
                 shown_status(
                     status,
-                    entry.and_then(|agent| agent.facts.wait),
-                    entry.and_then(|agent| agent.facts.ask.as_ref()),
+                    entry.and_then(|agent| agent.wait),
+                    entry.and_then(|agent| agent.ask.as_ref()),
                 )
             }),
-            Some(Slot::Starting { since, .. } | Slot::Resuming { since, .. }) => Some(Status {
+            Some(
+                published::SlotSnapshot::Starting { since, .. }
+                | published::SlotSnapshot::Resuming { since, .. },
+            ) => Some(Status {
                 kind: Kind::Working,
                 label: "starting".into(),
                 since: *since,
                 finished: finished.to_string(),
                 waiting: None,
             }),
-            Some(Slot::ResumeCleanup {
+            Some(published::SlotSnapshot::ResumeCleanup {
                 terminal_id,
                 pending,
                 ..
@@ -430,7 +458,7 @@ impl Shared {
                     waiting: None,
                 })
             }
-            None | Some(Slot::Closing | Slot::Gone) => None,
+            None | Some(published::SlotSnapshot::Closing | published::SlotSnapshot::Gone) => None,
         };
         let nothing_to_resume = started_here
             && slot.is_none()
@@ -454,35 +482,43 @@ impl Shared {
         }
         // A22: exited (no live process, and no start in flight), with A21 data to resume.
         let exited = match slot {
-            Some(Slot::Running(run)) => run.ended() && !run.relaunching(),
+            Some(published::SlotSnapshot::Running(run)) => run.ended && !run.relaunching,
             Some(
-                Slot::Starting { .. }
-                | Slot::Resuming { .. }
-                | Slot::ResumeCleanup { .. }
-                | Slot::Closing,
+                published::SlotSnapshot::Starting { .. }
+                | published::SlotSnapshot::Resuming { .. }
+                | published::SlotSnapshot::ResumeCleanup { .. }
+                | published::SlotSnapshot::Closing,
             ) => false,
-            None | Some(Slot::Gone) => true,
+            None | Some(published::SlotSnapshot::Gone) => true,
         };
-        door.ended_by = crate::resume::end_cause(rail, slot, id, door.can_resume)?;
+        let running_ended_by = match slot {
+            Some(published::SlotSnapshot::Running(run)) => Some(run.ended_by),
+            None | Some(published::SlotSnapshot::Gone) => None,
+            _ => Some(None),
+        };
+        door.ended_by = crate::resume::end_cause_for(rail, running_ended_by, id, door.can_resume)?;
         door.has_conversation = door.can_resume;
         door.feedback_drafts = drafts.get(id).copied().unwrap_or(0);
         door.can_resume &= exited;
         door.yolo = match slot {
-            Some(Slot::Running(run)) => run.yolo(),
+            Some(published::SlotSnapshot::Running(run)) => run.yolo,
             Some(
-                Slot::Resuming { old: Some(old), .. } | Slot::ResumeCleanup { old: Some(old), .. },
-            ) => old.yolo(),
+                published::SlotSnapshot::Resuming { old_yolo, .. }
+                | published::SlotSnapshot::ResumeCleanup { old_yolo, .. },
+            ) => *old_yolo,
             _ => false,
         };
         if door.can_resume
-            && !matches!(slot, Some(Slot::Running(run)) if run.closing())
+            && !matches!(slot, Some(published::SlotSnapshot::Running(run)) if run.closing)
             && let Some((conversation, cwd)) = rail.conversation(crate::rail::agent_id(id)?)?
         {
-            let transcript = entry.and_then(|agent| agent.facts.transcript.as_ref());
+            let transcript = entry.and_then(|agent| agent.transcript.as_ref());
             door.overview = transcript
                 .filter(|transcript| transcript.conversation == conversation)
-                .and_then(|transcript| transcript.read.overview().cloned().map(Box::new));
-            if transcript.is_none_or(|transcript| transcript.wants_task(&conversation)) {
+                .and_then(|transcript| transcript.overview.clone().map(Box::new));
+            if transcript.is_none_or(|transcript| {
+                transcript.conversation != conversation || transcript.wants_task
+            }) {
                 self.keep_transcript(id, &conversation, Path::new(&cwd));
             }
         }
@@ -491,18 +527,19 @@ impl Shared {
         if workstream && slot.is_none() {
             return Ok(node);
         }
+        let running_cwd = match slot {
+            Some(published::SlotSnapshot::Running(run)) => Some(run.cwd.as_str()),
+            _ => None,
+        };
         let switchable = door.has_conversation
-            || (matches!(slot, Some(Slot::Running(_)))
-                && Agents::opencode_store_lookup(door, runs, id).is_some());
-        door.waits = crate::waits::listed(entry, slot);
-        door.channel = channel_in(entry);
+            || (matches!(slot, Some(published::SlotSnapshot::Running(_)))
+                && Agents::opencode_store_lookup_cwd(door, running_cwd).is_some());
+        door.waits = entry.map(|agent| agent.waits.clone()).unwrap_or_default();
+        door.channel = entry.and_then(|agent| agent.channel);
         door.inbox = self.events.inbox.fact(id);
-        if let Some(Facts {
-            tool_call, strays, ..
-        }) = entry.map(|agent| &agent.facts)
-        {
-            door.tool_call = tool_call.as_ref().map(|tracked| tracked.call.clone());
-            door.stray = strays.clone();
+        if let Some(agent) = entry {
+            door.tool_call = agent.tool_call.clone();
+            door.stray = agent.strays.clone();
         }
         if let Role::Agent(agent) = &mut node.role {
             agent.can_switch_permissions = switchable;
@@ -518,7 +555,7 @@ impl Shared {
 
     pub(super) fn node(&self, wire: &str) -> Result<RailNode, RpcError> {
         let rail = self.rail();
-        let runs = self.runs();
+        let runs = published::RunSnapshot::only(wire, &self.runs());
         let finished = finished_of(&rail, wire)?;
         self.present(
             rail.node(crate::rail::agent_id(wire)?)?,
@@ -888,7 +925,7 @@ impl Agents {
 mod tests;
 
 mod order_checks;
-mod published;
+pub(crate) mod published;
 mod transcripts;
 mod wakes;
 pub(crate) use order_checks::{
