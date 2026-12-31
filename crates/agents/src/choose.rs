@@ -151,7 +151,7 @@ fn settle(p: &Prepared, wire: Wire) -> Vec<ChooseAnswer> {
             let choice = answer.choice.filter(|c| p.choices.contains(c));
             let reason = answer
                 .reason
-                .filter(|_| choice.is_some() && !item.ask)
+                .filter(|_| !item.ask)
                 .map(|reason| reason.chars().take(MAX_CHOOSE_REASON).collect());
             ChooseAnswer { choice, reason }
         })
