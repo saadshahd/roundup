@@ -168,10 +168,7 @@ async fn apply_status(
             }),
         )
     } else {
-        (
-            false,
-            matches!(kind, Kind::Idle | Kind::Blocked) || at_prompt(kind, label),
-        )
+        (false, ready(kind, label))
     };
     {
         let mut store = lock(&inner.store);
@@ -267,17 +264,14 @@ async fn try_deliver_pending(inner: &Arc<Inner>, agent: &str) -> Result<(), Erro
     let Ok(nodes) = load_rail_nodes(inner).await else {
         return Ok(());
     };
-    if let Some(node) = nodes.iter().find(|node| {
-        node.id == agent
-            && !ended(node)
-            && node.status_revision().is_some()
-            && node.status().is_some_and(ready)
-    }) {
-        on_idle(inner, agent, binding(node), Pick::Fresh).await?;
-    } else if let Some(node) = nodes
+    if let Some(node) = nodes
         .iter()
-        .find(|node| node.id == agent && !ended(node) && node.status_revision().is_some())
+        .find(|node| node.id == agent && takes_now(node))
     {
+        on_idle(inner, agent, binding(node), Pick::Fresh).await?;
+    } else if let Some(node) = nodes.iter().find(|node| {
+        node.id == agent && !ended(node) && !node.asleep() && node.status_revision().is_some()
+    }) {
         let pending = lock(&inner.store).list_pending_to(&node.id)?;
         let fresh: Vec<u32> = {
             let waiting = lock(&inner.waiting);
@@ -307,9 +301,18 @@ fn at_prompt(kind: Kind, label: &str) -> bool {
         || stalled(kind, label)
 }
 
-pub(super) fn ready(status: &contracts::Status) -> bool {
-    matches!(status.kind, Kind::Idle | Kind::Blocked | Kind::Error)
-        || at_prompt(status.kind, &status.label)
+fn ready(kind: Kind, label: &str) -> bool {
+    label != agents::ASLEEP
+        && (matches!(kind, Kind::Idle | Kind::Blocked | Kind::Error) || at_prompt(kind, label))
+}
+
+pub(super) fn takes_now(node: &RailNode) -> bool {
+    !ended(node)
+        && !node.asleep()
+        && node.status_revision().is_some()
+        && node
+            .status()
+            .is_some_and(|status| ready(status.kind, &status.label))
 }
 
 pub(super) fn binding(node: &RailNode) -> store::Binding {
@@ -327,6 +330,9 @@ pub fn ended(node: &RailNode) -> bool {
     let Some(door) = node.role.door() else {
         return true;
     };
+    if node.asleep() {
+        return false;
+    }
     let terminal = door.terminal_id.is_some();
     ((door.status_revision.is_none() || door.status.is_none()) && !terminal)
         || door
@@ -391,7 +397,7 @@ pub(super) fn reconcile_node_into(
 }
 
 pub(super) fn reopens(node: &RailNode, retiring: bool) -> bool {
-    node.terminal_id().is_some() && !ended(node) && !retiring
+    (node.terminal_id().is_some() || node.asleep()) && !ended(node) && !retiring
 }
 
 pub(super) fn reopened(at: store::Binding) -> store::ReceiverState {

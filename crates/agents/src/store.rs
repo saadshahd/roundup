@@ -140,16 +140,7 @@ impl Agents {
                 log::warn!("agents: {}: {}; kept", node.id, error.message);
             }
         }
-        let mut runs = HashMap::new();
-        for (id, kept) in rail.kept_facts()? {
-            match crate::agent::Facts::restored(&kept) {
-                Ok(facts) => {
-                    let slot = crate::agent::Slot::Gone;
-                    runs.insert(id, crate::agent::Agent { slot, facts });
-                }
-                Err(err) => log::warn!("agents: {id}: kept facts unreadable: {err}"),
-            }
-        }
+        let runs = crate::kept_runs::kept_runs(&rail)?;
         let core = crate::core::Core::start(cfg!(test).then_some(crate::core::SLOW))
             .map_err(|error| OpenError::from(format!("start the core thread: {error}")))?;
         let agents = Self {

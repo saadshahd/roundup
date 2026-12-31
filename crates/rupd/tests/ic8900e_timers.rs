@@ -16,6 +16,11 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+fn calls(line: &str, needle: &str) -> bool {
+    line.match_indices(needle)
+        .any(|(at, _)| !line[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_'))
+}
+
 fn has_timer(path: &Path) -> bool {
     let name = path.file_name().unwrap().to_string_lossy();
     if path.components().any(|part| {
@@ -40,7 +45,7 @@ fn has_timer(path: &Path) -> bool {
     lines[..end]
         .iter()
         .filter(|line| !line.trim_start().starts_with("//"))
-        .any(|line| NEEDLES.iter().any(|needle| line.contains(needle)))
+        .any(|line| NEEDLES.iter().any(|needle| calls(line, needle)))
 }
 
 #[test]

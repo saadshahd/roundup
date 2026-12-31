@@ -22,12 +22,6 @@ fn open_question(store: &Store, me: &str, from: &str) -> Result<Option<u32>, Err
         }))
 }
 
-fn ended_by_idleness(node: &RailNode) -> bool {
-    node.role.door().is_some_and(|door| {
-        door.can_resume && door.ended_by == Some(contracts::agent::EndedBy::Idle)
-    })
-}
-
 struct Handoff(Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>>);
 
 impl Drop for Handoff {
@@ -116,7 +110,6 @@ impl Messages {
             && !uses_inbox
             && node.terminal_id().is_none()
             && ended(node)
-            && !ended_by_idleness(node)
         {
             return Err(Error::conflict(format!(
                 "{} cannot receive a Message: no Terminal is attached",
@@ -245,7 +238,7 @@ impl Messages {
         if message.status == MessageStatus::Pending && receiver_status.is_some() {
             let resume = receiver_status
                 .as_ref()
-                .filter(|n| ended_by_idleness(n))
+                .filter(|n| n.asleep())
                 .map(|n| n.id.clone());
             let inner = Arc::clone(&self.inner);
             let to = p.to.clone();

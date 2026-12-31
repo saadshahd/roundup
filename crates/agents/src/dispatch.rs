@@ -135,8 +135,8 @@ impl Agents {
             };
             // AP3, AP6: an Agent's Steer is typed as the user's is; a finished target resumes
             // first, and a target waiting on the user takes no byte.
-            // ISE8870a: a user's Steer resumes a Job that ended for idleness, as an Agent's does.
-            let idle_ended = self.ended_by(&id).await == Some(contracts::agent::EndedBy::Idle);
+            // ISE8870a: a user's Steer resumes an asleep Job, as an Agent's does.
+            let asleep = self.ended_by(&id).await == Some(contracts::agent::EndedBy::Asleep);
             let (ended, unslotted) = {
                 let id = id.clone();
                 self.shared
@@ -150,14 +150,14 @@ impl Agents {
                     })
                     .await
             };
-            if ctx.actor.kind == ActorKind::Agent || idle_ended {
+            if ctx.actor.kind == ActorKind::Agent || asleep {
                 if ctx.actor.kind == ActorKind::Agent {
                     let waiting = id.clone();
                     self.shared
                         .on_core(here!(), move |shared| shared.guard_not_waiting(&waiting))
                         .await?;
                 }
-                if idle_ended || (ctx.actor.kind == ActorKind::Agent && ended) || unslotted {
+                if asleep || (ctx.actor.kind == ActorKind::Agent && ended) || unslotted {
                     let tells_own_stop = ctx.actor.kind != ActorKind::User;
                     self.resume_telling(ctx, &id, None, None, tells_own_stop)
                         .await?;

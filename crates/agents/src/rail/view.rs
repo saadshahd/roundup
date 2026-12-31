@@ -294,7 +294,7 @@ mod tests {
             .sum();
         log::warn!("forty Workstreams: {steps} SQLite instructions");
         assert!(
-            steps <= 1300,
+            steps <= 1340,
             "Rail read executed {steps} SQLite instructions for forty Workstreams"
         );
     }

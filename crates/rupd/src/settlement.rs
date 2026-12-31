@@ -34,7 +34,7 @@ impl Settlements {
     }
 
     #[cfg(test)]
-    fn without_quiet(mut self) -> Self {
+    pub(crate) fn without_quiet(mut self) -> Self {
         self.1 = 0;
         self
     }

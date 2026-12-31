@@ -40,7 +40,7 @@ fn word(value: &impl serde::Serialize) -> Result<String, StoreError> {
 
 pub(super) const COLUMNS: &str = "SELECT id, kind, name, parent, ord, attempt, terminal_id,
                 worktree_path, worktree_branch, worktree_base, work, model, effort, engine,
-                conversation_id, conversation_cwd, auto, finished, opening_prompt, alert_level, start_attribution, visibility, machine, worktree_adopted, ci, route_reason, later, later_until, returned_at, settled FROM nodes";
+                conversation_id, conversation_cwd, auto, finished, opening_prompt, alert_level, start_attribution, visibility, machine, worktree_adopted, ci, route_reason, later, later_until, returned_at, settled, run_end FROM nodes";
 
 pub(super) struct NodeRow {
     id: i64,
@@ -70,6 +70,15 @@ pub(super) struct NodeRow {
     returned_at: Option<i64>,
     settled: bool,
     conversation: Option<String>,
+    end: Option<KeptEnd>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct KeptEnd {
+    pub attempt: String,
+    pub end: contracts::agent::RunEnd,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<contracts::Status>,
 }
 
 impl NodeRow {
@@ -126,6 +135,10 @@ impl NodeRow {
             returned_at: row.get(28)?,
             settled: row.get(29)?,
             conversation: row.get(14)?,
+            end: row
+                .get_ref(30)?
+                .as_str_or_null()?
+                .and_then(|json| serde_json::from_str(json).ok()),
         })
     }
 
@@ -143,8 +156,15 @@ impl NodeRow {
             settled: self.settled,
         };
         let attempt = Ordinal::new(self.attempt).or_else(|| self.ci.is_some().then(Ordinal::first));
+        let end = self.end.filter(|kept| {
+            self.can_resume
+                && attempt
+                    .as_ref()
+                    .is_some_and(|now| *now == kept.attempt.as_str())
+        });
         let door = |work| DoorFacts {
-            status: None,
+            ended_by: end.as_ref().map(|kept| kept.end.ended_by),
+            status: end.and_then(|kept| kept.status),
             attempt,
             status_revision: None,
             final_text: None,
@@ -169,7 +189,7 @@ impl NodeRow {
             resume: None,
             overview: None,
             start_attribution: self.start_attribution,
-            ended_by: None,
+            kept_terminal: None,
             waits: Vec::new(),
         };
         let role = match self.kind {

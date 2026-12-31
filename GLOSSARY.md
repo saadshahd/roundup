@@ -122,9 +122,10 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Status revision | same | — |
 | Ordinal (`Ordinal`; an Attempt or Status revision on the wire: a canonical positive decimal string) | same | — |
 | Finish count (`Status.finished`, `finished`) | same | — |
-| End cause (`EndedBy`, `RunEnd`, `StatusEvent.end`, `ended_by`: why a run ended: `user_stop`, `agent_exit`, `guard`, `host_died`, `app_quit`, `daemon_restart`, `idle`) | same | — |
+| End cause (`EndedBy`, `RunEnd`, `StatusEvent.end`, `ended_by`: why a run ended: `user_stop`, `agent_exit`, `guard`, `host_died`, `app_quit`, `daemon_restart`, `asleep`) | same | — |
+| Asleep (`EndedBy::Asleep`, `RailNode::asleep`, `kept_terminal`: the Daemon ended a quiet Agent's program and kept its conversation and last output; the Agent has not finished) | Asleep | — |
 | Unseen (`unseen`, `UnseenState`) | Unread result | — |
-| Resume (`ResumeParams`, `ResumeMode`) | same | — |
+| Resume (`ResumeParams`, `ResumeMode`) | same; `Wake` for an asleep Agent | — |
 | Conversation fact (`RailNode.has_conversation`) | same | — |
 | Turn resume (`ResumeWait`, `RailNode.resume`) | `resumes 14:05` | — |
 | YOLO (`yolo`, `Permission::Bypass`) | same | — |

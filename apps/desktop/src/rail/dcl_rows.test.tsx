@@ -109,10 +109,10 @@ it("u6248c_waiting_row_has_no_button", async () => {
 });
 
 it("ise8838c_the_row_shows_an_idle_end", async () => {
-  await mountRail([agent("a", "done", "exited by signal: ended by idleness", { name: "job" })]);
+  await mountRail([agent("a", "idle", "asleep", { name: "job", terminal_id: null, can_resume: true, ended_by: "asleep" })]);
 
-  expect(rowOf("job").querySelector("[aria-label='Done, Ended by idleness']")).not.toBeNull();
-  expect(rowOf("job").getAttribute("aria-label")).toBe("job, Ended by idleness");
+  expect(rowOf("job").querySelector("[aria-label='Idle, Asleep']")).not.toBeNull();
+  expect(rowOf("job").getAttribute("aria-label")).toBe("job, Asleep");
 });
 
 const pending = (id: number, from: Message["from"]): Message => ({ id, from, to: "a", kind: "note", body: `m${id}`, replyTo: null, status: "pending", reason: null, at: 0 });
