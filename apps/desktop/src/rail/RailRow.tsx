@@ -177,8 +177,6 @@ const createRemovalToast = (id: () => string, onRetry: () => void) => {
   createMessageToast({ started: true, get message() { return connected.removalFailures.of(id()); }, get details() { return connected.removalFailures.causeOf(id()); }, dismiss: () => connected.removalFailures.clear(id()), recover: { run: () => { connected.removalFailures.clear(id()); onRetry(); }, label: copy.retry } });
 };
 
-const idleEnd = (status: { label: string } | null | undefined) => status?.label === "exited by signal: ended by idleness" ? copy.endedByIdleness : "";
-
 const InboxFullBadge = (props: { id: string }) => {
   const connected = useConnectedProject();
   createEffect(() => props.id, id => { connected.notes.load(id); });
@@ -236,7 +234,9 @@ export const RailRowView = (props: {
   const statusLabel = () => {
     const status = doorStatus();
 
-    return idleEnd(status) || (status?.kind === "error" && connected.rail.dismissed(props.row.node) ? copy.dismissedFailure(status.label) : status?.label ?? "");
+    if (door()?.ended_by === "asleep") return copy.asleep;
+
+    return status?.kind === "error" && connected.rail.dismissed(props.row.node) ? copy.dismissedFailure(status.label) : status?.label ?? "";
   };
 
   const offRow = (): string[] => {

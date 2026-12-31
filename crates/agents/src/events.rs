@@ -625,10 +625,10 @@ impl Shared {
                 if let Some(rail) = rail {
                     let agent = crate::rail::agent_id(id)?;
                     rail.detach_terminal(agent)?;
-                    if let Some(end) = run.end() {
-                        rail.record_run_end(agent, run.attempt(), end)?;
+                    if let Some(end) = run.kept_end() {
+                        rail.record_run_end(agent, &end)?;
                     }
-                    if !run.closing() {
+                    if !run.closing() && run.asleep().is_none() {
                         self.spawn_close_owned(id);
                         if let Some(worktree) = rail.worktree_of(&rail.node(agent)?)? {
                             self.spawn_release_ended(id, worktree);

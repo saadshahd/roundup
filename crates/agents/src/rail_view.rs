@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use super::*;
 use crate::core::here;
 use crate::id::AgentId;
-use crate::shown_status::shown_status;
+use crate::shown_status::{asleep_since, shown_status};
 use contracts::agent::{Ordinal, Role};
 
 /// A guarded effect keeps Agent locks until its IO finishes. A contending async
@@ -253,7 +253,12 @@ impl Shared {
         };
         let wait = agent.facts.wait;
         let before = std::mem::replace(&mut agent.facts.ask, hold);
+        let moved = before != agent.facts.ask;
+        let live = matches!(&agent.slot, Slot::Running(run) if !run.ended());
         self.republish(wire, agent, (wait, before), (wait, agent.facts.ask.clone()));
+        if moved && !live {
+            self.announce(Actor::daemon(), EventData::RailChanged);
+        }
     }
 
     pub(crate) fn apply_wait_to(&self, wire: &str, agent: &mut Agent, wait: Option<u32>) -> bool {
@@ -454,6 +459,7 @@ impl Shared {
         let Some(door) = node.role.door_mut() else {
             return Ok(node);
         };
+        let (stored_end, stored_status) = (door.ended_by.take(), door.status.take());
         let id = &node.base.id;
         let entry = runs.agent(id);
         let slot = entry
@@ -515,8 +521,21 @@ impl Shared {
             && slot.is_none()
             && !door.can_resume
             && self.ending.terminals_known.load(Ordering::SeqCst);
+        let asleep_here = slot.is_none() && stored_end == Some(contracts::agent::EndedBy::Asleep);
         door.status = Some(live.unwrap_or_else(|| {
-            crate::ending::without_terminal(nothing_to_resume, self.rail_view.opened, finished)
+            let since = self.rail_view.opened;
+            if !asleep_here {
+                return crate::ending::without_terminal(nothing_to_resume, since, finished);
+            }
+            let slept = stored_status.unwrap_or_else(|| asleep_since(since));
+            shown_status(
+                &Status {
+                    finished: finished.to_string(),
+                    ..slept
+                },
+                entry.and_then(|agent| agent.facts.wait),
+                entry.and_then(|agent| agent.facts.ask.as_ref()),
+            )
         }));
         if let Some(status) = self
             .rail_view
@@ -542,7 +561,8 @@ impl Shared {
             ) => false,
             None | Some(Slot::Gone) => true,
         };
-        door.ended_by = crate::resume::end_cause(rail, slot, id, door.can_resume)?;
+        door.ended_by = crate::resume::end_cause(slot, stored_end);
+        door.kept_terminal = slot.and_then(Slot::kept_terminal);
         door.has_conversation = door.can_resume;
         door.feedback_drafts = drafts.get(id).copied().unwrap_or(0);
         door.can_resume &= exited;
@@ -565,6 +585,7 @@ impl Shared {
                 self.keep_transcript(id, &conversation, Path::new(&cwd));
             }
         }
+        door.waits = crate::waits::listed(entry, slot);
         // R3696c: a Workstream holds a channel, inbox, tool call or stray only while a
         // Door runs under its id.
         if workstream && slot.is_none() {
@@ -573,7 +594,6 @@ impl Shared {
         let switchable = door.has_conversation
             || (matches!(slot, Some(Slot::Running(_)))
                 && Agents::opencode_store_lookup(door, runs, id).is_some());
-        door.waits = crate::waits::listed(entry, slot);
         door.channel = channel_in(entry);
         door.inbox = self.events.inbox.fact(id);
         if let Some(Facts {

@@ -238,6 +238,7 @@ impl Agents {
                 let mut idle = Vec::new();
                 for node in rail.tree()? {
                     if open.contains(&node.id)
+                        || !node.can_resume()
                         || rail.role(crate::rail::agent_id(&node.id)?)? != Some(SpawnRole::Job)
                     {
                         continue;
@@ -288,7 +289,7 @@ impl Agents {
                 .end_with(
                     Actor::daemon(),
                     &id,
-                    crate::ending::Ending::Idle,
+                    crate::ending::Ending::Asleep,
                     RailPublication::Immediate,
                 )
                 .await;

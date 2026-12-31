@@ -40,5 +40,6 @@ export type DoorFacts = {
 	overview?: agent$ConversationOverview.ConversationOverview,
 	start_attribution?: agent$StartAttribution.StartAttribution,
 	ended_by?: agent$EndedBy.EndedBy,
+	kept_terminal?: string,
 	waits: agent$Wait.Wait[],
 };

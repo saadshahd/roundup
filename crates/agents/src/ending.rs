@@ -213,7 +213,7 @@ impl Shared {
         let Ok(Some(worktree)) = self.worktree_on_core(id).await else {
             return;
         };
-        if worktree.adopted {
+        if worktree.adopted || self.node_on_core(id).await.is_ok_and(|node| node.asleep()) {
             return;
         }
         let (read, path) = (id.to_owned(), worktree.path.clone());
@@ -382,7 +382,7 @@ impl Shared {
     ) -> Result<(), RpcError> {
         let remove = !matches!(
             ending,
-            Ending::Stop | Ending::Relaunch | Ending::Idle | Ending::StopForRemoval
+            Ending::Stop | Ending::Relaunch | Ending::Asleep | Ending::StopForRemoval
         );
         let claimed = {
             let (id, ending, actor) = (id.to_owned(), ending, actor.clone());
@@ -464,31 +464,29 @@ impl Shared {
                     facts,
                 }) = state.runs().agent_mut(id)
                 {
-                    if ending == Ending::Idle {
-                        run.note_end(contracts::agent::EndedBy::Idle, None);
-                    }
                     if ending == Ending::Relaunch {
                         run.note_relaunch(true);
                     }
-                    state.shared().apply(
-                        None,
-                        run,
-                        facts,
-                        id,
-                        &actor,
-                        Observation::Stopped,
-                        None,
-                    )?;
-                    run.end().map(|end| (run.attempt().to_owned(), end.clone()))
+                    let shared = state.shared();
+                    let slept = (ending == Ending::Asleep)
+                        .then(|| run.sleep((shared.clock)()))
+                        .flatten();
+                    if let Some(status) = slept {
+                        shared.rail_view.set_quiet(id, None);
+                        shared.publish_status(run, facts, id, &actor, status)?;
+                    } else {
+                        shared.apply(None, run, facts, id, &actor, Observation::Stopped, None)?;
+                    }
+                    run.kept_end()
                 } else {
                     None
                 };
                 state.shared().run_later();
                 // RS8854: taken after `runs` is released, as the rail's lock comes first.
-                if let Some((attempt, end)) = stopped {
+                if let Some(end) = stopped {
                     state
                         .rail()
-                        .record_run_end(crate::rail::agent_id(id)?, &attempt, &end)?;
+                        .record_run_end(crate::rail::agent_id(id)?, &end)?;
                 }
                 Ok::<(), RpcError>(())
             })
@@ -555,15 +553,23 @@ impl Shared {
             }
         }
         let result = {
-            let target = id.to_owned();
+            let (target, by) = (id.to_owned(), actor.clone());
             self.on_state(here!(), move |state| {
                 let id = target.as_str();
                 let mut rail = state.rail();
                 let mut runs = state.runs();
                 state.shared().events.observed.notify_waiters();
                 if let Err(err) = killed {
-                    if let Some(Slot::Running(run)) = runs.slot_mut(id) {
-                        run.release_closing(false);
+                    if let Some(Agent {
+                        slot: Slot::Running(run),
+                        facts,
+                    }) = runs.agent_mut(id)
+                    {
+                        if let Some(awake) = run.release_closing(false) {
+                            let shared = state.shared();
+                            shared.rail_view.set_quiet(id, run.view().quiet_since);
+                            shared.publish_status(run, facts, id, &by, awake)?;
+                        }
                     } else if let Some(Slot::ResumeCleanup { pending, .. }) = runs.slot_mut(id) {
                         *pending = false;
                     } else {
@@ -646,10 +652,13 @@ impl crate::core::State<'_> {
         let occupied: Vec<_> = nodes
             .into_iter()
             .filter(|node| node.id != except)
-            .filter(|node| match runs.slot(&node.id) {
-                None => false,
-                Some(Slot::Running(run)) => !run.ended(),
-                Some(_) => true,
+            .filter(|node| {
+                node.asleep()
+                    || match runs.slot(&node.id) {
+                        None => false,
+                        Some(Slot::Running(run)) => !run.ended(),
+                        Some(_) => true,
+                    }
             })
             .filter_map(|node| node.worktree())
             .map(|folder| std::path::PathBuf::from(&folder.path))
@@ -663,7 +672,7 @@ impl crate::core::State<'_> {
         rail.tree()
             .ok()?
             .into_iter()
-            .filter(|node| node.id != adopter)
+            .filter(|node| node.id != adopter && !node.asleep())
             .filter(|node| match runs.slot(&node.id) {
                 None => true,
                 Some(Slot::Running(run)) => run.ended(),
@@ -858,8 +867,7 @@ pub(super) enum Ending {
     /// Stop the program; the node stays on the Rail.
     Stop,
     Relaunch,
-    /// ISE8838a: stop a reported idle Job's program; its End cause is `idle`.
-    Idle,
+    Asleep,
     /// A34: stop without publishing a Rail change before coordinated removal commits.
     StopForRemoval,
     /// A16: delete the node and its Worktree when landed.

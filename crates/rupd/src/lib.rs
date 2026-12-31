@@ -6,6 +6,8 @@
 mod actions;
 mod acts;
 mod ask_holds;
+#[cfg(test)]
+mod asl_tests;
 mod attention;
 #[cfg(test)]
 mod attest_tests;
