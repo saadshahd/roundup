@@ -13,12 +13,12 @@ pub(super) enum Resume {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum LeadLine {
+pub(crate) enum Preface {
     DoorInterrupt,
     Slept,
 }
 
-impl LeadLine {
+impl Preface {
     pub(crate) fn text(self) -> &'static str {
         match self {
             Self::DoorInterrupt => {

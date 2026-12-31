@@ -53,7 +53,7 @@ impl Shared {
                 self.on_state(here!(), move |state| {
                     state
                         .shared()
-                        .owe_lead(&target, agent::LeadLine::DoorInterrupt);
+                        .owe_preface(&target, agent::Preface::DoorInterrupt);
                 })
                 .await;
             }

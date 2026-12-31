@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use contracts::agent::Stray;
 pub use run::ASLEEP;
 pub(crate) use run::{Fold, Run, Slot, first_turn_status};
-pub(crate) use states::LeadLine;
+pub(crate) use states::Preface;
 
 use crate::claude_code::toolcall::Tracked;
 use crate::id::AgentId;
@@ -28,7 +28,7 @@ pub(crate) struct Facts {
     pub(crate) waits: Vec<contracts::agent::Wait>,
     pub(crate) ask: Option<crate::ask_holder::Hold>,
     pub(crate) resume: Option<Resume>,
-    pub(crate) lead: Option<LeadLine>,
+    pub(crate) preface: Option<Preface>,
     pub(crate) strays: Vec<Stray>,
     pub(crate) tool_call: Option<Tracked>,
     edits: Vec<Edit>,

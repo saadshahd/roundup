@@ -304,7 +304,7 @@ fn note() -> agents::claude_code::inbox::Entry {
     agents::claude_code::inbox::Entry {
         id: 1,
         kind: contracts::message::MessageKind::Note,
-        from: "rupd".into(),
+        from: contracts::Actor::daemon().id,
         text: "carry on".into(),
         one_line: true,
     }

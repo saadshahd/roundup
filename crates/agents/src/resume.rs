@@ -2,7 +2,7 @@
 #![deny(clippy::too_many_lines)]
 
 use super::*;
-use crate::agent::LeadLine;
+use crate::agent::Preface;
 use crate::claude_code::{Holder, Permission};
 use crate::core::here;
 use crate::id::AgentId;
@@ -332,7 +332,7 @@ impl Agents {
             },
         );
         if let Some(agent) = runs.agent_mut(id) {
-            agent.facts.lead = (slept && !by_user).then_some(LeadLine::Slept);
+            agent.facts.preface = (slept && !by_user).then_some(Preface::Slept);
         }
         Ok(Reservation::Ours(Reserved {
             attempt,

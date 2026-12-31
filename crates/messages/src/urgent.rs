@@ -50,12 +50,12 @@ impl Messages {
         for message in taken {
             ctx.emit(EventData::MessageDelivered(message.into()));
         }
-        let lead = match self.inner.inbox.get() {
-            Some(inbox) if !lines.is_empty() => inbox.take_lead_line(&p.id).await,
+        let preface = match self.inner.inbox.get() {
+            Some(inbox) if !lines.is_empty() => inbox.take_preface(&p.id).await,
             _ => None,
         };
-        if let Some(lead) = lead {
-            lines.insert(0, lead.to_owned());
+        if let Some(preface) = preface {
+            lines.insert(0, preface.to_owned());
         }
         Ok(contracts::message::Urgent {
             text: lines.join("\n"),

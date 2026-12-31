@@ -184,5 +184,10 @@
     "cleanup": "No separate built-Daemon launch site.",
     "data": "The name is the sender id of an invented notice row; the test calls the Daemon in process on a temporary Project.",
     "kind": "reference"
+  },
+  "crates/rupd/src/asl_tests.rs": {
+    "cleanup": "The Daemon runs in the test process; its fake programs end with it.",
+    "data": "Opens the Daemon in process over a temporary Project and data folder.",
+    "kind": "in-process"
   }
 }

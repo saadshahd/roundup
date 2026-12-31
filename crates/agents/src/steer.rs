@@ -1,7 +1,7 @@
 use super::*;
 use std::ops::ControlFlow;
 
-use crate::agent::LeadLine;
+use crate::agent::Preface;
 use crate::core::here;
 use crate::first_prompt::FirstNote;
 use crate::steer_error::{SteerError, Typed};
@@ -428,12 +428,12 @@ impl Agents {
             .map_err(PromptError::from)
     }
 
-    pub async fn take_lead_line(&self, id: &str) -> Option<&'static str> {
+    pub async fn take_preface(&self, id: &str) -> Option<&'static str> {
         let key = id.to_owned();
         self.shared
-            .on_core(here!(), move |shared| shared.take_lead(&key))
+            .on_core(here!(), move |shared| shared.take_preface(&key))
             .await
-            .map(LeadLine::text)
+            .map(Preface::text)
     }
 
     pub async fn hand_over(&self, id: &str, message: u32, text: &str) -> Handover {
@@ -564,21 +564,21 @@ pub(super) fn inbox_write_lined(
     notes: &[claude_code::inbox::Entry],
     yolo: bool,
 ) -> Result<Vec<(u32, Vec<u8>)>, contracts::agent::Inbox> {
-    let lead = notes
+    let preface = notes
         .first()
         .and(runs.agent_mut(id))
-        .and_then(|agent| agent.facts.lead.take());
+        .and_then(|agent| agent.facts.preface.take());
     let mut lined = notes.to_vec();
-    if let (Some(lead), Some(note)) = (lead, lined.first_mut())
-        && !(lead == LeadLine::Slept && note.from == Actor::user().id)
+    if let (Some(preface), Some(note)) = (preface, lined.first_mut())
+        && !(preface == Preface::Slept && note.from == Actor::user().id)
     {
-        note.text = format!("{}\n{}", lead.text(), note.text);
+        note.text = format!("{}\n{}", preface.text(), note.text);
     }
     let written = launcher.inbox_write(id, &lined, yolo);
     if written.is_err()
         && let Some(agent) = runs.agent_mut(id)
     {
-        agent.facts.lead = lead;
+        agent.facts.preface = preface;
     }
     written
 }
@@ -617,13 +617,13 @@ impl Shared {
             .await
     }
 
-    pub(super) fn take_lead(&self, id: &str) -> Option<LeadLine> {
-        self.runs().agent_mut(id)?.facts.lead.take()
+    pub(super) fn take_preface(&self, id: &str) -> Option<Preface> {
+        self.runs().agent_mut(id)?.facts.preface.take()
     }
 
-    pub(super) fn owe_lead(&self, id: &str, lead: LeadLine) {
+    pub(super) fn owe_preface(&self, id: &str, preface: Preface) {
         if let Some(agent) = self.runs().agent_mut(id) {
-            agent.facts.lead = Some(lead);
+            agent.facts.preface = Some(preface);
         }
     }
 
@@ -631,7 +631,10 @@ impl Shared {
         let id = id.to_owned();
         self.on_core(here!(), move |shared| {
             if let Some(agent) = shared.runs().agent_mut(&id) {
-                agent.facts.lead.take_if(|lead| *lead == LeadLine::Slept);
+                agent
+                    .facts
+                    .preface
+                    .take_if(|preface| *preface == Preface::Slept);
             }
         })
         .await;
@@ -726,16 +729,16 @@ impl Shared {
             .await
         }
         .map_err(|error| SteerError::Refused(PromptError::Rail(error.into())))?;
-        let lead = if first.is_none() && record.is_none() && !verbatim {
+        let preface = if first.is_none() && record.is_none() && !verbatim {
             let target = id.to_owned();
-            self.on_core(here!(), move |shared| shared.take_lead(&target))
+            self.on_core(here!(), move |shared| shared.take_preface(&target))
                 .await
         } else {
             None
         };
         let lined;
-        let text = if let Some(lead) = lead {
-            lined = format!("{}\n{text}", lead.text());
+        let text = if let Some(preface) = preface {
+            lined = format!("{}\n{text}", preface.text());
             lined.as_str()
         } else {
             text
@@ -888,9 +891,9 @@ impl Shared {
                 }
             }
         };
-        if let (Some(lead), SteerError::Refused(_)) = (lead, &failure) {
+        if let (Some(preface), SteerError::Refused(_)) = (preface, &failure) {
             let target = id.to_owned();
-            self.on_core(here!(), move |shared| shared.owe_lead(&target, lead))
+            self.on_core(here!(), move |shared| shared.owe_preface(&target, preface))
                 .await;
         }
         let name = self.name_of(id).await.unwrap_or(name);

@@ -473,8 +473,8 @@ impl Shared {
         if facts.prompt {
             run.note_prompt_seen();
             agent_facts
-                .lead
-                .take_if(|lead| *lead == agent::LeadLine::Slept);
+                .preface
+                .take_if(|preface| *preface == agent::Preface::Slept);
         }
         if facts.starts_input(run) {
             let (id, attempt) = (id.to_owned(), run.attempt().to_owned());
