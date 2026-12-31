@@ -397,6 +397,10 @@ impl Agents {
             .await
     }
 
+    pub fn on_rail(&self, wire: &str) -> bool {
+        AgentId::parse(wire).is_none_or(|id| self.shared.rail().has(id).unwrap_or(true))
+    }
+
     pub fn retained_sockets(&self) -> Vec<PathBuf> {
         let Ok(entries) = std::fs::read_dir(self.dir.join("owners")) else {
             return Vec::new();
