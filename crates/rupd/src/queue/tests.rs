@@ -452,6 +452,21 @@ async fn a3196_a_done_todo_wakes_the_watcher_and_its_entry_starts() {
 }
 
 #[tokio::test]
+async fn a3196b_a_hand_started_door_leaves_the_queue_for_good() {
+    let project = tempfile::tempdir().unwrap();
+    let daemon = daemon(project.path());
+    let gate = todo(&daemon, "gate", "").await;
+    let ids = queued(&daemon, &[gate]).await;
+    let mut seen = changes(&daemon);
+    call(&daemon, "rail.startDoor", json!({"id": ids[0]}))
+        .await
+        .unwrap();
+    assert_eq!((queue(&daemon).await.entries.len(), seen()), (0, 1));
+    assert!(daemon.agents.queue_entries().await.unwrap().is_empty());
+    daemon.stop_terminals().await.unwrap();
+}
+
+#[tokio::test]
 async fn a3196_a_started_door_is_out_of_the_queue_before_its_start_returns() {
     let project = tempfile::tempdir().unwrap();
     let daemon = daemon(project.path());

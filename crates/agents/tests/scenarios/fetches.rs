@@ -1,0 +1,50 @@
+use std::ffi::OsString;
+use std::os::unix::fs::PermissionsExt;
+
+use agents::worktree::Git;
+
+use crate::common::until_holds;
+
+pub struct Fetches {
+    bin: tempfile::TempDir,
+    path: OsString,
+}
+
+impl Fetches {
+    pub fn new() -> Self {
+        Self::over(std::env::var_os("PATH").unwrap())
+    }
+
+    pub fn over(path: OsString) -> Self {
+        let bin = tempfile::tempdir().unwrap();
+        let program = bin.path().join("git");
+        let script = format!(
+            "#!/bin/sh\n[ \"$1\" = fetch ] && echo $$ >> '{}'\nPATH='{}'\nexec git \"$@\"\n",
+            bin.path().join("pids").display(),
+            path.display()
+        );
+        std::fs::write(&program, script).unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        Self { bin, path }
+    }
+
+    pub fn git(&self) -> Git {
+        let mut path = OsString::from(self.bin.path());
+        path.push(":");
+        path.push(&self.path);
+        Git::with_path(path)
+    }
+
+    pub async fn ended(&self, count: usize) {
+        until_holds(&format!("{count} fetches ended"), || {
+            let pids = std::fs::read_to_string(self.bin.path().join("pids")).unwrap_or_default();
+            pids.lines().count() == count && pids.lines().all(gone)
+        })
+        .await;
+    }
+}
+
+fn gone(pid: &str) -> bool {
+    let pid = rustix::process::Pid::from_raw(pid.parse().unwrap()).unwrap();
+    rustix::process::test_kill_process(pid).is_err()
+}

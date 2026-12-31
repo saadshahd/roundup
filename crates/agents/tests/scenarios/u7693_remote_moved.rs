@@ -6,6 +6,7 @@ use rpc::Module;
 use serde_json::{Value, json};
 
 use crate::common::Fixture;
+use crate::fetches::Fetches;
 
 pub(crate) fn git(dir: &Path, args: &[&str]) -> String {
     let output = std::process::Command::new("git")
@@ -176,8 +177,8 @@ impl Wrapper {
     }
 }
 
-async fn agent_fixture(runner: Git) -> (Fixture, String, PathBuf, Pair) {
-    let f = Fixture::in_git_project("sleep 30", runner);
+async fn agent_fixture(fetches: Fetches) -> (Fixture, String, PathBuf, Pair) {
+    let f = Fixture::in_git_project("sleep 30", fetches.git());
     let project = f.dir.path().to_path_buf();
     git(&project, &["config", "user.name", "t"]);
     git(&project, &["config", "user.email", "t@t"]);
@@ -188,14 +189,14 @@ async fn agent_fixture(runner: Git) -> (Fixture, String, PathBuf, Pair) {
         .unwrap();
     let node = f.spawn(None, None).await.unwrap();
     let path = node.worktree().expect("a Worktree").path.into();
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    fetches.ended(2).await;
     (f, node.base.id, path, pair)
 }
 
 #[tokio::test]
 async fn u7693a_no_call_prompts_or_blocks_another_git_read() {
     let bin = Wrapper::new(Duration::from_millis(1500));
-    let (f, id, _, pair) = agent_fixture(Git::with_path(bin.path())).await;
+    let (f, id, _, pair) = agent_fixture(Fetches::over(bin.path())).await;
     pair.push_elsewhere("late.txt");
     let probe = async {
         tokio::time::sleep(Duration::from_millis(300)).await;
@@ -234,7 +235,7 @@ async fn u7693a_no_call_prompts_or_blocks_another_git_read() {
 #[tokio::test]
 async fn u7693a_an_agent_call_is_served_and_the_tool_list_does_not_move() {
     let bin = Wrapper::new(Duration::ZERO);
-    let (f, id, _, _pair) = agent_fixture(Git::with_path(bin.path())).await;
+    let (f, id, _, _pair) = agent_fixture(Fetches::over(bin.path())).await;
     for method in ["agent.remoteMain", "agent.fetchRemoteMain"] {
         let mut ctx = f.ctx();
         ctx.actor = contracts::Actor {
@@ -294,7 +295,7 @@ fn paths(files: &Value) -> Vec<&str> {
 
 #[tokio::test]
 async fn u7693b_after_a_fetch_the_comparison_stops_listing_others_commits() {
-    let (f, id, path, pair) = agent_fixture(Git::from_env()).await;
+    let (f, id, path, pair) = agent_fixture(Fetches::new()).await;
     pair.push_elsewhere("late.txt");
     git(
         &path,
