@@ -589,6 +589,7 @@ struct PromptRecord {
 struct SteerSettings {
     before_steer: Option<SteerEffect>,
     interrupt_bound: Duration,
+    read_delay: Duration,
 }
 
 #[cfg(test)]

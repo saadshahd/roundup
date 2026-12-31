@@ -77,11 +77,12 @@ impl Shared {
                 }
             }
             Ok(()) => {
-                if self.await_interrupt(id, &terminal_id, acked).await {
-                    return Ok(());
-                }
+                let trace = match self.await_interrupt(id, &terminal_id, acked).await {
+                    Ok(()) => return Ok(()),
+                    Err(trace) => trace,
+                };
                 let name = self.name_of(id).await?;
-                let why = self.interrupt_refusal(id, &terminal_id).await;
+                let why = self.interrupt_refusal(id, &terminal_id, &trace).await;
                 log::warn!(
                     "agents: {id}: the title did not change after the interrupt; {why}; {}",
                     self.screen_tail(&terminal_id)

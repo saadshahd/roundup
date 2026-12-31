@@ -1,6 +1,14 @@
 use super::*;
 use crate::core::here;
 
+#[derive(Default)]
+pub(super) struct ReadTrace {
+    completed: u32,
+    late: bool,
+    extended: bool,
+    longest: Duration,
+}
+
 impl Shared {
     pub(super) fn screen_tail(&self, terminal_id: &str) -> String {
         let Ok(screen) = self.terminals.read_screen(terminal_id, None) else {
@@ -23,7 +31,18 @@ impl Shared {
         format!("screen: {}", tail.get(..end).unwrap_or_default())
     }
 
-    pub(super) async fn interrupt_refusal(self: &Arc<Self>, id: &str, terminal_id: &str) -> String {
+    pub(super) async fn interrupt_refusal(
+        self: &Arc<Self>,
+        id: &str,
+        terminal_id: &str,
+        trace: &ReadTrace,
+    ) -> String {
+        let reads = format!(
+            "reads completed: {}, read pending at the bound: {}, longest read wait: {}ms",
+            trace.completed,
+            if trace.late { "yes" } else { "no" },
+            trace.longest.as_millis()
+        );
         let (id, terminal_id) = (id.to_owned(), terminal_id.to_owned());
         self.on_state(here!(), move |state| {
             let (kind, marked) = match state.runs().slot(&id) {
@@ -40,7 +59,7 @@ impl Shared {
                 .is_ok_and(|screen| claude_code::starting::quiet_prompt(&screen.lines));
             let kind = kind.map_or_else(|| "none".to_owned(), |kind| format!("{kind:?}"));
             format!(
-                "kind: {kind}, interrupt mark: {}, quiet prompt: {}",
+                "kind: {kind}, interrupt mark: {}, quiet prompt: {}, {reads}",
                 if marked { "yes" } else { "no" },
                 if quiet { "yes" } else { "no" }
             )
@@ -131,25 +150,64 @@ impl Shared {
         id: &str,
         terminal_id: &str,
         acked: oneshot::Receiver<()>,
-    ) -> bool {
+    ) -> Result<(), ReadTrace> {
         let bound = self.steer.interrupt_bound;
         let poll = crate::INTERRUPT_POLL.min(bound / 10);
-        let deadline = tokio::time::Instant::now() + bound;
-        tokio::pin!(acked);
+        let mut deadline = tokio::time::Instant::now() + bound;
+        let mut trace = ReadTrace::default();
+        let mut pending: Option<(tokio::task::JoinHandle<bool>, tokio::time::Instant)> = None;
+        let mut acked = Some(acked);
+        let mut tick = tokio::time::interval(poll);
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
-            let left = deadline.saturating_duration_since(tokio::time::Instant::now());
-            match tokio::time::timeout(poll.min(left), &mut acked).await {
-                Ok(Ok(())) => return true,
-                Ok(Err(_)) => break,
-                Err(_) if left > poll => {
-                    if self.quiet_on_core(id, terminal_id).await {
-                        return true;
+            let past = trace.extended;
+            tokio::select! {
+                result = async { match acked.as_mut() { Some(rx) => rx.await, None => std::future::pending().await } } => {
+                    if result.is_ok() {
+                        return Ok(());
+                    }
+                    acked = None;
+                }
+                done = async { match pending.as_mut() { Some((read, _)) => read.await, None => std::future::pending().await } } => {
+                    let started = pending.take().map_or(deadline, |(_, started)| started);
+                    trace.completed += 1;
+                    trace.longest = trace.longest.max(started.elapsed());
+                    if done.unwrap_or(false) {
+                        return Ok(());
+                    }
+                    if tokio::time::Instant::now() >= deadline - if past { bound } else { Duration::ZERO } {
+                        return Err(trace);
                     }
                 }
-                Err(_) => break,
+                _ = tick.tick(), if pending.is_none() && !past => {
+                    pending = Some(self.spawn_read(id, terminal_id));
+                }
+                _ = tokio::time::sleep_until(deadline) => {
+                    if past {
+                        return Err(trace);
+                    }
+                    trace.late = pending.is_some();
+                    if pending.is_none() {
+                        pending = Some(self.spawn_read(id, terminal_id));
+                    }
+                    trace.extended = true;
+                    deadline += bound;
+                }
             }
         }
-        self.quiet_on_core(id, terminal_id).await
+    }
+
+    fn spawn_read(
+        self: &Arc<Self>,
+        id: &str,
+        terminal_id: &str,
+    ) -> (tokio::task::JoinHandle<bool>, tokio::time::Instant) {
+        let (shared, id, terminal_id) = (Arc::clone(self), id.to_owned(), terminal_id.to_owned());
+        let handle = tokio::spawn(async move {
+            tokio::time::sleep(shared.steer.read_delay).await;
+            shared.quiet_on_core(&id, &terminal_id).await
+        });
+        (handle, tokio::time::Instant::now())
     }
 
     async fn quiet_on_core(self: &Arc<Self>, id: &str, terminal_id: &str) -> bool {
