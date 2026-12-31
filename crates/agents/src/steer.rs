@@ -430,7 +430,9 @@ impl Agents {
     pub async fn take_door_interrupt(&self, id: &str) -> bool {
         let key = id.to_owned();
         self.shared
-            .on_core(here!(), move |shared| shared.take_door_interrupt(&key))
+            .on_state(here!(), move |state| {
+                state.shared().take_door_interrupt(&key)
+            })
             .await
     }
 
@@ -697,8 +699,10 @@ impl Shared {
         };
         if first.is_none() && record.is_none() && !verbatim && {
             let target = id.to_owned();
-            self.on_core(here!(), move |shared| shared.session_pending(&target))
-                .await
+            self.on_state(here!(), move |state| {
+                state.shared().session_pending(&target)
+            })
+            .await
         } {
             return self.queue_before_session(id, text).await;
         }
@@ -752,8 +756,10 @@ impl Shared {
         .map_err(|error| SteerError::Refused(PromptError::Rail(error.into())))?;
         let door_line = first.is_none() && record.is_none() && !verbatim && {
             let target = id.to_owned();
-            self.on_core(here!(), move |shared| shared.take_door_interrupt(&target))
-                .await
+            self.on_state(here!(), move |state| {
+                state.shared().take_door_interrupt(&target)
+            })
+            .await
         };
         let lined;
         let text = if door_line {
