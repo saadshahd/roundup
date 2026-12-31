@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """L128: the `gh` a model run calls (`loop/bin/gh`). It runs the real `gh`, and leaves out of what the run reads each Issue, PR,
-comment and review whose author is not `orders.trusted`. A command that reads none passes through. Exit 1: refused.
+comment and review whose author is not `orders.trusted`. A command or path not named here is refused. Exit 1: refused.
 
 It keeps an honest run from meeting a stranger's text; a run set on reading it can still call `curl`."""
 import argparse
@@ -16,9 +16,17 @@ sys.path.insert(0, str(Path(__file__).parent))
 import orders  # noqa: E402
 
 BIN = Path(__file__).resolve().parent / 'bin'
-TEXT = {'title', 'body', 'bodyText', 'bodyHTML', 'body_text', 'body_html'}
+TEXT = {'title', 'titleHTML', 'body', 'bodyText', 'bodyHTML', 'body_text', 'body_html'}
 THREADS = {'comments', 'reviews', 'latestReviews'}
-READS = re.compile(r'(?:^|/)(?:issues|pulls|comments|events|search)(?:[/?]|$)')
+COMMANDS = {'auth', 'cache', 'label', 'release', 'repo', 'run', 'variable', 'workflow', 'version', '--version', 'help', '--help'}
+AUTHORED = re.compile(r'(?:issues|pulls|comments|events)(?:/.*)?|commits/[^/]+/(?:comments|pulls)')
+PLAIN = re.compile(r'|(?:actions(?!/artifacts/[^/]+/zip)|branches|check-runs|check-suites|commits|compare(?!.*:)|contents|git|labels|license'
+                   r'|readme|releases|rules|rulesets|statuses|tags)(?:/.*)?')
+FIELDS = set("""query repository issue issues pullRequest pullRequests nodes edges node cursor totalCount pageInfo hasNextPage endCursor
+    comments reviews reviewThreads reactions content user author login __typename databaseId id number url state stateReason title body
+    bodyText createdAt updatedAt closedAt mergedAt merged isDraft isResolved isOutdated path line labels name mergeable headRefName
+    headRefOid baseRefName isCrossRepository mergeCommit oid blockedBy blocking closedByPullRequestsReferences
+    closingIssuesReferences""".split())
 LISTED = 'number,state,title,url'
 
 
@@ -91,6 +99,7 @@ def parsed(args, *options):
     return parser.parse_known_args(args)
 
 
+VALUED = {'--method', '-X', '--raw-field', '-f', '--field', '-F', '--input', '--header', '-H', '--hostname', '--cache', '--preview', '-p'}
 JSON, JQ, TEMPLATE, REPO = ('--json',), ('--jq', '-q'), ('--template', '-t'), ('--repo', '-R')
 
 
@@ -119,14 +128,14 @@ def view(kind, args):
     counts by its id among the trusted ones REST lists."""
     given, rest = parsed(args, JSON, JQ, TEMPLATE, REPO)
     if elsewhere((given.repo or [''])[-1]):
-        return passed([kind, 'view', *args])
+        raise Refused('it is in another repository, where every author is a stranger')
     if given.template or {'--web', '-w'} & set(rest):
         raise Refused('use --json with --jq')
     noted = [arg for arg in rest if arg in ('--comments', '-c')]
     named = [arg for arg in rest if not arg.startswith('-')]
     link = re.fullmatch(r'(?:https://github\.com/([^/]+/[^/]+)/(?:issues|pull)/|#)?(\d+)(?:[#?/].*)?', named[0]) if named else None
     if link and link[1] and elsewhere(link[1]):
-        return passed([kind, 'view', *args])
+        raise Refused('it is in another repository, where every author is a stranger')
     number = link[2] if link else json.loads(output('pr', 'view', *named, '--json', 'number'))['number']
     refuse_unless_trusted(number)
     fields = [field for one in given.json or [] for field in one.split(',')]
@@ -146,7 +155,7 @@ def listing(command, args):
     """`gh issue list`, `gh pr list`, `gh search issues` or `gh search prs`."""
     given, rest = parsed(args, JSON, JQ, TEMPLATE, REPO)
     if command[0] != 'search' and elsewhere((given.repo or [''])[-1]):
-        return passed([*command, *args])
+        raise Refused('it is in another repository, where every author is a stranger')
     fields = (given.json or [LISTED])[-1].split(',')
     if given.template or {'--web', '-w'} & set(rest) or THREADS & set(fields):
         raise Refused('use --json with --jq, and read comments and reviews with `view`, one Issue or PR at a time')
@@ -162,39 +171,97 @@ def listing(command, args):
     return 0
 
 
+def selection(query):
+    """The names `query`, a GraphQL document, selects, without its strings, comments and arguments. Raises `Refused` when it renames
+    a text field, since `cleaned` knows text by its name."""
+    text = re.sub(r'""".*?"""|"(?:\\.|[^"\\])*"|#[^\n]*', ' ', query, flags=re.S)
+    while (less := re.sub(r'\([^()]*\)', ' ', text)) != text:
+        text = less
+    if renamed := re.search(rf"\w+\s*:\s*({'|'.join(sorted(TEXT))})\b", text):
+        raise Refused(f'`{renamed[1]}` may not be renamed')
+    return set(re.findall(r'\w+|\.\.\.', re.sub(r'\w+\s*:', ' ', text)))
+
+
+def check_graphql(sent):
+    """Raise `Refused` unless `sent`, the fields of a GraphQL call, holds one inline query of known `FIELDS` or a mutation that asks
+    for no text back."""
+    queries = [field.split('=', 1)[1] for field in sent if field.startswith('query=')]
+    if len(queries) != 1 or queries[0].startswith('@'):
+        raise Refused('give one GraphQL query inline, as `-f query=...`')
+    names = selection(queries[0])
+    unknown = names & (TEXT | {'...'}) if re.match(r'\s*mutation\b', queries[0]) else names - FIELDS
+    if unknown:
+        raise Refused(f"this GraphQL call may not ask for {', '.join(sorted(unknown))}")
+
+
+def reads(path):
+    """How `gh api` may read `path`: `authored`, whose answer is `cleaned`, or `plain`, which holds no Issue, PR, comment or
+    discussion. Raises `Refused` for any other path."""
+    path = path.removeprefix('https://api.github.com').strip('/').split('?')[0]
+    if path in ('rate_limit', 'user'):
+        return 'plain'
+    if path in ('search/issues', 'search/code', 'search/commits', 'search/repositories'):
+        return 'authored'
+    if (found := re.fullmatch(r'repos/([^/]+/[^/]+)/?(.*)', path)) and '%' not in path and '..' not in path.split('/'):
+        if AUTHORED.fullmatch(found[2]) and ('{' in found[1] or not elsewhere(found[1])):
+            return 'authored'
+        if PLAIN.fullmatch(found[2]) and not AUTHORED.fullmatch(found[2]):
+            return 'plain'
+    raise Refused(f'`gh api {path}` is not a path a run may read')
+
+
+def without_jq(args):
+    """`args` as given, less `--jq` and its value: the query runs on what `cleaned` leaves."""
+    kept, rest = [], iter(args)
+    for arg in rest:
+        if arg in JQ:
+            next(rest, None)
+        elif not arg.startswith(('--jq=', '-q')):
+            kept.append(arg)
+        if arg in VALUED:
+            kept.append(next(rest, ''))
+    return kept
+
+
 def api(args):
-    """`gh api`: a write passes; a read of Issues, PRs, comments, events, a search or GraphQL is `cleaned`. Only a
-    trusted PR, which may be read as a diff, may answer with no JSON."""
+    """`gh api`: a REST read goes by what `reads` says of its path, GraphQL by `check_graphql`, and the answer to a write is `cleaned`
+    too. Only a write, or a trusted PR read as a diff, may answer with no JSON."""
     given, rest = parsed(args, JQ, TEMPLATE, ('--method', '-X'), ('--raw-field', '-f'), ('--field', '-F'), ('--input',),
                          ('--header', '-H'), ('--hostname',), ('--cache',), ('--preview', '-p'))
     path = next((arg for arg in rest if not arg.startswith('-')), '')
     sent = [*(given.raw_field or []), *(given.field or [])]
-    graphql = path.strip('/') == 'graphql'
+    method = (given.method or ['POST' if sent or given.input else 'GET'])[-1].upper()
+    graphql = path.removeprefix('https://api.github.com').strip('/') == 'graphql'
+    write = not graphql and method in ('POST', 'PATCH', 'PUT', 'DELETE')
     if graphql:
-        if any(re.match(r'query=\s*mutation\b', field) for field in sent):
-            return passed(['api', *args])
-    elif (given.method or ['POST' if sent or given.input else 'GET'])[-1].upper() != 'GET' or not READS.search(path):
+        check_graphql(sent)
+    elif not write and reads(path) == 'plain':
         return passed(['api', *args])
-    repo = re.search(r'(?:^|/)repos/([^/{]+/[^/{]+)/', path)
-    if repo and elsewhere(repo[1]):
-        return passed(['api', *args])
-    if given.template:
-        raise Refused('use --jq')
-    if about := re.search(r'/(?:issues|pulls)/(\d+)(?=[/?]|$)', path):
+    if given.template or {'-i', '--include', '--verbose'} & set(rest):
+        raise Refused('use --jq, without the headers')
+    if not write and (about := re.search(r'/(?:issues|pulls)/(\d+)(?=[/?]|$)', path)):
         refuse_unless_trusted(about[1])
-    options = [part for name in ('method', 'raw_field', 'field', 'input', 'header', 'hostname', 'cache', 'preview')
-               for value in getattr(given, name) or [] for part in (f"--{name.replace('_', '-')}", value)]
-    text = output('api', *options, *rest)
+    text = output('api', *without_jq(args))
     try:
         found = documents(text)
     except ValueError:
-        if not re.search(r'/pulls/\d+$', path):
+        if not write and not re.search(r'/pulls/\d+$', path):
             raise Refused('its answer is no JSON, so its authors cannot be read') from None
         print(text, end='')
         return 0
     for value in found:
         show(cleaned(value), (given.jq or [None])[-1])
     return 0
+
+
+def download(args):
+    """`gh run download`, but not from a run of `strangers.yml`, whose artifact holds strangers' Issues."""
+    number = next((arg for arg in args if arg.isdigit()), None)
+    if not number:
+        raise Refused('name the run to download from')
+    if 'strangers.yml' in json.loads(output('api', f'repos/{{owner}}/{{repo}}/actions/runs/{number}'))['path']:
+        raise Refused(f"run {number} holds strangers' Issues")
+    return passed(['run', 'download', *args])
 
 
 def passed(args):
@@ -209,14 +276,20 @@ def main(args):
             return listing([kind, 'list'], rest)
         case ['search', 'issues' | 'prs' as kind, *rest]:
             return listing(['search', kind], rest)
-        case ['issue' | 'pr', 'status', *_] | ['status', *_]:
-            raise Refused('use `list`')
         case ['pr', 'diff' | 'checkout' | 'co', *rest] if number := next((arg for arg in rest if arg.isdigit()), None):
             refuse_unless_trusted(number)
             return passed(args)
         case ['api', *rest]:
             return api(rest)
-    return passed(args)
+        case ['run', 'download', *rest]:
+            return download(rest)
+        case ['issue' | 'pr', str(verb), *_] if verb != 'status' and not verb.startswith('-'):
+            return passed(args)
+        case ['search', 'code' | 'commits' | 'repos', *_]:
+            return passed(args)
+        case [str(command), *_] if command in COMMANDS:
+            return passed(args)
+    raise Refused(f"`gh {' '.join(args[:2])}` is not a command a run may use; name the subcommand before its flags")
 
 
 if __name__ == '__main__':
