@@ -125,6 +125,14 @@ describe("HU210", () => {
 		expect(named(unsure.panel(), "Write a Pad")?.mark).toBe("now");
 	});
 
+	it("hu234_other_callers_ignore_a_reason_without_a_choice", async () => {
+		const unsure = await started(ruledType, { host: { choose: async (): Promise<Choose> => ({ status: "answered", answers: [{ choice: null, reason: "unclear" }], calls: 1 }) } });
+
+		await built(unsure);
+
+		expect(named(unsure.panel(), "Write a Pad")?.mark).toBe("now");
+	});
+
 	it("hu210_look_settings_map_to_rules", () => {
 		const look = step("look-app", "Look at it in the App", "You", { fails: "build" });
 		const withLook = (one: typeof look) => kindOf({ ...plainType, steps: [ask, build, one, checks, review, merge] }).machine.states["look-app"]?.meta;

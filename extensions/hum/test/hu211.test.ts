@@ -95,6 +95,24 @@ describe("HU211", () => {
 		expect(textsOf(t.panel())).toContain("You chose it.");
 	});
 
+	it("hu234_could_not_tell_shows_the_models_reason", async () => {
+		const t = picking({ title: "the thing", said: model(null, "It could be either.") });
+
+		await t.runs.owned(1);
+
+		expect(textsOf(t.panel())).toContain("It could be either.");
+		expect(textsOf(t.panel())).not.toContain("Hum could not tell. Which is it?");
+	});
+
+	it("hu234_no_reason_shows_could_not_tell", async () => {
+		const t = picking({ title: "the thing", host: { choose: async (): Promise<Choose> => ({ status: "answered", answers: [{ choice: null }], calls: 1 }) } });
+
+		await t.runs.owned(1);
+
+		expect(t.asks[0]?.text).toBe("Hum could not tell. Which is it?");
+		expect(textsOf(t.panel())).toContain("Hum could not tell. Which is it?");
+	});
+
 	it("hu211_a_failed_model_says_hum_could_not_tell", async () => {
 		const t = picking({ title: "the thing", host: { choose: async () => Promise.reject(new Error("down")) } });
 
