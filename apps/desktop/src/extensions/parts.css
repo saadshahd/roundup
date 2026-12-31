@@ -312,6 +312,7 @@
   .panel-path-under[data-joined] { gap: var(--space-2); margin-block-start: var(--space-3); padding-inline-start: calc(var(--space-4) + var(--space-3)); }
   .panel-path-under[data-joined] :is(.panel-control:not(.panel-text-area), .panel-facts-row) { grid-template-columns: calc(var(--space-6) * 3 + var(--space-2)) minmax(0, 1fr); column-gap: var(--space-3); }
   .panel-path-under[data-joined] :is(.app-select-label, .panel-label, label) { color: var(--meta); font-size: var(--text-small); font-weight: 400; }
+  .panel-path-under[data-joined] .panel-text[data-quiet] { color: var(--meta); }
   .panel-path-under[data-joined] .app-checkbox-label { color: var(--grey); font-size: var(--text-small); }
   .panel-path-under[data-joined] .panel-toggle.panel-control { min-height: var(--space-5); column-gap: var(--space-1); }
   .panel-path-under[data-joined] :is(.app-select-trigger, input.panel-field) { min-height: var(--panel-step-7-5); padding-block: var(--space-1); border-color: var(--hairline); }
