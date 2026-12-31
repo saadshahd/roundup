@@ -69,6 +69,11 @@ pub(crate) fn loads(
         return HashMap::new();
     }
     let procs = machine.scan();
+    if procs.iter().map(|p| p.cores).sum::<f64>() < HIGH_CORES
+        && !procs.iter().any(|p| p.name == "fseventsd")
+    {
+        return HashMap::new();
+    }
     let owners = owners();
     let members = charge(&procs, &owners);
     let mut found = loads_of(&members);
@@ -724,6 +729,9 @@ mod tests {
         let busy = loads(&mut machine, || vec![owner("a", Some(10), None)]);
         assert_eq!(machine.scans, 1);
         assert_eq!(busy["a"].level, LoadLevel::Heavy);
+
+        machine.procs = vec![proc(10, 1, "sh", 0.1)];
+        assert!(loads(&mut machine, || unreachable!("models_list_late_db_read")).is_empty());
     }
 
     #[test]
