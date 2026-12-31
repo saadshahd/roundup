@@ -86,7 +86,7 @@ const PathRow = (props: { step: PathStep; index: number; id: string; draw: PathD
     <Show when={props.step.link}>{link => <a class="panel-path-link" href={link().url}>{link().text}</a>}</Show>
     <Show when={props.step.file}>{file => <button type="button" data-button="quiet" class="panel-path-link" onClick={() => props.draw.openFile(file().path)}>{file().text}</button>}</Show>
     <Show when={props.step.at}>{at => when(at())}</Show>
-    <Show when={props.step.mark === "optional" || props.step.note || props.step.button?.after === "note"}><span class="panel-meta">{props.step.note ?? copy.optional}<Show when={props.step.note_link}>{" "}<Linked link={props.step.note_link} /></Show><Show when={props.step.button?.after === "note" ? props.step.button : undefined}>{each => <>{" · "}<button type="button" data-button="quiet" class="panel-path-button" data-after="note" onClick={press}>{each().label}</button></>}</Show></span></Show>
+    <Show when={props.step.mark === "optional" || props.step.note || props.step.button?.after === "note"}><span class="panel-meta">{props.step.note ?? copy.optional}<Show when={props.step.note_link}>{" "}<Linked link={props.step.note_link} /></Show><Show when={props.step.button?.after === "note" ? props.step.button : undefined}>{each => <>{copy.noteThen}<button type="button" data-button="quiet" class="panel-path-button" data-after="note" onClick={press}>{each().label}</button></>}</Show></span></Show>
     <Show when={props.step.button?.after === "note" ? undefined : props.step.button}>{each => <button type="button" data-button="quiet" class="panel-path-button" data-after={each().after} onClick={press}>{each().label}</button>}</Show>
   </>;
 
