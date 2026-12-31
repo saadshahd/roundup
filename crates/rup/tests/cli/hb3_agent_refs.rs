@@ -10,7 +10,7 @@ async fn hb3_todo_assign_takes_a_positional_agent_ref() {
     assert_eq!(code(&positional), 0, "{}", err(&positional));
     assert_eq!(
         request_of(&mut seen, "todo.assign").await,
-        json!({"id": 812, "owner": "713"})
+        json!({"id": "812", "owner": "713"})
     );
     let both = run
         .rup(&["todo", "assign", "812", "713", "--owner", "714"])
