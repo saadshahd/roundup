@@ -70,16 +70,16 @@ impl Git {
             remotes.push(remote);
         }
         for remote in remotes {
-            self.fetch_within(
+            let left = end.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err("the 5 s budget is spent".to_owned());
+            }
+            self.fetch_tracking(
                 project,
-                &[
-                    "fetch",
-                    "--no-tags",
-                    "--no-write-fetch-head",
-                    &remote,
-                    &format!("+refs/heads/*:refs/remotes/{remote}/*"),
-                ],
-                end,
+                &remote,
+                &["refs/heads/*"],
+                &["--no-tags", "--no-write-fetch-head"],
+                Some(left),
             )?;
         }
         Ok(())
@@ -157,14 +157,6 @@ impl Git {
             )
             .ok()?;
         Some((remote, merge, tracking))
-    }
-
-    fn fetch_within(&self, project: &Path, args: &[&str], end: Instant) -> Result<String, String> {
-        let left = end.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return Err("the 5 s budget is spent".to_owned());
-        }
-        self.network(project, args, left).map_err(|err| err.message)
     }
 }
 

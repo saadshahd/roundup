@@ -63,9 +63,14 @@ impl Git {
         if *self.machine.read().unwrap_or_else(|e| e.into_inner()) != to {
             return self.plan_in_clone(project, to, id, Some(branch));
         }
-        let fetched = format!("+refs/heads/{branch}:refs/remotes/origin/{branch}");
-        self.run(project, &["fetch", "origin", &fetched])
-            .map_err(failed)?;
+        self.fetch_tracking(
+            project,
+            "origin",
+            &[&format!("refs/heads/{branch}")],
+            &[],
+            None,
+        )
+        .map_err(failed)?;
         self.plan_on(project, id, Some(branch))
     }
 
@@ -136,8 +141,7 @@ impl Git {
     fn clone_or_fetch(&self, url: &str, clone: &Path) -> Result<(), RpcError> {
         if self.is_dir(&clone.join(".git")) {
             return self
-                .run(clone, &["fetch", "origin"])
-                .map(drop)
+                .fetch_tracking(clone, "origin", &["refs/heads/*"], &[], None)
                 .map_err(failed);
         }
         let path = clone.to_string_lossy();
