@@ -105,6 +105,13 @@ async fn pu13_a_door_switched_to_another_engine_starts_fresh_without_resume() {
     let run = Run::start().await;
     fake_agy(&run);
     let door = parked_door(&run, "Ship").await;
+    run.user
+        .request(
+            "todo.create",
+            json!({"title":"run migration 7","owner":door}),
+        )
+        .await
+        .unwrap();
 
     begin(&run, "rail.startDoor", json!({"id": door, "engine": "agy"}));
     let argv = agy_argv(&run).await;
@@ -283,4 +290,153 @@ async fn pu13_a_same_engine_door_still_resumes() {
     .unwrap();
 
     assert!(argv.lines().last().unwrap().contains("--resume"), "{argv}");
+}
+
+async fn new_row(run: &Run, name: &str) -> String {
+    run.user
+        .request("rail.createWorkstream", json!({"name": name}))
+        .await
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+async fn agy_launch(run: &Run) -> String {
+    let log = run.dir.path().join("agy-argv.txt");
+    tokio::time::timeout(BOUND, async {
+        loop {
+            if let Ok(text) = std::fs::read_to_string(&log) {
+                return text;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("agy launched")
+}
+
+fn no_pickup_text(argv: &str) {
+    assert!(!argv.contains("pick up work"), "{argv}");
+    assert!(!argv.contains("Brief built from"), "{argv}");
+}
+
+#[tokio::test]
+async fn pu14_a_row_that_never_ran_gets_no_pickup_text_on_another_engine() {
+    let run = Run::start().await;
+    fake_agy(&run);
+    let door = new_row(&run, "Ship").await;
+
+    begin(&run, "rail.startDoor", json!({"id": door, "engine": "agy"}));
+
+    no_pickup_text(&agy_launch(&run).await);
+    assert_eq!(node(&run, &door).await["engine"], json!("agy"));
+}
+
+#[tokio::test]
+async fn pu14_a_door_with_nothing_to_pick_up_switches_to_a_fresh_start() {
+    let run = Run::start().await;
+    fake_agy(&run);
+    let door = parked_door(&run, "Ship").await;
+
+    begin(&run, "rail.startDoor", json!({"id": door, "engine": "agy"}));
+
+    let argv = agy_launch(&run).await;
+    no_pickup_text(&argv);
+    assert!(!argv.contains(PARKED), "{argv}");
+}
+
+#[tokio::test]
+async fn pu14_a_launch_that_held_no_conversation_gets_no_pickup_text() {
+    let run = Run::start().await;
+    fake_agy(&run);
+    std::fs::write(run.dir.path().join("missing-session-start"), "").unwrap();
+    let door = new_row(&run, "Ship").await;
+    run.user
+        .request("rail.startDoor", json!({"id": door}))
+        .await
+        .unwrap();
+    run.user
+        .request("agent.stop", json!({"id": door}))
+        .await
+        .unwrap();
+    run.user
+        .request(
+            "todo.create",
+            json!({"title":"run migration 7","owner":door}),
+        )
+        .await
+        .unwrap();
+
+    begin(&run, "rail.startDoor", json!({"id": door, "engine": "agy"}));
+
+    no_pickup_text(&agy_launch(&run).await);
+}
+
+async fn stopped_worker(run: &Run, name: &str) -> String {
+    let id = run
+        .user
+        .request(
+            "agent.spawn",
+            json!({"name": name, "cwd": run.dir.path(), "parent": null,
+                "order": {"kind":"work","title":"Migrate","ask":"migrate the data","done":"it is migrated","limits":["no deploy"]}}),
+        )
+        .await
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    run.user
+        .request("agent.stop", json!({"id": id}))
+        .await
+        .unwrap();
+    id
+}
+
+async fn picked_up_prompt(run: &Run, id: &str) -> String {
+    let fresh = run
+        .user
+        .request("agent.pickUp", json!({"id": id}))
+        .await
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    std::fs::remove_file(run.dir.path().join("missing-session-start")).ok();
+    let received = run.dir.path().join(format!("received-{fresh}.jsonl"));
+    tokio::time::timeout(BOUND, async {
+        loop {
+            if let Ok(text) = std::fs::read_to_string(&received)
+                && text.ends_with('\n')
+            {
+                return text;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the replacement received its first prompt")
+}
+
+#[tokio::test]
+async fn pu14_a_worker_that_held_no_conversation_starts_on_its_work_order_alone() {
+    let run = Run::start().await;
+    std::fs::write(run.dir.path().join("missing-session-start"), "").unwrap();
+
+    let bare = stopped_worker(&run, "bare").await;
+    let prompt = picked_up_prompt(&run, &bare).await;
+    assert!(prompt.contains("migrate the data"), "{prompt}");
+    no_pickup_text(&prompt);
+
+    std::fs::write(run.dir.path().join("missing-session-start"), "").unwrap();
+    let written_to = stopped_worker(&run, "written-to").await;
+    run.user
+        .request(
+            "message.send",
+            json!({"to": written_to, "kind":"note","body":"use the staging copy"}),
+        )
+        .await
+        .unwrap();
+    let prompt = picked_up_prompt(&run, &written_to).await;
+    assert!(prompt.contains("use the staging copy"), "{prompt}");
 }

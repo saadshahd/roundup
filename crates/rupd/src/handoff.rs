@@ -186,7 +186,7 @@ impl Daemon {
         self.agents.start_switched_door(&ctx, start, prompt).await
     }
 
-    async fn switch_prompt(&self, actor: &Actor, id: &str) -> Result<String, RpcError> {
+    async fn switch_prompt(&self, actor: &Actor, id: &str) -> Result<Option<String>, RpcError> {
         let pad = format!("note-{id}");
         let read: Result<contracts::pad::Pad, RpcError> = self
             .reader()
@@ -198,13 +198,17 @@ impl Daemon {
             .into_iter()
             .find(|node| node.id == id)
             .ok_or_else(|| RpcError::not_found(format!("{id} is not on the Rail")))?;
+        if !door.has_conversation() {
+            return Ok(None);
+        }
         let note = match read {
-            Err(err) if err.code == rpc::code::NOT_FOUND => {
-                self.brief_from_state(actor, id, &door, false).await?.0
-            }
-            read => read?.text,
+            Err(err) if err.code == rpc::code::NOT_FOUND => self
+                .brief_from_state(actor, id, &door, false)
+                .await?
+                .map(|(brief, _)| brief),
+            read => Some(read?.text),
         };
-        Ok(agents::switch_prompt(&pad, &door.name, &note))
+        Ok(note.map(|note| agents::switch_prompt(&pad, &door.name, &note)))
     }
 
     async fn pick_up_one(
@@ -220,24 +224,29 @@ impl Daemon {
             .reader()
             .call("pad", "pad.read", json!({"name": pad}), actor.clone())
             .await;
-        let (text, carry) = match read {
+        let pickup = match read {
             Err(err) if err.code == rpc::code::NOT_FOUND => {
                 self.brief_from_state(actor, id, &predecessor, true).await?
             }
-            read => with_unread(self.sender.get(), id, read?.text),
+            read => Some(with_unread(self.sender.get(), id, read?.text)),
         };
+        let (text, carry) = pickup.unzip();
         if engine.is_some() {
             self.agents
                 .stop_before_restart(actor.clone(), id, engine)
                 .await?;
         }
-        let moved = |node: &RailNode, details: &str| carry.moved(node, details);
+        let moved = |node: &RailNode, details: &str| {
+            if let Some(carry) = &carry {
+                carry.moved(node, details);
+            }
+        };
         self.agents
             .start_pickup(
                 &self.ctx(actor.clone()),
                 id,
                 &pad,
-                &text,
+                text.as_deref(),
                 briefing,
                 engine,
                 Some(&moved),
@@ -251,7 +260,7 @@ impl Daemon {
         id: &str,
         predecessor: &RailNode,
         unread: bool,
-    ) -> Result<(String, Carry), RpcError> {
+    ) -> Result<Option<(String, Carry)>, RpcError> {
         let rail = self.rail().await?;
         let home = crate::rail_index::RailIndex::new(&rail)
             .workstream_of(id)
@@ -297,14 +306,21 @@ impl Daemon {
         if !unread {
             unread_lines.clear();
         }
+        let order = predecessor.work();
+        let ordered = matches!(order, Some(contracts::agent::Order::Work { .. }));
+        let more =
+            !(todos.is_empty() && pads.is_empty() && unread_lines.is_empty()) || changed.is_some();
+        if !(more || ordered && predecessor.has_conversation()) {
+            return Ok(None);
+        }
         let text = agents::brief_text(&agents::Brief {
-            order: predecessor.work().as_ref(),
+            order: order.as_ref(),
             todos: &todos,
             pads: &pads,
             changed: changed.as_deref(),
             unread: &unread_lines,
         });
-        Ok((text, carry))
+        Ok(Some((text, carry)))
     }
 
     async fn pick_up_scope(&self, actor: &Actor, scope: &str) -> Result<PickedUp, RpcError> {
