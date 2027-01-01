@@ -6,7 +6,7 @@ use agents::claude_code::{Point, Provider, Toggles, log_beside};
 use contracts::Actor;
 use contracts::EventData;
 use contracts::decide::{Answer, Question};
-use contracts::extension::{Capability, LastAnswer};
+use contracts::extension::{Capability, DecideVerdict, LastAnswer};
 use serde_json::{Value, json};
 
 use super::child::Child;
@@ -127,10 +127,13 @@ impl Host {
             .iter()
             .find(|decl| decl.name == point.name())
             .map_or_else(|| point.name().to_owned(), |decl| decl.label.clone());
-        let verdict = outcome
-            .as_ref()
-            .map_err(Clone::clone)
-            .and_then(|answers| point.verdict(answers));
+        let verdict = outcome.as_ref().map_err(Clone::clone).and_then(|answers| {
+            if point == Point::Placement {
+                Ok(DecideVerdict::Unsure)
+            } else {
+                point.verdict(answers)
+            }
+        });
         loaded.last_answer = match verdict {
             Ok(verdict) => LastAnswer::Answered {
                 at,
@@ -176,8 +179,86 @@ impl Host {
     }
 }
 
-fn questions(point: Point) -> Option<Vec<Question>> {
+fn spans_of(input: &str) -> Option<Vec<Value>> {
+    let parsed: Value = serde_json::from_str(input).ok()?;
+    parsed.get("questions")?.as_array().cloned()
+}
+
+fn options_of(span: &Value) -> Vec<String> {
+    span.get("choice")
+        .and_then(Value::as_array)
+        .map(|options| {
+            options
+                .iter()
+                .filter_map(|each| each.get("id").and_then(Value::as_str).map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn placement_questions(input: &str) -> Option<Vec<Question>> {
+    let spans = spans_of(input)?;
+    let mut out = Vec::new();
+    for span in &spans {
+        let id = span.get("id")?.as_str()?;
+        let text = span.get("text")?.as_str()?;
+        let options = options_of(span);
+        out.push(Question::Choice {
+            id: id.to_owned(),
+            ask: format!("Which Workstream fits this span best?\n{text}"),
+            options,
+        });
+        out.push(Question::YesNo {
+            id: format!("{id}:fit"),
+            ask: format!(
+                "{}\n{text}",
+                span.get("yesno")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+            ),
+        });
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+fn placement_value(input: &str, answers: &[Answer]) -> Result<Value, String> {
+    let spans = spans_of(input).ok_or("the answer does not fit the question")?;
+    let mut out = Vec::new();
+    for span in &spans {
+        let Some(id) = span.get("id").and_then(Value::as_str) else {
+            continue;
+        };
+        let options = options_of(span);
+        let fit = answers.iter().find_map(|each| match each {
+            Answer::YesNo { id: at, yes, .. } if *at == format!("{id}:fit") => Some(*yes),
+            _ => None,
+        });
+        let picks = answers.iter().find_map(|each| match each {
+            Answer::Choice {
+                id: at,
+                probabilities,
+                ..
+            } if at == id => Some(probabilities),
+            _ => None,
+        });
+        let (Some(fit), Some(picks)) = (fit, picks) else {
+            continue;
+        };
+        if picks.keys().any(|key| !options.contains(key)) {
+            continue;
+        }
+        let probabilities: Vec<f64> = options
+            .iter()
+            .map(|option| picks.get(option).copied().unwrap_or(0.0))
+            .collect();
+        out.push(json!({"id": id, "confidence": fit, "probabilities": probabilities}));
+    }
+    Ok(json!({"answers": out}))
+}
+
+fn questions(point: Point, input: &str) -> Option<Vec<Question>> {
     match point {
+        Point::Placement => placement_questions(input),
         Point::StopJudge => Some(vec![Question::YesNo {
             id: "asks".into(),
             ask: "Does the message ask the user something the user must answer or decide before the work can go on?".into(),
@@ -186,7 +267,7 @@ fn questions(point: Point) -> Option<Vec<Question>> {
             id: "asks".into(),
             ask: "Do the screen's last lines ask the user something the user must answer or decide before the work can go on?".into(),
         }]),
-        Point::Placement | Point::StartScreen | Point::PermissionAdvice => None,
+        Point::StartScreen | Point::PermissionAdvice => None,
     }
 }
 
@@ -205,6 +286,7 @@ fn asked_line(input: &str) -> String {
 
 fn value_of(point: Point, input: &str, answers: &[Answer]) -> Result<Value, String> {
     match (point, answers) {
+        (Point::Placement, _) => placement_value(input, answers),
         (
             Point::StopJudge,
             [
@@ -242,8 +324,8 @@ impl Provider for Decides {
         input: &[u8],
         bound: Duration,
     ) -> Result<Value, String> {
-        let questions = questions(point).ok_or("no typed question for this point")?;
         let state = String::from_utf8_lossy(input).into_owned();
+        let questions = questions(point, &state).ok_or("no typed question for this point")?;
         let answers = self.decide(point, state.clone(), questions, bound).await?;
         value_of(point, &state, &answers)
     }
