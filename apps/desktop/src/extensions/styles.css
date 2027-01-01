@@ -26,6 +26,8 @@
 .panel-text,
 .panel-since { margin: 0; color: var(--grey); font-size: var(--text-small); }
 
+.panel-failed { position: absolute; inset-inline: var(--space-5); bottom: var(--space-3); color: var(--red); }
+
 .panel-title { margin: 0; font-size: var(--text-title); font-weight: 600; }
 
 .extension-panel[data-extension="hum"] { .panel-detail[data-columns] .panel-meta { font-size: inherit; font-weight: 500; } }
