@@ -1,4 +1,3 @@
-#[path = "../stop_judge/pick.rs"]
 mod pick;
 pub(crate) mod weigh;
 
@@ -139,7 +138,7 @@ pub(crate) fn plain_rules(text: &str) -> Option<Verdict> {
     if let Some(line) = question_line(&tail) {
         return Some(asks(sentence(line)));
     }
-    if let Some(line) = pick::pick_line(&tail) {
+    if let Some(line) = pick::pick_line(&tail, &lower) {
         return Some(asks(sentence(line)));
     }
     if let Some(stated) = sentences(&tail)
