@@ -197,6 +197,8 @@ pub enum PinCheckKind {
     description = "A8646a: the latest verdict on pin fact number `fact` (1-based). `note` is one or two lines,\npresent for `drifted` and `clashed`."
 )]
 pub struct PinCheck {
+    #[serde(deserialize_with = "fact_number")]
+    #[specta(type = u32)]
     pub fact: u32,
     pub kind: PinCheckKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -208,6 +210,14 @@ pub struct PinCheck {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = bool)]
     pub fixed: Option<bool>,
+}
+
+fn fact_number<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
+    let value = <serde_json::Value as Deserialize>::deserialize(deserializer)?;
+    Ok(value
+        .as_u64()
+        .and_then(|number| u32::try_from(number).ok())
+        .unwrap_or(0))
 }
 
 fn verdicts_required(schema: &mut schemars::Schema) {

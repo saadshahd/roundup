@@ -348,6 +348,31 @@ async fn a12554a_the_tool_call_without_verdicts_reaches_the_refusal() {
 }
 
 #[tokio::test]
+async fn a13457a_the_tool_call_with_a_text_fact_reaches_the_refusal() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("fake.sock");
+    let mut requests = fake_daemon(
+        &socket,
+        &["daemon.identify", "agent.channelUp", "agent.checkReport"],
+    );
+    let shim = spawn_shim(&socket).await;
+    let verdicts = json!([{"fact": "a sentence", "kind": "held"}]);
+    shim.call(
+        "agent_check_report",
+        json!({"agent": "1", "verdicts": verdicts}),
+    )
+    .await;
+
+    while let Some(request) = requests.recv().await {
+        if request["method"] == "agent.checkReport" {
+            assert_eq!(request["params"]["verdicts"], verdicts);
+            return;
+        }
+    }
+    panic!("agent.checkReport was never sent");
+}
+
+#[tokio::test]
 async fn a13149a_the_verdicts_field_is_described_as_required() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("fake.sock");
