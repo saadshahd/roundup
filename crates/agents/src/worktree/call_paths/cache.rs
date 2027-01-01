@@ -56,7 +56,7 @@ impl Git {
     }
 
     pub(super) fn archive(&self, repo: &Path, commit: &str, dest: &Path) -> Result<(), String> {
-        let mut archive = rpc::busy::command("git")
+        let mut archive = rpc::busy::command(self.program("git"))
             .env("PATH", &self.path)
             .current_dir(repo)
             .args(["archive", "--format=tar", commit])

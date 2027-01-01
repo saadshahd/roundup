@@ -891,6 +891,7 @@ mod fold;
 mod fresh;
 mod location;
 pub use clone::Carry;
+pub(crate) use command::resolve;
 pub(crate) use error::{MISSING_REFUSAL, WorktreeError};
 use exclude::exclude_worktrees;
 #[cfg(test)]
