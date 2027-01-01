@@ -57,17 +57,17 @@ impl Agents {
         let target = id.to_owned();
         let mode = self
             .shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
+            .on_state(here!(), move |state| -> Result<_, RpcError> {
                 let id = target.as_str();
                 if matches!(
-                    shared.rail().node(crate::rail::agent_id(id)?)?.kind(),
+                    state.rail().node(crate::rail::agent_id(id)?)?.kind(),
                     NodeKind::Group | NodeKind::Extension
                 ) {
                     return Err(RpcError::conflict("a Group has no program to resume"));
                 }
                 models::check_permissions(&actor, permission_mode)?;
                 // A5213: a Workstream resumes its Door's conversation in the mode it last ran in.
-                let rail = shared.rail();
+                let rail = state.rail();
                 let node = rail.node(crate::rail::agent_id(id)?)?;
                 Ok(match (node.kind(), mode) {
                     (_, Some(mode)) => Some(mode),
@@ -76,7 +76,7 @@ impl Agents {
                     }
                     (NodeKind::Agent, None) => None,
                     (NodeKind::Workstream, None) => {
-                        if matches!(shared.runs().slot(id), Some(Slot::Running(run)) if !run.ended())
+                        if matches!(state.runs().slot(id), Some(Slot::Running(run)) if !run.ended())
                         {
                             return Err(RpcError::conflict(format!(
                                 "{id} is a Workstream whose Door is running"
@@ -125,8 +125,8 @@ impl Agents {
         let target = id.to_owned();
         let live = self
             .shared
-            .on_core(here!(), move |shared| {
-                matches!(shared.runs().slot(&target), Some(Slot::Running(run)) if !run.ended() && !run.closing())
+            .on_state(here!(), move |state| {
+                matches!(state.runs().slot(&target), Some(Slot::Running(run)) if !run.ended() && !run.closing())
             })
             .await;
         if live {
@@ -192,8 +192,8 @@ impl Agents {
                 }
                 let (target, attempt) = (id.to_owned(), reserved.attempt.clone());
                 self.shared
-                    .on_core(here!(), move |shared| {
-                        shared.rollback_resume(&target, &attempt, err);
+                    .on_state(here!(), move |state| {
+                        state.shared().rollback_resume(&target, &attempt, err);
                     })
                     .await;
                 outcome(&mut reserved.done_rx)
@@ -213,13 +213,13 @@ impl Agents {
     pub(super) async fn ended_by(&self, id: &str) -> Option<contracts::agent::EndedBy> {
         let target = id.to_owned();
         self.shared
-            .on_core(here!(), move |shared| {
+            .on_state(here!(), move |state| {
                 let stored = crate::rail::agent_id(&target)
-                    .and_then(|id| shared.rail().run_end(id))
+                    .and_then(|id| state.rail().run_end(id))
                     .ok()
                     .flatten()
                     .map(|end| end.ended_by);
-                shared
+                state
                     .runs()
                     .slot(&target)
                     .and_then(Slot::slot_end)
@@ -242,8 +242,16 @@ impl Agents {
             .map(|(id, cwd)| (id.to_owned(), cwd.to_owned()));
         let (fork, prompt, mode) = (resumption.fork, resumption.prompt.clone(), resumption.mode);
         self.shared
-            .on_core(here!(), move |shared| {
-                Self::reserve_on_core(shared, &target, conversation, fork, prompt, mode, by_user)
+            .on_state(here!(), move |state| {
+                Self::reserve_on_core(
+                    state.shared(),
+                    &target,
+                    conversation,
+                    fork,
+                    prompt,
+                    mode,
+                    by_user,
+                )
             })
             .await
     }
@@ -402,9 +410,9 @@ impl Agents {
                 if let Some(branch) = followed {
                     let target = id.to_owned();
                     self.shared
-                        .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                        .on_state(here!(), move |state| -> Result<_, RpcError> {
                             let node = crate::rail::agent_id(&target)?;
-                            shared
+                            state
                                 .rail()
                                 .follow_worktree_branch(node, &branch)
                                 .map_err(RpcError::internal)
@@ -425,15 +433,15 @@ impl Agents {
         let stop_terminal = {
             let (target, actor) = (id.to_owned(), ctx.actor.clone());
             self.shared
-                .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                .on_state(here!(), move |state| -> Result<_, RpcError> {
                     let id = target.as_str();
-                    let mut runs = shared.runs();
+                    let mut runs = state.runs();
                     let stop_terminal = match runs.agent_mut(id) {
                         Some(Agent {
                             slot: Slot::Resuming { old: Some(old), .. },
                             facts,
                         }) if !old.ended() => {
-                            shared.apply(
+                            state.shared().apply(
                                 None,
                                 old,
                                 facts,
@@ -447,7 +455,7 @@ impl Agents {
                         _ => None,
                     };
                     drop(runs);
-                    shared.run_later();
+                    state.shared().run_later();
                     Ok(stop_terminal)
                 })
                 .await?
@@ -456,9 +464,9 @@ impl Agents {
             self.shared.stop_and_confirm(&terminal).await?;
             let target = id.to_owned();
             self.shared
-                .on_core(here!(), move |shared| {
+                .on_state(here!(), move |state| {
                     if let Some(Slot::Resuming { old: Some(old), .. }) =
-                        shared.runs().slot_mut(&target)
+                        state.runs().slot_mut(&target)
                     {
                         old.exit();
                     }
@@ -625,8 +633,8 @@ impl Agents {
     async fn claim_terminal(&self, id: &str, attempt: &Ordinal, terminal_id: &str) -> bool {
         let (id, attempt, terminal_id) = (id.to_owned(), attempt.clone(), terminal_id.to_owned());
         self.shared
-            .on_core(here!(), move |shared| {
-                let mut runs = shared.runs();
+            .on_state(here!(), move |state| {
+                let mut runs = state.runs();
                 match runs.slot_mut(&id) {
                     Some(Slot::Resuming {
                         attempt: active,
@@ -895,8 +903,8 @@ impl Shared {
         }
         .await;
         let result = shared
-            .on_core(here!(), move |shared| {
-            let mut runs = shared.runs();
+            .on_state(here!(), move |state| {
+            let mut runs = state.runs();
             // U7191d: a core that closed or is missing took its programs with it, so the
             // Terminal is gone and the slot frees like a confirmed cleanup.
             match cleanup.or_else(|cleanup| {

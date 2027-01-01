@@ -13,8 +13,8 @@ impl Agents {
         {
             let target = id.clone();
             self.shared
-                .on_core(here!(), move |shared| {
-                    shared.rail().node(crate::rail::agent_id(&target)?)
+                .on_state(here!(), move |state| {
+                    state.rail().node(crate::rail::agent_id(&target)?)
                 })
                 .await?;
         }
@@ -26,8 +26,8 @@ impl Agents {
         let target = id.clone();
         let live = self
             .shared
-            .on_core(here!(), move |shared| -> Result<bool, RpcError> {
-                let live = match shared.runs().slot(&target) {
+            .on_state(here!(), move |state| -> Result<bool, RpcError> {
+                let live = match state.runs().slot(&target) {
                     Some(Slot::Running(run)) => !run.ended(),
                     Some(_) => {
                         return Err(RpcError::conflict(format!(
@@ -37,7 +37,7 @@ impl Agents {
                     None => false,
                 };
                 if live
-                    && !shared
+                    && !state
                         .rail()
                         .has_conversation(crate::rail::agent_id(&target)?)?
                 {

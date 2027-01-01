@@ -349,8 +349,8 @@ impl Shared {
             return;
         };
         let recorded: HashSet<std::path::PathBuf> = owner
-            .on_core(crate::core::here!(), |shared| {
-                shared
+            .on_state(crate::core::here!(), |state| {
+                state
                     .rail()
                     .tree()
                     .into_iter()

@@ -10,8 +10,8 @@ impl Shared {
         build: impl FnOnce(bool) -> Run + Send + 'static,
     ) -> Result<Vec<String>, RpcError> {
         let (id, attempt) = (id.to_owned(), attempt.to_owned());
-        self.on_core(here!(), move |shared| {
-            shared.finish_starting(&id, &attempt, build)
+        self.on_state(here!(), move |state| {
+            state.shared().finish_starting(&id, &attempt, build)
         })
         .await
     }
@@ -155,8 +155,10 @@ impl Shared {
 
     pub(super) async fn promote_parked_resume_ack_on_core(self: &Arc<Self>, id: &str) {
         let id = id.to_owned();
-        self.on_core(here!(), move |shared| shared.promote_parked_resume_ack(&id))
-            .await
+        self.on_state(here!(), move |state| {
+            state.shared().promote_parked_resume_ack(&id)
+        })
+        .await
     }
 
     fn promote_parked_resume_ack(&self, id: &str) {

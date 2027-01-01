@@ -383,7 +383,7 @@ impl Intake {
             let deadline = self
                 .agents
                 .shared
-                .on_core(here!(), move |shared| match shared.runs().slot(&key) {
+                .on_state(here!(), move |state| match state.runs().slot(&key) {
                     Some(Slot::Running(run))
                         if run.attempt() == expected && !run.ended() && !run.closing() =>
                     {
@@ -516,7 +516,7 @@ impl Intake {
                         let owner = crate::rail::agent_id(&workstream)?;
                         self.agents
                             .shared
-                            .on_core(here!(), move |shared| shared.rail().remove(owner))
+                            .on_state(here!(), move |state| state.rail().remove(owner))
                             .await?;
                         ctx.emit(EventData::RailChanged);
                         part.placement = match part.placement {

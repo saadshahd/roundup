@@ -153,7 +153,7 @@ impl Agents {
         ctx.emit(EventData::RailChanged);
         let id = node.id.clone();
         self.shared
-            .on_core(here!(), move |shared| shared.node(&id))
+            .on_state(here!(), move |state| state.shared().node(&id))
             .await
     }
 
