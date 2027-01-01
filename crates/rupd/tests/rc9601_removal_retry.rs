@@ -137,6 +137,20 @@ async fn until_off_rail(run: &Run, events: &mut Client, id: &str, folder: &Path)
     .unwrap_or_else(|_| panic!("{id} stays"));
 }
 
+async fn until(what: &str, mut seen: impl FnMut() -> bool) {
+    let mut tick = tokio::time::interval(Duration::from_millis(5));
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            tick.tick().await;
+            if seen() {
+                return;
+            }
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("{what}"));
+}
+
 async fn subscribed(run: &Run) -> Client {
     let events = Client::connect(&run.daemon.socket).await.unwrap();
     events.request("events.subscribe", json!({})).await.unwrap();
@@ -207,10 +221,15 @@ async fn rsr1a_a_restart_between_the_reply_and_the_last_step_finishes_it() {
 
     remove(&run, &id, "rsr1a-3").await;
     assert!(!on_rail(&run, &id).await);
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert!(folder.exists(), "the delete has not gone through");
+    let deletes_left = run.dir.path().join("delete-fails");
+    until("a delete fails and the folder stays", || {
+        std::fs::read_to_string(&deletes_left)
+            .is_ok_and(|left| left.trim().parse().is_ok_and(|left: u32| left < 1000))
+            && folder.exists()
+    })
+    .await;
 
-    std::fs::write(run.dir.path().join("delete-fails"), "0").unwrap();
+    std::fs::write(&deletes_left, "0").unwrap();
     restart(&mut run);
     run.user = std::sync::Arc::new(Client::connect(&run.daemon.socket).await.unwrap());
     assert!(!on_rail(&run, &id).await);
@@ -248,6 +267,11 @@ async fn rsr1b_nothing_writes_in_the_folder_during_the_save() {
     let folder = Path::new(node["worktree"]["path"].as_str().unwrap()).to_owned();
     std::fs::write(folder.join("fresh.txt"), "untracked").unwrap();
     std::fs::write(run.dir.path().join("folder"), folder.to_str().unwrap()).unwrap();
+    let launches = folder.join(format!("launches-{id}.jsonl"));
+    until("the program logs its launch", || {
+        std::fs::read_to_string(&launches).is_ok_and(|log| log.ends_with('\n'))
+    })
+    .await;
     let mut events = subscribed(&run).await;
 
     remove(&run, id, "rsr1b-1").await;
