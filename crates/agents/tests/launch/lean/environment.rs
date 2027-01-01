@@ -43,7 +43,7 @@ fn lc26_the_users_hooks_and_permissions_pass_through() {
 
 #[test]
 fn lc24_the_launch_adds_only_its_listed_keys() {
-    const LISTED: [&str; 15] = [
+    const LISTED: [&str; 16] = [
         "ROUNDUP_AGENT",
         "ROUNDUP_AGENT_ID",
         "RUPD_SOCKET",
@@ -58,6 +58,7 @@ fn lc24_the_launch_adds_only_its_listed_keys() {
         "CLAUDE_CODE_NO_FLICKER",
         "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE",
         "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL",
+        "CLAUDE_CODE_SHELL_PREFIX",
         "",
     ];
     let user = json!({
