@@ -60,7 +60,7 @@ impl Agents {
     ) -> Result<contracts::agent::RailNode, RpcError> {
         let shared = &self.shared;
         let id = p.id;
-        shared.guard_reach(&ctx.actor, &id, true)?;
+        shared.guard_reach_on_core(&ctx.actor, &id, true).await?;
         let key = id.clone();
         let (session, cwd, guide) = shared
             .on_state(here!(), move |state| -> Result<_, RpcError> {

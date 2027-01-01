@@ -122,7 +122,7 @@ impl Agents {
             request.spawner = None;
             request.before.clone_from(&takes.before);
             if let Some(fresh) = &takes.fresh {
-                request.spawn_prompt = Some(fresh.details.clone());
+                request.spawn_prompt.clone_from(&fresh.details);
                 request.role = fresh.role;
             }
         }

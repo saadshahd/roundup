@@ -44,15 +44,6 @@ impl Shared {
             .await
     }
 
-    pub(crate) fn guard_reach(
-        &self,
-        actor: &Actor,
-        id: &str,
-        itself: bool,
-    ) -> Result<(), RpcError> {
-        State::of(self).guard_reach(actor, id, itself)
-    }
-
     pub(crate) fn reach(&self, m: &str) -> Result<std::collections::HashSet<String>, RpcError> {
         State::of(self).reach(m)
     }
