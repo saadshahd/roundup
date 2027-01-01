@@ -52,13 +52,13 @@ pub(crate) fn deliver<R: Runtime>(app: &AppHandle<R>, request: NativeOpen) {
         .push(request);
 }
 
-pub(crate) fn is_folder_argument(argument: &str) -> bool {
+pub(crate) fn is_project_argument(argument: &str) -> bool {
     !argument.starts_with('-') && !argument.contains("://")
 }
 
 #[cfg(any(target_os = "macos", test))]
 pub(crate) fn second_launch<R: Runtime>(app: &AppHandle<R>, args: Vec<String>, cwd: String) {
-    if let Some(path) = args.get(1).filter(|arg| is_folder_argument(arg)) {
+    if let Some(path) = args.get(1).filter(|arg| is_project_argument(arg)) {
         deliver(
             app,
             NativeOpen::Project {
@@ -181,7 +181,7 @@ mod tests {
     #[test]
     fn la13510a_a_dash_argument_opens_no_project() {
         for argument in ["--version", "-h"] {
-            assert!(!is_folder_argument(argument));
+            assert!(!is_project_argument(argument));
             let app = tauri::test::mock_builder()
                 .manage(Mutex::new(Delivery::default()))
                 .build(tauri::test::mock_context(tauri::test::noop_assets()))
@@ -209,7 +209,7 @@ mod tests {
             .manage(Mutex::new(Delivery::default()))
             .build(tauri::test::mock_context(tauri::test::noop_assets()))
             .unwrap();
-        assert!(is_folder_argument("project"));
+        assert!(is_project_argument("project"));
         second_launch(
             app.handle(),
             vec!["roundup".into(), "project".into()],
