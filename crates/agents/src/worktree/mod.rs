@@ -875,6 +875,14 @@ fn failed(detail: impl std::fmt::Display) -> RpcError {
     WorktreeError::Failed(detail.to_string()).into()
 }
 
+fn git_spawn_error(err: std::io::Error) -> String {
+    if err.kind() == std::io::ErrorKind::NotFound {
+        "git not found".into()
+    } else {
+        err.to_string()
+    }
+}
+
 mod clone;
 mod error;
 mod exclude;

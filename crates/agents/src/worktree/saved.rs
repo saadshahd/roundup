@@ -187,7 +187,9 @@ impl Git {
                 .env("GIT_WORK_TREE", dir)
                 .env("GIT_INDEX_FILE", index);
         }
-        let output = command.output().map_err(failed)?;
+        let output = command
+            .output()
+            .map_err(|err| failed(super::git_spawn_error(err)))?;
         if !output.status.success() {
             return Err(failed(String::from_utf8_lossy(&output.stderr).trim()));
         }
@@ -404,6 +406,20 @@ mod tests {
         let plan = git_.plan(dir.path(), "af8717").unwrap();
         let worktree = git_.provision(dir.path(), &plan).unwrap();
         (dir, git_, worktree)
+    }
+
+    #[test]
+    fn gp13423a_a_missing_git_names_git_on_every_path_command_save() {
+        let empty = tempfile::tempdir().unwrap();
+        let mut git_ = Git::from_env();
+        git_.path = empty.path().into();
+        let dir = tempfile::tempdir().unwrap();
+        let err = git_
+            .scratch(dir.path(), dir.path(), None, &["commit-tree", "x"])
+            .unwrap_err();
+        let text = format!("{err} {err:?}");
+        assert!(text.contains("git") && text.contains("not found"), "{text}");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 
     fn heads(dir: &Path) -> String {
