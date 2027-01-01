@@ -38,7 +38,7 @@ fn start_agy_with_order(shared: &crate::Shared, prompt: &str) -> (String, Ordina
         (node.base.id, attempt)
     };
     shared.mark_starting(&id, attempt.clone());
-    let prompts = shared
+    let prompts = crate::core::State::of(shared)
         .finish_starting(&id, &attempt, |named| {
             crate::agent::Run::starting(
                 crate::models::Adapter::Agy,

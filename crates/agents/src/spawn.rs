@@ -813,18 +813,19 @@ impl Agents {
         };
         self.shared.clear_launch_stop(id);
         self.shared.mark_starting(id, attempt.clone());
-        let prompts = self.shared.finish_starting(id, &attempt, |named| {
-            Run::starting(
-                adapter,
-                Arc::clone(&self.shared.clock),
-                attempt.clone(),
-                terminal_id.to_owned(),
-                self.project_dir().to_string_lossy().into_owned(),
-                prompt,
-                true,
-                named,
-            )
-        })?;
+        let prompts =
+            crate::core::State::of(&self.shared).finish_starting(id, &attempt, |named| {
+                Run::starting(
+                    adapter,
+                    Arc::clone(&self.shared.clock),
+                    attempt.clone(),
+                    terminal_id.to_owned(),
+                    self.project_dir().to_string_lossy().into_owned(),
+                    prompt,
+                    true,
+                    named,
+                )
+            })?;
         for prompt in prompts {
             self.shared.steer_first_prompt(id, &attempt, prompt);
         }
