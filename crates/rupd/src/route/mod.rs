@@ -368,7 +368,7 @@ impl Daemon {
             {
                 agent.takes_notes = Some(takes_notes);
                 if node.base.parent.is_none()
-                    && let Some(link) = self.agents.ci_link_of(&node.base.id)?
+                    && let Some(link) = self.agents.ci_link_of(&node.base.id).await?
                     && let Some(dir) = link.dir
                 {
                     self.extensions.placed_if_new(&node.base.id, &dir);
@@ -544,7 +544,7 @@ impl Daemon {
             Gate::None | Gate::UserOnly | Gate::Attested | Gate::RefTarget => {}
         }
         let note_run = if row.after == After::MessageSend {
-            self.ci_note_run(&params)?
+            self.ci_note_run(&params).await?
         } else {
             None
         };
