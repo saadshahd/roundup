@@ -9,7 +9,19 @@ impl Launcher {
         let (Some((program, args)), Some(settings_path)) = (argv.split_first(), argv.get(2)) else {
             return Err(RpcError::internal("launch argv lacks the settings path"));
         };
-        let mut command = rpc::busy::command(program);
+        let path = if self.remote.is_none()
+            && let Some(dir) = self.rup.parent().filter(|dir| dir.is_absolute())
+        {
+            let inherited = std::env::var_os("PATH").unwrap_or_default();
+            let paths = std::iter::once(dir.to_path_buf()).chain(std::env::split_paths(&inherited));
+            std::env::join_paths(paths).ok()
+        } else {
+            None
+        };
+        let mut command = rpc::busy::command(match &path {
+            Some(path) => crate::worktree::resolve(program, path),
+            None => program.into(),
+        });
         command.args(args).current_dir(cwd);
         let settings: Value = if self.remote.is_some() {
             self.read_back_remote(Path::new(settings_path))?
@@ -56,14 +68,8 @@ impl Launcher {
         {
             command.env(SUBAGENT_CACHE_TTL, "5m");
         }
-        if self.remote.is_none()
-            && let Some(dir) = self.rup.parent().filter(|dir| dir.is_absolute())
-        {
-            let inherited = std::env::var_os("PATH").unwrap_or_default();
-            let paths = std::iter::once(dir.to_path_buf()).chain(std::env::split_paths(&inherited));
-            if let Ok(path) = std::env::join_paths(paths) {
-                command.env("PATH", path);
-            }
+        if let Some(path) = path {
+            command.env("PATH", path);
         }
         Ok(command)
     }

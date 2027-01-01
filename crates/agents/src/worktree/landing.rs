@@ -100,8 +100,13 @@ impl Git {
                 self.exec_on(&machine, &worktree.path, &command, remote::CHECK_LIMIT)
             }
             None => {
-                let mut command = rpc::busy::command("sh");
-                if let Some(path) = self.shell.as_deref().and_then(login_path) {
+                let login = self.shell.as_deref().and_then(login_path);
+                let mut command = rpc::busy::command(
+                    login
+                        .as_deref()
+                        .map_or_else(|| "sh".into(), |path| super::command::resolve("sh", path)),
+                );
+                if let Some(path) = login {
                     command.env("PATH", path);
                 }
                 command

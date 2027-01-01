@@ -13,7 +13,22 @@ const CHANGING_CAP: Duration = Duration::from_secs(25);
 
 const PROBE: Duration = Duration::from_millis(250);
 
+pub(crate) fn resolve(
+    program: impl AsRef<std::ffi::OsStr>,
+    path: &std::ffi::OsStr,
+) -> std::path::PathBuf {
+    let program = program.as_ref();
+    let found = std::env::current_dir()
+        .ok()
+        .and_then(|cwd| which::which_in(program, Some(path), cwd).ok());
+    found.unwrap_or_else(|| program.into())
+}
+
 impl Git {
+    pub(super) fn program(&self, name: &str) -> std::path::PathBuf {
+        resolve(name, &self.path)
+    }
+
     fn is_read(args: &[&str]) -> bool {
         let args = args.strip_prefix(&["--no-optional-locks"]).unwrap_or(args);
         match args {
@@ -130,7 +145,7 @@ impl Git {
             }
             None => Stdio::null(),
         };
-        let mut command = rpc::busy::command("git");
+        let mut command = rpc::busy::command(self.program("git"));
         command
             .current_dir(project)
             .env("PATH", &self.path)
@@ -273,5 +288,60 @@ mod tests {
             Some(&format!("create refs/agents/x {head}\n")),
         );
         assert_eq!(run(&["rev-parse", "refs/agents/x"], None), head);
+    }
+}
+
+#[cfg(test)]
+mod gp13396 {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    fn script(dir: &Path, name: &str) -> std::path::PathBuf {
+        let file = dir.join(name);
+        std::fs::write(&file, "#!/bin/sh\necho \"$0\"\n").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        file
+    }
+
+    #[test]
+    fn gp13396a_a_git_command_names_its_program_by_full_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = script(dir.path(), "git");
+        let git = Git::with_path(dir.path());
+        let program = git.program("git");
+        assert!(program.is_absolute());
+        assert_eq!(program, fake);
+    }
+
+    #[test]
+    fn gp13396b_no_agents_command_sets_path_and_names_a_bare_program() {
+        let dir = tempfile::tempdir().unwrap();
+        script(dir.path(), "sh");
+        let program = resolve("sh", dir.path().as_os_str());
+        assert!(program.is_absolute());
+    }
+
+    #[test]
+    fn gp13396c_the_first_git_on_the_path_runs() {
+        let (one, two) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let first = script(one.path(), "git");
+        script(two.path(), "git");
+        let path = std::env::join_paths([one.path(), two.path()]).unwrap();
+        let out = Git::with_path(path)
+            .output(one.path(), &["x"], None)
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout).trim(),
+            first.to_str().unwrap()
+        );
+    }
+
+    #[test]
+    fn gp13396c_a_missing_git_gives_todays_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let err = Git::with_path(dir.path())
+            .output(dir.path(), &["status"], None)
+            .unwrap_err();
+        assert!(err.contains("No such file"), "{err}");
     }
 }
