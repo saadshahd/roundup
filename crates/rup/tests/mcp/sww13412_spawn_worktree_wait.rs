@@ -12,7 +12,10 @@ fn spawn_daemon(socket: &Path, delay: Option<Duration>) {
                     let request: Value = serde_json::from_str(&line).unwrap();
                     let result = if request["method"] == "agent.spawn" {
                         match delay {
-                            Some(delay) => tokio::time::sleep(delay).await,
+                            Some(delay) => {
+                                let _ =
+                                    tokio::time::timeout(delay, std::future::pending::<()>()).await;
+                            }
                             None => continue,
                         }
                         json!({ "id": "757" })
